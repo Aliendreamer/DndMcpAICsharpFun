@@ -178,8 +178,24 @@ public sealed class EntityRetrievalServiceRerankerTests
         results[0].Snippet.Should().Be(fits);
         results[1].Snippet.Length.Should().BeLessThan(1600);   // not named: pieces, as before
 
+        // Past the cap the named result still gets the whole-text budget, not the 3000 of Pieces mode.
         var cut = await SearchInOrder(EntityTextMode.Whole, "what does Wish do", 3, true, Named("Wish", tooLong));
-        cut[0].Snippet.Length.Should().BeInRange(3000, 3002);
+        cut[0].Snippet.Length.Should().BeInRange(13_000, 14_002);
+    }
+
+    [Fact]
+    public async Task A_cut_text_always_shows_the_named_feature_from_its_heading()
+    {
+        var filler = string.Concat(Enumerable.Repeat("Some words of the book. ", 400)); // 9600 chars
+        const string aura = "Aura of Protection. Starting at 6th level, whenever you or a friendly creature within 10 feet " +
+            "of you must make a saving throw, the creature gains a bonus equal to your Charisma modifier.";
+        var text = "Paladin\n" + filler + "\n" + filler + "\n" + aura + "\n" + filler;
+
+        foreach (var mode in new[] { EntityTextMode.Pieces, EntityTextMode.Whole })
+        {
+            var results = await SearchInOrder(mode, "Aura of Protection", 3, true, Named("Paladin", text, EntityType.Class));
+            results[0].Snippet.Should().Contain(aura, $"{mode} mode");
+        }
     }
 
     [Fact]

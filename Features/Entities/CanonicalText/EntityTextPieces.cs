@@ -115,25 +115,31 @@ public static partial class EntityTextPieces
     /// </summary>
     public static string Matching(
         string text, IReadOnlyList<EntityNote>? notes, IReadOnlyList<float[]>? pieceVectors, float[] question,
-        int maxChars, TextPiece fallback)
+        int maxChars, TextPiece fallback, int? namedAt = null)
     {
         if (text.Length <= maxChars) return text;
+        // A feature the question names is shown from its heading: a piece boundary must not cut its opening lines.
+        (int Start, int End)? named = namedAt is { } at && at >= 0 && at < text.Length
+            ? (at, Math.Min(at + MaxChars, text.Length))
+            : null;
         // The stored vectors are the pieces of the text with its notes; pieces past the text are notes or lore.
         var pieces = Split(EntityEmbeddingText.For(text, notes))
             .TakeWhile(p => p.Start < text.Length)
             .Select(p => (Start: p.Start, End: Math.Min(p.Start + p.Text.Length, text.Length)))
             .ToList();
         if (pieceVectors is null || pieceVectors.Count < pieces.Count || pieces.Count < 2)
-            return Window(text, fallback, maxChars);
+            return named is { } n ? Window(text, new TextPiece(n.Start, text[n.Start..n.End]), maxChars) : Window(text, fallback, maxChars);
 
         var byScore = Enumerable.Range(0, pieces.Count).OrderByDescending(i => Cosine(question, pieceVectors[i])).ToList();
         byScore.Remove(0);
         byScore.Insert(Math.Min(1, byScore.Count), 0); // the opening (name, stats, class table) comes second
+        var ranges = byScore.Select(i => pieces[i]).ToList();
+        if (named is { } first) ranges.Insert(0, first);
         var chosen = new List<(int Start, int End)>();
-        foreach (var i in byScore)
+        foreach (var r in ranges)
         {
-            var merged = Merge([.. chosen, pieces[i]]);
-            if (merged.Sum(r => r.End - r.Start) > maxChars) continue;
+            var merged = Merge([.. chosen, r]);
+            if (merged.Sum(m => m.End - m.Start) > maxChars) continue;
             chosen = merged;
         }
         if (chosen.Count == 0) return Window(text, fallback, maxChars);

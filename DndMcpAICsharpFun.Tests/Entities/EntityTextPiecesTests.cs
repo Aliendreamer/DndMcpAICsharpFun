@@ -82,6 +82,22 @@ public sealed class EntityTextPiecesTests
     }
 
     [Fact]
+    public void The_named_feature_is_shown_from_its_heading_even_when_the_vectors_prefer_other_pieces()
+    {
+        const string aura = "Aura of Protection. Starting at 6th level, whenever you or a friendly creature within 10 feet " +
+            "of you must make a saving throw, the creature gains a bonus equal to your Charisma modifier.";
+        var text = Filler + Filler + aura + " " + Filler;
+        var pieces = EntityTextPieces.Split(text);
+        var vectors = pieces.Select((_, i) => i == 0 ? new[] { 1f, 0f } : new[] { 0f, 1f }).ToList();
+
+        var shown = EntityTextPieces.Matching(text, null, vectors, [1f, 0f], 3000, pieces[0], text.IndexOf("Aura of", StringComparison.Ordinal));
+        shown.Should().Contain(aura);
+
+        EntityTextPieces.Matching(text, null, null, [1f, 0f], 3000, pieces[0], text.IndexOf("Aura of", StringComparison.Ordinal))
+            .Should().Contain(aura, "without piece vectors too");
+    }
+
+    [Fact]
     public void Without_piece_vectors_the_window_falls_back_to_the_given_piece()
     {
         var text = Filler + Filler;

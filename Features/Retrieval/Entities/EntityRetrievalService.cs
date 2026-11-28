@@ -38,11 +38,12 @@ public sealed partial class EntityRetrievalService(
         {
             var e = h.Hit.Envelope;
             var budget = h.Named || i == 0 ? NamedChars : WideChars;
-            var whole = _retrieval.EntityText == EntityTextMode.Whole && budget == NamedChars
-                && e.CanonicalText.Length <= _retrieval.EntityWholeMaxChars;
+            var wholeMode = _retrieval.EntityText == EntityTextMode.Whole && budget == NamedChars;
+            // Past the cap, whole mode still shows as much as the cap allows, not the 3000 of Pieces mode.
+            if (wholeMode) budget = Math.Max(budget, _retrieval.EntityWholeMaxChars);
             var text = i >= WideResults ? Truncate(e.CanonicalText, SnippetChars)
-                : whole ? e.CanonicalText
-                : EntityTextPieces.Matching(e.CanonicalText, e.Notes, h.Hit.PieceVectors, h.Question, budget, h.Best);
+                : EntityTextPieces.Matching(e.CanonicalText, e.Notes, h.Hit.PieceVectors, h.Question, budget, h.Best,
+                    NamedFeatureStart(q.QueryText, e));
             var parts = _retrieval.EntityText == EntityTextMode.ModelPicks && i < WideResults
                 && e.CanonicalText.Length > budget
                 ? EntityTextPieces.Outline(e.CanonicalText)
@@ -244,16 +245,21 @@ public sealed partial class EntityRetrievalService(
     private static partial Regex FeatureLine();
 
     /// <summary>The length of the longest feature of at least two words that the query names, else 0.</summary>
-    private static int NamedFeatureLength(string query, EntityEnvelope entity)
+    private static int NamedFeatureLength(string query, EntityEnvelope entity) =>
+        NamedFeature(query, entity)?.Length ?? 0;
+
+    /// <summary>Where the longest feature the query names starts in the entity's text, else null.</summary>
+    private static int? NamedFeatureStart(string query, EntityEnvelope entity) =>
+        NamedFeature(query, entity)?.Index;
+
+    private static Group? NamedFeature(string query, EntityEnvelope entity)
     {
-        if (entity.Type is EntityType.Rule or EntityType.Lore) return 0;
+        if (entity.Type is EntityType.Rule or EntityType.Lore) return null;
         var text = query.Replace('’', '\'');
         return FeatureLine().Matches(entity.CanonicalText)
-            .Select(m => m.Groups["f"].Value.Replace('’', '\''))
-            .Where(f => Regex.IsMatch(text, $@"(?<!\w){Regex.Escape(f)}(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            .Select(f => f.Length)
-            .DefaultIfEmpty(0)
-            .Max();
+            .Select(m => m.Groups["f"])
+            .Where(f => Regex.IsMatch(text, $@"(?<!\w){Regex.Escape(f.Value.Replace('’', '\''))}(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            .MaxBy(f => f.Length);
     }
 
     /// <summary>
