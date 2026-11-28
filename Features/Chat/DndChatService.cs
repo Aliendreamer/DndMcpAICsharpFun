@@ -164,6 +164,27 @@ public sealed class DndChatService(
     }
 
     /// <summary>Shown instead of an empty bubble when the model answers nothing twice.</summary>
+    /// <summary>
+    /// Runs one chat tool (MCP or in-process) as the model would call it and returns its trace with the
+    /// full result; null when the chat offers no tool of that name. Used to replay saved eval turns.
+    /// </summary>
+    public async Task<ToolCallTrace?> RunToolAsync(
+        string name, IReadOnlyDictionary<string, object?> arguments, long? userId, CancellationToken ct)
+    {
+        var tools = await BuildToolsAsync(userId, allowWebSearch: false, ct);
+        if (tools.OfType<AIFunction>().FirstOrDefault(t => t.Name == name) is not { } tool) return null;
+
+        var args = new Dictionary<string, object?>(arguments);
+        var result = await tool.InvokeAsync(new AIFunctionArguments(args), ct);
+        const string callId = "eval-tool";
+        ChatMessage[] pair =
+        [
+            new(ChatRole.Assistant, [new FunctionCallContent(callId, name, args)]),
+            new(ChatRole.Tool, [new FunctionResultContent(callId, result)]),
+        ];
+        return ChatTurnTraceBuilder.Build(new ChatResponse([]), pair)[0] with { ByApp = false };
+    }
+
     internal const string EmptyReplyText = "I couldn't put an answer together for that. Please try asking it another way.";
 
     // qwen3 think ON (default): reasoning is required for multi-rule questions to come out correct.

@@ -1412,6 +1412,24 @@
       "authentication": {}
     },
     {
+      "_id": "req_eval_tool",
+      "_type": "request",
+      "parentId": "fld_needs_review",
+      "name": "Eval \u2014 run one chat tool (full result, for replays)",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/admin/eval/tool",
+      "headers": [
+        { "name": "X-Admin-Api-Key", "value": "{{ _.adminKey }}" },
+        { "name": "Content-Type", "value": "application/json" }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{ \"name\": \"ask_rules\", \"arguments\": { \"question\": \"How does concentration work?\" } }"
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
       "_id": "req_logout",
       "_type": "request",
       "parentId": "fld_webui",

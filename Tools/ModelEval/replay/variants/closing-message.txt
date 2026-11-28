@@ -1,0 +1,2 @@
+Using only the tool results above, answer my question: {question}
+Copy every number, die, name and condition exactly as printed there, and answer each part of the question.

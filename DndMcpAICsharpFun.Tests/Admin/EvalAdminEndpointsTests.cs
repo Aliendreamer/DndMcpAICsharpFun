@@ -22,10 +22,22 @@ public sealed class EvalAdminEndpointsTests
     private sealed class FakeRunner(Func<long, ChatTurnResult> onRun) : IEvalTurnRunner
     {
         public long? SeenUserId;
+        public IReadOnlyDictionary<string, object?>? SeenArguments;
         public Task<ChatTurnResult> RunAsync(string prompt, long userId, bool allowWebSearch, CancellationToken ct)
         {
             SeenUserId = userId;
             return Task.FromResult(onRun(userId));
+        }
+
+        public Task<ToolCallTrace?> RunToolAsync(
+            string name, IReadOnlyDictionary<string, object?> arguments, long userId, CancellationToken ct)
+        {
+            SeenUserId = userId;
+            SeenArguments = arguments;
+            if (name == "boom") throw new InvalidOperationException("boom");
+            return Task.FromResult(name == "lookup"
+                ? new ToolCallTrace("lookup", "{}", "full result", null)
+                : null);
         }
     }
 
@@ -128,5 +140,50 @@ public sealed class EvalAdminEndpointsTests
         var client = await BuildAsync(new FakeRunner(_ => throw new TaskCanceledException("HttpClient.Timeout of 100 seconds elapsing")), 42);
         var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" });
         r.StatusCode.Should().Be(HttpStatusCode.BadGateway);
+    }
+
+    [Fact]
+    public async Task Tool_RunsOneChatToolAndReturnsItsTrace()
+    {
+        var runner = new FakeRunner(_ => Sample());
+        var client = await BuildAsync(runner, 42);
+        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = "lookup", arguments = new { query = "x" } });
+        r.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        doc.RootElement.GetProperty("result").GetString().Should().Be("full result");
+        runner.SeenUserId.Should().Be(42);
+        runner.SeenArguments!.Should().ContainKey("query");
+    }
+
+    [Fact]
+    public async Task Tool_UnknownName_Returns404()
+    {
+        var client = await BuildAsync(new FakeRunner(_ => Sample()), 42);
+        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = "nope" });
+        r.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Tool_NoName_Returns400()
+    {
+        var client = await BuildAsync(new FakeRunner(_ => Sample()), 42);
+        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = " " });
+        r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Tool_Throws_Returns502()
+    {
+        var client = await BuildAsync(new FakeRunner(_ => Sample()), 42);
+        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = "boom" });
+        r.StatusCode.Should().Be(HttpStatusCode.BadGateway);
+    }
+
+    [Fact]
+    public async Task Tool_NoAdminKey_Returns401()
+    {
+        var client = await BuildAsync(new FakeRunner(_ => Sample()), 42, key: false);
+        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = "lookup" });
+        r.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 }

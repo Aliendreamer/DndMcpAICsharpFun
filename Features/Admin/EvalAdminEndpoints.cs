@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Chat;
 
@@ -17,16 +19,27 @@ public sealed record EvalTurnResponse(
     IReadOnlyList<ToolCallTrace> ToolCalls,
     long LatencyMs);
 
+/// <summary>One chat tool call: the tool's name and its arguments, as the model would send them.</summary>
+public sealed record EvalToolRequest(string Name, Dictionary<string, JsonElement>? Arguments = null, long? UserId = null);
+
 /// <summary>Seam over <see cref="DndChatService.RunTurnAsync"/> so the endpoint is testable without the chat stack.</summary>
 public interface IEvalTurnRunner
 {
     Task<ChatTurnResult> RunAsync(string prompt, long userId, bool allowWebSearch, CancellationToken ct);
+
+    /// <summary>Runs one chat tool by name; null when the chat offers no tool of that name.</summary>
+    Task<ToolCallTrace?> RunToolAsync(
+        string name, IReadOnlyDictionary<string, object?> arguments, long userId, CancellationToken ct);
 }
 
 public sealed class DndChatEvalTurnRunner(DndChatService chat) : IEvalTurnRunner
 {
     public Task<ChatTurnResult> RunAsync(string prompt, long userId, bool allowWebSearch, CancellationToken ct) =>
         chat.RunTurnAsync([new ChatMessage(ChatRole.User, prompt)], userId, allowWebSearch, ct);
+
+    public Task<ToolCallTrace?> RunToolAsync(
+        string name, IReadOnlyDictionary<string, object?> arguments, long userId, CancellationToken ct) =>
+        chat.RunToolAsync(name, arguments, userId, ct);
 }
 
 /// <summary>Resolves the seeded <c>test</c> user's id (null when absent).</summary>
@@ -84,6 +97,42 @@ public static class EvalAdminEndpoints
             return Results.Ok(new EvalTurnResponse(
                 ollama.Value.ChatModel,
                 turn.Text, turn.OfferedTools, turn.ToolCalls, turn.LatencyMs));
+        });
+
+        // POST /admin/eval/tool — runs one chat tool (MCP or in-process, e.g. ask_rules) and returns its
+        // full, uncut result, so saved eval turns can be replayed against the model with other prompts.
+        group.MapPost("/eval/tool", async (
+            EvalToolRequest? body,
+            IEvalTurnRunner runner,
+            IEvalUserResolver users,
+            CancellationToken ct) =>
+        {
+            if (body is null || string.IsNullOrWhiteSpace(body.Name))
+                return Results.Problem("name is required.", statusCode: StatusCodes.Status400BadRequest);
+
+            var userId = body.UserId ?? await users.ResolveTestUserAsync(ct);
+            if (userId is null)
+                return Results.Problem("No userId supplied and the seeded 'test' user was not found.",
+                    statusCode: StatusCodes.Status400BadRequest);
+
+            var arguments = (body.Arguments ?? []).ToDictionary(kv => kv.Key, kv => (object?)kv.Value);
+            ToolCallTrace? trace;
+            try
+            {
+                trace = await runner.RunToolAsync(body.Name, arguments, userId.Value, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem($"Tool failed: {ex.Message}", statusCode: StatusCodes.Status502BadGateway);
+            }
+
+            return trace is null
+                ? Results.Problem($"The chat offers no tool named '{body.Name}'.", statusCode: StatusCodes.Status404NotFound)
+                : Results.Ok(trace);
         });
 
         return group;

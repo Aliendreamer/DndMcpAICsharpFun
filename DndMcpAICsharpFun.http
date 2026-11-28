@@ -180,6 +180,15 @@ Content-Type: application/json
 
 { "prompt": "What hit die does a Wizard have in the 2014 Player's Handbook?" }
 
+### Admin — Eval — Run one chat tool (MCP or in-process, e.g. ask_rules) and return its full result
+# Replays a saved eval turn's tool calls with uncut results. userId optional (defaults to the seeded 'test' user).
+# 400 = no name / no test user; 404 = the chat offers no such tool; 502 = the tool failed.
+POST {{baseUrl}}/admin/eval/tool
+X-Admin-Api-Key: {{adminKey}}
+Content-Type: application/json
+
+{ "name": "ask_rules", "arguments": { "question": "How does concentration work?" } }
+
 ### Admin — Validate the entire canonical corpus
 # Response shape:
 # { "filesScanned": N, "totalEntities": N, "failures": [], "warnings": [],
