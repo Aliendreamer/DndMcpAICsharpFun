@@ -108,6 +108,8 @@ internal static class ChatExtensions
                 o.Seed ??= s.Seed;
                 o.MaxOutputTokens ??= s.MaxOutputTokens;
             })
+            // Innermost, so every request that ends in tool results (each tool round) carries the closing message.
+            .Use(c => new Features.Chat.AnswerFromResultsChatClient(c))
             .Build();
     }
 }
