@@ -16,6 +16,8 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 
 ## Owner-requested LATER items (added 2026-11-08). Not started; pick up after the current extraction review work.
 
+0. SOURCE PAGE LINKS IN THE CHAT UI (owner idea, 2026-11-28): under each answer, show the book pages the tool results came from as quick links (open the book/page image) so a user can check the answer fast. Results already carry book + printed page (F6); search_dnd results lack them (F2). Needs: collect cited entities/blocks per turn, page-image or PDF viewer route, UI chips. Brainstorm first.
+
 1b. Standalone desktop app — a separate desktop client (owner, 2026-11-08); brainstorm together with the mobile app (shared client? MAUI covers both).
 1. Standalone mobile app — a separate mobile client for the companion (not just the responsive Blazor UI). Needs brainstorming: platform (.NET MAUI vs PWA vs native), offline needs, which features (chat, heroes, campaigns, review?), auth against this host.
 2. MCP enhancement — improve the MCP server/tools surface (/mcp). Needs brainstorming: which tools to add/change, external-client use (Claude Desktop etc.), auth, tool quality (= null optional params rule, routing).
