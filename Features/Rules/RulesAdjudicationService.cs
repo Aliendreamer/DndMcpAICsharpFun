@@ -10,15 +10,48 @@ namespace DndMcpAICsharpFun.Features.Rules;
 /// rulebooks so monster/lore prose is excluded, and returns cited passages for the chat persona to
 /// frame into a ruling. Not ownership-gated. Does NOT call an LLM.
 /// </summary>
-public sealed class RulesAdjudicationService(IRagRetrievalService rag, IEntityRetrievalService? entities = null)
+public sealed class RulesAdjudicationService(
+    IRagRetrievalService rag, IEntityRetrievalService? entities = null, NamedEntityLookup? holders = null)
 {
+    /// <summary>How many of the top prose passages may give way to the whole rule entity they were cut from.</summary>
+    private const int WholeRulePassages = 2;
+
     public async Task<RulesRulingResult> AskAsync(
         string question, IReadOnlyList<string>? ruleTopics, DndVersion? edition, CancellationToken ct)
     {
         var ruling = await AskProseAsync(question, ruleTopics, edition, ct);
+        ruling = ruling with { Passages = await WholeRulesAsync(ruling.Passages, ct) };
         return await BestEntityAsync(question, ct) is { } entity
-            ? ruling with { Passages = [entity, .. ruling.Passages] }
+            ? ruling with { Passages = [entity, .. ruling.Passages.Where(p => p.Text != entity.Text)] }
             : ruling;
+    }
+
+    /// <summary>
+    /// A top prose passage is a cut of its section, and the cut loses tables ("Fast 30 miles -5 penalty to passive
+    /// Wisdom (Perception)" on Travel Pace); the core-rulebook entity that holds it, when short, stands in for it.
+    /// Passages that come from the same entity show it once, where the first stood.
+    /// </summary>
+    private async Task<IReadOnlyList<CitedPassage>> WholeRulesAsync(IReadOnlyList<CitedPassage> passages, CancellationToken ct)
+    {
+        if (holders is null) return passages;
+        var result = new List<CitedPassage>(passages.Count);
+        var wholes = new List<string>();   // in normal form
+        for (var i = 0; i < passages.Count; i++)
+        {
+            var p = passages[i];
+            if (i < WholeRulePassages && await holders.HolderTextAsync(p.Text, RuleSources.Keys, ct) is { } whole)
+            {
+                var normal = NamedEntityLookup.Normal(whole);
+                if (wholes.Contains(normal)) continue;
+                wholes.Add(normal);
+                result.Add(p with { Text = whole });
+                continue;
+            }
+            // A later excerpt of a rule already shown whole adds nothing.
+            var text = NamedEntityLookup.Normal(p.Text);
+            if (!wholes.Exists(w => w.Contains(text, StringComparison.Ordinal))) result.Add(p);
+        }
+        return result;
     }
 
     /// <summary>

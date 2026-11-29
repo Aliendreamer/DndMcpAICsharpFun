@@ -47,7 +47,35 @@ public sealed partial class NamedEntityLookup
     private sealed record Snapshot(
         ILookup<string, Entry> ByName, ILookup<string, Entry> ByWordName,
         IReadOnlyDictionary<string, List<Entry>> ByPhrase, IReadOnlyDictionary<string, List<Entry>> ByHeadingWord,
-        DateTimeOffset BuiltAt);
+        IReadOnlyList<(Entry Entry, string Text)> Holders, DateTimeOffset BuiltAt);
+
+    /// <summary>A whole entity text no longer than this may stand in for a prose excerpt cut from it.</summary>
+    public const int MaxHolderChars = 4000;
+    // The excerpt's opening that must appear in the entity; shorter openings match too much.
+    private const int ProbeChars = 120;
+    private const int MinProbeChars = 40;
+
+    /// <summary>
+    /// The text of the shortest entity of one of the books (up to <see cref="MaxHolderChars"/>) that holds the
+    /// opening of a prose excerpt, or null. Prose blocks lose tables (Travel Pace) that the entity text keeps.
+    /// </summary>
+    public async Task<string?> HolderTextAsync(string excerpt, IReadOnlyCollection<string> sourceBooks, CancellationToken ct)
+    {
+        var probe = Normal(excerpt);
+        if (probe.Length < MinProbeChars) return null;
+        if (probe.Length > ProbeChars)
+        {
+            var cut = probe.LastIndexOf(' ', ProbeChars);
+            probe = probe[..(cut >= MinProbeChars ? cut : ProbeChars)];
+        }
+        var snap = await GetAsync(ct);
+        return snap.Holders
+            .Where(h => sourceBooks.Contains(h.Entry.SourceBook, StringComparer.OrdinalIgnoreCase)
+                && h.Text.Contains(probe, StringComparison.Ordinal))
+            .Select(h => h.Entry.Raw)
+            .OrderBy(t => t.Length)
+            .FirstOrDefault();
+    }
 
     /// <summary>The ids the query names, with the length of the naming phrase; a whole-name match first.</summary>
     public async Task<IReadOnlyList<(string Id, int NameLength)>> FindAsync(
@@ -156,6 +184,7 @@ public sealed partial class NamedEntityLookup
             var byWordName = new List<(string Name, Entry Entry)>();
             var byPhrase = new Dictionary<string, List<Entry>>(StringComparer.Ordinal);
             var byHeadingWord = new Dictionary<string, List<Entry>>(StringComparer.Ordinal);
+            var holders = new List<(Entry, string)>();
             static void Add(Dictionary<string, List<Entry>> index, string key, Entry e)
             {
                 if (!index.TryGetValue(key, out var list)) index[key] = list = [];
@@ -164,6 +193,7 @@ public sealed partial class NamedEntityLookup
             foreach (var h in all)
             {
                 var e = new Entry(h.Envelope.Id, h.Envelope.CanonicalText, h.Envelope.SourceBook);
+                if (e.Raw.Length <= MaxHolderChars) holders.Add((e, Normal(e.Raw)));
                 var name = Normal(h.Envelope.Name);
                 if (name.Contains(' ')) byName.Add((name, e));
                 // A one-word Rule or Lore title is a topic ("Fire", "Cover"), not a thing the question names.
@@ -175,7 +205,7 @@ public sealed partial class NamedEntityLookup
             }
             _snapshot = new Snapshot(byName.ToLookup(x => x.Name, x => x.Entry, StringComparer.Ordinal),
                 byWordName.ToLookup(x => x.Name, x => x.Entry, StringComparer.Ordinal), byPhrase, byHeadingWord,
-                DateTimeOffset.UtcNow);
+                holders, DateTimeOffset.UtcNow);
             _logger.LogInformation("Named-entity lookup built: {Count} entities, {Phrases} printed names",
                 all.Count, byPhrase.Count);
             return _snapshot;

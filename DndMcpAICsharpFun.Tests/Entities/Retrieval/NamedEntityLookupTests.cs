@@ -197,4 +197,35 @@ public sealed class NamedEntityLookupTests
 
         results.Select(r => r.Id).Should().Equal("mm14.monster.banshee");
     }
+
+
+    private const string TravelProse =
+        "While traveling, a group of adventurers can move at a normal, fast, or slow pace, as shown on the Travel Pace table.";
+
+    [Fact]
+    public async Task A_prose_excerpt_finds_the_shortest_entity_of_the_books_that_holds_it()
+    {
+        var index = Index(
+            Hit("phb14.rule.movement", "Movement", EntityType.Rule, "Movement. Speed. Every character and monster has a speed, the distance it can walk in 1 round. " +
+                TravelProse + " Forced March. Mounts and Vehicles. Difficult Terrain. Jumping. Climbing and Swimming."),
+            Hit("phb14.rule.travel-pace", "Travel Pace", EntityType.Rule,
+                "Travel Pace\n" + TravelProse + "\nFast 30 miles -5 penalty to passive Wisdom (Perception) scores"),
+            Hit("egw.lore.travel", "Travel", EntityType.Lore, TravelProse, "EGW"));
+
+        // Line breaks and punctuation differ between the prose and the entity text.
+        (await index.HolderTextAsync(TravelProse.Replace(", ", ",\n"), ["PHB", "DMG"], CancellationToken.None))
+            .Should().Contain("-5 penalty");
+    }
+
+    [Fact]
+    public async Task No_holder_for_a_short_excerpt_another_book_or_a_text_past_the_cap()
+    {
+        var index = Index(
+            Hit("phb14.rule.short", "Short", EntityType.Rule, "You can move."),
+            Hit("egw.lore.travel", "Travel", EntityType.Lore, TravelProse, "EGW"),
+            Hit("phb14.rule.long", "Long", EntityType.Rule, "Long. " + new string('x', NamedEntityLookup.MaxHolderChars) + " " + TravelProse));
+
+        (await index.HolderTextAsync("You can move.", ["PHB"], CancellationToken.None)).Should().BeNull();
+        (await index.HolderTextAsync(TravelProse, ["PHB", "DMG"], CancellationToken.None)).Should().BeNull();
+    }
 }

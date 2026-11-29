@@ -3,6 +3,7 @@ using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Features.Rules;
+using DndMcpAICsharpFun.Features.VectorStore.Entities;
 
 using FluentAssertions;
 
@@ -115,6 +116,38 @@ public sealed class RulesAdjudicationServiceTests
 
         (await svc.AskAsync("grappling", ruleTopics: null, edition: null, CancellationToken.None))
             .Passages.Select(p => p.Text).Should().Equal("Grappling rule text");
+    }
+
+
+    private static NamedEntityLookup Holders(params (string Id, string Book, string Text)[] rows)
+    {
+        var store = Substitute.For<IEntityVectorStore>();
+        IReadOnlyList<EntitySearchHit> hits = [.. rows.Select(r => new EntitySearchHit(new EntityEnvelope(
+            r.Id, EntityType.Rule, r.Id, r.Book, "Edition2014", null, new FirstAppearance(r.Book, "Edition2014"),
+            [], [], r.Text, default), 0f, r.Id))];
+        store.ScrollAllAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(hits));
+        return new NamedEntityLookup(store, Microsoft.Extensions.Logging.Abstractions.NullLogger<NamedEntityLookup>.Instance);
+    }
+
+    [Fact]
+    public async Task A_top_prose_excerpt_gives_way_to_the_whole_rule_that_holds_it()
+    {
+        // The prose block opens the Travel Pace section but lost its table; the rule entity holds both.
+        const string opening = "While traveling, a group of adventurers can move at a normal, fast, or slow pace, as shown on the table.";
+        const string forced = "The Travel Pace table assumes that characters travel for 8 hours in day, at the risk of exhaustion.";
+        const string whole = "Travel Pace\n" + opening + "\n" + forced + "\nFast 30 miles -5 penalty to passive Wisdom (Perception) scores";
+        var rag = Substitute.For<IRagRetrievalService>();
+        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
+            .Returns(Results((opening, "PlayerHandbook 2014"), (forced, "PlayerHandbook 2014"), ("Grappling rule text", "PlayerHandbook 2014"),
+                ("Fast 30 miles -5 penalty to passive Wisdom (Perception) scores", "PlayerHandbook 2014")));
+        var svc = new RulesAdjudicationService(rag, holders: Holders(("phb14.rule.travel-pace", "PHB", whole)));
+
+        var result = await svc.AskAsync("fast pace for a day", ruleTopics: null, edition: null, CancellationToken.None);
+
+        // Both top excerpts came from the one rule: it is shown once, where the first stood; a later excerpt
+        // of it adds nothing.
+        result.Passages.Select(p => p.Text).Should().Equal(whole, "Grappling rule text");
+        result.Passages[0].SourceBook.Should().Be("PlayerHandbook 2014");
     }
 
     [Fact]
