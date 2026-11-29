@@ -70,6 +70,52 @@ public sealed class ConversationNotesWriterTests
     }
 
     [Fact]
+    public async Task A_message_that_only_asks_is_left_out_with_its_reply()
+    {
+        var client = new FakeChatClient();
+        var writer = new ConversationNotesWriter(client);
+
+        await writer.WriteAsync(
+            "Pip is a level 6 rogue",
+            [
+                new ChatMessage(ChatRole.User, "How long is a short rest?"),
+                new ChatMessage(ChatRole.Assistant, "At least 1 hour. Anything else?"),
+                new ChatMessage(ChatRole.User, "What level am I now that I levelled up?"),
+                new ChatMessage(ChatRole.User, "Pip reached level 7!"),
+            ],
+            CancellationToken.None);
+
+        var ask = client.LastMessages![1].Text;
+        ask.Should().NotContain("short rest").And.NotContain("Anything else");
+        // A question about the player themselves can carry a fact, so it stays.
+        ask.Should().Contain("Player: What level am I now that I levelled up?");
+        ask.Should().Contain("Player: Pip reached level 7!");
+        ask.Should().Contain("Keep every line of the current notes that is still true");
+    }
+
+    [Fact]
+    public async Task Only_questions_send_no_new_facts()
+    {
+        var client = new FakeChatClient();
+        var writer = new ConversationNotesWriter(client);
+
+        await writer.WriteAsync(
+            "Pip is a level 7 rogue",
+            [new ChatMessage(ChatRole.User, "What does fireball do?"), new ChatMessage(ChatRole.Assistant, "8d6 fire damage.")],
+            CancellationToken.None);
+
+        client.LastMessages![1].Text.Should().Contain("New player messages:\n(no new facts)");
+    }
+
+    [Theory]
+    [InlineData("How long is a short rest?", true)]
+    [InlineData("Can my rogue use Cunning Action to Dash?", false)]
+    [InlineData("I play a level 3 rogue.", false)]
+    [InlineData("", false)]
+    public void Only_asks_is_a_question_without_I_my_we_or_our(string text, bool expected) =>
+        ConversationNotesWriter.OnlyAsks(text).Should().Be(expected);
+
+    [Fact]
     public async Task First_notes_say_none_yet()
     {
         var client = new FakeChatClient();

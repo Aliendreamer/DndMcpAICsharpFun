@@ -52,6 +52,9 @@ the existing Clear deletes the notes too.
    player asked and rules answers. It lives as a constant next to the service (or a file beside the persona) and
    the test harness copies it; the harness is the check that they agree. The writer gets the player's messages
    plus only the assistant's closing question, so the assistant's own suggestions are never recorded as facts.
+   A player message that only asks (ends in "?" with no I/my/me/we/our/us) is left out with its reply, and the
+   prompt tells the writer to keep every still-true line of the current notes. Measured notes-only over 10
+   conversations × 3 seeds: facts kept 27/30 → 30/30, question lines 157 → 21, notes time 91 s → 54 s.
 
 5. **Persistence: a `ChatNotes` table.** Columns: `Id`, `UserId`, `CampaignId?`, `HeroId?`, `Notes` (text),
    `CoveredMessages` (int), `UpdatedAt`. Unique index on (`UserId`, `CampaignId`, `HeroId`) — note: Postgres

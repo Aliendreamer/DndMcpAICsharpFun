@@ -8,12 +8,13 @@ Commands (REPLAY_DIR holds the shared replay cache):
   needs                      -> uncached tool calls (one JSON per line) for replay/fetch.sh
   run <persona.md> [--closing F] [--label L] [ids]
 """
-import json, os, sys, time, urllib.request
+import json, os, re, sys, time, urllib.request
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(H, "..", "replay"))
 import replay as R  # noqa: E402
 
 WINDOW, EVERY, KEEP = 12, 5, 2
+SEED = 42
 D = R.D
 PEND = D + "/pending-multiturn.json"
 NOTES_SYSTEM = "You keep short notes for a D&D assistant about one player's conversation. Return the updated notes only."
@@ -28,7 +29,7 @@ NOTES_IN_CHAT = "Notes on this conversation so far (from earlier messages the pl
 
 def chat(msgs, tools=None, think=None, num_predict=4096):
     b = {"model": "qwen3:8b", "messages": msgs, "stream": False,
-         "options": {"num_ctx": 12288, "temperature": 0.6, "top_p": 0.95, "top_k": 20, "seed": 42, "num_predict": num_predict}}
+         "options": {"num_ctx": 12288, "temperature": 0.6, "top_p": 0.95, "top_k": 20, "seed": SEED, "num_predict": num_predict}}
     if tools: b["tools"] = tools
     if think is not None: b["think"] = think
     req = urllib.request.Request("http://ollama:11434/api/chat", json.dumps(b).encode(), {"content-type": "application/json"})
@@ -54,18 +55,26 @@ def dialog_lines(user, assistant):
         out += "\nAssistant asked: " + a[cut + 1:].strip()
     return out
 
-def notes_for(cid, exs, notes_cache):
-    """Notes as the chat would hold them after the last exchange: (notes, exchanges covered, seconds spent)."""
+def notes_for(cid, exs, notes_cache, variant="statements"):
+    """Notes as the chat would hold them after the last exchange: (notes, exchanges covered, seconds spent).
+    variant "statements" (production, ConversationNotesWriter): leave out player messages that only ask (a question
+    with no I/my/we/our) with their reply, and tell the writer to keep the current notes' lines. "current" is the
+    earlier writer (every player message, no keep-lines sentence), kept for comparison:
+    `multiturn.py notes current,statements 1,2,3` (2026-11-29: facts kept 27/30 vs 30/30, question lines 157 vs 21)."""
     notes, covered, spent = "", 0, 0.0
     for n in range(1, len(exs) + 1):
         if n % EVERY or n - KEEP <= covered: continue
         upto = n - KEEP
         k = f"{cid}|{upto}"
         if k not in notes_cache:
-            dialog = "\n".join(dialog_lines(u, a) for u, a in exs[covered:upto])
+            turns = exs[covered:upto]
+            if variant == "statements":
+                turns = [(u, a) for u, a in turns if not (u.strip().endswith("?") and not FIRST_PERSON.search(u))]
+            dialog = "\n".join(dialog_lines(u, a) for u, a in turns) or "(no new facts)"
+            ask = NOTES_ASK if variant != "statements" else NOTES_ASK.replace("Update the notes. ", "Update the notes. " + KEEP_LINES)
             t = time.time()
             m = chat([{"role": "system", "content": NOTES_SYSTEM},
-                      {"role": "user", "content": NOTES_ASK.format(notes=notes or "(none yet)", dialog=dialog)}], think=False, num_predict=400)
+                      {"role": "user", "content": ask.format(notes=notes or "(none yet)", dialog=dialog)}], think=False, num_predict=400)
             notes_cache[k] = {"notes": m.get("content", "").strip(), "secs": round(time.time() - t, 1)}
         notes, covered = notes_cache[k]["notes"], upto
         spent += notes_cache[k]["secs"]
@@ -86,8 +95,36 @@ def answer(msgs, question, tools, cache, closing, pend):
             msgs.append({"role": "tool", "content": cache[R.key(n, g)]})
     return m.get("content", ""), status, called
 
+FIRST_PERSON = re.compile(r"\b(i|i'm|im|my|me|we|we're|our|us)\b", re.I)
+KEEP_LINES = ("Keep every line of the current notes that is still true, word for word, unless the player changed it; "
+              "never drop a fact because the new messages do not repeat it. ")
+
+def notes_check(variants, seeds):
+    """Notes only (no answers): for each variant and seed, write the notes of every conversation and check that the
+    planted facts survive (notesMustContain), nothing invented leaks (notesMustNotContain), and count question lines."""
+    data = json.load(open(os.path.join(H, "conversations.json")))
+    global SEED
+    for v in variants:
+        kept = leaks = noise = total = 0; t0 = time.time(); lost = []
+        for s in seeds:
+            SEED = s
+            for i, conv in enumerate(data["conversations"]):
+                exs = exchanges(conv, data["fillers"], i * 3)
+                notes, _, _ = notes_for(conv["id"], exs, {}, v)
+                if not notes: continue
+                low = notes.lower(); total += 1
+                must = conv.get("notesMustContain", [])
+                if all(m.lower() in low for m in must): kept += 1
+                else: lost.append(f"{conv['id']}@{s}")
+                leaks += any(m.lower() in low for m in conv.get("notesMustNotContain", []))
+                noise += sum(1 for line in notes.splitlines() if re.search(r"\basked\b|\basks\b|\?\s*$", line, re.I))
+        print(f"{v:10} facts kept {kept}/{total}, leaks {leaks}, question lines {noise}, {round(time.time() - t0)}s, lost {lost}", flush=True)
+
 def main():
     a = sys.argv[1:]; cmd = a.pop(0); cache = R.load(R.CACHE, {})
+    if cmd == "notes":
+        notes_check(a[0].split(","), [int(x) for x in a[1].split(",")])
+        return
     if cmd == "needs":
         if "__tools__" not in cache: print("LIST")
         seen = set()
