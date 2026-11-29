@@ -148,6 +148,45 @@ public sealed class NamedEntityLookupTests
             .Should().Equal("indomitable");
     }
 
+    private const string BansheeText =
+        "Banshee — Medium undead\nSaving Throws: wis +2\nActions:\n" +
+        "  Horrifying Visage: Each creature must succeed on a DC 13 Wisdom saving throw.\n" +
+        "  Wail (1/Day): The banshee releases a mournful wail.";
+
+    [Fact]
+    public void A_stored_one_word_feature_line_is_a_heading_word()
+    {
+        NamedEntityLookup.HeadingWords(BansheeText).Should().Equal("wail");
+    }
+
+    [Fact]
+    public async Task A_one_word_stat_block_feature_names_its_monster_whatever_type_was_guessed()
+    {
+        var corpus = Corpus.Append(Hit("mm14.monster.banshee", "Banshee", EntityType.Monster, BansheeText, "MM")).ToArray();
+        (await Index(corpus).FindAsync("Wail", null, CancellationToken.None))
+            .Select(f => f.Id).Should().Equal("mm14.monster.banshee");
+    }
+
+    [Fact]
+    public async Task A_feature_the_guessed_book_lacks_is_found_in_the_book_that_holds_it()
+    {
+        var corpus = Corpus
+            .Append(Hit("mm14.monster.intellect-devourer", "Intellect Devourer", EntityType.Monster,
+                "Intellect Devourer — Tiny aberration\nActions:\n  Devour Intellect: The intellect devourer targets one creature.", "MM"))
+            .Append(Hit("xge.monster.shadow-mastiff", "Shadow Mastiff", EntityType.Monster,
+                "Shadow Mastiff. Ethereal Awareness. It sees.", "XGE"))
+            .ToArray();
+        var index = Index(corpus);
+        // The model guessed the PHB, which holds no Devour Intellect.
+        (await index.FindAsync("Devour Intellect", "PHB", CancellationToken.None))
+            .Select(f => f.Id).Should().Equal("mm14.monster.intellect-devourer");
+        (await index.FindAsync("Ethereal Awareness", "PHB", CancellationToken.None))
+            .Select(f => f.Id).Should().Equal("xge.monster.shadow-mastiff");
+        // A book that holds the feature still narrows to itself.
+        (await index.FindAsync("Flurry of Blows", "PHB", CancellationToken.None))
+            .Select(f => f.Id).Should().Equal("phb14.class.monk");
+    }
+
     [Fact]
     public async Task A_named_feature_the_vectors_missed_joins_the_results_first()
     {

@@ -86,7 +86,8 @@ public sealed partial class NamedEntityLookup
         if (phrases.Count == 0 && words.Count == 0) return [];
         var snap = await GetAsync(ct);
         bool InBook(Entry e) => sourceBook is null || string.Equals(e.SourceBook, sourceBook, StringComparison.OrdinalIgnoreCase);
-        // The book is the model's guess: a name it does not hold ("Samurai" with PHB) is found in the book that does.
+        // The book is the model's guess: a name or feature it does not hold ("Samurai" or "Devour Intellect" with
+        // PHB) is found in the book that does.
         IEnumerable<Entry> Named(IEnumerable<Entry> all) { var inBook = all.Where(InBook).ToList(); return inBook.Count > 0 ? inBook : all; }
 
         var found = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -97,7 +98,7 @@ public sealed partial class NamedEntityLookup
             if (!snap.ByPhrase.TryGetValue(phrase, out var holders) || holders.Count > MaxTextMatches) continue;
             // The entry that heads the feature outranks those that only mention it ("your Flurry of Blows").
             var heading = Heading(phrase);
-            foreach (var e in holders.Where(InBook)) Keep(e.Id, phrase.Length + (heading.IsMatch(e.Raw) ? 1 : 0));
+            foreach (var e in Named(holders)) Keep(e.Id, phrase.Length + (heading.IsMatch(e.Raw) ? 1 : 0));
         }
         // One word names too much in lower case ("fire", "level"); written capitalised it names a thing:
         // "Samurai" the subclass, "Indomitable" the feature that heads a paragraph of the fighter.
@@ -106,7 +107,7 @@ public sealed partial class NamedEntityLookup
             var byName = snap.ByWordName[word].ToList();
             if (byName.Count <= MaxTextMatches) foreach (var e in Named(byName)) Keep(e.Id, 1000 + word.Length);
             if (snap.ByHeadingWord.TryGetValue(word, out var heads) && heads.Count <= MaxTextMatches)
-                foreach (var e in heads.Where(InBook)) Keep(e.Id, word.Length + 1);
+                foreach (var e in Named(heads)) Keep(e.Id, word.Length + 1);
         }
         return [.. found.OrderByDescending(kv => kv.Value).Select(kv => (kv.Key, kv.Value))];
     }
@@ -119,11 +120,15 @@ public sealed partial class NamedEntityLookup
     private static partial Regex CapitalisedWord();
 
     /// <summary>The one-word headings a text prints: a paragraph opened by a single word and a full stop
-    /// ("Indomitable. Beginning at 9th level…"), at a line start or after a sentence (lost line breaks).</summary>
+    /// ("Indomitable. Beginning at 9th level…"), at a line start or after a sentence (lost line breaks),
+    /// or a stat-block feature as stored, indented before a colon ("  Wail (1/Day): The banshee…").</summary>
     internal static IEnumerable<string> HeadingWords(string text) =>
-        HeadingWord().Matches(text).Select(m => Normal(m.Groups[1].Value)).Distinct(StringComparer.Ordinal);
+        HeadingWord().Matches(text).Select(m => Normal(m.Groups["w"].Value)).Distinct(StringComparer.Ordinal);
 
-    [GeneratedRegex(@"(?:^|[.!?]\s+)(\p{Lu}[\p{L}'’-]{3,})(?: \([^)\n]*\))?\.\s+\p{Lu}", RegexOptions.Multiline)]
+    [GeneratedRegex(
+        @"(?:^|[.!?]\s+)(?<w>\p{Lu}[\p{L}'’-]{3,})(?: \([^)\n]*\))?\.\s+\p{Lu}" +
+        @"|^[ ]{2,}(?<w>\p{Lu}[\p{L}'’-]{3,})(?: \([^)\n]*\))?: ",
+        RegexOptions.Multiline)]
     private static partial Regex HeadingWord();
 
     // The phrase as a heading: opening a line before "." or ":", or run into the next sentence's capital
