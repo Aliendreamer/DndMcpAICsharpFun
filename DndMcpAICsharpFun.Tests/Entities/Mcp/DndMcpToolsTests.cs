@@ -47,6 +47,19 @@ file sealed class RecordingEntityService : IEntityRetrievalService
     public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) => Task.FromResult<IList<EntityDiagnosticResult>>([]);
 }
 
+file sealed class FuncEntityService(Func<EntitySearchQuery, IList<EntitySearchResult>> search) : IEntityRetrievalService
+{
+    public List<EntitySearchQuery> Queries { get; } = [];
+    public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) => Task.FromResult<EntityFullResult?>(null);
+    public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct)
+    {
+        Queries.Add(query);
+        return Task.FromResult(search(query));
+    }
+    public Task<EntitySetResult> ListAsync(EntitySearchQuery query, int cap, CancellationToken ct) => Task.FromResult(new EntitySetResult(0, 0, []));
+    public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) => Task.FromResult<IList<EntityDiagnosticResult>>([]);
+}
+
 file sealed class FakeFusedService : IFusedRetrievalService
 {
     public IReadOnlyList<FusedCandidate> FusedResults { get; set; } = [];
@@ -194,7 +207,46 @@ public class DndMcpToolsTests
 
         await tools.search_entities("Demogorgon", type: "Monster", sourceBook: "Mordenkainen's Tome of Foes");
 
-        entities.Queries.Should().ContainSingle().Which.SourceBook.Should().Be("MTF");
+        entities.Queries[0].SourceBook.Should().Be("MTF");
+    }
+
+    private static EntitySearchResult Spell(string name, string id) =>
+        new(id, EntityType.Spell, name, "PHB", "Edition2014", null, [], name + " text", 0.9f);
+
+    [Fact]
+    public async Task search_entities_drops_a_guessed_filter_that_hides_the_entity_the_query_names()
+    {
+        // The model guessed Disintegrate is 7th level; it is 6th.
+        var entities = new FuncEntityService(q => q.SpellLevel == 7
+            ? [Spell("Sequester", "phb14.spell.sequester")]
+            : [Spell("Disintegrate", "phb14.spell.disintegrate")]);
+        var tools = MakeTools(entity: entities);
+
+        var json = await tools.search_entities("disintegrate spell", spellLevel: 7, sourceBook: "XGE");
+
+        json.Should().Contain("phb14.spell.disintegrate").And.NotContain("sequester");
+        entities.Queries.Select(q => (q.SpellLevel, q.SourceBook)).Should().Equal((7, "XGE"), (null, null));
+    }
+
+    [Fact]
+    public async Task search_entities_keeps_the_filters_when_their_results_name_the_entity_or_nothing_named_is_found()
+    {
+        var named = new FuncEntityService(_ => [Spell("Fireball", "phb14.spell.fireball")]);
+        await MakeTools(entity: named).search_entities("Fireball", spellLevel: 3);
+        named.Queries.Should().ContainSingle();
+
+        // Nothing named either way: the model's filters stand ("fire spells of 3rd level").
+        var unnamed = new FuncEntityService(q => q.SpellLevel == 3 ? [Spell("Fireball", "phb14.spell.fireball")] : [Spell("Wish", "phb14.spell.wish")]);
+        var json = await MakeTools(entity: unnamed).search_entities("fire damage", spellLevel: 3);
+        json.Should().Contain("fireball").And.NotContain("wish");
+    }
+
+    [Fact]
+    public async Task search_entities_returns_at_least_three_results()
+    {
+        var entities = new RecordingEntityService();
+        await MakeTools(entity: entities).search_entities("Niv-Mizzet", topK: 1);
+        entities.Queries[0].TopK.Should().Be(3);
     }
 
     [Fact]

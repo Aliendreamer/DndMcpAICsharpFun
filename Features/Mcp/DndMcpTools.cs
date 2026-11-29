@@ -77,31 +77,47 @@ public sealed class DndMcpTools(
         var entityType = Enum.TryParse<EntityType>(type, out var t) ? t : (EntityType?)null;
         var bookKey = BookCatalog.ResolveKey(sourceBook);
 
-        var results = await SearchEntitiesAsync(bookKey);
-        // A book the entity is not in (a wrong guess by the model) must not hide the answer.
-        if (results.Count == 0 && bookKey is not null)
-            results = await SearchEntitiesAsync(null);
+        // One result is too few: the model asked topK 1 for Niv-Mizzet and got his lore entry, not the stat block.
+        topK = Math.Max(topK, MinEntityResults);
+
+        var results = await SearchEntitiesAsync(bookKey, keyword, crMax, spellLevel);
+        // The book, keyword, CR and level are the model's guesses (Disintegrate as 7th level, the Samurai in SCAG):
+        // when they hide the entity the query names, search without them.
+        var guessed = bookKey is not null || keyword is not null || crMax is not null || spellLevel is not null;
+        if (guessed && !results.Any(r => NamedIn(query, r.Name)))
+        {
+            var open = await SearchEntitiesAsync(null, null, null, null);
+            if (results.Count == 0 || open.Any(r => NamedIn(query, r.Name)))
+                results = open;
+        }
 
         if (results.Count == 0)
             return "No entities found.";
 
         return SerializeEntityHits(results);
 
-        Task<IList<EntitySearchResult>> SearchEntitiesAsync(string? book) => entityService.SearchAsync(
-            new EntitySearchQuery(
-                QueryText: query,
-                Type: entityType,
-                SourceBook: book,
-                Edition: null,
-                BookType: null,
-                SettingTag: null,
-                Keyword: keyword,
-                CrNumericLte: crMax,
-                CrNumericGte: null,
-                SpellLevel: spellLevel,
-                DamageType: null,
-                TopK: topK), ct);
+        Task<IList<EntitySearchResult>> SearchEntitiesAsync(string? book, string? tag, double? cr, int? level) =>
+            entityService.SearchAsync(
+                new EntitySearchQuery(
+                    QueryText: query,
+                    Type: entityType,
+                    SourceBook: book,
+                    Edition: null,
+                    BookType: null,
+                    SettingTag: null,
+                    Keyword: tag,
+                    CrNumericLte: cr,
+                    CrNumericGte: null,
+                    SpellLevel: level,
+                    DamageType: null,
+                    TopK: topK), ct);
     }
+
+    private const int MinEntityResults = 3;
+
+    /// <summary>Whether the query names the entity, as whole words whatever the case or punctuation.</summary>
+    private static bool NamedIn(string query, string name) =>
+        $" {NamedEntityLookup.Normal(query)} ".Contains($" {NamedEntityLookup.Normal(name)} ", StringComparison.Ordinal);
 
     private static string SerializeEntityHits(IList<EntitySearchResult> results) =>
         JsonSerializer.Serialize(results.Select(r => new
