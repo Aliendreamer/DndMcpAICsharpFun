@@ -175,7 +175,7 @@ public sealed class DndChatService(
         // think-on reasoning cost grows with prompt size, so only the most recent window
         // is sent to the model; full history is still loaded/displayed/persisted.
         messages.AddRange(conversation
-            .Skip(Math.Clamp(coveredMessages, 0, conversation.Count))
+            .Skip(Math.Clamp(coveredMessages, 0, Math.Max(0, conversation.Count - 1)))
             .TakeLast(MaxModelHistoryMessages));
 
         var lastUser = conversation.LastOrDefault(m => m.Role == ChatRole.User)?.Text ?? string.Empty;
@@ -687,6 +687,18 @@ public sealed class DndChatService(
             var bound = NotesWaitBound;
             _notesTask = Task.Run(async () =>
             {
+                try
+                {
+                    await WriteNotesAsync();
+                }
+                catch (Exception ex)
+                {
+                    logger?.LogWarning(ex, "Writing conversation notes failed.");
+                }
+            });
+
+            async Task WriteNotesAsync()
+            {
                 using var cts = new CancellationTokenSource(bound);
                 var written = await notesWriter.WriteAsync(previous, slice, cts.Token);
                 if (string.IsNullOrWhiteSpace(written)) return;
@@ -710,7 +722,7 @@ public sealed class DndChatService(
                 {
                     _notesLock.Release();
                 }
-            });
+            }
         }
         catch (Exception ex)
         {

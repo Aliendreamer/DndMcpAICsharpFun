@@ -334,6 +334,19 @@ public sealed class DndChatServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task RunTurn_never_skips_the_current_prompt_even_when_covered_exceeds_the_conversation()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client);
+        var conversation = Numbered(5);
+        conversation.Add(new ChatMessage(ChatRole.User, "now"));
+
+        await svc.RunTurnAsync(conversation, null, false, CancellationToken.None, notes: "n", coveredMessages: 50);
+
+        client.LastMessages!.Last().Text.Should().Be("now");
+    }
+
+    [Fact]
     public async Task RunTurn_without_notes_is_unchanged()
     {
         var client = new FakeChatClient();

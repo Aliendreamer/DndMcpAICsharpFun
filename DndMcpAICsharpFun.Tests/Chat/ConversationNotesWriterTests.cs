@@ -29,7 +29,44 @@ public sealed class ConversationNotesWriterTests
         var ask = client.LastMessages[1].Text;
         ask.Should().Contain("Current notes:\nPip is a rogue");
         ask.Should().Contain("Player: Pip reached level 7!");
-        ask.Should().Contain("Assistant: Congratulations!");
+        ask.Should().NotContain("Congratulations!");
+    }
+
+    [Fact]
+    public async Task Assistant_text_that_is_not_a_question_is_left_out()
+    {
+        var client = new FakeChatClient();
+        var writer = new ConversationNotesWriter(client);
+
+        await writer.WriteAsync(
+            null,
+            [new ChatMessage(ChatRole.User, "I play Tamsin."), new ChatMessage(ChatRole.Assistant, "You might carry a Staff of Embers.")],
+            CancellationToken.None);
+
+        var ask = client.LastMessages![1].Text;
+        ask.Should().Contain("Player: I play Tamsin.");
+        ask.Should().NotContain("Staff of Embers");
+        ask.Should().NotContain("Assistant");
+    }
+
+    [Fact]
+    public async Task An_assistant_reply_ending_in_a_question_yields_only_its_last_sentence()
+    {
+        var client = new FakeChatClient();
+        var writer = new ConversationNotesWriter(client);
+
+        await writer.WriteAsync(
+            null,
+            [
+                new ChatMessage(ChatRole.User, "I play Tamsin."),
+                new ChatMessage(ChatRole.Assistant, "Welcome, Tamsin! You might have an Intelligence of 19. What school of magic do you favour?"),
+            ],
+            CancellationToken.None);
+
+        var ask = client.LastMessages![1].Text;
+        ask.Should().Contain("Assistant asked: What school of magic do you favour?");
+        ask.Should().NotContain("Intelligence of 19");
+        ask.Should().NotContain("Welcome");
     }
 
     [Fact]

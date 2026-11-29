@@ -25,6 +25,11 @@ words. The notes call SHALL use the chat model with reasoning off and no tools.
 - **WHEN** the player said their character is level 6 and later said the character reached level 7
 - **THEN** the notes state level 7 and do not state level 6
 
+#### Scenario: Assistant suggestions are not recorded as facts
+
+- **WHEN** the assistant suggested gear or details the player never took
+- **THEN** the notes do not contain them
+
 ### Requirement: Notes are written in the background without delaying the reply
 
 The notes SHALL be written after the reply has been added to the conversation and persisted, without delaying

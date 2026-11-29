@@ -17,8 +17,9 @@ WINDOW, EVERY, KEEP = 12, 5, 2
 D = R.D
 PEND = D + "/pending-multiturn.json"
 NOTES_SYSTEM = "You keep short notes for a D&D assistant about one player's conversation. Return the updated notes only."
-NOTES_ASK = ("Current notes:\n{notes}\n\nNew conversation turns:\n{dialog}\n\nUpdate the notes. Keep every fact the player "
-             "gave about themselves and their game: each character's name, class, level, race and ability scores, the "
+NOTES_ASK = ("Current notes:\n{notes}\n\nNew player messages:\n{dialog}\n\nUpdate the notes. Write down only what the player stated or "
+             "chose; never copy suggestions, examples or details the assistant offered unless the player said they take "
+             "them. Keep every fact the player gave about themselves and their game: each character's name, class, level, race and ability scores, the "
              "campaign, the setting and where the party is, house rules, decisions made, and anything they asked you to "
              "remember. When a fact changed, keep only the newest value. Leave out the questions the player asked and the "
              "rules answers; they can be looked up again. At most 150 words, one fact per line.")
@@ -43,6 +44,16 @@ def exchanges(conv, fillers, offset):
         else: out.append(t)
     return out
 
+def dialog_lines(user, assistant):
+    """Writer input as ConversationNotesWriter builds it: the player's message, plus only the assistant's closing question."""
+    out = f"Player: {user}"
+    a = assistant.strip()
+    if a.endswith("?"):
+        body = a[:-1]
+        cut = max(body.rfind(c) for c in ".!?\n")
+        out += "\nAssistant asked: " + a[cut + 1:].strip()
+    return out
+
 def notes_for(cid, exs, notes_cache):
     """Notes as the chat would hold them after the last exchange: (notes, exchanges covered, seconds spent)."""
     notes, covered, spent = "", 0, 0.0
@@ -51,7 +62,7 @@ def notes_for(cid, exs, notes_cache):
         upto = n - KEEP
         k = f"{cid}|{upto}"
         if k not in notes_cache:
-            dialog = "\n".join(f"Player: {u}\nAssistant: {a}" for u, a in exs[covered:upto])
+            dialog = "\n".join(dialog_lines(u, a) for u, a in exs[covered:upto])
             t = time.time()
             m = chat([{"role": "system", "content": NOTES_SYSTEM},
                       {"role": "user", "content": NOTES_ASK.format(notes=notes or "(none yet)", dialog=dialog)}], think=False, num_predict=400)
@@ -107,6 +118,8 @@ def main():
             t = time.time()
             text, status, called = answer(msgs, conv["final"], tools, cache, closing, pend)
             ok = status is None and R.allmatch(conv["facts"], text)
+            leak = name == "summary" and any(s.lower() in notes.lower() for s in conv.get("notesMustNotContain", []))
+            if leak: ok, status = False, "leak"
             rows.append({"id": conv["id"], "variant": name, "pass": ok, "status": status or ("pass" if ok else "fail"),
                          "secs": round(time.time() - t, 1), "promptChars": sum(len(m["content"]) for m in msgs),
                          "tools": called, "notes": notes if name == "summary" else None,

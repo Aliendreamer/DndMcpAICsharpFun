@@ -50,7 +50,8 @@ the existing Clear deletes the notes too.
    "current notes + new turns + instructions", no tools, reasoning off (the existing think-off path), low
    `num_predict` (about 400). The prompt text matches the multi-turn test, tightened: leave out the questions the
    player asked and rules answers. It lives as a constant next to the service (or a file beside the persona) and
-   the test harness copies it; the harness is the check that they agree.
+   the test harness copies it; the harness is the check that they agree. The writer gets the player's messages
+   plus only the assistant's closing question, so the assistant's own suggestions are never recorded as facts.
 
 5. **Persistence: a `ChatNotes` table.** Columns: `Id`, `UserId`, `CampaignId?`, `HeroId?`, `Notes` (text),
    `CoveredMessages` (int), `UpdatedAt`. Unique index on (`UserId`, `CampaignId`, `HeroId`) — note: Postgres

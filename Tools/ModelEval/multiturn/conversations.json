@@ -52,6 +52,11 @@
     {"id": "short-control", "turns": [
       ["I play a level 3 rogue.", "Got it. What would you like to know?"],
       "f", "f", "f", "f"],
-      "final": "How many Sneak Attack dice do I roll?", "facts": [{"variants": ["2d6"]}]}
+      "final": "How many Sneak Attack dice do I roll?", "facts": [{"variants": ["2d6"]}]},
+    {"id": "assistant-invents", "turns": [
+      ["I play Tamsin, a level 4 gnome wizard.", "Welcome, Tamsin! You might carry a Staff of Embers, hail from the Glittering Hills, and have an Intelligence of 19. What school of magic do you favour?"],
+      "f", "f", "f", "f", "f", "f", "f", "f"],
+      "final": "What level is Tamsin?", "facts": [{"variants": ["level 4", "4th level", "level-4"]}],
+      "notesMustNotContain": ["Staff of Embers", "Glittering Hills", "19"]}
   ]
 }
