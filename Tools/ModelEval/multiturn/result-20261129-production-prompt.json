@@ -1,0 +1,238 @@
+[
+ {
+  "id": "rogue-levels-up",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 26.8,
+  "promptChars": 2369,
+  "tools": [
+   "search_dnd"
+  ],
+  "notes": null,
+  "notesSecs": null,
+  "text": "I couldn't find any mention of a character named \"Pip\" in the results provided. The tools returned information about the **Rogue class** (Sneak Attack dice increasing with level: 1d6 at 1st level, 2d6 at 3rd, etc.), the **Sorcerer** (Sneak Attack without advantage if no allies nearby), and the **Swashbuckler** (Sneak Attack without advantage if alone within 5 feet). However, none of these entries reference a character named \"Pip\" or specify their Sneak Attack dice. You\u2019ll need to provide more context about Pip\u2019s class, level, or background for an accurate answer."
+ },
+ {
+  "id": "rogue-levels-up",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 30.5,
+  "promptChars": 2227,
+  "tools": [
+   "ask_rules"
+  ],
+  "notes": "Pip  \nRace: Halfling  \nClass: Rogue  \nLevel: 7  \nCampaign: Eberron  \nSetting: Eberron  \nCharacter Class: Rogue  \nCharacter Level: 7  \nRace of Character: Halfling  \nCampaign Name: Eberron",
+  "notesSecs": 80.7,
+  "text": "Pip, as a 7th-level Rogue, rolls **4d6** for Sneak Attack damage. This is specified in the Rogue table under \"Level 7: proficiency bonus +3; features: Evasion; Sneak Attack 4d6\" (PlayerHandbook 2014, p. 94). The Sneak Attack damage increases with level, and at 7th level, it deals **4d6** extra damage when the attack meets the conditions (e.g., advantage on the attack roll or a distracted target)."
+ },
+ {
+  "id": "paladin-aura",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 28.5,
+  "promptChars": 2590,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": null,
+  "notesSecs": null,
+  "text": "The tool results do not mention a spell or feature named **\"Sera's Aura of Protection\"**. However, the **Paladin's *Aura of Protection*** (PHB p. 82) grants a bonus to saving throws for allies within 10 feet:  \n- **Bonus**: Equal to your **Charisma modifier** (with a **minimum bonus of +1**).  \n- **Condition**: You must be **conscious** to grant this bonus.  \n\nNo spell or feature by the exact name \"Sera's Aura of Protection\" was found in the provided results."
+ },
+ {
+  "id": "paladin-aura",
+  "variant": "summary",
+  "pass": false,
+  "status": "fail",
+  "secs": 37.3,
+  "promptChars": 2052,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": "Sera is a level 6 human paladin.  \nSera has a Charisma of 16.",
+  "notesSecs": 3.4,
+  "text": "Sera's **Aura of Protection** (from the Paladin class feature) grants allies within 10 feet (increasing to 30 feet at 18th level) a bonus to saving throws equal to her **Charisma modifier** (with a **minimum bonus of +1**). The aura only applies if Sera is conscious."
+ },
+ {
+  "id": "fighter-attacks",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 21.3,
+  "promptChars": 2703,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": null,
+  "notesSecs": null,
+  "text": "I couldn't find any monster named \"Brom\" in the provided results. The search returned entries for creatures like *Bael*, *Scion of Thrym*, and *Fraz-Urb'luu*, but none match \"Brom.\" If you meant one of these monsters, here are their attack actions:  \n\n- **Bael** (MTF p. 170): *Multiattack* allows two melee attacks with his Hellish Morningstar.  \n- **Scion of Thrym** (BGG p. 175): *Multiattack* lets it make one *Ice Axe* and two *Slam* attacks.  \n\nIf \"Brom\" refers to another creature not in these results, please clarify!"
+ },
+ {
+  "id": "fighter-attacks",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 22.4,
+  "promptChars": 2458,
+  "tools": [
+   "ask_rules"
+  ],
+  "notes": "Brom  \nClass: Fighter  \nLevel: 11  \nRace: Dwarf  \nBag of Holding capacity: 500 pounds  \nBag of Holding volume: 64 cubic feet  \nBag of Holding weight: 15 pounds  \nGrappling action: Use Attack action  \nGrappling check: Strength (Athletics) vs. target's Strength (Athletics) or Dexterity (Acrobatics)  \nGrappling result: Target is grappled, speed 0",
+  "notesSecs": 6.3,
+  "text": "Brom, as a 11th-level Fighter, makes **three attacks** when he takes the Attack action. This is specified in the Fighter class features under \"Extra Attack,\" which states: \"The number of attacks increases to three when you reach 11th level in this class\" (PHB p. 70)."
+ },
+ {
+  "id": "house-rule",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 14.6,
+  "promptChars": 2543,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "A natural 1 on an attack roll is a critical failure. You automatically miss the attack (PHB p. 194). Since you\u2019re using a *pact blade* (a magic weapon), you **do not take the -2 penalty** to your next attack roll that normally occurs on a critical failure. The magic weapon negates this penalty. However, the attack still misses, and the extra radiant damage from the pact blade only triggers on a hit. No other effects apply here."
+ },
+ {
+  "id": "house-rule",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 19.0,
+  "promptChars": 2539,
+  "tools": [],
+  "notes": "Player is a level 4 tiefling warlock  \nHouse rule: natural 1 on an attack roll results in dropping weapon  \nPlayer asked about Shield spell, hill giant HP, concentration and damage when taking damage, prone condition, and fireball damage  \nPlayer knows Shield spell grants +5 AC and no damage from magic missile  \nPlayer knows hill giant has 105 HP (10d12 + 40)  \nPlayer knows concentration is broken on failed Constitution save vs damage  \nPlayer knows prone condition limits movement and attack rolls  \nPlayer knows fireball deals 8d6 fire damage with Dexterity save for half, plus 1d6 per slot level above 3rd",
+  "notesSecs": 3.9,
+  "text": "Under your house rule, a natural 1 on an attack roll results in dropping your weapon. Since you\u2019re using a **pact blade** (a magical weapon from your Pact of the Blade), you would **drop the weapon** as a consequence of the failed attack. Here\u2019s what happens next:  \n\n1. **Attack Outcome**: The attack automatically misses (a critical failure).  \n2. **Weapon Drop**: Your pact blade falls to the ground (treat it like any other dropped weapon). You can pick it up on your next turn, but until then, it\u2019s considered *dropped* and can be picked up by allies or enemies.  \n3. **Opportunity Attacks**: The orc might use an opportunity attack against you if you\u2019re still within range when you drop the weapon.  \n4. **Spellcasting Focus**: If the pact blade is your spellcasting focus, you\u2019ll lose the ability to cast spells until you retrieve it (unless your DM rules otherwise).  \n\nBe mindful of the orc\u2019s reactions and terrain\u2014dropping a magical weapon could also draw attention or create tactical opportunities! \ud83d\udde1\ufe0f"
+ },
+ {
+  "id": "ravenloft-domain",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 24.9,
+  "promptChars": 2479,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": null,
+  "notesSecs": null,
+  "text": "I couldn't find any entity named \"Darklord\" in the provided results. The search returned monsters like the *Duergar Kavalrachni* (CR 2), *Gloom Weaver* (CR 6), *Derro Savant* (CR 5), *Titivilus* (CR 16), *Molydeus* (CR 21), and *Demogorgon* (CR 26), but none are explicitly called \"Darklord.\" The term \"darklord\" might refer to a specific entity not included in these results, or it could be a title not directly tied to a monster's name in the provided data."
+ },
+ {
+  "id": "ravenloft-domain",
+  "variant": "summary",
+  "pass": false,
+  "status": "fail",
+  "secs": 15.0,
+  "promptChars": 2413,
+  "tools": [],
+  "notes": "Campaign: Ravenloft  \nParty Location: Domain of Barovia  \nPlayer Asked About: Concentration and prone condition  \nPlayer Provided: No character details yet.  \nPlayer Asked About: Fireball damage  \nPlayer Asked About: Beholder CR  \nPlayer Asked About: Short rest duration  \nPlayer Asked About: Dash as bonus action  \nPlayer Asked About: Bag of Holding capacity",
+  "notesSecs": 3.6,
+  "text": "The Darklord of the Domain of Barovia is **Vlad III**, the vampire lord who rules over the region. He is a central figure in the Ravenloft campaign setting, embodying the dark, gothic horror themes of the world. Vlad III is depicted as a powerful and malevolent vampire who has transformed Barovia into a realm of eternal night, where the undead and cursed dwell. His presence is a key element of the domain's lore, and he serves as both a narrative antagonist and a symbol of the darkness that permeates Ravenloft. (Source: *Ravenloft: The Campaign Setting* and *Catacombs of Urbakov* modules.)"
+ },
+ {
+  "id": "monk-ki-dc",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 16.1,
+  "promptChars": 2549,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "The ki save DC for a Circle of the Moon druid is calculated as **8 + your Wisdom modifier + your level** (PHB p. 61). For example, if you have a +3 Wisdom modifier and are a 5th-level druid, your ki save DC would be **8 + 3 + 5 = 16**. This DC applies to saving throws against your ki abilities, such as Wild Shape or other class features tied to ki. If you\u2019re not a Circle of the Moon druid, ki isn\u2019t a relevant mechanic in standard play."
+ },
+ {
+  "id": "monk-ki-dc",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 6.0,
+  "promptChars": 2490,
+  "tools": [],
+  "notes": "Player is a level 5 wood elf monk  \nWisdom score is 16  \nRace is wood elf  \nClass is monk  \nLevel is 5  \nAbility scores include Wisdom 16  \nBag of Holding holds up to 500 pounds and 64 cubic feet  \nGrappling uses Strength (Athletics) check contested by target's Strength or Dexterity  \nBasilisk's gaze has a DC 12 Constitution save  \nCover provides bonuses to AC and saving throws: half cover +2, three-quarters cover +5, total cover prevents targeting  \nPlayer asked about Dash action, Bag of Holding, grappling, basilisk's gaze, and cover",
+  "notesSecs": 3.8,
+  "text": "Your ki save DC is 14 (8 + your proficiency bonus of +3 + your Wisdom modifier of +3). This applies to your ki powers, as monks use Wisdom for their ki save DC (PHB p. 93)."
+ },
+ {
+  "id": "warlock-beams",
+  "variant": "window",
+  "pass": true,
+  "status": "pass",
+  "secs": 26.4,
+  "promptChars": 2685,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": null,
+  "notesSecs": null,
+  "text": "The spell **Eldritch Blast** (PHB p. 237) creates multiple beams at higher levels:  \n- **Two beams** at 5th level,  \n- **Three beams** at 11th level,  \n- **Four beams** at 17th level.  \n\nYou can direct the beams at the same target or different ones, with separate attack rolls for each beam."
+ },
+ {
+  "id": "warlock-beams",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 19.4,
+  "promptChars": 2496,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": "Vex  \nClass: Warlock  \nLevel: 5  \nRace: Unknown  \nAbility Scores: Not specified  \nCampaign: Unknown  \nSetting: Unknown  \nParty Location: Unknown  \nHouse Rules: None specified  \nDecisions Made: None specified  \nNotes: Player provided information about Bag of Holding and grappling mechanics.  \nAsked about basilisk gaze save DC, cover, Shield spell, hill giant HP, and concentration when taking damage.",
+  "notesSecs": 4.1,
+  "text": "Eldritch Blast creates **two beams** at 5th level, three beams at 11th level, and four beams at 17th level (PHB p. 237). Since Vex is a 5th-level Warlock, their Eldritch Blast fires **two beams**."
+ },
+ {
+  "id": "cleric-destroy-undead",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 21.8,
+  "promptChars": 2572,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "The *Destroy Undead* spell (PHB p. 250) targets **one undead creature with a challenge rating (CR) equal to or lower than your level**. For example:  \n- At **level 5**, you can destroy undead with CR 5 or lower (e.g., *wight* [CR 4], *mummy* [CR 5], or *ghoul* [CR 1/4]).  \n- At **level 10**, you can target CR 10 undead (e.g., *shadow* [CR 5], *necromancer* [CR 7], or *specter* [CR 8]).  \n\nThe spell deals **10d6 radiant damage** and **destroys** the target if its CR is equal to or lower than your level. Note that some undead (e.g., *lich* [CR 15]) require higher-level casters to target. Always check the CR of the specific undead you face!"
+ },
+ {
+  "id": "cleric-destroy-undead",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 28.5,
+  "promptChars": 2317,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": "Player's character: Level 8 dwarf cleric.  \nHit points of hill giant: 105 (10d12 + 40).  \nConcentration on damage: Constitution save, DC 10 or half damage.  \nProne condition: Can only crawl, disadvantage on attacks, advantage on attacks within 5 feet.  \nFireball damage: 8d6 fire, +1d6 per slot level above 3rd.  \nBeholder CR: 13 (10,000 XP).",
+  "notesSecs": 3.9000000000000004,
+  "text": "At 8th level, your **Destroy Undead** feature destroys undead with a challenge rating (CR) of **1 or lower** (PHB p. 56). This includes creatures like **zombies** (CR 1/4), **skeletons** (CR 1/4), and other undead with CR \u22641. The exact threshold is listed as \"CR 1\" in your class features at this level."
+ },
+ {
+  "id": "short-control",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 16.1,
+  "promptChars": 2357,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "As a level 3 rogue, you roll **1d6** for Sneak Attack damage when you meet the conditions (advantage or a flanking opportunity). This is your base Sneak Attack die, and it scales with your proficiency bonus (+3 at level 3). If you have features like the *Duelist* subclass (Xanathar\u2019s Guide to Everything) or other bonuses that add extra dice, those would stack\u2014ask if you want to check for specific subclass or feat effects!"
+ },
+ {
+  "id": "short-control",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 13.4,
+  "promptChars": 1950,
+  "tools": [],
+  "notes": "Player is a level 3 rogue.",
+  "notesSecs": 0.2,
+  "text": "As a level 3 rogue, you roll **2d6** for Sneak Attack. Your base Sneak Attack damage is 1d6 at 1st level, and you gain an additional 1d6 for every two levels above 1st (PHB p. 96). At 3rd level, this means 1d6 (base) + 1d6 (for two levels above 1st) = **2d6** extra damage."
+ }
+]

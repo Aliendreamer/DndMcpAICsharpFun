@@ -20,13 +20,14 @@ NOTES_SYSTEM = "You keep short notes for a D&D assistant about one player's conv
 NOTES_ASK = ("Current notes:\n{notes}\n\nNew conversation turns:\n{dialog}\n\nUpdate the notes. Keep every fact the player "
              "gave about themselves and their game: each character's name, class, level, race and ability scores, the "
              "campaign, the setting and where the party is, house rules, decisions made, and anything they asked you to "
-             "remember. When a fact changed, keep only the newest value. Leave out rules answers; they can be looked up "
-             "again. At most 150 words, one fact per line.")
+             "remember. When a fact changed, keep only the newest value. Leave out the questions the player asked and the "
+             "rules answers; they can be looked up again. At most 150 words, one fact per line.")
+# NOTES_SYSTEM and NOTES_ASK are copies of Features/Chat/ConversationNotesWriter.cs (NotesSystem, NotesAsk).
 NOTES_IN_CHAT = "Notes on this conversation so far (from earlier messages the player sent):\n{notes}"
 
-def chat(msgs, tools=None, think=None):
+def chat(msgs, tools=None, think=None, num_predict=4096):
     b = {"model": "qwen3:8b", "messages": msgs, "stream": False,
-         "options": {"num_ctx": 12288, "temperature": 0.6, "top_p": 0.95, "top_k": 20, "seed": 42, "num_predict": 4096}}
+         "options": {"num_ctx": 12288, "temperature": 0.6, "top_p": 0.95, "top_k": 20, "seed": 42, "num_predict": num_predict}}
     if tools: b["tools"] = tools
     if think is not None: b["think"] = think
     req = urllib.request.Request("http://ollama:11434/api/chat", json.dumps(b).encode(), {"content-type": "application/json"})
@@ -53,7 +54,7 @@ def notes_for(cid, exs, notes_cache):
             dialog = "\n".join(f"Player: {u}\nAssistant: {a}" for u, a in exs[covered:upto])
             t = time.time()
             m = chat([{"role": "system", "content": NOTES_SYSTEM},
-                      {"role": "user", "content": NOTES_ASK.format(notes=notes or "(none yet)", dialog=dialog)}], think=False)
+                      {"role": "user", "content": NOTES_ASK.format(notes=notes or "(none yet)", dialog=dialog)}], think=False, num_predict=400)
             notes_cache[k] = {"notes": m.get("content", "").strip(), "secs": round(time.time() - t, 1)}
         notes, covered = notes_cache[k]["notes"], upto
         spent += notes_cache[k]["secs"]
