@@ -1,5 +1,5 @@
 """Replay the answer step of saved eval turns against Ollama to compare prompt variants in minutes.
-Usage (repo root; docker needs the sandbox off):  Tools/ModelEval/replay/replay.sh <report> <persona.md> [--suffix F] [--closing F] [--label L] [--think true|false] [ids]
+Usage (repo root; docker needs the sandbox off):  Tools/ModelEval/replay/replay.sh <report> <persona.md> [--suffix F] [--closing F] [--label L] [--think true|false] [--model M] [ids]
 Note: one case can flip between identical runs, so treat a difference of 1-2 cases as noise.
 
  of saved eval turns against Ollama with a persona/prompt variant.
@@ -56,9 +56,10 @@ def tools_schema(cache):
 ASK_RULES = ("Answer a D&D RULES question (including multi-rule interactions like 'can I grapple a creature that's already prone?'). Identify the DISTINCT rules the question involves and pass them as ruleTopics (e.g. [\"grappling\", \"prone condition\"]) so each rule is grounded on its own retrieval; omit ruleTopics for a simple single-rule question. Returns cited rule passages retrieved ONLY from the core rulebooks, the best-matching rule or class text first. Compose your ruling STRICTLY from the returned passages: NAME each rule you combine and CITE it (source book + section); where the rules don't explicitly resolve an interaction, say so and distinguish rules-as-written from a DM ruling; if no passages are returned, say the rules don't directly cover it — never invent a rule. Not tied to any campaign or character.")
 ASK_LORE = ("Answer a lore/worldbuilding question about a SETTING (e.g. Eberron, Ravenloft) from its source books. Pass the question, and the setting name if the question names one. Pass campaignId ONLY when the user gave you one of their campaigns' ids — never make one up. Returns cited passages. Compose your answer STRICTLY from the returned passages and CITE each (source book + section); if no passages are returned, say the sources don't cover it — never invent world lore.")
 THINK = None  # --think false: no thinking for the answer step
+MODEL = "qwen3:8b"  # --model: another Ollama model for the answer step
 def chat(msgs, tools):
     extra = {} if THINK is None else {"think": THINK}
-    b = json.dumps({"model": "qwen3:8b", "messages": msgs, "tools": tools, "stream": False, **extra,
+    b = json.dumps({"model": MODEL, "messages": msgs, "tools": tools, "stream": False, **extra,
         "options": {"num_ctx": 12288, "temperature": 0.6, "top_p": 0.95, "top_k": 20, "seed": 42, "num_predict": 4096}}).encode()
     return json.load(urllib.request.urlopen(urllib.request.Request("http://ollama:11434/api/chat", b, {"content-type": "application/json"}), timeout=600))["message"]
 def main():
@@ -86,8 +87,9 @@ def main():
     while a and a[0].startswith("--"): k = a.pop(0)[2:]; opts[k] = a.pop(0)
     suffix = open(opts["suffix"]).read() if "suffix" in opts else ""
     closing = open(opts["closing"]).read() if "closing" in opts else ""
-    global THINK
+    global THINK, MODEL
     if "think" in opts: THINK = opts["think"] == "true"
+    if "model" in opts: MODEL = opts["model"]
     tools = tools_schema(cache); pend = []; rows = []; t0 = time.time()
     for c, calls in traces(rep, set(a)):
         case = CASES[c["id"]]; msgs = [{"role": "system", "content": persona}, {"role": "user", "content": case["prompt"]}]
@@ -95,8 +97,9 @@ def main():
             msgs.append({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": n, "arguments": g}}]})
             msgs.append({"role": "tool", "content": cache[key(n, g)] + suffix})
         for n, g in calls: add(n, g)
+        status = None
         if closing: msgs.append({"role": "user", "content": closing.replace("{question}", case["prompt"])})
-        status = None; t1 = time.time()
+        t1 = time.time()
         for _ in range(3):
             m = chat(msgs, tools); tc = m.get("tool_calls") or []
             if not tc: break
