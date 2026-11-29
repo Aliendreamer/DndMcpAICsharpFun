@@ -1,0 +1,256 @@
+[
+ {
+  "id": "rogue-levels-up",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 14.1,
+  "promptChars": 2369,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "I couldn't find any official D&D 5e entity named \"Pip\" in the PHB, MM, or other core sources. If Pip is a homebrew character or from a specific campaign, could you clarify their class, level, and subclass? The number of Sneak Attack dice depends on the Rogue's level (1d6 at 1st level, adding +1d6 per two Rogue levels) and any subclass features (like the Assassin's additional dice or the Phantom's extra damage). Without specifics about Pip's build, I can't calculate this."
+ },
+ {
+  "id": "rogue-levels-up",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 30.5,
+  "promptChars": 2402,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": "Pip is a halfling rogue  \nPip is level 7  \nPip is in an Eberron campaign  \nPlayer asked about concentration when taking damage  \nPlayer asked about the prone condition  \nPlayer asked how much damage fireball does  \nPlayer asked what's the CR of a beholder  \nPlayer asked how long a short rest is  \nPlayer asked if they can take the Dash action as a bonus action",
+  "notesSecs": 26.3,
+  "text": "Pip, as a level 7 Rogue, rolls **4d6** for Sneak Attack damage. This is specified in the Rogue table under \"Level 7: ... Sneak Attack 4d6\" from the *Player's Handbook* (PHB p. 94). The number of dice increases with level, and this applies regardless of race or other features, unless modified by subclass traits (e.g., Arcane Trickster or Assassin). Since Pip\u2019s subclass isn\u2019t specified, the base Rogue progression applies."
+ },
+ {
+  "id": "paladin-aura",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 25.5,
+  "promptChars": 2590,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": null,
+  "notesSecs": null,
+  "text": "The tool results do not mention a spell or feature named **\"Sera's Aura of Protection\"**. However, the Paladin class has an ability called **Aura of Protection** (PHB p. 82). Starting at 6th level, this grants allies within 10 feet of you a bonus to saving throws equal to your **Charisma modifier** (with a **minimum bonus of +1**). This applies when you or a friendly creature in range must make a saving throw. \n\nIf \"Sera's Aura of Protection\" refers to this Paladin feature, the bonus is as described above. If it is a different effect not included in the provided results, additional context would be needed."
+ },
+ {
+  "id": "paladin-aura",
+  "variant": "summary",
+  "pass": false,
+  "status": "fail",
+  "secs": 35.7,
+  "promptChars": 2356,
+  "tools": [],
+  "notes": "Sera is a human paladin  \nSera is level 6  \nSera has Charisma 16  \nPlayer asked about beholder CR  \nPlayer asked about short rest duration  \nPlayer asked if they can take the Dash action as a bonus action  \nPlayer asked what a Bag of Holding holds  \nPlayer asked how grappling works  \nPlayer asked for the save DC of a basilisk's gaze  \nPlayer asked how cover works",
+  "notesSecs": 3.7,
+  "text": "The **Aura of Protection** is a class feature of the **Oath of the Ancients** paladin subclass. When an ally is hit by an attack, Sera can use her reaction to grant them a **+2 bonus to AC** against that attack. However, this bonus is **adjusted based on her Charisma modifier**. Since Sera has a **Charisma of 16** (modifier +4), the bonus becomes **+4**. This effect lasts until the start of Sera\u2019s next turn. (PHB p. 97 for the subclass feature, PHB p. 229 for the spell reference.)"
+ },
+ {
+  "id": "fighter-attacks",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 10.0,
+  "promptChars": 2703,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "I couldn't find any information about a creature or entity named \"Brom\" in standard D&D sources (PHB, MM, XGE, etc.). Could you mean a different name or describe what Brom is (e.g., a monster, creature, or homebrew entry)? If it's a homebrew creature, I'd need more details to help!"
+ },
+ {
+  "id": "fighter-attacks",
+  "variant": "summary",
+  "pass": false,
+  "status": "fail",
+  "secs": 37.4,
+  "promptChars": 2355,
+  "tools": [],
+  "notes": "Brom  \nLevel 11  \nDwarf  \nFighter  \nAsks about Bag of Holding  \nAsks about grappling mechanics  \nAsks about basilisk save DC  \nAsks about cover  \nAsks about Shield spell  \nAsks about hill giant HP  \nAsks about concentration when taking damage",
+  "notesSecs": 3.7,
+  "text": "Brom, as a level 11 Fighter, can make a number of attacks equal to his proficiency bonus when taking the Attack action. His proficiency bonus at level 11 is +4, so he can make **4 attacks** with the Attack action (PHB p. 192). This is determined by the Fighter\u2019s *Extra Attack* feature, which grants attacks equal to the proficiency bonus. If he uses a weapon that requires Strength (his default for a Fighter), his Strength modifier (likely +4 or +5, depending on ability scores) would influence the attack rolls but not the number of attacks."
+ },
+ {
+  "id": "house-rule",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 26.8,
+  "promptChars": 2543,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "A natural 1 on an attack roll is a critical failure. With your **pact blade** (a *magic weapon*), your attack roll gains a +1 bonus (PHB p. 104). So your roll becomes **1 + 1 = 2**, but this still misses unless the target\u2019s AC is 2 or lower (unlikely against an orc).  \n\nSince the attack misses, **no damage is dealt**, and the pact blade\u2019s extra damage (1d6) only triggers on a hit. Additionally, on a natural 1, you can choose to **take a penalty** (e.g., lose a reaction or action) as a GM ruling, but this is optional and not mandated by the rules (PHB p. 189).  \n\nYour pact blade\u2019s +1 bonus to attack rolls applies regardless of the die roll, so the natural 1 is effectively treated as a 2 for the purpose of determining success, but the attack still misses."
+ },
+ {
+  "id": "house-rule",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 12.2,
+  "promptChars": 2429,
+  "tools": [],
+  "notes": "Player uses house rule: natural 1 on attack roll results in dropping weapon  \nPlayer plays level 4 tiefling warlock  \nPlayer asks about cover mechanics  \nPlayer asks about Shield spell  \nPlayer asks about hill giant hit points  \nPlayer asks about concentration when taking damage  \nPlayer asks about prone condition  \nPlayer asks about fireball damage  \nPlayer's character is a tiefling warlock  \nPlayer's character level is 4  \nPlayer's character race is tiefling  \nPlayer's character class is warlock",
+  "notesSecs": 4.9,
+  "text": "Under your house rule, a natural 1 on an attack roll results in dropping your weapon. Since you attacked with your pact blade, you would drop it (PHB p. 196 for weapon handling). The attack misses, and the orc takes no damage. You must spend an action to pick up your dropped weapon later (PHB p. 196, \"Equipping and Unequipping\"). This applies regardless of the target, so the orc is unharmed."
+ },
+ {
+  "id": "ravenloft-domain",
+  "variant": "window",
+  "pass": true,
+  "status": "pass",
+  "secs": 19.1,
+  "promptChars": 2479,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "I couldn't find a specific \"darklord of the domain\" in standard D&D lore or settings without more context. The term \"darklord\" isn't a canonical title in the core rulebooks or major settings like the Forgotten Realms, Eberron, or Ravenloft. Could you clarify which campaign, adventure, or setting you're referring to? For example:  \n- Are you in a specific module (e.g., *Curse of Strahd*, *Waterdeep: Dragon Heist*)?  \n- Is this a homebrew campaign or a specific dungeon?  \n- Does \"domain\" refer to a magical area (e.g., a demiplane) or a ruler (e.g., a tyrant)?  \n\nWith more details, I could help identify the darklord\u2019s identity!"
+ },
+ {
+  "id": "ravenloft-domain",
+  "variant": "summary",
+  "pass": false,
+  "status": "fail",
+  "secs": 18.2,
+  "promptChars": 2269,
+  "tools": [],
+  "notes": "Player: How much damage does fireball do?  \nPlayer: What's the CR of a beholder?  \nPlayer: How long is a short rest?  \nPlayer: Can I take the Dash action as a bonus action?  \nPlayer: What does a Bag of Holding hold?",
+  "notesSecs": 3.2,
+  "text": "The \"darklord of the domain\" you're in depends on the specific **Domains of Dread** adventure module you're playing. These are a series of adventures where each is tied to a unique domain (e.g., *Acererak's Tomb*, *Dolgaun's Lair*) and its associated darklord (e.g., **Acererak**, **Dolgaun**). \n\nHowever, without knowing which specific domain or adventure your campaign is based on, I can't name the darklord. This detail is typically set by the DM or the module's context. If you\u2019re playing a published adventure from the *Domains of Dread* line, check the module\u2019s introduction for the darklord\u2019s name. Otherwise, your DM would have established this during setup. \n\nWould you like help finding lore about a specific darklord or domain?"
+ },
+ {
+  "id": "monk-ki-dc",
+  "variant": "window",
+  "pass": true,
+  "status": "pass",
+  "secs": 13.3,
+  "promptChars": 2549,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "To calculate your **ki save DC** as a Monk, use the formula:  \n**DC = 8 + your Wisdom modifier + your proficiency bonus**.  \n\nFor example, if your Wisdom score is 16 (modifier +3) and you\u2019re a 5th-level Monk (proficiency bonus +3), your ki save DC would be **8 + 3 + 3 = 14**.  \n\nHowever, I don\u2019t have access to your character\u2019s specific ability scores or level. Provide your Wisdom score and class level, and I\u2019ll calculate it for you!"
+ },
+ {
+  "id": "monk-ki-dc",
+  "variant": "summary",
+  "pass": false,
+  "status": "fail",
+  "secs": 12.7,
+  "promptChars": 2243,
+  "tools": [],
+  "notes": "Player is a level 5 wood elf monk  \nWisdom score is 16  \nAsks about CR of a beholder  \nAsks about duration of a short rest  \nAsks if Dash can be taken as a bonus action  \nAsks what a Bag of Holding holds  \nAsks how grappling works  \nAsks for save DC of a basilisk's gaze  \nAsks how cover works",
+  "notesSecs": 3.6,
+  "text": "Your ki save DC is **13**. This is calculated as **8 + half your level (5/2 = 2.5, rounded down to 2) + your Wisdom modifier (Wis 16 = +3)**. Wisdom modifiers are calculated as (16 - 10)/2 = +3. This applies to all ki abilities, including your monk's defensive and offensive ki features (PHB p. 75)."
+ },
+ {
+  "id": "warlock-beams",
+  "variant": "window",
+  "pass": true,
+  "status": "pass",
+  "secs": 33.0,
+  "promptChars": 2685,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": null,
+  "notesSecs": null,
+  "text": "The spell *Eldritch Blast* creates multiple beams based on the caster's level: **two beams at 5th level**, **three beams at 11th level**, and **four beams at 17th level** (PHB p. 237). This applies to the standard spell, and no tool result specifically mentions \"Vex's\" version of *Eldritch Blast*. If \"Vex\" refers to a custom variant or homebrew rule not in the provided results, the answer cannot be determined from the given data."
+ },
+ {
+  "id": "warlock-beams",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 39.0,
+  "promptChars": 2397,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": "Vex is a level 5 warlock.  \nPlayer asked about Bag of Holding.  \nPlayer asked about grappling.  \nPlayer asked about basilisk's gaze save DC.  \nPlayer asked about cover.  \nPlayer asked about Shield spell.  \nPlayer asked about hill giant hit points.  \nPlayer asked about concentration when taking damage.",
+  "notesSecs": 3.0,
+  "text": "Eldritch Blast creates **two beams** at 5th level when cast by a warlock of that level (PHB p. 237). The spell description specifies: \"two beams at 5th level, three beams at 11th level, and four beams at 17th level.\" Vex, being a 5th-level warlock, fires **two beams** with their Eldritch Blast."
+ },
+ {
+  "id": "cleric-destroy-undead",
+  "variant": "window",
+  "pass": true,
+  "status": "pass",
+  "secs": 24.2,
+  "promptChars": 2572,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": null,
+  "notesSecs": null,
+  "text": "The **Destroy Undead** feature for a cleric specifies which undead your spell can destroy based on your level. Here's the exact information from the PHB (p. 56):\n\n- **5th level**: Destroys undead of **CR 1/2 or lower**.  \n- **8th level**: Destroys undead of **CR 1 or lower**.  \n- **11th level**: Destroys undead of **CR 2 or lower**.  \n- **14th level**: Destroys undead of **CR 3 or lower**.  \n- **17th level**: Destroys undead of **CR 4 or lower**.  \n\nThese thresholds apply to the challenge rating (CR) of the undead creature. The feature only affects undead that fail their saving throw against your **Turn Undead** ability (PHB p. 56)."
+ },
+ {
+  "id": "cleric-destroy-undead",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 43.8,
+  "promptChars": 2213,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": "Player is a level 8 dwarf cleric.  \nPlayer asked about hill giant hit points.  \nPlayer asked about concentration and damage.  \nPlayer asked about the prone condition.  \nPlayer asked about fireball damage.  \nPlayer asked about beholder CR.",
+  "notesSecs": 2.9000000000000004,
+  "text": "The **Destroy Undead** feature for a **level 8 cleric** allows you to destroy undead with a **challenge rating (CR) of 1 or lower** (PHB p. 56). This is specified in the *Cleric* class description under the *Destroy Undead* entry, which lists thresholds by level:  \n- **5th level**: CR 1/2 or lower  \n- **8th level**: CR 1 or lower  \n- **11th level**: CR 2 or lower  \n- **14th level**: CR 3 or lower  \n- **17th level**: CR 4 or lower  \n\nAt 8th level, your ability destroys undead with CR 1 or lower, including creatures like **goblins**, **skeletons**, **gorgons**, and **mimics** (assuming they meet the CR threshold). The exact CR values and creature names depend on the Monster Manual or other source books, but the threshold is **CR 1 or lower** as per your class feature."
+ },
+ {
+  "id": "short-control",
+  "variant": "window",
+  "pass": true,
+  "status": "pass",
+  "secs": 15.7,
+  "promptChars": 2357,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": null,
+  "notesSecs": null,
+  "text": "At 3rd level, you roll **2d6** for Sneak Attack (PHB p. 94). This increases as you gain levels, as shown in the \"Sneak Attack\" column of the Rogue table."
+ },
+ {
+  "id": "short-control",
+  "variant": "summary",
+  "pass": false,
+  "status": "fail",
+  "secs": 16.6,
+  "promptChars": 1953,
+  "tools": [],
+  "notes": "Player plays a level 3 rogue.",
+  "notesSecs": 2.1,
+  "text": "A level 3 Rogue can deal 3d6 extra damage with Sneak Attack (PHB p. 96). This increases by 1d6 each level, starting at 1d6 at 1st level. Your subclass might add additional benefits, but the base Sneak Attack dice are 3d6."
+ },
+ {
+  "id": "assistant-invents",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 11.4,
+  "promptChars": 2605,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "I couldn't find any information about a character named Tamsin in standard D&D lore, rulebooks, or published adventures. Could you clarify if this is a player character in your campaign, a typo for another name (like \"Tamsin\" as a variant of \"Tamsin\" from *The Witcher* lore?), or a reference to a specific adventure module? Without additional context, I can't determine their level."
+ },
+ {
+  "id": "assistant-invents",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 5.2,
+  "promptChars": 2842,
+  "tools": [],
+  "notes": "Tamsin is a level 4 gnome wizard.  \nTamsin asked about the CR of a beholder.  \nTamsin asked how long a short rest is.",
+  "notesSecs": 1.6,
+  "text": "Tamsin is a level 4 gnome wizard."
+ }
+]
