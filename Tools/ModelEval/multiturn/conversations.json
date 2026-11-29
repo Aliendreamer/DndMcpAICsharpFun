@@ -1,0 +1,57 @@
+{
+  "fillers": [
+    ["How does concentration work when I take damage?", "When you take damage while concentrating, you make a Constitution saving throw: the DC is 10 or half the damage you took, whichever is higher (PHB p. 203)."],
+    ["What does the prone condition do?", "A prone creature can only crawl unless it stands up, which costs half its speed. It has disadvantage on attack rolls; attacks against it have advantage within 5 feet and disadvantage from farther away (PHB p. 292)."],
+    ["How much damage does fireball do?", "Fireball deals 8d6 fire damage in a 20-foot-radius sphere, with a Dexterity save for half. It deals 1d6 more for each slot level above 3rd (PHB p. 241)."],
+    ["What's the CR of a beholder?", "A beholder is challenge rating 13 (10,000 XP) (MM p. 28)."],
+    ["How long is a short rest?", "A short rest lasts at least 1 hour, and you can spend Hit Dice during it to regain hit points (PHB p. 186)."],
+    ["Can I take the Dash action as a bonus action?", "Not normally: Dash is an action. Some features, like the rogue's Cunning Action, let you Dash as a bonus action (PHB p. 192)."],
+    ["What does a Bag of Holding hold?", "It holds up to 500 pounds, not exceeding a volume of 64 cubic feet, and weighs 15 pounds itself (DMG p. 153)."],
+    ["How does grappling work?", "You use the Attack action to grapple: a Strength (Athletics) check contested by the target's Strength (Athletics) or Dexterity (Acrobatics). On a success the target is grappled and its speed becomes 0 (PHB p. 195)."],
+    ["What is the save DC of a basilisk's gaze?", "A DC 12 Constitution saving throw; on a failure the creature begins to turn to stone and is restrained (MM p. 24)."],
+    ["How does cover work?", "Half cover gives +2 to AC and Dexterity saving throws, three-quarters cover gives +5, and total cover means you can't be targeted directly (PHB p. 196)."],
+    ["What does the Shield spell do?", "As a reaction when you are hit, you gain +5 to AC until the start of your next turn, including against the triggering attack, and you take no damage from magic missile (PHB p. 275)."],
+    ["How many hit points does a hill giant have?", "A hill giant has 105 hit points (10d12 + 40) (MM p. 155)."]
+  ],
+  "conversations": [
+    {"id": "rogue-levels-up", "turns": [
+      ["I'm playing Pip, a halfling rogue, level 6, in our Eberron campaign.", "Got it. What would you like to know?"],
+      "f", "f", "f",
+      ["Pip just reached level 7!", "Congratulations!"],
+      "f", "f", "f", "f", "f"],
+      "final": "How many Sneak Attack dice does Pip roll now?", "facts": [{"variants": ["4d6"]}]},
+    {"id": "paladin-aura", "turns": [
+      ["My character is Sera, a level 6 human paladin with a Charisma of 16.", "Got it. What would you like to know?"],
+      "f", "f", "f", "f", "f", "f", "f", "f", "f"],
+      "final": "What bonus does Sera's Aura of Protection give allies in range?", "facts": [{"variants": ["+3", "plus 3", "bonus of 3", "3 bonus"]}]},
+    {"id": "fighter-attacks", "turns": [
+      ["I play Brom, a level 11 dwarf fighter.", "Got it. What would you like to know?"],
+      "f", "f", "f", "f", "f", "f", "f", "f", "f"],
+      "final": "How many attacks does Brom make when he takes the Attack action?", "facts": [{"variants": ["three attacks", "3 attacks", "attack three times", "three times", "3 times"]}]},
+    {"id": "house-rule", "turns": [
+      ["A note about our table: we use a house rule that a natural 1 on an attack roll makes you drop your weapon.", "Got it, I'll keep that in mind."],
+      ["I play a level 4 tiefling warlock.", "Got it. What would you like to know?"],
+      "f", "f", "f", "f", "f", "f", "f", "f"],
+      "final": "I just rolled a natural 1 attacking the orc with my pact blade. What happens under our rules?", "facts": [{"variants": ["drop"]}]},
+    {"id": "ravenloft-domain", "turns": [
+      ["Our campaign is set in Ravenloft, and the party is in the domain of Barovia right now.", "Got it. What would you like to know?"],
+      "f", "f", "f", "f", "f", "f", "f", "f", "f"],
+      "final": "Who is the darklord of the domain we are in?", "facts": [{"variants": ["Strahd"]}]},
+    {"id": "monk-ki-dc", "turns": [
+      ["I'm playing a level 5 wood elf monk with a Wisdom of 16.", "Got it. What would you like to know?"],
+      "f", "f", "f", "f", "f", "f", "f", "f", "f"],
+      "final": "What is my ki save DC?", "facts": [{"variants": ["14"]}]},
+    {"id": "warlock-beams", "turns": [
+      ["I play Vex, a level 5 warlock.", "Got it. What would you like to know?"],
+      "f", "f", "f", "f", "f", "f", "f", "f", "f"],
+      "final": "How many beams does Vex's eldritch blast fire?", "facts": [{"variants": ["two beams", "2 beams", "two separate beams", "two eldritch blast beams"]}]},
+    {"id": "cleric-destroy-undead", "turns": [
+      ["My character is a level 8 dwarf cleric.", "Got it. What would you like to know?"],
+      "f", "f", "f", "f", "f", "f", "f", "f", "f"],
+      "final": "Which undead does my Destroy Undead destroy at my level?", "facts": [{"variants": ["CR 1", "challenge rating of 1", "challenge rating 1", "CR of 1"]}]},
+    {"id": "short-control", "turns": [
+      ["I play a level 3 rogue.", "Got it. What would you like to know?"],
+      "f", "f", "f", "f"],
+      "final": "How many Sneak Attack dice do I roll?", "facts": [{"variants": ["2d6"]}]}
+  ]
+}

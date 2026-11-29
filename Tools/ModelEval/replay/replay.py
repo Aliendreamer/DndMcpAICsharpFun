@@ -111,4 +111,4 @@ def main():
     json.dump(pend, open(D + "/pending.json", "w"))
     lab = opts.get("label", "run"); json.dump(rows, open(f"{D}/out-{lab}.json", "w"), indent=1)
     print(f"{lab}: {sum(r['now'] for r in rows)}/{len(rows)} pass, {len(pend)} pending tool calls, {round(time.time()-t0)}s")
-main()
+if __name__ == "__main__": main()

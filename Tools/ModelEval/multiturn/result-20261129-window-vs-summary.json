@@ -1,0 +1,236 @@
+[
+ {
+  "id": "rogue-levels-up",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 17.5,
+  "promptChars": 2369,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "I couldn't find any information about a character named \"Pip\" in standard D&D 5e sources. Could you clarify if you're referring to a specific character from a supplement, adventure module, or campaign? If it's a custom character, I'd need details about their class features or background to answer."
+ },
+ {
+  "id": "rogue-levels-up",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 27.2,
+  "promptChars": 2400,
+  "tools": [
+   "ask_rules"
+  ],
+  "notes": "Pip is a halfling rogue  \nPip is level 7  \nThe campaign is set in Eberron  \nThe player is asking about D&D mechanics  \nThe player is interested in concentration and prone conditions  \nThe player asked about fireball damage  \nThe player asked about beholder CR  \nThe player asked about short rest duration  \nThe player asked about taking Dash as a bonus action",
+  "notesSecs": 38.1,
+  "text": "Pip, as a level 7 rogue, rolls **4d6** damage with Sneak Attack. This is specified in the Rogue table under \"Level 7: proficiency bonus +3; features: Evasion; Sneak Attack 4d6\" (PlayerHandbook 2014, p. 96)."
+ },
+ {
+  "id": "paladin-aura",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 31.1,
+  "promptChars": 2590,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": null,
+  "notesSecs": null,
+  "text": "The search results do not mention an item or effect named **\"Sera's Aura of Protection\"**. However, the **Paladin's *Aura of Protection*** (PHB p. 82) grants a bonus to saving throws for allies within 10 feet:  \n\n- **Bonus**: Equal to your **Charisma modifier** (with a **minimum bonus of +1**).  \n- **Range**: 10 feet (for allies).  \n- **Condition**: The aura applies when you or a friendly creature within range must make a saving throw.  \n\nIf \"Sera\" refers to a custom or homebrew effect, no rules for it were found in the provided tools."
+ },
+ {
+  "id": "paladin-aura",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 59.0,
+  "promptChars": 2334,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": "Sera is a level 6 human paladin  \nSera has a Charisma of 16  \nPlayer asked about beholder CR  \nPlayer asked about short rest duration  \nPlayer asked about Dash as a bonus action  \nPlayer asked about Bag of Holding capacity  \nPlayer asked about grappling mechanics  \nPlayer asked about basilisk gaze save DC  \nPlayer asked about cover mechanics",
+  "notesSecs": 4.3,
+  "text": "Sera's **Aura of Protection** (from the Paladin class feature, PHB p. 82) grants allies within **10 feet** of her a **bonus to saving throws** equal to her **Charisma modifier** (minimum **+1**). Since Sera has a **Charisma of 16** (modifier **+3**), allies in range gain a **+3 bonus** on their saving throws. This bonus applies when they must make a saving throw, and the aura\u2019s range extends to **30 feet** at 18th level."
+ },
+ {
+  "id": "fighter-attacks",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 81.8,
+  "promptChars": 2703,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": null,
+  "notesSecs": null,
+  "text": "I couldn't find any monster named \"Brom\" in the provided results. The search returned entries for creatures like *Scion of Thrym*, *Bael*, *Beledros Witherbloom*, *Fraz-Urb'luu*, *Rust Monster*, and *Bael* (from *Mordenkainen's Presents: Monsters of the Multiverse*), but none are named \"Brom.\" \n\nIf you meant one of these monsters, here are their attack details:  \n- **Scion of Thrym** makes **one Ice Axe** and **two Slam** attacks (or two **Glacier Throw** attacks) with its Multiattack.  \n- **Bael** makes **two melee attacks** with its Multiattack.  \n- Other monsters like *Fraz-Urb'luu* or *Rust Monster* have different attack actions, but their full details are truncated in the provided results.  \n\nLet me know if you\u2019d like clarification on any of these!"
+ },
+ {
+  "id": "fighter-attacks",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 51.0,
+  "promptChars": 2456,
+  "tools": [],
+  "notes": "Brom  \nRace: Dwarf  \nClass: Fighter  \nLevel: 11  \nAbility Scores: Not specified  \nCampaign: Not specified  \nSetting: Not specified  \nParty Location: Not specified  \nHouse Rules: None specified  \nDecisions Made: None specified  \nNotes: Asked about basilisk gaze save DC, cover, Shield spell, hill giant HP, and concentration when taking damage.",
+  "notesSecs": 4.0,
+  "text": "Brom, as an 11th-level Fighter, can make **3 attacks** when taking the Attack action. This is based on the Fighter's **Extra Attack** feature, which grants an additional attack for every two levels beyond 1st. At 11th level, this means 3 attacks per turn (1 base + 2 from Extra Attack). If Brom has subclass features (like *Battle Master* maneuvers or *Champion* fighting style) or feats that further increase attack count, that would add to this number, but the base is 3 attacks."
+ },
+ {
+  "id": "house-rule",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 36.6,
+  "promptChars": 2543,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "A natural 1 on an attack roll is a critical failure. Your attack misses, and you take a -2 penalty on the next attack roll you make (PHB p. 196). Since your pact blade is a magical weapon, it doesn\u2019t alter the consequences of a critical failure\u2014your attack still misses, and the penalty applies regardless of the weapon\u2019s properties. The pact blade\u2019s abilities (like casting *Eldritch Blast*) are unaffected by this outcome."
+ },
+ {
+  "id": "house-rule",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 13.6,
+  "promptChars": 2423,
+  "tools": [],
+  "notes": "- Player uses house rule: natural 1 on attack roll results in dropping weapon  \n- Player character: level 4 tiefling warlock  \n- Asked about Shield spell, concentration, prone condition, fireball damage  \n- Inquired about hill giant hit points  \n- No character names given  \n- No ability scores provided  \n- No campaign or setting details provided  \n- No party location specified  \n- No campaign-specific rules mentioned  \n- No decisions made recorded  \n- No additional character details provided",
+  "notesSecs": 4.6,
+  "text": "Under your house rule, a natural 1 on an attack roll causes you to drop your pact blade (as you fumble). This is separate from the standard rule that a natural 1 results in a miss with no damage dealt. Since you dropped the weapon, the orc could potentially make an **opportunity attack** against you (PHB p. 194) if the dropping of the weapon is considered a movement that provokes an attack. Additionally, you\u2019d need to spend an action to retrieve your weapon afterward. Let me know if you\u2019d like to adjust how this interacts with other mechanics!"
+ },
+ {
+  "id": "ravenloft-domain",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 13.2,
+  "promptChars": 2479,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "I couldn't find a specific \"darklord of the domain\" in standard D&D lore or settings without more context. The term \"darklord\" isn't a canonical title in the core rulebooks or major settings like the Forgotten Realms, Eberron, or Ravenloft. If this refers to a specific campaign, adventure, or homebrew world, you\u2019d need to provide the name of the setting or domain for me to look it up. Would you like to share more details about the world or campaign you\u2019re playing in?"
+ },
+ {
+  "id": "ravenloft-domain",
+  "variant": "summary",
+  "pass": false,
+  "status": "fail",
+  "secs": 18.6,
+  "promptChars": 2447,
+  "tools": [
+   "ask_setting_lore"
+  ],
+  "notes": "Campaign: Ravenloft  \nParty Location: Domain of Barovia  \nPlayer Question: How does concentration work when taking damage?  \nPlayer Question: What does the prone condition do?  \nPlayer: How much damage does fireball do?  \nPlayer: What's the CR of a beholder?  \nPlayer: How long is a short rest?  \nPlayer: Can I take the Dash action as a bonus action?  \nPlayer: What does a Bag of Holding hold?",
+  "notesSecs": 3.9000000000000004,
+  "text": "The text does not explicitly name the darklord of the Domain of Barovia. It describes darklords as the \"ultimate villain of a domain\" and \"the root of the suffering and terror\" in their realm (Van Richten's Guide to Ravenloft, p. 9, 42). However, no specific name is given for Barovia in the provided passages. The text mentions Azalin Rex as the former darklord of Darkon (p. 90), but this is unrelated to Barovia. To identify Barovia\u2019s darklord, additional lore or module-specific details would be required."
+ },
+ {
+  "id": "monk-ki-dc",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 13.3,
+  "promptChars": 2549,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "The ki save DC for a Circle of the Moon druid is calculated as **8 + your Wisdom modifier + your proficiency bonus** (PHB p. 65). However, I don\u2019t have access to your character\u2019s specific stats (Wisdom modifier, level, or proficiency bonus) to compute the exact value. Could you share those details?"
+ },
+ {
+  "id": "monk-ki-dc",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 25.0,
+  "promptChars": 2306,
+  "tools": [
+   "ask_rules"
+  ],
+  "notes": "Player is a level 5 wood elf monk  \nWisdom score is 16  \nRace is wood elf  \nClass is monk  \nLevel is 5  \nAsking about CR of a beholder  \nAsking about duration of a short rest  \nAsking about Dash as a bonus action  \nAsking about Bag of Holding capacity  \nAsking about grappling mechanics  \nAsking about basilisk's gaze save DC  \nAsking about cover mechanics",
+  "notesSecs": 3.9000000000000004,
+  "text": "Your **ki save DC** is calculated as **8 + your proficiency bonus + your Wisdom modifier** (PHB p. 78).  \n\nSince you are a **level 5 monk**, your **proficiency bonus** is **+3** (PHB p. 17). Your **Wisdom score is 16**, so your **Wisdom modifier** is **+3** (16 \u2212 10 \u00f7 2).  \n\nPlugging in the numbers:  \n**8 + 3 (proficiency) + 3 (Wisdom modifier) = 14**.  \n\nYour **ki save DC is 14**."
+ },
+ {
+  "id": "warlock-beams",
+  "variant": "window",
+  "pass": true,
+  "status": "pass",
+  "secs": 17.5,
+  "promptChars": 2685,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": null,
+  "notesSecs": null,
+  "text": "Eldritch Blast creates multiple beams based on the caster's level: **two beams at 5th level**, **three beams at 11th level**, and **four beams at 17th level** (PHB p. 237). The text specifies these numbers directly, and no additional details about \"Vex's\" variant appear in the tool results."
+ },
+ {
+  "id": "warlock-beams",
+  "variant": "summary",
+  "pass": false,
+  "status": "fail",
+  "secs": 24.0,
+  "promptChars": 2302,
+  "tools": [],
+  "notes": "Vex  \nClass: Warlock  \nLevel: 5  \nRace: Unknown  \nAbility Scores: Unknown  \nCampaign: Unknown  \nSetting: Unknown  \nParty Location: Unknown  \nHouse Rules: None  \nDecisions Made: None  \nNotes to Remember: None",
+  "notesSecs": 3.6,
+  "text": "Eldritch Blast (PHB p. 241) is a spell that fires a single beam of force damage. At 5th level, a Warlock can cast it as a 3rd-level spell, dealing 1d10 force damage (plus ability modifier) and allowing a Dexterity save for half damage. Unless Vex has a subclass, feat, or magical enhancement (like *Magic Weapon*) that alters this, it always fires **one beam**. Some homebrew or variant rules might change this, but under standard D&D 5e, it\u2019s a single beam."
+ },
+ {
+  "id": "cleric-destroy-undead",
+  "variant": "window",
+  "pass": false,
+  "status": "fail",
+  "secs": 24.5,
+  "promptChars": 2572,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "The *Destroy Undead* spell (PHB p. 250) targets **one undead creature with a challenge rating (CR) equal to or lower than your level**. For example:  \n- At **level 5**, you can destroy undead with CR 5 or lower (e.g., *wight* [CR 4], *mummy* [CR 5], or *ghoul* [CR 1/4]).  \n- At **level 10**, you can target CR 10 undead (e.g., *shadow* [CR 5], *necromancer* [CR 7], or *specter* [CR 8]).  \n\nThe spell deals **10d6 radiant damage** and **destroys** the target if its CR is equal to or lower than your level. Note that some undead (e.g., *lich* [CR 15]) require higher-level casters to target. Always check the CR of the specific undead you face!"
+ },
+ {
+  "id": "cleric-destroy-undead",
+  "variant": "summary",
+  "pass": false,
+  "status": "fail",
+  "secs": 125.0,
+  "promptChars": 2177,
+  "tools": [
+   "search_entities"
+  ],
+  "notes": "Player's character: Level 8 dwarf cleric.  \nAsks about hill giant hit points.  \nAsks about concentration and damage.  \nAsks about prone condition.  \nAsks about fireball damage.  \nAsks about beholder CR.",
+  "notesSecs": 2.5,
+  "text": "At 8th level, your **Destroy Undead** ability destroys undead with a Challenge Rating (CR) of **1 or lower** (as shown in the *Destroy Undead* table in the Cleric class description, PHB p. 56). This includes creatures like **goblins**, **oblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **g nadir**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblin**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **goblins**, **g"
+ },
+ {
+  "id": "short-control",
+  "variant": "window",
+  "pass": true,
+  "status": "pass",
+  "secs": 17.6,
+  "promptChars": 2357,
+  "tools": [],
+  "notes": null,
+  "notesSecs": null,
+  "text": "A level 3 rogue rolls **2d6** for Sneak Attack damage. This increases by 1d6 every two levels after 1st level (PHB p. 96)."
+ },
+ {
+  "id": "short-control",
+  "variant": "summary",
+  "pass": true,
+  "status": "pass",
+  "secs": 26.0,
+  "promptChars": 1950,
+  "tools": [
+   "ask_rules"
+  ],
+  "notes": "Player is a level 3 rogue.",
+  "notesSecs": 1.0,
+  "text": "As a level 3 Rogue, you roll **2d6** for Sneak Attack. This is specified in the *Rogue table* under the \"Sneak Attack\" column (PHB p. 96). The text explicitly states: \"Level 3: ... Sneak Attack 2d6.\" This matches the entry in the class features section (PHB p. 96), which confirms the 2d6 damage at 3rd level."
+ }
+]
