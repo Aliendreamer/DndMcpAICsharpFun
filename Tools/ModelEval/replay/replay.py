@@ -1,5 +1,5 @@
 """Replay the answer step of saved eval turns against Ollama to compare prompt variants in minutes.
-Usage (repo root; docker needs the sandbox off):  Tools/ModelEval/replay/replay.sh <report> <persona.md> [--suffix F] [--closing F] [--label L] [--think true|false] [--model M] [ids]
+Usage (repo root; docker needs the sandbox off):  Tools/ModelEval/replay/replay.sh <report> <persona.md> [--suffix F] [--closing F] [--label L] [--think true|false] [--model M] [--native true] [ids]
 Note: one case can flip between identical runs, so treat a difference of 1-2 cases as noise.
 
  of saved eval turns against Ollama with a persona/prompt variant.
@@ -57,10 +57,12 @@ ASK_RULES = ("Answer a D&D RULES question (including multi-rule interactions lik
 ASK_LORE = ("Answer a lore/worldbuilding question about a SETTING (e.g. Eberron, Ravenloft) from its source books. Pass the question, and the setting name if the question names one. Pass campaignId ONLY when the user gave you one of their campaigns' ids — never make one up. Returns cited passages. Compose your answer STRICTLY from the returned passages and CITE each (source book + section); if no passages are returned, say the sources don't cover it — never invent world lore.")
 THINK = None  # --think false: no thinking for the answer step
 MODEL = "qwen3:8b"  # --model: another Ollama model for the answer step
+NATIVE = False  # --native true: the model's own sampling defaults instead of qwen3's
 def chat(msgs, tools):
     extra = {} if THINK is None else {"think": THINK}
     b = json.dumps({"model": MODEL, "messages": msgs, "tools": tools, "stream": False, **extra,
-        "options": {"num_ctx": 12288, "temperature": 0.6, "top_p": 0.95, "top_k": 20, "seed": 42, "num_predict": 4096}}).encode()
+        "options": {"num_ctx": 12288, "seed": 42, "num_predict": 4096,
+                    **({} if NATIVE else {"temperature": 0.6, "top_p": 0.95, "top_k": 20})}}).encode()
     return json.load(urllib.request.urlopen(urllib.request.Request("http://ollama:11434/api/chat", b, {"content-type": "application/json"}), timeout=600))["message"]
 def main():
     a = sys.argv[1:]; cmd = a.pop(0); cache = load(CACHE, {})
@@ -87,9 +89,10 @@ def main():
     while a and a[0].startswith("--"): k = a.pop(0)[2:]; opts[k] = a.pop(0)
     suffix = open(opts["suffix"]).read() if "suffix" in opts else ""
     closing = open(opts["closing"]).read() if "closing" in opts else ""
-    global THINK, MODEL
+    global THINK, MODEL, NATIVE
     if "think" in opts: THINK = opts["think"] == "true"
     if "model" in opts: MODEL = opts["model"]
+    if "native" in opts: NATIVE = opts["native"] == "true"
     tools = tools_schema(cache); pend = []; rows = []; t0 = time.time()
     for c, calls in traces(rep, set(a)):
         case = CASES[c["id"]]; msgs = [{"role": "system", "content": persona}, {"role": "user", "content": case["prompt"]}]

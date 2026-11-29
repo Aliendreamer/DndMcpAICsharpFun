@@ -5,7 +5,7 @@
 set -e
 H=$(cd "$(dirname "$0")" && pwd); W=${REPLAY_DIR:-${TMPDIR:-/tmp}/replay}; mkdir -p "$W"
 REPORT=$1; PERSONA=$2; shift 2
-OPTS=""; while [ "${1#--}" != "$1" ]; do cp "$2" "$W/" 2>/dev/null || true; { [ "$1" = --label ] || [ "$1" = --think ] || [ "$1" = --model ]; } && OPTS="$OPTS $1 $2" || OPTS="$OPTS $1 /w/$(basename "$2")"; shift 2; done
+OPTS=""; while [ "${1#--}" != "$1" ]; do cp "$2" "$W/" 2>/dev/null || true; { [ "$1" = --label ] || [ "$1" = --think ] || [ "$1" = --model ] || [ "$1" = --native ]; } && OPTS="$OPTS $1 $2" || OPTS="$OPTS $1 /w/$(basename "$2")"; shift 2; done
 cp "$PERSONA" "$W/persona.md"
 REPLAY_DIR=$W python3 "$H/replay.py" needs "$REPORT" "$@" > "$W/needs.txt"
 if [ -s "$W/needs.txt" ]; then
