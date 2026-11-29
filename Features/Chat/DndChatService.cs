@@ -43,19 +43,22 @@ public sealed class DndChatService(
     private const int NotesEvery = 5;
     private const int NotesKeepExchanges = 2;
 
-    private string? _notes;
-    private int _notesCovered;
-    // _notLoadedMessages/_notLoadedUserPrompts/_notesGeneration are assigned by history loading and Clear
-    // (next task); until then they stay 0, so IDE0044 (make readonly) is silenced here.
-#pragma warning disable IDE0044
-    private int _notLoadedMessages = 0;
-    private int _notLoadedUserPrompts = 0;
-    private int _notesGeneration = 0;
-#pragma warning restore IDE0044
+    // The notes text and how many persisted messages it covers change together, so they live in one
+    // immutable value: a single reference write publishes both.
+    private sealed record NotesState(string Text, int CoveredMessages);
+
+    private NotesState? _notesState;
+    // Persisted turns older than the load cap that History does not hold (set by LoadHistoryAsync).
+    private int _notLoadedMessages;
+    private int _notLoadedUserPrompts;
+    // Bumped by Clear so a notes write started earlier is discarded; _notesStarts makes only the most
+    // recently started write eligible, so an older one finishing late cannot overwrite newer notes.
+    private int _notesGeneration;
+    private int _notesStarts;
     private Task? _notesTask;
 
     /// <summary>The current conversation notes, or null when none are written yet.</summary>
-    internal string? Notes => _notes;
+    internal string? Notes => _notesState?.Text;
 
     /// <summary>The longest a turn waits for a running notes write before it goes on without it.</summary>
     internal TimeSpan NotesWaitBound { get; init; } = TimeSpan.FromSeconds(30);
@@ -75,9 +78,28 @@ public sealed class DndChatService(
         if (!long.TryParse(idClaim, out var userId)) return;
 
         var turns = await chatRepository.GetHistoryAsync(userId);
-        foreach (var t in turns.TakeLast(maxTurns))
+        var loaded = turns.TakeLast(maxTurns).ToList();
+        foreach (var t in loaded)
             History.Add(new ChatMessage(
                 t.Role == "user" ? ChatRole.User : ChatRole.Assistant, t.Content));
+
+        // Turns older than the cap are in the notes' coverage count but not in History.
+        var notLoaded = turns.Count - loaded.Count;
+        _notLoadedMessages = notLoaded;
+        _notLoadedUserPrompts = turns.Take(notLoaded).Count(t => t.Role == "user");
+
+        try
+        {
+            var saved = await chatRepository.GetNotesAsync(userId);
+            _notesState = saved is null || string.IsNullOrWhiteSpace(saved.Notes)
+                ? null
+                : new NotesState(saved.Notes, saved.CoveredMessages);
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Loading conversation notes failed; continuing without them.");
+            _notesState = null;
+        }
     }
 
     /// <remarks>
@@ -104,9 +126,10 @@ public sealed class DndChatService(
         await PersistAsync("user", userMessage);
         try
         {
+            var state = _notesState;
             var turn = await RunTurnAsync(
                 History, userId, allowWebSearch, ct,
-                notes: _notes, coveredMessages: _notesCovered - _notLoadedMessages);
+                notes: state?.Text, coveredMessages: (state?.CoveredMessages ?? 0) - _notLoadedMessages);
             var reply = turn.Text;
             History.Add(new ChatMessage(ChatRole.Assistant, reply));
             await PersistAsync("assistant", reply);
@@ -572,6 +595,12 @@ public sealed class DndChatService(
     public async Task ClearAsync()
     {
         History.Clear();
+        // Reset the notes first so a write still running for the old conversation is discarded.
+        _notesGeneration++;
+        _notesState = null;
+        _notLoadedMessages = 0;
+        _notLoadedUserPrompts = 0;
+        _notesTask = null;
         var idClaim = httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (long.TryParse(idClaim, out var userId))
             await chatRepository.DeleteConversationAsync(userId);
@@ -631,22 +660,23 @@ public sealed class DndChatService(
             if (notesWriter is null) return;
             if ((_notLoadedUserPrompts + History.Count(m => m.Role == ChatRole.User)) % NotesEvery != 0) return;
 
-            var start = Math.Max(0, _notesCovered - _notLoadedMessages);
+            var state = _notesState;
+            var start = Math.Max(0, (state?.CoveredMessages ?? 0) - _notLoadedMessages);
             var end = History.Count - 2 * NotesKeepExchanges;
             if (end <= start) return;
 
             var slice = History.Skip(start).Take(end - start).ToList();
-            var previous = _notes;
+            var previous = state?.Text;
             var generation = _notesGeneration;
+            var started = ++_notesStarts;
             var covered = _notLoadedMessages + end;
             var bound = NotesWaitBound;
             _notesTask = Task.Run(async () =>
             {
                 using var cts = new CancellationTokenSource(bound);
                 var written = await notesWriter.WriteAsync(previous, slice, cts.Token);
-                if (generation != _notesGeneration || string.IsNullOrWhiteSpace(written)) return;
-                _notes = written;
-                _notesCovered = covered;
+                if (generation != _notesGeneration || started != _notesStarts || string.IsNullOrWhiteSpace(written)) return;
+                _notesState = new NotesState(written, covered);
                 try
                 {
                     await chatRepository.SaveNotesAsync(userId, written, covered);

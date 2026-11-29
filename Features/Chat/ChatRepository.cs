@@ -24,7 +24,6 @@ public sealed class ChatRepository(IDbContextFactory<AppDbContext> dbf)
             .ToListAsync();
     }
 
-    /// <summary>Permanently deletes a user's chat turns for the given conversation scope.</summary>
     /// <summary>Permanently deletes a user's chat turns and notes for the given conversation scope.</summary>
     public async Task DeleteConversationAsync(long userId, long? campaignId = null, long? heroId = null)
     {

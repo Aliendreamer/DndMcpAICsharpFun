@@ -81,7 +81,7 @@ public sealed class DndChatServiceTests : IDisposable
             search ?? Substitute.For<IEntityRetrievalService>());
     }
 
-    private static IHttpContextAccessor AuthenticatedAs(long userId)
+    internal static IHttpContextAccessor AuthenticatedAs(long userId)
     {
         var ctx = new DefaultHttpContext
         {
@@ -222,7 +222,7 @@ public sealed class DndChatServiceTests : IDisposable
             npcs ?? BuildNpcGenerationService(),
             lore ?? BuildSettingLoreService());
 
-    private DndChatService CreateService(
+    internal DndChatService CreateService(
         FakeChatClient client,
         IReadOnlyList<AITool>? tools = null,
         PersonaProvider? personaProvider = null,
@@ -239,10 +239,11 @@ public sealed class DndChatServiceTests : IDisposable
         DndMcpAICsharpFun.Features.Chat.Routing.QueryRouter? queryRouter = null,
         IMcpToolsProvider? toolsProvider = null,
         ConversationNotesWriter? notesWriter = null,
-        TimeSpan? notesWaitBound = null) =>
+        TimeSpan? notesWaitBound = null,
+        ChatRepository? chatRepository = null) =>
         new(client,
             toolsProvider ?? new FakeMcpToolsProvider(tools ?? []),
-            new ChatRepository(new NoOpDbFactory()),
+            chatRepository ?? new ChatRepository(new NoOpDbFactory()),
             httpContextAccessor ?? new NullHttpContextAccessor(),
             new ChatRateLimiter(1000),
             personaProvider ?? CreatePersonaProvider(),
@@ -299,7 +300,7 @@ public sealed class DndChatServiceTests : IDisposable
             Calls++;
             LastMessages = chatMessages.ToList();
             if (ShouldThrow) throw new HttpRequestException("notes model down");
-            await _gate.Task;
+            await _gate.Task.WaitAsync(cancellationToken);
             return new ChatResponse(new ChatMessage(ChatRole.Assistant, reply));
         }
 
@@ -437,6 +438,44 @@ public sealed class DndChatServiceTests : IDisposable
         order.Should().OnlyContain(i => i >= 0);
         order.Should().BeInAscendingOrder();
         content.Should().NotContain("Player: p4");
+    }
+
+    [Fact]
+    public async Task A_turn_cancelled_while_waiting_for_notes_throws_and_leaves_History_unchanged()
+    {
+        var client = new FakeChatClient();
+        var writerClient = new GatedChatClient("never");
+        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
+            notesWriter: new ConversationNotesWriter(writerClient));
+        await SendPromptsAsync(svc, 1, 5);
+        var before = svc.History.Count;
+
+        using var cts = new CancellationTokenSource();
+        var sixth = svc.SendAsync("p6", false, cts.Token);
+        cts.Cancel();
+
+        await FluentActions.Awaiting(() => sixth).Should().ThrowAsync<OperationCanceledException>();
+        svc.History.Should().HaveCount(before);
+    }
+
+    [Fact]
+    public async Task Clear_while_notes_are_written_discards_them()
+    {
+        var client = new FakeChatClient();
+        var writerClient = new GatedChatClient("Pip is level 7");
+        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
+            notesWriter: new ConversationNotesWriter(writerClient));
+        await SendPromptsAsync(svc, 1, 5);
+
+        // The stub repository throws on delete; the in-memory notes state is reset before it is touched.
+        await FluentActions.Awaiting(svc.ClearAsync).Should().ThrowAsync<NotSupportedException>();
+        writerClient.Open();
+        await Task.Delay(300);
+        await SendPromptsAsync(svc, 6, 6);
+
+        client.LastMessages!.Should().NotContain(m =>
+            m.Role == ChatRole.System && (m.Text ?? "").StartsWith("Notes on this conversation"));
+        svc.Notes.Should().BeNull();
     }
 
     [Fact]

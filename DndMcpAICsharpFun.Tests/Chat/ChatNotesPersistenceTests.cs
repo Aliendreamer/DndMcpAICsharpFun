@@ -1,0 +1,101 @@
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
+
+using FluentAssertions;
+
+using Microsoft.Extensions.AI;
+
+namespace DndMcpAICsharpFun.Tests.Chat;
+
+[Collection("postgres")]
+public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private readonly ChatRepository _repo = new(new TestDb(pg));
+    private readonly DndChatServiceTests _factory = new();
+    private readonly FakeChatClient _client = new();
+    private readonly FakeChatClient _writerClient = new();
+
+    public Task InitializeAsync() => pg.ResetAsync();
+
+    public Task DisposeAsync()
+    {
+        _factory.Dispose();
+        return Task.CompletedTask;
+    }
+
+    private DndChatService NewService() =>
+        _factory.CreateService(
+            _client,
+            httpContextAccessor: DndChatServiceTests.AuthenticatedAs(1),
+            notesWriter: new ConversationNotesWriter(_writerClient),
+            chatRepository: _repo);
+
+    private async Task PersistTurnsAsync(int count)
+    {
+        var start = DateTime.UtcNow.AddMinutes(-count - 10);
+        for (var i = 1; i <= count; i++)
+            await _repo.AddAsync(new ChatTurn
+            {
+                UserId = 1,
+                Role = i % 2 == 1 ? "user" : "assistant",
+                Content = $"m{i}",
+                CreatedAt = start.AddSeconds(i),
+            });
+    }
+
+    private static bool IsNotes(ChatMessage m) =>
+        m.Role == ChatRole.System && (m.Text ?? "").StartsWith("Notes on this conversation");
+
+    [Fact]
+    public async Task Notes_survive_a_reload()
+    {
+        await PersistTurnsAsync(12);
+        await _repo.SaveNotesAsync(1, "Sera has Charisma 16", 8);
+        var svc = NewService();
+
+        await svc.LoadHistoryAsync();
+        await svc.SendAsync("note the aura bonus", false, CancellationToken.None);
+
+        var sent = _client.LastMessages!;
+        sent[1].Text.Should().StartWith("Notes on this conversation so far").And.Contain("Sera has Charisma 16");
+        sent.Skip(2).Select(m => m.Text).Should().Equal("m9", "m10", "m11", "m12", "note the aura bonus");
+        _writerClient.LastMessages.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_reload_past_the_load_cap_keeps_the_window_in_range()
+    {
+        await PersistTurnsAsync(60);
+        await _repo.SaveNotesAsync(1, "Sera has Charisma 16", 50);
+        var svc = NewService();
+
+        await svc.LoadHistoryAsync(maxTurns: 40);
+        await svc.SendAsync("note the aura bonus", false, CancellationToken.None);
+
+        var sent = _client.LastMessages!;
+        sent[0].Role.Should().Be(ChatRole.System);
+        sent[1].Text.Should().StartWith("Notes on this conversation so far");
+        var history = sent.Skip(2).Select(m => m.Text).ToList();
+        history.Should().HaveCountLessThanOrEqualTo(12);
+        history.Should().Equal(Enumerable.Range(51, 10).Select(i => $"m{i}").Append("note the aura bonus"));
+        _writerClient.LastMessages.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Clear_deletes_the_notes()
+    {
+        await PersistTurnsAsync(12);
+        await _repo.SaveNotesAsync(1, "Sera has Charisma 16", 8);
+        var svc = NewService();
+        await svc.LoadHistoryAsync();
+
+        await svc.ClearAsync();
+        await svc.SendAsync("hello", false, CancellationToken.None);
+
+        (await _repo.GetNotesAsync(1)).Should().BeNull();
+        svc.Notes.Should().BeNull();
+        _client.LastMessages!.Should().NotContain(m => IsNotes(m));
+    }
+}
