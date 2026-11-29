@@ -80,9 +80,11 @@ public class ManualCasesTests
         static Dictionary<string, int> Counts(IReadOnlyList<EvalCase> cases) =>
             cases.GroupBy(c => c.Category).ToDictionary(g => g.Key, g => g.Count());
 
+        // Cross-check questions that were opened move to reference (and new unseen ones are written), so the sets
+        // differ in size; scores compare as percentages over the same categories.
         reference.Should().HaveCountGreaterThanOrEqualTo(50);
-        crosscheck.Should().HaveSameCount(reference);
-        Counts(reference).Should().BeEquivalentTo(Counts(crosscheck), "a score on one set must be comparable with the other");
+        crosscheck.Should().HaveCountGreaterThanOrEqualTo(50);
+        Counts(reference).Keys.Should().BeEquivalentTo(Counts(crosscheck).Keys, "a score on one set must be comparable with the other");
         reference.Concat(crosscheck).Select(c => c.Id).Should().OnlyHaveUniqueItems();
         reference.Concat(crosscheck).Select(c => c.Prompt).Should().OnlyHaveUniqueItems();
     }
@@ -104,8 +106,9 @@ public class ManualCasesTests
         var expected = new[] { "leave its reach", "leaves its reach", "leaving its reach", "leave your reach",
             "leaves your reach", "out of its reach", "out of reach", "moves out of" };
 
-        c.AnswerFacts.Single().Variants.Should().BeEquivalentTo(expected);
-        c.ToolDataFacts!.Single().Variants.Should().BeEquivalentTo(expected);
+        // More phrasings of leaving the reach were added from live replies ("out of their reach").
+        c.AnswerFacts.Single().Variants.Should().Contain(expected);
+        c.ToolDataFacts!.Single().Variants.Should().Contain(expected);
         FactMatcher.AllMatch(c.AnswerFacts, "when a creature enters its reach").Should().BeFalse();
     }
 
