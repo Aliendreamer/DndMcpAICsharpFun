@@ -25,11 +25,39 @@ public sealed class ChatRepository(IDbContextFactory<AppDbContext> dbf)
     }
 
     /// <summary>Permanently deletes a user's chat turns for the given conversation scope.</summary>
+    /// <summary>Permanently deletes a user's chat turns and notes for the given conversation scope.</summary>
     public async Task DeleteConversationAsync(long userId, long? campaignId = null, long? heroId = null)
     {
         await using var db = await dbf.CreateDbContextAsync();
         await db.ChatTurns
             .Where(m => m.UserId == userId && m.CampaignId == campaignId && m.HeroId == heroId)
             .ExecuteDeleteAsync();
+        await db.ChatNotes
+            .Where(n => n.UserId == userId && n.CampaignId == campaignId && n.HeroId == heroId)
+            .ExecuteDeleteAsync();
+    }
+
+    public async Task<ChatNotes?> GetNotesAsync(long userId, long? campaignId = null, long? heroId = null)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.ChatNotes.AsNoTracking()
+            .FirstOrDefaultAsync(n => n.UserId == userId && n.CampaignId == campaignId && n.HeroId == heroId);
+    }
+
+    /// <summary>Inserts or replaces the scope's single notes row.</summary>
+    public async Task SaveNotesAsync(long userId, string notes, int coveredMessages, long? campaignId = null, long? heroId = null)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        var row = await db.ChatNotes
+            .FirstOrDefaultAsync(n => n.UserId == userId && n.CampaignId == campaignId && n.HeroId == heroId);
+        if (row is null)
+        {
+            row = new ChatNotes { UserId = userId, CampaignId = campaignId, HeroId = heroId };
+            db.ChatNotes.Add(row);
+        }
+        row.Notes = notes;
+        row.CoveredMessages = coveredMessages;
+        row.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
     }
 }

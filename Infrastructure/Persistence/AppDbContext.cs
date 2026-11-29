@@ -20,6 +20,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Hero> Heroes => Set<Hero>();
     public DbSet<HeroSnapshot> HeroSnapshots => Set<HeroSnapshot>();
     public DbSet<ChatTurn> ChatTurns => Set<ChatTurn>();
+    public DbSet<ChatNotes> ChatNotes => Set<ChatNotes>();
     public DbSet<Note> Notes => Set<Note>();
     public DbSet<StructuredTable> StructuredTables => Set<StructuredTable>();
     public DbSet<StructuredTableRow> StructuredTableRows => Set<StructuredTableRow>();
@@ -96,6 +97,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.HasIndex(m => new { m.UserId, m.CampaignId, m.HeroId });
             e.HasIndex(m => m.CreatedAt);
+        });
+
+        modelBuilder.Entity<ChatNotes>(e =>
+        {
+            e.Property(n => n.Notes).HasColumnType("text");
+            e.HasIndex(n => new { n.UserId, n.CampaignId, n.HeroId }).IsUnique().AreNullsDistinct(false);
         });
 
         modelBuilder.Entity<Note>(e =>

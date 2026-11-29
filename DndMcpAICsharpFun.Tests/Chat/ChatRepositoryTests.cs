@@ -51,4 +51,44 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.GetHistoryAsync(2)).Should().ContainSingle(t => t.Content == "theirs");
         (await _repo.GetHistoryAsync(1, campaignId: 5)).Should().ContainSingle(t => t.Content == "scoped");
     }
+
+    [Fact]
+    public async Task Saving_notes_twice_keeps_one_row_with_the_newest_text()
+    {
+        await _repo.SaveNotesAsync(1, "a", 10);
+        await _repo.SaveNotesAsync(1, "b", 20);
+
+        var notes = await _repo.GetNotesAsync(1);
+
+        notes.Should().NotBeNull();
+        notes!.Notes.Should().Be("b");
+        notes.CoveredMessages.Should().Be(20);
+        await using var db = pg.NewContext();
+        db.ChatNotes.Count(n => n.UserId == 1).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Notes_are_scoped_to_the_conversation()
+    {
+        await _repo.SaveNotesAsync(1, "plain", 5);
+        await _repo.SaveNotesAsync(1, "campaign", 6, campaignId: 7);
+        await _repo.SaveNotesAsync(2, "other user", 7);
+
+        (await _repo.GetNotesAsync(1))!.Notes.Should().Be("plain");
+        (await _repo.GetNotesAsync(1, 7))!.Notes.Should().Be("campaign");
+        (await _repo.GetNotesAsync(2))!.Notes.Should().Be("other user");
+        (await _repo.GetNotesAsync(3)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Deleting_a_conversation_deletes_its_notes_only()
+    {
+        await _repo.SaveNotesAsync(1, "plain", 5);
+        await _repo.SaveNotesAsync(1, "campaign", 6, campaignId: 7);
+
+        await _repo.DeleteConversationAsync(1);
+
+        (await _repo.GetNotesAsync(1)).Should().BeNull();
+        (await _repo.GetNotesAsync(1, 7)).Should().NotBeNull();
+    }
 }

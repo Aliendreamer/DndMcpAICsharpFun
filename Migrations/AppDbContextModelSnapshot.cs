@@ -150,6 +150,43 @@ namespace DndMcpAICsharpFun.Migrations
                     b.ToTable("CampaignLogEntries");
                 });
 
+            modelBuilder.Entity("DndMcpAICsharpFun.Domain.ChatNotes", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("CampaignId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("CoveredMessages")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("HeroId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CampaignId", "HeroId")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("UserId", "CampaignId", "HeroId"), false);
+
+                    b.ToTable("ChatNotes");
+                });
+
             modelBuilder.Entity("DndMcpAICsharpFun.Domain.ChatTurn", b =>
                 {
                     b.Property<long>("Id")
