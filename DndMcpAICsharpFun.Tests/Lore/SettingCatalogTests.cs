@@ -1,5 +1,7 @@
 using DndMcpAICsharpFun.Features.Lore;
+
 using FluentAssertions;
+
 using Xunit;
 
 namespace DndMcpAICsharpFun.Tests.Lore;

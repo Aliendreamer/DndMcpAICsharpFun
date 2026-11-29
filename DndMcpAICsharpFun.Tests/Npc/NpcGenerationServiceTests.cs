@@ -1,9 +1,13 @@
 using System.Text.Json;
+
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Npc;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
+
 using FluentAssertions;
+
 using NSubstitute;
+
 using Xunit;
 
 namespace DndMcpAICsharpFun.Tests.Npc;

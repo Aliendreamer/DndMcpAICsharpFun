@@ -1,6 +1,8 @@
 using System.Text.Json;
+
 using DndMcpAICsharpFun.CompanionUI.Components;
 using DndMcpAICsharpFun.Features.Campaigns;
+
 using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Combat;

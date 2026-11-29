@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Tests.Persistence;
+
 using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Combat;

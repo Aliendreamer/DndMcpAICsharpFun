@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Admin;
@@ -8,7 +9,9 @@ using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
+
 using FluentAssertions;
+
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,7 +33,10 @@ public class OverridesApplierTests : IDisposable
         _opts = Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir });
         _tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(new IngestionRecord
         {
-            Id = 1, FileHash = "h", FivetoolsSourceKey = "MM", DisplayName = "Monster Manual",
+            Id = 1,
+            FileHash = "h",
+            FivetoolsSourceKey = "MM",
+            DisplayName = "Monster Manual",
         });
     }
 

@@ -1,5 +1,7 @@
 using DndMcpAICsharpFun.Extensions;
+
 using FluentAssertions;
+
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

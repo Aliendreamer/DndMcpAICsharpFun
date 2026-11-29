@@ -1,9 +1,13 @@
 using System.Text.Json;
+
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Npc;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
+
 using FluentAssertions;
+
 using NSubstitute;
+
 using Xunit;
 
 namespace DndMcpAICsharpFun.Tests.Npc;
@@ -31,7 +35,7 @@ public sealed class NpcGenerationServicePartyTests
                 var id = ci.Arg<string>();
                 var name = id.Replace("mm.monster.", "").Replace('-', ' ');
                 return new EntityFullResult(new EntityEnvelope(id, EntityType.Monster, name, "MM",
-                    "Edition2014", null, new FirstAppearance("MM","Edition2014"), [], [],
+                    "Edition2014", null, new FirstAppearance("MM", "Edition2014"), [], [],
                     $"{name}\nAC 12\nHP 27\nSTR 10 DEX 15",
                     JsonDocument.Parse("""{"cr":"1","hp":{"average":27},"str":10,"dex":15,"con":10,"int":12,"wis":14,"cha":16}""").RootElement));
             });

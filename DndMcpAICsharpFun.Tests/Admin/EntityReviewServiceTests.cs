@@ -1,4 +1,5 @@
 using System.Text.Json;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Admin;
@@ -9,6 +10,7 @@ using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
+
 using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Admin;
@@ -111,7 +113,12 @@ public sealed class EntityReviewServiceTests : IDisposable
         all.Should().HaveCount(2);
         flagged.Should().ContainSingle().Which.Should().BeEquivalentTo(new
         {
-            Id = Orc, Name = "Orc", BookSlug = Slug, Page = 7, Flagged = true, FailedReasons = new[] { "hp mismatch" },
+            Id = Orc,
+            Name = "Orc",
+            BookSlug = Slug,
+            Page = 7,
+            Flagged = true,
+            FailedReasons = new[] { "hp mismatch" },
         });
     }
 
@@ -247,7 +254,11 @@ public sealed class EntityReviewServiceTests : IDisposable
     {
         static IngestionRecord Rec(int id, string hash) => new()
         {
-            Id = id, DisplayName = Slug, FilePath = $"/books/t14-{id}.pdf", FileName = "t14.pdf", FileHash = hash,
+            Id = id,
+            DisplayName = Slug,
+            FilePath = $"/books/t14-{id}.pdf",
+            FileName = "t14.pdf",
+            FileHash = hash,
             Version = "Edition2014",
         };
         _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
@@ -265,7 +276,11 @@ public sealed class EntityReviewServiceTests : IDisposable
     {
         static IngestionRecord Rec(int id, string hash) => new()
         {
-            Id = id, DisplayName = Slug, FilePath = "/books/t14.pdf", FileName = "t14.pdf", FileHash = hash,
+            Id = id,
+            DisplayName = Slug,
+            FilePath = "/books/t14.pdf",
+            FileName = "t14.pdf",
+            FileHash = hash,
             Version = "Edition2014",
         };
         _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())

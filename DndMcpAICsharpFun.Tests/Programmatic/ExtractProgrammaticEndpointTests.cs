@@ -1,10 +1,13 @@
 using System.Net;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
+
 using FluentAssertions;
+
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -58,7 +61,9 @@ public class ExtractProgrammaticEndpointTests
         var (client, tracker, queue) = await BuildAsync();
         tracker.GetByIdAsync(7, Arg.Any<CancellationToken>()).Returns(new IngestionRecord
         {
-            Id = 7, FivetoolsSourceKey = key, DisplayName = displayName ?? "",
+            Id = 7,
+            FivetoolsSourceKey = key,
+            DisplayName = displayName ?? "",
         });
         queue.TryEnqueue(7).Returns(true);
 
@@ -82,7 +87,9 @@ public class ExtractProgrammaticEndpointTests
         var (client, tracker, queue) = await BuildAsync();
         tracker.GetByIdAsync(3, Arg.Any<CancellationToken>()).Returns(new IngestionRecord
         {
-            Id = 3, FivetoolsSourceKey = key, DisplayName = displayName ?? "",
+            Id = 3,
+            FivetoolsSourceKey = key,
+            DisplayName = displayName ?? "",
         });
         queue.TryEnqueue(3).Returns(true);
 

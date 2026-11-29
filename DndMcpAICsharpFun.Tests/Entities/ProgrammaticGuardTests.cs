@@ -5,8 +5,8 @@ using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Embedding;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Entities.CanonicalText;
-using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
+using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
@@ -47,8 +47,14 @@ public sealed class ProgrammaticGuardTests : IDisposable
 
     private static IngestionRecord Record(string? key = "PHB") => new()
     {
-        Id = 1, FilePath = "/x.pdf", FileName = "x.pdf", FileHash = "h", Version = "5e",
-        DisplayName = "Player's Handbook 2014", Status = IngestionStatus.JsonIngested, FivetoolsSourceKey = key,
+        Id = 1,
+        FilePath = "/x.pdf",
+        FileName = "x.pdf",
+        FileHash = "h",
+        Version = "5e",
+        DisplayName = "Player's Handbook 2014",
+        Status = IngestionStatus.JsonIngested,
+        FivetoolsSourceKey = key,
     };
 
     private sealed class OneClassProvider : IFivetoolsBackfillProvider
@@ -131,7 +137,10 @@ public sealed class ProgrammaticGuardTests : IDisposable
         store.Ids.Should().BeEquivalentTo(["xge14.spell.toll-the-dead"]);
         result.Should().BeEquivalentTo(new
         {
-            Mapped = 3, Upserted = 1, SkippedProgrammaticBook = 2, SkippedExisting = 0,
+            Mapped = 3,
+            Upserted = 1,
+            SkippedProgrammaticBook = 2,
+            SkippedExisting = 0,
             ProgrammaticBooks = new[] { "PHB" },
         });
     }

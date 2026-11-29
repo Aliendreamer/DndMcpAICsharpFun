@@ -1,5 +1,7 @@
 using System.Text.Json;
+
 using DndMcpAICsharpFun.Features.Encounters;
+
 using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Encounters;

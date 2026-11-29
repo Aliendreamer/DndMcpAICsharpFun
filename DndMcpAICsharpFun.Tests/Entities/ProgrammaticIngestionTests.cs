@@ -62,7 +62,7 @@ public class ProgrammaticIngestionTests
                 tracker, new CanonicalJsonLoader(), new EntityCanonicalTextDispatcher(),
                 new EntityReferenceResolver(), embeddings, store,
                 Options.Create(new EntityIngestionOptions
-                    { CanonicalDirectory = dir, FivetoolsDirectory = Path.Combine(dir, "none") }),
+                { CanonicalDirectory = dir, FivetoolsDirectory = Path.Combine(dir, "none") }),
                 NullLogger<EntityIngestionOrchestrator>.Instance);
             await orchestrator.IngestEntitiesAsync(7, CancellationToken.None);
         }

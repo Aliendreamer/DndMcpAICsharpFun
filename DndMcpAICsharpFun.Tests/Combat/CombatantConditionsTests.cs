@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Features.Combat;
+
 using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Combat;

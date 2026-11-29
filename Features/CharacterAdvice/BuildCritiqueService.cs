@@ -137,8 +137,13 @@ public sealed class BuildCritiqueService(HeroRepository heroes, IEntityRetrieval
 
     private static int? AbilityScore(CharacterSheet s, string ability) => ability.ToLowerInvariant() switch
     {
-        "strength" => s.Strength, "dexterity" => s.Dexterity, "constitution" => s.Constitution,
-        "intelligence" => s.Intelligence, "wisdom" => s.Wisdom, "charisma" => s.Charisma, _ => null,
+        "strength" => s.Strength,
+        "dexterity" => s.Dexterity,
+        "constitution" => s.Constitution,
+        "intelligence" => s.Intelligence,
+        "wisdom" => s.Wisdom,
+        "charisma" => s.Charisma,
+        _ => null,
     };
 
     private static (string Name, int Score) HighestAbility(CharacterSheet s)

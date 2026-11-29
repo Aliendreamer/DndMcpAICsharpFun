@@ -1,5 +1,7 @@
 using DndMcpAICsharpFun.Features.Npc;
+
 using FluentAssertions;
+
 using Xunit;
 
 namespace DndMcpAICsharpFun.Tests.Npc;

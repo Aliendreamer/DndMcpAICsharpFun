@@ -22,7 +22,7 @@ public static class NpcPartyTemplates
     ];
 
     public static readonly IReadOnlyList<(string Role, string Archetype)> DefaultRoster =
-        [("captain","Veteran"), ("guard","Guard"), ("guard","Guard"), ("townsfolk","Commoner")];
+        [("captain", "Veteran"), ("guard", "Guard"), ("guard", "Guard"), ("townsfolk", "Commoner")];
 
     public static (string Name, IReadOnlyList<(string Role, string Archetype)> Roster) Resolve(string theme)
     {

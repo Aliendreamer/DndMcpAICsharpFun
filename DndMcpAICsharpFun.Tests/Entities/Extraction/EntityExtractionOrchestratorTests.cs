@@ -2696,7 +2696,11 @@ public class EntityExtractionOrchestratorTests
         {
             var record = new DndMcpAICsharpFun.Domain.IngestionRecord
             {
-                Id = 43, FilePath = "/dev/null", FileName = "t.pdf", FileHash = "h", Version = "5e",
+                Id = 43,
+                FilePath = "/dev/null",
+                FileName = "t.pdf",
+                FileHash = "h",
+                Version = "5e",
                 DisplayName = "Prog Test Book",
             };
             var tracker = Substitute.For<DndMcpAICsharpFun.Features.Ingestion.Tracking.IIngestionTracker>();
@@ -2774,7 +2778,11 @@ public class EntityExtractionOrchestratorTests
         {
             var record = new DndMcpAICsharpFun.Domain.IngestionRecord
             {
-                Id = 44, FilePath = "/dev/null", FileName = "t.pdf", FileHash = "h", Version = "5e",
+                Id = 44,
+                FilePath = "/dev/null",
+                FileName = "t.pdf",
+                FileHash = "h",
+                Version = "5e",
                 DisplayName = "Prog Race Book",
             };
             var tracker = Substitute.For<DndMcpAICsharpFun.Features.Ingestion.Tracking.IIngestionTracker>();

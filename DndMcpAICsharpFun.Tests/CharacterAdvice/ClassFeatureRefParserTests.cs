@@ -1,7 +1,10 @@
 // DndMcpAICsharpFun.Tests/CharacterAdvice/ClassFeatureRefParserTests.cs
 using System.Text.Json;
+
 using DndMcpAICsharpFun.Features.CharacterAdvice;
+
 using FluentAssertions;
+
 using Xunit;
 
 namespace DndMcpAICsharpFun.Tests.CharacterAdvice;

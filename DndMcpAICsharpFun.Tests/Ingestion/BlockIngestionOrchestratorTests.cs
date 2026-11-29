@@ -109,8 +109,12 @@ public sealed class BlockIngestionOrchestratorTests
         const int bookId = 42;
         var record = new IngestionRecord
         {
-            Id = bookId, FilePath = "/books/x.pdf", FileName = "x.pdf",
-            FileHash = "hash42", DisplayName = "No-Bookmark Book", Version = "5e",
+            Id = bookId,
+            FilePath = "/books/x.pdf",
+            FileName = "x.pdf",
+            FileHash = "hash42",
+            DisplayName = "No-Bookmark Book",
+            Version = "5e",
         };
 
         var tracker = Substitute.For<IIngestionTracker>();

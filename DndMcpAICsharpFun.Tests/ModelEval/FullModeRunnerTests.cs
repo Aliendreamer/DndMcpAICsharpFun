@@ -25,8 +25,13 @@ public sealed class FullModeRunnerTests : IDisposable
     private EvalArgs Args(string manual, string? baseline = null, int count = 100) =>
         EvalArgs.Parse([]) with
         {
-            Mode = "full", AdminKey = "k", CanonicalDir = _dir, ManualPath = manual,
-            ReportsDir = Path.Combine(_dir, "reports"), Baseline = baseline, Count = count,
+            Mode = "full",
+            AdminKey = "k",
+            CanonicalDir = _dir,
+            ManualPath = manual,
+            ReportsDir = Path.Combine(_dir, "reports"),
+            Baseline = baseline,
+            Count = count,
         };
 
     [Fact]
