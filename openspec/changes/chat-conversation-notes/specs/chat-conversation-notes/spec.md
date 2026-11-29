@@ -50,7 +50,7 @@ to write notes SHALL NOT surface to the player and SHALL NOT fail the turn.
 ### Requirement: Notes are persisted per conversation scope and load with the history
 
 Notes SHALL be stored with the conversation scope they belong to (user, campaign, hero), one current set per
-scope, together with how many exchanges they cover. Loading a conversation's history SHALL also load its notes,
+scope, together with how many of the conversation's messages they cover. Loading a conversation's history SHALL also load its notes,
 so a reloaded page continues with the same notes. Notes SHALL never be shown in the chat thread.
 
 #### Scenario: Notes survive a reload

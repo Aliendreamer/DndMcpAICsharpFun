@@ -1,6 +1,6 @@
 ## 1. Storage
 
-- [ ] 1.1 Add the `ChatNotes` entity (`Id`, `UserId`, `CampaignId?`, `HeroId?`, `Notes`, `CoveredExchanges`, `UpdatedAt`) and its `DbSet` in `AppDbContext`, with a unique index on (`UserId`, `CampaignId`, `HeroId`) that treats NULLs as equal
+- [ ] 1.1 Add the `ChatNotes` entity (`Id`, `UserId`, `CampaignId?`, `HeroId?`, `Notes`, `CoveredMessages`, `UpdatedAt`) and its `DbSet` in `AppDbContext`, with a unique index on (`UserId`, `CampaignId`, `HeroId`) that treats NULLs as equal
 - [ ] 1.2 Add the EF Core migration and check it applies on a fresh Postgres (persistence test)
 - [ ] 1.3 `ChatRepository`: `GetNotesAsync(scope)`, `SaveNotesAsync(scope, notes, covered)` as an upsert, and `DeleteConversationAsync` also deleting the scope's notes; Testcontainers tests for upsert, scope isolation and delete
 

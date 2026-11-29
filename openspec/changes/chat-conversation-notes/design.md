@@ -35,7 +35,7 @@ the existing Clear deletes the notes too.
    now: the owner asked for a fixed cadence and the budget would need a tokenizer.
 
 2. **Rolling notes.** The notes prompt gets the previous notes plus the newly covered exchanges and returns the
-   full replacement set (≤ ~150 words). The covered count is stored with the notes. Alternative: one summary per
+   full replacement set (≤ ~150 words). The number of conversation messages they cover is stored with the notes (messages, not exchanges: a failed turn leaves a prompt without a reply, so pairs do not stay aligned). Alternative: one summary per
    block, concatenated. Rejected: grows without bound and repeats stale values (level 6 and level 7).
 
 3. **Background write, awaited by the next turn.** After `SendAsync` persists the reply, when the user-prompt
@@ -53,7 +53,7 @@ the existing Clear deletes the notes too.
    the test harness copies it; the harness is the check that they agree.
 
 5. **Persistence: a `ChatNotes` table.** Columns: `Id`, `UserId`, `CampaignId?`, `HeroId?`, `Notes` (text),
-   `CoveredExchanges` (int), `UpdatedAt`. Unique index on (`UserId`, `CampaignId`, `HeroId`) — note: Postgres
+   `CoveredMessages` (int), `UpdatedAt`. Unique index on (`UserId`, `CampaignId`, `HeroId`) — note: Postgres
    treats NULLs as distinct in unique indexes, so use `NULLS NOT DISTINCT` (Postgres 15+; the stack runs 18) or
    upsert by query. `ChatRepository` gains `GetNotesAsync` and `SaveNotesAsync` (upsert) and
    `DeleteConversationAsync` also deletes the scope's notes. Alternative: store notes as a `ChatTurn` with role
@@ -61,9 +61,9 @@ the existing Clear deletes the notes too.
 
 6. **Message building.** `RunTurnAsync` gains the notes (text + covered count) as an optional input:
    `[persona] + [system: "Notes on this conversation so far (from earlier messages the player sent):\n" + notes]
-   + conversation.Skip(2 * covered).TakeLast(12)`. Without notes it is exactly today's list. The covered count
-   is in exchanges of the in-memory `History`; `LoadHistoryAsync` loads at most the last 40 turns, so the stored
-   count is reconciled on load (exchanges dropped by the 40-turn cap count as covered).
+   + conversation.Skip(covered).TakeLast(12)`. Without notes it is exactly today's list. The stored count is over
+   the whole persisted conversation; `LoadHistoryAsync` loads at most the last 40 turns, so the service keeps the
+   number of messages not loaded and subtracts it (messages dropped by the 40-turn cap count as covered).
 
 7. **Eval and the multi-turn test.** The single-turn eval is unchanged. `Tools/ModelEval/multiturn` stays the
    measure: re-run it after the build with the production prompt; the summary variant should stay at or above
