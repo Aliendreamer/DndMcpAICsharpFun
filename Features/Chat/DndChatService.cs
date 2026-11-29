@@ -30,11 +30,35 @@ public sealed class DndChatService(
     DndMcpAICsharpFun.Features.Npc.NpcGenerationService npcGenerationService,
     DndMcpAICsharpFun.Features.SessionPrep.SessionPrepService sessionPrepService,
     Routing.QueryRouter queryRouter,
-    ILogger<DndChatService>? logger = null)
+    ILogger<DndChatService>? logger = null,
+    ConversationNotesWriter? notesWriter = null)
 {
     // think-on reasoning cost grows with prompt size, so only the most recent window of
     // History is sent to the model; the full conversation is still loaded/displayed/persisted.
     private const int MaxModelHistoryMessages = 12;
+
+    // Conversation notes: every NotesEvery user prompts, one background call folds the turns older
+    // than the last NotesKeepExchanges exchanges into the notes; the model then sees persona, notes
+    // and only the turns the notes do not cover.
+    private const int NotesEvery = 5;
+    private const int NotesKeepExchanges = 2;
+
+    private string? _notes;
+    private int _notesCovered;
+    // _notLoadedMessages/_notLoadedUserPrompts/_notesGeneration are assigned by history loading and Clear
+    // (next task); until then they stay 0, so IDE0044 (make readonly) is silenced here.
+#pragma warning disable IDE0044
+    private int _notLoadedMessages = 0;
+    private int _notLoadedUserPrompts = 0;
+    private int _notesGeneration = 0;
+#pragma warning restore IDE0044
+    private Task? _notesTask;
+
+    /// <summary>The current conversation notes, or null when none are written yet.</summary>
+    internal string? Notes => _notes;
+
+    /// <summary>The longest a turn waits for a running notes write before it goes on without it.</summary>
+    internal TimeSpan NotesWaitBound { get; init; } = TimeSpan.FromSeconds(30);
 
     public List<ChatMessage> History { get; } = [];
 
@@ -74,14 +98,20 @@ public sealed class DndChatService(
         var idClaim = httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         long? userId = long.TryParse(idClaim, out var parsedId) ? parsedId : null;
 
+        await AwaitNotesAsync(ct);
+
         History.Add(new ChatMessage(ChatRole.User, userMessage));
         await PersistAsync("user", userMessage);
         try
         {
-            var turn = await RunTurnAsync(History, userId, allowWebSearch, ct);
+            var turn = await RunTurnAsync(
+                History, userId, allowWebSearch, ct,
+                notes: _notes, coveredMessages: _notesCovered - _notLoadedMessages);
             var reply = turn.Text;
             History.Add(new ChatMessage(ChatRole.Assistant, reply));
             await PersistAsync("assistant", reply);
+            if (userId is { } id)
+                StartNotesIfDue(id);
             return true;
         }
         catch (OperationCanceledException)
@@ -101,18 +131,25 @@ public sealed class DndChatService(
     /// Performs no persistence, history mutation or rate limiting; throws on model failure.
     /// </summary>
     public async Task<ChatTurnResult> RunTurnAsync(
-        IReadOnlyList<ChatMessage> conversation, long? userId, bool allowWebSearch, CancellationToken ct)
+        IReadOnlyList<ChatMessage> conversation, long? userId, bool allowWebSearch, CancellationToken ct,
+        string? notes = null, int coveredMessages = 0)
     {
         var toolList = await BuildToolsAsync(userId, allowWebSearch, ct);
 
-        // Per-request message list: [System(persona), ...conversation window]. Not persisted.
+        // Per-request message list: [System(persona), System(notes)?, ...uncovered conversation window]. Not persisted.
         var messages = new List<ChatMessage>
         {
             new(ChatRole.System, personaProvider.GetPersonaText()),
         };
+        if (!string.IsNullOrWhiteSpace(notes))
+            messages.Add(new ChatMessage(
+                ChatRole.System,
+                "Notes on this conversation so far (from earlier messages the player sent):\n" + notes));
         // think-on reasoning cost grows with prompt size, so only the most recent window
         // is sent to the model; full history is still loaded/displayed/persisted.
-        messages.AddRange(conversation.TakeLast(MaxModelHistoryMessages));
+        messages.AddRange(conversation
+            .Skip(Math.Clamp(coveredMessages, 0, conversation.Count))
+            .TakeLast(MaxModelHistoryMessages));
 
         var lastUser = conversation.LastOrDefault(m => m.Role == ChatRole.User)?.Text ?? string.Empty;
 
@@ -557,6 +594,72 @@ public sealed class DndChatService(
         catch
         {
             // Persistence of chat history must never break the chat response.
+        }
+    }
+
+    /// <summary>Waits (bounded) for a running notes write so the turn sees fresh notes; never fails the turn.</summary>
+    private async Task AwaitNotesAsync(CancellationToken ct)
+    {
+        if (_notesTask is not { } task) return;
+        try
+        {
+            await task.WaitAsync(NotesWaitBound, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (TimeoutException)
+        {
+            logger?.LogWarning("Conversation notes were not ready in {Bound}; continuing without them.", NotesWaitBound);
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Conversation notes failed; continuing without them.");
+        }
+        _notesTask = null;
+    }
+
+    /// <summary>
+    /// Every <see cref="NotesEvery"/> user prompts, starts (without awaiting) one background write that folds the
+    /// turns before the last <see cref="NotesKeepExchanges"/> exchanges into the notes.
+    /// </summary>
+    private void StartNotesIfDue(long userId)
+    {
+        try
+        {
+            if (notesWriter is null) return;
+            if ((_notLoadedUserPrompts + History.Count(m => m.Role == ChatRole.User)) % NotesEvery != 0) return;
+
+            var start = Math.Max(0, _notesCovered - _notLoadedMessages);
+            var end = History.Count - 2 * NotesKeepExchanges;
+            if (end <= start) return;
+
+            var slice = History.Skip(start).Take(end - start).ToList();
+            var previous = _notes;
+            var generation = _notesGeneration;
+            var covered = _notLoadedMessages + end;
+            var bound = NotesWaitBound;
+            _notesTask = Task.Run(async () =>
+            {
+                using var cts = new CancellationTokenSource(bound);
+                var written = await notesWriter.WriteAsync(previous, slice, cts.Token);
+                if (generation != _notesGeneration || string.IsNullOrWhiteSpace(written)) return;
+                _notes = written;
+                _notesCovered = covered;
+                try
+                {
+                    await chatRepository.SaveNotesAsync(userId, written, covered);
+                }
+                catch (Exception ex)
+                {
+                    logger?.LogWarning(ex, "Saving conversation notes failed; keeping them in memory.");
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Could not start conversation notes.");
         }
     }
 

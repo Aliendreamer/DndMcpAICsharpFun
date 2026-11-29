@@ -237,7 +237,9 @@ public sealed class DndChatServiceTests : IDisposable
         NpcGenerationService? npcGenerationService = null,
         SessionPrepService? sessionPrepService = null,
         DndMcpAICsharpFun.Features.Chat.Routing.QueryRouter? queryRouter = null,
-        IMcpToolsProvider? toolsProvider = null) =>
+        IMcpToolsProvider? toolsProvider = null,
+        ConversationNotesWriter? notesWriter = null,
+        TimeSpan? notesWaitBound = null) =>
         new(client,
             toolsProvider ?? new FakeMcpToolsProvider(tools ?? []),
             new ChatRepository(new NoOpDbFactory()),
@@ -256,7 +258,10 @@ public sealed class DndChatServiceTests : IDisposable
             downtimeService ?? BuildDowntimeService(),
             npcGenerationService ?? BuildNpcGenerationService(),
             sessionPrepService ?? BuildSessionPrepService(),
-            queryRouter ?? BuildQueryRouter(enabled: false));
+            queryRouter ?? BuildQueryRouter(enabled: false),
+            null,
+            notesWriter)
+        { NotesWaitBound = notesWaitBound ?? TimeSpan.FromSeconds(30) };
 
     private sealed class RouterNullEmbedding : DndMcpAICsharpFun.Features.Embedding.IEmbeddingService
     {
@@ -277,6 +282,162 @@ public sealed class DndChatServiceTests : IDisposable
             Microsoft.Extensions.Options.Options.Create(
                 new DndMcpAICsharpFun.Features.Chat.Routing.QueryRouterOptions { Enabled = enabled }),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<DndMcpAICsharpFun.Features.Chat.Routing.QueryRouter>.Instance);
+
+    // ---- conversation notes ----
+
+    private sealed class GatedChatClient(string reply) : IChatClient
+    {
+        private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Calls { get; private set; }
+        public IReadOnlyList<ChatMessage>? LastMessages { get; private set; }
+        public bool ShouldThrow { get; set; }
+        public void Open() => _gate.TrySetResult();
+
+        public async Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> chatMessages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            LastMessages = chatMessages.ToList();
+            if (ShouldThrow) throw new HttpRequestException("notes model down");
+            await _gate.Task;
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, reply));
+        }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> chatMessages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+
+        public object? GetService(Type serviceType, object? key = null) => null;
+        public void Dispose() { }
+    }
+
+    private static List<ChatMessage> Numbered(int count) =>
+        [.. Enumerable.Range(1, count).Select(i =>
+            new ChatMessage(i % 2 == 1 ? ChatRole.User : ChatRole.Assistant, $"m{i}"))];
+
+    [Fact]
+    public async Task RunTurn_puts_the_notes_after_the_persona_and_skips_the_covered_messages()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client);
+        var conversation = Numbered(10);
+        conversation.Add(new ChatMessage(ChatRole.User, "now"));
+
+        await svc.RunTurnAsync(conversation, null, false, CancellationToken.None, notes: "Pip is level 7", coveredMessages: 6);
+
+        var sent = client.LastMessages!;
+        sent[0].Role.Should().Be(ChatRole.System);
+        sent[1].Role.Should().Be(ChatRole.System);
+        sent[1].Text.Should().StartWith("Notes on this conversation so far").And.Contain("Pip is level 7");
+        sent.Skip(2).Select(m => m.Text).Should().Equal("m7", "m8", "m9", "m10", "now");
+    }
+
+    [Fact]
+    public async Task RunTurn_without_notes_is_unchanged()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client);
+        var conversation = Numbered(20);
+
+        await svc.RunTurnAsync(conversation, null, false, CancellationToken.None);
+
+        var sent = client.LastMessages!;
+        sent.Should().HaveCount(13);
+        sent.Skip(1).Select(m => m.Text).Should().Equal(conversation.TakeLast(12).Select(m => m.Text));
+    }
+
+    private static async Task SendPromptsAsync(DndChatService svc, int from, int to)
+    {
+        for (var i = from; i <= to; i++)
+            (await svc.SendAsync($"p{i}", false, CancellationToken.None)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task The_fifth_prompt_starts_notes_without_waiting_for_them()
+    {
+        var client = new FakeChatClient();
+        var writerClient = new GatedChatClient("Pip is level 7");
+        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
+            notesWriter: new ConversationNotesWriter(writerClient));
+
+        await SendPromptsAsync(svc, 1, 5);
+        writerClient.Open();
+        await SendPromptsAsync(svc, 6, 6);
+
+        var sent = client.LastMessages!;
+        sent.Should().HaveCount(7);
+        sent[1].Text.Should().StartWith("Notes on this conversation so far").And.Contain("Pip is level 7");
+        sent.Skip(2).Select(m => m.Text).Should().Equal("p4", "Test reply", "p5", "Test reply", "p6");
+        svc.Notes.Should().Be("Pip is level 7");
+    }
+
+    [Fact]
+    public async Task A_failing_notes_writer_does_not_fail_the_turn()
+    {
+        var client = new FakeChatClient();
+        var writerClient = new GatedChatClient("x") { ShouldThrow = true };
+        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
+            notesWriter: new ConversationNotesWriter(writerClient));
+
+        await SendPromptsAsync(svc, 1, 6);
+
+        client.LastMessages!.Should().NotContain(m =>
+            m.Role == ChatRole.System && (m.Text ?? "").StartsWith("Notes on this conversation"));
+    }
+
+    [Fact]
+    public async Task A_hanging_notes_writer_is_waited_for_only_up_to_the_bound()
+    {
+        var client = new FakeChatClient();
+        var writerClient = new GatedChatClient("never");
+        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
+            notesWriter: new ConversationNotesWriter(writerClient),
+            notesWaitBound: TimeSpan.FromMilliseconds(200));
+
+        await SendPromptsAsync(svc, 1, 5);
+        var sixth = svc.SendAsync("p6", false, CancellationToken.None);
+
+        (await sixth.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeTrue();
+        client.LastMessages!.Should().NotContain(m =>
+            m.Role == ChatRole.System && (m.Text ?? "").StartsWith("Notes on this conversation"));
+    }
+
+    [Fact]
+    public async Task Anonymous_users_get_no_notes()
+    {
+        var client = new FakeChatClient();
+        var writerClient = new GatedChatClient("x");
+        var svc = CreateService(client, notesWriter: new ConversationNotesWriter(writerClient));
+
+        await SendPromptsAsync(svc, 1, 5);
+
+        writerClient.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_prompt_without_a_reply_does_not_misalign_the_window()
+    {
+        var client = new FakeChatClient();
+        var writerClient = new GatedChatClient("notes");
+        writerClient.Open();
+        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
+            notesWriter: new ConversationNotesWriter(writerClient));
+
+        await SendPromptsAsync(svc, 1, 2);
+        client.ShouldThrow = true;
+        (await svc.SendAsync("p3", false, CancellationToken.None)).Should().BeFalse();
+        client.ShouldThrow = false;
+        await SendPromptsAsync(svc, 4, 6);
+
+        // After prompt 5 History = p1 r p2 r p3 p4 r p5 r; the notes cover everything before the last 4.
+        writerClient.Calls.Should().Be(1);
+        var content = string.Concat(writerClient.LastMessages!.Last().Text);
+        var order = new[] { "Player: p1", "Player: p2", "Player: p3" }
+            .Select(t => content.IndexOf(t, StringComparison.Ordinal)).ToList();
+        order.Should().OnlyContain(i => i >= 0);
+        order.Should().BeInAscendingOrder();
+        content.Should().NotContain("Player: p4");
+    }
 
     [Fact]
     public async Task SendAsync_appends_user_and_assistant_messages_to_history()
