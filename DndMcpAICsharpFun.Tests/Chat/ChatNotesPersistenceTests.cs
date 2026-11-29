@@ -98,4 +98,25 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         svc.Notes.Should().BeNull();
         _client.LastMessages!.Should().NotContain(m => IsNotes(m));
     }
+
+    [Fact]
+    public async Task Clear_while_notes_are_written_stores_no_notes()
+    {
+        var gated = new DndChatServiceTests.GatedChatClient("Pip is level 7");
+        var svc = _factory.CreateService(
+            _client,
+            httpContextAccessor: DndChatServiceTests.AuthenticatedAs(1),
+            notesWriter: new ConversationNotesWriter(gated),
+            chatRepository: _repo);
+        for (var i = 1; i <= 5; i++)
+            await svc.SendAsync($"note p{i}", false, CancellationToken.None);
+        var running = svc.NotesTask!;
+
+        await svc.ClearAsync();
+        gated.Open();
+        await running.WaitAsync(TimeSpan.FromSeconds(10));
+
+        (await _repo.GetNotesAsync(1)).Should().BeNull();
+        svc.Notes.Should().BeNull();
+    }
 }

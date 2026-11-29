@@ -286,7 +286,7 @@ public sealed class DndChatServiceTests : IDisposable
 
     // ---- conversation notes ----
 
-    private sealed class GatedChatClient(string reply) : IChatClient
+    internal sealed class GatedChatClient(string reply) : IChatClient
     {
         private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Calls { get; private set; }
@@ -456,26 +456,6 @@ public sealed class DndChatServiceTests : IDisposable
 
         await FluentActions.Awaiting(() => sixth).Should().ThrowAsync<OperationCanceledException>();
         svc.History.Should().HaveCount(before);
-    }
-
-    [Fact]
-    public async Task Clear_while_notes_are_written_discards_them()
-    {
-        var client = new FakeChatClient();
-        var writerClient = new GatedChatClient("Pip is level 7");
-        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(1),
-            notesWriter: new ConversationNotesWriter(writerClient));
-        await SendPromptsAsync(svc, 1, 5);
-
-        // The stub repository throws on delete; the in-memory notes state is reset before it is touched.
-        await FluentActions.Awaiting(svc.ClearAsync).Should().ThrowAsync<NotSupportedException>();
-        writerClient.Open();
-        await Task.Delay(300);
-        await SendPromptsAsync(svc, 6, 6);
-
-        client.LastMessages!.Should().NotContain(m =>
-            m.Role == ChatRole.System && (m.Text ?? "").StartsWith("Notes on this conversation"));
-        svc.Notes.Should().BeNull();
     }
 
     [Fact]

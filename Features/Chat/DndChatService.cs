@@ -56,9 +56,13 @@ public sealed class DndChatService(
     private int _notesGeneration;
     private int _notesStarts;
     private Task? _notesTask;
+    private readonly SemaphoreSlim _notesLock = new(1, 1);
 
     /// <summary>The current conversation notes, or null when none are written yet.</summary>
     internal string? Notes => _notesState?.Text;
+
+    /// <summary>The running (or last started) notes write, for tests to await.</summary>
+    internal Task? NotesTask => _notesTask;
 
     /// <summary>The longest a turn waits for a running notes write before it goes on without it.</summary>
     internal TimeSpan NotesWaitBound { get; init; } = TimeSpan.FromSeconds(30);
@@ -590,20 +594,30 @@ public sealed class DndChatService(
 
     /// <summary>
     /// Clears the in-memory conversation and permanently deletes the signed-in user's
-    /// persisted chat turns so the conversation does not replay on reload.
+    /// persisted chat turns and conversation notes so the conversation does not replay on reload.
     /// </summary>
     public async Task ClearAsync()
     {
         History.Clear();
-        // Reset the notes first so a write still running for the old conversation is discarded.
-        _notesGeneration++;
-        _notesState = null;
-        _notLoadedMessages = 0;
-        _notLoadedUserPrompts = 0;
-        _notesTask = null;
-        var idClaim = httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (long.TryParse(idClaim, out var userId))
-            await chatRepository.DeleteConversationAsync(userId);
+        // Reset the notes and delete under the notes lock: a write for the old conversation either
+        // finished saving before this runs (and is deleted) or sees the new generation and is discarded.
+        // The lock is only held for a write's short check/publish/save, never during its model call.
+        await _notesLock.WaitAsync();
+        try
+        {
+            _notesGeneration++;
+            _notesState = null;
+            _notLoadedMessages = 0;
+            _notLoadedUserPrompts = 0;
+            _notesTask = null;
+            var idClaim = httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (long.TryParse(idClaim, out var userId))
+                await chatRepository.DeleteConversationAsync(userId);
+        }
+        finally
+        {
+            _notesLock.Release();
+        }
     }
 
     private async Task PersistAsync(string role, string content)
@@ -675,15 +689,26 @@ public sealed class DndChatService(
             {
                 using var cts = new CancellationTokenSource(bound);
                 var written = await notesWriter.WriteAsync(previous, slice, cts.Token);
-                if (generation != _notesGeneration || started != _notesStarts || string.IsNullOrWhiteSpace(written)) return;
-                _notesState = new NotesState(written, covered);
+                if (string.IsNullOrWhiteSpace(written)) return;
+                // Check, publish and save as one step with respect to ClearAsync, so a Clear cannot
+                // slip in between and have its reset or delete undone by this write.
+                await _notesLock.WaitAsync();
                 try
                 {
-                    await chatRepository.SaveNotesAsync(userId, written, covered);
+                    if (generation != _notesGeneration || started != _notesStarts) return;
+                    _notesState = new NotesState(written, covered);
+                    try
+                    {
+                        await chatRepository.SaveNotesAsync(userId, written, covered);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger?.LogWarning(ex, "Saving conversation notes failed; keeping them in memory.");
+                    }
                 }
-                catch (Exception ex)
+                finally
                 {
-                    logger?.LogWarning(ex, "Saving conversation notes failed; keeping them in memory.");
+                    _notesLock.Release();
                 }
             });
         }
