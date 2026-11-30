@@ -14,8 +14,8 @@
 
 ## 4. Eval
 
-- [ ] 4.1 Rebuild the app and run the ministral reference set (`Tools/ModelEval/run-full.sh --set reference`); record the score against 52/59 and check the app log for backstop lines on Devour Intellect, Lamordia and Hexblade's Curse. Verify: report committed under `Tools/ModelEval/reports/reference/`.
-- [ ] 4.2 Run the cross-check set (scores only) and record against 46/53. Verify: report committed under `Tools/ModelEval/reports/crosscheck/`.
+- [x] 4.1 Rebuild the app and run the ministral reference set (`Tools/ModelEval/run-full.sh --set reference`); record the score against 52/59 and check the app log for backstop lines on Devour Intellect, Lamordia and Hexblade's Curse. Verify: report committed under `Tools/ModelEval/reports/reference/`.
+- [x] 4.2 Run the cross-check set (scores only) and record against 46/53. Verify: report committed under `Tools/ModelEval/reports/crosscheck/`.
 
 ## Workflow follow-up
 
