@@ -186,7 +186,8 @@ public sealed class DndChatService(
 
         // LatencyMs covers the model call only; it excludes the query router and the tool build above.
         var sw = Stopwatch.StartNew();
-        var response = await AskModelAsync(messages, offeredTools, ct);
+        var added = new List<ChatMessage>(); // the backstop's own lookup, filled by NamedEntityBackstopChatClient
+        var response = await AskModelAsync(messages, offeredTools, added, ct);
         IReadOnlyList<ChatMessage> lookups = [];
         if (!CalledATool(response) && ThoughtToolCalls.Find(response) is { Count: > 0 } thoughtCalls)
         {
@@ -195,7 +196,7 @@ public sealed class DndChatService(
             if (lookups.Count > 0)
             {
                 logger?.LogInformation("Ran {Count} tool calls written in the model's thinking; asking again.", lookups.Count / 2);
-                response = await AskModelAsync([.. messages, .. lookups], offeredTools, ct);
+                response = await AskModelAsync([.. messages, .. lookups], offeredTools, added, ct);
             }
         }
         if (string.IsNullOrWhiteSpace(response.Text))
@@ -206,7 +207,7 @@ public sealed class DndChatService(
                 "Empty chat reply with {Offered}/{Total} tools offered; asking again with all of them.",
                 offeredTools.Count, toolList.Count);
             offeredTools = toolList;
-            response = await AskModelAsync([.. messages, .. lookups], offeredTools, ct);
+            response = await AskModelAsync([.. messages, .. lookups], offeredTools, added, ct);
         }
 
         if (lookups.Count == 0 && !CalledATool(response) && IsQuestion(lastUser))
@@ -215,7 +216,7 @@ public sealed class DndChatService(
             if (lookups.Count > 0)
             {
                 logger?.LogInformation("Question answered without a tool call; asking again with {Count} lookups.", lookups.Count / 2);
-                response = await AskModelAsync([.. messages, .. lookups], offeredTools, ct);
+                response = await AskModelAsync([.. messages, .. lookups], offeredTools, added, ct);
             }
         }
         sw.Stop();
@@ -223,7 +224,7 @@ public sealed class DndChatService(
         return new ChatTurnResult(
             string.IsNullOrWhiteSpace(response.Text) ? EmptyReplyText : response.Text,
             offeredTools.Select(t => t.Name).ToList(),
-            ChatTurnTraceBuilder.Build(response, lookups),
+            ChatTurnTraceBuilder.Build(response, [.. lookups, .. added]),
             sw.ElapsedMilliseconds);
     }
 
@@ -257,8 +258,15 @@ public sealed class DndChatService(
     // RawRepresentationFactory overrides the outgoing request's `think` field; OllamaSharp surfaces the
     // model's reasoning in a separate field, so response.Text stays answer-only.
     private Task<ChatResponse> AskModelAsync(
-        IReadOnlyList<ChatMessage> messages, IReadOnlyList<AITool> offered, CancellationToken ct) =>
-        chatClient.GetResponseAsync(messages, new ChatOptions { Tools = [.. offered] }, ct);
+        IReadOnlyList<ChatMessage> messages, IReadOnlyList<AITool> offered, List<ChatMessage> added, CancellationToken ct) =>
+        chatClient.GetResponseAsync(
+            messages,
+            new ChatOptions
+            {
+                Tools = [.. offered],
+                AdditionalProperties = new AdditionalPropertiesDictionary { [NamedEntityBackstopChatClient.AddedKey] = added },
+            },
+            ct);
 
     private static bool CalledATool(ChatResponse response) =>
         response.Messages.SelectMany(m => m.Contents).Any(c => c is FunctionCallContent);

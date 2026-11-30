@@ -10,7 +10,7 @@
 
 ## 3. Narrow and trace (after the first eval)
 
-- [ ] 3.0 Drop Rule/Lore ids from the named ids and record each added pair in a per-turn collector that `DndChatService` adds to the turn trace as app-made calls; tests: a rule-only name adds nothing; `DndChatService`/trace test shows the backstop call with ByApp. Verify: full `dotnet test` and format pass.
+- [x] 3.0 Drop Rule/Lore ids from the named ids and record each added pair in a per-turn collector that `DndChatService` adds to the turn trace as app-made calls; tests: a rule-only name adds nothing; `DndChatService`/trace test shows the backstop call with ByApp. Verify: full `dotnet test` and format pass.
 
 ## 4. Eval
 

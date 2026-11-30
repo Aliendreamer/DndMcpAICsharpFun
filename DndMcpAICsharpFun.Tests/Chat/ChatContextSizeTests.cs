@@ -143,4 +143,31 @@ public sealed class ChatContextSizeTests
         messages[messages.GetArrayLength() - 1].GetProperty("content").GetString()
             .Should().StartWith("Using only the tool results above");
     }
+
+    [Fact]
+    public async Task The_collector_in_the_options_receives_the_backstop_pair_through_the_pipeline()
+    {
+        const string id = "mm14.monster.intellect-devourer";
+        var handler = new ToolThenAnswerHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://ollama.test") };
+        var client = ChatExtensions.BuildChatClient(
+            http, "m", 8192, namedEntityId: (_, _) => Task.FromResult<IReadOnlyList<string>>([id]));
+        var added = new List<ChatMessage>();
+
+        await client.GetResponseAsync(
+            [new ChatMessage(ChatRole.User, "What does an intellect devourer do?")],
+            new ChatOptions
+            {
+                AdditionalProperties = new AdditionalPropertiesDictionary { [DndMcpAICsharpFun.Features.Chat.NamedEntityBackstopChatClient.AddedKey] = added },
+                Tools =
+                [
+                    AIFunctionFactory.Create(() => "some other text", "search_entities"),
+                    AIFunctionFactory.Create(
+                        (string id) => "{\"id\":\"mm14.monster.intellect-devourer\",\"name\":\"Intellect Devourer\"}", "get_entity"),
+                ],
+            });
+
+        added.Should().HaveCount(2);
+        added[0].Contents.OfType<FunctionCallContent>().Single().CallId.Should().Be(DndMcpAICsharpFun.Features.Chat.NamedEntityBackstopChatClient.CallId);
+    }
 }

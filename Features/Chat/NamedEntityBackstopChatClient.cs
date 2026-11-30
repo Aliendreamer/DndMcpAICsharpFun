@@ -21,6 +21,21 @@ public sealed class NamedEntityBackstopChatClient(
     internal const string CallId = "app-backstop-get_entity";
     private const string ToolName = "get_entity";
 
+    /// <summary>ChatOptions.AdditionalProperties key holding a List&lt;ChatMessage&gt; the client adds its pair to, for the turn trace.</summary>
+    internal const string AddedKey = "dnd.backstop.added";
+
+    /// <summary>
+    /// The ids tied at the top rank once rule and lore pages (generic wording, not a specific named thing) are dropped.
+    /// Ids look like book.type.slug.
+    /// </summary>
+    internal static IReadOnlyList<string> TopNamedIds(IReadOnlyList<(string Id, int NameLength)> found)
+    {
+        var kept = found.Where(f => f.Id.Split('.') is not [_, "rule" or "lore", ..]).ToList();
+        if (kept.Count == 0) return [];
+        var top = kept[0].NameLength;
+        return [.. kept.Where(f => f.NameLength == top).Select(f => f.Id)];
+    }
+
     private sealed record Fetched(string Question, string Id, string? Text);
 
     private Fetched? _cached;
@@ -81,12 +96,16 @@ public sealed class NamedEntityBackstopChatClient(
             if (text is null) return list;
 
             logger?.LogInformation("Backstop added the named entry {EntityId} to the tool results", id);
-            return
+            ChatMessage[] pair =
             [
-                .. list,
-                new ChatMessage(ChatRole.Assistant, [new FunctionCallContent(CallId, ToolName, new Dictionary<string, object?> { ["id"] = id })]),
-                new ChatMessage(ChatRole.Tool, [new FunctionResultContent(CallId, text)]),
+                new(ChatRole.Assistant, [new FunctionCallContent(CallId, ToolName, new Dictionary<string, object?> { ["id"] = id })]),
+                new(ChatRole.Tool, [new FunctionResultContent(CallId, text)]),
             ];
+            if (options?.AdditionalProperties?.TryGetValue(AddedKey, out var held) == true
+                && held is List<ChatMessage> added
+                && !added.Any(m => m.Contents.OfType<FunctionCallContent>().Any(c => c.CallId == CallId)))
+                added.AddRange(pair);
+            return [.. list, .. pair];
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

@@ -291,4 +291,30 @@ public sealed class NamedEntityBackstopChatClientTests
 
         AssertPairAdded(inner.Seen);
     }
+
+    [Fact]
+    public async Task The_added_pair_is_collected_once_even_across_two_rounds()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        var added = new List<ChatMessage>();
+        var options = tool.Options;
+        options.AdditionalProperties = new AdditionalPropertiesDictionary { [NamedEntityBackstopChatClient.AddedKey] = added };
+        var client = new NamedEntityBackstopChatClient(inner, Names(Devourer));
+
+        await client.GetResponseAsync(AfterToolResult(), options);
+        await client.GetResponseAsync(AfterToolResult(), options);
+
+        added.Should().HaveCount(2);
+        added[0].Contents.OfType<FunctionCallContent>().Single().CallId.Should().Be(NamedEntityBackstopChatClient.CallId);
+        added[1].Contents.OfType<FunctionResultContent>().Single().CallId.Should().Be(NamedEntityBackstopChatClient.CallId);
+    }
+
+    [Fact]
+    public void Rule_and_lore_ids_are_dropped_before_the_top_rank_is_taken()
+    {
+        NamedEntityBackstopChatClient.TopNamedIds([("phb14.rule.a", 1010), ("phb14.lore.z", 1009)]).Should().BeEmpty();
+        NamedEntityBackstopChatClient.TopNamedIds([("phb14.rule.a", 1010), ("mm14.monster.b", 1008), ("mpmm.monster.c", 1008), ("x.spell.d", 900)])
+            .Should().Equal("mm14.monster.b", "mpmm.monster.c");
+    }
 }

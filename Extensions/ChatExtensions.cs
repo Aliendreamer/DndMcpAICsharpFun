@@ -63,9 +63,7 @@ internal static class ChatExtensions
                 : async (q, t) =>
                 {
                     var found = await lookup.FindAsync(q, null, t);
-                    if (found.Count == 0) return [];
-                    var top = found[0].NameLength;
-                    return [.. found.Where(f => f.NameLength == top).Select(f => f.Id)];
+                    return Features.Chat.NamedEntityBackstopChatClient.TopNamedIds(found);
                 };
             return BuildChatClient(chatHttp, chatModel, config.GetValue("Ollama:ChatContextTokens", 12288), sampling,
                 sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(), namedEntityId,
