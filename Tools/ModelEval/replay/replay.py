@@ -1,5 +1,5 @@
 """Replay the answer step of saved eval turns against Ollama to compare prompt variants in minutes.
-Usage (repo root; docker needs the sandbox off):  Tools/ModelEval/replay/replay.sh <report> <persona.md> [--suffix F] [--closing F] [--label L] [--think true|false] [--model M] [--native true] [--repeat-penalty X] [ids]
+Usage (repo root; docker needs the sandbox off):  Tools/ModelEval/replay/replay.sh <report> <persona.md> [--suffix F] [--closing F] [--label L] [--think true|false] [--model M] [--native true] [--repeat-penalty X] [--sampling T,P,K] [ids]
 Note: one case can flip between identical runs, so treat a difference of 1-2 cases as noise.
 
  of saved eval turns against Ollama with a persona/prompt variant.
@@ -58,12 +58,13 @@ ASK_LORE = ("Answer a lore/worldbuilding question about a SETTING (e.g. Eberron,
 THINK = None  # --think false: no thinking for the answer step
 MODEL = "qwen3:8b"  # --model: another Ollama model for the answer step
 NATIVE = False  # --native true: the model's own sampling defaults instead of qwen3's
+SAMPLING = None  # --sampling T,P,K: explicit temperature,top_p,top_k (overrides --native)
 REPEAT = None  # --repeat-penalty 1.1: Ollama 0.32.10+ no longer applies one by default
 def chat(msgs, tools):
     extra = {} if THINK is None else {"think": THINK}
     b = json.dumps({"model": MODEL, "messages": msgs, "tools": tools, "stream": False, **extra,
         "options": {"num_ctx": 12288, "seed": 42, "num_predict": 4096,
-                    **({} if NATIVE else {"temperature": 0.6, "top_p": 0.95, "top_k": 20}),
+                    **(SAMPLING or ({} if NATIVE else {"temperature": 0.6, "top_p": 0.95, "top_k": 20})),
                     **({} if REPEAT is None else {"repeat_penalty": REPEAT})}}).encode()
     return json.load(urllib.request.urlopen(urllib.request.Request("http://ollama:11434/api/chat", b, {"content-type": "application/json"}), timeout=600))["message"]
 def main():
@@ -91,10 +92,12 @@ def main():
     while a and a[0].startswith("--"): k = a.pop(0)[2:]; opts[k] = a.pop(0)
     suffix = open(opts["suffix"]).read() if "suffix" in opts else ""
     closing = open(opts["closing"]).read() if "closing" in opts else ""
-    global THINK, MODEL, NATIVE, REPEAT
+    global THINK, MODEL, NATIVE, REPEAT, SAMPLING
     if "think" in opts: THINK = opts["think"] == "true"
     if "model" in opts: MODEL = opts["model"]
     if "native" in opts: NATIVE = opts["native"] == "true"
+    if "sampling" in opts:
+        t, p, k = opts["sampling"].split(","); SAMPLING = {"temperature": float(t), "top_p": float(p), "top_k": int(k)}
     if "repeat-penalty" in opts: REPEAT = float(opts["repeat-penalty"])
     tools = tools_schema(cache); pend = []; rows = []; t0 = time.time()
     for c, calls in traces(rep, set(a)):
