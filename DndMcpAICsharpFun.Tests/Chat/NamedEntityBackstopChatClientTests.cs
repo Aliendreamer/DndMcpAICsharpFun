@@ -193,7 +193,7 @@ public sealed class NamedEntityBackstopChatClientTests
         await new NamedEntityBackstopChatClient(inner, Names(Devourer), maxChars: 50).GetResponseAsync(AfterToolResult(), tool.Options);
 
         var text = inner.Seen[^1].Contents.OfType<FunctionResultContent>().Single().Result!.ToString()!;
-        text.Length.Should().BeLessThanOrEqualTo(51);
+        text.Length.Should().Be(50);
         text.Should().EndWith("…");
     }
 
@@ -207,6 +207,21 @@ public sealed class NamedEntityBackstopChatClientTests
         await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options);
 
         inner.Seen.Should().Equal(messages);
+    }
+
+    [Fact]
+    public async Task A_not_found_entry_is_fetched_once_across_rounds()
+    {
+        var inner = new Recorder();
+        var tool = new Tool { Result = id => $"Entity not found: {id}" };
+        var messages = AfterToolResult();
+        var client = new NamedEntityBackstopChatClient(inner, Names(Devourer));
+
+        await client.GetResponseAsync(messages, tool.Options);
+        await client.GetResponseAsync(messages, tool.Options);
+
+        inner.Seen.Should().Equal(messages);
+        tool.Calls.Should().Be(1);
     }
 
     [Fact]

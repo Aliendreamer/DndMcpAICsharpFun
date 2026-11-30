@@ -21,7 +21,9 @@ public sealed class NamedEntityBackstopChatClient(
     internal const string CallId = "app-backstop-get_entity";
     private const string ToolName = "get_entity";
 
-    private (string Question, string Id, string Text)? _cached;
+    private sealed record Fetched(string Question, string Id, string? Text);
+
+    private Fetched? _cached;
 
     public override async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -56,23 +58,26 @@ public sealed class NamedEntityBackstopChatClient(
 
         try
         {
-            var id = _cached is { } c && c.Question == question ? c.Id : await namedEntityId(question, ct);
+            var snapshot = _cached;
+            var id = snapshot is not null && snapshot.Question == question ? snapshot.Id : await namedEntityId(question, ct);
             if (string.IsNullOrWhiteSpace(id)) return list;
 
             for (var i = lastUser + 1; i < list.Count; i++)
                 if (list[i].Contents.OfType<FunctionResultContent>().Any(r => r.Result?.ToString()?.Contains(id, StringComparison.Ordinal) == true))
                     return list;
 
-            string text;
-            if (_cached is { } hit && hit.Question == question && hit.Id == id)
-                text = hit.Text;
+            string? text;
+            if (snapshot is not null && snapshot.Question == question && snapshot.Id == id)
+                text = snapshot.Text;
             else
             {
                 var raw = (await tool.InvokeAsync(new AIFunctionArguments(new Dictionary<string, object?> { ["id"] = id }), ct))?.ToString();
-                if (string.IsNullOrWhiteSpace(raw) || raw.StartsWith("Entity not found", StringComparison.OrdinalIgnoreCase)) return list;
-                text = raw.Length > maxChars ? raw[..maxChars] + "…" : raw;
-                _cached = (question, id, text);
+                text = string.IsNullOrWhiteSpace(raw) || raw.StartsWith("Entity not found", StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : raw.Length > maxChars ? raw[..Math.Max(0, maxChars - 1)] + "…" : raw;
+                _cached = new Fetched(question, id, text);
             }
+            if (text is null) return list;
 
             logger?.LogInformation("Backstop added the named entry {EntityId} to the tool results", id);
             return
