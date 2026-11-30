@@ -56,7 +56,8 @@ internal static class ChatExtensions
                 config.GetValue("Ollama:ChatTopP", defaults.TopP),
                 config.GetValue("Ollama:ChatTopK", defaults.TopK),
                 config.GetValue("Ollama:ChatSeed", defaults.Seed),
-                config.GetValue("Ollama:ChatMaxOutputTokens", defaults.MaxOutputTokens));
+                config.GetValue("Ollama:ChatMaxOutputTokens", defaults.MaxOutputTokens),
+                config.GetValue("Ollama:ChatRepeatPenalty", defaults.RepeatPenalty));
             return BuildChatClient(chatHttp, chatModel, config.GetValue("Ollama:ChatContextTokens", 12288), sampling,
                 sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>());
         });
@@ -82,10 +83,12 @@ internal static class ChatExtensions
     /// <summary>
     /// Sampling for qwen3 thinking mode, as its model card asks: temperature 0.6, top-p 0.95, top-k 20,
     /// min-p 0. Greedy decoding (temperature 0) made about 2% of calls repeat until the 5-minute timeout.
-    /// A fixed seed keeps eval runs repeatable; MaxOutputTokens stops a runaway call.
+    /// A fixed seed keeps eval runs repeatable; MaxOutputTokens stops a runaway call. RepeatPenalty 1.1 was
+    /// Ollama's default until 0.32.10; without it qwen3 answers took about twice as long (eval replay 412 s vs 231 s).
     /// </summary>
     internal sealed record ChatSampling(
-        float Temperature = 0.6f, float TopP = 0.95f, int TopK = 20, long? Seed = 42, int MaxOutputTokens = 4096);
+        float Temperature = 0.6f, float TopP = 0.95f, int TopK = 20, long? Seed = 42, int MaxOutputTokens = 4096,
+        float RepeatPenalty = 1.1f);
 
     /// <summary>
     /// The chat's model client: tool calls run in-process, and every request (tool rounds too) asks for
@@ -103,6 +106,7 @@ internal static class ChatExtensions
             {
                 o.AddOllamaOption(OllamaOption.NumCtx, contextTokens);
                 o.AddOllamaOption(OllamaOption.MinP, 0f);
+                o.AddOllamaOption(OllamaOption.RepeatPenalty, s.RepeatPenalty);
                 o.Temperature ??= s.Temperature;
                 o.TopP ??= s.TopP;
                 o.TopK ??= s.TopK;

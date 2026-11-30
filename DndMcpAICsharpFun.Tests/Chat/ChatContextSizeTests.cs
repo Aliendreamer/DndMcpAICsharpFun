@@ -62,6 +62,8 @@ public sealed class ChatContextSizeTests
         options.GetProperty("min_p").GetSingle().Should().Be(0);
         options.GetProperty("seed").GetInt32().Should().Be(42);
         options.GetProperty("num_predict").GetInt32().Should().Be(4096);
+        // Ollama 0.32.10+ no longer applies 1.1 by default; without it qwen3 answers took about twice as long.
+        options.GetProperty("repeat_penalty").GetSingle().Should().Be(1.1f);
     }
 
 

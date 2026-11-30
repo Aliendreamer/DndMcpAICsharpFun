@@ -46,6 +46,8 @@ services:
       - Ollama__ChatTemperature=${CHAT_TEMPERATURE:-0.6}
       - Ollama__ChatTopP=${CHAT_TOP_P:-0.95}
       - Ollama__ChatTopK=${CHAT_TOP_K:-20}
+      # Ollama 0.32.10+ dropped its 1.1 default; without it qwen3 answers took about twice as long.
+      - Ollama__ChatRepeatPenalty=${CHAT_REPEAT_PENALTY:-1.1}
     volumes:
       - ./books:/books
       - dp_keys:/dp-keys
