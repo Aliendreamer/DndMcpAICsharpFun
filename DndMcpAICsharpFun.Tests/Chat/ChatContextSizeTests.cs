@@ -96,4 +96,51 @@ public sealed class ChatContextSizeTests
 
         handler.Requests.Should().BeLessThanOrEqualTo(ChatExtensions.MaxToolRounds + 1);
     }
+
+    private sealed class ToolThenAnswerHandler : HttpMessageHandler
+    {
+        public List<string> Bodies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Bodies.Add(await request.Content!.ReadAsStringAsync(ct));
+            var json = Bodies.Count == 1
+                ? """{"model":"m","created_at":"2026-01-01T00:00:00Z","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"search_entities","arguments":{}}}]},"done":true}"""
+                : """{"model":"m","created_at":"2026-01-01T00:00:00Z","message":{"role":"assistant","content":"done"},"done":true}""";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json + "\n", Encoding.UTF8, "application/x-ndjson"),
+            };
+        }
+    }
+
+    [Fact]
+    public async Task A_tool_round_missing_the_named_entry_reaches_the_model_with_it_and_the_closing_message_last()
+    {
+        const string id = "mm14.monster.intellect-devourer";
+        var handler = new ToolThenAnswerHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://ollama.test") };
+        var client = ChatExtensions.BuildChatClient(
+            http, "m", 8192, namedEntityId: (_, _) => Task.FromResult<string?>(id));
+
+        await client.GetResponseAsync(
+            [new ChatMessage(ChatRole.User, "What does an intellect devourer do?")],
+            new ChatOptions
+            {
+                Tools =
+                [
+                    AIFunctionFactory.Create(() => "some other text", "search_entities"),
+                    AIFunctionFactory.Create(
+                        (string id) => "{\"id\":\"mm14.monster.intellect-devourer\",\"name\":\"Intellect Devourer\"}", "get_entity"),
+                ],
+            });
+
+        handler.Bodies.Should().HaveCountGreaterThan(1);
+        var second = handler.Bodies[1];
+        second.Should().Contain(id);
+        using var doc = JsonDocument.Parse(second);
+        var messages = doc.RootElement.GetProperty("messages");
+        messages[messages.GetArrayLength() - 1].GetProperty("content").GetString()
+            .Should().StartWith("Using only the tool results above");
+    }
 }

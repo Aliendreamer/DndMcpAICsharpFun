@@ -58,8 +58,12 @@ internal static class ChatExtensions
                 config.GetValue("Ollama:ChatSeed", defaults.Seed),
                 config.GetValue("Ollama:ChatMaxOutputTokens", defaults.MaxOutputTokens),
                 config.GetValue("Ollama:ChatRepeatPenalty", defaults.RepeatPenalty));
+            var lookup = sp.GetService<Features.Retrieval.Entities.NamedEntityLookup>();
+            Func<string, CancellationToken, Task<string?>>? namedEntityId = lookup is null ? null
+                : async (q, t) => (await lookup.FindAsync(q, null, t)).FirstOrDefault().Id;
             return BuildChatClient(chatHttp, chatModel, config.GetValue("Ollama:ChatContextTokens", 12288), sampling,
-                sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>());
+                sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(), namedEntityId,
+                sp.GetService<Microsoft.Extensions.Options.IOptions<Features.Retrieval.RetrievalOptions>>()?.Value.EntityWholeMaxChars ?? 14000);
         });
         // chat-query-router: pre-LLM tool-set narrowing. Options bind from "ChatQueryRouter"
         // (env overrides live; appsettings git-crypt-masked). ExemplarIndex is a singleton so the
@@ -96,7 +100,8 @@ internal static class ChatExtensions
     /// </summary>
     internal static IChatClient BuildChatClient(
         HttpClient http, string model, int contextTokens, ChatSampling? sampling = null,
-        Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null)
+        Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null,
+        Func<string, CancellationToken, Task<string?>>? namedEntityId = null, int entityMaxChars = 14000)
     {
         var s = sampling ?? new ChatSampling();
         IChatClient inner = new OllamaApiClient(http, model);
@@ -113,6 +118,9 @@ internal static class ChatExtensions
                 o.Seed ??= s.Seed;
                 o.MaxOutputTokens ??= s.MaxOutputTokens;
             })
+            // Directly outside the closing message so that message stays last on the request.
+            .Use(c => namedEntityId is null ? c : new NamedEntityBackstopChatClient(
+                c, namedEntityId, entityMaxChars, loggerFactory?.CreateLogger<NamedEntityBackstopChatClient>()))
             // Innermost, so every request that ends in tool results (each tool round) carries the closing message.
             .Use(c => new Features.Chat.AnswerFromResultsChatClient(c))
             .Build();
