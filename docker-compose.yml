@@ -4,8 +4,8 @@
 # those services are reachable by the aliases `postgres`, `qdrant`, `ollama`, `searxng`.
 # Bring the shared stack up first; this compose only builds and runs the app.
 #
-# Shared-infra prerequisites (one-time): the shared Ollama needs `mxbai-embed-large` + `qwen3:8b`
-# pulled, and the shared Postgres needs a `dnd` role + `dnd` database (owner dnd).
+# Shared-infra prerequisites (one-time): the shared Ollama needs `mxbai-embed-large`, `qwen3:8b` (entity extraction)
+# and the chat model `ministral-3-text:8b` (chat + conversation notes, see below), and the shared Postgres needs a `dnd` role + `dnd` database (owner dnd).
 #
 # PDF conversions are served from books/conversion-cache/; on a cache miss the app POSTs the PDF
 # to the shared MinerU service (reachable as `mineru:8000` on the shared network).
@@ -40,12 +40,14 @@ services:
       - Retrieval__EntityWholeMaxChars=${ENTITY_WHOLE_MAX_CHARS:-14000}
       # The chat model's context; whole entries need ~12k (about 6.2 GB VRAM for qwen3:8b). Raise with the hardware.
       - Ollama__ChatContextTokens=${CHAT_CONTEXT_TOKENS:-12288}
-      # Chat model and its sampling; the defaults are qwen3:8b's model-card values. To try another model, e.g.
-      # CHAT_MODEL=ministral-3:8b CHAT_TEMPERATURE=0.15 CHAT_TOP_P=1 CHAT_TOP_K=40 docker compose -f docker-compose.yml up -d app
-      - Ollama__ChatModel=${CHAT_MODEL:-qwen3:8b}
-      - Ollama__ChatTemperature=${CHAT_TEMPERATURE:-0.6}
-      - Ollama__ChatTopP=${CHAT_TOP_P:-0.95}
-      - Ollama__ChatTopK=${CHAT_TOP_K:-20}
+      # Chat model and its sampling. ministral-3-text:8b is the Ministral 3 8B Q4_K_M GGUF built text-only with
+      # `ollama create` (Tools/ModelEval/chat-model/create-ministral-3-text.sh; the ministral-3:8b tag carries a vision part that half-spills to CPU). Eval 2026-11-30:
+      # 98/112 in 17 min vs qwen3:8b 103/112 in 53 min. Back to qwen3 (its model-card sampling):
+      # CHAT_MODEL=qwen3:8b CHAT_TEMPERATURE=0.6 CHAT_TOP_P=0.95 CHAT_TOP_K=20 docker compose -f docker-compose.yml up -d app
+      - Ollama__ChatModel=${CHAT_MODEL:-ministral-3-text:8b}
+      - Ollama__ChatTemperature=${CHAT_TEMPERATURE:-0.15}
+      - Ollama__ChatTopP=${CHAT_TOP_P:-1}
+      - Ollama__ChatTopK=${CHAT_TOP_K:-40}
       # Ollama 0.32.10+ dropped its 1.1 default; without it qwen3 answers took about twice as long.
       - Ollama__ChatRepeatPenalty=${CHAT_REPEAT_PENALTY:-1.1}
     volumes:
