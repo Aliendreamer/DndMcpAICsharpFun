@@ -79,7 +79,7 @@ public sealed partial class NamedEntityLookup
 
     /// <summary>The ids the query names, with the length of the naming phrase; a whole-name match first.</summary>
     public async Task<IReadOnlyList<(string Id, int NameLength)>> FindAsync(
-        string query, string? sourceBook, CancellationToken ct)
+        string query, string? sourceBook, CancellationToken ct, bool oneWordHeadings = true)
     {
         var phrases = Phrases(query);
         var words = CapitalisedWords(query);
@@ -106,7 +106,7 @@ public sealed partial class NamedEntityLookup
         {
             var byName = snap.ByWordName[word].ToList();
             if (byName.Count <= MaxTextMatches) foreach (var e in Named(byName)) Keep(e.Id, 1000 + word.Length);
-            if (snap.ByHeadingWord.TryGetValue(word, out var heads) && heads.Count <= MaxTextMatches)
+            if (oneWordHeadings && snap.ByHeadingWord.TryGetValue(word, out var heads) && heads.Count <= MaxTextMatches)
                 foreach (var e in Named(heads)) Keep(e.Id, word.Length + 1);
         }
         return [.. found.OrderByDescending(kv => kv.Value).Select(kv => (kv.Key, kv.Value))];

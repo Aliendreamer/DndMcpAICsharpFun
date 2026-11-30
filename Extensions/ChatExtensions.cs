@@ -62,7 +62,7 @@ internal static class ChatExtensions
             Func<string, CancellationToken, Task<IReadOnlyList<string>>>? namedEntityId = lookup is null ? null
                 : async (q, t) =>
                 {
-                    var found = await lookup.FindAsync(q, null, t);
+                    var found = await lookup.FindAsync(q, null, t, oneWordHeadings: false);
                     return Features.Chat.NamedEntityBackstopChatClient.TopNamedIds(found);
                 };
             return BuildChatClient(chatHttp, chatModel, config.GetValue("Ollama:ChatContextTokens", 12288), sampling,

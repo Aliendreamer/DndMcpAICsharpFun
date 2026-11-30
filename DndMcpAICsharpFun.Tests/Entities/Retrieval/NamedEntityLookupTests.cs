@@ -168,6 +168,24 @@ public sealed class NamedEntityLookupTests
     }
 
     [Fact]
+    public async Task Without_one_word_headings_a_word_that_only_heads_a_paragraph_finds_nothing_but_phrases_still_hold()
+    {
+        var corpus = Corpus
+            .Append(Hit("mm14.monster.banshee", "Banshee", EntityType.Monster, BansheeText, "MM"))
+            .Append(Hit("mm14.monster.intellect-devourer", "Intellect Devourer", EntityType.Monster,
+                "Intellect Devourer — Tiny aberration\nActions:\n  Devour Intellect: The intellect devourer targets one creature.", "MM"))
+            .Append(Hit("xge.subclass.samurai", "Samurai", EntityType.Subclass, "Samurai (Fighter subclass).", "XGE"))
+            .ToArray();
+        var index = Index(corpus);
+
+        (await index.FindAsync("Wail", null, CancellationToken.None, oneWordHeadings: false)).Should().BeEmpty();
+        (await index.FindAsync("Devour Intellect", null, CancellationToken.None, oneWordHeadings: false))
+            .Select(f => f.Id).Should().Equal("mm14.monster.intellect-devourer");
+        (await index.FindAsync("Samurai", null, CancellationToken.None, oneWordHeadings: false))
+            .Select(f => f.Id).Should().Equal("xge.subclass.samurai");
+    }
+
+    [Fact]
     public async Task A_feature_the_guessed_book_lacks_is_found_in_the_book_that_holds_it()
     {
         var corpus = Corpus
