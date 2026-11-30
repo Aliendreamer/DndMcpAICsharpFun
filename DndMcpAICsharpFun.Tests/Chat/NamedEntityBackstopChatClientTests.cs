@@ -1,0 +1,251 @@
+using DndMcpAICsharpFun.Features.Chat;
+
+using FluentAssertions;
+
+using Microsoft.Extensions.AI;
+
+using Xunit;
+
+namespace DndMcpAICsharpFun.Tests.Chat;
+
+public sealed class NamedEntityBackstopChatClientTests
+{
+    private const string Devourer = "mm14.monster.intellect-devourer";
+
+    private sealed class Recorder : IChatClient
+    {
+        public List<ChatMessage> Seen = [];
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            Seen = [.. messages];
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")));
+        }
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            Seen = [.. messages];
+            await Task.Yield();
+            yield return new ChatResponseUpdate(ChatRole.Assistant, "ok");
+        }
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
+    }
+
+    private sealed class Tool
+    {
+        public int Calls;
+        public Func<string, string> Result = id => $"{{\"id\":\"{id}\",\"name\":\"X\",\"canonicalText\":\"text of {id}\"}}";
+        public ChatOptions Options => new()
+        {
+            Tools = [AIFunctionFactory.Create((string id) => { Calls++; return Result(id); }, "get_entity")],
+        };
+    }
+
+    private const string DevourQuestion = "After a failed save against Devour Intellect, which dice are rolled?";
+
+    private static List<ChatMessage> AfterToolResult(string question = DevourQuestion, string result = "Saving throws. Roll a d20 …") =>
+    [
+        new(ChatRole.System, "persona"),
+        new(ChatRole.User, question),
+        new(ChatRole.Assistant, [new FunctionCallContent("c1", "search_entities", new Dictionary<string, object?> { ["query"] = "saving throw" })]),
+        new(ChatRole.Tool, [new FunctionResultContent("c1", result)]),
+    ];
+
+    private static Func<string, CancellationToken, Task<string?>> Names(string? id) => (_, _) => Task.FromResult(id);
+
+    [Fact]
+    public async Task A_named_entry_missing_from_the_tool_results_is_added_as_an_app_lookup()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        var messages = AfterToolResult();
+
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options);
+
+        AssertPairAdded(inner.Seen);
+        messages.Should().HaveCount(4, "the caller's list is not changed");
+    }
+
+    private static void AssertPairAdded(List<ChatMessage> seen)
+    {
+        seen.Should().HaveCount(6);
+        var call = seen[4].Contents.OfType<FunctionCallContent>().Single();
+        call.CallId.Should().Be(NamedEntityBackstopChatClient.CallId);
+        call.Name.Should().Be("get_entity");
+        call.Arguments!["id"].Should().Be(Devourer);
+        seen[5].Role.Should().Be(ChatRole.Tool);
+        var result = seen[5].Contents.OfType<FunctionResultContent>().Single();
+        result.CallId.Should().Be(NamedEntityBackstopChatClient.CallId);
+        result.Result!.ToString().Should().Contain(Devourer);
+    }
+
+    [Fact]
+    public async Task A_named_entry_already_in_a_tool_result_adds_nothing()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        var messages = AfterToolResult("Tell me about Lamordia", "{\"id\":\"vrgr.plane.lamordia\",\"name\":\"Lamordia\"}");
+
+        await new NamedEntityBackstopChatClient(inner, Names("vrgr.plane.lamordia")).GetResponseAsync(messages, tool.Options);
+
+        inner.Seen.Should().Equal(messages);
+        tool.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task An_entry_named_only_in_an_earlier_turn_is_still_added()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        List<ChatMessage> messages =
+        [
+            new(ChatRole.User, "first question"),
+            new(ChatRole.Assistant, [new FunctionCallContent("c0", "search_entities")]),
+            new(ChatRole.Tool, [new FunctionResultContent("c0", $"{{\"id\":\"{Devourer}\"}}")]),
+            new(ChatRole.Assistant, "answer"),
+            .. AfterToolResult().Skip(1),
+        ];
+
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options);
+
+        inner.Seen.Should().HaveCount(messages.Count + 2);
+        tool.Calls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_question_that_names_nothing_adds_nothing()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        var messages = AfterToolResult("Do I get death saving throws?");
+
+        await new NamedEntityBackstopChatClient(inner, Names(null)).GetResponseAsync(messages, tool.Options);
+
+        inner.Seen.Should().Equal(messages);
+        tool.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Without_a_tool_result_last_nothing_is_added()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        var lookups = 0;
+        List<ChatMessage> messages = [new(ChatRole.System, "persona"), new(ChatRole.User, DevourQuestion)];
+
+        await new NamedEntityBackstopChatClient(inner, (_, _) => { lookups++; return Task.FromResult<string?>(Devourer); })
+            .GetResponseAsync(messages, tool.Options);
+
+        inner.Seen.Should().Equal(messages);
+        lookups.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_request_without_a_user_message_passes_unchanged()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        List<ChatMessage> messages = [new(ChatRole.Tool, [new FunctionResultContent("c1", "x")])];
+
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options);
+
+        inner.Seen.Should().Equal(messages);
+    }
+
+    [Fact]
+    public async Task A_backstop_pair_already_in_the_request_is_not_added_twice()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        List<ChatMessage> messages =
+        [
+            .. AfterToolResult(),
+            new(ChatRole.Assistant, [new FunctionCallContent(NamedEntityBackstopChatClient.CallId, "get_entity", new Dictionary<string, object?> { ["id"] = Devourer })]),
+            new(ChatRole.Tool, [new FunctionResultContent(NamedEntityBackstopChatClient.CallId, "x")]),
+        ];
+
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options);
+
+        inner.Seen.Should().Equal(messages);
+        tool.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_second_round_with_the_same_question_reuses_the_fetch()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        var client = new NamedEntityBackstopChatClient(inner, Names(Devourer));
+
+        await client.GetResponseAsync(AfterToolResult(), tool.Options);
+        AssertPairAdded(inner.Seen);
+        await client.GetResponseAsync(AfterToolResult(), tool.Options);
+        AssertPairAdded(inner.Seen);
+
+        tool.Calls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_long_entry_is_cut_at_the_cap()
+    {
+        var inner = new Recorder();
+        var tool = new Tool { Result = _ => new string('a', 200) };
+
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer), maxChars: 50).GetResponseAsync(AfterToolResult(), tool.Options);
+
+        var text = inner.Seen[^1].Contents.OfType<FunctionResultContent>().Single().Result!.ToString()!;
+        text.Length.Should().BeLessThanOrEqualTo(51);
+        text.Should().EndWith("…");
+    }
+
+    [Fact]
+    public async Task A_not_found_entry_adds_nothing()
+    {
+        var inner = new Recorder();
+        var tool = new Tool { Result = id => $"Entity not found: {id}" };
+        var messages = AfterToolResult();
+
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options);
+
+        inner.Seen.Should().Equal(messages);
+    }
+
+    [Fact]
+    public async Task A_failing_lookup_or_tool_leaves_the_request_unchanged()
+    {
+        var messages = AfterToolResult();
+
+        var inner = new Recorder();
+        await new NamedEntityBackstopChatClient(inner, (_, _) => throw new InvalidOperationException("boom"))
+            .GetResponseAsync(messages, new Tool().Options);
+        inner.Seen.Should().Equal(messages);
+
+        var inner2 = new Recorder();
+        var tool = new Tool { Result = _ => throw new InvalidOperationException("boom") };
+        await new NamedEntityBackstopChatClient(inner2, Names(Devourer)).GetResponseAsync(messages, tool.Options);
+        inner2.Seen.Should().Equal(messages);
+    }
+
+    [Fact]
+    public async Task Without_get_entity_offered_nothing_is_added()
+    {
+        var inner = new Recorder();
+        var messages = AfterToolResult();
+
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, new ChatOptions { Tools = [] });
+        inner.Seen.Should().Equal(messages);
+
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages);
+        inner.Seen.Should().Equal(messages);
+    }
+
+    [Fact]
+    public async Task The_streaming_path_adds_the_entry_too()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+
+        await foreach (var _ in new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetStreamingResponseAsync(AfterToolResult(), tool.Options)) { }
+
+        AssertPairAdded(inner.Seen);
+    }
+}
