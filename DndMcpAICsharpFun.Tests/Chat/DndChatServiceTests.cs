@@ -240,8 +240,9 @@ public sealed class DndChatServiceTests : IDisposable
         IMcpToolsProvider? toolsProvider = null,
         ConversationNotesWriter? notesWriter = null,
         TimeSpan? notesWaitBound = null,
-        ChatRepository? chatRepository = null) =>
-        new(client,
+        ChatRepository? chatRepository = null,
+        IChatClient? clientOverride = null) =>
+        new(clientOverride ?? client,
             toolsProvider ?? new FakeMcpToolsProvider(tools ?? []),
             chatRepository ?? new ChatRepository(new NoOpDbFactory()),
             httpContextAccessor ?? new NullHttpContextAccessor(),
@@ -910,6 +911,42 @@ public sealed class DndChatServiceTests : IDisposable
             [new ChatMessage(ChatRole.User, "hi")], null, false, CancellationToken.None);
 
         turn.Text.Should().Be(DndChatService.EmptyReplyText);
+    }
+
+    private sealed class BackstopSimulatingClient : IChatClient
+    {
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            var added = (List<ChatMessage>)options!.AdditionalProperties![DndMcpAICsharpFun.Features.Chat.NamedEntityBackstopChatClient.AddedKey]!;
+            const string callId = DndMcpAICsharpFun.Features.Chat.NamedEntityBackstopChatClient.CallId;
+            added.Add(new ChatMessage(ChatRole.Assistant,
+                [new FunctionCallContent(callId, "get_entity", new Dictionary<string, object?> { ["id"] = "vrgr.plane.lamordia" })]));
+            added.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(callId, "Lamordia text")]));
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")));
+        }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task The_backstops_lookup_shows_in_the_turn_trace_as_made_by_the_app()
+    {
+        var svc = CreateService(new FakeChatClient(), clientOverride: new BackstopSimulatingClient());
+
+        var turn = await svc.RunTurnAsync(
+            [new ChatMessage(ChatRole.User, "Tell me about Lamordia")], null, false, CancellationToken.None);
+
+        turn.Text.Should().Be("ok");
+        var call = turn.ToolCalls.Should().ContainSingle(t => t.Name == "get_entity").Subject;
+        call.ByApp.Should().BeTrue();
+        call.ArgumentsJson.Should().Contain("vrgr.plane.lamordia");
+        call.Result.Should().Contain("Lamordia text");
     }
 
     private static Task<ChatTurnResult> Ask(DndChatService svc, params string[] messages) =>
