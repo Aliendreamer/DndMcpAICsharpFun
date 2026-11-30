@@ -32,8 +32,11 @@ from "Devour Intellect"). Entity search with the player's own question ranks the
 - **"Named" = the top id from `NamedEntityLookup.FindAsync(lastUserText, sourceBook: null)`.** The lookup is injected as a
   delegate (`Func<string, CancellationToken, Task<string?>>`) so the client is unit-testable without a vector store.
   Alternative: top hit of a full entity search — rejected, it returns something for every question, named or not.
-- **"Already present" = the id appears in any tool result text of the turn** (results carry `"id":"…"`), and an app-made
-  backstop call (call id prefix `app-backstop-`) also counts, which makes it once per turn across rounds.
+- **"Already present" = the id appears in any tool result text after the last user message** (results carry
+  `"id":"…"`), or an app-made backstop pair (call id `app-backstop-get_entity`) is already in the request.
+- **Re-added per request, fetched once per turn.** The function-invocation loop keeps its own message list, so a pair
+  added to one inner request is gone from the next round's request; the client re-adds it each round while the model's
+  own results still miss it, and caches the last (question, id) → text so a turn fetches once.
 - **Fetch with the `get_entity` tool from `ChatOptions.Tools`**, appended as an assistant `FunctionCallContent` +
   tool `FunctionResultContent` pair (call id `app-backstop-get_entity`), the same shape `DndChatService` uses for its
   app-made lookups. If `get_entity` is not offered, do nothing. The result text is cut at
@@ -46,6 +49,6 @@ from "Devour Intellect"). Entity search with the player's own question ranks the
 
 - [The lookup names something the player didn't mean, e.g. a capitalised word that is also an entry name] → only one
   entry is added and the model still reads its own results; the eval shows whether it hurts.
-- [Added text slows the turn] → only when the entry was missing, at most 14,000 characters once per turn.
+- [Added text slows the turn] → only when the entry was missing, at most 14,000 characters per request, fetched once per turn.
 - [The eval trace does not show the added call, since it happens inside the pipeline] → log it at Information with
   the id, so a run can be traced from the app log.

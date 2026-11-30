@@ -33,15 +33,15 @@ model's tool calls in that turn returned results and none of them holds that ent
 - **WHEN** the model's request carries no tool results
 - **THEN** nothing is added
 
-### Requirement: At most one added entry per turn, of bounded size
+### Requirement: One added entry per request, of bounded size
 
-The chat SHALL add at most one named entry per player turn, and the added entry's text SHALL NOT exceed the chat's
-whole-entry text limit (14,000 characters by default).
+Each model request SHALL carry at most one added named entry, the entry SHALL be fetched at most once per player turn,
+and the added entry's text SHALL NOT exceed the chat's whole-entry text limit (14,000 characters by default).
 
 #### Scenario: Several tool rounds in one turn
 
-- **WHEN** the model makes a second round of tool calls after the named entry was added
-- **THEN** the entry is not added again
+- **WHEN** the model makes a second round of tool calls in the same turn and its results still miss the named entry
+- **THEN** the second request carries the entry once, reusing the first fetch
 
 #### Scenario: A very long entry
 

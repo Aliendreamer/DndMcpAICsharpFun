@@ -2,7 +2,7 @@
 
 ## 1. Backstop chat client
 
-- [ ] 1.1 Add `Features/Chat/NamedEntityBackstopChatClient.cs` with unit tests in `DndMcpAICsharpFun.Tests/Chat/NamedEntityBackstopChatClientTests.cs` covering: named entry missing → get_entity call+result pair appended before the request goes on; id already in a tool result → unchanged; lookup finds nothing → unchanged; request not ending in a tool result → unchanged; earlier `app-backstop-` pair present → not added again; long result cut at the cap with "…"; lookup or tool throws → unchanged; get_entity not offered → unchanged. Verify: `dotnet test --filter NamedEntityBackstopChatClientTests` passes.
+- [ ] 1.1 Add `Features/Chat/NamedEntityBackstopChatClient.cs` with unit tests in `DndMcpAICsharpFun.Tests/Chat/NamedEntityBackstopChatClientTests.cs` covering: named entry missing → get_entity call+result pair appended before the request goes on; id already in a tool result → unchanged; lookup finds nothing → unchanged; request not ending in a tool result → unchanged; an `app-backstop-get_entity` pair already in the request → not added twice; a second round with the same question → added again without a second get_entity call; long result cut at the cap with "…"; lookup or tool throws → unchanged; get_entity not offered → unchanged. Verify: `dotnet test --filter NamedEntityBackstopChatClientTests` passes.
 
 ## 2. Wiring
 
