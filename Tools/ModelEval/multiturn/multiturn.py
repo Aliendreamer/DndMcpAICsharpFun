@@ -28,8 +28,10 @@ NOTES_ASK = ("Current notes:\n{notes}\n\nNew player messages:\n{dialog}\n\nUpdat
 NOTES_IN_CHAT = "Notes on this conversation so far (from earlier messages the player sent):\n{notes}"
 
 def chat(msgs, tools=None, think=None, num_predict=4096):
-    b = {"model": "qwen3:8b", "messages": msgs, "stream": False,
-         "options": {"num_ctx": 12288, "temperature": 0.6, "top_p": 0.95, "top_k": 20, "seed": SEED, "num_predict": num_predict}}
+    e = os.environ.get  # MT_MODEL/MT_TEMPERATURE/MT_TOP_P/MT_TOP_K: another chat model; defaults are qwen3's
+    b = {"model": e("MT_MODEL", "qwen3:8b"), "messages": msgs, "stream": False,
+         "options": {"num_ctx": 12288, "temperature": float(e("MT_TEMPERATURE", 0.6)), "top_p": float(e("MT_TOP_P", 0.95)),
+                     "top_k": int(e("MT_TOP_K", 20)), "repeat_penalty": 1.1, "seed": SEED, "num_predict": num_predict}}
     if tools: b["tools"] = tools
     if think is not None: b["think"] = think
     req = urllib.request.Request("http://ollama:11434/api/chat", json.dumps(b).encode(), {"content-type": "application/json"})
