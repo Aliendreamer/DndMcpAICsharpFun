@@ -45,6 +45,15 @@ from "Devour Intellect"). Entity search with the player's own question ranks the
 - **Wiring:** `BuildChatClient` gets an optional lookup delegate and cap; `AddChat` resolves the singleton
   `NamedEntityLookup` and `RetrievalOptions` from the service provider.
 
+- **Rule and Lore ids are dropped from the named ids** (id type segment `rule` / `lore`, as in `phb14.rule.long-rest`).
+  First eval: the step fired in ~30 of 59 questions, mostly on rule/lore pages a question merely mentions ("long rest",
+  "hit points", "The Streets of Sharn"), adding text and time; the rules and lore tools already cover those.
+- **Trace visibility through a per-turn collector.** `DndChatService` puts a `List<ChatMessage>` in
+  `ChatOptions.AdditionalProperties["dnd.backstop.added"]` for each model call; the step appends its call + result pair
+  there (the options clone in `ConfigureOptions` is shallow, so the list is shared) once per turn; the service adds
+  those messages to the turn trace as app-made (`ByApp`) calls. Without it the eval graded two right answers (Lamordia,
+  Devour Intellect) as wrong-tool-data because the added entry never reached the trace.
+
 ## Risks / Trade-offs
 
 - [The lookup names something the player didn't mean, e.g. a capitalised word that is also an entry name] → only one

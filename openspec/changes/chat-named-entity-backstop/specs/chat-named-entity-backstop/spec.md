@@ -57,3 +57,25 @@ unchanged.
 
 - **WHEN** fetching the named entry throws an error
 - **THEN** the model's request goes ahead without the added entry and the error is logged
+
+### Requirement: Only specific named things are added
+
+The chat SHALL add only entries for specific named things (monsters, spells, classes, subclasses, feats, items, races,
+backgrounds, places and other typed entries); it SHALL NOT add general rule or lore sections (entries of type Rule or
+Lore), which the rules and lore tools already cover.
+
+#### Scenario: The question mentions a rule by name
+
+- **WHEN** the player asks "How many Hit Dice do they get back after one long rest?" and the model's results lack the
+  Long Rest rule section
+- **THEN** nothing is added
+
+### Requirement: The added entry is visible in the turn's trace
+
+The turn's tool trace SHALL include the added lookup as an app-made call with its result, so the eval and logs grade
+and show it like any other tool result.
+
+#### Scenario: Eval grades an answer built from the added entry
+
+- **WHEN** the chat added the Lamordia entry and the model answered "Viktra Mordenheim"
+- **THEN** the turn's trace lists an app-made get_entity call whose result holds the Lamordia entry

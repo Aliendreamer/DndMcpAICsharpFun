@@ -8,10 +8,14 @@
 
 - [x] 2.1 Place the step directly outside `AnswerFromResultsChatClient` in `ChatExtensions.BuildChatClient` (optional lookup delegate + cap) and resolve `NamedEntityLookup` and `RetrievalOptions.EntityWholeMaxChars` in `AddChat`; a pipeline test shows a tool round whose results miss the named id reaches the model with the added pair and the closing message last. Verify: full `dotnet test DndMcpAICsharpFun.slnx` and `dotnet format DndMcpAICsharpFun.slnx --verify-no-changes` pass.
 
-## 3. Eval
+## 3. Narrow and trace (after the first eval)
 
-- [ ] 3.1 Rebuild the app and run the ministral reference set (`Tools/ModelEval/run-full.sh --set reference`); record the score against 52/59 and check the app log for backstop lines on Devour Intellect, Lamordia and Hexblade's Curse. Verify: report committed under `Tools/ModelEval/reports/reference/`.
-- [ ] 3.2 Run the cross-check set (scores only) and record against 46/53. Verify: report committed under `Tools/ModelEval/reports/crosscheck/`.
+- [ ] 3.0 Drop Rule/Lore ids from the named ids and record each added pair in a per-turn collector that `DndChatService` adds to the turn trace as app-made calls; tests: a rule-only name adds nothing; `DndChatService`/trace test shows the backstop call with ByApp. Verify: full `dotnet test` and format pass.
+
+## 4. Eval
+
+- [ ] 4.1 Rebuild the app and run the ministral reference set (`Tools/ModelEval/run-full.sh --set reference`); record the score against 52/59 and check the app log for backstop lines on Devour Intellect, Lamordia and Hexblade's Curse. Verify: report committed under `Tools/ModelEval/reports/reference/`.
+- [ ] 4.2 Run the cross-check set (scores only) and record against 46/53. Verify: report committed under `Tools/ModelEval/reports/crosscheck/`.
 
 ## Workflow follow-up
 
