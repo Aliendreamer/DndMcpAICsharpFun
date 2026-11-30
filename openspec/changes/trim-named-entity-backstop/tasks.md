@@ -7,4 +7,4 @@
 
 ## 2. Eval
 
-- [ ] 2.1 Rebuild the app and run the ministral reference set: expect ≥ 54/59, far fewer `Backstop added` lines (Lamordia and Intellect Devourer still added), and run time back toward 9–11 min. Verify: report committed.
+- [x] 2.1 Rebuild the app and run the ministral reference set: expect ≥ 54/59, far fewer `Backstop added` lines (Lamordia and Intellect Devourer still added), and run time back toward 9–11 min. Verify: report committed.
