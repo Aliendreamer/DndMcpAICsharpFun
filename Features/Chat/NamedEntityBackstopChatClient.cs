@@ -14,7 +14,7 @@ namespace DndMcpAICsharpFun.Features.Chat;
 /// </summary>
 public sealed class NamedEntityBackstopChatClient(
     IChatClient inner,
-    Func<string, CancellationToken, Task<string?>> namedEntityId,
+    Func<string, CancellationToken, Task<IReadOnlyList<string>>> namedEntityIds,
     int maxChars = 14000,
     ILogger<NamedEntityBackstopChatClient>? logger = null) : DelegatingChatClient(inner)
 {
@@ -58,14 +58,15 @@ public sealed class NamedEntityBackstopChatClient(
 
         try
         {
-            var snapshot = _cached;
-            var id = snapshot is not null && snapshot.Question == question ? snapshot.Id : await namedEntityId(question, ct);
-            if (string.IsNullOrWhiteSpace(id)) return list;
+            var ids = await namedEntityIds(question, ct);
+            if (ids.Count == 0 || string.IsNullOrWhiteSpace(ids[0])) return list;
+            var id = ids[0];
 
             for (var i = lastUser + 1; i < list.Count; i++)
-                if (list[i].Contents.OfType<FunctionResultContent>().Any(r => r.Result?.ToString()?.Contains(id, StringComparison.Ordinal) == true))
+                if (list[i].Contents.OfType<FunctionResultContent>().Any(r => ids.Any(x => HoldsId(r.Result?.ToString(), x))))
                     return list;
 
+            var snapshot = _cached;
             string? text;
             if (snapshot is not null && snapshot.Question == question && snapshot.Id == id)
                 text = snapshot.Text;
@@ -96,5 +97,19 @@ public sealed class NamedEntityBackstopChatClient(
             logger?.LogWarning(ex, "Named-entry backstop failed; the request goes on unchanged");
             return list;
         }
+    }
+
+    /// <summary>True when the text holds the whole id: not as the start of a longer id (shield / shield-of-faith).</summary>
+    private static bool HoldsId(string? text, string id)
+    {
+        if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(id)) return false;
+        for (var at = text.IndexOf(id, StringComparison.Ordinal); at >= 0; at = text.IndexOf(id, at + 1, StringComparison.Ordinal))
+        {
+            var end = at + id.Length;
+            if (end == text.Length) return true;
+            var next = text[end];
+            if (!char.IsLetterOrDigit(next) && next != '-' && next != '.') return true;
+        }
+        return false;
     }
 }

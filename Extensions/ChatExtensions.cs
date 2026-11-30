@@ -59,8 +59,14 @@ internal static class ChatExtensions
                 config.GetValue("Ollama:ChatMaxOutputTokens", defaults.MaxOutputTokens),
                 config.GetValue("Ollama:ChatRepeatPenalty", defaults.RepeatPenalty));
             var lookup = sp.GetService<Features.Retrieval.Entities.NamedEntityLookup>();
-            Func<string, CancellationToken, Task<string?>>? namedEntityId = lookup is null ? null
-                : async (q, t) => (await lookup.FindAsync(q, null, t)).FirstOrDefault().Id;
+            Func<string, CancellationToken, Task<IReadOnlyList<string>>>? namedEntityId = lookup is null ? null
+                : async (q, t) =>
+                {
+                    var found = await lookup.FindAsync(q, null, t);
+                    if (found.Count == 0) return [];
+                    var top = found[0].NameLength;
+                    return [.. found.Where(f => f.NameLength == top).Select(f => f.Id)];
+                };
             return BuildChatClient(chatHttp, chatModel, config.GetValue("Ollama:ChatContextTokens", 12288), sampling,
                 sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(), namedEntityId,
                 sp.GetService<Microsoft.Extensions.Options.IOptions<Features.Retrieval.RetrievalOptions>>()?.Value.EntityWholeMaxChars ?? 14000);
@@ -101,7 +107,7 @@ internal static class ChatExtensions
     internal static IChatClient BuildChatClient(
         HttpClient http, string model, int contextTokens, ChatSampling? sampling = null,
         Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null,
-        Func<string, CancellationToken, Task<string?>>? namedEntityId = null, int entityMaxChars = 14000)
+        Func<string, CancellationToken, Task<IReadOnlyList<string>>>? namedEntityId = null, int entityMaxChars = 14000)
     {
         var s = sampling ?? new ChatSampling();
         IChatClient inner = new OllamaApiClient(http, model);

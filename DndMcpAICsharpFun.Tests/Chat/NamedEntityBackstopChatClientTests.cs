@@ -50,7 +50,35 @@ public sealed class NamedEntityBackstopChatClientTests
         new(ChatRole.Tool, [new FunctionResultContent("c1", result)]),
     ];
 
-    private static Func<string, CancellationToken, Task<string?>> Names(string? id) => (_, _) => Task.FromResult(id);
+    private static Func<string, CancellationToken, Task<IReadOnlyList<string>>> Names(params string?[] ids) =>
+        (_, _) => Task.FromResult<IReadOnlyList<string>>([.. ids.OfType<string>()]);
+
+    [Fact]
+    public async Task A_copy_from_another_book_already_in_the_results_adds_nothing()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        var messages = AfterToolResult("Tell me about Yuan-ti", "{\"id\":\"mpmm.monster.yuan-ti-abomination\"}");
+
+        await new NamedEntityBackstopChatClient(inner, Names("mm14.monster.yuan-ti-abomination", "mpmm.monster.yuan-ti-abomination"))
+            .GetResponseAsync(messages, tool.Options);
+
+        inner.Seen.Should().Equal(messages);
+        tool.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task An_id_that_only_prefixes_a_longer_id_in_the_results_is_still_added()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        var messages = AfterToolResult("What does Shield do?", "{\"id\":\"phb14.spell.shield-of-faith\"}");
+
+        await new NamedEntityBackstopChatClient(inner, Names("phb14.spell.shield")).GetResponseAsync(messages, tool.Options);
+
+        inner.Seen.Should().HaveCount(messages.Count + 2);
+        tool.Calls.Should().Be(1);
+    }
 
     [Fact]
     public async Task A_named_entry_missing_from_the_tool_results_is_added_as_an_app_lookup()
@@ -118,7 +146,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var tool = new Tool();
         var messages = AfterToolResult("Do I get death saving throws?");
 
-        await new NamedEntityBackstopChatClient(inner, Names(null)).GetResponseAsync(messages, tool.Options);
+        await new NamedEntityBackstopChatClient(inner, Names()).GetResponseAsync(messages, tool.Options);
 
         inner.Seen.Should().Equal(messages);
         tool.Calls.Should().Be(0);
@@ -132,7 +160,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var lookups = 0;
         List<ChatMessage> messages = [new(ChatRole.System, "persona"), new(ChatRole.User, DevourQuestion)];
 
-        await new NamedEntityBackstopChatClient(inner, (_, _) => { lookups++; return Task.FromResult<string?>(Devourer); })
+        await new NamedEntityBackstopChatClient(inner, (_, _) => { lookups++; return Task.FromResult<IReadOnlyList<string>>([Devourer]); })
             .GetResponseAsync(messages, tool.Options);
 
         inner.Seen.Should().Equal(messages);

@@ -121,7 +121,7 @@ public sealed class ChatContextSizeTests
         var handler = new ToolThenAnswerHandler();
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://ollama.test") };
         var client = ChatExtensions.BuildChatClient(
-            http, "m", 8192, namedEntityId: (_, _) => Task.FromResult<string?>(id));
+            http, "m", 8192, namedEntityId: (_, _) => Task.FromResult<IReadOnlyList<string>>([id]));
 
         await client.GetResponseAsync(
             [new ChatMessage(ChatRole.User, "What does an intellect devourer do?")],
