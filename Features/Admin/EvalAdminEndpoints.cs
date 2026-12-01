@@ -10,14 +10,19 @@ using Microsoft.Extensions.Options;
 
 namespace DndMcpAICsharpFun.Features.Admin;
 
-public sealed record EvalTurnRequest(string Prompt, long? UserId = null, bool AllowWebSearch = false);
+/// <summary>One prior chat message; Role is "user" or "assistant".</summary>
+public sealed record EvalMessage(string Role, string Text);
+
+public sealed record EvalTurnRequest(
+    string Prompt, long? UserId = null, bool AllowWebSearch = false, IReadOnlyList<EvalMessage>? Messages = null);
 
 public sealed record EvalTurnResponse(
     string Model,
     string Text,
     IReadOnlyList<string> OfferedTools,
     IReadOnlyList<ToolCallTrace> ToolCalls,
-    long LatencyMs);
+    long LatencyMs,
+    IReadOnlyList<AskedBook>? AskedBooks = null);
 
 /// <summary>One chat tool call: the tool's name and its arguments, as the model would send them.</summary>
 public sealed record EvalToolRequest(string Name, Dictionary<string, JsonElement>? Arguments = null, long? UserId = null);
@@ -25,7 +30,9 @@ public sealed record EvalToolRequest(string Name, Dictionary<string, JsonElement
 /// <summary>Seam over <see cref="DndChatService.RunTurnAsync"/> so the endpoint is testable without the chat stack.</summary>
 public interface IEvalTurnRunner
 {
-    Task<ChatTurnResult> RunAsync(string prompt, long userId, bool allowWebSearch, CancellationToken ct);
+    Task<ChatTurnResult> RunAsync(
+        string prompt, long userId, bool allowWebSearch, CancellationToken ct,
+        IReadOnlyList<EvalMessage>? history = null);
 
     /// <summary>Runs one chat tool by name; null when the chat offers no tool of that name.</summary>
     Task<ToolCallTrace?> RunToolAsync(
@@ -34,8 +41,22 @@ public interface IEvalTurnRunner
 
 public sealed class DndChatEvalTurnRunner(DndChatService chat) : IEvalTurnRunner
 {
-    public Task<ChatTurnResult> RunAsync(string prompt, long userId, bool allowWebSearch, CancellationToken ct) =>
-        chat.RunTurnAsync([new ChatMessage(ChatRole.User, prompt)], userId, allowWebSearch, ct);
+    public Task<ChatTurnResult> RunAsync(
+        string prompt, long userId, bool allowWebSearch, CancellationToken ct,
+        IReadOnlyList<EvalMessage>? history = null)
+    {
+        var messages = new List<ChatMessage>();
+        foreach (var m in history ?? [])
+            messages.Add(new ChatMessage(ToRole(m.Role) ?? ChatRole.User, m.Text));
+        messages.Add(new ChatMessage(ChatRole.User, prompt));
+        return chat.RunTurnAsync(messages, userId, allowWebSearch, ct);
+    }
+
+    /// <summary>"user"/"assistant" (case-insensitive) to a chat role; null for anything else.</summary>
+    internal static ChatRole? ToRole(string? role) =>
+        string.Equals(role, "user", StringComparison.OrdinalIgnoreCase) ? ChatRole.User
+        : string.Equals(role, "assistant", StringComparison.OrdinalIgnoreCase) ? ChatRole.Assistant
+        : null;
 
     public Task<ToolCallTrace?> RunToolAsync(
         string name, IReadOnlyDictionary<string, object?> arguments, long userId, CancellationToken ct) =>
@@ -69,6 +90,10 @@ public static class EvalAdminEndpoints
             if (body is null || string.IsNullOrWhiteSpace(body.Prompt))
                 return Results.Problem("prompt is required.", statusCode: StatusCodes.Status400BadRequest);
 
+            if (body.Messages?.Any(m => DndChatEvalTurnRunner.ToRole(m?.Role) is null || m?.Text is null) == true)
+                return Results.Problem("messages[].role must be 'user' or 'assistant' and text is required.",
+                    statusCode: StatusCodes.Status400BadRequest);
+
             var userId = body.UserId;
             if (userId is null)
             {
@@ -81,7 +106,7 @@ public static class EvalAdminEndpoints
             ChatTurnResult turn;
             try
             {
-                turn = await runner.RunAsync(body.Prompt, userId.Value, body.AllowWebSearch, ct);
+                turn = await runner.RunAsync(body.Prompt, userId.Value, body.AllowWebSearch, ct, body.Messages);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -96,7 +121,7 @@ public static class EvalAdminEndpoints
 
             return Results.Ok(new EvalTurnResponse(
                 ollama.Value.ChatModel,
-                turn.Text, turn.OfferedTools, turn.ToolCalls, turn.LatencyMs));
+                turn.Text, turn.OfferedTools, turn.ToolCalls, turn.LatencyMs, turn.AskedBooks));
         });
 
         // POST /admin/eval/tool — runs one chat tool (MCP or in-process, e.g. ask_rules) and returns its

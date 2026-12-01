@@ -173,12 +173,21 @@ Content-Type: application/json
 
 ### Admin — Eval — Run one isolated production chat turn (text + tool trace; no persistence)
 # userId optional (defaults to the seeded 'test' user); allowWebSearch optional (default false).
-# 400 = empty prompt / no test user; 502 = model failure.
+# messages optional: prior turns ({role: "user"|"assistant", text}) placed before the prompt.
+# The response carries askedBooks (key, title, entityId) when the app asked which book's version to use.
+# 400 = empty prompt / bad message role / no test user; 502 = model failure.
 POST {{baseUrl}}/admin/eval/turn
 X-Admin-Api-Key: {{adminKey}}
 Content-Type: application/json
 
 { "prompt": "What hit die does a Wizard have in the 2014 Player's Handbook?" }
+
+### Admin — Eval — Answer the app's book question in a second turn (prior messages)
+POST {{baseUrl}}/admin/eval/turn
+X-Admin-Api-Key: {{adminKey}}
+Content-Type: application/json
+
+{ "prompt": "the Player's Handbook one", "messages": [ { "role": "user", "text": "Tell me about Fireball" }, { "role": "assistant", "text": "Fireball is in Player's Handbook and Xanathar's Guide to Everything, and the versions differ. Which one do you want?" } ] }
 
 ### Admin — Eval — Run one chat tool (MCP or in-process, e.g. ask_rules) and return its full result
 # Replays a saved eval turn's tool calls with uncut results. userId optional (defaults to the seeded 'test' user).

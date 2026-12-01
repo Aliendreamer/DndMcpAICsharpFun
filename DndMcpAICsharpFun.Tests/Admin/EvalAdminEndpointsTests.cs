@@ -23,9 +23,13 @@ public sealed class EvalAdminEndpointsTests
     {
         public long? SeenUserId;
         public IReadOnlyDictionary<string, object?>? SeenArguments;
-        public Task<ChatTurnResult> RunAsync(string prompt, long userId, bool allowWebSearch, CancellationToken ct)
+        public IReadOnlyList<EvalMessage>? SeenHistory;
+        public Task<ChatTurnResult> RunAsync(
+            string prompt, long userId, bool allowWebSearch, CancellationToken ct,
+            IReadOnlyList<EvalMessage>? history = null)
         {
             SeenUserId = userId;
+            SeenHistory = history;
             return Task.FromResult(onRun(userId));
         }
 
@@ -88,6 +92,52 @@ public sealed class EvalAdminEndpointsTests
         doc.RootElement.GetProperty("offeredTools")[0].GetString().Should().Be("lookup");
         doc.RootElement.GetProperty("latencyMs").GetInt64().Should().Be(12);
         doc.RootElement.GetProperty("toolCalls")[0].GetProperty("name").GetString().Should().Be("lookup");
+    }
+
+    [Fact]
+    public async Task Turn_passes_prior_messages_to_the_runner()
+    {
+        var runner = new FakeRunner(_ => Sample());
+        var client = await BuildAsync(runner, 42);
+        var r = await client.PostAsJsonAsync("/admin/eval/turn", new
+        {
+            prompt = "the 2014 one",
+            messages = new[]
+            {
+                new { role = "user", text = "Tell me about Fireball" },
+                new { role = "Assistant", text = "Which one?" },
+            },
+        });
+        r.StatusCode.Should().Be(HttpStatusCode.OK);
+        runner.SeenHistory.Should().BeEquivalentTo(
+            [new EvalMessage("user", "Tell me about Fireball"), new EvalMessage("Assistant", "Which one?")],
+            o => o.WithStrictOrdering());
+    }
+
+    [Fact]
+    public async Task Turn_with_unknown_message_role_returns400()
+    {
+        var client = await BuildAsync(new FakeRunner(_ => Sample()), 42);
+        var r = await client.PostAsJsonAsync("/admin/eval/turn", new
+        {
+            prompt = "hi",
+            messages = new[] { new { role = "system", text = "x" } },
+        });
+        r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Turn_returns_asked_books()
+    {
+        var turn = new ChatTurnResult("Fireball is in PHB and XGE, and the versions differ. Which one do you want?",
+            [], [], 5, [new AskedBook("phb", "Player's Handbook", "phb:spell:fireball")]);
+        var client = await BuildAsync(new FakeRunner(_ => turn), 42);
+        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "Fireball" });
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        var ask = doc.RootElement.GetProperty("askedBooks")[0];
+        ask.GetProperty("key").GetString().Should().Be("phb");
+        ask.GetProperty("title").GetString().Should().Be("Player's Handbook");
+        ask.GetProperty("entityId").GetString().Should().Be("phb:spell:fireball");
     }
 
     [Fact]

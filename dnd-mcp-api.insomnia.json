@@ -1412,6 +1412,30 @@
       "authentication": {}
     },
     {
+      "_id": "req_eval_turn_messages",
+      "_type": "request",
+      "parentId": "fld_needs_review",
+      "name": "Eval \u2014 answer the app's book question (prior messages)",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/admin/eval/turn",
+      "headers": [
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"prompt\": \"the Player's Handbook one\", \"messages\": [{\"role\": \"user\", \"text\": \"Tell me about Fireball\"}, {\"role\": \"assistant\", \"text\": \"Fireball is in two books, and the versions differ. Which one do you want?\"}]}"
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
       "_id": "req_eval_tool",
       "_type": "request",
       "parentId": "fld_needs_review",
