@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
 
 namespace DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -12,7 +14,7 @@ namespace DndMcpAICsharpFun.Features.Retrieval.Entities;
 /// printed capitalised); the question and the names compare in one normal form (lower case, single spaces), so
 /// "flurry of blows" and "Flurry of Blows" find the same. Built from the store on first use, rebuilt when stale.
 /// </summary>
-public sealed partial class NamedEntityLookup
+public sealed partial class NamedEntityLookup : IBookVersions
 {
     private readonly Func<CancellationToken, Task<IReadOnlyList<EntitySearchHit>>> _scrollAll;
     private readonly ILogger<NamedEntityLookup> _logger;
@@ -43,11 +45,43 @@ public sealed partial class NamedEntityLookup
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Snapshot? _snapshot;
 
-    private sealed record Entry(string Id, string Raw, string SourceBook);
+    private sealed record Entry(string Id, string Raw, string SourceBook, string Name);
     private sealed record Snapshot(
         ILookup<string, Entry> ByName, ILookup<string, Entry> ByWordName,
         IReadOnlyDictionary<string, List<Entry>> ByPhrase, IReadOnlyDictionary<string, List<Entry>> ByHeadingWord,
-        IReadOnlyList<(Entry Entry, string Text)> Holders, DateTimeOffset BuiltAt);
+        IReadOnlyList<(Entry Entry, string Text)> Holders, IReadOnlyDictionary<string, Entry> ById,
+        DateTimeOffset BuiltAt);
+
+    // Two texts of one name are different versions below this similarity.
+    private const double SameTextF1 = 0.9;
+
+    /// <summary>
+    /// The first named thing of the question (as the named-entity backstop reads it: rule and lore sections
+    /// dropped, the strongest name tier only) that two or more books print with texts that differ, one version
+    /// per book, first by rank; empty when there is none.
+    /// </summary>
+    public async Task<IReadOnlyList<EntityVersion>> VersionsAsync(string question, CancellationToken ct)
+    {
+        var found = await FindAsync(question, null, ct, oneWordHeadings: false);
+        var kept = found.Where(f => f.Id.Split('.') is not [_, "rule" or "lore", ..]).ToList();
+        if (kept.Count == 0) return [];
+        var top = kept[0].NameLength;
+        var snap = await GetAsync(ct);
+        var entries = kept.Where(f => f.NameLength == top)
+            .Select(f => snap.ById.GetValueOrDefault(f.Id)).OfType<Entry>().ToList();
+        foreach (var group in entries.GroupBy(e => Normal(e.Name)))
+        {
+            var perBook = group.GroupBy(e => e.SourceBook, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First()).ToList();
+            if (perBook.Count < 2) continue;
+            var differ = perBook.Any(a => perBook.Any(b => !ReferenceEquals(a, b) && TextMatch.TokenF1(a.Raw, b.Raw) < SameTextF1));
+            if (differ) return [.. perBook.Select(e => new EntityVersion(e.Id, e.Name, e.SourceBook))];
+        }
+        return [];
+    }
+
+    Task<IReadOnlyList<EntityVersion>> IBookVersions.FindAsync(string question, CancellationToken ct) =>
+        VersionsAsync(question, ct);
 
     /// <summary>A whole entity text no longer than this may stand in for a prose excerpt cut from it.</summary>
     public const int MaxHolderChars = 4000;
@@ -190,6 +224,7 @@ public sealed partial class NamedEntityLookup
             var byPhrase = new Dictionary<string, List<Entry>>(StringComparer.Ordinal);
             var byHeadingWord = new Dictionary<string, List<Entry>>(StringComparer.Ordinal);
             var holders = new List<(Entry, string)>();
+            var byId = new Dictionary<string, Entry>(StringComparer.Ordinal);
             static void Add(Dictionary<string, List<Entry>> index, string key, Entry e)
             {
                 if (!index.TryGetValue(key, out var list)) index[key] = list = [];
@@ -197,7 +232,8 @@ public sealed partial class NamedEntityLookup
             }
             foreach (var h in all)
             {
-                var e = new Entry(h.Envelope.Id, h.Envelope.CanonicalText, h.Envelope.SourceBook);
+                var e = new Entry(h.Envelope.Id, h.Envelope.CanonicalText, h.Envelope.SourceBook, h.Envelope.Name);
+                byId[e.Id] = e;
                 if (e.Raw.Length <= MaxHolderChars) holders.Add((e, Normal(e.Raw)));
                 var name = Normal(h.Envelope.Name);
                 if (name.Contains(' ')) byName.Add((name, e));
@@ -210,7 +246,7 @@ public sealed partial class NamedEntityLookup
             }
             _snapshot = new Snapshot(byName.ToLookup(x => x.Name, x => x.Entry, StringComparer.Ordinal),
                 byWordName.ToLookup(x => x.Name, x => x.Entry, StringComparer.Ordinal), byPhrase, byHeadingWord,
-                holders, DateTimeOffset.UtcNow);
+                holders, byId, DateTimeOffset.UtcNow);
             _logger.LogInformation("Named-entity lookup built: {Count} entities, {Phrases} printed names",
                 all.Count, byPhrase.Count);
             return _snapshot;

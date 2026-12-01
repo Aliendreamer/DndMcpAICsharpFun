@@ -256,6 +256,51 @@ public sealed class NamedEntityLookupTests
     }
 
 
+    private const string OozeOld = "Juiblex — Huge fiend. Armor Class 18. Hit Points 350. Corrupt Water. The ooze lord taints the water around it.";
+    private const string OozeNew = "Juiblex — Large demon. Armor Class 15. Hit Points 200. Slime Spray. The faceless lord spits acid at a creature within 30 feet.";
+
+    [Fact]
+    public async Task Versions_of_a_name_in_two_books_with_different_text()
+    {
+        var index = Index(
+            Hit("mtf.monster.juiblex", "Juiblex", EntityType.Monster, OozeOld, "MTF"),
+            Hit("mpmm.monster.juiblex", "Juiblex", EntityType.Monster, OozeNew, "MPMM"));
+
+        var versions = await index.VersionsAsync("Tell me about Juiblex", CancellationToken.None);
+
+        versions.Select(v => v.SourceBook).Should().Equal("MTF", "MPMM");
+        versions.Select(v => v.Name).Distinct().Should().Equal("Juiblex");
+        versions.Select(v => v.Id).Should().Equal("mtf.monster.juiblex", "mpmm.monster.juiblex");
+    }
+
+    [Fact]
+    public async Task Reprint_with_the_same_text_has_no_versions()
+    {
+        var index = Index(
+            Hit("mtf.monster.juiblex", "Juiblex", EntityType.Monster, OozeOld, "MTF"),
+            Hit("mpmm.monster.juiblex", "Juiblex", EntityType.Monster, OozeOld, "MPMM"));
+
+        (await index.VersionsAsync("Tell me about Juiblex", CancellationToken.None)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Rule_and_lore_matches_have_no_versions()
+    {
+        var index = Index(
+            Hit("phb14.rule.cover", "Cover", EntityType.Rule, "Cover. Walls give half cover to a creature behind them.", "PHB"),
+            Hit("xge.lore.cover", "Cover", EntityType.Lore, "Cover. A wholly different account of hiding behind a thing.", "XGE"));
+
+        (await index.VersionsAsync("How does Cover work", CancellationToken.None)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_name_in_one_book_has_no_versions()
+    {
+        var index = Index(Hit("mtf.monster.juiblex", "Juiblex", EntityType.Monster, OozeOld, "MTF"));
+
+        (await index.VersionsAsync("Tell me about Juiblex", CancellationToken.None)).Should().BeEmpty();
+    }
+
     private const string TravelProse =
         "While traveling, a group of adventurers can move at a normal, fast, or slow pace, as shown on the Travel Pace table.";
 
