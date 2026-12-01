@@ -53,19 +53,19 @@ messages and the asked books, and ModelEval answers the question from the case's
   DMG → "Dungeon Master's Guide", XPHB → "Player's Handbook (2024)", XDMG → "Dungeon Master's Guide (2024)",
   XMM → "Monster Manual (2025)", otherwise `DisplayName`).
 
-- [ ] **Step 1: Failing tests** — `Find_recognises_keys_full_names_and_aliases`:
+- [x] **Step 1: Failing tests** — `Find_recognises_keys_full_names_and_aliases`:
   `Find("the xanathars one")` → `[XGE]`; `Find("in Tome of Foes?")` → `[MTF]`; `Find("MPMM or PHB")` → `[PHB, MPMM]`
   (catalog order); `Find("Monsters of the Multiverse")` → `[MPMM]`; `Find("Tasha’s")` → `[TCE]`.
   `Find_ignores_keys_inside_words`: `Find("summon a mmm creature")` → empty; `Find("phb")` → `[PHB]`.
   `Resolve_accepts_key_or_display_name`: `Resolve("MTF")!.Key` = "MTF"; `Resolve("Elemental Evil Player's Companion")!.Key` = "EEPC".
   `Title_uses_the_human_name`: `Title(PHB)` = "Player's Handbook".
-- [ ] **Step 2: Run** `dotnet test DndMcpAICsharpFun.Tests --filter FullyQualifiedName~BookMentions` → FAIL (type missing).
-- [ ] **Step 3: Implement.** Aliases (normalised lower case, apostrophes stripped): "players handbook"→PHB,
+- [x] **Step 2: Run** `dotnet test DndMcpAICsharpFun.Tests --filter FullyQualifiedName~BookMentions` → FAIL (type missing).
+- [x] **Step 3: Implement.** Aliases (normalised lower case, apostrophes stripped): "players handbook"→PHB,
   "monster manual"→MM, "dungeon masters guide"→DMG, "xanathars"→XGE, "tashas"→TCE, "tome of foes"→MTF,
   "monsters of the multiverse"→MPMM, "fizbans"→FTD, "van richtens"→VRGR, "wildemount"→EGW, "eberron"→ERLW,
   "ravnica"→GGR, "strixhaven"→SCC, "sword coast"→SCAG, "bigby"→BGG, "elemental evil"→EEPC. Match on word boundaries.
-- [ ] **Step 4: Run** the filter → PASS.
-- [ ] **Step 5: Commit** `feat(chat): BookMentions recognises book keys, names and aliases`.
+- [x] **Step 4: Run** the filter → PASS.
+- [x] **Step 5: Commit** `feat(chat): BookMentions recognises book keys, names and aliases`.
 
 ### Task 2: Differing versions from the lookup
 
@@ -84,15 +84,15 @@ messages and the asked books, and ModelEval answers the question from the case's
 - Registration: `services.AddSingleton<IBookVersions>(sp => sp.GetRequiredService<NamedEntityLookup>())` next to the
   existing `NamedEntityLookup` registration.
 
-- [ ] **Step 1: Failing tests** (follow the file's existing snapshot fixtures):
+- [x] **Step 1: Failing tests** (follow the file's existing snapshot fixtures):
   `Versions_of_a_name_in_two_books_with_different_text` → two versions, books MTF and MPMM, same `Name`;
   `Reprint_with_the_same_text_has_no_versions` → empty; `Rule_and_lore_matches_have_no_versions` → empty;
   `A_name_in_one_book_has_no_versions` → empty.
-- [ ] **Step 2: Run** `--filter FullyQualifiedName~NamedEntityLookup` → FAIL.
-- [ ] **Step 3: Implement** with `FindAsync(question, null, ct, oneWordHeadings: false)`, top tier, group by
+- [x] **Step 2: Run** `--filter FullyQualifiedName~NamedEntityLookup` → FAIL.
+- [x] **Step 3: Implement** with `FindAsync(question, null, ct, oneWordHeadings: false)`, top tier, group by
   normalised `Name`, compare `Raw` texts with `TextMatch.TokenF1`.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(retrieval): named lookup reports differing versions across books`.
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat(retrieval): named lookup reports differing versions across books`.
 
 ### Task 3: BookChoice — question text and follow-up note
 
@@ -113,16 +113,16 @@ messages and the asked books, and ModelEval answers the question from the case's
   `"The player chose the <Title> version of <Name>; use it (sourceBook <Key>)."` (`<Name>` = question text before
   " is in "); otherwise null.
 
-- [ ] **Step 1: Failing tests**: `Question_for_two_books` →
+- [x] **Step 1: Failing tests**: `Question_for_two_books` →
   "Shadar-kai is in Mordenkainen's Tome of Foes and Mordenkainen Presents: Monsters of the Multiverse, and the versions differ. Which one do you want?";
   `Question_for_three_books` → "X is in A, B and C, and the versions differ. Which one do you want?";
   `Books_resolve_display_name_sources` (EEPC by display name → Key "EEPC");
   `ChoiceNote_after_question_and_book_reply` → "The player chose the Mordenkainen's Tome of Foes version of Shadar-kai; use it (sourceBook MTF).";
   `ChoiceNote_null_when_reply_names_no_book` ("either") and `ChoiceNote_null_without_a_prior_question`.
-- [ ] **Step 2: Run** `--filter FullyQualifiedName~BookChoice` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(chat): BookChoice writes the book question and the choice note`.
+- [x] **Step 2: Run** `--filter FullyQualifiedName~BookChoice` → FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat(chat): BookChoice writes the book question and the choice note`.
 
 ### Task 4: Wire into the chat turn
 
@@ -135,7 +135,7 @@ messages and the asked books, and ModelEval answers the question from the case's
 - Produces: `ChatTurnResult` gains a last positional parameter `IReadOnlyList<AskedBook>? AskedBooks = null`;
   `DndChatService` gains a last optional ctor parameter `IBookVersions? bookVersions = null`.
 
-- [ ] **Step 1: Failing tests** (fake `IBookVersions`, the file's fake chat client counts model calls):
+- [x] **Step 1: Failing tests** (fake `IBookVersions`, the file's fake chat client counts model calls):
   `Asks_which_book_without_calling_the_model` — versions MTF+MPMM, question "What traits do shadar-kai have?" → text =
   the question, 0 model calls, `AskedBooks` keys [MTF, MPMM], no tool calls;
   `Answers_normally_when_the_question_names_a_book` ("…in Tome of Foes?") → model called, `AskedBooks` null/empty;
@@ -144,12 +144,12 @@ messages and the asked books, and ModelEval answers the question from the case's
   `Adds_the_choice_note_for_the_model` — previous assistant book question, user "Tome of Foes" → model request holds a
   system message equal to the note, placed after the persona/notes system messages;
   `A_failing_version_lookup_does_not_break_the_turn` (fake throws) → model called, reply returned.
-- [ ] **Step 2: Run** `--filter FullyQualifiedName~DndChatService` → FAIL.
-- [ ] **Step 3: Implement** at the top of `RunTurnAsync`, before `BuildToolsAsync`: skip when `bookVersions` is null,
+- [x] **Step 2: Run** `--filter FullyQualifiedName~DndChatService` → FAIL.
+- [x] **Step 3: Implement** at the top of `RunTurnAsync`, before `BuildToolsAsync`: skip when `bookVersions` is null,
   the previous assistant message `IsQuestion`, or any user message in `conversation` names a book of the versions;
   catch non-cancellation exceptions (log warning, continue). The note is added to `messages` after persona/notes.
-- [ ] **Step 4: Run** the filter, then the full suite `dotnet test DndMcpAICsharpFun.Tests` → PASS.
-- [ ] **Step 5: Commit** `feat(chat): ask which book when a named thing's versions differ`.
+- [x] **Step 4: Run** the filter, then the full suite `dotnet test DndMcpAICsharpFun.Tests` → PASS.
+- [x] **Step 5: Commit** `feat(chat): ask which book when a named thing's versions differ`.
 
 ### Task 5: Eval endpoint carries history and asked books
 
@@ -163,11 +163,11 @@ messages and the asked books, and ModelEval answers the question from the case's
   parameter `IReadOnlyList<AskedBook>? AskedBooks`; `IEvalTurnRunner.RunAsync` gains
   `IReadOnlyList<EvalMessage>? history = null` and `DndChatEvalTurnRunner` passes `[..history, user prompt]`.
 
-- [ ] **Step 1: Failing tests**: `Turn_passes_prior_messages_to_the_runner`; `Turn_returns_asked_books`.
-- [ ] **Step 2: Run** `--filter FullyQualifiedName~EvalAdminEndpoints` → FAIL.
-- [ ] **Step 3: Implement**; add a `.http` example with `messages` and mirror it in the Insomnia file.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(eval): eval turn takes prior messages and returns asked books`.
+- [x] **Step 1: Failing tests**: `Turn_passes_prior_messages_to_the_runner`; `Turn_returns_asked_books`.
+- [x] **Step 2: Run** `--filter FullyQualifiedName~EvalAdminEndpoints` → FAIL.
+- [x] **Step 3: Implement**; add a `.http` example with `messages` and mirror it in the Insomnia file.
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat(eval): eval turn takes prior messages and returns asked books`.
 
 ### Task 6: ModelEval answers the book question
 
@@ -183,15 +183,15 @@ messages and the asked books, and ModelEval answers the question from the case's
   case's `evidence` ids; send its `Title` as the prompt with history [user: case prompt, assistant: first reply]; score
   the second turn with `LatencyMs` = sum. No match → score the first turn. Applies to the preflight turn too.
 
-- [ ] **Step 1: Failing tests** (fake `IEvalTurnClient`): `Book_question_is_answered_from_the_evidence_book` (second
+- [x] **Step 1: Failing tests** (fake `IEvalTurnClient`): `Book_question_is_answered_from_the_evidence_book` (second
   prompt = "Mordenkainen's Tome of Foes", history has both messages, score uses the second reply);
   `Book_question_without_matching_evidence_scores_the_first_reply`.
-- [ ] **Step 2: Run** `--filter FullyQualifiedName~FullChainRunner` → FAIL.
-- [ ] **Step 3: Implement** one private helper used for every case turn (preflight included).
-- [ ] **Step 4: Run** the filter, then the full suite → PASS.
-- [ ] **Step 5: Commit** `feat(eval): full mode answers the app's book question from the case evidence`.
+- [x] **Step 2: Run** `--filter FullyQualifiedName~FullChainRunner` → FAIL.
+- [x] **Step 3: Implement** one private helper used for every case turn (preflight included).
+- [x] **Step 4: Run** the filter, then the full suite → PASS.
+- [x] **Step 5: Commit** `feat(eval): full mode answers the app's book question from the case evidence`.
 
 ### Task 7: Measure (controller, not a subagent)
 
-- [ ] Rebuild the app (`docker compose -f docker-compose.yml up -d --build app`), run `Tools/ModelEval/run-full.sh --set reference`
+- [x] Rebuild the app (`docker compose -f docker-compose.yml up -d --build app`), run `Tools/ModelEval/run-full.sh --set reference`
   then `--set crosscheck` (scores only); count app book questions in the app log; commit both reports.
