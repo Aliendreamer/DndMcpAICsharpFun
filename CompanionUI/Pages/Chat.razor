@@ -31,7 +31,7 @@
                         @foreach (var s in sources)
                         {
                             var src = s;
-                            <button type="button" class="source-chip" @onclick="() => _openSource = src">@ChatSources.Label(src)</button>
+                            <button type="button" class="source-chip" @onclick="() => { _openSource = src; _openClicks++; }">@ChatSources.Label(src)</button>
                         }
                     </div>
                 }
@@ -74,12 +74,13 @@
 </div>
     @if (_openSource is { } open)
     {
-        <BookPagePanel Book="@open.Book" Page="@open.Page" OnClose="() => _openSource = null" />
+        <BookPagePanel @key="_openClicks" Book="@open.Book" Page="@open.Page" OnClose="() => _openSource = null" />
     }
 </div>
 
 @code {
     private ChatSource? _openSource;
+    private int _openClicks;
     private string _input = "";
     private string? _sendError;
     private bool _loading;
