@@ -1430,7 +1430,7 @@
       ],
       "body": {
         "mimeType": "application/json",
-        "text": "{\"prompt\": \"the Player's Handbook one\", \"messages\": [{\"role\": \"user\", \"text\": \"Tell me about Fireball\"}, {\"role\": \"assistant\", \"text\": \"Fireball is in two books, and the versions differ. Which one do you want?\"}]}"
+        "text": "{\"prompt\": \"Mordenkainen's Tome of Foes\", \"messages\": [{\"role\": \"user\", \"text\": \"What traits do shadar-kai have?\"}, {\"role\": \"assistant\", \"text\": \"Shadar-kai is in Mordenkainen's Tome of Foes and Mordenkainen Presents: Monsters of the Multiverse, and the versions differ. Which one do you want?\"}]}"
       },
       "parameters": [],
       "authentication": {}

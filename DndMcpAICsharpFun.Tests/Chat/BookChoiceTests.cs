@@ -10,7 +10,7 @@ namespace DndMcpAICsharpFun.Tests.Chat;
 
 public class BookChoiceTests
 {
-[Fact]
+    [Fact]
     public void Question_for_two_books()
     {
         var books = BookChoice.Books(

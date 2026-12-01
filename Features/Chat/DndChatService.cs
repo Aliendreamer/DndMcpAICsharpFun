@@ -184,11 +184,13 @@ public sealed class DndChatService(
             messages.Add(new ChatMessage(ChatRole.System, choiceNote));
         // think-on reasoning cost grows with prompt size, so only the most recent window
         // is sent to the model; full history is still loaded/displayed/persisted.
-        messages.AddRange(conversation
-            .Skip(Math.Clamp(coveredMessages, 0, Math.Max(0, conversation.Count - 1)))
+        // After a book pick the last message is the question it answered plus the chosen title (model pipeline only).
+        var effective = BookChoice.WithQuestionRestored(conversation);
+        messages.AddRange(effective
+            .Skip(Math.Clamp(coveredMessages, 0, Math.Max(0, effective.Count - 1)))
             .TakeLast(MaxModelHistoryMessages));
 
-        var lastUser = conversation.LastOrDefault(m => m.Role == ChatRole.User)?.Text ?? string.Empty;
+        var lastUser = effective.LastOrDefault(m => m.Role == ChatRole.User)?.Text ?? string.Empty;
 
         // chat-query-router: narrow the offered tools to the query's tool group (safe full-set
         // fallback on low confidence), so the model chooses over a smaller, on-topic surface.
@@ -222,7 +224,7 @@ public sealed class DndChatService(
 
         if (lookups.Count == 0 && !CalledATool(response) && IsQuestion(lastUser))
         {
-            lookups = await LookUpAsync(LookupQuery(conversation), toolList, ct);
+            lookups = await LookUpAsync(LookupQuery(effective), toolList, ct);
             if (lookups.Count > 0)
             {
                 logger?.LogInformation("Question answered without a tool call; asking again with {Count} lookups.", lookups.Count / 2);

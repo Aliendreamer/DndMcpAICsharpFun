@@ -74,10 +74,10 @@ internal static class FullChainRunner
     private static async Task<TurnDto> TakeTurnAsync(EvalCase c, IEvalTurnClient client, CancellationToken ct)
     {
         var first = await client.RunAsync(c.Prompt, ct);
-        var evidenceBooks = c.Evidence?.Select(BookOf).ToHashSet(StringComparer.Ordinal);
-        var pick = evidenceBooks is null
-            ? null
-            : first.AskedBooks?.FirstOrDefault(b => evidenceBooks.Contains(BookOf(b.EntityId)));
+        // The first evidence entry that is among the asked books decides; later entries only break no ties.
+        var pick = c.Evidence?
+            .Select(e => first.AskedBooks?.FirstOrDefault(b => BookOf(b.EntityId) == BookOf(e)))
+            .FirstOrDefault(b => b is not null);
         if (pick is null) return first;
 
         var history = new List<(string Role, string Text)> { ("user", c.Prompt), ("assistant", first.Text) };

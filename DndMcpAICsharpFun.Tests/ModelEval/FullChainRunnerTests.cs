@@ -43,6 +43,21 @@ public class FullChainRunnerTests
     }
 
     [Fact]
+    public async Task The_first_evidence_entry_among_the_asked_books_decides()
+    {
+        var c = new EvalCase("c3", "monster", "manual", "Tell me about the shadar-kai.", new[] { "t" }, null,
+            new[] { new Fact(new[] { "second" }) }, new[] { "mpmm.monster.shadar-kai", "mtf.monster.shadar-kai" });
+        var asked = new TurnDto("qwen", "Which book?", new() { "t" }, new() { new ToolCallDto("t", "{}", "r", null) }, 7,
+            new() { new AskedBookDto("mtf", "Mordenkainen's Tome of Foes", "mtf.monster.shadar-kai"),
+                    new AskedBookDto("mpmm", "Monsters of the Multiverse", "mpmm.monster.shadar-kai") });
+        var client = new FakeClient(n => n == 1 ? asked : new TurnDto("qwen", "the second reply", new() { "t" }, new(), 5));
+
+        await FullChainRunner.RunAsync(new[] { c }, 1, client, CancellationToken.None);
+
+        client.Sent[1].Prompt.Should().Be("Monsters of the Multiverse");
+    }
+
+    [Fact]
     public async Task Book_question_without_matching_evidence_scores_the_first_reply()
     {
         var other = new TurnDto("qwen", "second", new() { "t" }, new() { new ToolCallDto("t", "{}", "r", null) }, 7,

@@ -294,6 +294,49 @@ public sealed class NamedEntityLookupTests
     }
 
     [Fact]
+    public async Task Different_things_sharing_a_name_have_no_versions()
+    {
+        var index = Index(
+            Hit("phb14.class.druid", "Druid", EntityType.Class, "Druid. Priests of the old faith wield the elemental forces of nature itself.", "PHB"),
+            Hit("mm.monster.druid", "Druid", EntityType.Monster, "Druid — Medium humanoid. Armor Class 11. Hit Points 27. Spellcasting. The druid is a 4th-level spellcaster.", "MM"));
+
+        (await index.VersionsAsync("What does the Druid do?", CancellationToken.None)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_subrace_in_one_book_and_a_race_in_another_are_versions()
+    {
+        var index = Index(
+            Hit("mtf.subrace.shadar-kai", "Shadar-kai", EntityType.Subrace, "Shadar-kai. Elf subrace of the Shadowfell. Blessing of the Raven Queen teleports you.", "MTF"),
+            Hit("mpmm.race.shadar-kai", "Shadar-kai", EntityType.Race, "Shadar-kai. Creature type Humanoid. Necrotic Resistance and a fey step from the Shadowfell.", "MPMM"));
+
+        var versions = await index.VersionsAsync("What traits do shadar-kai have?", CancellationToken.None);
+
+        versions.Select(v => v.SourceBook).Should().Equal("MTF", "MPMM");
+    }
+
+    [Fact]
+    public async Task A_rule_name_outranking_mention_holders_has_no_versions()
+    {
+        var index = Index(
+            Hit("phb14.rule.travel-pace", "Travel Pace", EntityType.Rule, "Travel Pace. Fast 30 miles per day.", "PHB"),
+            Hit("mtf.monster.pacer", "Pacer", EntityType.Monster, "Pacer — Large beast. It ignores the Travel Pace table and runs ahead of every caravan on the road.", "MTF"),
+            Hit("mpmm.monster.pacer", "Pacer", EntityType.Monster, "Pacer — Large beast. Hit Points 90. Amid the Travel Pace of a caravan it gallops, kicking dust.", "MPMM"));
+
+        (await index.VersionsAsync("How does Travel Pace work", CancellationToken.None)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_book_outside_the_catalog_is_not_a_version()
+    {
+        var index = Index(
+            Hit("mtf.monster.juiblex", "Juiblex", EntityType.Monster, OozeOld, "MTF"),
+            Hit("srd.monster.juiblex", "Juiblex", EntityType.Monster, OozeNew, "System Reference Document"));
+
+        (await index.VersionsAsync("Tell me about Juiblex", CancellationToken.None)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_name_in_one_book_has_no_versions()
     {
         var index = Index(Hit("mtf.monster.juiblex", "Juiblex", EntityType.Monster, OozeOld, "MTF"));

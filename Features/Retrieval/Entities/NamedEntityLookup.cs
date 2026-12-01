@@ -52,6 +52,16 @@ public sealed partial class NamedEntityLookup : IBookVersions
         IReadOnlyList<(Entry Entry, string Text)> Holders, IReadOnlyDictionary<string, Entry> ById,
         DateTimeOffset BuiltAt);
 
+    // FindAsync ranks a name match 1000 plus the name's length; mentions rank below.
+    private const int NameRank = 1000;
+
+    // The kind is the id's second segment; a race and its subrace are one family (a subrace in one book is a race in another).
+    private static string KindFamily(string id)
+    {
+        var kind = id.Split('.') is [_, var k, ..] ? k : "";
+        return kind is "race" or "subrace" ? "race" : kind;
+    }
+
     // Two texts of one name are different versions below this similarity.
     private const double SameTextF1 = 0.9;
 
@@ -63,15 +73,18 @@ public sealed partial class NamedEntityLookup : IBookVersions
     public async Task<IReadOnlyList<EntityVersion>> VersionsAsync(string question, CancellationToken ct)
     {
         var found = await FindAsync(question, null, ct, oneWordHeadings: false);
-        var kept = found.Where(f => f.Id.Split('.') is not [_, "rule" or "lore", ..]).ToList();
+        // Only name matches (rank 1000 and up) count; a mention inside another entity's text names nothing.
+        var kept = found.Where(f => f.NameLength >= NameRank && f.Id.Split('.') is not [_, "rule" or "lore", ..]).ToList();
         if (kept.Count == 0) return [];
         var top = kept[0].NameLength;
         var snap = await GetAsync(ct);
         var entries = kept.Where(f => f.NameLength == top)
-            .Select(f => snap.ById.GetValueOrDefault(f.Id)).OfType<Entry>().ToList();
-        foreach (var group in entries.GroupBy(e => Normal(e.Name)))
+            .Select(f => snap.ById.GetValueOrDefault(f.Id)).OfType<Entry>()
+            .Where(e => BookMentions.Resolve(e.SourceBook) is not null).ToList();
+        // One thing is one name of one kind: the Druid class and the Druid monster are not versions of each other.
+        foreach (var group in entries.GroupBy(e => (Normal(e.Name), KindFamily(e.Id))))
         {
-            var perBook = group.GroupBy(e => e.SourceBook, StringComparer.OrdinalIgnoreCase)
+            var perBook = group.GroupBy(e => BookMentions.Resolve(e.SourceBook)!.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First()).ToList();
             if (perBook.Count < 2) continue;
             var differ = perBook.Any(a => perBook.Any(b => !ReferenceEquals(a, b) && TextMatch.TokenF1(a.Raw, b.Raw) < SameTextF1));

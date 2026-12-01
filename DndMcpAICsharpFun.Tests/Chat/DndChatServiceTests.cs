@@ -1602,6 +1602,26 @@ public sealed class DndChatServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task After_the_book_pick_the_model_reads_the_question_with_the_title()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, bookVersions: new FakeBookVersions(ShadarKai));
+        var conversation = new List<ChatMessage>
+        {
+            new(ChatRole.User, "What traits do shadar-kai have?"),
+            new(ChatRole.Assistant, ShadarKaiQuestion),
+            new(ChatRole.User, "Tome of Foes"),
+        };
+
+        await svc.RunTurnAsync(conversation, null, false, CancellationToken.None);
+
+        var lastUser = client.LastMessages!.Last(m => m.Role == ChatRole.User).Text;
+        lastUser.Should().Contain("What traits do shadar-kai have?").And.Contain("Mordenkainen's Tome of Foes");
+        conversation.Should().HaveCount(3);
+        conversation[2].Text.Should().Be("Tome of Foes");
+    }
+
+    [Fact]
     public async Task A_failing_version_lookup_does_not_break_the_turn()
     {
         var client = new FakeChatClient { Reply = "Shadar-kai have Blessing of the Raven Queen." };

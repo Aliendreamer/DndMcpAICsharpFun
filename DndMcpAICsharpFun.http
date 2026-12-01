@@ -187,7 +187,7 @@ POST {{baseUrl}}/admin/eval/turn
 X-Admin-Api-Key: {{adminKey}}
 Content-Type: application/json
 
-{ "prompt": "the Player's Handbook one", "messages": [ { "role": "user", "text": "Tell me about Fireball" }, { "role": "assistant", "text": "Fireball is in Player's Handbook and Xanathar's Guide to Everything, and the versions differ. Which one do you want?" } ] }
+{ "prompt": "Mordenkainen's Tome of Foes", "messages": [ { "role": "user", "text": "What traits do shadar-kai have?" }, { "role": "assistant", "text": "Shadar-kai is in Mordenkainen's Tome of Foes and Mordenkainen Presents: Monsters of the Multiverse, and the versions differ. Which one do you want?" } ] }
 
 ### Admin — Eval — Run one chat tool (MCP or in-process, e.g. ask_rules) and return its full result
 # Replays a saved eval turn's tool calls with uncut results. userId optional (defaults to the seeded 'test' user).
