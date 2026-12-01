@@ -30,10 +30,11 @@ public sealed class NamedEntityBackstopChatClient(
     /// </summary>
     internal static IReadOnlyList<string> TopNamedIds(IReadOnlyList<(string Id, int NameLength)> found)
     {
-        if (found.Count == 0) return [];
-        // The strongest match decides: a rule or lore section there means nothing is added, never a weaker match.
-        var top = found[0].NameLength;
-        return [.. found.Where(f => f.NameLength == top && f.Id.Split('.') is not [_, "rule" or "lore", ..]).Select(f => f.Id)];
+        // Rule and lore sections are the model's own search's job; the strongest remaining named match is added.
+        var kept = found.Where(f => f.Id.Split('.') is not [_, "rule" or "lore", ..]).ToList();
+        if (kept.Count == 0) return [];
+        var top = kept[0].NameLength;
+        return [.. kept.Where(f => f.NameLength == top).Select(f => f.Id)];
     }
 
     private sealed record Fetched(string Question, string Id, string? Text);

@@ -311,12 +311,12 @@ public sealed class NamedEntityBackstopChatClientTests
     }
 
     [Fact]
-    public void The_top_rank_tier_decides_and_a_rule_or_lore_match_there_adds_nothing()
+    public void Rule_and_lore_matches_are_skipped_and_the_top_remaining_tier_is_added()
     {
         NamedEntityBackstopChatClient.TopNamedIds([("phb14.rule.a", 1010), ("phb14.lore.z", 1009)]).Should().BeEmpty();
-        NamedEntityBackstopChatClient.TopNamedIds([("phb14.rule.a", 1019), ("phb14.class.b", 19)]).Should().BeEmpty();
+        NamedEntityBackstopChatClient.TopNamedIds([("phb14.rule.a", 1019), ("phb14.class.b", 19)]).Should().Equal("phb14.class.b");
         NamedEntityBackstopChatClient.TopNamedIds([("phb14.rule.a", 1010), ("mm14.monster.b", 1008), ("mpmm.monster.c", 1008), ("x.spell.d", 900)])
-            .Should().BeEmpty();
+            .Should().Equal("mm14.monster.b", "mpmm.monster.c");
         NamedEntityBackstopChatClient.TopNamedIds([("mm14.monster.b", 1008), ("mpmm.monster.c", 1008), ("x.spell.d", 900)])
             .Should().Equal("mm14.monster.b", "mpmm.monster.c");
     }
