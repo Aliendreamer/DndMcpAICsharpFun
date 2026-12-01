@@ -12,7 +12,8 @@ public sealed record ChatTurnResult(
     IReadOnlyList<string> OfferedTools,
     IReadOnlyList<ToolCallTrace> ToolCalls,
     long LatencyMs,
-    IReadOnlyList<AskedBook>? AskedBooks = null);
+    IReadOnlyList<AskedBook>? AskedBooks = null,
+    IReadOnlyList<ChatSource>? Sources = null);
 
 public static class ChatTurnTraceBuilder
 {

@@ -136,7 +136,10 @@ public sealed class DndChatService(
                 History, userId, allowWebSearch, ct,
                 notes: state?.Text, coveredMessages: (state?.CoveredMessages ?? 0) - _notLoadedMessages);
             var reply = turn.Text;
-            History.Add(new ChatMessage(ChatRole.Assistant, reply));
+            var assistant = new ChatMessage(ChatRole.Assistant, reply);
+            if (turn.Sources is { Count: > 0 } sources)
+                (assistant.AdditionalProperties ??= [])[ChatSources.SourcesKey] = sources;
+            History.Add(assistant);
             await PersistAsync("assistant", reply);
             if (userId is { } id)
                 StartNotesIfDue(id);
@@ -233,11 +236,14 @@ public sealed class DndChatService(
         }
         sw.Stop();
 
+        var text = string.IsNullOrWhiteSpace(response.Text) ? EmptyReplyText : response.Text;
+        var toolCalls = ChatTurnTraceBuilder.Build(response, [.. lookups, .. added]);
         return new ChatTurnResult(
-            string.IsNullOrWhiteSpace(response.Text) ? EmptyReplyText : response.Text,
+            text,
             offeredTools.Select(t => t.Name).ToList(),
-            ChatTurnTraceBuilder.Build(response, [.. lookups, .. added]),
-            sw.ElapsedMilliseconds);
+            toolCalls,
+            sw.ElapsedMilliseconds,
+            Sources: ChatSources.Pick(text, toolCalls));
     }
 
     /// <summary>

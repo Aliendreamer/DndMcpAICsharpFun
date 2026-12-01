@@ -1544,6 +1544,41 @@ public sealed class DndChatServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Answer_with_tool_results_has_sources()
+    {
+        const string result = """[{"name":"Counterspell","sourceBook":"PHB","page":228}]""";
+        var client = new FakeChatClient
+        {
+            Response = new ChatResponse([
+                new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("c1", "search_dnd")]),
+                new ChatMessage(ChatRole.Tool, [new FunctionResultContent("c1", result)]),
+                new ChatMessage(ChatRole.Assistant, "Counterspell stops a spell."),
+            ])
+        };
+        var svc = CreateService(client);
+
+        (await svc.SendAsync("What does Counterspell do?", false, CancellationToken.None)).Should().BeTrue();
+
+        ChatSource[] expected = [new("PHB", 228)];
+        svc.History[^1].Role.Should().Be(ChatRole.Assistant);
+        ChatSources.Of(svc.History[^1]).Should().Equal(expected);
+        var turn = await Ask(svc, "What does Counterspell do?");
+        turn.Sources.Should().Equal(expected);
+    }
+
+    [Fact]
+    public async Task Book_question_has_no_sources()
+    {
+        var svc = CreateService(new FakeChatClient(), bookVersions: new FakeBookVersions(ShadarKai));
+
+        var turn = await Ask(svc, "What traits do shadar-kai have?");
+        turn.Sources.Should().BeNullOrEmpty();
+
+        (await svc.SendAsync("What traits do shadar-kai have?", false, CancellationToken.None)).Should().BeTrue();
+        ChatSources.Of(svc.History[^1]).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Answers_normally_when_the_question_names_a_book()
     {
         var client = new FakeChatClient();

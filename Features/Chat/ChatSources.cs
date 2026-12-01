@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using Microsoft.Extensions.AI;
+
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 
@@ -12,6 +14,12 @@ public sealed record ChatSource(string Book, int Page);
 public static class ChatSources
 {
     private const int FallbackCount = 3;
+
+    /// <summary>The <see cref="ChatMessage.AdditionalProperties"/> key holding a message's sources.</summary>
+    public const string SourcesKey = "sources";
+
+    public static IReadOnlyList<ChatSource> Of(ChatMessage m) =>
+        m.AdditionalProperties?.TryGetValue(SourcesKey, out var v) == true && v is IReadOnlyList<ChatSource> l ? l : [];
 
     public static IReadOnlyList<ChatSource> Pick(string answer, IReadOnlyList<ToolCallTrace> toolCalls)
     {
