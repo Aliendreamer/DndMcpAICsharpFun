@@ -1,0 +1,66 @@
+@using DndMcpAICsharpFun.Features.Chat
+@using DndMcpAICsharpFun.Features.Retrieval
+
+<aside class="reader-panel" aria-label="Book page">
+    <div class="reader-header">
+        <span class="reader-title">@(BookCatalog.Title(Book) ?? Book) · p. @_page</span>
+        <span class="reader-actions">
+            <button type="button" class="btn btn--ghost" disabled="@(_page <= 1)" @onclick="Prev" title="Previous page">‹</button>
+            <button type="button" class="btn btn--ghost" @onclick="Next" title="Next page">›</button>
+            @if (PdfLink is not null)
+            {
+                <a class="btn btn--ghost" href="@PdfLink" target="_blank" rel="noopener">Open book ↗</a>
+            }
+            <button type="button" class="btn btn--ghost" @onclick="() => OnClose.InvokeAsync()" title="Close">✕</button>
+        </span>
+    </div>
+    <div class="reader-body">
+        @if (_notFound)
+        {
+            <p class="muted reader-missing">Page not found</p>
+        }
+        else
+        {
+            <img @key="@($"{Book}:{_page}")" class="reader-image" alt="@($"{Book} page {_page}")"
+                 src="/books/@Book/pages/@_page/image" @onerror="OnImageError" />
+        }
+    </div>
+</aside>
+
+@code {
+    [Parameter, EditorRequired] public string Book { get; set; } = "";
+    [Parameter, EditorRequired] public int Page { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private int _page;
+    private bool _notFound;
+    private string? _seenBook;
+    private int _seenPage;
+
+    private string? PdfLink =>
+        ChatSources.PdfPage(new ChatSource(Book, _page)) is { } pdf ? $"/books/{Book}/pdf#page={pdf}" : null;
+
+    protected override void OnParametersSet()
+    {
+        if (Book == _seenBook && Page == _seenPage) return;
+        _seenBook = Book;
+        _seenPage = Page;
+        _page = Math.Max(1, Page);
+        _notFound = false;
+    }
+
+    private void Prev()
+    {
+        if (_page <= 1) return;
+        _page--;
+        _notFound = false;
+    }
+
+    private void Next()
+    {
+        _page++;
+        _notFound = false;
+    }
+
+    private void OnImageError() => _notFound = true;
+}

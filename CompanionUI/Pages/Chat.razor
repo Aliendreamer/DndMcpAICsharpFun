@@ -3,13 +3,15 @@
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.Extensions.AI
+@using DndMcpAICsharpFun.Features.Chat
 @attribute [Authorize]
 @implements IAsyncDisposable
 @inject DndMcpAICsharpFun.Features.Chat.DndChatService ChatService
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 
-<div class="chat-container">
+<div class="chat-container @(_openSource is null ? "" : "with-reader")">
+<div class="chat-main">
     @if (_sendError is not null)
     {
         <div class="chat-error-banner" role="alert">
@@ -21,7 +23,19 @@
         @foreach (var msg in ChatService.History)
         {
             <div class="message @(msg.Role == ChatRole.User ? "user" : "assistant")">
+                <div class="message-col">
                 <div class="bubble">@msg.Text</div>
+                @if (msg.Role != ChatRole.User && ChatSources.Of(msg) is { Count: > 0 } sources)
+                {
+                    <div class="source-chips">
+                        @foreach (var s in sources)
+                        {
+                            var src = s;
+                            <button type="button" class="source-chip" @onclick="() => _openSource = src">@ChatSources.Label(src)</button>
+                        }
+                    </div>
+                }
+                </div>
             </div>
         }
         @if (_loading)
@@ -58,8 +72,14 @@
         </div>
     }
 </div>
+    @if (_openSource is { } open)
+    {
+        <BookPagePanel Book="@open.Book" Page="@open.Page" OnClose="() => _openSource = null" />
+    }
+</div>
 
 @code {
+    private ChatSource? _openSource;
     private string _input = "";
     private string? _sendError;
     private bool _loading;

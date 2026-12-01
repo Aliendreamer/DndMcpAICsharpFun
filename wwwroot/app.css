@@ -99,6 +99,38 @@ input::placeholder, textarea::placeholder { color:var(--muted); }
     gap: var(--s3);
 }
 
+.chat-main { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.message-col { display: flex; flex-direction: column; gap: var(--s2); max-width: 75%; }
+.message.user .message-col { align-items: flex-end; }
+.message-col .bubble { max-width: 100%; }
+.source-chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.source-chip { font-size: var(--fs-xs); padding: 2px 9px; border-radius: var(--r-pill); cursor: pointer;
+    background: rgba(139,124,246,.14); color: #c3b8ff; border: 1px solid rgba(139,124,246,.3); }
+.source-chip:hover { filter: brightness(1.2); }
+
+/* book reader beside the chat: only .reader-body scrolls, never the window */
+.chat-container.with-reader {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 460px);
+    gap: var(--s4);
+    max-width: none;
+}
+.reader-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--r-lg); margin: var(--s3) 0; overflow: hidden; }
+.reader-header { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex-wrap: wrap;
+    padding: var(--s2) var(--s3); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.reader-title { font-weight: 600; color: var(--arcane); }
+.reader-actions { display: inline-flex; gap: var(--s2); }
+.reader-actions .btn { padding: 4px 10px; }
+.reader-actions .btn:disabled { opacity: .4; cursor: default; }
+.reader-body { flex: 1; min-height: 0; overflow: auto; padding: var(--s2); }
+.reader-image { display: block; width: 100%; height: auto; }
+.reader-missing { padding: var(--s4); text-align: center; }
+@media (max-width: 900px) {
+    .chat-container.with-reader { display: flex; position: relative; }
+    .chat-container.with-reader .reader-panel { position: absolute; inset: 0; margin: 0; z-index: 5; }
+}
+
 .message { display: flex; }
 .message.user { justify-content: flex-end; }
 .message.assistant { justify-content: flex-start; }
