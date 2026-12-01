@@ -71,7 +71,7 @@ Testcontainers Postgres.
     - `int? PdfPage(ChatSource s)` returns printed + offset, or null.
   - `BookCatalog` gains `public static int? PdfPage(string key, int printedPage)`, the inverse of `PrintedPage`.
 
-- [ ] **Step 1: Write the failing tests.** Build traces with
+- [x] **Step 1: Write the failing tests.** Build traces with
   `new ToolCallTrace("search_entities", "{}", json, null)`. Each item's JSON looks like
   `{"name":"Counterspell","sourceBook":"PHB","page":228}`.
   - `Named_entry_only`: results Counterspell (PHB 228) and Dispel Magic (PHB 234); the answer "Counterspell, when cast…"
@@ -88,14 +88,14 @@ Testcontainers Postgres.
   - `ByApp_included`: a trace with `ByApp: true` counts.
   - `Label_and_pdf_page`: `Label(("PHB",228))` is `"📖 PHB p. 228"`; `PdfPage(("PHB",228))` is 229; `PdfPage` for a
     key with no offset is null.
-- [ ] **Step 2: Run the tests.**
+- [x] **Step 2: Run the tests.**
   `dotnet test DndMcpAICsharpFun.Tests --filter FullyQualifiedName~ChatSourcesTests` should fail to compile.
-- [ ] **Step 3: Implement** with `System.Text.Json` `JsonDocument`.
+- [x] **Step 3: Implement** with `System.Text.Json` `JsonDocument`.
   - Read each item's `name ?? title` as the name.
   - Wrap each result's parsing in try/catch on `JsonException`.
   - Name match: `$" {Normal(answer)} ".Contains($" {Normal(name)} ")`, the same idiom as `DndMcpTools`.
-- [ ] **Step 4: Run the tests.** They should pass.
-- [ ] **Step 5: Commit** `feat(chat): pick source pages from the turn's tool results`.
+- [x] **Step 4: Run the tests.** They should pass.
+- [x] **Step 5: Commit** `feat(chat): pick source pages from the turn's tool results`.
 
 ### Task 2: The turn result carries sources
 
@@ -114,16 +114,16 @@ Testcontainers Postgres.
   - Helper `public static IReadOnlyList<ChatSource> Of(ChatMessage m)` on `ChatSources` returns an empty list when the
     key is absent.
 
-- [ ] **Step 1: Write the failing tests** using the existing `DndChatServiceTests` fakes.
+- [x] **Step 1: Write the failing tests** using the existing `DndChatServiceTests` fakes.
   - `Answer_with_tool_results_has_sources`: a fake tool result for Counterspell PHB 228 and an answer naming it give
     `turn.Sources` = `[("PHB",228)]`, and the last `History` message's `ChatSources.Of` is equal.
   - `Book_question_has_no_sources`: the ask-which-book path gives `Sources` null or empty, and `Of` is empty.
-- [ ] **Step 2: Run them.** They should fail.
-- [ ] **Step 3: Implement.** Compute `Pick(text, toolCalls)` where `RunTurnAsync` builds its final `ChatTurnResult`.
+- [x] **Step 2: Run them.** They should fail.
+- [x] **Step 3: Implement.** Compute `Pick(text, toolCalls)` where `RunTurnAsync` builds its final `ChatTurnResult`.
   In `SendAsync`, attach it to the assistant message before `History.Add`, and pass it to `PersistAsync` (Task 3 adds
   that parameter; here pass nothing).
-- [ ] **Step 4: Run** `--filter FullyQualifiedName~DndChatServiceTests`. It should pass.
-- [ ] **Step 5: Commit** `feat(chat): answers carry their source pages`.
+- [x] **Step 4: Run** `--filter FullyQualifiedName~DndChatServiceTests`. It should pass.
+- [x] **Step 5: Commit** `feat(chat): answers carry their source pages`.
 
 ### Task 3: Save and reload sources
 
@@ -141,19 +141,19 @@ Testcontainers Postgres.
     `HeroSnapshot.CharacterSheet`.
   - `PersistAsync(string role, string content, IReadOnlyList<ChatSource>? sources = null)`.
 
-- [ ] **Step 1: Write the failing tests** (Postgres Testcontainers, existing fixture).
+- [x] **Step 1: Write the failing tests** (Postgres Testcontainers, existing fixture).
   - `Sources_round_trip`: add an assistant turn with `[("PHB",228),("XGE",85)]`; `GetHistoryAsync` returns the same
     list in order.
   - `Old_turn_has_null_sources`: a turn added without sources loads with `Sources == null`.
-- [ ] **Step 2: Run them.** They should fail.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run them.** They should fail.
+- [x] **Step 3: Implement.**
   - Add the property and the migration.
   - `PersistAsync` stores the sources, null when empty.
   - `LoadHistoryAsync` puts non-empty `t.Sources` onto the assistant `ChatMessage.AdditionalProperties`.
   - `SendAsync` passes the sources from Task 2.
-- [ ] **Step 4: Run** `--filter "FullyQualifiedName~ChatRepositoryTests|FullyQualifiedName~DndChatServiceTests"`. It
+- [x] **Step 4: Run** `--filter "FullyQualifiedName~ChatRepositoryTests|FullyQualifiedName~DndChatServiceTests"`. It
   should pass. Add a `DndChatServiceTests` case `LoadHistory_restores_sources` if the fakes allow it.
-- [ ] **Step 5: Commit** `feat(chat): save source pages with the answer`.
+- [x] **Step 5: Commit** `feat(chat): save source pages with the answer`.
 
 ### Task 4: Page image and PDF routes
 
@@ -172,14 +172,14 @@ Testcontainers Postgres.
     absolute path of an existing file, or null. `BookFileLocator` implements it as a singleton.
   - `internal static WebApplication MapBookPagesEndpoints(this WebApplication app)`.
 
-- [ ] **Step 1: Write the failing locator tests** with a fake tracker and a temp dir.
+- [x] **Step 1: Write the failing locator tests** with a fake tracker and a temp dir.
   - `Known_key_by_fivetools_key`: a record with `FivetoolsSourceKey="PHB"`, a status not `Failed`/`Duplicate`, and an
     existing file returns that path.
   - `Known_key_by_display_name`: a record with `DisplayName="PlayerHandbook 2014"` and no key returns the path.
   - `Unknown_key_null`: "NOPE" returns null.
   - `Failed_record_null`: the only record is `Failed`, so null.
   - `Missing_file_null`: the record exists but the file does not, so null.
-- [ ] **Step 2: Write the failing endpoint tests** in the `BooksAdminEndpointsTests` style: `WebApplication` with
+- [x] **Step 2: Write the failing endpoint tests** in the `BooksAdminEndpointsTests` style: `WebApplication` with
   `UseTestServer`, plus a test auth scheme that signs in when the header `X-Test-User` is present.
   - `Image_ok`: signed in, PHB page 228; the fake extractor gets pdf page 229 and returns PNG bytes. The response is
     200, `image/png`, with the Cache-Control header.
@@ -188,16 +188,16 @@ Testcontainers Postgres.
   - `Pdf_ok`: 200, `application/pdf`, the body equals the file.
   - `Pdf_unknown_404`.
   - `Not_signed_in_rejected`: no header gives 401 or a redirect, never 200.
-- [ ] **Step 3: Run them.** They should fail.
-- [ ] **Step 4: Implement.**
+- [x] **Step 3: Run them.** They should fail.
+- [x] **Step 4: Implement.**
   - Locator: match by `string.Equals(record.FivetoolsSourceKey, key, OrdinalIgnoreCase)` or
     `BookCatalog.ResolveKey(record.DisplayName) == key`. Prefer the newest `CreatedAt`.
   - Endpoints: `Results.File(bytes, mime)` with the mime sniffed like `EntityReviewService` (JPEG magic, else PNG), and
     `Results.File(path, "application/pdf", enableRangeProcessing: true)`.
   - Apply `.RequireAuthorization().RequireRateLimiting("global")` to both routes.
   - Add `.http` and insomnia examples (cookie auth; note that a browser session is needed).
-- [ ] **Step 5: Run** `--filter FullyQualifiedName~BookPages`. It should pass.
-- [ ] **Step 6: Commit** `feat(books): signed-in page image and PDF routes`.
+- [x] **Step 5: Run** `--filter FullyQualifiedName~BookPages`. It should pass.
+- [x] **Step 6: Commit** `feat(books): signed-in page image and PDF routes`.
 
 ### Task 5: Chips and reader panel
 
@@ -214,27 +214,27 @@ Testcontainers Postgres.
   - Image: `<img src="/books/{Book}/pages/{page}/image">`. An `@onerror` handler sets a "Page not found" message.
   - "Open book ↗": `<a href="/books/{Book}/pdf#page={PdfPage}" target="_blank" rel="noopener">`.
 
-- [ ] **Step 1: Implement the chips.** Under each assistant bubble with non-empty `ChatSources.Of(msg)`, add
+- [x] **Step 1: Implement the chips.** Under each assistant bubble with non-empty `ChatSources.Of(msg)`, add
   `<div class="source-chips">` with one `<button class="source-chip">` per source. Clicking one sets
   `_openSource = s`.
-- [ ] **Step 2: Implement `BookPagePanel` and the layout.** While `_openSource` is set, `.chat-container` gets the class
+- [x] **Step 2: Implement `BookPagePanel` and the layout.** While `_openSource` is set, `.chat-container` gets the class
   `with-reader`: a two-column grid, chat on the left, panel on the right.
   - The panel is `display:flex; flex-direction:column; min-height:0`, and only `.reader-body` has `overflow:auto`.
   - Below 900px width the panel is absolutely positioned over the chat.
   - The page never gains a window scrollbar.
   - Clicking another chip while open switches the panel to that source.
-- [ ] **Step 3: Build.** `dotnet build` passes with 0 warnings. Run `dotnet test --filter FullyQualifiedName~Chat`; it
+- [x] **Step 3: Build.** `dotnet build` passes with 0 warnings. Run `dotnet test --filter FullyQualifiedName~Chat`; it
   should pass.
-- [ ] **Step 4: Commit** `feat(ui): source page chips and book reader panel in chat`.
+- [x] **Step 4: Commit** `feat(ui): source page chips and book reader panel in chat`.
 
 ### Task 6: Verify (controller)
 
-- [ ] **Step 1:** Run the full `dotnet test`; it should be green. Known flaky suites (ExtractProgrammatic, Fivetools,
+- [x] **Step 1:** Run the full `dotnet test`; it should be green. Known flaky suites (ExtractProgrammatic, Fivetools,
   IngestEntities, BooksAdmin) are re-run alone before being blamed.
-- [ ] **Step 2:** `docker compose -f docker-compose.yml up -d --build app` with the sandbox disabled. Wait for health.
-- [ ] **Step 3:** In Playwright, sign in as `test` and ask "How does Counterspell work?".
+- [x] **Step 2:** `docker compose -f docker-compose.yml up -d --build app` with the sandbox disabled. Wait for health.
+- [x] **Step 3:** In Playwright, sign in as `test` and ask "How does Counterspell work?".
   - A `📖 PHB p. …` chip shows, and clicking it opens the panel with the image.
   - "Next" moves to the next page, and "Open book" opens a new tab at `/books/PHB/pdf#page=…`.
   - After a reload the chip is still there.
   - `document.documentElement.scrollHeight <= innerHeight` holds.
-- [ ] **Step 4:** Tick `tasks.md`, then commit `chore: chat-source-pages verified; tasks done`.
+- [x] **Step 4:** Tick `tasks.md`, then commit `chore: chat-source-pages verified; tasks done`.
