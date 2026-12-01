@@ -241,7 +241,8 @@ public sealed class DndChatServiceTests : IDisposable
         ConversationNotesWriter? notesWriter = null,
         TimeSpan? notesWaitBound = null,
         ChatRepository? chatRepository = null,
-        IChatClient? clientOverride = null) =>
+        IChatClient? clientOverride = null,
+        IBookVersions? bookVersions = null) =>
         new(clientOverride ?? client,
             toolsProvider ?? new FakeMcpToolsProvider(tools ?? []),
             chatRepository ?? new ChatRepository(new NoOpDbFactory()),
@@ -262,7 +263,8 @@ public sealed class DndChatServiceTests : IDisposable
             sessionPrepService ?? BuildSessionPrepService(),
             queryRouter ?? BuildQueryRouter(enabled: false),
             null,
-            notesWriter)
+            notesWriter,
+            bookVersions)
         { NotesWaitBound = notesWaitBound ?? TimeSpan.FromSeconds(30) };
 
     private sealed class RouterNullEmbedding : DndMcpAICsharpFun.Features.Embedding.IEmbeddingService
@@ -1507,5 +1509,107 @@ public sealed class DndChatServiceTests : IDisposable
         svc.History[0].Role.Should().Be(ChatRole.User);
         svc.History[0].Text.Should().Be("Hello");
         svc.History.Should().NotContain(m => m.Role == ChatRole.Assistant);
+    }
+
+    // ---- chat-ask-which-book ----
+
+    private sealed class FakeBookVersions(IReadOnlyList<EntityVersion>? versions = null, bool throws = false) : IBookVersions
+    {
+        public Task<IReadOnlyList<EntityVersion>> FindAsync(string question, CancellationToken ct) =>
+            throws ? throw new InvalidOperationException("lookup failed") : Task.FromResult(versions ?? []);
+    }
+
+    private static readonly IReadOnlyList<EntityVersion> ShadarKai =
+    [
+        new EntityVersion("mtf.race.shadar-kai", "Shadar-kai", "MTF"),
+        new EntityVersion("mpmm.race.shadar-kai", "Shadar-kai", "MPMM"),
+    ];
+
+    private const string ShadarKaiQuestion =
+        "Shadar-kai is in Mordenkainen's Tome of Foes and Mordenkainen Presents: Monsters of the Multiverse, and the versions differ. Which one do you want?";
+
+    [Fact]
+    public async Task Asks_which_book_without_calling_the_model()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, bookVersions: new FakeBookVersions(ShadarKai));
+
+        var turn = await Ask(svc, "What traits do shadar-kai have?");
+
+        turn.Text.Should().Be(ShadarKaiQuestion);
+        client.LastMessages.Should().BeNull();
+        turn.AskedBooks!.Select(b => b.Key).Should().Equal("MTF", "MPMM");
+        turn.ToolCalls.Should().BeEmpty();
+        turn.OfferedTools.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Answers_normally_when_the_question_names_a_book()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, bookVersions: new FakeBookVersions(ShadarKai));
+
+        var turn = await Ask(svc, "What traits do shadar-kai have in Tome of Foes?");
+
+        client.LastMessages.Should().NotBeNull();
+        turn.AskedBooks.Should().BeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task Answers_normally_when_an_earlier_user_message_named_a_book()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, bookVersions: new FakeBookVersions(ShadarKai));
+
+        var turn = await Ask(svc, "I play from Tome of Foes", "Nice.", "What traits do shadar-kai have?");
+
+        client.LastMessages.Should().NotBeNull();
+        turn.AskedBooks.Should().BeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task Does_not_ask_twice_in_a_row()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, bookVersions: new FakeBookVersions(ShadarKai));
+
+        var turn = await Ask(svc, "What traits do shadar-kai have?", ShadarKaiQuestion, "either");
+
+        client.LastMessages.Should().NotBeNull();
+        turn.AskedBooks.Should().BeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task Adds_the_choice_note_for_the_model()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, bookVersions: new FakeBookVersions(ShadarKai));
+
+        await Ask(svc, "What traits do shadar-kai have?", ShadarKaiQuestion, "Tome of Foes");
+
+        var note = BookChoice.ChoiceNote(
+        [
+            new ChatMessage(ChatRole.User, "What traits do shadar-kai have?"),
+            new ChatMessage(ChatRole.Assistant, ShadarKaiQuestion),
+            new ChatMessage(ChatRole.User, "Tome of Foes"),
+        ]);
+        note.Should().NotBeNull();
+        var systems = client.LastMessages!.Where(m => m.Role == ChatRole.System).ToList();
+        systems.Should().HaveCount(2);
+        systems[0].Text.Should().Be("Test persona.");
+        systems[1].Text.Should().Be(note);
+        client.LastMessages![1].Should().BeSameAs(systems[1]);
+    }
+
+    [Fact]
+    public async Task A_failing_version_lookup_does_not_break_the_turn()
+    {
+        var client = new FakeChatClient { Reply = "Shadar-kai have Blessing of the Raven Queen." };
+        var svc = CreateService(client, bookVersions: new FakeBookVersions(throws: true));
+
+        var turn = await Ask(svc, "What traits do shadar-kai have?");
+
+        turn.Text.Should().Be("Shadar-kai have Blessing of the Raven Queen.");
+        turn.AskedBooks.Should().BeNullOrEmpty();
     }
 }

@@ -31,7 +31,8 @@ public sealed class DndChatService(
     DndMcpAICsharpFun.Features.SessionPrep.SessionPrepService sessionPrepService,
     Routing.QueryRouter queryRouter,
     ILogger<DndChatService>? logger = null,
-    ConversationNotesWriter? notesWriter = null)
+    ConversationNotesWriter? notesWriter = null,
+    IBookVersions? bookVersions = null)
 {
     // think-on reasoning cost grows with prompt size, so only the most recent window of
     // History is sent to the model; the full conversation is still loaded/displayed/persisted.
@@ -161,6 +162,13 @@ public sealed class DndChatService(
         IReadOnlyList<ChatMessage> conversation, long? userId, bool allowWebSearch, CancellationToken ct,
         string? notes = null, int coveredMessages = 0)
     {
+        var askStopwatch = Stopwatch.StartNew();
+        if (await AskWhichBookAsync(conversation, ct) is { } asked)
+        {
+            askStopwatch.Stop();
+            return new ChatTurnResult(asked.Question, [], [], askStopwatch.ElapsedMilliseconds, asked.Books);
+        }
+
         var toolList = await BuildToolsAsync(userId, allowWebSearch, ct);
 
         // Per-request message list: [System(persona), System(notes)?, ...uncovered conversation window]. Not persisted.
@@ -172,6 +180,8 @@ public sealed class DndChatService(
             messages.Add(new ChatMessage(
                 ChatRole.System,
                 "Notes on this conversation so far (from earlier messages the player sent):\n" + notes));
+        if (BookChoice.ChoiceNote(conversation) is { } choiceNote)
+            messages.Add(new ChatMessage(ChatRole.System, choiceNote));
         // think-on reasoning cost grows with prompt size, so only the most recent window
         // is sent to the model; full history is still loaded/displayed/persisted.
         messages.AddRange(conversation
@@ -226,6 +236,48 @@ public sealed class DndChatService(
             offeredTools.Select(t => t.Name).ToList(),
             ChatTurnTraceBuilder.Build(response, [.. lookups, .. added]),
             sw.ElapsedMilliseconds);
+    }
+
+    /// <summary>
+    /// The app's own "which book?" question when the last user message names a thing that exists in several
+    /// books with differing text and no book has been named or just asked about; otherwise null. A failed
+    /// lookup is logged and treated as nothing to ask.
+    /// </summary>
+    private async Task<(string Question, IReadOnlyList<AskedBook> Books)?> AskWhichBookAsync(
+        IReadOnlyList<ChatMessage> conversation, CancellationToken ct)
+    {
+        if (bookVersions is null || conversation.Count == 0 || conversation[^1].Role != ChatRole.User)
+            return null;
+        if (conversation.Count >= 2 && BookChoice.IsQuestion(conversation[^2].Text))
+            return null;
+
+        try
+        {
+            var versions = await bookVersions.FindAsync(conversation[^1].Text ?? string.Empty, ct);
+            if (versions.Count == 0)
+                return null;
+            var books = BookChoice.Books(versions);
+            if (books.Count < 2)
+                return null;
+
+            var named = books.Select(b => b.Key).ToHashSet();
+            var mentioned = conversation
+                .Where(m => m.Role == ChatRole.User)
+                .SelectMany(m => BookMentions.Find(m.Text ?? string.Empty));
+            if (mentioned.Any(b => named.Contains(b.Key)))
+                return null;
+
+            return (BookChoice.Question(versions[0].Name, books), books);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Looking up the named thing's book versions failed; answering without asking.");
+            return null;
+        }
     }
 
     /// <summary>Shown instead of an empty bubble when the model answers nothing twice.</summary>
