@@ -102,4 +102,9 @@ public static class BookCatalog
     /// <param name="book">A book's key (entities) or display name (prose blocks).</param>
     public static int? PrintedPage(string book, int? storedPage) =>
         PageOffsets.GetValueOrDefault(book) is { } offset && storedPage - offset is > 0 and var page ? page : null;
+
+    /// <summary>The stored (PDF) page for a printed page: the inverse of <see cref="PrintedPage"/>;
+    /// null when the book's offset is not known.</summary>
+    public static int? PdfPage(string key, int printedPage) =>
+        PageOffsets.GetValueOrDefault(key) is { } offset ? printedPage + offset : null;
 }
