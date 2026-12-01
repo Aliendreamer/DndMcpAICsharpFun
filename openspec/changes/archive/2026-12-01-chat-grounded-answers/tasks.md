@@ -38,4 +38,4 @@
 - [x] 7.4 ask_rules puts the best core-rulebook entity first (tables and headings the prose blocks lost); the chat's ask_rules no longer sends topic passages twice
 - [x] 7.6 Entity text shown by piece: the pieces whose stored vectors match the question best (best, then the opening, then more), in book order (replaced a word-count window)
 - [x] 7.7 A question naming a feature of two or more words ("Devour Intellect") puts its entity first
-- [ ] 7.5 Full run, both sets
+- [x] 7.5 Full run, both sets (2026-12-01: reference 55/59, cross-check 47/53)

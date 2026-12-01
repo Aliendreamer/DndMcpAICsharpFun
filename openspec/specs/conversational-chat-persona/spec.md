@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change conversational-chat-persona. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: A system-prompt persona is injected into each chat request
 
 `DndChatService` SHALL prepend exactly one `ChatRole.System` message — the active persona text — to the messages sent to the chat model on every request. This system message SHALL NOT be added to the in-memory `History` and SHALL NOT be persisted as a conversation turn.
@@ -38,13 +40,12 @@ The active persona SHALL be selected by the `Chat:Persona` configuration value (
 - **THEN** the built-in default persona SHALL be used and chat SHALL still function
 
 ### Requirement: Default companion persona produces conversational, grounded answers
-
-The shipped `companion` persona SHALL instruct the model to: speak as a warm, knowledgeable D&D 5e companion in natural conversational prose; avoid reflexive bulleted "option" lists (using lists only when enumerating/comparing or when clarity demands); ground rules and lore using the retrieval tools (preferring `search_dnd` when available) and cite the source book/page when relevant; and never fabricate rules — stating when retrieval finds nothing rather than inventing content.
+The shipped `companion` persona SHALL be short, and SHALL open (after one line naming the role) with the rule that any question about D&D rules, spells, monsters, classes, items or lore starts with a tool call and is answered only from what the tools return. A long persona made qwen3:8b treat questions as writing tasks and answer from memory: in a probe of 8 reference questions it called a tool 3 times with the old 870-word persona and 8 times with a short one. The persona SHALL also direct conversational prose over default lists, citing the source book, a page only when a result carries one and never from memory, and saying so when the tools find nothing instead of inventing content.
 
 #### Scenario: Persona file encodes the conversational + grounding directives
 
 - **WHEN** the `companion` persona is loaded
-- **THEN** its text SHALL direct conversational prose over default bulleted lists, retrieval-grounded answers preferring `search_dnd`, source citation, and no fabricated rules
+- **THEN** its first rule SHALL require a tool call before answering a D&D question, and its text SHALL direct conversational prose, source citation with pages only from results, and no fabricated rules
 
 ### Requirement: The persona MUST direct correct labeling of tool-result numbers
 
@@ -85,4 +86,3 @@ model more reliably than a rule alone.
 - **WHEN** the persona file is inspected
 - **THEN** it MUST contain a concrete example that rewrites a numbered/bulleted answer into flowing
   prose, in addition to the existing prose directive
-
