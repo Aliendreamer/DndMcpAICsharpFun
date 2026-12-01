@@ -12,7 +12,58 @@ public class FullChainRunnerTests
     private sealed class FakeClient(Func<int, TurnDto> onCall) : IEvalTurnClient
     {
         public int Calls;
-        public Task<TurnDto> RunAsync(string prompt, CancellationToken ct) => Task.FromResult(onCall(++Calls));
+        public List<(string Prompt, IReadOnlyList<(string Role, string Text)>? History)> Sent { get; } = [];
+
+        public Task<TurnDto> RunAsync(string prompt, CancellationToken ct, IReadOnlyList<(string Role, string Text)>? history = null)
+        {
+            Sent.Add((prompt, history));
+            return Task.FromResult(onCall(++Calls));
+        }
+    }
+
+    private static EvalCase EvidenceCase() => new(
+        "c2", "monster", "manual", "Tell me about the shadar-kai.", new[] { "t" }, null, new[] { new Fact(new[] { "second" }) },
+        new[] { "mtf.monster.shadar-kai" });
+
+    private static TurnDto Asked() => new("qwen", "Which book?", new() { "t" }, new() { new ToolCallDto("t", "{}", "r", null) }, 7,
+        new() { new AskedBookDto("vgm", "Volo's Guide to Monsters", "vgm.monster.shadar-kai"), new AskedBookDto("mtf", "Mordenkainen's Tome of Foes", "mtf.monster.shadar-kai") });
+
+    [Fact]
+    public async Task Book_question_is_answered_from_the_evidence_book()
+    {
+        var client = new FakeClient(n => n == 1 ? Asked() : new TurnDto("qwen", "the second reply", new() { "t" }, new(), 5));
+
+        var (_, results) = await FullChainRunner.RunAsync(new[] { EvidenceCase() }, 1, client, CancellationToken.None);
+
+        client.Calls.Should().Be(2);
+        client.Sent[1].Prompt.Should().Be("Mordenkainen's Tome of Foes");
+        client.Sent[1].History.Should().Equal(("user", "Tell me about the shadar-kai."), ("assistant", "Which book?"));
+        results[0].Runs[0].Outcome.Should().Be(RunOutcome.Pass);
+        results[0].Runs[0].LatencyMs.Should().Be(12);
+    }
+
+    [Fact]
+    public async Task Book_question_without_matching_evidence_scores_the_first_reply()
+    {
+        var other = new TurnDto("qwen", "second", new() { "t" }, new() { new ToolCallDto("t", "{}", "r", null) }, 7,
+            new() { new AskedBookDto("vgm", "Volo's Guide to Monsters", "vgm.monster.shadar-kai") });
+        var client = new FakeClient(_ => other);
+
+        var (_, results) = await FullChainRunner.RunAsync(new[] { EvidenceCase() }, 1, client, CancellationToken.None);
+
+        client.Calls.Should().Be(1);
+        results[0].Runs[0].LatencyMs.Should().Be(7);
+    }
+
+    [Fact]
+    public async Task An_error_on_the_book_answer_turn_is_an_infra_error_run()
+    {
+        // Run 1 is the pre-flight (no ask); run 2 asks, and its answer turn fails.
+        var client = new FakeClient(n => n == 2 ? Asked() : n == 3 ? throw new HttpRequestException("boom") : Good());
+
+        var (_, results) = await FullChainRunner.RunAsync(new[] { EvidenceCase() }, 2, client, CancellationToken.None);
+
+        results[0].Runs[1].Outcome.Should().Be(RunOutcome.InfraError);
     }
 
     private static EvalCase Case(string id = "c1") => new(

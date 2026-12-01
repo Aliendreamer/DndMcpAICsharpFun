@@ -13,4 +13,5 @@ internal sealed record EvalCase(
     string Prompt,
     IReadOnlyList<string> ExpectedTools,
     IReadOnlyList<Fact>? ToolDataFacts,
-    IReadOnlyList<Fact> AnswerFacts);
+    IReadOnlyList<Fact> AnswerFacts,
+    IReadOnlyList<string>? Evidence = null);

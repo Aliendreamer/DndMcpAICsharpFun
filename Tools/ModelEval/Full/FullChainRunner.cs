@@ -20,7 +20,7 @@ internal static class FullChainRunner
         {
             try
             {
-                preflight = await client.RunAsync(cases[0].Prompt, ct);
+                preflight = await TakeTurnAsync(cases[0], client, ct);
                 model = preflight.Model;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -48,7 +48,7 @@ internal static class FullChainRunner
                 var sw = Stopwatch.StartNew();
                 try
                 {
-                    var turn = await client.RunAsync(c.Prompt, ct);
+                    var turn = await TakeTurnAsync(c, client, ct);
                     if (model == "unknown") model = turn.Model;
                     scores.Add(Attribution.Score(c, turn));
                 }
@@ -65,5 +65,33 @@ internal static class FullChainRunner
         }
 
         return (model, results);
+    }
+
+    /// <summary>
+    /// One case turn. When the app asks which book, answer with the asked book that the case's evidence names and
+    /// return the second turn (latency summed, tool calls of both turns concatenated). Otherwise the first turn.
+    /// </summary>
+    private static async Task<TurnDto> TakeTurnAsync(EvalCase c, IEvalTurnClient client, CancellationToken ct)
+    {
+        var first = await client.RunAsync(c.Prompt, ct);
+        var evidenceBooks = c.Evidence?.Select(BookOf).ToHashSet(StringComparer.Ordinal);
+        var pick = evidenceBooks is null
+            ? null
+            : first.AskedBooks?.FirstOrDefault(b => evidenceBooks.Contains(BookOf(b.EntityId)));
+        if (pick is null) return first;
+
+        var history = new List<(string Role, string Text)> { ("user", c.Prompt), ("assistant", first.Text) };
+        var second = await client.RunAsync(pick.Title, ct, history);
+        return second with
+        {
+            LatencyMs = first.LatencyMs + second.LatencyMs,
+            ToolCalls = [.. first.ToolCalls, .. second.ToolCalls],
+        };
+    }
+
+    private static string BookOf(string entityId)
+    {
+        var dot = entityId.IndexOf('.');
+        return dot < 0 ? entityId : entityId[..dot];
     }
 }

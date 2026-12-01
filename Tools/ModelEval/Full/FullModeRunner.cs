@@ -154,14 +154,17 @@ internal static class FullModeRunner
     {
         private int _call;
 
-        public Task<TurnDto> RunAsync(string prompt, CancellationToken ct)
+        public Task<TurnDto> RunAsync(string prompt, CancellationToken ct, IReadOnlyList<(string Role, string Text)>? history = null)
         {
+            // A turn with history answers the app's book question: same run, not a new one.
+            if (history is not null) return inner.RunAsync(prompt, ct, history);
+
             // The pre-flight call is case 0 run 0 (the runner reuses it), so calls map linearly onto case/run order.
             var idx = _call++;
             var ci = Math.Min(idx / Math.Max(runs, 1), cases.Count - 1);
             var ri = idx % Math.Max(runs, 1);
             Console.Error.WriteLine($"[{cases[ci].Id}] run {ri + 1}/{runs}...");
-            return inner.RunAsync(prompt, ct);
+            return inner.RunAsync(prompt, ct, history);
         }
     }
 }
