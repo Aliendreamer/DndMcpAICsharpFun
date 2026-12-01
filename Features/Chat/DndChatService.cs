@@ -85,8 +85,13 @@ public sealed class DndChatService(
         var turns = await chatRepository.GetHistoryAsync(userId);
         var loaded = turns.TakeLast(maxTurns).ToList();
         foreach (var t in loaded)
-            History.Add(new ChatMessage(
-                t.Role == "user" ? ChatRole.User : ChatRole.Assistant, t.Content));
+        {
+            var message = new ChatMessage(
+                t.Role == "user" ? ChatRole.User : ChatRole.Assistant, t.Content);
+            if (t.Sources is { Count: > 0 } sources)
+                (message.AdditionalProperties ??= [])[ChatSources.SourcesKey] = sources;
+            History.Add(message);
+        }
 
         // Turns older than the cap are in the notes' coverage count but not in History.
         var notLoaded = turns.Count - loaded.Count;
@@ -140,7 +145,7 @@ public sealed class DndChatService(
             if (turn.Sources is { Count: > 0 } sources)
                 (assistant.AdditionalProperties ??= [])[ChatSources.SourcesKey] = sources;
             History.Add(assistant);
-            await PersistAsync("assistant", reply);
+            await PersistAsync("assistant", reply, turn.Sources);
             if (userId is { } id)
                 StartNotesIfDue(id);
             return true;
@@ -688,7 +693,7 @@ public sealed class DndChatService(
         }
     }
 
-    private async Task PersistAsync(string role, string content)
+    private async Task PersistAsync(string role, string content, IReadOnlyList<ChatSource>? sources = null)
     {
         try
         {
@@ -699,6 +704,7 @@ public sealed class DndChatService(
                 UserId = userId,
                 Role = role,
                 Content = content,
+                Sources = sources is { Count: > 0 } ? sources.ToList() : null,
                 CreatedAt = DateTime.UtcNow,
             });
         }

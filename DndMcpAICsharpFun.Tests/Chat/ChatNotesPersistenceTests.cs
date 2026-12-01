@@ -49,6 +49,23 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         m.Role == ChatRole.System && (m.Text ?? "").StartsWith("Notes on this conversation");
 
     [Fact]
+    public async Task LoadHistory_restores_sources()
+    {
+        await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "q", CreatedAt = DateTime.UtcNow.AddMinutes(-2) });
+        await _repo.AddAsync(new ChatTurn
+        {
+            UserId = 1, Role = "assistant", Content = "a", CreatedAt = DateTime.UtcNow.AddMinutes(-1),
+            Sources = [new ChatSource("PHB", 228)],
+        });
+        var svc = NewService();
+
+        await svc.LoadHistoryAsync();
+
+        ChatSources.Of(svc.History[1]).Should().Equal(new ChatSource("PHB", 228));
+        ChatSources.Of(svc.History[0]).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Notes_survive_a_reload()
     {
         await PersistTurnsAsync(12);

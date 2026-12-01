@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Combat;
 
 using Microsoft.EntityFrameworkCore;
@@ -97,6 +98,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.HasIndex(m => new { m.UserId, m.CampaignId, m.HeroId });
             e.HasIndex(m => m.CreatedAt);
+            e.Property(m => m.Sources)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    v => v == null ? null : JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                    v => v == null ? null : JsonSerializer.Deserialize<List<ChatSource>>(v, (JsonSerializerOptions?)null))
+                .Metadata.SetValueComparer(new ValueComparer<List<ChatSource>?>(
+                    (a, b) => a == null ? b == null : b != null && a.SequenceEqual(b),
+                    v => v == null ? 0 : v.Aggregate(0, (acc, s) => HashCode.Combine(acc, s)),
+                    v => v == null ? null : v.ToList()));
         });
 
         modelBuilder.Entity<ChatNotes>(e =>

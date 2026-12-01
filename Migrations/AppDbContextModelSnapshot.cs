@@ -212,6 +212,9 @@ namespace DndMcpAICsharpFun.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Sources")
+                        .HasColumnType("jsonb");
+
                     b.Property<long>("UserId")
                         .HasColumnType("bigint");
 

@@ -29,6 +29,29 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Sources_round_trip()
+    {
+        await _repo.AddAsync(new ChatTurn
+        {
+            UserId = 1, Role = "assistant", Content = "a", CreatedAt = DateTime.UtcNow,
+            Sources = [new ChatSource("PHB", 228), new ChatSource("XGE", 85)],
+        });
+
+        var history = await _repo.GetHistoryAsync(1);
+
+        history.Should().ContainSingle().Which.Sources.Should()
+            .Equal(new ChatSource("PHB", 228), new ChatSource("XGE", 85));
+    }
+
+    [Fact]
+    public async Task Old_turn_has_null_sources()
+    {
+        await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "assistant", Content = "a", CreatedAt = DateTime.UtcNow });
+
+        (await _repo.GetHistoryAsync(1)).Should().ContainSingle().Which.Sources.Should().BeNull();
+    }
+
+    [Fact]
     public async Task GetHistory_scopes_to_the_user()
     {
         await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "mine", CreatedAt = DateTime.UtcNow });
