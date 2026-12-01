@@ -63,19 +63,19 @@ The chat SHALL add only entries for specific named things (monsters, spells, cla
 backgrounds, places and other typed entries); it SHALL NOT add general rule or lore sections (entries of type Rule or
 Lore), which the rules and lore tools already cover. A question names an entry only by the entry's whole name or by a
 name of two or more words that the entry prints; a single word that merely heads a paragraph inside an entry SHALL NOT
-count. When the question's strongest match is a rule or lore section, nothing SHALL be added.
+count. Rule and lore matches are skipped, and the strongest remaining named match is the one added.
 
 #### Scenario: The question mentions a rule by name
 
-- **WHEN** the player asks "How many Hit Dice do they get back after one long rest?" and the model's results lack the
-  Long Rest rule section
+- **WHEN** the player asks "How many Hit Dice do they get back after one long rest?", the model's results lack the
+  Long Rest rule section and no specific named thing matches the question
 - **THEN** nothing is added
 
 #### Scenario: A rule is the strongest match and a class only mentions it
 
 - **WHEN** the player asks about "two-weapon fighting", the Two-Weapon Fighting rule is the strongest match and the
   Fighter class text also prints "Two-Weapon Fighting"
-- **THEN** nothing is added
+- **THEN** the rule is skipped and the Fighter entry is added when missing
 
 #### Scenario: A sentence's first word matches a heading inside an item
 
