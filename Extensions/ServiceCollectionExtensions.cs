@@ -133,6 +133,7 @@ internal static class ServiceCollectionExtensions
                 c.BaseAddress = new Uri(o.ServiceUrl);
                 c.Timeout = TimeSpan.FromMinutes(5); // per request; whole-job time is bounded by BookExtractorOptions.Timeout
             });
+        services.AddScoped<DndMcpAICsharpFun.Features.BookPages.IBookFileLocator, DndMcpAICsharpFun.Features.BookPages.BookFileLocator>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Ingestion.Programmatic.OverridesStore>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Ingestion.Programmatic.CanonicalBookLocks>();
         services.AddScoped<DndMcpAICsharpFun.Features.Ingestion.Programmatic.IOverridesApplier, DndMcpAICsharpFun.Features.Ingestion.Programmatic.OverridesApplier>();

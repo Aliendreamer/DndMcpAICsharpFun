@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Admin;
+using DndMcpAICsharpFun.Features.BookPages;
 using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -131,6 +132,9 @@ app.MapMcp("/mcp").RequireRateLimiting("adminMcp");
 // endpoints manifest — required because the .NET SDK no longer copies them into a physical
 // wwwroot on publish. Must precede the Razor component endpoints.
 app.MapStaticAssets();
+
+// Signed-in book page image / PDF routes (chat source links).
+app.MapBookPagesEndpoints();
 
 // Blazor UI endpoints (Razor components + logout).
 app.MapDndEndpoints();

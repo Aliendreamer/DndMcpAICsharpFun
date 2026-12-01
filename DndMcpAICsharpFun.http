@@ -369,3 +369,10 @@ X-Admin-Api-Key: {{adminKey}}
 
 ### Web UI — Logout (clears the auth cookie, redirects to /login)
 GET {{baseUrl}}/logout
+
+### Book page image — printed page of a book as an image (signed-in cookie user; Cache-Control private, 1 day).
+### Needs a browser session (log in via /login first); 404 for unknown book, page < 1, no page offset, or extractor failure.
+GET {{baseUrl}}/books/PHB/pages/228/image
+
+### Book PDF — the whole book file (signed-in cookie user; supports Range requests)
+GET {{baseUrl}}/books/PHB/pdf

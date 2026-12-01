@@ -1464,6 +1464,32 @@
       "body": {},
       "parameters": [],
       "authentication": {}
+    },
+    {
+      "_id": "req_book_page_image",
+      "_type": "request",
+      "parentId": "fld_webui",
+      "name": "Book page image (signed-in)",
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/books/PHB/pages/228/image",
+      "description": "Printed page as an image. Needs the signed-in auth cookie (log in via /login in a browser session). 404 for unknown book, page < 1, no page offset, or extractor failure. Cache-Control: private, max-age=86400.",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {}
+    },
+    {
+      "_id": "req_book_pdf",
+      "_type": "request",
+      "parentId": "fld_webui",
+      "name": "Book PDF (signed-in)",
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/books/PHB/pdf",
+      "description": "Whole book PDF with range processing. Needs the signed-in auth cookie (browser session).",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {}
     }
   ]
 }
