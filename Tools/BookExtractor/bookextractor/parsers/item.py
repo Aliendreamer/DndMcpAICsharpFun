@@ -7,7 +7,7 @@ import statistics
 from ..entity_types import EntityType
 from ..checks import Check
 from ..model import Line
-from . import Parsed
+from . import ParseContext, Parsed
 from .monster import _title
 from .spell import _paragraphs
 
@@ -220,19 +220,10 @@ def _parse_item(L: list[Line], med: float, caps: set[int], ns: int, ti: int, nxt
 
 def parse_items(lines: list[Line]) -> list[Parsed]:
     """Parse every magic item found in `lines` (reading order, pages concatenated)."""
-    L = [l for l in lines if not _FURNITURE.match(l.text)]
-    if not L:
-        return []
-    med = statistics.median(l.height for l in L) or 1.0
-    caps = _captions(L, med)
-    st = [s for s in _starts(L) if s[0] not in caps and s[1] not in caps]
-    out: list[Parsed] = []
-    for k, (ns, ti, nxt) in enumerate(st):
-        end = st[k + 1][0] if k + 1 < len(st) else min(len(L), nxt + 250)
-        p = _parse_item(L, med, caps, ns, ti, nxt, end)
-        p.checks = item_checks(p)
-        out.append(p)
-    return out
+    from ..layouts import layout_for, parse_with
+    from ..layouts import simple  # noqa: F401  (registers the simple family)
+    ctx = ParseContext(slug="", source="", pages={})
+    return parse_with(layout_for(EntityType.MAGIC_ITEM, ctx.system), lines, ctx)
 
 
 # ---------- checks ----------

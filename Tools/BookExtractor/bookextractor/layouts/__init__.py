@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from ..builder import EntityBuilder
+from ..builder import EntityBuilder, IncompleteEntity
 from ..entity_types import EntityType
 from ..model import Line
 from ..parsers import ParseContext, Parsed
@@ -43,11 +43,23 @@ def register(layout: Layout) -> Layout:
 
 def layout_for(t: EntityType, system: GameSystem) -> Layout:
     """The layout of the type in the system, else its 2014 layout; KeyError when neither is registered."""
-    return LAYOUTS.get((t, system)) or LAYOUTS[(t, GameSystem.DND5E_2014)]
+    layout = LAYOUTS.get((t, system))
+    if layout is None:
+        layout = LAYOUTS[(t, GameSystem.DND5E_2014)]
+    return layout
 
 
 def parse_with(layout: Layout, body: list[Line], ctx: ParseContext) -> list[Parsed]:
-    return [b.build() for blk in layout.find(body, ctx) for b in layout.read(blk, ctx)]
+    """Every entity the layout reads from the body. An entry missing a field its type requires is left out and
+    recorded in `ctx.cache["rejected"]` as (type, name, sorted missing fields); the run goes on."""
+    out: list[Parsed] = []
+    for blk in layout.find(body, ctx):
+        for b in layout.read(blk, ctx):
+            try:
+                out.append(b.build())
+            except IncompleteEntity as e:
+                ctx.cache.setdefault("rejected", []).append((e.entity_type, e.name, sorted(e.missing)))
+    return out
 
 
 class FunctionLayout:

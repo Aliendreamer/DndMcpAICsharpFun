@@ -9,7 +9,7 @@ from bookextractor.layout import reading_order
 from bookextractor.model import load_ocr_page
 from bookextractor.pages import classify_page
 from bookextractor.parsers import ParseContext
-from bookextractor.parsers.vehicle_object import parse_objects, parse_vehicles
+from bookextractor.parsers.vehicle_object import parse_objects, parse_vehicles, read_objects
 
 FIX = Path(__file__).parent / "fixtures" / "ocr"
 SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
@@ -186,7 +186,7 @@ def test_object_description_continues_across_the_column():
 
 def test_unreadable_object_hit_points_fail():
     pages = _edit("dmg", 255, "Hit Points: 50", "Hit Points: SO")
-    p = get(_run(parse_objects, "dmg", pages), "Ballista")
+    p = get(_run(read_objects, "dmg", pages), "Ballista")  # read: parse_* rejects an object lacking hp
     assert "hp" not in p.fields
     assert any(c.name == "object-stats-valid" and "Hit Points" in c.reason for c in failed(p))
 

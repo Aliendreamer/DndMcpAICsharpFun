@@ -663,6 +663,12 @@ def _footnotes(page: Page, t: RowTable, head: list[Line]) -> list[Line]:
 
 
 def parse_gods(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    from ..layouts import layout_for, parse_with
+    from ..layouts import simple  # noqa: F401  (registers the simple family)
+    return parse_with(layout_for(EntityType.GOD, ctx.system), body, ctx)
+
+
+def read_gods(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     """One God per printed deity-table row, on any page of the book, with its prose section as its text."""
     sections = read_sections(body, ctx)
     out: list[Parsed] = []

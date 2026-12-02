@@ -60,3 +60,22 @@ def test_function_layout_wraps_a_parse_function():
     p = Parsed(EntityType.ITEM, "Odin", {"a": 1}, "t", [], variant_of="v", table_row=True, category_raw="c")
     layout = FunctionLayout(EntityType.ITEM, GameSystem.DND5E_2014, lambda body, c: [p])
     assert parse_with(layout, [], ctx) == [p]
+
+
+def test_parse_with_rejects_an_incomplete_entry_and_goes_on():
+    class Two(Stub):
+        def read(self, block, ctx):
+            return [EntityBuilder(EntityType.TRAP).named("Whole").field("entries", ["x"]),
+                    EntityBuilder(EntityType.TRAP).named("Hollow")]
+
+    ctx = ParseContext(slug="x", source="PHB", pages={})
+    out = parse_with(Two(EntityType.TRAP, GameSystem.DND5E_2014), [], ctx)
+    assert [p.name for p in out] == ["Whole"]
+    assert ctx.cache["rejected"] == [(EntityType.TRAP, "Hollow", ["entries"])]
+
+
+def test_report_lists_rejected_only_when_there_are_some():
+    from bookextractor.report import build_report
+    assert "rejected" not in build_report("b", 1, 1, 1, [])
+    r = build_report("b", 1, 1, 1, [], [(EntityType.TRAP, "Hollow", ["entries"])])
+    assert r["rejected"] == [{"type": "Trap", "name": "Hollow", "missing": ["entries"]}]

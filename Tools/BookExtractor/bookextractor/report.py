@@ -11,7 +11,7 @@ TYPES = (EntityType.MONSTER, EntityType.SPELL, EntityType.MAGIC_ITEM, EntityType
 
 
 def build_report(book: str, pages_total: int, pages_rules: int, pages_covered: int,
-                 entities: list[dict]) -> dict:
+                 entities: list[dict], rejected: list[tuple] | None = None) -> dict:
     counts = {t: sum(1 for e in entities if e["type"] == t) for t in TYPES}
     failed = [{"id": e["id"], "checks": [c["name"] for c in e["checks"] if not c["passed"]]}
               for e in entities if any(not c["passed"] for c in e["checks"])]
@@ -23,6 +23,9 @@ def build_report(book: str, pages_total: int, pages_rules: int, pages_covered: i
         warnings.append(f"recognition {passing_share:.1%} is under 95%: entities passing all checks")
     if coverage_share < THRESHOLD:
         warnings.append(f"recognition {coverage_share:.1%} is under 95%: rules pages covered")
-    return {"book": book, "pagesTotal": pages_total, "pagesRules": pages_rules, "pagesCovered": pages_covered,
-            "counts": counts, "passingShare": passing_share, "coverageShare": coverage_share,
-            "warnings": warnings, "failed": failed}
+    report = {"book": book, "pagesTotal": pages_total, "pagesRules": pages_rules, "pagesCovered": pages_covered,
+              "counts": counts, "passingShare": passing_share, "coverageShare": coverage_share,
+              "warnings": warnings, "failed": failed}
+    if rejected:  # entries left out for a missing required field; absent when there are none
+        report["rejected"] = [{"type": str(t), "name": n, "missing": list(m)} for t, n, m in rejected]
+    return report

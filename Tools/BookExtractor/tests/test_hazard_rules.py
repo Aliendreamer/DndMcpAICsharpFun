@@ -9,7 +9,7 @@ from bookextractor.layout import reading_order
 from bookextractor.model import Fragment, Line, Page, load_ocr_page
 from bookextractor.pages import classify_page
 from bookextractor.parsers import ParseContext
-from bookextractor.parsers.hazard_rules import CONDITIONS, parse_conditions, parse_diseases_poisons
+from bookextractor.parsers.hazard_rules import CONDITIONS, parse_conditions, parse_diseases_poisons, read_diseases_poisons
 
 FIX = Path(__file__).parent / "fixtures" / "ocr"
 SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
@@ -301,7 +301,7 @@ def test_ambiguous_poison_description_is_not_joined():
     p = pages[258]
     pages[258] = replace(p, lines=[replace(l, text=l.text.replace("Malice (Inhaled)", "Burnt Othur Fumes (Inhaled)"))
                                    for l in p.lines])
-    got = get(parse_diseases_poisons(*_ctx("dmg", pages)), "Burnt othur fumes")
+    got = get(read_diseases_poisons(*_ctx("dmg", pages)), "Burnt othur fumes")  # read: parse_* rejects it for lacking entries
     assert "entries" not in got.fields
     bad = [c for c in failed(got) if c.name == "entries-read"]
     assert bad and bad[0].reason.count("'Burnt Othur Fumes' on page 258") == 2

@@ -827,8 +827,11 @@ def test_no_printed_line_is_both_an_earlier_and_a_world_entity(monkeypatch):
 def test_claims_reach_the_world_parsers(monkeypatch):
     # every earlier entity's printed lines and names, as printed, are claimed before each world type parses: God
     # sees the earlier types', Rule sees God's too, and the world sections see Rule's too
-    from bookextractor import assemble
+    from bookextractor import assemble, layouts
+    from bookextractor.builder import REQUIRED_FIELDS
+    from bookextractor.entity_types import EntityType
     from bookextractor.parsers import Parsed
+    from bookextractor.systems import GameSystem
     seen = {}
 
     def emit(t, name, page):
@@ -836,7 +839,8 @@ def test_claims_reach_the_world_parsers(monkeypatch):
 
         def parse(body, ctx):
             seen[t] = (set(ctx.cache["claimed_lines"]), set(ctx.cache["claimed_names"]))
-            return [Parsed(type=t, name=name, fields={}, text=name + " x" * 20, lines=[line])]
+            required = {k: None for k in REQUIRED_FIELDS.get(t, ())}  # a parsed entity lacking one is rejected
+            return [Parsed(type=t, name=name, fields=required, text=name + " x" * 20, lines=[line])]
         return parse
 
     def world(body, ctx):
@@ -844,7 +848,9 @@ def test_claims_reach_the_world_parsers(monkeypatch):
         return []
 
     monkeypatch.setitem(assemble._PARSERS, "Race", emit("Race", "Dwarf", 19))
-    monkeypatch.setitem(assemble._PARSERS, "God", emit("God", "Anubis", 20))
+    # God has a real layout now (layouts/simple.py), so the stand-in replaces that registration
+    monkeypatch.setitem(layouts.LAYOUTS, (EntityType.GOD, GameSystem.DND5E_2014),
+                        layouts.FunctionLayout(EntityType.GOD, GameSystem.DND5E_2014, emit("God", "Anubis", 20)))
     monkeypatch.setitem(assemble._PARSERS, "Rule", emit("Rule", "Variant: Encumbrance", 21))
     monkeypatch.setattr(assemble, "parse_world", world)
     assemble.extract_book(pages("phb", 19), "phb14", {"Race", "God", "Rule", "Lore"})

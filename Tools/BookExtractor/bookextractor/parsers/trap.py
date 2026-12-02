@@ -426,6 +426,12 @@ def _indented(L: list[Line], j: int) -> bool:
 
 
 def parse_traps(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    from ..layouts import layout_for, parse_with
+    from ..layouts import simple  # noqa: F401  (registers the simple family)
+    return parse_with(layout_for(EntityType.TRAP, ctx.system), body, ctx)
+
+
+def read_traps(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     L = _clean(character_body(body, ctx), ctx)
     if not L:
         return []

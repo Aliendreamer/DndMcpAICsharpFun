@@ -333,6 +333,12 @@ def _blocks(L: list[Line]) -> list[tuple[str, str, dict[str, str], int, int, int
 
 
 def parse_objects(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    from ..layouts import layout_for, parse_with
+    from ..layouts import simple  # noqa: F401  (registers the simple family)
+    return parse_with(layout_for(EntityType.OBJECT, ctx.system), body, ctx)
+
+
+def read_objects(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     out = []
     for name, size, stats, n, c, e, _ in _blocks(body):
         if "Speed" in stats:
@@ -511,6 +517,12 @@ def _stat_line_ships(L: list[Line]) -> list[Parsed]:
 
 
 def parse_vehicles(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    from ..layouts import layout_for, parse_with
+    from ..layouts import simple  # noqa: F401  (registers the simple family)
+    return parse_with(layout_for(EntityType.VEHICLE_MOUNT, ctx.system), body, ctx)
+
+
+def read_vehicles(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     out = _ship_tables(ctx)
     for name, size, stats, n, c, e, _ in _blocks(body):
         if "Speed" not in stats:

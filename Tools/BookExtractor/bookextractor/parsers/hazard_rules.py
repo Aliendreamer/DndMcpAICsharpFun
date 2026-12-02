@@ -284,6 +284,12 @@ def _diseases(body: list[Line], ctx: ParseContext) -> list[Parsed]:
 
 
 def parse_diseases_poisons(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    from ..layouts import layout_for, parse_with
+    from ..layouts import simple  # noqa: F401  (registers the simple family)
+    return parse_with(layout_for(EntityType.DISEASE_POISON, ctx.system), body, ctx)
+
+
+def read_diseases_poisons(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     """Poisons from poison-table and item-table rows (joined to their descriptions) and printed diseases."""
     items = _poison_rows(ctx)
     _join_poisons(items, body, ctx)
@@ -361,6 +367,12 @@ def _condition_entries(lines: list[Line]) -> tuple[list, list[str], list[str]]:
 
 
 def parse_conditions(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    from ..layouts import layout_for, parse_with
+    from ..layouts import simple  # noqa: F401  (registers the simple family)
+    return parse_with(layout_for(EntityType.CONDITION, ctx.system), body, ctx)
+
+
+def read_conditions(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     """The conditions appendix: one Condition per heading. The appendix ends at the next appendix or chapter title
     (read by its words, or by its size when the OCR garbles them) or at the first heading that names no
     condition."""

@@ -10,7 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .entity_types import EntityType
-from .layouts import FunctionLayout, layout_for, parse_with, register
+from .layouts import LAYOUTS, FunctionLayout, layout_for, parse_with, register
+from .layouts import simple as _simple_layouts  # noqa: F401  (registers the simple family)
 from .systems import GameSystem, system_for
 from .checks import Check
 from .parsers.charcommon import DICE_HEADER, PAGE_NO, RUNNING_HEAD
@@ -96,6 +97,8 @@ _PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {
 # Transitional (extractor-layout-strategies): every type is registered through FunctionLayout over `_PARSERS`, looked up
 # at call time; the family tasks replace these registrations with real layouts one family at a time.
 for _t in _PARSERS:
+    if (_t, GameSystem.DND5E_2014) in LAYOUTS:  # a family's real layouts (layouts/simple.py ...) are already registered
+        continue
     register(FunctionLayout(_t, GameSystem.DND5E_2014, lambda body, ctx, _t=_t: _PARSERS[_t](body, ctx)))
 # feature-ref lists whose part 0 (the feature name) is checked against the book vocabulary
 _FEATURE_REFS = {EntityType.CLASS: ("classFeatures", "classFeature"), EntityType.SUBCLASS: ("subclassFeatures", "subclassFeature")}
@@ -1124,7 +1127,8 @@ def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> Extracti
         if sum(_is_prose(l.text) for l in ordered[p.number]) >= PROSE_LINES_PER_PAGE or is_table_page(p):
             covered.add(p.number)
     rules_numbers = {p.number for p in rules}
-    report = build_report(book_slug, len(pages), len(rules_numbers), len(covered & rules_numbers), entities)
+    report = build_report(book_slug, len(pages), len(rules_numbers), len(covered & rules_numbers), entities,
+                          ctx.cache.get("rejected"))
     held = [e["canonicalText"] for e in entities] + [n["text"] for e in entities for n in e.get("notes", [])]
     page_lines = [(p.number, l.text, min((f.score for f in l.frags), default=1.0)) for p in pages for l in p.lines]
     coverage = measure(page_lines, held, left_out).to_dict()

@@ -6,7 +6,7 @@ from bookextractor.layout import reading_order
 from bookextractor.model import Line, load_ocr_page
 from bookextractor.pages import classify_page
 from bookextractor.parsers import ParseContext
-from bookextractor.parsers.god import _own_lines, own_span, parse_gods
+from bookextractor.parsers.god import _own_lines, own_span, read_gods  # read_gods: partial fixtures lack a pantheon, which parse_gods would reject
 from bookextractor.parsers.sections import line_key
 from bookextractor.parsers.sections import Section, read_sections
 from bookextractor.parsers.item import parse_items
@@ -21,7 +21,7 @@ def _pages(book, numbers):
 def _parse(book, pages, slug=None, source=None):
     body = [l for n in sorted(pages) if classify_page(pages[n]) in ("rules", "art") for l in reading_order(pages[n])]
     ctx = ParseContext(slug=slug or book, source=source or book.upper(), pages=pages)
-    return parse_gods(body, ctx), body
+    return read_gods(body, ctx), body
 
 
 @lru_cache(maxsize=None)
