@@ -179,6 +179,6 @@ Copies of the spike OCR cache (`ocr/<book>/NNN.json`, 1-based PDF page index).
 | dmg | 022 | Rule (Task 7 r2): "Renown", a section of chapter 1 that calls itself "an optional rule" in its first sentence |
 | phb24 | 273, 274 | Spell2024Layout (Task 13): Fireball, Fire Bolt (its text resumes in the right column after a small-caps caption), Fire Shield, Fire Storm, Flame Blade, Flame Strike, Flaming Sphere, Flesh to Stone; `Level N School (Classes)` / `School Cantrip (Classes)` lines, "Using a Higher-Level Spell Slot." and "Cantrip Upgrade." |
 | phb24 | 199, 200 | Feat2024Layout (Task 14): the feat index table (p199), Alert, Crafter, the Fast Crafting table that ends it, Healer, Lucky, Magic Initiate, Musician, Savage Attacker, Skilled; "Origin Feat" category lines over named benefits |
-| phb24 | 187, 188 | 2024 species (cut for the 2024 species layout) |
+| phb24 | 187, 188 | Race2024Layout (Task 15): p187 the Dwarf description and Dwarf Traits box (Creature Type / Size / Speed, four traits, the Stonecunning second paragraph); p188 the Elf description whose traits are on the next page (not in the fixtures) |
 | phb24 | 163, 164, 165, 166 | 2024 Wizard class pages (cut for the 2024 class layout) |
 | phb24 | 173 | 2024 Evoker subclass page (cut for the 2024 subclass layout) |
