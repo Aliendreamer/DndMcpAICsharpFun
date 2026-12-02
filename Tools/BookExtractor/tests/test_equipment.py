@@ -10,7 +10,7 @@ from bookextractor.model import Line, load_ocr_page
 from bookextractor.pages import classify_page
 from bookextractor.parsers import ParseContext
 from bookextractor.parsers.equipment import (cost_check, damage_check, parse_armor, parse_weapons, properties_check,
-                                             weight_check)
+                                             read_weapons, weight_check)
 
 FIX = Path(__file__).parent / "fixtures" / "ocr"
 SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
@@ -192,7 +192,7 @@ def test_header_like_row_read_as_data_fails_from_there_on():
     pages = _edit("dmg", 268, "Modern Item", "Modrn", near_y=1398)
     pages = _edit("dmg", 268, "Cost", "Csst", near_y=1396, pages=pages)
     pages = _edit("dmg", 268, "Weight Properties", "Wt Props", near_y=1397, pages=pages)
-    ws = _run(parse_weapons, "dmg", pages)
+    ws = _run(read_weapons, "dmg", pages)  # the header row lacks the type's required fields, which `parse_weapons` rejects
     bad = [p.name for p in ws if not check(p, "table-rows-read").passed]
     assert "Pistol" not in bad and "Musket" not in bad
     assert {"Modrn", "Revolver", "Shotgun", "Laser rifle"} <= set(bad) and len(ws) == 11  # the header row too

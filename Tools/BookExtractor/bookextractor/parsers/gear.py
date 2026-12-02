@@ -742,6 +742,11 @@ def _currency_matrix(page: Page) -> list[Parsed]:
 
 
 def parse_items_mundane(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    from ..layouts import parse_as
+    return parse_as(EntityType.ITEM, body, ctx)
+
+
+def read_items_mundane(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     """Mundane Items from every item table, treasure table, pack paragraph and instrument list in the book."""
     table_items: list[tuple[Parsed, int]] = []
     out: list[Parsed] = []

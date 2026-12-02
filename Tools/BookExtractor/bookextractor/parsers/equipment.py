@@ -339,17 +339,26 @@ def _weapon_tables(page: Page) -> list[tuple[RowTable, str | None]]:
     return out
 
 
+FIREARMS_HEADING = "firearms"  # a page with this heading (letters only, lower-case) holds firearm weapons
+AMMUNITION_GROUP = re.compile(r"ammunition", re.I)  # a table sub-heading whose rows are items, not weapons
+
+
 def parse_weapons(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    from ..layouts import parse_as
+    return parse_as(EntityType.WEAPON, body, ctx)
+
+
+def read_weapons(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     """One Weapon per printed weapon-table row, on any page of the book (rows under an Ammunition sub-heading are
     items, not weapons)."""
     out: list[Parsed] = []
     seen: set = set()
     for n in sorted(ctx.pages):
         page = ctx.pages[n]
-        firearm = any(re.sub(r"[^a-z]", "", l.text.lower()) == "firearms" for l in page.lines)
+        firearm = any(re.sub(r"[^a-z]", "", l.text.lower()) == FIREARMS_HEADING for l in page.lines)
         for t, age in sorted(_weapon_tables(page), key=lambda x: (x[0].box[1], x[0].box[0])):
             for r, tb, suspect, row_age in _rows([t], seen, age):
-                if r.group and re.fullmatch(r"ammunition", r.group.strip(), re.I):
+                if r.group and AMMUNITION_GROUP.fullmatch(r.group.strip()):
                     continue
                 out.append(_weapon(r, tb, suspect, row_age, firearm))
     return out + _prose_weapons(body)
@@ -401,6 +410,11 @@ def _armor(r: Row, t: RowTable, suspect: str | None) -> Parsed:
 
 
 def parse_armor(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    from ..layouts import parse_as
+    return parse_as(EntityType.ARMOR, body, ctx)
+
+
+def read_armor(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     """One Armor per printed armor-table row, on any page of the book."""
     seen: set = set()
     return [_armor(r, t, suspect) for n in sorted(ctx.pages)
@@ -528,6 +542,9 @@ _PROSE_WEAPON = re.compile(
     re.I)
 
 
+PROSE_WEAPON_LEAD = re.compile(r"^an? [a-z].* is an? (simple|martial)\b", re.I)  # "A <name> is a martial weapon"
+
+
 def _prose_weapons(L: list[Line]) -> list[Parsed]:
     """A weapon described in prose (ERLW Double-Bladed Scimitar): a heading naming it, a description, then "A <name>
     is a martial weapon, weighing 6 pounds and dealing 2d4 slashing damage on a hit. It has the two-handed property
@@ -536,7 +553,7 @@ def _prose_weapons(L: list[Line]) -> list[Parsed]:
     value when it is the only one."""
     out: list[Parsed] = []
     for i, l in enumerate(L):
-        if not re.match(r"^an? [a-z].* is an? (simple|martial)\b", l.text.strip(), re.I):
+        if not PROSE_WEAPON_LEAD.match(l.text.strip()):
             continue
         # the sentences may run over five lines; they end at the line closing "... property:" (or "... hit.")
         k = i
