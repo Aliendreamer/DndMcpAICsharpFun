@@ -6,12 +6,11 @@ import json
 import re
 import string
 from collections import Counter
-from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .entity_types import EntityType
-from .layouts import FunctionLayout, _register_families, layout_for, parse_with, register
-from .systems import GameSystem, system_for
+from .layouts import _register_families, layout_for, parse_with
+from .systems import system_for
 from .checks import Check
 from .parsers.charcommon import DICE_HEADER, PAGE_NO, RUNNING_HEAD
 from .coverage import measure
@@ -54,12 +53,7 @@ SOURCE_BY_SLUG = {
     "scag": "SCAG", "elemental-evil-player-s-companion": "EEPC",
     "phb24": "XPHB", "dmg24": "XDMG", "xmm": "XMM",
 }
-_PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {}
-# Transitional (extractor-layout-strategies): every type is registered through FunctionLayout over `_PARSERS`, looked up
-# at call time; the family tasks replace these registrations with real layouts one family at a time.
-_register_families()  # the types that have a real layout (layouts/simple.py ...) are not in `_PARSERS`
-for _t in _PARSERS:
-    register(FunctionLayout(_t, GameSystem.DND5E_2014, lambda body, ctx, _t=_t: _PARSERS[_t](body, ctx)))
+_register_families()  # every type's layout (layouts/*.py) is registered by importing the family modules
 # feature-ref lists whose part 0 (the feature name) is checked against the book vocabulary
 _FEATURE_REFS = {EntityType.CLASS: ("classFeatures", "classFeature"), EntityType.SUBCLASS: ("subclassFeatures", "subclassFeature")}
 _DIE_NOTE = re.compile(r"\s+\(\d*d\d+\)$")

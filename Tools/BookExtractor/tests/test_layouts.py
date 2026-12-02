@@ -4,8 +4,8 @@ from bookextractor import assemble  # noqa: F401  (registers every type's layout
 from bookextractor import layouts
 from bookextractor.builder import EntityBuilder
 from bookextractor.entity_types import EntityType
-from bookextractor.layouts import Block, FunctionLayout, layout_for, parse_with, register
-from bookextractor.parsers import ParseContext, Parsed
+from bookextractor.layouts import Block, layout_for, parse_with, register
+from bookextractor.parsers import ParseContext
 from bookextractor.systems import GameSystem
 
 
@@ -55,11 +55,10 @@ def test_parse_with_builds_every_block_entry():
     assert [p.name for p in out] == ["S"]
 
 
-def test_function_layout_wraps_a_parse_function():
-    ctx = ParseContext(slug="x", source="PHB", pages={})
-    p = Parsed(EntityType.ITEM, "Odin", {"a": 1}, "t", [], variant_of="v", table_row=True, category_raw="c")
-    layout = FunctionLayout(EntityType.ITEM, GameSystem.DND5E_2014, lambda body, c: [p])
-    assert parse_with(layout, [], ctx) == [p]
+def test_every_2014_layout_is_a_real_layout_module():
+    for t in EntityType:
+        assert type(layout_for(t, GameSystem.DND5E_2014)).__module__.startswith("bookextractor.layouts.")
+    assert not hasattr(layouts, "FunctionLayout")
 
 
 def test_parse_with_rejects_an_incomplete_entry_and_goes_on():
