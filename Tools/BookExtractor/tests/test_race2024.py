@@ -1,4 +1,7 @@
+import json
 from pathlib import Path
+
+import jsonschema
 
 from bookextractor import assemble  # noqa: F401  (registers every type's layout)
 from bookextractor.entity_types import EntityType
@@ -10,6 +13,7 @@ from bookextractor.parsers import ParseContext
 from bookextractor.systems import GameSystem
 
 FIX = Path(__file__).parent / "fixtures" / "ocr" / "phb24"
+SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
 CTX = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
 H = 20.0
 
@@ -25,6 +29,14 @@ def line(text, y, x=100.0, page=1):
     return Line(text=text, box=(x, y, x + 400.0, y + H), height=H, page=page, frags=[])
 
 
+def test_species_fields_validate_against_the_canonical_schema():
+    schema = json.loads((SCHEMAS / "RaceFields.schema.json").read_text(encoding="utf-8"))
+    got = species(187)
+    assert [p.name for p in got] == ["Dwarf"]
+    for p in got:
+        jsonschema.validate(p.fields, schema)
+
+
 def test_layout_is_registered_for_2024():
     assert isinstance(layout_for(EntityType.RACE, GameSystem.DND5E_2024), Race2024Layout)
     assert isinstance(layout_for(EntityType.SUBRACE, GameSystem.DND5E_2024), Subrace2024Layout)
@@ -35,7 +47,7 @@ def test_dwarf():
     (p,) = species(187)
     assert p.name == "Dwarf" and p.type == EntityType.RACE
     f = p.fields
-    assert f["creatureTypes"] == ["humanoid"] and f["size"] == ["M"] and f["speed"] == 30
+    assert "creatureTypes" not in f and f["size"] == ["M"] and f["speed"] == 30
     assert f["darkvision"] == 120 and f["ability"] is None
     names = [e["name"] for e in f["entries"]]
     assert names == ["Darkvision", "Dwarven Resilience", "Dwarven Toughness", "Stonecunning"]
@@ -75,7 +87,7 @@ def test_two_column_box_text_order():
     assert box["speed"] == "30 feet" and box["type"] == "Humanoid"
     p = read_species(body, 0, len(body))
     assert p.fields["size"] == ["S", "M"] and p.fields["speed"] == 30 and p.fields["darkvision"] == 60
-    assert p.fields["creatureTypes"] == ["humanoid"]
+    assert "creatureTypes" not in p.fields and "Creature Type: Humanoid" in p.text
     assert [e["name"] for e in p.fields["entries"]] == ["Darkvision"]
     assert "original dwarves" not in str(p.fields["entries"])  # the description is no trait text
 
@@ -108,7 +120,8 @@ def test_multi_type_creature_value():
         line("As a Sprite, you have these special traits.", 120),
         line("Flutter. You can fly briefly.", 150, x=130.0),
     ]
-    assert read_species(body, 0, len(body)).fields["creatureTypes"] == ["fey", "humanoid"]
+    assert _box(body, 0, len(body))[0]["type"] == "Fey or Humanoid"
+    assert "Creature Type: Fey or Humanoid" in read_species(body, 0, len(body)).text
 
 
 def test_aasimar_style_small_or_medium_size():

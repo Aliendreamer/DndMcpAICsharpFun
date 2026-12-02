@@ -3,7 +3,7 @@
 A species opens with its description, then a "<Name> Traits" heading over a box of three labelled lines
 ("Creature Type: Humanoid", "Size: Medium (about 4-5 feet tall)", "Speed: 30 feet"), then "As a Dwarf, you have these
 special traits." and the traits, each a "Trait Name. text" paragraph. The 2014 helpers read the size and the
-trait text; `creatureTypes`, `size` and `speed` take the 2014 Race shapes. The 2024 book prints no ability score
+trait text; `size` and `speed` take the 2014 Race shapes (the Creature Type line stays in the text: RaceFields has no key for it). The 2024 book prints no ability score
 increases (the backgrounds carry them), so `ability` is null, as the 2014 parser sets it for a race without one.
 Lineages ("Elven Lineages") stay inside their species' traits, so the 2024 Subrace layout yields nothing. The
 box lines are read by label and by column: the description lines that the reading order interleaves with a two-column
@@ -142,9 +142,7 @@ def read_species(body: list[Line], head: int, end: int) -> Parsed:
     name = race._traits_name(body[head].text) or ""
     box, intro = _box(body, head, end)
     traits = _traits(body, min(intro + 1, end), end)
-    types = [c.lower() for c in CREATURE_SPLIT.split(box.get("type", "")) if c]
-    fields: dict = {"creatureTypes": types or None,
-                    "size": race._size(PARENTHETICAL.sub(" ", box.get("size", ""))),
+    fields: dict = {"size": race._size(PARENTHETICAL.sub(" ", box.get("size", ""))),
                     "ability": None,
                     "darkvision": _darkvision(traits),
                     "entries": [{"type": "entries", "name": lab, "entries": paras} for lab, paras in traits] or None}

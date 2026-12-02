@@ -1,4 +1,7 @@
+import json
 from pathlib import Path
+
+import jsonschema
 
 from bookextractor import assemble  # noqa: F401  (registers every type's layout)
 from bookextractor.entity_types import EntityType
@@ -11,6 +14,7 @@ from bookextractor.parsers.feat import parse_prerequisite
 from bookextractor.systems import GameSystem
 
 FIX = Path(__file__).parent / "fixtures" / "ocr" / "phb24"
+SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
 CTX = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
 
 
@@ -25,6 +29,14 @@ def get(name, *ns):
     return next(p for p in feats(*ns) if p.name == name)
 
 
+def test_feat_fields_validate_against_the_canonical_schema():
+    schema = json.loads((SCHEMAS / "FeatFields.schema.json").read_text(encoding="utf-8"))
+    got = feats(199, 200)
+    assert {"Alert", "Lucky", "Skilled"} <= {p.name for p in got}
+    for p in got:
+        jsonschema.validate(p.fields, schema)
+
+
 def test_layout_is_registered_for_2024():
     assert isinstance(layout_for(EntityType.FEAT, GameSystem.DND5E_2024), Feat2024Layout)
     assert Feat2024Layout.CATEGORIES == ("Origin Feat", "General Feat", "Fighting Style Feat", "Epic Boon Feat")
@@ -32,7 +44,7 @@ def test_layout_is_registered_for_2024():
 
 def test_alert():
     p = get("Alert", 199)
-    assert p.fields["category"] == "O"
+    assert "category" not in p.fields and p.text.splitlines()[1] == "Origin Feat"
     names = [e["name"] for e in p.fields["entries"]]
     assert names == ["Initiative Proficiency", "Initiative Swap"]
     assert "Proficiency Bonus to the roll" in p.fields["entries"][0]["entries"][0]

@@ -1,4 +1,7 @@
+import json
 from pathlib import Path
+
+import jsonschema
 
 from bookextractor import assemble  # noqa: F401  (registers every type's layout)
 from bookextractor.layout import reading_order
@@ -10,6 +13,7 @@ from bookextractor.parsers import ParseContext
 from bookextractor.systems import GameSystem
 
 FIX = Path(__file__).parent / "fixtures" / "ocr" / "phb24"
+SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
 
 
 def spells(*ns):
@@ -22,6 +26,14 @@ def spells(*ns):
 
 def get(name, *ns):
     return next(p for p in spells(*ns) if p.name == name)
+
+
+def test_spell_fields_validate_against_the_canonical_schema():
+    schema = json.loads((SCHEMAS / "SpellFields.schema.json").read_text(encoding="utf-8"))
+    got = spells(273, 274)
+    assert {"Fireball", "Fire Bolt"} <= {p.name for p in got}
+    for p in got:
+        jsonschema.validate(p.fields, schema)
 
 
 def test_layout_is_registered_for_2024():

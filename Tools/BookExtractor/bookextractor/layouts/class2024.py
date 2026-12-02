@@ -8,8 +8,8 @@ with it. The "Hit Point Die D6 per Wizard level" row anchors the chapter and nam
 Traits" heading is sometimes read badly or not at all). A "<Class> Features" table lists the features of each level;
 below it each feature is a "Level N: <Feature>" heading over its text. The chapter ends where the spell list or the
 subclasses begin. The fields take the 2014 Class shapes (`hd`, `proficiency`, `startingProficiencies`,
-`classFeatures` refs "<Feature>|<Class>||<Level>", `entries`); `primaryAbility` and `startingEquipment` are read from
-the traits table too."""
+`classFeatures` refs "<Feature>|<Class>|XPHB|<Level>", `entries`); `startingEquipment` is read from the traits table
+too. The Primary Ability line stays in the text: ClassFields has no key for it."""
 from __future__ import annotations
 
 import re
@@ -52,7 +52,6 @@ SKILL_CHOICE = re.compile(r"^choose\s+(\w+)\s*[:;]\s*(.*)$", re.I)  # "Choose 2:
 SKILL_ANY = re.compile(r"^choose any\s+(\w+)", re.I)  # "Choose any 3 skills (see chapter 1)"
 PARENTHETICAL = re.compile(r"\s*\([^)]*\)")  # "(see chapter 6)": a reference, not a proficiency
 NAME_SPLIT = re.compile(r",|\band\b|\bor\b|&")  # "Strength or Dexterity", "Insight, Nature, or Religion"
-ALTERNATIVE_SPLIT = re.compile(r"\bor\b|,")  # the choices of a primary ability
 WEAPON_SPLIT = re.compile(r"\s+and\s+(?=martial|simple)|,\s*", re.I)  # "Simple weapons and Martial weapons that ..."
 WEAPONS_WORD = " weapons"
 ARMOR_KINDS = ("light", "medium", "heavy")
@@ -225,15 +224,6 @@ def read_traits(L: list[Line], a: int, end: int) -> dict[str, str]:
 def _abilities(value: str) -> list[str] | None:
     return charclass._abilities(value)
 
-
-def _primary(value: str) -> list[dict] | None:
-    """"Strength or Dexterity" -> [{str}, {dex}]; "Dexterity and Wisdom" -> [{dex, wis}] (the 5etools shape)."""
-    out = []
-    for alt in ALTERNATIVE_SPLIT.split(value):
-        ab = _abilities(alt)
-        if ab:
-            out.append({a: True for a in ab})
-    return out or None
 
 
 def _armor(value: str) -> list[str] | None:
@@ -507,7 +497,7 @@ def read_class(span: ClassSpan2024, ctx: ParseContext) -> Parsed:
     rows, table = features_table(L, a, end, cls)
     skip = table | _numeric_tables(L, a, end)
     heads = _headings(L, a, end, skip, [charclass._base(n) for _, cell in rows for n in cell])
-    src = charcommon.class_source(cls, ctx.source)
+    src = ctx.source  # a 2024 ref names the book it is printed in ("Arcane Recovery|Wizard|XPHB|1")
     refs, spelling = _features(rows, heads, cls, src)
     entries = _entries(L, heads, spelling, end, skip)
     refs = _repeats(refs, entries, cls, src)
@@ -522,7 +512,6 @@ def read_class(span: ClassSpan2024, ctx: ParseContext) -> Parsed:
         "subclassTitle": SUBCLASS_TITLE.format(cls) if any(isinstance(r, dict) for r in refs) else None,
         "classFeatures": refs or None,
         "entries": entries or None,
-        "primaryAbility": _primary(traits[PRIMARY_ABILITY]) if PRIMARY_ABILITY in traits else None,
         "startingEquipment": [{"entries": [equipment]}] if equipment else None,
     }
     p = Parsed(type=EntityType.CLASS, name=cls, fields=fields, text=text, lines=lines)
@@ -561,7 +550,6 @@ class Class2024Layout:
     CAPS_MIN_WORDS = CAPS_MIN_WORDS
     CAPS_SHARE = CAPS_SHARE
     NAME_SPLIT = NAME_SPLIT
-    ALTERNATIVE_SPLIT = ALTERNATIVE_SPLIT
     WEAPON_SPLIT = WEAPON_SPLIT
     WEAPONS_WORD = WEAPONS_WORD
     ARMOR_KINDS = ARMOR_KINDS

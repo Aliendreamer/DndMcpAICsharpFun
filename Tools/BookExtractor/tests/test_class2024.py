@@ -1,16 +1,20 @@
+import json
 from pathlib import Path
+
+import jsonschema
 
 from bookextractor import assemble  # noqa: F401  (registers every type's layout)
 from bookextractor.entity_types import EntityType
 from bookextractor.layout import reading_order
 from bookextractor.layouts import layout_for, parse_with
-from bookextractor.layouts.class2024 import (Class2024Layout, _caption, _label_of, _names, _numeric, _primary,
+from bookextractor.layouts.class2024 import (Class2024Layout, _caption, _label_of, _names, _numeric,
                                              _repeats, _skills, _subheading, _weapons, features_table, read_traits)
 from bookextractor.model import Line, load_ocr_page
 from bookextractor.parsers import ParseContext
 from bookextractor.systems import GameSystem
 
 FIX = Path(__file__).parent / "fixtures" / "ocr" / "phb24"
+SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
 CTX = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
 H = 20.0
 VALUE_X = 400.0  # the traits table's value column, well right of its labels
@@ -50,7 +54,8 @@ def test_wizard_core_traits():
     assert p.name == "Wizard" and p.type == EntityType.CLASS
     assert f["hd"] == {"number": 1, "faces": 6}
     assert f["proficiency"] == ["int", "wis"]
-    assert f["primaryAbility"] == [{"int": True}]
+    assert "primaryAbility" not in f  # the printed line stays in the text: ClassFields has no key for it
+    assert "Primary Ability" in p.text and "Intelligence" in p.text
     sp = f["startingProficiencies"]
     assert sp["weapons"] == ["simple"] and "armor" not in sp and "tools" not in sp
     # the wrapped "Insight, Investigation, Medi-" / "cine, Nature, or Religion" lines are in the skill list
@@ -63,18 +68,26 @@ def test_wizard_core_traits():
     assert f["multiclassing"] is None and f["subclassTitle"] == "Wizard Subclass"
 
 
+def test_class_fields_validate_against_the_canonical_schema():
+    schema = json.loads((SCHEMAS / "ClassFields.schema.json").read_text(encoding="utf-8"))
+    p = wizard()
+    jsonschema.validate(p.fields, schema)
+    assert p.fields["startingEquipment"] and isinstance(p.fields["startingEquipment"][0], dict)  # an array of objects
+    assert set(p.fields) <= set(schema["properties"])
+
+
 def test_wizard_features_have_levels():
     refs = wizard().fields["classFeatures"]
     plain = [r for r in refs if isinstance(r, str)]
-    assert "Spellcasting|Wizard||1" in plain and "Ritual Adept|Wizard||1" in plain
-    assert "Arcane Recovery|Wizard||1" in plain  # the wrapped second line of the level 1 cell
-    assert "Scholar|Wizard||2" in plain and "Memorize Spell|Wizard||5" in plain
-    assert "Spell Mastery|Wizard||18" in plain and "Signature Spells|Wizard||20" in plain
-    assert {"classFeature": "Wizard Subclass|Wizard||3", "gainSubclassFeature": True} in refs
+    assert "Spellcasting|Wizard|XPHB|1" in plain and "Ritual Adept|Wizard|XPHB|1" in plain
+    assert "Arcane Recovery|Wizard|XPHB|1" in plain  # the wrapped second line of the level 1 cell
+    assert "Scholar|Wizard|XPHB|2" in plain and "Memorize Spell|Wizard|XPHB|5" in plain
+    assert "Spell Mastery|Wizard|XPHB|18" in plain and "Signature Spells|Wizard|XPHB|20" in plain
+    assert {"classFeature": "Wizard Subclass|Wizard|XPHB|3", "gainSubclassFeature": True} in refs
     assert [r for r in plain if r.startswith("Ability Score Improvement")] == \
-        [f"Ability Score Improvement|Wizard||{n}" for n in (4, 8, 12, 16)]
+        [f"Ability Score Improvement|Wizard|XPHB|{n}" for n in (4, 8, 12, 16)]
     assert [r["classFeature"] for r in refs if isinstance(r, dict)][1:] == \
-        [f"Subclass Feature|Wizard||{n}" for n in (6, 10, 14)]
+        [f"Subclass Feature|Wizard|XPHB|{n}" for n in (6, 10, 14)]
 
 
 def test_wizard_entries_skip_the_tables_and_stay_in_their_feature():
@@ -124,8 +137,6 @@ def test_label_of_needs_the_label_and_a_word_boundary():
 
 
 def test_value_readers():
-    assert _primary("Strength or Dexterity") == [{"str": True}, {"dex": True}]
-    assert _primary("Dexterity and Wisdom") == [{"dex": True, "wis": True}]
     assert _weapons("Simple weapons and Martial weapons that have the Light property") == \
         ["simple", "martial weapons that have the light property"]
     assert _weapons("Simple and Martial weapons") == ["simple", "martial"]
@@ -179,12 +190,12 @@ def test_subheading_and_caption():
 
 
 def test_repeats_come_from_the_improvement_text():
-    refs = ["Ability Score Improvement|Wizard||4"]
+    refs = ["Ability Score Improvement|Wizard|XPHB|4"]
     entries = [{"name": "Ability Score Improvement",
                 "entries": ["You gain this feature again at Wizard levels 8, 12, and 16."]}]
-    got = _repeats(refs, entries, "Wizard", "")
+    got = _repeats(refs, entries, "Wizard", "XPHB")
     assert [r.rsplit("|", 1)[1] for r in got] == ["4", "8", "12", "16"]
-    assert _repeats(got, entries, "Wizard", "") == got  # the levels a table row listed are not added twice
+    assert _repeats(got, entries, "Wizard", "XPHB") == got  # the levels a table row listed are not added twice
 
 
 def synthetic_chapter(end_lines):
@@ -248,7 +259,7 @@ def test_a_heading_with_a_lost_level_still_opens_its_feature():
 
 def test_a_heading_the_table_does_not_list_adds_its_own_feature():
     p = cleric([line("Level 3: Wild Magic", 340, page=6), line("Surges happen.", 360, page=6)])
-    assert "Wild Magic|Cleric||3" in p.fields["classFeatures"]
+    assert "Wild Magic|Cleric|XPHB|3" in p.fields["classFeatures"]
     assert entry(p, "Wild Magic")["entries"] == ["Surges happen."]
 
 

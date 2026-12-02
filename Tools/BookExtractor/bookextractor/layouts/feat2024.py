@@ -3,8 +3,8 @@
 A feat opens with its NAME line, then a category line: "Origin Feat", "General Feat (Prerequisite: Level 4+)",
 "Fighting Style Feat (Prerequisite: Fighting Style Feature)" or "Epic Boon Feat (Prerequisite: Level 19+)". Its text
 is "You gain the following benefits." and named benefit paragraphs ("Initiative Proficiency. When you ..."), or one
-plain paragraph. A feat runs to the next feat's name line, or to an all-capitals table title. The category sits in
-`category` (the 5etools code), a printed prerequisite goes through the 2014 prerequisite reader, and `entries` and
+plain paragraph. A feat runs to the next feat's name line, or to an all-capitals table title. The category stays in the
+text (FeatFields has no key for it), a printed prerequisite goes through the 2014 prerequisite reader, and `entries` and
 `ability` have the shape of the 2014 feats. The index table of the feats chapter ("Lucky   Origin") has no category
 line of its own and yields nothing."""
 from __future__ import annotations
@@ -106,7 +106,7 @@ def read_feat_2024(body: list[Line], head: int, end: int) -> Parsed:
             and start < end:  # a prerequisite wrapped onto the next line
         printed = PREREQ_LABEL.sub("", (body[head + 1].text.split("(", 1)[1] + " " + body[start].text).strip(" )"))
         start += PREREQ_OPEN_LINES
-    fields: dict = {"category": category_code(label)}
+    fields: dict = {}  # the category stays in the text: FeatFields has no key for it
     if printed:
         fields["prerequisite"] = feat.parse_prerequisite(_prerequisite_text(printed))[0] or None
     entries = _entries_2024(body, start, end)
