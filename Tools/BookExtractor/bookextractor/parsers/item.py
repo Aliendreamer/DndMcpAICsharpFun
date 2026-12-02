@@ -2,16 +2,16 @@
 from __future__ import annotations
 
 import re
-import statistics
 
 from ..entity_types import EntityType
 from ..checks import Check
 from ..model import Line
-from . import ParseContext, Parsed
+from . import Parsed
 from .monster import _title
 from .spell import _paragraphs
 
 CATEGORIES = ["Armor", "Potion", "Ring", "Rod", "Scroll", "Staff", "Wand", "Weapon", "Wondrous item"]
+MAX_NAME_NEIGHBOUR_WORDS = 12  # the line above a type line has more words than this: prose, not an item's name
 _RARITY = r"(?:very rare|uncommon|common|rare|legendary|artifact|rarity varies|rarity by [a-z]+|varies)"
 _CAT = r"(Armor|Potion|Ring|Rod|Scroll|Staff|Wand|Weapon|Wondrous item)"
 _PAREN = r"\((?:[^()]|\([^)]*\))*\)"
@@ -95,7 +95,7 @@ def _starts(L: list[Line]) -> list[tuple[int, int, int]]:
     for i, l in enumerate(L):
         if i == 0 or not _is_type_line(l.text):
             continue
-        if len(L[i - 1].text.split()) > 12 or _is_type_line(L[i - 1].text):
+        if len(L[i - 1].text.split()) > MAX_NAME_NEIGHBOUR_WORDS or _is_type_line(L[i - 1].text):
             continue
         # a table row ("5 I helped a minor Gruul chieftain acquire an Izzet" / "weapon.") is no item name: a table
         # row's number or range opens the line, an item's name never does
@@ -220,10 +220,8 @@ def _parse_item(L: list[Line], med: float, caps: set[int], ns: int, ti: int, nxt
 
 def parse_items(lines: list[Line]) -> list[Parsed]:
     """Parse every magic item found in `lines` (reading order, pages concatenated)."""
-    from ..layouts import layout_for, parse_with
-    from ..layouts import simple  # noqa: F401  (registers the simple family)
-    ctx = ParseContext(slug="", source="", pages={})
-    return parse_with(layout_for(EntityType.MAGIC_ITEM, ctx.system), lines, ctx)
+    from ..layouts import parse_as
+    return parse_as(EntityType.MAGIC_ITEM, lines)
 
 
 # ---------- checks ----------

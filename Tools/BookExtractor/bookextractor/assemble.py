@@ -10,8 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .entity_types import EntityType
-from .layouts import LAYOUTS, FunctionLayout, layout_for, parse_with, register
-from .layouts import simple as _simple_layouts  # noqa: F401  (registers the simple family)
+from .layouts import FunctionLayout, _register_families, layout_for, parse_with, register
 from .systems import GameSystem, system_for
 from .checks import Check
 from .parsers.charcommon import DICE_HEADER, PAGE_NO, RUNNING_HEAD
@@ -27,17 +26,12 @@ from .parsers.charclass import parse_classes
 from .parsers.equipment import parse_armor, parse_weapons
 from .parsers.feat import parse_feats
 from .parsers.gear import parse_items_mundane
-from .parsers.god import parse_gods
-from .parsers.hazard_rules import parse_conditions, parse_diseases_poisons
-from .parsers.item import parse_items
 from .parsers.monster import parse_monsters
 from .parsers.race import parse_races
 from .parsers.rule import parse_rules
 from .parsers.sections import Section, drop_art, drop_pull_quotes, heading_words, prose, read_sections
 from .parsers.spell import parse_spells
 from .parsers.subclass import _short_name, parse_subclasses
-from .parsers.trap import parse_traps
-from .parsers.vehicle_object import parse_objects, parse_vehicles
 from .parsers.world import bare_heading, chapter_pages, garbage_heading, has_sentence, parent_section, parse_world, placement_doubts, table_title
 from .report import build_report
 from .sidebars import Note, detached_sidebars, left_out_art, margin_notes, quote_box, run_title, _ENTRIES_TYPES, _epigraph, _drop_cap_opening, CHAPTER_TITLE
@@ -72,7 +66,6 @@ SOURCE_BY_SLUG = {
 _PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {
     EntityType.MONSTER: lambda body, ctx: parse_monsters(body),
     EntityType.SPELL: lambda body, ctx: parse_spells(body),
-    EntityType.MAGIC_ITEM: lambda body, ctx: parse_items(body),
     EntityType.CLASS: parse_classes,
     EntityType.SUBCLASS: parse_subclasses,
     EntityType.RACE: lambda body, ctx: [p for p in _races(body, ctx) if p.type == EntityType.RACE],
@@ -82,12 +75,6 @@ _PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {
     EntityType.WEAPON: parse_weapons,
     EntityType.ARMOR: parse_armor,
     EntityType.ITEM: parse_items_mundane,
-    EntityType.VEHICLE_MOUNT: parse_vehicles,
-    EntityType.OBJECT: parse_objects,
-    EntityType.TRAP: parse_traps,
-    EntityType.DISEASE_POISON: parse_diseases_poisons,
-    EntityType.CONDITION: parse_conditions,
-    EntityType.GOD: parse_gods,
     EntityType.RULE: parse_rules,
     EntityType.PLANE: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.PLANE],
     EntityType.FACTION: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.FACTION],
@@ -96,9 +83,8 @@ _PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {
 }
 # Transitional (extractor-layout-strategies): every type is registered through FunctionLayout over `_PARSERS`, looked up
 # at call time; the family tasks replace these registrations with real layouts one family at a time.
+_register_families()  # the types that have a real layout (layouts/simple.py ...) are not in `_PARSERS`
 for _t in _PARSERS:
-    if (_t, GameSystem.DND5E_2014) in LAYOUTS:  # a family's real layouts (layouts/simple.py ...) are already registered
-        continue
     register(FunctionLayout(_t, GameSystem.DND5E_2014, lambda body, ctx, _t=_t: _PARSERS[_t](body, ctx)))
 # feature-ref lists whose part 0 (the feature name) is checked against the book vocabulary
 _FEATURE_REFS = {EntityType.CLASS: ("classFeatures", "classFeature"), EntityType.SUBCLASS: ("subclassFeatures", "subclassFeature")}

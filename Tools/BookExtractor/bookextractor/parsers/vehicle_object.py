@@ -35,6 +35,9 @@ from .charcommon import SENTENCE_END, heading_like, indented, squash, tidy_case,
 from .equipment import cost_check, cost_value, is_heading, weight_value
 from .monster import _after_label, _damage_list, _is_heading_caps, _join_text, _lab, _speed_field, _title
 
+PROSE_VEHICLE_MIN_LINES, PROSE_VEHICLE_MAX_LINES = 3, 25  # a prose vehicle's section spans this many lines, heading included
+FIRST_STAT = "Armor Class"  # the statistics line an object's size line is followed by
+VEHICLE_STAT = "Speed"  # a stat block with this line is a vehicle, else an object
 _SIZES = {"tiny": "T", "small": "S", "medium": "M", "large": "L", "huge": "H", "gargantuan": "G"}
 _SIZE_WORD = r"(Tiny|Small|Medium|Large|Huge|Gargantuan)"
 _OBJECT_LINE = re.compile(rf"^{_SIZE_WORD} object$", re.I)
@@ -229,14 +232,14 @@ def _block_starts(L: list[Line]) -> list[tuple[int, int, str, str]]:
     for i, l in enumerate(L):
         t = l.text.strip()
         m = _OBJECT_LINE.match(t)
-        if m and i and i + 1 < len(L) and _stat_label(L[i + 1].text) == "Armor Class":
+        if m and i and i + 1 < len(L) and _stat_label(L[i + 1].text) == FIRST_STAT:
             prev = L[i - 1]
             if prev.page == l.page and not prev.text.rstrip().endswith(SENTENCE_END) and heading_like(prev.text):
                 out.append((i - 1, i + 1, _title(prev.text.strip()), _SIZES[m.group(1).lower()]))
             continue
         if i + 1 < len(L):
             m = _STATS_LEAD.match(f"{t} {L[i + 1].text.strip()}")
-            if m and i + 2 < len(L) and _stat_label(L[i + 2].text) == "Armor Class":
+            if m and i + 2 < len(L) and _stat_label(L[i + 2].text) == FIRST_STAT:
                 out.append((i, i + 2, _lead_name(L, i, m.group("name")), _SIZES[m.group(2).lower()]))
     return out
 
@@ -333,15 +336,14 @@ def _blocks(L: list[Line]) -> list[tuple[str, str, dict[str, str], int, int, int
 
 
 def parse_objects(body: list[Line], ctx: ParseContext) -> list[Parsed]:
-    from ..layouts import layout_for, parse_with
-    from ..layouts import simple  # noqa: F401  (registers the simple family)
-    return parse_with(layout_for(EntityType.OBJECT, ctx.system), body, ctx)
+    from ..layouts import parse_as
+    return parse_as(EntityType.OBJECT, body, ctx)
 
 
 def read_objects(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     out = []
     for name, size, stats, n, c, e, _ in _blocks(body):
-        if "Speed" in stats:
+        if VEHICLE_STAT in stats:
             continue
         f, bad = _stat_fields(stats, name)
         desc, actions = [], []
@@ -426,7 +428,7 @@ def _prose_vehicles(L: list[Line]) -> list[Parsed]:
     out = []
     for k, h in enumerate(heads):
         e = heads[k + 1] if k + 1 < len(heads) else len(L)
-        if e - h > 25 or e - h < 3:
+        if e - h > PROSE_VEHICLE_MAX_LINES or e - h < PROSE_VEHICLE_MIN_LINES:
             continue
         e, bad = _prose_section(L, h, e)
         paras = _paragraphs(L, h + 1, e)
@@ -459,6 +461,7 @@ def _prose_vehicles(L: list[Line]) -> list[Parsed]:
     return out
 
 
+_SHIP_STATS_LEAD = re.compile(r"^Purchase Cost:")  # the first statistics line under a stat-line ship's heading
 _SHIP_LINE = re.compile(r"^(?P<label>[A-Z][A-Za-z ]*?):\s*(?P<value>\S.*)$")
 
 
@@ -469,7 +472,7 @@ def _stat_line_ships(L: list[Line]) -> list[Parsed]:
     (travel and shipping costs) are its `entries`."""
     out: list[Parsed] = []
     for i in range(1, len(L)):
-        if not re.match(r"^Purchase Cost:", L[i].text.strip()) or not is_heading(L, i - 1):
+        if not _SHIP_STATS_LEAD.match(L[i].text.strip()) or not is_heading(L, i - 1):
             continue
         stats: list[tuple[str, str]] = []
         j = i
@@ -517,15 +520,14 @@ def _stat_line_ships(L: list[Line]) -> list[Parsed]:
 
 
 def parse_vehicles(body: list[Line], ctx: ParseContext) -> list[Parsed]:
-    from ..layouts import layout_for, parse_with
-    from ..layouts import simple  # noqa: F401  (registers the simple family)
-    return parse_with(layout_for(EntityType.VEHICLE_MOUNT, ctx.system), body, ctx)
+    from ..layouts import parse_as
+    return parse_as(EntityType.VEHICLE_MOUNT, body, ctx)
 
 
 def read_vehicles(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     out = _ship_tables(ctx)
     for name, size, stats, n, c, e, _ in _blocks(body):
-        if "Speed" not in stats:
+        if VEHICLE_STAT not in stats:
             continue
         sf, bad = _stat_fields(stats, name)
         f = {"vehicleType": "OBJECT", "size": size, **{k: v for k, v in sf.items() if k in ("ac", "hp", "immune")}}

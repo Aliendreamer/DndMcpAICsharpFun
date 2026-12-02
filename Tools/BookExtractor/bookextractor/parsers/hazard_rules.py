@@ -60,6 +60,7 @@ POISON_TYPES = ("contact", "ingested", "inhaled", "injury")
 CONDITIONS = ("blinded", "charmed", "deafened", "exhaustion", "frightened", "grappled", "incapacitated", "invisible",
               "paralyzed", "petrified", "poisoned", "prone", "restrained", "stunned", "unconscious")
 POISON_HEADERS = ["Item", "Type", "Price per Dose"]
+_POISON_LABEL = re.compile(r"^\s*poison\b", re.I)  # an item-table row naming a poison
 
 
 # ---------- poisons ----------
@@ -105,7 +106,7 @@ def _poison_rows(ctx: ParseContext) -> list[tuple[Parsed, int]]:
         for tb in tables:
             poison_table = tb.headers == POISON_HEADERS
             for r, t, suspect, _ in _rows([tb], seen):
-                if poison_table or re.match(r"^\s*poison\b", r.label, re.I) and _OTHER_TYPE.match(r.label):
+                if poison_table or _POISON_LABEL.match(r.label) and _OTHER_TYPE.match(r.label):
                     out.append((_poison_row(r, t, suspect), n))
     return out
 
@@ -284,9 +285,8 @@ def _diseases(body: list[Line], ctx: ParseContext) -> list[Parsed]:
 
 
 def parse_diseases_poisons(body: list[Line], ctx: ParseContext) -> list[Parsed]:
-    from ..layouts import layout_for, parse_with
-    from ..layouts import simple  # noqa: F401  (registers the simple family)
-    return parse_with(layout_for(EntityType.DISEASE_POISON, ctx.system), body, ctx)
+    from ..layouts import parse_as
+    return parse_as(EntityType.DISEASE_POISON, body, ctx)
 
 
 def read_diseases_poisons(body: list[Line], ctx: ParseContext) -> list[Parsed]:
@@ -300,6 +300,9 @@ def read_diseases_poisons(body: list[Line], ctx: ParseContext) -> list[Parsed]:
 _APPENDIX = re.compile(r"(?i)^appendix\s+\w+\s*:\s*conditions$")
 _SECTION_END = re.compile(r"(?i)^(appendix\s+\w+\s*:|chapter\s+\d+\s*:)")
 _TITLE = 1.6  # an appendix or chapter title is set at least this many median line heights tall
+TITLE_WORDS_HEIGHT = 1.4  # a title read by its words is set at least this many median line heights tall
+MAX_HEAD_WORDS = 2  # a condition's heading has at most this many words
+SIMILAR_CONDITION = 80  # a heading this similar (fuzz ratio) to a condition's name resembles one
 
 
 def _squash(t: str) -> str:
@@ -313,11 +316,11 @@ def _directly_below(a: Line, b: Line) -> bool:
 
 
 def _cond_heading(t: str) -> bool:
-    return heading_like(t) and (_is_heading_caps(t) or title_case(t)) and len(t.split()) <= 2
+    return heading_like(t) and (_is_heading_caps(t) or title_case(t)) and len(t.split()) <= MAX_HEAD_WORDS
 
 
 def _resembles_condition(t: str) -> bool:
-    return max(fuzz.ratio(_squash(t), c) for c in CONDITIONS) >= 80
+    return max(fuzz.ratio(_squash(t), c) for c in CONDITIONS) >= SIMILAR_CONDITION
 
 
 def _other_heading(t: str) -> bool:
@@ -367,9 +370,8 @@ def _condition_entries(lines: list[Line]) -> tuple[list, list[str], list[str]]:
 
 
 def parse_conditions(body: list[Line], ctx: ParseContext) -> list[Parsed]:
-    from ..layouts import layout_for, parse_with
-    from ..layouts import simple  # noqa: F401  (registers the simple family)
-    return parse_with(layout_for(EntityType.CONDITION, ctx.system), body, ctx)
+    from ..layouts import parse_as
+    return parse_as(EntityType.CONDITION, body, ctx)
 
 
 def read_conditions(body: list[Line], ctx: ParseContext) -> list[Parsed]:
@@ -381,14 +383,14 @@ def read_conditions(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     if not L:
         return []
     med = statistics.median(l.height for l in L)
-    starts = [i for i, l in enumerate(L) if _APPENDIX.match(l.text.strip()) and l.height >= 1.4 * med]
+    starts = [i for i, l in enumerate(L) if _APPENDIX.match(l.text.strip()) and l.height >= TITLE_WORDS_HEIGHT * med]
     out: list[Parsed] = []
     for s in starts:
         e = len(L)
         seen_head = False
         for j in range(s + 1, len(L)):
             t = L[j].text.strip()
-            if (_SECTION_END.match(t) and L[j].height >= 1.4 * med) or L[j].height >= _TITLE * med:
+            if (_SECTION_END.match(t) and L[j].height >= TITLE_WORDS_HEIGHT * med) or L[j].height >= _TITLE * med:
                 break  # the next appendix or chapter title, however the OCR read its words
             if seen_head and _other_heading(t):
                 break  # a heading naming no condition ("D&D PANTHEONS"): the appendix is over

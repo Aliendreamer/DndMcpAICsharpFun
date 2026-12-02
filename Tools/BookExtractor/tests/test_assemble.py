@@ -536,9 +536,10 @@ DMG_EQUIP_PAGES = (105, 106, 109, 110, 111, 119, 122, 123, 124, 125, 134, 135, 1
 
 
 def test_equipment_and_hazard_types_registered():
-    from bookextractor.assemble import ALL_TYPES, _PARSERS
+    from bookextractor.assemble import ALL_TYPES
+    from bookextractor.layouts import LAYOUTS
     assert ALL_TYPES[9:17] == NEW_TYPES
-    assert set(_PARSERS) == set(ALL_TYPES)
+    assert {t for t, _ in LAYOUTS} == set(ALL_TYPES)
 
 
 def test_report_types_are_the_extractor_types():
@@ -775,9 +776,10 @@ WORLD_TYPES = ("God", "Rule", "Plane", "Faction", "Location", "Lore")
 
 def test_world_types_registered_after_the_earlier_types():
     # God and Rule run before the world section types, which see their claims
-    from bookextractor.assemble import ALL_TYPES, _PARSERS
+    from bookextractor.assemble import ALL_TYPES
+    from bookextractor.layouts import LAYOUTS
     assert ALL_TYPES[17:] == WORLD_TYPES
-    assert set(_PARSERS) == set(ALL_TYPES)
+    assert {t for t, _ in LAYOUTS} == set(ALL_TYPES)
 
 
 @pytest.fixture(scope="module")
@@ -809,13 +811,25 @@ def test_no_printed_line_is_both_an_earlier_and_a_world_entity(monkeypatch):
     # line an earlier entity (the Dwarf race, p19-22) holds, and no two world entities share one
     from bookextractor import assemble
     from bookextractor.assemble import ALL_TYPES, _line_keys
+    from bookextractor import layouts
+    from bookextractor.entity_types import EntityType
     got: list[tuple[str, set]] = []
-    for t, f in list(assemble._PARSERS.items()):
-        def wrap(body, ctx, f=f, t=t):
-            out = f(body, ctx)
-            got.extend((t, _line_keys(p.lines)) for p in out)
-            return out
-        monkeypatch.setitem(assemble._PARSERS, t, wrap)
+    layouts.parse_as(EntityType.GOD, [])  # registers every family's layouts
+
+    class Spy:  # a layout that records every entity's printed lines, for its type
+        def __init__(self, inner):
+            self.inner, self.entity_type, self.system = inner, inner.entity_type, inner.system
+
+        def find(self, body, ctx):
+            return self.inner.find(body, ctx)
+
+        def read(self, block, ctx):
+            builders = self.inner.read(block, ctx)
+            got.extend((b._type, _line_keys(b._lines)) for b in builders)
+            return builders
+
+    for key, lay in list(layouts.LAYOUTS.items()):
+        monkeypatch.setitem(layouts.LAYOUTS, key, Spy(lay))
     extract_book(pages("phb", 14, 19, 20, 21, 22, 300), "phb14", set(ALL_TYPES))
     old = set().union(*(k for t, k in got if t not in WORLD_TYPES))
     new = [k for t, k in got if t in WORLD_TYPES]

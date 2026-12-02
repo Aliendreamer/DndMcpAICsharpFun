@@ -62,6 +62,19 @@ def parse_with(layout: Layout, body: list[Line], ctx: ParseContext) -> list[Pars
     return out
 
 
+def _register_families() -> None:
+    """The one import point of the layout family modules: each registers its layouts when imported."""
+    from . import simple  # noqa: F401
+
+
+def parse_as(t: EntityType, body: list[Line], ctx: ParseContext | None = None) -> list[Parsed]:
+    """Every entity of the type in the body, through its layout; a blank 2014 context when none is given."""
+    _register_families()
+    if ctx is None:
+        ctx = ParseContext(slug="", source="", pages={})
+    return parse_with(layout_for(t, ctx.system), body, ctx)
+
+
 class FunctionLayout:
     """Transitional: wraps a parse function that still finds and reads in one pass. The whole body is one block."""
 

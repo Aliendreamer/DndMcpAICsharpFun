@@ -58,6 +58,8 @@ _THREATS = {"moderate", "dangerous", "deadly"}
 
 _SECTION = re.compile(r"^(?:(?P<kind>dungeon|wilderness|natural) hazards|(?P<weather>weather)|"
                       r"(?P<storm>eldritch storms))$", re.I)
+WEATHER_CODE, STORM_CODE = "WTH", "EST"  # the `trapHazType` of the "Weather" and "Eldritch Storms" hazard sections
+PROSE_LOWER_WORDS = 3  # a line with this many lower-case words is prose, which a heading is followed by
 _SECTION_CODE = {"wilderness": "WLD", "natural": "WLD"}
 _META = re.compile(r"\b(hazards?|traps?)\b", re.I)  # a heading about hazards or traps, not one of them
 
@@ -87,7 +89,7 @@ _set_apart = set_apart
 
 
 def _prose(t: str) -> bool:
-    return sum(w[:1].islower() for w in t.split()) >= 3
+    return sum(w[:1].islower() for w in t.split()) >= PROSE_LOWER_WORDS
 
 
 def _type_line(t: str) -> bool:
@@ -399,7 +401,7 @@ def _hazards(L: list[Line], heads: list[int], med: float) -> list[Parsed]:
         m = _SECTION.match(L[i].text.strip())
         if not m:
             continue
-        code = "WTH" if m.group("weather") else "EST" if m.group("storm") else \
+        code = WEATHER_CODE if m.group("weather") else STORM_CODE if m.group("storm") else \
             _SECTION_CODE.get((m.group("kind") or "").lower())
         stop, subs, bounded = _section_end(L, i, [j for j in heads if j > i], med)
         subs = [j for j in subs if not (j + 1 < len(L) and _type_line(L[j + 1].text))]
@@ -426,9 +428,8 @@ def _indented(L: list[Line], j: int) -> bool:
 
 
 def parse_traps(body: list[Line], ctx: ParseContext) -> list[Parsed]:
-    from ..layouts import layout_for, parse_with
-    from ..layouts import simple  # noqa: F401  (registers the simple family)
-    return parse_with(layout_for(EntityType.TRAP, ctx.system), body, ctx)
+    from ..layouts import parse_as
+    return parse_as(EntityType.TRAP, body, ctx)
 
 
 def read_traps(body: list[Line], ctx: ParseContext) -> list[Parsed]:
