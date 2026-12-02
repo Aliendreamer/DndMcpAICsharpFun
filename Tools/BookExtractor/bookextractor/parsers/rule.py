@@ -79,6 +79,18 @@ _UNREAD_HEIGHT = 0.97  # a heading the reader did not read ends a rule when set 
 _TALL = 1.15  # a line this many times the rule's median line height is set clearly taller than its body text
 _MAX_PAGES = 3  # a rule printed over more pages than this has no sure end
 _ACTIVITY_HEIGHT = 0.9  # an unread activity heading is set at least this tall, relative to its siblings' smallest
+_HEAD_LINES = 3  # a heading wraps onto this many lines at most
+_CAPTION_LINES = 2  # a table's caption read as a heading has no prose in this many lines under it
+_NAMED_WORD = re.compile(r"[A-Za-z]{3}")  # a heading of words: one of three letters at least
+_AC_LINE = re.compile(r"(?i)^armou?r\s*class")  # a stat block's Armor Class line, under its size line
+_AC_REACH = 4  # ... within this many lines
+_LABEL_MAX_WORDS = 10  # a sidebar's label line holds this many words at most
+_BOX_GAP_WIDE = 2  # a gap this many times `_BOX_GAP` ends a box even inside a sentence
+_FOOTNOTE = "*"  # a table's footnote opens with it
+_SIBLING_MIN = 2  # a rule is compared with its sibling rules when it has this many besides itself
+_SIBLING_LINES = 10  # ... against a median of at least this many lines
+_ENTRY_LEVEL = 1  # a rules chapter's entry level (its top headings)
+_OPTION_LEVEL = 2  # the level of the rules an "Options" heading holds
 
 
 def rules_chapter(s: Section) -> bool:
@@ -90,7 +102,7 @@ def rules_chapter(s: Section) -> bool:
 
 def _named(title: str) -> bool:
     """A heading of words, not OCR debris ("I G 4 N C"): one word of three letters at least."""
-    return bool(re.search(r"[A-Za-z]{3}", title))
+    return bool(_NAMED_WORD.search(title))
 
 
 def _unread_heading(L: list[Line], k: int, min_h: float, starts: set[int], tall: float) -> bool:
@@ -104,7 +116,7 @@ def _unread_heading(L: list[Line], k: int, min_h: float, starts: set[int], tall:
         return False  # (a table's repeated die header is no heading)
     prev = L[k - 1]
     if not (L[k].height >= tall or prev.text.rstrip().endswith(SENTENCE_END) or set_apart(prev, L[k])
-            or prev.text.lstrip().startswith("*")):
+            or prev.text.lstrip().startswith(_FOOTNOTE)):
         return False
     return prose(L[k + 1].text)
 
@@ -120,8 +132,8 @@ def _hosted_stop(lines: list[Line]) -> int:
         t = lines[i].text.strip()
         if not heading_like(lines[i - 1].text.strip()):
             continue
-        if _is_type_line(t) or (_is_size_line(t) and any(re.match(r"(?i)^armou?r\s*class", l.text.strip())
-                                                          for l in lines[i + 1:i + 5])):
+        if _is_type_line(t) or (_is_size_line(t) and any(_AC_LINE.match(l.text.strip())
+                                                          for l in lines[i + 1:i + 1 + _AC_REACH])):
             return i - 1
     return len(lines)
 
@@ -147,7 +159,7 @@ def _rule_type(label: str) -> str:
 def _heads(lines: list[Line], title: str) -> int:
     """How many of the first lines are the heading (a heading may wrap onto a second line)."""
     want, k, got = squash(title), 0, ""
-    while k < min(3, len(lines)):
+    while k < min(_HEAD_LINES, len(lines)):
         got += squash(lines[k].text)
         if not got or got not in want and not want.endswith(got):
             break
@@ -194,7 +206,7 @@ def _caption(s: Section) -> bool:
     if s.table_run:
         return False  # one of a run of sibling tables, each an entity of its own
     h = _heads(s.lines, s.title)
-    return not any(prose(l.text) for l in s.lines[h:h + 2])
+    return not any(prose(l.text) for l in s.lines[h:h + _CAPTION_LINES])
 
 
 def _activities(c: Section, sections: list[Section], starts: set[int]) -> list[_Cand]:
@@ -264,7 +276,7 @@ def _sidebars(ctx: ParseContext) -> list[_Cand]:
     while i < len(full):
         l = full[i]
         m = _LABEL.match(l.text.strip())
-        if id(l) in kept or not m or len(l.text.split()) > 10 or (i and id(full[i - 1]) not in kept
+        if id(l) in kept or not m or len(l.text.split()) > _LABEL_MAX_WORDS or (i and id(full[i - 1]) not in kept
                                                                    and full[i - 1].page == l.page):
             i += 1
             continue
@@ -283,7 +295,7 @@ def _sidebars(ctx: ParseContext) -> list[_Cand]:
             gap = (x.box[1] - prev.box[1]) / max(prev.height, body_h)
             # a line the OCR lost inside a sentence leaves a gap too: only a finished sentence, or a wide gap, ends
             if x.box[1] < prev.box[1] or gap > _BOX_GAP and prev.text.rstrip().endswith(SENTENCE_END) \
-                    or gap > 2 * _BOX_GAP:
+                    or gap > _BOX_GAP_WIDE * _BOX_GAP:
                 reason = f"sidebar box (gap before {x.text.strip()[:30]!r})"
                 break
             if x.height > _BOX_HEIGHT * body_h:
@@ -306,7 +318,7 @@ def _candidates(sections: list[Section], ctx: ParseContext) -> list[_Cand]:
     starts = {id(s.lines[0]) for s in sections}
     levels = {id(s.lines[0]): s.level for s in sections}
     out: list[_Cand] = []
-    options = {id(s) for s in sections if s.level == 1 and rules_chapter(s) and _OPTIONS.search(s.title)}
+    options = {id(s) for s in sections if s.level == _ENTRY_LEVEL and rules_chapter(s) and _OPTIONS.search(s.title)}
     # the headings that open a rule of their own: labelled sections and downtime containers' activities
     rule_starts = {id(s.lines[0]) for s in sections if _LABEL.match(s.title)}
     for s in sections:
@@ -325,9 +337,9 @@ def _candidates(sections: list[Section], ctx: ParseContext) -> list[_Cand]:
         if not _named(s.title) or id(s) in options:
             continue
         group = None
-        if rules_chapter(s) and s.level == 1:
+        if rules_chapter(s) and s.level == _ENTRY_LEVEL:
             group = s.parents[0]
-        elif rules_chapter(s) and s.level == 2:
+        elif rules_chapter(s) and s.level == _OPTION_LEVEL:
             parent = next((p for p in sections if id(p) in options and p.parents == s.parents[:1]
                            and p.title == s.parents[-1] and id(s.lines[0]) in {id(x) for x in p.lines}), None)
             group = f"{s.parents[0]} > {parent.title}" if parent else None
@@ -409,7 +421,7 @@ def _text_check(c: _Cand, own: list[Line], sizes: dict[str, list[int]], heads: i
     others = list(sib)
     if len(own) in others:
         others.remove(len(own))
-    if len(others) >= 2 and len(own) > _SIBLING_FACTOR * max(median(others), 10):
+    if len(others) >= _SIBLING_MIN and len(own) > _SIBLING_FACTOR * max(median(others), _SIBLING_LINES):
         return Check("text-complete", False, f"rule {c.name!r} (p{c.raw[0].page}) runs {len(own)} lines, over "
                      f"{_SIBLING_FACTOR}x its {len(others)} sibling rules' median of {median(others):g}")
     # ruling W25: a held sub-section set like its parent's siblings (PHB "Cover" holding "Damage and Healing"), or
@@ -424,7 +436,7 @@ def _text_check(c: _Cand, own: list[Line], sizes: dict[str, list[int]], heads: i
     return Check("text-complete", True, "ends with its sidebar box" if c.kind == "sidebar" else "")
 
 
-def parse_rules(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+def read_rules(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     """One Rule per rules-chapter entry-level section, labelled variant or optional rule (section or sidebar), and
     downtime activity, in reading order."""
     sections = read_sections(body, ctx)
@@ -482,3 +494,9 @@ def parse_rules(body: list[Line], ctx: ParseContext) -> list[Parsed]:
         p.checks = [_text_check(c, own, sizes, heads, rule_starts, held, starts)]
         out.append(p)
     return out
+
+
+def parse_rules(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    """Every Rule in `body`, through its layout."""
+    from ..layouts import parse_as
+    return parse_as(EntityType.RULE, body, ctx)

@@ -100,6 +100,8 @@ from .sections import (_SUB_STEP, UNKNOWN_CHAPTER, Section, chapter_titles, disp
                        fix_acronyms, foreign_lines, heading_words, line_key, name_words, odd_opening, prose,
                        read_sections)
 
+# the types a world section is read as, in the order the assembler extracts them
+WORLD_SECTION_TYPES = (EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE)
 # the book's setting, for the setting books (a dev-time constant, by 5etools source key)
 SETTINGS = {"ERLW": "Eberron", "EGW": "Exandria", "GGR": "Ravnica", "SCAG": "Forgotten Realms", "VRGR": "Ravenloft",
             "SCC": "Strixhaven"}
@@ -151,6 +153,45 @@ _PEER_SIZE = 0.73
 _NAMED = 3  # a text-complete reason details this many doubtful headings, and names the rest
 _TALL_LINE = 1.15  # a line this many times the section's median line height is set as a heading, not body text
 _MIN_PROSE = 2  # a section holds this many prose lines at least
+_HEAD_LINES = 3  # a heading wraps onto this many lines at most
+_TOP_LEVEL = 1  # a chapter's top headings: the level of its entries or containers
+_HEAD_WORD = re.compile(r"[A-Za-z][A-Za-z'’-]*")  # a word of a heading
+_OF_SPLIT = re.compile(r"(?i)\s+of\s+")  # "Nations of Khorvaire": the head noun is the last word before "of"
+_GERUND = "ing"  # "Creating Domains of Dread" names an activity: a word of this ending before the head noun ...
+_GERUND_MIN = 4  # ... longer than this many letters
+_DOMAINS_NOUN = "domains"
+_DIVINE_DOMAINS = re.compile(r"(?i)\bdivine\s+domains\b")  # a cleric's domains, not domains of dread
+_ASIDE = re.compile(r"\s*\([^)]*\)")  # a trailing parenthetical aside of a name
+_PROPER_MIN = 3  # a proper name opens with a word of this many letters at least
+_MID_SENTENCE = ".!?:\"'\n•"  # a name printed after one of these opens a sentence, so is no mid-sentence capital
+_LEAD_MIN = 1  # a lead holds more than its heading line, or it is no entry
+_LEFTOVER_HELD = 2  # a section is an owner's leftover when it holds this many owned lines at least ...
+_LEFTOVER_SHARE = 0.1  # ... or this share of its lines
+_PLAIN_MIN = 3  # a name's plural "s" comes off a name longer than this
+_ENTRY_TITLE_MIN = 4  # another entry's title names it when it is this many letters long at least
+_HEADING_WORDS = 8  # a heading line holds this many words at most
+_HEADING_WORD_MIN = 3  # ... one of this many letters at least
+_HEADING_ENDS = (".", ",", ";", "-")  # a heading line does not end in one (a bold lead-in ends in a full stop)
+_APOSTROPHE_WORD = re.compile(r"[a-z]['’][A-Z]")  # "d'Arc": a capital after an apostrophe still heads a word
+_DOUBT_REACH = 4  # a heading is over prose when a prose line follows within this many lines
+_PARALLEL_LAST_MIN = 4  # a heading named in parallel with the section's own shares a last word of this many letters
+_CAPS_SHARE = 0.6  # a peer heading is in capitals when this share of its letters are
+_TAIL_ENDS = ("?", "!", ")", '"', "'")  # a text ends on a heading-like line unless that line ends in one
+_STRAY_MIN = 2  # a text's last lines sit on a page without its prose when this many do
+_SIBLING_MIN = 2  # a section is compared with its sibling sections when it has this many besides itself
+_SIBLING_LINES = 10  # ... against a median of at least this many lines
+_TITLE_LINES = 4  # the first lines under a heading searched for a table's rows
+_WORD_TOKEN = re.compile(r"[^A-Za-z]*[A-Za-z][A-Za-z'’-]{2,}[^A-Za-z]*")  # a token that is a word of three letters
+_NOISE_TOKEN = re.compile(r"[A-Za-z]{2}")  # a token with two letters in a row is no noise
+_LOWER_WORD = re.compile(r"[a-z]+")  # a god's name and a heading, as lower-case words
+_GOD_ALIAS = re.compile(r",| \(")  # a god's name ends at its title ("Melora, Goddess") or its aside
+_END_CLOSE = "close"  # a section's end reason when the stopping heading is barely larger than its widest sub-heading
+_END_HOLDS = "holds"  # a section's end reason when it holds a heading not clearly smaller than its own
+_TITLE_OVER_PROSE = "title over prose"  # the structural net's reason naming an unread title
+_PEER_STEPS = 3  # a parent that held a heading within this many `_SUB_STEP`s of its own has peers for sub-sections
+_LEADIN_STEPS = 2  # a lead-in parent has a sub-section barely smaller, within this many `_SUB_STEP`s
+_BEFORE_MIN = 2  # a display line's floor is set by this many earlier top sections at least
+_DISPLAY_PAGES = 1  # a display line heads the top sections that start on its page or this many pages after
 
 
 @dataclass
@@ -174,11 +215,11 @@ def _head_noun(title: str) -> tuple[str, bool]:
     """(the heading's head noun, lower case; whether a gerund comes before it: "Creating Domains of Dread" names an
     activity, not a group). The head noun is the last word before "of" ("Nations of Khorvaire"), or the last word
     ("The Outer Planes")."""
-    pre = re.split(r"(?i)\s+of\s+", bare_heading(title), maxsplit=1)[0]
-    words = re.findall(r"[A-Za-z][A-Za-z'’-]*", pre)
+    pre = _OF_SPLIT.split(bare_heading(title), maxsplit=1)[0]
+    words = _HEAD_WORD.findall(pre)
     if not words:
         return "", False
-    return words[-1].lower(), any(x.lower().endswith("ing") and len(x) > 4 for x in words[:-1])
+    return words[-1].lower(), any(x.lower().endswith(_GERUND) and len(x) > _GERUND_MIN for x in words[:-1])
 
 
 def parent_type(parent: str | None) -> tuple[str | None, str, Check | None]:
@@ -188,7 +229,7 @@ def parent_type(parent: str | None) -> tuple[str | None, str, Check | None]:
         return None, "no printed parent heading", None
     noun, gerund = _head_noun(parent)
     etype = _PLURAL_TYPES.get(noun)
-    if noun == "domains" and re.search(r"(?i)\bdivine\s+domains\b", parent):
+    if noun == _DOMAINS_NOUN and _DIVINE_DOMAINS.search(parent):
         etype = None  # a cleric's divine domains, not domains of dread
     if etype is None or gerund:
         return None, (f"the head noun {noun!r} of its parent heading {parent!r} is no plural plane, faction or location "
@@ -206,9 +247,8 @@ def proper_name(name: str, text: str) -> bool:
     parenthetical aside) capitalised mid-sentence at least once and never in lower case ("the House Dimir", "Breland",
     "the Mount Celestia"; "Currency", "Healing", "Size", "Guild Membership", "Chamber Adventure Hooks" are
     topics)."""
-    words = [x for x in re.findall(r"[A-Za-z][A-Za-z'’-]*", re.sub(r"\s*\([^)]*\)", "", name))
-             if x.lower() not in SMALL_WORDS]
-    if not words or len(words[0]) < 3:
+    words = [x for x in _HEAD_WORD.findall(_ASIDE.sub("", name)) if x.lower() not in SMALL_WORDS]
+    if not words or len(words[0]) < _PROPER_MIN:
         return False
 
     def printed(phrase: str) -> bool:
@@ -217,7 +257,7 @@ def proper_name(name: str, text: str) -> bool:
             before = text[:m.start()].rstrip()
             if m.group(0)[0].islower():
                 low += 1
-            elif before and before[-1] not in ".!?:\"'\n•":
+            elif before and before[-1] not in _MID_SENTENCE:
                 cap += 1
         return cap > 0 and low == 0
 
@@ -272,7 +312,7 @@ def _plain(name: str) -> str:
     """A name squashed, a trailing parenthetical and a plural "s" off: the section "Changelings" is the race
     "Changeling"'s, the section "Barbed Devil" the monster "Barbed Devil (Hamatula)"'s."""
     s = squash(re.sub(r"\s*\([^)]*\)\s*$", "", name))
-    return s[:-1] if len(s) > 3 and s.endswith("s") else s
+    return s[:-1] if len(s) > _PLAIN_MIN and s.endswith("s") else s
 
 
 def _kids(s: Section, sections: list[Section]) -> list[Section]:
@@ -311,7 +351,7 @@ def _container(s: Section, siblings: list[Section], kids: list[Section], listing
     if parent_type(s.title)[0] is not None:
         return True
     others = [len(o.lines) for o in siblings if o is not s]
-    if not others and s.level == 1:  # its chapter's only top heading: the chapter's body, its parts the entries
+    if not others and s.level == _TOP_LEVEL:  # its chapter's only top heading: the chapter's body, its parts entries
         return True
     return bool(others) and len(s.lines) > _CONTAINER * median(others) or listing
 
@@ -344,7 +384,8 @@ _LEFTOVER_PROSE = 2  # prose lines an owned section may hold beyond its owner's 
 def _leftover(lines: list[Line], claimed: set | frozenset) -> bool:
     """The section holds prose lines its owner (a stat block) did not claim: lore printed after the block's last entry."""
     held = sum(line_key(l) in claimed for l in lines)
-    return held >= max(2, 0.1 * len(lines)) and sum(prose(l.text) for l in lines if line_key(l) not in claimed) >= _LEFTOVER_PROSE
+    unclaimed_prose = sum(prose(l.text) for l in lines if line_key(l) not in claimed)
+    return held >= max(_LEFTOVER_HELD, _LEFTOVER_SHARE * len(lines)) and unclaimed_prose >= _LEFTOVER_PROSE
 
 
 def _plain_lore(lines: list[Line], claimed: set | frozenset) -> bool:
@@ -399,7 +440,7 @@ def _entries(sections: list[Section], owned, claimed: set | frozenset = frozense
                     # unclaimed prose outside the sub-sections is its lead, kept; so is the lore printed under a
                     # stat block's own heading that the block does not hold (MM "Bandit"); a section only named like an
                     # earlier entity (a race "Eladrin" over the Bestiary's) whose sub-sections hold the claimed blocks
-                    if len(lead) > 1:
+                    if len(lead) > _LEAD_MIN:
                         out.append(_Entry(s, lead, lead=True))
                 # a kid owned by its lines' share alone (a stat block's section, whose lead is lore the monster no
                 # longer holds) is still opened: its own unclaimed prose is kept, never dropped in silence
@@ -410,7 +451,7 @@ def _entries(sections: list[Section], owned, claimed: set | frozenset = frozense
                 # entry, and the folded parts (a recurring sub-heading's text printed among the entries)
                 inside = {id(l) for c in kids for l in c.lines}
                 lead = _contiguous_lead([l for l in s.lines if id(l) not in inside], s.lines, kids)
-                if len(lead) > 1:
+                if len(lead) > _LEAD_MIN:
                     out.append(_Entry(s, lead, lead=True))
                 visit(kids, s)
             elif kids:
@@ -419,14 +460,14 @@ def _entries(sections: list[Section], owned, claimed: set | frozenset = frozense
                 # stay contiguous with it); the entry and its sub-sections never share text
                 inside = {id(l) for c in kids for l in c.lines}
                 lead = _contiguous_lead([l for l in s.lines if id(l) not in inside], s.lines, kids)
-                if len(lead) > 1:
+                if len(lead) > _LEAD_MIN:
                     out.append(_Entry(s, lead, lead=True, container=parent, under_owned=under_owned, full=s.lines))
                 visit(kids, s, under_owned=under_owned)
             else:  # a top section with no chapter title over it has no category: emitted all the same, never
                 # dropped in silence (`type-from-context` fails naming the missing heading; ruling W24)
                 out.append(_Entry(s, s.lines, container=parent, under_owned=under_owned))
 
-    tops = [s for s in sections if s.level == 1]
+    tops = [s for s in sections if s.level == _TOP_LEVEL]
     chapters: dict[str, list[Section]] = {}
     for s in tops:
         chapters.setdefault(s.parents[0] if s.parents else "", []).append(s)
@@ -442,7 +483,7 @@ def _entries(sections: list[Section], owned, claimed: set | frozenset = frozense
             continue
         inside = {id(l) for k in live_kids_of(c) for l in k.lines}
         missing = [l for l in c.lines if id(l) not in inside and id(l) not in covered]
-        if len(missing) > 1:
+        if len(missing) > _LEAD_MIN:
             out.append(_Entry(c, missing))
             covered |= {id(l) for l in missing}
     out.sort(key=lambda e: (order[id(e.section.lines[0])], not e.lead))
@@ -475,12 +516,12 @@ def _heading_line(t: str) -> bool:
     comma or semicolon (a bold lead-in ends in one), no colon (a lead-in "Capital: Flamekeep", a caption "MAP 3.4:
     ..."), no leading number (a table row)."""
     t = t.strip()
-    words = re.findall(r"[A-Za-z][A-Za-z'’-]*", t)
-    if not words or len(t.split()) > 8 or not t[:1].isalpha() or t.endswith((".", ",", ";", "-")) or ":" in t:
+    words = _HEAD_WORD.findall(t)
+    if not words or len(t.split()) > _HEADING_WORDS or not t[:1].isalpha() or t.endswith(_HEADING_ENDS) or ":" in t:
         return False
-    if not any(len(x) >= 3 for x in words) or prose(t):
+    if not any(len(x) >= _HEADING_WORD_MIN for x in words) or prose(t):
         return False
-    return heading_words(t) or all(x[0].isupper() or x.lower() in SMALL_WORDS or re.match(r"[a-z]['’][A-Z]", x)
+    return heading_words(t) or all(x[0].isupper() or x.lower() in SMALL_WORDS or _APOSTROPHE_WORD.match(x)
                                    for x in words)
 
 
@@ -518,7 +559,7 @@ def _doubt(s: Section, own: list[Line], heads: int, starts: dict[int, int], size
         l, prev = own[k], own[k - 1]
         if not _heading_line(l.text) or id(l) in parts or DICE_HEADER.match(l.text.strip()):
             continue  # a folded recurring sub-heading ("Government") is a part of every entry (ruling W17); a die header is none
-        over_prose = any(prose(x.text) for x in own[k + 1:k + 5])
+        over_prose = any(prose(x.text) for x in own[k + 1:k + 1 + _DOUBT_REACH])
         unfinished = prose(prev.text) and not prev.text.rstrip().endswith(SENTENCE_END)
         if unfinished and not prose(own[k + 1].text):
             out.append(f"{l.text.strip()!r} (p{l.page}) interrupts an unfinished sentence over lines that are no "
@@ -531,7 +572,7 @@ def _doubt(s: Section, own: list[Line], heads: int, starts: dict[int, int], size
         words = l.text.split()
         same_style = bool(style) and _style(l.text) == style
         peers = [x.height for x in kid_lines if x is not l]
-        if len(words) == len(title.split()) > 1 and len(last) >= 4 and squash(words[-1]) == last \
+        if len(words) == len(title.split()) > 1 and len(last) >= _PARALLEL_LAST_MIN and squash(words[-1]) == last \
                 and squash(words[0]) != squash(title.split()[0]):
             out.append(f"{what}: named in parallel with its own heading")
         elif not over_prose:
@@ -562,7 +603,7 @@ def _run_style(t: str) -> str:
     letters = [c for c in t if c.isalpha()]
     if not letters:
         return ""
-    if sum(c.isupper() for c in letters) >= 0.6 * len(letters):
+    if sum(c.isupper() for c in letters) >= _CAPS_SHARE * len(letters):
         return "caps"
     return _style(t)
 
@@ -575,7 +616,7 @@ def _peer_runs(own: list[Line], heads: int, kid_lines: list[Line], named: list[s
     named by another doubt is not named again."""
     at = {id(l): k for k, l in enumerate(own)}
     peers = [l for l in kid_lines if at[id(l)] >= heads
-             and any(prose(x.text) for x in own[at[id(l)] + 1:at[id(l)] + 5])]
+             and any(prose(x.text) for x in own[at[id(l)] + 1:at[id(l)] + 1 + _DOUBT_REACH])]
     out: list[str] = []
     run: list[Line] = []
     for l in peers + [None]:
@@ -610,11 +651,11 @@ def _doubtful_tail(own: list[Line], heads: int) -> str:
     if not body:
         return ""
     end = body[-1].text.strip()
-    if len(body) > 1 and _heading_line(end) and not end.endswith(("?", "!", ")", '"', "'")):
+    if len(body) > 1 and _heading_line(end) and not end.endswith(_TAIL_ENDS):
         return f"it ends on the heading-like line {end!r} (p{body[-1].page})"
     prose_pages = {l.page for l in body if prose(l.text)}
     stray = [l for l in body if l.page not in prose_pages]
-    if len(stray) >= 2 and prose_pages and min(l.page for l in stray) > max(prose_pages):
+    if len(stray) >= _STRAY_MIN and prose_pages and min(l.page for l in stray) > max(prose_pages):
         return (f"its last {len(stray)} lines (p{stray[0].page}: {stray[0].text.strip()[:30]!r} ...) sit on a page "
                 "holding none of its prose")
     return ""
@@ -657,11 +698,11 @@ def _text_check(e: _Entry, own: list[Line], heads: int, sib_lines: list[int], si
     if not s.complete:
         return Check("text-complete", False, f"{name} has no sure end: {s.end_reason}")
     pages = own[-1].page - own[0].page + 1
-    if pages > _MAX_PAGES and (len(sib_pages) < 2 or pages > _PAGE_FACTOR * median(sib_pages)):
+    if pages > _MAX_PAGES and (len(sib_pages) < _SIBLING_MIN or pages > _PAGE_FACTOR * median(sib_pages)):
         return Check("text-complete", False, f"{name} runs over {pages} pages (p{own[0].page}-p{own[-1].page}), "
                      f"more than {_MAX_PAGES}" + (f" and over {_PAGE_FACTOR}x its {len(sib_pages)} sibling "
                                                   f"sections' median of {median(sib_pages):g}" if sib_pages else ""))
-    if len(sib_lines) >= 2 and len(own) > _SIBLING_FACTOR * max(median(sib_lines), 10):
+    if len(sib_lines) >= _SIBLING_MIN and len(own) > _SIBLING_FACTOR * max(median(sib_lines), _SIBLING_LINES):
         return Check("text-complete", False, f"{name} runs {len(own)} lines, over {_SIBLING_FACTOR}x its "
                      f"{len(sib_lines)} sibling sections' median of {median(sib_lines):g}")
     # ruling W25: a held sub-section set like its parent's siblings (a sibling it ran on into), or a line the
@@ -693,7 +734,23 @@ def _fields(etype: str, category: str | None, entries: list, setting: str | None
     return f
 
 
+def find_world(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    """Every Plane, Faction, Location and Lore in `body` (reading-ordered lines of the whole book). One scan gives all
+    four, computed once per extraction: it sees the claims of every type before the first world type (the world types
+    never claim from each other), and the four layouts share it through `ctx.cache["world"]`."""
+    if "world" not in ctx.cache:
+        ctx.cache["world"] = _scan_world(body, ctx)
+    return ctx.cache["world"]
+
+
 def parse_world(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    """Every Plane, Faction, Location and Lore in `body`, through their layouts (the planes, then the factions, the
+    locations and the lore)."""
+    from ..layouts import parse_as
+    return [p for t in WORLD_SECTION_TYPES for p in parse_as(t, body, ctx)]
+
+
+def _scan_world(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     """One Plane, Faction, Location or Lore per entry-level world section, in reading order."""
     claimed: set = ctx.cache["claimed_lines"]  # required: the assembler fills it (an empty set when none)
     names: set = ctx.cache["claimed_names"]  # required: earlier entities' names as printed
@@ -715,7 +772,8 @@ def parse_world(body: list[Line], ctx: ParseContext) -> list[Parsed]:
                 or (by_share and share > _CLAIMED))
 
     entries = _entries(sections, owned, claimed)
-    entry_titles = {x.section.title for x in entries if len(x.section.title) >= 4}  # other entries' names too
+    # other entries' names too
+    entry_titles = {x.section.title for x in entries if len(x.section.title) >= _ENTRY_TITLE_MIN}
     spans = [{id(l) for l in e.lines} for e in entries]
     for i, e in enumerate(entries):
         s = e.section
@@ -859,8 +917,8 @@ def garbage_heading(title: str) -> bool:
     a signed number ("(+1)", "+2", "-1": an ability-score or modifier column): OCR debris or a table row read as a
     heading ("Q Yes 83", "Drow (+1) Human (+1)"), never a heading that encloses sections."""
     toks = bare_heading(title).split()
-    words = sum(bool(re.fullmatch(r"[^A-Za-z]*[A-Za-z][A-Za-z'’-]{2,}[^A-Za-z]*", t)) for t in toks)
-    noise = sum(not re.search(r"[A-Za-z]{2}", t) for t in toks)
+    words = sum(bool(_WORD_TOKEN.fullmatch(t)) for t in toks)
+    noise = sum(not _NOISE_TOKEN.search(t) for t in toks)
     return words == 0 or noise > words or bool(_SIGNED.search(title))
 
 
@@ -881,7 +939,7 @@ def table_title(lines: list[Line], title: str) -> str:
     first = body[0].text.strip()
     if _DIE_HEADER.match(first):
         return f"the line under it is a die-table header ({first!r})"
-    rows = [l.text.strip() for l in body[:4] if _TABLE_ROW.match(l.text.strip())]
+    rows = [l.text.strip() for l in body[:_TITLE_LINES] if _TABLE_ROW.match(l.text.strip())]
     if len(rows) >= _ROWS:
         return f"its text opens with numbered table rows ({rows[0][:40]!r}, ...)"
     return ""
@@ -911,7 +969,7 @@ def chapter_pages(body: list[Line], ctx: ParseContext) -> dict[int, set[str]]:
 def _names_a_god(title: str, gods: dict[str, list[str]]) -> str | None:
     """The god a heading names by the god's own name, as whole words, beside other words ("Commandments of Melora"
     names Melora; "Melora" alone is the god's own heading, and the God parser owns it)."""
-    words = re.findall(r"[a-z]+", title.lower())
+    words = _LOWER_WORD.findall(title.lower())
     for g, want in gods.items():
         n = len(want)
         if want and len(words) > n and any(words[i:i + n] == want for i in range(len(words) - n + 1)):
@@ -930,7 +988,7 @@ def held_siblings(s: Section, sections: list[Section], lines: list[Line] | None 
     "Fantasy-Historical Pantheons" under "D&D Pantheons", its parts set like the pantheons); ruling W25. A
     sub-section set like the parts of its own level (GGR "Rank and Renown" under "Azorius Characters") is none."""
     sizes = [o.size for o in sections if o is not s and o.level == s.level and o.parents == s.parents and o.size]
-    if len(sizes) < 2:
+    if len(sizes) < _SIBLING_MIN:
         return []
     bound = (1 - _SUB_STEP) * median(sizes)
     inside = {id(l) for l in (lines if lines is not None else s.lines)[1:]}
@@ -998,7 +1056,7 @@ def placement_doubts(sections: list[Section], chapters: dict[int, set[str]],
     after_close: dict[int, Section] = {}  # a section set like the sub-headings of a section ended in doubt before it
     for x in sections:
         subs = [c.size for c in kids.get(id(x), []) if c.size]
-        if not x.end_reason.startswith("close") or not subs:
+        if not x.end_reason.startswith(_END_CLOSE) or not subs:
             continue
         # set no larger than the closed section's widest sub-heading (by `_SUB_STEP`): the run ends at the first
         # sibling set clearly larger than its sub-headings (MM's monsters after "Chuul" are set like Chuul)
@@ -1068,7 +1126,7 @@ def placement_doubts(sections: list[Section], chapters: dict[int, set[str]],
         if not x.size or not misfiled(x):
             continue  # any misfiled section, at any level (VRGR "Horror Monsters" under a garbage parent)
         for o in sections[order[id(x)] + 1:]:
-            if o.level != 1 or o.parents[:1] == x.parents[:1]:
+            if o.level != _TOP_LEVEL or o.parents[:1] == x.parents[:1]:
                 continue  # the opener's own chapter group, still before the new title in reading order
             if not o.size or o.size >= (1 - _SUB_STEP) * x.size:
                 break
@@ -1079,7 +1137,7 @@ def placement_doubts(sections: list[Section], chapters: dict[int, set[str]],
     # sub-sections; the run ends at the first top section as tall, or at another chapter
     under_display: dict[int, Line] = {}
     if body:
-        tops = [s for s in sections if s.level == 1]
+        tops = [s for s in sections if s.level == _TOP_LEVEL]
         at = {line_key(l): k for k, l in enumerate(body)}
         pos = {id(s): at.get(line_key(s.lines[0]), -1) for s in tops}
         for d in display_lines(list(body), {}):
@@ -1092,17 +1150,17 @@ def placement_doubts(sections: list[Section], chapters: dict[int, set[str]],
             # next (a map label or art text pages before a section governs nothing: SCAG "Shaar" p11, "A Brief
             # History" p16); and the run ends at a top section set like the chapter's top sections printed before
             # the display line (DMG "Outer Planes" after "THE ELEMENTAL PLANES", among Astral Plane and the rest)
-            if not after or after[0].page > d.page + 1:
+            if not after or after[0].page > d.page + _DISPLAY_PAGES:
                 continue
             chapter = after[0].parents[:1]
             before = [o.size for o in tops if pos[id(o)] < k0 and o.parents[:1] == chapter and o.size]
-            floor = (1 - _SUB_STEP) * median(before) if len(before) >= 2 else None
+            floor = (1 - _SUB_STEP) * median(before) if len(before) >= _BEFORE_MIN else None
             for o in after:
                 if o.parents[:1] != chapter or o.lines[0].height * (1 + _SUB_STEP) > d.height \
                         or floor is not None and o.size >= floor:
                     break
                 under_display.setdefault(id(o), d)
-    god_words = {g: re.findall(r"[a-z]+", re.split(r",| \(", g)[0].lower()) for g in gods}
+    god_words = {g: _LOWER_WORD.findall(_GOD_ALIAS.split(g)[0].lower()) for g in gods}
     memo: dict[int, tuple[str, str]] = {}
 
     def own(s: Section) -> str:
@@ -1196,15 +1254,16 @@ def placement_doubts(sections: list[Section], chapters: dict[int, set[str]],
             between = par.lines[_heads(par.lines, par.title):first]
             whole = {re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 ]", "", par.title).lower()).strip()}
             if between and (f := [x for x in foreign_lines([par.lines[0]] + between, 1, whole, all_starts)
-                                  if "title over prose" in x]):
+                                  if _TITLE_OVER_PROSE in x]):
                 return (f"an unread title sits between {where} and {s.title!r} (p{s.page}): {f[0]}; it may be a "
                         f"sub-section of that title, not of {par.title!r}")
-        if par.end_reason.startswith("holds") and s.size and par.size and s.size * (1 + 3 * _SUB_STEP) > par.size:
+        if par.end_reason.startswith(_END_HOLDS) and s.size and par.size \
+                and s.size * (1 + _PEER_STEPS * _SUB_STEP) > par.size:
             # the parent held a heading not clearly smaller than its own: its "sub-sections" may be its peers, so it
             # is no sure category (PHB "Age" holding "Size", "Sex" holding "Alignment")
             return (f"{where} over {s.title!r} (p{s.page}) holds a heading it is not clearly larger than "
                     f"({par.end_reason[:90]}): a peer or a lead-in, not a sure category")
-        if s.size and par.size and s.size * (1 + 2 * _SUB_STEP) > par.size and any(
+        if s.size and par.size and s.size * (1 + _LEADIN_STEPS * _SUB_STEP) > par.size and any(
                 o is not par and o.parents == par.parents and o.level == par.level and order[id(o)] < order[id(par)]
                 and not kids.get(id(o)) and o.size and abs(o.size - par.size) <= _SUB_STEP * par.size
                 for o in sections):
@@ -1287,7 +1346,7 @@ def _sub_heading_over_prose(own: list[Line], heads: int, starts: set[int]) -> bo
 def _heads(lines: list[Line], title: str) -> int:
     """How many of the first lines are the heading (a heading may wrap onto a second line)."""
     want, k, got = squash(title), 0, ""
-    while k < min(3, len(lines)):
+    while k < min(_HEAD_LINES, len(lines)):
         got += squash(lines[k].text)
         if not got or got not in want:
             break

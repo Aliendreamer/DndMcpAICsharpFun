@@ -861,14 +861,17 @@ def test_claims_reach_the_world_parsers(monkeypatch):
         seen["world"] = (set(ctx.cache["claimed_lines"]), set(ctx.cache["claimed_names"]))
         return []
 
-    # God and Race have real layouts now (layouts/simple.py, layouts/race.py), so the stand-ins replace those
-    # registrations
+    # God, Race and Rule have real layouts now (layouts/simple.py, layouts/race.py, layouts/world.py), so the stand-ins
+    # replace those registrations; the four world types share one scan, `world._scan_world`
+    from bookextractor.parsers import world as world_parser
     monkeypatch.setitem(layouts.LAYOUTS, (EntityType.RACE, GameSystem.DND5E_2014),
                         layouts.FunctionLayout(EntityType.RACE, GameSystem.DND5E_2014, emit("Race", "Dwarf", 19)))
     monkeypatch.setitem(layouts.LAYOUTS, (EntityType.GOD, GameSystem.DND5E_2014),
                         layouts.FunctionLayout(EntityType.GOD, GameSystem.DND5E_2014, emit("God", "Anubis", 20)))
-    monkeypatch.setitem(assemble._PARSERS, "Rule", emit("Rule", "Variant: Encumbrance", 21))
-    monkeypatch.setattr(assemble, "parse_world", world)
+    monkeypatch.setitem(layouts.LAYOUTS, (EntityType.RULE, GameSystem.DND5E_2014),
+                        layouts.FunctionLayout(EntityType.RULE, GameSystem.DND5E_2014,
+                                               emit("Rule", "Variant: Encumbrance", 21)))
+    monkeypatch.setattr(world_parser, "_scan_world", world)
     assemble.extract_book(pages("phb", 19), "phb14", {"Race", "God", "Rule", "Lore"})
     key = lambda n: (n, (0.0, 0.0, 10.0, 5.0))  # noqa: E731
     assert seen["God"] == ({key(19)}, {"Dwarf"})

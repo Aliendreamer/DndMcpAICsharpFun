@@ -21,10 +21,10 @@ from .names import (_PLAIN, Vocabulary, build_vocabulary, glued_words, own_headi
                     spaced_pair)
 from .pages import classify_page, is_table_page
 from .parsers import ParseContext, Parsed
-from .parsers.rule import parse_rules
 from .parsers.sections import Section, drop_art, drop_pull_quotes, heading_words, prose, read_sections
 from .parsers.subclass import _short_name
-from .parsers.world import bare_heading, chapter_pages, garbage_heading, has_sentence, parent_section, parse_world, placement_doubts, table_title
+from .parsers.world import (WORLD_SECTION_TYPES, bare_heading, chapter_pages, garbage_heading, has_sentence,
+                            parent_section, placement_doubts, table_title)
 from .report import build_report
 from .sidebars import Note, detached_sidebars, left_out_art, margin_notes, quote_box, run_title, _ENTRIES_TYPES, _epigraph, _drop_cap_opening, CHAPTER_TITLE
 from .residual import recurring_labels, residual_checks
@@ -48,20 +48,13 @@ PHASE2B_TYPES = (EntityType.WEAPON, EntityType.ARMOR, EntityType.ITEM, EntityTyp
 # Their text-not-shared gate is one-sided against the earlier types (only the new entity fails; the earlier
 # entity's disposition never changes) and two-sided among themselves.
 WORLD_TYPES = (EntityType.GOD, EntityType.RULE, EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE)
-WORLD_SECTION_TYPES = (EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE)
 SOURCE_BY_SLUG = {
     "phb14": "PHB", "mm14": "MM", "dmg14": "DMG", "mpmm": "MPMM", "mtf": "MTF", "ftd": "FTD", "bgg": "BGG",
     "vrgr": "VRGR", "egw": "EGW", "erlw": "ERLW", "ggr": "GGR", "scc": "SCC", "xge": "XGE", "tce": "TCE",
     "scag": "SCAG", "elemental-evil-player-s-companion": "EEPC",
     "phb24": "XPHB", "dmg24": "XDMG", "xmm": "XMM",
 }
-_PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {
-    EntityType.RULE: parse_rules,
-    EntityType.PLANE: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.PLANE],
-    EntityType.FACTION: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.FACTION],
-    EntityType.LOCATION: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.LOCATION],
-    EntityType.LORE: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.LORE],
-}
+_PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {}
 # Transitional (extractor-layout-strategies): every type is registered through FunctionLayout over `_PARSERS`, looked up
 # at call time; the family tasks replace these registrations with real layouts one family at a time.
 _register_families()  # the types that have a real layout (layouts/simple.py ...) are not in `_PARSERS`
@@ -77,16 +70,6 @@ _NUMERIC_KEYS = {"formula": re.compile(r"\d+d\d+(?:\s*[+-]\s*\d+)?"), "cr": re.c
 _PLAIN_NUMBER = re.compile(r"[+-]?\d+(?:[./,]\d+)*")
 _NUMBER_KEYS = {"ac", "average", "passive", "str", "dex", "con", "int", "wis", "cha", "level", "number",
                 "amount", "walk", "fly", "swim", "climb", "burrow", "hover"}
-
-
-
-
-def _world(body: list[Line], ctx: ParseContext) -> list[Parsed]:
-    """One parse_world call per extraction gives the Plane, Faction, Location and Lore records; it sees the claims
-    of every type before the first world type (the world types never claim from each other)."""
-    if "world" not in ctx.cache:
-        ctx.cache["world"] = parse_world(body, ctx)
-    return ctx.cache["world"]
 
 
 @dataclass
