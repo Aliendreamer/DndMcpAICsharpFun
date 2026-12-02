@@ -60,6 +60,22 @@ _TAGGED_CUE = re.compile(r"^(\S{2,5})-level\s+([^.]{1,40}?)\s+feature\b", re.I)
 _GROUP_HEIGHT = 1.15  # a group heading is set at least this much above its page's median line height
 _RANK = 1.0  # a heading this tall relative to the group heading ends the group
 _CHAPTER_TITLE = re.compile(r"^chapter\s+[0-9lIi|]{1,2}\s*[:;.]", re.I)
+_GROUP_MAX_WORDS = 4  # a subclass-group heading has at most this many words
+_PLURAL_MATCH = 85  # fuzz ratio of a group heading to the printed plural ("Primal Paths")
+_SINGLE_MATCH = 90  # ... to the printed singular title XGE prints for a single option
+_PLURAL_END = "s"
+_ELEVENTH = re.compile(r"\b1 ([0-9lI|!]th)\b")  # OCR "1 1th-level" / "1 lth level" for 11th
+_HIT_DICE_LINE = re.compile(r"^\s*Hit Dice\s*[:;]", re.I)  # the next class chapter ends a group
+_WRAPPED_COMMA = re.compile(r"\s*,$")  # a heading wrapped after a comma
+_CLASS_HEADING_HEIGHT = 1.3  # a class chapter heading is this much above the page's median line
+_WRAP_MAX_WORDS = 3  # a wrapped heading's tail or a split label's second half
+_SPLIT_LABEL = re.compile(r"[A-Z][A-Za-z' ]{2,30}:")  # "Channel Divinity:" over "Knowledge of the Ages"
+_SAME_NAME = 90  # fuzz ratio at which a heading repeats the open subclass's name
+_CLASS_MATCH = 85  # fuzz ratio of a label's word to a class name
+_SUBJECT_CLASS_MATCH = 90  # a cue's subject this close to a class name names the class, not a subclass
+_BARE_CLASS_MATCH = 90  # fuzz ratio of a bare class heading to a class name
+_BARE_WORDS = 1  # a bare class heading is one word
+_REPAIR_CUES = 2  # cues printing the same name that repair a misread heading
 
 
 def _vertical(l: Line) -> bool:
@@ -72,13 +88,13 @@ def _group_class(t: str) -> str | None:
     option), case-insensitive and fuzzy (>= 85)."""
     s = squash(t)
     # the group heading may lose a drop-cap first letter ("therworldly Patrons"), so a lowercase start is fine
-    if not (_heading_like(t[:1].upper() + t[1:])) or len(t.split()) > 4 or not s:
+    if not (_heading_like(t[:1].upper() + t[1:])) or len(t.split()) > _GROUP_MAX_WORDS or not s:
         return None
     for cls, (single, plural) in SUBCLASS_GROUPS.items():
-        if s.endswith("s") and fuzz.ratio(s, squash(plural)) >= 85:
+        if s.endswith(_PLURAL_END) and fuzz.ratio(s, squash(plural)) >= _PLURAL_MATCH:
             return cls
     for cls, (single, _) in SUBCLASS_GROUPS.items():
-        if fuzz.ratio(s, squash(single)) >= 90:
+        if fuzz.ratio(s, squash(single)) >= _SINGLE_MATCH:
             return cls
     return None
 
@@ -87,7 +103,7 @@ def _cue(L: list[Line], i: int, end: int) -> tuple[int | None, str | None]:
     """(level, subject) of the cue opening the text under heading i: "Beginning at 6th level" gives (6, None),
     TCE's "3rd-level Alchemist feature" gives (3, "Alchemist"). (None, None) when there is no cue."""
     text = fix_digits(" ".join(L[j].text for j in range(i + 1, min(i + 1 + _CUE_LINES, end))).strip())
-    text = re.sub(r"\b1 ([0-9lI|!]th)\b", r"1\1", text)  # OCR "1 1th-level" / "1 lth level" for 11th
+    text = _ELEVENTH.sub(r"1\1", text)
     m = _TAGGED_CUE.match(text)
     if m:
         return ordinal(m.group(1)), m.group(2).strip()
@@ -122,19 +138,19 @@ def _group_end(L: list[Line], g: int, stop: int, cls: str, med: dict[int, float]
     gh = L[g].height
     for i in range(g + 1, stop):
         t = L[i].text.strip()
-        if re.match(r"^\s*Hit Dice\s*[:;]", t, re.I):
+        if _HIT_DICE_LINE.match(t):
             return i
         # a chapter title always ends the group, however its OCR reads ("CHAPTER 5: BACkGrouNdS")
         if _CHAPTER_TITLE.match(t) and L[i].height >= _GROUP_HEIGHT * med[L[i].page] and not _vertical(L[i]):
             return i
         # a heading wrapped after a comma ("Cantrips foR SorcereRs," / "WARLoCKS, AND WIZARDS") is read on its
         # first line without the comma
-        t = re.sub(r"\s*,$", "", t) if L[i].height >= _RANK * gh else t
+        t = _WRAPPED_COMMA.sub("", t) if L[i].height >= _RANK * gh else t
         if not _heading_like(t) or not _title_case(t) or _vertical(L[i]):
             continue
         if L[i].height >= _RANK * gh and not _named(t, cls):
             return i
-        if L[i].height >= 1.3 * med[L[i].page] and squash(t) in {squash(c) for c in SUBCLASS_GROUPS}:
+        if L[i].height >= _CLASS_HEADING_HEIGHT * med[L[i].page] and squash(t) in {squash(c) for c in SUBCLASS_GROUPS}:
             return i
     return stop
 
@@ -181,10 +197,10 @@ def _features(L: list[Line], g: int, end: int) -> dict[int, _Feature]:
             i += 1
             continue
         name, body = t, i + 1
-        if nxt and _heading_like(nxt) and len(nxt.split()) <= 3 and _cue(L, i + 1, end)[0] == lvl:
+        if nxt and _heading_like(nxt) and len(nxt.split()) <= _WRAP_MAX_WORDS and _cue(L, i + 1, end)[0] == lvl:
             name, body = f"{t} {nxt}", i + 2
         head, prev = i, (L[i - 1].text.strip() if i - 1 > g else "")
-        if re.fullmatch(r"[A-Z][A-Za-z' ]{2,30}:", prev):
+        if _SPLIT_LABEL.fullmatch(prev):
             name, head = f"{prev} {name}", i - 1
         out[i] = _Feature(lvl, _tidy_case(name), head, body, subj)
         i = body
@@ -197,7 +213,7 @@ def _subclasses(L: list[Line], g: int, end: int, cls: str,
     heading): a subclass heading must be named by its features' cues, and a cue naming a class is no evidence."""
     feats = _features(L, g, end)
     subjects = {i: f.subject for i, f in feats.items()
-                if f.subject and not (evidence_only and _class_named(f.subject, 90))}
+                if f.subject and not (evidence_only and _class_named(f.subject, _SUBJECT_CLASS_MATCH))}
     if not feats:
         return []
     fh = statistics.median(L[i].height for i in feats)
@@ -225,17 +241,17 @@ def _subclasses(L: list[Line], g: int, end: int, cls: str,
         named_by += [subjects[j] for j in after if j in subjects]
         pool = [i for i in sl if not _NOT_SUBCLASS.search(L[i].text.strip())]
         # evidence naming the subclass already open ("PHANTOM" over a 17th-level Phantom feature) continues it
-        if heads and any(_like(L[heads[-1][0]].text, n, 90) for n in named_by):
+        if heads and any(_like(L[heads[-1][0]].text, n, _SAME_NAME) for n in named_by):
             continue
         pick = next((i for i in pool if any(_like(L[i].text, n) for n in named_by)), None)
         if evidence_only:
-            if pick is not None and not (heads and _like(L[heads[-1][0]].text, L[pick].text, 90)):
+            if pick is not None and not (heads and _like(L[heads[-1][0]].text, L[pick].text, _SAME_NAME)):
                 heads.append((pick, False))
             continue
         if pick is None:
             pick = next((i for i in pool if _named(L[i].text, cls)), None)
         if pick is not None:
-            if not (heads and _like(L[heads[-1][0]].text, L[pick].text, 90)):  # the same name again continues it
+            if not (heads and _like(L[heads[-1][0]].text, L[pick].text, _SAME_NAME)):  # same name continues it
                 heads.append((pick, False))
             continue
         tall = [i for i in pool if L[i].height >= _TALLER * fh]
@@ -277,7 +293,7 @@ _LABEL = re.compile(r"^\s*([A-Za-z]{3,12})\s*[:;]\s*(.*)$")
 _SECTION_HEIGHT = 1.3  # a heading this much above its page's median line height ends an options section
 
 
-def _class_named(word: str, cutoff: int = 85) -> str | None:
+def _class_named(word: str, cutoff: int = _CLASS_MATCH) -> str | None:
     s = squash(word)
     if not s:
         return None
@@ -307,8 +323,8 @@ def _anchors(L: list[Line], med: dict[int, float]) -> list[_Anchor]:
                 rest, head = L[i + 1].text.strip(), i + 1
             if rest and _heading_like(rest) and _title_case(rest):
                 out.append(_Anchor(i, head, _tidy_case(rest), _class_named(m.group(1))))
-        elif len(t.split()) == 1 and _heading_like(t) and l.height >= _SECTION_HEIGHT * med[l.page]:
-            cls = _class_named(t, 90)
+        elif len(t.split()) == _BARE_WORDS and _heading_like(t) and l.height >= _SECTION_HEIGHT * med[l.page]:
+            cls = _class_named(t, _BARE_CLASS_MATCH)
             if cls:
                 out.append(_Anchor(i, i, None, cls))
     return out
@@ -362,7 +378,7 @@ def _cue_name(L: list[Line], i: int, feats: list[_Feature]) -> tuple[str, Check 
     subs = [(f.subject, f) for f in feats if f.subject and _like(f.subject, name)]
     for s in dict.fromkeys(x for x, _ in subs):
         agree = [f for x, f in subs if squash(x) == squash(s)]
-        if squash(s) != squash(name) and len(agree) >= 2:
+        if squash(s) != squash(name) and len(agree) >= _REPAIR_CUES:
             fixed = _tidy_case(" ".join(w if k and w.lower() in _SMALL else w[:1].upper() + w[1:]
                                         for k, w in enumerate(s.split())))
             cues = ", ".join(repr(L[f.body].text.strip()) for f in agree[:2])
@@ -409,8 +425,20 @@ def _adds_options(L: list[Line], i: int, feats: list[_Feature]) -> bool:
     return bool(_OPTIONS_FOR.search(re.sub(r"\s+", " ", intro)))
 
 
-def parse_subclasses(body: list[Line], ctx: ParseContext) -> list[Parsed]:
-    """Parse every subclass in `body` (reading-ordered lines of the whole book)."""
+@dataclass
+class SubclassSpan:
+    """One subclass found in the book: its lines `L[start:end]`, its features and the class that owns it."""
+    L: list[Line]
+    start: int  # index of the subclass heading (or label) line
+    end: int
+    name: str
+    cls: str | None
+    feats: list[_Feature]
+    repaired: Check | None = None
+
+
+def find_subclasses(body: list[Line], ctx: ParseContext) -> list[SubclassSpan]:
+    """Every subclass in `body` (reading-ordered lines of the whole book), in print order."""
     L = character_body(body, ctx)
     if not L:
         return []
@@ -419,7 +447,7 @@ def parse_subclasses(body: list[Line], ctx: ParseContext) -> list[Parsed]:
         by_page.setdefault(l.page, []).append(l.height)
     med = {p: statistics.median(h) for p, h in by_page.items()}
     groups = _groups(L, med)
-    out: list[Parsed] = []
+    out: list[SubclassSpan] = []
     spans: list[tuple[int, int]] = []
     for k, (g, cls) in enumerate(groups):
         stop = groups[k + 1][0] if k + 1 < len(groups) else len(L)
@@ -428,7 +456,7 @@ def parse_subclasses(body: list[Line], ctx: ParseContext) -> list[Parsed]:
         for i, sec_end, feats in _subclasses(L, g, end, cls):
             if _adds_options(L, i, feats):
                 continue
-            out.append(_make(L, i, sec_end, _tidy_case(L[i].text.strip()), cls, feats, ctx))
+            out.append(SubclassSpan(L, i, sec_end, _tidy_case(L[i].text.strip()), cls, feats))
     # labels and bare class headings outside every subclass group
     anchors = [a for a in _anchors(L, med) if not any(g <= a.at < e for g, e in spans)]
     starts = sorted([a.at for a in anchors] + [g for g, _ in groups])
@@ -437,14 +465,25 @@ def parse_subclasses(body: list[Line], ctx: ParseContext) -> list[Parsed]:
         if a.name is not None:
             got = _labelled(L, a, end, med)
             if got:
-                out.append(_make(L, a.at, got[0], a.name, a.cls, got[1], ctx))
+                out.append(SubclassSpan(L, a.at, got[0], a.name, a.cls, got[1]))
             continue
         end = next((j for j in range(a.at + 1, end) if _section_heading(L, j, med)), end)
         for i, sec_end, feats in _subclasses(L, a.at, end, a.cls, evidence_only=True):
             name, repaired = _cue_name(L, i, feats)
-            out.append(_make(L, i, sec_end, name, a.cls, feats, ctx, repaired))
-    out.sort(key=lambda p: L.index(p.lines[0]) if p.lines else 0)
+            out.append(SubclassSpan(L, i, sec_end, name, a.cls, feats, repaired))
+    out.sort(key=lambda s: L.index(L[s.start]) if s.start < s.end else 0)
     return out
+
+
+def read_subclass(span: SubclassSpan, ctx: ParseContext) -> Parsed:
+    """The subclass a span holds: its feature refs, entries and checks."""
+    return _make(span.L, span.start, span.end, span.name, span.cls, span.feats, ctx, span.repaired)
+
+
+def parse_subclasses(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    """Every subclass in `body`, through the Subclass layout."""
+    from ..layouts import parse_as
+    return parse_as(EntityType.SUBCLASS, body, ctx)
 
 
 # ---------- checks ----------

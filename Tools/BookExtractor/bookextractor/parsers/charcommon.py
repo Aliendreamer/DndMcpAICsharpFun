@@ -50,6 +50,7 @@ def class_source(cls: str, ctx_source: str) -> str:
 _ORD_DIGIT = str.maketrans({"l": "1", "I": "1", "i": "1", "|": "1", "!": "1", "O": "0", "o": "0",
                             "S": "5", "s": "5", "Z": "2", "z": "2", "B": "8"})
 _ORDINAL = re.compile(r"([0-9lIi|!OoSsZzB]{1,2})\s*(st|nd|rd|th)", re.IGNORECASE)
+_MIN_LEVEL, _MAX_LEVEL = 1, 20  # the levels a class has
 
 
 def ordinal(text: str) -> int | None:
@@ -61,7 +62,7 @@ def ordinal(text: str) -> int | None:
     if not digits.isdigit():
         return None
     n = int(digits)
-    return n if 1 <= n <= 20 else None
+    return n if _MIN_LEVEL <= n <= _MAX_LEVEL else None
 
 
 def squash(s: str) -> str:
@@ -80,10 +81,13 @@ def vertical(box: tuple[float, float, float, float]) -> bool:
     return box[2] - box[0] < box[3] - box[1]
 
 
+_CREDIT_LETTERS = 3  # letters a sideways art credit has at least
+
+
 def _credit(text: str, box: tuple[float, float, float, float]) -> bool:
     """A sideways art credit ("BRIAN VALEZA"). Three letters at least: a single upright glyph ("I", a drop cap) can
     be taller than it is wide too."""
-    return vertical(box) and sum(c.isalpha() for c in text) >= 3
+    return vertical(box) and sum(c.isalpha() for c in text) >= _CREDIT_LETTERS
 
 
 def without_art_credits(L: list[Line]) -> list[Line]:
@@ -111,6 +115,15 @@ _SIDEBAR_INSET = 0.25  # x inset from the column's text edge, in page-median lin
 _SIDEBAR_MAX_INSET = 1.5  # a title set further in is centred (a table caption, a spell-save formula)
 _SIDEBAR_MIN_LINES = 3
 _PROSE_WORDS = 3
+_EDGE_PROSE_LEN = 40  # a prose line this long sets its column's text edge ...
+_EDGE_LINES = 3  # ... when this many of them start within _EDGE_TOLERANCE of it
+_EDGE_TOLERANCE = 0.25  # in page-median line heights
+_BODY_PROSE_LEN = 30  # a prose line of a box, or of the text around it, is this long
+_ROW_SHARE = 3  # a box is a table when a third of its lines open like a table row
+_CUE_SCAN = 80  # characters of a box's first lines searched for a feature heading's level cue
+_AROUND_LINES = 3  # lines before and after a box that must sit at the column edge
+_PROSE_SHARE = 2  # a box is prose when this share (a half) of its lines are prose
+_LEVEL_WORD = "level"  # a title naming a level is a feature heading, not a sidebar title
 _ROW_START = re.compile(r"^\S{0,2}\d")  # a table row opens with its number or level ("3rd", "1 Crime.", "d6")
 _CUE_START = re.compile(r"(?i)^\S{2,5}-level\b|\b\S{2,5} level\b")  # a feature heading's level cue
 
@@ -132,8 +145,8 @@ def _page_sidebars(rows: list[tuple[int, Line]], mid: float) -> set[int]:
     # the column's text edge: the leftmost x0 shared by at least three prose lines (one stray line is not an edge)
     edge: dict[int, float] = {}
     for c in (0, 1):
-        xs = sorted(l.box[0] for _, l in rows if col(l) == c and _prose_line(l.text, 40))
-        cl = [x for x in xs if sum(abs(y - x) <= 0.25 * h for y in xs) >= 3]
+        xs = sorted(l.box[0] for _, l in rows if col(l) == c and _prose_line(l.text, _EDGE_PROSE_LEN))
+        cl = [x for x in xs if sum(abs(y - x) <= _EDGE_TOLERANCE * h for y in xs) >= _EDGE_LINES]
         if cl:
             edge[c] = cl[0]
     out: set[int] = set()
@@ -144,7 +157,7 @@ def _page_sidebars(rows: list[tuple[int, Line]], mid: float) -> set[int]:
         # a sidebar title may list things ("CAVALIERS, SAMURAI, AND HISTORY")
         # (a table's header row over its rows is no title: TCE "OOLP Effect" over the Haunted Effects rows)
         if c not in edge or vertical(l.box) or not (heading_like(t) and title_case(t.replace(",", ""))) \
-                or "level" in t.lower() or DICE_HEADER.match(t) \
+                or _LEVEL_WORD in t.lower() or DICE_HEADER.match(t) \
                 or not _SIDEBAR_INSET * h <= l.box[0] - edge[c] <= _SIDEBAR_MAX_INSET * h:
             i += 1
             continue
@@ -156,13 +169,14 @@ def _page_sidebars(rows: list[tuple[int, Line]], mid: float) -> set[int]:
         body = [x for _, x in rows[i + 1:k]]
         inner = min(x.box[0] for _, x in rows[i:k])
         # the text around the box sits at the column edge (a skewed scan shifts a whole column, not one block)
-        around = [[x for _, x in rows[j0:j1] if col(x) == c and _prose_line(x.text, 30)]
-                  for j0, j1 in ((max(0, i - 3), i), (k, k + 3))]
+        around = [[x for _, x in rows[j0:j1] if col(x) == c and _prose_line(x.text, _BODY_PROSE_LEN)]
+                  for j0, j1 in ((max(0, i - _AROUND_LINES), i), (k, k + _AROUND_LINES))]
         around = [a for a in around if a]
         if (len(body) >= _SIDEBAR_MIN_LINES
-                and sum(_prose_line(x.text, 30) for x in body) >= max(_SIDEBAR_MIN_LINES, len(body) // 2)
-                and 3 * sum(bool(_ROW_START.match(x.text.strip())) for x in body) < len(body)
-                and not _CUE_START.search(" ".join(x.text for x in body[:2])[:80])
+                and sum(_prose_line(x.text, _BODY_PROSE_LEN) for x in body)
+                >= max(_SIDEBAR_MIN_LINES, len(body) // _PROSE_SHARE)
+                and _ROW_SHARE * sum(bool(_ROW_START.match(x.text.strip())) for x in body) < len(body)
+                and not _CUE_START.search(" ".join(x.text for x in body[:2])[:_CUE_SCAN])
                 and around and all(inner - min(x.box[0] for x in a) >= _SIDEBAR_INSET * h for a in around)):
             out.update(n for n, _ in rows[i:k])
             i = k
@@ -285,10 +299,14 @@ def title_case(t: str) -> bool:
                                                 if not (k and w.lower() in SMALL_WORDS))
 
 
+HEADING_MAX_WORDS = 6  # a heading line has at most this many words
+HAS_DIGIT = re.compile(r"\d")  # a heading has no digit
+
+
 def heading_like(t: str) -> bool:
     t = t.strip()
-    return (0 < len(t.split()) <= 6 and t[:1].isalpha() and t[:1].isupper()
-            and not t.endswith((".", ",", ";", ":", "-")) and not re.search(r"\d", t))
+    return (0 < len(t.split()) <= HEADING_MAX_WORDS and t[:1].isalpha() and t[:1].isupper()
+            and not t.endswith((".", ",", ";", ":", "-")) and not HAS_DIGIT.search(t))
 
 
 def tidy_case(name: str) -> str:

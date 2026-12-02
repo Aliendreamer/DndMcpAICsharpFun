@@ -8,7 +8,7 @@ from bookextractor.layout import reading_order
 from bookextractor.model import load_ocr_page
 from bookextractor.pages import classify_page
 from bookextractor.parsers import ParseContext
-from bookextractor.parsers.subclass import parse_subclasses, subclass_checks
+from bookextractor.parsers.subclass import find_subclasses, parse_subclasses, read_subclass, subclass_checks
 
 FIX = Path(__file__).parent / "fixtures" / "ocr"
 SCHEMAS = Path(__file__).parents[3] / "Schemas" / "canonical"
@@ -171,8 +171,9 @@ def test_label_with_unknown_class_fails_parent_check():   # never guess the pare
     body = [l for n in sorted(pages) for l in reading_order(pages[n])]
     body = [dataclasses.replace(l, text="Gunslinger: Path of the Giant") if _squash(l.text) == "barbarianpathofthegiant"
             else l for l in body]
-    p = next(q for q in parse_subclasses(body, ParseContext(slug="bgg", source="BGG", pages=pages))
-             if _squash(q.name) == "pathofthegiant")
+    # the layout leaves out a subclass with no className (a required field); read the span directly (ruling R8)
+    ctx = ParseContext(slug="bgg", source="BGG", pages=pages)
+    p = next(read_subclass(s, ctx) for s in find_subclasses(body, ctx) if _squash(s.name) == "pathofthegiant")
     assert "className" not in p.fields and not check(p.checks, "parent-class-known").passed
     jsonschema.validate(p.fields, schema("SubclassFields"))
 

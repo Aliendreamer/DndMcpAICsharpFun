@@ -21,11 +21,10 @@ from .names import (_PLAIN, Vocabulary, build_vocabulary, glued_words, own_headi
                     spaced_pair)
 from .pages import classify_page, is_table_page
 from .parsers import ParseContext, Parsed
-from .parsers.charclass import parse_classes
 from .parsers.monster import parse_monsters
 from .parsers.rule import parse_rules
 from .parsers.sections import Section, drop_art, drop_pull_quotes, heading_words, prose, read_sections
-from .parsers.subclass import _short_name, parse_subclasses
+from .parsers.subclass import _short_name
 from .parsers.world import bare_heading, chapter_pages, garbage_heading, has_sentence, parent_section, parse_world, placement_doubts, table_title
 from .report import build_report
 from .sidebars import Note, detached_sidebars, left_out_art, margin_notes, quote_box, run_title, _ENTRIES_TYPES, _epigraph, _drop_cap_opening, CHAPTER_TITLE
@@ -59,8 +58,6 @@ SOURCE_BY_SLUG = {
 }
 _PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {
     EntityType.MONSTER: lambda body, ctx: parse_monsters(body),
-    EntityType.CLASS: parse_classes,
-    EntityType.SUBCLASS: parse_subclasses,
     EntityType.RULE: parse_rules,
     EntityType.PLANE: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.PLANE],
     EntityType.FACTION: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.FACTION],

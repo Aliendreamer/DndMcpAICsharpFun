@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import statistics
+from dataclasses import dataclass
 
 from rapidfuzz import fuzz
 
@@ -31,11 +32,76 @@ _NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 _FIRST_GRANT = re.compile(r"\s*\((?:one use|1 use|1 extra|\d/rest)\)\s*$", re.I)
 _SIDEKICK = re.compile(r"sidekick gains ?the following class features\b.{0,80}?summarized on the (\w+) table", re.I)
 _PAREN = re.compile(r"\s*\([^)]*\)\s*$")
+_HEADING_MAX_WORDS = 6  # a heading line has at most this many words
+_HEADING_MATCH = 85  # fuzz ratio of a heading to the printed one
+_CLASS_FEATURES = "Class Features"  # the heading over a class's features
+_LABEL_LINE = re.compile(r"^\s*([A-Za-z ]{3,20}?)\s*[:;]\s*(.*)$")  # "Armor: Light armor"
+_LABEL_MATCH = 85  # fuzz ratio of a label to the printed one
+_NEXT_LABEL = re.compile(r"^[A-Za-z ]{3,24}[:;]")  # the next label ends a wrapped value
+_LABEL_WRAP = 4  # a value's wrapped lines end before this many lines past its label
+_SAME_COLUMN = 4  # a line this close (in line heights) to the label's left edge is in its column
+_LABEL_FLUSH = 0.4  # a same-column line this little indented from the label is not its wrapped value
+_CONTINUES = re.compile(r"\b(?:and|or|of|from)$")  # a value that visibly continues across a column break
+_CONTINUED_ENDS = (",", "-")
+_HIT_DICE = "Hit Dice"
+_HIT_DICE_LINE = re.compile(r"^\s*([A-Za-z ]{6,12})\s*[:;]")  # "Hit Dice: 1d12"
+_HIT_DICE_MATCH = 85
+_HIT_DICE_VALUE = re.compile(r"Hit Dice\s*[:;]?\s*(\S+)", re.I)
+_DICE = re.compile(r"(\d+)d(\d+)")
+_HIT_POINTS = "Hit Points at 1st Level"  # printed under the Hit Dice line
+_HIT_POINTS_PREFIX = 22  # characters of the line compared with it
+_HIT_POINTS_MATCH = 80
+_HIT_POINTS_BEFORE = 3  # the Hit Points line is within the two lines after Hit Dice
+_PAGE_REACH = 1  # a Class Features heading sits on the anchor's page or this many pages either side
+_HEADING_PAGES = 2  # the chapter heading sits on the anchor's page or this many pages before
+_CLASS_NAME_MAX_WORDS = 3
+_HAS_DIGIT = re.compile(r"\d")
+_MIN_LETTERS = 3  # letters a chapter heading has at least
+_HEADING_HEIGHT = 1.35  # a chapter heading is this much taller than the book's median line
+_GROUP_MAX_WORDS = 4
+_GROUP_MATCH = 88  # fuzz ratio of a subclass-group heading to its printed plural
+_PLURAL_END = "s"
+_LIST_SPLIT = re.compile(r",|\band\b|&")  # "Strength, Constitution"
+_NAME_MATCH = 85  # fuzz ratio of an ability or skill name to the printed one
+_NONE = "none"  # a proficiency list that opens with this is empty
+_ITEM_SPLIT = re.compile(r",\s*(?![^()]*\))")  # a comma outside parentheses
+_CHOOSE_FROM = re.compile(r"^choose (\w+)(?: skills?)? from (.*)$", re.I)  # "Choose two from Arcana, History"
+_CHOOSE_ANY = re.compile(r"^choose any (\w+)", re.I)  # "Choose any three"
+_ARMOR_LABEL = "Armor"
+_WEAPONS_LABEL = "Weapons"
+_TOOLS_LABEL = "Tools"
+_SAVES_LABEL = "Saving Throws"
+_SKILLS_LABEL = "Skills"
+_PROFICIENCY_LABELS = (_ARMOR_LABEL, _WEAPONS_LABEL, _TOOLS_LABEL, _SAVES_LABEL, _SKILLS_LABEL)
+_PROFICIENCY_REACH = 40  # lines after the anchor searched for the proficiency labels
+_MULTI_MINIMUM = re.compile(r"Ability Score Minimum", re.I)
+_MULTI_REQUIREMENT = re.compile(r"\b(?:an?|and)\s+([A-Z][a-z]+)\s+score of (\d+)")  # "a Strength score of 13"
+_MULTI_GAINED = re.compile(r"Proficiencies Gained\..*?:\s*(.*?)\.(?:\s|$)")
+_TOOL_WORDS = ("tools", "kit")  # a gained proficiency naming one of these is a tool
+_FEATURES_HEADER = "features"  # the level table's Features column ends with this
+_EMPTY_CELLS = ("", "-", "—")  # a Features cell with no feature
+_GAIN_SUFFIXES = ("feature", "features")  # "Path feature": a later subclass gain
+_REPEATED = 2  # a name printed this often is the majority spelling
+_MISREAD_MATCH = 92  # fuzz ratio of a once-printed name to the majority spelling it misreads
+_IMPROVEMENT = re.compile(r"improvements?$")  # "Wild Shape improvement": no heading of its own
+_ASI_NAME = "abilityscoreimprovement"  # ... except this one
+_SECTION_MATCH = 85  # fuzz ratio of a heading to a table feature name
+_SECTION_HEAD_MATCH = 90  # fuzz ratio of a heading to one of _SECTION_HEADS
+_KICK_MAX_WORDS = 2  # a sidekick class heading
+_KICK_HEIGHT = 1.1  # ... set this much above the median line
+_KICK_WINDOW = 16  # lines after it searched for the "summarized on the <Name> table" sentence
+_KICK_END_MIN = 1.4  # a heading this tall (in median lines) ends a sidekick class ...
+_KICK_END_MAX = 2.2  # ... a taller one is an art credit
+_CUE_HEADING_LINES = 2  # a feature heading spans at most this many lines
+_CUE_TEXT_LINES = 2  # the level cue sits in this many lines after the heading
+_SPELL_FEATURE_MATCH = 85  # fuzz ratio of an owner feature to Spellcasting / Pact Magic
+_SPELL_CUE_LEVEL = 1  # a cue at this level under a spell feature is its own sub-heading
+_LEVEL_HEADER = "Level"  # the first header of the level table
 
 
 def _heading_like(t: str) -> bool:
     t = t.strip()
-    return 0 < len(t.split()) <= 6 and t[:1].isalpha() and not t.endswith((".", ",", ";", ":"))
+    return 0 < len(t.split()) <= _HEADING_MAX_WORDS and t[:1].isalpha() and not t.endswith((".", ",", ";", ":"))
 
 
 def _label(lines: list[Line], i: int, label: str) -> str | None:
@@ -43,19 +109,19 @@ def _label(lines: list[Line], i: int, label: str) -> str | None:
     wrapped value under its label; across a column break, the value must visibly continue (a trailing comma,
     hyphen or joining word, or a lowercase start)."""
     head = lines[i]
-    m = re.match(r"^\s*([A-Za-z ]{3,20}?)\s*[:;]\s*(.*)$", head.text)
-    if not m or not _like(m.group(1), label, 85):
+    m = _LABEL_LINE.match(head.text)
+    if not m or not _like(m.group(1), label, _LABEL_MATCH):
         return None
     parts = [m.group(2)]
-    for j in range(i + 1, min(i + 4, len(lines))):
+    for j in range(i + 1, min(i + _LABEL_WRAP, len(lines))):
         nl, nt = lines[j], lines[j].text.strip()
-        if re.match(r"^[A-Za-z ]{3,24}[:;]", nt):
+        if _NEXT_LABEL.match(nt):
             break
-        same_col = nl.page == head.page and abs(nl.box[0] - head.box[0]) < 4 * head.height
+        same_col = nl.page == head.page and abs(nl.box[0] - head.box[0]) < _SAME_COLUMN * head.height
         if same_col:
-            if nl.box[0] - head.box[0] < 0.4 * head.height:
+            if nl.box[0] - head.box[0] < _LABEL_FLUSH * head.height:
                 break
-        elif not (parts[-1].rstrip().endswith((",", "-")) or re.search(r"\b(?:and|or|of|from)$", parts[-1])
+        elif not (parts[-1].rstrip().endswith(_CONTINUED_ENDS) or _CONTINUES.search(parts[-1])
                   or nt[:1].islower()):
             break
         parts.append(nt)
@@ -64,7 +130,7 @@ def _label(lines: list[Line], i: int, label: str) -> str | None:
 
 # ---------- anchors and section bounds ----------
 def _is_class_features(t: str) -> bool:
-    return _heading_like(t) and _like(t, "Class Features", 85)
+    return _heading_like(t) and _like(t, _CLASS_FEATURES, _HEADING_MATCH)
 
 
 def _anchors(L: list[Line]) -> list[int]:
@@ -73,12 +139,13 @@ def _anchors(L: list[Line]) -> list[int]:
     cf_pages = {l.page for l in L if _is_class_features(l.text)}
     out = []
     for i, l in enumerate(L):
-        m = re.match(r"^\s*([A-Za-z ]{6,12})\s*[:;]", l.text)
-        if not m or not _like(m.group(1), "Hit Dice", 85):
+        m = _HIT_DICE_LINE.match(l.text)
+        if not m or not _like(m.group(1), _HIT_DICE, _HIT_DICE_MATCH):
             continue
-        if not any(_like(L[j].text[:22], "Hit Points at 1st Level", 80) for j in range(i + 1, min(i + 3, len(L)))):
+        if not any(_like(L[j].text[:_HIT_POINTS_PREFIX], _HIT_POINTS, _HIT_POINTS_MATCH)
+                   for j in range(i + 1, min(i + _HIT_POINTS_BEFORE, len(L)))):
             continue
-        if cf_pages & {l.page - 1, l.page, l.page + 1}:
+        if cf_pages & set(range(l.page - _PAGE_REACH, l.page + _PAGE_REACH + 1)):
             out.append(i)
     return out
 
@@ -87,9 +154,9 @@ def _class_heading(L: list[Line], a: int, lo: int, med: float) -> tuple[int | No
     """(index, name) of the chapter heading: the tallest heading line before the anchor on the anchor page or
     the two pages before it. The name is "" unless that heading is a known class."""
     page = L[a].page
-    cands = [i for i in range(lo, a) if L[i].page >= page - 2 and _heading_like(L[i].text)
-             and len(L[i].text.split()) <= 3 and not re.search(r"\d", L[i].text)
-             and sum(c.isalpha() for c in L[i].text) >= 3 and L[i].height >= 1.35 * med
+    cands = [i for i in range(lo, a) if L[i].page >= page - _HEADING_PAGES and _heading_like(L[i].text)
+             and len(L[i].text.split()) <= _CLASS_NAME_MAX_WORDS and not _HAS_DIGIT.search(L[i].text)
+             and sum(c.isalpha() for c in L[i].text) >= _MIN_LETTERS and L[i].height >= _HEADING_HEIGHT * med
              and not _is_class_features(L[i].text)]
     if not cands:
         return None, ""
@@ -110,25 +177,26 @@ def _group_end(L: list[Line], a: int, stop: int, cls: str) -> int | None:
     plural = SUBCLASS_GROUPS[cls][1]
     for i in range(a + 1, stop):
         t = L[i].text.strip()
-        if _heading_like(t) and len(t.split()) <= 4 and _squash(t).endswith("s") and _like(t, plural, 88):
+        if _heading_like(t) and len(t.split()) <= _GROUP_MAX_WORDS and _squash(t).endswith(_PLURAL_END) \
+                and _like(t, plural, _GROUP_MATCH):
             return i
     return None
 
 
 # ---------- fields ----------
 def _hd(text: str) -> dict | None:
-    m = re.search(r"Hit Dice\s*[:;]?\s*(\S+)", text, re.I)
-    d = re.fullmatch(r"(\d+)d(\d+)", fix_digits(m.group(1))) if m else None
+    m = _HIT_DICE_VALUE.search(text)
+    d = _DICE.fullmatch(fix_digits(m.group(1))) if m else None
     return {"number": int(d.group(1)), "faces": int(d.group(2))} if d else None
 
 
 def _abilities(value: str) -> list[str] | None:
     out = []
-    for tok in re.split(r",|\band\b|&", value):
+    for tok in _LIST_SPLIT.split(value):
         tok = tok.strip(" .")
         if not tok:
             continue
-        hit = next((v for k, v in ABILITIES.items() if _like(tok, k, 85)), None)
+        hit = next((v for k, v in ABILITIES.items() if _like(tok, k, _NAME_MATCH)), None)
         if hit is None:
             return None
         out.append(hit)
@@ -143,9 +211,9 @@ _WEAPONS = {"simple weapons": "simple", "martial weapons": "martial", "all simpl
 
 def _items(value: str) -> list[str]:
     value = re.sub(r"\s+", " ", value).strip(" .")
-    if not value or value.lower().startswith("none"):
+    if not value or value.lower().startswith(_NONE):
         return []
-    return [t.strip() for t in re.split(r",\s*(?![^()]*\))", value) if t.strip()]
+    return [t.strip() for t in _ITEM_SPLIT.split(value) if t.strip()]
 
 
 def _armor(value: str) -> list | None:
@@ -169,20 +237,20 @@ def _weapons(value: str) -> list | None:
 
 def _skills(value: str) -> list | None:
     v = re.sub(r"\s+", " ", value)
-    m = re.match(r"^choose (\w+)(?: skills?)? from (.*)$", v.strip(" ."), re.I)
+    m = _CHOOSE_FROM.match(v.strip(" ."))
     if m:
         count = _NUMBER_WORDS.get(m.group(1).lower())
         names = []
-        for tok in re.split(r",|\band\b", m.group(2)):
+        for tok in _LIST_SPLIT.split(m.group(2)):
             tok = tok.strip(" .")
             if not tok:
                 continue
-            hit = next((s for s in SKILLS if _like(tok, s, 85)), None)
+            hit = next((s for s in SKILLS if _like(tok, s, _NAME_MATCH)), None)
             if hit is None:
                 return None
             names.append(hit.lower())
         return [{"choose": {"from": names, "count": count}}] if count and names else None
-    m = re.match(r"^choose any (\w+)", v.strip(), re.I)
+    m = _CHOOSE_ANY.match(v.strip())
     if m and _NUMBER_WORDS.get(m.group(1).lower()):
         return [{"any": _NUMBER_WORDS[m.group(1).lower()]}]
     return None
@@ -190,21 +258,21 @@ def _skills(value: str) -> list | None:
 
 def _proficiencies(L: list[Line], a: int, end: int) -> tuple[list[str] | None, dict | None]:
     vals: dict[str, str] = {}
-    for i in range(a, min(end, a + 40)):
-        for label in ("Armor", "Weapons", "Tools", "Saving Throws", "Skills"):
+    for i in range(a, min(end, a + _PROFICIENCY_REACH)):
+        for label in _PROFICIENCY_LABELS:
             if label not in vals:
                 v = _label(L, i, label)
                 if v is not None:
                     vals[label] = v
-    saves = _abilities(vals["Saving Throws"]) if "Saving Throws" in vals else None
+    saves = _abilities(vals[_SAVES_LABEL]) if _SAVES_LABEL in vals else None
     sp: dict = {}
-    if "Armor" in vals and (arm := _armor(vals["Armor"])):
+    if _ARMOR_LABEL in vals and (arm := _armor(vals[_ARMOR_LABEL])):
         sp["armor"] = arm
-    if "Weapons" in vals and (wpn := _weapons(vals["Weapons"])):
+    if _WEAPONS_LABEL in vals and (wpn := _weapons(vals[_WEAPONS_LABEL])):
         sp["weapons"] = wpn
-    if "Tools" in vals and (tools := _items(vals["Tools"])):
+    if _TOOLS_LABEL in vals and (tools := _items(vals[_TOOLS_LABEL])):
         sp["tools"] = [t.lower() for t in tools]
-    if "Skills" in vals and (sk := _skills(vals["Skills"])):
+    if _SKILLS_LABEL in vals and (sk := _skills(vals[_SKILLS_LABEL])):
         sp["skills"] = sk
     return saves, sp or None
 
@@ -212,17 +280,17 @@ def _proficiencies(L: list[Line], a: int, end: int) -> tuple[list[str] | None, d
 def _multiclassing(text: str) -> dict | None:
     """Only when the class pages print it (TCE does; the PHB prints multiclassing in chapter 6)."""
     flat = re.sub(r"\s+", " ", text)
-    if not re.search(r"Ability Score Minimum", flat, re.I):
+    if not _MULTI_MINIMUM.search(flat):
         return None
     req: dict = {}
-    for word, score in re.findall(r"\b(?:an?|and)\s+([A-Z][a-z]+)\s+score of (\d+)", flat):
+    for word, score in _MULTI_REQUIREMENT.findall(flat):
         ab = ABILITIES.get(word)
         if ab:
             req[ab] = int(score)
     if not req:
         return None
     out: dict = {"requirements": req}
-    m = re.search(r"Proficiencies Gained\..*?:\s*(.*?)\.(?:\s|$)", flat)
+    m = _MULTI_GAINED.search(flat)
     if m:
         gained: dict = {}
         for t in _items(m.group(1)):
@@ -231,7 +299,7 @@ def _multiclassing(text: str) -> dict | None:
                 gained.setdefault("armor", []).extend(x for x in _ARMOR[key] if x not in gained.get("armor", []))
             elif key in _WEAPONS:
                 gained.setdefault("weapons", []).append(_WEAPONS[key])
-            elif "tools" in key or "kit" in key:
+            elif any(w in key for w in _TOOL_WORDS):
                 gained.setdefault("tools", []).append(key)
             else:
                 gained = {}
@@ -242,21 +310,21 @@ def _multiclassing(text: str) -> dict | None:
 
 
 def _features_col(t: Table) -> int | None:
-    return next((i for i, h in enumerate(t.headers) if _squash(h).endswith("features")), None)
+    return next((i for i, h in enumerate(t.headers) if _squash(h).endswith(_FEATURES_HEADER)), None)
 
 
 def _cell_features(cell: str) -> list[str]:
     cell = re.sub(r"\s+", " ", cell).strip()
-    if cell in ("", "-", "—"):
+    if cell in _EMPTY_CELLS:
         return []
-    return [x.strip() for x in re.split(r",\s*(?![^()]*\))", cell) if x.strip() and x.strip() not in ("-", "—")]
+    return [x.strip() for x in _ITEM_SPLIT.split(cell) if x.strip() and x.strip() not in _EMPTY_CELLS]
 
 
 def _is_gain(name: str, cls: str, level: int) -> bool:
     if level not in SUBCLASS_LEVELS.get(cls, []):
         return False
     s = _squash(name)
-    return s == _squash(SUBCLASS_GROUPS[cls][0]) or s.endswith("feature") or s.endswith("features")
+    return s == _squash(SUBCLASS_GROUPS[cls][0]) or s.endswith(_GAIN_SUFFIXES)
 
 
 def _majority_spelling(names: list[str]) -> dict[str, str]:
@@ -268,7 +336,7 @@ def _majority_spelling(names: list[str]) -> dict[str, str]:
     out = {}
     for n, c in counts.items():
         if c == 1:
-            best = max((m for m in counts if m != n and counts[m] >= 2 and _like(n, m, 92)),
+            best = max((m for m in counts if m != n and counts[m] >= _REPEATED and _like(n, m, _MISREAD_MATCH)),
                        key=lambda m: counts[m], default=None)
             if best:
                 out[n] = best
@@ -310,9 +378,9 @@ def _feature_names(refs: list | None) -> list[str]:
     for r in refs or []:
         n = _base(_ref_name(r))
         sq = _squash(n)
-        if isinstance(r, dict) and (sq.endswith("feature") or sq.endswith("features")):
+        if isinstance(r, dict) and sq.endswith(_GAIN_SUFFIXES):
             continue
-        if re.search(r"improvements?$", sq) and sq != "abilityscoreimprovement":
+        if _IMPROVEMENT.search(sq) and sq != _ASI_NAME:
             continue
         if not any(_squash(n) == _squash(o) for o in out):
             out.append(n)
@@ -330,7 +398,7 @@ def _feature_sections(L: list[Line], a: int, end: int, names: list[str], skip: s
             continue
         for n in names:
             r = fuzz.ratio(_squash(L[i].text), _squash(n))
-            if r >= 85:
+            if r >= _SECTION_MATCH:
                 scored.append((-r, i, n))
     found: dict[str, int] = {}
     taken: set[int] = set()
@@ -394,7 +462,7 @@ def _entries(L: list[Line], sections: list[tuple[str, int]], end: int, skip: set
             t = L[j].text.strip()
             if j in skip:  # the level table, printed in the column after a feature
                 continue
-            if j in heads or (_heading_like(t) and any(_like(t, h, 90) for h in _SECTION_HEADS)):
+            if j in heads or (_heading_like(t) and any(_like(t, h, _SECTION_HEAD_MATCH) for h in _SECTION_HEADS)):
                 break
             body.append(L[j])
         out.append({"type": "entries", "name": name, "entries": _paragraphs(body) if body else []})
@@ -414,7 +482,7 @@ def _find_table(ctx: ParseContext, first: int, last: int) -> Table | None:
         pg: Page | None = ctx.pages.get(n)
         if pg is None:
             continue
-        t = read_table(pg, "Level")
+        t = read_table(pg, _LEVEL_HEADER)
         if t is not None and _features_col(t) is not None:
             return t
     return None
@@ -427,9 +495,9 @@ def _sidekick_anchors(L: list[Line], med: float) -> list[tuple[int, str]]:
     out = []
     for i, l in enumerate(L):
         t = l.text.strip()
-        if not (_heading_like(t) and len(t.split()) <= 2 and l.height >= 1.1 * med):
+        if not (_heading_like(t) and len(t.split()) <= _KICK_MAX_WORDS and l.height >= _KICK_HEIGHT * med):
             continue
-        window = _join_text([x.text.strip() for x in L[i + 1:i + 16]])
+        window = _join_text([x.text.strip() for x in L[i + 1:i + _KICK_WINDOW]])
         m = _SIDEKICK.search(re.sub(r"\s+", " ", window))
         if m and _squash(m.group(1)) == _squash(t):
             out.append((i, m.group(1)))
@@ -441,7 +509,7 @@ def _sidekick_end(L: list[Line], i: int, stop: int, med: float) -> int:
     set far taller still, are not headings)."""
     for j in range(i + 1, stop):
         t = L[j].text.strip()
-        if _heading_like(t) and 1.4 * med <= L[j].height <= 2.2 * med:
+        if _heading_like(t) and _KICK_END_MIN * med <= L[j].height <= _KICK_END_MAX * med:
             return j
     return stop
 
@@ -464,19 +532,21 @@ def _cued_headings(L: list[Line], a: int, end: int, sections: list[tuple[str, in
     i = a + 1
     while i < end:
         t = L[i].text.strip()
-        if i in matched or i in skip or not _heading_like(t) or any(_like(t, h, 90) for h in _SECTION_HEADS) \
+        if i in matched or i in skip or not _heading_like(t) \
+                or any(_like(t, h, _SECTION_HEAD_MATCH) for h in _SECTION_HEADS) \
                 or (i - 1 >= 0 and (i - 1) in matched):
             i += 1
             continue
         k = i + 1
-        while k < min(end, i + 2) and k not in skip and _heading_like(L[k].text) and k not in matched:
+        while k < min(end, i + _CUE_HEADING_LINES) and k not in skip and _heading_like(L[k].text) \
+                and k not in matched:
             k += 1
-        cue_text = fix_digits(" ".join(L[j].text.strip() for j in range(k, min(end, k + 2))))
+        cue_text = fix_digits(" ".join(L[j].text.strip() for j in range(k, min(end, k + _CUE_TEXT_LINES))))
         m = _HEAD_CUE.match(cue_text) or _LABEL_CUE.match(cue_text)
         lvl = ordinal(fix_digits(m.group(1).replace(" ", "")).rstrip(",")) if m else None
         if lvl is not None:
             owner = max(((j, n) for n, j in sections if j < i), default=(0, ""))[1]
-            if not (lvl == 1 and any(_like(owner, s, 85) for s in _SPELL_FEATURES)):
+            if not (lvl == _SPELL_CUE_LEVEL and any(_like(owner, s, _SPELL_FEATURE_MATCH) for s in _SPELL_FEATURES)):
                 out.append((" ".join(L[j].text.strip() for j in range(i, k)), m.group(0)))
         i = k
     return out
@@ -507,15 +577,28 @@ def _build(L: list[Line], ctx: ParseContext, cls: str, start: int, a: int, end: 
     return p
 
 
-def parse_classes(body: list[Line], ctx: ParseContext) -> list[Parsed]:
-    """Parse every class chapter in `body` (reading-ordered lines of the whole book), then the TCE sidekick
-    classes (Expert, Spellcaster, Warrior), which print no Hit Dice line."""
+@dataclass
+class ClassSpan:
+    """One class chapter found in the book: its lines `L[start:end]`, anchored at the Hit Dice line `a`."""
+    L: list[Line]
+    cls: str
+    start: int
+    a: int
+    end: int
+    table: Table | None
+    src: str
+    sidekick: bool = False
+
+
+def find_classes(body: list[Line], ctx: ParseContext) -> list[ClassSpan]:
+    """Every class chapter in `body` (reading-ordered lines of the whole book), then the TCE sidekick classes
+    (Expert, Spellcaster, Warrior), which print no Hit Dice line."""
     L = character_body(body, ctx)
     if not L:
         return []
     med = statistics.median(l.height for l in L) or 1.0
     anchors = _anchors(L)
-    out: list[Parsed] = []
+    out: list[ClassSpan] = []
     prev_end = 0
     for k, a in enumerate(anchors):
         nxt = anchors[k + 1] if k + 1 < len(anchors) else len(L)
@@ -531,15 +614,26 @@ def parse_classes(body: list[Line], ctx: ParseContext) -> list[Parsed]:
         prev_end = end
         table = _find_table(ctx, L[start].page, L[a].page + 1)
         src = class_source(cls, ctx.source) if cls else ""
-        out.append(_build(L, ctx, cls, start, a, end, table, src))
+        out.append(ClassSpan(L, cls, start, a, end, table, src))
     kicks = _sidekick_anchors(L, med)
     for k, (a, cls) in enumerate(kicks):
         stop = min(kicks[k + 1][0] if k + 1 < len(kicks) else len(L), a + _MAX_SECTION)
         end = _sidekick_end(L, a, stop, med)
         table = _find_table(ctx, L[a].page, L[end - 1].page)
         # a sidekick class is defined by the book that prints it
-        out.append(_build(L, ctx, cls, a, a, end, table, ctx.source, sidekick=True))
+        out.append(ClassSpan(L, cls, a, a, end, table, ctx.source, sidekick=True))
     return out
+
+
+def read_class(span: ClassSpan, ctx: ParseContext) -> Parsed:
+    """The class a span holds: its fields, entries and checks."""
+    return _build(span.L, ctx, span.cls, span.start, span.a, span.end, span.table, span.src, span.sidekick)
+
+
+def parse_classes(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    """Every class in `body`, through the Class layout."""
+    from ..layouts import parse_as
+    return parse_as(EntityType.CLASS, body, ctx)
 
 
 # ---------- checks ----------
