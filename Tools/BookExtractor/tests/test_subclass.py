@@ -1,9 +1,11 @@
 import dataclasses
 import json
+import re
 from pathlib import Path
 
 import jsonschema
 
+from bookextractor.entity_types import EntityType
 from bookextractor.layout import reading_order
 from bookextractor.model import load_ocr_page
 from bookextractor.pages import classify_page
@@ -106,6 +108,17 @@ def test_feature_levels_backwards():   # two subclasses read as one: the levels 
 def test_parent_class_unknown():
     c = check(subclass_checks({"className": "Gunslinger", "subclassFeatures": []}), "parent-class-known")
     assert not c.passed and "Gunslinger" in c.reason
+
+
+def test_subclass_without_a_class_is_rejected_and_listed():
+    # BGG's "Barbarian: Path of the Giant" label with the class swapped for one the book does not know
+    slug, source, ns = BOOKS["bgg"]
+    pages = {n: load_ocr_page(FIX / "bgg" / f"{n:03d}.json", n) for n in ns}
+    body = [l for n in sorted(pages) if classify_page(pages[n]) in ("rules", "art") for l in reading_order(pages[n])]
+    body = [dataclasses.replace(l, text=re.sub(r"^barbarian\s*:", "Gunslinger:", l.text, flags=re.I)) for l in body]
+    ctx = ParseContext(slug=slug, source=source, pages=pages)
+    assert parse_subclasses(body, ctx) == []
+    assert ctx.cache["rejected"] == [(EntityType.SUBCLASS, "Path of the Giant", ["className"])]
 
 
 def test_subclass_schema():

@@ -126,6 +126,7 @@ class Monster2014Layout:
     SWARM = monster._SWARM
 
     def find(self, body: list[Line], ctx: ParseContext) -> list[Block]:
+        # `Block.start`, `end` and `lines` index the span's filtered line list `s.L`, not `body`
         return [Block(s.start, s.end, s.L[s.start:s.end], {"span": s}) for s in monster.find_monsters(body)]
 
     def read(self, block: Block, ctx: ParseContext) -> list[EntityBuilder]:

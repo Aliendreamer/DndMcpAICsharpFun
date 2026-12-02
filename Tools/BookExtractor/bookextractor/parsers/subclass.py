@@ -33,7 +33,7 @@ from ..layout import fix_digits
 from ..model import Line
 from . import ParseContext, Parsed
 from .charcommon import SMALL_WORDS as _SMALL
-from .charcommon import SUBCLASS_GROUPS, SUBCLASS_LEVELS, character_body, class_source, ordinal, squash, vertical
+from .charcommon import PHB_SOURCE, SUBCLASS_GROUPS, SUBCLASS_LEVELS, character_body, class_source, ordinal, squash, vertical
 from .charcommon import heading_like as _heading_like
 from .charcommon import like as _like
 from .charcommon import tidy_case as _tidy_case
@@ -390,7 +390,7 @@ def _cue_name(L: list[Line], i: int, feats: list[_Feature]) -> tuple[str, Check 
 def _make(L: list[Line], i: int, sec_end: int, name: str, cls: str | None, feats: list[_Feature],
           ctx: ParseContext, repaired: Check | None = None) -> Parsed:
     csrc = class_source(cls, ctx.source) if cls else ""
-    ssrc = "" if ctx.source == "PHB" else ctx.source
+    ssrc = "" if ctx.source == PHB_SOURCE else ctx.source
     short = _short_name(name, cls or "")
     first = min(f.level for f in feats)
     refs = [f"{name}|{cls or ''}|{csrc}|{short}|{ssrc}|{first}"]
@@ -403,7 +403,7 @@ def _make(L: list[Line], i: int, sec_end: int, name: str, cls: str | None, feats
         top = max(top, f.level)
     lines = L[i:sec_end]
     fields = {
-        "className": cls, "classSource": (csrc or "PHB") if cls else None, "shortName": short,
+        "className": cls, "classSource": (csrc or PHB_SOURCE) if cls else None, "shortName": short,
         "subclassFeatures": refs,
         "entries": _entries(L, feats, sec_end) or None,
     }

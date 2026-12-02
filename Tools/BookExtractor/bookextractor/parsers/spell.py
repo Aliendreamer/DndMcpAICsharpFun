@@ -21,14 +21,18 @@ _DIGIT = str.maketrans({"I": "1", "i": "1", "l": "1", "O": "0", "o": "0", "S": "
 _NUM = r"[0-9IiOoSZBl]+"
 _LEVEL = re.compile(r"^([0-9IlOSZB]{1,2})(?:st|nd|rd|th)[- ]?[Ll]evel\s*([A-Za-z]{6,})\s*(\(\s*\w*\s*\)?)?$")
 _CANTRIP = re.compile(r"^([A-Za-z]{6,})\s+cantrip\s*(\(\s*\w*\s*\)?)?$", re.I)
+STAT_END_GAP_FACTOR = 0.9  # x median line height: the gap after a summoned stat block's actions that ends it
+# casting-time unit as printed -> 5etools unit
 _TIME_UNITS = {"action": "action", "bonus action": "bonus", "reaction": "reaction", "round": "round",
                "minute": "minute", "hour": "hour", "day": "day"}
+# a casting time's number and unit ("1 bonus action", "10 minutes"), tolerant of OCR digit noise
 _TIME = re.compile(rf"^({_NUM})\s*(bonus action|action|reaction|round|minute|hour|day)s?\b", re.I)
 _PAGE_FURNITURE = re.compile(r"^(?:part \d+\s*\|?\s*spells|spells\s*\|?\s*part \d+|chapter \d+\W.*)$", re.I)
 _WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 _HIGHER = re.compile(r"\bat higher levels?\.\s*", re.I)
 # a sidebar label before the name: "Spell: Chaos Bolt" (GGR)
 _LABEL = re.compile(r"^\s*spell\s*:\s*", re.I)
+# OCR's "Ist"/"lst" for "1st" (ORDINAL on the layout)
 _ORD = re.compile(r"\b[Il](?=st\b)")
 CASTING_TIME = LABELS[0]  # the label right below a level line anchors a spell
 STAT_ANCHOR = "Armor Class"  # the label that confirms a creature stat block printed inside a spell
@@ -308,7 +312,7 @@ def _parse_block(L: list[Line], med: float, i: int, end: int) -> Parsed:
                     after_actions = True
                     continue
                 g = _col_gap(L[x - 1], l)
-                if not (after_actions and g is not None and g >= 0.9 * med and not _ENTRY.match(l.text)):
+                if not (after_actions and g is not None and g >= STAT_END_GAP_FACTOR * med and not _ENTRY.match(l.text)):
                     continue
             in_block = False
         if _stat_block_at(L, x, end):

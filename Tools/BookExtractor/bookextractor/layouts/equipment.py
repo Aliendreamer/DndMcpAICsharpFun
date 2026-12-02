@@ -66,6 +66,9 @@ class Item2014Layout(_Interleaved2014Layout):
     LEAD = gear._LEAD
     COLON_LEAD = gear._COLON_LEAD
     METAL = gear._METAL
+    WEIGHT_LEAD = gear._WEIGHT_LEAD
+    PAGE_NUMBER = gear._PAGE_NUMBER
+    GOODS_HEADERS = gear.GOODS_HEADERS
 
 
 for _layout in (Weapon2014Layout, Armor2014Layout, Item2014Layout):

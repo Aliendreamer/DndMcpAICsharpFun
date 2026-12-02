@@ -68,10 +68,12 @@ _CAPS_MIN_LEN = 2  # and is longer than this
 _DIGIT = re.compile(r"\d")
 _START_GAP = 3  # an Armor Class line this many lines or fewer after a block's start is the same block
 _SIZE_LINE_BEFORE = (1, 2)  # the size line is this many lines above the Armor Class line
-_TOUCH_GAP_MIN = -0.3  # a line may overlap the one below by this many line heights and still touch it
+_TOUCH_GAP_MIN = -0.3  # a line may overlap the one below by this many line heights and still touch it (a heading
+# touching the size line, a name's continuation touching the name)
 _TOUCH_GAP_MAX = 0.6  # a heading touches the size line within this many line heights
 _TOUCH_TALLER = 1.1  # a touching heading is this much taller than the size line
-_NAME_REL = 1.2  # a name is this much taller than the page's median line
+_NAME_REL = 1.2  # a name is this much taller than the page's median line (a name's continuation line and the
+# end of a block's text are held to it too)
 _NAME_SCAN = 400  # lines around the size line searched for the name
 _NAME_GAP_MAX = 6  # the name is within this many size-line heights above the size line
 _NAME_FALLBACK = 3  # the fallback name is one of this many lines directly above the size line

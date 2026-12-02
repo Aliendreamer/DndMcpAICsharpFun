@@ -98,6 +98,10 @@ class God2014Layout(_Interleaved2014Layout, SectionConstants):
     DOMAINS = god.DOMAINS
     DISPLAY = god._DISPLAY
     SIBLING_FACTOR = god._SIBLING_FACTOR
+    GROUP_OF_GODS = god._GROUP_OF_GODS  # a heading naming a group of gods ("The Dwarven Deities")
+    NO_CLERICS = god._NO_CLERICS  # a domains cell reading "No clerics"
+    ALIGNMENTS = god._ALIGNMENTS  # the alignment codes a table's alignment cell holds
+    DISPLAY_MIN = god._DISPLAY_MIN  # lines a section needs for its median to tell display text from body text
 
 
 class VehicleMount2014Layout(_Interleaved2014Layout):
@@ -136,6 +140,7 @@ class DiseasePoison2014Layout(_Interleaved2014Layout):
     OFFER = hazard_rules._OFFER  # intro text offering diseases "described below"
     LEAD = hazard_rules._LEAD
     EVIDENCE = hazard_rules._EVIDENCE
+    OTHER_TYPE = hazard_rules._OTHER_TYPE  # a poison or potion row: DiseasePoison and MagicItem rows
 
 
 class Condition2014Layout(_Interleaved2014Layout):

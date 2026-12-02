@@ -48,6 +48,7 @@ from .equipment import (_MONEY, AMMUNITION_GROUP, ARMOR_HEADERS, WEAPON_HEADERS,
 from .monster import _join_text
 from .monster import _title as title_name
 
+GOODS_HEADERS = ["Cost", "Goods"]  # the trade goods table's headers (its label is in column 1)
 # (headers, label column); a more specific header set first: ["Item", "Cost"] also matches the wider tables
 _TABLES: list[tuple[list[str], int]] = [
     (["Item", "Cost", "Speed", "Carrying Capacity"], 0),
@@ -55,17 +56,17 @@ _TABLES: list[tuple[list[str], int]] = [
     (["Item", "Cost", "Weight"], 0),
     (["Renaissance Item", "Cost", "Weight"], 0),
     (["Modern Item", "Cost", "Weight"], 0),
-    (["Cost", "Goods"], 1),
+    (GOODS_HEADERS, 1),
     (["Coin", "cp", "sp", "ep", "gp", "pp"], 0),
     (["Item", "Cost"], 0),
 ]
+TACK_TITLE = "tack, harness, and drawn vehicles"  # the mixed table whose rows are drawn vehicles or tack
 # printed table title -> 5etools type code (None: the table mixes kinds)
 _TITLES: dict[str, str | None] = {
     "adventuring gear": "G", "tools": "T", "mounts and other animals": "MNT", "waterborne vehicles": "SHP",
     "food, drink, and lodging": "FD", "trade goods": "TG", "standard exchange rates": "$C", "explosives": "EXP|DMG",
-    "tack, harness, and drawn vehicles": None,
+    TACK_TITLE: None,
 }
-TACK_TITLE = "tack, harness, and drawn vehicles"  # the mixed table whose rows are drawn vehicles or tack
 PACK_INCLUDES = "Includes"  # a pack's lead-in continues "Includes ..."
 CURRENCY_VALUE_HEAD = re.compile(r"^value\b", re.I)  # the currency matrix's value column header
 CURRENCY_WORD = re.compile(r"\bcurrency\b", re.I)  # a currency matrix's row label
@@ -80,6 +81,15 @@ _GROUPS = {"ammunition": "A", "arcane focus": "SCF", "druidic focus": "SCF", "ho
 _OTHER_TYPE = re.compile(r"^\s*(poison\b|potion of\b)", re.I)  # DiseasePoison and MagicItem rows
 _FOOTNOTE_ONLY = re.compile(r"^[*†‡]+$")
 _WHOLE = re.compile(r"^\d{1,3}(?:,\d{3})+$|^\d+$")
+_TIER = re.compile(r"^([\d,]+)\s*gp\s+(gemstones|art objects)$", re.I)  # DMG treasure tier: "50 gp Gemstones"
+_STONE = re.compile(r"^(?P<name>[^()]+?)\s*\((?P<desc>[^()]*)\)$")  # a treasure row: "Azurite (opaque mottled blue)"
+_SMALL = r"(?:of|and|or|the|a|an)"  # the lower-case words a lead-in name may hold
+_LEAD = re.compile(r"^(?P<name>[A-Z][A-Za-z'’-]*(?:,? (?:[A-Z][A-Za-z'’-]*|" + _SMALL + r"))*)"
+                   r"(?:\s*\((?P<paren>[^)]*)\))?\.\s+(?P<rest>\S.*)$")  # "Name (paren). Rest of the paragraph"
+_CHAPTER = re.compile(r"(?i)^chapter\s+(\d+)\s*:\s*[A-Z]")  # a chapter title: "Chapter 5: Equipment"
+_METAL = re.compile(r"\b(copper|silver|electrum|gold|platinum)\b", re.I)  # a coin's metal named in a row label
+_WEIGHT_LEAD = re.compile(r"^(\S+\s*(?:[lI]bs?|oz)\.?)")  # the weight opening an ammunition's cell
+_PAGE_NUMBER = re.compile(r"\d{1,3}\W?")  # a printed page number ("15:"), matched whole
 
 
 def _norm(t: str) -> str:
@@ -210,7 +220,7 @@ def _ammunition(page: Page, seen: set) -> list[Parsed]:
         name = f"{age} {_lower_first(r.label)}" if labels.count(r.label.lower()) > 1 else r.label
         c = {h: x.strip() for h, x in r.raw.items()}
         cell = c.get("Weight Properties", c.get("Weight", ""))
-        m = re.match(r"^(\S+\s*(?:[lI]bs?|oz)\.?)", cell)
+        m = _WEIGHT_LEAD.match(cell)
         weight = m.group(1) if m else cell
         f: dict = {"type": "AF|DMG"}
         _set(f, "value", cost_value(c.get("Cost", "")))
@@ -225,9 +235,6 @@ def _ammunition(page: Page, seen: set) -> list[Parsed]:
 
 
 # ---------- DMG treasure tables: gemstones and art objects ----------
-_TIER = re.compile(r"^([\d,]+)\s*gp\s+(gemstones|art objects)$", re.I)
-_STONE = re.compile(r"^(?P<name>[^()]+?)\s*\((?P<desc>[^()]*)\)$")
-
 
 def _die_tables(page: Page) -> list[tuple[list[list[Line]], str, int, Line]]:
     """(rows as label lines, kind 'gem'/'art', value in copper, tier title line) for each gemstone or art object
@@ -291,9 +298,6 @@ def _treasure(page: Page) -> list[Parsed]:
 
 
 # ---------- lead-in paragraphs ----------
-_SMALL = r"(?:of|and|or|the|a|an)"
-_LEAD = re.compile(r"^(?P<name>[A-Z][A-Za-z'’-]*(?:,? (?:[A-Z][A-Za-z'’-]*|" + _SMALL + r"))*)"
-                   r"(?:\s*\((?P<paren>[^)]*)\))?\.\s+(?P<rest>\S.*)$")
 _PACK = re.compile(r"^(?P<name>.+ Pack)$")
 _COLON_LEAD = re.compile(r"^(?P<name>[A-Z][A-Za-z'’-]*(?: [A-Z][A-Za-z'’-]*){0,2}):\s+(?P<rest>\S.*)$")
 
@@ -380,7 +384,6 @@ def _key(name: str) -> str:
     return " ".join(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words)
 
 
-_CHAPTER = re.compile(r"(?i)^chapter\s+(\d+)\s*:\s*[A-Z]")
 
 
 def _chapters(body: list[Line]) -> list[int | None]:
@@ -413,7 +416,7 @@ def _table_boxes(ctx: ParseContext) -> dict[int, list[tuple]]:
     out: dict[int, list[tuple]] = {}
     for n, page in ctx.pages.items():
         heads = [h for h, _ in _TABLES] + [WEAPON_HEADERS, ARMOR_HEADERS, ["Container", "Capacity"]]
-        tabs = [t for h in heads for t in read_row_tables(page, h, 1 if h == ["Cost", "Goods"] else 0)]
+        tabs = [t for h in heads for t in read_row_tables(page, h, 1 if h == GOODS_HEADERS else 0)]
         tabs += [t for t, _ in _weapon_tables(page)]
         boxes = []
         for t in tabs:
@@ -440,7 +443,7 @@ def _outside_tables(body: list[Line], boxes: dict[int, list[tuple]]) -> list[Lin
         if footnote:
             footnote = not t.endswith(SENTENCE_END)
             continue
-        if inside(l) or CHAPTER_RUNNING_HEAD.match(t) or re.fullmatch(r"\d{1,3}\W?", t):
+        if inside(l) or CHAPTER_RUNNING_HEAD.match(t) or _PAGE_NUMBER.fullmatch(t):
             continue
         out.append(l)
     return out
@@ -656,9 +659,6 @@ def _priced_headings(L: list[Line]) -> list[Parsed]:
 
 # ---------- currency matrix ----------
 _COST_CELL = re.compile(r"^(\d{1,3}(?:,\d{3})+|\d+)\s*(cp|sp|ep|gp|pp)$", re.I)
-
-
-_METAL = re.compile(r"\b(copper|silver|electrum|gold|platinum)\b", re.I)
 
 
 def _coin_name_check(name: str) -> Check:

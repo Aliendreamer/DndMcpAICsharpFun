@@ -170,7 +170,8 @@ _LEFTOVER_SHARE = 0.1  # ... or this share of its lines
 _PLAIN_MIN = 3  # a name's plural "s" comes off a name longer than this
 _ENTRY_TITLE_MIN = 4  # another entry's title names it when it is this many letters long at least
 _HEADING_WORD_MIN = 3  # ... one of this many letters at least
-_HEADING_ENDS = (".", ",", ";", "-")  # a heading line does not end in one (a bold lead-in ends in a full stop)
+_WORLD_HEADING_ENDS = (".", ",", ";", "-")  # a heading line does not end in one (a bold lead-in ends in a full stop)
+# deliberately no ":" (unlike sections._HEADING_ENDS): the heading test rejects a colon anywhere in the line
 _APOSTROPHE_WORD = re.compile(r"[a-z]['’][A-Z]")  # "d'Arc": a capital after an apostrophe still heads a word
 _DOUBT_REACH = 4  # a heading is over prose when a prose line follows within this many lines
 _PARALLEL_LAST_MIN = 4  # a heading named in parallel with the section's own shares a last word of this many letters
@@ -514,7 +515,7 @@ def _heading_line(t: str) -> bool:
     ..."), no leading number (a table row)."""
     t = t.strip()
     words = _HEAD_WORD.findall(t)
-    if not words or len(t.split()) > _HEADING_WORDS or not t[:1].isalpha() or t.endswith(_HEADING_ENDS) or ":" in t:
+    if not words or len(t.split()) > _HEADING_WORDS or not t[:1].isalpha() or t.endswith(_WORLD_HEADING_ENDS) or ":" in t:
         return False
     if not any(len(x) >= _HEADING_WORD_MIN for x in words) or prose(t):
         return False

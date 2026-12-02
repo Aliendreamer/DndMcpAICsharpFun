@@ -50,6 +50,7 @@ ARMOR_HEADERS = ["Armor", "Cost", "Armor Class (AC)", "Strength", "Stealth", "We
 _COIN = {"cp": 1, "sp": 10, "ep": 50, "gp": 100, "pp": 1000}
 _DASH = re.compile(r"^[-–—]+$")
 _COST = re.compile(r"^(\d{1,3}(?:,\d{3})+|\d+)\s*(cp|sp|ep|gp|pp)\.?$", re.I)
+_MONEY = re.compile(r"\b(\d{1,3}(?:,\d{3})+|\d+)\s*(cp|sp|ep|gp|pp)\b", re.I)  # a price printed inside a line of text
 # "5 lb. (full)": a bracketed note after the unit (the PHB waterskin)
 _WEIGHT = re.compile(r"^(\d+/\d+|\d*\.\d+|\d+)\s*([lI]bs?|oz)\.?(?:\s*\([a-z ]+\))?$")
 DAMAGE_TYPES = {"acid": "A", "bludgeoning": "B", "cold": "C", "fire": "F", "force": "O", "lightning": "L",
@@ -424,7 +425,6 @@ def read_armor(body: list[Line], ctx: ParseContext) -> list[Parsed]:
 
 
 # ---------- printed outside a table ----------
-_MONEY = re.compile(r"\b(\d{1,3}(?:,\d{3})+|\d+)\s*(cp|sp|ep|gp|pp)\b", re.I)
 
 
 def is_heading(L: list[Line], i: int) -> bool:
@@ -502,7 +502,7 @@ def _armor_blocks(L: list[Line]) -> list[Parsed]:
         f: dict = {}
         kind = _ARMOR_GROUP[next(iter(kinds))] if len(kinds) == 1 else None
         _set(f, "type", kind)
-        ac = _AC.match(stats["AC"])
+        ac = _AC.match(stats[ARMOR_REQUIRED_STAT])
         if ac:
             f["ac"] = int(ac.group(1))
         st = stats.get("Strength", "")

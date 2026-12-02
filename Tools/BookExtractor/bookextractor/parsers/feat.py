@@ -332,7 +332,8 @@ def _prerequisite_line(L: list[Line], i: int, end: int) -> tuple[str | None, int
     j = i + 1
     while j < end and not _PREREQ.match(L[j].text.strip()) and \
             (_PREREQ_JOINER.search(text) or text.count("(") > text.count(")")
-             or (len(L[j].text.split()) <= _PREREQ_SHORT_WORDS and _is_head(L[j].text.strip()) and not _feat_head(L, j, i - 1))):
+             or (len(L[j].text.split()) <= _PREREQ_SHORT_WORDS and _is_head(L[j].text.strip())
+                 and not _feat_head(L, j, i - 1))):
         text = _join_text([text, L[j].text.strip()])
         j += 1
     return text, j

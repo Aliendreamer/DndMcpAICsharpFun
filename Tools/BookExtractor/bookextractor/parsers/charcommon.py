@@ -35,6 +35,7 @@ SUBCLASS_LEVELS = {
     "Warlock": [1, 6, 10, 14], "Wizard": [2, 6, 10, 14], "Artificer": [3, 5, 9, 15],
 }
 
+PHB_SOURCE = "PHB"  # the 5etools source key of the Player's Handbook (2014)
 # 5etools ClassSource: empty when the class is defined in PHB.
 CLASS_SOURCE = {**{c: "" for c in SUBCLASS_LEVELS if c != "Artificer"}, "Artificer": "TCE"}
 
@@ -42,7 +43,7 @@ CLASS_SOURCE = {**{c: "" for c in SUBCLASS_LEVELS if c != "Artificer"}, "Artific
 def class_source(cls: str, ctx_source: str) -> str:
     """ClassSource for a feature ref. A class defined in the book being parsed uses that book's source
     (unless it is PHB, which is the empty source)."""
-    if ctx_source != "PHB" and CLASS_SOURCE.get(cls) == ctx_source:
+    if ctx_source != PHB_SOURCE and CLASS_SOURCE.get(cls) == ctx_source:
         return ctx_source
     return CLASS_SOURCE.get(cls, "")
 

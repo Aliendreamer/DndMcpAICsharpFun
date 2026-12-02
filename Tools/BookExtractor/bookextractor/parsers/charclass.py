@@ -19,6 +19,8 @@ from ..model import Line, Page
 from ..tables import Table, read_table
 from . import ParseContext, Parsed
 from .charcommon import ABILITIES, SKILLS, SUBCLASS_GROUPS, SUBCLASS_LEVELS, character_body, class_source, ordinal, with_sidebars
+from .charcommon import HAS_DIGIT as _HAS_DIGIT
+from .charcommon import HEADING_MAX_WORDS as _HEADING_MAX_WORDS
 from .charcommon import like as _like
 from .charcommon import squash as _squash
 from .monster import _join_text
@@ -32,7 +34,6 @@ _NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 _FIRST_GRANT = re.compile(r"\s*\((?:one use|1 use|1 extra|\d/rest)\)\s*$", re.I)
 _SIDEKICK = re.compile(r"sidekick gains ?the following class features\b.{0,80}?summarized on the (\w+) table", re.I)
 _PAREN = re.compile(r"\s*\([^)]*\)\s*$")
-_HEADING_MAX_WORDS = 6  # a heading line has at most this many words
 _HEADING_MATCH = 85  # fuzz ratio of a heading to the printed one
 _CLASS_FEATURES = "Class Features"  # the heading over a class's features
 _LABEL_LINE = re.compile(r"^\s*([A-Za-z ]{3,20}?)\s*[:;]\s*(.*)$")  # "Armor: Light armor"
@@ -55,7 +56,6 @@ _HIT_POINTS_BEFORE = 3  # the Hit Points line is within the two lines after Hit 
 _PAGE_REACH = 1  # a Class Features heading sits on the anchor's page or this many pages either side
 _HEADING_PAGES = 2  # the chapter heading sits on the anchor's page or this many pages before
 _CLASS_NAME_MAX_WORDS = 3
-_HAS_DIGIT = re.compile(r"\d")
 _MIN_LETTERS = 3  # letters a chapter heading has at least
 _HEADING_HEIGHT = 1.35  # a chapter heading is this much taller than the book's median line
 _GROUP_MAX_WORDS = 4

@@ -63,7 +63,6 @@ class Class2014Layout(_Character2014Layout):
     LABEL_CUE = charclass._LABEL_CUE  # "11th-level Expert feature"
     SPELL_FEATURES = charclass._SPELL_FEATURES
     MINOR = charclass._MINOR
-    HEADING_MAX_WORDS = charclass._HEADING_MAX_WORDS
     HEADING_MATCH = charclass._HEADING_MATCH  # fuzz ratio of a heading to the printed one
     CLASS_FEATURES = charclass._CLASS_FEATURES  # "Class Features"
     LABEL_LINE = charclass._LABEL_LINE  # "Armor: Light armor"

@@ -51,6 +51,7 @@ class Spell2014Layout:
     RANGE_WORDS = spell.RANGE_WORDS
     RANGE_SHAPES = spell.RANGE_SHAPES
     HIGHER_MARK = spell._HIGHER_MARK
+    STAT_END_GAP_FACTOR = spell.STAT_END_GAP_FACTOR
 
     def find(self, body: list[Line], ctx: ParseContext) -> list[Block]:
         L = [l for l in body if not self.PAGE_FURNITURE.match(l.text)]
@@ -61,6 +62,7 @@ class Spell2014Layout:
         blocks: list[Block] = []
         for k, i in enumerate(st):
             end = st[k + 1] - 1 if k + 1 < len(st) else min(len(L), i + self.MAX_BLOCK_LINES)
+            # `meta["L"]` is the one filtered line list every block shares: `read` only reads it, never mutates it
             blocks.append(Block(i, end, L[i:end], {"L": L, "med": med}))
         return blocks
 
