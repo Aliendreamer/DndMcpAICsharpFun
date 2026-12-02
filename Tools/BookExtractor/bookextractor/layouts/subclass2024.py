@@ -36,6 +36,8 @@ TITLE_MAX_WORDS = 8  # the name and the tagline are each at most this many words
 TITLE_FORBIDDEN = re.compile(r"[,;:!?\d]|\.$")  # ... with no sentence end, comma, colon or digit (a stray "." is OCR)
 TITLE_REACH = 3.0  # the tagline sits no more than this many line heights below the name ...
 TITLE_ALIGN = 2.0  # ... and starts within this many line heights of its left edge
+LEVEL_CLEAN, LEVEL_NOISY, LEVEL_MISSING = "read", "read through the OCR digit table", "missing"  # a level's reading
+LEVEL_CHECK = "feature-level-read"  # fails, naming each feature, when a level is noisy, carried or missing
 LEVEL_WORD = "level"  # a line opening with it ("LEVEL", a table's header) is no title, however it is set
 TITLE_SMALL_WORDS = SMALL_WORDS | {"into", "as", "or", "but", "over", "under", "through"}  # lower case in a title
 PROSE_MIN_WORDS = 4  # the introduction's first line is at least this many words ...
@@ -126,14 +128,15 @@ def _listed(L: list[Line], lo: int, hi: int) -> list[str]:
 def _named(printed: str, listed: list[str], taken: set[str]) -> tuple[str, Check | None]:
     """The subclass's name: the introduction's spelling of the listed name its printed title is closest to (the title
     over the art is the one the OCR misreads: "Oath of Glry"), with a passing `name-repaired` check when they differ."""
-    title = tidy_case(printed.strip())
+    printed = printed.strip()
+    title = tidy_case(printed)
     best = max((n for n in listed if n not in taken), key=lambda n: fuzz.ratio(squash(n), squash(title)), default=None)
     if best is None or fuzz.ratio(squash(best), squash(title)) < LISTED_MATCH:
         return title, None
     taken.add(best)
     if squash(best) == squash(title):
         return best, None
-    return best, Check("name-repaired", True, f"{title!r} -> {best!r} (named in the chapter's introduction)")
+    return best, Check("name-repaired", True, f"{printed!r} -> {best!r} (named in the chapter's introduction)")
 
 
 def _region_end(L: list[Line], lo: int, stop: int, last_class: bool) -> int:
@@ -197,20 +200,38 @@ def _ref(feature: str, cls: str, src: str, short: str, level: int) -> str:
     return f"{feature}|{cls}|{src}|{short}|{src}|{level}"
 
 
+def _level_state(text: str) -> str:
+    """How a feature heading's level was read: as printed digits, through the OCR digit-noise table ("Level s" is 5,
+    "Level 1o" is 10), or not at all ("Level: Name")."""
+    m = HEADING.match(text)
+    if not m:
+        return LEVEL_MISSING
+    junk = HEADING_JUNK.match(m.group(2))
+    for token in (m.group(1), re.sub(r"\D", "", junk.group(0)) if junk else ""):
+        if token.isdigit() and _level(token) is not None:
+            return LEVEL_CLEAN
+    return LEVEL_NOISY if _level(m.group(1)) is not None else LEVEL_MISSING
+
+
 def read_subclass(span: Subclass2024Span, ctx: ParseContext) -> Parsed:
     src = ctx.source  # a 2024 ref names the book it is printed in, in both source slots
     cls, name = span.cls, span.name
     short = subclass._short_name(name, cls)
-    levels: list[int] = []  # a level the OCR lost is the one of the heading before it
+    levels: list[int] = []  # a level the OCR lost is the one of the heading before it (the check names it)
     for _, lv, _ in span.heads:
         levels.append(lv or (levels[-1] if levels else 0))
     first = min(lv for lv in levels if lv) if any(levels) else 0
-    refs = [_ref(name, cls, src, short, first)]
+    refs = [_ref(name, cls, src, short, first)] if first else []  # (no level read at all: no ref, never "|0")
     top = first  # the first level's features are held by the subclass-named ref; a later heading at the first
     for (_, _, feature), lv in zip(span.heads, levels):  # level (printed after a higher one) is its own ref
-        if lv != first or top > first:
+        if lv and (lv != first or top > first):
             refs.append(_ref(subclass._tidy_case(feature), cls, src, short, lv))
         top = max(top, lv)
+    doubtful = []
+    for (i, _, feature), lv in zip(span.heads, levels):
+        state = _level_state(span.L[i].text)
+        if state != LEVEL_CLEAN:
+            doubtful.append(f"{feature!r} ({state}: {span.L[i].text.strip()!r}, ref level {lv or 'none'})")
     lines = span.L[span.start:span.end]
     fields = {
         "className": cls, "classSource": src, "shortName": short,
@@ -219,6 +240,7 @@ def read_subclass(span: Subclass2024Span, ctx: ParseContext) -> Parsed:
     }
     p = Parsed(type=EntityType.SUBCLASS, name=name, fields=fields, text="\n".join(l.text for l in lines), lines=lines)
     p.checks = [subclass._parent_known(fields), subclass._levels_match(fields, SUBCLASS_LEVELS_2024)] \
+        + [Check(LEVEL_CHECK, not doubtful, "feature levels not read cleanly: " + "; ".join(doubtful) if doubtful else "")] \
         + ([span.repaired] if span.repaired else [])
     return p
 
@@ -231,6 +253,10 @@ class Subclass2024Layout:
     TITLE_FORBIDDEN = TITLE_FORBIDDEN
     TITLE_REACH = TITLE_REACH
     LEVEL_WORD = LEVEL_WORD
+    LEVEL_CHECK = LEVEL_CHECK
+    LEVEL_CLEAN = LEVEL_CLEAN
+    LEVEL_NOISY = LEVEL_NOISY
+    LEVEL_MISSING = LEVEL_MISSING
     TITLE_SMALL_WORDS = TITLE_SMALL_WORDS
     TITLE_ALIGN = TITLE_ALIGN
     PROSE_MIN_WORDS = PROSE_MIN_WORDS

@@ -93,7 +93,7 @@ def test_illusionist_name_is_the_one_the_introduction_lists():
     assert p.fields["shortName"] == "Illusionist" and p.fields["subclassFeatures"][0].startswith("Illusionist|Wizard")
     assert p.lines[0].text.strip() == "ILLUSIOMIST"
     repair = next(c for c in p.checks if c.name == "name-repaired")
-    assert repair.passed and "'Illusiomist' -> 'Illusionist'" in repair.reason
+    assert repair.passed and "'ILLUSIOMIST' -> 'Illusionist'" in repair.reason
     assert not any(c.name == "name-repaired" for c in by_name(ps, "Evoker").checks)
 
 
@@ -297,3 +297,65 @@ def test_sideways_lines_are_not_read_as_headings_or_listed_names():
     lines = block("A Wizard subclass. This section presents the Abjurer,", "Diviner, Evoker, and Illusionist subclasses.")
     lines.insert(1, Line(text="Photo Credit Someone", box=(900.0, 0.0, 920.0, 300.0), height=H, page=1, frags=[]))
     assert _listed(lines, 0, len(lines)) == ["Abjurer", "Diviner", "Evoker", "Illusionist"]
+
+
+def _read(heading_texts, cls="Ranger"):
+    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
+    L = [line("Gloom Stalker", 0)]
+    for k, t in enumerate(heading_texts):
+        L += [line(t, 60 + k * 60), line(f"text of feature number {k} goes on", 90 + k * 60)]
+    return read_subclass(Subclass2024Span(L, 0, len(L), "Gloom Stalker", cls, _headings(L, 0, len(L))), ctx)
+
+
+def _level_check(p):
+    return next(c for c in p.checks if c.name == "feature-level-read")
+
+
+def test_a_level_read_through_the_digit_table_fails_the_level_check_and_names_the_feature():
+    p = _read(["Level 3: Dread Ambusher", "Level s: Umbral Sight", "Level 7: Iron Mind"])
+    assert [h[1] for h in _headings(p.lines, 0, len(p.lines))] == [3, 5, 7]  # "s" is read as 5, as the table says
+    c = _level_check(p)
+    assert not c.passed and "'Umbral Sight'" in c.reason and "OCR digit table" in c.reason
+    assert "Dread Ambusher" not in c.reason and "Iron Mind" not in c.reason  # the cleanly read ones are not named
+    assert "Umbral Sight|Ranger|XPHB|Gloom Stalker|XPHB|5" in p.fields["subclassFeatures"]  # the ref keeps the level
+
+
+def test_cleanly_read_levels_pass_the_level_check():
+    p = _read(["Level 3: Dread Ambusher", "Leve: 7: Iron Mind", "Level 11: Stalker's Flurry"])
+    assert _level_check(p).passed and _level_check(p).reason == ""
+
+
+def test_a_carried_level_that_repeats_an_existing_one_still_fails_the_level_check():
+    p = _read(["Level 3: Dread Ambusher", "Level: Umbral Sight", "Level 7: Iron Mind"])
+    # the lost level is carried as 3: it repeats the first level, so no ref and no levels check shows it ...
+    assert [r.split("|")[-1] for r in p.fields["subclassFeatures"]] == ["3", "7"]
+    # ... but the level check does
+    c = _level_check(p)
+    assert not c.passed and "'Umbral Sight'" in c.reason and "missing" in c.reason and "ref level 3" in c.reason
+
+
+def test_a_lost_first_level_never_yields_a_zero_level():
+    p = _read(["Level: Dread Ambusher", "Level 7: Iron Mind"])
+    refs = p.fields["subclassFeatures"]
+    assert not any(r.endswith("|0") for r in refs)
+    assert refs == ["Gloom Stalker|Ranger|XPHB|Gloom Stalker|XPHB|7"]  # (the lost feature gets no ref of its own)
+    c = _level_check(p)
+    assert not c.passed and "'Dread Ambusher'" in c.reason and "ref level none" in c.reason
+    p = _read(["Level: Dread Ambusher", "Level: Iron Mind"])  # no level read at all: no ref, still schema-valid
+    assert p.fields["subclassFeatures"] == [] and not _level_check(p).passed
+    jsonschema.validate(p.fields, json.loads((SCHEMAS / "SubclassFields.schema.json").read_text(encoding="utf-8")))
+
+
+def test_name_repaired_check_records_the_printed_text():
+    _, check = _named("ILLUSIOMIST", ["Illusionist"], set())
+    assert "'ILLUSIOMIST' -> 'Illusionist'" in check.reason
+
+
+def test_a_title_close_to_two_listed_names_takes_the_closer_then_the_first_listed():
+    # the closer wins whatever the listed order
+    assert _named("Oath of Glry", ["Oath of Gloom", "Oath of Glory"], set())[0] == "Oath of Glory"
+    assert _named("Oath of Glry", ["Oath of Glory", "Oath of Gloom"], set())[0] == "Oath of Glory"
+    # an exact tie goes to the first listed, and the name taken is not offered to the next title
+    taken: set[str] = set()
+    assert _named("Circle of the Se", ["Circle of the Sea", "Circle of the Sew"], taken)[0] == "Circle of the Sea"
+    assert _named("Circle of the Se", ["Circle of the Sea", "Circle of the Sew"], taken)[0] == "Circle of the Sew"
