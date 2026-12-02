@@ -43,6 +43,11 @@ PAGE_REACH = 1  # a species' traits run at most this many pages past its Traits 
 COLUMN_REACH = 2.0  # a box line's continuation starts within this many line heights of its label's left edge
 
 
+def _intro_bound(body: list[Line], i: int, end: int) -> int:
+    """The end of the lines a box value at `body[i]` can wrap onto: the intro line or `end`."""
+    return next((j for j in range(i + 1, end) if INTRO.match(body[j].text.strip())), end)
+
+
 def _label_value(body: list[Line], i: int, end: int, pattern: re.Pattern) -> str | None:
     """The text of the box line `body[i]` (matching `pattern`) with the wrapped lines of its own column under it."""
     m = pattern.match(body[i].text.strip())
@@ -53,8 +58,10 @@ def _label_value(body: list[Line], i: int, end: int, pattern: re.Pattern) -> str
     for j in range(i + 1, end):
         l = body[j]
         t = l.text.strip()
-        if l.page != body[i].page or abs(l.box[0] - left) > COLUMN_REACH * body[i].height or vertical(l.box):
-            break  # a line of another column (the description around the box) or page
+        if l.page != body[i].page:
+            break
+        if abs(l.box[0] - left) > COLUMN_REACH * body[i].height or vertical(l.box):
+            continue  # a line of another column (the description around the box) sits between the wrapped lines
         if any(p.match(t) for p in (CREATURE_TYPE, SIZE, SPEED, INTRO)):
             break
         parts.append(t)
@@ -75,13 +82,8 @@ def _box(body: list[Line], head: int, end: int) -> tuple[dict[str, str], int]:
             break
         for key, pattern in (("type", CREATURE_TYPE), ("size", SIZE), ("speed", SPEED)):
             if key not in found and pattern.match(t):
-                found[key] = _label_value(body, i, intro_bound(body, i, end), pattern) or ""
+                found[key] = _label_value(body, i, _intro_bound(body, i, end), pattern) or ""
     return found, intro
-
-
-def intro_bound(body: list[Line], i: int, end: int) -> int:
-    """The end of the lines a box value at `body[i]` can wrap onto: the intro line or `end`."""
-    return next((j for j in range(i + 1, end) if INTRO.match(body[j].text.strip())), end)
 
 
 def _traits(body: list[Line], start: int, end: int) -> list[tuple[str, list[str]]]:

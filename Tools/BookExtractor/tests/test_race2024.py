@@ -4,7 +4,7 @@ from bookextractor import assemble  # noqa: F401  (registers every type's layout
 from bookextractor.entity_types import EntityType
 from bookextractor.layout import reading_order
 from bookextractor.layouts import layout_for, parse_with
-from bookextractor.layouts.race2024 import Race2024Layout, Subrace2024Layout, read_species
+from bookextractor.layouts.race2024 import Race2024Layout, Subrace2024Layout, _box, read_species
 from bookextractor.model import Line, load_ocr_page
 from bookextractor.parsers import ParseContext
 from bookextractor.systems import GameSystem
@@ -70,11 +70,88 @@ def test_two_column_box_text_order():
         line("Darkvision. You have Darkvision with a range of", 240, x=130.0),
         line("60 feet.", 270),
     ]
+    box, _ = _box(body, 0, len(body))
+    assert box["size"] == "Medium (about 4-7 feet tall) or Small (about 2-4 feet tall), chosen when you select this species"
+    assert box["speed"] == "30 feet" and box["type"] == "Humanoid"
     p = read_species(body, 0, len(body))
     assert p.fields["size"] == ["S", "M"] and p.fields["speed"] == 30 and p.fields["darkvision"] == 60
     assert p.fields["creatureTypes"] == ["humanoid"]
     assert [e["name"] for e in p.fields["entries"]] == ["Darkvision"]
     assert "original dwarves" not in str(p.fields["entries"])  # the description is no trait text
+
+
+def test_interleaved_description_with_size_and_speed_words_is_not_the_box():
+    body = [
+        line("Gnome Traits", 0),
+        line("Creature Type: Humanoid", 30),
+        line("Size: Small (about 3-4", 60),
+        line("Gnomes are Large of heart, with a Speed of 90 feet", 90, x=900.0),
+        line("feet tall)", 120, x=130.0),
+        line("Speed: 30 feet", 150),
+        line("As a Gnome, you have these special traits.", 180),
+        line("Darkvision. You have Darkvision with a range of", 210, x=130.0),
+        line("60 feet.", 240),
+    ]
+    box, _ = _box(body, 0, len(body))
+    assert box["size"] == "Small (about 3-4 feet tall)"
+    assert box["speed"] == "30 feet"
+    p = read_species(body, 0, len(body))
+    assert p.fields["size"] == ["S"] and p.fields["speed"] == 30
+
+
+def test_multi_type_creature_value():
+    body = [
+        line("Sprite Traits", 0),
+        line("Creature Type: Fey or Humanoid", 30),
+        line("Size: Small (about 1-2 feet tall)", 60),
+        line("Speed: 30 feet", 90),
+        line("As a Sprite, you have these special traits.", 120),
+        line("Flutter. You can fly briefly.", 150, x=130.0),
+    ]
+    assert read_species(body, 0, len(body)).fields["creatureTypes"] == ["fey", "humanoid"]
+
+
+def test_aasimar_style_small_or_medium_size():
+    body = [
+        line("Aasimar Traits", 0),
+        line("Creature Type: Humanoid", 30),
+        line("Size: Medium (about 4-7 feet tall) or Small (about 2-4", 60),
+        line("feet tall), chosen when you select this species", 90, x=130.0),
+        line("Speed: 30 feet", 120),
+        line("As an Aasimar, you have these special traits.", 150),
+        line("Celestial Resistance. You have Resistance to Necrotic damage.", 180, x=130.0),
+    ]
+    p = read_species(body, 0, len(body))
+    assert p.fields["size"] == ["S", "M"] and p.name == "Aasimar"
+
+
+def test_species_ending_in_a_lineage_table_keeps_the_table_and_not_the_next_species():
+    body = [
+        line("Elf Traits", 0),
+        line("Creature Type: Humanoid", 30),
+        line("Size: Medium (about 5-6 feet tall)", 60),
+        line("Speed: 30 feet", 90),
+        line("As an Elf, you have these special traits.", 120),
+        line("Trance. You don't need to sleep.", 150, x=130.0),
+        line("Elven Lineages", 180),
+        line("Drow The range of your Darkvision increases to 120 feet.", 210),
+        line("Level 3 Level 5", 240),
+        line("GNOME", 0, page=2),
+        line("Gnome Traits", 30, page=2),
+        line("Creature Type: Humanoid", 60, page=2),
+        line("Size: Small (about 3-4 feet tall)", 90, page=2),
+        line("Speed: 30 feet", 120, page=2),
+        line("As a Gnome, you have these special traits.", 150, page=2),
+        line("Gnomish Cunning. You have Advantage on saves.", 180, x=130.0, page=2),
+    ]
+    blocks = Race2024Layout().find(body, CTX)
+    assert [b.start for b in blocks] == [0, 10]
+    text = "\n".join(l.text for l in blocks[0].lines)
+    assert "Level 3 Level 5" in text and "Drow The range" in text  # pinned: the table stays in the last trait
+    assert "GNOME" not in text and "Gnomish Cunning" not in text
+    p = read_species(body, blocks[0].start, blocks[0].end)
+    assert [e["name"] for e in p.fields["entries"]] == ["Trance"]
+    assert "Level 3 Level 5" in p.fields["entries"][0]["entries"][0]
 
 
 def test_box_without_darkvision_or_speed_still_reads():
