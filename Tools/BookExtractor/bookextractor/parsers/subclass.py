@@ -512,10 +512,12 @@ def _ref_name(r) -> str:
     return str(s or "").split("|")[0]
 
 
-def _levels_match(fields: dict) -> Check:
+def _levels_match(fields: dict, levels: dict[str, list[int]] = SUBCLASS_LEVELS) -> Check:
+    """The feature levels read against the levels the class gains subclass features at (`levels`: the 2014 table
+    unless a layout passes its own)."""
     name = "feature-levels-match-class"
     cls = fields.get("className")
-    want = SUBCLASS_LEVELS.get(cls or "")
+    want = levels.get(cls or "")
     refs = fields.get("subclassFeatures") or []
     if want is None:
         return Check(name, False, f"no subclass feature levels known for class {cls!r}")

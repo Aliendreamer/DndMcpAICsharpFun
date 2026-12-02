@@ -122,6 +122,7 @@ class ClassSpan2024:
     a: int
     end: int
     faces: int
+    stop: int = 0  # where the chapter's region ends: the next class's art page, or the book's end
 
 
 def _class_name(word: str) -> str | None:
@@ -181,7 +182,7 @@ def find_classes(body: list[Line], ctx: ParseContext) -> list[ClassSpan2024]:
             stop = max(stop, a + 1)
         m = _end_marker(L, a, stop, cls)
         end = _cut_labels(L, m, a) if m is not None else stop
-        out.append(ClassSpan2024(L, cls, start, a, end, faces))
+        out.append(ClassSpan2024(L, cls, start, a, end, faces, stop))
     return out
 
 
