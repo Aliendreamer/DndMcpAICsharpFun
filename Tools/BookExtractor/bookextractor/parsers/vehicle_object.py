@@ -28,6 +28,7 @@ from statistics import median
 
 from ..entity_types import EntityType
 from ..checks import Check
+from .hazard_rules import CONDITIONS
 from ..layout import fix_digits
 from ..model import Line, Page
 from . import ParseContext, Parsed
@@ -48,8 +49,7 @@ _STAT_FIELDS = ["Armor Class", "Hit Points", "Speed", "Damage Vulnerabilities", 
                 "Damage Immunities", "Condition Immunities", "Damage Threshold"]
 _DAMAGE_TYPES = {"acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison",
                  "psychic", "radiant", "slashing", "thunder"}
-_CONDITIONS = {"blinded", "charmed", "deafened", "exhaustion", "frightened", "grappled", "incapacitated",
-               "invisible", "paralyzed", "petrified", "poisoned", "prone", "restrained", "stunned", "unconscious"}
+_CONDITIONS = frozenset(CONDITIONS)
 _LIST_KEYS = {"Damage Vulnerabilities": "vulnerable", "Damage Resistances": "resist", "Damage Immunities": "immune",
               "Condition Immunities": "conditionImmune"}
 _ACTION = re.compile(r"^(?P<name>[A-Z][A-Za-z'’-]*(?: [A-Z][A-Za-z'’-]*){0,3})\.\s+(?P<rest>\S.*)$")

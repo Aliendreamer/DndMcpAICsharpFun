@@ -19,6 +19,7 @@ from ..entity_types import EntityType
 from ..layout import DIGIT_MAP, fix_digits
 from ..model import Line
 from ..parsers import ParseContext, Parsed, monster
+from ..parsers.hazard_rules import CONDITIONS
 from ..parsers.monster import has_label
 from ..systems import GameSystem
 from . import Block, register
@@ -45,7 +46,10 @@ HP_LINE = re.compile(r"^HP\b\s*(.*)$", re.I)
 CR_LINE = re.compile(r"^CR\s*([0-9/lIOS]+)\s*\(", re.I)  # "CR 5 (XP 1,800; PB +3)"
 XP_PART = re.compile(r"XP\s*([\d,]+)", re.I)
 NUMBER = re.compile(r"^([+\-−–])?['‘’]?([0-9lIO]{1,2})$")  # a score, mod or save token
-NAME_TOKEN = re.compile(r"^[A-Za-z]{2,5}$")  # an ability name token ("Srn", "lrr")
+NAME_FOLD = str.maketrans({"l": "i", "1": "i", "|": "i"})  # OCR reads an I as these
+NAME_CHARS = re.compile(r"^[A-Za-z1|]+$")  # the characters of a name token: no punctuation ("ft.")
+NAME_MIN_MATCH = 1  # letters of a printed ability name that must be in place for a token to be that name
+PB_PART = re.compile(r"PB\s*([+\-]?\d+)", re.I)  # "PB +3" on the CR line
 GLUED_SIGN = re.compile(r"(?<=[0-9lIO])(?=[+\-−–])")  # "12+1" -> "12 +1"
 MINUS_SIGNS = "−–"
 ABILITY_GROUP = 3  # numbers after a name: score, mod, save
@@ -53,8 +57,6 @@ ROW_NUMBERS = 3  # a line with this many number tokens is a table row
 NAME_LINES_ABOVE = 1  # the name is the line directly above the size line
 FIND_WINDOW = 4  # the AC and Initiative lines follow the size line within this many lines
 NONE_LANGUAGES = ("none", "-", "—")
-CONDITIONS = ("blinded", "charmed", "deafened", "exhaustion", "frightened", "grappled", "incapacitated", "invisible",
-              "paralyzed", "petrified", "poisoned", "prone", "restrained", "stunned", "unconscious")
 
 Abilities = dict[str, tuple[int | None, int | None, int | None]]
 
@@ -68,6 +70,15 @@ def _number(tok: str, signed: bool) -> int | None:
     return -n if m.group(1) in ("-", *MINUS_SIGNS) else n
 
 
+def _is_name(tok: str, name: str) -> bool:
+    """Whether the token is the printed ability name with OCR damage: the same length, at least NAME_MIN_MATCH letters
+    in place (case apart, and l, 1, | read as i): "StR", "Srn" and "Cxr" are names, "Climb" and "Fly" are not."""
+    if len(tok) != len(name) or NUMBER.match(tok) or not NAME_CHARS.match(tok):
+        return False
+    a, b = tok.lower().translate(NAME_FOLD), name.lower().translate(NAME_FOLD)
+    return sum(x == y for x, y in zip(a, b)) >= NAME_MIN_MATCH
+
+
 def ability_table(lines: list[Line | str]) -> Abilities:
     """Each ability -> (score, mod, save) from the table rows, read by the fixed order of ABILITY_NAMES: a name token,
     then the score, the mod and the save. A number the OCR garbled beyond the l/I/O digits and a stray leading
@@ -79,8 +90,8 @@ def ability_table(lines: list[Line | str]) -> Abilities:
     for tok in tokens:
         if tok.upper() in TABLE_HEADS:
             continue
-        if NAME_TOKEN.match(tok) and not NUMBER.match(tok):
-            groups.append([])
+        if len(groups) < len(ABILITY_NAMES) and _is_name(tok, ABILITY_NAMES[len(groups)]):
+            groups.append([])  # a group starts only at the next expected ability name
         elif groups:
             groups[-1].append(tok)
     out: Abilities = {}
@@ -92,7 +103,10 @@ def ability_table(lines: list[Line | str]) -> Abilities:
 
 
 def _is_row(t: str) -> bool:
-    return sum(1 for tok in GLUED_SIGN.sub(" ", t).split() if NUMBER.match(tok)) >= ROW_NUMBERS
+    """A table row opens with an ability name and holds at least ROW_NUMBERS numbers."""
+    toks = GLUED_SIGN.sub(" ", t).split()
+    return bool(toks) and any(_is_name(toks[0], n) for n in ABILITY_NAMES) \
+        and sum(1 for tok in toks if NUMBER.match(tok)) >= ROW_NUMBERS
 
 
 def _section_of(t: str) -> str | None:
@@ -256,7 +270,26 @@ def monster_checks_2024(p: Parsed, table: list[Line], cr_raw: str | None) -> lis
     printed = int(xp.group(1).replace(",", "")) if xp else None
     ok = exp is not None and printed == exp
     checks.append(Check("xp-matches-cr", ok, "" if ok else f"CR {cr!r} is {exp} XP, printed {printed}"))
+    checks.append(_consistent_abilities(abilities, p.text))
     return checks
+
+
+def _consistent_abilities(abilities: Abilities, text: str) -> Check:
+    """Every read mod is (score - 10) // 2 and every read save is the mod or the mod plus the proficiency bonus of the
+    CR line. A misread number is flagged here, never repaired."""
+    pb_m = PB_PART.search(text)
+    pb = int(pb_m.group(1)) if pb_m else None
+    bad: list[str] = []
+    for key, (score, mod, save) in abilities.items():
+        if score is None:
+            continue
+        expected = (score - 10) // 2
+        if mod is not None and mod != expected:
+            bad.append(f"{key} mod {mod:+d} for score {score}")
+        base = mod if mod is not None else expected
+        if save is not None and pb is not None and save not in (base, base + pb):
+            bad.append(f"{key} save {save:+d} is neither {base:+d} nor {base + pb:+d}")
+    return Check("abilities-consistent", not bad, "" if not bad else "; ".join(bad))
 
 
 class Monster2024Layout:
@@ -279,7 +312,10 @@ class Monster2024Layout:
     CR_LINE = CR_LINE
     XP_PART = XP_PART
     NUMBER = NUMBER
-    NAME_TOKEN = NAME_TOKEN
+    NAME_FOLD = NAME_FOLD
+    NAME_MIN_MATCH = NAME_MIN_MATCH
+    NAME_CHARS = NAME_CHARS
+    PB_PART = PB_PART
     GLUED_SIGN = GLUED_SIGN
     ABILITY_GROUP = ABILITY_GROUP
     ROW_NUMBERS = ROW_NUMBERS

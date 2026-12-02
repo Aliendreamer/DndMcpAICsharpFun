@@ -7,7 +7,7 @@ from bookextractor import assemble  # noqa: F401  (registers every type's layout
 from bookextractor.entity_types import EntityType
 from bookextractor.layout import reading_order
 from bookextractor.layouts import layout_for, parse_with
-from bookextractor.layouts.monster2024 import Monster2024Layout, ability_table
+from bookextractor.layouts.monster2024 import Monster2024Layout, _consistent_abilities, _is_row, ability_table
 from bookextractor.model import load_ocr_page
 from bookextractor.parsers import ParseContext
 from bookextractor.systems import GameSystem
@@ -71,6 +71,26 @@ def test_ability_table_of_the_p33_lines():
              ("str", "int")]
     t = ability_table(lines)
     assert [t[k][0] for k in ("str", "dex", "con", "int", "wis", "cha")] == [16, 17, 18, 12, 14, 14]
+
+
+def test_speed_continuation_does_not_shift_the_table():
+    cont = "Climb 30 ft., Fly 60 ft., Swim 40 ft."
+    rows = ["Str 16 +3 +6 Dex 17 +3 +3 Con 18 +4 +7", "Int 12 +1 +1 Wis 14 +2 +5 Cha 14 +2 +5"]
+    assert not _is_row(cont) and _is_row(rows[0])
+    t = ability_table([cont, *rows])
+    assert [t[k][0] for k in ("str", "dex", "con", "int", "wis", "cha")] == [16, 17, 18, 12, 14, 14]
+
+
+def test_barbed_devil_flags_the_misread_int_save():
+    c = next(c for c in get("Barbed Devil", 33).checks if c.name == "abilities-consistent")
+    assert not c.passed and "int" in c.reason
+
+
+def test_consistent_table_passes_the_consistency_check():
+    t = ability_table(["Str 16 +3 +6 Dex 17 +3 +3 Con 18 +4 +7", "Int 12 +1 +1 Wis 14 +2 +5 Cha 14 +2 +5"])
+    assert _consistent_abilities(t, "CR 5 (XP 1,800; PB +3)").passed
+    bad = ability_table(["Str 16 +4 +6 Dex 17 +3 +3 Con 18 +4 +7", "Int 12 +1 +1 Wis 14 +2 +5 Cha 14 +2 +5"])
+    assert not _consistent_abilities(bad, "CR 5 (XP 1,800; PB +3)").passed
 
 
 def test_unreadable_score_fails_a_check():
