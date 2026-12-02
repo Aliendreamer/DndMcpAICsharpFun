@@ -170,12 +170,12 @@ def test_races_parsed_once_for_race_and_subrace(monkeypatch):
     from bookextractor import assemble
     from bookextractor.parsers import race
     calls = []
-    real = race.parse_races
+    real = race._scan_races
 
     def counting(body, ctx):
         calls.append(1)
         return real(body, ctx)
-    monkeypatch.setattr(assemble, "parse_races", counting)
+    monkeypatch.setattr(race, "_scan_races", counting)
     r = extract_book(pages("phb", 19, 20, 21, 22), "phb14", {"Race", "Subrace"})
     assert len(calls) == 1
     assert {e["type"] for e in r.entities} == {"Race", "Subrace"}
@@ -861,8 +861,10 @@ def test_claims_reach_the_world_parsers(monkeypatch):
         seen["world"] = (set(ctx.cache["claimed_lines"]), set(ctx.cache["claimed_names"]))
         return []
 
-    monkeypatch.setitem(assemble._PARSERS, "Race", emit("Race", "Dwarf", 19))
-    # God has a real layout now (layouts/simple.py), so the stand-in replaces that registration
+    # God and Race have real layouts now (layouts/simple.py, layouts/race.py), so the stand-ins replace those
+    # registrations
+    monkeypatch.setitem(layouts.LAYOUTS, (EntityType.RACE, GameSystem.DND5E_2014),
+                        layouts.FunctionLayout(EntityType.RACE, GameSystem.DND5E_2014, emit("Race", "Dwarf", 19)))
     monkeypatch.setitem(layouts.LAYOUTS, (EntityType.GOD, GameSystem.DND5E_2014),
                         layouts.FunctionLayout(EntityType.GOD, GameSystem.DND5E_2014, emit("God", "Anubis", 20)))
     monkeypatch.setitem(assemble._PARSERS, "Rule", emit("Rule", "Variant: Encumbrance", 21))

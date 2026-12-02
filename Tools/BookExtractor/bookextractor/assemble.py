@@ -23,7 +23,6 @@ from .pages import classify_page, is_table_page
 from .parsers import ParseContext, Parsed
 from .parsers.charclass import parse_classes
 from .parsers.monster import parse_monsters
-from .parsers.race import parse_races
 from .parsers.rule import parse_rules
 from .parsers.sections import Section, drop_art, drop_pull_quotes, heading_words, prose, read_sections
 from .parsers.subclass import _short_name, parse_subclasses
@@ -62,8 +61,6 @@ _PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {
     EntityType.MONSTER: lambda body, ctx: parse_monsters(body),
     EntityType.CLASS: parse_classes,
     EntityType.SUBCLASS: parse_subclasses,
-    EntityType.RACE: lambda body, ctx: [p for p in _races(body, ctx) if p.type == EntityType.RACE],
-    EntityType.SUBRACE: lambda body, ctx: [p for p in _races(body, ctx) if p.type == EntityType.SUBRACE],
     EntityType.RULE: parse_rules,
     EntityType.PLANE: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.PLANE],
     EntityType.FACTION: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.FACTION],
@@ -87,11 +84,6 @@ _NUMBER_KEYS = {"ac", "average", "passive", "str", "dex", "con", "int", "wis", "
                 "amount", "walk", "fly", "swim", "climb", "burrow", "hover"}
 
 
-def _races(body: list[Line], ctx: ParseContext) -> list[Parsed]:
-    """One parse_races call per extraction gives both the Race and the Subrace records."""
-    if "races" not in ctx.cache:
-        ctx.cache["races"] = parse_races(body, ctx)
-    return ctx.cache["races"]
 
 
 def _world(body: list[Line], ctx: ParseContext) -> list[Parsed]:

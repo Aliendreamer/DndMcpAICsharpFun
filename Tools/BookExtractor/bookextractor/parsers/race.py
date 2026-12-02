@@ -64,6 +64,54 @@ _EXAMPLE_RACE = re.compile(r"^.*?\brace\s*:\s*(.+)$", re.I)  # DMG "Example Race
 _ART_CREDIT = re.compile(r"^(?:[A-Z][A-Z'.]+\s+){2,}(?=[a-z])")  # "RON LEMEN creases by 1." after "in-"
 # the races a subrace printed outside its race's chapter may name (the PHB races)
 CORE_RACES = ("Dragonborn", "Dwarf", "Elf", "Gnome", "Half-Elf", "Half-Orc", "Halfling", "Human", "Tiefling")
+_CORE_SOURCE = "PHB"  # the book of the CORE_RACES
+_LABEL_MAX_WORDS = 6  # a trait label is at most this many words
+_HANGING_INDENT = 0.4  # a trait's wrapped line indented this many line heights past its label is a hanging indent
+_HANGING_REACH = 3  # ... by less than this many line heights
+_HANGING_GAP = 4  # the trait lines of one hanging run are at most this many lines apart
+_HANGING_FLUSH = 0.4  # lines within this many line heights of each other's left edge are flush
+_LABEL_MATCH = 88  # fuzz ratio a trait label needs to be the printed "Size" or "Speed"
+_ASI_LABEL = "abilityscoreincrease"  # a squashed Ability Score Increase trait label
+_SIZE_LABEL = "Size"
+_SPEED_LABEL = "Speed"
+_TRAITS_HEADING = re.compile(r"^(.+?)(?:\s+racial|\s+subrace)?\s+traits$", re.I)  # "<Name> (Racial|Subrace) Traits"
+_TRAITS_MAX_WORDS = 5  # a Traits heading is at most this many words
+_RACIAL_WORD = "racial"  # "Racial Traits" alone names no race
+_RULE_HEADING = "abilityscoreincreases"  # a squashed book-wide rule heading (MPMM)
+_RULE_LINES = 7  # the rule's text is read from this many lines under its heading
+_SUBRACES_WORD = re.compile(r"\bsubraces?\b", re.I)  # a heading naming subraces is no race's own
+_ABILITY_MATCH = 85  # fuzz ratio an ability word needs to be a printed ability name
+_IN_CREASES = re.compile(r"\bin-? ?creases\b")  # "in- creases" wrapped at the line end
+_ALL_ABILITIES = re.compile(r"ability scores each increase by 1\b", re.I)
+# "Your Strength score increases by 2", OCR "YourStrength", ERLW "your Dexterity increases by 1"
+_FIXED_INCREASE = re.compile(r"([A-Z][a-z]{5,12})(?: score)? increases by (\S+?)[.,;]?(?:\s|$)")
+_CHOSEN_INCREASE = re.compile(r"\b(one|two|three)\s+(?:(?:other|different)\s+)*ability scores? of your choice"
+                              r"(?:\s+each)?\s+increases? by (\S+?)[.,;]?(?:\s|$)", re.I)
+_ANY_INCREASE = re.compile(r"\bincreases? by\b", re.I)
+_ANY_INCREASE_WRAPPED = re.compile(r"\bin-? ?creases? by\b", re.I)  # ... or wrapped at the line end
+_SIZE_CLAUSE = re.compile(r"your size is ([^.]*)", re.I)
+_SIZE_MATCH = 85  # fuzz ratio a size word needs to be a printed size
+_WALK_SPEED = re.compile(r"walking speed (?:is|increases to|of) ?(\d+) feet", re.I)
+_SPEED_IS = re.compile(r"\bspeed is ?(\d+) feet", re.I)
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?:])\s+")
+_MODE_EQUAL = r"\byou have an? {word} speed equal to your walking speed"  # `word` is the mode's printed word
+_MODE_FEET = r"\byou have an? {word} speed of (\d+) feet"
+_DARKVISION_LABEL = "darkvision"  # a squashed trait label containing it
+_DARKVISION_RANGE = re.compile(r"(?:within|radius of) (\S+) feet")  # "Superior Darkvision ... radius of 120 feet"
+# "Dragonborn Variant: Draconblood", "Variant Human: Mark of Passage", "Elf Subrace: Mark of Shadow"
+_VARIANT_TITLE = re.compile(r"^(?:variant\s+)?(.+?)(?:\s+(?:variant|subrace))?\s*:\s*(.+)$", re.I)
+# a "Variant Half-Elf:", "Variant Half-Orc Or Human:" or "HALFLING SUBRACE:" line over "Mark of Detection"
+_VARIANT_LINE = re.compile(r"^(?:variant\s+)?(.+?)(?:\s+(?:variant|subrace))?\s*:$", re.I)
+_RACE_JOIN = re.compile(r"\s+(?:or|and)\s+|\s*[,/]\s*", re.I)  # "Half-Orc Or Human"
+_SUBRACES_HEADING = re.compile(r"^(.+?)\s+subraces?$", re.I)  # "Elf Subraces"
+_SUBRACE_PROSE = re.compile(r"\b([A-Za-z][A-Za-z-]*)\s+subrace\s*:\s*the\s+([A-Za-z][A-Za-z' -]*?)[.,;]", re.I)
+_PROSE_MATCH = 90  # fuzz ratio the sentence's subrace name needs to be the heading's
+_PLURALS = ("s", "es")  # a race's plural suffixes ("Elves" aside)
+_PLURAL_F = "f"  # a race ending in it pluralises "-ves" ("Half-Elf" -> "Half-Elves")
+_PLURAL_VES = "ves"
+_REPLACED_MATCH = 85  # fuzz ratio a replaced trait's name needs to be the Ability Score Increase
+_ASI_NAME = "Ability Score Increase"
+_VARIANTS_HEADING = re.compile(r"^(.+?)\s+variants$", re.I)  # "Tiefling Variants"
 
 
 def tidy_case(name: str) -> str:
@@ -105,15 +153,15 @@ def _label(t: str) -> str | None:
     """The label a line opens if it reads as a trait ("Size. Your size is Medium."), before layout checks."""
     m = _TRAIT.match(t.strip())
     lab = m.group(1).strip() if m else ""
-    return lab if m and 0 < len(lab.split()) <= 6 and title_case(lab) else None
+    return lab if m and 0 < len(lab.split()) <= _LABEL_MAX_WORDS and title_case(lab) else None
 
 
 def _hanging(L: list[Line], i: int) -> bool:
     """The trait is set with a hanging indent (TCE "Custom Lineage"): its label line starts left of the line it
     wraps onto, which is indented."""
     l, n = L[i], L[i + 1] if i + 1 < len(L) else None
-    return n is not None and n.page == l.page and n.box[0] - l.box[0] > 0.4 * l.height and \
-        abs(n.box[0] - l.box[0]) < 3 * l.height
+    return n is not None and n.page == l.page and n.box[0] - l.box[0] > _HANGING_INDENT * l.height and \
+        abs(n.box[0] - l.box[0]) < _HANGING_REACH * l.height
 
 
 def _hanging_run(L: list[Line], cand: list[str | None]) -> set[int]:
@@ -134,8 +182,8 @@ def _hanging_run(L: list[Line], cand: list[str | None]) -> set[int]:
     for i, lab in enumerate(cand):
         if not lab:
             continue
-        if run and (i - run[-1] > 4 or L[i].page != L[run[-1]].page or
-                    abs(L[i].box[0] - L[run[-1]].box[0]) >= 0.4 * L[i].height):
+        if run and (i - run[-1] > _HANGING_GAP or L[i].page != L[run[-1]].page or
+                    abs(L[i].box[0] - L[run[-1]].box[0]) >= _HANGING_FLUSH * L[i].height):
             flush()
         run.append(i)
     flush()
@@ -152,34 +200,35 @@ def _hanging_end(b: _Book, start: int, end: int) -> int:
         return end
     lab = b.L[last]
     x, h = lab.box[0], lab.height
-    return next((j for j in range(last + 1, end) if b.L[j].page == lab.page and abs(b.L[j].box[0] - x) <= 0.4 * h),
-                end)
+    return next((j for j in range(last + 1, end)
+                 if b.L[j].page == lab.page and abs(b.L[j].box[0] - x) <= _HANGING_FLUSH * h), end)
 
 
 def _is(label: str | None, want: str) -> bool:
-    return bool(label) and like(label, want, 88)
+    return bool(label) and like(label, want, _LABEL_MATCH)
 
 
 def _is_asi(label: str | None) -> bool:
-    return bool(label) and squash(label).startswith("abilityscoreincrease")
+    return bool(label) and squash(label).startswith(_ASI_LABEL)
 
 
 def _size_speed(label: str | None) -> bool:
-    return _is(label, "Size") or _is(label, "Speed")
+    return _is(label, _SIZE_LABEL) or _is(label, _SPEED_LABEL)
 
 
 def _traits_name(t: str) -> str | None:
     """'Dwarf TraIts' -> 'Dwarf', 'Bugbear Racial Traits' -> 'Bugbear', SCAG 'Duergar Subrace Traits' -> 'Duergar';
     None unless a '<Name> Traits' heading."""
-    m = re.match(r"^(.+?)(?:\s+racial|\s+subrace)?\s+traits$", t.strip(), re.I)
-    return tidy_case(m.group(1)) if m and len(t.split()) <= 5 and squash(m.group(1)) != "racial" else None
+    m = _TRAITS_HEADING.match(t.strip())
+    return tidy_case(m.group(1)) if m and len(t.split()) <= _TRAITS_MAX_WORDS and \
+        squash(m.group(1)) != _RACIAL_WORD else None
 
 
 def _book_rule(L: list[Line]) -> str | None:
     """The text of a book-wide 'Ability Score Increases' rule letting the player choose the increases (MPMM)."""
     for i, l in enumerate(L):
-        if squash(l.text) == "abilityscoreincreases":
-            text = _join_text([x.text.strip() for x in L[i + 1:i + 8]])
+        if squash(l.text) == _RULE_HEADING:
+            text = _join_text([x.text.strip() for x in L[i + 1:i + 1 + _RULE_LINES]])
             if _CHOSEN.search(text):
                 return text
     return None
@@ -264,7 +313,7 @@ def _headed_race(b: _Book, h: int | None, i: int) -> tuple[int, str] | None:
     m = _EXAMPLE_RACE.match(title)
     if m:
         return h, tidy_case(m.group(1).strip())
-    if first - h <= _FIRST_TRAIT and not re.search(r"\bsubraces?\b", title, re.I):
+    if first - h <= _FIRST_TRAIT and not _SUBRACES_WORD.search(title):
         return h, tidy_case(title)
     return None
 
@@ -291,27 +340,25 @@ def _num(s: str) -> int | None:
 
 
 def _ability_key(word: str) -> str | None:
-    return next((v for k, v in ABILITIES.items() if like(word, k, 85)), None)
+    return next((v for k, v in ABILITIES.items() if like(word, k, _ABILITY_MATCH)), None)
 
 
 def _ability(text: str) -> list | None:
     """5etools `ability` from an Ability Score Increase trait; None unless every increase in it is read."""
     t = re.sub(r"\s+", " ", text)
-    t = re.sub(r"\bin-? ?creases\b", "increases", t)  # "in- creases" wrapped at the line end
-    if re.search(r"ability scores each increase by 1\b", t, re.I):
+    t = _IN_CREASES.sub("increases", t)
+    if _ALL_ABILITIES.search(t):
         return [{k: 1 for k in _ORDER}]
     fixed: dict[str, int] = {}
     read = 0
-    # "Your Strength score increases by 2", OCR "YourStrength", ERLW "your Dexterity increases by 1"
-    for m in re.finditer(r"([A-Z][a-z]{5,12})(?: score)? increases by (\S+?)[.,;]?(?:\s|$)", t):
+    for m in _FIXED_INCREASE.finditer(t):
         key, n = _ability_key(m.group(1)), _num(m.group(2))
         if key is None or n is None:
             return None
         fixed[key] = n
         read += 1
     choose = None
-    for m in re.finditer(r"\b(one|two|three)\s+(?:(?:other|different)\s+)*ability scores? of your choice"
-                         r"(?:\s+each)?\s+increases? by (\S+?)[.,;]?(?:\s|$)", t, re.I):
+    for m in _CHOSEN_INCREASE.finditer(t):
         count, n = _NUMBER_WORDS[m.group(1).lower()], _num(m.group(2))
         if n is None or choose is not None:
             return None
@@ -319,7 +366,7 @@ def _ability(text: str) -> list | None:
         if n != 1:
             choose["amount"] = n
         read += 1
-    if read == 0 or read != len(re.findall(r"\bincreases? by\b", t, re.I)):
+    if read == 0 or read != len(_ANY_INCREASE.findall(t)):
         return None
     out: dict = dict(sorted(fixed.items(), key=lambda kv: _ORDER.index(kv[0])))
     if choose:
@@ -330,17 +377,16 @@ def _ability(text: str) -> list | None:
 def _size(text: str) -> list[str] | None:
     """Size codes in 5etools order (smallest first) from the Size trait's "Your size is ..." clause, or from the
     whole trait when it has no such clause ("You are Medium or Small.")."""
-    m = re.search(r"your size is ([^.]*)", text, re.I)
+    m = _SIZE_CLAUSE.search(text)
     words = re.findall(r"[A-Za-z]+", m.group(1) if m else text)
-    codes = {c for w in words for k, c in SIZES.items() if like(w, k, 85)}
+    codes = {c for w in words for k, c in SIZES.items() if like(w, k, _SIZE_MATCH)}
     out = [c for c in SIZES.values() if c in codes]
     return out or None
 
 
 def _walk(text: str) -> int | None:
     t = fix_digits(re.sub(r"\s+", " ", text))
-    m = re.search(r"walking speed (?:is|increases to|of) ?(\d+) feet", t, re.I) or \
-        re.search(r"\bspeed is ?(\d+) feet", t, re.I)
+    m = _WALK_SPEED.search(t) or _SPEED_IS.search(t)
     return int(m.group(1)) if m else None
 
 
@@ -350,15 +396,15 @@ def _modes(traits: list[tuple[str, str]]) -> dict:
     after its "choose one of the following options" sentence."""
     out: dict = {}
     for _, text in traits:
-        for sentence in re.split(r"(?<=[.!?:])\s+", fix_digits(re.sub(r"\s+", " ", text))):
+        for sentence in _SENTENCE_SPLIT.split(fix_digits(re.sub(r"\s+", " ", text))):
             if _OPTIONS.search(sentence):
                 break  # the rest of this trait is a choice list; later traits still count
             if _CONDITIONAL.search(sentence):
                 continue
             for word, mode in _MODES.items():
-                if re.search(rf"\byou have an? {word} speed equal to your walking speed", sentence, re.I):
+                if re.search(_MODE_EQUAL.format(word=word), sentence, re.I):
                     out[mode] = True
-                elif m := re.search(rf"\byou have an? {word} speed of (\d+) feet", sentence, re.I):
+                elif m := re.search(_MODE_FEET.format(word=word), sentence, re.I):
                     out[mode] = int(m.group(1))
     return out
 
@@ -371,8 +417,8 @@ def _speed(walk: int | None, modes: dict) -> int | dict | None:
 
 def _darkvision(traits: list[tuple[str, str]]) -> int | None:
     for lab, text in traits:
-        if "darkvision" in squash(lab):
-            m = re.search(r"(?:within|radius of) (\S+) feet", text)  # "Superior Darkvision ... a radius of 120 feet"
+        if _DARKVISION_LABEL in squash(lab):
+            m = _DARKVISION_RANGE.search(text)
             return _num(m.group(1)) if m else None
     return None
 
@@ -428,7 +474,7 @@ def _one(word: str, races: list[str]) -> str | None:
 def _races_named(text: str, races: list[str]) -> list[str]:
     """The races a heading names: "Half-Elf" -> [Half-Elf]; "Half-Orc Or Human" -> [Half-Orc, Human] (one
     printed trait block for two races). Empty unless every part is a race."""
-    parts = re.split(r"\s+(?:or|and)\s+|\s*[,/]\s*", text.strip(), flags=re.I)
+    parts = _RACE_JOIN.split(text.strip())
     hits = [_one(p, races) for p in parts]
     return [h for h in hits if h] if all(hits) else []
 
@@ -437,13 +483,11 @@ def _named_parent(b: _Book, s: int, races: list[str]) -> tuple[list[str], str]:
     """(raceNames, subrace name) for a subrace heading printed outside its race's section. The races are the
     ones the heading (or a "Variant <Race>:" line over it) names; empty when it names none."""
     title = _traits_name(b.L[s].text) or tidy_case(b.L[s].text.strip())  # MTF "Sea Elf Traits"
-    # "Dragonborn Variant: Draconblood", "Variant Human: Mark of Passage", "Elf Subrace: Mark of Shadow"
-    m = re.match(r"^(?:variant\s+)?(.+?)(?:\s+(?:variant|subrace))?\s*:\s*(.+)$", title, re.I)
+    m = _VARIANT_TITLE.match(title)
     if m:
         return _races_named(m.group(1), races), tidy_case(m.group(2))
-    # a "Variant Half-Elf:", "Variant Half-Orc Or Human:" or "HALFLING SUBRACE:" line over "Mark of Detection"
     prev = b.L[s - 1].text.strip() if s else ""
-    m = re.match(r"^(?:variant\s+)?(.+?)(?:\s+(?:variant|subrace))?\s*:$", prev, re.I)
+    m = _VARIANT_LINE.match(prev)
     if m:
         return _races_named(m.group(1), races), title
     words = title.split()
@@ -462,7 +506,7 @@ def _enclosing_parent(b: _Book, s: int, name: str, races: list[str]) -> str | No
             continue
         h = b.L[j].height
         if h >= _ENCLOSE * tallest and squash(b.L[j].text) != squash(name):
-            m = re.match(r"^(.+?)\s+subraces?$", b.L[j].text.strip(), re.I)
+            m = _SUBRACES_HEADING.match(b.L[j].text.strip())
             return _one(m.group(1), races) if m else None
         tallest = max(tallest, h)
     return None
@@ -476,9 +520,8 @@ def _prose_parent(b: _Book, s: int, name: str, races: list[str]) -> str | None:
         if b.heads[j] or b.labels[j] is not None:
             break
         lines.insert(0, b.L[j].text.strip())
-    for m in re.finditer(r"\b([A-Za-z][A-Za-z-]*)\s+subrace\s*:\s*the\s+([A-Za-z][A-Za-z' -]*?)[.,;]",
-                         _join_text(lines), re.I):
-        if like(m.group(2), name, 90):
+    for m in _SUBRACE_PROSE.finditer(_join_text(lines)):
+        if like(m.group(2), name, _PROSE_MATCH):
             return _one(m.group(1), races)
     return None
 
@@ -488,7 +531,7 @@ def _race_word(text: str, races: list[str]) -> str | None:
     s = squash(text)
     for r in races:
         q = squash(r)
-        if s in (q, q + "s", q + "es") or (q.endswith("f") and s == q[:-1] + "ves"):
+        if s in (q, *(q + suffix for suffix in _PLURALS)) or (q.endswith(_PLURAL_F) and s == q[:-1] + _PLURAL_VES):
             return r
     return None
 
@@ -519,8 +562,8 @@ def _variant_ability(text: str) -> tuple[list | None, str]:
     `ability-increase-parsed`."""
     t = re.sub(r"\s+", " ", text)
     names = [m.group(1) for m in _REPLACES.finditer(t)]
-    if names and not any(like(n, "Ability Score Increase", 85) for n in names) and \
-            not re.search(r"\bin-? ?creases? by\b", t, re.I):
+    if names and not any(like(n, _ASI_NAME, _REPLACED_MATCH) for n in names) and \
+            not _ANY_INCREASE_WRAPPED.search(t):
         return None, VARIANT_KEEPS_ASI
     return _ability(t), t
 
@@ -535,7 +578,7 @@ def _variants(b: _Book, races: list[str], claimed: set[int], source_of) -> list[
     out: list[tuple[Parsed, str | None]] = []
     L = b.L
     for i, l in enumerate(L):
-        m = re.match(r"^(.+?)\s+variants$", l.text.strip(), re.I)
+        m = _VARIANTS_HEADING.match(l.text.strip())
         race = _one(m.group(1), races) if m and b.heads[i] and i not in claimed else None
         if race is None:
             continue
@@ -569,8 +612,23 @@ def _subrace(b: _Book, s: int, stop: int, race: str | None, name: str, source: s
             _asi_text(traits), end)
 
 
+def find_races(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    """Every race and subrace in `body` (reading-ordered lines of the whole book), the races first, then the DMG
+    NPC Features races, then the subraces. Races and subraces are found together (a race's section holds its
+    subraces; a subrace is told apart from a race by where it sits), so one scan gives both. Computed once per
+    extraction: the Race and the Subrace layouts share it through `ctx.cache["races"]`."""
+    if "races" not in ctx.cache:
+        ctx.cache["races"] = _scan_races(body, ctx)
+    return ctx.cache["races"]
+
+
 def parse_races(body: list[Line], ctx: ParseContext) -> list[Parsed]:
-    """Parse every race and subrace in `body` (reading-ordered lines of the whole book)."""
+    """Every race and subrace in `body`, through their layouts (the races, then the subraces)."""
+    from ..layouts import parse_as
+    return parse_as(EntityType.RACE, body, ctx) + parse_as(EntityType.SUBRACE, body, ctx)
+
+
+def _scan_races(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     if not body:
         return []
     b = _book(body)
@@ -617,11 +675,11 @@ def parse_races(body: list[Line], ctx: ParseContext) -> list[Parsed]:
             parents = [one] if one else []
         stop = next((a for a in starts if a > s), len(L))
         for race in parents or [None]:  # "Variant Half-Orc Or Human:" prints one block for two races
-            source = ctx.source if race is None or squash(race) in in_book else "PHB"
+            source = ctx.source if race is None or squash(race) in in_book else _CORE_SOURCE
             sp, s_asi, end = _subrace(b, s, stop, race, name, source, None)
             claimed.update(range(s, end))
             subs.append((sp, s_asi))
-    subs += _variants(b, known, claimed, lambda r: ctx.source if squash(r) in in_book else "PHB")
+    subs += _variants(b, known, claimed, lambda r: ctx.source if squash(r) in in_book else _CORE_SOURCE)
     known_set = set(known)
     for p, asi in races:
         p.checks = race_checks(p.fields, False, known_set, asi_text=asi)
@@ -635,6 +693,14 @@ _NPC_MOD = re.compile(r"^([+\-−–])\s*(\d)\s+([A-Za-z]{3})$")
 _NPC_SPEED = re.compile(r"\bspeed (\d+) ft\.?((?:,? (?:fly|swim|climb|burrow) \d+ ft\.?)*)", re.I)
 _NPC_MODE = re.compile(r"\b(fly|swim|climb|burrow) (\d+) ft", re.I)
 _NPC_SIZE = re.compile(r"\b(Tiny|Small|Large|Huge)\s+size\b", re.I)
+_NPC_DARKVISION = re.compile(r"\bdarkvision (\d+) ft", re.I)
+_NPC_TITLE = "npcfeatures"  # the squashed table title
+_NPC_RACE_HEAD = "race"  # the squashed header cells
+_NPC_ABILITY_HEAD = "abilitymodifiers"
+_NPC_FEATURES_HEAD = "features"
+_NPC_NONE = "none"  # a squashed Ability Modifiers cell with no modifiers
+_NPC_FOOTNOTE = "*"  # a row name or footnote line starting with it points at the Player's Handbook race
+_NPC_COLUMN_TOLERANCE = 0.5  # a cell this many line heights left of a column's header still belongs to it
 
 
 def _npc_modifiers(cell: str) -> list | None:
@@ -655,19 +721,19 @@ def _npc_rows(page) -> list[tuple[list[Line], list[Line], list[Line]]]:
     start at the "Race", "Ability Modifiers" and "Features" header cells; a row starts at an ability cell that
     does not continue the one above it (which ends with a comma); the table ends at its "*" footnote."""
     lines = page.lines
-    title = next((l for l in lines if squash(l.text) == "npcfeatures"), None)
+    title = next((l for l in lines if squash(l.text) == _NPC_TITLE), None)
     if title is None:
         return []
     below = [l for l in lines if l.box[1] > title.box[1]]
     head = {squash(l.text): l for l in below if abs(l.box[1] - min(x.box[1] for x in below)) < l.height}
-    if not {"race", "abilitymodifiers", "features"} <= head.keys():
+    if not {_NPC_RACE_HEAD, _NPC_ABILITY_HEAD, _NPC_FEATURES_HEAD} <= head.keys():
         return []
-    ab, fe = head["abilitymodifiers"].box[0], head["features"].box[0]
+    ab, fe = head[_NPC_ABILITY_HEAD].box[0], head[_NPC_FEATURES_HEAD].box[0]
     top = max(h.box[3] for h in head.values())
-    foot = min((l.box[1] for l in below if l.box[1] > top and l.text.strip().startswith("*") and
+    foot = min((l.box[1] for l in below if l.box[1] > top and l.text.strip().startswith(_NPC_FOOTNOTE) and
                 l.box[2] - l.box[0] > fe - ab), default=page.height)
     cells = [l for l in below if top < (l.box[1] + l.box[3]) / 2 < foot and l.box[0] >= title.box[0] - title.height]
-    tol = 0.5 * min(l.height for l in cells) if cells else 0
+    tol = _NPC_COLUMN_TOLERANCE * min(l.height for l in cells) if cells else 0
 
     def col(l: Line) -> int:
         return 0 if l.box[0] < ab - tol else 1 if l.box[0] < fe - tol else 2
@@ -690,7 +756,7 @@ def npc_table_races(ctx: ParseContext) -> list[Parsed]:
     for n in sorted(ctx.pages):
         for names, abil, feats in _npc_rows(ctx.pages[n]):
             name = " ".join(l.text.strip() for l in names)
-            if "*" in name:
+            if _NPC_FOOTNOTE in name:
                 continue
             cell = " ".join(l.text.strip() for l in abil)
             text = fix_digits(_join_text([l.text.strip() for l in feats]))
@@ -698,8 +764,8 @@ def npc_table_races(ctx: ParseContext) -> list[Parsed]:
             if m := _NPC_SPEED.search(text):
                 modes = {k.lower(): int(v) for k, v in _NPC_MODE.findall(m.group(2))}
                 f["speed"] = {"walk": int(m.group(1)), **modes} if modes else int(m.group(1))
-            f["ability"] = None if squash(cell) == "none" else _npc_modifiers(cell)
-            f["darkvision"] = int(m.group(1)) if (m := re.search(r"\bdarkvision (\d+) ft", text, re.I)) else None
+            f["ability"] = None if squash(cell) == _NPC_NONE else _npc_modifiers(cell)
+            f["darkvision"] = int(m.group(1)) if (m := _NPC_DARKVISION.search(text)) else None
             f["entries"] = [{"type": "entries", "name": "Features", "entries": [text]}] if text else None
             rows = sorted(names + abil + feats, key=lambda l: (l.box[1], l.box[0]))
             p = Parsed(type=EntityType.RACE, name=tidy_case(name), fields=f, lines=rows,
@@ -714,7 +780,7 @@ def _npc_checks(f: dict, cell: str) -> list[Check]:
     if ability:
         bad = [f"{k} modifier {v:+d} is not between -6 and +2" for k, v in ability[0].items() if not -6 <= v <= 2 or not v]
         asi = Check("ability-increase-parsed", not bad, "; ".join(bad))
-    elif squash(cell) == "none":
+    elif squash(cell) == _NPC_NONE:
         asi = Check("ability-increase-parsed", True)
     else:
         asi = Check("ability-increase-parsed", False, f"could not read the ability modifiers from {cell!r}")
