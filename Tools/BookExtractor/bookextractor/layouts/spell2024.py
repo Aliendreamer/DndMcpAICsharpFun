@@ -16,7 +16,8 @@ from ..builder import EntityBuilder
 from ..entity_types import EntityType
 from ..model import Line
 from ..parsers import ParseContext, Parsed, spell
-from ..parsers.monster import _join_text, _lab
+from ..parsers.monster import has_label
+from ..parsers.text import join_text
 from ..systems import GameSystem
 from . import Block, register
 
@@ -56,10 +57,10 @@ def _level_line_2024(t: str) -> tuple[int, str | None, list[str]] | None:
     """(level, school letter, classes) of a printed level line, None when the line is not one."""
     m = LEVEL_LINE.match(t.strip())
     if m:
-        return spell._num(m.group(1)), spell._school(m.group(2)), _classes(m.group(3))
+        return spell.num(m.group(1)), spell.school(m.group(2)), _classes(m.group(3))
     m = CANTRIP_LINE.match(t.strip())
     if m:
-        return 0, spell._school(m.group(1)), _classes(m.group(2))
+        return 0, spell.school(m.group(1)), _classes(m.group(2))
     return None
 
 
@@ -72,7 +73,7 @@ def _time_field_2024(raw: str | None) -> tuple[list[dict] | None, bool]:
     t = RITUAL_TAIL.sub("", t)
     if BARE_TIME.match(t):
         t = "1 " + t
-    return spell._time_field(t), ritual
+    return spell.time_field(t), ritual
 
 
 def _is_caption(line: Line) -> bool:
@@ -94,8 +95,8 @@ def _higher_label(para: str) -> str | None:
 def _entries_2024(body: list[Line]) -> tuple[list[str], list[dict]]:
     entries: list[str] = []
     higher: list[dict] = []
-    for para in spell._paragraphs(body):
-        para = spell._ORD.sub("1", para)
+    for para in spell.paragraphs(body):
+        para = spell.ORD.sub("1", para)
         label = _higher_label(para)
         if label and all(h["name"] != label.rstrip(".") for h in higher):
             stop = para.find(".") + 1
@@ -122,14 +123,14 @@ def spell_checks_2024(p: Parsed) -> list:
 def read_spell_2024(L: list[Line], med: float, i: int, end: int) -> Parsed:
     """The spell whose level line is `L[i]` (its name line `L[i - 1]`), its block ending before `end`."""
     level, school, classes = _level_line_2024(L[i].text) or (0, None, [])
-    vals, nxt = spell._header(L, i, end)
-    body = spell._collect_body(L, med, nxt, end, higher=HIGHER_START, decor=_is_caption)
-    duration = spell._duration_field(vals["Duration"])
+    vals, nxt = spell.header(L, i, end)
+    body = spell.collect_body(L, med, nxt, end, higher=HIGHER_START, decor=_is_caption)
+    duration = spell.duration_field(vals["Duration"])
     time, ritual = _time_field_2024(vals["Casting Time"])
     entries, higher = _entries_2024(body)
     fields: dict = {
         "level": level, "school": school, "time": time,
-        "range": spell._range_field(vals["Range"]), "components": spell._components_field(vals["Components"]),
+        "range": spell.range_field(vals["Range"]), "components": spell.components_field(vals["Components"]),
         "duration": duration, "ritual": ritual,
         "concentration": bool(duration and any(d.get("concentration") for d in duration)),
         "entries": entries, "entriesHigherLevel": higher, "classes": classes,
@@ -138,7 +139,7 @@ def read_spell_2024(L: list[Line], med: float, i: int, end: int) -> Parsed:
     text = "\n".join(l.text for l in block)
     if vals["Duration"] is not None and re.search(r"(?m)^Duration", text):
         text = re.sub(r"(?m)^Duration.*$", "Duration: " + vals["Duration"], text, count=1)
-    p = Parsed(type=EntityType.SPELL, name=spell._name(L[i - 1].text), fields=fields, text=text, lines=block)
+    p = Parsed(type=EntityType.SPELL, name=spell.printed_name(L[i - 1].text), fields=fields, text=text, lines=block)
     p.checks = spell_checks_2024(p)
     return p
 
@@ -162,7 +163,7 @@ class Spell2024Layout:
     CASTING_TIME = spell.CASTING_TIME  # anchors a level line as a spell's
     START_LABEL_WINDOW = spell.START_LABEL_WINDOW
     MAX_BLOCK_LINES = spell.MAX_BLOCK_LINES
-    PAGE_FURNITURE = spell._PAGE_FURNITURE
+    PAGE_FURNITURE = spell.PAGE_FURNITURE
 
     def _starts(self, L: list[Line]) -> list[int]:
         """Index of each level line whose name line precedes it and whose Casting Time label follows it."""
@@ -170,7 +171,7 @@ class Spell2024Layout:
         for i, l in enumerate(L):
             if i == 0 or _level_line_2024(l.text) is None or _level_line_2024(L[i - 1].text) is not None:
                 continue
-            if any(_lab(L[j].text, self.CASTING_TIME) for j in range(i + 1, min(i + self.START_LABEL_WINDOW, len(L)))):
+            if any(has_label(L[j].text, self.CASTING_TIME) for j in range(i + 1, min(i + self.START_LABEL_WINDOW, len(L)))):
                 st.append(i)
         return st
 

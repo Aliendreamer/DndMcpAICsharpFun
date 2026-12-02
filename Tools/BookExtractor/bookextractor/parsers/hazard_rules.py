@@ -52,7 +52,8 @@ from .charcommon import SENTENCE_END, character_body, heading_like, prose_entrie
 from .equipment import _rows, _table_checks, cost_check, cost_value
 from .gear import (_OTHER_TYPE, _chapters, _key, _outside_tables, _page_chapters, _para_entries, _paragraphs,
                    _row_tables, _same_section, _table_boxes)
-from .monster import _is_heading_caps, _join_text, _title
+from .monster import _is_heading_caps, _title
+from .text import join_text
 from .charcommon import RUNNING_HEAD as _RUNNING, median_height as _median, text_lines as _clean
 from .trap import _is_head
 
@@ -230,10 +231,10 @@ def _disease(name: str, L: list[Line], s: int, e: int, rest: str | None, lines: 
     f: dict = {}
     if ents:
         f["entries"] = ents
-    text = f"{name}. " + _join_text([l.text.strip() for l in sub])
+    text = f"{name}. " + join_text([l.text.strip() for l in sub])
     p = Parsed(type=EntityType.DISEASE_POISON, name=name, fields=f, text=text, lines=lines)
     p.checks = [Check("entries-read", bool(ents), how if ents else f"no text read for {name!r}"),
-                _evidence_check(name, _join_text([l.text.strip() for l in sub]))]
+                _evidence_check(name, join_text([l.text.strip() for l in sub]))]
     return p
 
 
@@ -253,7 +254,7 @@ def _diseases(body: list[Line], ctx: ParseContext) -> list[Parsed]:
 
     for i in heads:  # headings
         e = end_at(i)
-        text = _join_text([l.text.strip() for l in L[i + 1:e]])
+        text = join_text([l.text.strip() for l in L[i + 1:e]])
         name = _title(L[i].text.strip())
         if _names_itself(name, text) and _evidence(name, text):
             out.append(_disease(name, L, i + 1, e, None, L[i:e], f"heading {name!r} describes a disease"))
@@ -272,8 +273,8 @@ def _diseases(body: list[Line], ctx: ParseContext) -> list[Parsed]:
                         and _indented(L, j))] or [len(L)])
         name = m.group("name")
         rest = m.group("rest")
-        text = _join_text([rest] + [l.text.strip() for l in L[i + 1:stop]])
-        intro = _join_text([l.text.strip() for l in L[prev_head:i]])
+        text = join_text([rest] + [l.text.strip() for l in L[i + 1:stop]])
+        intro = join_text([l.text.strip() for l in L[prev_head:i]])
         offered = bool(_OFFER.search(intro))
         own = _names_itself(name, text) and _evidence(name, text)
         if offered or own:
@@ -426,7 +427,7 @@ def read_conditions(body: list[Line], ctx: ParseContext) -> list[Parsed]:
                 checks.append(Check("table-rows-read", False, f"level cell of {name!r} table row(s) "
                                     f"{', '.join(repr(b) for b in blank)} is blank"))
             f: dict = {"entries": ents}
-            text = f"{name}\n" + _join_text([l.text.strip() for l in lines])
+            text = f"{name}\n" + join_text([l.text.strip() for l in lines])
             out.append(Parsed(type=EntityType.CONDITION, name=name, fields=f, text=text, lines=[sec[h]] + lines,
                               checks=checks))
     return out

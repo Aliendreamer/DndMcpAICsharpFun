@@ -13,6 +13,7 @@ from ..checks import XP_BY_CR, Check, hp_con_check, hp_dice_check
 from ..layout import fix_digits
 from ..model import Line
 from . import Parsed
+from .text import join_text
 
 SIZES = ["Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"]
 SIZE_CODE = {"Tiny": "T", "Small": "S", "Medium": "M", "Large": "L", "Huge": "H", "Gargantuan": "G"}
@@ -129,7 +130,7 @@ _SWARM = re.compile(r"swarm of (\w+) (\w+)(?: \(.*\))?$", re.I)
 
 
 # ---------- small helpers ----------
-def _lab(t: str, f: str) -> bool:
+def has_label(t: str, f: str) -> bool:
     """Fuzzy 'line starts with label f' (OCR noise like 'Annor Class', 'Hit Poi nts')."""
     k = re.sub(r"[^a-z]", "", t.lower())
     fk = f.replace(" ", "").lower()
@@ -230,16 +231,6 @@ def _is_heading_caps(t: str) -> bool:
     return len(t) > _CAPS_MIN_LEN and t.upper() == t and bool(_CAPS_RUN.search(t)) and not _DIGIT.search(t)
 
 
-def _join_text(texts: list[str]) -> str:
-    s = ""
-    for t in texts:
-        if s.endswith("-") and t[:1].islower():
-            s = s[:-1] + t
-        else:
-            s = f"{s} {t}" if s else t
-    return s
-
-
 _SMALL_WORDS = {"of", "the", "and", "to", "with", "a", "an", "in", "on", "or", "for", "from", "by", "at"}
 
 
@@ -268,7 +259,7 @@ def _monster_starts(L: list[Line]) -> list[int]:
     """Index of the size/type/alignment line for each stat block (anchored on the Armor Class line)."""
     st: list[int] = []
     for i, l in enumerate(L):
-        if _lab(l.text, AC_LABEL) and (not st or i - st[-1] > _START_GAP):
+        if has_label(l.text, AC_LABEL) and (not st or i - st[-1] > _START_GAP):
             for j in (i - before for before in _SIZE_LINE_BEFORE):
                 if j >= 0 and _is_size_line(L[j].text):
                     st.append(j)
@@ -550,7 +541,7 @@ def _challenge_pairs(lines: list[Line]) -> list[tuple[str, int]]:
     """Every '<cr> (<xp> XP)' printed in the Challenge line and its continuation line(s)."""
     out: list[tuple[str, int]] = []
     for i, l in enumerate(lines):
-        if _lab(l.text, CHALLENGE_LABEL):
+        if has_label(l.text, CHALLENGE_LABEL):
             j = i
             while j < len(lines) and j < i + _CHALLENGE_LINES:
                 t = fix_digits(lines[j].text)
@@ -709,7 +700,7 @@ def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: i
     ended = False
     while j < end:
         t = L[j].text
-        f = next((f for f in FIELDS if _lab(t, f)), None)
+        f = next((f for f in FIELDS if has_label(t, f)), None)
         if not f and _leaves_block(L, rel, j, end):
             ended = True
             break
@@ -749,7 +740,7 @@ def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: i
             break  # the creature's own name again, set as a heading: the lore under it (bgg Runic Colossus) is no block text
         elif _leaves_block(L, rel, j, end) or _starts_next_entity(L, rel, j, any(body.values()), end):
             break
-        elif any(body.values()) and _lab(t, AC_LABEL) and _AC_LINE.match(t):
+        elif any(body.values()) and has_label(t, AC_LABEL) and _AC_LINE.match(t):
             # (a wrapped lore phrase "Armor Class, hit points" is no header)
             # a second header inside the body is the next block's: its garbled name and size lines stay out too
             for _ in range(_NAME_SCRAP_LINES):
@@ -817,7 +808,7 @@ def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: i
     for sec_name, texts in body.items():
         if not texts:
             continue
-        entries = _split_entries(_join_text(texts))
+        entries = _split_entries(join_text(texts))
         if sec_name == LAIR_SECTION:
             fields["lair"] = [t for _, t in entries]
             continue
@@ -946,7 +937,7 @@ def stat_block_tail(lines: list[Line]) -> tuple[int, str]:
     after a column break or an OCR-dropped line, so only the check fails.
     """
     t = [l.text for l in lines]
-    start = next((i for i, x in enumerate(t) if _lab(x, "Challenge")), None)
+    start = next((i for i, x in enumerate(t) if has_label(x, "Challenge")), None)
     if start is None:
         return 0, ""
     mech = [bool(_MECHANICS.search(x)) for x in t]

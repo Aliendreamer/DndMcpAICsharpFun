@@ -24,8 +24,8 @@ from ..layout import fix_digits
 from ..model import Line
 from ..parsers import ParseContext, Parsed, charclass, charcommon
 from ..parsers.charcommon import SENTENCE_END, like, squash, vertical
-from ..parsers.monster import _join_text
-from ..parsers.spell import _paragraphs
+from ..parsers.text import join_text
+from ..parsers.spell import paragraphs
 from ..systems import GameSystem
 from . import Block, register
 
@@ -56,8 +56,8 @@ WEAPON_SPLIT = re.compile(r"\s+and\s+(?=martial|simple)|,\s*", re.I)  # "Simple 
 WEAPONS_WORD = " weapons"
 ARMOR_KINDS = ("light", "medium", "heavy")
 SHIELD_WORD = "shield"
-NUMBER_WORDS = charclass._NUMBER_WORDS
-NAME_MATCH = charclass._NAME_MATCH  # fuzz ratio of an ability or skill name to the printed one
+NUMBER_WORDS = charclass.NUMBER_WORDS
+NAME_MATCH = charclass.NAME_MATCH  # fuzz ratio of an ability or skill name to the printed one
 
 # ---------- the chapter's bounds ----------
 SUBCLASS_HEADING = "{} Subclasses"  # the heading that opens the subclasses
@@ -101,12 +101,12 @@ SUB_MAX_WORDS = 6  # a sub-section heading ("Eldritch Invocation Options") is at
 SUB_GAP = 1.3  # ... and set this many line heights below the line above it, or at the top of a page
 HEADING_JUNK = re.compile(r"^[\s\d:;]+")  # "Leve: 7: Beguiling Twist": the level read as part of the name
 HEADING_MIN_LETTERS = 3
-SECTION_MATCH = charclass._SECTION_MATCH  # fuzz ratio of a heading to a table feature name
-LEVEL_DIGITS = charcommon._ORD_DIGIT  # OCR digit noise of a level number ("ll" is 11, "1O" is 10)
+SECTION_MATCH = charclass.SECTION_MATCH  # fuzz ratio of a heading to a table feature name
+LEVEL_DIGITS = charcommon.ORD_DIGIT  # OCR digit noise of a level number ("ll" is 11, "1O" is 10)
 ASI_NAME = "Ability Score Improvement"
 CAPS_MIN_WORDS = 4  # a caption in capitals is at least this many words ...
 CAPS_SHARE = 0.7  # ... and this share of them all capitals
-HEADING_MAX_WORDS = charclass._HEADING_MAX_WORDS
+HEADING_MAX_WORDS = charclass.HEADING_MAX_WORDS
 
 # the checks' names
 HIT_DIE_CHECK = "hit-die-read"
@@ -219,11 +219,11 @@ def read_traits(L: list[Line], a: int, end: int) -> dict[str, str]:
                 and 0 <= l.box[1] - last_y <= VALUE_GAP * l.height + anchor.height:
             vals[cur].append(l.text.strip())
             last_y = l.box[1]
-    return {k: _join_text([p for p in v if p]).strip() for k, v in vals.items()}
+    return {k: join_text([p for p in v if p]).strip() for k, v in vals.items()}
 
 
 def _abilities(value: str) -> list[str] | None:
-    return charclass._abilities(value)
+    return charclass.abilities(value)
 
 
 
@@ -241,7 +241,7 @@ def _weapons(value: str) -> list[str] | None:
         key = seg.strip().lower()
         if key.endswith(WEAPONS_WORD) and " " not in key[:-len(WEAPONS_WORD)]:
             key = key[:-len(WEAPONS_WORD)]
-        if key and not key.startswith(charclass._NONE):
+        if key and not key.startswith(charclass.NONE):
             out.append(key)
     return out or None
 
@@ -277,7 +277,7 @@ def _proficiencies(traits: dict[str, str]) -> dict | None:
         sp["armor"] = v
     if WEAPON_PROFICIENCIES in traits and (v := _weapons(traits[WEAPON_PROFICIENCIES])):
         sp["weapons"] = v
-    if TOOL_PROFICIENCIES in traits and (v := charclass._items(traits[TOOL_PROFICIENCIES])):
+    if TOOL_PROFICIENCIES in traits and (v := charclass.items(traits[TOOL_PROFICIENCIES])):
         sp["tools"] = [t.lower() for t in v]
     if SKILL_PROFICIENCIES in traits and (v := _skills(traits[SKILL_PROFICIENCIES])):
         sp["skills"] = v
@@ -339,11 +339,11 @@ def _names(cell: str) -> list[str]:
     """The feature names of a Features cell: its comma-separated items without the values of the columns beside it
     ("Bardic Inspiration, D6" -> one name; "Ability Score 4 Improvement" -> "Ability Score Improvement")."""
     out = []
-    for item in charclass._ITEM_SPLIT.split(re.sub(r"\s+", " ", cell)):
+    for item in charclass.ITEM_SPLIT.split(re.sub(r"\s+", " ", cell)):
         name = re.sub(r"\([^)]*\)|\S+", lambda m: m.group(0) if m.group(0).startswith("(") or not VALUE.fullmatch(m.group(0))
                       else "", item)
         name = re.sub(r"\s+", " ", name).strip()
-        if name and name not in charclass._EMPTY_CELLS:
+        if name and name not in charclass.EMPTY_CELLS:
             out.append(name)
     return out
 
@@ -412,7 +412,7 @@ def _features(rows: list[tuple[int, list[str]]], heads: list[tuple[int, int | No
     """The class's feature refs and, per heading index, the spelling of its feature. The table names every feature
     and level; a heading no table feature matches (a table row the OCR lost) adds its own."""
     names = [n for _, cell in rows for n in cell]
-    fix = charclass._majority_spelling(names)
+    fix = charclass.majority_spelling(names)
     gains = {squash(SUBCLASS_FEATURE), squash(SUBCLASS_TITLE.format(cls))}
     refs: list = []
     table_names: list[str] = []  # the feature names without their notes ("Action Surge (two uses)")
@@ -421,9 +421,9 @@ def _features(rows: list[tuple[int, list[str]]], heads: list[tuple[int, int | No
             name = fix.get(raw, raw)
             gain = squash(name) in gains
             name = SUBCLASS_FEATURE if squash(name) == squash(SUBCLASS_FEATURE) else name
-            refs.append(_ref(charclass._FIRST_GRANT.sub("", name), cls, src, level, gain))
-            if charclass._base(name) not in table_names:
-                table_names.append(charclass._base(name))
+            refs.append(_ref(charclass.FIRST_GRANT.sub("", name), cls, src, level, gain))
+            if charclass.base_name(name) not in table_names:
+                table_names.append(charclass.base_name(name))
     spelling: dict[int, str] = {}
     taken: set[str] = set()
     prev = 0
@@ -450,7 +450,7 @@ def _features(rows: list[tuple[int, list[str]]], heads: list[tuple[int, int | No
 def _repeats(refs: list, entries: list[dict], cls: str, src: str) -> list:
     """The levels the Ability Score Improvement text names ("again at Wizard levels 8, 12, and 16") that no table row
     listed."""
-    have = {charclass._ref(r).rsplit("|", 1)[1] for r in refs if squash(charclass._ref_name(r)) == squash(ASI_NAME)}
+    have = {charclass.ref_string(r).rsplit("|", 1)[1] for r in refs if squash(charclass.ref_name(r)) == squash(ASI_NAME)}
     out = list(refs)
     for e in entries:
         if squash(e["name"]) == squash(ASI_NAME):
@@ -459,7 +459,7 @@ def _repeats(refs: list, entries: list[dict], cls: str, src: str) -> list:
             for n in re.findall(r"\d+", m.group(1)) if m else []:
                 if n not in have and MIN_LEVEL <= int(n) <= MAX_LEVEL:
                     out.append(_ref(e["name"], cls, src, int(n), False))
-    return sorted(out, key=lambda r: int(charclass._ref(r).rsplit("|", 1)[1]))
+    return sorted(out, key=lambda r: int(charclass.ref_string(r).rsplit("|", 1)[1]))
 
 
 def _caption(text: str) -> bool:
@@ -488,7 +488,7 @@ def _entries(L: list[Line], heads: list[tuple[int, int | None, str]], spelling: 
         stop = bounds[k + 1] if k + 1 < len(bounds) else end
         cut = next((j for j in range(i + 1, stop) if j not in skip and _subheading(L, j)), stop)
         body = [L[j] for j in range(i + 1, cut) if j not in skip and not vertical(L[j].box) and not _caption(L[j].text)]
-        out.append({"type": "entries", "name": spelling[i], "entries": _paragraphs(body) if body else []})
+        out.append({"type": "entries", "name": spelling[i], "entries": paragraphs(body) if body else []})
     return out
 
 
@@ -497,7 +497,7 @@ def read_class(span: ClassSpan2024, ctx: ParseContext) -> Parsed:
     traits = read_traits(L, a, end)
     rows, table = features_table(L, a, end, cls)
     skip = table | _numeric_tables(L, a, end)
-    heads = _headings(L, a, end, skip, [charclass._base(n) for _, cell in rows for n in cell])
+    heads = _headings(L, a, end, skip, [charclass.base_name(n) for _, cell in rows for n in cell])
     src = ctx.source  # a 2024 ref names the book it is printed in ("Arcane Recovery|Wizard|XPHB|1")
     refs, spelling = _features(rows, heads, cls, src)
     entries = _entries(L, heads, spelling, end, skip)
@@ -519,7 +519,7 @@ def read_class(span: ClassSpan2024, ctx: ParseContext) -> Parsed:
     p.checks = [
         Check(HIT_DIE_CHECK, bool(fields["proficiency"]) and HIT_POINT_DIE in traits,
               f"the {cls} traits table gives no Saving Throw or Hit Point Die row"),
-        Check(FEATURES_CHECK, len(rows) == MAX_LEVEL and any(r.endswith("|1") for r in map(charclass._ref, refs)),
+        Check(FEATURES_CHECK, len(rows) == MAX_LEVEL and any(r.endswith("|1") for r in map(charclass.ref_string, refs)),
               f"the {cls} features table has {len(rows)} rows read, expected {MAX_LEVEL}"),
     ]
     return p

@@ -47,7 +47,8 @@ from ..model import Line
 from . import ParseContext, Parsed
 from .charcommon import (SENTENCE_END, char_width, character_body, heading_like, median_height, prose_entries,
                          set_apart, text_lines, title_case)
-from .monster import _is_heading_caps, _join_text, _title
+from .monster import _is_heading_caps, _title
+from .text import join_text
 
 _MECH = re.compile(r"^(mechanical|magic|magical) trap$", re.I)
 _LEVELLED = re.compile(r"^(simple|complex) trap\s*\(\s*level\s*(?P<lv>[^,]*?)\s*,\s*(?P<threat>\w+) threat\s*\)?$",
@@ -331,7 +332,7 @@ def _trap(L: list[Line], h: int, e: int) -> Parsed:
         m = _KEY_LEAD.match(L[j].text.strip())
         key = _KEYS[m.group("key").lower()]
         if key == "initiative":
-            text = _join_text([m.group("rest")] + [l.text.strip() for l in L[j + 1:end]])
+            text = join_text([m.group("rest")] + [l.text.strip() for l in L[j + 1:end]])
             code, note = _initiative(text)
             if code:
                 f["initiative"] = code
@@ -343,7 +344,7 @@ def _trap(L: list[Line], h: int, e: int) -> Parsed:
         f[key] = _element(L, j, end, m.group("rest")) if complex_ else _paras(L, j, end, m.group("rest"))
     dcs, check = trap_dcs(f.get("countermeasures") if "countermeasures" in f else f.get("entries", []))
     f.update(dcs)
-    text = f"{name}. " + _join_text([l.text.strip() for l in L[h + 1:e]])
+    text = f"{name}. " + join_text([l.text.strip() for l in L[h + 1:e]])
     return Parsed(type=EntityType.TRAP, name=name, fields=f, text=text, lines=L[h:e], checks=[check] + checks)
 
 
@@ -364,7 +365,7 @@ def _hazard(L: list[Line], name: str, s: int, e: int, code: str | None, rest: st
     dcs, check = trap_dcs(entries)
     f.update(dcs)
     first = [rest] if rest is not None else []
-    text = f"{name}. " + _join_text(first + [l.text.strip() for l in L[s + (rest is not None):e]])
+    text = f"{name}. " + join_text(first + [l.text.strip() for l in L[s + (rest is not None):e]])
     return Parsed(type=EntityType.TRAP, name=name, fields=f, text=text.strip(), lines=lines, checks=[check, bounded])
 
 

@@ -33,7 +33,8 @@ from ..model import Line, Page
 from . import ParseContext, Parsed
 from .charcommon import SENTENCE_END, heading_like, indented, squash, tidy_case, title_case
 from .equipment import cost_check, cost_value, is_heading, weight_value
-from .monster import _after_label, _damage_list, _is_heading_caps, _join_text, _lab, _speed_field, _title
+from .monster import _after_label, _damage_list, _is_heading_caps, _speed_field, _title, has_label
+from .text import join_text
 
 PROSE_VEHICLE_MIN_LINES, PROSE_VEHICLE_MAX_LINES = 3, 25  # a prose vehicle's section spans this many lines, heading included
 FIRST_STAT = "Armor Class"  # the statistics line an object's size line is followed by
@@ -223,7 +224,7 @@ def _ship_tables(ctx: ParseContext) -> list[Parsed]:
 # ---------- stat blocks ("Large object / Armor Class: 15 / ...") ----------
 def _stat_label(t: str) -> str | None:
     head = t.split(":")[0] if ":" in t else t
-    return next((f for f in _STAT_FIELDS if _lab(head, f) and len(squash(head)) <= len(squash(f)) + 2), None)
+    return next((f for f in _STAT_FIELDS if has_label(head, f) and len(squash(head)) <= len(squash(f)) + 2), None)
 
 
 def _block_starts(L: list[Line]) -> list[tuple[int, int, str, str]]:
@@ -289,7 +290,7 @@ def _paragraphs(L: list[Line], s: int, e: int) -> list[str]:
         if not paras or (indented(L, j) and paras[-1][-1].rstrip().endswith(SENTENCE_END)):
             paras.append([])
         paras[-1].append(L[j].text.strip())
-    return [_join_text(p) for p in paras]
+    return [join_text(p) for p in paras]
 
 
 def _stat_fields(stats: dict[str, str], name: str) -> tuple[dict, list[str]]:

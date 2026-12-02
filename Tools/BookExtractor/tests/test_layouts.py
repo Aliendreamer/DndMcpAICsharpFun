@@ -78,3 +78,16 @@ def test_report_lists_rejected_only_when_there_are_some():
     assert "rejected" not in build_report("b", 1, 1, 1, [])
     r = build_report("b", 1, 1, 1, [], [(EntityType.TRAP, "Hollow", ["entries"])])
     assert r["rejected"] == [{"type": "Trap", "name": "Hollow", "missing": ["entries"]}]
+
+
+def test_2024_layouts_import_no_private_2014_names():
+    import re
+    from pathlib import Path
+    dotted = re.compile(r"\b(spell|race|feat|charclass|charcommon|subclass|monster|background|equipment|gear)\._[A-Za-z]")
+    imported = re.compile(r"from \.\.parsers\.\w+ import [^\n]*\b_[A-Za-z]")
+    bad = []
+    for f in sorted(Path(layouts.__file__).parent.glob("*2024.py")):
+        src = f.read_text()
+        bad += [f"{f.name}: {m.group(0)}" for m in dotted.finditer(src)]
+        bad += [f"{f.name}: {m.group(0)}" for m in imported.finditer(src)]
+    assert not bad, bad

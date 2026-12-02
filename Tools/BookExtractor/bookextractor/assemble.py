@@ -21,7 +21,7 @@ from .names import (_PLAIN, Vocabulary, build_vocabulary, glued_words, own_headi
 from .pages import classify_page, is_table_page
 from .parsers import ParseContext, Parsed
 from .parsers.sections import Section, drop_art, drop_pull_quotes, heading_words, prose, read_sections
-from .parsers.subclass import _short_name
+from .parsers.subclass import short_name
 from .parsers.world import (WORLD_SECTION_TYPES, bare_heading, chapter_pages, garbage_heading, has_sentence,
                             parent_section, placement_doubts, table_title)
 from .report import build_report
@@ -228,7 +228,7 @@ def _repair_subclass_short(p: Parsed, old: str, new: str) -> str:
     f = p.fields
     cls = f.get("className") or ""
     old_short = f.get("shortName")
-    new_short = _short_name(new, cls)
+    new_short = short_name(new, cls)
     if not isinstance(old_short, str) or old_short == new_short:
         return ""
     f["shortName"] = new_short

@@ -16,11 +16,11 @@ from .simple import _Interleaved2014Layout
 
 
 class _Race2014Layout(_Interleaved2014Layout):
-    TRAIT = race._TRAIT  # "Size. Your size is Medium."
-    TRAITS_HEADING = race._TRAITS_HEADING  # "<Name> (Racial|Subrace) Traits"
-    TRAITS_MAX_WORDS = race._TRAITS_MAX_WORDS
-    RACIAL_WORD = race._RACIAL_WORD
-    LABEL_MAX_WORDS = race._LABEL_MAX_WORDS
+    TRAIT = race.TRAIT  # "Size. Your size is Medium."
+    TRAITS_HEADING = race.TRAITS_HEADING  # "<Name> (Racial|Subrace) Traits"
+    TRAITS_MAX_WORDS = race.TRAITS_MAX_WORDS
+    RACIAL_WORD = race.RACIAL_WORD
+    LABEL_MAX_WORDS = race.LABEL_MAX_WORDS
     LABEL_MATCH = race._LABEL_MATCH  # fuzz ratio of a trait label to the printed one
     SIZE_LABEL = race._SIZE_LABEL
     SPEED_LABEL = race._SPEED_LABEL
@@ -81,7 +81,7 @@ class _Race2014Layout(_Interleaved2014Layout):
     MODES = race._MODES
     MODE_EQUAL = race._MODE_EQUAL
     MODE_FEET = race._MODE_FEET
-    DARKVISION_LABEL = race._DARKVISION_LABEL
+    DARKVISION_LABEL = race.DARKVISION_LABEL
     DARKVISION_RANGE = race._DARKVISION_RANGE
     NUMBER_WORDS = race._NUMBER_WORDS
     NPC_TITLE = race._NPC_TITLE  # the DMG "NPC Features" table

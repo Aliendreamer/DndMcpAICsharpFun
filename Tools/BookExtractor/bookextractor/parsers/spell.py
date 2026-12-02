@@ -10,7 +10,8 @@ from ..entity_types import EntityType
 from ..checks import Check
 from ..model import Line
 from . import ParseContext, Parsed
-from .monster import _ENTRY, SECTIONS, _after_label, _is_heading_caps, _is_size_line, _join_text, _lab, _title
+from .monster import _ENTRY, SECTIONS, _after_label, _is_heading_caps, _is_size_line, _title, has_label
+from .text import join_text
 
 SCHOOLS = {"abjuration": "A", "conjuration": "C", "divination": "D", "enchantment": "E",
            "evocation": "V", "illusion": "I", "necromancy": "N", "transmutation": "T"}
@@ -27,13 +28,13 @@ _TIME_UNITS = {"action": "action", "bonus action": "bonus", "reaction": "reactio
                "minute": "minute", "hour": "hour", "day": "day"}
 # a casting time's number and unit ("1 bonus action", "10 minutes"), tolerant of OCR digit noise
 _TIME = re.compile(rf"^({_NUM})\s*(bonus action|action|reaction|round|minute|hour|day)s?\b", re.I)
-_PAGE_FURNITURE = re.compile(r"^(?:part \d+\s*\|?\s*spells|spells\s*\|?\s*part \d+|chapter \d+\W.*)$", re.I)
+PAGE_FURNITURE = re.compile(r"^(?:part \d+\s*\|?\s*spells|spells\s*\|?\s*part \d+|chapter \d+\W.*)$", re.I)
 _WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 _HIGHER = re.compile(r"\bat higher levels?\.\s*", re.I)
 # a sidebar label before the name: "Spell: Chaos Bolt" (GGR)
 _LABEL = re.compile(r"^\s*spell\s*:\s*", re.I)
 # OCR's "Ist"/"lst" for "1st" (ORDINAL on the layout)
-_ORD = re.compile(r"\b[Il](?=st\b)")
+ORD = re.compile(r"\b[Il](?=st\b)")
 CASTING_TIME = LABELS[0]  # the label right below a level line anchors a spell
 STAT_ANCHOR = "Armor Class"  # the label that confirms a creature stat block printed inside a spell
 START_LABEL_WINDOW = 3  # the Casting Time label sits within this many lines below the level line (exclusive end)
@@ -56,11 +57,11 @@ RANGE_WORDS = ("touch", "sight", "unlimited")  # printed ranges that are a singl
 RANGE_SHAPES = ("hemisphere", "sphere", "cone", "line", "cube")  # shapes of a "Self (30-foot ...)" range
 
 
-def _num(s: str) -> int:
+def num(s: str) -> int:
     return int(s.translate(_DIGIT))
 
 
-def _school(word: str) -> str | None:
+def school(word: str) -> str | None:
     hit = process.extractOne(word.lower(), list(SCHOOLS), score_cutoff=SCHOOL_CUTOFF)
     return SCHOOLS[hit[0]] if hit else None
 
@@ -73,10 +74,10 @@ def _ritual(token: str | None) -> bool:
 def _level_line(t: str) -> tuple[int, str | None, bool] | None:
     m = _LEVEL.match(t)
     if m:
-        return _num(m.group(1)), _school(m.group(2)), _ritual(m.group(3))
+        return num(m.group(1)), school(m.group(2)), _ritual(m.group(3))
     m = _CANTRIP.match(t)
     if m:
-        return 0, _school(m.group(1)), _ritual(m.group(2))
+        return 0, school(m.group(1)), _ritual(m.group(2))
     return None
 
 
@@ -86,13 +87,13 @@ def _starts(L: list[Line]) -> list[int]:
     for i, l in enumerate(L):
         if i == 0 or _level_line(l.text) is None:
             continue
-        if any(_lab(L[j].text, CASTING_TIME) for j in range(i + 1, min(i + START_LABEL_WINDOW, len(L)))):
+        if any(has_label(L[j].text, CASTING_TIME) for j in range(i + 1, min(i + START_LABEL_WINDOW, len(L)))):
             st.append(i)
     return st
 
 
 # ---------- field conversion ----------
-def _time_field(raw: str | None) -> list[dict] | None:
+def time_field(raw: str | None) -> list[dict] | None:
     if not raw:
         return None
     head, _, cond = raw.partition(",")
@@ -101,7 +102,7 @@ def _time_field(raw: str | None) -> list[dict] | None:
         m = _TIME.match(part.strip())
         if not m:
             return None
-        out.append({"number": _num(m.group(1)), "unit": _TIME_UNITS[m.group(2).lower()]})
+        out.append({"number": num(m.group(1)), "unit": _TIME_UNITS[m.group(2).lower()]})
     if cond.strip():
         out[-1]["condition"] = cond.strip()
     return out
@@ -111,7 +112,7 @@ def _dist_unit(w: str) -> str:
     return "miles" if w.lower().startswith("mile") else "feet"
 
 
-def _range_field(raw: str | None) -> dict | None:
+def range_field(raw: str | None) -> dict | None:
     if not raw:
         return None
     t = raw.strip().lower()
@@ -126,14 +127,14 @@ def _range_field(raw: str | None) -> dict | None:
     if m:
         rest = m.group(3)
         shape = next((s for s in RANGE_SHAPES if s in rest), "radius")
-        return {"type": shape, "distance": {"type": _dist_unit(m.group(2)), "amount": _num(m.group(1))}}
+        return {"type": shape, "distance": {"type": _dist_unit(m.group(2)), "amount": num(m.group(1))}}
     m = re.match(rf"^({_NUM})\s*(feet|foot|miles?)$", t)
     if m:
-        return {"type": "point", "distance": {"type": _dist_unit(m.group(2)), "amount": _num(m.group(1))}}
+        return {"type": "point", "distance": {"type": _dist_unit(m.group(2)), "amount": num(m.group(1))}}
     return None
 
 
-def _components_field(raw: str | None) -> dict | None:
+def components_field(raw: str | None) -> dict | None:
     if not raw:
         return None
     raw = re.sub(r"\b([VSM])\s*[.;]\s*(?=[VSM]\b)", r"\1, ", raw.strip())  # OCR: "V. S" for "V, S"
@@ -151,7 +152,7 @@ def _components_field(raw: str | None) -> dict | None:
     return out
 
 
-def _duration_field(raw: str | None) -> list[dict] | None:
+def duration_field(raw: str | None) -> list[dict] | None:
     if not raw:
         return None
     t = raw.strip().rstrip(".")
@@ -166,7 +167,7 @@ def _duration_field(raw: str | None) -> list[dict] | None:
     m = re.match(rf"^(concentration,?\s*)?(?:up to\s+)?({_NUM})\s*(round|minute|hour|day)s?$", t, re.I)
     if not m:
         return None
-    d: dict = {"type": "timed", "duration": {"type": m.group(3).lower(), "amount": _num(m.group(2))}}
+    d: dict = {"type": "timed", "duration": {"type": m.group(3).lower(), "amount": num(m.group(2))}}
     if m.group(1):
         d["concentration"] = True
     return [d]
@@ -179,7 +180,7 @@ def _strip_label(t: str, label: str) -> str:
     return t[m.end():].strip() if m else _after_label(t, label).lstrip(": ").strip()
 
 
-def _header(L: list[Line], i: int, end: int) -> tuple[dict[str, str | None], int]:
+def header(L: list[Line], i: int, end: int) -> tuple[dict[str, str | None], int]:
     """Read the four labelled lines below the level line; returns (raw values, index where the body starts)."""
     vals: dict[str, str | None] = {k: None for k in LABELS}
     j = i + 1
@@ -187,24 +188,24 @@ def _header(L: list[Line], i: int, end: int) -> tuple[dict[str, str | None], int
     for k, label in enumerate(LABELS):
         lo = j if k == 0 else pos[-1] + 1
         hi = min(end, lo + (FIRST_LABEL_SLACK if k == 0 else _WINDOW[k - 1]))
-        hit = next((x for x in range(lo, hi) if _lab(L[x].text, label)), None)
+        hit = next((x for x in range(lo, hi) if has_label(L[x].text, label)), None)
         if hit is None:
             break
         pos.append(hit)
     for k, p in enumerate(pos):
         stop = pos[k + 1] if k + 1 < len(pos) else p + 1
         parts = [_strip_label(L[p].text, LABELS[k])] + [L[x].text for x in range(p + 1, stop)]
-        vals[LABELS[k]] = _join_text([s for s in parts if s])
+        vals[LABELS[k]] = join_text([s for s in parts if s])
     nxt = pos[-1] + 1 if pos else i + 1
-    if len(pos) == 4 and _duration_field(vals["Duration"]) is None and nxt < end:
-        longer = _join_text([vals["Duration"] or "", L[nxt].text])  # a wrapped duration value
-        if _duration_field(longer) is not None:
+    if len(pos) == 4 and duration_field(vals["Duration"]) is None and nxt < end:
+        longer = join_text([vals["Duration"] or "", L[nxt].text])  # a wrapped duration value
+        if duration_field(longer) is not None:
             vals["Duration"] = longer
             nxt += 1
     return vals, nxt
 
 
-def _paragraphs(body: list[Line]) -> list[str]:
+def paragraphs(body: list[Line]) -> list[str]:
     paras: list[list[str]] = []
     ref: float | None = None
     page: int | None = None
@@ -221,14 +222,14 @@ def _paragraphs(body: list[Line]) -> list[str]:
         else:
             paras.append([l.text])
         prev = l.text
-    return [_join_text(p) for p in paras]
+    return [join_text(p) for p in paras]
 
 
 def _entries(body: list[Line]) -> tuple[list[str], list[dict]]:
     entries: list[str] = []
     higher: list[dict] = []
-    for para in _paragraphs(body):
-        para = _ORD.sub("1", para)  # OCR "Ist" for "1st"
+    for para in paragraphs(body):
+        para = ORD.sub("1", para)  # OCR "Ist" for "1st"
         m = _HIGHER.search(para)
         if m and not higher and (m.start() == 0 or para[m.start() - 1] == " "):
             if para[:m.start()].strip():
@@ -239,7 +240,7 @@ def _entries(body: list[Line]) -> tuple[list[str], list[dict]]:
     return entries, higher
 
 
-def _name(raw: str) -> str:
+def printed_name(raw: str) -> str:
     """Printed spell name, repairing the OCR's lost spaces ('ControlWeatheR', 'Eviland Good')."""
     raw = _LABEL.sub("", raw)
     t = raw if " " in raw.strip() else re.sub(r"(?<=[a-z]{4})(?=[A-Z][a-z])", " ", raw)  # only a lone glued token
@@ -285,7 +286,7 @@ def _stat_block_at(L: list[Line], x: int, end: int) -> bool:
     """A stat block name at x: a size line within two lines, then Armor Class within two more."""
     for y in range(x + 1, min(x + STAT_SIZE_WINDOW, end)):
         if _is_size_line(L[y].text):
-            return any(_lab(L[z].text, STAT_ANCHOR) for z in range(y + 1, min(y + STAT_ANCHOR_WINDOW, end)))
+            return any(has_label(L[z].text, STAT_ANCHOR) for z in range(y + 1, min(y + STAT_ANCHOR_WINDOW, end)))
     return False
 
 
@@ -296,7 +297,7 @@ def _col_gap(a: Line, b: Line) -> float | None:
     return b.box[1] - a.box[3]
 
 
-def _collect_body(L: list[Line], med: float, nxt: int, end: int, higher: re.Pattern = _HIGHER,
+def collect_body(L: list[Line], med: float, nxt: int, end: int, higher: re.Pattern = _HIGHER,
                   decor=None) -> list[Line]:
     """The spell text's lines from `nxt` to the section break; `higher` opens the higher-level paragraph that ends a
     summoned stat block, `decor(line)` marks a line of decoration to leave out."""
@@ -335,18 +336,18 @@ def _collect_body(L: list[Line], med: float, nxt: int, end: int, higher: re.Patt
 
 def _parse_block(L: list[Line], med: float, i: int, end: int) -> Parsed:
     level, school, ritual = _level_line(L[i].text) or (0, None, False)
-    vals, nxt = _header(L, i, end)
-    body = _collect_body(L, med, nxt, end)
-    duration = _duration_field(vals["Duration"])
+    vals, nxt = header(L, i, end)
+    body = collect_body(L, med, nxt, end)
+    duration = duration_field(vals["Duration"])
     entries, higher = _entries(body)
     fields: dict = {
-        "level": level, "school": school, "time": _time_field(vals["Casting Time"]),
-        "range": _range_field(vals["Range"]), "components": _components_field(vals["Components"]),
+        "level": level, "school": school, "time": time_field(vals["Casting Time"]),
+        "range": range_field(vals["Range"]), "components": components_field(vals["Components"]),
         "duration": duration, "ritual": ritual,
         "concentration": bool(duration and any(d.get("concentration") for d in duration)),
         "entries": entries, "entriesHigherLevel": higher,
     }
-    name = _name(L[i - 1].text)
+    name = printed_name(L[i - 1].text)
     block = [L[i - 1]] + L[i:nxt] + body
     text = "\n".join(l.text for l in block)
     # the structured duration is checked against the printed line, not just against itself
@@ -400,7 +401,7 @@ def _range_agrees(p: Parsed) -> bool:
     rng = p.fields.get("range") or {}
     if not printed:
         return False
-    nums = sorted(_num(n) for n in re.findall(rf"(?<![A-Za-z]){_NUM}(?![A-Za-z])", printed) if re.search(r"\d|^[IlO]$", n))
+    nums = sorted(num(n) for n in re.findall(rf"(?<![A-Za-z]){_NUM}(?![A-Za-z])", printed) if re.search(r"\d|^[IlO]$", n))
     amount = (rng.get("distance") or {}).get("amount")
     got = sorted(([amount] if amount is not None else []))
     if nums != got:
@@ -427,7 +428,7 @@ def _level_school_agrees(p: Parsed) -> bool:
     printed = p.lines[1].text if len(p.lines) > 1 else ""
     m = _LEVEL.match(printed)
     if m:
-        level, word = _num(m.group(1)), m.group(2).lower()
+        level, word = num(m.group(1)), m.group(2).lower()
     else:
         m = _CANTRIP.match(printed)
         if not m:

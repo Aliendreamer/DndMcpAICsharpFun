@@ -16,7 +16,7 @@ from ..entity_types import EntityType
 from ..model import Line
 from ..parsers import ParseContext, Parsed, feat
 from ..parsers.charcommon import SENTENCE_END, indented, vertical
-from ..parsers.monster import _join_text
+from ..parsers.text import join_text
 from ..parsers.race import tidy_case
 from ..systems import GameSystem
 from . import Block, register
@@ -69,7 +69,7 @@ def _entries_2024(body: list[Line], start: int, end: int) -> list:
     def flush() -> None:
         nonlocal name
         if para:
-            text = _join_text(para)
+            text = join_text(para)
             out.append({"type": "entries", "name": name, "entries": [text]} if name else text)
         para.clear()
         name = None
@@ -110,7 +110,7 @@ def read_feat_2024(body: list[Line], head: int, end: int) -> Parsed:
     if printed:
         fields["prerequisite"] = feat.parse_prerequisite(_prerequisite_text(printed))[0] or None
     entries = _entries_2024(body, start, end)
-    ability = feat._ability(_flat(entries))
+    ability = feat.ability_grant(_flat(entries))
     if ability:
         fields["ability"] = ability
     fields["entries"] = entries or None

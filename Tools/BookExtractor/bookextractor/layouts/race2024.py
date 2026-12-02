@@ -18,21 +18,21 @@ from ..layout import fix_digits
 from ..model import Line
 from ..parsers import ParseContext, Parsed, race
 from ..parsers.charcommon import SENTENCE_END, indented, like, squash, vertical
-from ..parsers.monster import _join_text
+from ..parsers.text import join_text
 from ..systems import GameSystem
 from . import Block, register
 
-TRAITS_BOX = race._TRAITS_HEADING  # "<Name> Traits"
-TRAITS_MAX_WORDS = race._TRAITS_MAX_WORDS
-RACIAL_WORD = race._RACIAL_WORD
-LABEL_MAX_WORDS = race._LABEL_MAX_WORDS  # a trait label is at most this many words
+TRAITS_BOX = race.TRAITS_HEADING  # "<Name> Traits"
+TRAITS_MAX_WORDS = race.TRAITS_MAX_WORDS
+RACIAL_WORD = race.RACIAL_WORD
+LABEL_MAX_WORDS = race.LABEL_MAX_WORDS  # a trait label is at most this many words
 CREATURE_TYPE = re.compile(r"^creature\s*type\s*[:;.]\s*(.*)$", re.I)
 SIZE = re.compile(r"^size\s*[:;.]\s*(.*)$", re.I)
 SPEED = re.compile(r"^speed\s*[:;.]\s*(.*)$", re.I)
 INTRO = re.compile(r"^as an? .{1,40}?, you have (?:these|the following) special traits", re.I)
-TRAIT = race._TRAIT  # "Darkvision. You have ..."
+TRAIT = race.TRAIT  # "Darkvision. You have ..."
 SPEED_VALUE = re.compile(r"(\d+)\s*(?:feet|ft)", re.I)
-DARKVISION_LABEL = race._DARKVISION_LABEL  # a squashed trait label containing it
+DARKVISION_LABEL = race.DARKVISION_LABEL  # a squashed trait label containing it
 DARKVISION_RANGE = re.compile(r"range of (\S+) feet", re.I)  # "Darkvision with a range of 60 feet"
 PARENTHETICAL = re.compile(r"\([^)]*\)")  # "(about 4-5 feet tall)" holds no size word
 BOX_REACH = 4  # lines after the Traits heading the "Creature Type" line follows this closely
@@ -95,7 +95,7 @@ def _traits(body: list[Line], start: int, end: int) -> list[tuple[str, list[str]
 
     def close() -> None:
         if para:
-            paras.append(_join_text(para))
+            paras.append(join_text(para))
         para.clear()
 
     def flush() -> None:
@@ -127,7 +127,7 @@ def _darkvision(traits: list[tuple[str, list[str]]]) -> int | None:
     for lab, paras in traits:
         if DARKVISION_LABEL in squash(lab):
             m = DARKVISION_RANGE.search(paras[0])
-            return race._num(m.group(1)) if m else None
+            return race.num(m.group(1)) if m else None
     return None
 
 
@@ -138,10 +138,10 @@ def _speed(text: str) -> int | None:
 
 def read_species(body: list[Line], head: int, end: int) -> Parsed:
     """The species whose `<Name> Traits` heading is `body[head]`, ending before `end`."""
-    name = race._traits_name(body[head].text) or ""
+    name = race.traits_name(body[head].text) or ""
     box, intro = _box(body, head, end)
     traits = _traits(body, min(intro + 1, end), end)
-    fields: dict = {"size": race._size(PARENTHETICAL.sub(" ", box.get("size", ""))),
+    fields: dict = {"size": race.size_codes(PARENTHETICAL.sub(" ", box.get("size", ""))),
                     "ability": None,
                     "darkvision": _darkvision(traits),
                     "entries": [{"type": "entries", "name": lab, "entries": paras} for lab, paras in traits] or None}
@@ -150,7 +150,7 @@ def read_species(body: list[Line], head: int, end: int) -> Parsed:
         fields["speed"] = speed
     lines = body[head:end]
     p = Parsed(type=EntityType.RACE, name=name, fields=fields, text="\n".join(l.text for l in lines), lines=lines)
-    p.checks = [race._size_check(fields), race._speed_check(fields)]
+    p.checks = [race.size_check(fields), race.speed_check(fields)]
     return p
 
 
@@ -180,14 +180,14 @@ class Race2024Layout:
         """Each species from its Traits heading to the next species' name line, or to the end of the page of its
         last trait."""
         heads = [i for i, l in enumerate(body)
-                 if race._traits_name(l.text) and not vertical(l.box)
+                 if race.traits_name(l.text) and not vertical(l.box)
                  and any(CREATURE_TYPE.match(body[j].text.strip())
                          for j in range(i + 1, min(len(body), i + 1 + BOX_REACH)))]
         blocks: list[Block] = []
         for k, h in enumerate(heads):
             stop = heads[k + 1] if k + 1 < len(heads) else len(body)
             if k + 1 < len(heads):
-                nxt = squash(race._traits_name(body[stop].text))
+                nxt = squash(race.traits_name(body[stop].text))
                 stop = next((j for j in range(h + 1, stop)
                              if len(body[j].text.split()) <= NAME_MAX_WORDS and like(body[j].text, nxt, NAME_MATCH)),
                             stop)

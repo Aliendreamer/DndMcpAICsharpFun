@@ -207,8 +207,8 @@ def test_level_line_any_case(text, want):
 @pytest.mark.parametrize("raw, want", [("Spell: Chaos Bolt", "Chaos Bolt"), ("SPELL: ENCODE THOUGHTS", "Encode Thoughts")])
 def test_sidebar_label_is_not_part_of_the_spell_name(raw, want):
     # GGR sidebars title spells "Spell: Chaos Bolt"
-    from bookextractor.parsers.spell import _name
-    assert _name(raw) == want
+    from bookextractor.parsers.spell import printed_name
+    assert printed_name(raw) == want
 
 
 def _other(book, *ns):

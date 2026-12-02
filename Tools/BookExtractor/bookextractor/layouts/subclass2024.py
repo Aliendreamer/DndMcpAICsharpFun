@@ -23,8 +23,8 @@ from ..entity_types import EntityType
 from ..model import Line
 from ..parsers import ParseContext, Parsed, subclass
 from ..parsers.charcommon import SMALL_WORDS, squash, tidy_case, vertical
-from ..parsers.monster import _join_text
-from ..parsers.spell import _paragraphs
+from ..parsers.text import join_text
+from ..parsers.spell import paragraphs
 from ..systems import GameSystem
 from . import Block, register
 from .class2024 import HEADING, HEADING_JUNK, HEADING_MIN_LETTERS, _caption, _cut_labels, _level, find_classes
@@ -120,7 +120,7 @@ def _headings(L: list[Line], lo: int, hi: int) -> list[tuple[int, int | None, st
 def _listed(L: list[Line], lo: int, hi: int) -> list[str]:
     """The subclass names the chapter's introduction lists ("This section presents the Abjurer, Diviner, Evoker, and
     Illusionist subclasses."), as it prints them."""
-    text = _join_text([l.text.strip() for l in L[lo:hi] if not vertical(l.box)])
+    text = join_text([l.text.strip() for l in L[lo:hi] if not vertical(l.box)])
     m = INTRO_NAMES.search(text)
     return [n.strip() for n in NAME_LIST_SPLIT.split(m.group(1)) if n.strip()] if m else []
 
@@ -192,7 +192,7 @@ def _entries(span: Subclass2024Span) -> list[dict]:
     for k, (i, _, name) in enumerate(span.heads):
         stop = span.heads[k + 1][0] if k + 1 < len(span.heads) else span.end
         body = [l for l in L[i + 1:stop] if not vertical(l.box) and not _caption(l.text)]
-        out.append({"type": "entries", "name": subclass._tidy_case(name), "entries": _paragraphs(body) if body else []})
+        out.append({"type": "entries", "name": tidy_case(name), "entries": paragraphs(body) if body else []})
     return out
 
 
@@ -216,7 +216,7 @@ def _level_state(text: str) -> str:
 def read_subclass(span: Subclass2024Span, ctx: ParseContext) -> Parsed:
     src = ctx.source  # a 2024 ref names the book it is printed in, in both source slots
     cls, name = span.cls, span.name
-    short = subclass._short_name(name, cls)
+    short = subclass.short_name(name, cls)
     levels: list[int] = []  # a level the OCR lost is the one of the heading before it (the check names it)
     for _, lv, _ in span.heads:
         levels.append(lv or (levels[-1] if levels else 0))
@@ -225,7 +225,7 @@ def read_subclass(span: Subclass2024Span, ctx: ParseContext) -> Parsed:
     top = first  # the first level's features are held by the subclass-named ref; a later heading at the first
     for (_, _, feature), lv in zip(span.heads, levels):  # level (printed after a higher one) is its own ref
         if lv and (lv != first or top > first):
-            refs.append(_ref(subclass._tidy_case(feature), cls, src, short, lv))
+            refs.append(_ref(tidy_case(feature), cls, src, short, lv))
         top = max(top, lv)
     doubtful = []
     for (i, _, feature), lv in zip(span.heads, levels):
@@ -239,7 +239,7 @@ def read_subclass(span: Subclass2024Span, ctx: ParseContext) -> Parsed:
         "entries": _entries(span) or None,
     }
     p = Parsed(type=EntityType.SUBCLASS, name=name, fields=fields, text="\n".join(l.text for l in lines), lines=lines)
-    p.checks = [subclass._parent_known(fields), subclass._levels_match(fields, SUBCLASS_LEVELS_2024)] \
+    p.checks = [subclass.parent_known(fields), subclass.levels_match(fields, SUBCLASS_LEVELS_2024)] \
         + [Check(LEVEL_CHECK, not doubtful, "feature levels not read cleanly: " + "; ".join(doubtful) if doubtful else "")] \
         + ([span.repaired] if span.repaired else [])
     return p

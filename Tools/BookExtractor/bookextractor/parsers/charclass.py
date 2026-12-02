@@ -20,18 +20,18 @@ from ..tables import Table, read_table
 from . import ParseContext, Parsed
 from .charcommon import ABILITIES, SKILLS, SUBCLASS_GROUPS, SUBCLASS_LEVELS, character_body, class_source, ordinal, with_sidebars
 from .charcommon import HAS_DIGIT as _HAS_DIGIT
-from .charcommon import HEADING_MAX_WORDS as _HEADING_MAX_WORDS
+from .charcommon import HEADING_MAX_WORDS
 from .charcommon import like as _like
 from .charcommon import squash as _squash
-from .monster import _join_text
-from .spell import _paragraphs
+from .text import join_text
+from .spell import paragraphs
 
 _MAX_SECTION = 1500  # lines a class section may span before the subclass-group heading
 _SECTION_HEADS = ("Hit Points", "Proficiencies", "Equipment", "Starting Equipment", "Quick Build",
                   "Class Features")
-_NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
+NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 # a uses marker, not part of the feature's name: "Action Surge (one use)", "Channel Divinity (2/rest)"
-_FIRST_GRANT = re.compile(r"\s*\((?:one use|1 use|1 extra|\d/rest)\)\s*$", re.I)
+FIRST_GRANT = re.compile(r"\s*\((?:one use|1 use|1 extra|\d/rest)\)\s*$", re.I)
 _SIDEKICK = re.compile(r"sidekick gains ?the following class features\b.{0,80}?summarized on the (\w+) table", re.I)
 _PAREN = re.compile(r"\s*\([^)]*\)\s*$")
 _HEADING_MATCH = 85  # fuzz ratio of a heading to the printed one
@@ -62,9 +62,9 @@ _GROUP_MAX_WORDS = 4
 _GROUP_MATCH = 88  # fuzz ratio of a subclass-group heading to its printed plural
 _PLURAL_END = "s"
 _LIST_SPLIT = re.compile(r",|\band\b|&")  # "Strength, Constitution"
-_NAME_MATCH = 85  # fuzz ratio of an ability or skill name to the printed one
-_NONE = "none"  # a proficiency list that opens with this is empty
-_ITEM_SPLIT = re.compile(r",\s*(?![^()]*\))")  # a comma outside parentheses
+NAME_MATCH = 85  # fuzz ratio of an ability or skill name to the printed one
+NONE = "none"  # a proficiency list that opens with this is empty
+ITEM_SPLIT = re.compile(r",\s*(?![^()]*\))")  # a comma outside parentheses
 _CHOOSE_FROM = re.compile(r"^choose (\w+)(?: skills?)? from (.*)$", re.I)  # "Choose two from Arcana, History"
 _CHOOSE_ANY = re.compile(r"^choose any (\w+)", re.I)  # "Choose any three"
 _ARMOR_LABEL = "Armor"
@@ -79,13 +79,13 @@ _MULTI_REQUIREMENT = re.compile(r"\b(?:an?|and)\s+([A-Z][a-z]+)\s+score of (\d+)
 _MULTI_GAINED = re.compile(r"Proficiencies Gained\..*?:\s*(.*?)\.(?:\s|$)")
 _TOOL_WORDS = ("tools", "kit")  # a gained proficiency naming one of these is a tool
 _FEATURES_HEADER = "features"  # the level table's Features column ends with this
-_EMPTY_CELLS = ("", "-", "—")  # a Features cell with no feature
+EMPTY_CELLS = ("", "-", "—")  # a Features cell with no feature
 _GAIN_SUFFIXES = ("feature", "features")  # "Path feature": a later subclass gain
 _REPEATED = 2  # a name printed this often is the majority spelling
 _MISREAD_MATCH = 92  # fuzz ratio of a once-printed name to the majority spelling it misreads
 _IMPROVEMENT = re.compile(r"improvements?$")  # "Wild Shape improvement": no heading of its own
 _ASI_NAME = "abilityscoreimprovement"  # ... except this one
-_SECTION_MATCH = 85  # fuzz ratio of a heading to a table feature name
+SECTION_MATCH = 85  # fuzz ratio of a heading to a table feature name
 _SECTION_HEAD_MATCH = 90  # fuzz ratio of a heading to one of _SECTION_HEADS
 _KICK_MAX_WORDS = 2  # a sidekick class heading
 _KICK_HEIGHT = 1.1  # ... set this much above the median line
@@ -101,7 +101,7 @@ _LEVEL_HEADER = "Level"  # the first header of the level table
 
 def _heading_like(t: str) -> bool:
     t = t.strip()
-    return 0 < len(t.split()) <= _HEADING_MAX_WORDS and t[:1].isalpha() and not t.endswith((".", ",", ";", ":"))
+    return 0 < len(t.split()) <= HEADING_MAX_WORDS and t[:1].isalpha() and not t.endswith((".", ",", ";", ":"))
 
 
 def _label(lines: list[Line], i: int, label: str) -> str | None:
@@ -125,7 +125,7 @@ def _label(lines: list[Line], i: int, label: str) -> str | None:
                   or nt[:1].islower()):
             break
         parts.append(nt)
-    return _join_text([p for p in parts if p]).strip()
+    return join_text([p for p in parts if p]).strip()
 
 
 # ---------- anchors and section bounds ----------
@@ -190,13 +190,13 @@ def _hd(text: str) -> dict | None:
     return {"number": int(d.group(1)), "faces": int(d.group(2))} if d else None
 
 
-def _abilities(value: str) -> list[str] | None:
+def abilities(value: str) -> list[str] | None:
     out = []
     for tok in _LIST_SPLIT.split(value):
         tok = tok.strip(" .")
         if not tok:
             continue
-        hit = next((v for k, v in ABILITIES.items() if _like(tok, k, _NAME_MATCH)), None)
+        hit = next((v for k, v in ABILITIES.items() if _like(tok, k, NAME_MATCH)), None)
         if hit is None:
             return None
         out.append(hit)
@@ -209,16 +209,16 @@ _WEAPONS = {"simple weapons": "simple", "martial weapons": "martial", "all simpl
             "all martial weapons": "martial"}
 
 
-def _items(value: str) -> list[str]:
+def items(value: str) -> list[str]:
     value = re.sub(r"\s+", " ", value).strip(" .")
-    if not value or value.lower().startswith(_NONE):
+    if not value or value.lower().startswith(NONE):
         return []
-    return [t.strip() for t in _ITEM_SPLIT.split(value) if t.strip()]
+    return [t.strip() for t in ITEM_SPLIT.split(value) if t.strip()]
 
 
 def _armor(value: str) -> list | None:
     out: list = []
-    for t in _items(value):
+    for t in items(value):
         key = t.lower()
         bare = _PAREN.sub("", key).strip()
         if key in _ARMOR:
@@ -231,7 +231,7 @@ def _armor(value: str) -> list | None:
 
 
 def _weapons(value: str) -> list | None:
-    out = [_WEAPONS.get(t.lower(), t.lower()) for t in _items(value)]
+    out = [_WEAPONS.get(t.lower(), t.lower()) for t in items(value)]
     return out or None
 
 
@@ -239,20 +239,20 @@ def _skills(value: str) -> list | None:
     v = re.sub(r"\s+", " ", value)
     m = _CHOOSE_FROM.match(v.strip(" ."))
     if m:
-        count = _NUMBER_WORDS.get(m.group(1).lower())
+        count = NUMBER_WORDS.get(m.group(1).lower())
         names = []
         for tok in _LIST_SPLIT.split(m.group(2)):
             tok = tok.strip(" .")
             if not tok:
                 continue
-            hit = next((s for s in SKILLS if _like(tok, s, _NAME_MATCH)), None)
+            hit = next((s for s in SKILLS if _like(tok, s, NAME_MATCH)), None)
             if hit is None:
                 return None
             names.append(hit.lower())
         return [{"choose": {"from": names, "count": count}}] if count and names else None
     m = _CHOOSE_ANY.match(v.strip())
-    if m and _NUMBER_WORDS.get(m.group(1).lower()):
-        return [{"any": _NUMBER_WORDS[m.group(1).lower()]}]
+    if m and NUMBER_WORDS.get(m.group(1).lower()):
+        return [{"any": NUMBER_WORDS[m.group(1).lower()]}]
     return None
 
 
@@ -264,13 +264,13 @@ def _proficiencies(L: list[Line], a: int, end: int) -> tuple[list[str] | None, d
                 v = _label(L, i, label)
                 if v is not None:
                     vals[label] = v
-    saves = _abilities(vals[_SAVES_LABEL]) if _SAVES_LABEL in vals else None
+    saves = abilities(vals[_SAVES_LABEL]) if _SAVES_LABEL in vals else None
     sp: dict = {}
     if _ARMOR_LABEL in vals and (arm := _armor(vals[_ARMOR_LABEL])):
         sp["armor"] = arm
     if _WEAPONS_LABEL in vals and (wpn := _weapons(vals[_WEAPONS_LABEL])):
         sp["weapons"] = wpn
-    if _TOOLS_LABEL in vals and (tools := _items(vals[_TOOLS_LABEL])):
+    if _TOOLS_LABEL in vals and (tools := items(vals[_TOOLS_LABEL])):
         sp["tools"] = [t.lower() for t in tools]
     if _SKILLS_LABEL in vals and (sk := _skills(vals[_SKILLS_LABEL])):
         sp["skills"] = sk
@@ -293,7 +293,7 @@ def _multiclassing(text: str) -> dict | None:
     m = _MULTI_GAINED.search(flat)
     if m:
         gained: dict = {}
-        for t in _items(m.group(1)):
+        for t in items(m.group(1)):
             key = t.lower()
             if key in _ARMOR:
                 gained.setdefault("armor", []).extend(x for x in _ARMOR[key] if x not in gained.get("armor", []))
@@ -315,9 +315,9 @@ def _features_col(t: Table) -> int | None:
 
 def _cell_features(cell: str) -> list[str]:
     cell = re.sub(r"\s+", " ", cell).strip()
-    if cell in _EMPTY_CELLS:
+    if cell in EMPTY_CELLS:
         return []
-    return [x.strip() for x in _ITEM_SPLIT.split(cell) if x.strip() and x.strip() not in _EMPTY_CELLS]
+    return [x.strip() for x in ITEM_SPLIT.split(cell) if x.strip() and x.strip() not in EMPTY_CELLS]
 
 
 def _is_gain(name: str, cls: str, level: int) -> bool:
@@ -327,7 +327,7 @@ def _is_gain(name: str, cls: str, level: int) -> bool:
     return s == _squash(SUBCLASS_GROUPS[cls][0]) or s.endswith(_GAIN_SUFFIXES)
 
 
-def _majority_spelling(names: list[str]) -> dict[str, str]:
+def majority_spelling(names: list[str]) -> dict[str, str]:
     """A name printed once that is a near-copy of a name printed several times ('Ability Score Improvernent'
     among fifteen 'Ability Score Improvement') is the OCR misreading it: map it to the majority spelling."""
     counts: dict[str, int] = {}
@@ -348,26 +348,26 @@ def _class_features(t: Table, cls: str, src: str) -> list | None:
     if col is None:
         return None
     cells = [_cell_features(row[col] if col < len(row) else "") for row in t.rows]
-    fix = _majority_spelling([n for c in cells for n in c])
+    fix = majority_spelling([n for c in cells for n in c])
     out: list = []
     for idx, names in enumerate(cells):
         level = idx + 1  # R3: the row index, never the (possibly garbled) ordinal cell
         for name in (fix.get(n, n) for n in names):
-            ref = f"{_FIRST_GRANT.sub('', name)}|{cls}|{src}|{level}"
+            ref = f"{FIRST_GRANT.sub('', name)}|{cls}|{src}|{level}"
             out.append({"classFeature": ref, "gainSubclassFeature": True} if _is_gain(name, cls, level) else ref)
     return out
 
 
 
-def _ref(r) -> str:
+def ref_string(r) -> str:
     return r["classFeature"] if isinstance(r, dict) else r
 
 
-def _ref_name(r) -> str:
-    return _ref(r).split("|")[0]
+def ref_name(r) -> str:
+    return ref_string(r).split("|")[0]
 
 
-def _base(name: str) -> str:
+def base_name(name: str) -> str:
     return _PAREN.sub("", name).strip()
 
 
@@ -376,7 +376,7 @@ def _feature_names(refs: list | None) -> list[str]:
     improvements to an earlier feature ('Wild Shape improvement') have no heading of their own."""
     out: list[str] = []
     for r in refs or []:
-        n = _base(_ref_name(r))
+        n = base_name(ref_name(r))
         sq = _squash(n)
         if isinstance(r, dict) and sq.endswith(_GAIN_SUFFIXES):
             continue
@@ -398,7 +398,7 @@ def _feature_sections(L: list[Line], a: int, end: int, names: list[str], skip: s
             continue
         for n in names:
             r = fuzz.ratio(_squash(L[i].text), _squash(n))
-            if r >= _SECTION_MATCH:
+            if r >= SECTION_MATCH:
                 scored.append((-r, i, n))
     found: dict[str, int] = {}
     taken: set[int] = set()
@@ -442,9 +442,9 @@ def _respell(refs: list | None, spelling: dict[str, str]) -> list | None:
     by_sq = {_squash(k): v for k, v in spelling.items()}
     out: list = []
     for r in refs:
-        ref = _ref(r)
+        ref = ref_string(r)
         name, rest = ref.split("|", 1)
-        base = _base(name)
+        base = base_name(name)
         new = by_sq.get(_squash(base))
         if new and new != base:
             ref = f"{new}{name[len(base):]}|{rest}"
@@ -465,7 +465,7 @@ def _entries(L: list[Line], sections: list[tuple[str, int]], end: int, skip: set
             if j in heads or (_heading_like(t) and any(_like(t, h, _SECTION_HEAD_MATCH) for h in _SECTION_HEADS)):
                 break
             body.append(L[j])
-        out.append({"type": "entries", "name": name, "entries": _paragraphs(body) if body else []})
+        out.append({"type": "entries", "name": name, "entries": paragraphs(body) if body else []})
     return out
 
 
@@ -497,7 +497,7 @@ def _sidekick_anchors(L: list[Line], med: float) -> list[tuple[int, str]]:
         t = l.text.strip()
         if not (_heading_like(t) and len(t.split()) <= _KICK_MAX_WORDS and l.height >= _KICK_HEIGHT * med):
             continue
-        window = _join_text([x.text.strip() for x in L[i + 1:i + _KICK_WINDOW]])
+        window = join_text([x.text.strip() for x in L[i + 1:i + _KICK_WINDOW]])
         m = _SIDEKICK.search(re.sub(r"\s+", " ", window))
         if m and _squash(m.group(1)) == _squash(t):
             out.append((i, m.group(1)))
@@ -721,7 +721,7 @@ def _features_match(fields: dict, table: Table | None, headings: list[str], who:
     if not refs:
         return Check(name, False, f"no features read from the {who} level table")
     problems = []
-    cls = _ref(refs[0]).split("|")[1]
+    cls = ref_string(refs[0]).split("|")[1]
     # every table feature needs its heading; the two must spell the name alike (case and a trailing die or
     # uses note aside). The refs carry the heading spelling, so the table's own names are compared here.
     missing, differ = [], []
@@ -737,15 +737,15 @@ def _features_match(fields: dict, table: Table | None, headings: list[str], who:
         problems.append("no heading in the class text for " + ", ".join(missing))
     problems += differ
     # and the reverse: every feature heading printed in the class text has its table cell
-    names = [_squash(_base(_ref_name(r))) for r in refs]
+    names = [_squash(base_name(ref_name(r))) for r in refs]
     for h, cue in cued:
         if not any(fuzz.ratio(_squash(h), n) >= 85 for n in names):
             problems.append(f"the class text prints the feature heading '{h}' ('{cue}') but the level table "
                             f"lists no such feature")
-    if not any(_ref(r).endswith("|1") for r in refs):
+    if not any(ref_string(r).endswith("|1") for r in refs):
         problems.append("level 1 lists no features")
     problems += _level_cues(fields.get("entries") or [], refs)
-    gains = sorted({int(_ref(r).rsplit("|", 1)[1]) for r in refs if isinstance(r, dict)})
+    gains = sorted({int(ref_string(r).rsplit("|", 1)[1]) for r in refs if isinstance(r, dict)})
     want = SUBCLASS_LEVELS.get(cls)
     if want is not None and gains != want:
         problems.append(f"subclass feature levels {gains} but {cls} gains them at {want}")
@@ -771,8 +771,8 @@ def _level_cues(entries: list, refs: list) -> list[str]:
         lvl = ordinal(fix_digits(m.group(1).replace(" ", "")).rstrip(",")) if m else None
         if lvl is None:
             continue
-        levels = sorted({int(_ref(r).rsplit("|", 1)[1]) for r in refs
-                         if _squash(_base(_ref(r).split("|")[0])).rstrip("s") == _squash(e["name"]).rstrip("s")})
+        levels = sorted({int(ref_string(r).rsplit("|", 1)[1]) for r in refs
+                         if _squash(base_name(ref_string(r).split("|")[0])).rstrip("s") == _squash(e["name"]).rstrip("s")})
         if levels and lvl not in levels:
             out.append(f"{e['name']} text says {m.group(1)} level but the table lists it at level {levels}")
     return out

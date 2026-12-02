@@ -9,7 +9,8 @@ from rapidfuzz import fuzz
 
 from ..model import Line
 from . import ParseContext
-from .monster import _is_heading_caps, _join_text, _title
+from .monster import _is_heading_caps, _title
+from .text import join_text
 
 SKILLS = ("Acrobatics", "Animal Handling", "Arcana", "Athletics", "Deception", "History", "Insight",
           "Intimidation", "Investigation", "Medicine", "Nature", "Perception", "Performance", "Persuasion",
@@ -48,7 +49,7 @@ def class_source(cls: str, ctx_source: str) -> str:
     return CLASS_SOURCE.get(cls, "")
 
 
-_ORD_DIGIT = str.maketrans({"l": "1", "I": "1", "i": "1", "|": "1", "!": "1", "O": "0", "o": "0",
+ORD_DIGIT = str.maketrans({"l": "1", "I": "1", "i": "1", "|": "1", "!": "1", "O": "0", "o": "0",
                             "S": "5", "s": "5", "Z": "2", "z": "2", "B": "8"})
 _ORDINAL = re.compile(r"([0-9lIi|!OoSsZzB]{1,2})\s*(st|nd|rd|th)", re.IGNORECASE)
 _MIN_LEVEL, _MAX_LEVEL = 1, 20  # the levels a class has
@@ -59,7 +60,7 @@ def ordinal(text: str) -> int | None:
     m = _ORDINAL.fullmatch(text.strip())
     if not m:
         return None
-    digits = m.group(1).translate(_ORD_DIGIT)
+    digits = m.group(1).translate(ORD_DIGIT)
     if not digits.isdigit():
         return None
     n = int(digits)
@@ -343,12 +344,12 @@ def prose_entries(L: list[Line], start: int, end: int) -> list:
 
     def flush_para() -> None:
         if para:
-            out.append(_join_text(para))
+            out.append(join_text(para))
             para.clear()
 
     def flush_list() -> None:
         if items:
-            out.append({"type": "list", "items": [_join_text(it) for it in items]})
+            out.append({"type": "list", "items": [join_text(it) for it in items]})
             items.clear()
 
     prev = ""

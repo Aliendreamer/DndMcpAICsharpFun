@@ -41,7 +41,8 @@ from ..model import Line, Page
 from ..tables import Row, RowTable, read_row_tables
 from . import ParseContext, Parsed
 from .charcommon import SENTENCE_END, heading_like, prose_entries, title_case
-from .monster import _join_text, _title
+from .monster import _title
+from .text import join_text
 
 WEAPON_HEADERS = ["Name", "Cost", "Damage", "Weight", "Properties"]
 FIREARM_AGES = ("Renaissance", "Modern", "Futuristic")
@@ -562,7 +563,7 @@ def _prose_weapons(L: list[Line]) -> list[Parsed]:
             k += 1
             if texts[-1].endswith(":"):
                 break
-        m = _PROSE_WEAPON.match(_join_text(texts))
+        m = _PROSE_WEAPON.match(join_text(texts))
         if not m or m.group("dt").lower() not in DAMAGE_TYPES:
             continue
         h = next((x for x in range(i - 1, max(-1, i - 40), -1) if is_heading(L, x)), None)

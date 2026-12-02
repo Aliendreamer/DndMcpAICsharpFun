@@ -30,7 +30,7 @@ from ..checks import Check
 from ..model import Line
 from . import ParseContext, Parsed
 from .charcommon import SKILLS, heading_like, indented, prose_entries, squash, title_case
-from .monster import _join_text
+from .text import join_text
 from .race import tidy_case
 
 _LABELS = {"skillproficiencies": "Skill Proficiencies:", "skillproficiency": "Skill Proficiencies:",
@@ -135,7 +135,7 @@ def _labels(L: list[Line], a: int, stop: int) -> tuple[list[tuple[str, str]], in
         else:
             break
         j += 1
-    return [(lab, _join_text(parts)) for lab, parts in out], j
+    return [(lab, join_text(parts)) for lab, parts in out], j
 
 
 def _feature(L: list[Line], start: int, stop: int) -> tuple[str, list, int, int] | None:

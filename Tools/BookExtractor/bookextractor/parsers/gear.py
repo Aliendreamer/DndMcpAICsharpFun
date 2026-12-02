@@ -45,7 +45,7 @@ from . import ParseContext, Parsed
 from .charcommon import SENTENCE_END, indented, prose_entries, title_case
 from .equipment import (_MONEY, AMMUNITION_GROUP, ARMOR_HEADERS, WEAPON_HEADERS, _rows, _table_checks, _weapon_tables, cost_check,
                         cost_value, is_heading, money_check, weight_check, weight_value)
-from .monster import _join_text
+from .text import join_text
 from .monster import _title as title_name
 
 GOODS_HEADERS = ["Cost", "Goods"]  # the trade goods table's headers (its label is in column 1)
@@ -596,7 +596,7 @@ def _goods_sections(L: list[Line]) -> list[Parsed]:
             ents = _entries(L, s, e, m.group("rest"))
             f: dict = {}
             checks: list[Check] = []
-            price = _price(name, _join_text([L[s].text.strip()] + [x.text.strip() for x in L[s + 1:e]]))
+            price = _price(name, join_text([L[s].text.strip()] + [x.text.strip() for x in L[s + 1:e]]))
             if price:
                 amounts, cue = price
                 if len(amounts) == 1:
@@ -631,7 +631,7 @@ def _priced_headings(L: list[Line]) -> list[Parsed]:
         if not (1 <= len(head.split()) <= 3 and is_heading(L, i)) or _GOODS.search(head):
             continue
         end = _section_end(L, i)
-        text = _join_text([x.text.strip() for x in L[i + 1:end]])
+        text = join_text([x.text.strip() for x in L[i + 1:end]])
         m = re.search(rf"(?:^|[.!?]\s+){re.escape(head)}\s+(?:can\s+|each\s+)?costs?\b([^.]*)", text, re.I)
         if not m:
             continue

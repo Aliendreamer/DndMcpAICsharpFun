@@ -8,7 +8,7 @@ from ..checks import Check
 from ..model import Line
 from . import Parsed
 from .monster import _title
-from .spell import _paragraphs
+from .spell import paragraphs
 
 CATEGORIES = ["Armor", "Potion", "Ring", "Rod", "Scroll", "Staff", "Wand", "Weapon", "Wondrous item"]
 MAX_NAME_NEIGHBOUR_WORDS = 12  # the line above a type line has more words than this: prose, not an item's name
@@ -207,7 +207,7 @@ def _parse_item(L: list[Line], med: float, caps: set[int], ns: int, ti: int, nxt
         margin = min(margin, L[x].box[0])
         prev = L[x]
         body.append(L[x])
-    entries = _paragraphs(body) if body else []
+    entries = paragraphs(body) if body else []
     fields: dict = {"type": t["type"], "rarity": t["rarity"], "reqAttune": t["reqAttune"],
                     "wondrous": bool(t["type"] and t["type"].startswith("wondrous item")), "entries": entries}
     if t["variants"]:

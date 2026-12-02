@@ -29,7 +29,7 @@ from ..layout import fix_digits
 from ..model import Line
 from . import ParseContext, Parsed
 from .charcommon import ABILITIES, SENTENCE_END, heading_like, prose_entries, squash, title_case
-from .monster import _join_text
+from .text import join_text
 from .race import CORE_RACES, tidy_case
 
 _MAX_SECTION = 1500  # lines a feats section may span
@@ -192,7 +192,7 @@ def _wrap(key: str, value: object) -> object:
 
 
 # ---------- ability grant ----------
-def _ability(text: str) -> list | None:
+def ability_grant(text: str) -> list | None:
     t = re.sub(r"\s+", " ", text)
     if m := _INCREASE.search(t):
         codes = [_ability_code(w) for w in re.findall(_ABILITY_WORD, m.group(1), re.I)]
@@ -334,7 +334,7 @@ def _prerequisite_line(L: list[Line], i: int, end: int) -> tuple[str | None, int
             (_PREREQ_JOINER.search(text) or text.count("(") > text.count(")")
              or (len(L[j].text.split()) <= _PREREQ_SHORT_WORDS and _is_head(L[j].text.strip())
                  and not _feat_head(L, j, i - 1))):
-        text = _join_text([text, L[j].text.strip()])
+        text = join_text([text, L[j].text.strip()])
         j += 1
     return text, j
 
@@ -352,7 +352,7 @@ def read_feat(body: list[Line], h: int, end: int, name: str) -> Parsed:
     if prereq is not None:
         fields["prerequisite"] = parse_prerequisite(prereq)[0] or None
     entries = prose_entries(body, after, end)
-    ability = _ability(" ".join(x if isinstance(x, str) else " ".join(x["items"]) for x in entries))
+    ability = ability_grant(" ".join(x if isinstance(x, str) else " ".join(x["items"]) for x in entries))
     if ability:
         fields["ability"] = ability
     fields["entries"] = entries or None

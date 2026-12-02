@@ -26,10 +26,10 @@ class Spell2014Layout:
     CANTRIP = spell._CANTRIP  # "Evocation cantrip"
     TIME = spell._TIME
     TIME_UNITS = spell._TIME_UNITS
-    PAGE_FURNITURE = spell._PAGE_FURNITURE  # running heads, dropped before finding
+    PAGE_FURNITURE = spell.PAGE_FURNITURE  # running heads, dropped before finding
     HIGHER = spell._HIGHER  # "At Higher Levels."
     NAME_LABEL = spell._LABEL  # "Spell: Chaos Bolt" sidebar label
-    ORDINAL = spell._ORD
+    ORDINAL = spell.ORD
     ATTRIBUTION = spell._ATTRIBUTION  # a pull-quote's "-Fizban" line
     STAT_ANCHOR = spell.STAT_ANCHOR
     START_LABEL_WINDOW = spell.START_LABEL_WINDOW

@@ -36,9 +36,9 @@ from .charcommon import SMALL_WORDS as _SMALL
 from .charcommon import PHB_SOURCE, SUBCLASS_GROUPS, SUBCLASS_LEVELS, character_body, class_source, ordinal, squash, vertical
 from .charcommon import heading_like as _heading_like
 from .charcommon import like as _like
-from .charcommon import tidy_case as _tidy_case
+from .charcommon import tidy_case
 from .charcommon import title_case as _title_case
-from .spell import _paragraphs
+from .spell import paragraphs
 
 # the phrase a group's subclass names carry around their short name ("Path of the Zealot" -> "Zealot"); the
 # 5etools short names drop the sorcerer origin's and the wizard tradition's last word too ("Wild Magic" -> "Wild")
@@ -131,7 +131,7 @@ def _groups(L: list[Line], med: dict[int, float]) -> list[tuple[int, str]]:
 
 def _named(t: str, cls: str) -> bool:
     naming = _NAMING.get(cls)
-    return bool(naming and re.search(naming, _tidy_case(t).lower()))
+    return bool(naming and re.search(naming, tidy_case(t).lower()))
 
 
 def _group_end(L: list[Line], g: int, stop: int, cls: str, med: dict[int, float]) -> int:
@@ -155,7 +155,7 @@ def _group_end(L: list[Line], g: int, stop: int, cls: str, med: dict[int, float]
     return stop
 
 
-def _short_name(name: str, cls: str) -> str:
+def short_name(name: str, cls: str) -> str:
     low = name.lower()
     for p in _PREFIXES + _CLASS_PREFIXES.get(cls, ()):
         if low.startswith(p.lower()) and len(name) > len(p):
@@ -202,7 +202,7 @@ def _features(L: list[Line], g: int, end: int) -> dict[int, _Feature]:
         head, prev = i, (L[i - 1].text.strip() if i - 1 > g else "")
         if _SPLIT_LABEL.fullmatch(prev):
             name, head = f"{prev} {name}", i - 1
-        out[i] = _Feature(lvl, _tidy_case(name), head, body, subj)
+        out[i] = _Feature(lvl, tidy_case(name), head, body, subj)
         i = body
     return out
 
@@ -280,7 +280,7 @@ def _entries(L: list[Line], feats: list[_Feature], end: int) -> list[dict]:
     for k, f in enumerate(feats):
         stop = feats[k + 1].head if k + 1 < len(feats) else end
         body = L[f.body:stop]
-        out.append({"type": "entries", "name": f.name, "entries": _paragraphs(body) if body else []})
+        out.append({"type": "entries", "name": f.name, "entries": paragraphs(body) if body else []})
     return out
 
 
@@ -322,7 +322,7 @@ def _anchors(L: list[Line], med: dict[int, float]) -> list[_Anchor]:
             if not rest and i + 1 < len(L):
                 rest, head = L[i + 1].text.strip(), i + 1
             if rest and _heading_like(rest) and _title_case(rest):
-                out.append(_Anchor(i, head, _tidy_case(rest), _class_named(m.group(1))))
+                out.append(_Anchor(i, head, tidy_case(rest), _class_named(m.group(1))))
         elif len(t.split()) == _BARE_WORDS and _heading_like(t) and l.height >= _SECTION_HEIGHT * med[l.page]:
             cls = _class_named(t, _BARE_CLASS_MATCH)
             if cls:
@@ -337,7 +337,7 @@ def _section_heading(L: list[Line], j: int, med: dict[int, float]) -> bool:
 
 
 def _subject_like(subj: str, name: str, cls: str | None) -> bool:
-    return _like(subj, name) or _like(subj, _short_name(name, cls or ""))
+    return _like(subj, name) or _like(subj, short_name(name, cls or ""))
 
 
 def _labelled(L: list[Line], a: _Anchor, end: int, med: dict[int, float]) -> tuple[int, list[_Feature]] | None:
@@ -374,12 +374,12 @@ def _cue_name(L: list[Line], i: int, feats: list[_Feature]) -> tuple[str, Check 
     """The subclass heading's text; when the OCR misread it ("Eco Knight") and two or more of its cues print
     the same name ("3rd-level Echo Knight feature"), the cues' spelling, with a passing `name-repaired` check
     naming the printed heading, the new name and the cue evidence."""
-    name = _tidy_case(L[i].text.strip())
+    name = tidy_case(L[i].text.strip())
     subs = [(f.subject, f) for f in feats if f.subject and _like(f.subject, name)]
     for s in dict.fromkeys(x for x, _ in subs):
         agree = [f for x, f in subs if squash(x) == squash(s)]
         if squash(s) != squash(name) and len(agree) >= _REPAIR_CUES:
-            fixed = _tidy_case(" ".join(w if k and w.lower() in _SMALL else w[:1].upper() + w[1:]
+            fixed = tidy_case(" ".join(w if k and w.lower() in _SMALL else w[:1].upper() + w[1:]
                                         for k, w in enumerate(s.split())))
             cues = ", ".join(repr(L[f.body].text.strip()) for f in agree[:2])
             return fixed, Check("name-repaired", True,
@@ -391,7 +391,7 @@ def _make(L: list[Line], i: int, sec_end: int, name: str, cls: str | None, feats
           ctx: ParseContext, repaired: Check | None = None) -> Parsed:
     csrc = class_source(cls, ctx.source) if cls else ""
     ssrc = "" if ctx.source == PHB_SOURCE else ctx.source
-    short = _short_name(name, cls or "")
+    short = short_name(name, cls or "")
     first = min(f.level for f in feats)
     refs = [f"{name}|{cls or ''}|{csrc}|{short}|{ssrc}|{first}"]
     # the first level's features are held by the subclass ref; one printed after a later level's feature
@@ -456,7 +456,7 @@ def find_subclasses(body: list[Line], ctx: ParseContext) -> list[SubclassSpan]:
         for i, sec_end, feats in _subclasses(L, g, end, cls):
             if _adds_options(L, i, feats):
                 continue
-            out.append(SubclassSpan(L, i, sec_end, _tidy_case(L[i].text.strip()), cls, feats))
+            out.append(SubclassSpan(L, i, sec_end, tidy_case(L[i].text.strip()), cls, feats))
     # labels and bare class headings outside every subclass group
     anchors = [a for a in _anchors(L, med) if not any(g <= a.at < e for g, e in spans)]
     starts = sorted([a.at for a in anchors] + [g for g, _ in groups])
@@ -488,10 +488,10 @@ def parse_subclasses(body: list[Line], ctx: ParseContext) -> list[Parsed]:
 
 # ---------- checks ----------
 def subclass_checks(fields: dict) -> list[Check]:
-    return [_parent_known(fields), _levels_match(fields)]
+    return [parent_known(fields), levels_match(fields)]
 
 
-def _parent_known(fields: dict) -> Check:
+def parent_known(fields: dict) -> Check:
     name = "parent-class-known"
     cls = fields.get("className")
     if cls in SUBCLASS_GROUPS:
@@ -512,7 +512,7 @@ def _ref_name(r) -> str:
     return str(s or "").split("|")[0]
 
 
-def _levels_match(fields: dict, levels: dict[str, list[int]] = SUBCLASS_LEVELS) -> Check:
+def levels_match(fields: dict, levels: dict[str, list[int]] = SUBCLASS_LEVELS) -> Check:
     """The feature levels read against the levels the class gains subclass features at (`levels`: the 2014 table
     unless a layout passes its own)."""
     name = "feature-levels-match-class"
