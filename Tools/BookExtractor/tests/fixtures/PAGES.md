@@ -185,3 +185,7 @@ Copies of the spike OCR cache (`ocr/<book>/NNN.json`, 1-based PDF page index).
 | mm24 | 033 | Monster2024Layout (Task 3): Barbed Devil, a two-row `MOD SAVE` ability table, the `Habitat`/`Treasure` lore line, an artist credit inside the Actions |
 | mm24 | 035 | Monster2024Layout (Task 3): Basilisk (`Bonus Actions` section, `Languages None`) |
 | mm24 | 015 | Monster2024Layout (Task 3): Aboleth (`Legendary Actions` with its `Legendary Action Uses` header, a CR line with XP in lair) |
+| mm24 | 031 | Monster2024Layout (Task 4): two blocks on one page (Bandit Deceiver in the left column, Bandit Crime Lord in the right), lore headings of the same names in the right column |
+| mm24 | 258 | Monster2024Layout (Task 4): Adult Red Dragon, a block continued into the right column, an artist credit merged into the `Rend` line |
+| mm24 | 259 | Monster2024Layout (Task 4): Ancient Red Dragon, lore (`Red Dragon Lairs`) above the continuation in the right column, a credit merged into the last Legendary Action |
+| mm24 | 016 | Monster2024Layout (Task 4): Air Elemental, a `Habitat`/`Treasure` lore line and lore paragraphs above the block in the same column |

@@ -121,3 +121,56 @@ def test_monster_fields_validate():
     assert {"Barbed Devil", "Basilisk", "Aboleth"} <= {p.name for p in got}
     for p in got:
         jsonschema.validate(p.fields, schema)
+
+
+def all_text(p):
+    return json.dumps(p.fields) + "\n" + p.text
+
+
+def test_sections():
+    b = get("Basilisk", 35).fields
+    assert [x["name"] for x in b["action"]] and "Petrifying Gaze (Recharge 4-6)" not in [x["name"] for x in b["action"]]
+    assert [x["name"] for x in b["bonus"]] == ["Petrifying Gaze (Recharge 4-6)"]
+    a = get("Aboleth", 15).fields
+    assert [x["name"] for x in a["trait"]][:2] == ["Amphibious", "Eldritch Restoration"]
+    assert [x["name"] for x in a["action"]] == ["Multiattack", "Tentacle", "Consume Memories", "Dominate Mind (2/Day)"]
+    assert [x["name"] for x in a["legendary"]] == ["Lash", "Psychic Drain"]
+    assert "Legendary Action Uses: 3" in json.dumps(a["legendaryHeader"])
+
+
+def test_several_blocks_on_one_page():
+    got = {p.name: p for p in monsters(31)}
+    deceiver, lord = got["Bandit Deceiver"], got["Bandit Crime Lord"]
+    assert "AC 16" in deceiver.text and "AC 17" in lord.text
+    assert "Crime Lord" not in deceiver.text and "Deceiver" not in lord.text
+    assert deceiver.fields["ac"] == [16] and lord.fields["ac"] == [17]
+
+
+def test_block_across_columns():
+    p = get("Ancient Red Dragon", 259)
+    f = p.fields
+    assert [x["name"] for x in f["action"]] == ["Multiattack", "Rend", "Fire Breath (Recharge 5-6)", "Spellcasting"]
+    assert [x["name"] for x in f["legendary"]] == ["Commanding Presence", "Fiery Rays", "Pounce"]
+    assert "Pounce. The dragon moves up to half its Speed" in p.text
+    assert "Burning Heat" not in all_text(p) and "Red Dragon Lairs" not in all_text(p)
+    a = get("Adult Red Dragon", 258).fields
+    assert [x["name"] for x in a["action"]] == ["Multiattack", "Rend", "Fire Breath (Recharge 5-6)", "Spellcasting"]
+    assert [x["name"] for x in a["legendary"]] == ["Commanding Presence", "Fiery Rays", "Pounce"]
+
+
+def test_lore_beside_block_not_in_sections():
+    p = get("Aboleth", 15)
+    assert "Dominate Mind" in p.text
+    for lore in ("Psionic Projection", "Foul Water", "Aboleth Lairs"):
+        assert lore not in all_text(p)
+    air = get("Air Elemental", 16)
+    assert "Habitat" not in all_text(air) and "Energetic spirits" not in all_text(air)
+    assert [x["name"] for x in air.fields["action"]] == ["Multiattack", "Thunderous Slam", "Whirlwind (Recharge 4-6)"]
+
+
+def test_artist_credit_is_page_furniture():
+    for name, n in (("Adult Red Dragon", 258), ("Ancient Red Dragon", 259), ("Barbed Devil", 33)):
+        p = get(name, n)
+        assert "RAPHAEL" not in all_text(p) and "YONGJAE" not in all_text(p)
+        assert "Rend" in all_text(p) or "Hurl Flame" in all_text(p)
+    assert "Hurl Flame" in [x["name"] for x in get("Barbed Devil", 33).fields["action"]]
