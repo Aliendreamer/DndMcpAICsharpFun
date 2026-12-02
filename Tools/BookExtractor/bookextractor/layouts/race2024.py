@@ -34,7 +34,6 @@ TRAIT = race._TRAIT  # "Darkvision. You have ..."
 SPEED_VALUE = re.compile(r"(\d+)\s*(?:feet|ft)", re.I)
 DARKVISION_LABEL = race._DARKVISION_LABEL  # a squashed trait label containing it
 DARKVISION_RANGE = re.compile(r"range of (\S+) feet", re.I)  # "Darkvision with a range of 60 feet"
-CREATURE_SPLIT = re.compile(r"\s*(?:,|\bor\b|\band\b)\s*", re.I)  # "Humanoid" / "Fey or Humanoid"
 PARENTHETICAL = re.compile(r"\([^)]*\)")  # "(about 4-5 feet tall)" holds no size word
 BOX_REACH = 4  # lines after the Traits heading the "Creature Type" line follows this closely
 NAME_MATCH = 85  # fuzz ratio a species-name line needs to be the next species' printed name
@@ -170,7 +169,6 @@ class Race2024Layout:
     SPEED_VALUE = SPEED_VALUE
     DARKVISION_LABEL = DARKVISION_LABEL
     DARKVISION_RANGE = DARKVISION_RANGE
-    CREATURE_SPLIT = CREATURE_SPLIT
     PARENTHETICAL = PARENTHETICAL
     BOX_REACH = BOX_REACH
     NAME_MATCH = NAME_MATCH

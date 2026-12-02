@@ -32,6 +32,15 @@ for _p in (str(PKG_ROOT), str(HERE)):
 from fullbook_compare import _repo_root, file_hash_of  # noqa: E402
 
 
+def _file_hash(slug: str, repo) -> str:
+    """The book's fileHash: from HEAD's canonical file, else the working-tree one (2024 books are not committed yet)."""
+    import subprocess
+    try:
+        return file_hash_of(slug, repo)
+    except subprocess.CalledProcessError:
+        return json.loads((repo / "books" / "canonical" / f"{slug}.json").read_text(encoding="utf-8"))["book"]["fileHash"]
+
+
 def _hash(value: object) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
@@ -62,16 +71,13 @@ def diff(old: dict[str, str], new: dict[str, str]) -> tuple[list[str], list[str]
 
 
 def default_slugs(cache: str) -> list[str]:
-    """Every 2014 slug in SOURCE_BY_SLUG whose OCR is cached."""
+    """Every slug in SOURCE_BY_SLUG (2014 and 2024) whose OCR is cached."""
     from bookextractor.assemble import SOURCE_BY_SLUG
-    from bookextractor.systems import GameSystem, system_for
 
     repo = _repo_root()
     slugs = []
-    for slug, source in SOURCE_BY_SLUG.items():
-        if system_for(source) is not GameSystem.DND5E_2014:
-            continue
-        fh = file_hash_of(slug, repo)  # a lookup error surfaces
+    for slug in SOURCE_BY_SLUG:
+        fh = _file_hash(slug, repo)  # a lookup error surfaces
         if glob.glob(f"{cache}/{fh}/ocr/*.json"):
             slugs.append(slug)
         else:
@@ -86,7 +92,7 @@ def _run(args: tuple[str, str, str]) -> tuple[str, dict[str, str]]:
 
 def fingerprint_books(cache: str, slugs: list[str]) -> dict[str, dict[str, str]]:
     repo = _repo_root()
-    jobs = [(cache, file_hash_of(s, repo), s) for s in slugs]
+    jobs = [(cache, _file_hash(s, repo), s) for s in slugs]
     with ProcessPoolExecutor(max_workers=4) as pool:
         return dict(pool.map(_run, jobs))
 
@@ -121,7 +127,7 @@ def field_stats(cache: str, slugs: list[str]) -> dict[str, set[str]]:
     from bookextractor.assemble import ALL_TYPES
 
     repo = _repo_root()
-    jobs = [(cache, file_hash_of(s, repo), s) for s in slugs]
+    jobs = [(cache, _file_hash(s, repo), s) for s in slugs]
     with ProcessPoolExecutor(max_workers=4) as pool:
         per_book = list(pool.map(_book_field_keys, jobs))
     stats: dict[str, set[str]] = {str(t): set() for t in ALL_TYPES}

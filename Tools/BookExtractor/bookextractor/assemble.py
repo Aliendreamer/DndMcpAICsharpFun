@@ -51,7 +51,7 @@ SOURCE_BY_SLUG = {
     "phb14": "PHB", "mm14": "MM", "dmg14": "DMG", "mpmm": "MPMM", "mtf": "MTF", "ftd": "FTD", "bgg": "BGG",
     "vrgr": "VRGR", "egw": "EGW", "erlw": "ERLW", "ggr": "GGR", "scc": "SCC", "xge": "XGE", "tce": "TCE",
     "scag": "SCAG", "elemental-evil-player-s-companion": "EEPC",
-    "phb24": "XPHB", "dmg24": "XDMG", "xmm": "XMM",
+    "phb24": "XPHB", "dmg24": "XDMG", "mm24": "XMM",
 }
 _register_families()  # every type's layout (layouts/*.py) is registered by importing the family modules
 # feature-ref lists whose part 0 (the feature name) is checked against the book vocabulary

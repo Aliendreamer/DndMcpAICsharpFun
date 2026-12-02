@@ -16,7 +16,7 @@ def test_unknown_source_is_2014():
 
 
 def test_2024_slugs_map_to_2024_sources():
-    assert {SOURCE_BY_SLUG[s] for s in ("phb24", "dmg24", "xmm")} == {"XPHB", "XDMG", "XMM"}
+    assert {SOURCE_BY_SLUG[s] for s in ("phb24", "dmg24", "mm24")} == {"XPHB", "XDMG", "XMM"}
 
 
 def test_book_context_carries_the_real_system():

@@ -32,7 +32,7 @@ from ..checks import Check
 from ..layout import fix_digits
 from ..model import Line
 from . import ParseContext, Parsed
-from .charcommon import ABILITIES, SIZES, heading_like, like, squash, title_case
+from .charcommon import ABILITIES, PHB_SOURCE, SIZES, heading_like, like, squash, title_case
 from .charcommon import indented as _indented
 from .charcommon import tidy_case as _tidy_words
 from .monster import _join_text
@@ -64,7 +64,7 @@ _EXAMPLE_RACE = re.compile(r"^.*?\brace\s*:\s*(.+)$", re.I)  # DMG "Example Race
 _ART_CREDIT = re.compile(r"^(?:[A-Z][A-Z'.]+\s+){2,}(?=[a-z])")  # "RON LEMEN creases by 1." after "in-"
 # the races a subrace printed outside its race's chapter may name (the PHB races)
 CORE_RACES = ("Dragonborn", "Dwarf", "Elf", "Gnome", "Half-Elf", "Half-Orc", "Halfling", "Human", "Tiefling")
-_CORE_SOURCE = "PHB"  # the book of the CORE_RACES
+_CORE_SOURCE = PHB_SOURCE  # the book of the CORE_RACES
 _LABEL_MAX_WORDS = 6  # a trait label is at most this many words
 _HANGING_INDENT = 0.4  # a trait's wrapped line indented this many line heights past its label is a hanging indent
 _HANGING_REACH = 3  # ... by less than this many line heights
