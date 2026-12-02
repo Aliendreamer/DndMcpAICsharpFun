@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import statistics
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..model import Line
 from . import Parsed
@@ -214,7 +215,7 @@ def _parse_item(L: list[Line], med: float, caps: set[int], ns: int, ti: int, nxt
     name = _name(" ".join(L[x].text for x in range(ns, ti)))
     block = L[ns:nxt] + body
     text = "\n".join([name, printed] + [l.text for l in body])
-    return Parsed(type="MagicItem", name=name, fields=fields, text=text, lines=block)
+    return Parsed(type=EntityType.MAGIC_ITEM, name=name, fields=fields, text=text, lines=block)
 
 
 def parse_items(lines: list[Line]) -> list[Parsed]:

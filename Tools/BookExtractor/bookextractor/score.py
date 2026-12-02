@@ -14,8 +14,9 @@ import sys
 from pathlib import Path
 
 from rapidfuzz import fuzz
+from .entity_types import EntityType
 
-BOOKS = {"mm": "Monster", "phb": "Spell", "dmg": "MagicItem"}
+BOOKS = {"mm": EntityType.MONSTER, "phb": EntityType.SPELL, "dmg": EntityType.MAGIC_ITEM}
 
 _SCAG_FERAL = "SCAG prints the increases as the Feral option; 5etools folds Feral into every tiefling variant"
 # Verified book-vs-5etools differences: the printed page (checked against the page image) says what we
@@ -107,7 +108,7 @@ NOT_PRINTED: dict[tuple[str, str], str] = {
 }
 # entries the book prints that 5etools does not keep as their own record: (book, etype, printed name) -> why
 PRINTED_NOT_IN_5ETOOLS: dict[tuple[str, str, str], str] = {
-    ("scag", "Subrace", "Tiefling Feral"): _SCAG_FERAL,
+    ("scag", EntityType.SUBRACE, "Tiefling Feral"): _SCAG_FERAL,
 }
 _ABIL = ("str", "dex", "con", "int", "wis", "cha")
 
@@ -213,15 +214,15 @@ def base_monster_name(n: str) -> str:
 
 
 _GENASI_NOTE = "printed as separate races (Air/Earth/Fire/Water Genasi)"
-_CHARACTER_TYPES = ("Class", "Subclass", "Race", "Subrace", "Feat", "Background")
-_EQUIPMENT_TYPES = ("Weapon", "Armor", "Item", "VehicleMount", "Object", "Trap", "DiseasePoison", "Condition")
-_SECTION_TYPES = ("Plane", "Faction", "Location", "Lore")  # scored together, as "Section": 5etools has no such types
-_WORLD_TYPES = ("God", "Rule", "Section")
+_CHARACTER_TYPES = (EntityType.CLASS, EntityType.SUBCLASS, EntityType.RACE, EntityType.SUBRACE, EntityType.FEAT, EntityType.BACKGROUND)
+_EQUIPMENT_TYPES = (EntityType.WEAPON, EntityType.ARMOR, EntityType.ITEM, EntityType.VEHICLE_MOUNT, EntityType.OBJECT, EntityType.TRAP, EntityType.DISEASE_POISON, EntityType.CONDITION)
+_SECTION_TYPES = (EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE)  # scored together, as "Section": 5etools has no such types
+_WORLD_TYPES = (EntityType.GOD, EntityType.RULE, "Section")
 # SECTION_STRICT=1 scores the section tree as before round 4: a God or a Rule neither owns a section node's name nor
 # prints a lead-in inside it (the strict figure, reported beside the default one)
 _STRICT_SECTIONS = os.environ.get("SECTION_STRICT") == "1"
 _UNMEASURED_TYPES = _EQUIPMENT_TYPES + _WORLD_TYPES  # truth may carry no text: unmeasured, not 0%
-TYPES = ("Monster", "Spell", "MagicItem", "Class", "Subclass", "Race", "Subrace", "Feat", "Background",
+TYPES = (EntityType.MONSTER, EntityType.SPELL, EntityType.MAGIC_ITEM, EntityType.CLASS, EntityType.SUBCLASS, EntityType.RACE, EntityType.SUBRACE, EntityType.FEAT, EntityType.BACKGROUND,
          *_EQUIPMENT_TYPES, *_WORLD_TYPES)
 
 
@@ -232,14 +233,14 @@ def load_truth(book: str, fivetools_dir: Path, etype: str | None = None) -> list
     fields are not the printed ones."""
     d = Path(fivetools_dir)
     etype = etype or BOOKS[book]
-    if etype == "Monster":
+    if etype == EntityType.MONSTER:
         out: dict[str, dict] = {}
         for m in json.loads((d / f"bestiary/bestiary-{book}.json").read_text("utf-8"))["monster"]:
             if not m.get("_copy"):
                 b = base_monster_name(m["name"])
                 out.setdefault(b, dict(m, name=b))  # a collapsed family is scored against its first member
         return list(out.values())
-    if etype == "Spell":
+    if etype == EntityType.SPELL:
         return json.loads((d / f"spells/spells-{book}.json").read_text("utf-8"))["spell"]
     if etype in _CHARACTER_TYPES:
         return _load_character_truth(book.upper(), d, etype)
@@ -283,7 +284,7 @@ def _split_world_truth(src: str, d: Path, etype: str) -> tuple[list[dict], list[
             if isinstance(ch, dict) and ch.get("type") in ("section", "entries") and ch.get("name"):
                 _section_nodes(ch, ch["name"], 1, out)
         return out, []
-    f, k = ("deities.json", "deity") if etype == "God" else ("variantrules.json", "variantrule")
+    f, k = ("deities.json", "deity") if etype == EntityType.GOD else ("variantrules.json", "variantrule")
     recs = [r for r in json.loads((d / f).read_text("utf-8"))[k] if r.get("source") == src]
     return ([r for r in recs if not r.get("_copy")],
             [f"variant (_copy) not scored: {r['name']}" for r in recs if r.get("_copy")])
@@ -324,26 +325,26 @@ def _split_equipment_truth(src: str, d: Path, etype: str) -> tuple[list[dict], l
     # the extractor emits ships and airships as vehicle statistics (a design decision)
     ships = [i for i in read("items.json", "item") if _code(i.get("type")) in ("SHP", "AIR")]
     ship_names = {i["name"] for i in ships}
-    if etype in ("Weapon", "Armor", "Item", "DiseasePoison"):
+    if etype in (EntityType.WEAPON, EntityType.ARMOR, EntityType.ITEM, EntityType.DISEASE_POISON):
         base = read("items-base.json", "baseitem")
         mundane = [i for i in read("items.json", "item") if i.get("rarity") in (None, "none")]
-        if etype == "Weapon":
+        if etype == EntityType.WEAPON:
             return _dedupe([i for i in base + mundane if _is_weapon(i)]), known
-        if etype == "Armor":
+        if etype == EntityType.ARMOR:
             return _dedupe([i for i in base + mundane if _is_armor(i)]), known
-        if etype == "Item":
+        if etype == EntityType.ITEM:
             items = _dedupe([i for i in base + mundane
                              if not _is_weapon(i) and not _is_armor(i) and not _is_poison(i)])
             return _drop_equipment_truth(src, etype, items, ship_names)
         poisons = [i for i in mundane if _is_poison(i)]
         diseases = read("conditionsdiseases.json", "disease")
         return _dedupe(diseases + poisons), known
-    if etype == "VehicleMount":
+    if etype == EntityType.VEHICLE_MOUNT:
         known = [f"stored by 5etools as items; printed as vehicle statistics: {n}" for n in sorted(ship_names)]
         return _dedupe(read("vehicles.json", "vehicle") + ships), known
-    if etype == "Object":
+    if etype == EntityType.OBJECT:
         return _drop_equipment_truth(src, etype, _dedupe(read("objects.json", "object")), ship_names)
-    if etype == "Trap":
+    if etype == EntityType.TRAP:
         return _drop_equipment_truth(src, etype, _dedupe(read("trapshazards.json", "trap", "hazard")), ship_names)
     known = [f"status effect, not a condition: {r['name']}" for r in read("conditionsdiseases.json", "status")]
     return _dedupe(read("conditionsdiseases.json", "condition")), known
@@ -351,21 +352,21 @@ def _split_equipment_truth(src: str, d: Path, etype: str) -> tuple[list[dict], l
 
 # 5etools records the book prints no entry for: (source, type, 5etools name) -> why
 EQUIPMENT_NOT_AN_ENTRY: dict[tuple[str, str, str], str] = {
-    **{("TCE", "Object", f"Eldritch Cannon, {o}"):
+    **{("TCE", EntityType.OBJECT, f"Eldritch Cannon, {o}"):
        "a summon option inside a subclass feature, no stat block of its own"
        for o in ("Flamethrower", "Force Ballista", "Protector")},
-    ("DMG", "Object", "Generic Object"): "a rules section on object statistics, not an entry",
-    ("VRGR", "Item", "Monster Hunter's Pack"): "printed only inside a background's equipment line, not as an entry",
-    ("EGW", "Item", "Pride Silk"): "priced only in running prose, no entry",
-    ("EGW", "Item", "Pride Silk Outfit"): "priced only in running prose, no entry",
-    ("DMG", "Trap", "Improvised Damage"): "a rules table of damage suggestions, not an entry",
+    ("DMG", EntityType.OBJECT, "Generic Object"): "a rules section on object statistics, not an entry",
+    ("VRGR", EntityType.ITEM, "Monster Hunter's Pack"): "printed only inside a background's equipment line, not as an entry",
+    ("EGW", EntityType.ITEM, "Pride Silk"): "priced only in running prose, no entry",
+    ("EGW", EntityType.ITEM, "Pride Silk Outfit"): "priced only in running prose, no entry",
+    ("DMG", EntityType.TRAP, "Improvised Damage"): "a rules table of damage suggestions, not an entry",
 }
 # entries the book prints but whose name the OCR lost: they stay in the truth and stay misses, with a visible line
 OCR_LOST_NAME: dict[tuple[str, str, str], str] = {
-    ("DMG", "VehicleMount", "Sailing Ship"): "the ships table row has no label cell in the OCR text",
-    ("GGR", "Item", "Electrum 50-Zib Coin"): "the coin row's name is not legible in the OCR text",
-    ("BGG", "Monster", "Stone Giant of Evil Earth"): "its size/type/alignment line is garbled beyond reading in the OCR text",
-    ("BGG", "MagicItem", "Prehistoric Figurine of Wondrous Power"): (
+    ("DMG", EntityType.VEHICLE_MOUNT, "Sailing Ship"): "the ships table row has no label cell in the OCR text",
+    ("GGR", EntityType.ITEM, "Electrum 50-Zib Coin"): "the coin row's name is not legible in the OCR text",
+    ("BGG", EntityType.MONSTER, "Stone Giant of Evil Earth"): "its size/type/alignment line is garbled beyond reading in the OCR text",
+    ("BGG", EntityType.MAGIC_ITEM, "Prehistoric Figurine of Wondrous Power"): (
         "printed 'Prehistoric Figurines of Wondrous Power'; the rarity word of its type line is garbled ('Varics')"),
 }
 _TRINKET_NOTE = "a trinket roll table that only 5etools names as an item"
@@ -381,11 +382,11 @@ def _drop_equipment_truth(src: str, etype: str, recs: list[dict], ship_names: se
         bundle = next((o for o in names if o != n and re.match(rf"{re.escape(n.lower())}s \(", o.lower())), None)
         if (src, etype, n) in EQUIPMENT_NOT_AN_ENTRY:
             known.append(f"{n}: not an entry ({EQUIPMENT_NOT_AN_ENTRY[(src, etype, n)]})")
-        elif etype == "Item" and (n == "Trinket" or n.endswith(" Trinket")):
+        elif etype == EntityType.ITEM and (n == "Trinket" or n.endswith(" Trinket")):
             known.append(f"{n}: not an entry ({_TRINKET_NOTE})")
-        elif etype == "Item" and bundle:
+        elif etype == EntityType.ITEM and bundle:
             known.append(f"{n}: not printed on its own (the book prints only the bundle row {bundle})")
-        elif etype == "Item" and n in ship_names:
+        elif etype == EntityType.ITEM and n in ship_names:
             known.append(f"stored by 5etools as items; printed as vehicle statistics: {n}")
         else:
             keep.append(r)
@@ -440,34 +441,34 @@ def _feature_text(refs, index: dict[tuple, dict], seen: set | None = None) -> st
 
 def _split_character_truth(src: str, d: Path, etype: str) -> tuple[list[dict], list[str]]:
     """(truth records, known-difference lines for the records left out of the truth)."""
-    if etype in ("Class", "Subclass"):
+    if etype in (EntityType.CLASS, EntityType.SUBCLASS):
         files = sorted((d / "class").glob("class-*.json"))
         if not files:
             raise FileNotFoundError(str(d / "class"))
-        lst = "class" if etype == "Class" else "subclass"
-        feats = _subclass_feature_index(files) if etype == "Subclass" else {}
+        lst = "class" if etype == EntityType.CLASS else "subclass"
+        feats = _subclass_feature_index(files) if etype == EntityType.SUBCLASS else {}
         kept, dropped = [], []
         for f in files:
             for r in json.loads(f.read_text("utf-8")).get(lst, []):
                 if r.get("source") != src:
                     continue
-                if etype == "Class" and r.get("isSidekick") and r["name"].endswith(" Sidekick"):
+                if etype == EntityType.CLASS and r.get("isSidekick") and r["name"].endswith(" Sidekick"):
                     printed = r["name"][: -len(" Sidekick")]
                     dropped.append(f"sidekick class scored under its printed heading: {r['name']} -> {printed}")
                     kept.append(dict(r, name=printed))
                     continue
                 # 5etools stores each supplement subclass twice; the XPHB (2024 class) and EFA (2024 Artificer)
                 # copies are twins of the printed one
-                if etype == "Subclass" and r.get("classSource") in ("XPHB", "EFA"):
+                if etype == EntityType.SUBCLASS and r.get("classSource") in ("XPHB", "EFA"):
                     dropped.append(f"reprint (classSource {r['classSource']}) not scored: {r['name']}")
-                elif etype == "Subclass":
+                elif etype == EntityType.SUBCLASS:
                     kept.append(dict(r, _featureText=_feature_text(r.get("subclassFeatures"), feats)))
                 else:
                     kept.append(r)
         return kept, dropped
-    if etype in ("Race", "Subrace"):
+    if etype in (EntityType.RACE, EntityType.SUBRACE):
         data = json.loads((d / "races.json").read_text("utf-8"))
-        if etype == "Race":
+        if etype == EntityType.RACE:
             recs = [r for r in data["race"] if r.get("source") == src and not r.get("_copy")]
             if src == "MPMM":
                 return ([r for r in recs if r["name"] != "Genasi"],
@@ -480,10 +481,10 @@ def _split_character_truth(src: str, d: Path, etype: str) -> tuple[list[dict], l
             return ([r for r in subs if r["raceName"] != "Genasi"],
                     [f"{_GENASI_NOTE}: {r['name']}" for r in subs if r["raceName"] == "Genasi"])
         return subs, []
-    fname, lst = ("feats.json", "feat") if etype == "Feat" else ("backgrounds.json", "background")
+    fname, lst = ("feats.json", "feat") if etype == EntityType.FEAT else ("backgrounds.json", "background")
     recs = [r for r in json.loads((d / fname).read_text("utf-8"))[lst] if r.get("source") == src]
     # a `_copy` background is a sidebar variant that modifies a base background, not a printed entry
-    if etype == "Background":
+    if etype == EntityType.BACKGROUND:
         # PHB prints "Customizing a Background" rules, not a background with a Skill Proficiencies line
         rules = [r for r in recs if src == "PHB" and r["name"] == "Custom Background" and not r.get("_copy")]
         return ([r for r in recs if not r.get("_copy") and r not in rules],
@@ -495,10 +496,10 @@ def _split_character_truth(src: str, d: Path, etype: str) -> tuple[list[dict], l
 def printed_elsewhere(book: str, fivetools_dir: Path | str, etype: str) -> dict[str, tuple[str, dict]]:
     """Match key -> (known-difference line, stored record) for each Subclass/Subrace this book prints that 5etools
     stores under another book, listing this one in `otherSources` (SCAG's Way of the Sun Soul is under XGE)."""
-    if etype not in ("Subclass", "Subrace"):
+    if etype not in (EntityType.SUBCLASS, EntityType.SUBRACE):
         return {}
     src, d = book.upper(), Path(fivetools_dir)
-    if etype == "Subclass":
+    if etype == EntityType.SUBCLASS:
         recs = [r for f in sorted((d / "class").glob("class-*.json"))
                 for r in json.loads(f.read_text("utf-8")).get("subclass", [])
                 if r.get("classSource") not in ("XPHB", "EFA")]
@@ -693,7 +694,7 @@ def available_types(book: str, fivetools_dir: Path) -> list[str]:
 
 def score_record(etype: str, fields: dict, t: dict, src: str | None = None, entity: dict | None = None) -> tuple[dict, float | None, float | None]:
     r: dict[str, bool | None] = {}
-    if etype == "Monster":
+    if etype == EntityType.MONSTER:
         r["ac"] = _first_int(fields.get("ac")) == t_ac(t)
         r["hp"] = (fields.get("hp") or {}).get("average") == t.get("hp", {}).get("average")
         r["cr"] = str(fields.get("cr")) == str(t_cr(t))
@@ -701,7 +702,7 @@ def score_record(etype: str, fields: dict, t: dict, src: str | None = None, enti
                          [t.get(k) for k in ("str", "dex", "con", "int", "wis", "cha")]
         got = flat([fields.get(k) for k in ("trait", "action", "reaction", "legendary") if fields.get(k)])
         cov, prec = coverage(text_monster(t), got)
-    elif etype == "Spell":
+    elif etype == EntityType.SPELL:
         r["level"] = fields.get("level") == t["level"]
         r["school"] = fields.get("school") == t["school"]
         r["time"] = same_time(t, fields.get("time"))
@@ -731,7 +732,7 @@ def extra_god_domains(fields: dict, t: dict) -> list[str]:
 
 
 def _score_world(etype: str, f: dict, t: dict, r: dict) -> tuple[float | None, float | None]:
-    if etype == "God":
+    if etype == EntityType.GOD:
         r["alignment"] = (f.get("alignment") or None) == (t.get("alignment") or None)
         mine, theirs = {key(x) for x in f.get("domains") or []}, {key(x) for x in t.get("domains") or []}
         r["domains"] = None if not mine and not theirs else bool(mine) and mine <= theirs
@@ -739,7 +740,7 @@ def _score_world(etype: str, f: dict, t: dict, r: dict) -> tuple[float | None, f
         r["symbol"] = None if not ours and not want else bool(ours and want) and \
             fuzz.ratio(key(ours), key(want)) >= 90
         r["pantheon"] = (f.get("pantheon") or None) == (t.get("pantheon") or None)
-    elif etype == "Rule":
+    elif etype == EntityType.RULE:
         r["ruleType"] = (f.get("ruleType") or None) == (t.get("ruleType") or None)
     return coverage(flat(t.get("entries")), flat(f.get("entries")))
 
@@ -831,23 +832,23 @@ def _score_vehicle_object(etype: str, f: dict, t: dict, r: dict) -> tuple[float 
 
 
 def _score_equipment(etype: str, f: dict, t: dict, r: dict, e: dict | None = None) -> tuple[float | None, float | None]:
-    if etype in ("VehicleMount", "Object"):
+    if etype in (EntityType.VEHICLE_MOUNT, EntityType.OBJECT):
         return _score_vehicle_object(etype, f, t, r)
-    if etype == "Weapon":
+    if etype == EntityType.WEAPON:
         for fld in ("value", "weight", "dmg1", "dmgType", "weaponCategory", "dmg2", "range"):
             r[fld] = f.get(fld) == t.get(fld)
         # a weapon described in prose may print no melee or ranged word ("a martial weapon"): our type is absent,
         # and that comparison is skipped
         r["type"] = _code(f.get("type")) == _code(t.get("type")) if f.get("type") is not None else None
         r["property"] = _codes(f.get("property")) == _codes(t.get("property"))
-    elif etype == "Armor":
+    elif etype == EntityType.ARMOR:
         r["ac"] = f.get("ac") == t.get("ac")
         r["strength"] = (str(f["strength"]) if f.get("strength") is not None else None) == \
             (str(t["strength"]) if t.get("strength") is not None else None)
         r["stealth"] = bool(f.get("stealth")) == bool(t.get("stealth"))
         r["value"] = f.get("value") == t.get("value")
         r["weight"] = f.get("weight") == t.get("weight")
-    elif etype == "Item":
+    elif etype == EntityType.ITEM:
         r["value"] = f.get("value") == t.get("value")
         # a field our entity omits is skipped (and counted) only when the book prints no cell for it: our
         # canonical text shows no such line and the value check did not fail. A cell we could not read
@@ -857,9 +858,9 @@ def _score_equipment(etype: str, f: dict, t: dict, r: dict, e: dict | None = Non
         printed_type = _code(t.get("type")) in _TYPED_ROWS
         r["type"] = _code(f.get("type")) == _code(t.get("type")) if f.get("type") is not None or printed_type \
             else None
-    elif etype == "Trap":
+    elif etype == EntityType.TRAP:
         r["trapHazType"] = f.get("trapHazType") == t.get("trapHazType")
-    elif etype == "DiseasePoison":
+    elif etype == EntityType.DISEASE_POISON:
         r["poisonTypes"] = set(f.get("poisonTypes") or []) == set(t.get("poisonTypes") or [])
         r["value"] = f.get("value") == t.get("value") if f.get("value") is not None or t.get("value") is not None \
             else None
@@ -870,13 +871,13 @@ def _score_equipment(etype: str, f: dict, t: dict, r: dict, e: dict | None = Non
 
 def _score_character(etype: str, f: dict, t: dict, r: dict, src: str | None) -> tuple[float | None, float | None]:
     src = (src or t.get("source") or "").upper()
-    if etype == "Class":
+    if etype == EntityType.CLASS:
         r["hd"] = (f.get("hd") or {}).get("faces") == (t.get("hd") or {}).get("faces")
         r["proficiency"] = sorted(f.get("proficiency") or []) == sorted(t.get("proficiency") or [])
         r["subclassTitle"] = f.get("subclassTitle") == t.get("subclassTitle")
         r["features"] = feature_levels(f.get("classFeatures"), src, 3, 4) == \
             feature_levels(t.get("classFeatures"), src, 3, 4)
-    elif etype == "Subclass":
+    elif etype == EntityType.SUBCLASS:
         r["className"] = key(f.get("className")) == key(t.get("className"))
         # spaces kept: a glued "Feywanderer" is a misread of "Fey Wanderer", not the same short name
         r["shortName"] = spaced_key(f.get("shortName")) == spaced_key(t.get("shortName"))
@@ -884,15 +885,15 @@ def _score_character(etype: str, f: dict, t: dict, r: dict, src: str | None) -> 
             feature_levels(t.get("subclassFeatures"), src, 5, 6)
         # the subclass's prose lives in its subclassFeature records (joined at load time)
         return coverage(t.get("_featureText") or "", flat(f.get("entries")))
-    elif etype == "Race":
+    elif etype == EntityType.RACE:
         r["size"] = set(f.get("size") or []) == set(t.get("size") or [])
         r["speed"] = t_walk(f.get("speed")) == t_walk(t.get("speed"))
         r["ability"] = (f.get("ability") or None) == (t.get("ability") or None)
         r["darkvision"] = f.get("darkvision") == t.get("darkvision")
-    elif etype == "Subrace":
+    elif etype == EntityType.SUBRACE:
         r["raceName"] = key(f.get("raceName")) == key(t.get("raceName"))
         r["ability"] = (f.get("ability") or None) == (t.get("ability") or None)
-    elif etype == "Feat":
+    elif etype == EntityType.FEAT:
         r["prerequisite"] = bool(f.get("prerequisite")) == bool(t.get("prerequisite"))
     else:
         r["skillProficiencies"] = skill_set(f.get("skillProficiencies")) == skill_set(t.get("skillProficiencies"))
@@ -900,7 +901,7 @@ def _score_character(etype: str, f: dict, t: dict, r: dict, src: str | None) -> 
 
 
 _EQ_STOP = {"of", "a", "an", "the"}
-_EQ_SUFFIX = {"Armor": {"armor"}, "Trap": {"trap"}}  # 5etools adds the word; the book prints the bare name
+_EQ_SUFFIX = {EntityType.ARMOR: {"armor"}, EntityType.TRAP: {"trap"}}  # 5etools adds the word; the book prints the bare name
 # two printed names that are not word permutations of each other: key -> the key of the other spelling
 _EQ_ALIASES = {"sledgehammer": "hammer sledge", "gunpowder horn": "gunpowder horn powder"}
 _EQ_UNITS = _EQ_STOP | {"1", "lb", "sq", "yd", "one", "per"}
@@ -932,17 +933,17 @@ def match_key(etype: str, name: str | None) -> str:
     Equipment names are word-order, punctuation and bracket insensitive ("Crossbow, light" is "Light Crossbow")."""
     if etype in _EQUIPMENT_TYPES:
         return _eq_key(name, etype)
-    if etype == "Rule":
+    if etype == EntityType.RULE:
         return key(_RULE_PREFIX.sub("", name or ""))
-    if etype in ("Race", "Subrace"):
+    if etype in (EntityType.RACE, EntityType.SUBRACE):
         low = (name or "").lower()
         ws = set(re.findall(r"[a-z0-9+]+", low))
-        if etype == "Subrace" and "variant;" in low:  # 5etools "Variant; Mark of Detection" is printed without it
+        if etype == EntityType.SUBRACE and "variant;" in low:  # 5etools "Variant; Mark of Detection" is printed without it
             ws.discard("variant")
         # a plural heading names its race too: "Ghostwise Halflings" (+ raceName Halfling) is "Halfling Ghostwise"
         ws = {w for w in ws if not (w.endswith("s") and w[:-1] in ws)}
         return "".join(sorted(ws))
-    if etype == "Monster":  # SCC prints "Prof." where 5etools spells the word out
+    if etype == EntityType.MONSTER:  # SCC prints "Prof." where 5etools spells the word out
         name = re.sub(r"\bprof\.?(?=\s)", "professor", name or "", flags=re.I)
     return key(name)
 
@@ -978,7 +979,7 @@ def _section_owners(entities: list[dict]) -> dict[str, str]:
     it is that entity's text (ruling W27 (a))."""
     out: dict[str, str] = {}
     for e in entities:
-        if e.get("type") not in _SECTION_TYPES + (("God", "Rule") if _STRICT_SECTIONS else ()) and e.get("name"):
+        if e.get("type") not in _SECTION_TYPES + ((EntityType.GOD, EntityType.RULE) if _STRICT_SECTIONS else ()) and e.get("name"):
             out.setdefault(match_key("Section", e["name"]), e.get("id", e["name"]))
     return out
 
@@ -987,7 +988,7 @@ def _section_texts(entities: list[dict]) -> list[tuple[str, str]]:
     """(id, text) of every world-type entity (a Rule and a God included since round 4: a rules-chapter sub-heading is
     a Rule of its own and prints its bold lead-ins), for the printed-inside test."""
     return [(e.get("id", e["name"]), e.get("canonicalText") or "") for e in entities
-            if e.get("type") in _SECTION_TYPES + (() if _STRICT_SECTIONS else ("God", "Rule"))]
+            if e.get("type") in _SECTION_TYPES + (() if _STRICT_SECTIONS else (EntityType.GOD, EntityType.RULE))]
 
 
 _OPENING = 60  # normalised characters of a node's text that its owner or host must hold
@@ -1078,7 +1079,7 @@ def score_book(book: str, entities: list[dict], fivetools_dir: Path | str, etype
     known += dropped_truth_lines(book, fivetools_dir, etype)
     if etype == "Section":
         truth = _section_truth_at_chosen_depth(truth, entities, known)
-    god_dups = {key(t["name"]) for t in truth if etype == "God"
+    god_dups = {key(t["name"]) for t in truth if etype == EntityType.GOD
                 and sum(key(o["name"]) == key(t["name"]) for o in truth) > 1}
 
     def god_key(name: str, pantheon) -> str:  # a name that repeats in the book is told apart by pantheon
@@ -1088,33 +1089,33 @@ def score_book(book: str, entities: list[dict], fivetools_dir: Path | str, etype
     by_type: dict[str, int] = {t: 0 for t in _SECTION_TYPES}
     for e in entities:
         if e.get("type") == etype or (etype == "Section" and e.get("type") in _SECTION_TYPES):
-            if book == "mpmm" and etype == "Race" and re.fullmatch(r"(Air|Earth|Fire|Water) Genasi", e["name"]):
+            if book == "mpmm" and etype == EntityType.RACE and re.fullmatch(r"(Air|Earth|Fire|Water) Genasi", e["name"]):
                 known.append(f"{_GENASI_NOTE}: {e['name']}")
                 continue
-            name = base_item_name(e["name"]) if etype == "MagicItem" else e["name"]
-            if etype == "Subrace":  # the printed heading may omit the race word ("Drow" in the Elf section)
+            name = base_item_name(e["name"]) if etype == EntityType.MAGIC_ITEM else e["name"]
+            if etype == EntityType.SUBRACE:  # the printed heading may omit the race word ("Drow" in the Elf section)
                 name = f"{name} {(e.get('fields') or {}).get('raceName') or ''}"
-            idx.setdefault(god_key(name, (e.get("fields") or {}).get("pantheon")) if etype == "God"
+            idx.setdefault(god_key(name, (e.get("fields") or {}).get("pantheon")) if etype == EntityType.GOD
                            else match_key(etype, name), e)
             par = re.search(r"\(([^)]+)\)", e["name"])
-            if etype == "Monster" and "/" in e["name"]:  # "Lizard King/Queen" answers to its first name
+            if etype == EntityType.MONSTER and "/" in e["name"]:  # "Lizard King/Queen" answers to its first name
                 alias.setdefault(match_key(etype, e["name"].split("/")[0]), match_key(etype, name))
-            if etype == "Subrace" and par:
+            if etype == EntityType.SUBRACE and par:
                 alias.setdefault(match_key(etype, f"{par.group(1)} {(e.get('fields') or {}).get('raceName') or ''}"),
                                  match_key(etype, name))
-    tkeys = [god_key(t["name"], t.get("pantheon")) if etype == "God" else match_key(etype, t["name"])
+    tkeys = [god_key(t["name"], t.get("pantheon")) if etype == EntityType.GOD else match_key(etype, t["name"])
              for t in truth]
     tkeys = [alias[k] if k not in idx and k in alias else k for k in tkeys]
     for i, t in enumerate(truth):  # 5etools "Gnome Deep/Svirfneblin" is printed under one of the two names
         sub = t.get("_subName") or ""
-        if etype == "Subrace" and tkeys[i] not in idx and "/" in sub:
+        if etype == EntityType.SUBRACE and tkeys[i] not in idx and "/" in sub:
             alt = [k for part in sub.split("/") if (k := match_key(etype, f"{t['raceName']} {part}")) in idx]
             if alt:
                 tkeys[i] = alt[0]
     renamed: dict[int, str] = {}  # truth index -> our printed name, for a truth name whose parenthetical is an alias
     for i, t in enumerate(truth):
         bare = re.sub(r"\s*\([^)]*\)\s*$", "", t["name"])
-        if etype == "Subclass" and tkeys[i] not in idx and bare != t["name"] and key(bare) in idx:
+        if etype == EntityType.SUBCLASS and tkeys[i] not in idx and bare != t["name"] and key(bare) in idx:
             tkeys[i] = key(bare)
             renamed[i] = idx[key(bare)]["name"]
     matches = match_one_to_one(tkeys, list(idx))
@@ -1188,7 +1189,7 @@ def score_book(book: str, entities: list[dict], fivetools_dir: Path | str, etype
         if i in multi:
             # the row's own fields are not this record's; its cost is when every record of the row shares it
             row = [truth[j] for j, (m, _) in matches.items() if m == k]
-            if etype == "Item" and len({r.get("value") for r in row}) == 1:
+            if etype == EntityType.ITEM and len({r.get("value") for r in row}) == 1:
                 ok = idx[k]["fields"].get("value") == t.get("value")
                 agg["value"][0] += ok
                 agg["value"][1] += 1
@@ -1198,21 +1199,21 @@ def score_book(book: str, entities: list[dict], fivetools_dir: Path | str, etype
         fields = idx[k]["fields"]
         if i in renamed:
             t = _rename_subclass(t, renamed[i], known)
-        if etype in ("Class", "Subclass"):
+        if etype in (EntityType.CLASS, EntityType.SUBCLASS):
             t = _drop_unprinted_features(book, t, known)
         res, cov, prec = score_record(etype, fields, t, book.upper(), idx[k])
-        if etype == "God" and (extra := extra_god_domains(fields, t)):
+        if etype == EntityType.GOD and (extra := extra_god_domains(fields, t)):
             known.append(f"{t['name']}: domains added by later books, not printed here: {', '.join(extra)}")
         if etype == "Section":
             by_type[idx[k].get("type")] += 1
-        if etype == "MagicItem" and len(rarity_family(t)) > 1:
+        if etype == EntityType.MAGIC_ITEM and len(rarity_family(t)) > 1:
             fam[0] += 1
             fam[1] += fields.get("rarity") == "varies"
-        if etype == "God" and res.get("pantheon") is False and \
+        if etype == EntityType.GOD and res.get("pantheon") is False and \
                 (pp := PRINTED_PANTHEONS.get((book, t.get("pantheon") or ""))) and fields.get("pantheon") == pp[0]:
             known.append(f"{t['name']}: pantheon ({pp[1]})")
             res["pantheon"] = True  # agrees with the printed book
-        if etype == "Rule" and res.get("ruleType") is False and not fields.get("ruleType") and \
+        if etype == EntityType.RULE and res.get("ruleType") is False and not fields.get("ruleType") and \
                 not _RULE_LABEL.match((idx[k].get("canonicalText") or "").split("\n", 1)[0].strip()):
             # 5etools classifies the rule; the book prints no label on its heading, so there is no value to compare
             known.append(f"{t['name']}: ruleType not printed (no Variant/Optional Rule label on the heading; "
@@ -1246,7 +1247,7 @@ def score_book(book: str, entities: list[dict], fivetools_dir: Path | str, etype
             continue
         t = elsewhere[k][1]
         fields = idx[k]["fields"]
-        if etype == "Subclass":
+        if etype == EntityType.SUBCLASS:
             t = _drop_unprinted_features(book, t, known)
         res, _, _ = score_record(etype, fields, t, book.upper())
         for f, ok in res.items():
@@ -1262,7 +1263,7 @@ def score_book(book: str, entities: list[dict], fivetools_dir: Path | str, etype
         "book": book, "type": etype, "truth": len(truth) - excluded, "found": found,
         "extra": len(idx) - len(claimed) - len(printed_here), "skipped": dict(skipped),
         "fields": {f: {"pct": 100 * a / n, "n": n} for f, (a, n) in agg.items() if n},
-        "rarityMultiFamilies": {"n": fam[0], "variesAgree": fam[1]} if etype == "MagicItem" else None,
+        "rarityMultiFamilies": {"n": fam[0], "variesAgree": fam[1]} if etype == EntityType.MAGIC_ITEM else None,
         "textAtLeast90": {"pct": 100 * text_ok[0] / text_ok[1] if text_ok[1] else 0.0, "n": text_ok[1]},
         "textCoverageMedian": 100 * statistics.median(covs) if covs else (None if unmeasured else 0.0),
         "textPrecisionMedian": 100 * statistics.median(precs) if precs else (None if unmeasured else 0.0),

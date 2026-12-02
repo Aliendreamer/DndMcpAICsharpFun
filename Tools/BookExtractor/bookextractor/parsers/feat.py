@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..layout import fix_digits
 from ..model import Line
@@ -327,7 +328,7 @@ def parse_feats(body: list[Line], ctx: ParseContext) -> list[Parsed]:
             fields["ability"] = ability
         fields["entries"] = entries or None
         lines = body[h:end]
-        p = Parsed(type="Feat", name=tidy_case(name), fields=fields, text="\n".join(l.text for l in lines),
+        p = Parsed(type=EntityType.FEAT, name=tidy_case(name), fields=fields, text="\n".join(l.text for l in lines),
                    lines=lines)
         p.checks = feat_checks(fields, None if prereq is None else body[h + 1].text.strip())
         out.append(p)

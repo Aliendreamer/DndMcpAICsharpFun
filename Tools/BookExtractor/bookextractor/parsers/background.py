@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import re
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..model import Line
 from . import ParseContext, Parsed
@@ -248,7 +249,7 @@ def parse_backgrounds(body: list[Line], ctx: ParseContext) -> list[Parsed]:
         fields["entries"] = entries
         start = head if head is not None else a
         lines = body[start:max(end, after)]
-        p = Parsed(type="Background", name=name, fields=fields, text="\n".join(l.text for l in lines), lines=lines)
+        p = Parsed(type=EntityType.BACKGROUND, name=name, fields=fields, text="\n".join(l.text for l in lines), lines=lines)
         p.checks = background_checks(fields)
         out.append(p)
         floor = max(end, after)

@@ -26,6 +26,7 @@ from __future__ import annotations
 import re
 from statistics import median
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..layout import fix_digits
 from ..model import Line, Page
@@ -197,7 +198,7 @@ def _ship(label: str, toks: list[tuple[str, float]], lines: list[Line], cols: li
                         if bad else ""))
     text = f"{label}. " + " ".join(f"{k}: {v}" for k, v in [("Cost", cost_tok), ("Speed", f"{speed_tok} mph")] +
                                    list(cells.items()))
-    return Parsed(type="VehicleMount", name=label, fields=f, text=text, lines=list(lines), checks=checks,
+    return Parsed(type=EntityType.VEHICLE_MOUNT, name=label, fields=f, text=text, lines=list(lines), checks=checks,
                   table_row=True)
 
 
@@ -353,7 +354,7 @@ def parse_objects(body: list[Line], ctx: ParseContext) -> list[Parsed]:
         checks = [Check("object-stats-valid", not bad, f"unreadable statistics of {name!r}: {'; '.join(bad)}"
                         if bad else "")]
         text = f"{name}. " + " ".join(l.text.strip() for l in body[n + 1:e])
-        out.append(Parsed(type="Object", name=name, fields=f, text=text, lines=body[n:e], checks=checks))
+        out.append(Parsed(type=EntityType.OBJECT, name=name, fields=f, text=text, lines=body[n:e], checks=checks))
     return out
 
 
@@ -447,7 +448,7 @@ def _prose_vehicles(L: list[Line]) -> list[Parsed]:
             tidy_case(L[h].text.strip())
         check = Check("vehicle-stats-valid", not bad, f"unreadable statistics of {name!r}: {'; '.join(bad)}"
                       if bad else "")
-        out.append(Parsed(type="VehicleMount", name=name, fields=f, text=f"{name}. {text}", lines=L[h:e],
+        out.append(Parsed(type=EntityType.VEHICLE_MOUNT, name=name, fields=f, text=f"{name}. {text}", lines=L[h:e],
                           checks=[check]))
     return out
 
@@ -503,7 +504,7 @@ def _stat_line_ships(L: list[Line]) -> list[Parsed]:
             f["entries"] = ents
         checks.append(Check("vehicle-stats-valid", not bad, f"unreadable statistics of {name!r}: {'; '.join(bad)}"
                             if bad else ""))
-        out.append(Parsed(type="VehicleMount", name=name, fields=f,
+        out.append(Parsed(type=EntityType.VEHICLE_MOUNT, name=name, fields=f,
                           text="\n".join([name] + [L[k].text.strip() for k in range(i, j)]), lines=L[i - 1:j],
                           checks=checks))
     return out
@@ -527,7 +528,7 @@ def parse_vehicles(body: list[Line], ctx: ParseContext) -> list[Parsed]:
         checks = [Check("vehicle-stats-valid", not bad, f"unreadable statistics of {name!r}: {'; '.join(bad)}"
                         if bad else "")]
         text = f"{name}. " + " ".join(l.text.strip() for l in body[n:e])
-        out.append(Parsed(type="VehicleMount", name=name, fields=f, text=text, lines=body[n:e], checks=checks))
+        out.append(Parsed(type=EntityType.VEHICLE_MOUNT, name=name, fields=f, text=text, lines=body[n:e], checks=checks))
     out += _prose_vehicles(body)
     out += _stat_line_ships(body)
     return out

@@ -10,6 +10,7 @@ import re
 import statistics
 from dataclasses import dataclass
 
+from .entity_types import EntityType
 from .checks import Check
 from .model import Line
 from .parsers import ParseContext, Parsed
@@ -366,12 +367,12 @@ def detached_sidebars(ordered: dict[int, list[Line]], pages_with_blocks: set[int
             why = ("text printed after a stat block that no entity holds (a boxed sidebar or lore the block's end "
                    f"rules cut off, p{L[0].page}): kept for review, " + ("under its own heading" if heads
                                                                         else "with no heading of its own"))
-            out.append(Parsed(type="Lore", name=name, fields={"entries": entries}, text=text, lines=L,
+            out.append(Parsed(type=EntityType.LORE, name=name, fields={"entries": entries}, text=text, lines=L,
                               checks=[Check("sidebar-detached", False, why)]))
     return out
 
 
-_ENTRIES_TYPES = ("Lore", "Faction", "Location", "Rule", "Plane")
+_ENTRIES_TYPES = (EntityType.LORE, EntityType.FACTION, EntityType.LOCATION, EntityType.RULE, EntityType.PLANE)
 CHAPTER_TITLE = _CHAPTER_TITLE
 
 

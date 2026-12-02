@@ -44,6 +44,7 @@ import re
 from dataclasses import dataclass
 from statistics import median
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..model import Line
 from . import ParseContext, Parsed
@@ -474,7 +475,7 @@ def parse_rules(body: list[Line], ctx: ParseContext) -> list[Parsed]:
             fields["ruleType"] = c.rule_type
         head = " ".join(l.text.strip() for l in own[:heads])
         flat = [x if isinstance(x, str) else "\n".join(x.get("items", [])) for x in entries]
-        p = Parsed(type="Rule", name=fix_acronyms(c.name), fields=fields, text="\n".join([head] + flat), lines=own)
+        p = Parsed(type=EntityType.RULE, name=fix_acronyms(c.name), fields=fields, text="\n".join([head] + flat), lines=own)
         sec = section_of.get(id(c.raw[0]))
         # a complications sub-heading is an activity's own part (`_activities`), however it is set
         held = [h for h in held_siblings(sec, sections, held_lines[id(c)]) if not _COMPLICATIONS.search(h.title)] if sec else []

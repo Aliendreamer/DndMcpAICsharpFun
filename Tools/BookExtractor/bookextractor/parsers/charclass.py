@@ -11,6 +11,7 @@ import statistics
 
 from rapidfuzz import fuzz
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..layout import fix_digits
 from ..model import Line, Page
@@ -500,7 +501,7 @@ def _build(L: list[Line], ctx: ParseContext, cls: str, start: int, a: int, end: 
         "subclassTitle": group[0] if group and _squash(group[0]) in _squash(text) else None,
         "classFeatures": refs, "entries": _entries(L, sections, end, skip_idx) or None,
     }
-    p = Parsed(type="Class", name=cls, fields=fields, text=text, lines=lines)
+    p = Parsed(type=EntityType.CLASS, name=cls, fields=fields, text=text, lines=lines)
     p.checks = class_checks(fields, table, [L[i].text for _, i in sections], text, name=cls, sidekick=sidekick,
                             cued_headings=_cued_headings(L, a, end, sections, skip_idx))
     return p

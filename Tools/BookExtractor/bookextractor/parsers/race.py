@@ -27,6 +27,7 @@ import re
 import statistics
 from dataclasses import dataclass
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..layout import fix_digits
 from ..model import Line
@@ -552,7 +553,7 @@ def _variants(b: _Book, races: list[str], claimed: set[int], source_of) -> list[
                 fields["ability"] = ability
             fields["entries"] = [{"type": "entries", "name": lab, "entries": [text]}]
             lines = L[j:stop]
-            out.append((Parsed(type="Subrace", name=lab, fields=fields, text="\n".join(x.text for x in lines),
+            out.append((Parsed(type=EntityType.SUBRACE, name=lab, fields=fields, text="\n".join(x.text for x in lines),
                                lines=lines), asi))
         claimed.update(range(i, end))
     return out
@@ -564,7 +565,7 @@ def _subrace(b: _Book, s: int, stop: int, race: str | None, name: str, source: s
     traits = _traits(b, s + 1, end)
     fields = {"raceName": race or None, "raceSource": source, **_subrace_fields(traits, race_walk)}
     lines = b.L[s:end]
-    return (Parsed(type="Subrace", name=name, fields=fields, text="\n".join(l.text for l in lines), lines=lines),
+    return (Parsed(type=EntityType.SUBRACE, name=name, fields=fields, text="\n".join(l.text for l in lines), lines=lines),
             _asi_text(traits), end)
 
 
@@ -585,7 +586,7 @@ def parse_races(body: list[Line], ctx: ParseContext) -> list[Parsed]:
         traits = _traits(b, a, end)
         fields = _race_fields(traits)
         lines = L[a:end]
-        p = Parsed(type="Race", name=name, fields=fields, text="\n".join(l.text for l in lines), lines=lines)
+        p = Parsed(type=EntityType.RACE, name=name, fields=fields, text="\n".join(l.text for l in lines), lines=lines)
         # its subraces: the headings with their own Ability Score Increase up to the next race or chapter title
         tall = _CHAPTER * L[a].height
         stop = next((j for j in range(end, nxt) if b.heads[j] and L[j].height >= tall), nxt)
@@ -701,7 +702,7 @@ def npc_table_races(ctx: ParseContext) -> list[Parsed]:
             f["darkvision"] = int(m.group(1)) if (m := re.search(r"\bdarkvision (\d+) ft", text, re.I)) else None
             f["entries"] = [{"type": "entries", "name": "Features", "entries": [text]}] if text else None
             rows = sorted(names + abil + feats, key=lambda l: (l.box[1], l.box[0]))
-            p = Parsed(type="Race", name=tidy_case(name), fields=f, lines=rows,
+            p = Parsed(type=EntityType.RACE, name=tidy_case(name), fields=f, lines=rows,
                        text=f"{name} | Ability Modifiers: {cell} | Features: {text}")
             p.checks = _npc_checks(f, cell)
             out.append(p)

@@ -89,6 +89,7 @@ from collections import Counter
 from dataclasses import dataclass
 from statistics import median
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..model import Line
 from . import ParseContext, Parsed
@@ -106,18 +107,18 @@ SETTINGS = {"ERLW": "Eberron", "EGW": "Exandria", "GGR": "Ravnica", "SCAG": "For
 # a parent heading types its direct children only by its plural head noun ("Nations of Khorvaire", "The Outer
 # Planes", "Guilds of Ravnica", "Domains of Ravenloft"); "Realms" names the Forgotten Realms or kingdoms in the corpus
 _PLURAL_TYPES = {
-    "planes": "Plane", "layers": "Plane", "domains": "Plane",
-    "factions": "Faction", "guilds": "Faction", "organizations": "Faction", "organisations": "Faction",
-    "houses": "Faction", "orders": "Faction", "cults": "Faction", "companies": "Faction",
-    "cities": "Location", "regions": "Location", "kingdoms": "Location", "nations": "Location",
-    "settlements": "Location", "locations": "Location", "places": "Location", "districts": "Location",
-    "islands": "Location",
+    "planes": EntityType.PLANE, "layers": EntityType.PLANE, "domains": EntityType.PLANE,
+    "factions": EntityType.FACTION, "guilds": EntityType.FACTION, "organizations": EntityType.FACTION, "organisations": EntityType.FACTION,
+    "houses": EntityType.FACTION, "orders": EntityType.FACTION, "cults": EntityType.FACTION, "companies": EntityType.FACTION,
+    "cities": EntityType.LOCATION, "regions": EntityType.LOCATION, "kingdoms": EntityType.LOCATION, "nations": EntityType.LOCATION,
+    "settlements": EntityType.LOCATION, "locations": EntityType.LOCATION, "places": EntityType.LOCATION, "districts": EntityType.LOCATION,
+    "islands": EntityType.LOCATION,
 }
 # any type word, singular or plural, for the conflict check ("Guild Locations")
 _TYPE_WORDS = (
-    ("Plane", re.compile(r"(?i)\b(?:planes?|realm|layers?|(?<!divine )domains?)\b")),
-    ("Faction", re.compile(r"(?i)\b(?:factions?|guilds?|organi[sz]ations?|houses?|orders?|cults?|company|companies)\b")),
-    ("Location", re.compile(r"(?i)\b(?:city|cities|regions?|kingdoms?|nations?|settlements?|locations?|places|"
+    (EntityType.PLANE, re.compile(r"(?i)\b(?:planes?|realm|layers?|(?<!divine )domains?)\b")),
+    (EntityType.FACTION, re.compile(r"(?i)\b(?:factions?|guilds?|organi[sz]ations?|houses?|orders?|cults?|company|companies)\b")),
+    (EntityType.LOCATION, re.compile(r"(?i)\b(?:city|cities|regions?|kingdoms?|nations?|settlements?|locations?|places|"
                             r"districts?|islands?)\b")),
 )
 _GAP = 1.25  # a sibling group whose heading sizes jump by this factor sets its main entries larger than the rest
@@ -235,7 +236,7 @@ def section_type(parents: list[str], proper: bool = True, main: bool = True,
     anything else is Lore. The category is the parent heading; none when nothing printed encloses the section."""
     printed = [p for p in parents if p != UNKNOWN_CHAPTER]
     if not printed or parents[-1] == UNKNOWN_CHAPTER:
-        return "Lore", None, Check("type-from-context", False, "no printed parent heading to type the section by: "
+        return EntityType.LORE, None, Check("type-from-context", False, "no printed parent heading to type the section by: "
                                    "its chapter title was not read")
     parent = printed[-1]
     etype, why, conflict = parent_type(parent)
@@ -253,7 +254,7 @@ def section_type(parents: list[str], proper: bool = True, main: bool = True,
                       "parent's main entries"), None
     elif etype is None:
         why = f"Lore: {why}"
-    return etype or "Lore", category, Check("type-from-context", True, why)
+    return etype or EntityType.LORE, category, Check("type-from-context", True, why)
 
 
 _LEVELLED = re.compile(r"\([^)]*\d[^)]*\)\s*$")
@@ -675,9 +676,9 @@ def _text_check(e: _Entry, own: list[Line], heads: int, sib_lines: list[int], si
 
 
 def _fields(etype: str, category: str | None, entries: list, setting: str | None) -> dict:
-    if etype == "Faction":
+    if etype == EntityType.FACTION:
         return {"entries": entries}
-    if etype == "Location":
+    if etype == EntityType.LOCATION:
         f: dict = {"entries": entries}
         if category:
             f["category"] = category
@@ -687,7 +688,7 @@ def _fields(etype: str, category: str | None, entries: list, setting: str | None
     f = {"entries": entries}
     if category:
         f["category"] = category
-    if etype == "Lore" and setting:
+    if etype == EntityType.LORE and setting:
         f["settingContext"] = setting
     return f
 
@@ -818,7 +819,7 @@ def _entry_check(e: _Entry, lead_type: dict[int, str], recurs: int, doubt: str =
     (`_RECURRING` times or more: ERLW "Symbol", "Rites", "Temples" under each faith; EGW "Crime" under each city), a
     sub-heading label every entry prints, never an entry of its own."""
     s = e.section
-    if e.container is not None and lead_type.get(id(e.container), "Lore") != "Lore":
+    if e.container is not None and lead_type.get(id(e.container), EntityType.LORE) != EntityType.LORE:
         return Check("entry-level", False, f"section {s.title!r} (p{s.page}) is a sub-section of the "
                      f"{lead_type[id(e.container)]} entry {e.container.title!r}, not an entry of its own")
     if not e.lead and recurs >= _RECURRING:

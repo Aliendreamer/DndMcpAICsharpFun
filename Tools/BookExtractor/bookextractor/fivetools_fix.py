@@ -18,6 +18,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .entity_types import EntityType
 from . import score
 from .score import key, match_key
 
@@ -389,26 +390,26 @@ def render_generic(name: str, f: dict, header: list[str] | None = None) -> str:
 
 
 def render(etype: str, name: str, f: dict) -> str:
-    if etype == "Monster":
+    if etype == EntityType.MONSTER:
         return render_monster(name, f)
-    if etype == "Spell":
+    if etype == EntityType.SPELL:
         return render_spell(name, f)
     hdr: list[str] = []
-    if etype == "MagicItem":
+    if etype == EntityType.MAGIC_ITEM:
         t = f.get("type", "")
         kind = "Wondrous item" if f.get("wondrous") else str(t).split("|")[0]
         hdr.append(f"{kind}, {f.get('rarity')}" + (f" (requires attunement)" if f.get("reqAttune") else ""))
-    elif etype in ("Item", "Weapon", "Armor", "DiseasePoison"):
+    elif etype in (EntityType.ITEM, EntityType.WEAPON, EntityType.ARMOR, EntityType.DISEASE_POISON):
         if f.get("value") is not None:
             hdr.append(f"Cost: {_value_text(f['value'])}")
-        if etype == "Weapon" and f.get("dmg1"):
+        if etype == EntityType.WEAPON and f.get("dmg1"):
             dt = {"B": "bludgeoning", "P": "piercing", "S": "slashing"}.get(f.get("dmgType"), f.get("dmgType", ""))
             hdr.append(f"Damage: {f['dmg1']} {dt}".strip())
-        if etype == "Armor" and f.get("ac") is not None:
+        if etype == EntityType.ARMOR and f.get("ac") is not None:
             hdr.append(f"Armor Class (AC): {f['ac']}")
         if f.get("weight") is not None:
             hdr.append(f"Weight: {f['weight']} lb.")
-    elif etype in ("Race", "Subrace"):
+    elif etype in (EntityType.RACE, EntityType.SUBRACE):
         ab = ", ".join(f"{k.upper()} {v:+d}" for a in f.get("ability") or [] for k, v in a.items() if isinstance(v, int))
         if ab:
             hdr.append(f"Ability Score Increase: {ab}")
@@ -419,7 +420,7 @@ def render(etype: str, name: str, f: dict) -> str:
             hdr.append("Speed: " + (f"{sp} ft." if isinstance(sp, int) else _speed_text(sp)))
         if f.get("darkvision"):
             hdr.append(f"Darkvision: {f['darkvision']} ft.")
-    elif etype == "God":
+    elif etype == EntityType.GOD:
         if f.get("alignment"):
             hdr.append("Alignment: " + "".join(f["alignment"]))
         if f.get("province"):
@@ -460,22 +461,22 @@ class Truth:
 
     def _load(self, etype: str) -> list[dict]:
         d, src = self.d, self.src
-        if etype == "Monster":
+        if etype == EntityType.MONSTER:
             out = [m for f in sorted((d / "bestiary").glob("bestiary-*.json")) for m in _load_json(f).get("monster", [])
                    if m.get("source") == src]
-            self.copies = {match_key("Monster", m["name"]) for m in out if m.get("_copy")}
+            self.copies = {match_key(EntityType.MONSTER, m["name"]) for m in out if m.get("_copy")}
             return [m for m in out if not m.get("_copy")]
-        if etype == "Spell":
+        if etype == EntityType.SPELL:
             return [s for f in sorted((d / "spells").glob("spells-*.json")) for s in _load_json(f).get("spell", [])
                     if s.get("source") == src]
-        if etype == "MagicItem":
+        if etype == EntityType.MAGIC_ITEM:
             return [i for i in _load_json(d / "items.json")["item"]
                     if i.get("source") == src and i.get("rarity") not in (None, "none")]
-        if etype in ("Weapon", "Armor", "Item", "DiseasePoison", "Trap", "Condition", "VehicleMount", "Object"):
+        if etype in (EntityType.WEAPON, EntityType.ARMOR, EntityType.ITEM, EntityType.DISEASE_POISON, EntityType.TRAP, EntityType.CONDITION, EntityType.VEHICLE_MOUNT, EntityType.OBJECT):
             return score._split_equipment_truth(src, d, etype)[0]
         if etype in score._CHARACTER_TYPES:
             return score._split_character_truth(src, d, etype)[0]
-        if etype in ("God", "Rule"):
+        if etype in (EntityType.GOD, EntityType.RULE):
             return score._split_world_truth(src, d, etype)[0]
         return []
 
@@ -511,7 +512,7 @@ def map_fields(etype: str, rec: dict, ours: dict, schema: dict) -> dict:
     props = schema["properties"]
     new: dict = {}
     r = rec
-    if etype == "Subrace":
+    if etype == EntityType.SUBRACE:
         r = dict(rec)
         r["raceName"] = rec.get("raceName")
         r["raceSource"] = rec.get("raceSource") or rec.get("source")
@@ -520,18 +521,18 @@ def map_fields(etype: str, rec: dict, ours: dict, schema: dict) -> dict:
             continue
         if k in r and r[k] is not None:
             new[k] = clean(r[k])
-    if etype in ("Item", "Weapon", "Armor", "DiseasePoison"):
+    if etype in (EntityType.ITEM, EntityType.WEAPON, EntityType.ARMOR, EntityType.DISEASE_POISON):
         # a value 5etools has no record of is not printed: clear ours where the schema allows a null
         for k, ps in props.items():
             if k not in new and k != "entries" and ours.get(k) is not None and _nullable(ps):
                 new[k] = None
-    if etype == "Spell":
+    if etype == EntityType.SPELL:
         comp = new.get("components")
         if isinstance(comp, dict) and isinstance(comp.get("m"), dict):  # our shape keeps the material text only
             comp["m"] = comp["m"].get("text", "")
         new["ritual"] = bool((rec.get("meta") or {}).get("ritual"))
         new["concentration"] = any(d.get("concentration") for d in rec.get("duration") or [])
-    if etype == "MagicItem":
+    if etype == EntityType.MAGIC_ITEM:
         new.pop("type", None)  # ours is the printed type line ("weapon (longsword)"); 5etools holds codes
         new["wondrous"] = bool(rec.get("wondrous"))
         base = {"P": "potion", "RG": "ring", "WD": "wand", "RD": "rod", "SC": "scroll", "ST": "staff"}.get(
@@ -541,7 +542,7 @@ def map_fields(etype: str, rec: dict, ours: dict, schema: dict) -> dict:
             raise Unmappable(f"printed type {ours_t!r} disagrees with 5etools {base}")
         if rec.get("wondrous") and not ours_t.startswith("wondrous"):
             raise Unmappable(f"printed type {ours_t!r} disagrees with 5etools wondrous item")
-    if etype == "Monster":
+    if etype == EntityType.MONSTER:
         # our shape keeps `type` as a bare string without tags (the schema allows both)
         sp = new.get("speed")
         if isinstance(sp, dict):  # {"fly": {"number": 60, "condition": "(hover)"}} is our {"fly": 60, "canHover": true}
@@ -569,10 +570,10 @@ def map_fields(etype: str, rec: dict, ours: dict, schema: dict) -> dict:
 
 # ---------------------------------------------------------------- the run
 
-SUPPORTED = ("Monster", "Spell", "MagicItem", "Item", "Weapon", "Armor", "DiseasePoison", "Trap", "Condition",
-             "Race", "Subrace", "Feat", "Background", "God", "Rule")
-NO_5ETOOLS_COUNTERPART = {"Plane", "Faction", "Location", "Lore", "Class", "Subclass", "Object", "VehicleMount"}
-NAME_FROM_5ETOOLS = {"Monster", "Spell", "MagicItem", "Feat", "Background", "God", "Race", "Condition"}
+SUPPORTED = (EntityType.MONSTER, EntityType.SPELL, EntityType.MAGIC_ITEM, EntityType.ITEM, EntityType.WEAPON, EntityType.ARMOR, EntityType.DISEASE_POISON, EntityType.TRAP, EntityType.CONDITION,
+             EntityType.RACE, EntityType.SUBRACE, EntityType.FEAT, EntityType.BACKGROUND, EntityType.GOD, EntityType.RULE)
+NO_5ETOOLS_COUNTERPART = {EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE, EntityType.CLASS, EntityType.SUBCLASS, EntityType.OBJECT, EntityType.VEHICLE_MOUNT}
+NAME_FROM_5ETOOLS = {EntityType.MONSTER, EntityType.SPELL, EntityType.MAGIC_ITEM, EntityType.FEAT, EntityType.BACKGROUND, EntityType.GOD, EntityType.RACE, EntityType.CONDITION}
 IGNORED_FAILS = {"override-drift", "override-unapplied"}
 
 

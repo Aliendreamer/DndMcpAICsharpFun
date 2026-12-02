@@ -6,6 +6,7 @@ import statistics
 
 from rapidfuzz import fuzz, process
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..model import Line
 from . import Parsed
@@ -317,7 +318,7 @@ def _parse_block(L: list[Line], med: float, i: int, end: int) -> Parsed:
     if vals["Duration"] is not None:
         text = re.sub(r"(?m)^Duration.*$", "Duration: " + vals["Duration"], text, count=1) \
             if re.search(r"(?m)^Duration", text) else text
-    return Parsed(type="Spell", name=name, fields=fields, text=text, lines=block)
+    return Parsed(type=EntityType.SPELL, name=name, fields=fields, text=text, lines=block)
 
 
 def parse_spells(lines: list[Line]) -> list[Parsed]:

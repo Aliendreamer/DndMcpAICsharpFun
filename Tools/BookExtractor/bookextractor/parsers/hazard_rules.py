@@ -43,6 +43,7 @@ from dataclasses import replace
 
 from rapidfuzz import fuzz
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..model import Line
 from ..tables import Row, RowTable, read_row_tables
@@ -89,7 +90,7 @@ def _poison_row(r: Row, t: RowTable, suspect: str | None) -> Parsed:
     checks.append(cost_check(price, name))
     checks += _table_checks(r, t, suspect)
     cells = [f"{h}: {c}" for h, c in r.cells.items() if c.strip() and h != "Weight"]
-    p = Parsed(type="DiseasePoison", name=name, fields=f, text="\n".join([name] + cells), lines=list(r.lines),
+    p = Parsed(type=EntityType.DISEASE_POISON, name=name, fields=f, text="\n".join([name] + cells), lines=list(r.lines),
                table_row=True)
     p.checks = checks
     return p
@@ -229,7 +230,7 @@ def _disease(name: str, L: list[Line], s: int, e: int, rest: str | None, lines: 
     if ents:
         f["entries"] = ents
     text = f"{name}. " + _join_text([l.text.strip() for l in sub])
-    p = Parsed(type="DiseasePoison", name=name, fields=f, text=text, lines=lines)
+    p = Parsed(type=EntityType.DISEASE_POISON, name=name, fields=f, text=text, lines=lines)
     p.checks = [Check("entries-read", bool(ents), how if ents else f"no text read for {name!r}"),
                 _evidence_check(name, _join_text([l.text.strip() for l in sub]))]
     return p
@@ -412,6 +413,6 @@ def parse_conditions(body: list[Line], ctx: ParseContext) -> list[Parsed]:
                                     f"{', '.join(repr(b) for b in blank)} is blank"))
             f: dict = {"entries": ents}
             text = f"{name}\n" + _join_text([l.text.strip() for l in lines])
-            out.append(Parsed(type="Condition", name=name, fields=f, text=text, lines=[sec[h]] + lines,
+            out.append(Parsed(type=EntityType.CONDITION, name=name, fields=f, text=text, lines=[sec[h]] + lines,
                               checks=checks))
     return out

@@ -40,6 +40,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..layout import fix_digits
 from ..model import Line
@@ -341,7 +342,7 @@ def _trap(L: list[Line], h: int, e: int) -> Parsed:
     dcs, check = trap_dcs(f.get("countermeasures") if "countermeasures" in f else f.get("entries", []))
     f.update(dcs)
     text = f"{name}. " + _join_text([l.text.strip() for l in L[h + 1:e]])
-    return Parsed(type="Trap", name=name, fields=f, text=text, lines=L[h:e], checks=[check] + checks)
+    return Parsed(type=EntityType.TRAP, name=name, fields=f, text=text, lines=L[h:e], checks=[check] + checks)
 
 
 def _end(L: list[Line], i: int, heads: list[int]) -> int:
@@ -362,7 +363,7 @@ def _hazard(L: list[Line], name: str, s: int, e: int, code: str | None, rest: st
     f.update(dcs)
     first = [rest] if rest is not None else []
     text = f"{name}. " + _join_text(first + [l.text.strip() for l in L[s + (rest is not None):e]])
-    return Parsed(type="Trap", name=name, fields=f, text=text.strip(), lines=lines, checks=[check, bounded])
+    return Parsed(type=EntityType.TRAP, name=name, fields=f, text=text.strip(), lines=lines, checks=[check, bounded])
 
 
 def _section_end(L: list[Line], i: int, later: list[int], med: float) -> tuple[int, list[int], Check]:

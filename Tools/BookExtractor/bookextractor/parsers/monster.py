@@ -8,6 +8,7 @@ from dataclasses import replace
 
 from rapidfuzz import fuzz, process
 
+from ..entity_types import EntityType
 from ..checks import XP_BY_CR, Check, hp_con_check, hp_dice_check
 from ..layout import fix_digits
 from ..model import Line
@@ -752,7 +753,7 @@ def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: i
             fields[sec_name] = out
 
     block = L[(nj if nj is not None else i): last]
-    return Parsed(type="Monster", name=name, fields=fields,
+    return Parsed(type=EntityType.MONSTER, name=name, fields=fields,
                   text="\n".join(l.text for l in block), lines=block)
 
 
@@ -780,7 +781,7 @@ def _expand_variants(p: Parsed) -> list[Parsed]:
         last = toks[-1].split()
         colours.append(last[0])
         for c in colours:
-            v = Parsed(type="Monster", name=f"{p.name} ({c.title()})", fields=deepcopy(p.fields),
+            v = Parsed(type=EntityType.MONSTER, name=f"{p.name} ({c.title()})", fields=deepcopy(p.fields),
                        text=p.text, lines=p.lines, variant_of=p.name)
             v.fields["cr"] = cr
             out.append(v)

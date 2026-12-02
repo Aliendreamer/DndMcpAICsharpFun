@@ -1,12 +1,13 @@
 """Recognition report for one extraction run."""
 from __future__ import annotations
+from .entity_types import EntityType
 
 THRESHOLD = 0.95
 # the extractor's types, counted even when a run produced none of one; kept equal to assemble.ALL_TYPES by a
 # test (assemble imports this module, so it cannot import ALL_TYPES back)
-TYPES = ("Monster", "Spell", "MagicItem", "Class", "Subclass", "Race", "Subrace", "Feat", "Background",
-         "Weapon", "Armor", "Item", "VehicleMount", "Object", "Trap", "DiseasePoison", "Condition",
-         "God", "Rule", "Plane", "Faction", "Location", "Lore")
+TYPES = (EntityType.MONSTER, EntityType.SPELL, EntityType.MAGIC_ITEM, EntityType.CLASS, EntityType.SUBCLASS, EntityType.RACE, EntityType.SUBRACE, EntityType.FEAT, EntityType.BACKGROUND,
+         EntityType.WEAPON, EntityType.ARMOR, EntityType.ITEM, EntityType.VEHICLE_MOUNT, EntityType.OBJECT, EntityType.TRAP, EntityType.DISEASE_POISON, EntityType.CONDITION,
+         EntityType.GOD, EntityType.RULE, EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE)
 
 
 def build_report(book: str, pages_total: int, pages_rules: int, pages_covered: int,

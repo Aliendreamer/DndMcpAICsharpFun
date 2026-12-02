@@ -9,6 +9,8 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from .entity_types import EntityType
+from .systems import system_for
 from .checks import Check
 from .parsers.charcommon import DICE_HEADER, PAGE_NO, RUNNING_HEAD
 from .coverage import measure
@@ -39,58 +41,59 @@ from .report import build_report
 from .sidebars import Note, detached_sidebars, left_out_art, margin_notes, quote_box, run_title, _ENTRIES_TYPES, _epigraph, _drop_cap_opening, CHAPTER_TITLE
 from .residual import recurring_labels, residual_checks
 
-ALL_TYPES = ("Monster", "Spell", "MagicItem", "Class", "Subclass", "Race", "Subrace", "Feat",
-             "Background", "Weapon", "Armor", "Item", "VehicleMount", "Object", "Trap", "DiseasePoison", "Condition",
-             "God", "Rule", "Plane", "Faction", "Location", "Lore")
-PHASE1_TYPES = ("Monster", "Spell", "MagicItem")
+ALL_TYPES = (EntityType.MONSTER, EntityType.SPELL, EntityType.MAGIC_ITEM, EntityType.CLASS, EntityType.SUBCLASS, EntityType.RACE, EntityType.SUBRACE, EntityType.FEAT,
+             EntityType.BACKGROUND, EntityType.WEAPON, EntityType.ARMOR, EntityType.ITEM, EntityType.VEHICLE_MOUNT, EntityType.OBJECT, EntityType.TRAP, EntityType.DISEASE_POISON, EntityType.CONDITION,
+             EntityType.GOD, EntityType.RULE, EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE)
+PHASE1_TYPES = (EntityType.MONSTER, EntityType.SPELL, EntityType.MAGIC_ITEM)
 # stat blocks a host entity may print inside its own text (Drakewarden's Drake Companion, the Apparatus of Kwalish
 # inside its magic item): exempt from text-not-shared when the host names them before the block
-HOSTED_TYPES = ("Monster", "VehicleMount", "Object")
+HOSTED_TYPES = (EntityType.MONSTER, EntityType.VEHICLE_MOUNT, EntityType.OBJECT)
 PROSE_LINES_PER_PAGE = 10
 # printed lines two entities of different types may share before one is taken to hold the other's text
 # (v19: unrelated character entities share at most a few lines of repeated trait boilerplate)
 SHARED_LINES_MAX = 9
 # the Phase 2b types (an equipment row is 1 to 3 lines, never 10): a pair with one of them is bleed once it shares
 # half the smaller entity's lines, at least 2 and at most SHARED_LINES_MAX
-PHASE2B_TYPES = ("Weapon", "Armor", "Item", "VehicleMount", "Object", "Trap", "DiseasePoison", "Condition")
+PHASE2B_TYPES = (EntityType.WEAPON, EntityType.ARMOR, EntityType.ITEM, EntityType.VEHICLE_MOUNT, EntityType.OBJECT, EntityType.TRAP, EntityType.DISEASE_POISON, EntityType.CONDITION)
 # the Phase 2c types. Each sees the printed lines and names of every entity emitted before it
 # (`ctx.cache["claimed_lines"]`, `ctx.cache["claimed_names"]`), so God and Rule run before the world types.
 # Their text-not-shared gate is one-sided against the earlier types (only the new entity fails; the earlier
 # entity's disposition never changes) and two-sided among themselves.
-WORLD_TYPES = ("God", "Rule", "Plane", "Faction", "Location", "Lore")
-WORLD_SECTION_TYPES = ("Plane", "Faction", "Location", "Lore")
+WORLD_TYPES = (EntityType.GOD, EntityType.RULE, EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE)
+WORLD_SECTION_TYPES = (EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE)
 SOURCE_BY_SLUG = {
     "phb14": "PHB", "mm14": "MM", "dmg14": "DMG", "mpmm": "MPMM", "mtf": "MTF", "ftd": "FTD", "bgg": "BGG",
     "vrgr": "VRGR", "egw": "EGW", "erlw": "ERLW", "ggr": "GGR", "scc": "SCC", "xge": "XGE", "tce": "TCE",
     "scag": "SCAG", "elemental-evil-player-s-companion": "EEPC",
+    "phb24": "XPHB", "dmg24": "XDMG", "xmm": "XMM",
 }
 _PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {
-    "Monster": lambda body, ctx: parse_monsters(body),
-    "Spell": lambda body, ctx: parse_spells(body),
-    "MagicItem": lambda body, ctx: parse_items(body),
-    "Class": parse_classes,
-    "Subclass": parse_subclasses,
-    "Race": lambda body, ctx: [p for p in _races(body, ctx) if p.type == "Race"],
-    "Subrace": lambda body, ctx: [p for p in _races(body, ctx) if p.type == "Subrace"],
-    "Feat": parse_feats,
-    "Background": parse_backgrounds,
-    "Weapon": parse_weapons,
-    "Armor": parse_armor,
-    "Item": parse_items_mundane,
-    "VehicleMount": parse_vehicles,
-    "Object": parse_objects,
-    "Trap": parse_traps,
-    "DiseasePoison": parse_diseases_poisons,
-    "Condition": parse_conditions,
-    "God": parse_gods,
-    "Rule": parse_rules,
-    "Plane": lambda body, ctx: [p for p in _world(body, ctx) if p.type == "Plane"],
-    "Faction": lambda body, ctx: [p for p in _world(body, ctx) if p.type == "Faction"],
-    "Location": lambda body, ctx: [p for p in _world(body, ctx) if p.type == "Location"],
-    "Lore": lambda body, ctx: [p for p in _world(body, ctx) if p.type == "Lore"],
+    EntityType.MONSTER: lambda body, ctx: parse_monsters(body),
+    EntityType.SPELL: lambda body, ctx: parse_spells(body),
+    EntityType.MAGIC_ITEM: lambda body, ctx: parse_items(body),
+    EntityType.CLASS: parse_classes,
+    EntityType.SUBCLASS: parse_subclasses,
+    EntityType.RACE: lambda body, ctx: [p for p in _races(body, ctx) if p.type == EntityType.RACE],
+    EntityType.SUBRACE: lambda body, ctx: [p for p in _races(body, ctx) if p.type == EntityType.SUBRACE],
+    EntityType.FEAT: parse_feats,
+    EntityType.BACKGROUND: parse_backgrounds,
+    EntityType.WEAPON: parse_weapons,
+    EntityType.ARMOR: parse_armor,
+    EntityType.ITEM: parse_items_mundane,
+    EntityType.VEHICLE_MOUNT: parse_vehicles,
+    EntityType.OBJECT: parse_objects,
+    EntityType.TRAP: parse_traps,
+    EntityType.DISEASE_POISON: parse_diseases_poisons,
+    EntityType.CONDITION: parse_conditions,
+    EntityType.GOD: parse_gods,
+    EntityType.RULE: parse_rules,
+    EntityType.PLANE: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.PLANE],
+    EntityType.FACTION: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.FACTION],
+    EntityType.LOCATION: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.LOCATION],
+    EntityType.LORE: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.LORE],
 }
 # feature-ref lists whose part 0 (the feature name) is checked against the book vocabulary
-_FEATURE_REFS = {"Class": ("classFeatures", "classFeature"), "Subclass": ("subclassFeatures", "subclassFeature")}
+_FEATURE_REFS = {EntityType.CLASS: ("classFeatures", "classFeature"), EntityType.SUBCLASS: ("subclassFeatures", "subclassFeature")}
 _DIE_NOTE = re.compile(r"\s+\(\d*d\d+\)$")
 _DICE_LIKE = re.compile(r"\b[0-9SOolIZB]+d[0-9SOolIZB]+\b")
 _MIXED = re.compile(r"\b(?:[0-9]+[SOolIZB]+|[SOolIZB]+[0-9]+)[0-9SOolIZB]*\b")
@@ -346,7 +349,7 @@ def _unseen_long_word_check(p: Parsed, checks: list[Check], vocab: Vocabulary) -
     entity needs review. A capital inside a word alone is OCR casing noise and a rare word alone is common, so
     both are needed. A God's name is a coined proper name and is left alone. The category (the parent heading) is
     read the same way (task 8: "Demoniccambions", "Aprecarious Peace"): `category-words-known` fails."""
-    if p.type == "God" or not p.lines:
+    if p.type == EntityType.GOD or not p.lines:
         return checks
     raw = p.lines[0].text
     long = _run_together(re.findall(r"[A-Za-z]+", p.name), raw, vocab, own_heading_counts(p.name))
@@ -383,7 +386,7 @@ def _id_and_checks(p: Parsed, book_slug: str, seen: Counter, vocab: Vocabulary) 
     checks = list(p.checks)
     if res and res.repaired:
         why = f"{res.original!r} -> {res.name!r}"
-        if p.type == "Subclass" and (short := _repair_subclass_short(p, raw, name)):
+        if p.type == EntityType.SUBCLASS and (short := _repair_subclass_short(p, raw, name)):
             why += f"; {short}"
         # a parser repair already recorded (a subclass named by its cues) keeps one check telling both steps
         k = next((k for k, c in enumerate(checks) if c.name == "name-repaired"), None)
@@ -412,7 +415,7 @@ def _id_and_checks(p: Parsed, book_slug: str, seen: Counter, vocab: Vocabulary) 
     checks.append(Check("numeric-clean", not bad, "" if not bad else "letters in numeric values: " + "; ".join(bad[:4])))
     page = p.lines[0].page if p.lines else 0
     # a subrace's id names its race too: "Hill Dwarf" of "Dwarf" -> phb14.subrace.dwarf-hill-dwarf
-    race = p.fields.get("raceName") if p.type == "Subrace" and name.strip() else None
+    race = p.fields.get("raceName") if p.type == EntityType.SUBRACE and name.strip() else None
     id_name = f"{race} {name}" if isinstance(race, str) and race.strip() else name
     base = f"{book_slug}.{p.type.lower()}.{slugify(id_name) or f'unnamed-{page}'}"
     seen[base] += 1
@@ -450,7 +453,7 @@ def _world_ids(parsed: list[Parsed], checks: list[list[Check]], book_slug: str, 
     if not parsed:
         return []
     owners: dict[LineKey, tuple[int, Section]] = {}
-    sections = read_sections(body, ctx) if parsed[0].type != "God" else []
+    sections = read_sections(body, ctx) if parsed[0].type != EntityType.GOD else []
     if sections:
         for sec in sections:
             for k, l in enumerate(sec.lines):
@@ -472,7 +475,7 @@ def _world_ids(parsed: list[Parsed], checks: list[list[Check]], book_slug: str, 
                 stems[i], why[i] = q
 
     def by_parent(i: int, p: Parsed):
-        if p.type == "God":
+        if p.type == EntityType.GOD:
             pan = p.fields.get("pantheon")
             return (f"{stems[i]}-{slugify(pan)}", f"name repeats in the book: pantheon {pan!r} added") \
                 if isinstance(pan, str) and slugify(pan) else None
@@ -504,7 +507,7 @@ def _world_ids(parsed: list[Parsed], checks: list[list[Check]], book_slug: str, 
         else:
             cs.append(Check("unique-id", True, why[i]))
         # a rule's W11 parent is verified here (a world section's by its own `entry-level`, ruling W21)
-        if p.type == "Rule" and i in parent_used and (doubt := _rule_parent_doubt(p, parent_used[i], before[i] !=
+        if p.type == EntityType.RULE and i in parent_used and (doubt := _rule_parent_doubt(p, parent_used[i], before[i] !=
                                                                                     stems[i], placed())):
             cs.append(Check("entry-level", False, doubt))
         out.append((f"{book_slug}.{p.type.lower()}.{stem}", cs))
@@ -592,7 +595,7 @@ def shared_text_checks(entities: list[dict], keys: list[set[LineKey]],
             continue
         # a magic item printed inside a god, rule or world section is hosted as a stat block is (the host names it)
         if firsts is not None and texts is not None and any(
-                (e["type"] in HOSTED_TYPES or e["type"] == "MagicItem" and entities[o]["type"] in WORLD_TYPES)
+                (e["type"] in HOSTED_TYPES or e["type"] == EntityType.MAGIC_ITEM and entities[o]["type"] in WORLD_TYPES)
                 and firsts[k] in keys[o]
                 and _names_before(texts[o], firsts[k], e.get("name", ""))
                 for e, k, o in ((a, i, j), (b, j, i))):
@@ -693,7 +696,7 @@ def _keep_unheld(entities: list[dict], entity_lines: list[list[Line]], ordered: 
             run = []
     # text the art and pull-quote rules would take out of a column that is neither a note, an epigraph nor a caption: body
     # text they misread (an inset speech box, scaled body text). Kept by the page's main entity, else a flagged Lore.
-    ctx_ = ParseContext(slug=book_slug, source=book_slug.upper(), pages=by_number)
+    ctx_ = ParseContext(slug=book_slug, source=book_slug.upper(), pages=by_number, system=system_for(book_slug.upper()))
     on_page: dict[int, tuple[int, int]] = {}
     for i, lines_ in enumerate(entity_lines):
         for pg in {l.page for l in lines_}:
@@ -828,7 +831,7 @@ def _keep_unheld(entities: list[dict], entity_lines: list[list[Line]], ordered: 
                       "for review") if is_fresh else
                 Check("sidebar-detached", False, f"text printed on p{run[0].page} that no entity held "
                       "(an opening or a run the owner's own pruning took out): kept for review"))
-        p = Parsed(type="Lore", name=name, fields={"entries": [text]}, text=f"{name}\n{text}", lines=run,
+        p = Parsed(type=EntityType.LORE, name=name, fields={"entries": [text]}, text=f"{name}\n{text}", lines=run,
                    checks=[flag])
         eid, checks = _id_and_checks(p, book_slug, seen, vocab)
         claimed |= _line_keys(p.lines)
@@ -837,7 +840,7 @@ def _keep_unheld(entities: list[dict], entity_lines: list[list[Line]], ordered: 
         firsts.append(next(iter(_line_keys(p.lines[:1])), None))
         texts.append([(next(iter(_line_keys([l]))), l.text) for l in p.lines])
         entity_lines.append(p.lines)
-        entities.append({"id": eid, "type": "Lore", "name": name, "page": run[0].page, "canonicalText": p.text,
+        entities.append({"id": eid, "type": EntityType.LORE, "name": name, "page": run[0].page, "canonicalText": p.text,
                          "fields": p.fields,
                          "checks": [{"name": c.name, "passed": c.passed, "reason": c.reason} for c in checks],
                          "provenance": _provenance(p.lines, by_number)})
@@ -921,7 +924,7 @@ def _attach_note(note: Note, entities: list[dict], entity_lines: list[list[Line]
     if not make_lore:
         return  # (Lore entities were not asked for)
     name = f"{note.by} note, p{page}" if note.by else f"Margin note, p{page}"
-    p = Parsed(type="Lore", name=name, fields={"entries": [note.text]}, text=f"{name}\n{note.text}", lines=note.lines,
+    p = Parsed(type=EntityType.LORE, name=name, fields={"entries": [note.text]}, text=f"{name}\n{note.text}", lines=note.lines,
                checks=[Check("margin-note", False, f"a margin note on p{page} with no entity on its page: kept for review")])
     eid, checks = _id_and_checks(p, book_slug, seen, vocab)
     claimed |= _line_keys(p.lines)
@@ -930,7 +933,7 @@ def _attach_note(note: Note, entities: list[dict], entity_lines: list[list[Line]
     firsts.append(next(iter(_line_keys(p.lines[:1])), None))
     texts.append([(next(iter(_line_keys([l]))), l.text) for l in p.lines])
     entity_lines.append(p.lines)
-    entities.append({"id": eid, "type": "Lore", "name": name, "page": page, "canonicalText": p.text,
+    entities.append({"id": eid, "type": EntityType.LORE, "name": name, "page": page, "canonicalText": p.text,
                      "fields": p.fields,
                      "checks": [{"name": c.name, "passed": c.passed, "reason": c.reason} for c in checks],
                      "provenance": _provenance(p.lines, by_number)})
@@ -979,7 +982,8 @@ def _restore_drop_caps(lines: list[Line], vocab: Vocabulary) -> list[Line]:
 
 def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> ExtractionResult:
     by_number = {p.number: p for p in pages}
-    ctx = ParseContext(slug=book_slug, source=SOURCE_BY_SLUG.get(book_slug, book_slug.upper()), pages=by_number)
+    source = SOURCE_BY_SLUG.get(book_slug, book_slug.upper())
+    ctx = ParseContext(slug=book_slug, source=source, pages=by_number, system=system_for(source))
     kinds = {p.number: classify_page(p) for p in pages}
     rules = [p for p in pages if kinds[p.number] == "rules"]
     ordered = {p.number: reading_order(p) for p in pages if kinds[p.number] in ("rules", "art")}
@@ -1014,9 +1018,9 @@ def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> Extracti
         ctx.cache["monster_names"] = set(monster_names)
         parsed = _PARSERS[t](body, ctx)
         claimed_names.update(p.name for p in parsed if p.name.strip())  # as printed, before the name repair
-        if t == "God":
+        if t == EntityType.GOD:
             god_names.update(p.name for p in parsed if p.name.strip())
-        if t == "Monster":
+        if t == EntityType.MONSTER:
             monster_names.update(p.name for p in parsed if p.name.strip())
         # a world type's ids are assigned over the whole type at once (rulings W4, W11, W19)
         named = ([_id_and_checks(p, book_slug, seen, vocab) for p in parsed] if t not in WORLD_TYPES else
@@ -1028,7 +1032,7 @@ def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> Extracti
             if p.lines:  # art text and margin notes inside the entity's lines that `drop_art` takes out of its text
                 dropped.extend((l.page, l.text.strip()) for l in left_out_art(p.lines, ctx))
             claimed_lines |= _line_keys(p.lines)
-            if t == "Monster":
+            if t == EntityType.MONSTER:
                 monster_pages.update(l.page for l in p.lines)
             if p.lines and p.name.strip():
                 first_at.append((index.get(next(iter(_line_keys(p.lines[:1]))), 0), p.name))
@@ -1067,7 +1071,7 @@ def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> Extracti
     left_out: list[tuple[int, str]] = list(dropped)
     # front and back matter (contents, index, credits) is left out on purpose
     left_out.extend((p.number, l.text.strip()) for p in pages if kinds[p.number] in ("toc", "index", "credits") for l in p.lines)
-    if "Lore" in types and "Monster" in types:
+    if EntityType.LORE in types and EntityType.MONSTER in types:
         # text no entity holds after a stat block (a boxed sidebar, lore a stop rule cut off): a flagged Lore of its own
         def previous_name(line: Line) -> str:
             at = index.get(next(iter(_line_keys([line]))), 0)
@@ -1093,10 +1097,10 @@ def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> Extracti
     note_texts: set[str] = {l.text.strip() for note in found_notes for l in note.lines}
     for note in found_notes:
         _attach_note(note, entities, entity_lines, keys, firsts, texts, book_slug, seen, vocab, by_number,
-                     claimed_lines, covered, "Lore" in types)
+                     claimed_lines, covered, EntityType.LORE in types)
     left_out = [(pg, t) for pg, t in left_out if t not in note_texts]
     if entities:
-        _keep_unheld(entities, entity_lines, ordered, opening_runs, left_out, note_texts, "Lore" in types, keys, firsts,
+        _keep_unheld(entities, entity_lines, ordered, opening_runs, left_out, note_texts, EntityType.LORE in types, keys, firsts,
                      texts, book_slug, seen, vocab, by_number, claimed_lines, covered)
     if entities and len({len(entities), len(entity_lines), len(keys), len(firsts), len(texts)}) == 1:
         _drop_duplicate_sidebars(entities, entity_lines, keys, firsts, texts)

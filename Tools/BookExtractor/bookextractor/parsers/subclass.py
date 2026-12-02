@@ -27,6 +27,7 @@ from dataclasses import dataclass
 
 from rapidfuzz import fuzz
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..layout import fix_digits
 from ..model import Line
@@ -392,7 +393,7 @@ def _make(L: list[Line], i: int, sec_end: int, name: str, cls: str | None, feats
     }
     if cls is None:  # the label prints no known class: the field stays absent and parent-class-known fails
         del fields["className"]
-    p = Parsed(type="Subclass", name=name, fields=fields, text="\n".join(l.text for l in lines), lines=lines)
+    p = Parsed(type=EntityType.SUBCLASS, name=name, fields=fields, text="\n".join(l.text for l in lines), lines=lines)
     p.checks = subclass_checks(fields) + ([repaired] if repaired else [])
     return p
 

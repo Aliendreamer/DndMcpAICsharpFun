@@ -35,6 +35,7 @@ import re
 
 from rapidfuzz import fuzz
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..model import Line, Page
 from ..tables import Row, RowTable, read_row_tables
@@ -326,7 +327,7 @@ def _weapon(r: Row, t: RowTable, suspect: str | None, age: str | None, firearm: 
         properties_check(tokens, r.label, firearm=age is not None),
         *_table_checks(r, t, suspect),
     ]
-    p = Parsed(type="Weapon", name=r.label, fields=f, text=_text(r), lines=r.lines, table_row=True)
+    p = Parsed(type=EntityType.WEAPON, name=r.label, fields=f, text=_text(r), lines=r.lines, table_row=True)
     p.checks = checks
     return p
 
@@ -394,7 +395,7 @@ def _armor(r: Row, t: RowTable, suspect: str | None) -> Parsed:
                                                         "'Disadvantage'"),
         *_table_checks(r, t, suspect),
     ]
-    p = Parsed(type="Armor", name=r.label, fields=f, text=_text(r), lines=r.lines, table_row=True)
+    p = Parsed(type=EntityType.ARMOR, name=r.label, fields=f, text=_text(r), lines=r.lines, table_row=True)
     p.checks = checks
     return p
 
@@ -512,7 +513,7 @@ def _armor_blocks(L: list[Line]) -> list[Parsed]:
                                                             "'Disadvantage'"),
         ]
         text = "\n".join([name] + [x for x in desc if isinstance(x, str)] + [L[k].text.strip() for k in range(i, j)])
-        p = Parsed(type="Armor", name=name, fields=f, text=text, lines=L[h:j])
+        p = Parsed(type=EntityType.ARMOR, name=name, fields=f, text=text, lines=L[h:j])
         p.checks = checks
         out.append(p)
         i = j
@@ -574,7 +575,7 @@ def _prose_weapons(L: list[Line]) -> list[Parsed]:
         checks = [properties_check(parts, name)]
         if amounts:
             checks.append(money_check(amounts, name, "the description"))
-        p = Parsed(type="Weapon", name=name, fields=f,
+        p = Parsed(type=EntityType.WEAPON, name=name, fields=f,
                    text="\n".join([name] + [x for x in f["entries"] if isinstance(x, str)]), lines=L[h:e])
         p.checks = checks
         out.append(p)

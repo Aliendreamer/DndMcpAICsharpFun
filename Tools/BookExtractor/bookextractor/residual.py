@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 import statistics
 
+from .entity_types import EntityType
 from .checks import Check
 from .model import Line
 from .parsers.charcommon import SENTENCE_END
@@ -174,7 +175,7 @@ def stray_number_tail(lines: list[Line]) -> str:
 
 def residual_checks(p, page_height: dict[int, float] | None = None, recurring: frozenset | set = frozenset()) -> list[Check]:
     lines = p.lines
-    if not lines or p.type == "God":  # a god is one table row's text: these checks are for sections
+    if not lines or p.type == EntityType.GOD:  # a god is one table row's text: these checks are for sections
         return []
     found = (("neighbour-absorbed", neighbour_absorbed(p.name, lines, recurring)),
              ("quote-leak", quote_leak(lines)),

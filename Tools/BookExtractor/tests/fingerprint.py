@@ -33,7 +33,7 @@ from fullbook_compare import _repo_root, file_hash_of  # noqa: E402
 
 
 def _hash(value: object) -> str:
-    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 def book_fingerprint(cache: str, file_hash: str, slug: str) -> dict[str, str]:
@@ -44,7 +44,11 @@ def book_fingerprint(cache: str, file_hash: str, slug: str) -> dict[str, str]:
     files = sorted(glob.glob(f"{cache}/{file_hash}/ocr/*.json"))
     pages = [load_ocr_page(f, int(os.path.basename(f)[:3])) for f in files]
     result = extract_book(pages, slug, set(ALL_TYPES))
-    prints = {e["id"]: _hash(e) for e in result.entities}
+    prints: dict[str, str] = {}
+    for e in result.entities:
+        if e["id"] in prints:
+            raise ValueError(f"{slug}: two entities share the id {e['id']!r}")
+        prints[e["id"]] = _hash(e)
     prints[LEFT_OUT] = _hash(result.left_out)
     return prints
 
@@ -60,18 +64,18 @@ def diff(old: dict[str, str], new: dict[str, str]) -> tuple[list[str], list[str]
 def default_slugs(cache: str) -> list[str]:
     """Every 2014 slug in SOURCE_BY_SLUG whose OCR is cached."""
     from bookextractor.assemble import SOURCE_BY_SLUG
+    from bookextractor.systems import GameSystem, system_for
 
     repo = _repo_root()
     slugs = []
     for slug, source in SOURCE_BY_SLUG.items():
-        if source in ("XPHB", "XDMG", "XMM"):
+        if system_for(source) is not GameSystem.DND5E_2014:
             continue
-        try:
-            fh = file_hash_of(slug, repo)
-        except Exception:
-            continue
+        fh = file_hash_of(slug, repo)  # a lookup error surfaces
         if glob.glob(f"{cache}/{fh}/ocr/*.json"):
             slugs.append(slug)
+        else:
+            print(f"skipping {slug}: no OCR cache under {cache}/{fh}")
     return slugs
 
 

@@ -37,6 +37,7 @@ from dataclasses import replace
 
 from rapidfuzz import fuzz
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..model import Line, Page
 from ..tables import Row, RowTable, read_row_tables
@@ -174,7 +175,7 @@ def _table_item(r: Row, t: RowTable, suspect: str | None, title: str | None) -> 
         _set(f, "weight", weight_value(raw["Weight"]))
         checks.append(weight_check(raw["Weight"], name))
     checks += _table_checks(r, t, suspect)
-    p = Parsed(type="Item", name=name, fields=f, text=_row_text(name, r, r.cells), lines=list(r.lines),
+    p = Parsed(type=EntityType.ITEM, name=name, fields=f, text=_row_text(name, r, r.cells), lines=list(r.lines),
                    table_row=True)
     p.checks = checks
     return p
@@ -208,7 +209,7 @@ def _ammunition(page: Page, seen: set) -> list[Parsed]:
         f: dict = {"type": "AF|DMG"}
         _set(f, "value", cost_value(c.get("Cost", "")))
         _set(f, "weight", weight_value(weight))
-        p = Parsed(type="Item", name=name, fields=f, text=_row_text(name, r, r.cells), lines=list(r.lines),
+        p = Parsed(type=EntityType.ITEM, name=name, fields=f, text=_row_text(name, r, r.cells), lines=list(r.lines),
                    table_row=True)
         p.checks = [cost_check(c.get("Cost", ""), name), weight_check(weight, name), *_table_checks(r, t, suspect)]
         if name != r.label:
@@ -277,7 +278,7 @@ def _treasure(page: Page) -> list[Parsed]:
                     f["entries"] = [m.group("desc").strip()]
             text = "\n".join([name] + f.get("entries", []) + [title.text.strip()])
             # not table_row: the value comes from the tier title, no cell of the row is checked (P17)
-            p = Parsed(type="Item", name=name, fields=f, text=text, lines=list(ls))
+            p = Parsed(type=EntityType.ITEM, name=name, fields=f, text=text, lines=list(ls))
             p.checks = checks
             out.append(p)
     return out
@@ -502,7 +503,7 @@ def _packs(L: list[Line]) -> list[Parsed]:
         f: dict = {"type": "G"}
         _set(f, "value", cost_value(paren))
         f["entries"] = _para_entries(L, idx, m.group("rest"))
-        p = Parsed(type="Item", name=name, fields=f,
+        p = Parsed(type=EntityType.ITEM, name=name, fields=f,
                    text="\n".join([f"{name} ({paren})"] + [x for x in f["entries"] if isinstance(x, str)]),
                    lines=[L[i] for i in idx])
         p.checks = [cost_check(paren, name)]
@@ -533,7 +534,7 @@ def _instrument_lists(L: list[Line]) -> list[Parsed]:
             m = _COLON_LEAD.match(L[s].text.strip())
             ents = _entries(L, s, e, m.group("rest"))
             name = m.group("name")
-            p = Parsed(type="Item", name=name, fields={"type": "INS", "entries": ents},
+            p = Parsed(type=EntityType.ITEM, name=name, fields={"type": "INS", "entries": ents},
                        text="\n".join([name] + [x for x in ents if isinstance(x, str)]), lines=L[s:e])
             p.checks = [Check("entries-read", bool(ents), "" if ents else f"no description read for {name!r}")]
             out.append(p)
@@ -597,7 +598,7 @@ def _goods_sections(L: list[Line]) -> list[Parsed]:
                 checks.append(Check("goods-attested", False, f"the lead-in {name!r} under the goods heading "
                                     f"{title_name(L[i].text.strip())!r} prints no price: review that it is an item"))
             f["entries"] = ents
-            p = Parsed(type="Item", name=name, fields=f,
+            p = Parsed(type=EntityType.ITEM, name=name, fields=f,
                        text="\n".join([name] + [x if isinstance(x, str) else "\n".join(x.get("items", []))
                                                 for x in ents]), lines=L[s:e])
             p.checks = checks + [Check("entries-read", bool(ents), "" if ents else f"no description read for "
@@ -640,7 +641,7 @@ def _priced_headings(L: list[Line]) -> list[Parsed]:
         ents = prose_entries(L, i + 1, end)
         if ents:
             f["entries"] = ents
-        p = Parsed(type="Item", name=name, fields=f,
+        p = Parsed(type=EntityType.ITEM, name=name, fields=f,
                    text="\n".join([name] + [x for x in ents if isinstance(x, str)]), lines=L[i:end])
         p.checks = checks
         out.append(p)
@@ -730,7 +731,7 @@ def _currency_matrix(page: Page) -> list[Parsed]:
             f = {"type": "$C"}
             if len(vs) == 1:
                 f["value"] = vs[0]
-            p = Parsed(type="Item", name=name, fields=f,
+            p = Parsed(type=EntityType.ITEM, name=name, fields=f,
                        text="\n".join([name] + [f"Value: {v} cp" for v in vs] + [title[0].text.strip()]), lines=ls,
                        table_row=True)
             p.checks = [Check("cost-valid", len(vs) == 1, "" if len(vs) == 1 else

@@ -19,6 +19,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .entity_types import EntityType
 from .boundary import BLine, approvable, cut, kept_enough, name_matches, waivable_failures
 from .boundary_align import drop_runs, remove, section_lines
 from .boundary_score import entries_text, tokens
@@ -29,7 +30,7 @@ from .shade import line_shades
 
 REASON = "boundary trim"
 SKIP_BOOKS = {"system-reference-document", "dragonborn-slice"}
-TYPES = {"Lore", "Rule", "God", "Plane", "Faction", "Location"}
+TYPES = {EntityType.LORE, EntityType.RULE, EntityType.GOD, EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION}
 _FIELDS = ("fields.entries", "canonicalText")
 
 

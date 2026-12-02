@@ -61,6 +61,7 @@ from statistics import median
 
 from rapidfuzz import fuzz
 
+from ..entity_types import EntityType
 from ..checks import Check
 from ..model import Line, Page
 from ..tables import Row, RowTable, read_row_tables
@@ -507,7 +508,7 @@ def _god(r: Row, t: RowTable, roles: dict[str, str], pantheon: str | None, categ
     checks.append(name_check(name))
     checks += _table_checks(r, t, None)
     f["entries"] = []
-    p = Parsed(type="God", name=name, fields=f, text=_row_text(label, {h: c[h] for h in roles if h in c}, r.group),
+    p = Parsed(type=EntityType.GOD, name=name, fields=f, text=_row_text(label, {h: c[h] for h in roles if h in c}, r.group),
                lines=list(r.lines), table_row=True)
     p.checks = checks
     return p
