@@ -1,0 +1,64 @@
+"""Layout strategies: one per (entity type, game system). A layout finds an entity's blocks in a book body and reads
+each block into entity builders; `layout_for` picks the layout, `parse_with` runs it."""
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from ..builder import EntityBuilder
+from ..entity_types import EntityType
+from ..model import Line
+from ..parsers import ParseContext, Parsed
+from ..systems import GameSystem
+
+
+@dataclass
+class Block:
+    """One entry's span in the body, plus whatever `find` already worked out."""
+    start: int
+    end: int
+    lines: list[Line]
+    meta: dict = field(default_factory=dict)
+
+
+class Layout(Protocol):
+    entity_type: EntityType
+    system: GameSystem
+
+    def find(self, body: list[Line], ctx: ParseContext) -> list[Block]: ...
+
+    def read(self, block: Block, ctx: ParseContext) -> list[EntityBuilder]:
+        """A block may yield variants."""
+        ...
+
+
+LAYOUTS: dict[tuple[EntityType, GameSystem], Layout] = {}
+
+
+def register(layout: Layout) -> Layout:
+    LAYOUTS[(layout.entity_type, layout.system)] = layout
+    return layout
+
+
+def layout_for(t: EntityType, system: GameSystem) -> Layout:
+    """The layout of the type in the system, else its 2014 layout; KeyError when neither is registered."""
+    return LAYOUTS.get((t, system)) or LAYOUTS[(t, GameSystem.DND5E_2014)]
+
+
+def parse_with(layout: Layout, body: list[Line], ctx: ParseContext) -> list[Parsed]:
+    return [b.build() for blk in layout.find(body, ctx) for b in layout.read(blk, ctx)]
+
+
+class FunctionLayout:
+    """Transitional: wraps a parse function that still finds and reads in one pass. The whole body is one block."""
+
+    def __init__(self, entity_type: EntityType, system: GameSystem,
+                 fn: Callable[[list[Line], ParseContext], list[Parsed]]) -> None:
+        self.entity_type, self.system, self._fn = entity_type, system, fn
+
+    def find(self, body: list[Line], ctx: ParseContext) -> list[Block]:
+        return [Block(0, len(body), body)]
+
+    def read(self, block: Block, ctx: ParseContext) -> list[EntityBuilder]:
+        return [EntityBuilder.of(p) for p in self._fn(block.lines, ctx)]

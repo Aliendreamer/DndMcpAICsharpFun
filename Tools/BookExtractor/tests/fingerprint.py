@@ -91,6 +91,48 @@ def fingerprint_books(cache: str, slugs: list[str]) -> dict[str, dict[str, str]]
         return dict(pool.map(_run, jobs))
 
 
+def _book_field_keys(args: tuple[str, str, str]) -> dict[str, set[str]]:
+    """Per entity type, the field keys present in every parsed entity of the book (before the builder sees them)."""
+    cache, file_hash, slug = args
+    from bookextractor import assemble
+    from bookextractor.model import load_ocr_page
+
+    seen: dict[str, set[str] | None] = {}
+
+    def record(layout, body, ctx):
+        out = []
+        for blk in layout.find(body, ctx):
+            for b in layout.read(blk, ctx):
+                p = b.build()
+                keys = set(p.fields)
+                seen[p.type] = keys if seen.get(p.type) is None else seen[p.type] & keys
+                out.append(p)
+        return out
+
+    assemble.parse_with = record
+    files = sorted(glob.glob(f"{cache}/{file_hash}/ocr/*.json"))
+    pages = [load_ocr_page(f, int(os.path.basename(f)[:3])) for f in files]
+    assemble.extract_book(pages, slug, set(assemble.ALL_TYPES))
+    return {str(t): keys for t, keys in seen.items() if keys is not None}
+
+
+def field_stats(cache: str, slugs: list[str]) -> dict[str, set[str]]:
+    """Per entity type, the field keys present in every entity of that type across the books."""
+    from bookextractor.assemble import ALL_TYPES
+
+    repo = _repo_root()
+    jobs = [(cache, file_hash_of(s, repo), s) for s in slugs]
+    with ProcessPoolExecutor(max_workers=4) as pool:
+        per_book = list(pool.map(_book_field_keys, jobs))
+    stats: dict[str, set[str]] = {str(t): set() for t in ALL_TYPES}
+    started: set[str] = set()
+    for book in per_book:
+        for t, keys in book.items():
+            stats[t] = set(keys) if t not in started else stats[t] & keys
+            started.add(t)
+    return stats
+
+
 def load_data() -> dict[str, dict[str, str]]:
     with gzip.open(DATA, "rt", encoding="utf-8") as f:
         return json.load(f)
@@ -104,10 +146,16 @@ def check_books(cache: str, slugs: list[str]) -> tuple[dict[str, tuple[list[str]
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["capture", "check"])
+    ap.add_argument("mode", choices=["capture", "check", "field-stats"])
     ap.add_argument("--cache", required=True)
     ap.add_argument("slugs", nargs="*")
     args = ap.parse_args(argv)
+
+    if args.mode == "field-stats":
+        stats = field_stats(args.cache, args.slugs or sorted(load_data()))
+        for t, keys in stats.items():
+            print(f"{t}: {sorted(keys)}")
+        return 0
 
     if args.mode == "capture":
         slugs = args.slugs or default_slugs(args.cache)

@@ -10,7 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .entity_types import EntityType
-from .systems import system_for
+from .layouts import FunctionLayout, layout_for, parse_with, register
+from .systems import GameSystem, system_for
 from .checks import Check
 from .parsers.charcommon import DICE_HEADER, PAGE_NO, RUNNING_HEAD
 from .coverage import measure
@@ -92,6 +93,10 @@ _PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {
     EntityType.LOCATION: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.LOCATION],
     EntityType.LORE: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.LORE],
 }
+# Transitional (extractor-layout-strategies): every type is registered through FunctionLayout over `_PARSERS`, looked up
+# at call time; the family tasks replace these registrations with real layouts one family at a time.
+for _t in _PARSERS:
+    register(FunctionLayout(_t, GameSystem.DND5E_2014, lambda body, ctx, _t=_t: _PARSERS[_t](body, ctx)))
 # feature-ref lists whose part 0 (the feature name) is checked against the book vocabulary
 _FEATURE_REFS = {EntityType.CLASS: ("classFeatures", "classFeature"), EntityType.SUBCLASS: ("subclassFeatures", "subclassFeature")}
 _DIE_NOTE = re.compile(r"\s+\(\d*d\d+\)$")
@@ -1021,7 +1026,7 @@ def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> Extracti
         ctx.cache["claimed_lines"], ctx.cache["claimed_names"] = set(claimed_lines), set(claimed_names)
         ctx.cache["god_names"] = set(god_names)
         ctx.cache["monster_names"] = set(monster_names)
-        parsed = _PARSERS[t](body, ctx)
+        parsed = parse_with(layout_for(t, ctx.system), body, ctx)
         claimed_names.update(p.name for p in parsed if p.name.strip())  # as printed, before the name repair
         if t == EntityType.GOD:
             god_names.update(p.name for p in parsed if p.name.strip())

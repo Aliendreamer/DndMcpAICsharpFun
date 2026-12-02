@@ -1,0 +1,62 @@
+import pytest
+
+from bookextractor import assemble  # noqa: F401  (registers every type's layout)
+from bookextractor import layouts
+from bookextractor.builder import EntityBuilder
+from bookextractor.entity_types import EntityType
+from bookextractor.layouts import Block, FunctionLayout, layout_for, parse_with, register
+from bookextractor.parsers import ParseContext, Parsed
+from bookextractor.systems import GameSystem
+
+
+class Stub:
+    def __init__(self, t, system):
+        self.entity_type, self.system = t, system
+
+    def find(self, body, ctx):
+        return [Block(0, len(body), body)]
+
+    def read(self, block, ctx):
+        return [EntityBuilder(self.entity_type).named("S")]
+
+
+@pytest.fixture(autouse=True)
+def fresh_registry():
+    saved = dict(layouts.LAYOUTS)
+    yield
+    layouts.LAYOUTS.clear()
+    layouts.LAYOUTS.update(saved)
+
+
+def test_exact_layout_wins():
+    stub = register(Stub(EntityType.SPELL, GameSystem.DND5E_2024))
+    assert layout_for(EntityType.SPELL, GameSystem.DND5E_2024) is stub
+    assert layout_for(EntityType.SPELL, GameSystem.DND5E_2014) is not stub
+
+
+def test_fallback_to_2014():
+    assert layout_for(EntityType.BACKGROUND, GameSystem.DND5E_2024).system is GameSystem.DND5E_2014
+
+
+def test_unregistered_type_raises():
+    layouts.LAYOUTS.clear()
+    with pytest.raises(KeyError):
+        layout_for(EntityType.SPELL, GameSystem.DND5E_2014)
+
+
+def test_every_type_registered_for_2014():
+    for t in EntityType:
+        assert layout_for(t, GameSystem.DND5E_2014).entity_type is t
+
+
+def test_parse_with_builds_every_block_entry():
+    ctx = ParseContext(slug="x", source="PHB", pages={})
+    out = parse_with(Stub(EntityType.ITEM, GameSystem.DND5E_2014), [], ctx)
+    assert [p.name for p in out] == ["S"]
+
+
+def test_function_layout_wraps_a_parse_function():
+    ctx = ParseContext(slug="x", source="PHB", pages={})
+    p = Parsed(EntityType.ITEM, "Odin", {"a": 1}, "t", [], variant_of="v", table_row=True, category_raw="c")
+    layout = FunctionLayout(EntityType.ITEM, GameSystem.DND5E_2014, lambda body, c: [p])
+    assert parse_with(layout, [], ctx) == [p]
