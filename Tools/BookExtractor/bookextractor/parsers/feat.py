@@ -49,6 +49,30 @@ _ARMOR = {"light": "light", "medium": "medium", "heavy": "heavy", "shields": "sh
 _INCREASE = re.compile(r"increase your " + _ABILITY_LIST + r"(?: score)? by 1\b", re.I)
 _ANY_INCREASE = re.compile(r"increase (?:the chosen ability score|one ability score of your choice|"
                            r"an ability score of your choice) by 1\b", re.I)
+_SECTION_WORD = "feats"  # the last word of a feats section heading
+_SECTION_MAX_WORDS = 4  # a feats section heading is at most this many words
+_ONE_FEAT_WORD = "feat"  # the last word of a heading over a single feat
+_ONE_FEAT_MIN_WORDS = 1  # such a heading has more than this many words ...
+_ONE_FEAT_MAX_WORDS = 5  # ... and at most this many
+_ABOUT_FEATS = re.compile(r"\bfeats?\b", re.I)  # a heading naming feats ("Feat Descriptions"), never a feat
+_ABOUT_FEATS_PREFIX = "feat"  # ... or one starting with the word (squashed)
+_PROSE_WORD = re.compile(r"(?<![\w-])[A-Za-z][A-Za-z'-]*")  # a word of running text
+_PROSE_MIN_WORDS = 3  # a line of running text has at least this many words
+_CAPTION_MIN_WORDS = 2  # an all-capitals art caption has at least this many words
+_PREREQ_JOINER = re.compile(r"(?:,|\bor|\band|\bof|\bwith)$")  # a prerequisite line ending so continues
+_PREREQ_SHORT_WORDS = 3  # a continuation heading-like line is at most this many words
+_LEVEL_PREREQ = re.compile(r"(\d+)(?:st|nd|rd|th)\s+level")  # "4th level"
+_ARMOR_PREREQ = re.compile(r"proficiency with (light|medium|heavy) armor|proficiency with (shields|a shield)")
+_WEAPON_PREREQ = re.compile(r"proficiency with (?:a )?martial weapons?|martial weapon proficiency")
+_SPELLCASTING_PREREQ = "the ability to cast at least one spell"
+_SPELLCASTING_FEATURE_PREREQ = "spellcasting feature"
+_FEAT_PREREQ = re.compile(r"(.+?)\s+feat", re.I)  # "Strixhaven Initiate feat"
+_BACKGROUND_PREREQ = re.compile(r"(.+?)\s+background", re.I)
+_SMALL_RACE = "asmallrace"  # "a Small race" (squashed)
+_EITHER = re.compile(r"\bor\b", re.I)  # a prerequisite offering alternatives
+_AND_GROUP_SPLIT = re.compile(r"\s*,\s*(?!or\b)", re.I)  # the comma-separated AND groups of a mixed prerequisite
+_OR_SPLIT = re.compile(r"\s*,?\s*\bor\s+", re.I)  # the alternatives inside one group
+_PROSE_JOIN_KEYS = ("proficiency", "feat", "background")  # prerequisite keys that hold lists
 
 
 # ---------- prerequisite ----------
@@ -58,7 +82,7 @@ def _ability_code(word: str) -> str:
 
 def _race(token: str) -> dict | None:
     """'Dwarf' -> {"name": "dwarf"}, 'Elf (drow)' -> {"name": "elf", "subrace": "drow"}; exact names only."""
-    if squash(token) == "asmallrace":
+    if squash(token) == _SMALL_RACE:
         return {"name": "small race", "displayEntry": "a Small race"}
     m = re.fullmatch(r"(.+?)(?:\s*\(([^)]+)\))?", token.strip())
     race = next((r for r in CORE_RACES if squash(r) == squash(m.group(1))), None)
@@ -74,19 +98,19 @@ def _part(token: str) -> tuple[str, object] | None:
     """(5etools key, value) of one prerequisite part, or None when it is not understood."""
     t = token.strip().rstrip(".").strip()
     low = t.lower()
-    if m := re.fullmatch(r"(\d+)(?:st|nd|rd|th)\s+level", fix_digits(low)):
+    if m := _LEVEL_PREREQ.fullmatch(fix_digits(low)):
         return "level", int(m.group(1))
-    if m := re.fullmatch(r"proficiency with (light|medium|heavy) armor|proficiency with (shields|a shield)", low):
+    if m := _ARMOR_PREREQ.fullmatch(low):
         return "proficiency", {"armor": _ARMOR[m.group(1) or m.group(2)]}
-    if re.fullmatch(r"proficiency with (?:a )?martial weapons?|martial weapon proficiency", low):
+    if _WEAPON_PREREQ.fullmatch(low):
         return "proficiency", {"weapon": "martial"}
-    if low == "the ability to cast at least one spell":
+    if low == _SPELLCASTING_PREREQ:
         return "spellcasting", True
-    if low == "spellcasting feature":
+    if low == _SPELLCASTING_FEATURE_PREREQ:
         return "spellcastingFeature", True
-    if m := re.fullmatch(r"(.+?)\s+feat", t, re.I):
+    if m := _FEAT_PREREQ.fullmatch(t):
         return "feat", m.group(1).strip().lower()
-    if m := re.fullmatch(r"(.+?)\s+background", t, re.I):
+    if m := _BACKGROUND_PREREQ.fullmatch(t):
         return "background", {"name": m.group(1).strip()}
     if (r := _race(t)) is not None:
         return "race", r
@@ -110,7 +134,7 @@ def parse_prerequisite(text: str) -> tuple[list[dict], list[str]]:
                                                          re.findall(_ABILITY_WORD, m.group(1), re.I)])),
                             fix_digits(t))
     t = _SPELLCASTING_2020.sub(lambda m: hold(("spellcasting2020", True)), t)
-    either = bool(re.search(r"\bor\b", t, re.I))
+    either = bool(_EITHER.search(t))
     parts: list[tuple[str, object]] = []
     unread: list[str] = []
     for token in (x for x in _SPLIT.split(t) if x.strip()):
@@ -132,7 +156,7 @@ def parse_prerequisite(text: str) -> tuple[list[dict], list[str]]:
     if races:
         obj["race"] = races
     for k, v in rest:
-        if k in ("proficiency", "feat", "background") and k in obj:
+        if k in _PROSE_JOIN_KEYS and k in obj:
             obj[k] += _wrap(k, v)
         else:
             obj[k] = _wrap(k, v)
@@ -144,8 +168,8 @@ def _mixed(t: str, held: dict, printed: str) -> tuple[list[dict], list[str]]:
     comma-separated groups are AND, the "or" inside a group are alternatives. Only alternatives that are all
     races can sit inside one AND object; anything else is not encoded and fails the check."""
     obj: dict = {}
-    for group in (g.strip() for g in re.split(r"\s*,\s*(?!or\b)", t, flags=re.I) if g.strip()):
-        alts = [a.strip() for a in re.split(r"\s*,?\s*\bor\s+", group, flags=re.I) if a.strip()]
+    for group in (g.strip() for g in _AND_GROUP_SPLIT.split(t) if g.strip()):
+        alts = [a.strip() for a in _OR_SPLIT.split(group) if a.strip()]
         got = [held.get(a) or _part(a) for a in alts]
         if any(g is None for g in got) or (len(got) > 1 and any(k != "race" for k, _ in got)):
             why = f"mixed and/or not understood: {printed.strip()}"
@@ -153,7 +177,7 @@ def _mixed(t: str, held: dict, printed: str) -> tuple[list[dict], list[str]]:
         for k, v in got:
             if k == "race":
                 obj.setdefault("race", []).append(v)
-            elif k in obj and k in ("proficiency", "feat", "background"):
+            elif k in obj and k in _PROSE_JOIN_KEYS:
                 obj[k] += _wrap(k, v)
             elif k in obj:
                 why = f"mixed and/or not understood: {printed.strip()}"
@@ -164,7 +188,7 @@ def _mixed(t: str, held: dict, printed: str) -> tuple[list[dict], list[str]]:
 
 
 def _wrap(key: str, value: object) -> object:
-    return [value] if key in ("proficiency", "feat", "background") else value
+    return [value] if key in _PROSE_JOIN_KEYS else value
 
 
 # ---------- ability grant ----------
@@ -192,25 +216,25 @@ def _head(l: Line) -> bool:
 
 def _prose(t: str) -> bool:
     """A line of running text: a few words, some of them lower case (a table's header row has none)."""
-    words = re.findall(r"(?<![\w-])[A-Za-z][A-Za-z'-]*", t)
-    return len(words) >= 3 and any(w[0].islower() for w in words) and not _is_head(t)
+    words = _PROSE_WORD.findall(t)
+    return len(words) >= _PROSE_MIN_WORDS and any(w[0].islower() for w in words) and not _is_head(t)
 
 
 def _is_section(t: str) -> bool:
     """'Feats', 'Racial Feats', 'Draconic Feats': a short heading whose last word is Feats."""
     words = t.split()
-    return 0 < len(words) <= 4 and squash(words[-1]) == "feats"
+    return 0 < len(words) <= _SECTION_MAX_WORDS and squash(words[-1]) == _SECTION_WORD
 
 
 def _is_one_feat(t: str) -> bool:
     """'Optional Deep Gnome Feat': a heading over a single feat."""
     words = t.split()
-    return 1 < len(words) <= 5 and squash(words[-1]) == "feat"
+    return _ONE_FEAT_MIN_WORDS < len(words) <= _ONE_FEAT_MAX_WORDS and squash(words[-1]) == _ONE_FEAT_WORD
 
 
 def _about_feats(t: str) -> bool:
     """A heading naming feats ("Feat Descriptions") is a section heading, never a feat."""
-    return squash(t).startswith("feat") or bool(re.search(r"\bfeats?\b", t, re.I))
+    return squash(t).startswith(_ABOUT_FEATS_PREFIX) or bool(_ABOUT_FEATS.search(t))
 
 
 def _ends_section(L: list[Line], j: int, height: float) -> bool:
@@ -262,7 +286,7 @@ def _feat_head(L: list[Line], i: int, start: int) -> bool:
 
 def _caption(t: str) -> bool:
     """An art caption ("A GIANT FOUNDLING IS USED / TO A LARGER WORLD."): two or more words, all capitals."""
-    return len(t.split()) >= 2 and t.isupper()
+    return len(t.split()) >= _CAPTION_MIN_WORDS and t.isupper()
 
 
 def _single_end(L: list[Line], h: int) -> int:
@@ -307,32 +331,35 @@ def _prerequisite_line(L: list[Line], i: int, end: int) -> tuple[str | None, int
     text = m.group(1).strip()
     j = i + 1
     while j < end and not _PREREQ.match(L[j].text.strip()) and \
-            (re.search(r"(?:,|\bor|\band|\bof|\bwith)$", text) or text.count("(") > text.count(")")
-             or (len(L[j].text.split()) <= 3 and _is_head(L[j].text.strip()) and not _feat_head(L, j, i - 1))):
+            (_PREREQ_JOINER.search(text) or text.count("(") > text.count(")")
+             or (len(L[j].text.split()) <= _PREREQ_SHORT_WORDS and _is_head(L[j].text.strip()) and not _feat_head(L, j, i - 1))):
         text = _join_text([text, L[j].text.strip()])
         j += 1
     return text, j
 
 
-def parse_feats(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+def parse_feats(body: list[Line], ctx: ParseContext | None = None) -> list[Parsed]:
     """Parse every feat in `body` (reading-ordered lines of the whole book)."""
-    out: list[Parsed] = []
-    for h, end, name in _feat_spans(body):
-        prereq, after = _prerequisite_line(body, h + 1, end)
-        fields: dict = {}
-        if prereq is not None:
-            fields["prerequisite"] = parse_prerequisite(prereq)[0] or None
-        entries = prose_entries(body, after, end)
-        ability = _ability(" ".join(x if isinstance(x, str) else " ".join(x["items"]) for x in entries))
-        if ability:
-            fields["ability"] = ability
-        fields["entries"] = entries or None
-        lines = body[h:end]
-        p = Parsed(type=EntityType.FEAT, name=tidy_case(name), fields=fields, text="\n".join(l.text for l in lines),
-                   lines=lines)
-        p.checks = feat_checks(fields, None if prereq is None else body[h + 1].text.strip())
-        out.append(p)
-    return out
+    from ..layouts import parse_as
+    return parse_as(EntityType.FEAT, body, ctx)
+
+
+def read_feat(body: list[Line], h: int, end: int, name: str) -> Parsed:
+    """The feat whose heading is `body[h]`, ending before `end`, with its checks."""
+    prereq, after = _prerequisite_line(body, h + 1, end)
+    fields: dict = {}
+    if prereq is not None:
+        fields["prerequisite"] = parse_prerequisite(prereq)[0] or None
+    entries = prose_entries(body, after, end)
+    ability = _ability(" ".join(x if isinstance(x, str) else " ".join(x["items"]) for x in entries))
+    if ability:
+        fields["ability"] = ability
+    fields["entries"] = entries or None
+    lines = body[h:end]
+    p = Parsed(type=EntityType.FEAT, name=tidy_case(name), fields=fields, text="\n".join(l.text for l in lines),
+               lines=lines)
+    p.checks = feat_checks(fields, None if prereq is None else body[h + 1].text.strip())
+    return p
 
 
 # ---------- checks ----------

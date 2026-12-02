@@ -21,9 +21,7 @@ from .names import (_PLAIN, Vocabulary, build_vocabulary, glued_words, own_headi
                     spaced_pair)
 from .pages import classify_page, is_table_page
 from .parsers import ParseContext, Parsed
-from .parsers.background import parse_backgrounds
 from .parsers.charclass import parse_classes
-from .parsers.feat import parse_feats
 from .parsers.monster import parse_monsters
 from .parsers.race import parse_races
 from .parsers.rule import parse_rules
@@ -66,8 +64,6 @@ _PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {
     EntityType.SUBCLASS: parse_subclasses,
     EntityType.RACE: lambda body, ctx: [p for p in _races(body, ctx) if p.type == EntityType.RACE],
     EntityType.SUBRACE: lambda body, ctx: [p for p in _races(body, ctx) if p.type == EntityType.SUBRACE],
-    EntityType.FEAT: parse_feats,
-    EntityType.BACKGROUND: parse_backgrounds,
     EntityType.RULE: parse_rules,
     EntityType.PLANE: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.PLANE],
     EntityType.FACTION: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.FACTION],

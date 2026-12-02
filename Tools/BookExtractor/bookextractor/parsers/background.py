@@ -61,6 +61,25 @@ _LANGUAGES = {"common", "dwarvish", "elvish", "giant", "gnomish", "goblin", "hal
 # languages of a setting that backgrounds print by name (GGR guild choices); a word in neither set fails
 _SETTING_LANGUAGES = {"minotaur", "kraul", "vedalken", "loxodon"}
 _LANGUAGE_KEYS = _LANGUAGES | _SETTING_LANGUAGES
+_SKILL_LABEL = "Skill Proficiencies:"  # the label anchoring a background
+_TOOL_LABEL = "Tool Proficiencies:"
+_LANGUAGE_LABEL = "Languages:"
+_MIN_LABELS = 2  # a background prints at least this many label lines (a lone skill line is a stat block trait)
+_HEAD_TWIN_TOLERANCE = 0.15  # a two-line heading's lines differ in height by at most this fraction
+_NAME_PREFIX = re.compile(r"^background\s*:\s*", re.I)  # "Background: Azorius" heading prefix
+_FEATURE_PREFIX = re.compile(r"^feature\s*:\s*", re.I)
+_ANY_SKILLS = re.compile(r"any (one|two|three|four)(?: skills?)?(?: of your choice)?", re.I)
+_CHOOSE_SKILLS = re.compile(r"(?:,\s*)?(?:plus\s+)?(?:your choice of\s+)?(?:choose\s+)?\b(one|two|three|four)\s+"
+                            r"(?:skills?\s+)?(?:from among|of the following(?: skills)?(?: of your choice)?:?)"
+                            r"\s+(.+)$", re.I)
+_ANY_TOOL_PHRASE = re.compile(r"(?:any |your choice of )?(?:one|a)(?: type of| set of)? (gaming sets?|artisan's "
+                              r"tools|musical instruments?)(?: of your choice)?")
+_ANY_TOOL_BARE = re.compile(r"(gaming set|artisan's tools|musical instrument)")
+_TOOL_CHOICE = re.compile(r"(?:your choice of )?(?:(?:one|a) type of |a |one )?(.+?) or (?:a |one )?(.+)", re.I)
+_CHOOSE_LANGUAGE = re.compile(r"choose (?:one of|either) (.+)", re.I)
+_LANGUAGE_NAME = re.compile(r"[a-z][a-z' ]*")
+_ANY_LANGUAGE = re.compile(r"(?:any )?(one|two|three)(?: other)?(?: languages?)? of your choice", re.I)
+_AND = re.compile(r"\s+and\s+")
 
 
 # ---------- layout ----------
@@ -83,7 +102,7 @@ def _head(l: Line) -> bool:
 
 
 def _anchors(L: list[Line]) -> list[int]:
-    return [i for i, l in enumerate(L) if (lab := _label(l.text)) and lab[0] == "Skill Proficiencies:"]
+    return [i for i, l in enumerate(L) if (lab := _label(l.text)) and lab[0] == _SKILL_LABEL]
 
 
 def _name(L: list[Line], a: int, floor: int) -> tuple[str, int | None]:
@@ -93,10 +112,10 @@ def _name(L: list[Line], a: int, floor: int) -> tuple[str, int | None]:
         if _head(L[j]):
             start = j
             if j - 1 >= floor and _head(L[j - 1]) and L[j - 1].page == L[j].page and \
-                    abs(L[j - 1].height - L[j].height) <= 0.15 * L[j].height:
+                    abs(L[j - 1].height - L[j].height) <= _HEAD_TWIN_TOLERANCE * L[j].height:
                 start = j - 1
             name = " ".join(L[k].text.strip() for k in range(start, j + 1))
-            name = re.sub(r"^background\s*:\s*", "", name, flags=re.I)
+            name = _NAME_PREFIX.sub("", name)
             return tidy_case(name), start
     return "", None
 
@@ -146,11 +165,10 @@ def _skills(text: str) -> list[dict] | None:
     t = _AS.sub("", t)
     if not t:
         return None
-    if m := re.fullmatch(r"any (one|two|three|four)(?: skills?)?(?: of your choice)?", t, re.I):
+    if m := _ANY_SKILLS.fullmatch(t):
         return [{"any": _NUMBERS[m.group(1).lower()]}]
     out: dict = {}
-    m = re.search(r"(?:,\s*)?(?:plus\s+)?(?:your choice of\s+)?(?:choose\s+)?\b(one|two|three|four)\s+"
-                  r"(?:skills?\s+)?(?:from among|of the following(?: skills)?(?: of your choice)?:?)\s+(.+)$", t, re.I)
+    m = _CHOOSE_SKILLS.search(t)
     fixed = t[:m.start()] if m else t
     for token in _tokens(fixed):
         out[_skill(token)] = True
@@ -165,9 +183,7 @@ def _skills(text: str) -> list[dict] | None:
 
 def _tool(token: str, in_choice: bool) -> tuple[str, object] | None:
     low = re.sub(r"\s+", " ", token).strip().lower()
-    m = re.fullmatch(r"(?:any |your choice of )?(?:one|a)(?: type of| set of)? (gaming sets?|artisan's tools|"
-                     r"musical instruments?)(?: of your choice)?", low) or \
-        re.fullmatch(r"(gaming set|artisan's tools|musical instrument)", low)
+    m = _ANY_TOOL_PHRASE.fullmatch(low) or _ANY_TOOL_BARE.fullmatch(low)
     if m:
         kind = m.group(1)
         if in_choice:  # 5etools names the alternatives of a choice plainly, artisan's tools as "anyArtisansTool"
@@ -183,7 +199,7 @@ def _tools(text: str) -> list[dict] | None:
     t = re.sub(r"(?<=s')(?=[a-z])", " ", t)  # "thieves'tools": OCR drops the space after the apostrophe
     if not t:
         return None
-    m = re.fullmatch(r"(?:your choice of )?(?:(?:one|a) type of |a |one )?(.+?) or (?:a |one )?(.+)", t, re.I)
+    m = _TOOL_CHOICE.fullmatch(t)
     if m and "," not in t:
         a, b = _tool(m.group(1), True), _tool(m.group(2), True)
         if a and b:
@@ -201,14 +217,14 @@ def _languages(text: str) -> list[dict] | None:
     t = re.sub(r"\s+", " ", text).strip().rstrip(".")
     if not t:
         return None
-    if m := re.fullmatch(r"choose (?:one of|either) (.+)", t, re.I):
+    if m := _CHOOSE_LANGUAGE.fullmatch(t):
         names = [x.lower() for x in _tokens(m.group(1))]
-        return [{"choose": {"from": names}}] if names and all(re.fullmatch(r"[a-z][a-z' ]*", x) for x in names) \
+        return [{"choose": {"from": names}}] if names and all(_LANGUAGE_NAME.fullmatch(x) for x in names) \
             else None
     out: dict = {}
-    for part in re.split(r"\s+and\s+", t):
+    for part in _AND.split(t):
         part = part.strip()
-        if m := re.fullmatch(r"(?:any )?(one|two|three)(?: other)?(?: languages?)? of your choice", part, re.I):
+        if m := _ANY_LANGUAGE.fullmatch(part):
             out["anyStandard"] = _NUMBERS[m.group(1).lower()]
         elif part.lower() in _LANGUAGES:
             out[part.lower()] = True
@@ -218,42 +234,56 @@ def _languages(text: str) -> list[dict] | None:
 
 
 # ---------- parse ----------
-def parse_backgrounds(body: list[Line], ctx: ParseContext) -> list[Parsed]:
+def parse_backgrounds(body: list[Line], ctx: ParseContext | None = None) -> list[Parsed]:
     """Parse every background in `body` (reading-ordered lines of the whole book)."""
-    out: list[Parsed] = []
+    from ..layouts import parse_as
+    return parse_as(EntityType.BACKGROUND, body, ctx)
+
+
+def find_backgrounds(body: list[Line]) -> list[dict]:
+    """Where each background sits: {"start", "end", "name", "labels", "after", "feat"} per skill-line anchor that
+    opens a run of at least `_MIN_LABELS` label lines."""
+    out: list[dict] = []
     anchors = _anchors(body)
     floor = 0
     for k, a in enumerate(anchors):
         nxt = anchors[k + 1] if k + 1 < len(anchors) else len(body)
         labels, after = _labels(body, a, nxt)
-        if len(labels) < 2:
+        if len(labels) < _MIN_LABELS:
             continue  # a lone "Skill Proficiency:" line (a stat block template's trait) opens no background
         name, head = _name(body, a, floor)
         nxt_head = _name(body, nxt, a)[1] if k + 1 < len(anchors) else None
         feat = _feature(body, after, min(nxt_head if nxt_head is not None else nxt, a + _FEATURE_REACH))
-        text = {lab: t for lab, t in labels}
-        fields: dict = {"skillProficiencies": _skills(text.get("Skill Proficiencies:", ""))}
-        tools = _tools(text.get("Tool Proficiencies:", ""))
-        if tools:
-            fields["toolProficiencies"] = tools
-        languages = _languages(text.get("Languages:", ""))
-        if languages:
-            fields["languageProficiencies"] = languages
-        entries: list = [{"type": "list", "style": "list-hang-notitle",
-                          "items": [{"type": "item", "name": lab, "entry": t} for lab, t in labels]}]
-        end = after
-        if feat:
-            fname, fentries, _, end = feat
-            entries.append({"type": "entries", "name": f"Feature: {fname}", "entries": fentries,
-                            "data": {"isFeature": True}})
-        fields["entries"] = entries
-        start = head if head is not None else a
-        lines = body[start:max(end, after)]
-        p = Parsed(type=EntityType.BACKGROUND, name=name, fields=fields, text="\n".join(l.text for l in lines), lines=lines)
-        p.checks = background_checks(fields)
-        out.append(p)
+        end = feat[3] if feat else after
+        out.append({"start": head if head is not None else a, "end": max(end, after), "name": name,
+                    "labels": labels, "after": after, "feat": feat})
         floor = max(end, after)
     return out
+
+
+def read_background(body: list[Line], found: dict) -> Parsed:
+    """The background `find_backgrounds` located, with its checks."""
+    labels, feat = found["labels"], found["feat"]
+    text = {lab: t for lab, t in labels}
+    fields: dict = {"skillProficiencies": _skills(text.get(_SKILL_LABEL, ""))}
+    tools = _tools(text.get(_TOOL_LABEL, ""))
+    if tools:
+        fields["toolProficiencies"] = tools
+    languages = _languages(text.get(_LANGUAGE_LABEL, ""))
+    if languages:
+        fields["languageProficiencies"] = languages
+    entries: list = [{"type": "list", "style": "list-hang-notitle",
+                      "items": [{"type": "item", "name": lab, "entry": t} for lab, t in labels]}]
+    if feat:
+        fname, fentries, _, _ = feat
+        entries.append({"type": "entries", "name": f"Feature: {fname}", "entries": fentries,
+                        "data": {"isFeature": True}})
+    fields["entries"] = entries
+    lines = body[found["start"]:found["end"]]
+    p = Parsed(type=EntityType.BACKGROUND, name=found["name"], fields=fields, text="\n".join(l.text for l in lines),
+               lines=lines)
+    p.checks = background_checks(fields)
+    return p
 
 
 # ---------- checks ----------
@@ -301,7 +331,7 @@ def _feature_check(fields: dict) -> Check:
     name = "feature-present"
     for e in fields.get("entries") or []:
         if isinstance(e, dict) and (e.get("data") or {}).get("isFeature"):
-            title = re.sub(r"^feature\s*:\s*", "", e.get("name") or "", flags=re.I).strip()
+            title = _FEATURE_PREFIX.sub("", e.get("name") or "").strip()
             if not title:
                 return Check(name, False, "the feature has no name")
             if not any(isinstance(x, str) and x.strip() or isinstance(x, dict) for x in e.get("entries") or []):
