@@ -296,9 +296,10 @@ def _col_gap(a: Line, b: Line) -> float | None:
     return b.box[1] - a.box[3]
 
 
-def _parse_block(L: list[Line], med: float, i: int, end: int) -> Parsed:
-    level, school, ritual = _level_line(L[i].text) or (0, None, False)
-    vals, nxt = _header(L, i, end)
+def _collect_body(L: list[Line], med: float, nxt: int, end: int, higher: re.Pattern = _HIGHER,
+                  decor=None) -> list[Line]:
+    """The spell text's lines from `nxt` to the section break; `higher` opens the higher-level paragraph that ends a
+    summoned stat block, `decor(line)` marks a line of decoration to leave out."""
     body: list[Line] = []
     in_block = after_actions = False
     skip_to = 0
@@ -306,8 +307,10 @@ def _parse_block(L: list[Line], med: float, i: int, end: int) -> Parsed:
         if x < skip_to:
             continue
         l = L[x]
+        if decor is not None and decor(l):
+            continue
         if in_block:  # a summoned creature's stat block printed inside the spell (FTD, TCE)
-            if not _HIGHER.match(l.text):
+            if not higher.match(l.text):
                 if _stat_section(l.text):
                     after_actions = True
                     continue
@@ -327,6 +330,13 @@ def _parse_block(L: list[Line], med: float, i: int, end: int) -> Parsed:
         if _section_break(l, med):
             break
         body.append(l)
+    return body
+
+
+def _parse_block(L: list[Line], med: float, i: int, end: int) -> Parsed:
+    level, school, ritual = _level_line(L[i].text) or (0, None, False)
+    vals, nxt = _header(L, i, end)
+    body = _collect_body(L, med, nxt, end)
     duration = _duration_field(vals["Duration"])
     entries, higher = _entries(body)
     fields: dict = {
