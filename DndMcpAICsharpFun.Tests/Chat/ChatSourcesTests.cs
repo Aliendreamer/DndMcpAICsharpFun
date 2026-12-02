@@ -90,6 +90,7 @@ public sealed class ChatSourcesTests
     {
         ChatSources.Label(new ChatSource("PHB", 228)).Should().Be("📖 PHB p. 228");
         ChatSources.PdfPage(new ChatSource("PHB", 228)).Should().Be(229);
-        ChatSources.PdfPage(new ChatSource("XPHB", 10)).Should().BeNull();
+        ChatSources.PdfPage(new ChatSource("XPHB", 274)).Should().Be(273);
+        ChatSources.PdfPage(new ChatSource("SRD", 10)).Should().BeNull();
     }
 }

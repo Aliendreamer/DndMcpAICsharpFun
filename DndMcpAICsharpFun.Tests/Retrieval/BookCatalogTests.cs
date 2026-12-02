@@ -159,12 +159,15 @@ public class BookCatalogTests
     [InlineData("DMG", 153, 153)]
     [InlineData("MPMM", 100, 100)]
     [InlineData("FTD", 216, 214)]
+    [InlineData("XPHB", 273, 274)]                 // Fireball: PDF page 273, printed page 274
+    [InlineData("Player's Handbook 2024", 273, 274)]
+    [InlineData("XDMG", 238, 234)]                 // Bag of Holding
+    [InlineData("XMM", 307, 305)]                  // Tarrasque
     public void Printed_page_is_the_stored_page_less_the_books_offset(string book, int stored, int printed) =>
         BookCatalog.PrintedPage(book, stored).Should().Be(printed);
 
     [Theory]
     [InlineData("System Reference Document", 10)]  // not in the catalog
-    [InlineData("XPHB", 10)]                       // not ingested: offset unknown
     [InlineData("PHB", 1)]                         // the cover
     [InlineData("PHB", 0)]                         // payload without a page
     [InlineData("PHB", null)]

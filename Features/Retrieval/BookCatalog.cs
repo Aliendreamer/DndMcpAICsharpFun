@@ -41,9 +41,9 @@ public static class BookCatalog
         // TCE's 2445 blocks from every key-scoped feature. Display names deliberately match the
         // EntityIdSlug override table ("Player's Handbook 2024" -> phb24) so the canonical file and
         // the block payload agree; pass these EXACT strings as displayName when registering.
-        new("XPHB", "Player's Handbook 2024",                DndVersion.Edition2024, "XPHB", IsCore: true),
-        new("XDMG", "Dungeon Master's Guide 2024",           DndVersion.Edition2024, "XDMG", IsCore: true),
-        new("XMM",  "Monster Manual 2025",                   DndVersion.Edition2024, "XMM", IsCore: true),
+        new("XPHB", "Player's Handbook 2024",                DndVersion.Edition2024, "XPHB", IsCore: true, PageOffset: -1),
+        new("XDMG", "Dungeon Master's Guide 2024",           DndVersion.Edition2024, "XDMG", IsCore: true, PageOffset: 4),
+        new("XMM",  "Monster Manual 2025",                   DndVersion.Edition2024, "XMM", IsCore: true, PageOffset: 2),
         // Registered before fivetoolsSourceKey was supplied, so its blocks carry NO source_key at all
         // and its entity ids are slugged from the display name. The key here is 5etools' own EEPC
         // (used by races.json/feats.json/spells-xge.json) purely so block scoping and the drift guard
