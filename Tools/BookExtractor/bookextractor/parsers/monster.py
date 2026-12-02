@@ -683,6 +683,67 @@ def _squash(t: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", t.lower())
 
 
+def hp_field(raw: str) -> dict | None:
+    """{"average", "formula"} of a Hit Points value ("110 (13d8 + 52)"), None when no average is readable."""
+    hpm = re.match(r"\s*(\d+)[:;.,]?(?:\s*\(([^)]*)\))?", fix_digits(raw))
+    if not hpm:
+        return None
+    hp: dict = {"average": int(hpm.group(1))}
+    if hpm.group(2):
+        formula = re.sub(r"(?<![0-9A-Za-z])T(?=d\d)", "1", re.sub(r"\s+", "", hpm.group(2))).replace("~", "-")
+        hp["formula"] = re.sub(r"\s*([+-])\s*", r" \1 ", formula)
+    return hp
+
+
+def body_fields(body: dict[str, list[str]]) -> dict:
+    """The entry lists (trait, action, bonus, reaction, legendary, lair) of the text lines gathered per section."""
+    fields: dict = {}
+    for sec_name, texts in body.items():
+        if not texts:
+            continue
+        entries = _split_entries(join_text(texts))
+        if sec_name == LAIR_SECTION:
+            fields["lair"] = [t for _, t in entries]
+            continue
+        out: list[dict] = []
+        header: list[str] = []
+        for nm, tx in entries:
+            if nm is None:
+                if out:
+                    out[-1]["entries"][0] = f'{out[-1]["entries"][0]} {tx}'.strip()
+                elif sec_name == LEGENDARY_SECTION:
+                    header.append(tx)
+                else:
+                    out.append({"name": "", "entries": [tx]})
+            else:
+                out.append({"name": nm, "entries": [tx]})
+        if sec_name == LEGENDARY_SECTION and header:
+            fields["legendaryHeader"] = header
+        if out:
+            fields[sec_name] = out
+    return fields
+
+
+# public names of the field readers the 2024 layout shares
+size_of = _size_of
+is_size_line = _is_size_line
+norm_size_line = _norm_size_line
+title_case = _title
+split_top = _split_top
+alignment_field = _alignment
+type_field = _type_field
+ac_field = _ac_field
+speed_field = _speed_field
+bonus_map = _bonus_map
+damage_list = _damage_list
+simple_list = _simple_list
+senses_field = _senses
+after_label = _after_label
+SECTION_PAREN = _SECTION_PAREN
+SECTION_MAX_WORDS = _SECTION_MAX_WORDS
+SECTION_MATCH = _SECTION_MATCH
+
+
 def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: int) -> Parsed:
     st_line = _norm_size_line(L[i].text)
     # first comma outside parentheses separates "size type (tags)" from alignment
@@ -766,12 +827,8 @@ def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: i
     ac = _ac_field(vals.get(AC_LABEL, ""))
     if ac:
         fields["ac"] = ac
-    hpm = re.match(r"\s*(\d+)[:;.,]?(?:\s*\(([^)]*)\))?", fix_digits(vals.get(HP_LABEL, "")))
-    if hpm:
-        hp: dict = {"average": int(hpm.group(1))}
-        if hpm.group(2):
-            raw = re.sub(r"(?<![0-9A-Za-z])T(?=d\d)", "1", re.sub(r"\s+", "", hpm.group(2))).replace("~", "-")
-            hp["formula"] = re.sub(r"\s*([+-])\s*", r" \1 ", raw)
+    hp = hp_field(vals.get(HP_LABEL, ""))
+    if hp:
         fields["hp"] = hp
     sp = _speed_field(vals.get(SPEED_LABEL, ""))
     if sp:
@@ -805,29 +862,7 @@ def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: i
     else:
         fields["cr"] = ""
 
-    for sec_name, texts in body.items():
-        if not texts:
-            continue
-        entries = _split_entries(join_text(texts))
-        if sec_name == LAIR_SECTION:
-            fields["lair"] = [t for _, t in entries]
-            continue
-        out: list[dict] = []
-        header: list[str] = []
-        for nm, tx in entries:
-            if nm is None:
-                if out:
-                    out[-1]["entries"][0] = f'{out[-1]["entries"][0]} {tx}'.strip()
-                elif sec_name == LEGENDARY_SECTION:
-                    header.append(tx)
-                else:
-                    out.append({"name": "", "entries": [tx]})
-            else:
-                out.append({"name": nm, "entries": [tx]})
-        if sec_name == LEGENDARY_SECTION and header:
-            fields["legendaryHeader"] = header
-        if out:
-            fields[sec_name] = out
+    fields.update(body_fields(body))
 
     block = L[(nj if nj is not None else i): last]
     return Parsed(type=EntityType.MONSTER, name=name, fields=fields,

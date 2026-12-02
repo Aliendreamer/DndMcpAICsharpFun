@@ -8,6 +8,7 @@ from .model import Fragment, Line, Page
 
 _DIGITISH = str.maketrans({"S": "5", "s": "5", "O": "0", "o": "0", "l": "1", "I": "1",
                            "i": "1", "Z": "2", "z": "2", "B": "8"})
+DIGIT_MAP = _DIGITISH  # the shared OCR digit repair table
 _D = "0-9SOolIZB"
 _NUMERIC_TOKEN = re.compile(rf"[{_D}]*\d[{_D}]*")
 _DICE_TOKEN = re.compile(rf"[{_D}]+d[{_D}]+")
