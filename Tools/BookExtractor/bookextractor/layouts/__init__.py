@@ -55,7 +55,7 @@ def parse_with(layout: Layout, body: list[Line], ctx: ParseContext) -> list[Pars
     for blk in layout.find(body, ctx):
         for b in layout.read(blk, ctx):
             try:
-                out.append(b.build())
+                out.append(b.build(ctx.system))
             except IncompleteEntity as e:
                 ctx.cache.setdefault("rejected", []).append((e.entity_type, e.name, sorted(e.missing)))
     return out

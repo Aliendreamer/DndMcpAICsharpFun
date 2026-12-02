@@ -109,7 +109,7 @@ def _book_field_keys(args: tuple[str, str, str]) -> dict[str, set[str]]:
         out = []
         for blk in layout.find(body, ctx):
             for b in layout.read(blk, ctx):
-                p = b.build()
+                p = b.build(ctx.system)
                 keys = set(p.fields)
                 seen[p.type] = keys if seen.get(p.type) is None else seen[p.type] & keys
                 out.append(p)

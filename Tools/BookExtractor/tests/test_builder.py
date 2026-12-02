@@ -1,13 +1,27 @@
 import pytest
 
-from bookextractor.builder import REQUIRED_FIELDS, EntityBuilder, IncompleteEntity
+from bookextractor.builder import REQUIRED_FIELDS, EntityBuilder, IncompleteEntity, required_fields
 from bookextractor.checks import Check
 from bookextractor.entity_types import EntityType
 from bookextractor.parsers import Parsed
+from bookextractor.systems import GameSystem
+
+
+def test_required_fields_fall_back_to_2014():
+    assert (required_fields(EntityType.SPELL, GameSystem.DND5E_2024)
+            == required_fields(EntityType.SPELL, GameSystem.DND5E_2014))
+
+
+def test_a_2024_requirement_overrides(monkeypatch):
+    monkeypatch.setitem(REQUIRED_FIELDS, (EntityType.FEAT, GameSystem.DND5E_2024), frozenset({"category"}))
+    # `entries` is the 2014 requirement only; a 2024 feat with `category` alone builds
+    assert EntityBuilder(EntityType.FEAT).named("F").field("category", "G").build(GameSystem.DND5E_2024)
+    with pytest.raises(IncompleteEntity):
+        EntityBuilder(EntityType.FEAT).named("F").field("category", "G").build(GameSystem.DND5E_2014)
 
 
 def test_build_missing_required_field(monkeypatch):
-    monkeypatch.setitem(REQUIRED_FIELDS, EntityType.SPELL, frozenset({"level", "school"}))
+    monkeypatch.setitem(REQUIRED_FIELDS, (EntityType.SPELL, GameSystem.DND5E_2014), frozenset({"level", "school"}))
     with pytest.raises(IncompleteEntity) as e:
         EntityBuilder(EntityType.SPELL).named("X").fields({"school": "V"}).build()
     assert "level" in e.value.missing and "X" in str(e.value)
@@ -27,4 +41,4 @@ def test_fluent_setters():
 
 
 def test_required_fields_cover_known_types_only():
-    assert set(REQUIRED_FIELDS) <= set(EntityType)
+    assert {t for t, _ in REQUIRED_FIELDS} <= set(EntityType)

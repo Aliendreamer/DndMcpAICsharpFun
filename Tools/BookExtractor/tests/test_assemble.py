@@ -842,7 +842,7 @@ def test_claims_reach_the_world_parsers(monkeypatch):
     # every earlier entity's printed lines and names, as printed, are claimed before each world type parses: God
     # sees the earlier types', Rule sees God's too, and the world sections see Rule's too
     from bookextractor import assemble, layouts
-    from bookextractor.builder import REQUIRED_FIELDS, EntityBuilder
+    from bookextractor.builder import EntityBuilder, required_fields
     from bookextractor.entity_types import EntityType
     from bookextractor.parsers import Parsed
     from bookextractor.systems import GameSystem
@@ -853,7 +853,7 @@ def test_claims_reach_the_world_parsers(monkeypatch):
 
         def parse(body, ctx):
             seen[t] = (set(ctx.cache["claimed_lines"]), set(ctx.cache["claimed_names"]))
-            required = {k: None for k in REQUIRED_FIELDS.get(t, ())}  # a parsed entity lacking one is rejected
+            required = {k: None for k in required_fields(t, GameSystem.DND5E_2014)}  # a parsed entity lacking one is rejected
             return [Parsed(type=t, name=name, fields=required, text=name + " x" * 20, lines=[line])]
         return parse
 
