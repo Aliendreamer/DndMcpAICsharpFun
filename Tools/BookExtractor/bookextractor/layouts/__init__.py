@@ -64,7 +64,7 @@ def parse_with(layout: Layout, body: list[Line], ctx: ParseContext) -> list[Pars
 
 def _register_families() -> None:
     """The one import point of the layout family modules: each registers its layouts when imported."""
-    from . import charclass, equipment, feat, race, simple, spell  # noqa: F401
+    from . import charclass, equipment, feat, monster, race, simple, spell  # noqa: F401
 
 
 def parse_as(t: EntityType, body: list[Line], ctx: ParseContext | None = None) -> list[Parsed]:

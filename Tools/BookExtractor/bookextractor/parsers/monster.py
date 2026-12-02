@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import statistics
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from rapidfuzz import fuzz, process
 
@@ -16,10 +16,26 @@ from . import Parsed
 
 SIZES = ["Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"]
 SIZE_CODE = {"Tiny": "T", "Small": "S", "Medium": "M", "Large": "L", "Huge": "H", "Gargantuan": "G"}
-FIELDS = ["Armor Class", "Hit Points", "Speed", "Saving Throws", "Skills", "Damage Vulnerabilities",
-          "Damage Resistances", "Damage Immunities", "Condition Immunities", "Senses", "Languages", "Challenge"]
+AC_LABEL = "Armor Class"
+HP_LABEL = "Hit Points"
+SPEED_LABEL = "Speed"
+SAVES_LABEL = "Saving Throws"
+SKILLS_LABEL = "Skills"
+VULNERABLE_LABEL = "Damage Vulnerabilities"
+RESIST_LABEL = "Damage Resistances"
+IMMUNE_LABEL = "Damage Immunities"
+CONDITION_IMMUNE_LABEL = "Condition Immunities"
+SENSES_LABEL = "Senses"
+LANGUAGES_LABEL = "Languages"
+CHALLENGE_LABEL = "Challenge"
+FIELDS = [AC_LABEL, HP_LABEL, SPEED_LABEL, SAVES_LABEL, SKILLS_LABEL, VULNERABLE_LABEL, RESIST_LABEL, IMMUNE_LABEL,
+          CONDITION_IMMUNE_LABEL, SENSES_LABEL, LANGUAGES_LABEL, CHALLENGE_LABEL]
 SECTIONS = {"actions": "action", "reactions": "reaction", "legendary actions": "legendary",
             "lair actions": "lair", "bonus actions": "bonus"}
+TRAIT_SECTION = "trait"  # the block's text before any section heading
+LEGENDARY_SECTION = "legendary"
+LAIR_SECTION = "lair"
+BODY_SECTIONS = (TRAIT_SECTION, "action", "bonus", "reaction", LEGENDARY_SECTION, LAIR_SECTION)  # field order
 # "alignment" covers a borrowed one ("Large construct, as the eidolon's alignment")
 ALIGN = re.compile(r"\b(lawful|chaotic|neutral|unaligned|any|good|evil|alignment)\b", re.I)
 ABILITIES = ["str", "dex", "con", "int", "wis", "cha"]
@@ -32,6 +48,82 @@ _SMALL = r"(?:of|the|and|to|with|a|an|in|on|or|for|from|by|at)"
 _ENTRY = re.compile(r"(?:(?<=^)|(?<=[.)] ))([A-Z][A-Za-z'\-]*(?: (?:[A-Z0-9][A-Za-z'\-/]*|" + _SMALL
                     + r")){0,5}(?: \([^)]{1,40}\))?)\. ")
 _LEGAL_CR = set(XP_BY_CR)
+_LEAD_IN = re.compile(r"^[A-Z][^.]{0,50}\. ")  # "Curse ofthe Husk. A humanoid ..." (OCR-glued words too)
+_ATTACK = re.compile(r"\b(?:Melee|Ranged)(?: or Ranged)? (?:Weapon|Spell) Attack\b", re.I)
+# a running foot naming a chapter or appendix in capitals, OCR noise around it ("328 APPENDIX'A: MISOELLANEOUS
+# CREATURES", "K CHAPTER 6 |BESTIARY 211", "218 CHAPTER 6 I FRIENDS AND FOES")
+_CHAPTER_FOOT = re.compile(
+    r"(?:[A-Z] )?(?:\d{1,3} )?(?:CHAPTER|APPENDIX)\W{0,2}\w{1,2}\W{1,3}[A-Z][A-Z' |]+(?: \d{1,3}\W?)?")
+# the same head or foot with its bar lost to the OCR ("170 CHAPTER 6 BESTIARY")
+_CHAPTER_HEAD = re.compile(r"(?:\d{1,3} )?CHAPTER \d{1,2}[ :]+[A-Z][A-Z ]+(?: \d{1,3})?")
+# "CHAPTER 2 | BESTIARY 255"
+_BAR_HEAD = re.compile(r"[A-Z0-9 ]*[A-Z][A-Z0-9 ]*\|[A-Z0-9 ]+|[A-Z0-9 ]+\|[A-Z0-9 ]*[A-Z][A-Z0-9 ]*")
+_LABEL_MATCH = 85  # fuzz ratio of a line's start to a printed field label
+_SIZE_MATCH = 50  # fuzz score of a line's first word to a size word
+_BARE_TYPE_MATCH = 85  # fuzz ratio of a bare size line's type word to a creature type
+_HEADER_STRIP = " .,:;|_-"  # OCR noise around the STR..CHA header
+_HEADER_MATCH = 80  # fuzz ratio of the header line to STR DEX CON INT WIS CHA
+_CAPS_RUN = re.compile(r"[A-Z]{3}")  # a capitals heading holds a run of this many capitals
+_CAPS_MIN_LEN = 2  # and is longer than this
+_DIGIT = re.compile(r"\d")
+_START_GAP = 3  # an Armor Class line this many lines or fewer after a block's start is the same block
+_SIZE_LINE_BEFORE = (1, 2)  # the size line is this many lines above the Armor Class line
+_TOUCH_GAP_MIN = -0.3  # a line may overlap the one below by this many line heights and still touch it
+_TOUCH_GAP_MAX = 0.6  # a heading touches the size line within this many line heights
+_TOUCH_TALLER = 1.1  # a touching heading is this much taller than the size line
+_NAME_REL = 1.2  # a name is this much taller than the page's median line
+_NAME_SCAN = 400  # lines around the size line searched for the name
+_NAME_GAP_MAX = 6  # the name is within this many size-line heights above the size line
+_NAME_FALLBACK = 3  # the fallback name is one of this many lines directly above the size line
+_HEADING_MAX_WORDS = 6  # a heading line has at most this many words
+_CONT_LINES = 2  # lines above the name that may continue its heading
+_CONT_HEIGHT = 0.2  # a continuing heading line's height is within this share of the name's
+_CONT_GAP_MAX = 0.5  # and it is within this many line heights above
+_HEADING_NO_END = (".", ":", ",")  # a heading line does not end in one of these
+_SECTION_PAREN = re.compile(r"\s*\([^)]*\)?$")  # "Actions (Requires Your Bonus Action)"
+_SECTION_MAX_WORDS = 3
+_SECTION_MATCH = 85  # fuzz ratio of a heading to a printed section name
+_PARA_GAP = 1.0  # a paragraph gap is this many median line heights
+_SENTENCE_FINISH = re.compile(r"[.!?)\-–—]\s*$")  # a finished sentence
+_PARA_CONT_MIN = -0.3  # a paragraph's second line sits this far (line heights) below its first, at least
+_PARA_CONT_MAX = 0.5  # and at most
+_LEAD_INDENT = 0.5  # a lead-in indented less than this many line heights from the line above is the block's own
+_NEXT_PAGE = 1  # an attack or Actions heading this many pages ahead still belongs to the block
+_FOOT_MAX_WORDS = 3  # a running foot is this short
+_FINISHED = re.compile(r"[.!?)]\s*$")
+_THUMB_TAB = re.compile(r"[A-Z]")  # a thumb-tab letter
+_FOOT_ROWS = 1.2  # a running foot sits within this many line heights of the page's lowest row
+_FOOT_REL_MAX = 1.0  # and is set no taller than the median line
+_PAGE_NUMBER = re.compile(r"\d{1,3}(?:\W?\d)?\W?")
+_FOOT_NUMBER = re.compile(r" ?\d+\W?$")
+_TAB_GAP = 1.0  # a thumb tab merged into a row's end sits this many line heights from the fragment before
+_EPIGRAPH_QUOTES = "\"“"
+_MARGIN_GLYPH = re.compile(r"\s+[A-Z]$")  # a stray margin glyph fused to a line's end
+_NEXT_HEADING_MIN_WORDS = 2
+_HEADING_END_PUNCT = ".,;:!?)"
+_NEXT_SIZE_LINES = 3  # a size line within this many lines below makes a heading the next block's name
+_BODY_HEADING_MAX_WORDS = 8  # a capitals heading ends the block's text within this many words
+_HEADING_REL = 1.0  # a heading is taller than the median line
+_AC_LINE = re.compile(r"\D{0,15}\d")  # "Armor Class 12", not a wrapped lore phrase
+_NAME_SCRAP_LINES = 2  # lines above a second header that are its garbled name and size lines
+_NAME_REPEAT_MATCH = 85  # fuzz ratio of a repeated name
+_CR_CONT = re.compile(r"[\d/]+\s*\(")  # a Challenge continuation line: "1/2 (100 XP)"
+_CHALLENGE_LINES = 3  # lines a Challenge entry spans
+_CR_XP = re.compile(r"([\d/]+)\s*\(\s*([\d,]+)\s*XP\)", re.I)
+_CR_VALUE = re.compile(r"\s*([\d/]+)")
+_VARIANT_SEGS = re.compile(r"([\d/]+)\s*\(\s*[\d,]+\s*XP\)\s*for an?\s+([^;]+?)(?=\s*;|\s+[\d/]+\s*\(|$)", re.I)
+_VARIANT_SPLIT = re.compile(r",\s*(?:or\s+)?|\s+or\s+")
+_PASSIVE = re.compile(r"passive Perception (\d+)", re.I)
+_SPEED_PART = re.compile(r"(?:(walk|burrow|climb|fly|swim)\s+)?(\d+)\s*ft\.?(.*)", re.I)
+_HOVER = "hover"
+_CONDITIONAL_DAMAGE = re.compile(r"nonmagical|from ", re.I)
+_UNALIGNED = "unaligned"
+_ANY_ALIGNMENT = "any alignment"
+_ALIGN_CODES = {"lawful": "L", "neutral": "N", "chaotic": "C", "good": "G", "evil": "E"}
+_AC_WITH = re.compile(r"\bwith\b")
+_DEFAULT_SPEED = "walk"  # a speed with no mode word
+_DAMAGE_NOTE = re.compile(r"(.*?)\s+(from .*)$", re.I)  # "bludgeoning from nonmagical attacks"
+_SWARM = re.compile(r"swarm of (\w+) (\w+)(?: \(.*\))?$", re.I)
 
 
 # ---------- small helpers ----------
@@ -39,7 +131,7 @@ def _lab(t: str, f: str) -> bool:
     """Fuzzy 'line starts with label f' (OCR noise like 'Annor Class', 'Hit Poi nts')."""
     k = re.sub(r"[^a-z]", "", t.lower())
     fk = f.replace(" ", "").lower()
-    return k.startswith(fk) or fuzz.ratio(k[: len(fk)], fk) >= 85
+    return k.startswith(fk) or fuzz.ratio(k[: len(fk)], fk) >= _LABEL_MATCH
 
 
 def _after_label(t: str, f: str) -> str:
@@ -56,7 +148,7 @@ def _after_label(t: str, f: str) -> str:
 
 def _size_of(t: str) -> str | None:
     w = t.split()[0] if t.split() else ""
-    hit = process.extractOne(w, SIZES, score_cutoff=50)
+    hit = process.extractOne(w, SIZES, score_cutoff=_SIZE_MATCH)
     return hit[0] if hit else None
 
 
@@ -64,6 +156,7 @@ CREATURE_TYPES = ["aberration", "beast", "celestial", "construct", "dragon", "el
                   "giant", "humanoid", "monstrosity", "ooze", "plant", "undead"]
 # VRGR/TCE print no alignment: "Medium Monstrosity (Shapechanger)", "Large or Huge Undead"
 _SIZE_WORD = r"(?:tiny|small|medium|large|huge|gargantuan)"
+_OR_SIZE = re.compile(rf"^or (?:{_SIZE_WORD}|smaller)\s+", re.I)
 _BARE_SIZE_LINE = re.compile(
     rf"^{_SIZE_WORD}(?: or (?:{_SIZE_WORD}|smaller))? (?:swarm of {_SIZE_WORD} )?([a-z]+)(?: \([^)]*\))?\.?$", re.I)
 _GLUED_SIZE = re.compile(r"^(Tiny|Small|Medium|Large|Huge|Gargantuan)(?=[A-Z])")
@@ -122,17 +215,17 @@ def _is_size_line(t: str) -> bool:
         return True
     m = _BARE_SIZE_LINE.match(_spaced(t))
     return bool(m) and bool(process.extractOne(_singular(m.group(1)), CREATURE_TYPES, scorer=fuzz.ratio,
-                                               score_cutoff=85))
+                                               score_cutoff=_BARE_TYPE_MATCH))
 
 
 def _is_ability_header(t: str) -> bool:
     """The STR DEX CON INT WIS CHA header, tolerating OCR noise ('INI', '1NT')."""
-    t = t.strip(" .,:;|_-")
-    return len(t.split()) == 6 and fuzz.ratio(t.upper(), _HEADER) >= 80
+    t = t.strip(_HEADER_STRIP)
+    return len(t.split()) == len(ABILITIES) and fuzz.ratio(t.upper(), _HEADER) >= _HEADER_MATCH
 
 
 def _is_heading_caps(t: str) -> bool:
-    return len(t) > 2 and t.upper() == t and bool(re.search(r"[A-Z]{3}", t)) and not re.search(r"\d", t)
+    return len(t) > _CAPS_MIN_LEN and t.upper() == t and bool(_CAPS_RUN.search(t)) and not _DIGIT.search(t)
 
 
 def _join_text(texts: list[str]) -> str:
@@ -173,8 +266,8 @@ def _monster_starts(L: list[Line]) -> list[int]:
     """Index of the size/type/alignment line for each stat block (anchored on the Armor Class line)."""
     st: list[int] = []
     for i, l in enumerate(L):
-        if _lab(l.text, "Armor Class") and (not st or i - st[-1] > 3):
-            for j in (i - 1, i - 2):
+        if _lab(l.text, AC_LABEL) and (not st or i - st[-1] > _START_GAP):
+            for j in (i - before for before in _SIZE_LINE_BEFORE):
                 if j >= 0 and _is_size_line(L[j].text):
                     st.append(j)
                     break
@@ -201,21 +294,22 @@ def _pick_name(L: list[Line], rel: list[float], i: int) -> int | None:
         l = L[i - 1]
         gap = z.box[1] - l.box[3]
         overlap = min(l.box[2], z.box[2]) - max(l.box[0], z.box[0])
-        if l.page == z.page and -0.3 * z.height <= gap < 0.6 * z.height and overlap > 0 \
-                and l.height >= 1.1 * z.height and _heading_like(l.text):
+        if l.page == z.page and _TOUCH_GAP_MIN * z.height <= gap < _TOUCH_GAP_MAX * z.height and overlap > 0 \
+                and l.height >= _TOUCH_TALLER * z.height and _heading_like(l.text):
             return i - 1
     best: tuple[float, int] | None = None
-    for j in range(max(0, i - 400), min(len(L), i + 400)):
+    for j in range(max(0, i - _NAME_SCAN), min(len(L), i + _NAME_SCAN)):
         l = L[j]
-        if l.page != z.page or j == i or rel[j] < 1.2 or not _heading_like(l.text):
+        if l.page != z.page or j == i or rel[j] < _NAME_REL or not _heading_like(l.text):
             continue
         gap = z.box[1] - l.box[3]
         overlap = min(l.box[2], z.box[2]) - max(l.box[0], z.box[0])
-        if -0.3 * z.height <= gap < 6 * z.height and overlap > 0 and (best is None or gap < best[0]):
+        if _TOUCH_GAP_MIN * z.height <= gap < _NAME_GAP_MAX * z.height and overlap > 0 \
+                and (best is None or gap < best[0]):
             best = (gap, j)
     if best:
         return best[1]
-    for j in range(i - 1, max(i - 4, -1), -1):
+    for j in range(i - 1, max(i - 1 - _NAME_FALLBACK, -1), -1):
         l = L[j]
         t = l.text
         if l.page == z.page and _heading_like(t) and not t.endswith(".") and not t[:1].islower():
@@ -226,7 +320,7 @@ def _pick_name(L: list[Line], rel: list[float], i: int) -> int | None:
 def _heading_like(t: str) -> bool:
     """Short, starts with a letter (never a "—Bigby" quote attribution), not the alignment line."""
     t = t.strip()
-    return bool(t) and t[0].isalpha() and len(t.split()) <= 6 and not _is_size_line(t)
+    return bool(t) and t[0].isalpha() and len(t.split()) <= _HEADING_MAX_WORDS and not _is_size_line(t)
 
 
 def _heading_lines(L: list[Line], rel: list[float], nj: int) -> list[int]:
@@ -234,19 +328,20 @@ def _heading_lines(L: list[Line], rel: list[float], nj: int) -> list[int]:
     ("GITHYANKI SUPREME" over "COMMANDER"): same page and column, heading-sized, height within 20%,
     touching (no paragraph gap), short and not a sentence."""
     top = nj
-    for _ in range(2):
+    for _ in range(_CONT_LINES):
         k = top - 1
         if k < 0:
             break
         a, b = L[k], L[top]
         t = a.text.strip()
-        if a.page != b.page or rel[k] < 1.2 or abs(a.height - b.height) > 0.2 * b.height:
+        if a.page != b.page or rel[k] < _NAME_REL or abs(a.height - b.height) > _CONT_HEIGHT * b.height:
             break
-        if _is_size_line(t) or len(t.split()) > 6 or t.endswith((".", ":", ",")) or t[:1].islower():
+        if _is_size_line(t) or len(t.split()) > _HEADING_MAX_WORDS or t.endswith(_HEADING_NO_END) \
+                or t[:1].islower():
             break
         gap = b.box[1] - a.box[3]
         overlap = min(a.box[2], b.box[2]) - max(a.box[0], b.box[0])
-        if not (-0.3 * b.height <= gap < 0.5 * b.height and overlap > 0):
+        if not (_TOUCH_GAP_MIN * b.height <= gap < _CONT_GAP_MAX * b.height and overlap > 0):
             break
         top = k
     return list(range(top, nj + 1))
@@ -274,21 +369,20 @@ def _split_top(s: str, sep: str = ",") -> list[str]:
 
 def _alignment(s: str) -> list[str]:
     low = s.lower().strip().rstrip(".")
-    if low == "unaligned":
+    if low == _UNALIGNED:
         return ["U"]
-    if low == "any alignment":
+    if low == _ANY_ALIGNMENT:
         return ["A"]
     words = re.findall(r"[a-z]+", low)
-    codes = {"lawful": "L", "neutral": "N", "chaotic": "C", "good": "G", "evil": "E"}
-    if words and all(w in codes for w in words) and len(words) <= 2:
-        return [codes[w] for w in words]
+    if words and all(w in _ALIGN_CODES for w in words) and len(words) <= 2:
+        return [_ALIGN_CODES[w] for w in words]
     return [s.strip()] if s.strip() else []
 
 
 def _type_field(head: str) -> str | dict:
     h = " ".join(head.split()[1:])
-    h = re.sub(rf"^or (?:{_SIZE_WORD}|smaller)\s+", "", h, flags=re.I)  # "Large or smaller construct"
-    sw = re.match(r"swarm of (\w+) (\w+)(?: \(.*\))?$", h, re.I)
+    h = _OR_SIZE.sub("", h)  # "Large or smaller construct"
+    sw = _SWARM.match(h)
     if sw:
         return _singular(sw.group(2))  # schema allows no swarm-size key; the swarm wording stays in Parsed.text
     m = re.match(r"([A-Za-z\-]+)(?:\s*\((.*)\))?$", h)
@@ -307,7 +401,7 @@ def _ac_field(raw: str) -> list:
     if not m:
         return [n]
     inner = m.group(1).strip()
-    if re.search(r"\bwith\b", inner):
+    if _AC_WITH.search(inner):
         return [{"ac": n, "condition": inner}]
     return [{"ac": n, "from": [p.strip() for p in inner.split(",") if p.strip()]}]
 
@@ -316,12 +410,12 @@ def _speed_field(raw: str) -> dict:
     out: dict = {}
     raw = fix_digits(raw)
     for part in _split_top(raw):
-        m = re.match(r"(?:(walk|burrow|climb|fly|swim)\s+)?(\d+)\s*ft\.?(.*)", part, re.I)
+        m = _SPEED_PART.match(part)
         if not m:
             continue
-        mode = (m.group(1) or "walk").lower()
+        mode = (m.group(1) or _DEFAULT_SPEED).lower()
         out[mode] = int(m.group(2))
-        if "hover" in m.group(3).lower():
+        if _HOVER in m.group(3).lower():
             out["canHover"] = True
     return out
 
@@ -339,8 +433,8 @@ def _bonus_map(raw: str, saves: bool) -> dict:
 def _damage_list(raw: str) -> list:
     res: list = []
     for grp in [g.strip() for g in raw.split(";") if g.strip()]:
-        if re.search(r"nonmagical|from ", grp, re.I):
-            m = re.match(r"(.*?)\s+(from .*)$", grp, re.I)
+        if _CONDITIONAL_DAMAGE.search(grp):
+            m = _DAMAGE_NOTE.match(grp)
             kinds = m.group(1) if m else grp
             note = m.group(2) if m else ""
             res.append({"immune": [k.strip() for k in re.split(r",\s*(?:and\s+)?|\s+and\s+", kinds) if k.strip()],
@@ -359,7 +453,7 @@ def _senses(raw: str) -> tuple[list[str], int | None]:
     passive = None
     out: list[str] = []
     for p in _simple_list(raw):
-        m = re.match(r"passive Perception (\d+)", p, re.I)
+        m = _PASSIVE.match(p)
         if m:
             passive = int(m.group(1))
         else:
@@ -454,14 +548,13 @@ def _challenge_pairs(lines: list[Line]) -> list[tuple[str, int]]:
     """Every '<cr> (<xp> XP)' printed in the Challenge line and its continuation line(s)."""
     out: list[tuple[str, int]] = []
     for i, l in enumerate(lines):
-        if _lab(l.text, "Challenge"):
+        if _lab(l.text, CHALLENGE_LABEL):
             j = i
-            while j < len(lines) and j < i + 3:
+            while j < len(lines) and j < i + _CHALLENGE_LINES:
                 t = fix_digits(lines[j].text)
-                if j > i and not re.match(r"[\d/]+\s*\(", t):
+                if j > i and not _CR_CONT.match(t):
                     break
-                out += [(c, int(x.replace(",", ""))) for c, x in
-                        re.findall(r"([\d/]+)\s*\(\s*([\d,]+)\s*XP\)", t, re.I)]
+                out += [(c, int(x.replace(",", ""))) for c, x in _CR_XP.findall(t)]
                 j += 1
             if out:
                 return out
@@ -471,9 +564,9 @@ def _challenge_pairs(lines: list[Line]) -> list[tuple[str, int]]:
 # ---------- the parser ----------
 def _section_key(t: str) -> str | None:
     """'Actions', 'Legendary Actions', ... (fuzzy) -> the body section key."""
-    t = re.sub(r"\s*\([^)]*\)?$", "", t)  # "Actions (Requires Your Bonus Action)"
-    if len(t.split()) <= 3 and not t.endswith("."):
-        hit = process.extractOne(t.lower(), list(SECTIONS), scorer=fuzz.ratio, score_cutoff=85)
+    t = _SECTION_PAREN.sub("", t)
+    if len(t.split()) <= _SECTION_MAX_WORDS and not t.endswith("."):
+        hit = process.extractOne(t.lower(), list(SECTIONS), scorer=fuzz.ratio, score_cutoff=_SECTION_MATCH)
         return SECTIONS[hit[0]] if hit else None
     return None
 
@@ -494,27 +587,23 @@ def _leaves_block(L: list[Line], rel: list[float], j: int, end: int) -> bool:
     med = b.height / rel[j] if rel[j] else b.height
     gap = b.box[1] - a.box[3]
     overlap = min(a.box[2], b.box[2]) - max(a.box[0], b.box[0])
-    if a.page != b.page or overlap <= 0 or gap < med:
+    if a.page != b.page or overlap <= 0 or gap < _PARA_GAP * med:
         return False
     if _section_key(a.text) or _section_key(t) or _is_ability_header(t) or _PAIR.search(fix_digits(t)):
         return False
     # a sentence cut short by an OCR-dropped line or by art goes on: only a new sentence after a finished one
-    if not t[:1].isupper() or not re.search(r"[.!?)\-–—]\s*$", a.text.strip()):
+    if not t[:1].isupper() or not _SENTENCE_FINISH.search(a.text.strip()):
         return False
     # a paragraph goes on below its first line; a lone line (a running foot "166 GOBLINS") is page furniture
     c = L[j + 1] if j + 1 < len(L) else None
-    if c is None or c.page != b.page or not -0.3 * med <= c.box[1] - b.box[3] < 0.5 * med \
+    if c is None or c.page != b.page or not _PARA_CONT_MIN * med <= c.box[1] - b.box[3] < _PARA_CONT_MAX * med \
             or min(b.box[2], c.box[2]) - max(b.box[0], c.box[0]) <= 0:
         return False
-    if _LEAD_IN.match(t) and b.box[0] - a.box[0] < 0.5 * b.height:
+    if _LEAD_IN.match(t) and b.box[0] - a.box[0] < _LEAD_INDENT * b.height:
         return False
     # the block may go on in the next column after the page's text (MM: lore set between a block's halves)
-    return not any(L[k].page <= b.page + 1 and (_ATTACK.search(L[k].text) or _section_key(L[k].text))
+    return not any(L[k].page <= b.page + _NEXT_PAGE and (_ATTACK.search(L[k].text) or _section_key(L[k].text))
                    for k in range(j + 1, min(end, len(L))))
-
-
-_LEAD_IN = re.compile(r"^[A-Z][^.]{0,50}\. ")  # "Curse ofthe Husk. A humanoid ..." (OCR-glued words too)
-_ATTACK = re.compile(r"\b(?:Melee|Ranged)(?: or Ranged)? (?:Weapon|Spell) Attack\b", re.I)
 
 
 def _title_cased(t: str) -> bool:
@@ -525,20 +614,13 @@ def _title_cased(t: str) -> bool:
 def _running_foot(text: str) -> bool:
     """A page's running foot: a short line with no sentence end (a book title, a page number)."""
     t = text.strip()
-    return len(t.split()) <= 3 and not re.search(r"[.!?)]\s*$", t)
+    return len(t.split()) <= _FOOT_MAX_WORDS and not _FINISHED.search(t)
 
 
 def _page_furniture(text: str) -> bool:
     """A page's running head or foot set in several words around a bar ("CHAPTER 2 | BESTIARY 255")."""
     t = text.strip()
-    if re.fullmatch(r"(?:\d{1,3} )?CHAPTER \d{1,2}[ :]+[A-Z][A-Z ]+(?: \d{1,3})?", t):
-        return True  # the same head or foot with its bar lost to the OCR ("170 CHAPTER 6 BESTIARY")
-    return bool(re.fullmatch(r"[A-Z0-9 ]*[A-Z][A-Z0-9 ]*\|[A-Z0-9 ]+|[A-Z0-9 ]+\|[A-Z0-9 ]*[A-Z][A-Z0-9 ]*", t))
-
-
-# a running foot naming a chapter or appendix in capitals, OCR noise around it ("328 APPENDIX'A: MISOELLANEOUS
-# CREATURES", "K CHAPTER 6 |BESTIARY 211", "218 CHAPTER 6 I FRIENDS AND FOES")
-_CHAPTER_FOOT = re.compile(r"(?:[A-Z] )?(?:\d{1,3} )?(?:CHAPTER|APPENDIX)\W{0,2}\w{1,2}\W{1,3}[A-Z][A-Z' |]+(?: \d{1,3}\W?)?")
+    return bool(_CHAPTER_HEAD.fullmatch(t) or _BAR_HEAD.fullmatch(t))
 
 
 def _without_page_furniture(L: list[Line], rel: list[float]) -> list[Line]:
@@ -553,14 +635,15 @@ def _without_page_furniture(L: list[Line], rel: list[float]) -> list[Line]:
         t = l.text.strip()
         if _page_furniture(t) or _CHAPTER_FOOT.fullmatch(t):
             continue
-        if re.fullmatch(r"[A-Z]", t):
+        if _THUMB_TAB.fullmatch(t):
             continue
-        if l.box[1] >= bottom[l.page] - 1.2 * l.height and r <= 1.0 and not _section_key(t) and (
-                re.fullmatch(r"\d{1,3}(?:\W?\d)?\W?", t) or (_running_foot(t) and _is_heading_caps(re.sub(r" ?\d+\W?$", "", t)))):
+        if l.box[1] >= bottom[l.page] - _FOOT_ROWS * l.height and r <= _FOOT_REL_MAX and not _section_key(t) and (
+                _PAGE_NUMBER.fullmatch(t)
+                or (_running_foot(t) and _is_heading_caps(_FOOT_NUMBER.sub("", t)))):
             continue
         if len(l.frags) > 1:
             a, b = l.frags[-2], l.frags[-1]
-            if re.fullmatch(r"[A-Z]", b.text.strip()) and b.box[0] - a.box[2] >= l.height:
+            if _THUMB_TAB.fullmatch(b.text.strip()) and b.box[0] - a.box[2] >= _TAB_GAP * l.height:
                 l = replace(l, text=" ".join(f.text for f in l.frags[:-1]), frags=l.frags[:-1])
         out.append(l)
     return out
@@ -584,22 +667,23 @@ def _starts_next_entity(L: list[Line], rel: list[float], j: int, has_entries: bo
     while k > 0 and L[k - 1].page == L[k].page and (_running_foot(L[k].text) or _page_furniture(L[k].text)):
         k -= 1  # a running foot ("LYCANTHROPES", "210:") sits between the block's last line and the next page
     # a stray margin glyph fused to the last line ("... with her. H") must not make a finished sentence look unfinished
-    finished = bool(re.search(r"[.!?)]\s*$", re.sub(r"\s+[A-Z]$", "", L[k].text.strip())))
-    if finished and t[:1] in "\"\u201c":
+    finished = bool(_FINISHED.search(_MARGIN_GLYPH.sub("", L[k].text.strip())))
+    if finished and t[:1] in _EPIGRAPH_QUOTES:
         return True  # an epigraph quote opens what follows; it is no part of the finished block
     if finished and t[:1].islower() and L[k].page != L[j].page:
         return True  # a finished sentence, then a line in lower case at the top of the next page: the tail of other text
         # (lore set in the other column, its words carried over the page), not the block's own
     if finished and t[:1].isupper() and not _LEAD_IN.match(t) and j + 1 < len(L) and L[j + 1].page == L[j].page \
-            and not any(_ATTACK.search(L[k].text) or _section_key(L[k].text) not in (None, "lair")
+            and not any(_ATTACK.search(L[k].text) or _section_key(L[k].text) not in (None, LAIR_SECTION)
                          for k in range(j + 1, min(end, len(L)))):
         return True
-    if not _heading_like(t) or t[-1] in ".,;:!?)" or not _title_cased(t) or len(t.split()) < 2:
+    if not _heading_like(t) or t[-1] in _HEADING_END_PUNCT or not _title_cased(t) \
+            or len(t.split()) < _NEXT_HEADING_MIN_WORDS:
         return False
-    if any(_is_size_line(L[k].text) for k in range(j + 1, min(j + 4, len(L)))):
+    if any(_is_size_line(L[k].text) for k in range(j + 1, min(j + 1 + _NEXT_SIZE_LINES, len(L)))):
         return False  # the next stat block's own name: its start already bounds this block
     # (a spell list ends without a full stop: a heading set large still ends the block, ftd Crystal Dragon Wyrmling)
-    return finished or rel[j] >= 1.2
+    return finished or rel[j] >= _NAME_REL
 
 
 def _squash(t: str) -> str:
@@ -627,14 +711,14 @@ def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: i
         if not f and _leaves_block(L, rel, j, end):
             ended = True
             break
-        if not f and cur and cur != "Challenge" and _ENTRY.match(t):
+        if not f and cur and cur != CHALLENGE_LABEL and _ENTRY.match(t):
             break  # header fields stop at the first entry lead-in: a trait never lands in "Languages"
-        if f and not (f == "Speed" and "Speed" in vals) and f not in vals:
+        if f and not (f == SPEED_LABEL and SPEED_LABEL in vals) and f not in vals:
             cur = f
             vals[f] = _after_label(t, f)
-            if f == "Challenge":
+            if f == CHALLENGE_LABEL:
                 j += 1
-                while j < end and re.match(r"[\d/]+\s*\(", fix_digits(L[j].text)):
+                while j < end and _CR_CONT.match(fix_digits(L[j].text)):
                     vals[f] += " " + L[j].text
                     j += 1
                 break
@@ -645,28 +729,29 @@ def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: i
             cur = None
             if len(_PAIR.findall(fix_digits(t))) >= 6:
                 abil_done = 2
-        elif cur and cur != "Challenge":
+        elif cur and cur != CHALLENGE_LABEL:
             vals[cur] += " " + t
         j += 1
     stat_end = j
 
-    body: dict[str, list[str]] = {"trait": [], "action": [], "bonus": [], "reaction": [], "legendary": [], "lair": []}
-    sec = "trait"
+    body: dict[str, list[str]] = {key: [] for key in BODY_SECTIONS}
+    sec = TRAIT_SECTION
     while j < end and not ended:
         t = L[j].text
         key = _section_key(t)
         if key:
             sec = key
-        elif _is_heading_caps(t) and rel[j] > 1.0 and len(t.split()) <= 8:
+        elif _is_heading_caps(t) and rel[j] > _HEADING_REL and len(t.split()) <= _BODY_HEADING_MAX_WORDS:
             break
-        elif name and any(body.values()) and rel[j] > 1.0 and _squash(t) == _squash(name):
+        elif name and any(body.values()) and rel[j] > _HEADING_REL and _squash(t) == _squash(name):
             break  # the creature's own name again, set as a heading: the lore under it (bgg Runic Colossus) is no block text
         elif _leaves_block(L, rel, j, end) or _starts_next_entity(L, rel, j, any(body.values()), end):
             break
-        elif any(body.values()) and _lab(t, "Armor Class") and re.match(r"\D{0,15}\d", t):  # (a wrapped lore phrase "Armor Class, hit points" is no header)
+        elif any(body.values()) and _lab(t, AC_LABEL) and _AC_LINE.match(t):
+            # (a wrapped lore phrase "Armor Class, hit points" is no header)
             # a second header inside the body is the next block's: its garbled name and size lines stay out too
-            for _ in range(2):
-                if body[sec] and j - 1 > stat_end and len(L[j - 1].text.split()) <= 6 \
+            for _ in range(_NAME_SCRAP_LINES):
+                if body[sec] and j - 1 > stat_end and len(L[j - 1].text.split()) <= _HEADING_MAX_WORDS \
                         and not L[j - 1].text.rstrip().endswith("."):
                     body[sec].pop()
                     j -= 1
@@ -676,8 +761,8 @@ def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: i
         j += 1
     # the next block's name is often set twice (over the art and over the stat block); the first copy is not ours
     if j == end < len(L) and body[sec] and j - 1 > stat_end and L[j - 1].text == body[sec][-1] \
-            and len(L[j - 1].text.split()) <= 6 and not L[j - 1].text.rstrip().endswith(".") \
-            and fuzz.ratio(_squash(L[j - 1].text), _squash(L[end].text)) >= 85:
+            and len(L[j - 1].text.split()) <= _HEADING_MAX_WORDS and not L[j - 1].text.rstrip().endswith(".") \
+            and fuzz.ratio(_squash(L[j - 1].text), _squash(L[end].text)) >= _NAME_REPEAT_MATCH:
         body[sec].pop()
         j -= 1
     last = j
@@ -685,44 +770,43 @@ def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: i
     fields: dict = {"size": [SIZE_CODE[size]] if size else [], "type": _type_field(head)}
     if align:
         fields["alignment"] = _alignment(align)
-    ac = _ac_field(vals.get("Armor Class", ""))
+    ac = _ac_field(vals.get(AC_LABEL, ""))
     if ac:
         fields["ac"] = ac
-    hpm = re.match(r"\s*(\d+)[:;.,]?(?:\s*\(([^)]*)\))?", fix_digits(vals.get("Hit Points", "")))
+    hpm = re.match(r"\s*(\d+)[:;.,]?(?:\s*\(([^)]*)\))?", fix_digits(vals.get(HP_LABEL, "")))
     if hpm:
         hp: dict = {"average": int(hpm.group(1))}
         if hpm.group(2):
             raw = re.sub(r"(?<![0-9A-Za-z])T(?=d\d)", "1", re.sub(r"\s+", "", hpm.group(2))).replace("~", "-")
             hp["formula"] = re.sub(r"\s*([+-])\s*", r" \1 ", raw)
         fields["hp"] = hp
-    sp = _speed_field(vals.get("Speed", ""))
+    sp = _speed_field(vals.get(SPEED_LABEL, ""))
     if sp:
         fields["speed"] = sp
     pairs = repair_abilities(ability_pairs(L[i:stat_end]))
     if len(pairs) == 6:
         for k, (score, _mod, _signed, _note) in zip(ABILITIES, pairs):
             fields[k] = score
-    if "Saving Throws" in vals:
-        fields["save"] = _bonus_map(vals["Saving Throws"], True)
-    if "Skills" in vals:
-        fields["skill"] = _bonus_map(vals["Skills"], False)
-    for key, label in (("vulnerable", "Damage Vulnerabilities"), ("resist", "Damage Resistances"),
-                       ("immune", "Damage Immunities")):
+    if SAVES_LABEL in vals:
+        fields["save"] = _bonus_map(vals[SAVES_LABEL], True)
+    if SKILLS_LABEL in vals:
+        fields["skill"] = _bonus_map(vals[SKILLS_LABEL], False)
+    for key, label in (("vulnerable", VULNERABLE_LABEL), ("resist", RESIST_LABEL), ("immune", IMMUNE_LABEL)):
         if label in vals:
             fields[key] = _damage_list(vals[label])
-    if "Condition Immunities" in vals:
-        fields["conditionImmune"] = _simple_list(vals["Condition Immunities"])
-    if "Senses" in vals:
-        sn, passive = _senses(vals["Senses"])
+    if CONDITION_IMMUNE_LABEL in vals:
+        fields["conditionImmune"] = _simple_list(vals[CONDITION_IMMUNE_LABEL])
+    if SENSES_LABEL in vals:
+        sn, passive = _senses(vals[SENSES_LABEL])
         if sn:
             fields["senses"] = sn
         if passive is not None:
             fields["passive"] = passive
-    if "Languages" in vals:
-        langs = _simple_list(vals["Languages"])
+    if LANGUAGES_LABEL in vals:
+        langs = _simple_list(vals[LANGUAGES_LABEL])
         if langs and langs != ["-"]:
             fields["languages"] = langs
-    crm = re.match(r"\s*([\d/]+)", fix_digits(vals.get("Challenge", "")))
+    crm = _CR_VALUE.match(fix_digits(vals.get(CHALLENGE_LABEL, "")))
     if crm:
         fields["cr"] = crm.group(1)
     else:
@@ -732,7 +816,7 @@ def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: i
         if not texts:
             continue
         entries = _split_entries(_join_text(texts))
-        if sec_name == "lair":
+        if sec_name == LAIR_SECTION:
             fields["lair"] = [t for _, t in entries]
             continue
         out: list[dict] = []
@@ -741,13 +825,13 @@ def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: i
             if nm is None:
                 if out:
                     out[-1]["entries"][0] = f'{out[-1]["entries"][0]} {tx}'.strip()
-                elif sec_name == "legendary":
+                elif sec_name == LEGENDARY_SECTION:
                     header.append(tx)
                 else:
                     out.append({"name": "", "entries": [tx]})
             else:
                 out.append({"name": nm, "entries": [tx]})
-        if sec_name == "legendary" and header:
+        if sec_name == LEGENDARY_SECTION and header:
             fields["legendaryHeader"] = header
         if out:
             fields[sec_name] = out
@@ -763,20 +847,20 @@ def _expand_variants(p: Parsed) -> list[Parsed]:
     pairs = _challenge_pairs(p.lines)
     ch_text = ""
     for i, l in enumerate(p.lines):
-        if l.text.lower().startswith("challenge"):
+        if l.text.lower().startswith(CHALLENGE_LABEL.lower()):
             cont = [l.text]
-            for x in p.lines[i + 1: i + 3]:
-                if not re.match(r"[\d/]+\s*\(", fix_digits(x.text)):
+            for x in p.lines[i + 1: i + _CHALLENGE_LINES]:
+                if not _CR_CONT.match(fix_digits(x.text)):
                     break
                 cont.append(x.text)
             ch_text = fix_digits(" ".join(cont))
             break
-    segs = re.findall(r"([\d/]+)\s*\(\s*[\d,]+\s*XP\)\s*for an?\s+([^;]+?)(?=\s*;|\s+[\d/]+\s*\(|$)", ch_text, re.I)
+    segs = _VARIANT_SEGS.findall(ch_text)
     if len(pairs) < 2 or not segs or not p.name:
         return [p]
     out: list[Parsed] = []
     for cr, seg in segs:
-        toks = [t.strip() for t in re.split(r",\s*(?:or\s+)?|\s+or\s+", seg) if t.strip()]
+        toks = [t.strip() for t in _VARIANT_SPLIT.split(seg) if t.strip()]
         colours = [t.split()[0] for t in toks[:-1]]
         last = toks[-1].split()
         colours.append(last[0])
@@ -788,8 +872,19 @@ def _expand_variants(p: Parsed) -> list[Parsed]:
     return out or [p]
 
 
-def parse_monsters(lines: list[Line]) -> list[Parsed]:
-    """Parse every stat block found in `lines` (reading order, pages concatenated).
+@dataclass
+class MonsterSpan:
+    """One stat block found in the book: its lines `L[start:end]`, anchored at the size line `start`; `name_at` is
+    the index of its name line (None when no heading was found) and `rel` the lines' heights over the page median."""
+    L: list[Line]
+    rel: list[float]
+    start: int
+    name_at: int | None
+    end: int
+
+
+def find_monsters(lines: list[Line]) -> list[MonsterSpan]:
+    """Every stat block in `lines` (reading order, pages concatenated).
 
     A sideways art credit is taken out first: its box is far taller than a line, so it read as a heading and ended the
     block in the middle of a sentence (scc Daemogoth, erlw Bone Knight)."""
@@ -799,7 +894,7 @@ def parse_monsters(lines: list[Line]) -> list[Parsed]:
     L = _without_page_furniture(L, _rel_heights(L))
     st = _monster_starts(L)
     rel = _rel_heights(L)
-    out: list[Parsed] = []
+    spans: list[MonsterSpan] = []
     for k, i in enumerate(st):
         nj = _pick_name(L, rel, i)
         end = len(L)
@@ -807,10 +902,24 @@ def parse_monsters(lines: list[Line]) -> list[Parsed]:
             nn = _pick_name(L, rel, st[k + 1])
             nn = _heading_lines(L, rel, nn)[0] if nn is not None else None
             end = nn if nn is not None and i < nn < st[k + 1] else st[k + 1]
-        for p in _expand_variants(_parse_block(L, rel, i, nj, end)):
-            p.checks = monster_checks(p)
-            out.append(p)
+        spans.append(MonsterSpan(L, rel, i, nj, end))
+    return spans
+
+
+def read_monster(span: MonsterSpan) -> list[Parsed]:
+    """The stat block as one monster, or one per colour its Challenge line lists; each carries its checks."""
+    out: list[Parsed] = []
+    for p in _expand_variants(_parse_block(span.L, span.rel, span.start, span.name_at, span.end)):
+        p.checks = monster_checks(p)
+        out.append(p)
     return out
+
+
+def parse_monsters(lines: list[Line]) -> list[Parsed]:
+    """Parse every stat block found in `lines` (reading order, pages concatenated)."""
+    from ..layouts import parse_as  # layouts import this module
+
+    return parse_as(EntityType.MONSTER, lines)
 
 
 # ---------- checks ----------

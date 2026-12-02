@@ -21,7 +21,6 @@ from .names import (_PLAIN, Vocabulary, build_vocabulary, glued_words, own_headi
                     spaced_pair)
 from .pages import classify_page, is_table_page
 from .parsers import ParseContext, Parsed
-from .parsers.monster import parse_monsters
 from .parsers.rule import parse_rules
 from .parsers.sections import Section, drop_art, drop_pull_quotes, heading_words, prose, read_sections
 from .parsers.subclass import _short_name
@@ -57,7 +56,6 @@ SOURCE_BY_SLUG = {
     "phb24": "XPHB", "dmg24": "XDMG", "xmm": "XMM",
 }
 _PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {
-    EntityType.MONSTER: lambda body, ctx: parse_monsters(body),
     EntityType.RULE: parse_rules,
     EntityType.PLANE: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.PLANE],
     EntityType.FACTION: lambda body, ctx: [p for p in _world(body, ctx) if p.type == EntityType.FACTION],
