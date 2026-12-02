@@ -28,7 +28,6 @@ from .parsers.monster import parse_monsters
 from .parsers.race import parse_races
 from .parsers.rule import parse_rules
 from .parsers.sections import Section, drop_art, drop_pull_quotes, heading_words, prose, read_sections
-from .parsers.spell import parse_spells
 from .parsers.subclass import _short_name, parse_subclasses
 from .parsers.world import bare_heading, chapter_pages, garbage_heading, has_sentence, parent_section, parse_world, placement_doubts, table_title
 from .report import build_report
@@ -63,7 +62,6 @@ SOURCE_BY_SLUG = {
 }
 _PARSERS: dict[str, Callable[[list[Line], ParseContext], list[Parsed]]] = {
     EntityType.MONSTER: lambda body, ctx: parse_monsters(body),
-    EntityType.SPELL: lambda body, ctx: parse_spells(body),
     EntityType.CLASS: parse_classes,
     EntityType.SUBCLASS: parse_subclasses,
     EntityType.RACE: lambda body, ctx: [p for p in _races(body, ctx) if p.type == EntityType.RACE],

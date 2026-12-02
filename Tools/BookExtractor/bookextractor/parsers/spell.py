@@ -9,7 +9,7 @@ from rapidfuzz import fuzz, process
 from ..entity_types import EntityType
 from ..checks import Check
 from ..model import Line
-from . import Parsed
+from . import ParseContext, Parsed
 from .monster import _ENTRY, SECTIONS, _after_label, _is_heading_caps, _is_size_line, _join_text, _lab, _title
 
 SCHOOLS = {"abjuration": "A", "conjuration": "C", "divination": "D", "enchantment": "E",
@@ -30,6 +30,26 @@ _HIGHER = re.compile(r"\bat higher levels?\.\s*", re.I)
 # a sidebar label before the name: "Spell: Chaos Bolt" (GGR)
 _LABEL = re.compile(r"^\s*spell\s*:\s*", re.I)
 _ORD = re.compile(r"\b[Il](?=st\b)")
+CASTING_TIME = LABELS[0]  # the label right below a level line anchors a spell
+STAT_ANCHOR = "Armor Class"  # the label that confirms a creature stat block printed inside a spell
+START_LABEL_WINDOW = 3  # the Casting Time label sits within this many lines below the level line (exclusive end)
+MAX_BLOCK_LINES = 80  # the last spell's block is read for at most this many lines
+FIRST_LABEL_SLACK = 2  # lines between the level line and the first labelled line
+SCHOOL_CUTOFF = 70  # fuzz score a printed school word needs
+RITUAL_CUTOFF = 70  # fuzz score the "(ritual)" token needs
+STAT_SECTION_CUTOFF = 85  # fuzz ratio a header needs to be a stat block section ("Actions" ...)
+STAT_SECTION_MAX_WORDS = 3
+STAT_SIZE_WINDOW = 3  # a size line follows a stat block's name within this many lines (exclusive end)
+STAT_ANCHOR_WINDOW = 3  # ... and Armor Class within this many lines after it (exclusive end)
+TALL_LINE_FACTOR = 1.3  # a line taller than this times the median is a heading or a quote line
+OVERSIZE_FACTOR = 1.6  # a line taller than this times the median ends the text (or is art, when also short)
+QUOTE_END_FACTOR = 1.2  # a pull-quote's tall run ends at a line no taller than this times the median
+SHORT_HEADING_MAX_WORDS = 4
+QUOTE_MIN_WORDS = 4
+QUOTE_MAX_LINES = 10  # a pull-quote's attribution line comes within this many lines
+ART_MAX_CHARS = 8  # an oversize line shorter than this is decorative art or a drop cap
+RANGE_WORDS = ("touch", "sight", "unlimited")  # printed ranges that are a single word
+RANGE_SHAPES = ("hemisphere", "sphere", "cone", "line", "cube")  # shapes of a "Self (30-foot ...)" range
 
 
 def _num(s: str) -> int:
@@ -37,13 +57,13 @@ def _num(s: str) -> int:
 
 
 def _school(word: str) -> str | None:
-    hit = process.extractOne(word.lower(), list(SCHOOLS), score_cutoff=70)
+    hit = process.extractOne(word.lower(), list(SCHOOLS), score_cutoff=SCHOOL_CUTOFF)
     return SCHOOLS[hit[0]] if hit else None
 
 
 def _ritual(token: str | None) -> bool:
     word = re.sub(r"[^a-z]", "", (token or "").lower())
-    return bool(word) and fuzz.ratio(word, "ritual") >= 70
+    return bool(word) and fuzz.ratio(word, "ritual") >= RITUAL_CUTOFF
 
 
 def _level_line(t: str) -> tuple[int, str | None, bool] | None:
@@ -62,7 +82,7 @@ def _starts(L: list[Line]) -> list[int]:
     for i, l in enumerate(L):
         if i == 0 or _level_line(l.text) is None:
             continue
-        if any(_lab(L[j].text, "Casting Time") for j in range(i + 1, min(i + 3, len(L)))):
+        if any(_lab(L[j].text, CASTING_TIME) for j in range(i + 1, min(i + START_LABEL_WINDOW, len(L)))):
             st.append(i)
     return st
 
@@ -91,7 +111,7 @@ def _range_field(raw: str | None) -> dict | None:
     if not raw:
         return None
     t = raw.strip().lower()
-    for word in ("touch", "sight", "unlimited"):
+    for word in RANGE_WORDS:
         if t == word:
             return {"type": "point", "distance": {"type": word}}
     if t == "special":
@@ -101,7 +121,7 @@ def _range_field(raw: str | None) -> dict | None:
     m = re.match(rf"^self\s*\(\s*({_NUM})[- ](foot|feet|mile|miles)\b(.*)\)$", t)
     if m:
         rest = m.group(3)
-        shape = next((s for s in ("hemisphere", "sphere", "cone", "line", "cube") if s in rest), "radius")
+        shape = next((s for s in RANGE_SHAPES if s in rest), "radius")
         return {"type": shape, "distance": {"type": _dist_unit(m.group(2)), "amount": _num(m.group(1))}}
     m = re.match(rf"^({_NUM})\s*(feet|foot|miles?)$", t)
     if m:
@@ -162,7 +182,7 @@ def _header(L: list[Line], i: int, end: int) -> tuple[dict[str, str | None], int
     pos: list[int] = []
     for k, label in enumerate(LABELS):
         lo = j if k == 0 else pos[-1] + 1
-        hi = min(end, lo + (2 if k == 0 else _WINDOW[k - 1]))
+        hi = min(end, lo + (FIRST_LABEL_SLACK if k == 0 else _WINDOW[k - 1]))
         hit = next((x for x in range(lo, hi) if _lab(L[x].text, label)), None)
         if hit is None:
             break
@@ -227,9 +247,9 @@ def _section_break(l: Line, med: float) -> bool:
     """A caps heading (e.g. 'PARALYZED'), an oversized line, or a short tall heading ('Magic Items')
     ends the spell text."""
     t = l.text.strip()
-    short_heading = l.height > 1.3 * med and len(t.split()) <= 4 and t[:1].isupper() \
-        and not t.endswith((".", ",", ";", ":"))
-    return _is_heading_caps(t) or l.height > 1.6 * med or short_heading
+    short_heading = l.height > TALL_LINE_FACTOR * med and len(t.split()) <= SHORT_HEADING_MAX_WORDS \
+        and t[:1].isupper() and not t.endswith((".", ",", ";", ":"))
+    return _is_heading_caps(t) or l.height > OVERSIZE_FACTOR * med or short_heading
 
 
 # a decorative quote ("Scholars have engaged in lengthy debates ... -Fizban") inside the text flow
@@ -240,27 +260,28 @@ def _pull_quote(L: list[Line], x: int, end: int, med: float) -> int:
     """Length of a pull-quote starting at x: a run of tall sentence lines closed by an attribution
     line ('-Fizban'). 0 when there is none (a merely tall 'At Higher Levels.' line is not a quote)."""
     t = L[x].text.strip()
-    if not (L[x].height > 1.3 * med and len(t.split()) >= 4 and any(c.islower() for c in t)):
+    if not (L[x].height > TALL_LINE_FACTOR * med and len(t.split()) >= QUOTE_MIN_WORDS
+            and any(c.islower() for c in t)):
         return 0
-    for y in range(x + 1, min(x + 10, end)):
+    for y in range(x + 1, min(x + QUOTE_MAX_LINES, end)):
         if _ATTRIBUTION.match(L[y].text.strip()):
             return y - x + 1
-        if L[y].height <= 1.2 * med:
+        if L[y].height <= QUOTE_END_FACTOR * med:
             return 0
     return 0
 
 
 def _stat_section(t: str) -> bool:
     """'Actions', 'Reactions', 'Bonus Actions', 'Legendary Actions' headers inside a stat block."""
-    return len(t.split()) <= 3 and not t.endswith(".") and \
-        process.extractOne(t.lower(), list(SECTIONS), scorer=fuzz.ratio, score_cutoff=85) is not None
+    return len(t.split()) <= STAT_SECTION_MAX_WORDS and not t.endswith(".") and \
+        process.extractOne(t.lower(), list(SECTIONS), scorer=fuzz.ratio, score_cutoff=STAT_SECTION_CUTOFF) is not None
 
 
 def _stat_block_at(L: list[Line], x: int, end: int) -> bool:
     """A stat block name at x: a size line within two lines, then Armor Class within two more."""
-    for y in range(x + 1, min(x + 3, end)):
+    for y in range(x + 1, min(x + STAT_SIZE_WINDOW, end)):
         if _is_size_line(L[y].text):
-            return any(_lab(L[z].text, "Armor Class") for z in range(y + 1, min(y + 3, end)))
+            return any(_lab(L[z].text, STAT_ANCHOR) for z in range(y + 1, min(y + STAT_ANCHOR_WINDOW, end)))
     return False
 
 
@@ -297,7 +318,7 @@ def _parse_block(L: list[Line], med: float, i: int, end: int) -> Parsed:
         if quote:
             skip_to = x + quote
             continue
-        if l.height > 1.6 * med and len(l.text) < 8:
+        if l.height > OVERSIZE_FACTOR * med and len(l.text) < ART_MAX_CHARS:
             continue  # decorative art / drop-cap glyphs inside the text flow
         if _section_break(l, med):
             break
@@ -321,20 +342,17 @@ def _parse_block(L: list[Line], med: float, i: int, end: int) -> Parsed:
     return Parsed(type=EntityType.SPELL, name=name, fields=fields, text=text, lines=block)
 
 
-def parse_spells(lines: list[Line]) -> list[Parsed]:
+def parse_spells(lines: list[Line], ctx: ParseContext | None = None) -> list[Parsed]:
     """Parse every spell found in `lines` (reading order, pages concatenated)."""
-    L = [l for l in lines if not _PAGE_FURNITURE.match(l.text)]
-    if not L:
-        return []
-    med = statistics.median(l.height for l in L) or 1.0
-    st = _starts(L)
-    out: list[Parsed] = []
-    for k, i in enumerate(st):
-        end = st[k + 1] - 1 if k + 1 < len(st) else min(len(L), i + 80)
-        p = _parse_block(L, med, i, end)
-        p.checks = spell_checks(p)
-        out.append(p)
-    return out
+    from ..layouts import parse_as
+    return parse_as(EntityType.SPELL, lines, ctx)
+
+
+def read_spell(L: list[Line], med: float, i: int, end: int) -> Parsed:
+    """The spell whose level line is `L[i]`, its block ending before `end`, with its checks."""
+    p = _parse_block(L, med, i, end)
+    p.checks = spell_checks(p)
+    return p
 
 
 # ---------- checks ----------
