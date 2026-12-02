@@ -9,7 +9,8 @@ PKG = Path(__file__).resolve().parent.parent / "bookextractor"
 # (file under bookextractor/, string, text of the source line): a string equal to a type name that is printed book
 # text (a table header or label), not an entity type
 PRINTED_TEXT = [
-    ("parsers/charclass.py", "Armor", ""),  # the "Armor" proficiency label of a class table
+    ("parsers/charclass.py", "Armor", 'for label in ("Armor"'),  # the "Armor" proficiency label of a class table
+    ("parsers/charclass.py", "Armor", '"Armor" in vals'),  # the same label looked up in the parsed values
     ("parsers/equipment.py", "Armor", "ARMOR_HEADERS = "),  # a column header
     ("parsers/equipment.py", "Armor", "_FIRST_HEADERS"),  # a column header
     ("parsers/gear.py", "Item", '(["Item", "Cost"'),  # a column header

@@ -696,7 +696,7 @@ def _keep_unheld(entities: list[dict], entity_lines: list[list[Line]], ordered: 
             run = []
     # text the art and pull-quote rules would take out of a column that is neither a note, an epigraph nor a caption: body
     # text they misread (an inset speech box, scaled body text). Kept by the page's main entity, else a flagged Lore.
-    ctx_ = ParseContext(slug=book_slug, source=book_slug.upper(), pages=by_number, system=system_for(book_slug.upper()))
+    ctx_ = book_context(book_slug, by_number)
     on_page: dict[int, tuple[int, int]] = {}
     for i, lines_ in enumerate(entity_lines):
         for pg in {l.page for l in lines_}:
@@ -980,10 +980,15 @@ def _restore_drop_caps(lines: list[Line], vocab: Vocabulary) -> list[Line]:
     return out
 
 
+def book_context(book_slug: str, by_number: dict[int, Page]) -> ParseContext:
+    """The parse context of a book: its 5etools source key and the game system that source belongs to."""
+    source = SOURCE_BY_SLUG.get(book_slug, book_slug.upper())
+    return ParseContext(slug=book_slug, source=source, pages=by_number, system=system_for(source))
+
+
 def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> ExtractionResult:
     by_number = {p.number: p for p in pages}
-    source = SOURCE_BY_SLUG.get(book_slug, book_slug.upper())
-    ctx = ParseContext(slug=book_slug, source=source, pages=by_number, system=system_for(source))
+    ctx = book_context(book_slug, by_number)
     kinds = {p.number: classify_page(p) for p in pages}
     rules = [p for p in pages if kinds[p.number] == "rules"]
     ordered = {p.number: reading_order(p) for p in pages if kinds[p.number] in ("rules", "art")}

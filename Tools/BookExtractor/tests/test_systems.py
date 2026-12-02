@@ -19,5 +19,12 @@ def test_2024_slugs_map_to_2024_sources():
     assert {SOURCE_BY_SLUG[s] for s in ("phb24", "dmg24", "xmm")} == {"XPHB", "XDMG", "XMM"}
 
 
+def test_book_context_carries_the_real_system():
+    from bookextractor.assemble import book_context
+    ctx = book_context("phb24", {})
+    assert (ctx.source, ctx.system) == ("XPHB", GameSystem.DND5E_2024)
+    assert book_context("phb14", {}).system is GameSystem.DND5E_2014
+
+
 def test_context_defaults_to_2014():
     assert ParseContext(slug="b", source="B", pages={}).system is GameSystem.DND5E_2014
