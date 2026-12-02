@@ -111,7 +111,7 @@ public static partial class BooksAdminEndpoints
     public static readonly IReadOnlySet<string> ProgrammaticBooks =
         new HashSet<string>(
             ["phb14", "mm14", "dmg14", "mpmm", "mtf", "ftd", "bgg", "vrgr", "egw", "erlw", "ggr", "scc", "xge", "tce",
-             "scag", "elemental-evil-player-s-companion"],
+             "scag", "elemental-evil-player-s-companion", "phb24", "dmg24", "mm24"],
             StringComparer.OrdinalIgnoreCase);
 
     private static async Task<IResult> ExtractProgrammatic(
