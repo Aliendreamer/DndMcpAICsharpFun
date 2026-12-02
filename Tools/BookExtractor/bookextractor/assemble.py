@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from .entity_types import EntityType
 from .layouts import _register_families, layout_for, parse_with
-from .systems import system_for
+from .systems import GameSystem, system_for
 from .checks import Check
 from .parsers.charcommon import DICE_HEADER, PAGE_NO, RUNNING_HEAD
 from .coverage import measure
@@ -796,6 +796,37 @@ def _keep_unheld(entities: list[dict], entity_lines: list[list[Line]], ordered: 
         last_fresh = (len(entities) - 1, run[0].page, name) if is_fresh else None
 
 
+def _attach_beside_lore(p: Parsed, entities: list[dict], entity_lines: list[list[Line]], keys: list, texts: list,
+                        ordered: dict, by_number: dict, claimed: set, covered: set) -> bool:
+    """A headingless run of lore printed beside a stat block (the lair traits that go on in the next column) is the text
+    of the lore entity whose heading it follows on its page ("Aboleth Lairs"): appended to it, True. False when the run
+    has its own heading or no lore entity precedes it on the page."""
+    run = p.lines
+    page_lines = ordered.get(run[0].page, [])
+    at = {next(iter(_line_keys([l]))): i for i, l in enumerate(page_lines)}
+    first = at.get(next(iter(_line_keys(run[:1]))))
+    if first is None or (len(run) > 1 and heading_words(run[0].text.strip()) and not prose(run[0].text)):
+        return False
+    host = max(((at[next(iter(_line_keys(lines_[:1])))], i) for i, (e, lines_) in enumerate(zip(entities, entity_lines))
+                if e["type"] == EntityType.LORE and lines_ and lines_[0].page == run[0].page
+                and next(iter(_line_keys(lines_[:1]))) in at and at[next(iter(_line_keys(lines_[:1])))] < first
+                and isinstance(e["fields"].get("entries"), list) and e["fields"]["entries"]
+                and not any(c["name"] in ("sidebar-detached", "text-complete") and not c["passed"] for c in e["checks"])),
+               default=None)
+    if host is None:
+        return False
+    i = host[1]
+    entities[i]["fields"]["entries"].extend(p.fields["entries"])
+    entities[i]["canonicalText"] = entities[i]["canonicalText"].rstrip("\n") + "\n" + p.text
+    claimed.update(_line_keys(run))
+    covered.update(l.page for l in run)
+    entity_lines[i] = [*entity_lines[i], *run]
+    keys[i] = keys[i] | _line_keys(run)
+    texts[i] = [*texts[i], *((next(iter(_line_keys([l]))), l.text) for l in run)]
+    entities[i]["provenance"] = _provenance(entity_lines[i], by_number)
+    return True
+
+
 def _drop_duplicate_sidebars(entities: list[dict], entity_lines: list, keys: list, firsts: list, texts: list) -> None:
     """A flagged `sidebar-detached` Lore whose whole text another entity holds (compared as the net compares: letters and
     digits only, the OCR digit repair on both sides) keeps nothing: it is dropped. One at a time, so two that repeat each
@@ -1033,6 +1064,9 @@ def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> Extracti
                                   claimed_lines, lambda l: next(iter(_line_keys([l]))), previous_name, left_out,
                                   {_squash(n) for n in claimed_names})
         for p, (eid, checks) in zip(extra, [_id_and_checks(p, book_slug, seen, vocab) for p in extra]):
+            if ctx.system == GameSystem.DND5E_2024 and _attach_beside_lore(
+                    p, entities, entity_lines, keys, texts, ordered, by_number, claimed_lines, covered):
+                continue
             entity_lines.append(p.lines)
             claimed_lines |= _line_keys(p.lines)
             covered.update(l.page for l in p.lines)

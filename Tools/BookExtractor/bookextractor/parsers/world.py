@@ -91,9 +91,11 @@ from statistics import median
 
 from ..entity_types import EntityType
 from ..checks import Check
+from ..systems import GameSystem
 from ..model import Line
 from . import ParseContext, Parsed
 from .boundary_trim import trim_own
+from .monster import _section_key
 from .charcommon import DICE_HEADER, SENTENCE_END, SMALL_WORDS, character_body, prose_entries, set_apart, squash
 from .rule import rules_chapter
 from .sections import (_END_CLOSE, _END_HOLDS, _HEADING_WORDS, _SUB_STEP, _WORD, UNKNOWN_CHAPTER, Section,
@@ -748,6 +750,16 @@ def parse_world(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     return [p for t in WORLD_SECTION_TYPES for p in parse_as(t, body, ctx)]
 
 
+TRAITS_HEAD = "traits"  # the 2024 stat block's heading over its traits (the 2014 block has none)
+
+
+def _block_head(s: Section, claimed: set | frozenset) -> bool:
+    """A section head of a stat block ("Traits", "Actions", "Legendary Actions", ...) its creature claimed: not a lore
+    heading. The lore printed beside the block under it is unheld text, named after the lore heading it follows."""
+    return line_key(s.lines[0]) in claimed and (_section_key(s.title) is not None
+                                                or s.title.strip().lower() == TRAITS_HEAD)
+
+
 def _scan_world(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     """One Plane, Faction, Location or Lore per entry-level world section, in reading order."""
     claimed: set = ctx.cache["claimed_lines"]  # required: the assembler fills it (an empty set when none)
@@ -775,6 +787,8 @@ def _scan_world(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     spans = [{id(l) for l in e.lines} for e in entries]
     for i, e in enumerate(entries):
         s = e.section
+        if ctx.system == GameSystem.DND5E_2024 and _block_head(s, claimed):
+            continue  # a stat block's section head: its beside-lore is unheld text, kept under the lore heading it follows
         # a section whose heading line, or whose name, an earlier entity owns is that entity's; one most of whose
         # lines are owned keeps its own unclaimed prose below (DMG "Downtime Activities": its intro over the
         # activity Rules), never dropped in silence (Task 7 round 2)

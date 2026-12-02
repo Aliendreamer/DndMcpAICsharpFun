@@ -174,3 +174,50 @@ def test_artist_credit_is_page_furniture():
         assert "RAPHAEL" not in all_text(p) and "YONGJAE" not in all_text(p)
         assert "Rend" in all_text(p) or "Hurl Flame" in all_text(p)
     assert "Hurl Flame" in [x["name"] for x in get("Barbed Devil", 33).fields["action"]]
+
+
+def book(*ns):
+    from bookextractor.assemble import ALL_TYPES, extract_book
+    return extract_book([load_ocr_page(FIX / f"{n:03d}.json", n) for n in ns], "mm24", set(ALL_TYPES))
+
+
+def test_section_heads_are_not_lore_headings():
+    heads = {"traits", "actions", "bonus actions", "reactions", "legendary actions"}
+    got = book(15, 16).entities
+    lore = [e for e in got if e["type"] == "Lore"]
+    assert lore and not [e["name"] for e in lore if e["name"].strip().lower() in heads]
+    # the lair traits that go on in the next column are the text of the lore under "Aboleth Lairs"
+    lairs = next(e for e in lore if e["name"] == "Aboleth Lairs")
+    assert "Foul Water" in lairs["canonicalText"] and "Psionic Projection" in lairs["canonicalText"]
+    assert not any("Psionic Projection" in e["canonicalText"] for e in got if e is not lairs)
+    assert any("Energetic spirits" in e["canonicalText"] for e in lore)  # the Air Elemental lore is kept
+    assert "Psionic Projection" not in next(e for e in got if e["type"] == "Monster" and e["name"] == "Aboleth")[
+        "canonicalText"]
+
+
+def test_challenge_spelling_of_the_cr_line():
+    import dataclasses
+    from bookextractor.layouts.monster2024 import CR_LINE
+    m = CR_LINE.match("Challenge 21 (XP 33,000, or 41,000 in lair; PB +7)")
+    assert m and m.group(1) == "21"
+    lines = reading_order(load_ocr_page(FIX / "033.json", 33))
+    spelled = [dataclasses.replace(l, text=l.text.replace("CR 5", "Challenge 5")) if l.text.startswith("CR 5") else l
+               for l in lines]
+    assert any(l.text.startswith("Challenge 5") for l in spelled)
+    ctx = ParseContext(slug="mm24", source="XMM", pages={}, system=GameSystem.DND5E_2024)
+    p = next(p for p in parse_with(layout_for(EntityType.MONSTER, GameSystem.DND5E_2024), spelled, ctx)
+             if p.name == "Barbed Devil")
+    assert p.fields["cr"] == "5" and "Barbed Hide" in [t["name"] for t in p.fields["trait"]]
+    assert "Hurl Flame" in [a["name"] for a in p.fields["action"]]
+
+
+def test_last_block_does_not_swallow_what_follows():
+    lore = [l for l in reading_order(load_ocr_page(FIX / "015.json", 15)) if l.box[1] < 650]  # Aboleth Lairs
+    assert lore
+    lines = reading_order(load_ocr_page(FIX / "259.json", 259)) + lore
+    ctx = ParseContext(slug="mm24", source="XMM", pages={}, system=GameSystem.DND5E_2024)
+    p = next(p for p in parse_with(layout_for(EntityType.MONSTER, GameSystem.DND5E_2024), lines, ctx)
+             if p.name == "Ancient Red Dragon")
+    assert p.text.rstrip().endswith("makes one Rend attack.")
+    assert "Aboleth" not in p.text and "Foul Water" not in p.text
+    assert all(l.page == 259 for l in p.lines)
