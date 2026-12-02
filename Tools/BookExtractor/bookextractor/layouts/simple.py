@@ -19,6 +19,7 @@ from ..parsers import ParseContext, Parsed
 from ..parsers import god, hazard_rules, item, trap, vehicle_object
 from ..systems import GameSystem
 from . import Block, register
+from .sections import SectionConstants
 
 
 class MagicItem2014Layout:
@@ -83,7 +84,7 @@ class Trap2014Layout(_Interleaved2014Layout):
     PROSE_LOWER_WORDS = trap.PROSE_LOWER_WORDS
 
 
-class God2014Layout(_Interleaved2014Layout):
+class God2014Layout(_Interleaved2014Layout, SectionConstants):
     entity_type = EntityType.GOD
     _entries = staticmethod(god.read_gods)
     SYMBOL_HEADS = god._SYMBOL_HEADS  # deity-table header cells

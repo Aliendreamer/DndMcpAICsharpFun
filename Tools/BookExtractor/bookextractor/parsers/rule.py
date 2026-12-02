@@ -53,8 +53,8 @@ from .charcommon import (DICE_HEADER, PAGE_NO, RUNNING_HEAD, SENTENCE_END, caps_
                          name_case, prose_entries, set_apart, squash, title_case)
 from .item import _is_type_line
 from .monster import _is_size_line
-from .sections import (Section, drop_art, drop_dangling, fix_acronyms, foreign_lines, heading_words, line_key,
-                       name_words, odd_opening, page_column, prose, read_sections)
+from .sections import (_FOOTNOTE_MARK, _LETTERS3, Section, drop_art, drop_dangling, fix_acronyms, foreign_lines,
+                       heading_words, line_key, name_words, odd_opening, page_column, prose, read_sections)
 
 _RULES_CHAPTERS = ("Using Ability Scores", "Adventuring", "Combat", "Spellcasting", "Running the Game",
                    "Dungeon Master's Workshop", "Dungeon Master's Tools")
@@ -81,12 +81,12 @@ _MAX_PAGES = 3  # a rule printed over more pages than this has no sure end
 _ACTIVITY_HEIGHT = 0.9  # an unread activity heading is set at least this tall, relative to its siblings' smallest
 _HEAD_LINES = 3  # a heading wraps onto this many lines at most
 _CAPTION_LINES = 2  # a table's caption read as a heading has no prose in this many lines under it
-_NAMED_WORD = re.compile(r"[A-Za-z]{3}")  # a heading of words: one of three letters at least
+_NAMED_WORD = _LETTERS3  # a heading of words: one of three letters at least
 _AC_LINE = re.compile(r"(?i)^armou?r\s*class")  # a stat block's Armor Class line, under its size line
 _AC_REACH = 4  # ... within this many lines
 _LABEL_MAX_WORDS = 10  # a sidebar's label line holds this many words at most
 _BOX_GAP_WIDE = 2  # a gap this many times `_BOX_GAP` ends a box even inside a sentence
-_FOOTNOTE = "*"  # a table's footnote opens with it
+_FOOTNOTE = _FOOTNOTE_MARK  # a table's footnote opens with it
 _SIBLING_MIN = 2  # a rule is compared with its sibling rules when it has this many besides itself
 _SIBLING_LINES = 10  # ... against a median of at least this many lines
 _ENTRY_LEVEL = 1  # a rules chapter's entry level (its top headings)

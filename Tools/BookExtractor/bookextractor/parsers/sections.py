@@ -66,6 +66,93 @@ _OPEN_DROP = 0.35  # an unfinished heading line's second line may be set this mu
 _DISPLAY = 3.0  # a heading set this many times body text's size is a display title (a domain's, a chapter part's)
 _DISPLAY_LINES = 4  # ... whose prose may start this many lines below it, after a block of short lines
 _CLOSE = 0.06  # a stopping heading within this (relative) of the widest sub-heading leaves the end in doubt
+_WORD = re.compile(r"[A-Za-z][A-Za-z'’-]*")  # a word of a heading or a name
+_LETTERS3 = re.compile(r"[A-Za-z]{3}")  # a line of words, not OCR debris: three letters in a row
+_FIRST_DIGIT = re.compile(r"^\S+\d")  # a first word holding a digit is a table's row, no heading
+_CHAPTER_NUMBER = re.compile(r"^(Chapter|Appendix) ([^:\s]+)")  # a chapter title as read: its word, then its number
+_CHAPTER_WORD = "Chapter"
+_APPENDIX_WORD = "Appendix"
+_FOOT_MARK = "|"  # a running foot ("CHAPTER 7 | TREASURE") holds it: no chapter title
+_CHAPTER_STOPS = (".", ")")  # a bare chapter number closed by one is a sentence's ("chapter 3.")
+_CHAPTER_REACH = 2  # a chapter's title lines sit within this many line heights below its "CHAPTER" line
+_CHAPTER_SIZE_TOL = 0.1  # ... a wrapped title line is set within this share of the first one's height
+_CHAPTER_GROW = 0.6  # ... and starts within this many of its heights below the lines already taken
+_HEADLINE_ENDS = ("?", "!")  # a display line closing in one is a newspaper headline, no heading
+_HEADING_WORDS = 8  # a heading holds this many words at most
+_HEADING_ENDS = (".", ",", ";", ":", "-")  # a heading does not end in one
+_JOIN_DROP = 0.12  # a heading's wrapped second line is set within this share of the first one's height
+_JOIN_PITCH = 1.8  # ... starts less than this many line heights below it
+_JOIN_INDENT = 2  # ... and is indented by no more than this many line heights
+_TRAILING_COMMA = re.compile(r"\s*,$")  # a heading's trailing comma, dropped from its title
+_TABLE_LOOKBACK = 8  # a line is under a table's rows when, of this many lines above it, ...
+_TABLE_ROWS = 2  # ... this many are numbered rows
+_HEADER_WORDS = 3  # a table's column header holds this many words at most
+_BODY_SIZE = 0.4  # body text's size when the book has no line long enough to measure it by
+_PROSE_LONG = 30  # a line of this many characters is long enough to be prose
+_END_HEADING = "heading"  # the reasons a section ends
+_END_CHAPTER = "chapter"
+_END_TEXT = "end of text"
+_END_CLOSE = "close"  # ... in doubt: the stopping heading is barely larger than its widest sub-heading
+_END_HOLDS = "holds"  # ... in doubt: the section holds a heading not clearly smaller than its own
+_END_GAP = "chapter gap"  # ... in doubt: a chapter title the OCR lost lies in the group
+_ART_GAP = 3  # an art caption follows a gap of this many line heights ...
+_ART_SHORT = 45  # ... and is shorter than this many characters
+_RESCUE_ABOVE = -0.3  # a run's lower-case continuation sits within these many line heights below it (and above) ...
+_RESCUE_BELOW = 1.2
+_RESCUE_INDENT = 0.3  # ... and no more than this many line heights in from the run's left edge
+_DROP_CAP_ENDS = (".", "!", "?", "\"", "”")  # a run closing in one has finished its sentence
+_COLUMN_EDGE = 0.5  # a table's cells sit at a column title's left edge within this many line heights ...
+_COLUMN_REACH = 4  # ... and within this many line heights below it
+_COLUMN_CELLS = 2  # ... at least this many lines
+_QUOTE_MIN_LINES = 4  # a text of fewer lines than its heading and this many holds no pull-quote
+_QUOTE_LOWER = re.compile(r"[a-z]{2}")  # a quote's line holds lower-case letters
+_DIGIT = re.compile(r"\d")
+_ALPHA = re.compile(r"[A-Za-z]")
+_TITLE_ENDS = (".", ";")  # a title does not end in one
+_FOOTNOTE_MARK = "*"  # a footnote's marker ("Death, Grave,* Knowledge")
+_LEADIN_STOP = ". "  # a full stop inside a line: a bold lead-in's, no title
+_ACRONYM_CELL = re.compile(r"[A-Z]{2}")  # a table's abbreviation cell of two capitals ("LN", "CE")
+_STRAY_WORDS = {"or", "as", "is", "it", "no"}  # ... unless it is one of these words in capitals
+_TITLE_JOINERS = ("her", "his", "its", "their", "or")  # lower-case words a title may hold besides the small ones
+_TITLE_WORD_MIN = 3  # a title holds a word of this many letters at least
+_NAME_MIN = 3  # a name of more than this many letters names a line holding it
+_NAME_WORD_MIN = 3  # a name's words of this many letters or more name the entity
+_RULE_LABEL = re.compile(r"(?i)\b(?:rules?|variants?)\s*:")  # a rule's label inside a name: the Rule parser's
+_PERIOD_IN_WORD = re.compile(r"[A-Za-z]\.[a-z]")  # a period inside a word: art text, no heading
+_ALPHA3 = re.compile(r"[a-z]{3,}")  # a lower-case word of three letters or more
+_ALPHA4 = re.compile(r"[a-z]{4,}")
+_ALPHA5 = re.compile(r"[A-Za-z]{5,}")
+_NON_LETTER = re.compile(r"[^A-Za-z]")
+_SQUASH = re.compile(r"[^a-z0-9]")
+_NON_LOWER = re.compile(r"[^a-z]")
+_UNFINISHED_END = re.compile(r"[.!?:;)\]\"'”’]$")  # a sentence closes with one
+_FRAGMENT_END = re.compile(r"[.!?:;,]$")  # a title fragment does not end in one
+_WRAP_HEIGHT = 0.85  # a line under a heading is a wrapped heading line when set this tall relative to it
+_WRAP_WORDS = 3  # ... of this many words at most
+_LABEL_WORDS = 3  # an all-capitals label over a table holds this many words at most ...
+_CAPS_LABEL_LETTERS = 6  # ... and this many letters at least
+_QUALIFIED_WORDS = 8  # a heading like the entity's own name with another qualifier holds this many words at most
+_CLAIMED_MIN = 4  # a claimed name of this many characters at least can be a lead-in of another entity
+_LEADINS_MIN = 2  # a text holding this many other entities' lead-ins is another section's
+_TAIL_MIN_BODY = 2  # a text ends on a heading-like line only with this many body lines
+_HEADERISH_CAPS = 2  # a heading-like line holds this many capitalised words at least ...
+_HEADERISH_WORDS = 10  # ... and this many words at most
+_HEADERISH_PUNCT = re.compile(r"[\d,.;:!?]")  # ... none of these characters
+_JOINER_MAX = 3  # ... and every word that is not capitalised is a joiner of this many letters at most
+_ROW_NUMBER = re.compile(r"(?<![A-Za-z])[+-]?\d+")  # a number in a table's row
+_ROW_NUMBERS = 2  # a line holding this many numbers is a table's row
+_CASE_JUMP = re.compile(r"[a-z][A-Z]")  # a lower-case letter before a capital: OCR mixed case
+_CAPITAL = re.compile(r"[A-Z]")
+_SMALL_CAPS_JUMPS = 2  # a line in small caps (OCR mixed case) holds this many case jumps at least
+_TRAILING_CAPS = 6  # ... or, in capitals, this many capitals (a trailing heading)
+_INTERIOR_CAPS = 5  # ... or this many (an interior heading)
+_TRAILING_MIN_BODY = 3  # a text holds a trailing heading only with this many body lines
+_INTERIOR_MIN_BODY = 4  # ... an interior heading only with this many
+_INTERIOR_TALL = 1.15  # an interior heading is set this many times the text's median line height
+_INTERIOR_WORDS = 6  # ... and holds this many words at most
+_NET_MIN_BODY = 2  # a text of fewer body lines holds no foreign line
+_NET_TITLE_MIN = 3  # display text holds this many characters at least
+_NET_BEFORE = 4  # a title is the entity's own when its text names it within this many lines before
 
 
 @dataclass
@@ -101,34 +188,35 @@ def chapter_titles(B: list[Line]) -> list[tuple[list[int], str]]:
         t = l.text.strip()
         m = _CHAPTER.match(t)
         bare = not m and bool(_BARE_CHAPTER.match(t))
-        if not (m or bare) or "|" in t or vertical(l.box):
+        if not (m or bare) or _FOOT_MARK in t or vertical(l.box):
             continue
         if bare:
-            rest, word, n, punct = "", "Chapter", "?", ""
+            rest, word, n, punct = "", _CHAPTER_WORD, "?", ""
         else:
             rest, punct = m.group("rest"), m.group("p")
-            word = "Chapter" if m.group("word")[0] == "C" else "Appendix"
+            word = _CHAPTER_WORD if m.group("word")[0] == "C" else _APPENDIX_WORD
             n = m.group("n")
-            n = n if word == "Appendix" and n.isalpha() and n.isupper() and n != "I" else n.translate(_OCR_DIGITS)
+            n = n if word == _APPENDIX_WORD and n.isalpha() and n.isupper() and n != "I" else n.translate(_OCR_DIGITS)
         if rest:
             if l.height < tall or not (title_case(rest) or caps_heading(rest) or rest.isupper()):
                 continue
             out.append(([i], f"{word} {n}: {name_case(rest)}"))
             continue
-        if punct in (".", ")"):
+        if punct in _CHAPTER_STOPS:
             continue
         # the title in the tall lines printed with it: just below it, or beside it and read first (ERLW), wrapped
         # onto lines of its own size ("NATioNS OF" / "K HORVAIRE"), never the first heading under it
         page = [k for k in on_page[l.page] if k != i and B[k].height >= tall and not vertical(B[k].box)
-                and re.search(r"[A-Za-z]{3}", B[k].text)]
-        near = [k for k in page if l.box[1] - l.height <= B[k].box[1] <= l.box[3] + 2 * l.height]
+                and _LETTERS3.search(B[k].text)]
+        near = [k for k in page if l.box[1] - l.height <= B[k].box[1] <= l.box[3] + _CHAPTER_REACH * l.height]
         if near:
             h0 = max(B[k].height for k in near)
             grow = True
             while grow:
                 bottom = max(B[k].box[3] for k in near)
-                more = [k for k in page if k not in near and abs(B[k].height - h0) <= 0.1 * h0
-                        and B[k].box[1] >= min(B[j].box[1] for j in near) and B[k].box[1] <= bottom + 0.6 * h0]
+                more = [k for k in page if k not in near and abs(B[k].height - h0) <= _CHAPTER_SIZE_TOL * h0
+                        and B[k].box[1] >= min(B[j].box[1] for j in near)
+                        and B[k].box[1] <= bottom + _CHAPTER_GROW * h0]
                 near += more
                 grow = bool(more)
         if not near and l.height < tall or bare and (not near or l.height < tall):
@@ -152,7 +240,7 @@ def display_lines(B: list[Line], title_of: dict) -> list[Line]:
         t = l.text.strip()
         # a drop cap ("A", set 6x) is no heading: a word of three letters at least
         if l.height <= _LARGE * med or id(l) in title_of or vertical(l.box) or not _heading_text(t) \
-                or t.endswith(("?", "!")) or not re.search(r"[A-Za-z]{3}", t):
+                or t.endswith(_HEADLINE_ENDS) or not _LETTERS3.search(t):
             continue
         nxt = B[i + 1] if i + 1 < len(B) else None
         if nxt is not None and nxt.page == l.page and id(nxt) not in title_of and prose(nxt.text) \
@@ -170,9 +258,9 @@ def _heading_text(t: str, question: bool = False) -> bool:
     ("Rank 1: Official"), never a table row ("3 Crime"). An ordinal ("Beyond 1st Level", the OCR's "Beyond lst
     Level") is a numeral, not a lower-case word."""
     t = t.strip()
-    if not (0 < len(t.split()) <= 8 and t[:1].isalpha() and t[:1].isupper()) or _ABILITY_ROW.match(t):
+    if not (0 < len(t.split()) <= _HEADING_WORDS and t[:1].isalpha() and t[:1].isupper()) or _ABILITY_ROW.match(t):
         return False
-    if t.endswith((".", ",", ";", ":", "-")) or re.match(r"^\S+\d", t):
+    if t.endswith(_HEADING_ENDS) or _FIRST_DIGIT.match(t):
         return False
     # a question heading ("How Do I Fit In?") only straight under a table's rows: elsewhere a "?" ends a sentence or a
     # sidebar's own title that belongs inside the text
@@ -201,10 +289,10 @@ def _joined(L: list[Line], i: int) -> int:
     # a first line ending in a function word or a comma is unfinished: its second line may be set smaller ("The
     # Raven Queen and" / "THE SHADAR-KAI", "Church of the" / "SILVER FLAME")
     open_end = a.text.rstrip().endswith(",") or a.text.split()[-1].lower() in _OPEN_END
-    if b.page != a.page or abs(b.height - a.height) > (_OPEN_DROP if open_end else 0.12) * a.height \
-            or not 0 < b.box[1] - a.box[1] < 1.8 * a.height:
+    if b.page != a.page or abs(b.height - a.height) > (_OPEN_DROP if open_end else _JOIN_DROP) * a.height \
+            or not 0 < b.box[1] - a.box[1] < _JOIN_PITCH * a.height:
         return 1
-    if abs(b.box[0] - a.box[0]) > 2 * a.height:
+    if abs(b.box[0] - a.box[0]) > _JOIN_INDENT * a.height:
         return 1
     tb = b.text.strip()
     if open_end:
@@ -217,7 +305,7 @@ _NUMBERED_ROW = re.compile(r"^\d{1,3}(?:\s*[-–]\s*\d{1,3})?\s+\S")
 
 def _under_table(L: list[Line], i: int) -> bool:
     """The line at L[i] sits straight under a table's numbered rows (two of the eight lines above), so it is no row."""
-    return sum(bool(_NUMBERED_ROW.match(l.text.strip())) for l in L[max(0, i - 8):i]) >= 2
+    return sum(bool(_NUMBERED_ROW.match(l.text.strip())) for l in L[max(0, i - _TABLE_LOOKBACK):i]) >= _TABLE_ROWS
 
 
 def table_header(L: list[Line], k: int) -> str:
@@ -227,7 +315,7 @@ def table_header(L: list[Line], k: int) -> str:
     t = L[k].text.strip()
     if DICE_HEADER.match(t):
         return squash_text(DICE_HEADER.sub("", t))
-    if 0 < len(t.split()) <= 3 and not prose(t) and not _table_row(t) and k + 1 < len(L) \
+    if 0 < len(t.split()) <= _HEADER_WORDS and not prose(t) and not _table_row(t) and k + 1 < len(L) \
             and _NUMBERED_ROW.match(L[k + 1].text.strip()):
         return squash_text(t)
     return ""
@@ -284,7 +372,7 @@ def _head_at(L: list[Line], i: int, med: float, body_size: float, titles: dict, 
         return 0
     n = _joined(L, i)
     text = " ".join(L[k].text.strip() for k in range(i, i + n))
-    text = re.sub(r"\s*,$", "", text)
+    text = _TRAILING_COMMA.sub("", text)
     if not _heading_text(text, _under_table(L, i)) or _size(a, med) < _HEAD_SIZE * body_size:
         return 0
     # a table's title straight over its header: a candidate section of its own, kept only in a run of sibling tables
@@ -312,7 +400,7 @@ def _head_at(L: list[Line], i: int, med: float, body_size: float, titles: dict, 
         return n
     # straight over a smaller heading that is over prose ("Azorius Senate" / "Inside the Senate" / ...)
     nb = _joined(L, k)
-    tb = re.sub(r"\s*,$", "", " ".join(L[j].text.strip() for j in range(k, k + nb)))
+    tb = _TRAILING_COMMA.sub("", " ".join(L[j].text.strip() for j in range(k, k + nb)))
     if _heading_text(tb) and _size(L[k], med) < _size(a, med) and k + nb < len(L) and prose(L[k + nb].text):
         return n
     # a display title over a block of short lines set far smaller (by `_DISPLAY`), then prose (VRGR "FALKOVNIA" / "Domain
@@ -387,8 +475,8 @@ def _read(B: list[Line], ctx: ParseContext) -> list[Section]:
         return []
     med = median_height(L)
     # body text's size: the median size of the lines long enough to be prose
-    sized = sorted(_size(l, med) for l in L if len(l.text) >= 30 and prose(l.text))
-    body_size = sized[len(sized) // 2] if sized else 0.4
+    sized = sorted(_size(l, med) for l in L if len(l.text) >= _PROSE_LONG and prose(l.text))
+    body_size = sized[len(sized) // 2] if sized else _BODY_SIZE
     # a chapter starts at the first of its title's lines; its title lines are no heading
     starts: dict[str, int] = {}
     for i, l in enumerate(L):
@@ -438,41 +526,41 @@ def _read(B: list[Line], ctx: ParseContext) -> list[Section]:
             for k in tables:
                 sizes[k] = common
         ends = _ends(sizes)
-        titles_here = [name_case(_fix_ordinals(re.sub(r"\s*,$", "", " ".join(L[j].text.strip()
-                                                                             for j in range(i, i + n)))))
+        titles_here = [name_case(_fix_ordinals(_TRAILING_COMMA.sub("", " ".join(L[j].text.strip()
+                                                                                for j in range(i, i + n)))))
                        for i, n in hs]
         open_: list[int] = []  # the enclosing headings (indices into hs), outermost first
         for k, (i, n) in enumerate(hs):
             open_ = [o for o in open_ if ends[o][0] is None or ends[o][0] > k]
             stop, widest, near = ends[k]
             if stop is not None:
-                end, reason, complete = hs[stop][0], "heading", True
+                end, reason, complete = hs[stop][0], _END_HEADING, True
                 so = sizes[stop]
                 mid = (sizes[k] + widest) / 2 if widest is not None else None
                 # a stopping heading barely larger than the widest sub-heading, or barely over the midpoint it had
                 # to reach while set clearly smaller than the section's own heading, may be one more sub-heading (one
                 # set like the section's own heading, within `_SUB_STEP`, is a sibling: SCAG's gods)
                 if widest is not None and (so - widest) / so < _CLOSE:
-                    complete, reason = False, (f"close: stops at {L[end].text.strip()!r} (size {so:.2f}), barely "
-                                               f"larger than its widest sub-heading ({widest:.2f}); its own heading "
-                                               f"is {sizes[k]:.2f}")
+                    complete, reason = False, (f"{_END_CLOSE}: stops at {L[end].text.strip()!r} (size {so:.2f}), "
+                                               f"barely larger than its widest sub-heading ({widest:.2f}); its own "
+                                               f"heading is {sizes[k]:.2f}")
                 elif mid is not None and so < (1 + _CLOSE) * mid and so < (1 - _SUB_STEP) * sizes[k]:
-                    complete, reason = False, (f"close: stops at {L[end].text.strip()!r} (size {so:.2f}), barely "
-                                               f"over the midpoint ({mid:.2f}) between its own heading "
+                    complete, reason = False, (f"{_END_CLOSE}: stops at {L[end].text.strip()!r} (size {so:.2f}), "
+                                               f"barely over the midpoint ({mid:.2f}) between its own heading "
                                                f"({sizes[k]:.2f}) and its widest sub-heading ({widest:.2f})")
             elif c1 < len(L):
-                end, reason, complete = c1, "chapter", True
+                end, reason, complete = c1, _END_CHAPTER, True
             else:
-                end, reason, complete = len(L), "end of text", False
+                end, reason, complete = len(L), _END_TEXT, False
             if near is not None:
                 # a heading it holds that nearly ended it: not clearly smaller than its own heading, or barely under
                 # the midpoint it had to reach (ruling W24: DMG "Healing" holding "Rest Variants")
                 j, nl = near, L[hs[near][0]]
-                complete, reason = False, (f"holds {nl.text.strip()!r} (p{nl.page}, size {sizes[j]:.2f}), not "
+                complete, reason = False, (f"{_END_HOLDS} {nl.text.strip()!r} (p{nl.page}, size {sizes[j]:.2f}), not "
                                            f"clearly a sub-heading of its own ({sizes[k]:.2f}) over its widest "
                                            f"sub-heading ({widest:.2f}): a sibling it ran on into? ({reason})")
             if gap:  # a chapter title the OCR lost lies somewhere in this group: no end in it is sure
-                complete, reason = False, f"chapter gap: {gap} title not found ({reason})"
+                complete, reason = False, f"{_END_GAP}: {gap} title not found ({reason})"
             parents = ([chapter] if chapter else []) + [titles_here[o] for o in open_]
             span = full[at[id(L[i])]:at[id(L[end])] if end < len(L) else len(full)]
             out.append(Section(title=titles_here[k], level=len(open_) + 1, parents=parents, lines=L[i:end],
@@ -487,7 +575,7 @@ UNKNOWN_CHAPTER = "Chapter ? (title not found)"
 
 def _number(title: str) -> tuple[str, int | None]:
     """("Chapter" or "Appendix", its number: an appendix letter counts A = 1; None when unprinted or unread)."""
-    m = re.match(r"^(Chapter|Appendix) ([^:\s]+)", title)
+    m = _CHAPTER_NUMBER.match(title)
     if not m:
         return "", None
     n = m.group(2)
@@ -513,7 +601,7 @@ def _chapter_gaps(names: list[str]) -> dict[int, str]:
         expected = prev[1] + 1 if prev else 1
         n = expected if n is None else n
         if n > expected:
-            label = f"{word} {expected}" if word == "Chapter" else f"{word} {chr(ord('A') + expected - 1)}"
+            label = f"{word} {expected}" if word == _CHAPTER_WORD else f"{word} {chr(ord('A') + expected - 1)}"
             for g in range(prev[0] if prev else -1, k):
                 out[g] = label
         last[word] = (k, n)
@@ -547,9 +635,10 @@ def _column_head(own: list[Line], l: Line) -> bool:
     cells straight under it at its left edge. A picture's words have no such column beneath them."""
     if prose(l.text):
         return False
-    below = [x for x in own if x is not l and x.page == l.page and abs(x.box[0] - l.box[0]) <= 0.5 * l.height
-             and 0 <= x.box[1] - l.box[3] <= 4 * l.height]
-    return len(below) >= 2 and not any(prose(x.text) for x in below)
+    below = [x for x in own if x is not l and x.page == l.page
+             and abs(x.box[0] - l.box[0]) <= _COLUMN_EDGE * l.height
+             and 0 <= x.box[1] - l.box[3] <= _COLUMN_REACH * l.height]
+    return len(below) >= _COLUMN_CELLS and not any(prose(x.text) for x in below)
 
 
 def drop_art(own: list[Line], ctx: ParseContext, rescue: bool = True) -> list[Line]:
@@ -557,7 +646,7 @@ def drop_art(own: list[Line], ctx: ParseContext, rescue: bool = True) -> list[Li
     back from"): short lines set well in from the column's text edge, after a wide gap or another such line."""
     edges: dict[tuple[int, int], float] = {}
     for l in own:
-        if len(l.text) >= 30 and prose(l.text):
+        if len(l.text) >= _PROSE_LONG and prose(l.text):
             k = (l.page, page_column(l, ctx))
             edges[k] = min(edges.get(k, l.box[0]), l.box[0])
     flagged: list[bool] = []
@@ -565,8 +654,8 @@ def drop_art(own: list[Line], ctx: ParseContext, rescue: bool = True) -> list[Li
     for i, l in enumerate(own):
         edge = edges.get((l.page, page_column(l, ctx)))
         prev = own[i - 1] if i else None
-        gap = prev is not None and prev.page == l.page and l.box[1] - prev.box[1] >= 3 * l.height
-        inset = edge is not None and l.box[0] - edge > _ART_INSET * l.height and len(l.text.strip()) < 45
+        gap = prev is not None and prev.page == l.page and l.box[1] - prev.box[1] >= _ART_GAP * l.height
+        inset = edge is not None and l.box[0] - edge > _ART_INSET * l.height and len(l.text.strip()) < _ART_SHORT
         art = i > 0 and inset and (gap or art) and not _column_head(own, l)
         flagged.append(art)
     # a run set in from the edge that stops mid-sentence, with the text carrying on in lower case directly beneath it at
@@ -581,10 +670,10 @@ def drop_art(own: list[Line], ctx: ParseContext, rescue: bool = True) -> list[Li
             j += 1
         nxt = own[j + 1] if j + 1 < len(own) else None
         if nxt is not None and nxt.page == own[j].page and nxt.text.strip()[:1].islower() \
-                and not own[j].text.rstrip().endswith((".", "!", "?", "\"", "\u201d")) \
+                and not own[j].text.rstrip().endswith(_DROP_CAP_ENDS) \
                 and any(prose(x.text) for x in own[i:j + 1]) \
-                and -0.3 * nxt.height <= nxt.box[1] - own[j].box[3] <= 1.2 * nxt.height \
-                and nxt.box[0] <= own[j].box[0] + 0.3 * nxt.height:
+                and _RESCUE_ABOVE * nxt.height <= nxt.box[1] - own[j].box[3] <= _RESCUE_BELOW * nxt.height \
+                and nxt.box[0] <= own[j].box[0] + _RESCUE_INDENT * nxt.height:
             for k in range(i, j + 1):
                 flagged[k] = False
         i = j + 1
@@ -604,7 +693,7 @@ def drop_pull_quotes(own: list[Line], heads: int = 1, rescue: bool = True) -> li
     of `_QUOTE_WORDS` words or more, that is no heading (words in lower case: a heading is title case or capitals),
     with the neighbouring lines set `_QUOTE_JOIN` times as tall. A text's own heading lines are never one. The
     block is spliced into the middle of the entity's sentences otherwise (task 8)."""
-    if len(own) < heads + 4:
+    if len(own) < heads + _QUOTE_MIN_LINES:
         return own
     med = statistics.median(l.height for l in own)
     if not med:
@@ -614,7 +703,7 @@ def drop_pull_quotes(own: list[Line], heads: int = 1, rescue: bool = True) -> li
         return l.height >= k * med and not heading_words(l.text)
 
     seeds = {i for i in range(heads, len(own)) if tall(own[i], _QUOTE_TALL) and len(own[i].text.split()) >= _QUOTE_WORDS
-             and re.search(r"[a-z]{2}", own[i].text)}
+             and _QUOTE_LOWER.search(own[i].text)}
     if not seeds:
         return own
     drop = set(seeds)
@@ -678,21 +767,20 @@ def _title_like(t: str) -> bool:
     opening with a capital, no closing full stop or semicolon, no colon (a labelled field), every word capitalised
     but the small ones, fewer than three words in lower case (prose)."""
     t = _LABELLED.sub("", t.strip())  # "Variant: Encumbrance", "Optional Rule: Mad Winds": the name after the label
-    words = re.findall(r"[A-Za-z][A-Za-z'’-]*", t)
+    words = _WORD.findall(t)
     # a colon labels a field ("Skill Proficiencies: Insight, Intimidation"), a digit is a table's ("Huge -5"), a
     # full stop inside is a bold lead-in's ("Conflict Shapes the World's History. Powerful"): never a title here
-    if not words or len(t.split()) > _NET_WORDS or not t[:1].isupper() or t.endswith((".", ";")) or ":" in t \
-            or re.search(r"\d", t) or ". " in t:
+    if not words or len(t.split()) > _NET_WORDS or not t[:1].isupper() or t.endswith(_TITLE_ENDS) or ":" in t \
+            or _DIGIT.search(t) or _LEADIN_STOP in t:
         return False
     # a table's row: an abbreviation cell of two capitals ("Mechanus, the Clockwork Nirvana of LN", "Kiaransalee CE
     # Necromancy"), or a footnote marker ("Death, Grave,* Knowledge")
-    if "*" in t or any(re.fullmatch(r"[A-Z]{2}", w) and w.lower() not in _OPEN_END | {"or", "as", "is", "it", "no"}
-                       for w in words):
+    if _FOOTNOTE_MARK in t or any(_ACRONYM_CELL.fullmatch(w) and w.lower() not in _OPEN_END | _STRAY_WORDS
+                                  for w in words):
         return False
-    if prose(t) or not any(len(w) >= 3 for w in words):
+    if prose(t) or not any(len(w) >= _TITLE_WORD_MIN for w in words):
         return False
-    return all(w[:1].isupper() or w.lower() in _OPEN_END or w.lower() in ("her", "his", "its", "their", "or")
-               for w in words)
+    return all(w[:1].isupper() or w.lower() in _OPEN_END or w.lower() in _TITLE_JOINERS for w in words)
 
 
 # name words that name nothing by themselves: a heading holding one is not the entity's for that
@@ -705,8 +793,8 @@ def _names(t: str, names: set[str]) -> bool:
     """The line names the entity: the whole name is in it (squashed), or one of the name's own words is a whole
     word of it; a generic word ("Magic Item Price" holds "Item", "Magic") names nothing by itself."""
     s = squash_text(t)
-    words = {squash_text(w) for w in re.findall(r"[A-Za-z][A-Za-z'’-]*", t)}
-    return any(len(n) > 3 and n in s and " " in n for n in names) or bool(words & (names - _GENERIC))
+    words = {squash_text(w) for w in _WORD.findall(t)}
+    return any(len(n) > _NAME_MIN and n in s and " " in n for n in names) or bool(words & (names - _GENERIC))
 
 
 _ACRONYMS = {"dm": "DM", "dms": "DMs", "npc": "NPC", "npcs": "NPCs", "pc": "PC", "pcs": "PCs", "xp": "XP", "dc": "DC",
@@ -722,7 +810,7 @@ def trailing_heading(lines: list[Line], heads: int) -> str:
     prose, a heading-like line set taller than the entity's body text (GGR Flame-kin ends on "BOROS CREATURES" and its
     table, which are the next section's), else ''. Task 7 round 4."""
     body = lines[heads:]
-    if len(body) < 3:
+    if len(body) < _TRAILING_MIN_BODY:
         return ""
     tall = _TRAILING_TALL * statistics.median(l.height for l in lines)
     for k in range(len(body) - 1, 0, -1):
@@ -732,7 +820,8 @@ def trailing_heading(lines: list[Line], heads: int) -> str:
         t = l.text.strip()
         # set as a heading: taller than the body text, or in small caps (OCR mixed case, "BoRoS CreATuREs", or all
         # capitals), which a table's header row is not
-        small_caps = len(re.findall(r"[a-z][A-Z]", t)) >= 2 or (t.isupper() and len(re.findall(r"[A-Z]", t)) >= 6)
+        small_caps = len(_CASE_JUMP.findall(t)) >= _SMALL_CAPS_JUMPS \
+            or (t.isupper() and len(_CAPITAL.findall(t)) >= _TRAILING_CAPS)
         if (l.height >= tall or small_caps) and heading_words(l.text) and not _table_row(l.text) \
                 and body[k - 1].text.rstrip().endswith(SENTENCE_END):
             return (f"the text ends with the heading-like line {l.text.strip()!r} (p{l.page}) and the lines under it, "
@@ -750,14 +839,15 @@ def interior_heading(lines: list[Line], heads: int) -> str:
     a finished sentence, set taller than the body text or in small caps (a sibling's heading, a sub-heading, a page's
     running head: XGE "Describing a Complex Trap" holds "RUNNING A COMPLEX TRAP"), else ''. Task 7 round 4."""
     body = lines[heads:]
-    if len(body) < 4:
+    if len(body) < _INTERIOR_MIN_BODY:
         return ""
     med = statistics.median(l.height for l in lines)
     for k in range(1, len(body) - 1):
         t = body[k].text.strip()
-        small_caps = len(re.findall(r"[a-z][A-Z]", t)) >= 2 or (t.isupper() and len(re.findall(r"[A-Z]", t)) >= 5)
-        if (small_caps or body[k].height >= 1.15 * med) and len(t.split()) <= 6 and heading_words(t) \
-                and re.sub(r"[^a-z]", "", t.lower()) not in _OWN_PART_LABELS \
+        small_caps = len(_CASE_JUMP.findall(t)) >= _SMALL_CAPS_JUMPS \
+            or (t.isupper() and len(_CAPITAL.findall(t)) >= _INTERIOR_CAPS)
+        if (small_caps or body[k].height >= _INTERIOR_TALL * med) and len(t.split()) <= _INTERIOR_WORDS \
+                and heading_words(t) and _NON_LOWER.sub("", t.lower()) not in _OWN_PART_LABELS \
                 and body[k - 1].text.rstrip().endswith(SENTENCE_END) and prose(body[k + 1].text):
             return f"the text holds the heading-like line {t!r} (p{body[k].page}) over prose: another section's heading?"
     return ""
@@ -778,9 +868,10 @@ def _headerish(t: str) -> bool:
     """Two words or more, every one capitalised, in capitals or a short lower-case joiner ("TINY SmaLl or Medium
     LARGE"), no digit and no closing punctuation: a heading or a table's column header, no prose."""
     t = t.strip()
-    words = re.findall(r"[A-Za-z][A-Za-z'’-]*", t)
-    return (sum(w[:1].isupper() for w in words) >= 2 and len(t.split()) <= 10 and not re.search(r"[\d,.;:!?]", t) and not prose(t)
-            and all(w[:1].isupper() or len(w) <= 3 for w in words))
+    words = _WORD.findall(t)
+    return (sum(w[:1].isupper() for w in words) >= _HEADERISH_CAPS and len(t.split()) <= _HEADERISH_WORDS
+            and not _HEADERISH_PUNCT.search(t) and not prose(t)
+            and all(w[:1].isupper() or len(w) <= _JOINER_MAX for w in words))
 
 
 def swallowed_heading(name: str, lines: list[Line], heads: int, claimed: frozenset | set = frozenset()) -> str:
@@ -804,7 +895,7 @@ def swallowed_heading(name: str, lines: list[Line], heads: int, claimed: frozens
     last = body[-1].text.strip()
     if last.endswith(":"):
         return f"the text ends on a label ({last[-40:]!r}, p{body[-1].page}): the text it introduces is missing"
-    if len(body) >= 2 and _headerish(last) and not last.endswith(SENTENCE_END) and not _table_row(last):
+    if len(body) >= _TAIL_MIN_BODY and _headerish(last) and not last.endswith(SENTENCE_END) and not _table_row(last):
         return (f"the text ends on the heading-like line {last!r} (p{body[-1].page}), no prose and no row: the next "
                 "section's heading or a table's caption and header with no rows")
     if _RANGE_ROW.match(body[0].text.strip()):
@@ -812,25 +903,26 @@ def swallowed_heading(name: str, lines: list[Line], heads: int, claimed: frozens
                 f"heading {name!r} is a table's column header read as a section")
     names = name_words(name)
     own_sq = squash_text(name)
-    own_alpha = frozenset(re.findall(r"[a-z]{4,}", name.lower()))
+    own_alpha = frozenset(_ALPHA4.findall(name.lower()))
     stem = lambda w: w[:-1] if w.endswith("s") else w  # noqa: E731  ("NPC FEATURES" in "Creating NPCs")
-    own_stems = {stem(w) for w in re.findall(r"[a-z]{3,}", name.lower())}
+    own_stems = {stem(w) for w in _ALPHA3.findall(name.lower())}
     for k, l in enumerate(body[:-1], 1):
         t = l.text.strip()
-        letters = re.sub(r"[^A-Za-z]", "", t)
-        label = {stem(w) for w in re.findall(r"[a-z]{3,}", t.lower())}
-        if 1 <= len(t.split()) <= 3 and t.isupper() and len(letters) >= 6 \
-                and not re.search(r"\d", t) and not _names(t, names) and not prose(t) and not label & own_stems \
+        letters = _NON_LETTER.sub("", t)
+        label = {stem(w) for w in _ALPHA3.findall(t.lower())}
+        if 1 <= len(t.split()) <= _LABEL_WORDS and t.isupper() and len(letters) >= _CAPS_LABEL_LETTERS \
+                and not _DIGIT.search(t) and not _names(t, names) and not prose(t) and not label & own_stems \
                 and squash_text(t) not in _OWN_PART_LABELS:
             return f"the text holds the capitals label {t!r} (p{l.page}) over a table: another section's heading"
         # the same words with another qualifier (a digit, a range): the title of a table of the same series
-        if own_alpha and not prose(t) and len(t.split()) <= 8 and squash_text(t) != own_sq and t[:1].isupper() \
-                and frozenset(re.findall(r"[a-z]{4,}", t.lower())) == own_alpha and re.search(r"\d", t):
+        if own_alpha and not prose(t) and len(t.split()) <= _QUALIFIED_WORDS and squash_text(t) != own_sq \
+                and t[:1].isupper() and frozenset(_ALPHA4.findall(t.lower())) == own_alpha and _DIGIT.search(t):
             return f"the text holds a heading like its own name, {t!r} (p{l.page}): another entry's"
     if claimed:
-        sq_claimed = {squash_text(c) for c in claimed if len(c) >= 4} - {own_sq}
-        led = {m.group(1) for l in body if (m := _LEADIN.match(l.text.strip())) and squash_text(m.group(1)) in sq_claimed}
-        if len(led) >= 2:
+        sq_claimed = {squash_text(c) for c in claimed if len(c) >= _CLAIMED_MIN} - {own_sq}
+        led = {m.group(1) for l in body
+               if (m := _LEADIN.match(l.text.strip())) and squash_text(m.group(1)) in sq_claimed}
+        if len(led) >= _LEADINS_MIN:
             return f"the text holds the lead-ins of other entities ({', '.join(sorted(led)[:3])}): another section's"
     return ""
 
@@ -841,9 +933,9 @@ def odd_opening(name: str, lines: list[Line], heads: int, claimed: frozenset | s
     heading, so the heading is a label over a float or a column break, ERLW "The Hilt" over Wards of Sharn's
     sentence), or its name is no printed heading (a period inside a word, an unclosed bracket, a sentence's length:
     TCE art text "TIDAL WAVE BAT.FUR", SCC "If the Charisma (Deception) and Dexterity (Sleight")."""
-    if re.search(r"[A-Za-z]\.[a-z]", name) or name.count("(") != name.count(")") or len(name.split()) >= _LONG_NAME:
+    if _PERIOD_IN_WORD.search(name) or name.count("(") != name.count(")") or len(name.split()) >= _LONG_NAME:
         return f"the name {name!r} is no printed heading: a period inside a word, an unclosed bracket or a sentence"
-    if re.search(r"(?i)\b(?:rules?|variants?)\s*:", name):
+    if _RULE_LABEL.search(name):
         return (f"the name {name!r} holds a rule's label: a labelled heading is the Rule parser's, and the OCR lost "
                 "part of this one")
 
@@ -858,11 +950,11 @@ def odd_opening(name: str, lines: list[Line], heads: int, claimed: frozenset | s
         return tail
     last = lines[-1] if len(lines) > heads else None
     # (a table's row, with a number in it, or a footnote ("*Might involve a rival") has no full stop)
-    if last is not None and prose(last.text) and not re.search(r"[.!?:;)\]\"'”’]$", last.text.rstrip()) \
-            and not re.search(r"\d", last.text) and not last.text.lstrip().startswith("*"):
+    if last is not None and prose(last.text) and not _UNFINISHED_END.search(last.text.rstrip()) \
+            and not _DIGIT.search(last.text) and not last.text.lstrip().startswith(_FOOTNOTE_MARK):
         return (f"the text ends in a sentence that is not finished ({last.text.strip()[-40:]!r}, p{last.page}): "
                 "the rest of it is printed elsewhere")
-    words = [w.lower() for w in re.findall(r"[A-Za-z]{5,}", name)]
+    words = [w.lower() for w in _ALPHA5.findall(name)]
     if len(words) != len(set(words)):
         return f"the name {name!r} repeats a word: two column headings of a table read as one heading"
     body_at = next((k for k in range(heads, len(lines)) if lines[k].text.strip()), None)
@@ -871,10 +963,10 @@ def odd_opening(name: str, lines: list[Line], heads: int, claimed: frozenset | s
         body = None  # a table's column header (a die, "Desired Offering") is the table's own, not a wrapped heading
     # the line under the heading is a short title-like fragment set like the heading: the heading wraps onto it
     # ("Moving Around Other" / "CREATURES"; "Weak Monsters And High-Level" / "CHARACTERS")
-    if body is not None and 0 < len(body.text.split()) <= 3 and not re.search(r"[.!?:;,]$", body.text.strip()) \
-            and body.text.strip()[:1].isupper() and lines[0].height and body.height >= 0.85 * lines[0].height \
+    if body is not None and 0 < len(body.text.split()) <= _WRAP_WORDS and not _FRAGMENT_END.search(body.text.strip()) \
+            and body.text.strip()[:1].isupper() and lines[0].height and body.height >= _WRAP_HEIGHT * lines[0].height \
             and body.page == lines[0].page \
-            and re.sub(r"[^a-z0-9]", "", body.text.lower()) not in re.sub(r"[^a-z0-9]", "", name.lower()):
+            and _SQUASH.sub("", body.text.lower()) not in _SQUASH.sub("", name.lower()):
         return (f"the line under {name!r} (p{body.page}), {body.text.strip()!r}, is set like the heading: the heading "
                 "may wrap onto it")
     if body is not None and body.text.strip()[:1].islower():
@@ -884,13 +976,13 @@ def odd_opening(name: str, lines: list[Line], heads: int, claimed: frozenset | s
 
 
 def squash_text(t: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", t.lower())
+    return _SQUASH.sub("", t.lower())
 
 
 def name_words(name: str) -> set[str]:
     """The words a line must hold to name the entity: its name's words of three letters or more, squashed, and the
     whole name ("Avandra, the Change Bringer" -> avandra, change, bringer, ...)."""
-    words = {squash_text(w) for w in re.findall(r"[A-Za-z][A-Za-z'’-]*", name) if len(w) >= 3}
+    words = {squash_text(w) for w in _WORD.findall(name) if len(w) >= _NAME_WORD_MIN}
     words -= {squash_text(w) for w in _OPEN_END} | {"the"}
     whole = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 ]", "", name).lower()).strip()
     return words | ({whole} if " " in whole else set()) - {""}
@@ -903,7 +995,7 @@ def _table_row(t: str) -> bool:
     """A table's row or header: opens with a number or a die, or holds two numbers or more ("Dungeon 20 sq./min.
     30 sq./min.")."""
     t = t.strip()
-    return bool(_ROW_LINE.match(t)) or len(re.findall(r"(?<![A-Za-z])[+-]?\d+", t)) >= 2
+    return bool(_ROW_LINE.match(t)) or len(_ROW_NUMBER.findall(t)) >= _ROW_NUMBERS
 
 
 def _body_prose(t: str) -> bool:
@@ -932,7 +1024,7 @@ def foreign_lines(own: list[Line], heads: int, names: set[str], starts: set[int]
     ("roll on the Carousing table" / "CAROUSING"), a header over rows (digits), a list after a colon, or the wrapped
     second line of a heading the reader read. Each reason names the line and its page."""
     body = own[heads:]
-    if len(body) < 2:
+    if len(body) < _NET_MIN_BODY:
         return []
     med = median_height(body)
     out: list[str] = []
@@ -944,16 +1036,16 @@ def foreign_lines(own: list[Line], heads: int, names: set[str], starts: set[int]
         named = _names(t, names)
         if id(l) in starts or k == heads and _title_like(t):
             continue  # a subtitle straight under the heading is the entity's own (a deity's epithets)
-        if l.height >= _NET_DISPLAY * med and not named and len(t) >= 3 and not prose(t):
+        if l.height >= _NET_DISPLAY * med and not named and len(t) >= _NET_TITLE_MIN and not prose(t):
             # a display-sized title over prose is a heading set large that the reader did not read
             over = nxt is not None and _title_like(t) and _body_prose(nxt.text)
             out.append(f"{what} is set {l.height / med:.1f}x the text's line height: "
                        + ("a title over prose the reader did not read as a heading" if over else "display text or a caption"))
             continue
         words = t.split()
-        if (len(words) >= _NET_CAPS and not named and not re.search(r"\d", t)
-                and all(w.isupper() for w in words if re.search(r"[A-Za-z]", w))
-                and sum(bool(re.search(r"[A-Za-z]", w)) for w in words) >= _NET_CAPS):
+        if (len(words) >= _NET_CAPS and not named and not _DIGIT.search(t)
+                and all(w.isupper() for w in words if _ALPHA.search(w))
+                and sum(bool(_ALPHA.search(w)) for w in words) >= _NET_CAPS):
             out.append(f"{what} is set in capitals: a caption or display text")
             continue
         if prev is None or nxt is None or not _title_like(t):
@@ -961,7 +1053,7 @@ def foreign_lines(own: list[Line], heads: int, names: set[str], starts: set[int]
         # the entity's own table or list: a title the text names just before it ("roll on the Carousing table" /
         # "CAROUSING"), a header over rows, a list after a colon, or the wrapped second line of a heading the
         # reader read ("Moving Around Other" / "CREATURES")
-        before = squash_text(" ".join(x.text for x in own[max(heads, k - 4):k]))
+        before = squash_text(" ".join(x.text for x in own[max(heads, k - _NET_BEFORE):k]))
         if squash_text(t) in before or _table_row(nxt.text) or prev.text.rstrip().endswith(":") \
                 or id(prev) in starts:
             continue

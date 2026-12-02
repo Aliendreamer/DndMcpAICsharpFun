@@ -96,9 +96,9 @@ from . import ParseContext, Parsed
 from .boundary_trim import trim_own
 from .charcommon import DICE_HEADER, SENTENCE_END, SMALL_WORDS, character_body, prose_entries, set_apart, squash
 from .rule import rules_chapter
-from .sections import (_SUB_STEP, UNKNOWN_CHAPTER, Section, chapter_titles, display_lines, drop_art, drop_dangling,
-                       fix_acronyms, foreign_lines, heading_words, line_key, name_words, odd_opening, prose,
-                       read_sections)
+from .sections import (_END_CLOSE, _END_HOLDS, _HEADING_WORDS, _SUB_STEP, _WORD, UNKNOWN_CHAPTER, Section,
+                       chapter_titles, display_lines, drop_art, drop_dangling, fix_acronyms, foreign_lines,
+                       heading_words, line_key, name_words, odd_opening, prose, read_sections)
 
 # the types a world section is read as, in the order the assembler extracts them
 WORLD_SECTION_TYPES = (EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE)
@@ -155,7 +155,7 @@ _TALL_LINE = 1.15  # a line this many times the section's median line height is 
 _MIN_PROSE = 2  # a section holds this many prose lines at least
 _HEAD_LINES = 3  # a heading wraps onto this many lines at most
 _TOP_LEVEL = 1  # a chapter's top headings: the level of its entries or containers
-_HEAD_WORD = re.compile(r"[A-Za-z][A-Za-z'’-]*")  # a word of a heading
+_HEAD_WORD = _WORD  # a word of a heading
 _OF_SPLIT = re.compile(r"(?i)\s+of\s+")  # "Nations of Khorvaire": the head noun is the last word before "of"
 _GERUND = "ing"  # "Creating Domains of Dread" names an activity: a word of this ending before the head noun ...
 _GERUND_MIN = 4  # ... longer than this many letters
@@ -169,7 +169,6 @@ _LEFTOVER_HELD = 2  # a section is an owner's leftover when it holds this many o
 _LEFTOVER_SHARE = 0.1  # ... or this share of its lines
 _PLAIN_MIN = 3  # a name's plural "s" comes off a name longer than this
 _ENTRY_TITLE_MIN = 4  # another entry's title names it when it is this many letters long at least
-_HEADING_WORDS = 8  # a heading line holds this many words at most
 _HEADING_WORD_MIN = 3  # ... one of this many letters at least
 _HEADING_ENDS = (".", ",", ";", "-")  # a heading line does not end in one (a bold lead-in ends in a full stop)
 _APOSTROPHE_WORD = re.compile(r"[a-z]['’][A-Z]")  # "d'Arc": a capital after an apostrophe still heads a word
@@ -185,8 +184,6 @@ _WORD_TOKEN = re.compile(r"[^A-Za-z]*[A-Za-z][A-Za-z'’-]{2,}[^A-Za-z]*")  # a 
 _NOISE_TOKEN = re.compile(r"[A-Za-z]{2}")  # a token with two letters in a row is no noise
 _LOWER_WORD = re.compile(r"[a-z]+")  # a god's name and a heading, as lower-case words
 _GOD_ALIAS = re.compile(r",| \(")  # a god's name ends at its title ("Melora, Goddess") or its aside
-_END_CLOSE = "close"  # a section's end reason when the stopping heading is barely larger than its widest sub-heading
-_END_HOLDS = "holds"  # a section's end reason when it holds a heading not clearly smaller than its own
 _TITLE_OVER_PROSE = "title over prose"  # the structural net's reason naming an unread title
 _PEER_STEPS = 3  # a parent that held a heading within this many `_SUB_STEP`s of its own has peers for sub-sections
 _LEADIN_STEPS = 2  # a lead-in parent has a sub-section barely smaller, within this many `_SUB_STEP`s

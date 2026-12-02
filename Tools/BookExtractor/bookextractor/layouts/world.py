@@ -11,52 +11,14 @@ from __future__ import annotations
 
 from ..entity_types import EntityType
 from ..model import Line
-from ..parsers import ParseContext, Parsed, charcommon, rule, sections, world
+from ..parsers import ParseContext, Parsed, rule, world
 from . import register
+from .sections import SectionConstants
 from .simple import _Interleaved2014Layout
 
 
-class _SectionLayout(_Interleaved2014Layout):
-    """What the section reader recognises: chapter titles, headings, art and quotes, and the structural net."""
-    CHAPTER = sections._CHAPTER  # "Chapter 2", "Appendix B" opening a chapter title
-    BARE_CHAPTER = sections._BARE_CHAPTER
-    CHAPTER_HEIGHT = sections._CHAPTER_HEIGHT
-    UNKNOWN_CHAPTER = sections.UNKNOWN_CHAPTER  # the title of a chapter whose title was not read
-    MAP_CAPTION = sections._MAP_CAPTION  # "MAP 3.4: DEMENTLIEU"
-    ABILITY_ROW = sections._ABILITY_ROW
-    ORDINAL = sections._ORDINAL
-    HEAD_SIZE = sections._HEAD_SIZE
-    SUB_STEP = sections._SUB_STEP  # a sub-heading is set this much (relative) smaller than its section's heading
-    OPEN_END = sections._OPEN_END
-    OPEN_DROP = sections._OPEN_DROP
-    DISPLAY = sections._DISPLAY
-    DISPLAY_LINES = sections._DISPLAY_LINES
-    CLOSE = sections._CLOSE
-    NUMBERED_ROW = sections._NUMBERED_ROW
-    SIBLINGS = sections._SIBLINGS
-    STEP = sections._STEP  # "4. Describe Your Character"
-    ART_INSET = sections._ART_INSET
-    QUOTE_TALL = sections._QUOTE_TALL
-    QUOTE_JOIN = sections._QUOTE_JOIN
-    QUOTE_WORDS = sections._QUOTE_WORDS
-    QUOTE_PITCH = sections._QUOTE_PITCH
-    QUOTE_CLEAR = sections._QUOTE_CLEAR
-    NET_WORDS = sections._NET_WORDS
-    NET_DISPLAY = sections._NET_DISPLAY
-    NET_CAPS = sections._NET_CAPS
-    LABELLED = sections._LABELLED  # "Variant:", "Optional Rule:" before a rule's name
-    GENERIC = sections._GENERIC
-    ACRONYMS = sections._ACRONYMS
-    LONG_NAME = sections._LONG_NAME
-    TRAILING_TALL = sections._TRAILING_TALL
-    OWN_PART_LABELS = sections._OWN_PART_LABELS
-    RANGE_ROW = sections._RANGE_ROW
-    LEADIN = sections._LEADIN
-    ROW_LINE = sections._ROW_LINE
-    DICE_HEADER = charcommon.DICE_HEADER
-    SENTENCE_END = charcommon.SENTENCE_END
-    SMALL_WORDS = charcommon.SMALL_WORDS
-
+class _SectionLayout(_Interleaved2014Layout, SectionConstants):
+    """A layout that reads through the section reader (its recognition constants are `SectionConstants`)."""
 
 class Rule2014Layout(_SectionLayout):
     entity_type = EntityType.RULE
