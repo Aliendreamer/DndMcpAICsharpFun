@@ -67,6 +67,12 @@ _DICE = re.compile(r"^\d+d\d+$")
 _SHOTS = re.compile(r"^(\d+)\s+shots?$", re.I)
 _WEAPON_GROUP = re.compile(r"(simple|martial)\s*(melee|ranged)\s*weapons?", re.I)
 _ARMOR_GROUP = {"light": "LA", "medium": "MA", "heavy": "HA"}
+SHIELD_GROUP = re.compile(r"shields?")  # a table sub-heading (lower-cased) whose rows are shields
+FIREARMS_HEADING = "firearms"  # a page with this heading (letters only, lower-case) holds firearm weapons
+AMMUNITION_GROUP = re.compile(r"ammunition", re.I)  # a table sub-heading whose rows are items, not weapons
+PROSE_WEAPON_LEAD = re.compile(r"^an? [a-z].* is an? (simple|martial)\b", re.I)  # "A <name> is a martial weapon"
+ARMOR_ANCHOR_STAT = "Cost"  # the stat line an armor printed outside a table opens with
+ARMOR_REQUIRED_STAT = "AC"  # a stat line such an armor must also have
 _AC = re.compile(r"^(\d+)(\s*\+\s*dex(?:terity)?\s+modifier(?:\s*\(max\s+2\))?)?$", re.I)
 _SHIELD_AC = re.compile(r"^\+\s*(\d+)$")
 _STRENGTH = re.compile(r"^str(?:ength)?\.?\s*(\d+)$", re.I)
@@ -339,10 +345,6 @@ def _weapon_tables(page: Page) -> list[tuple[RowTable, str | None]]:
     return out
 
 
-FIREARMS_HEADING = "firearms"  # a page with this heading (letters only, lower-case) holds firearm weapons
-AMMUNITION_GROUP = re.compile(r"ammunition", re.I)  # a table sub-heading whose rows are items, not weapons
-
-
 def parse_weapons(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     from ..layouts import parse_as
     return parse_as(EntityType.WEAPON, body, ctx)
@@ -367,7 +369,7 @@ def read_weapons(body: list[Line], ctx: ParseContext) -> list[Parsed]:
 # ---------- armor ----------
 def _armor_type(group: str | None) -> str | None:
     g = (group or "").strip().lower()
-    if re.fullmatch(r"shields?", g):
+    if SHIELD_GROUP.fullmatch(g):
         return "S"
     m = re.fullmatch(r"(light|medium|heavy)\s*armou?r", g)
     return _ARMOR_GROUP[m.group(1)] if m else None
@@ -480,7 +482,7 @@ def _armor_blocks(L: list[Line]) -> list[Parsed]:
     i = 0
     while i < len(L):
         m = _STAT.match(L[i].text.strip())
-        if not m or m.group(1) != "Cost":
+        if not m or m.group(1) != ARMOR_ANCHOR_STAT:
             i += 1
             continue
         stats: dict[str, str] = {}
@@ -490,7 +492,7 @@ def _armor_blocks(L: list[Line]) -> list[Parsed]:
             stats[mm.group(1)] = mm.group(2).strip()
             j += 1
         h = next((k for k in range(i - 1, max(-1, i - 12), -1) if is_heading(L, k)), None)
-        if "AC" not in stats or h is None or any(L[k].page != L[i].page or abs(L[k].box[0] - L[i].box[0]) >
+        if ARMOR_REQUIRED_STAT not in stats or h is None or any(L[k].page != L[i].page or abs(L[k].box[0] - L[i].box[0]) >
                                                  2 * L[i].height for k in range(h, i)):
             i = j
             continue
@@ -540,9 +542,6 @@ _PROSE_WEAPON = re.compile(
     r"(?: It has the (?P<props>(?:[a-z, -]|\([^()]*\))+?) propert(?:y|ies)"
     r"(?P<special> and the following special property)?)?",
     re.I)
-
-
-PROSE_WEAPON_LEAD = re.compile(r"^an? [a-z].* is an? (simple|martial)\b", re.I)  # "A <name> is a martial weapon"
 
 
 def _prose_weapons(L: list[Line]) -> list[Parsed]:

@@ -20,8 +20,12 @@ class Weapon2014Layout(_Interleaved2014Layout):
     FIREARM_AGES = equipment.FIREARM_AGES  # a firearm table's first header is "<age> Item"
     FIREARMS_HEADING = equipment.FIREARMS_HEADING
     AMMUNITION_GROUP = equipment.AMMUNITION_GROUP  # rows under this sub-heading are items, not weapons
+    FIRST_HEADERS = equipment._FIRST_HEADERS  # a table's first header cell
+    WEAPON_GROUP = equipment._WEAPON_GROUP  # a sub-heading naming a weapon category
     PROSE_LEAD = equipment.PROSE_WEAPON_LEAD  # a weapon described in prose
     PROSE_WEAPON = equipment._PROSE_WEAPON
+    PRICE_BRACKET = equipment._PRICE_BRACKET
+    MONEY = equipment._MONEY
 
 
 class Armor2014Layout(_Interleaved2014Layout):
@@ -30,6 +34,11 @@ class Armor2014Layout(_Interleaved2014Layout):
     HEADERS = equipment.ARMOR_HEADERS  # an armor table's header cells
     STAT_LINE = equipment._STAT  # "Cost: / AC: / Stealth: / Weight:" lines of armor printed outside a table
     ARMOR_KIND = equipment._ARMOR_KIND
+    FIRST_HEADERS = equipment._FIRST_HEADERS
+    ARMOR_GROUP = equipment._ARMOR_GROUP  # a sub-heading naming a kind of armor -> its type code
+    SHIELD_GROUP = equipment.SHIELD_GROUP
+    ANCHOR_STAT = equipment.ARMOR_ANCHOR_STAT
+    REQUIRED_STAT = equipment.ARMOR_REQUIRED_STAT
 
 
 class Item2014Layout(_Interleaved2014Layout):
@@ -44,6 +53,19 @@ class Item2014Layout(_Interleaved2014Layout):
     GOODS = gear._GOODS
     RANGE_PRICE = gear._RANGE_PRICE
     COST_CELL = gear._COST_CELL
+    TACK_TITLE = gear.TACK_TITLE
+    PACK_INCLUDES = gear.PACK_INCLUDES
+    CURRENCY_VALUE_HEAD = gear.CURRENCY_VALUE_HEAD
+    CURRENCY_WORD = gear.CURRENCY_WORD
+    FOOTNOTE_START = gear.FOOTNOTE_START
+    FOOTNOTE_ONLY = gear._FOOTNOTE_ONLY
+    CHAPTER_RUNNING_HEAD = gear.CHAPTER_RUNNING_HEAD
+    CHAPTER = gear._CHAPTER
+    TIER = gear._TIER  # "1,000 gp gemstones"
+    STONE = gear._STONE
+    LEAD = gear._LEAD
+    COLON_LEAD = gear._COLON_LEAD
+    METAL = gear._METAL
 
 
 for _layout in (Weapon2014Layout, Armor2014Layout, Item2014Layout):

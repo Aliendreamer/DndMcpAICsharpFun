@@ -43,7 +43,7 @@ from ..model import Line, Page
 from ..tables import Row, RowTable, read_row_tables
 from . import ParseContext, Parsed
 from .charcommon import SENTENCE_END, indented, prose_entries, title_case
-from .equipment import (_MONEY, ARMOR_HEADERS, WEAPON_HEADERS, _rows, _table_checks, _weapon_tables, cost_check,
+from .equipment import (_MONEY, AMMUNITION_GROUP, ARMOR_HEADERS, WEAPON_HEADERS, _rows, _table_checks, _weapon_tables, cost_check,
                         cost_value, is_heading, money_check, weight_check, weight_value)
 from .monster import _join_text
 from .monster import _title as title_name
@@ -65,6 +65,12 @@ _TITLES: dict[str, str | None] = {
     "food, drink, and lodging": "FD", "trade goods": "TG", "standard exchange rates": "$C", "explosives": "EXP|DMG",
     "tack, harness, and drawn vehicles": None,
 }
+TACK_TITLE = "tack, harness, and drawn vehicles"  # the mixed table whose rows are drawn vehicles or tack
+PACK_INCLUDES = "Includes"  # a pack's lead-in continues "Includes ..."
+CURRENCY_VALUE_HEAD = re.compile(r"^value\b", re.I)  # the currency matrix's value column header
+CURRENCY_WORD = re.compile(r"\bcurrency\b", re.I)  # a currency matrix's row label
+FOOTNOTE_START = re.compile(r"^[*†‡]+\s*[A-Z]")  # a table footnote ("* You can also strap items ...")
+CHAPTER_RUNNING_HEAD = re.compile(r"(?i)^(chapter|part)\s+\d+\s*\|")  # a running head naming the chapter
 # the "Tack, Harness, and Drawn Vehicles" table: a row naming one of the drawn vehicles is VEH, any other row
 # (bridles, saddles, barding, feed, stabling) TAH
 _DRAWN = {"carriage", "cart", "chariot", "sled", "wagon"}
@@ -161,7 +167,7 @@ def _table_item(r: Row, t: RowTable, suspect: str | None, title: str | None) -> 
         checks.append(_from_group(name, f"sub-heading {group!r}", r.label))
     f: dict = {}
     kind = _GROUPS.get(gkey) or (_TITLES.get(title) if title else None)
-    if title == "tack, harness, and drawn vehicles":
+    if title == TACK_TITLE:
         kind = "VEH" if _norm(name).split(",")[0].strip() in _DRAWN else "TAH"
     _set(f, "type", kind)
     if "cp" in raw and "Coin" in t.headers:
@@ -197,7 +203,7 @@ def _ammunition(page: Page, seen: set) -> list[Parsed]:
     """Ammunition rows of the firearms tables (type AF|DMG). A label printed under more than one age is prefixed
     with its table's age."""
     got = [(r, t, suspect, age) for tb, a in _weapon_tables(page) for r, t, suspect, age in _rows([tb], set(), a)
-           if age and r.group and re.fullmatch(r"ammunition", r.group.strip(), re.I) and _new(r, seen)]
+           if age and r.group and AMMUNITION_GROUP.fullmatch(r.group.strip()) and _new(r, seen)]
     labels = [r.label.lower() for r, *_ in got]
     out: list[Parsed] = []
     for r, t, suspect, age in got:
@@ -429,12 +435,12 @@ def _outside_tables(body: list[Line], boxes: dict[int, list[tuple]]) -> list[Lin
         t = l.text.strip()
         # a table's footnote ("* You can also strap items ..." and its wrapped lines), a running head or foot
         # ("CHAPTER 4 | CLASSES", "PART 1 | EQUIPMENT") and a page number ("15:") are not text either
-        if re.match(r"^[*†‡]+\s*[A-Z]", t):
+        if FOOTNOTE_START.match(t):
             footnote = True
         if footnote:
             footnote = not t.endswith(SENTENCE_END)
             continue
-        if inside(l) or re.match(r"(?i)^(chapter|part)\s+\d+\s*\|", t) or re.fullmatch(r"\d{1,3}\W?", t):
+        if inside(l) or CHAPTER_RUNNING_HEAD.match(t) or re.fullmatch(r"\d{1,3}\W?", t):
             continue
         out.append(l)
     return out
@@ -497,7 +503,7 @@ def _packs(L: list[Line]) -> list[Parsed]:
     out = []
     for m, s, idx in _paragraphs(L):
         paren = m.group("paren")
-        if not paren or not _PACK.match(m.group("name")) or not m.group("rest").startswith("Includes"):
+        if not paren or not _PACK.match(m.group("name")) or not m.group("rest").startswith(PACK_INCLUDES):
             continue
         name = m.group("name")
         f: dict = {"type": "G"}
@@ -676,11 +682,11 @@ def _currency_matrix(page: Page) -> list[Parsed]:
     it names nothing and is not read."""
     out: list[Parsed] = []
     for hd in page.lines:
-        if not re.match(r"^value\b", hd.text.strip(), re.I):
+        if not CURRENCY_VALUE_HEAD.match(hd.text.strip()):
             continue
         h = hd.height
         title = [l for l in page.lines if l.box[3] <= hd.box[1] + 2 and hd.box[1] - l.box[3] < 3 * h and
-                 abs(l.box[0] - hd.box[0]) < 3 * h and re.search(r"\bcurrency\b", l.text, re.I)]
+                 abs(l.box[0] - hd.box[0]) < 3 * h and CURRENCY_WORD.search(l.text)]
         if not title:
             continue
         vals = []
