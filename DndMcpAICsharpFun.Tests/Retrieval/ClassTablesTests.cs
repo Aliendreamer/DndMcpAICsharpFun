@@ -121,6 +121,38 @@ public class ClassTablesTests
             .Should().Be("Rage. In battle, you fight with primal ferocity.");
     }
 
+    private static readonly string Rogue2024 = """
+    {"name":"Rogue","source":"XPHB",
+     "classTableGroups":[{"colLabels":["Sneak Attack"],"rows":[
+    """ + string.Join(",", Enumerable.Range(1, 20).Select(l => $"[{{\"type\":\"dice\",\"toRoll\":[{{\"number\":{(l + 1) / 2},\"faces\":6}}]}}]")) + """
+     ]}],
+     "classFeatures":["Expertise|Rogue||1","Evasion|Rogue||7","Reliable Talent|Rogue||7","Improved Cunning Strike|Rogue||11","Stroke of Luck|Rogue||20"]}
+    """;
+
+    // The served 2024 text: line breaks collapsed, header "Level Bonus Class Features", rows "1 +2 ..." to "20 +6 ...".
+    private const string Served2024 =
+        "These features are listed in the Rogue Features table. Level l: Expertise\nLevel Bonus Class Features 1 +2 Expertise, Sneak Attack " +
+        "2 +2 Cunning Action 3 +2 Rogue Subclass, Steady Aim 7 +3 Evasion, Reliable Talent 11 +4 Improved Cunning Strike " +
+        "19 +6 Epic Boon 20 +6 Stroke of Luck Level 2: Cunning Action\nLevel3: Rogue Subclass";
+
+    [Fact]
+    public void A_2024_table_with_plain_level_rows_is_swapped_for_the_named_lines()
+    {
+        var text = ClassTables.Relabel(Served2024, "Rogue", Lines(Rogue2024));
+
+        text.Should().StartWith("These features are listed in the Rogue Features table. Level l: Expertise\nThe Rogue table, by level:\nLevel 1:");
+        text.Should().Contain("Level 11:").And.Contain("Improved Cunning Strike").And.Contain("6d6");
+        text.Should().NotContain("11 +4 Improved").And.NotContain("Level Bonus Class Features");
+        text.Should().EndWith("\nLevel 2: Cunning Action\nLevel3: Rogue Subclass");
+    }
+
+    [Fact]
+    public void A_bare_level_and_bonus_in_prose_is_not_a_table()
+    {
+        var prose = "Armor Class 12 +2 from Dexterity. At level 1 +2 is the bonus. Later, 20 +6 damage in total.";
+        ClassTables.Relabel(prose, "Rogue", Lines(Rogue2024)).Should().Be(prose);
+    }
+
     [Fact]
     public void Only_a_class_with_known_lines_is_changed()
     {

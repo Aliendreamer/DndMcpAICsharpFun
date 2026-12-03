@@ -39,12 +39,21 @@ public sealed partial class ClassTables
         // The title just above the first row ("The BArBArian Proficiency Rage Level Bonus ...").
         var start = first.Index;
         var lookBack = Math.Max(0, start - 160);
-        var title = new Regex($@"\bThe\s+{Regex.Escape(className)}\b", RegexOptions.IgnoreCase | RegexOptions.RightToLeft)
+        var title = new Regex($@"\bThe\s+{Regex.Escape(className)}\b(?!\s+Features\s+table)", RegexOptions.IgnoreCase | RegexOptions.RightToLeft)
             .Match(text, lookBack, start - lookBack);
         if (title.Success) start = title.Index;
 
+        // 2024: "<Class> Features" (not "the Rogue Features table") or the column header, just above the first row.
+        var near = Math.Max(0, first.Index - 100);
+        var features = new Regex($@"\b{Regex.Escape(className)}\s+Features\b(?!\s+table)", RegexOptions.IgnoreCase | RegexOptions.RightToLeft)
+            .Match(text, near, first.Index - near);
+        if (features.Success && features.Index < start) start = features.Index;
+        var header = TableHeader().Match(text, near, first.Index - near);
+        if (header.Success && header.Index < start) start = header.Index;
+
         // The last row runs on until the first word that is not one of its cells: the prose resumes there.
-        var cells = Words(lines[^1]).Append("—").Append("-").ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // (Not the line's own "Level 20:" lead, or a following "Level 2: ..." would be eaten.)
+        var cells = Words(lines[^1]).Skip(2).Append("—").Append("-").ToHashSet(StringComparer.OrdinalIgnoreCase);
         var end = last.Index + last.Length;
         foreach (Match w in Word().Matches(text[end..]))
         {
@@ -86,11 +95,16 @@ public sealed partial class ClassTables
         return map;
     }
 
-    [GeneratedRegex(@"(?<![\w+])1st\s+\+2\b")]
+    // 2014 rows read "1st +2"; 2024 rows read "1 +2", so a bare level must be followed by the second row to count.
+    [GeneratedRegex(@"(?<![\w+])(?:1st\s+\+2\b|1\s+\+2\b(?=.{0,200}?(?<![\w+])2(?:nd)?\s+\+2\b))", RegexOptions.Singleline)]
     private static partial Regex FirstRow();
 
-    [GeneratedRegex(@"(?<![\w+])20th\s+\+6\b")]
+    [GeneratedRegex(@"(?<![\w+])20(?:th)?\s+\+6\b")]
     private static partial Regex LastRow();
+
+    // 2024 header of the printed table: "Proficiency Level Bonus Class Features" (or "Level Bonus Class Features").
+    [GeneratedRegex(@"(?:Proficiency\s+)?Level\s+(?:Proficiency\s+)?Bonus\s+(?:Class\s+)?Features\b", RegexOptions.IgnoreCase | RegexOptions.RightToLeft)]
+    private static partial Regex TableHeader();
 
     [GeneratedRegex(@"(?:\b(?:Cantrips|Spells|Infused)\s+){0,3}-Spell Slots per Spell Level-(?:\s+(?:Known|Items|\d+(?:st|nd|rd|th)|\d+)(?=\s|$))+\s*")]
     private static partial Regex SlotColumns();
