@@ -149,7 +149,7 @@ public class DndMcpToolsTests
     }
 
     [Fact]
-    public async Task SearchLore_WithEdition_PutsPreferredFirstAndKeepsTwoOfTheOther()
+    public async Task SearchLore_WithEdition_PutsPreferredFirstAndKeepsOneOfTheOther()
     {
         var rag = new FakeRagService
         {
@@ -168,7 +168,7 @@ public class DndMcpToolsTests
 
         var texts = System.Text.Json.JsonDocument.Parse(json).RootElement.EnumerateArray()
             .Select(e => e.GetProperty("text").GetString()).ToArray();
-        texts.Should().Equal("[2014] old1", "[2014] old2", "[2024] new1", "[2024] new2");
+        texts.Should().Equal("[2014] old1", "[2014] old2", "[2014] old3", "[2024] new1");
     }
 
     [Fact]

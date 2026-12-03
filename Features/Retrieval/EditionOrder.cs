@@ -16,7 +16,7 @@ public static class EditionOrder
         _ => null,
     };
 
-    /// <summary>The other edition keeps up to this many of the returned slots.</summary>
+    /// <summary>The other edition keeps up to this many of the returned slots (min(2, max(1, topK / 3))).</summary>
     public const int OtherEditionSlots = 2;
 
     /// <summary>
@@ -38,7 +38,7 @@ public static class EditionOrder
         }
 
         var slots = hits.Take(topK).Count(h => !isLore(h));
-        var reserved = Math.Min(OtherEditionSlots, Math.Min(otherHits.Count, slots));
+        var reserved = Math.Min(Math.Min(OtherEditionSlots, Math.Max(1, topK / 3)), Math.Min(otherHits.Count, slots));
         var sequence = preferredHits.Take(slots - reserved)
             .Concat(otherHits)
             .Concat(preferredHits.Skip(slots - reserved))

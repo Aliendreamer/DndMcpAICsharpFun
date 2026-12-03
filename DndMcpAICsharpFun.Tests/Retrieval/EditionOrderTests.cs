@@ -82,9 +82,9 @@ public class EditionOrderTests
             .Should().Equal("P1", "P2", "P3", "P4", "O1", "O2");
 
     [Fact]
-    public void Prefer_TopK3_With9Candidates_Gives1PreferredThen2Other() =>
+    public void Prefer_TopK3_With9Candidates_Gives2PreferredThen1Other() =>
         Names(EditionOrder.Prefer(Many(7, 2), DndVersion.Edition2014, Ed, _ => false, 3))
-            .Should().Equal("P1", "O1", "O2");
+            .Should().Equal("P1", "P2", "O1");
 
     [Fact]
     public void Prefer_OnlyOneOtherHit_RemainingSlotsGoToPreferred() =>
@@ -109,7 +109,7 @@ public class EditionOrderTests
              ("P3", DndVersion.Edition2014), ("O1", DndVersion.Edition2024), ("O2", DndVersion.Edition2024)];
 
         Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, h => h.N == "Lore", 5))
-            .Should().Equal("Lore", "P1", "P2", "O1", "O2");
+            .Should().Equal("Lore", "P1", "P2", "P3", "O1");
     }
 
     [Fact]
