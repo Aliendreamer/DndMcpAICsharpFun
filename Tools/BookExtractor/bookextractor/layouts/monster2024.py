@@ -12,7 +12,6 @@ from __future__ import annotations
 import dataclasses
 import re
 
-from rapidfuzz import fuzz, process
 
 from ..builder import EntityBuilder
 from ..checks import XP_BY_CR, Check, hp_con_check, hp_dice_check
@@ -36,9 +35,7 @@ PROPERTY_LABELS = ((monster.SKILLS_LABEL, "skill"), (VULNERABILITIES_LABEL, "vul
                    (RESISTANCES_LABEL, "resist"), (IMMUNITIES_LABEL, "immune"), (GEAR_LABEL, ""),
                    (monster.SENSES_LABEL, "senses"), (monster.LANGUAGES_LABEL, "languages"))
 ABILITY_NAMES = ("Str", "Dex", "Con", "Int", "Wis", "Cha")
-SECTION_HEADS = ("Traits", "Actions", "Bonus Actions", "Reactions", "Legendary Actions")
-SECTION_KEYS = dict(zip((h.lower() for h in SECTION_HEADS),
-                        (monster.TRAIT_SECTION, "action", "bonus", "reaction", monster.LEGENDARY_SECTION)))
+SECTION_KEYS = monster.SECTIONS_2024  # a printed section head -> its body section (shared with the world parser)
 TABLE_HEADS = ("MOD", "SAVE")  # the column heads over the table
 # a size-type-alignment line, coarsely (`monster.is_size_line` decides): "Medium Fiend (Devil), Lawful Evil"
 SIZE_TYPE_LINE = re.compile(r"^[A-Za-z]{4,}\s.*,\s*[A-Za-z]")
@@ -139,11 +136,7 @@ def unframed(line: Line) -> Line:
 
 def _section_of(t: str) -> str | None:
     """The body section a heading line opens ("Legendary Actions", "TRAITS", ...), None for any other line."""
-    t = monster.SECTION_PAREN.sub("", t)
-    if len(t.split()) > monster.SECTION_MAX_WORDS or t.endswith("."):
-        return None
-    hit = process.extractOne(t.lower(), list(SECTION_KEYS), scorer=fuzz.ratio, score_cutoff=monster.SECTION_MATCH)
-    return SECTION_KEYS[hit[0]] if hit else None
+    return monster.section_key(t, SECTION_KEYS)
 
 
 def _is_condition_group(group: str) -> bool:
@@ -305,8 +298,17 @@ def monster_checks_2024(p: Parsed, table: list[Line], cr_raw: str | None) -> lis
         printed = int(xp.group(1).replace(",", "")) if xp else None
         ok = exp is not None and printed == exp
         checks.append(Check("xp-matches-cr", ok, "" if ok else f"CR {cr!r} is {exp} XP, printed {printed}"))
+    checks.append(_complete_abilities(abilities))
     checks.append(_consistent_abilities(abilities, p.text))
     return checks
+
+
+def _complete_abilities(abilities: Abilities) -> Check:
+    """Every ability whose score was read has a readable mod and a readable save (the table prints all three). A
+    number the OCR dropped or garbled is listed here; it is never guessed and never left out silently."""
+    unread = [f"{key} {', '.join(what for what, v in (('mod', mod), ('save', save)) if v is None)}"
+              for key, (score, mod, save) in abilities.items() if score is not None and (mod is None or save is None)]
+    return Check("saves-read", not unread, "" if not unread else "unreadable mod or save: " + "; ".join(unread))
 
 
 def _consistent_abilities(abilities: Abilities, text: str) -> Check:
@@ -337,7 +339,6 @@ class Monster2024Layout:
     GEAR_LABEL = GEAR_LABEL
     PROPERTY_LABELS = PROPERTY_LABELS
     ABILITY_NAMES = ABILITY_NAMES
-    SECTION_HEADS = SECTION_HEADS
     SECTION_KEYS = SECTION_KEYS
     TABLE_HEADS = TABLE_HEADS
     SIZE_TYPE_LINE = SIZE_TYPE_LINE
@@ -378,6 +379,8 @@ class Monster2024Layout:
             if i < self.NAME_LINES_ABOVE or not self.SIZE_TYPE_LINE.match(line.text) \
                     or not monster.is_size_line(line.text):
                 continue
+            if L[i - self.NAME_LINES_ABOVE].page != line.page:
+                continue  # the name is the last line of the page before: the block has no name to read
             window = [l.text for l in L[i + 1:i + 1 + self.FIND_WINDOW]]
             # a summoned creature (inside a spell) has no Initiative: its AC line is followed by the HP line
             if any(self.AC_LINE.match(t) for t in window) and any(

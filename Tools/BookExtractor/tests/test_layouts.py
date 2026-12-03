@@ -86,7 +86,8 @@ def test_2024_layouts_import_no_private_2014_names():
     dotted = re.compile(r"\b(spell|race|feat|charclass|charcommon|subclass|monster|background|equipment|gear)\._[A-Za-z]")
     imported = re.compile(r"from \.\.parsers\.\w+ import [^\n]*\b_[A-Za-z]")
     bad = []
-    for f in sorted(Path(layouts.__file__).parent.glob("*2024.py")):
+    # parsers/world.py reads the 2024 stat block's heads: it holds no private 2014 name either
+    for f in [*sorted(Path(layouts.__file__).parent.glob("*2024.py")), Path(layouts.__file__).parents[1] / "parsers" / "world.py"]:
         src = f.read_text()
         bad += [f"{f.name}: {m.group(0)}" for m in dotted.finditer(src)]
         bad += [f"{f.name}: {m.group(0)}" for m in imported.finditer(src)]

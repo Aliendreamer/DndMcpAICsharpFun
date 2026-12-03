@@ -2,12 +2,14 @@ import json
 from pathlib import Path
 
 import jsonschema
+import pytest
 
 from bookextractor import assemble  # noqa: F401  (registers every type's layout)
 from bookextractor.entity_types import EntityType
 from bookextractor.layout import reading_order
 from bookextractor.layouts import layout_for, parse_with
-from bookextractor.layouts.monster2024 import Monster2024Layout, _consistent_abilities, _is_row, ability_table
+from bookextractor.layouts.monster2024 import (Monster2024Layout, _complete_abilities, _consistent_abilities, _is_row,
+                                                  ability_table)
 from bookextractor.model import load_ocr_page
 from bookextractor.parsers import ParseContext
 from bookextractor.systems import GameSystem
@@ -254,11 +256,85 @@ def test_summon_spell_page_block():
     assert [a["name"] for a in obj.fields["action"]] == ["Slam"]
     assert "Antilife Shell" not in obj.text and "Each target animates" not in obj.text
     jsonschema.validate(obj.fields, json.loads((SCHEMAS / "MonsterFields.schema.json").read_text()))
-    # the spell's own text keeps everything it held
+
+
+SPELL_BEFORE = (Path(__file__).parent / "fixtures" / "animate_objects_spell_34b1326a.txt").read_text()
+STAT_BLOCK_TAIL = "A Brazier Affected by the"  # the snapshot's lines from here on are the stat block's, not the spell's
+
+
+def animate_objects_spell():
     from bookextractor.assemble import ALL_TYPES, extract_book
     ents = extract_book([load_ocr_page(PHB / f"{n}.json", n) for n in (239, 240)], "phb24",
                        set(ALL_TYPES)).entities
-    spell = next(e for e in ents if e["type"] == "Spell" and e["name"] == "Animate Objects")
-    # it still holds what it held before the stat block became a Monster: its lines up to the block's last one
-    assert "Range: 120 feet" in spell["canonicalText"]
-    assert spell["canonicalText"].rstrip().endswith("Speed 30 ft.")
+    return next(e for e in ents if e["type"] == "Spell" and e["name"] == "Animate Objects")
+
+
+def test_summon_spell_keeps_the_text_it_held_before_the_stat_block_became_a_monster():
+    """SPELL_BEFORE is the Spell's text as commit 34b1326a (before the 2025 monster layout) extracted it."""
+    held = animate_objects_spell()["canonicalText"]
+    own = SPELL_BEFORE.split(STAT_BLOCK_TAIL)[0].splitlines()
+    assert "Range: 120 feet" in own and len(own) > 10
+    missing = [line for line in own if line not in held.splitlines()]
+    assert not missing, missing
+
+
+@pytest.mark.xfail(strict=True, reason="known issue: the Spell's column ends inside the Animated Object stat block "
+                   "(its tail sits in a Lore named after a stat-block fragment), so the real tail 'Each target "
+                   "animates' is not in the Spell's text")
+def test_summon_spell_holds_its_own_tail():
+    assert "Each target animates" in animate_objects_spell()["canonicalText"]
+
+
+def test_name_line_at_a_page_foot_with_its_size_line_on_the_next_page_aborts_nothing():
+    import dataclasses
+    lines = reading_order(load_ocr_page(FIX / "033.json", 33))
+    k = next(i for i, l in enumerate(lines) if l.text == "Barbed Devil")  # the name line of the block
+    split = [dataclasses.replace(l, page=32) if i <= k else l for i, l in enumerate(lines)]
+    ctx = ParseContext(slug="mm24", source="XMM", pages={}, system=GameSystem.DND5E_2024)
+    got = parse_with(layout_for(EntityType.MONSTER, GameSystem.DND5E_2024), split, ctx)  # no IndexError
+    assert "Barbed Devil" not in [p.name for p in got]
+    assert len(got) == len(monsters(33)) - 1  # the other blocks of the page are read as before
+
+
+GIANT_ELK_TABLE = ["Str 19 +4 4+6 Dex 17 +3 +3 Con 14 +2 +2", "Int 7 -2 -2 Wis 14 +2 +2 Cha 5 -3 -3"]
+
+
+def test_garbled_save_fails_a_named_check_and_is_not_guessed():
+    t = ability_table(GIANT_ELK_TABLE)  # the Giant Elk row as the OCR gave it: the Str save reads "4+6"
+    assert t["str"] == (19, 4, None)
+    c = _complete_abilities(t)
+    assert c.name == "saves-read" and not c.passed and "str" in c.reason and "dex" not in c.reason
+
+
+def test_complete_table_and_missing_mod_checks():
+    ok = ability_table(["Str 16 +3 +6 Dex 17 +3 +3 Con 18 +4 +7", "Int 12 +1 +1 Wis 14 +2 +5 Cha 14 +2 +5"])
+    assert _complete_abilities(ok).passed
+    nomod = ability_table(["Str 16 +x +6 Dex 17 +3 +3 Con 18 +4 +7", "Int 12 +1 +1 Wis 14 +2 +5 Cha 14 +2 +5"])
+    c = _complete_abilities(nomod)
+    assert not c.passed and "str" in c.reason
+
+
+def test_a_block_with_an_unread_save_carries_the_check(monkeypatch):
+    from bookextractor.layouts import monster2024
+    real = monster2024.ability_table
+    monkeypatch.setattr(monster2024, "ability_table",
+                        lambda lines: {**real(lines), "str": (16, 3, None)})
+    p = get("Barbed Devil", 33)
+    assert not next(c for c in p.checks if c.name == "saves-read").passed
+
+
+def test_ocr_section_heads_are_read_alike_by_the_layout_and_by_world():
+    from bookextractor.parsers import monster as m
+    from types import SimpleNamespace
+    from bookextractor.parsers.world import _block_head, line_key
+    ln = reading_order(load_ocr_page(FIX / "033.json", 33))[0]
+    for title in ("TRAITS", "Traits", "Bonus Actlons", "Reactlons"):
+        assert _block_head(SimpleNamespace(title=title, lines=[ln]), {line_key(ln)}), title
+    assert not _block_head(SimpleNamespace(title="Foul Water", lines=[ln]), {line_key(ln)})
+    assert m.section_key("TRAITS", m.SECTIONS_2024) == m.TRAIT_SECTION
+    assert m.section_key("Reactlons", m.SECTIONS_2024) == "reaction"
+    assert m.section_key("Bonus Actions", m.SECTIONS_2024) == "bonus"
+    assert m.section_key("Traits") is None  # the 2014 vocabulary is unchanged
+    assert m.section_key("Lair Actions") == m.LAIR_SECTION
+    from bookextractor.parsers import world
+    assert not hasattr(world, "TRAITS_HEAD") and not hasattr(world, "_section_key")

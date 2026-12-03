@@ -36,6 +36,9 @@ SECTIONS = {"actions": "action", "reactions": "reaction", "legendary actions": "
 TRAIT_SECTION = "trait"  # the block's text before any section heading
 LEGENDARY_SECTION = "legendary"
 LAIR_SECTION = "lair"
+TRAITS_HEAD = "traits"  # the 2024 stat block's heading over its traits (the 2014 block has none)
+SECTIONS_2024 = {TRAITS_HEAD: TRAIT_SECTION,
+                 **{head: key for head, key in SECTIONS.items() if key != LAIR_SECTION}}  # the 2024 block's section heads
 BODY_SECTIONS = (TRAIT_SECTION, "action", "bonus", "reaction", LEGENDARY_SECTION, LAIR_SECTION)  # field order
 # "alignment" covers a borrowed one ("Large construct, as the eidolon's alignment")
 ALIGN = re.compile(r"\b(lawful|chaotic|neutral|unaligned|any|good|evil|alignment)\b", re.I)
@@ -555,12 +558,13 @@ def _challenge_pairs(lines: list[Line]) -> list[tuple[str, int]]:
 
 
 # ---------- the parser ----------
-def _section_key(t: str) -> str | None:
-    """'Actions', 'Legendary Actions', ... (fuzzy) -> the body section key."""
+def section_key(t: str, sections: dict[str, str] = SECTIONS) -> str | None:
+    """'Actions', 'Legendary Actions', ... (fuzzy: OCR damage tolerated) -> the body section key. `sections` is the
+    printed vocabulary: SECTIONS for the 2014 block, SECTIONS_2024 for the 2024 one."""
     t = _SECTION_PAREN.sub("", t)
     if len(t.split()) <= _SECTION_MAX_WORDS and not t.endswith("."):
-        hit = process.extractOne(t.lower(), list(SECTIONS), scorer=fuzz.ratio, score_cutoff=_SECTION_MATCH)
-        return SECTIONS[hit[0]] if hit else None
+        hit = process.extractOne(t.lower(), list(sections), scorer=fuzz.ratio, score_cutoff=_SECTION_MATCH)
+        return sections[hit[0]] if hit else None
     return None
 
 
@@ -582,7 +586,7 @@ def _leaves_block(L: list[Line], rel: list[float], j: int, end: int) -> bool:
     overlap = min(a.box[2], b.box[2]) - max(a.box[0], b.box[0])
     if a.page != b.page or overlap <= 0 or gap < _PARA_GAP * med:
         return False
-    if _section_key(a.text) or _section_key(t) or _is_ability_header(t) or _PAIR.search(fix_digits(t)):
+    if section_key(a.text) or section_key(t) or _is_ability_header(t) or _PAIR.search(fix_digits(t)):
         return False
     # a sentence cut short by an OCR-dropped line or by art goes on: only a new sentence after a finished one
     if not t[:1].isupper() or not _SENTENCE_FINISH.search(a.text.strip()):
@@ -595,7 +599,7 @@ def _leaves_block(L: list[Line], rel: list[float], j: int, end: int) -> bool:
     if _LEAD_IN.match(t) and b.box[0] - a.box[0] < _LEAD_INDENT * b.height:
         return False
     # the block may go on in the next column after the page's text (MM: lore set between a block's halves)
-    return not any(L[k].page <= b.page + _NEXT_PAGE and (_ATTACK.search(L[k].text) or _section_key(L[k].text))
+    return not any(L[k].page <= b.page + _NEXT_PAGE and (_ATTACK.search(L[k].text) or section_key(L[k].text))
                    for k in range(j + 1, min(end, len(L))))
 
 
@@ -630,7 +634,7 @@ def _without_page_furniture(L: list[Line], rel: list[float]) -> list[Line]:
             continue
         if _THUMB_TAB.fullmatch(t):
             continue
-        if l.box[1] >= bottom[l.page] - _FOOT_ROWS * l.height and r <= _FOOT_REL_MAX and not _section_key(t) and (
+        if l.box[1] >= bottom[l.page] - _FOOT_ROWS * l.height and r <= _FOOT_REL_MAX and not section_key(t) and (
                 _PAGE_NUMBER.fullmatch(t)
                 or (_running_foot(t) and _is_heading_caps(_FOOT_NUMBER.sub("", t)))):
             continue
@@ -667,7 +671,7 @@ def _starts_next_entity(L: list[Line], rel: list[float], j: int, has_entries: bo
         return True  # a finished sentence, then a line in lower case at the top of the next page: the tail of other text
         # (lore set in the other column, its words carried over the page), not the block's own
     if finished and t[:1].isupper() and not _LEAD_IN.match(t) and j + 1 < len(L) and L[j + 1].page == L[j].page \
-            and not any(_ATTACK.search(L[k].text) or _section_key(L[k].text) not in (None, LAIR_SECTION)
+            and not any(_ATTACK.search(L[k].text) or section_key(L[k].text) not in (None, LAIR_SECTION)
                          for k in range(j + 1, min(end, len(L)))):
         return True
     if not _heading_like(t) or t[-1] in _HEADING_END_PUNCT or not _title_cased(t) \
@@ -739,9 +743,6 @@ damage_list = _damage_list
 simple_list = _simple_list
 senses_field = _senses
 after_label = _after_label
-SECTION_PAREN = _SECTION_PAREN
-SECTION_MAX_WORDS = _SECTION_MAX_WORDS
-SECTION_MATCH = _SECTION_MATCH
 
 
 def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: int) -> Parsed:
@@ -792,7 +793,7 @@ def _parse_block(L: list[Line], rel: list[float], i: int, nj: int | None, end: i
     sec = TRAIT_SECTION
     while j < end and not ended:
         t = L[j].text
-        key = _section_key(t)
+        key = section_key(t)
         if key:
             sec = key
         elif _is_heading_caps(t) and rel[j] > _HEADING_REL and len(t.split()) <= _BODY_HEADING_MAX_WORDS:
