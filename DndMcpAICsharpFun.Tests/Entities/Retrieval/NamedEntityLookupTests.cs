@@ -91,6 +91,28 @@ public sealed class NamedEntityLookupTests
     }
 
     [Fact]
+    public async Task FindMatches_MonkHeadsFlurry_OutranksOpenHand()
+    {
+        var found = await Index(
+            Hit("phb14.subclass.way-of-the-open-hand", "Way of the Open Hand", EntityType.Subclass,
+                "Wholeness of Body\nYou can heal.\nIf you hit a creature with one of the\nattacks granted by your Flurry of Blows, you can impose\nan effect."),
+            Hit("phb14.class.monk", "Monk", EntityType.Class,
+                "Ki save DC = 8 + your Wisdom modifier\nFlurry of Blows\nImmediately after you take the Attack action on your\nturn, you can spend 1 ki point to make two unarmed\nstrikes as a bonus action.\nPatient Defense\nYou can spend 1 ki point.")
+        ).FindMatchesAsync("Flurry of Blows", null, CancellationToken.None);
+        found.Select(f => f.Id).Should().Equal("phb14.class.monk", "phb14.subclass.way-of-the-open-hand");
+        found[0].Heading.Should().Be("flurry of blows");
+        found[1].Heading.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task FindMatches_a_name_match_has_no_heading()
+    {
+        var found = await Index(Corpus).FindMatchesAsync("Gloom Stalker", null, CancellationToken.None);
+        found[0].Id.Should().Be("xge.subclass.gloom-stalker");
+        found[0].Heading.Should().BeNull();
+    }
+
+    [Fact]
     public async Task An_entity_name_match_comes_before_a_feature_match()
     {
         var found = await Index(Corpus).FindAsync(

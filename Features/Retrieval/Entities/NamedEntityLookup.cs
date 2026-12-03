@@ -1,11 +1,15 @@
 using System.Text.RegularExpressions;
 
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
 
 namespace DndMcpAICsharpFun.Features.Retrieval.Entities;
+
+/// <summary>A named-entity match: the entity's rank, and the feature phrase it heads in its text (null for a name match or a mention).</summary>
+public sealed record NamedMatch(string Id, int Rank, string? Heading);
 
 /// <summary>
 /// Finds the entities a question names: by the entity's own name ("Gloom Stalker") or by a feature inside its text
@@ -126,6 +130,14 @@ public sealed partial class NamedEntityLookup : IBookVersions
 
     /// <summary>The ids the query names, with the length of the naming phrase; a whole-name match first.</summary>
     public async Task<IReadOnlyList<(string Id, int NameLength)>> FindAsync(
+        string query, string? sourceBook, CancellationToken ct, bool oneWordHeadings = true) =>
+        [.. (await FindMatchesAsync(query, sourceBook, ct, oneWordHeadings)).Select(m => (m.Id, m.Rank))];
+
+    /// <summary>
+    /// Like <see cref="FindAsync"/>, with the phrase that the entry heads as a feature (<see cref="NamedMatch.Heading"/>);
+    /// null for a name match or a mere mention.
+    /// </summary>
+    public async Task<IReadOnlyList<NamedMatch>> FindMatchesAsync(
         string query, string? sourceBook, CancellationToken ct, bool oneWordHeadings = true)
     {
         var phrases = Phrases(query);
@@ -137,26 +149,32 @@ public sealed partial class NamedEntityLookup : IBookVersions
         // PHB) is found in the book that does.
         IEnumerable<Entry> Named(IEnumerable<Entry> all) { var inBook = all.Where(InBook).ToList(); return inBook.Count > 0 ? inBook : all; }
 
-        var found = new Dictionary<string, int>(StringComparer.Ordinal);
-        void Keep(string id, int rank) => found[id] = Math.Max(found.GetValueOrDefault(id), rank);
+        var found = new Dictionary<string, (int Rank, string? Heading)>(StringComparer.Ordinal);
+        void Keep(string id, int rank, string? heading = null)
+        {
+            if (!found.TryGetValue(id, out var old) || rank > old.Rank) found[id] = (rank, heading);
+        }
         foreach (var phrase in phrases)
         {
-            foreach (var e in Named(snap.ByName[phrase])) Keep(e.Id, 1000 + phrase.Length);
+            foreach (var e in Named(snap.ByName[phrase])) Keep(e.Id, NameRank + phrase.Length);
             if (!snap.ByPhrase.TryGetValue(phrase, out var holders) || holders.Count > MaxTextMatches) continue;
             // The entry that heads the feature outranks those that only mention it ("your Flurry of Blows").
-            var heading = Heading(phrase);
-            foreach (var e in Named(holders)) Keep(e.Id, phrase.Length + (heading.IsMatch(e.Raw) ? 1 : 0));
+            foreach (var e in Named(holders))
+            {
+                var heads = FeatureSections.Heads(e.Raw, phrase);
+                Keep(e.Id, phrase.Length + (heads ? 1 : 0), heads ? phrase : null);
+            }
         }
         // One word names too much in lower case ("fire", "level"); written capitalised it names a thing:
         // "Samurai" the subclass, "Indomitable" the feature that heads a paragraph of the fighter.
         foreach (var word in words)
         {
             var byName = snap.ByWordName[word].ToList();
-            if (byName.Count <= MaxTextMatches) foreach (var e in Named(byName)) Keep(e.Id, 1000 + word.Length);
+            if (byName.Count <= MaxTextMatches) foreach (var e in Named(byName)) Keep(e.Id, NameRank + word.Length);
             if (oneWordHeadings && snap.ByHeadingWord.TryGetValue(word, out var heads) && heads.Count <= MaxTextMatches)
                 foreach (var e in Named(heads)) Keep(e.Id, word.Length + 1);
         }
-        return [.. found.OrderByDescending(kv => kv.Value).Select(kv => (kv.Key, kv.Value))];
+        return [.. found.OrderByDescending(kv => kv.Value.Rank).Select(kv => new NamedMatch(kv.Key, kv.Value.Rank, kv.Value.Heading))];
     }
 
     /// <summary>The query's words written with a capital, of four letters or more, in normal form.</summary>
@@ -178,16 +196,8 @@ public sealed partial class NamedEntityLookup : IBookVersions
         RegexOptions.Multiline)]
     private static partial Regex HeadingWord();
 
-    // The phrase as a heading: opening a line before "." or ":", or run into the next sentence's capital
-    // ("…modifier Flurry of Blows Immediately after…", where the line break was lost).
-    private static Regex Heading(string phrase)
-    {
-        var words = string.Join(@"\W+", phrase.Split(' ').Select(Regex.Escape));
-        return new Regex($@"(?im:^{words}[.:]\s)|(?i:\b{words})(?-i: [A-Z][a-z])", RegexOptions.None, TimeSpan.FromSeconds(1));
-    }
-
     /// <summary>Every run of two to five words of the question, in normal form, longest first.</summary>
-    internal static IReadOnlyList<string> Phrases(string query)
+    public static IReadOnlyList<string> Phrases(string query)
     {
         var words = Normal(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var phrases = new List<string>();
