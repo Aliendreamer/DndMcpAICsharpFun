@@ -45,6 +45,8 @@ public sealed partial class NamedEntityLookup : IBookVersions
     // A phrase in more entities than this names nothing in particular.
     private const int MaxTextMatches = 6;
     private const int MaxPhraseWords = 5;
+    // How many holders of one phrase the index keeps, so the entries that head a common phrase are not lost to the cap.
+    private const int MaxIndexedHolders = 40;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Snapshot? _snapshot;
@@ -157,9 +159,15 @@ public sealed partial class NamedEntityLookup : IBookVersions
         foreach (var phrase in phrases)
         {
             foreach (var e in Named(snap.ByName[phrase])) Keep(e.Id, NameRank + phrase.Length);
-            if (!snap.ByPhrase.TryGetValue(phrase, out var holders) || holders.Count > MaxTextMatches) continue;
+            // A fragment ("flurry of", "of protection") is no feature name: it would match another feature.
+            if (!FeatureSections.IsFeaturePhrase(phrase)) continue;
+            if (!snap.ByPhrase.TryGetValue(phrase, out var holders)) continue;
+            // A common feature ("flurry of blows": both monks and the subclasses that mention it) is held by more
+            // entries than name it; the ones that head it are still the answer when they are few.
+            var headed = holders.Count > MaxTextMatches ? holders.Where(h => FeatureSections.Heads(h.Raw, phrase)).ToList() : holders;
+            if (headed.Count > MaxTextMatches) continue;
             // The entry that heads the feature outranks those that only mention it ("your Flurry of Blows").
-            foreach (var e in Named(holders))
+            foreach (var e in Named(headed))
             {
                 var heads = FeatureSections.Heads(e.Raw, phrase);
                 Keep(e.Id, phrase.Length + (heads ? 1 : 0), heads ? phrase : null);
@@ -251,7 +259,8 @@ public sealed partial class NamedEntityLookup : IBookVersions
             static void Add(Dictionary<string, List<Entry>> index, string key, Entry e)
             {
                 if (!index.TryGetValue(key, out var list)) index[key] = list = [];
-                if (list.Count <= MaxTextMatches) list.Add(e);   // past the cap the key is skipped anyway
+                // Past the cap the key names nothing in particular; the heads of a common feature are among the first.
+                if (list.Count <= MaxIndexedHolders) list.Add(e);
             }
             foreach (var h in all)
             {

@@ -91,4 +91,60 @@ public sealed class FeatureSectionsTests
     [Fact]
     public void Section_NotHeaded_ReturnsNull() =>
         FeatureSections.Section(OpenHand, "Flurry of Blows").Should().BeNull();
+
+    // As the store holds them (GET /retrieval/entities/phb14.class.monk and .paladin): the line breaks inside a
+    // class's feature list are lost, so the next feature's heading sits mid-line after a sentence end.
+    private const string Monk2014Stored =
+        "You start knowing three such features: Flurry of Blows, Patient Defense, and Step of the Wind. You learn more ki features as you gain levels in this class.\n" +
+        "The saving throw DC is calculated as follows: Ki save DC = 8 + your proficiency bonus + your Wisdom modifier Flurry of Blows " +
+        "Immediately after you take the Attack action on your turn, you can spend 1 ki point to make two unarmed strikes as a bonus action. " +
+        "Patient Defense You can spend 1 ki point to take the Dodge action as a bonus action on your turn. " +
+        "Step of the Wind You can spend 1 ki point to take the Disengage or Dash action as a bonus action on your turn, and your jump distance is doubled for the turn.\n" +
+        "Unarmored Movement. Starting at 2nd level, your speed increases by 10 feet while you are not wearing armor.";
+
+    private const string Paladin2014Stored =
+        "Extra Attack. Beginning at 5th level, you can attack twice, instead of once, whenever you take the Attack action on your turn.\n" +
+        "Aura of Protection. Starting at 6th level, whenever you or a friendly creature within 10 feet of you must make a saving throw, " +
+        "the creature gains a bonus to the saving throw equal to your Charisma modifier (with a minimum bonus of +1). You must be conscious to grant this bonus.\n" +
+        "At 18th level, the range of this aura increases to 30 feet.\n" +
+        "Aura of Courage. Starting at 10th level, you and friendly creatures within 10 feet of you can't be frightened while you are conscious.\n" +
+        "Level 6: proficiency bonus +3; features: Aura of Protection; spell slots: 1st-level 4";
+
+    [Fact]
+    public void Section_StoredMonk_FlurryEndsBeforePatientDefense()
+    {
+        FeatureSections.Heads(Monk2014Stored, "Flurry of Blows").Should().BeTrue();
+        var s = FeatureSections.Section(Monk2014Stored, "Flurry of Blows");
+        s.Should().StartWith("Flurry of Blows Immediately").And.Contain("two unarmed strikes as a bonus action.")
+            .And.NotContain("take the Dodge action").And.NotContain("Patient Defense");
+        FeatureSections.Section(Monk2014Stored, "Patient Defense").Should()
+            .Contain("take the Dodge action").And.NotContain("Step of the Wind");
+        FeatureSections.Section(Monk2014Stored, "Step of the Wind").Should()
+            .Contain("Dash action").And.NotContain("Unarmored Movement");
+    }
+
+    [Fact]
+    public void Section_StoredPaladin_AuraOfProtectionEndsAtAuraOfCourage()
+    {
+        var s = FeatureSections.Section(Paladin2014Stored, "Aura of Protection");
+        s.Should().StartWith("Aura of Protection. Starting at 6th level").And.Contain("increases to 30 feet")
+            .And.NotContain("Aura of Courage");
+    }
+
+    [Fact]
+    public void Heads_AMentionInASentenceIsNotAHeading()
+    {
+        FeatureSections.Heads("When you use flurry of blows Immediately after, you move.", "Flurry of Blows").Should().BeFalse();
+        FeatureSections.Heads("It lists Flurry of Healing and Harm (11), Hand of Ultimate Mercy (17).", "Flurry of Healing").Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("flurry of", false)]
+    [InlineData("of protection", false)]
+    [InlineData("the fiend", false)]
+    [InlineData("aura of", false)]
+    [InlineData("flurry of blows", true)]
+    [InlineData("divine smite", true)]
+    public void IsFeaturePhrase_RejectsFragmentsThatStartOrEndOnASmallWord(string phrase, bool expected) =>
+        FeatureSections.IsFeaturePhrase(phrase).Should().Be(expected);
 }

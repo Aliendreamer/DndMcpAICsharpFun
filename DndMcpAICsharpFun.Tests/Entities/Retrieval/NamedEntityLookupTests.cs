@@ -1,5 +1,8 @@
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Embedding;
+using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
@@ -394,5 +397,50 @@ public sealed class NamedEntityLookupTests
 
         (await index.HolderTextAsync("You can move.", ["PHB"], CancellationToken.None)).Should().BeNull();
         (await index.HolderTextAsync(TravelProse, ["PHB", "DMG"], CancellationToken.None)).Should().BeNull();
+    }
+
+    private static EntitySearchHit[] FlurryHolders(string monk14, string monk24)
+    {
+        var subclassText = (string name) => $"{name} intro.\nWhen you use your Flurry of Blows, you gain more. Whenever you use Flurry of Blows, you move.";
+        return
+        [
+            Hit("phb24.class.monk", "Monk", EntityType.Class, monk24, "XPHB"),
+            Hit("phb14.subclass.way-of-the-open-hand", "Way of the Open Hand", EntityType.Subclass, subclassText("Open Hand")),
+            Hit("xge.subclass.drunken-master", "Way of the Drunken Master", EntityType.Subclass, subclassText("Drunken"), "XGE"),
+            Hit("phb24.subclass.mercy", "Warrior of Mercy", EntityType.Subclass,
+                "Level 3: Hand of Harm\nWhen you use your Flurry of Blows, you can replace a strike.\nLevel 11: Flurry Of Healing and Harm\nWhen you use Flurry of Blows, you heal.", "XPHB"),
+            Hit("phb24.subclass.shadow", "Warrior of Shadow", EntityType.Subclass, subclassText("Shadow"), "XPHB"),
+            Hit("tce.subclass.astral-self", "Way of the Astral Self", EntityType.Subclass, subclassText("Astral"), "TCE"),
+            Hit("scag.subclass.sun-soul", "Way of the Sun Soul", EntityType.Subclass, subclassText("Sun"), "SCAG"),
+            Hit("phb14.class.monk", "Monk", EntityType.Class, monk14),
+        ];
+    }
+
+    private const string Monk2024Text = "Martial Arts\nYou are good.\nFlurry of Blows. You can expend 1 Focus Point to make two Unarmed Strikes.\nPatient Defense. You can Disengage.";
+
+    [Fact]
+    public async Task A_common_feature_held_by_many_is_still_found_by_the_entries_that_head_it()
+    {
+        // Both monks and five subclasses print "Flurry of Blows": over the cap of a phrase held by none in particular.
+        var found = await Index(FlurryHolders(MonkText, Monk2024Text))
+            .FindMatchesAsync("How does Flurry of Blows work?", null, CancellationToken.None);
+
+        var heads = found.Where(f => f.Heading == "flurry of blows").Select(f => f.Id).ToList();
+        heads.Should().BeEquivalentTo(["phb14.class.monk", "phb24.class.monk"]);
+        found.Where(f => f.Heading is not null).Select(f => f.Id).Should().NotContain("phb24.subclass.mercy");
+        var backstop = NamedEntityBackstopChatClient.PreferEdition(found, DndVersion.Edition2014);
+        backstop[0].Id.Should().Be("phb14.class.monk");
+        backstop[0].Heading.Should().Be("flurry of blows");
+        FeatureSections.Section(MonkText, backstop[0].Heading!).Should().StartWith("Flurry of Blows Immediately");
+    }
+
+    [Fact]
+    public async Task A_phrase_that_starts_or_ends_on_a_small_word_matches_nothing()
+    {
+        var found = await Index(
+            Hit("phb24.subclass.mercy", "Warrior of Mercy", EntityType.Subclass,
+                "Level 11: Flurry Of Healing and Harm\nWhen you use it, you heal.", "XPHB"))
+            .FindMatchesAsync("flurry of", null, CancellationToken.None);
+        found.Should().BeEmpty();
     }
 }

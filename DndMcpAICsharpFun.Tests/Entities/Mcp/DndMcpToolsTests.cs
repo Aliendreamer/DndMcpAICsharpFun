@@ -3,6 +3,7 @@ using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
+using DndMcpAICsharpFun.Features.VectorStore.Entities;
 
 using FluentAssertions;
 
@@ -76,8 +77,19 @@ public class DndMcpToolsTests
     private static DndMcpTools MakeTools(
         IRagRetrievalService? rag = null,
         IEntityRetrievalService? entity = null,
-        IFusedRetrievalService? fused = null) =>
-        new(rag ?? new FakeRagService(), entity ?? new FakeEntityService(), fused ?? new FakeFusedService());
+        IFusedRetrievalService? fused = null,
+        NamedEntityLookup? lookup = null) =>
+        new(rag ?? new FakeRagService(), entity ?? new FakeEntityService(), fused ?? new FakeFusedService(), lookup);
+
+    private static NamedEntityLookup LookupOf(params (string Id, string Name, EntityType Type, string Text)[] rows)
+    {
+        var hits = rows.Select(r => new EntitySearchHit(
+            new EntityEnvelope(r.Id, r.Type, r.Name, r.Id.Split('.')[0].ToUpperInvariant(), "Edition2014", null,
+                new FirstAppearance("PHB", "Edition2014"), [], [], r.Text, default), 0f, r.Id)).ToList();
+        var store = NSubstitute.Substitute.For<DndMcpAICsharpFun.Features.VectorStore.Entities.IEntityVectorStore>();
+        store.ScrollAllAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<EntitySearchHit>>(hits));
+        return new NamedEntityLookup(store, Microsoft.Extensions.Logging.Abstractions.NullLogger<NamedEntityLookup>.Instance);
+    }
 
     [Fact]
     public async Task search_lore_returns_json_with_results()
@@ -375,6 +387,63 @@ public class DndMcpToolsTests
         await MakeTools(entity: entities).search_entities("Aura of Protection");
 
         entities.Fetched.Should().BeEmpty();
+    }
+
+    private const string Paladin14Stored =
+        "Paladin intro.\nDivine Smite. Starting at 2nd level, you smite with radiant damage.\nAura of Protection. Starting at 6th level, you add your Charisma.\nAura of Courage. You are immune to fear.\n" +
+        "Improved Divine Smite. By 11th level, you smite more.";
+    private const string Paladin24Text = "Paladin intro.\nLevel 6: Aura of Protection\nYou radiate an aura.\nLevel 7: Aura of Devotion\nYou are charming.";
+
+    [Fact]
+    public async Task SearchEntities_WrongTypeAndLevel_LookupAddsTheClassThatHeadsTheFeature()
+    {
+        // "Divine Smite" is a 2024 spell, a 2014 paladin feature: the typed search finds only the spell.
+        var entities = new ClassTextService(
+            _ => [new EntitySearchResult("xphb.spell.divine-smite", EntityType.Spell, "Divine Smite", "XPHB", "Edition2024", null, [], "Spell text.", 0.9f)],
+            new() { ["phb14.class.paladin"] = Paladin14Stored });
+        var lookup = LookupOf(
+            ("phb14.class.paladin", "Paladin", EntityType.Class, Paladin14Stored),
+            ("xphb.spell.divine-smite", "Divine Smite", EntityType.Spell, "Spell text."));
+
+        using var doc = Parse(await MakeTools(entity: entities, lookup: lookup)
+            .search_entities("Divine Smite", type: "Spell", spellLevel: 2, edition: "2014"));
+
+        doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.class.paladin");
+        doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2014] Divine Smite. Starting at 2nd level")
+            .And.NotContain("Improved").And.NotContain("Aura of");
+        doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).Should().Contain("xphb.spell.divine-smite");
+    }
+
+    [Fact]
+    public async Task SearchEntities_OnlyTheOtherEditionsClassFound_LookupAddsTheChatEditionsClass()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("xphb.class.paladin", "Paladin", "XPHB", "Edition2024")],
+            new() { ["xphb.class.paladin"] = Paladin24Text, ["phb14.class.paladin"] = Paladin14Stored });
+        var lookup = LookupOf(
+            ("phb14.class.paladin", "Paladin", EntityType.Class, Paladin14Stored),
+            ("xphb.class.paladin", "Paladin", EntityType.Class, Paladin24Text));
+
+        using var doc = Parse(await MakeTools(entity: entities, lookup: lookup).search_entities("Aura of Protection", edition: "2014"));
+
+        doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.class.paladin");
+        doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2014] Aura of Protection. Starting")
+            .And.NotContain("Aura of Courage");
+        doc.RootElement[1].GetProperty("id").GetString().Should().Be("xphb.class.paladin");
+    }
+
+    [Fact]
+    public async Task SearchEntities_FragmentPhraseDoesNotPromoteASubclass_LongestPhraseFirst()
+    {
+        const string mercy = "Level 3: Hand of Harm\nYou strike.\nLevel 11: Flurry Of Healing and Harm\nYou heal.";
+        var entities = new ClassTextService(
+            _ => [Hit("xphb.subclass.mercy", "Warrior of Mercy", "XPHB", "Edition2024", EntityType.Subclass), Hit("phb.class.monk", "Monk", "PHB", "Edition2014")],
+            new() { ["xphb.subclass.mercy"] = mercy, ["phb.class.monk"] = MonkFlurry });
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows"));
+
+        doc.RootElement[0].GetProperty("name").GetString().Should().Be("Monk");
+        doc.RootElement[1].GetProperty("text").GetString().Should().NotContain("Healing and Harm");
     }
 
     [Fact]

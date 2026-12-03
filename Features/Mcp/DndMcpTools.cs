@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -15,7 +16,8 @@ namespace DndMcpAICsharpFun.Features.Mcp;
 public sealed class DndMcpTools(
     IRagRetrievalService ragService,
     IEntityRetrievalService entityService,
-    IFusedRetrievalService fusedService)
+    IFusedRetrievalService fusedService,
+    NamedEntityLookup? lookup = null)
 {
     // A model reads this, not a browser: "1d6 + 4" must not arrive as "1d6 + 4".
     private static readonly JsonSerializerOptions _json = new()
@@ -91,7 +93,8 @@ public sealed class DndMcpTools(
 
         // Class and Subclass entries are long texts with the features as headed sections: fetched once each, only
         // when the query has a phrase that could be a feature name.
-        var phrases = NamedEntityLookup.Phrases(query);
+        // A fragment that starts or ends on a small word ("flurry of") is no feature name.
+        var phrases = NamedEntityLookup.Phrases(query).Where(FeatureSections.IsFeaturePhrase).ToList();
         var entries = new Dictionary<string, string?>(StringComparer.Ordinal);
         async Task<string?> EntryText(EntitySearchResult r)
         {
@@ -100,12 +103,13 @@ public sealed class DndMcpTools(
                 entries[r.Id] = text = (await entityService.GetByIdAsync(r.Id, ct))?.Envelope.CanonicalText;
             return text;
         }
-        async Task<string?> FeatureOf(EntitySearchResult r)
+        // The section of the longest query phrase the entry heads, with that phrase's length.
+        async Task<(string Section, int Length)?> FeatureOf(EntitySearchResult r)
         {
             var text = await EntryText(r);
             if (text is null) return null;
             foreach (var p in phrases)
-                if (FeatureSections.Section(text, p) is { } section) return section;
+                if (FeatureSections.Section(text, p) is { } section) return (section, p.Length);
             return null;
         }
         async Task<bool> HasNamed(IList<EntitySearchResult> hits)
@@ -132,17 +136,41 @@ public sealed class DndMcpTools(
         if (preferred is { } want)
             results = EditionOrder.Prefer(results.ToList(), want, EditionOfHit, r => r.Type == EntityType.Lore, topK).ToList();
 
+        // The class or subclass that heads a feature the query names may be missing from the search (the vector
+        // search read "Divine Smite" as the spell, or found only the other edition's paladin): the lookup knows
+        // every entry, so the best one (the chat's edition first, the longest phrase first) is fetched and joins.
+        var added = false;
+        if (lookup is not null && phrases.Count > 0)
+        {
+            var heads = (await lookup.FindMatchesAsync(query, null, ct, oneWordHeadings: false))
+                .Where(m => m.Heading is not null && m.Id.Split('.') is [_, "class" or "subclass", ..]).ToList();
+            var best = heads
+                .OrderByDescending(m => m.Rank)
+                .ThenBy(m => preferred is { } p && NamedEntityBackstopChatClient.EditionOfId(m.Id) is { } e && e != p ? 1 : 0)
+                .FirstOrDefault();
+            if (best is not null && results.All(r => r.Id != best.Id)
+                && (await entityService.GetByIdAsync(best.Id, ct))?.Envelope is { } env)
+            {
+                entries[env.Id] = env.CanonicalText;
+                results = [new EntitySearchResult(env.Id, env.Type, env.Name, env.SourceBook, env.Edition, env.Page,
+                    env.SettingTags, "", 1f), .. results];
+                added = true;
+            }
+        }
+
         // A Class or Subclass that heads a feature the query names goes first with that feature's section as its
-        // text; the chat's edition leads among them. Otherwise the order is the search's.
-        var sections = new Dictionary<string, string>(StringComparer.Ordinal);
+        // text: the longest phrase it heads first, then the chat's edition, then the search's order.
+        var sections = new Dictionary<string, (string Text, int Length)>(StringComparer.Ordinal);
         foreach (var r in results)
-            if (await FeatureOf(r) is { } section) sections[r.Id] = section;
+            if (await FeatureOf(r) is { } feature) sections[r.Id] = (feature.Section, feature.Length);
         if (sections.Count > 0)
             results = results.Where(r => sections.ContainsKey(r.Id))
-                .OrderBy(r => preferred is { } p && EditionOfHit(r) is { } e && e != p ? 1 : 0)
+                .OrderByDescending(r => sections[r.Id].Length)
+                .ThenBy(r => preferred is { } p && EditionOfHit(r) is { } e && e != p ? 1 : 0)
                 .Concat(results.Where(r => !sections.ContainsKey(r.Id))).ToList();
+        if (added && results.Count > topK) results = results.Take(topK).ToList();
 
-        return SerializeEntityHits(results, sections);
+        return SerializeEntityHits(results, sections.ToDictionary(kv => kv.Key, kv => kv.Value.Text, StringComparer.Ordinal));
 
         Task<IList<EntitySearchResult>> SearchEntitiesAsync(EntityType? kind, string? book, string? tag, double? cr, int? level) =>
             entityService.SearchAsync(
