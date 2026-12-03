@@ -9,10 +9,10 @@ namespace DndMcpAICsharpFun.Tests.Entities;
 public class EntityTypeTests
 {
     [Fact]
-    public void Has_All_Twenty_Three_Types()
+    public void Has_All_Twenty_Four_Types()
     {
         var values = Enum.GetValues<EntityType>();
-        values.Should().HaveCount(23);
+        values.Should().HaveCount(24);
         values.Should().Contain(new[]
         {
             EntityType.Class, EntityType.Subclass, EntityType.Race, EntityType.Subrace,
@@ -21,6 +21,7 @@ public class EntityTypeTests
             EntityType.Monster, EntityType.Trap, EntityType.DiseasePoison, EntityType.VehicleMount,
             EntityType.God, EntityType.Plane, EntityType.Faction, EntityType.Location,
             EntityType.Condition, EntityType.Lore, EntityType.Rule, EntityType.Object,
+            EntityType.BastionFacility,
         });
     }
 }

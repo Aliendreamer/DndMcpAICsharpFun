@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "$comment": "// SCHEMA-OVERRIDE: hand-authored 5etools-aligned schema; do not regenerate from C# class",
+  "title": "BastionFacilityFields",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["level", "orders", "entries"],
+  "properties": {
+    "level": { "type": "integer" },
+    "prerequisite": { "type": "string" },
+    "space": { "type": "string" },
+    "hirelings": { "type": "string" },
+    "orders": { "type": "array", "items": { "type": "string" } },
+    "entries": { "type": "array", "items": { "type": ["string", "object"] } }
+  }
+}

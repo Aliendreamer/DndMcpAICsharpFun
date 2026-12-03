@@ -459,6 +459,23 @@ public sealed class VehicleMountCanonicalTextRenderer : ISimpleEntityRenderer
     }
 }
 
+public sealed class BastionFacilityCanonicalTextRenderer : ISimpleEntityRenderer
+{
+    public string Render(string name, JsonElement f)
+    {
+        var sb = new StringBuilder($"{name}.");
+        var level = RendererHelpers.IntProp(f, "level");
+        if (level.HasValue) sb.Append($" Level {level.Value} bastion facility.");
+        var prerequisite = RendererHelpers.StringProp(f, "prerequisite");
+        if (!string.IsNullOrEmpty(prerequisite)) sb.Append($" Prerequisite: {prerequisite}.");
+        var orders = RendererHelpers.StringArray(f, "orders").ToList();
+        if (orders.Count > 0) sb.Append($" Orders: {string.Join(", ", orders)}.");
+        var summary = RendererHelpers.FirstEntryText(f);
+        if (!string.IsNullOrEmpty(summary)) sb.Append($" {summary}");
+        return sb.ToString();
+    }
+}
+
 public sealed class PlaneCanonicalTextRenderer : ISimpleEntityRenderer
 {
     public string Render(string name, JsonElement f)

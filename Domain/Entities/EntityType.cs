@@ -25,4 +25,5 @@ public enum EntityType
     Lore,
     Rule,
     Object,
+    BastionFacility,
 }

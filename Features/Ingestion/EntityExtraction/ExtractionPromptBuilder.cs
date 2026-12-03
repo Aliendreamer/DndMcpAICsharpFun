@@ -62,7 +62,7 @@ public sealed class ExtractionPromptBuilder(
         sb.AppendLine("- Use `Object` for a NON-CREATURE that has a stat block with Armor Class and Hit Points but NO ability scores and NO challenge rating: siege weapons (ballista, cannon, mangonel, ram, trebuchet, siege tower), animated objects, doors, statues, and similar. Prefer `Object` over `Monster` when the thing is not alive.");
         sb.AppendLine();
         sb.AppendLine("IMPORTANT — EntityType classification rules:");
-        sb.AppendLine("Valid types: Class, Subclass, Spell, Monster, Object, Race, Subrace, Background, Feat, Item, MagicItem, Weapon, Armor, God, Trap, Condition, DiseasePoison, VehicleMount, Rule, Lore, Plane, Faction, Location.");
+        sb.AppendLine("Valid types: Class, Subclass, Spell, Monster, Object, Race, Subrace, Background, Feat, Item, MagicItem, Weapon, Armor, God, Trap, Condition, DiseasePoison, VehicleMount, BastionFacility, Rule, Lore, Plane, Faction, Location.");
         sb.AppendLine("- Use Subclass for named subclass entries (e.g. Path of Wild Magic, Circle of Spores, Oath of Glory).");
         sb.AppendLine("- Use Spell for any named spell entry with casting time, range, duration, and components.");
         sb.AppendLine("- Use Feat for player feats with prerequisites.");

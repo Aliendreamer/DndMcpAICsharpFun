@@ -39,6 +39,7 @@ public sealed class EntityCanonicalTextDispatcher(ILogger<EntityCanonicalTextDis
         [EntityType.Location] = new LocationCanonicalTextRenderer(),
         [EntityType.Lore] = new LoreCanonicalTextRenderer(),
         [EntityType.Rule] = new RuleCanonicalTextRenderer(),
+        [EntityType.BastionFacility] = new BastionFacilityCanonicalTextRenderer(),
     };
 
     public string Render(EntityEnvelope envelope)
