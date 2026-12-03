@@ -11,7 +11,7 @@ The system SHALL have a `BastionFacility` entity type for the special facilities
 - `orders`: the list of orders the facility takes (for example `["Craft"]`);
 - `entries`: the facility's description and its order sections, in printed order.
 
-The canonical schema for these fields SHALL be generated from the app's field record, like the other entity types.
+The canonical schema for these fields SHALL be a hand-authored schema file, like the Lore and MagicItem schemas.
 
 #### Scenario: Schema validation
 

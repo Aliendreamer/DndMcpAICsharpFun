@@ -16,8 +16,8 @@
   then the description and `Recruit: Bastion Defenders. …`. Pages are two columns, and OCR interleaves them line by line.
 - 5etools `bastions.json` lists 35 `XDMG` facilities: 29 special (with level) and 6 basic (Bedroom, Courtyard, Dining
   Room, Kitchen, Parlor, Storage), which the book describes in one Basic Facilities section rather than blocks.
-- Adding a type in the app touches `Domain/Entities/EntityType.cs`, a `Domain/Entities/Fields/<Type>Fields.cs` record
-  (`Tools/SchemaGenerator` picks up every `*Fields` record in that namespace), `EntityCanonicalTextDispatcher` and a
+- Adding a type in the app touches `Domain/Entities/EntityType.cs`, a schema in `Schemas/canonical/` (mostly hand-authored
+  `SCHEMA-OVERRIDE` files; Lore and Rule have no C# record), `EntityCanonicalTextDispatcher` and a
   renderer in `SimpleEntityRenderers.cs`, the `search_entities` type list in `DndMcpTools.cs`, and
   `ExtractionPromptBuilder`'s valid types. In Python it touches `entity_types.py`, the layout registry and
   `REQUIRED_FIELDS`.
@@ -47,9 +47,11 @@
      class and species layouts use: the other column's lines are skipped, never treated as a stop.
    - Labels and regexes are module constants aliased on the class (R9).
    - No 2014 layout exists for the type, and 2014 books print no such block, so the fallback finds nothing.
-2. **Fields record.** `BastionFacilityFields(int? Level, string? Prerequisite, string? Space, string? Hirelings,
-   IReadOnlyList<string>? Orders, JsonElement? Entries)`, matching the nullability style of the other records. The
-   required fields are `{level, orders}`.
+2. **Fields schema.** A hand-authored `Schemas/canonical/BastionFacilityFields.schema.json` (with the `SCHEMA-OVERRIDE`
+   comment the Lore and MagicItem schemas carry), not a C# record: like Lore and Rule, the app reads the fields as JSON
+   in the renderer. `level` integer, `prerequisite`/`space`/`hirelings` string, `orders` string array, `entries` array
+   of string or object; `additionalProperties: false`; required `level`, `orders`, `entries`. The extractor's required
+   fields are `{level, orders}`.
 3. **Renderer.** `BastionFacilityCanonicalTextRenderer`: `"<Name>. Level <n> bastion facility. Prerequisite: <p>.
    Orders: <o>. <first entry>"`. The full text still comes from `canonicalText` as for other programmatic types.
 4. **2024 heading levels.** Lore and rule heading levels in 2024 books come from heading-size tiers measured for each

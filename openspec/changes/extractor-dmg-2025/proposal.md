@@ -12,7 +12,7 @@ answer "what does a Workshop do?" from a typed entry.
 - A new entity type `BastionFacility`, end to end:
   - the extractor reads each facility block (`Level N Bastion Facility`, Prerequisite, Space, Hirelings, Order) into
     typed fields, with its description and order sections as text;
-  - the app gets the type, its field record (canonical schema generated from it), its canonical-text renderer and its
+  - the app gets the type, its canonical field schema, its canonical-text renderer and its
     place in the `search_entities` type list and the LLM extraction prompt's type list.
 - A 2024 section reader for lore and rules, so the 2024 DMG's chapters, tables and sidebars split with correct heading
   levels.
@@ -40,10 +40,10 @@ answer "what does a Workshop do?" from a typed entry.
 
 - Code:
   - `Tools/BookExtractor/bookextractor/` (entity type, new facility layout, 2024 section reader) and its tests;
-  - `Domain/Entities/EntityType.cs`, `Domain/Entities/Fields/BastionFacilityFields.cs`,
+  - `Domain/Entities/EntityType.cs`,
     `Features/Entities/CanonicalText/` (renderer and dispatcher), `Features/Mcp/DndMcpTools.cs`,
     `Features/Ingestion/EntityExtraction/ExtractionPromptBuilder.cs`, and their tests;
-  - `Schemas/canonical/BastionFacilityFields.schema.json` (generated).
+  - `Schemas/canonical/BastionFacilityFields.schema.json` (hand-authored).
 - Data: `books/canonical/dmg24.json` with report and overrides (new); `phb24` only if the 2024 section reader changes it,
   through a deliberate fingerprint re-capture.
 - The app image and the `book-extractor` container must be rebuilt.
