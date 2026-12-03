@@ -31,19 +31,26 @@ public sealed class DndMcpTools(
     public async Task<string> search_lore(
         [Description("Natural language question or keyword")] string query,
         [Description("Maximum number of results (default 5)")] int topK = 5,
+        [Description("Set by the app; leave empty.")] string? edition = null,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(query))
             return "Error: query must not be empty.";
 
-        var results = await ragService.SearchAsync(new RetrievalQuery(query, TopK: topK), ct);
+        var preferred = EditionOrder.Parse(edition);
+        var fetched = await ragService.SearchAsync(
+            new RetrievalQuery(query, TopK: preferred is null ? topK : topK + ExtraCandidates), ct);
+        IReadOnlyList<RetrievalResult> results = fetched.ToList();
+        if (preferred is { } want)
+            results = EditionOrder.Prefer(results, want, r => BookCatalog.EditionOf(r.Metadata.SourceBook), _ => false)
+                .Take(topK).ToList();
 
         return results.Count == 0
             ? "No lore results found."
             : JsonSerializer.Serialize(results.Select(r => new
             {
                 title = r.Metadata.SectionTitle ?? r.Metadata.Chapter,
-                text = r.Text,
+                text = EditionOrder.Tag(BookCatalog.EditionOf(r.Metadata.SourceBook), r.Text),
                 sourceBook = r.Metadata.SourceBook,
                 book = BookCatalog.Title(r.Metadata.SourceBook),
                 page = BookCatalog.PrintedPage(r.Metadata.SourceBook, r.Metadata.PageNumber),
@@ -69,16 +76,19 @@ public sealed class DndMcpTools(
         [Description("Number of results (default 6)")] int topK = 6,
         [Description("Only this book, when the question names one: a key (MM, MTF) or the book's name")]
         string? sourceBook = null,
+        [Description("Set by the app; leave empty.")] string? edition = null,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(query))
             return "Error: query must not be empty.";
 
+        var preferred = EditionOrder.Parse(edition);
         var entityType = Enum.TryParse<EntityType>(type, out var t) ? t : (EntityType?)null;
         var bookKey = BookCatalog.ResolveKey(sourceBook);
 
         // One result is too few: the model asked topK 1 for Niv-Mizzet and got his lore entry, not the stat block.
         topK = Math.Max(topK, MinEntityResults);
+        var fetch = preferred is null ? topK : topK + ExtraCandidates;
 
         var results = await SearchEntitiesAsync(bookKey, keyword, crMax, spellLevel);
         // The book, keyword, CR and level are the model's guesses (Disintegrate as 7th level, the Samurai in SCAG):
@@ -93,6 +103,10 @@ public sealed class DndMcpTools(
 
         if (results.Count == 0)
             return "No entities found.";
+
+        if (preferred is { } want)
+            results = EditionOrder.Prefer(results.ToList(), want, EditionOfHit, r => r.Type == EntityType.Lore)
+                .Take(topK).ToList();
 
         return SerializeEntityHits(results);
 
@@ -110,10 +124,14 @@ public sealed class DndMcpTools(
                     CrNumericGte: null,
                     SpellLevel: level,
                     DamageType: null,
-                    TopK: topK), ct);
+                    TopK: fetch), ct);
     }
 
     private const int MinEntityResults = 3;
+    private const int ExtraCandidates = 6;
+
+    private static DndVersion? EditionOfHit(EntitySearchResult r) =>
+        EditionOrder.Parse(r.Edition) ?? BookCatalog.EditionOf(r.SourceBook);
 
     /// <summary>Whether the query names the entity, as whole words whatever the case or punctuation.</summary>
     private static bool NamedIn(string query, string name) =>
@@ -129,7 +147,7 @@ public sealed class DndMcpTools(
             book = BookCatalog.Title(r.SourceBook),
             page = BookCatalog.PrintedPage(r.SourceBook, r.Page),
             edition = r.Edition,
-            text = r.Snippet,
+            text = EditionOrder.Tag(EditionOfHit(r), r.Snippet),
             parts = r.Parts,
             score = r.Score
         }), _json);
@@ -182,7 +200,7 @@ public sealed class DndMcpTools(
             rows = result.Rows.Select(r => new
             {
                 id = r.Id,
-                name = r.Name,
+                name = EditionOrder.Tag(BookCatalog.EditionOf(r.SourceBook), r.Name),
                 type = r.Type.ToString(),
                 sourceBook = r.SourceBook,
                 book = BookCatalog.Title(r.SourceBook),
@@ -210,6 +228,7 @@ public sealed class DndMcpTools(
             return $"Entity not found: {id}";
 
         var e = result.Envelope;
+        var tag = EditionOrder.Parse(e.Edition) ?? BookCatalog.EditionOf(e.SourceBook);
         if (part is { } n)
         {
             var text = EntityTextPieces.Part(e.CanonicalText, n);
@@ -222,7 +241,7 @@ public sealed class DndMcpTools(
                     book = BookCatalog.Title(e.SourceBook),
                     page = BookCatalog.PrintedPage(e.SourceBook, e.Page),
                     part = n,
-                    canonicalText = text,
+                    canonicalText = EditionOrder.Tag(tag, text),
                 }, _json);
         }
         return JsonSerializer.Serialize(new
@@ -234,7 +253,7 @@ public sealed class DndMcpTools(
             book = BookCatalog.Title(e.SourceBook),
             page = BookCatalog.PrintedPage(e.SourceBook, e.Page),
             edition = e.Edition,
-            canonicalText = e.CanonicalText,
+            canonicalText = EditionOrder.Tag(tag, e.CanonicalText),
             keywords = e.Keywords,
             srd = e.Srd,
             srd52 = e.Srd52,
@@ -252,12 +271,18 @@ public sealed class DndMcpTools(
     public async Task<string> search_dnd(
         [Description("Natural language question or keyword")] string query,
         [Description("Maximum number of results (default 5)")] int topK = 5,
+        [Description("Set by the app; leave empty.")] string? edition = null,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(query))
             return "Error: query must not be empty.";
 
-        var results = await fusedService.SearchAsync(query, topK, ct);
+        var preferred = EditionOrder.Parse(edition);
+        IReadOnlyList<FusedCandidate> results = await fusedService.SearchAsync(
+            query, preferred is null ? topK : topK + ExtraCandidates, ct);
+        if (preferred is { } want)
+            results = EditionOrder.Prefer(results, want, r => BookCatalog.EditionOf(r.SourceBook), IsFusedLore)
+                .Take(topK).ToList();
 
         return results.Count == 0
             ? "No results found."
@@ -269,8 +294,12 @@ public sealed class DndMcpTools(
                 sourceBook = r.SourceBook,
                 book = BookCatalog.Title(r.SourceBook),
                 page = r.SourceBook is null ? null : BookCatalog.PrintedPage(r.SourceBook, r.Page),
-                text = r.Text,
+                text = EditionOrder.Tag(BookCatalog.EditionOf(r.SourceBook), r.Text),
                 score = r.Score
             }), _json);
     }
+
+    /// <summary>A fused entity hit whose id's second segment is "lore" (e.g. xphb.lore.thay).</summary>
+    private static bool IsFusedLore(FusedCandidate r) =>
+        r.Source == "entity" && r.Id.Split('.') is [_, var kind, ..] && kind == "lore";
 }

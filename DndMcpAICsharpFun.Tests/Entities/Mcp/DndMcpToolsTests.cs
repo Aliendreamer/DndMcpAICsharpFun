@@ -111,7 +111,7 @@ public class DndMcpToolsTests
     public void Search_tools_take_no_filter_that_hides_everything(string tool) =>
         // Only 2014 books are indexed and no entity carries an SRD flag: such an argument only ever hid the answer.
         typeof(DndMcpTools).GetMethod(tool)!.GetParameters().Select(p => p.Name)
-            .Should().NotContain(["edition", "version", "category", "srd", "srd52"]);
+            .Should().NotContain(["version", "category", "srd", "srd52"]);
 
     [Fact]
     public async Task search_entities_gives_the_text_unescaped()
@@ -122,9 +122,97 @@ public class DndMcpToolsTests
                 "PHB", "Edition2014", null, [], "restore 1d6 + 4 of the creature’s hit points", 0.9f)]
         });
 
-        (await tools.search_entities("healer")).Should().Contain("\"text\":\"restore 1d6 + 4 of the creature’s hit points\"");
+        (await tools.search_entities("healer")).Should().Contain("\"text\":\"[2014] restore 1d6 + 4 of the creature’s hit points\"");
     }
 
+
+    [Fact]
+    public async Task SearchEntities_TagsText()
+    {
+        var tools = MakeTools(entity: new FakeEntityService { SearchResults = [Spell("Fireball", "phb14.spell.fireball")] });
+        (await tools.search_entities("fireball")).Should().Contain("\"text\":\"[2014] Fireball text\"");
+    }
+
+    [Fact]
+    public async Task SearchLore_TagsPassageFromDisplayName()
+    {
+        var rag = new FakeRagService { Results = [new RetrievalResult("Cover rules.", Metadata("Player's Handbook 2024"), 0.9f)] };
+        (await MakeTools(rag: rag).search_lore("cover")).Should().Contain("\"text\":\"[2024] Cover rules.\"");
+    }
+
+    [Fact]
+    public async Task SearchDnd_TagsEntityAndProse()
+    {
+        var fused = new FakeFusedService
+        {
+            FusedResults =
+            [
+                new FusedCandidate("entity", "xphb.spell.fireball", "Fireball", "3rd-level.", 0.9, "XPHB"),
+                new FusedCandidate("prose", "uuid", "Cover", "Half cover.", 0.8, "PlayerHandbook 2014", 197),
+            ]
+        };
+        var json = await MakeTools(fused: fused).search_dnd("fireball");
+        json.Should().Contain("\"text\":\"[2024] 3rd-level.\"").And.Contain("\"text\":\"[2014] Half cover.\"");
+    }
+
+    [Fact]
+    public async Task GetEntity_TagsCanonicalText()
+    {
+        var envelope = new EntityEnvelope("phb.spell.fireball", EntityType.Spell, "Fireball", "PHB", "Edition2014", 241,
+            new FirstAppearance("PHB", "Edition2014"), [], [], "A bright streak.", default);
+        var tools = MakeTools(entity: new FakeEntityService { GetResult = new EntityFullResult(envelope) });
+
+        (await tools.get_entity("phb.spell.fireball")).Should().Contain("\"canonicalText\":\"[2014] A bright streak.\"");
+        (await tools.get_entity("phb.spell.fireball", part: 1)).Should().Contain("\"canonicalText\":\"[2014] ");
+    }
+
+    [Fact]
+    public async Task ListEntities_TagsName()
+    {
+        var entity = new FakeEntityService
+        {
+            SetResult = new EntitySetResult(1, 1, [new EntitySetRow("xmm.monster.a", EntityType.Monster, "Aboleth", "XMM", 10, "10", null, null)])
+        };
+        (await MakeTools(entity: entity).list_entities(type: "Monster")).Should().Contain("\"name\":\"[2024] Aboleth\"");
+    }
+
+    private static EntitySearchResult Hit(string id, string name, string book, string edition, EntityType type = EntityType.Class) =>
+        new(id, type, name, book, edition, null, [], name + " text", 0.9f);
+
+    [Fact]
+    public async Task SearchEntities_EditionPrefersAndFetchesExtra()
+    {
+        var hits = new List<EntitySearchResult>
+        {
+            Hit("xphb.class.a", "A", "XPHB", "Edition2024"), Hit("xphb.class.b", "B", "XPHB", "Edition2024"),
+            Hit("xphb.class.c", "C", "XPHB", "Edition2024"), Hit("xphb.class.d", "D", "XPHB", "Edition2024"),
+            Hit("phb.class.monk", "Monk", "PHB", "Edition2014"),
+            Hit("xphb.class.e", "E", "XPHB", "Edition2024"), Hit("xphb.class.f", "F", "XPHB", "Edition2024"),
+            Hit("xphb.class.g", "G", "XPHB", "Edition2024"), Hit("xphb.class.h", "H", "XPHB", "Edition2024"),
+        };
+        var entities = new FuncEntityService(_ => hits);
+
+        var json = await MakeTools(entity: entities).search_entities("monk", topK: 3, edition: "2014");
+
+        entities.Queries[0].TopK.Should().Be(9);
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        doc.RootElement.GetArrayLength().Should().Be(3);
+        doc.RootElement[0].GetProperty("name").GetString().Should().Be("Monk");
+    }
+
+    [Fact]
+    public async Task SearchEntities_NoEdition_OrderUnchanged()
+    {
+        var entities = new FuncEntityService(_ =>
+            [Hit("xphb.class.a", "A", "XPHB", "Edition2024"), Hit("phb.class.monk", "Monk", "PHB", "Edition2014"),
+             Hit("xphb.class.c", "C", "XPHB", "Edition2024")]);
+
+        var json = await MakeTools(entity: entities).search_entities("monk", topK: 3);
+
+        entities.Queries[0].TopK.Should().Be(3);
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        doc.RootElement.EnumerateArray().Select(e => e.GetProperty("name").GetString()).Should().Equal("A", "Monk", "C");
+    }
 
     [Fact]
     public async Task search_entities_gives_the_printed_page_and_omits_an_unknown_one()

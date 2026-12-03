@@ -69,10 +69,17 @@ public static class BookCatalog
         if (string.IsNullOrWhiteSpace(book)) return null;
         var key = Keys.FirstOrDefault(k => string.Equals(k, book.Trim(), StringComparison.OrdinalIgnoreCase));
         if (key is not null) return key;
+        // The year is not a letter, so "Player's Handbook 2024" would otherwise match the 2014 book's name form.
+        var exact = All.FirstOrDefault(b => string.Equals(b.DisplayName, book.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (exact is not null) return exact.Key;
         var name = NameForm(book);
         return All.FirstOrDefault(b => NameForm(b.DisplayName) == name)?.Key;
     }
 
+
+    /// <summary>The edition of a book named by key or display name; null when the book is unknown.</summary>
+    public static DndVersion? EditionOf(string? sourceBook) =>
+        ResolveKey(sourceBook) is { } key ? All.First(b => b.Key == key).Version : null;
 
     /// <summary>The book's printed title for a citation, from a key or a stored display name;
     /// the input itself when the book is unknown. Without it the model guesses titles from keys

@@ -31,4 +31,52 @@ public class EditionOrderTests
         EditionOrder.Year(DndVersion.Edition2014).Should().Be("2014");
         EditionOrder.Year(DndVersion.Edition2024).Should().Be("2024");
     }
+
+    private static readonly Func<(string N, DndVersion? E), DndVersion?> Ed = h => h.E;
+
+    private static (string, DndVersion?) H(string n, DndVersion? e) => (n, e);
+
+    private static string[] Names(IReadOnlyList<(string N, DndVersion? E)> hits) => hits.Select(h => h.N).ToArray();
+
+    [Fact]
+    public void Prefer_MovesPreferredRulesHitsFirst_Stable()
+    {
+        (string N, DndVersion? E)[] hits =
+            [("Monk24", DndVersion.Edition2024), ("Monk14", DndVersion.Edition2014),
+             ("Fighter24", DndVersion.Edition2024), ("Fighter14", DndVersion.Edition2014)];
+
+        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, _ => false))
+            .Should().Equal("Monk14", "Fighter14", "Monk24", "Fighter24");
+    }
+
+    [Fact]
+    public void Prefer_KeepsLorePositions()
+    {
+        (string N, DndVersion? E)[] hits =
+            [("Lore24", DndVersion.Edition2024), ("Spell24", DndVersion.Edition2024),
+             ("Lore14", DndVersion.Edition2014), ("Spell14", DndVersion.Edition2014)];
+
+        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, h => h.N.StartsWith("Lore")))
+            .Should().Equal("Lore24", "Spell14", "Lore14", "Spell24");
+    }
+
+    [Fact]
+    public void Prefer_UnknownEditionCountsAsPreferred()
+    {
+        (string N, DndVersion? E)[] hits =
+            [("A24", DndVersion.Edition2024), ("Unknown1", null), ("B14", DndVersion.Edition2014), ("Unknown2", null)];
+
+        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, _ => false))
+            .Should().Equal("Unknown1", "B14", "Unknown2", "A24");
+    }
+
+    [Fact]
+    public void Tag_PrefixesYear()
+    {
+        EditionOrder.Tag(DndVersion.Edition2014, "text").Should().Be("[2014] text");
+        EditionOrder.Tag(DndVersion.Edition2024, "text").Should().Be("[2024] text");
+    }
+
+    [Fact]
+    public void Tag_NullEditionLeavesText() => EditionOrder.Tag(null, "text").Should().Be("text");
 }
