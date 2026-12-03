@@ -15,9 +15,10 @@
 - [ ] 3.2 Backstop prefers the chat's edition among tied matches (edition via `ChatOptions.AdditionalProperties["dnd.edition"]`); tests
 - [ ] 3.3 `AskWhichBookAsync` leaves out other-edition versions; tests for the "only the two editions differ" scenario and the existing shadar-kai scenario
 
-## 4. Campaign tools
+## 4. Campaign and rules tools
 
-- [ ] 4.1 Encounter, encounter-design, NPC and session-prep chat tools use the caller's campaign edition, 2014 without one; tests for a 2024 campaign and no campaign
+- [ ] 4.1 rate_encounter, build_encounter and prep_session chat tools use the caller's campaign edition, the chat's edition without one; tests for a 2024 campaign and no campaign
+- [ ] 4.2 ask_rules searches the chat edition's core rulebooks (PHB+DMG / XPHB+XDMG) and tags its passages; tests
 
 ## 5. Eval and live check
 

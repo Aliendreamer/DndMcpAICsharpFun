@@ -107,17 +107,34 @@ chat's edition.
   results hold neither copy
 - **THEN** the backstop adds the Player's Handbook (2014) entry
 
+### Requirement: The rules tool reads the chat's edition's rulebooks
+
+The chat's rules-ruling tool SHALL search the core rulebooks of the chat's edition: the Player's Handbook and Dungeon
+Master's Guide for 2014, the Player's Handbook 2024 and Dungeon Master's Guide 2024 for 2024. Its passages carry the
+edition tag like every other result.
+
+#### Scenario: A 2024 chat asks for a ruling
+
+- **WHEN** the chat's edition is 2024 and the model asks the rules tool about grappling
+- **THEN** the passages come from the Player's Handbook 2024 or Dungeon Master's Guide 2024 and start with `[2024]`
+
+#### Scenario: A 2014 chat asks for a ruling
+
+- **WHEN** the chat's edition is 2014
+- **THEN** the passages come from the Player's Handbook or Dungeon Master's Guide, as today, and start with `[2014]`
+
 ### Requirement: Campaign tools follow the campaign's edition
 
-The chat's encounter-building, encounter-design, NPC and session-prep tools SHALL use the stored edition of the
-campaign they are given (its encounter math and monsters), and 2014 when no campaign of the caller is given.
+The chat's encounter-rating, encounter-building and session-prep tools SHALL use the stored edition of the caller's own
+campaign they are given (its encounter math and monsters), and the chat's edition when no campaign of the caller is
+given.
 
 #### Scenario: A 2024 campaign's encounter
 
-- **WHEN** the model builds an encounter for the caller's campaign whose edition is 2024
+- **WHEN** the model builds an encounter for the caller's campaign whose edition is 2024 in a chat whose edition is 2014
 - **THEN** the encounter uses the 2024 encounter budget (Low, Moderate, High)
 
 #### Scenario: No campaign
 
-- **WHEN** the model builds an encounter from explicit party levels with no campaign
+- **WHEN** the model rates an encounter from explicit party levels with no campaign in a chat whose edition is 2014
 - **THEN** the 2014 encounter math is used

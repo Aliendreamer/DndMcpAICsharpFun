@@ -21,7 +21,7 @@ answers 2014-phrased questions with 2024 rules (Flurry of Blows, Travel Pace, Di
 - The named-entity backstop adds the chat-edition copy when a name matches entries in both editions.
 - **Behavior change:** the app's "which book?" question is no longer asked when the differing versions are only the
   two editions' copies; the chat's edition is used. It is still asked between differing books of one edition.
-- The encounter, NPC and session-prep chat tools use the campaign's stored edition instead of a hard-coded 2014.
+- The encounter-rating, encounter-building and session-prep chat tools use the campaign's stored edition (else the chat's edition) instead of a hard-coded 2014.
 - New reference eval cases for edition handling.
 
 ## Capabilities
