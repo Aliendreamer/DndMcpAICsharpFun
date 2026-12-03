@@ -62,8 +62,8 @@ internal static class ChatExtensions
             Func<string, CancellationToken, Task<IReadOnlyList<Features.Retrieval.Entities.NamedMatch>>>? namedEntityId = lookup is null ? null
                 : async (q, t) =>
                 {
-                    var found = await lookup.FindMatchesAsync(q, null, t, oneWordHeadings: false);
-                    return Features.Chat.NamedEntityBackstopChatClient.TopNamedMatches(found);
+                    // The whole list: the backstop skips rule and lore pages itself but still reads them for the edition check.
+                    return await lookup.FindMatchesAsync(q, null, t, oneWordHeadings: false);
                 };
             return BuildChatClient(chatHttp, chatModel, config.GetValue("Ollama:ChatContextTokens", 12288), sampling,
                 sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(), namedEntityId,

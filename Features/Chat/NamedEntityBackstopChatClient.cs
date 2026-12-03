@@ -66,6 +66,21 @@ public sealed class NamedEntityBackstopChatClient(
             ? EntityIdSlug.BookKeysFor(slug).Select(BookCatalog.EditionOf).FirstOrDefault(e => e is not null)
             : null;
 
+    /// <summary>
+    /// True when the candidate is of another edition than the chat's and the full match list holds a name match
+    /// (rank of a name or better) of the chat edition, with the same slug, at or above the candidate's rank.
+    /// </summary>
+    private static bool HasChatEditionNameMatch(IReadOnlyList<NamedMatch> full, NamedMatch candidate, DndVersion edition)
+    {
+        const int NameRank = 1000;
+        var candidateEdition = EditionOfId(candidate.Id);
+        if (candidateEdition is null || candidateEdition == edition) return false;
+        var slug = candidate.Id.Split('.')[^1];
+        return full.Any(m => m.Rank >= NameRank && m.Rank >= candidate.Rank
+            && EditionOfId(m.Id) == edition
+            && string.Equals(m.Id.Split('.')[^1], slug, StringComparison.OrdinalIgnoreCase));
+    }
+
     private sealed record Fetched(string Question, string Id, string? Section, string? Text);
 
     private Fetched? _cached;
@@ -103,9 +118,15 @@ public sealed class NamedEntityBackstopChatClient(
 
         try
         {
-            var matches = await namedEntityIds(question, ct);
+            var full = await namedEntityIds(question, ct);
+            var matches = TopNamedMatches(full);
             if (options?.AdditionalProperties?.TryGetValue(EditionKey, out var chatEdition) == true && chatEdition is DndVersion edition)
+            {
                 matches = PreferEdition(matches, edition);
+                // A rule or lore page of the chat edition with the candidate's name was skipped above: the other
+                // edition's entry of that name is not what this chat is about.
+                if (matches.Count > 0 && HasChatEditionNameMatch(full, matches[0], edition)) return list;
+            }
             if (matches.Count == 0 || string.IsNullOrWhiteSpace(matches[0].Id)) return list;
             var ids = matches.Select(m => m.Id).ToList();
             var id = matches[0].Id;

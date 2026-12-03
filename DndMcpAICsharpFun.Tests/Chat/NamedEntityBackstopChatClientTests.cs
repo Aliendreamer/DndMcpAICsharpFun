@@ -413,6 +413,62 @@ public sealed class NamedEntityBackstopChatClientTests
             .Last().Arguments!["id"].Should().Be("phb14.spell.x");
     }
 
+    private static ChatOptions With2014(Tool tool)
+    {
+        var options = tool.Options;
+        options.AdditionalProperties = new AdditionalPropertiesDictionary
+        {
+            [NamedEntityBackstopChatClient.EditionKey] = DndVersion.Edition2014,
+        };
+        return options;
+    }
+
+    [Fact]
+    public async Task A_skipped_rule_of_the_chat_edition_stops_the_other_edition_feat_being_added()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+
+        await new NamedEntityBackstopChatClient(inner, Matches(
+                new NamedMatch("phb14.rule.two-weapon-fighting", 1022, null),
+                new NamedMatch("phb24.feat.two-weapon-fighting", 1022, null)))
+            .GetResponseAsync(AfterToolResult("When does my modifier apply to the bonus attack?"), With2014(tool));
+
+        tool.Calls.Should().Be(0);
+        inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
+            .Should().NotContain(c => c.CallId == NamedEntityBackstopChatClient.CallId);
+    }
+
+    [Fact]
+    public async Task An_other_edition_only_match_is_still_added()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+
+        await new NamedEntityBackstopChatClient(inner, Matches(
+                new NamedMatch("phb14.rule.two-weapon-fighting", 1022, null),
+                new NamedMatch("phb24.feat.weapon-mastery", 1015, null)))
+            .GetResponseAsync(AfterToolResult("What is Weapon Mastery?"), With2014(tool));
+
+        inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
+            .Last().Arguments!["id"].Should().Be("phb24.feat.weapon-mastery");
+    }
+
+    [Fact]
+    public async Task Without_a_chat_edition_the_feat_is_added_as_before()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+
+        await new NamedEntityBackstopChatClient(inner, Matches(
+                new NamedMatch("phb14.rule.two-weapon-fighting", 1022, null),
+                new NamedMatch("phb24.feat.two-weapon-fighting", 1022, null)))
+            .GetResponseAsync(AfterToolResult("Two-weapon fighting?"), tool.Options);
+
+        inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
+            .Last().Arguments!["id"].Should().Be("phb24.feat.two-weapon-fighting");
+    }
+
     [Theory]
     [InlineData("mm14.monster.x", DndVersion.Edition2014)]
     [InlineData("mm24.monster.x", DndVersion.Edition2024)]
