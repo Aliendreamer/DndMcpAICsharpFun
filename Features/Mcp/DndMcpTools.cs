@@ -198,10 +198,34 @@ public sealed class DndMcpTools(
     {
         if (entry is null) return section;
         var at = entry.IndexOf(section, StringComparison.Ordinal);
-        if (at < 0) return section;
-        var opening = EntityTextPieces.Split(entry)[0].Text;
-        if (at < opening.Length) return entry[..(at + section.Length)];
-        return $"{opening.TrimEnd()}\n…\n{section}";
+        if (at < 0 || LevelTable(entry) is not { } table) return section;
+        var (ts, te) = table;
+        var end = at + section.Length;
+        if (at < te && end > ts) return entry[Math.Min(at, ts)..Math.Max(end, te)];
+        return at >= te ? $"{entry[ts..te].TrimEnd()}\n…\n{section}" : $"{section}\n…\n{entry[ts..te].TrimEnd()}";
+    }
+
+    // The class level table: from its header ("Proficiency [Sneak] Level Bonus …", on lines or run together) through the
+    // 20th-level row, else 2000 characters. It holds the per-level numbers (the Sneak Attack dice) a feature section only names.
+    private static readonly System.Text.RegularExpressions.Regex TableHeader = new(
+        @"\bProficiency\b(?:\s+\p{L}+){0,4}?\s+Level\s+Bonus\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex LastRow = new(
+        @"(?<=^|\s)20(?:th)?\s+\+\d+\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    private static (int Start, int End)? LevelTable(string entry)
+    {
+        var header = TableHeader.Match(entry);
+        if (!header.Success) return null;
+        var start = header.Index;
+        var cap = Math.Min(entry.Length, start + 2000);
+        var last = LastRow.Match(entry, header.Index + header.Length);
+        if (!last.Success || last.Index >= start + 2500) return (start, cap);
+        // The row runs to its line end; with the line breaks lost, to the next sentence end or 60 characters.
+        var nl = entry.IndexOf('\n', last.Index + last.Length);
+        var row = last.Index + last.Length;
+        var stop = Math.Min(entry.Length, row + 150);
+        var end = nl >= 0 && nl < stop ? nl : entry.IndexOf(". ", row, stop - row, StringComparison.Ordinal) is var dot and >= 0 ? dot + 1 : Math.Min(entry.Length, row + 60);
+        return (start, end);
     }
 
     private const int MinEntityResults = 3;
