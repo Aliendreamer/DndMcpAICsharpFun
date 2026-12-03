@@ -53,9 +53,9 @@ public class ExtractProgrammaticEndpointTests
     }
 
     [Theory]
-    [InlineData("XDMG", null)]
+    [InlineData("AI", null)]
     [InlineData(null, "Some Homebrew Book")]
-    [InlineData("XPHB", null)]
+    [InlineData("WDH", null)]
     public async Task Endpoint_400_for_books_outside_the_allow_list(string? key, string? displayName)
     {
         var (client, tracker, queue) = await BuildAsync();
