@@ -290,6 +290,109 @@ public class DndMcpToolsTests
         doc.RootElement.EnumerateArray().Select(e => e.GetProperty("name").GetString()).Should().Equal("A", "Monk", "C");
     }
 
+    private sealed class ClassTextService(
+        Func<EntitySearchQuery, IList<EntitySearchResult>> search, Dictionary<string, string> texts) : IEntityRetrievalService
+    {
+        public List<EntitySearchQuery> Queries { get; } = [];
+        public List<string> Fetched { get; } = [];
+        public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct)
+        {
+            Fetched.Add(id);
+            if (!texts.TryGetValue(id, out var text)) return Task.FromResult<EntityFullResult?>(null);
+            var edition = id.StartsWith("xphb", StringComparison.Ordinal) ? "Edition2024" : "Edition2014";
+            var envelope = new EntityEnvelope(id, EntityType.Class, id, id.Split('.')[0].ToUpperInvariant(), edition, 1,
+                new FirstAppearance("PHB", edition), [], [], text, default);
+            return Task.FromResult<EntityFullResult?>(new EntityFullResult(envelope));
+        }
+        public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct)
+        {
+            Queries.Add(query);
+            return Task.FromResult(search(query));
+        }
+        public Task<EntitySetResult> ListAsync(EntitySearchQuery query, int cap, CancellationToken ct) => Task.FromResult(new EntitySetResult(0, 0, []));
+        public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) => Task.FromResult<IList<EntityDiagnosticResult>>([]);
+    }
+
+    private const string PaladinText = "Paladin intro.\nLevel 6: Aura of Protection\nWhen you or a friendly creature within 10 feet must make a saving throw, it gains a bonus.\nAura of Courage\nYou are immune to fear.";
+    private const string MonkFlurry = "Monk intro.\nFlurry of Blows\nImmediately after you take the Attack action, you make two strikes.\nStep of the Wind\nYou spend ki to dash.";
+
+    private static System.Text.Json.JsonDocument Parse(string json) => System.Text.Json.JsonDocument.Parse(json);
+
+    [Fact]
+    public async Task SearchEntities_ClassHeadsQueryFeature_SectionFirst()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("phb.class.fighter", "Fighter", "PHB", "Edition2014"), Hit("phb.class.monk", "Monk", "PHB", "Edition2014"),
+                  Hit("phb.class.rogue", "Rogue", "PHB", "Edition2014")],
+            new() { ["phb.class.fighter"] = "Fighter intro.\nSecond Wind\nYou heal.", ["phb.class.monk"] = MonkFlurry, ["phb.class.rogue"] = "Rogue." });
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows monk feature"));
+
+        doc.RootElement[0].GetProperty("name").GetString().Should().Be("Monk");
+        var text = doc.RootElement[0].GetProperty("text").GetString()!;
+        text.Should().StartWith("[2014] Flurry of Blows").And.Contain("two strikes").And.NotContain("Step of the Wind");
+        doc.RootElement[1].GetProperty("name").GetString().Should().Be("Fighter");
+    }
+
+    [Fact]
+    public async Task SearchEntities_WrongTypeGuess_SearchesWithoutType()
+    {
+        var entities = new ClassTextService(
+            q => q.Type == EntityType.Spell
+                ? [Hit("phb.spell.prot", "Protection from Evil", "PHB", "Edition2014", EntityType.Spell)]
+                : [Hit("phb.class.monk", "Monk", "PHB", "Edition2014"), Hit("phb.class.paladin", "Paladin", "PHB", "Edition2014")],
+            new() { ["phb.class.monk"] = MonkFlurry, ["phb.class.paladin"] = PaladinText });
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Aura of Protection", type: "Spell"));
+
+        entities.Queries.Should().HaveCount(2);
+        entities.Queries[1].Type.Should().BeNull();
+        doc.RootElement[0].GetProperty("name").GetString().Should().Be("Paladin");
+        doc.RootElement[0].GetProperty("text").GetString().Should().Contain("Aura of Protection").And.NotContain("Aura of Courage");
+    }
+
+    [Fact]
+    public async Task SearchEntities_RightTypeGuess_Kept()
+    {
+        var entities = new ClassTextService(
+            q => q.Type == EntityType.Spell
+                ? [Hit("phb.spell.fireball", "Fireball", "PHB", "Edition2014", EntityType.Spell)]
+                : [Hit("phb.class.wizard", "Wizard", "PHB", "Edition2014")],
+            new());
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Fireball", type: "Spell"));
+
+        entities.Queries.Should().HaveCount(1);
+        doc.RootElement[0].GetProperty("name").GetString().Should().Be("Fireball");
+    }
+
+    [Fact]
+    public async Task SearchEntities_NoClassHits_NoExtraLookups()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("phb.spell.fireball", "Fireball", "PHB", "Edition2014", EntityType.Spell)], new());
+
+        await MakeTools(entity: entities).search_entities("Aura of Protection");
+
+        entities.Fetched.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SearchEntities_EditionPreferenceStillApplies()
+    {
+        const string text2024 = "Monk intro.\nFlurry of Blows. You can make two Unarmed Strikes.\nStep of the Wind. You dash.";
+        var entities = new ClassTextService(
+            _ => [Hit("phb.class.monk", "Monk", "PHB", "Edition2014"), Hit("xphb.class.monk", "Monk", "XPHB", "Edition2024")],
+            new() { ["phb.class.monk"] = MonkFlurry, ["xphb.class.monk"] = text2024 });
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows", edition: "2024"));
+        doc.RootElement[0].GetProperty("id").GetString().Should().Be("xphb.class.monk");
+        doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2024] Flurry of Blows");
+
+        using var doc14 = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows", edition: "2014"));
+        doc14.RootElement[0].GetProperty("id").GetString().Should().Be("phb.class.monk");
+    }
+
     [Fact]
     public async Task search_entities_gives_the_printed_page_and_omits_an_unknown_one()
     {

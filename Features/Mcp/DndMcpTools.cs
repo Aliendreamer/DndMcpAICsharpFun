@@ -89,14 +89,40 @@ public sealed class DndMcpTools(
         topK = Math.Max(topK, MinEntityResults);
         var fetch = preferred is null ? topK : topK + ExtraCandidates;
 
-        var results = await SearchEntitiesAsync(bookKey, keyword, crMax, spellLevel);
-        // The book, keyword, CR and level are the model's guesses (Disintegrate as 7th level, the Samurai in SCAG):
-        // when they hide the entity the query names, search without them.
-        var guessed = bookKey is not null || keyword is not null || crMax is not null || spellLevel is not null;
-        if (guessed && !results.Any(r => NamedIn(query, r.Name)))
+        // Class and Subclass entries are long texts with the features as headed sections: fetched once each, only
+        // when the query has a phrase that could be a feature name.
+        var phrases = NamedEntityLookup.Phrases(query);
+        var entries = new Dictionary<string, string?>(StringComparer.Ordinal);
+        async Task<string?> EntryText(EntitySearchResult r)
         {
-            var open = await SearchEntitiesAsync(null, null, null, null);
-            if (results.Count == 0 || open.Any(r => NamedIn(query, r.Name)))
+            if (r.Type is not (EntityType.Class or EntityType.Subclass) || phrases.Count == 0) return null;
+            if (!entries.TryGetValue(r.Id, out var text))
+                entries[r.Id] = text = (await entityService.GetByIdAsync(r.Id, ct))?.Envelope.CanonicalText;
+            return text;
+        }
+        async Task<string?> FeatureOf(EntitySearchResult r)
+        {
+            var text = await EntryText(r);
+            if (text is null) return null;
+            foreach (var p in phrases)
+                if (FeatureSections.Section(text, p) is { } section) return section;
+            return null;
+        }
+        async Task<bool> HasNamed(IList<EntitySearchResult> hits)
+        {
+            foreach (var r in hits)
+                if (NamedIn(query, r.Name) || await FeatureOf(r) is not null) return true;
+            return false;
+        }
+
+        var results = await SearchEntitiesAsync(entityType, bookKey, keyword, crMax, spellLevel);
+        // The type, book, keyword, CR and level are the model's guesses (Disintegrate as 7th level, the Samurai in
+        // SCAG, Aura of Protection as a Spell): when they hide the entity or feature the query names, search without them.
+        var guessed = entityType is not null || bookKey is not null || keyword is not null || crMax is not null || spellLevel is not null;
+        if (guessed && !await HasNamed(results))
+        {
+            var open = await SearchEntitiesAsync(null, null, null, null, null);
+            if (results.Count == 0 || await HasNamed(open))
                 results = open;
         }
 
@@ -106,13 +132,23 @@ public sealed class DndMcpTools(
         if (preferred is { } want)
             results = EditionOrder.Prefer(results.ToList(), want, EditionOfHit, r => r.Type == EntityType.Lore, topK).ToList();
 
-        return SerializeEntityHits(results);
+        // A Class or Subclass that heads a feature the query names goes first with that feature's section as its
+        // text; the chat's edition leads among them. Otherwise the order is the search's.
+        var sections = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var r in results)
+            if (await FeatureOf(r) is { } section) sections[r.Id] = section;
+        if (sections.Count > 0)
+            results = results.Where(r => sections.ContainsKey(r.Id))
+                .OrderBy(r => preferred is { } p && EditionOfHit(r) is { } e && e != p ? 1 : 0)
+                .Concat(results.Where(r => !sections.ContainsKey(r.Id))).ToList();
 
-        Task<IList<EntitySearchResult>> SearchEntitiesAsync(string? book, string? tag, double? cr, int? level) =>
+        return SerializeEntityHits(results, sections);
+
+        Task<IList<EntitySearchResult>> SearchEntitiesAsync(EntityType? kind, string? book, string? tag, double? cr, int? level) =>
             entityService.SearchAsync(
                 new EntitySearchQuery(
                     QueryText: query,
-                    Type: entityType,
+                    Type: kind,
                     SourceBook: book,
                     Edition: null,
                     BookType: null,
@@ -135,7 +171,7 @@ public sealed class DndMcpTools(
     private static bool NamedIn(string query, string name) =>
         $" {NamedEntityLookup.Normal(query)} ".Contains($" {NamedEntityLookup.Normal(name)} ", StringComparison.Ordinal);
 
-    private static string SerializeEntityHits(IList<EntitySearchResult> results) =>
+    private static string SerializeEntityHits(IList<EntitySearchResult> results, IReadOnlyDictionary<string, string> sections) =>
         JsonSerializer.Serialize(results.Select(r => new
         {
             id = r.Id,
@@ -145,8 +181,8 @@ public sealed class DndMcpTools(
             book = BookCatalog.Title(r.SourceBook),
             page = BookCatalog.PrintedPage(r.SourceBook, r.Page),
             edition = r.Edition,
-            text = EditionOrder.Tag(EditionOfHit(r), r.Snippet),
-            parts = r.Parts,
+            text = EditionOrder.Tag(EditionOfHit(r), sections.TryGetValue(r.Id, out var section) ? section : r.Snippet),
+            parts = sections.ContainsKey(r.Id) ? null : r.Parts,
             score = r.Score
         }), _json);
 
