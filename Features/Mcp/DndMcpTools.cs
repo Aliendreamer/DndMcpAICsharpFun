@@ -140,6 +140,8 @@ public sealed class DndMcpTools(
         // search read "Divine Smite" as the spell, or found only the other edition's paladin): the lookup knows
         // every entry, so the best one (the chat's edition first, the longest phrase first) is fetched and joins.
         var added = false;
+        // The entries this search fetched by id (the vector search's own hits already carry the pieces its piece vectors chose).
+        var fetchedById = new HashSet<string>(StringComparer.Ordinal);
         if (lookup is not null && phrases.Count > 0)
         {
             var heads = (await lookup.FindMatchesAsync(query, null, ct, oneWordHeadings: false))
@@ -155,6 +157,7 @@ public sealed class DndMcpTools(
                 results = [new EntitySearchResult(env.Id, env.Type, env.Name, env.SourceBook, env.Edition, env.Page,
                     env.SettingTags, "", 1f), .. results];
                 added = true;
+                fetchedById.Add(env.Id);
             }
         }
 
@@ -193,6 +196,7 @@ public sealed class DndMcpTools(
                     env.Edition, env.Page, env.SettingTags, "", 1f));
                 entries[env.Id] = env.CanonicalText;
                 counterparts.Add(env.Id);
+                fetchedById.Add(env.Id);
             }
             results = list;
         }
@@ -202,11 +206,9 @@ public sealed class DndMcpTools(
         var pieces = new Dictionary<string, string>(StringComparer.Ordinal);
         var queryWords = QueryWords(query);
         if (queryWords.Count > 0)
-            foreach (var r in results.Where(r => r.Type is EntityType.Class or EntityType.Subclass && !sections.ContainsKey(r.Id)))
+            foreach (var r in results.Where(r => r.Type is EntityType.Class or EntityType.Subclass && fetchedById.Contains(r.Id) && !sections.ContainsKey(r.Id)))
             {
-                if (!entries.TryGetValue(r.Id, out var full))
-                    entries[r.Id] = full = (await entityService.GetByIdAsync(r.Id, ct))?.Envelope.CanonicalText;
-                if (full is not null && BestPiece(full, queryWords) is { } piece) pieces[r.Id] = piece;
+                if (entries.TryGetValue(r.Id, out var full) && full is not null && BestPiece(full, queryWords) is { } piece) pieces[r.Id] = piece;
             }
 
         var shown = sections.ToDictionary(kv => kv.Key, kv => kv.Value.Text, StringComparer.Ordinal);

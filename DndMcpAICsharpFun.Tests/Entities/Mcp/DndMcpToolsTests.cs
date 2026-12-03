@@ -622,15 +622,16 @@ public class DndMcpToolsTests
     }
 
     [Fact]
-    public async Task SearchEntities_LongClass_ShowsThePieceTheQuestionAsksAbout()
+    public async Task SearchEntities_CounterpartClass_ShowsThePieceTheQuestionAsksAbout()
     {
         Sorcerer14Rendered.Length.Should().BeGreaterThan(3000);
         var entities = new ClassTextService(
-            _ => [Hit("phb14.class.sorcerer", "Sorcerer", "PHB", "Edition2014")],
+            _ => [Hit("xphb.class.sorcerer", "Sorcerer", "XPHB", "Edition2024")],
             new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered });
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities(SorcererQuery, edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities(SorcererQuery, edition: "2014"));
 
+        doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.class.sorcerer");
         var text = doc.RootElement[0].GetProperty("text").GetString()!;
         text.Should().StartWith("[2014] ").And.Contain("Quickened SPell").And.Contain("2 sorcery points")
             .And.NotContain("Level 1: proficiency");
@@ -638,13 +639,27 @@ public class DndMcpToolsTests
     }
 
     [Fact]
-    public async Task SearchEntities_QueryMatchingFewerThanTwoWords_LeavesTheTextUnchanged()
+    public async Task SearchEntities_QueryMatchingFewerThanTwoWords_LeavesTheCounterpartTextUnchanged()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("xphb.class.sorcerer", "Sorcerer", "XPHB", "Edition2024")],
+            new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered });
+
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup)
+            .search_entities("tell me about zebras and quicken", edition: "2014"));
+
+        doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.class.sorcerer");
+        doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] ");
+    }
+
+    [Fact]
+    public async Task SearchEntities_VectorReturnedClassHit_KeepsItsText()
     {
         var entities = new ClassTextService(
             _ => [Hit("phb14.class.sorcerer", "Sorcerer", "PHB", "Edition2014")],
             new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered });
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("tell me about zebras and quicken", edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities(SorcererQuery, edition: "2014"));
 
         doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] Sorcerer text");
     }

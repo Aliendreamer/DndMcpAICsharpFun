@@ -93,12 +93,12 @@ placed ahead of the other-edition result, keeping the result count.
 
 ### Requirement: A long class shows the part the question asks about
 
-When a Class or Subclass result heads no feature the query names, its text SHALL be the piece of the entry that matches
+When a Class or Subclass entry is added to the results by id (a counterpart or a feature lookup) and heads no feature the query names, its text SHALL be the piece of the entry that matches
 the most distinct query words (a query word of four or more letters matches a text word it begins, ignoring case),
-when that piece matches at least two of them; otherwise the text is unchanged.
+when that piece matches at least two of them; otherwise the text is unchanged. A hit the vector search returned keeps its text.
 
 #### Scenario: Quicken and twin
 
 - **WHEN** the query is "What does a sorcerer pay to quicken a spell, and what does it cost to twin a 3rd-level
-  spell?" and the 2014 Sorcerer is a result
+  spell?" and the 2014 Sorcerer is added as the counterpart of the 2024 one
 - **THEN** its text is the piece holding "Quickened Spell" and "Twinned Spell"
