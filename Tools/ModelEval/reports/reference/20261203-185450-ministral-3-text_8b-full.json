@@ -1,0 +1,149 @@
+{
+  "mode": "full",
+  "model": "ministral-3-text:8b",
+  "utcTimestamp": "2026-12-03T18:54:50.0178264Z",
+  "seed": 42,
+  "books": [
+    "phb14",
+    "mm14"
+  ],
+  "caseSetHash": "6a781eeed5105ff7c66956daf007a23f2cad92b5c49c762c631bf56d36255eae",
+  "cases": [
+    {
+      "id": "ref.class.smite-undead",
+      "category": "class",
+      "tag": "manual",
+      "passes": 0,
+      "runs": 1,
+      "passed": false,
+      "outcomes": [
+        "wrong-answer"
+      ],
+      "runDetails": [
+        {
+          "calledTools": [
+            "search_entities"
+          ],
+          "text": "When you use **Divine Smite** with a **2nd-level spell slot**, the extra damage is calculated as follows:\n\n- The base damage for a **1st-level spell slot** is **2d8**.\n- You add **1d8** for each spell level *higher than 1st*, so for a **2nd-level slot**, you add **1d8**.\n\nSince zombies are undead, the damage increases by an additional **1d8**.\n\nSo, the total extra damage from Divine Smite is:\n**3d8** (2d8 \u002B 1d8 for level \u002B 1d8 for undead).\n\nThis comes directly from the [2014] *Player\u2019s Handbook* entry for Paladin\u2019s Divine Smite.",
+          "appSearched": false,
+          "tools": [
+            {
+              "name": "search_entities",
+              "arguments": "{\u0022query\u0022:\u0022Divine Smite\u0022,\u0022type\u0022:\u0022Spell\u0022,\u0022spellLevel\u0022:2,\u0022edition\u0022:\u0022[2014]\u0022}",
+              "result": "[{\u0022id\u0022:\u0022phb14.class.paladin\u0022,\u0022name\u0022:\u0022Paladin\u0022,\u0022type\u0022:\u0022Class\u0022,\u0022sourceBook\u0022:\u0022PHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook\u0022,\u0022page\u0022:82,\u0022edition\u0022:\u0022Edition2014\u0022,\u0022text\u0022:\u0022[2014] Divine Smite. Starting at 2nd level, when you hit a creature with a melee weapon attack, you can expend onepaladin spell slot to deal radiant damage to the target, in addition to the weapon\u0027s damage. The extra damage is 2d8 for a 1st-level spell slot, plus 1d8 for each spell level higher than 1st, to a maximum of 5d8. The damage increases by 1d8 if the target is an undead or a fiend.\u0022,\u0022score\u0022:0},{\u0022id\u0022:\u0022mpmm.monster.ki-rin\u0022,\u0022name\u0022:\u0022Ki-rin\u0022,\u0022type\u0022:\u0022Monster\u0022,\u0022sourceBook\u0022:\u0022MPMM\u0022,\u0022book\u0022:\u0022Mordenkainen Presents: Monsters of the Multiverse\u0022,\u0022page\u0022:162,\u0022edition\u0022:\u0022Edition2014\u0022,\u0022text\u0022:\u0022[2014] Ki-rin \u2014 Large celestial, Lawful Good\\nAC 20\\nHP 153 (18d10 \u002B 54)\\nSpeed walk 60 ft., fly 120 ft., canHover ?\\nSTR 21 DEX 16 CON 16 INT 19 WIS 20 CHA 20\\nCR 12\\nTraits:\\n  Legendary Resistance (3/Day): If the ki-rin fails a saving throw, it can ch\u2026\u0022,\u0022score\u0022:0},{\u0022id\u0022:\u0022phb24.lore.paladin-spell-list\u0022,\u0022name\u0022:\u0022Paladin Spell List\u0022,\u0022type\u0022:\u0022Lore\u0022,\u0022sourceBook\u0022:\u0022XPHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook 2024\u0022,\u0022page\u0022:112,\u0022edition\u0022:\u0022Edition2024\u0022,\u0022text\u0022:\u0022[2024] Paladin Spell List. Warrior of the Open Hand lore. This section presents the Paladin spell list. The spells are organized by spell level and then alphabetized, and each spell\u0027s school of magic is listed. In the Special column, C means the spell requires Concentration, R means it\u0027s a Ritual, and M means it requires a specific Material component. Level 1 Paladin Spells Spell School Special Bless Enchantment C, M Command Enchantment \u2014 Compelled Duel Enchantment C Cure Wounds Abjuration \u2014 Detect Evil and Good Divination C Detect Magic Divination C, R Detect Poison and Disease Divination C, R Divine Favor Transmutation \u2014 Divine Smite Evocation \u2014 Heroism Enchantment C Protection from Evil and Good Abjuration C, M Purify Food and Drink Transmutation R Searing Smite Evocation \u2014 Shield of Faith Abjuration C Thunderous Smite Evocation \u2014 Wrathful Smite Necromancy \u2014 Level 2 Paladin Spells Spell School Special Aid Abjuration \u2014 Find Steed Conjuration \u2014 Gentle Repose Necromancy R, M Lesser Restoration Abjuration \u2014 Locate Object Divination C Magic Weapon Transmutation \u2014 Prayer of Healing Abjuration \u2014 Protection from Poison Abjuration \u2014 Shining Smite Transmutation C Warding Bond Abjuration M Zone of Truth Enchantment \u2014 Level 3 Paladin Spells Spell School Special Aura of Vitality Abjuration C Blinding Smite Evocation \u2014 Create Food and Water Conjuration \u2014 Crusader\u0027s Mantle Transmutation C Daylight Evocation \u2014 Dispel Magic Abjuration \u2014 Elemental Weapon Transmutation C Magic Circle Abjuration M Remove Curse Abjuration \u2014 Revivify Necromancy M Level 4 Paladin Spells Spell School Special Aura of Life Abjuration C Aura of Purity Abjuration C Banishment Abjuration C Death Ward Abjuration \u2014 Locate Creature Divination C Staggering Smite Enchantment \u2014 Level 5 Paladin Spells Spell School Special Banishing Smite Conjuration C Circle of Power Abjuration C Destructive Wave Evocation \u2014 Dispel Evil and Good Abjuration C Geas Enchantment \u2014 Greater Restoration Abjuration M Raise Dead Necromancy M Summon Celestial Conjuration C, M A Paladin\u0027s dedication to her cause manifests as magical might.\u0022,\u0022score\u0022:0},{\u0022id\u0022:\u0022ggr.monster.archon-of-the-triumvirate\u0022,\u0022name\u0022:\u0022Archon of the Triumvirate\u0022,\u0022type\u0022:\u0022Monster\u0022,\u0022sourceBook\u0022:\u0022GGR\u0022,\u0022book\u0022:\u0022Guildmasters\u0027 Guide to Ravnica\u0022,\u0022page\u0022:192,\u0022edition\u0022:\u0022Edition2014\u0022,\u0022text\u0022:\u0022[2014] Archon of the Triumvirate \u2014 Medium celestial, Lawful Neutral\\nAC 18\\nHP 144 (17d8 \u002B 68)\\nSpeed walk 30 ft.\\nSTR 20 DEX 15 CON 19 INT 15 WIS 21 CHA 18\\nCR 14\\nTraits:\\n  Eye of the Law: As a bonus action, the archon can target a creature it can see\u2026\u0022,\u0022score\u0022:0},{\u0022id\u0022:\u0022phb24.spell.divine-smite\u0022,\u0022name\u0022:\u0022Divine Smite\u0022,\u0022type\u0022:\u0022Spell\u0022,\u0022sourceBook\u0022:\u0022XPHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook 2024\u0022,\u0022page\u0022:265,\u0022edition\u0022:\u0022Edition2024\u0022,\u0022text\u0022:\u0022[2024] Divine Smite \u2014 1st-level Evocation\\nCasting Time: 1 bonus\\nRange: point\\nComponents: V\\nDuration: Instantaneous\\nClasses: Paladin\\n\\nThe target takes an extra 2d8 Radiant damage from the attack. The damage increases by 1d8 if the target is a Fiend or an Undead.\\n\\nAt Higher Levels: The damage increases by 1d8 for each spell slot level above 1.\\nUsing a Higher-Level Spell Slot.\\nLevel 1 Evocation (Paladin) Casting Time: Bonus Action, which you take immediately after hitting a target with a Melee weapon or an Unarmed Strike Range: Self Component: V Duration: Instantaneous\\nUsing a Higher-Level Spell Slot. The damage in-\u0022,\u0022score\u0022:0},{\u0022id\u0022:\u0022mm24.monster.empyrean\u0022,\u0022name\u0022:\u0022Empyrean\u0022,\u0022type\u0022:\u0022Monster\u0022,\u0022sourceBook\u0022:\u0022XMM\u0022,\u0022book\u0022:\u0022Monster Manual 2025\u0022,\u0022page\u0022:114,\u0022edition\u0022:\u0022Edition2024\u0022,\u0022text\u0022:\u0022[2024] Empyrean \u2014 Huge Celestial or Fiend (Titan), Neutral\\nAC 22\\nHP 346 (21d12 \u002B 210)\\nSpeed walk 50 ft., fly 50 ft., canHover ?, swim 50 ft.\\nSTR 30 DEX 21 CON 30 INT 21 WIS 22 CHA 27\\nCR 23\\nTraits:\\n  Legendary Resistance (4/Day): If the empyrean fa\u2026\u0022,\u0022score\u0022:0}]",
+              "resultLength": 4995,
+              "error": null,
+              "byApp": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ref.class.flurry-of-blows",
+      "category": "class",
+      "tag": "manual",
+      "passes": 1,
+      "runs": 1,
+      "passed": true,
+      "outcomes": [
+        "pass"
+      ],
+      "runDetails": [
+        {
+          "calledTools": [
+            "search_entities"
+          ],
+          "text": "For a **Monk** in the 2014 edition of *Dungeons \u0026 Dragons*, **Flurry of Blows** costs **1 ki point**. This feature lets you make two unarmed strikes as a bonus action immediately after taking the Attack action on your turn.\n\nThe tool results confirm this exactly from the Monk class description in the *Player\u2019s Handbook* (page 76). The 2024 version replaces \u0022ki points\u0022 with \u0022Focus Points,\u0022 but since you asked for the 2014 edition, I\u2019ve used that text.",
+          "appSearched": false,
+          "tools": [
+            {
+              "name": "search_entities",
+              "arguments": "{\u0022query\u0022:\u0022Flurry of Blows\u0022,\u0022type\u0022:\u0022Class\u0022}",
+              "result": "[{\u0022id\u0022:\u0022phb14.class.monk\u0022,\u0022name\u0022:\u0022Monk\u0022,\u0022type\u0022:\u0022Class\u0022,\u0022sourceBook\u0022:\u0022PHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook\u0022,\u0022page\u0022:76,\u0022edition\u0022:\u0022Edition2014\u0022,\u0022text\u0022:\u0022[2014] Flurry of Blows Immediately after you take the Attack action on your turn, you can spend 1 ki point to make two unarmed strikes as a bonus action.\u0022,\u0022score\u0022:0.52589417},{\u0022id\u0022:\u0022phb24.class.monk\u0022,\u0022name\u0022:\u0022Monk\u0022,\u0022type\u0022:\u0022Class\u0022,\u0022sourceBook\u0022:\u0022XPHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook 2024\u0022,\u0022page\u0022:101,\u0022edition\u0022:\u0022Edition2024\u0022,\u0022text\u0022:\u0022[2024] Flurry of Blows. You can expend 1 Focus Point to make two Unarmed Strikes as a Bonus Action.\u0022,\u0022score\u0022:0.55023766},{\u0022id\u0022:\u0022phb14.class.fighter\u0022,\u0022name\u0022:\u0022Fighter\u0022,\u0022type\u0022:\u0022Class\u0022,\u0022sourceBook\u0022:\u0022PHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook\u0022,\u0022page\u0022:70,\u0022edition\u0022:\u0022Edition2014\u0022,\u0022text\u0022:\u0022[2014] Fighter \u2014 d10 hit die.\\nSaving throws: STR, CON.\\nFeatures: Fighting Style (1), Second Wind (1), Action Surge (2), Ability Score Improvement (4), Extra Attack (5), Ability Score Improvement (6), Ability Score Improvement (8), Indomitable (9),\u2026\u0022,\u0022score\u0022:0.5268345},{\u0022id\u0022:\u0022phb14.class.barbarian\u0022,\u0022name\u0022:\u0022Barbarian\u0022,\u0022type\u0022:\u0022Class\u0022,\u0022sourceBook\u0022:\u0022PHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook\u0022,\u0022page\u0022:46,\u0022edition\u0022:\u0022Edition2014\u0022,\u0022text\u0022:\u0022[2014] Barbarian \u2014 d12 hit die.\\nSaving throws: STR, CON.\\nFeatures: Rage (1), Unarmored Defense (1), Reckless Attack (2), Danger Sense (2), Ability Score Improvement (4), Extra Attack (5), Fast Movement (5), Feral Instinct (7), Ability Score Improv\u2026\u0022,\u0022score\u0022:0.5513687},{\u0022id\u0022:\u0022tce.class.expert\u0022,\u0022name\u0022:\u0022Expert\u0022,\u0022type\u0022:\u0022Class\u0022,\u0022sourceBook\u0022:\u0022TCE\u0022,\u0022book\u0022:\u0022Tasha\u0027s Cauldron of Everything\u0022,\u0022page\u0022:142,\u0022edition\u0022:\u0022Edition2014\u0022,\u0022text\u0022:\u0022[2014] Expert \u2014 ? hit die.\\nFeatures: Bonus Proficiencies (1), Helpful (1), Cunning Action (2), Expertise (3), Ability Score Improvement (4), Coordinated Strike (6), Evasion (7), Ability Score Improvement (8), Ability Score Improvement (10), Inspir\u2026\u0022,\u0022score\u0022:0.4882412},{\u0022id\u0022:\u0022phb24.class.rogue\u0022,\u0022name\u0022:\u0022Rogue\u0022,\u0022type\u0022:\u0022Class\u0022,\u0022sourceBook\u0022:\u0022XPHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook 2024\u0022,\u0022page\u0022:129,\u0022edition\u0022:\u0022Edition2024\u0022,\u0022text\u0022:\u0022[2024] \u2026no damage if you succeed on the saving throw and only half damage if you fail. You can\u0027t use this feature if you have the Incapacitated condition.\\nReliable Talent. Whenever you make an ability check that uses one of your skill or tool proficiencies, you can treat a d20 roll of 9 or lower as a 10.\\nImproved Cunning Strike. You can use up to two Cunning Strike effects when you deal Sneak Attack damage, paying the die cost for each effect.\\nDevious Strikes. You\u0027ve practiced new ways to use your Sneak Attack deviously. The following effects are now among your Cunning Strike options.\\nDaze (Cost: 2d6). The target must succeed on a Constitution saving throw, or on its next turn, it can do only one of the following: move or take an action or a Bonus Action. Knock Out (Cost: 6d6). The target must succeed on a Constitution saving throw, or it has the Unconscious condition for 1 minute or until it takes any damage. The Unconscious target repeats the save at the end of each of its turns, ending the effect on itself on a success.\\nObscure (Cost: 3d6). The target must succeed on a Dexterity saving throw, or it has the Blinded condition until the end of its next turn.\\nSlippery Mind. Your cunning mind is exceptionally difficult to control. You gain proficiency in Wisdom and Charisma saving throws.\\nElusive. You\u0027re so evasive that attackers rarely gain the upper hand against you. No attack roll can have Advantage against you unless you have the Incapacitated condition.\\n\u2026\u0022,\u0022score\u0022:0.47657585}]",
+              "resultLength": 3521,
+              "error": null,
+              "byApp": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ref.class.aura-of-protection",
+      "category": "class",
+      "tag": "manual",
+      "passes": 1,
+      "runs": 1,
+      "passed": true,
+      "outcomes": [
+        "pass"
+      ],
+      "runDetails": [
+        {
+          "calledTools": [
+            "search_entities"
+          ],
+          "text": "A paladin\u2019s **Aura of Protection** grants a bonus to saving throws equal to their **Charisma modifier**, with a minimum bonus of **\u002B1**. You must be conscious to grant this bonus.\n\nAt **6th level**, the aura reaches out to friendly creatures within **10 feet** of you. At **18th level**, the range increases to **30 feet**.\n\n*(Source: [PHB 2014](https://www.dndbeyond.com/sources/phb), p. 82)*",
+          "appSearched": false,
+          "tools": [
+            {
+              "name": "search_entities",
+              "arguments": "{\u0022query\u0022:\u0022Aura of Protection\u0022,\u0022type\u0022:\u0022Spell\u0022}",
+              "result": "[{\u0022id\u0022:\u0022phb14.class.paladin\u0022,\u0022name\u0022:\u0022Paladin\u0022,\u0022type\u0022:\u0022Class\u0022,\u0022sourceBook\u0022:\u0022PHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook\u0022,\u0022page\u0022:82,\u0022edition\u0022:\u0022Edition2014\u0022,\u0022text\u0022:\u0022[2014] Aura of Protection. Starting at 6th level, whenever you or a friendly creature within 10 feet of you must make a saving throw, the creature gains a bonus to the saving throw equal to your Charisma modifier (with a minimum bonus of \u002B1). You must be conscious to grant this bonus.\\nAt 18th level, the range of this aura increases to 30 feet.\u0022,\u0022score\u0022:0},{\u0022id\u0022:\u0022phb24.class.paladin\u0022,\u0022name\u0022:\u0022Paladin\u0022,\u0022type\u0022:\u0022Class\u0022,\u0022sourceBook\u0022:\u0022XPHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook 2024\u0022,\u0022page\u0022:109,\u0022edition\u0022:\u0022Edition2024\u0022,\u0022text\u0022:\u0022[2024] Aura of Protection. You radiate a protective, unseeable aura in a 10-foot Emanation that originates from you. The aura is inactive while you have the Incapacitated condition.\\nYou and your allies in the aura gain a bonus to saving throws equal to your Charisma modifier (minimum bonus of \u002B1).\\nIf another Paladin is present, a creature can benefit from only one Aura of Protection at a time; the creature chooses which aura while in them.\u0022,\u0022score\u0022:0.73602486},{\u0022id\u0022:\u0022phb14.spell.aura-of-purity\u0022,\u0022name\u0022:\u0022Aura of Purity\u0022,\u0022type\u0022:\u0022Spell\u0022,\u0022sourceBook\u0022:\u0022PHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook\u0022,\u0022page\u0022:216,\u0022edition\u0022:\u0022Edition2014\u0022,\u0022text\u0022:\u0022[2014] Aura of Purity \u2014 4th-level Abjuration\\nCasting Time: 1 action\\nRange: 30 feet\\nComponents: V\\nDuration: Concentration, up to 10 minute\\n\\nPurifying energy radiates from you in an aura with a 30-foot radius. Until the spell ends, the aura moves wi\u2026\u0022,\u0022score\u0022:0.744957},{\u0022id\u0022:\u0022phb14.spell.aura-of-life\u0022,\u0022name\u0022:\u0022Aura of Life\u0022,\u0022type\u0022:\u0022Spell\u0022,\u0022sourceBook\u0022:\u0022PHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook\u0022,\u0022page\u0022:216,\u0022edition\u0022:\u0022Edition2014\u0022,\u0022text\u0022:\u0022[2014] Aura of Life \u2014 4th-level Abjuration\\nCasting Time: 1 action\\nRange: 30 feet\\nComponents: V\\nDuration: Concentration, up to 10 minute\\n\\nLife-preserving energy radiates from you in an aura with a 30-foot radius. Until the spell ends, the aura move\u2026\u0022,\u0022score\u0022:0.7371597},{\u0022id\u0022:\u0022phb14.spell.aura-of-vitality\u0022,\u0022name\u0022:\u0022Aura of Vitality\u0022,\u0022type\u0022:\u0022Spell\u0022,\u0022sourceBook\u0022:\u0022PHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook\u0022,\u0022page\u0022:216,\u0022edition\u0022:\u0022Edition2014\u0022,\u0022text\u0022:\u0022[2014] Aura of Vitality \u2014 3rd-level Evocation\\nCasting Time: 1 action\\nRange: 30 feet\\nComponents: V\\nDuration: Concentration, up to 1 minute\\n\\nHealing energy radiates from you in an aura with a 30-foot radius. Until the spell ends, the aura moves with\u2026\u0022,\u0022score\u0022:0.7100029},{\u0022id\u0022:\u0022phb24.feat.protection\u0022,\u0022name\u0022:\u0022Protection\u0022,\u0022type\u0022:\u0022Feat\u0022,\u0022sourceBook\u0022:\u0022XPHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook 2024\u0022,\u0022page\u0022:209,\u0022edition\u0022:\u0022Edition2024\u0022,\u0022text\u0022:\u0022[2024] Protection. Prerequisite: Fighting Style Feature. When a creature you can see attacks a target other than you that is within 5 feet of you, you can take a Reaction to interpose your Shield if you\u0027re holding one. You impose Disadvantage on the triggering attack roll and all other attack rolls against the target until the start of your next turn if you remain within 5 feet of the target.\\nFighting Style Feat (Prerequisite: Fighting Style Feature)\u0022,\u0022score\u0022:0}]",
+              "resultLength": 3070,
+              "error": null,
+              "byApp": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ref.edition.flurry-2014",
+      "category": "class",
+      "tag": "manual",
+      "passes": 1,
+      "runs": 1,
+      "passed": true,
+      "outcomes": [
+        "pass"
+      ],
+      "runDetails": [
+        {
+          "calledTools": [
+            "get_entity",
+            "get_entity"
+          ],
+          "text": "Your monk spends **1 ki point** to use *Flurry of Blows*, and this feature lets them make **two unarmed strikes** as a bonus action immediately after taking the Attack action on their turn.\n\nThe rule comes from the *Player\u2019s Handbook* (PHB), page 76, in the Monk class description.",
+          "appSearched": true,
+          "tools": [
+            {
+              "name": "get_entity",
+              "arguments": "{\u0022id\u0022:\u0022phb14.class.monk\u0022,\u0022section\u0022:\u0022flurry of blows\u0022}",
+              "result": "{\u0022id\u0022:\u0022phb14.class.monk\u0022,\u0022name\u0022:\u0022Monk\u0022,\u0022type\u0022:\u0022Class\u0022,\u0022sourceBook\u0022:\u0022PHB\u0022,\u0022book\u0022:\u0022Player\u0027s Handbook\u0022,\u0022page\u0022:76,\u0022edition\u0022:\u0022Edition2014\u0022,\u0022section\u0022:\u0022flurry of blows\u0022,\u0022canonicalText\u0022:\u0022[2014] Flurry of Blows Immediately after you take the Attack action on your turn, you can spend 1 ki point to make two unarmed strikes as a bonus action.\u0022}",
+              "resultLength": 334,
+              "error": null,
+              "byApp": true
+            },
+            {
+              "name": "get_entity",
+              "arguments": "{\u0022id\u0022:\u0022phb.class.monk.features.flurry-of-blows\u0022}",
+              "result": "Entity not found: phb.class.monk.features.flurry-of-blows",
+              "resultLength": 57,
+              "error": null,
+              "byApp": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "passedByCategory": {
+    "class": 3
+  },
+  "totalByCategory": {
+    "class": 4
+  },
+  "infraErrors": 0
+}
