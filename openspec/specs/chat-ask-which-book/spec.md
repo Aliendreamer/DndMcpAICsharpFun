@@ -13,6 +13,9 @@ question nor an earlier player message in the conversation names one of those bo
 <Book A> and <Book B>, and the versions differ. Which one do you want?" (more books listed with commas and "and"),
 using the books' full names. Two texts differ when their word overlap (token F1) is below 0.9. A name match follows
 the named-entity backstop's rules: whole names or multi-word printed names only, rule and lore sections skipped.
+Only books of the chat's edition SHALL be offered: versions from the other edition are left out before deciding, so
+when the differing versions are only one 2014 copy and one 2024 copy, no question is asked and the chat's edition is
+used.
 
 #### Scenario: A monster printed differently in two books
 
@@ -37,6 +40,12 @@ the named-entity backstop's rules: whole names or multi-word printed names only,
 - **WHEN** an earlier player message in the conversation named Monsters of the Multiverse and the player now asks
   about shadar-kai
 - **THEN** the question is answered normally
+
+#### Scenario: Only the two editions differ
+
+- **WHEN** the chat's edition is 2014 and the player asks about a spell whose Player's Handbook and Player's Handbook
+  2024 texts differ, with no other book printing it
+- **THEN** no question is asked and the question is answered from the 2014 edition
 
 ### Requirement: The book question is an ordinary turn
 
