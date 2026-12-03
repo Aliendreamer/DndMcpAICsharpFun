@@ -7,6 +7,7 @@ using DndMcpAICsharpFun.Features.Crafting;
 using DndMcpAICsharpFun.Features.Downtime;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Resolution;
+using DndMcpAICsharpFun.Features.Retrieval;
 
 using Microsoft.Extensions.AI;
 
@@ -171,13 +172,15 @@ public sealed class DndChatService(
         string? notes = null, int coveredMessages = 0)
     {
         var askStopwatch = Stopwatch.StartNew();
-        if (await AskWhichBookAsync(conversation, ct) is { } asked)
+        var effective = BookChoice.WithQuestionRestored(conversation);
+        var edition = ChatEdition.Resolve(effective);
+        if (await AskWhichBookAsync(conversation, edition, ct) is { } asked)
         {
             askStopwatch.Stop();
             return new ChatTurnResult(asked.Question, [], [], askStopwatch.ElapsedMilliseconds, asked.Books);
         }
 
-        var toolList = await BuildToolsAsync(userId, allowWebSearch, ct);
+        var toolList = EditionPinnedTools.Pin(await BuildToolsAsync(userId, allowWebSearch, ct), edition);
 
         // Per-request message list: [System(persona), System(notes)?, ...uncovered conversation window]. Not persisted.
         var messages = new List<ChatMessage>
@@ -191,8 +194,6 @@ public sealed class DndChatService(
         if (BookChoice.ChoiceNote(conversation) is { } choiceNote)
             messages.Add(new ChatMessage(ChatRole.System, choiceNote));
         // After a book pick the last message is the question it answered plus the chosen title (model pipeline only).
-        var effective = BookChoice.WithQuestionRestored(conversation);
-        var edition = ChatEdition.Resolve(effective);
         messages.Add(new ChatMessage(ChatRole.System, ChatEdition.Note(edition)));
         // think-on reasoning cost grows with prompt size, so only the most recent window
         // is sent to the model; full history is still loaded/displayed/persisted.
@@ -209,7 +210,7 @@ public sealed class DndChatService(
         // LatencyMs covers the model call only; it excludes the query router and the tool build above.
         var sw = Stopwatch.StartNew();
         var added = new List<ChatMessage>(); // the backstop's own lookup, filled by NamedEntityBackstopChatClient
-        var response = await AskModelAsync(messages, offeredTools, added, ct);
+        var response = await AskModelAsync(messages, offeredTools, added, edition, ct);
         IReadOnlyList<ChatMessage> lookups = [];
         if (!CalledATool(response) && ThoughtToolCalls.Find(response) is { Count: > 0 } thoughtCalls)
         {
@@ -218,7 +219,7 @@ public sealed class DndChatService(
             if (lookups.Count > 0)
             {
                 logger?.LogInformation("Ran {Count} tool calls written in the model's thinking; asking again.", lookups.Count / 2);
-                response = await AskModelAsync([.. messages, .. lookups], offeredTools, added, ct);
+                response = await AskModelAsync([.. messages, .. lookups], offeredTools, added, edition, ct);
             }
         }
         if (string.IsNullOrWhiteSpace(response.Text))
@@ -229,7 +230,7 @@ public sealed class DndChatService(
                 "Empty chat reply with {Offered}/{Total} tools offered; asking again with all of them.",
                 offeredTools.Count, toolList.Count);
             offeredTools = toolList;
-            response = await AskModelAsync([.. messages, .. lookups], offeredTools, added, ct);
+            response = await AskModelAsync([.. messages, .. lookups], offeredTools, added, edition, ct);
         }
 
         if (lookups.Count == 0 && !CalledATool(response) && IsQuestion(lastUser))
@@ -238,7 +239,7 @@ public sealed class DndChatService(
             if (lookups.Count > 0)
             {
                 logger?.LogInformation("Question answered without a tool call; asking again with {Count} lookups.", lookups.Count / 2);
-                response = await AskModelAsync([.. messages, .. lookups], offeredTools, added, ct);
+                response = await AskModelAsync([.. messages, .. lookups], offeredTools, added, edition, ct);
             }
         }
         sw.Stop();
@@ -259,7 +260,7 @@ public sealed class DndChatService(
     /// lookup is logged and treated as nothing to ask.
     /// </summary>
     private async Task<(string Question, IReadOnlyList<AskedBook> Books)?> AskWhichBookAsync(
-        IReadOnlyList<ChatMessage> conversation, CancellationToken ct)
+        IReadOnlyList<ChatMessage> conversation, DndVersion edition, CancellationToken ct)
     {
         if (bookVersions is null || conversation.Count == 0 || conversation[^1].Role != ChatRole.User)
             return null;
@@ -269,6 +270,10 @@ public sealed class DndChatService(
         try
         {
             var versions = await bookVersions.FindAsync(conversation[^1].Text ?? string.Empty, ct);
+            if (versions.Count == 0)
+                return null;
+            // Another edition's copy is not a choice: the chat's edition already decides between PHB and XPHB.
+            versions = [.. versions.Where(v => BookCatalog.EditionOf(v.SourceBook) is not { } e || e == edition)];
             if (versions.Count == 0)
                 return null;
             var books = BookChoice.Books(versions);
@@ -301,9 +306,10 @@ public sealed class DndChatService(
     /// full result; null when the chat offers no tool of that name. Used to replay saved eval turns.
     /// </summary>
     public async Task<ToolCallTrace?> RunToolAsync(
-        string name, IReadOnlyDictionary<string, object?> arguments, long? userId, CancellationToken ct)
+        string name, IReadOnlyDictionary<string, object?> arguments, long? userId, CancellationToken ct,
+        DndVersion edition = DndVersion.Edition2014)
     {
-        var tools = await BuildToolsAsync(userId, allowWebSearch: false, ct);
+        var tools = EditionPinnedTools.Pin(await BuildToolsAsync(userId, allowWebSearch: false, ct), edition);
         if (tools.OfType<AIFunction>().FirstOrDefault(t => t.Name == name) is not { } tool) return null;
 
         var args = new Dictionary<string, object?>(arguments);
@@ -325,13 +331,18 @@ public sealed class DndChatService(
     // RawRepresentationFactory overrides the outgoing request's `think` field; OllamaSharp surfaces the
     // model's reasoning in a separate field, so response.Text stays answer-only.
     private Task<ChatResponse> AskModelAsync(
-        IReadOnlyList<ChatMessage> messages, IReadOnlyList<AITool> offered, List<ChatMessage> added, CancellationToken ct) =>
+        IReadOnlyList<ChatMessage> messages, IReadOnlyList<AITool> offered, List<ChatMessage> added, DndVersion edition,
+        CancellationToken ct) =>
         chatClient.GetResponseAsync(
             messages,
             new ChatOptions
             {
                 Tools = [.. offered],
-                AdditionalProperties = new AdditionalPropertiesDictionary { [NamedEntityBackstopChatClient.AddedKey] = added },
+                AdditionalProperties = new AdditionalPropertiesDictionary
+                {
+                    [NamedEntityBackstopChatClient.AddedKey] = added,
+                    [NamedEntityBackstopChatClient.EditionKey] = edition,
+                },
             },
             ct);
 

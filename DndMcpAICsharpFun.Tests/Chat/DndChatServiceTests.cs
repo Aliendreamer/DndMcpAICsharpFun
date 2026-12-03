@@ -1618,6 +1618,58 @@ public sealed class DndChatServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AskWhichBook_SkipsWhenOnlyEditionsDiffer()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, bookVersions: new FakeBookVersions(
+        [
+            new EntityVersion("phb14.spell.x", "X", "PHB"),
+            new EntityVersion("phb24.spell.x", "X", "XPHB"),
+        ]));
+
+        var turn = await Ask(svc, "What does X do?");
+
+        client.LastMessages.Should().NotBeNull();
+        turn.AskedBooks.Should().BeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task AskWhichBook_StillAsksSameEditionBooks()
+    {
+        var svc = CreateService(new FakeChatClient(), bookVersions: new FakeBookVersions(ShadarKai));
+
+        var turn = await Ask(svc, "What traits do shadar-kai have?");
+
+        turn.AskedBooks.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task AskWhichBook_2024Chat_FiltersOut2014Pair()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, bookVersions: new FakeBookVersions(ShadarKai));
+
+        var turn = await Ask(svc, "We play the 2024 rules", "Nice.", "What traits do shadar-kai have?");
+
+        client.LastMessages.Should().NotBeNull();
+        turn.AskedBooks.Should().BeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task RunTurn_PinsEditionOnLookupPath()
+    {
+        var editions = new List<string?>();
+        var tool = AIFunctionFactory.Create(
+            (string query, string? edition = null) => { editions.Add(edition); return "The books say so."; }, "search_entities");
+        var client = new FakeChatClient { Replies = new Queue<string>(["I guess 8.", "DC 10."]) };
+        var svc = CreateService(client, [tool]);
+
+        await Ask(svc, "We use the 2024 rules", "ok", "What DC is the concentration save?");
+
+        editions.Should().NotBeEmpty().And.OnlyContain(e => e == "2024");
+    }
+
+    [Fact]
     public async Task Adds_the_choice_note_for_the_model()
     {
         var client = new FakeChatClient();

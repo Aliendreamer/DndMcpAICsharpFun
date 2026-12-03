@@ -320,4 +320,35 @@ public sealed class NamedEntityBackstopChatClientTests
         NamedEntityBackstopChatClient.TopNamedIds([("mm14.monster.b", 1008), ("mpmm.monster.c", 1008), ("x.spell.d", 900)])
             .Should().Equal("mm14.monster.b", "mpmm.monster.c");
     }
+
+    [Fact]
+    public async Task TiedMatches_PreferChatEdition()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        var options = tool.Options;
+        options.AdditionalProperties = new AdditionalPropertiesDictionary
+        {
+            [NamedEntityBackstopChatClient.EditionKey] = DndMcpAICsharpFun.Domain.DndVersion.Edition2014,
+        };
+
+        await new NamedEntityBackstopChatClient(inner, Names("phb24.spell.x", "phb14.spell.x"))
+            .GetResponseAsync(AfterToolResult("What does X do?"), options);
+
+        inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
+            .Last().Arguments!["id"].Should().Be("phb14.spell.x");
+    }
+
+    [Fact]
+    public async Task TiedMatches_WithoutEdition_KeepOrder()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+
+        await new NamedEntityBackstopChatClient(inner, Names("phb24.spell.x", "phb14.spell.x"))
+            .GetResponseAsync(AfterToolResult("What does X do?"), tool.Options);
+
+        inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
+            .Last().Arguments!["id"].Should().Be("phb24.spell.x");
+    }
 }

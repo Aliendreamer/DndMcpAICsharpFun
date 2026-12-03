@@ -1,5 +1,9 @@
 using System.Runtime.CompilerServices;
 
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Retrieval;
+
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -36,6 +40,18 @@ public sealed class NamedEntityBackstopChatClient(
         var top = kept[0].NameLength;
         return [.. kept.Where(f => f.NameLength == top).Select(f => f.Id)];
     }
+
+    /// <summary>ChatOptions.AdditionalProperties key holding the chat's <see cref="DndVersion"/>; tied matches from that edition come first.</summary>
+    public const string EditionKey = "dnd.edition";
+
+    /// <summary>Stable reorder: ids from books of <paramref name="edition"/> first; ids of unknown books keep their place after them.</summary>
+    internal static IReadOnlyList<string> PreferEdition(IReadOnlyList<string> ids, DndVersion edition) =>
+        [.. ids.OrderBy(id => EditionOfId(id) == edition ? 0 : 1)];
+
+    private static DndVersion? EditionOfId(string id) =>
+        id.Split('.')[0] is { Length: > 0 } slug
+            ? EntityIdSlug.BookKeysFor(slug).Select(BookCatalog.EditionOf).FirstOrDefault(e => e is not null)
+            : null;
 
     private sealed record Fetched(string Question, string Id, string? Text);
 
@@ -75,6 +91,8 @@ public sealed class NamedEntityBackstopChatClient(
         try
         {
             var ids = await namedEntityIds(question, ct);
+            if (options?.AdditionalProperties?.TryGetValue(EditionKey, out var chatEdition) == true && chatEdition is DndVersion edition)
+                ids = PreferEdition(ids, edition);
             if (ids.Count == 0 || string.IsNullOrWhiteSpace(ids[0])) return list;
             var id = ids[0];
 

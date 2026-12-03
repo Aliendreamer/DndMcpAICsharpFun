@@ -54,6 +54,10 @@ public static class EntityIdSlug
     /// <summary>The book-slug prefix (e.g. "phb14") for a raw book key (a 5etools source key or a display name).</summary>
     public static string BookSlug(string bookKey) => For(bookKey, EntityType.Class, "x").Split('.')[0];
 
+    /// <summary>The book keys and display names that slug to <paramref name="bookSlug"/> (e.g. "phb24" → "XPHB", "Player's Handbook 2024").</summary>
+    public static IEnumerable<string> BookKeysFor(string bookSlug) =>
+        BookOverrides.Where(o => string.Equals(o.Value, bookSlug, StringComparison.OrdinalIgnoreCase)).Select(o => o.Key);
+
     /// <summary>The book-slug prefix for an ingestion record: its 5etools source key when present, else its display name.</summary>
     public static string BookSlug(IngestionRecord record) => BookSlug(record.FivetoolsSourceKey ?? record.DisplayName);
 
