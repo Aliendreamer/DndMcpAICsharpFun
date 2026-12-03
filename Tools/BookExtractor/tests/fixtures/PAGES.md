@@ -197,3 +197,11 @@ Copies of the spike OCR cache (`ocr/<book>/NNN.json`, 1-based PDF page index).
 | dmg24 | 349 | BastionFacility2024Layout: the Sacristy's text on the next page (no wrapped-label continuation across the page break), Sanctuary |
 | dmg24 | 340 | BastionFacility2024Layout: Arcane Study at the foot of the right column, followed on the next page by the summary table |
 | dmg24 | 346 | BastionFacility2024Layout: Laboratory with a small-caps illustration caption in the left column and its text going on in the right column |
+| dmg24 | 57 | test_world2024_levels: "Mapping the Chase" set 0.89x its parent "Ending a Chase" (not clearly nested, still doubted) |
+| dmg24 | 62 | test_world2024_levels: the "Rarity Max. Spell Level Max. Bonus" table and its signed rows inside "Power Level" |
+| dmg24 | 68 | test_world2024_levels: the "Lock Complexity Lock Quality" table title inside "Locked Door" |
+| dmg24 | 69 | test_world2024_levels: "Dungeons" and "Dungeon Quirks" (a 0.53 minor heading that was the smallest sibling) |
+| dmg24 | 70 | test_world2024_levels: "Designing Dungeon Rooms" opens |
+| dmg24 | 71 | test_world2024_levels: Guard Posts, Living Quarters, Shrines, Vaults, clearly smaller than "Designing Dungeon Rooms" |
+| dmg24 | 74 | test_world2024_levels: the "Sample Fear DCs" box title inside "Fear Effects" |
+| dmg24 | 81 | test_world2024_levels: the "Nuisance Hazard (Levels 1-4)" subtitle inside "Poisonous Gas" |

@@ -100,7 +100,8 @@ from .charcommon import DICE_HEADER, SENTENCE_END, SMALL_WORDS, character_body, 
 from .rule import rules_chapter
 from .sections import (_END_CLOSE, _END_HOLDS, _HEADING_WORDS, _SUB_STEP, _WORD, UNKNOWN_CHAPTER, Section,
                        chapter_titles, display_lines, drop_art, drop_dangling, fix_acronyms, foreign_lines,
-                       heading_words, line_key, name_words, odd_opening, prose, read_sections)
+                       heading_words, line_key, name_words, odd_opening, prose, read_sections, table_header)
+from .sections import _table_row
 
 # the types a world section is read as, in the order the assembler extracts them
 WORLD_SECTION_TYPES = (EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE)
@@ -192,6 +193,13 @@ _PEER_STEPS = 3  # a parent that held a heading within this many `_SUB_STEP`s of
 _LEADIN_STEPS = 2  # a lead-in parent has a sub-section barely smaller, within this many `_SUB_STEP`s
 _BEFORE_MIN = 2  # a display line's floor is set by this many earlier top sections at least
 _DISPLAY_PAGES = 1  # a display line heads the top sections that start on its page or this many pages after
+# 2024 print sets every heading below a chapter or section at about body height (77% of the DMG's are at most 1.10x
+# the median line; levels 3, 4 and 5 share one size), so a heading's size says nothing about its level among its
+# siblings: only a clear step below its parent is nesting, and a line taller than the body by a margin is a heading.
+PARENT_STEP_2024 = 0.88  # a 2024 sub-section set this share of its parent's size or more is not clearly nested
+HEADING_TALL_2024 = 1.10  # a 2024 line taller than the book's median line by more than this is set as a heading
+LEVEL_RANGE_SUBTITLE = re.compile(r"\(Levels?\s*\d+\s*[-–]?\s*\d*\)\s*$")  # "Nuisance Hazard (Levels 1-4)", "(Levels 510)"
+_TABLE_REACH = 4  # a title is a table's when a table row follows within this many lines
 
 
 @dataclass
@@ -525,8 +533,31 @@ def _heading_line(t: str) -> bool:
                                    for x in words)
 
 
+def _table_label(own: list[Line], k: int) -> bool:
+    """The line own[k] titles, heads or is a table's row: a die or column header over numbered rows (`table_header`),
+    a title straight over a die header or numbered rows (`table_title`), a row with a signed modifier ("Legendary 9
+    +4"), or a table row within `_TABLE_REACH` lines after it
+    (the title and header cells of a table printed inside a section's text: "Rarity Max. Spell Level Max. Bonus")."""
+    return bool(table_header(own, k) or table_title(own[k:], own[k].text) or _SIGNED.search(own[k].text)
+                or any(_table_row(x.text) and not prose(x.text) for x in own[k + 1:k + 1 + _TABLE_REACH]))
+
+
+def _heading_2024(own: list[Line], k: int, starts: dict[int, int], book_line: float) -> bool:
+    """Whether the line own[k] may be a heading run on into, on 2024 print (sub-headings at body height, see
+    `HEADING_TALL_2024`): the reader read it as a heading, or it is taller than the book's median line by more than
+    `HEADING_TALL_2024`; and it is never a table's header or title, nor a level-range subtitle ("Nuisance Hazard
+    (Levels 1-4)": a hazard's own line). A sidebar or box title, a table's caption, is printed at body height and
+    unread, so the height test already leaves it out; the structural net (`foreign_lines`) names it."""
+    l = own[k]
+    if LEVEL_RANGE_SUBTITLE.search(l.text.strip()):
+        return False
+    if id(l) not in starts and l.height <= HEADING_TALL_2024 * book_line:
+        return False
+    return not _table_label(own, k)
+
+
 def _doubt(s: Section, own: list[Line], heads: int, starts: dict[int, int], sizes: dict[int, float],
-           parts: set[int] = frozenset()) -> list[str]:
+           parts: set[int] = frozenset(), book_line: float | None = None) -> list[str]:
     """Every heading inside the section's text that may be a sibling (or another section's float) it runs on into.
     The text is kept whole either way; this names the doubt, so `text-complete` fails on it (rulings W13, W16).
 
@@ -559,6 +590,8 @@ def _doubt(s: Section, own: list[Line], heads: int, starts: dict[int, int], size
         l, prev = own[k], own[k - 1]
         if not _heading_line(l.text) or id(l) in parts or DICE_HEADER.match(l.text.strip()):
             continue  # a folded recurring sub-heading ("Government") is a part of every entry (ruling W17); a die header is none
+        if book_line is not None and not _heading_2024(own, k, starts, book_line):
+            continue
         over_prose = any(prose(x.text) for x in own[k + 1:k + 1 + _DOUBT_REACH])
         unfinished = prose(prev.text) and not prev.text.rstrip().endswith(SENTENCE_END)
         if unfinished and not prose(own[k + 1].text):
@@ -664,7 +697,7 @@ def _doubtful_tail(own: list[Line], heads: int) -> str:
 def _text_check(e: _Entry, own: list[Line], heads: int, sib_lines: list[int], sib_pages: list[int],
                 starts: dict[int, int], sizes: dict[int, float] | None = None,
                 sections: list[Section] = (), parts: set[int] = frozenset(),
-                claimed_names: frozenset | set = frozenset()) -> Check:
+                claimed_names: frozenset | set = frozenset(), book_line: float | None = None) -> Check:
     sizes = sizes or {}
     s = e.section
     name = f"section {s.title!r} (p{s.page})"
@@ -674,7 +707,7 @@ def _text_check(e: _Entry, own: list[Line], heads: int, sib_lines: list[int], si
                      + "; ".join(f"{t!r} (p{p})" for t, p in stat[:4]))
     # a section with sub-sections of their own is doubted over its whole span, as before they were entries: the
     # lead may end at a heading that is no sub-heading, and a doubted heading inside it is never silent
-    doubts = _doubt(s, e.full if e.full else own, heads, starts, sizes, parts)
+    doubts = _doubt(s, e.full if e.full else own, heads, starts, sizes, parts, book_line)
     if doubts:
         rest = [d.split(" (p", 1)[0] for d in doubts[_NAMED:]]
         return Check("text-complete", False, f"{name} may run on: it holds {len(doubts)} doubtful heading(s): "
@@ -848,7 +881,9 @@ def _scan_world(body: list[Line], ctx: ParseContext) -> list[Parsed]:
     # the heading lines of the recurring sub-headings (ruling W17): parts of every entry, no doubt of their own
     parts = {id(x.lines[0]) for x in sections if in_chapter[(x.parents[0] if x.parents else "", _label(x.title))]
              >= _RECURRING}
-    placed = placement_doubts(sections, chapter_pages(body, ctx), claimed, ctx.cache.get("god_names", set()), body)
+    placed = placement_doubts(sections, chapter_pages(body, ctx), claimed, ctx.cache.get("god_names", set()), body,
+                            ctx.system)
+    book_line = median(l.height for l in body) if body and ctx.system == GameSystem.DND5E_2024 else None
     out: list[Parsed] = []
     lead_type: dict[int, str] = {}  # a container's emitted lead: its type
     for e, own, why in picked:
@@ -869,7 +904,7 @@ def _scan_world(body: list[Line], ctx: ParseContext) -> list[Parsed]:
         par_sec = parent_section(s, sections)
         p.category_raw = par_sec.lines[0].text if par_sec is not None and par_sec.lines else ""
         p.checks = [_text_check(e, own, heads, [len(o) for o in sibs], [o[-1].page - o[0].page + 1 for o in sibs],
-                                starts, sizes, sections, parts, entry_titles), typed,
+                                starts, sizes, sections, parts, entry_titles, book_line), typed,
                     _entry_check(e, lead_type, in_chapter[(s.parents[0] if s.parents else "", _label(s.title))],
                                  placed[id(s)] or why
                                  or ("" if has_sentence(own[heads:]) else
@@ -1005,7 +1040,8 @@ def held_siblings(s: Section, sections: list[Section], lines: list[Line] | None 
 
 
 def placement_doubts(sections: list[Section], chapters: dict[int, set[str]],
-                     claimed: set = frozenset(), gods: set = frozenset(), body: list[Line] = ()) -> dict[int, str]:
+                     claimed: set = frozenset(), gods: set = frozenset(), body: list[Line] = (),
+                     system: GameSystem | None = None) -> dict[int, str]:
     """For each section (by `id`), why its place in the reader's tree, and so its parent heading, category, type and
     W11 id, is not verified ('' when it is; ruling W21, W22). Every reason names the headings involved.
 
@@ -1141,6 +1177,7 @@ def placement_doubts(sections: list[Section], chapters: dict[int, set[str]],
                 break
             after_opener.setdefault(id(o), x)
     held_by_parent = {id(c) for p in sections for c in held_siblings(p, sections)}
+    in_2024 = system == GameSystem.DND5E_2024
     all_starts = {id(x.lines[0]) for x in sections}
     # an unread display line (ERLW "RACES") over prose: the top sections after it set clearly smaller may be its
     # sub-sections; the run ends at the first top section as tall, or at another chapter
@@ -1233,10 +1270,16 @@ def placement_doubts(sections: list[Section], chapters: dict[int, set[str]],
         if line_key(par.lines[0]) in claimed:
             return (f"{where} over {s.title!r} (p{s.page}) is another entity's section: a sibling the reader nested "
                     "under that entity's heading, not its sub-section")
-        if (least := sib_min.get(id(par))) is not None and s.size and s.size >= (1 - _SUB_STEP) * least.size:
+        if in_2024:  # 2024 print: only a section not clearly smaller than its parent is no sure sub-section
+            if s.size and par.size and s.size >= PARENT_STEP_2024 * par.size:
+                return (f"the heading {s.title!r} (p{s.page}, size {s.size:.2f}) is set at least {PARENT_STEP_2024}x as "
+                        f"large as {where} ({par.size:.2f}): a sibling of it, not clearly its sub-section")
+        elif (least := sib_min.get(id(par))) is not None and s.size and s.size >= (1 - _SUB_STEP) * least.size:
             return (f"the heading {s.title!r} (p{s.page}, size {s.size:.2f}) is set like the siblings of {where} "
                     f"({least.title!r}, size {least.size:.2f}): a sibling of it, not its sub-section")
-        if id(s) in held_by_parent:  # ruling W25: by the median of the parent's siblings (SCAG "Trielta Hills")
+        if id(s) in held_by_parent and not (in_2024 and s.size and par.size and s.size < PARENT_STEP_2024 * par.size):
+            # ruling W25: by the median of the parent's siblings (SCAG "Trielta Hills"); on 2024 print only a
+            # section not clearly smaller than its parent (the median says nothing about levels there)
             return (f"the heading {s.title!r} (p{s.page}, size {s.size:.2f}) is set like the siblings of {where} "
                     "(their median size): a sibling of it, not its sub-section")
         if garbage_heading(par.title):
