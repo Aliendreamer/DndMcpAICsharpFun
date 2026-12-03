@@ -5,4 +5,4 @@
 
 ## 2. Check
 
-- [ ] 2.1 Live check via /admin/eval/tool; reference two-weapon + edition cases with --manual; both full evals
+- [x] 2.1 Live check via /admin/eval/tool; reference two-weapon + edition cases with --manual; both full evals
