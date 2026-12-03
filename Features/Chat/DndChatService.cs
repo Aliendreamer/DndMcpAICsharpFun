@@ -33,7 +33,8 @@ public sealed class DndChatService(
     Routing.QueryRouter queryRouter,
     ILogger<DndChatService>? logger = null,
     ConversationNotesWriter? notesWriter = null,
-    IBookVersions? bookVersions = null)
+    IBookVersions? bookVersions = null,
+    DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaignRepository = null)
 {
     // think-on reasoning cost grows with prompt size, so only the most recent window of
     // History is sent to the model; the full conversation is still loaded/displayed/persisted.
@@ -180,7 +181,7 @@ public sealed class DndChatService(
             return new ChatTurnResult(asked.Question, [], [], askStopwatch.ElapsedMilliseconds, asked.Books);
         }
 
-        var toolList = EditionPinnedTools.Pin(await BuildToolsAsync(userId, allowWebSearch, ct), edition);
+        var toolList = EditionPinnedTools.Pin(await BuildToolsAsync(userId, allowWebSearch, edition, ct), edition);
 
         // Per-request message list: [System(persona), System(notes)?, ...uncovered conversation window]. Not persisted.
         var messages = new List<ChatMessage>
@@ -309,7 +310,7 @@ public sealed class DndChatService(
         string name, IReadOnlyDictionary<string, object?> arguments, long? userId, CancellationToken ct,
         DndVersion edition = DndVersion.Edition2014)
     {
-        var tools = EditionPinnedTools.Pin(await BuildToolsAsync(userId, allowWebSearch: false, ct), edition);
+        var tools = EditionPinnedTools.Pin(await BuildToolsAsync(userId, allowWebSearch: false, edition, ct), edition);
         if (tools.OfType<AIFunction>().FirstOrDefault(t => t.Name == name) is not { } tool) return null;
 
         var args = new Dictionary<string, object?>(arguments);
@@ -410,7 +411,16 @@ public sealed class DndChatService(
         return messages;
     }
 
-    private async Task<List<AITool>> BuildToolsAsync(long? userId, bool allowWebSearch, CancellationToken ct)
+    /// <summary>The edition a campaign tool works in: the caller's own campaign's, else the chat's.</summary>
+    internal static async Task<DndVersion> ToolEditionAsync(
+        DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaigns, long userId, long? campaignId, DndVersion chatEdition)
+    {
+        if (campaigns is null || campaignId is not { } id) return chatEdition;
+        return (await campaigns.GetByIdAsync(id, userId))?.Edition ?? chatEdition;
+    }
+
+    private async Task<List<AITool>> BuildToolsAsync(
+        long? userId, bool allowWebSearch, DndVersion edition, CancellationToken ct)
     {
         var tools = await toolsProvider.GetToolsAsync(ct);
         // search_lore reads prose only; search_dnd covers prose and entities together, and the model
@@ -449,10 +459,11 @@ public sealed class DndChatService(
                     "grants. Works for any combination, caster or not."));
 
             toolList.Add(AIFunctionFactory.Create(
-                (MonsterQuantity[] monsters, long? campaignId = null, int[]? partyLevels = null,
+                async (MonsterQuantity[] monsters, long? campaignId = null, int[]? partyLevels = null,
                     CancellationToken toolCt = default) =>
-                    encounterService.RateForUserAsync(
-                        uid, campaignId, partyLevels, monsters, DndVersion.Edition2014, toolCt),
+                    await encounterService.RateForUserAsync(
+                        uid, campaignId, partyLevels, monsters,
+                        await ToolEditionAsync(campaignRepository, uid, campaignId, edition), toolCt),
                 name: "rate_encounter",
                 description: "Rate a combat encounter's difficulty (Trivial/Easy/Medium/Hard/Deadly) " +
                     "for the signed-in user's party. The party comes from the caller's own campaign " +
@@ -468,7 +479,8 @@ public sealed class DndChatService(
                 {
                     var built = await encounterService.BuildForUserAsync(
                         uid, campaignId, partyLevels: null, ParseDifficulty(difficulty),
-                        DndVersion.Edition2014, theme, crLte: maxCr, crGte: minCr, toolCt);
+                        await ToolEditionAsync(campaignRepository, uid, campaignId, edition),
+                        theme, crLte: maxCr, crGte: minCr, toolCt);
                     var a = built.Assessment;
                     return new BuiltEncounterView(
                         a.Difficulty, a.TotalMonsterXp, a.AdjustedXp, built.FullyMatched, built.Note,
@@ -551,7 +563,7 @@ public sealed class DndChatService(
             toolList.Add(AIFunctionFactory.Create(
                 async (string question, string[]? ruleTopics = null, CancellationToken toolCt = default) =>
                     // Every topic's passages are in Passages too; sending both doubled the text in the 8k context.
-                    (await rulesAdjudicationService.AskAsync(question, ruleTopics, null, toolCt)) with { Topics = [] },
+                    (await rulesAdjudicationService.AskAsync(question, ruleTopics, edition, toolCt)) with { Topics = [] },
                 name: "ask_rules",
                 description: "Answer a D&D RULES question (including multi-rule interactions like " +
                     "'can I grapple a creature that's already prone?'). Identify the DISTINCT rules the " +
@@ -656,11 +668,11 @@ public sealed class DndChatService(
                     "campaign or character."));
 
             toolList.Add(AIFunctionFactory.Create(
-                (long campaignId, string theme, string npcArchetype, string? difficulty = null,
+                async (long campaignId, string theme, string npcArchetype, string? difficulty = null,
                     CancellationToken toolCt = default) =>
-                    sessionPrepService.PrepForUserAsync(
+                    await sessionPrepService.PrepForUserAsync(
                         uid, campaignId, theme, ParseDifficulty(difficulty), npcArchetype,
-                        DndVersion.Edition2014, toolCt),
+                        await ToolEditionAsync(campaignRepository, uid, campaignId, edition), toolCt),
                 name: "prep_session",
                 description: "Prep a game session for the signed-in user's OWN campaign (campaignId). Pass a " +
                     "theme (e.g. 'Sharn intrigue'), an optional difficulty (Trivial/Easy/Medium/Hard/Deadly), " +

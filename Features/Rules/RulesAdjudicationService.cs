@@ -20,18 +20,27 @@ public sealed class RulesAdjudicationService(
         string question, IReadOnlyList<string>? ruleTopics, DndVersion? edition, CancellationToken ct)
     {
         var ruling = await AskProseAsync(question, ruleTopics, edition, ct);
-        ruling = ruling with { Passages = await WholeRulesAsync(ruling.Passages, ct) };
-        return await BestEntityAsync(question, ct) is { } entity
-            ? ruling with { Passages = [entity, .. ruling.Passages.Where(p => p.Text != entity.Text)] }
-            : ruling;
+        ruling = ruling with { Passages = await WholeRulesAsync(ruling.Passages, edition, ct) };
+        if (await BestEntityAsync(question, edition, ct) is { } entity)
+            ruling = ruling with { Passages = [entity, .. ruling.Passages.Where(p => p.Text != entity.Text)] };
+        return ruling with
+        {
+            Passages = Tagged(ruling.Passages),
+            Topics = [.. ruling.Topics.Select(t => t with { Passages = Tagged(t.Passages) })],
+        };
     }
+
+    /// <summary>Each passage's text starts with the edition of the book it comes from.</summary>
+    private static List<CitedPassage> Tagged(IEnumerable<CitedPassage> passages) =>
+        [.. passages.Select(p => p with { Text = EditionOrder.Tag(BookCatalog.EditionOf(p.SourceBook), p.Text) })];
 
     /// <summary>
     /// A top prose passage is a cut of its section, and the cut loses tables ("Fast 30 miles -5 penalty to passive
     /// Wisdom (Perception)" on Travel Pace); the core-rulebook entity that holds it, when short, stands in for it.
     /// Passages that come from the same entity show it once, where the first stood.
     /// </summary>
-    private async Task<IReadOnlyList<CitedPassage>> WholeRulesAsync(IReadOnlyList<CitedPassage> passages, CancellationToken ct)
+    private async Task<IReadOnlyList<CitedPassage>> WholeRulesAsync(
+        IReadOnlyList<CitedPassage> passages, DndVersion? edition, CancellationToken ct)
     {
         if (holders is null) return passages;
         var result = new List<CitedPassage>(passages.Count);
@@ -39,7 +48,7 @@ public sealed class RulesAdjudicationService(
         for (var i = 0; i < passages.Count; i++)
         {
             var p = passages[i];
-            if (i < WholeRulePassages && await holders.HolderTextAsync(p.Text, RuleSources.Keys, ct) is { } whole)
+            if (i < WholeRulePassages && await holders.HolderTextAsync(p.Text, RuleSources.KeysFor(edition ?? DndVersion.Edition2014), ct) is { } whole)
             {
                 var normal = NamedEntityLookup.Normal(whole);
                 if (wholes.Contains(normal)) continue;
@@ -58,13 +67,13 @@ public sealed class RulesAdjudicationService(
     /// The best-matching core-rulebook entity, as a passage: prose blocks lose tables and headings (the Travel Pace
     /// table, a class table, "Quickened Spell"), the entity's text holds them.
     /// </summary>
-    private async Task<CitedPassage?> BestEntityAsync(string question, CancellationToken ct)
+    private async Task<CitedPassage?> BestEntityAsync(string question, DndVersion? edition, CancellationToken ct)
     {
         if (entities is null) return null;
         var hits = await entities.SearchAsync(new EntitySearchQuery(
             question, null, null, null, null, null, null, null, null, null, null, TopK: 3), ct);
         // Only the top hit carries its wide text, so a lower core-rulebook hit is no better than the prose.
-        return hits.FirstOrDefault() is { } top && RuleSources.Keys.Contains(top.SourceBook)
+        return hits.FirstOrDefault() is { } top && RuleSources.KeysFor(edition ?? DndVersion.Edition2014).Contains(top.SourceBook)
             ? new CitedPassage(top.Snippet, BookCatalog.ToDisplayNames([top.SourceBook]).Single(), top.Name, top.Score,
                 BookCatalog.PrintedPage(top.SourceBook, top.Page))
             : null;
@@ -77,7 +86,7 @@ public sealed class RulesAdjudicationService(
         if (ruleTopics is not { Count: > 0 })
         {
             var single = await RetrieveAsync(question, edition, RuleSources.TopK, ct);
-            return new RulesRulingResult(single, DndMcpAICsharpFun.Features.Retrieval.BookCatalog.ToDisplayNames(RuleSources.Keys), []);
+            return new RulesRulingResult(single, BookCatalog.ToDisplayNames(RuleSources.KeysFor(edition ?? DndVersion.Edition2014)), []);
         }
 
         // Multi-hop: ground each named rule with its own scoped retrieval.
@@ -102,13 +111,13 @@ public sealed class RulesAdjudicationService(
             .Select(grp => grp.OrderByDescending(p => p.Score).First())
             .ToList();
 
-        return new RulesRulingResult(merged, DndMcpAICsharpFun.Features.Retrieval.BookCatalog.ToDisplayNames(RuleSources.Keys), topicGroups);
+        return new RulesRulingResult(merged, BookCatalog.ToDisplayNames(RuleSources.KeysFor(edition ?? DndVersion.Edition2014)), topicGroups);
     }
 
     private async Task<IReadOnlyList<CitedPassage>> RetrieveAsync(
         string query, DndVersion? edition, int topK, CancellationToken ct)
     {
-        var q = new RetrievalQuery(query, Version: edition, TopK: topK, SourceKeys: RuleSources.Keys);
+        var q = new RetrievalQuery(query, Version: edition, TopK: topK, SourceKeys: RuleSources.KeysFor(edition ?? DndVersion.Edition2014));
         var results = await rag.SearchAsync(q, ct);
         return results.Select(CitedPassage.From).ToList();
     }

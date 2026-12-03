@@ -242,7 +242,8 @@ public sealed class DndChatServiceTests : IDisposable
         TimeSpan? notesWaitBound = null,
         ChatRepository? chatRepository = null,
         IChatClient? clientOverride = null,
-        IBookVersions? bookVersions = null) =>
+        IBookVersions? bookVersions = null,
+        DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaignRepository = null) =>
         new(clientOverride ?? client,
             toolsProvider ?? new FakeMcpToolsProvider(tools ?? []),
             chatRepository ?? new ChatRepository(new NoOpDbFactory()),
@@ -264,7 +265,8 @@ public sealed class DndChatServiceTests : IDisposable
             queryRouter ?? BuildQueryRouter(enabled: false),
             null,
             notesWriter,
-            bookVersions)
+            bookVersions,
+            campaignRepository)
         { NotesWaitBound = notesWaitBound ?? TimeSpan.FromSeconds(30) };
 
     private sealed class RouterNullEmbedding : DndMcpAICsharpFun.Features.Embedding.IEmbeddingService

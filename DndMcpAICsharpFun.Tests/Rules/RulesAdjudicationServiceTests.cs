@@ -42,8 +42,8 @@ public sealed class RulesAdjudicationServiceTests
         await rag.Received().SearchAsync(
             Arg.Is<RetrievalQuery>(q =>
                 q.SourceKeys != null
-                && q.SourceKeys.Contains("PHB")
-                && q.SourceKeys.Contains("DMG")
+                && q.SourceKeys!.Contains("PHB")
+                && q.SourceKeys!.Contains("DMG")
                 && q.TopK == RuleSources.TopK),
             Arg.Any<CancellationToken>());
     }
@@ -88,6 +88,39 @@ public sealed class RulesAdjudicationServiceTests
     }
 
     [Fact]
+    public async Task Ask_2024_SearchesXphbAndXdmg()
+    {
+        var rag = Substitute.For<IRagRetrievalService>();
+        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
+            .Returns(Results(("Grapple rule", "XPHB")));
+        var svc = new RulesAdjudicationService(rag);
+
+        var result = await svc.AskAsync("grapple", null, DndVersion.Edition2024, CancellationToken.None);
+
+        await rag.Received().SearchAsync(
+            Arg.Is<RetrievalQuery>(q => q.SourceKeys!.Contains("XPHB") && q.SourceKeys!.Contains("XDMG")
+                && !q.SourceKeys!.Contains("PHB")),
+            Arg.Any<CancellationToken>());
+        result.Passages.Should().OnlyContain(p => p.Text.StartsWith("[2024] "));
+    }
+
+    [Fact]
+    public async Task Ask_2014_Unchanged()
+    {
+        var rag = Substitute.For<IRagRetrievalService>();
+        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
+            .Returns(Results(("Grapple rule", "PHB")));
+        var svc = new RulesAdjudicationService(rag);
+
+        var result = await svc.AskAsync("grapple", null, DndVersion.Edition2014, CancellationToken.None);
+
+        await rag.Received().SearchAsync(
+            Arg.Is<RetrievalQuery>(q => q.SourceKeys!.Contains("PHB") && q.SourceKeys!.Contains("DMG")),
+            Arg.Any<CancellationToken>());
+        result.Passages.Should().OnlyContain(p => p.Text.StartsWith("[2014] "));
+    }
+
+    [Fact]
     public async Task The_best_core_rulebook_entity_comes_first_with_its_whole_text()
     {
         // Prose blocks lose tables and headings (the Travel Pace table, a class table, "Quickened Spell");
@@ -100,7 +133,7 @@ public sealed class RulesAdjudicationServiceTests
 
         var result = await svc.AskAsync("how far at a fast pace", ruleTopics: null, edition: null, CancellationToken.None);
 
-        result.Passages.Select(p => p.Text).Should().Equal("Fast 30 miles", "Travel pace prose");
+        result.Passages.Select(p => p.Text).Should().Equal("[2014] Fast 30 miles", "[2014] Travel pace prose");
         result.Passages[0].Section.Should().Be("Travel Pace");
         result.Passages[0].SourceBook.Should().Be(BookCatalog.ToDisplayNames(["PHB"]).Single());
         result.Passages[0].Page.Should().Be(181);
@@ -115,7 +148,7 @@ public sealed class RulesAdjudicationServiceTests
         var svc = new RulesAdjudicationService(rag, Entities(("Owlbear", "MM", "Monster text"), ("Grappling", "PHB", "x")));
 
         (await svc.AskAsync("grappling", ruleTopics: null, edition: null, CancellationToken.None))
-            .Passages.Select(p => p.Text).Should().Equal("Grappling rule text");
+            .Passages.Select(p => p.Text).Should().Equal("[2014] Grappling rule text");
     }
 
 
@@ -146,7 +179,7 @@ public sealed class RulesAdjudicationServiceTests
 
         // Both top excerpts came from the one rule: it is shown once, where the first stood; a later excerpt
         // of it adds nothing.
-        result.Passages.Select(p => p.Text).Should().Equal(whole, "Grappling rule text");
+        result.Passages.Select(p => p.Text).Should().Equal("[2014] " + whole, "[2014] Grappling rule text");
         result.Passages[0].SourceBook.Should().Be("PlayerHandbook 2014");
     }
 
@@ -253,13 +286,13 @@ public sealed class RulesAdjudicationServiceTests
         // per-topic groups are unaffected by the whole-question retrieval
         result.Topics.Should().OnlyContain(t => t.Passages.All(p => p.Text != "whole-question-only rule"));
         result.Topics.Single(t => t.Topic == "grappling").Passages
-            .Should().OnlyContain(p => p.Text == "grappling rule");
+            .Should().OnlyContain(p => p.Text == "[2014] grappling rule");
         result.Topics.Single(t => t.Topic == "prone condition").Passages
-            .Should().OnlyContain(p => p.Text == "prone condition rule");
+            .Should().OnlyContain(p => p.Text == "[2014] prone condition rule");
 
         // dedup holds: the passage returned by both the "grappling" topic query and the whole-question
         // query appears exactly once in the combined list
-        result.Passages.Count(p => p.Text == "grappling rule" && p.SourceBook == "PlayerHandbook 2014")
+        result.Passages.Count(p => p.Text == "[2014] grappling rule" && p.SourceBook == "PlayerHandbook 2014")
             .Should().Be(1);
     }
 }

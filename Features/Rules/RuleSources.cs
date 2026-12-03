@@ -10,6 +10,10 @@ public static class RuleSources
 {
     public static readonly IReadOnlyCollection<string> Keys = ["PHB", "DMG"];
 
+    /// <summary>The core rulebooks of one edition: 2014 PHB and DMG, 2024 XPHB and XDMG.</summary>
+    public static IReadOnlyCollection<string> KeysFor(DndMcpAICsharpFun.Domain.DndVersion edition) =>
+        edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? ["XPHB", "XDMG"] : Keys;
+
     /// <summary>Higher than the default so a multi-rule question (grapple + prone) can surface each rule.</summary>
     public const int TopK = 10;
 
