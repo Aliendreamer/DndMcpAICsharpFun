@@ -77,7 +77,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
 
         var sent = _client.LastMessages!;
         sent[1].Text.Should().StartWith("Notes on this conversation so far").And.Contain("Sera has Charisma 16");
-        sent.Skip(2).Select(m => m.Text).Should().Equal("m9", "m10", "m11", "m12", "note the aura bonus");
+        sent.Skip(3).Select(m => m.Text).Should().Equal("m9", "m10", "m11", "m12", "note the aura bonus");
         _writerClient.LastMessages.Should().BeNull();
     }
 
@@ -94,7 +94,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         var sent = _client.LastMessages!;
         sent[0].Role.Should().Be(ChatRole.System);
         sent[1].Text.Should().StartWith("Notes on this conversation so far");
-        var history = sent.Skip(2).Select(m => m.Text).ToList();
+        var history = sent.Skip(3).Select(m => m.Text).ToList();
         history.Should().HaveCountLessThanOrEqualTo(12);
         history.Should().Equal(Enumerable.Range(51, 10).Select(i => $"m{i}").Append("note the aura bonus"));
         _writerClient.LastMessages.Should().BeNull();

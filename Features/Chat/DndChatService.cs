@@ -190,10 +190,12 @@ public sealed class DndChatService(
                 "Notes on this conversation so far (from earlier messages the player sent):\n" + notes));
         if (BookChoice.ChoiceNote(conversation) is { } choiceNote)
             messages.Add(new ChatMessage(ChatRole.System, choiceNote));
-        // think-on reasoning cost grows with prompt size, so only the most recent window
-        // is sent to the model; full history is still loaded/displayed/persisted.
         // After a book pick the last message is the question it answered plus the chosen title (model pipeline only).
         var effective = BookChoice.WithQuestionRestored(conversation);
+        var edition = ChatEdition.Resolve(effective);
+        messages.Add(new ChatMessage(ChatRole.System, ChatEdition.Note(edition)));
+        // think-on reasoning cost grows with prompt size, so only the most recent window
+        // is sent to the model; full history is still loaded/displayed/persisted.
         messages.AddRange(effective
             .Skip(Math.Clamp(coveredMessages, 0, Math.Max(0, effective.Count - 1)))
             .TakeLast(MaxModelHistoryMessages));

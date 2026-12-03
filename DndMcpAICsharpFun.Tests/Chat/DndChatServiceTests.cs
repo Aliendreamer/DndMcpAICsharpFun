@@ -333,7 +333,8 @@ public sealed class DndChatServiceTests : IDisposable
         sent[0].Role.Should().Be(ChatRole.System);
         sent[1].Role.Should().Be(ChatRole.System);
         sent[1].Text.Should().StartWith("Notes on this conversation so far").And.Contain("Pip is level 7");
-        sent.Skip(2).Select(m => m.Text).Should().Equal("m7", "m8", "m9", "m10", "now");
+        sent[2].Text.Should().StartWith("Two editions of the D&D rules are loaded");
+        sent.Skip(3).Select(m => m.Text).Should().Equal("m7", "m8", "m9", "m10", "now");
     }
 
     [Fact]
@@ -359,8 +360,9 @@ public sealed class DndChatServiceTests : IDisposable
         await svc.RunTurnAsync(conversation, null, false, CancellationToken.None);
 
         var sent = client.LastMessages!;
-        sent.Should().HaveCount(13);
-        sent.Skip(1).Select(m => m.Text).Should().Equal(conversation.TakeLast(12).Select(m => m.Text));
+        sent.Should().HaveCount(14);
+        sent[1].Text.Should().StartWith("Two editions of the D&D rules are loaded");
+        sent.Skip(2).Select(m => m.Text).Should().Equal(conversation.TakeLast(12).Select(m => m.Text));
     }
 
     private static async Task SendPromptsAsync(DndChatService svc, int from, int to)
@@ -382,9 +384,9 @@ public sealed class DndChatServiceTests : IDisposable
         await SendPromptsAsync(svc, 6, 6);
 
         var sent = client.LastMessages!;
-        sent.Should().HaveCount(7);
+        sent.Should().HaveCount(8);
         sent[1].Text.Should().StartWith("Notes on this conversation so far").And.Contain("Pip is level 7");
-        sent.Skip(2).Select(m => m.Text).Should().Equal("p4", "Test reply", "p5", "Test reply", "p6");
+        sent.Skip(3).Select(m => m.Text).Should().Equal("p4", "Test reply", "p5", "Test reply", "p6");
         svc.Notes.Should().Be("Pip is level 7");
     }
 
@@ -609,10 +611,11 @@ public sealed class DndChatServiceTests : IDisposable
         await svc.SendAsync("What is a paladin?", false, CancellationToken.None);
 
         // First message is system; second is the user message
-        client.LastMessages.Should().HaveCount(2);
+        client.LastMessages.Should().HaveCount(3);
         client.LastMessages![0].Role.Should().Be(ChatRole.System);
-        client.LastMessages![1].Role.Should().Be(ChatRole.User);
-        client.LastMessages![1].Text.Should().Be("What is a paladin?");
+        client.LastMessages![1].Role.Should().Be(ChatRole.System);
+        client.LastMessages![2].Role.Should().Be(ChatRole.User);
+        client.LastMessages![2].Text.Should().Be("What is a paladin?");
     }
 
 
@@ -636,12 +639,12 @@ public sealed class DndChatServiceTests : IDisposable
         // Drop it to reconstruct the History snapshot that was actually sent to the model.
         var preResponseHistory = svc.History.Take(svc.History.Count - 1).ToList();
         var expected = preResponseHistory.TakeLast(12).ToList();
-        client.LastMessages.Should().HaveCount(13);
+        client.LastMessages.Should().HaveCount(14);
         client.LastMessages![0].Role.Should().Be(ChatRole.System);
         for (var i = 0; i < expected.Count; i++)
         {
-            client.LastMessages![i + 1].Role.Should().Be(expected[i].Role);
-            client.LastMessages![i + 1].Text.Should().Be(expected[i].Text);
+            client.LastMessages![i + 2].Role.Should().Be(expected[i].Role);
+            client.LastMessages![i + 2].Text.Should().Be(expected[i].Text);
         }
     }
 
@@ -664,12 +667,12 @@ public sealed class DndChatServiceTests : IDisposable
         // reply is added only after the model call, so it was never part of what was sent.
         // Drop it to reconstruct the History snapshot that was actually sent to the model.
         var preResponseHistory = svc.History.Take(svc.History.Count - 1).ToList();
-        client.LastMessages.Should().HaveCount(preResponseHistory.Count + 1);
+        client.LastMessages.Should().HaveCount(preResponseHistory.Count + 2);
         client.LastMessages![0].Role.Should().Be(ChatRole.System);
         for (var i = 0; i < preResponseHistory.Count; i++)
         {
-            client.LastMessages![i + 1].Role.Should().Be(preResponseHistory[i].Role);
-            client.LastMessages![i + 1].Text.Should().Be(preResponseHistory[i].Text);
+            client.LastMessages![i + 2].Role.Should().Be(preResponseHistory[i].Role);
+            client.LastMessages![i + 2].Text.Should().Be(preResponseHistory[i].Text);
         }
     }
 
@@ -1630,10 +1633,36 @@ public sealed class DndChatServiceTests : IDisposable
         ]);
         note.Should().NotBeNull();
         var systems = client.LastMessages!.Where(m => m.Role == ChatRole.System).ToList();
-        systems.Should().HaveCount(2);
+        systems.Should().HaveCount(3);
         systems[0].Text.Should().Be("Test persona.");
         systems[1].Text.Should().Be(note);
+        systems[2].Text.Should().Be(ChatEdition.Note(DndMcpAICsharpFun.Domain.DndVersion.Edition2014));
         client.LastMessages![1].Should().BeSameAs(systems[1]);
+    }
+
+    [Fact]
+    public async Task RunTurn_AddsEditionNote_2014ByDefault()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client);
+
+        await Ask(svc, "What does Fireball do?");
+
+        client.LastMessages!.Where(m => m.Role == ChatRole.System).Select(m => m.Text)
+            .Should().Contain(ChatEdition.Note(DndMcpAICsharpFun.Domain.DndVersion.Edition2014));
+    }
+
+    [Fact]
+    public async Task RunTurn_AddsEditionNote_2024WhenNamed()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client);
+
+        await Ask(svc, "How does Flurry of Blows work in the 2024 rules?");
+
+        var systems = client.LastMessages!.Where(m => m.Role == ChatRole.System).Select(m => m.Text).ToList();
+        systems.Should().Contain(ChatEdition.Note(DndMcpAICsharpFun.Domain.DndVersion.Edition2024));
+        systems.Should().NotContain(ChatEdition.Note(DndMcpAICsharpFun.Domain.DndVersion.Edition2014));
     }
 
     [Fact]
