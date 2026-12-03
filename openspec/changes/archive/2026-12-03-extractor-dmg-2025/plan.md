@@ -155,7 +155,8 @@ The controller writes this task's brief from Task 3's report and its ruling. It 
 - keep the 2014 path byte-identical (fingerprints 0 changed for 2014 books);
 - add a dungeon-rooms test (`dmg24` p70–71 fixtures): "Guard Posts", "Living Quarters", "Shrines", "Vaults" are
   siblings under "Designing Dungeon Rooms" and none is flagged `entry-level`;
-- reach ≤150 flagged entities on `dmg24` or report the cause of the rest;
+- flag fewer than 656 entities on `dmg24` (revised from ≤150 after Task 3's measurement; ruling R32), and report
+  the remaining flags per rule;
 - pass the coverage gate on all 18 books; a `phb24`/`mm24` change is re-captured on purpose and named in the commit.
 
 ### Task 5: Live data (controller)

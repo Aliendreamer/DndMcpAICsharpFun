@@ -27,7 +27,8 @@
 **Goals:**
 
 - BastionFacility end to end, 29 of 29 special facilities in `dmg24`.
-- `dmg24` flagged entities ≤150 before review, then a handful after.
+- `dmg24` flagged entities below today's 656 before review (measured estimate 450-500 after both heading fixes), then a
+  handful after the AI review.
 - No 2014 fingerprint change; `phb24` and `mm24` change only through deliberate re-captures with no held line lost.
 
 **Non-Goals:**
@@ -78,5 +79,5 @@
 - **Per-book heading tiers could shift phb24 and mm24 sections** that were already reviewed. Re-captures are
   deliberate, coverage-gated, and their changed entities go through the same review round. If phb24 churn is large, the
   implementer reports it and the tiers stay `dmg24`-scoped (ruling in the ledger).
-- **150 flags is a guess.** If the heading fix leaves `text-complete` high, the cause is reported rather than tuned to
-  the number.
+- **The flag bar was revised after measurement (Task 3 diagnosis):** 2024 headings below chapter level print at body
+  height, so heading work alone cannot bring the pile near 150; the AI review clears the rest.
