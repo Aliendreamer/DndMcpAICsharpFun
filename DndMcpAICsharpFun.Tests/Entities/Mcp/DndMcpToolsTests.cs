@@ -638,6 +638,26 @@ public class DndMcpToolsTests
         text.Split("[2014]").Length.Should().Be(2);
     }
 
+    // The served sorcerer: common words (sorcerer, spell, level) in every piece, the two telling options in pieces apart.
+    private static string Pad(int chars) =>
+        string.Concat(Enumerable.Repeat("The sorcerer picks a spell of that level. ", chars / 42 + 1))[..chars];
+
+    [Fact]
+    public async Task SearchEntities_CounterpartClass_RareWordsOutvoteCommonOnes_AndPiecesApartBothShow()
+    {
+        var served = Pad(2600) + " Quickened SPell When you cast a spell, spend 2 sorcery points. " + Pad(2200)
+            + " TwInned SPEll When you cast a spell, spend sorcery points equal to the spell's level. " + Pad(2600);
+        var entities = new ClassTextService(
+            _ => [Hit("xphb.class.sorcerer", "Sorcerer", "XPHB", "Edition2024")],
+            new() { ["phb14.class.sorcerer"] = served });
+
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities(SorcererQuery, edition: "2014"));
+
+        var text = doc.RootElement[0].GetProperty("text").GetString()!;
+        text.Should().StartWith("[2014] ").And.Contain("Quickened SPell").And.Contain("TwInned SPEll");
+        text.Split("[2014]").Length.Should().Be(2);
+    }
+
     [Fact]
     public async Task SearchEntities_QueryMatchingFewerThanTwoWords_LeavesTheCounterpartTextUnchanged()
     {

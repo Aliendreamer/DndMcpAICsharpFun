@@ -293,15 +293,26 @@ public sealed class DndMcpTools(
     {
         var pieces = EntityTextPieces.Split(text);
         if (pieces.Count < 2) return null;
-        var best = (Text: (string?)null, Count: 0);
-        foreach (var piece in pieces)
+        var held = pieces.Select(p =>
         {
-            var textWords = System.Text.RegularExpressions.Regex.Matches(piece.Text, @"\p{L}+")
+            var textWords = System.Text.RegularExpressions.Regex.Matches(p.Text, @"\p{L}+")
                 .Select(m => m.Value.ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToList();
-            var count = words.Count(w => textWords.Any(t => t.StartsWith(w, StringComparison.Ordinal)));
-            if (count > best.Count) best = (piece.Text, count);
-        }
-        return best.Count >= MinPieceWords ? best.Text : null;
+            return words.Where(w => textWords.Any(t => t.StartsWith(w, StringComparison.Ordinal))).ToHashSet(StringComparer.Ordinal);
+        }).ToList();
+        // A word most pieces hold ("spell", "level") says little; a word one piece holds ("quicken") says where to look.
+        var weight = words.ToDictionary(w => w, w => 1.0 / Math.Max(1, held.Count(h => h.Contains(w))), StringComparer.Ordinal);
+        double Score(int i) => held[i].Sum(w => weight[w]);
+
+        var best = -1;
+        for (var i = 0; i < pieces.Count; i++)
+            if (held[i].Count >= MinPieceWords && (best < 0 || Score(i) > Score(best))) best = i;
+        if (best < 0) return null;
+
+        // The words may sit in pieces apart (Quickened and Twinned Spell): the next piece with a word the first lacks joins.
+        var second = -1;
+        for (var i = 0; i < pieces.Count; i++)
+            if (i != best && held[i].Any(w => !held[best].Contains(w)) && (second < 0 || Score(i) > Score(second))) second = i;
+        return second < 0 ? pieces[best].Text : pieces[best].Text + "\n…\n" + pieces[second].Text;
     }
 
     private static string SerializeEntityHits(
