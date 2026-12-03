@@ -109,6 +109,18 @@ def test_sidebar_title_is_no_possible_heading():
     assert not failed(e, "text-complete")
 
 
+def test_box_title_that_is_no_table_is_no_possible_heading():
+    # pp66-67 "Defeated, Not Dead": a box title at body height, unread, over prose, no table rows near it. The height
+    # rule keeps `_doubt` from taking it for a heading (on HEAD "doubtful heading" named it); the structural net
+    # (`foreign_lines`) still names it, as a sidebar or box title.
+    e = book(66, 67)["dmg24.lore.scaling-lethality"]
+    assert "You can adjust the lethality of your campaign" in e["canonicalText"]
+    assert "Defeated, Not Dead" in e["canonicalText"]
+    reasons = failed(e, "text-complete")
+    assert not any("doubtful heading" in r for r in reasons)
+    assert any("'Defeated, Not Dead'" in r and "a sidebar or box title" in r for r in reasons)
+
+
 def _run_on(height, system_line=5.0):
     # a section "Ethereal Plane" (heading 9, body 5) over prose, a title-case line, more prose. Constructed: in the
     # cached DMG pages the reader reads "Deep Ethereal" and "Border Ethereal" as sub-sections of their own.

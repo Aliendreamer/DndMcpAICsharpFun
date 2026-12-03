@@ -205,3 +205,5 @@ Copies of the spike OCR cache (`ocr/<book>/NNN.json`, 1-based PDF page index).
 | dmg24 | 71 | test_world2024_levels: Guard Posts, Living Quarters, Shrines, Vaults, clearly smaller than "Designing Dungeon Rooms" |
 | dmg24 | 74 | test_world2024_levels: the "Sample Fear DCs" box title inside "Fear Effects" |
 | dmg24 | 81 | test_world2024_levels: the "Nuisance Hazard (Levels 1-4)" subtitle inside "Poisonous Gas" |
+| dmg24 | 66 | test_world2024_levels: "Scaling Lethality" opens (its "Defeated, Not Dead" box title is on the next page) |
+| dmg24 | 67 | test_world2024_levels: the "Defeated, Not Dead" box title, body height, no table near it |

@@ -199,7 +199,6 @@ _DISPLAY_PAGES = 1  # a display line heads the top sections that start on its pa
 PARENT_STEP_2024 = 0.88  # a 2024 sub-section set this share of its parent's size or more is not clearly nested
 HEADING_TALL_2024 = 1.10  # a 2024 line taller than the book's median line by more than this is set as a heading
 LEVEL_RANGE_SUBTITLE = re.compile(r"\(Levels?\s*\d+\s*[-–]?\s*\d*\)\s*$")  # "Nuisance Hazard (Levels 1-4)", "(Levels 510)"
-_TABLE_REACH = 4  # a title is a table's when a table row follows within this many lines
 
 
 @dataclass
@@ -536,10 +535,10 @@ def _heading_line(t: str) -> bool:
 def _table_label(own: list[Line], k: int) -> bool:
     """The line own[k] titles, heads or is a table's row: a die or column header over numbered rows (`table_header`),
     a title straight over a die header or numbered rows (`table_title`), a row with a signed modifier ("Legendary 9
-    +4"), or a table row within `_TABLE_REACH` lines after it
+    +4"), or a table row within `_TITLE_LINES` lines after it
     (the title and header cells of a table printed inside a section's text: "Rarity Max. Spell Level Max. Bonus")."""
     return bool(table_header(own, k) or table_title(own[k:], own[k].text) or _SIGNED.search(own[k].text)
-                or any(_table_row(x.text) and not prose(x.text) for x in own[k + 1:k + 1 + _TABLE_REACH]))
+                or any(_table_row(x.text) and not prose(x.text) for x in own[k + 1:k + 1 + _TITLE_LINES]))
 
 
 def _heading_2024(own: list[Line], k: int, starts: dict[int, int], book_line: float) -> bool:
