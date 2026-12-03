@@ -180,20 +180,32 @@ public sealed class DndMcpTools(
         if (preferred is { } chat && lookup is not null)
         {
             var list = results.ToList();
+            var fetches = 0;
             foreach (var hit in list.ToList())
             {
-                if (counterparts.Count >= MaxCounterparts) break;
+                if (fetches >= MaxCounterparts) break;
+                // An earlier insertion may have dropped this hit to keep the count.
+                if (!list.Contains(hit)) continue;
                 if (hit.Type == EntityType.Lore || EditionOfHit(hit) is not { } e || e == chat) continue;
                 var family = hit.Id.Split('.') is [_, var k, ..] ? k : "";
                 var twin = (await lookup.ByNameAsync(hit.Name, ct)).FirstOrDefault(c =>
                     c.Id.Split('.') is [_, var ck, ..] && ck == family
                     && BookCatalog.EditionOf(c.SourceBook) == chat && list.All(r => r.Id != c.Id));
-                if (twin.Id is null || (await entityService.GetByIdAsync(twin.Id, ct))?.Envelope is not { } env) continue;
-                var drop = list.FindLastIndex(r => r.Id != hit.Id && !counterparts.Contains(r.Id)
-                    && r.Type != EntityType.Lore && EditionOfHit(r) is { } re && re != chat);
-                if (drop >= 0) list.RemoveAt(drop);
-                list.Insert(list.FindIndex(r => r.Id == hit.Id), new EntitySearchResult(env.Id, env.Type, env.Name, env.SourceBook,
-                    env.Edition, env.Page, env.SettingTags, "", 1f));
+                if (twin.Id is null) continue;
+                fetches++;
+                if ((await entityService.GetByIdAsync(twin.Id, ct))?.Envelope is not { } env) continue;
+                var at = list.FindIndex(r => r.Id == hit.Id);
+                var snippet = env.CanonicalText.Length > CounterpartChars ? env.CanonicalText[..CounterpartChars] + "…" : env.CanonicalText;
+                list.Insert(at, new EntitySearchResult(env.Id, env.Type, env.Name, env.SourceBook,
+                    env.Edition, env.Page, env.SettingTags, snippet, 1f));
+                // The count holds: the lowest-ranked other-edition result goes (never a Lore or chat-edition one, nor
+                // another counterpart); when only the hit itself is left, the counterpart replaces it.
+                if (list.Count > topK)
+                {
+                    var drop = list.FindLastIndex(r => r.Id != hit.Id && !counterparts.Contains(r.Id) && r.Id != env.Id
+                        && r.Type != EntityType.Lore && EditionOfHit(r) is { } re && re != chat);
+                    list.RemoveAt(drop >= 0 ? drop : at + 1);
+                }
                 entries[env.Id] = env.CanonicalText;
                 counterparts.Add(env.Id);
                 fetchedById.Add(env.Id);
@@ -259,6 +271,7 @@ public sealed class DndMcpTools(
         $" {NamedEntityLookup.Normal(query)} ".Contains($" {NamedEntityLookup.Normal(name)} ", StringComparison.Ordinal);
 
     private const int MaxCounterparts = 2;
+    private const int CounterpartChars = 240;
     private const int MinPieceWords = 2;
 
     private static readonly HashSet<string> PieceStopWords = new(StringComparer.Ordinal)

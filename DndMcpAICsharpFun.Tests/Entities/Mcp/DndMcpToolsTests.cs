@@ -649,7 +649,70 @@ public class DndMcpToolsTests
             .search_entities("tell me about zebras and quicken", edition: "2014"));
 
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.class.sorcerer");
-        doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] ");
+        doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] " + Sorcerer14Rendered[..240] + "…");
+    }
+
+    [Fact]
+    public async Task SearchEntities_TwoOtherEditionHitsWithCounterparts_BothInserted_NoCrash_CountKept()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("xphb.class.sorcerer", "Sorcerer", "XPHB", "Edition2024"),
+                  Hit("xphb.spell.haste", "Haste", "XPHB", "Edition2024", EntityType.Spell),
+                  LoreHit("l1"), LoreHit("l2"), LoreHit("l3"), LoreHit("l4")],
+            new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered, ["phb14.spell.haste"] = "Haste 2014 text" });
+
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup)
+            .search_entities(SorcererQuery, topK: 6, edition: "2014"));
+
+        var ids = doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).ToList();
+        ids.Should().HaveCount(6).And.OnlyHaveUniqueItems();
+        ids.Should().Contain(["phb14.class.sorcerer", "l1", "l2", "l3", "l4"]);
+        ids.IndexOf("phb14.class.sorcerer").Should().Be(0);
+    }
+
+    [Fact]
+    public async Task SearchEntities_NoOtherEditionHitToDrop_TheCounterpartReplacesTheHit_CountKept()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("xphb.class.sorcerer", "Sorcerer", "XPHB", "Edition2024"), LoreHit("l1"), LoreHit("l2")],
+            new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered });
+
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup)
+            .search_entities(SorcererQuery, topK: 3, edition: "2014"));
+
+        doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString())
+            .Should().Equal("phb14.class.sorcerer", "l1", "l2");
+    }
+
+    [Fact]
+    public async Task SearchEntities_NonClassCounterpart_HasTaggedNonEmptyText()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("xphb.spell.haste", "Haste", "XPHB", "Edition2024", EntityType.Spell)],
+            new() { ["phb14.spell.haste"] = "Choose a willing creature that you can see within range." });
+
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities("haste", edition: "2014"));
+
+        doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.spell.haste");
+        doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] Choose a willing creature that you can see within range.");
+    }
+
+    [Fact]
+    public async Task SearchEntities_FailedCounterpartFetches_CountTowardTheCap()
+    {
+        var lookup = BookLookup(
+            ("phb14.spell.a", "A", EntityType.Spell, "PHB"), ("xphb.spell.a", "A", EntityType.Spell, "XPHB"),
+            ("phb14.spell.b", "B", EntityType.Spell, "PHB"), ("xphb.spell.b", "B", EntityType.Spell, "XPHB"),
+            ("phb14.spell.c", "C", EntityType.Spell, "PHB"), ("xphb.spell.c", "C", EntityType.Spell, "XPHB"));
+        var entities = new ClassTextService(
+            _ => [Hit("xphb.spell.a", "A", "XPHB", "Edition2024", EntityType.Spell),
+                  Hit("xphb.spell.b", "B", "XPHB", "Edition2024", EntityType.Spell),
+                  Hit("xphb.spell.c", "C", "XPHB", "Edition2024", EntityType.Spell)],
+            new());
+
+        await MakeTools(entity: entities, lookup: lookup).search_entities("spells", edition: "2014");
+
+        entities.Fetched.Count(id => id.StartsWith("phb14", StringComparison.Ordinal)).Should().Be(2);
     }
 
     [Fact]
