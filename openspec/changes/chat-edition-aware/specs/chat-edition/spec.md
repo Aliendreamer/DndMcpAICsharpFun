@@ -1,0 +1,123 @@
+## ADDED Requirements
+
+### Requirement: The chat picks its rules edition from the conversation
+
+Each turn the chat SHALL use one rules edition, 2014 or 2024: the edition of the most recent player message that names
+one, else 2014. A player message names 2024 when it contains "2024", "2025", "5.5e", or the key or name of a 2024 core
+book (XPHB, XDMG, XMM, "Player's Handbook 2024", "Dungeon Master's Guide 2024", "Monster Manual 2025"). It names 2014
+when it contains "2014", or the key or short name of a 2014 core book (PHB, MM, DMG, "Player's Handbook", "Monster
+Manual", "Dungeon Master's Guide") and no 2024 marker. Supplement and setting books (Xanathar's, Tasha's, Eberron…)
+SHALL NOT set the edition. Matching ignores case and apostrophe style.
+
+#### Scenario: Nothing named
+
+- **WHEN** no player message in the conversation names an edition
+- **THEN** the chat's edition is 2014
+
+#### Scenario: The question names 2024
+
+- **WHEN** the player asks "How does Flurry of Blows work in the 2024 rules?"
+- **THEN** the chat's edition for that turn is 2024
+
+#### Scenario: 2024 named earlier
+
+- **WHEN** an earlier player message said "we play with the 2024 Player's Handbook" and the player now asks "How does
+  Flurry of Blows work?"
+- **THEN** the chat's edition is 2024
+
+#### Scenario: A later message switches back
+
+- **WHEN** an earlier message named 2024 and the latest message asks "what about in the 2014 PHB?"
+- **THEN** the chat's edition is 2014
+
+#### Scenario: A supplement does not set the edition
+
+- **WHEN** the only book the conversation names is Xanathar's Guide to Everything
+- **THEN** the chat's edition is 2014 by default, not because of Xanathar's
+
+### Requirement: The model is told which edition to answer from
+
+Every model request of a chat turn SHALL carry a system note stating that both the 2014 and 2024 rules are loaded,
+which edition this chat uses, that every search result is tagged with its edition, that the answer uses the chat's
+edition, that one short line may say how the other edition's version of the asked rule differs when a result of that
+edition shows it does, and that lore (places, gods, history) holds for both editions.
+
+#### Scenario: A 2014 chat
+
+- **WHEN** the chat's edition is 2014
+- **THEN** the model's request carries the note naming 2014 as the edition to answer from
+
+#### Scenario: A 2024 chat
+
+- **WHEN** the chat's edition is 2024
+- **THEN** the note names 2024 as the edition to answer from
+
+### Requirement: Every search result shows its edition
+
+Each result the chat's search and lookup tools return to the model (structured entries, prose passages, full entries,
+listing rows) SHALL carry its edition as `[2014]` or `[2024]` at the start of its text or name, derived from the
+result's source book. A result whose book has no known edition carries no tag.
+
+#### Scenario: A prose passage from the 2024 Player's Handbook
+
+- **WHEN** a rules search returns a passage from the Player's Handbook 2024
+- **THEN** its text the model reads starts with `[2024]`
+
+#### Scenario: A 2014 spell entry
+
+- **WHEN** an entity search returns the Player's Handbook Fireball entry
+- **THEN** its text starts with `[2014]`
+
+### Requirement: The chat's edition ranks first for rules content
+
+When the chat calls a search tool, results of the chat's edition SHALL rank ahead of results of the other edition for
+every entry type except Lore, and for prose passages, while keeping relevance order within each edition. Results of
+the other edition SHALL stay in the results, below. The chat's edition SHALL be supplied by the app,
+whatever edition value the model passes.
+
+#### Scenario: Flurry of Blows in a 2014 chat
+
+- **WHEN** the chat's edition is 2014 and a search for "Flurry of Blows" finds the 2024 Monk first and the 2014 Monk
+  second
+- **THEN** the 2014 Monk is the first result and the 2024 Monk follows it
+
+#### Scenario: The same question in a 2024 chat
+
+- **WHEN** the chat's edition is 2024 and the same search runs
+- **THEN** the 2024 Monk is first
+
+#### Scenario: Lore is not reordered
+
+- **WHEN** an entity search for a place returns Lore entries from both editions
+- **THEN** those Lore entries keep their relevance order
+
+#### Scenario: Direct API callers are unaffected
+
+- **WHEN** an MCP client other than the chat calls a search tool without an edition
+- **THEN** results come back in relevance order, tagged with their editions
+
+### Requirement: The named-entry backstop adds the chat's edition
+
+When the named-entity backstop finds equally strong name matches in both editions, it SHALL add the entry of the
+chat's edition.
+
+#### Scenario: A spell printed in both Player's Handbooks
+
+- **WHEN** the chat's edition is 2014, the player names a spell printed in both Player's Handbooks and the model's
+  results hold neither copy
+- **THEN** the backstop adds the Player's Handbook (2014) entry
+
+### Requirement: Campaign tools follow the campaign's edition
+
+The chat's encounter-building, encounter-design, NPC and session-prep tools SHALL use the stored edition of the
+campaign they are given (its encounter math and monsters), and 2014 when no campaign of the caller is given.
+
+#### Scenario: A 2024 campaign's encounter
+
+- **WHEN** the model builds an encounter for the caller's campaign whose edition is 2024
+- **THEN** the encounter uses the 2024 encounter budget (Low, Moderate, High)
+
+#### Scenario: No campaign
+
+- **WHEN** the model builds an encounter from explicit party levels with no campaign
+- **THEN** the 2014 encounter math is used
