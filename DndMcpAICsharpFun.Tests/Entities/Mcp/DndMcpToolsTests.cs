@@ -529,6 +529,140 @@ public class DndMcpToolsTests
         doc14.RootElement[0].GetProperty("id").GetString().Should().Be("phb.class.monk");
     }
 
+    private static NamedEntityLookup BookLookup(params (string Id, string Name, EntityType Type, string Book)[] rows)
+    {
+        var hits = rows.Select(r => new EntitySearchHit(
+            new EntityEnvelope(r.Id, r.Type, r.Name, r.Book, "Edition2014", null,
+                new FirstAppearance(r.Book, "Edition2014"), [], [], "text", default), 0f, r.Id)).ToList();
+        var store = NSubstitute.Substitute.For<DndMcpAICsharpFun.Features.VectorStore.Entities.IEntityVectorStore>();
+        store.ScrollAllAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<EntitySearchHit>>(hits));
+        return new NamedEntityLookup(store, Microsoft.Extensions.Logging.Abstractions.NullLogger<NamedEntityLookup>.Instance);
+    }
+
+    private const string SorcererQuery =
+        "What does a sorcerer pay to quicken a spell, and what does it cost to twin a 3rd-level spell?";
+
+    private static readonly NamedEntityLookup SorcererLookup = BookLookup(
+        ("phb14.class.sorcerer", "Sorcerer", EntityType.Class, "PHB"),
+        ("xphb.class.sorcerer", "Sorcerer", EntityType.Class, "XPHB"),
+        ("phb14.spell.haste", "Haste", EntityType.Spell, "PHB"),
+        ("xphb.spell.haste", "Haste", EntityType.Spell, "XPHB"));
+
+    private static EntitySearchResult LoreHit(string id) =>
+        new(id, EntityType.Lore, id, "XPHB", "Edition2024", null, [], "lore", 0.5f);
+
+    // The rendered phb14.class.sorcerer: the progression and features first, the metamagic options (scanned small caps) after.
+    private static readonly string Sorcerer14Rendered =
+        "The Sorcerer table, by level:\nLevel 1: proficiency bonus +2; features: Spellcasting, Sorcerous Origin\n" +
+        string.Concat(Enumerable.Repeat("Sorcerers draw on inborn magic. ", 55)) +
+        "\nMetamagic At 3rd level, you gain the ability to twist your spells. " +
+        "Careful SPell When you cast a spell that forces others to make a saving throw, you can spend 1 sorcery point. " +
+        "Quickened SPell When you cast a spell that has a casting time of 1 action, you can spend 2 sorcery points to change the casting time to 1 bonus action. " +
+        "TwInned SPEll When you cast a spell that targets only one creature, you can spend a number of sorcery points equal to the spell's level." +
+        string.Concat(Enumerable.Repeat(" Sorcerers wield chaotic power.", 60));
+
+    [Fact]
+    public async Task SearchEntities_ChatEditionCounterpartReplacesTheOtherEditionsHit()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("xphb.class.sorcerer", "Sorcerer", "XPHB", "Edition2024"),
+                  Hit("xphb.spell.haste", "Haste", "XPHB", "Edition2024", EntityType.Spell),
+                  LoreHit("l1"), LoreHit("l2"), LoreHit("l3"), LoreHit("l4")],
+            new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered, ["xphb.class.sorcerer"] = "2024 sorcerer" });
+
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup)
+            .search_entities(SorcererQuery, topK: 6, edition: "2014"));
+
+        var ids = doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).ToList();
+        ids.Should().HaveCount(6);
+        ids.IndexOf("phb14.class.sorcerer").Should().BeGreaterThanOrEqualTo(0)
+            .And.BeLessThan(ids.IndexOf("xphb.class.sorcerer"));
+        ids.Should().NotContain("xphb.spell.haste").And.Contain(["l1", "l2", "l3", "l4"]);
+    }
+
+    [Fact]
+    public async Task SearchEntities_NoEdition_NoCounterpart()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("xphb.class.sorcerer", "Sorcerer", "XPHB", "Edition2024")],
+            new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered });
+
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities(SorcererQuery));
+
+        doc.RootElement.GetArrayLength().Should().Be(1);
+        entities.Fetched.Should().NotContain("phb14.class.sorcerer");
+    }
+
+    [Fact]
+    public async Task SearchEntities_CounterpartAlreadyPresent_IsNotFetched()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("xphb.spell.haste", "Haste", "XPHB", "Edition2024", EntityType.Spell),
+                  Hit("phb14.spell.haste", "Haste", "PHB", "Edition2014", EntityType.Spell)],
+            new() { ["phb14.spell.haste"] = "haste" });
+
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities("haste", edition: "2014"));
+
+        entities.Fetched.Should().BeEmpty();
+        doc.RootElement.GetArrayLength().Should().Be(2);
+    }
+
+    [Fact]
+    public async Task SearchEntities_LoreHitIsNeverReplacedByACounterpart()
+    {
+        var lookup = BookLookup(("phb14.lore.haste", "Haste", EntityType.Lore, "PHB"), ("xphb.lore.haste", "Haste", EntityType.Lore, "XPHB"));
+        var entities = new ClassTextService(
+            _ => [new EntitySearchResult("xphb.lore.haste", EntityType.Lore, "Haste", "XPHB", "Edition2024", null, [], "lore", 0.5f)],
+            new() { ["phb14.lore.haste"] = "old lore" });
+
+        using var doc = Parse(await MakeTools(entity: entities, lookup: lookup).search_entities("haste", edition: "2014"));
+
+        doc.RootElement.GetArrayLength().Should().Be(1);
+        doc.RootElement[0].GetProperty("id").GetString().Should().Be("xphb.lore.haste");
+    }
+
+    [Fact]
+    public async Task SearchEntities_LongClass_ShowsThePieceTheQuestionAsksAbout()
+    {
+        Sorcerer14Rendered.Length.Should().BeGreaterThan(3000);
+        var entities = new ClassTextService(
+            _ => [Hit("phb14.class.sorcerer", "Sorcerer", "PHB", "Edition2014")],
+            new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered });
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities(SorcererQuery, edition: "2014"));
+
+        var text = doc.RootElement[0].GetProperty("text").GetString()!;
+        text.Should().StartWith("[2014] ").And.Contain("Quickened SPell").And.Contain("2 sorcery points")
+            .And.NotContain("Level 1: proficiency");
+        text.Split("[2014]").Length.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task SearchEntities_QueryMatchingFewerThanTwoWords_LeavesTheTextUnchanged()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("phb14.class.sorcerer", "Sorcerer", "PHB", "Edition2014")],
+            new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered });
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("tell me about zebras and quicken", edition: "2014"));
+
+        doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] Sorcerer text");
+    }
+
+    [Fact]
+    public async Task SearchEntities_HeadingPromotedClass_KeepsItsSectionNotAPiece()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("phb14.class.rogue", "Rogue", "PHB", "Edition2014")],
+            new() { ["phb14.class.rogue"] = Flavour + "\n" + RogueRendered });
+
+        using var doc = Parse(await MakeTools(entity: entities)
+            .search_entities("Sneak Attack damage for rogues who rely on skill and stealth", edition: "2014"));
+
+        var text = doc.RootElement[0].GetProperty("text").GetString()!;
+        text.Should().StartWith("[2014] ").And.Contain("Sneak Attack. Beginning at 1st level");
+    }
+
     [Fact]
     public async Task search_entities_gives_the_printed_page_and_omits_an_unknown_one()
     {

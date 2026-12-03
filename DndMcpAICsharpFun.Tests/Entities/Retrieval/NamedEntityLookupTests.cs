@@ -48,6 +48,19 @@ public sealed class NamedEntityLookupTests
         new(Store(hits), NullLogger<NamedEntityLookup>.Instance);
 
     [Fact]
+    public async Task ByNameAsync_FindsTheSameNameInEveryBook_InNormalForm()
+    {
+        var lookup = Index(
+            Hit("phb14.class.sorcerer", "Sorcerer", EntityType.Class, "a"),
+            Hit("xphb.class.sorcerer", "Sorcerer", EntityType.Class, "b", "XPHB"),
+            Hit("phb14.class.monk", "Monk", EntityType.Class, "c"));
+
+        var found = await lookup.ByNameAsync("  sorcerer ", CancellationToken.None);
+
+        found.Should().BeEquivalentTo([("phb14.class.sorcerer", "PHB"), ("xphb.class.sorcerer", "XPHB")]);
+    }
+
+    [Fact]
     public void Printed_names_are_capitalised_runs_and_their_capitalised_parts()
     {
         NamedEntityLookup.PrintedNames("your Wisdom modifier Flurry of Blows Immediately after you attack")

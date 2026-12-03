@@ -56,7 +56,7 @@ public sealed partial class NamedEntityLookup : IBookVersions
         ILookup<string, Entry> ByName, ILookup<string, Entry> ByWordName,
         IReadOnlyDictionary<string, List<Entry>> ByPhrase, IReadOnlyDictionary<string, List<Entry>> ByHeadingWord,
         IReadOnlyList<(Entry Entry, string Text)> Holders, IReadOnlyDictionary<string, Entry> ById,
-        DateTimeOffset BuiltAt);
+        ILookup<string, Entry> ByAnyName, DateTimeOffset BuiltAt);
 
     // FindAsync ranks a name match 1000 plus the name's length; mentions rank below.
     private const int NameRank = 1000;
@@ -129,6 +129,10 @@ public sealed partial class NamedEntityLookup : IBookVersions
             .OrderBy(t => t.Length)
             .FirstOrDefault();
     }
+
+    /// <summary>Every entry whose name is <paramref name="name"/> (in normal form), with its book: the same thing in each edition.</summary>
+    public async Task<IReadOnlyList<(string Id, string SourceBook)>> ByNameAsync(string name, CancellationToken ct) =>
+        [.. (await GetAsync(ct)).ByAnyName[Normal(name)].Select(e => (e.Id, e.SourceBook))];
 
     /// <summary>The ids the query names, with the length of the naming phrase; a whole-name match first.</summary>
     public async Task<IReadOnlyList<(string Id, int NameLength)>> FindAsync(
@@ -278,7 +282,7 @@ public sealed partial class NamedEntityLookup : IBookVersions
             }
             _snapshot = new Snapshot(byName.ToLookup(x => x.Name, x => x.Entry, StringComparer.Ordinal),
                 byWordName.ToLookup(x => x.Name, x => x.Entry, StringComparer.Ordinal), byPhrase, byHeadingWord,
-                holders, byId, DateTimeOffset.UtcNow);
+                holders, byId, byId.Values.ToLookup(e => Normal(e.Name), StringComparer.Ordinal), DateTimeOffset.UtcNow);
             _logger.LogInformation("Named-entity lookup built: {Count} entities, {Phrases} printed names",
                 all.Count, byPhrase.Count);
             return _snapshot;

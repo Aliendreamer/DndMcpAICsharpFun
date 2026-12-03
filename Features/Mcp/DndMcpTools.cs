@@ -171,7 +171,47 @@ public sealed class DndMcpTools(
                 .Concat(results.Where(r => !sections.ContainsKey(r.Id))).ToList();
         if (added && results.Count > topK) results = results.Take(topK).ToList();
 
-        return SerializeEntityHits(results, sections.ToDictionary(kv => kv.Key, kv => kv.Value.Text, StringComparer.Ordinal));
+        // The chat's edition answers the question: an other-edition hit whose same-named entry of the chat's edition
+        // is missing from the results gets that entry placed ahead of it.
+        var counterparts = new HashSet<string>(StringComparer.Ordinal);
+        if (preferred is { } chat && lookup is not null)
+        {
+            var list = results.ToList();
+            foreach (var hit in list.ToList())
+            {
+                if (counterparts.Count >= MaxCounterparts) break;
+                if (hit.Type == EntityType.Lore || EditionOfHit(hit) is not { } e || e == chat) continue;
+                var family = hit.Id.Split('.') is [_, var k, ..] ? k : "";
+                var twin = (await lookup.ByNameAsync(hit.Name, ct)).FirstOrDefault(c =>
+                    c.Id.Split('.') is [_, var ck, ..] && ck == family
+                    && BookCatalog.EditionOf(c.SourceBook) == chat && list.All(r => r.Id != c.Id));
+                if (twin.Id is null || (await entityService.GetByIdAsync(twin.Id, ct))?.Envelope is not { } env) continue;
+                var drop = list.FindLastIndex(r => r.Id != hit.Id && !counterparts.Contains(r.Id)
+                    && r.Type != EntityType.Lore && EditionOfHit(r) is { } re && re != chat);
+                if (drop >= 0) list.RemoveAt(drop);
+                list.Insert(list.FindIndex(r => r.Id == hit.Id), new EntitySearchResult(env.Id, env.Type, env.Name, env.SourceBook,
+                    env.Edition, env.Page, env.SettingTags, "", 1f));
+                entries[env.Id] = env.CanonicalText;
+                counterparts.Add(env.Id);
+            }
+            results = list;
+        }
+
+        // A long class or subclass that heads no feature the query names shows the piece of its text that matches
+        // the most of the query's words (the metamagic options of a sorcerer asked about by name).
+        var pieces = new Dictionary<string, string>(StringComparer.Ordinal);
+        var queryWords = QueryWords(query);
+        if (queryWords.Count > 0)
+            foreach (var r in results.Where(r => r.Type is EntityType.Class or EntityType.Subclass && !sections.ContainsKey(r.Id)))
+            {
+                if (!entries.TryGetValue(r.Id, out var full))
+                    entries[r.Id] = full = (await entityService.GetByIdAsync(r.Id, ct))?.Envelope.CanonicalText;
+                if (full is not null && BestPiece(full, queryWords) is { } piece) pieces[r.Id] = piece;
+            }
+
+        var shown = sections.ToDictionary(kv => kv.Key, kv => kv.Value.Text, StringComparer.Ordinal);
+        foreach (var kv in pieces) shown[kv.Key] = kv.Value;
+        return SerializeEntityHits(results, shown, sections.Keys.ToHashSet(StringComparer.Ordinal));
 
         Task<IList<EntitySearchResult>> SearchEntitiesAsync(EntityType? kind, string? book, string? tag, double? cr, int? level) =>
             entityService.SearchAsync(
@@ -216,7 +256,41 @@ public sealed class DndMcpTools(
     private static bool NamedIn(string query, string name) =>
         $" {NamedEntityLookup.Normal(query)} ".Contains($" {NamedEntityLookup.Normal(name)} ", StringComparison.Ordinal);
 
-    private static string SerializeEntityHits(IList<EntitySearchResult> results, IReadOnlyDictionary<string, string> sections) =>
+    private const int MaxCounterparts = 2;
+    private const int MinPieceWords = 2;
+
+    private static readonly HashSet<string> PieceStopWords = new(StringComparer.Ordinal)
+    {
+        "what", "does", "cost", "that", "with", "this", "from", "have", "your", "when", "which", "much", "many",
+        "they", "them", "their", "there",
+    };
+
+    /// <summary>The distinct lower-case words of the query of four letters or more, small words dropped.</summary>
+    private static IReadOnlyList<string> QueryWords(string query) =>
+        [.. System.Text.RegularExpressions.Regex.Matches(query, @"\p{L}{4,}").Select(m => m.Value.ToLowerInvariant())
+            .Where(w => !PieceStopWords.Contains(w)).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// The piece of a long text that holds the most distinct query words (a query word matches a text word it begins,
+    /// whatever the case); the earliest on a tie; null when the text is one piece or the best holds fewer than two.
+    /// </summary>
+    private static string? BestPiece(string text, IReadOnlyList<string> words)
+    {
+        var pieces = EntityTextPieces.Split(text);
+        if (pieces.Count < 2) return null;
+        var best = (Text: (string?)null, Count: 0);
+        foreach (var piece in pieces)
+        {
+            var textWords = System.Text.RegularExpressions.Regex.Matches(piece.Text, @"\p{L}+")
+                .Select(m => m.Value.ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToList();
+            var count = words.Count(w => textWords.Any(t => t.StartsWith(w, StringComparison.Ordinal)));
+            if (count > best.Count) best = (piece.Text, count);
+        }
+        return best.Count >= MinPieceWords ? best.Text : null;
+    }
+
+    private static string SerializeEntityHits(
+        IList<EntitySearchResult> results, IReadOnlyDictionary<string, string> sections, ISet<string> promoted) =>
         JsonSerializer.Serialize(results.Select(r => new
         {
             id = r.Id,
@@ -227,7 +301,7 @@ public sealed class DndMcpTools(
             page = BookCatalog.PrintedPage(r.SourceBook, r.Page),
             edition = r.Edition,
             text = EditionOrder.Tag(EditionOfHit(r), sections.TryGetValue(r.Id, out var section) ? section : r.Snippet),
-            parts = sections.ContainsKey(r.Id) ? null : r.Parts,
+            parts = promoted.Contains(r.Id) ? null : r.Parts,
             score = r.Score
         }), _json);
 
