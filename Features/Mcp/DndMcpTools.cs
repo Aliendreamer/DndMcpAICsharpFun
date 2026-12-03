@@ -162,7 +162,8 @@ public sealed class DndMcpTools(
         // text: the longest phrase it heads first, then the chat's edition, then the search's order.
         var sections = new Dictionary<string, (string Text, int Length)>(StringComparer.Ordinal);
         foreach (var r in results)
-            if (await FeatureOf(r) is { } feature) sections[r.Id] = (feature.Section, feature.Length);
+            if (await FeatureOf(r) is { } feature)
+                sections[r.Id] = (r.Type == EntityType.Class ? WithOpening(await EntryText(r), feature.Section) : feature.Section, feature.Length);
         if (sections.Count > 0)
             results = results.Where(r => sections.ContainsKey(r.Id))
                 .OrderByDescending(r => sections[r.Id].Length)
@@ -187,6 +188,20 @@ public sealed class DndMcpTools(
                     SpellLevel: level,
                     DamageType: null,
                     TopK: fetch), ct);
+    }
+
+    /// <summary>
+    /// A class's feature section behind the entry's opening part: the header and level table hold the per-level numbers
+    /// (the Sneak Attack dice) the section only names. A section that starts within the opening part extends it instead.
+    /// </summary>
+    private static string WithOpening(string? entry, string section)
+    {
+        if (entry is null) return section;
+        var at = entry.IndexOf(section, StringComparison.Ordinal);
+        if (at < 0) return section;
+        var opening = EntityTextPieces.Split(entry)[0].Text;
+        if (at < opening.Length) return entry[..(at + section.Length)];
+        return $"{opening.TrimEnd()}\n…\n{section}";
     }
 
     private const int MinEntityResults = 3;

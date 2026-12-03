@@ -342,8 +342,54 @@ public class DndMcpToolsTests
 
         doc.RootElement[0].GetProperty("name").GetString().Should().Be("Monk");
         var text = doc.RootElement[0].GetProperty("text").GetString()!;
-        text.Should().StartWith("[2014] Flurry of Blows").And.Contain("two strikes").And.NotContain("Step of the Wind");
+        text.Should().StartWith("[2014] Monk intro.").And.Contain("Flurry of Blows").And.Contain("two strikes").And.NotContain("Step of the Wind");
         doc.RootElement[1].GetProperty("name").GetString().Should().Be("Fighter");
+    }
+
+    private static string RogueText(string? tail = null) =>
+        "Rogue\nLevel Proficiency Bonus Features Sneak Attack\n1st +2 1d6 Expertise, Sneak Attack\n11th +4 6d6 Reliable Talent\n" +
+        new string('x', 2000) + "\nSneak Attack. Beginning at 1st level, you know how to strike subtly.\nThieves' Cant. You know thieves cant." + tail;
+
+    [Fact]
+    public async Task SearchEntities_PromotedClass_KeepsItsLevelTableWithTheSection()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("phb14.class.rogue", "Rogue", "PHB", "Edition2014")],
+            new() { ["phb14.class.rogue"] = RogueText() });
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("How much Sneak Attack damage does an 11th-level rogue deal?"));
+
+        var text = doc.RootElement[0].GetProperty("text").GetString()!;
+        text.Should().StartWith("[2014] Rogue").And.Contain("11th +4 6d6").And.Contain("\n…\n")
+            .And.Contain("Sneak Attack. Beginning at 1st level").And.NotContain("Thieves");
+        System.Text.RegularExpressions.Regex.Count(text, "\\[2014\\]").Should().Be(1);
+    }
+
+    [Fact]
+    public async Task SearchEntities_PromotedClass_SectionInsideTheOpening_IsNotDuplicated()
+    {
+        const string small = "Rogue\n11th +4 6d6 Reliable Talent\nSneak Attack. Beginning at 1st level, you strike.\nThieves' Cant. Secret.";
+        var entities = new ClassTextService(
+            _ => [Hit("phb14.class.rogue", "Rogue", "PHB", "Edition2014")],
+            new() { ["phb14.class.rogue"] = small });
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Sneak Attack rogue"));
+
+        var text = doc.RootElement[0].GetProperty("text").GetString()!;
+        text.Should().Be("[2014] Rogue\n11th +4 6d6 Reliable Talent\nSneak Attack. Beginning at 1st level, you strike.");
+    }
+
+    [Fact]
+    public async Task SearchEntities_PromotedSubclass_StaysSectionOnly()
+    {
+        const string sub = "Assassin intro with a table 6d6.\nAssassinate. You are deadly.\nInfiltration Expertise. You blend in.";
+        var entities = new ClassTextService(
+            _ => [new EntitySearchResult("phb14.subclass.assassin", EntityType.Subclass, "Assassin", "PHB", "Edition2014", 1, [], "", 0.9f)],
+            new() { ["phb14.subclass.assassin"] = sub });
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Infiltration Expertise"));
+
+        doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] Infiltration Expertise. You blend in.");
     }
 
     [Fact]
@@ -409,7 +455,7 @@ public class DndMcpToolsTests
             .search_entities("Divine Smite", type: "Spell", spellLevel: 2, edition: "2014"));
 
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.class.paladin");
-        doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2014] Divine Smite. Starting at 2nd level")
+        doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2014] Paladin intro.").And.Contain("Divine Smite. Starting at 2nd level")
             .And.NotContain("Improved").And.NotContain("Aura of");
         doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).Should().Contain("xphb.spell.divine-smite");
     }
@@ -427,7 +473,7 @@ public class DndMcpToolsTests
         using var doc = Parse(await MakeTools(entity: entities, lookup: lookup).search_entities("Aura of Protection", edition: "2014"));
 
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.class.paladin");
-        doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2014] Aura of Protection. Starting")
+        doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2014] Paladin intro.").And.Contain("Aura of Protection. Starting")
             .And.NotContain("Aura of Courage");
         doc.RootElement[1].GetProperty("id").GetString().Should().Be("xphb.class.paladin");
     }
@@ -456,7 +502,7 @@ public class DndMcpToolsTests
 
         using var doc = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows", edition: "2024"));
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("xphb.class.monk");
-        doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2024] Flurry of Blows");
+        doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2024] Monk intro.").And.Contain("Flurry of Blows");
 
         using var doc14 = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows", edition: "2014"));
         doc14.RootElement[0].GetProperty("id").GetString().Should().Be("phb.class.monk");
