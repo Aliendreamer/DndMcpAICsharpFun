@@ -93,9 +93,12 @@ placed ahead of the other-edition result, keeping the result count.
 
 ### Requirement: A long class shows the part the question asks about
 
-When a Class or Subclass entry is added to the results by id (a counterpart or a feature lookup) and heads no feature the query names, its text SHALL be the piece of the entry that matches
-the most distinct query words (a query word of four or more letters matches a text word it begins, ignoring case),
-when that piece matches at least two of them; otherwise the text is unchanged. A hit the vector search returned keeps its text.
+When a Class or Subclass entry is added to the results by id (a counterpart or a feature lookup) and heads no feature the query names, its text SHALL be the
+piece of the entry with the highest score, where each distinct query word the piece matches (a query word of four or
+more letters matches a text word it begins, ignoring case) adds 1 divided by the number of the entry's pieces that
+match it, so rare words outweigh common ones; when another piece matches a query word the best piece lacks, the best
+of those is appended (at most two pieces). This applies only when the best piece matches at least two distinct query
+words; otherwise the text is unchanged. A hit the vector search returned keeps its text.
 
 #### Scenario: Quicken and twin
 
