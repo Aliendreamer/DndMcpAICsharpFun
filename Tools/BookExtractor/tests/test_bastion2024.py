@@ -1,4 +1,6 @@
+import dataclasses
 import json
+import os
 from pathlib import Path
 
 import jsonschema
@@ -8,7 +10,7 @@ from bookextractor import assemble
 from bookextractor.entity_types import EntityType
 from bookextractor.layout import reading_order
 from bookextractor.layouts import layout_for, parse_with
-from bookextractor.layouts.bastion2024 import BastionFacility2024Layout, read_orders
+from bookextractor.layouts.bastion2024 import FACILITY_LINE, BastionFacility2024Layout, read_orders
 from bookextractor.model import load_ocr_page
 from bookextractor.parsers import ParseContext
 from bookextractor.systems import GameSystem
@@ -103,3 +105,40 @@ def test_no_2014_layout():
     pages = [load_ocr_page(Path(__file__).parent / "fixtures" / "ocr" / "phb" / "022.json", 22)]
     result = assemble.extract_book(pages, "phb", {EntityType.BASTION_FACILITY})
     assert not [e for e in result.entities if e["type"] == "BastionFacility"]
+
+
+def test_capitals_caption_at_a_page_top_inside_a_facility_does_not_end_it():
+    """Constructed: a capitals caption set as the first line of the Workshop's continuation page, below a line ending a
+    sentence. No real page prints one there, so the lines of pages 353-354 are edited; the facility must go on."""
+    lines = []
+    for n in (353, 354):
+        lines += reading_order(load_ocr_page(FIX / f"{n:03d}.json", n))
+    first = next(i for i, l in enumerate(lines) if l.page == 354)
+    lines[first - 1] = dataclasses.replace(lines[first - 1], text="Mason's Tools.")
+    lines.insert(first, dataclasses.replace(lines[first], text="THE WORKSHOP AT WORK"))
+    ctx = ParseContext(slug="dmg24", source="XDMG", pages={}, system=GameSystem.DND5E_2024)
+    p = next(p for p in parse_with(layout_for(EntityType.BASTION_FACILITY, GameSystem.DND5E_2024), lines, ctx)
+             if p.name == "Workshop")
+    assert "THE WORKSHOP AT WORK" in p.text and "the list above)." in p.text
+    assert "Immediately after a character issues the Maintain" not in p.text
+
+
+SPECIAL_FACILITIES = (  # the XDMG facilities of 5etools bastions.json with facilityType "special"
+    "Arcane Study", "Archive", "Armory", "Barrack", "Demiplane", "Gaming Hall", "Garden", "Greenhouse", "Guildhall",
+    "Laboratory", "Library", "Meditation Chamber", "Menagerie", "Observatory", "Pub", "Reliquary", "Sacristy",
+    "Sanctuary", "Sanctum", "Scriptorium", "Smithy", "Stable", "Storehouse", "Teleportation Circle", "Theater",
+    "Training Area", "Trophy Room", "War Room", "Workshop")
+DMG24_OCR = (Path(os.environ.get("BOOKEXTRACTOR_OCR_CACHE", Path.home() / ".cache" / "bookextractor-ocr"))
+             / "f2f3ede1ffca8aa33383f3e96063cfe9fc0ed607d7ac73fd40a43422c909cb53" / "ocr")
+
+
+@pytest.mark.skipif(not DMG24_OCR.is_dir(), reason="the dmg24 OCR cache is missing")
+def test_whole_book_finds_every_facility_and_each_ends_on_its_own_text():
+    lines = []
+    for f in sorted(DMG24_OCR.glob("*.json")):
+        lines += reading_order(load_ocr_page(f, int(f.stem)))
+    ctx = ParseContext(slug="dmg24", source="XDMG", pages={}, system=GameSystem.DND5E_2024)
+    found = parse_with(layout_for(EntityType.BASTION_FACILITY, GameSystem.DND5E_2024), lines, ctx)
+    assert sorted(p.name for p in found) == sorted(SPECIAL_FACILITIES)
+    for p in found:
+        assert len([l for l in p.lines if FACILITY_LINE.match(l.text.strip())]) == 1, p.name

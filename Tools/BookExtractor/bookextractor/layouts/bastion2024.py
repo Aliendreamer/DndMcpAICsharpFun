@@ -35,7 +35,7 @@ ORDER_SEPARATOR = re.compile(r"\s*(?:,|;|\bor\b|\band\b|/)\s*", re.I)  # "Craft,
 PARENTHETICAL = re.compile(r"\s*\([^)]*\)")  # "Craft (see below)"
 HEADING_FACTOR = 1.25  # a section heading is set this much taller than the page's body lines
 HEADING_MAX_WORDS = 4
-TITLE_MIN_WORDS = 2  # a title printed in capitals has at least this many words (a single capitals line is a facility name)
+SUMMARY_TABLE_HEADER = re.compile(r"^Level\s+Special\s+Facility\s+Prerequisite\b", re.I)  # the summary table's header row
 CAPS_RATIO = 0.7  # share of capital letters in a line set in (small) capitals
 CAPTION_MIN_WORDS = 3  # an illustration caption set in small capitals runs over several words
 CASE_NOISE = re.compile(r"\b\w*[a-z]\w*[A-Z]\w*\b")  # a capital inside a word: "BooKS", "LibrarY"
@@ -59,16 +59,18 @@ def _caps_ratio(t: str) -> float:
     return sum(c.isupper() for c in letters) / len(letters) if letters else 0.0
 
 
-def _heading(l: Line, prev: Line, median: float) -> bool:
-    """A short title below a line ending a sentence: set larger than the page's body ("Bastion Events"), or printed
-    in capitals at the top of a new page ("SPECIAL FACILITIES", the title of the summary table). A capitals line
-    inside a page ("SAMPLE GUILDS", an illustration caption) is a sidebar the facility's text goes on past."""
+def _heading(l: Line, prev: Line, median: float, nxt: Line | None = None) -> bool:
+    """A line that ends a facility's text. Two print conventions: a short title below a line ending a sentence set
+    larger than the page's body ("Bastion Events", the next section); and the title of the Special Facilities summary
+    table, a capitals line directly followed by the table's column-header row "Level Special Facility Prerequisite"
+    (the table is printed between the facility descriptions' introduction and the descriptions). A capitals line
+    anywhere else inside a facility ("SAMPLE GUILDS", an illustration caption, a page-top table heading) is a sidebar
+    the facility's text goes on past."""
     t = l.text.strip()
-    n = len(t.split())
-    big = l.height >= HEADING_FACTOR * median
-    return (n <= HEADING_MAX_WORDS and t[:1].isupper() and not t.endswith(SENTENCE_END)
-            and prev.text.strip().endswith(SENTENCE_END)
-            and (big or n >= TITLE_MIN_WORDS and _caps_ratio(t) >= CAPS_RATIO and l.page != prev.page))
+    if nxt is not None and SUMMARY_TABLE_HEADER.match(nxt.text.strip()):
+        return True
+    return (len(t.split()) <= HEADING_MAX_WORDS and t[:1].isupper() and not t.endswith(SENTENCE_END)
+            and prev.text.strip().endswith(SENTENCE_END) and l.height >= HEADING_FACTOR * median)
 
 
 def _trim_caption(body: list[Line], head: int, end: int) -> int:
@@ -156,7 +158,7 @@ class BastionFacility2024Layout:
     PARENTHETICAL = PARENTHETICAL
     HEADING_FACTOR = HEADING_FACTOR
     HEADING_MAX_WORDS = HEADING_MAX_WORDS
-    TITLE_MIN_WORDS = TITLE_MIN_WORDS
+    SUMMARY_TABLE_HEADER = SUMMARY_TABLE_HEADER
     CAPS_RATIO = CAPS_RATIO
     CAPTION_MIN_WORDS = CAPTION_MIN_WORDS
     CASE_NOISE = CASE_NOISE
@@ -175,7 +177,8 @@ class BastionFacility2024Layout:
         for k, h in enumerate(heads):
             stop = heads[k + 1] - 1 if k + 1 < len(heads) else len(body)
             end = next((j for j in range(h + 1, stop)
-                        if _heading(body[j], body[j - 1], median[body[j].page])), stop)
+                        if _heading(body[j], body[j - 1], median[body[j].page],
+                                    body[j + 1] if j + 1 < len(body) else None)), stop)
             end = _trim_caption(body, h, end)
             blocks.append(Block(h - 1, end, body[h - 1:end],
                                 {"L": body, "head": h, "level": int(FACILITY_LINE.match(body[h].text.strip()).group(1))}))
