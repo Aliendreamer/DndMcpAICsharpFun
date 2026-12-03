@@ -30,8 +30,8 @@ from .residual import recurring_labels, residual_checks
 
 ALL_TYPES = (EntityType.MONSTER, EntityType.SPELL, EntityType.MAGIC_ITEM, EntityType.CLASS, EntityType.SUBCLASS, EntityType.RACE, EntityType.SUBRACE, EntityType.FEAT,
              EntityType.BACKGROUND, EntityType.WEAPON, EntityType.ARMOR, EntityType.ITEM, EntityType.VEHICLE_MOUNT, EntityType.OBJECT, EntityType.TRAP, EntityType.DISEASE_POISON, EntityType.CONDITION,
-             EntityType.GOD, EntityType.RULE, EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE,
-             EntityType.BASTION_FACILITY)
+             EntityType.BASTION_FACILITY,  # before the world types: its lines are claimed first, so no world section reads a facility page
+             EntityType.GOD, EntityType.RULE, EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE)
 PHASE1_TYPES = (EntityType.MONSTER, EntityType.SPELL, EntityType.MAGIC_ITEM)
 # stat blocks a host entity may print inside its own text (Drakewarden's Drake Companion, the Apparatus of Kwalish
 # inside its magic item): exempt from text-not-shared when the host names them before the block

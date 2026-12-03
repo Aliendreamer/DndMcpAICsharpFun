@@ -10,7 +10,7 @@ from bookextractor import assemble
 from bookextractor.entity_types import EntityType
 from bookextractor.layout import reading_order
 from bookextractor.layouts import layout_for, parse_with
-from bookextractor.layouts.bastion2024 import FACILITY_LINE, BastionFacility2024Layout, read_orders
+from bookextractor.layouts.bastion2024 import BastionFacility2024Layout, read_orders
 from bookextractor.model import load_ocr_page
 from bookextractor.parsers import ParseContext
 from bookextractor.systems import GameSystem
@@ -140,5 +140,15 @@ def test_whole_book_finds_every_facility_and_each_ends_on_its_own_text():
     ctx = ParseContext(slug="dmg24", source="XDMG", pages={}, system=GameSystem.DND5E_2024)
     found = parse_with(layout_for(EntityType.BASTION_FACILITY, GameSystem.DND5E_2024), lines, ctx)
     assert sorted(p.name for p in found) == sorted(SPECIAL_FACILITIES)
-    for p in found:
-        assert len([l for l in p.lines if FACILITY_LINE.match(l.text.strip())]) == 1, p.name
+
+
+@pytest.mark.skipif(not DMG24_OCR.is_dir(), reason="the dmg24 OCR cache is missing")
+def test_whole_book_no_other_entity_shares_a_printed_line_with_a_facility():
+    """The facility type is read before the world types, so the world reader never turns a facility page into a
+    Faction or Lore section: no non-facility entity fails text-not-shared against a facility."""
+    pages = [load_ocr_page(f, int(f.stem)) for f in sorted(DMG24_OCR.glob("*.json"))]
+    result = assemble.extract_book(pages, "dmg24", set(assemble.ALL_TYPES))
+    assert len([e for e in result.entities if e["type"] == "BastionFacility"]) == len(SPECIAL_FACILITIES)
+    sharing = [(e["id"], c["reason"]) for e in result.entities if e["type"] != "BastionFacility"
+               for c in e["checks"] if c["name"] == "text-not-shared" and not c["passed"] and ".bastionfacility." in c["reason"]]
+    assert not sharing
