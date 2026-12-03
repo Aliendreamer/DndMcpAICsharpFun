@@ -104,12 +104,12 @@ public sealed class DndMcpTools(
             return text;
         }
         // The section of the longest query phrase the entry heads, with that phrase's length.
-        async Task<(string Section, int Length)?> FeatureOf(EntitySearchResult r)
+        async Task<(string Section, int Length, string Phrase)?> FeatureOf(EntitySearchResult r)
         {
             var text = await EntryText(r);
             if (text is null) return null;
             foreach (var p in phrases)
-                if (FeatureSections.Section(text, p) is { } section) return (section, p.Length);
+                if (FeatureSections.Section(text, p) is { } section) return (section, p.Length, p);
             return null;
         }
         async Task<bool> HasNamed(IList<EntitySearchResult> hits)
@@ -163,7 +163,7 @@ public sealed class DndMcpTools(
         var sections = new Dictionary<string, (string Text, int Length)>(StringComparer.Ordinal);
         foreach (var r in results)
             if (await FeatureOf(r) is { } feature)
-                sections[r.Id] = (r.Type == EntityType.Class ? WithOpening(await EntryText(r), feature.Section) : feature.Section, feature.Length);
+                sections[r.Id] = (r.Type == EntityType.Class ? WithLevelRows(await EntryText(r), feature.Phrase, feature.Section) : feature.Section, feature.Length);
         if (sections.Count > 0)
             results = results.Where(r => sections.ContainsKey(r.Id))
                 .OrderByDescending(r => sections[r.Id].Length)
@@ -191,42 +191,20 @@ public sealed class DndMcpTools(
     }
 
     /// <summary>
-    /// A class's feature section behind the entry's opening part: the header and level table hold the per-level numbers
-    /// (the Sneak Attack dice) the section only names. A section that starts within the opening part extends it instead.
+    /// A class's feature section behind the progression rows that mention the feature: the rows hold the per-level
+    /// numbers (the Sneak Attack dice) the section only names. No such row: the section alone.
     /// </summary>
-    private static string WithOpening(string? entry, string section)
+    private static string WithLevelRows(string? entry, string feature, string section)
     {
         if (entry is null) return section;
-        var at = entry.IndexOf(section, StringComparison.Ordinal);
-        if (at < 0 || LevelTable(entry) is not { } table) return section;
-        var (ts, te) = table;
-        var end = at + section.Length;
-        if (at < te && end > ts) return entry[Math.Min(at, ts)..Math.Max(end, te)];
-        return at >= te ? $"{entry[ts..te].TrimEnd()}\n…\n{section}" : $"{section}\n…\n{entry[ts..te].TrimEnd()}";
+        var name = $" {NamedEntityLookup.Normal(feature)} ";
+        var rows = entry.Split('\n').Where(l => LevelRow.IsMatch(l) && $" {NamedEntityLookup.Normal(l)} ".Contains(name, StringComparison.Ordinal)).ToList();
+        return rows.Count == 0 ? section : $"{string.Join('\n', rows)}\n…\n{section}";
     }
 
-    // The class level table: from its header ("Proficiency [Sneak] Level Bonus …", on lines or run together) through the
-    // 20th-level row, else 2000 characters. It holds the per-level numbers (the Sneak Attack dice) a feature section only names.
-    private static readonly System.Text.RegularExpressions.Regex TableHeader = new(
-        @"\bProficiency\b(?:\s+\p{L}+){0,4}?\s+Level\s+Bonus\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    private static readonly System.Text.RegularExpressions.Regex LastRow = new(
-        @"(?<=^|\s)20(?:th)?\s+\+\d+\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Multiline);
-
-    private static (int Start, int End)? LevelTable(string entry)
-    {
-        var header = TableHeader.Match(entry);
-        if (!header.Success) return null;
-        var start = header.Index;
-        var cap = Math.Min(entry.Length, start + 2000);
-        var last = LastRow.Match(entry, header.Index + header.Length);
-        if (!last.Success || last.Index >= start + 2500) return (start, cap);
-        // The row runs to its line end; with the line breaks lost, to the next sentence end or 60 characters.
-        var nl = entry.IndexOf('\n', last.Index + last.Length);
-        var row = last.Index + last.Length;
-        var stop = Math.Min(entry.Length, row + 150);
-        var end = nl >= 0 && nl < stop ? nl : entry.IndexOf(". ", row, stop - row, StringComparison.Ordinal) is var dot and >= 0 ? dot + 1 : Math.Min(entry.Length, row + 60);
-        return (start, end);
-    }
+    // The entry's rendered progression, one line per level: "Level 11: proficiency bonus +4; features: Reliable Talent; Sneak Attack 6d6".
+    private static readonly System.Text.RegularExpressions.Regex LevelRow = new(
+        @"^Level \d+: proficiency bonus", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private const int MinEntityResults = 3;
     private const int ExtraCandidates = 6;

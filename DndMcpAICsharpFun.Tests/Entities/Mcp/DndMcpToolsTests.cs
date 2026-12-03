@@ -347,63 +347,57 @@ public class DndMcpToolsTests
     }
 
     private static readonly string Flavour = string.Concat(Enumerable.Repeat("Rogues rely on skill and stealth over brute force. ", 50));
-    private const string Rogue14Table =
-        "The Rogue\nProficiency Sneak\nLevel Bonus Attack Features\n1st +2 1d6 Expertise, Sneak Attack,\nThieves' Cant\n2nd +2 1d6 Cunning Action\n" +
-        "11th +4 6d6 Reliable Talent\n19th +6 10d6 Ability Score Improvement\n20th +6 10d6 Stroke of Luck\n";
-    private const string RogueRest =
-        "Class Features\nSneak Attack\nBeginning at 1st level, you know how to strike subtly.\nThieves' Cant\nYou know thieves cant.";
+    // The rendered form of phb14.class.rogue: a header, then the progression as one line per level, then the features.
+    private const string RogueRendered =
+        "The Rogue table, by level:\n" +
+        "Level 1: proficiency bonus +2; features: Expertise, Sneak Attack, Thieves' Cant; Sneak Attack 1d6\n" +
+        "Level 2: proficiency bonus +2; features: Cunning Action; Sneak Attack 1d6\n" +
+        "Level 11: proficiency bonus +4; features: Reliable Talent; Sneak Attack 6d6\n" +
+        "Level 20: proficiency bonus +6; features: Stroke of Luck; Sneak Attack 10d6\n" +
+        "Expertise. At 1st level, choose two skills.\n" +
+        "Sneak Attack. Beginning at 1st level, you know how to strike subtly.\n" +
+        "Thieves' Cant. You learned thieves' cant.\n" +
+        "Cunning Action. Starting at 2nd level, you can dash as a bonus action.";
 
-    private static string RogueText(bool collapsed = false)
-    {
-        var text = Flavour + "\n" + Rogue14Table + "Hit Points and more prose.\n" + RogueRest;
-        return collapsed ? text.Replace("\n", " ") : text;
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SearchEntities_PromotedClass_CarriesItsLevelTableFoundByItsHeader(bool collapsed)
+    [Fact]
+    public async Task SearchEntities_PromotedClass_CarriesTheLevelRowsThatMentionTheFeature()
     {
         var entities = new ClassTextService(
             _ => [Hit("phb14.class.rogue", "Rogue", "PHB", "Edition2014")],
-            new() { ["phb14.class.rogue"] = RogueText(collapsed) });
+            new() { ["phb14.class.rogue"] = Flavour + "\n" + RogueRendered });
 
         using var doc = Parse(await MakeTools(entity: entities).search_entities("How much Sneak Attack damage does an 11th-level rogue deal?"));
 
         var text = doc.RootElement[0].GetProperty("text").GetString()!;
-        text.Should().StartWith("[2014] ").And.Contain("11th +4 6d6").And.Contain("Stroke of Luck").And.Contain("…")
-            .And.Contain("Beginning at 1st level").And.NotContain("Rogues rely");
-        // Collapsed, the row's end is a guess: a few words of what follows may ride along.
-        if (!collapsed) text.Should().NotContain("Hit Points");
+        text.Should().StartWith("[2014] Level 1: proficiency bonus +2").And.Contain("Level 11: proficiency bonus +4; features: Reliable Talent; Sneak Attack 6d6")
+            .And.Contain("Level 20: proficiency bonus +6").And.Contain("\n…\nSneak Attack. Beginning at 1st level")
+            .And.NotContain("Rogues rely").And.NotContain("Thieves' Cant. You");
         System.Text.RegularExpressions.Regex.Count(text, "\\[2014\\]").Should().Be(1);
-        System.Text.RegularExpressions.Regex.Count(text, "Beginning at 1st level").Should().Be(1);
     }
 
     [Fact]
-    public async Task SearchEntities_PromotedClass_2024Table()
-    {
-        var text24 = Flavour + "\nRogue Features\nProficiency\nLevel Bonus Class Features\n1 +2 Expertise, Sneak Attack, Thieves' Cant\n" +
-                     "11 +4 Reliable Talent\n20 +6 Stroke of Luck\nLevel 1: Sneak Attack\nYou deal extra damage: 1d6 at level 1, 6d6 at level 11.\nLevel 2: Cunning Action\nDash.";
-        var entities = new ClassTextService(
-            _ => [Hit("xphb.class.rogue", "Rogue", "XPHB", "Edition2024")], new() { ["xphb.class.rogue"] = text24 });
-
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("Sneak Attack rogue"));
-
-        var text = doc.RootElement[0].GetProperty("text").GetString()!;
-        text.Should().Contain("11 +4 Reliable Talent").And.Contain("20 +6 Stroke of Luck")
-            .And.Contain("6d6 at level 11").And.NotContain("Cunning Action\nDash");
-    }
-
-    [Fact]
-    public async Task SearchEntities_PromotedClass_NoTable_SectionOnly()
+    public async Task SearchEntities_PromotedClass_OnlyTheRowsNamingTheFeature()
     {
         var entities = new ClassTextService(
             _ => [Hit("phb14.class.rogue", "Rogue", "PHB", "Edition2014")],
-            new() { ["phb14.class.rogue"] = Flavour + "\n" + RogueRest });
+            new() { ["phb14.class.rogue"] = RogueRendered + "\nLevel 6: proficiency bonus +3; features: Evasion; spell slots: 1st-level 4" });
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Cunning Action rogue"));
+
+        var text = doc.RootElement[0].GetProperty("text").GetString()!;
+        text.Should().Contain("Level 2: proficiency bonus +2; features: Cunning Action").And.NotContain("Level 11").And.NotContain("Level 6");
+    }
+
+    [Fact]
+    public async Task SearchEntities_PromotedClass_NoRowMentionsTheFeature_SectionOnly()
+    {
+        var entities = new ClassTextService(
+            _ => [Hit("xphb.class.rogue", "Rogue", "XPHB", "Edition2024")],
+            new() { ["xphb.class.rogue"] = Flavour + "\nLevel 1: Sneak Attack\nYou deal extra damage.\nLevel 2: Cunning Action\nDash." });
 
         using var doc = Parse(await MakeTools(entity: entities).search_entities("Sneak Attack rogue"));
 
-        doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2014] Sneak Attack\nBeginning").And.NotContain("Rogues rely");
+        doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2024] Level 1: Sneak Attack").And.NotContain("Rogues rely").And.NotContain("…");
     }
 
     [Fact]
