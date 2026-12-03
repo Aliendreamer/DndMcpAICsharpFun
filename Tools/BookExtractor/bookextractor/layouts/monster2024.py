@@ -45,7 +45,8 @@ SIZE_TYPE_LINE = re.compile(r"^[A-Za-z]{4,}\s.*,\s*[A-Za-z]")
 AC_LINE = re.compile(r"^AC\s*(\d.*)$")  # the line that anchors a block, with or without the Initiative after it
 INITIATIVE_AFTER = re.compile(r"\s*Initiative\b.*$", re.I)
 HP_LINE = re.compile(r"^HP\b\s*(.*)$", re.I)
-CR_LINE = re.compile(r"^(?:CR|Challenge)\s*([0-9/lIOS]+)\s*\(", re.I)  # "CR 5 (XP 1,800; PB +3)"; OCR may spell it out
+NO_CR = "None"  # a summoned creature has no challenge rating: "CR None (XP 0; PB equals your Proficiency Bonus)"
+CR_LINE = re.compile(rf"^(?:CR|Challenge)\s*([0-9/lIOS]+|{NO_CR})\s*\(", re.I)  # "CR 5 (XP 1,800; PB +3)"; OCR may spell it out
 XP_PART = re.compile(r"XP\s*([\d,]+)", re.I)
 NUMBER = re.compile(r"^([+\-−–])?['‘’]?([0-9lIO]{1,2})$")  # a score, mod or save token
 NAME_FOLD = str.maketrans({"l": "i", "1": "i", "|": "i"})  # OCR reads an I as these
@@ -263,7 +264,7 @@ def read_monster_2024(block: Block, ctx: ParseContext) -> EntityBuilder:
         langs = monster.simple_list(vals["languages"])
         if langs and langs[0].lower() not in NONE_LANGUAGES:
             fields["languages"] = langs
-    fields["cr"] = fix_digits(cr_raw or "")
+    fields["cr"] = "" if _no_cr(cr_raw) else fix_digits(cr_raw or "")
     fields.update(monster.body_fields(body))
 
     # the printed lines the block claims: its own and the page furniture (credits) among them
@@ -273,11 +274,16 @@ def read_monster_2024(block: Block, ctx: ParseContext) -> EntityBuilder:
     return EntityBuilder.of(p)
 
 
+def _no_cr(cr_raw: str | None) -> bool:
+    return (cr_raw or "").lower() == NO_CR.lower()
+
+
 def monster_checks_2024(p: Parsed, table: list[Line], cr_raw: str | None) -> list[Check]:
     f = p.fields
     hp = f.get("hp") or {}
     cr = f.get("cr") or ""
     abilities = ability_table(table)
+    no_cr = _no_cr(cr_raw)  # a summoned creature prints no challenge rating: nothing to check
 
     def req(name: str, ok: bool, what: str) -> Check:
         return Check(name, ok, "" if ok else f"{what} missing")
@@ -287,17 +293,18 @@ def monster_checks_2024(p: Parsed, table: list[Line], cr_raw: str | None) -> lis
         Check("abilities-read", not unread, "" if not unread else "unreadable ability scores: " + ", ".join(unread)),
         req("ac-present", bool(f.get("ac")), "armor class"),
         req("hp-present", "average" in hp, "hit points"),
-        req("cr-present", bool(cr), "challenge rating"),
+        *([] if no_cr else [req("cr-present", bool(cr), "challenge rating")]),
         req("speed-present", bool(f.get("speed")), "speed"),
         hp_dice_check(hp.get("average"), hp.get("formula")),
         hp_con_check(hp.get("formula"), f.get("con")),
-        Check("cr-legal", cr in XP_BY_CR, "" if cr in XP_BY_CR else f"{cr!r} is not a legal CR"),
     ]
-    xp = XP_PART.search(p.text)
-    exp = XP_BY_CR.get(cr)
-    printed = int(xp.group(1).replace(",", "")) if xp else None
-    ok = exp is not None and printed == exp
-    checks.append(Check("xp-matches-cr", ok, "" if ok else f"CR {cr!r} is {exp} XP, printed {printed}"))
+    if not no_cr:
+        checks.append(Check("cr-legal", cr in XP_BY_CR, "" if cr in XP_BY_CR else f"{cr!r} is not a legal CR"))
+        xp = XP_PART.search(p.text)
+        exp = XP_BY_CR.get(cr)
+        printed = int(xp.group(1).replace(",", "")) if xp else None
+        ok = exp is not None and printed == exp
+        checks.append(Check("xp-matches-cr", ok, "" if ok else f"CR {cr!r} is {exp} XP, printed {printed}"))
     checks.append(_consistent_abilities(abilities, p.text))
     return checks
 
@@ -372,7 +379,9 @@ class Monster2024Layout:
                     or not monster.is_size_line(line.text):
                 continue
             window = [l.text for l in L[i + 1:i + 1 + self.FIND_WINDOW]]
-            if any(self.AC_LINE.match(t) for t in window) and any(self.INITIATIVE_AFTER.search(t) for t in window):
+            # a summoned creature (inside a spell) has no Initiative: its AC line is followed by the HP line
+            if any(self.AC_LINE.match(t) for t in window) and any(
+                    self.INITIATIVE_AFTER.search(t) or self.HP_LINE.match(t) for t in window):
                 found.append(i)
         return found
 
@@ -404,11 +413,20 @@ class Monster2024Layout:
         left, page, unit = body[first].box[0], body[first].page, body[i].height
         ac = next((l for l in body[i + 1:i + 1 + self.FIND_WINDOW] if self.AC_LINE.match(l.text)), body[i])
 
+        summon = not any(self.INITIATIVE_AFTER.search(l.text) for l in body[i + 1:i + 1 + self.FIND_WINDOW])
+        seen_cr = [False]
+
         def run(idx: list[int], edge: float) -> list[int]:
             out: list[int] = []
             for j in idx:
                 l = body[j]
                 head = l.text.split()[:1]
+                # a summoned creature sits inside a spell's prose: past its CR line, a line after a finished sentence
+                # that opens no entry or section is the spell's own text again
+                if out and summon and seen_cr[0] and body[out[-1]].text.rstrip().endswith(self.SENTENCE_END) \
+                        and not (self._opens_entry(l.text) or self.ENTRY_PART.match(l.text)):
+                    break
+                seen_cr[0] = seen_cr[0] or bool(self.CR_LINE.match(l.text))
                 if out and (l.box[1] - body[out[-1]].box[3] >= self.BOX_GAP * body[out[-1]].height
                             or (l.box[0] - edge >= self.EPIGRAPH_INDENT * unit
                                 and not (head and head[0].upper() in self.TABLE_HEADS))):

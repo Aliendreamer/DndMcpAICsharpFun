@@ -221,3 +221,44 @@ def test_last_block_does_not_swallow_what_follows():
     assert p.text.rstrip().endswith("makes one Rend attack.")
     assert "Aboleth" not in p.text and "Foul Water" not in p.text
     assert all(l.page == 259 for l in p.lines)
+
+
+PHB = Path(__file__).parent / "fixtures" / "ocr" / "phb24"
+
+
+def phb_monsters(*ns):
+    lines = []
+    for n in ns:
+        lines += reading_order(load_ocr_page(PHB / f"{n:03d}.json", n))
+    ctx = ParseContext(slug="phb24", source="XPHB", pages={}, system=GameSystem.DND5E_2024)
+    return parse_with(layout_for(EntityType.MONSTER, GameSystem.DND5E_2024), lines, ctx)
+
+
+def test_phb24_summon_block():
+    got = {p.name: p for p in phb_monsters(345)}
+    assert {"Ape", "Badger", "Bat", "Black Bear"} <= set(got)
+    bear = got["Black Bear"]
+    assert bear.fields["ac"] == [11] and bear.fields["hp"]["average"] == 19 and bear.fields["cr"] == "1/2"
+    assert [a["name"] for a in bear.fields["action"]] == ["Multiattack", "Rend"]
+    schema = json.loads((SCHEMAS / "MonsterFields.schema.json").read_text())
+    for p in got.values():
+        jsonschema.validate(p.fields, schema)
+
+
+def test_summon_spell_page_block():
+    got = {p.name: p for p in phb_monsters(240)}
+    obj = got["Animated Object"]
+    assert obj.fields["ac"] == [15] and obj.fields["hp"]
+    assert obj.fields["cr"] == "" and not [c.name for c in obj.checks if c.name.startswith(("cr", "xp"))
+                                           and not c.passed]
+    assert [a["name"] for a in obj.fields["action"]] == ["Slam"]
+    assert "Antilife Shell" not in obj.text and "Each target animates" not in obj.text
+    jsonschema.validate(obj.fields, json.loads((SCHEMAS / "MonsterFields.schema.json").read_text()))
+    # the spell's own text keeps everything it held
+    from bookextractor.assemble import ALL_TYPES, extract_book
+    ents = extract_book([load_ocr_page(PHB / f"{n}.json", n) for n in (239, 240)], "phb24",
+                       set(ALL_TYPES)).entities
+    spell = next(e for e in ents if e["type"] == "Spell" and e["name"] == "Animate Objects")
+    # it still holds what it held before the stat block became a Monster: its lines up to the block's last one
+    assert "Range: 120 feet" in spell["canonicalText"]
+    assert spell["canonicalText"].rstrip().endswith("Speed 30 ft.")
