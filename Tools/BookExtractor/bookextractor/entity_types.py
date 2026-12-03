@@ -29,3 +29,4 @@ class EntityType(StrEnum):
     FACTION = "Faction"
     LOCATION = "Location"
     LORE = "Lore"
+    BASTION_FACILITY = "BastionFacility"

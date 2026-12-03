@@ -778,7 +778,7 @@ def test_world_types_registered_after_the_earlier_types():
     # God and Rule run before the world section types, which see their claims
     from bookextractor.assemble import ALL_TYPES
     from bookextractor.layouts import LAYOUTS
-    assert ALL_TYPES[17:] == WORLD_TYPES
+    assert ALL_TYPES[17:-1] == WORLD_TYPES and ALL_TYPES[-1] == "BastionFacility"
     assert {t for t, _ in LAYOUTS} == set(ALL_TYPES)
 
 

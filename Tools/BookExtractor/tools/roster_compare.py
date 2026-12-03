@@ -26,6 +26,7 @@ def roster(root, src):
         d = json.load(open(f))
         add("Class", d.get("class", []))
         add("Subclass", d.get("subclass", []))
+    add("BastionFacility", [x for x in json.load(open(f"{root}/bastions.json"))["facility"] if x.get("facilityType") == "special"])
     sp = json.load(open(f"{root}/races.json"))
     add("Race", sp.get("race", []))
     return {t: s for t, s in r.items() if s}

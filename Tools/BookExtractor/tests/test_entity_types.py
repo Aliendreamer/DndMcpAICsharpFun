@@ -24,7 +24,7 @@ def test_all_types_order_unchanged():
     assert [str(t) for t in ALL_TYPES] == [
         "Monster", "Spell", "MagicItem", "Class", "Subclass", "Race", "Subrace", "Feat", "Background", "Weapon",
         "Armor", "Item", "VehicleMount", "Object", "Trap", "DiseasePoison", "Condition", "God", "Rule", "Plane",
-        "Faction", "Location", "Lore"]
+        "Faction", "Location", "Lore", "BastionFacility"]
     assert all(isinstance(t, EntityType) for t in ALL_TYPES)
 
 

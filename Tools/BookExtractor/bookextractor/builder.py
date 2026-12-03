@@ -33,6 +33,7 @@ REQUIRED_FIELDS: dict[tuple[EntityType, GameSystem], frozenset[str]] = {
     (EntityType.FACTION, GameSystem.DND5E_2014): frozenset({'entries'}),
     (EntityType.LOCATION, GameSystem.DND5E_2014): frozenset({'category', 'entries', 'setting'}),
     (EntityType.LORE, GameSystem.DND5E_2014): frozenset({'entries'}),
+    (EntityType.BASTION_FACILITY, GameSystem.DND5E_2024): frozenset({'level', 'orders'}),
 }
 
 

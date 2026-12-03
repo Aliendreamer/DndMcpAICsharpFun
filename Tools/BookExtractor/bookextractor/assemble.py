@@ -30,7 +30,8 @@ from .residual import recurring_labels, residual_checks
 
 ALL_TYPES = (EntityType.MONSTER, EntityType.SPELL, EntityType.MAGIC_ITEM, EntityType.CLASS, EntityType.SUBCLASS, EntityType.RACE, EntityType.SUBRACE, EntityType.FEAT,
              EntityType.BACKGROUND, EntityType.WEAPON, EntityType.ARMOR, EntityType.ITEM, EntityType.VEHICLE_MOUNT, EntityType.OBJECT, EntityType.TRAP, EntityType.DISEASE_POISON, EntityType.CONDITION,
-             EntityType.GOD, EntityType.RULE, EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE)
+             EntityType.GOD, EntityType.RULE, EntityType.PLANE, EntityType.FACTION, EntityType.LOCATION, EntityType.LORE,
+             EntityType.BASTION_FACILITY)
 PHASE1_TYPES = (EntityType.MONSTER, EntityType.SPELL, EntityType.MAGIC_ITEM)
 # stat blocks a host entity may print inside its own text (Drakewarden's Drake Companion, the Apparatus of Kwalish
 # inside its magic item): exempt from text-not-shared when the host names them before the block
@@ -999,7 +1000,11 @@ def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> Extracti
         ctx.cache["claimed_lines"], ctx.cache["claimed_names"] = set(claimed_lines), set(claimed_names)
         ctx.cache["god_names"] = set(god_names)
         ctx.cache["monster_names"] = set(monster_names)
-        parsed = parse_with(layout_for(t, ctx.system), body, ctx)
+        try:
+            layout = layout_for(t, ctx.system)
+        except KeyError:  # a 2024-only type (bastion facilities) in a book of another system
+            continue
+        parsed = parse_with(layout, body, ctx)
         claimed_names.update(p.name for p in parsed if p.name.strip())  # as printed, before the name repair
         if t == EntityType.GOD:
             god_names.update(p.name for p in parsed if p.name.strip())

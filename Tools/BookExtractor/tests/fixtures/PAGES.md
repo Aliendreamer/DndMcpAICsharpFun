@@ -189,3 +189,11 @@ Copies of the spike OCR cache (`ocr/<book>/NNN.json`, 1-based PDF page index).
 | mm24 | 258 | Monster2024Layout (Task 4): Adult Red Dragon, a block continued into the right column, an artist credit merged into the `Rend` line |
 | mm24 | 259 | Monster2024Layout (Task 4): Ancient Red Dragon, lore (`Red Dragon Lairs`) above the continuation in the right column, a credit merged into the last Legendary Action |
 | mm24 | 016 | Monster2024Layout (Task 4): Air Elemental, a `Habitat`/`Treasure` lore line and lore paragraphs above the block in the same column |
+| dmg24 | 341 | BastionFacility2024Layout: the Special Facilities summary table (no `Bastion Facility` line, yields nothing) |
+| dmg24 | 343 | BastionFacility2024Layout: Armory (left column) and Barrack (right column) side by side, small-caps OCR names |
+| dmg24 | 353 | BastionFacility2024Layout: Workshop at the foot of the right column, its text continued on the next page |
+| dmg24 | 354 | BastionFacility2024Layout: the Workshop's continuation, then the larger `Bastion Events` heading that ends it |
+| dmg24 | 348 | BastionFacility2024Layout: Sacristy whose `Order` line is the last line of the page |
+| dmg24 | 349 | BastionFacility2024Layout: the Sacristy's text on the next page (no wrapped-label continuation across the page break), Sanctuary |
+| dmg24 | 340 | BastionFacility2024Layout: Arcane Study at the foot of the right column, followed on the next page by the summary table |
+| dmg24 | 346 | BastionFacility2024Layout: Laboratory with a small-caps illustration caption in the left column and its text going on in the right column |

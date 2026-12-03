@@ -44,8 +44,13 @@ def test_unregistered_type_raises():
         layout_for(EntityType.SPELL, GameSystem.DND5E_2014)
 
 
+TYPES_2024_ONLY = (EntityType.BASTION_FACILITY,)  # printed only in the 2024 books: no 2014 layout
+
+
 def test_every_type_registered_for_2014():
     for t in EntityType:
+        if t in TYPES_2024_ONLY:
+            continue
         assert layout_for(t, GameSystem.DND5E_2014).entity_type is t
 
 
@@ -57,6 +62,8 @@ def test_parse_with_builds_every_block_entry():
 
 def test_every_2014_layout_is_a_real_layout_module():
     for t in EntityType:
+        if t in TYPES_2024_ONLY:
+            continue
         assert type(layout_for(t, GameSystem.DND5E_2014)).__module__.startswith("bookextractor.layouts.")
     assert not hasattr(layouts, "FunctionLayout")
 
