@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Features.Retrieval.Entities;
 
 using FluentAssertions;
 
@@ -34,10 +35,11 @@ public sealed class NamedEntityBackstopChatClientTests
     private sealed class Tool
     {
         public int Calls;
+        public string? LastSection;
         public Func<string, string> Result = id => $"{{\"id\":\"{id}\",\"name\":\"X\",\"canonicalText\":\"text of {id}\"}}";
         public ChatOptions Options => new()
         {
-            Tools = [AIFunctionFactory.Create((string id) => { Calls++; return Result(id); }, "get_entity")],
+            Tools = [AIFunctionFactory.Create((string id, string? section = null) => { Calls++; LastSection = section; return Result(id); }, "get_entity")],
         };
     }
 
@@ -51,8 +53,79 @@ public sealed class NamedEntityBackstopChatClientTests
         new(ChatRole.Tool, [new FunctionResultContent("c1", result)]),
     ];
 
-    private static Func<string, CancellationToken, Task<IReadOnlyList<string>>> Names(params string?[] ids) =>
-        (_, _) => Task.FromResult<IReadOnlyList<string>>([.. ids.OfType<string>()]);
+    private static Func<string, CancellationToken, Task<IReadOnlyList<NamedMatch>>> Names(params string?[] ids) =>
+        (_, _) => Task.FromResult<IReadOnlyList<NamedMatch>>([.. ids.OfType<string>().Select(i => new NamedMatch(i, 1, null))]);
+
+    private static Func<string, CancellationToken, Task<IReadOnlyList<NamedMatch>>> Matches(params NamedMatch[] m) =>
+        (_, _) => Task.FromResult<IReadOnlyList<NamedMatch>>(m);
+
+    [Fact]
+    public async Task Backstop_HeadingMatch_AddsSection()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+
+        await new NamedEntityBackstopChatClient(inner, Matches(new NamedMatch("phb14.class.monk", 12, "flurry of blows")))
+            .GetResponseAsync(AfterToolResult("How does Flurry of Blows work?"), tool.Options);
+
+        var call = inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Last();
+        call.Arguments!["id"].Should().Be("phb14.class.monk");
+        call.Arguments["section"].Should().Be("flurry of blows");
+        tool.LastSection.Should().Be("flurry of blows");
+    }
+
+    [Fact]
+    public async Task Backstop_NameMatch_AddsWholeEntry()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+
+        await new NamedEntityBackstopChatClient(inner, Names("phb14.class.monk"))
+            .GetResponseAsync(AfterToolResult("Tell me about the Monk"), tool.Options);
+
+        var call = inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Last();
+        call.Arguments!.Should().NotContainKey("section");
+        tool.LastSection.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Backstop_TwoEditionsHeadIt_ChatEditionWins()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        var options = tool.Options;
+        options.AdditionalProperties = new AdditionalPropertiesDictionary
+        {
+            [NamedEntityBackstopChatClient.EditionKey] = DndVersion.Edition2024,
+        };
+
+        await new NamedEntityBackstopChatClient(inner, Matches(
+                new NamedMatch("phb14.class.monk", 12, "flurry of blows"),
+                new NamedMatch("phb24.class.monk", 12, "flurry of blows")))
+            .GetResponseAsync(AfterToolResult("How does Flurry of Blows work?"), options);
+
+        var call = inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Last();
+        call.Arguments!["id"].Should().Be("phb24.class.monk");
+        call.Arguments["section"].Should().Be("flurry of blows");
+    }
+
+    [Fact]
+    public async Task Backstop_CacheKeyIncludesTheSection()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        var heading = "flurry of blows";
+        var client = new NamedEntityBackstopChatClient(inner, (_, _) =>
+            Task.FromResult<IReadOnlyList<NamedMatch>>([new NamedMatch("phb14.class.monk", 12, heading)]));
+        await client.GetResponseAsync(AfterToolResult("Flurry of Blows?"), tool.Options);
+        await client.GetResponseAsync(AfterToolResult("Flurry of Blows?"), tool.Options);
+        tool.Calls.Should().Be(1);
+
+        heading = "step of the wind";
+        await client.GetResponseAsync(AfterToolResult("Flurry of Blows?"), tool.Options);
+        tool.Calls.Should().Be(2);
+        tool.LastSection.Should().Be("step of the wind");
+    }
 
     [Fact]
     public async Task A_copy_from_another_book_already_in_the_results_adds_nothing()
@@ -161,7 +234,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var lookups = 0;
         List<ChatMessage> messages = [new(ChatRole.System, "persona"), new(ChatRole.User, DevourQuestion)];
 
-        await new NamedEntityBackstopChatClient(inner, (_, _) => { lookups++; return Task.FromResult<IReadOnlyList<string>>([Devourer]); })
+        await new NamedEntityBackstopChatClient(inner, (_, _) => { lookups++; return Task.FromResult<IReadOnlyList<NamedMatch>>([new NamedMatch(Devourer, 1, null)]); })
             .GetResponseAsync(messages, tool.Options);
 
         inner.Seen.Should().Equal(messages);

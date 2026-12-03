@@ -197,6 +197,51 @@ public class DndMcpToolsTests
         (await tools.get_entity("phb.spell.fireball", part: 1)).Should().Contain("\"canonicalText\":\"[2014] ");
     }
 
+    private static DndMcpTools MonkTools()
+    {
+        const string text = "Monk intro.\nFlurry of Blows\nImmediately after you take the Attack action, you make two strikes.\nStep of the Wind\nYou spend ki to dash.";
+        var envelope = new EntityEnvelope("phb.class.monk", EntityType.Class, "Monk", "PHB", "Edition2014", 76,
+            new FirstAppearance("PHB", "Edition2014"), [], [], text, default);
+        return MakeTools(entity: new FakeEntityService { GetResult = new EntityFullResult(envelope) });
+    }
+
+    [Fact]
+    public async Task GetEntity_Section_ReturnsOnlyTheFeature()
+    {
+        var json = await MonkTools().get_entity("phb.class.monk", section: "Flurry of Blows");
+
+        json.Should().Contain("\"id\":\"phb.class.monk\"").And.Contain("\"name\":\"Monk\"")
+            .And.Contain("\"book\":").And.Contain("\"page\":").And.Contain("\"edition\":\"Edition2014\"")
+            .And.Contain("\"section\":\"Flurry of Blows\"")
+            .And.Contain("[2014] Flurry of Blows").And.Contain("two strikes")
+            .And.NotContain("Step of the Wind").And.NotContain("Monk intro");
+    }
+
+    [Fact]
+    public async Task GetEntity_UnknownSection_ReturnsWholeEntry()
+    {
+        var json = await MonkTools().get_entity("phb.class.monk", section: "Quivering Palm");
+        json.Should().Contain("Monk intro").And.Contain("Step of the Wind").And.NotContain("\"section\":");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData(" ,. ")]
+    public async Task GetEntity_BlankOrPunctuationSection_ReturnsWholeEntry(string? section)
+    {
+        var json = await MonkTools().get_entity("phb.class.monk", section: section);
+        json.Should().Contain("Monk intro").And.Contain("Step of the Wind");
+    }
+
+    [Fact]
+    public async Task GetEntity_SectionWinsOverPart()
+    {
+        var json = await MonkTools().get_entity("phb.class.monk", part: 1, section: "Step of the Wind");
+        json.Should().Contain("You spend ki to dash").And.NotContain("Flurry of Blows");
+    }
+
     [Fact]
     public async Task ListEntities_TagsName()
     {

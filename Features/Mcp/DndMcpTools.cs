@@ -216,6 +216,7 @@ public sealed class DndMcpTools(
     public async Task<string> get_entity(
         [Description("Canonical entity ID from a previous search_entities result")] string id,
         [Description("Only this numbered part of a long text, from the result's parts list")] int? part = null,
+        [Description("Only this named feature of a class or subclass text (e.g. 'Flurry of Blows'); the whole entry when it does not head it")] string? section = null,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -227,6 +228,21 @@ public sealed class DndMcpTools(
 
         var e = result.Envelope;
         var tag = EditionOrder.Parse(e.Edition) ?? BookCatalog.EditionOf(e.SourceBook);
+        // A blank or punctuation-only section names nothing; Section returns null for it too.
+        if (!string.IsNullOrWhiteSpace(section) && section.Any(char.IsLetterOrDigit)
+            && FeatureSections.Section(e.CanonicalText, section) is { } featureText)
+            return JsonSerializer.Serialize(new
+            {
+                id = e.Id,
+                name = e.Name,
+                type = e.Type.ToString(),
+                sourceBook = e.SourceBook,
+                book = BookCatalog.Title(e.SourceBook),
+                page = BookCatalog.PrintedPage(e.SourceBook, e.Page),
+                edition = e.Edition,
+                section,
+                canonicalText = EditionOrder.Tag(tag, featureText),
+            }, _json);
         if (part is { } n)
         {
             var text = EntityTextPieces.Part(e.CanonicalText, n);

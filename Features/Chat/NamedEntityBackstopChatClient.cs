@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Retrieval;
+using DndMcpAICsharpFun.Features.Retrieval.Entities;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -18,7 +19,7 @@ namespace DndMcpAICsharpFun.Features.Chat;
 /// </summary>
 public sealed class NamedEntityBackstopChatClient(
     IChatClient inner,
-    Func<string, CancellationToken, Task<IReadOnlyList<string>>> namedEntityIds,
+    Func<string, CancellationToken, Task<IReadOnlyList<NamedMatch>>> namedEntityIds,
     int maxChars = 14000,
     ILogger<NamedEntityBackstopChatClient>? logger = null) : DelegatingChatClient(inner)
 {
@@ -41,6 +42,15 @@ public sealed class NamedEntityBackstopChatClient(
         return [.. kept.Where(f => f.NameLength == top).Select(f => f.Id)];
     }
 
+    /// <summary>The strongest named matches (rule and lore pages dropped), keeping each match's heading.</summary>
+    internal static IReadOnlyList<NamedMatch> TopNamedMatches(IReadOnlyList<NamedMatch> found)
+    {
+        var kept = found.Where(f => f.Id.Split('.') is not [_, "rule" or "lore", ..]).ToList();
+        if (kept.Count == 0) return [];
+        var top = kept[0].Rank;
+        return [.. kept.Where(f => f.Rank == top)];
+    }
+
     /// <summary>ChatOptions.AdditionalProperties key holding the chat's <see cref="DndVersion"/>; tied matches from that edition come first.</summary>
     public const string EditionKey = "dnd.edition";
 
@@ -48,12 +58,15 @@ public sealed class NamedEntityBackstopChatClient(
     internal static IReadOnlyList<string> PreferEdition(IReadOnlyList<string> ids, DndVersion edition) =>
         [.. ids.OrderBy(id => EditionOfId(id) == edition ? 0 : 1)];
 
+    internal static IReadOnlyList<NamedMatch> PreferEdition(IReadOnlyList<NamedMatch> matches, DndVersion edition) =>
+        [.. matches.OrderBy(m => EditionOfId(m.Id) == edition ? 0 : 1)];
+
     internal static DndVersion? EditionOfId(string id) =>
         id.Split('.')[0] is { Length: > 0 } slug
             ? EntityIdSlug.BookKeysFor(slug).Select(BookCatalog.EditionOf).FirstOrDefault(e => e is not null)
             : null;
 
-    private sealed record Fetched(string Question, string Id, string? Text);
+    private sealed record Fetched(string Question, string Id, string? Section, string? Text);
 
     private Fetched? _cached;
 
@@ -90,11 +103,13 @@ public sealed class NamedEntityBackstopChatClient(
 
         try
         {
-            var ids = await namedEntityIds(question, ct);
+            var matches = await namedEntityIds(question, ct);
             if (options?.AdditionalProperties?.TryGetValue(EditionKey, out var chatEdition) == true && chatEdition is DndVersion edition)
-                ids = PreferEdition(ids, edition);
-            if (ids.Count == 0 || string.IsNullOrWhiteSpace(ids[0])) return list;
-            var id = ids[0];
+                matches = PreferEdition(matches, edition);
+            if (matches.Count == 0 || string.IsNullOrWhiteSpace(matches[0].Id)) return list;
+            var ids = matches.Select(m => m.Id).ToList();
+            var id = matches[0].Id;
+            var section = string.IsNullOrWhiteSpace(matches[0].Heading) ? null : matches[0].Heading;
 
             for (var i = lastUser + 1; i < list.Count; i++)
                 if (list[i].Contents.OfType<FunctionResultContent>().Any(r => ids.Any(x => HoldsId(r.Result?.ToString(), x))))
@@ -102,22 +117,22 @@ public sealed class NamedEntityBackstopChatClient(
 
             var snapshot = _cached;
             string? text;
-            if (snapshot is not null && snapshot.Question == question && snapshot.Id == id)
+            if (snapshot is not null && snapshot.Question == question && snapshot.Id == id && snapshot.Section == section)
                 text = snapshot.Text;
             else
             {
-                var raw = (await tool.InvokeAsync(new AIFunctionArguments(new Dictionary<string, object?> { ["id"] = id }), ct))?.ToString();
+                var raw = (await tool.InvokeAsync(new AIFunctionArguments(CallArguments(id, section)), ct))?.ToString();
                 text = string.IsNullOrWhiteSpace(raw) || raw.StartsWith("Entity not found", StringComparison.OrdinalIgnoreCase)
                     ? null
                     : raw.Length > maxChars ? raw[..Math.Max(0, maxChars - 1)] + "…" : raw;
-                _cached = new Fetched(question, id, text);
+                _cached = new Fetched(question, id, section, text);
             }
             if (text is null) return list;
 
             logger?.LogInformation("Backstop added the named entry {EntityId} to the tool results", id);
             ChatMessage[] pair =
             [
-                new(ChatRole.Assistant, [new FunctionCallContent(CallId, ToolName, new Dictionary<string, object?> { ["id"] = id })]),
+                new(ChatRole.Assistant, [new FunctionCallContent(CallId, ToolName, CallArguments(id, section))]),
                 new(ChatRole.Tool, [new FunctionResultContent(CallId, text)]),
             ];
             if (options?.AdditionalProperties?.TryGetValue(AddedKey, out var held) == true
@@ -136,6 +151,11 @@ public sealed class NamedEntityBackstopChatClient(
             return list;
         }
     }
+
+    private static Dictionary<string, object?> CallArguments(string id, string? section) =>
+        section is null
+            ? new Dictionary<string, object?> { ["id"] = id }
+            : new Dictionary<string, object?> { ["id"] = id, ["section"] = section };
 
     /// <summary>True when the text holds the whole id: not as the start of a longer id (shield / shield-of-faith).</summary>
     private static bool HoldsId(string? text, string id)
