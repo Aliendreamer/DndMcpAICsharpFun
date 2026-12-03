@@ -45,7 +45,7 @@ public class EditionOrderTests
             [("Monk24", DndVersion.Edition2024), ("Monk14", DndVersion.Edition2014),
              ("Fighter24", DndVersion.Edition2024), ("Fighter14", DndVersion.Edition2014)];
 
-        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, _ => false))
+        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, _ => false, 10))
             .Should().Equal("Monk14", "Fighter14", "Monk24", "Fighter24");
     }
 
@@ -56,7 +56,7 @@ public class EditionOrderTests
             [("Lore24", DndVersion.Edition2024), ("Spell24", DndVersion.Edition2024),
              ("Lore14", DndVersion.Edition2014), ("Spell14", DndVersion.Edition2014)];
 
-        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, h => h.N.StartsWith("Lore")))
+        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, h => h.N.StartsWith("Lore"), 10))
             .Should().Equal("Lore24", "Spell14", "Lore14", "Spell24");
     }
 
@@ -66,8 +66,50 @@ public class EditionOrderTests
         (string N, DndVersion? E)[] hits =
             [("A24", DndVersion.Edition2024), ("Unknown1", null), ("B14", DndVersion.Edition2014), ("Unknown2", null)];
 
-        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, _ => false))
+        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, _ => false, 10))
             .Should().Equal("Unknown1", "B14", "Unknown2", "A24");
+    }
+
+    private static (string N, DndVersion? E)[] Many(int preferred, int other) =>
+    [
+        .. Enumerable.Range(1, preferred).Select(i => ($"P{i}", (DndVersion?)DndVersion.Edition2014)),
+        .. Enumerable.Range(1, other).Select(i => ($"O{i}", (DndVersion?)DndVersion.Edition2024)),
+    ];
+
+    [Fact]
+    public void Prefer_TopK6_With8Preferred3Other_Gives4PreferredThen2Other() =>
+        Names(EditionOrder.Prefer(Many(8, 3), DndVersion.Edition2014, Ed, _ => false, 6))
+            .Should().Equal("P1", "P2", "P3", "P4", "O1", "O2");
+
+    [Fact]
+    public void Prefer_TopK3_With9Candidates_Gives1PreferredThen2Other() =>
+        Names(EditionOrder.Prefer(Many(7, 2), DndVersion.Edition2014, Ed, _ => false, 3))
+            .Should().Equal("P1", "O1", "O2");
+
+    [Fact]
+    public void Prefer_OnlyOneOtherHit_RemainingSlotsGoToPreferred() =>
+        Names(EditionOrder.Prefer(Many(8, 1), DndVersion.Edition2014, Ed, _ => false, 5))
+            .Should().Equal("P1", "P2", "P3", "P4", "O1");
+
+    [Fact]
+    public void Prefer_NoOtherHits_AllPreferred() =>
+        Names(EditionOrder.Prefer(Many(8, 0), DndVersion.Edition2014, Ed, _ => false, 4))
+            .Should().Equal("P1", "P2", "P3", "P4");
+
+    [Fact]
+    public void Prefer_FewerHitsThanTopK_KeepsAll() =>
+        Names(EditionOrder.Prefer(Many(1, 3), DndVersion.Edition2014, Ed, _ => false, 10))
+            .Should().Equal("P1", "O1", "O2", "O3");
+
+    [Fact]
+    public void Prefer_LoreKeepsPositionWhileOtherEditionKeepsSlots()
+    {
+        (string N, DndVersion? E)[] hits =
+            [("Lore", DndVersion.Edition2024), ("P1", DndVersion.Edition2014), ("P2", DndVersion.Edition2014),
+             ("P3", DndVersion.Edition2014), ("O1", DndVersion.Edition2024), ("O2", DndVersion.Edition2024)];
+
+        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, h => h.N == "Lore", 5))
+            .Should().Equal("Lore", "P1", "P2", "O1", "O2");
     }
 
     [Fact]

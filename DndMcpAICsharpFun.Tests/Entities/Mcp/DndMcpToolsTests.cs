@@ -141,6 +141,37 @@ public class DndMcpToolsTests
     }
 
     [Fact]
+    public void IsFusedLore_OnlyEntityHitsWithALoreId()
+    {
+        DndMcpTools.IsFusedLore(new FusedCandidate("entity", "xphb.lore.thay", "Thay", "t", 0.5, "XPHB")).Should().BeTrue();
+        DndMcpTools.IsFusedLore(new FusedCandidate("entity", "xphb.spell.fireball", "Fireball", "t", 0.5, "XPHB")).Should().BeFalse();
+        DndMcpTools.IsFusedLore(new FusedCandidate("prose", "xphb.lore.thay", "Thay", "t", 0.5, "XPHB")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SearchLore_WithEdition_PutsPreferredFirstAndKeepsTwoOfTheOther()
+    {
+        var rag = new FakeRagService
+        {
+            Results =
+            [
+                new RetrievalResult("new1", Metadata("Player's Handbook 2024"), 0.9f),
+                new RetrievalResult("new2", Metadata("Player's Handbook 2024"), 0.8f),
+                new RetrievalResult("new3", Metadata("Player's Handbook 2024"), 0.7f),
+                new RetrievalResult("old1", Metadata("Player's Handbook"), 0.6f),
+                new RetrievalResult("old2", Metadata("Player's Handbook"), 0.5f),
+                new RetrievalResult("old3", Metadata("Player's Handbook"), 0.4f),
+            ],
+        };
+
+        var json = await MakeTools(rag: rag).search_lore("cover", topK: 4, edition: "2014");
+
+        var texts = System.Text.Json.JsonDocument.Parse(json).RootElement.EnumerateArray()
+            .Select(e => e.GetProperty("text").GetString()).ToArray();
+        texts.Should().Equal("[2014] old1", "[2014] old2", "[2024] new1", "[2024] new2");
+    }
+
+    [Fact]
     public async Task SearchDnd_TagsEntityAndProse()
     {
         var fused = new FakeFusedService

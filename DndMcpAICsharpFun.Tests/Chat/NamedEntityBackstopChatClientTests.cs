@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Chat;
 
 using FluentAssertions;
@@ -337,6 +338,25 @@ public sealed class NamedEntityBackstopChatClientTests
 
         inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
             .Last().Arguments!["id"].Should().Be("phb14.spell.x");
+    }
+
+    [Theory]
+    [InlineData("mm14.monster.x", DndVersion.Edition2014)]
+    [InlineData("mm24.monster.x", DndVersion.Edition2024)]
+    [InlineData("phb14.spell.x", DndVersion.Edition2014)]
+    [InlineData("phb24.spell.x", DndVersion.Edition2024)]
+    [InlineData("dmg14.item.x", DndVersion.Edition2014)]
+    [InlineData("dmg24.item.x", DndVersion.Edition2024)]
+    public void EditionOfId_ResolvesTheBookEdition(string id, DndVersion expected) =>
+        NamedEntityBackstopChatClient.EditionOfId(id).Should().Be(expected);
+
+    [Fact]
+    public void PreferEdition_PutsTheChatEditionsMonsterManualFirst()
+    {
+        NamedEntityBackstopChatClient.PreferEdition(["mm14.monster.x", "mm24.monster.x"], DndVersion.Edition2024)
+            .Should().Equal("mm24.monster.x", "mm14.monster.x");
+        NamedEntityBackstopChatClient.PreferEdition(["mm24.monster.x", "mm14.monster.x"], DndVersion.Edition2014)
+            .Should().Equal("mm14.monster.x", "mm24.monster.x");
     }
 
     [Fact]

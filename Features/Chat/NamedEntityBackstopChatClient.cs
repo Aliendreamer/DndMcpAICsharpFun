@@ -48,7 +48,7 @@ public sealed class NamedEntityBackstopChatClient(
     internal static IReadOnlyList<string> PreferEdition(IReadOnlyList<string> ids, DndVersion edition) =>
         [.. ids.OrderBy(id => EditionOfId(id) == edition ? 0 : 1)];
 
-    private static DndVersion? EditionOfId(string id) =>
+    internal static DndVersion? EditionOfId(string id) =>
         id.Split('.')[0] is { Length: > 0 } slug
             ? EntityIdSlug.BookKeysFor(slug).Select(BookCatalog.EditionOf).FirstOrDefault(e => e is not null)
             : null;

@@ -73,6 +73,9 @@ public static class BookCatalog
         var exact = All.FirstOrDefault(b => string.Equals(b.DisplayName, book.Trim(), StringComparison.OrdinalIgnoreCase));
         if (exact is not null) return exact.Key;
         var name = NameForm(book);
+        // "Player's Handbook (2024)", "Monster Manual 2025": the year picks the revised book of that name.
+        if (RevisedYear.IsMatch(book))
+            return All.FirstOrDefault(b => b.Version == DndVersion.Edition2024 && NameForm(b.DisplayName) == name)?.Key;
         return All.FirstOrDefault(b => NameForm(b.DisplayName) == name)?.Key;
     }
 
@@ -91,6 +94,8 @@ public static class BookCatalog
         var name = KeyToDisplayName[key].Replace("PlayerHandbook", "Player's Handbook");
         return name.EndsWith(" 2014", StringComparison.Ordinal) ? name[..^5] : name;
     }
+
+    private static readonly System.Text.RegularExpressions.Regex RevisedYear = new(@"(?<!\d)(2024|2025)(?!\d)", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     private static string NameForm(string name) =>
         string.Concat(System.Text.RegularExpressions.Regex.Matches(name.ToLowerInvariant(), "[a-z]+")

@@ -16,24 +16,39 @@ public static class EditionOrder
         _ => null,
     };
 
+    /// <summary>The other edition keeps up to this many of the returned slots.</summary>
+    public const int OtherEditionSlots = 2;
+
     /// <summary>
-    /// Puts hits of the preferred edition (or of unknown edition) ahead of the other edition, keeping relevance
-    /// order inside each group. Lore hits keep their positions: places, gods and history hold for both editions.
+    /// The first <paramref name="topK"/> hits with the preferred edition (or unknown edition) ahead. The other
+    /// edition keeps up to <see cref="OtherEditionSlots"/> of the slots, its best hits in relevance order after the
+    /// preferred ones; when it has fewer hits the preferred edition takes the rest. Lore hits keep their positions:
+    /// places, gods and history hold for both editions.
     /// </summary>
     public static IReadOnlyList<T> Prefer<T>(
-        IReadOnlyList<T> hits, DndVersion preferred, Func<T, DndVersion?> edition, Func<T, bool> isLore)
+        IReadOnlyList<T> hits, DndVersion preferred, Func<T, DndVersion?> edition, Func<T, bool> isLore, int topK)
     {
-        var rules = hits.Where(h => !isLore(h)).ToList();
-        var ordered = rules.Where(h => edition(h) is null || edition(h) == preferred)
-            .Concat(rules.Where(h => edition(h) is { } e && e != preferred))
-            .GetEnumerator();
-        var result = new List<T>(hits.Count);
-        foreach (var hit in hits)
+        var preferredHits = new List<T>();
+        var otherHits = new List<T>();
+        foreach (var hit in hits.Where(h => !isLore(h)))
         {
-            if (isLore(hit)) result.Add(hit);
-            else { ordered.MoveNext(); result.Add(ordered.Current); }
+            var e = edition(hit);
+            if (e is null || e == preferred) preferredHits.Add(hit);
+            else otherHits.Add(hit);
         }
-        return result;
+
+        var slots = hits.Take(topK).Count(h => !isLore(h));
+        var reserved = Math.Min(OtherEditionSlots, Math.Min(otherHits.Count, slots));
+        var sequence = preferredHits.Take(slots - reserved)
+            .Concat(otherHits)
+            .Concat(preferredHits.Skip(slots - reserved))
+            .ToList();
+
+        var result = new List<T>(hits.Count);
+        var next = 0;
+        foreach (var hit in hits)
+            result.Add(isLore(hit) ? hit : sequence[next++]);
+        return result.Take(topK).ToList();
     }
 
     /// <summary>"[2014] text"; the text unchanged when the edition is unknown.</summary>

@@ -42,8 +42,7 @@ public sealed class DndMcpTools(
             new RetrievalQuery(query, TopK: preferred is null ? topK : topK + ExtraCandidates), ct);
         IReadOnlyList<RetrievalResult> results = fetched.ToList();
         if (preferred is { } want)
-            results = EditionOrder.Prefer(results, want, r => BookCatalog.EditionOf(r.Metadata.SourceBook), _ => false)
-                .Take(topK).ToList();
+            results = EditionOrder.Prefer(results, want, r => BookCatalog.EditionOf(r.Metadata.SourceBook), _ => false, topK);
 
         return results.Count == 0
             ? "No lore results found."
@@ -105,8 +104,7 @@ public sealed class DndMcpTools(
             return "No entities found.";
 
         if (preferred is { } want)
-            results = EditionOrder.Prefer(results.ToList(), want, EditionOfHit, r => r.Type == EntityType.Lore)
-                .Take(topK).ToList();
+            results = EditionOrder.Prefer(results.ToList(), want, EditionOfHit, r => r.Type == EntityType.Lore, topK).ToList();
 
         return SerializeEntityHits(results);
 
@@ -281,8 +279,7 @@ public sealed class DndMcpTools(
         IReadOnlyList<FusedCandidate> results = await fusedService.SearchAsync(
             query, preferred is null ? topK : topK + ExtraCandidates, ct);
         if (preferred is { } want)
-            results = EditionOrder.Prefer(results, want, r => BookCatalog.EditionOf(r.SourceBook), IsFusedLore)
-                .Take(topK).ToList();
+            results = EditionOrder.Prefer(results, want, r => BookCatalog.EditionOf(r.SourceBook), IsFusedLore, topK);
 
         return results.Count == 0
             ? "No results found."
@@ -300,6 +297,6 @@ public sealed class DndMcpTools(
     }
 
     /// <summary>A fused entity hit whose id's second segment is "lore" (e.g. xphb.lore.thay).</summary>
-    private static bool IsFusedLore(FusedCandidate r) =>
+    internal static bool IsFusedLore(FusedCandidate r) =>
         r.Source == "entity" && r.Id.Split('.') is [_, var kind, ..] && kind == "lore";
 }

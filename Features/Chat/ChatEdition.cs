@@ -27,13 +27,19 @@ public static class ChatEdition
     /// <summary>The edition one message names; null when it names none. 2024 wins when both appear.</summary>
     public static DndVersion? Named(string text)
     {
-        var core = BookMentions.Find(text).Where(b => b.IsCore).ToList();
+        var core = BookMentions.Find(CapitalKeysOnly(text)).Where(b => b.IsCore).ToList();
         if (Year2024.IsMatch(text) || core.Any(b => b.Version == DndVersion.Edition2024))
             return DndVersion.Edition2024;
         if (Year2014.IsMatch(text) || core.Any(b => b.Version == DndVersion.Edition2014))
             return DndVersion.Edition2014;
         return null;
     }
+
+    // "dmg" is damage and "mm" a unit in ordinary player text: a book key names a book only in capitals.
+    private static readonly Regex CoreKey = new(@"\b(PHB|MM|DMG|XPHB|XDMG|XMM)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static string CapitalKeysOnly(string text) =>
+        CoreKey.Replace(text, m => m.Value == m.Value.ToUpperInvariant() ? m.Value : " ");
 
     public static string Note(DndVersion edition)
     {

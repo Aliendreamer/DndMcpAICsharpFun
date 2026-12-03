@@ -57,6 +57,22 @@ public class ChatEditionTests
     public void Named_RecognisesTheEdition(string text, DndVersion expected) =>
         ChatEdition.Named(text).Should().Be(expected);
 
+    [Theory]
+    [InlineData("how much dmg does it do?", null)]
+    [InlineData("mm what about this", null)]
+    [InlineData("what about the DMG?", DndVersion.Edition2014)]
+    [InlineData("what about the Dungeon Master's Guide?", DndVersion.Edition2014)]
+    [InlineData("what about the dungeon master's guide?", DndVersion.Edition2014)]
+    [InlineData("what does the XPHB say?", DndVersion.Edition2024)]
+    [InlineData("what does the xphb say?", null)]
+    public void Named_BookKeysCountOnlyInCapitals(string text, DndVersion? expected) =>
+        ChatEdition.Named(text).Should().Be(expected);
+
+    [Fact]
+    public void Resolve_LowercaseDmgDoesNotFlipA2024Chat() =>
+        ChatEdition.Resolve([User("we use the 2024 rules"), Assistant("ok"), User("how much dmg does it do?")])
+            .Should().Be(DndVersion.Edition2024);
+
     [Fact]
     public void Resolve_IgnoresAssistantMessages() =>
         ChatEdition.Resolve([
