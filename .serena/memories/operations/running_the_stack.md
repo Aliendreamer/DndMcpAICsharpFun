@@ -50,6 +50,10 @@ docker compose -f docker-compose.yml up -d --build app
 - `--build` recreates the container so code changes take effect (image otherwise lags `main`). Startup
   applies EF migrations to `dnd` + seeds a `test` user (login `test`/`test`). App = `http://localhost:5101`;
   `/health` -> `Healthy`. **A container recreate DROPS the auth cookie — re-login in the browser after every rebuild.**
+- **Driving the chat with Playwright (2026-12-02):** the chat is at `/` (not `/chat`). The dev login form comes
+  pre-filled with `test`/`test`; just click "Sign In". Right after load, `fill` + Enter did not send (the Blazor
+  circuit was not ready), so type into the "Ask about D&D rules…" box and click **Send**. The first answer after a
+  rebuild can take 2–4 min while the model loads. Source chips: `.source-chip`; reader panel: `.with-reader`.
 - To hit ADMIN routes (`X-Admin-Api-Key` header) you need the real key from `appsettings.Development.json`,
   which is git-crypt-masked in the sandbox — read it via a `docker exec` into the running container's config
   or from the decrypted working copy outside the sandbox; do NOT invent one.
