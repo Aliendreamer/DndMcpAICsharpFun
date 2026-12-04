@@ -72,10 +72,13 @@ public sealed class RulesAdjudicationService(
         if (entities is null) return null;
         var hits = await entities.SearchAsync(new EntitySearchQuery(
             question, null, null, null, null, null, null, null, null, null, null, TopK: 3), ct);
-        // Only the top hit carries its wide text, so a lower core-rulebook hit is no better than the prose.
-        return hits.FirstOrDefault() is { } top && RuleSources.KeysFor(edition ?? DndVersion.Edition2014).Contains(top.SourceBook)
-            ? new CitedPassage(top.Snippet, BookCatalog.ToDisplayNames([top.SourceBook]).Single(), top.Name, top.Score,
-                BookCatalog.PrintedPage(top.SourceBook, top.Page))
+        // All three hits carry their wide, question-matched text. The search spans both editions, so the other
+        // edition's version often ranks first ("Two-Weapon Fighting": the 2024 feat above the 2014 rule); the first
+        // hit from the chat edition's core rulebooks stands in, not only the top one.
+        var keys = RuleSources.KeysFor(edition ?? DndVersion.Edition2014);
+        return hits.FirstOrDefault(h => keys.Contains(h.SourceBook)) is { } best
+            ? new CitedPassage(best.Snippet, BookCatalog.ToDisplayNames([best.SourceBook]).Single(), best.Name, best.Score,
+                BookCatalog.PrintedPage(best.SourceBook, best.Page))
             : null;
     }
 

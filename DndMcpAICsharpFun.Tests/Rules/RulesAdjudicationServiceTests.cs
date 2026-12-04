@@ -145,10 +145,42 @@ public sealed class RulesAdjudicationServiceTests
         var rag = Substitute.For<IRagRetrievalService>();
         rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
             .Returns(Results(("Grappling rule text", "PlayerHandbook 2014")));
-        var svc = new RulesAdjudicationService(rag, Entities(("Owlbear", "MM", "Monster text"), ("Grappling", "PHB", "x")));
+        var svc = new RulesAdjudicationService(rag, Entities(("Owlbear", "MM", "Monster text"), ("Grappling", "XPHB", "x")));
 
         (await svc.AskAsync("grappling", ruleTopics: null, edition: null, CancellationToken.None))
             .Passages.Select(p => p.Text).Should().Equal("[2014] Grappling rule text");
+    }
+
+    [Fact]
+    public async Task A_2014_chat_takes_the_2014_rule_when_the_2024_feat_ranks_first()
+    {
+        // Live 2026-12-04: "Two-Weapon Fighting" ranks the 2024 feat (0.816) above the 2014 rule (0.809), whose
+        // "unless that modifier is negative" the answer needs.
+        var rag = Substitute.For<IRagRetrievalService>();
+        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
+            .Returns(Results(("Fighting style prose", "PlayerHandbook 2014")));
+        var svc = new RulesAdjudicationService(rag, Entities(
+            ("Two-Weapon Fighting feat", "XPHB", "feat text"), ("Two-Weapon Fighting", "PHB", "unless that modifier is negative")));
+
+        var result = await svc.AskAsync("two-weapon fighting modifier", null, DndVersion.Edition2014, CancellationToken.None);
+
+        result.Passages[0].Text.Should().Be("[2014] unless that modifier is negative");
+        result.Passages.Should().NotContain(p => p.Text.Contains("feat text"));
+    }
+
+    [Fact]
+    public async Task A_2024_chat_takes_the_2024_entity_when_the_2014_one_ranks_first()
+    {
+        var rag = Substitute.For<IRagRetrievalService>();
+        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
+            .Returns(Results(("Glossary prose", "XPHB")));
+        var svc = new RulesAdjudicationService(rag, Entities(
+            ("Exhaustion", "PHB", "2014 levels"), ("Exhaustion [condition]", "XPHB", "Speed Reduced")));
+
+        var result = await svc.AskAsync("exhaustion", null, DndVersion.Edition2024, CancellationToken.None);
+
+        result.Passages[0].Text.Should().Be("[2024] Speed Reduced");
+        result.Passages.Should().NotContain(p => p.Text.Contains("2014 levels"));
     }
 
 
