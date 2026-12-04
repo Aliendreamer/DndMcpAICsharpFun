@@ -1,1 +1,1 @@
-20261128-225752-qwen3_8b-full.json
+20261204-181816-ministral-3-text_8b-full.json
