@@ -168,6 +168,43 @@ public sealed class RulesAdjudicationServiceTests
         result.Passages.Should().NotContain(p => p.Text.Contains("feat text"));
     }
 
+    private static EntitySearchResult Hit(string name, string book, string text, float score) =>
+        new($"x.{name}", EntityType.Rule, name, book, "Edition2014", 182, [], text, score);
+
+    [Fact]
+    public async Task An_unscored_heading_match_gives_way_to_the_best_scoring_rule()
+    {
+        // Live 2026-12-04: "attack rolls" in an exhaustion question joins the Attack Rolls rules first, unscored;
+        // the Exhaustion condition is the best-scoring hit.
+        var rag = Substitute.For<IRagRetrievalService>();
+        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>()).Returns(Results(("prose", "XPHB")));
+        var entities = Substitute.For<IEntityRetrievalService>();
+        entities.SearchAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>()).Returns(
+            [Hit("Attack Rolls", "XPHB", "attack rolls text", 0f), Hit("Exhaustion", "XPHB", "Speed Reduced", 0.7f)]);
+        var svc = new RulesAdjudicationService(rag, entities);
+
+        var result = await svc.AskAsync("exhaustion attack rolls and speed", null, DndVersion.Edition2024, CancellationToken.None);
+
+        result.Passages[0].Text.Should().Be("[2024] Speed Reduced");
+    }
+
+    [Fact]
+    public async Task A_lower_pick_is_searched_again_in_its_book_for_its_wide_text()
+    {
+        var rag = Substitute.For<IRagRetrievalService>();
+        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>()).Returns(Results(("prose", "PHB")));
+        var entities = Substitute.For<IEntityRetrievalService>();
+        entities.SearchAsync(Arg.Is<EntitySearchQuery>(q => q.SourceBook == null), Arg.Any<CancellationToken>()).Returns(
+            [Hit("A", "MM", "a", 0.9f), Hit("B", "MM", "b", 0.9f), Hit("C", "MM", "c", 0.9f), Hit("Grappling", "PHB", "cut", 0.8f)]);
+        entities.SearchAsync(Arg.Is<EntitySearchQuery>(q => q.SourceBook == "PHB" && q.Type == EntityType.Rule), Arg.Any<CancellationToken>())
+            .Returns([Hit("Grappling", "PHB", "wide grappling text", 0.8f)]);
+        var svc = new RulesAdjudicationService(rag, entities);
+
+        var result = await svc.AskAsync("grappling", null, DndVersion.Edition2014, CancellationToken.None);
+
+        result.Passages[0].Text.Should().Be("[2014] wide grappling text");
+    }
+
     [Fact]
     public async Task A_2024_chat_takes_the_2024_entity_when_the_2014_one_ranks_first()
     {

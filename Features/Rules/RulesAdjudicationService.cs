@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Lore;      // CitedPassage
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -70,17 +71,30 @@ public sealed class RulesAdjudicationService(
     private async Task<CitedPassage?> BestEntityAsync(string question, DndVersion? edition, CancellationToken ct)
     {
         if (entities is null) return null;
-        var hits = await entities.SearchAsync(new EntitySearchQuery(
-            question, null, null, null, null, null, null, null, null, null, null, TopK: 3), ct);
-        // All three hits carry their wide, question-matched text. The search spans both editions, so the other
-        // edition's version often ranks first ("Two-Weapon Fighting": the 2024 feat above the 2014 rule); the first
-        // hit from the chat edition's core rulebooks stands in, not only the top one.
+        var hits = await entities.SearchAsync(Query(question, null, null, Candidates), ct);
+        // Headings the question names join the list first, unscored ("attack rolls" in an exhaustion question), and
+        // the other edition's version often ranks above the chat's own ("Two-Weapon Fighting": the 2024 feat over the
+        // 2014 rule): the best-scoring hit from the chat edition's core rulebooks is the rule the question is about.
         var keys = RuleSources.KeysFor(edition ?? DndVersion.Edition2014);
-        return hits.FirstOrDefault(h => keys.Contains(h.SourceBook)) is { } best
-            ? new CitedPassage(best.Snippet, BookCatalog.ToDisplayNames([best.SourceBook]).Single(), best.Name, best.Score,
-                BookCatalog.PrintedPage(best.SourceBook, best.Page))
-            : null;
+        var (best, at) = hits.Select((h, i) => (h, i)).Where(x => keys.Contains(x.h.SourceBook))
+            .OrderByDescending(x => x.h.Score).FirstOrDefault();
+        if (best is null) return null;
+        // Only the top hits carry their wide, question-matched text; a lower one is searched again in its own book.
+        if (at >= WideHits)
+            best = (await entities.SearchAsync(Query(question, best.Type, best.SourceBook, WideHits), ct))
+                .FirstOrDefault(h => h.Id == best.Id) ?? best;
+        return new CitedPassage(best.Snippet, BookCatalog.ToDisplayNames([best.SourceBook]).Single(), best.Name, best.Score,
+            BookCatalog.PrintedPage(best.SourceBook, best.Page));
     }
+
+    /// <summary>How many entity hits the best core-rulebook rule is chosen from.</summary>
+    private const int Candidates = 10;
+
+    /// <summary>How many top entity hits carry their wide text (the entity search's own wide count).</summary>
+    private const int WideHits = 3;
+
+    private static EntitySearchQuery Query(string question, EntityType? type, string? sourceBook, int topK) =>
+        new(question, type, sourceBook, null, null, null, null, null, null, null, null, TopK: topK);
 
     private async Task<RulesRulingResult> AskProseAsync(
         string question, IReadOnlyList<string>? ruleTopics, DndVersion? edition, CancellationToken ct)
