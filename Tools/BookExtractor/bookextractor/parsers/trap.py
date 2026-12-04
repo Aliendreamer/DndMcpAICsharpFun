@@ -63,6 +63,11 @@ WEATHER_CODE, STORM_CODE = "WTH", "EST"  # the `trapHazType` of the "Weather" an
 PROSE_LOWER_WORDS = 3  # a line with this many lower-case words is prose, which a heading is followed by
 _SECTION_CODE = {"wilderness": "WLD", "natural": "WLD"}
 _META = re.compile(r"\b(hazards?|traps?)\b", re.I)  # a heading about hazards or traps, not one of them
+# a weather hazard names its weather ("Extreme Cold", "Strong Wind", "Heavy Precipitation"); the 2024 DMG's short
+# "WEATHER" section is followed by the journey rules' "Travel Pace" and "Journey Stage Challenges", which the reader
+# took for its sub-headings and are no weather
+_WEATHER_WORDS = re.compile(r"\b(cold|heat|hot|wind|winds|precipitation|rain|snow|hail|fog|mist|storms?|temperature|"
+                            r"blizzard|lightning|sandstorm|drought|freezing)\b", re.I)
 
 _KEYS = {"trigger": "trigger", "effect": "effect", "initiative": "initiative", "active element": "eActive",
          "active elements": "eActive", "dynamic element": "eDynamic", "dynamic elements": "eDynamic",
@@ -409,12 +414,13 @@ def _hazards(L: list[Line], heads: list[int], med: float) -> list[Parsed]:
         if subs:
             for k, j in enumerate(subs):
                 e = subs[k + 1] if k + 1 < len(subs) else stop
-                if _META.search(L[j].text):
+                if _META.search(L[j].text) or (code == WEATHER_CODE and not _WEATHER_WORDS.search(L[j].text)):
                     continue
                 out.append(_hazard(L, _name(L[j].text), j + 1, e, code, None, L[j:e], bounded))
             continue
         leads = [j for j in range(i + 1, stop) if L[j - 1].text.rstrip().endswith(SENTENCE_END)
-                 and _LEAD.match(L[j].text.strip()) and _indented(L, j)]
+                 and (lm := _LEAD.match(L[j].text.strip())) and _indented(L, j)
+                 and (code != WEATHER_CODE or _WEATHER_WORDS.search(lm.group("name")))]
         for k, j in enumerate(leads):
             e = leads[k + 1] if k + 1 < len(leads) else stop
             lm = _LEAD.match(L[j].text.strip())

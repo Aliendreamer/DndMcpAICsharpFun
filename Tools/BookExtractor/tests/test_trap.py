@@ -358,3 +358,33 @@ def test_sentence_both_detecting_and_disarming_records_neither():
     fields, check = trap_dcs("A DC 15 Investigation check reveals how the trap can be disabled.")
     assert fields == {}
     assert not check.passed and "reveals how the trap can be disabled" in check.reason
+
+
+def test_a_weather_section_takes_only_lead_ins_that_name_weather():
+    # the 2024 DMG: past its short "WEATHER" section the journey rules' "Travel Pace." lead-in followed, read as a
+    # weather hazard
+    from bookextractor.model import Fragment, Line, Page
+    h, y, lines = 30.0, 100.0, []
+
+    def add(text, x, w):
+        nonlocal y
+        box = (x, y, x + len(text) * w * h, y + h)
+        lines.append(Line(text=text, box=box, height=h, page=1, frags=[Fragment(text, 1.0, box)]))
+        y += 40
+
+    add("Weather", 100.0, 0.75)
+    y += 30
+    add("Roll on the table to find the weather of the day.", 100.0, 0.4)
+    add("Extreme Cold. A creature exposed to the cold must succeed on a saving throw.", 120.0, 0.4)
+    add("Creatures with resistance to cold damage succeed automatically.", 100.0, 0.4)
+    add("Travel Pace. A group can travel at a Normal, Fast, or Slow pace each day.", 120.0, 0.4)
+    add("The terrain sets the group's maximum pace for the day.", 100.0, 0.4)
+    page = Page(number=1, width=1500, height=2100, lines=lines, source="ocr")
+    ps = parse_traps(lines, ParseContext(slug="x", source="X", pages={1: page}))
+    assert [p.name for p in ps] == ["Extreme Cold"]
+
+
+def test_a_weather_section_takes_only_sub_headings_that_name_weather():
+    ps = _synthetic([("Weather", 0.75), (_PROSE, None), ("Extreme Cold", 0.62), (_PROSE, None),
+                     ("Travel Pace", 0.62), (_PROSE, None), ("Old Roads", 0.75), (_PROSE, None)])
+    assert [p.name for p in ps] == ["Extreme Cold"]
