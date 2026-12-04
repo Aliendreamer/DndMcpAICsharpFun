@@ -9,6 +9,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from .entity_types import EntityType
+from .glossary import retype_glossary
 from .layouts import _register_families, layout_for, parse_with
 from .systems import GameSystem, system_for
 from .checks import Check
@@ -455,7 +456,8 @@ def _world_ids(parsed: list[Parsed], checks: list[list[Check]], book_slug: str, 
         else:
             cs.append(Check("unique-id", True, why[i]))
         # a rule's W11 parent is verified here (a world section's by its own `entry-level`, ruling W21)
-        if p.type == EntityType.RULE and i in parent_used and (doubt := _rule_parent_doubt(p, parent_used[i], before[i] !=
+        if p.type == EntityType.RULE and i in parent_used \
+                and not any(c.name == "entry-level" and not c.passed for c in cs) and (doubt := _rule_parent_doubt(p, parent_used[i], before[i] !=
                                                                                     stems[i], placed())):
             cs.append(Check("entry-level", False, doubt))
         out.append((f"{book_slug}.{p.type.lower()}.{stem}", cs))
@@ -1005,6 +1007,8 @@ def extract_book(pages: list[Page], book_slug: str, types: set[str]) -> Extracti
         except KeyError:  # a 2024-only type (bastion facilities) in a book of another system
             continue
         parsed = parse_with(layout, body, ctx)
+        if t == EntityType.LORE:  # the 2024 PHB's Rules Glossary holds rules and conditions, not lore
+            parsed = retype_glossary(parsed, by_number)
         claimed_names.update(p.name for p in parsed if p.name.strip())  # as printed, before the name repair
         if t == EntityType.GOD:
             god_names.update(p.name for p in parsed if p.name.strip())
