@@ -7,6 +7,7 @@ using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
+using DndMcpAICsharpFun.Features.Rules;
 
 using ModelContextProtocol.Server;
 
@@ -476,7 +477,16 @@ public sealed class DndMcpTools(
         IReadOnlyList<FusedCandidate> results = await fusedService.SearchAsync(
             query, preferred is null ? topK : topK + ExtraCandidates, ct);
         if (preferred is { } want)
+        {
             results = EditionOrder.Prefer(results, want, r => BookCatalog.EditionOf(r.SourceBook), IsFusedLore, topK);
+            // The reranker can prefer a lion's "Running Leap" to the PHB Jumping rule; the chat edition's best core
+            // rule or condition for the query leads, as in ask_rules.
+            var rules = await CoreRuleEntities.BestAsync(entityService, query, want, CoreRuleEntities.IsRule, ct,
+                CoreRuleEntities.WideCandidates);
+            var added = rules.Where(r => results.All(x => x.Id != r.Id))
+                .Select(r => new FusedCandidate("entity", r.Id, r.Name, r.Snippet, r.Score, r.SourceBook, r.Page)).ToList();
+            if (added.Count > 0) results = [.. added, .. results];
+        }
 
         return results.Count == 0
             ? "No results found."

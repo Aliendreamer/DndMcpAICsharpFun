@@ -84,6 +84,42 @@ public static class FeatureSections
     /// <summary>True when the text prints the feature as a heading (not a mere mention).</summary>
     public static bool Heads(string text, string name) => Find(text, name) is not null;
 
+
+    /// <summary>
+    /// When the line at <paramref name="at"/> is the title of a table the text since <paramref name="from"/> names
+    /// ("… shown in the Beast Shapes table"), where the table's rows start: past the title and its header row.
+    /// </summary>
+    private static int? TableTitle(string text, int from, int at)
+    {
+        var lineEnd = text.IndexOf('\n', at);
+        if (lineEnd < 0) return null;
+        var title = text[at..lineEnd].Trim();
+        if (title.Length == 0 || !text[from..at].Contains(title + " table", StringComparison.OrdinalIgnoreCase)) return null;
+        var headerEnd = text.IndexOf('\n', lineEnd + 1);
+        return headerEnd < 0 ? text.Length : headerEnd + 1;
+    }
+
+
+    /// <summary>
+    /// The leading words of a run-in heading that the text since <paramref name="from"/> names as a table
+    /// ("Beast Shapes" of "Beast Shapes Level", after "… shown in the Beast Shapes table"); null when none is.
+    /// </summary>
+    private static string? NamedTableTitle(string text, int from, Match heading)
+    {
+        var before = text[from..heading.Index];
+        var words = heading.Value.Split(' ');
+        for (var n = words.Length; n >= 1; n--)
+        {
+            var title = string.Join(' ', words[..n]);
+            if (before.Contains(title + " table", StringComparison.OrdinalIgnoreCase)) return title;
+        }
+        return null;
+    }
+
+    // Prose again after a table's cells: a capitalised word and six lower-case words ("You can stay in a beast shape").
+    private static readonly Regex ProseRun = new(
+        @"(?<=\s)\p{Lu}[\p{L}'’-]*(?:[ ]\p{Ll}[\p{L}'’-]*){6}", RegexOptions.CultureInvariant, Timeout);
+
     /// <summary>
     /// The feature's section: its heading through the text before the next heading of any feature, at most
     /// <paramref name="maxChars"/> characters (cut at a sentence end when there is one); null when the text does not head it.
@@ -94,17 +130,33 @@ public static class FeatureSections
         var start = m.Index;
         var headEnd = m.Groups["h"].Index + m.Groups["h"].Length;
         var end = text.Length;
+        var inlineFrom = headEnd;   // past a named table's title and header row, whose "Max. CR" reads like a run-in heading
         // The next heading starts a later line than the one the feature's heading sits on...
         var nl = text.IndexOf('\n', start);
         if (nl >= 0)
         {
             // Match(text, startat) lets ^ match at startat only when it is a line start; nl + 1 is one.
             var next = AnyHeading.Match(text, nl + 1);
+            // A title the feature names as its table ("as shown in the Beast Shapes table") belongs to it, and so does
+            // the table's header row under it ("Level Max. CR Limitations Example").
+            while (next.Success && TableTitle(text, start, next.Index) is { } rowsFrom)
+            {
+                inlineFrom = Math.Max(inlineFrom, rowsFrom);
+                next = rowsFrom < text.Length ? AnyHeading.Match(text, rowsFrom) : Match.Empty;
+            }
             if (next.Success) end = next.Index;
         }
         // ...or sits in the same line when its line break was lost, after a sentence end.
-        var inline = InlineHeading.Match(text, headEnd);
-        if (inline.Success && inline.Index < end) end = inline.Index;
+        var inline = InlineHeading.Match(text, Math.Min(inlineFrom, text.Length));
+        while (inline.Success && inline.Index < end)
+        {
+            // A named table's title joined into the paragraph ("speed. Beast Shapes Level Max. CR …"): its header and
+            // rows run on until prose resumes ("You can stay in a beast shape …").
+            if (NamedTableTitle(text, start, inline) is not { } title) { end = inline.Index; break; }
+            var prose = ProseRun.Match(text, inline.Index + title.Length);
+            if (!prose.Success) break;
+            inline = InlineHeading.Match(text, prose.Index);
+        }
         var section = text[start..end].TrimEnd();
         if (section.Length <= maxChars) return section;
         var cut = section.LastIndexOfAny(['.', '!', '?'], maxChars - 1);

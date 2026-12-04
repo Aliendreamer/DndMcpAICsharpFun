@@ -66,48 +66,16 @@ public sealed class RulesAdjudicationService(
     }
 
     /// <summary>
-    /// The best-matching core-rulebook entity, as a passage: prose blocks lose tables and headings (the Travel Pace
-    /// table, a class table, "Quickened Spell"), the entity's text holds them. A runner-up within
-    /// <see cref="NearTie"/> of it comes too: the two rules a question touches score alike ("Modifiers to the Roll"
-    /// 0.815 and "Two-Weapon Fighting" 0.81 for a two-weapon damage question).
+    /// The best-matching core-rulebook entities (<see cref="CoreRuleEntities"/>), as passages: prose blocks lose
+    /// tables and headings (the Travel Pace table, a class table, "Quickened Spell"), the entity's text holds them.
     /// </summary>
     private async Task<IReadOnlyList<CitedPassage>> BestEntitiesAsync(string question, DndVersion? edition, CancellationToken ct)
     {
         if (entities is null) return [];
-        var hits = await entities.SearchAsync(Query(question, null, null, Candidates), ct);
-        // Headings the question names join the list first, unscored ("attack rolls" in an exhaustion question), and
-        // the other edition's version often ranks above the chat's own ("Two-Weapon Fighting": the 2024 feat over the
-        // 2014 rule): the best-scoring hits from the chat edition's core rulebooks are the rules the question is about.
-        var keys = RuleSources.KeysFor(edition ?? DndVersion.Edition2014);
-        var ranked = hits.Select((h, i) => (Hit: h, At: i)).Where(x => keys.Contains(x.Hit.SourceBook))
-            .OrderByDescending(x => x.Hit.Score).ToList();
-        if (ranked.Count == 0) return [];
-        var picked = ranked.Take(2).Where((x, k) => k == 0 || ranked[0].Hit.Score - x.Hit.Score <= NearTie).ToList();
-        var result = new List<CitedPassage>(picked.Count);
-        foreach (var (pick, at) in picked)
-        {
-            var hit = pick;
-            // Only the top hits carry their wide, question-matched text; a lower one is searched again in its own book.
-            if (at >= WideHits)
-                hit = (await entities.SearchAsync(Query(question, hit.Type, hit.SourceBook, WideHits), ct))
-                    .FirstOrDefault(h => h.Id == hit.Id) ?? hit;
-            result.Add(new CitedPassage(hit.Snippet, BookCatalog.ToDisplayNames([hit.SourceBook]).Single(), hit.Name,
-                hit.Score, BookCatalog.PrintedPage(hit.SourceBook, hit.Page)));
-        }
-        return result;
+        var best = await CoreRuleEntities.BestAsync(entities, question, edition ?? DndVersion.Edition2014, keep: null, ct);
+        return [.. best.Select(hit => new CitedPassage(hit.Snippet, BookCatalog.ToDisplayNames([hit.SourceBook]).Single(),
+            hit.Name, hit.Score, BookCatalog.PrintedPage(hit.SourceBook, hit.Page)))];
     }
-
-    /// <summary>A runner-up this close to the best entity's score is shown too.</summary>
-    private const float NearTie = 0.02f;
-
-    /// <summary>How many entity hits the best core-rulebook rule is chosen from.</summary>
-    private const int Candidates = 10;
-
-    /// <summary>How many top entity hits carry their wide text (the entity search's own wide count).</summary>
-    private const int WideHits = 3;
-
-    private static EntitySearchQuery Query(string question, EntityType? type, string? sourceBook, int topK) =>
-        new(question, type, sourceBook, null, null, null, null, null, null, null, null, TopK: topK);
 
     private async Task<RulesRulingResult> AskProseAsync(
         string question, IReadOnlyList<string>? ruleTopics, DndVersion? edition, CancellationToken ct)

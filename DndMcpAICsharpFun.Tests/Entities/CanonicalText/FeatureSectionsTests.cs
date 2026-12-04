@@ -138,6 +138,51 @@ public sealed class FeatureSectionsTests
         FeatureSections.Heads("It lists Flurry of Healing and Harm (11), Hand of Ultimate Mercy (17).", "Flurry of Healing").Should().BeFalse();
     }
 
+
+    // The stored 2014 druid: the feature names the table it prints, whose title and header row look like headings.
+    private const string DruidWildShape2014 =
+        "Wild Shape\nStarting at 2nd level, you can use your action to magically assume the shape of a beast. "
+        + "You regain expended uses when you finish a short or long rest.\n"
+        + "Your druid level determines the beasts you can transform into, as shown in the Beast Shapes table. At "
+        + "2nd level, for example, you can transform into any beast that has a challenge rating of 1/4 or lower that doesn't "
+        + "have a flying or swimming speed.\nBeast Shapes\nLevel Max. CR Limitations Example\n"
+        + "2nd 1/4 No flying or swimming speed Wolf\n4th 1/2 No flying speed Crocodile\n8th 1 — Giant eagle\n"
+        + "You can stay in a beast shape for a number of hours equal to half your druid level.\n"
+        + "Timeless Body\nStarting at 18th level, the primal magic that you wield causes you to age more slowly.";
+
+    [Fact]
+    public void Section_KeepsTheTableTheFeatureNames()
+    {
+        var s = FeatureSections.Section(DruidWildShape2014, "Wild Shape");
+        s.Should().Contain("4th 1/2 No flying speed Crocodile").And.Contain("You can stay in a beast shape")
+            .And.NotContain("Timeless Body");
+    }
+
+    [Fact]
+    public void Section_StillEndsAtATitleTheFeatureDoesNotName()
+    {
+        const string text = "Wild Shape\nYou can assume the shape of a beast.\nBeast Shapes\nLevel Max. CR Limitations Example\n2nd 1/4 Wolf";
+        FeatureSections.Section(text, "Wild Shape").Should().Be("Wild Shape\nYou can assume the shape of a beast.");
+    }
+
+
+    // As get_entity serves the 2014 druid: the table's lines joined by spaces into the paragraph.
+    private const string DruidWildShapeServed =
+        "Wild Shape. Starting at 2nd level, you can use your action to magically assume the shape of a beast. "
+        + "Your druid level determines the beasts you can transform into, as shown in the Beast Shapes table. At 2nd level, "
+        + "for example, you can transform into any beast that has a challenge rating of 1/4 or lower that doesn't have a flying "
+        + "or swimming speed. Beast Shapes Level Max. CR Limitations Example 2nd 1/4 No flying or swimming speed Wolf 4th 1/2 "
+        + "No flying speed Crocodile 8th Giant eagle You can stay in a beast shape for a number of hours equal to half your "
+        + "druid level (rounded down). Timeless Body Starting at 18th level, the primal magic that you wield slows you.";
+
+    [Fact]
+    public void Section_KeepsANamedTableJoinedIntoTheParagraph()
+    {
+        var s = FeatureSections.Section(DruidWildShapeServed, "Wild Shape");
+        s.Should().Contain("4th 1/2 No flying speed Crocodile").And.Contain("You can stay in a beast shape")
+            .And.NotContain("Timeless Body");
+    }
+
     [Theory]
     [InlineData("flurry of", false)]
     [InlineData("of protection", false)]

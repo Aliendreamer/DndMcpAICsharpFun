@@ -198,6 +198,83 @@ public class DndMcpToolsTests
         json.Should().Contain("\"text\":\"[2024] 3rd-level.\"").And.Contain("\"text\":\"[2014] Half cover.\"");
     }
 
+
+    private static IEntityRetrievalService RuleHits(params (string Id, EntityType Type, string Book, string Text, float Score)[] rows) =>
+        new FuncEntityService(_ => [.. rows.Select(r => new EntitySearchResult(r.Id, r.Type, r.Id, r.Book, "Edition2014", 182, [], r.Text, r.Score))]);
+
+    private static IFusedRetrievalService LionLeap() => new FakeFusedService
+    {
+        FusedResults = [new FusedCandidate("prose", "uuid", "Lion", "Running Leap.", 0.25, "Monster Manual 2014", 331)]
+    };
+
+    [Fact]
+    public async Task SearchDnd_PutsTheBestCoreRuleOfTheChatEditionFirst()
+    {
+        // The reranker preferred a lion's leap to the PHB Jumping rule ("how far can a character jump").
+        var entities = RuleHits(
+            ("dmg14.rule.bomb", EntityType.Rule, "DMG", "Bomb.", 0.686f),
+            ("phb14.rule.jumping", EntityType.Rule, "PHB", "Jumping. High Jump: 3 + your Strength modifier.", 0.694f),
+            ("phb14.spell.jump", EntityType.Spell, "PHB", "Jump spell.", 1f),
+            ("phb24.rule.high-jump", EntityType.Rule, "XPHB", "High Jump.", 0.9f));
+        using var doc = Parse(await MakeTools(entity: entities, fused: LionLeap()).search_dnd("how far can I jump", edition: "2014"));
+
+        var first = doc.RootElement[0];
+        first.GetProperty("id").GetString().Should().Be("phb14.rule.jumping");
+        first.GetProperty("source").GetString().Should().Be("entity");
+        first.GetProperty("text").GetString().Should().Be("[2014] Jumping. High Jump: 3 + your Strength modifier.");
+        doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).Should().Contain("uuid");
+    }
+
+    [Fact]
+    public async Task SearchDnd_AddsNoRuleWithoutAChatEdition()
+    {
+        var entities = RuleHits(("phb14.rule.jumping", EntityType.Rule, "PHB", "Jumping.", 0.7f));
+        using var doc = Parse(await MakeTools(entity: entities, fused: LionLeap()).search_dnd("how far can I jump"));
+
+        doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).Should().Equal("uuid");
+    }
+
+    [Fact]
+    public async Task SearchDnd_AddsOnlyRulesAndConditions_AndNotTwice()
+    {
+        var onlyItem = RuleHits(("dmg14.magicitem.ioun-stone", EntityType.MagicItem, "DMG", "Ioun stone.", 0.9f));
+        using (var doc = Parse(await MakeTools(entity: onlyItem, fused: LionLeap()).search_dnd("jump", edition: "2014")))
+            doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).Should().Equal("uuid");
+
+        var already = new FakeFusedService
+        {
+            FusedResults = [new FusedCandidate("entity", "phb14.rule.jumping", "Jumping", "Jumping.", 0.9, "PHB")]
+        };
+        var entities = RuleHits(("phb14.rule.jumping", EntityType.Rule, "PHB", "Jumping.", 0.7f));
+        using (var doc = Parse(await MakeTools(entity: entities, fused: already).search_dnd("jump", edition: "2014")))
+            doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).Should().Equal("phb14.rule.jumping");
+    }
+
+
+    [Fact]
+    public async Task SearchDnd_ALowerRankedRuleComesWithItsWholeText()
+    {
+        // "ritual casting time": unscored name matches (classes that list rituals) fill the top places, in the
+        // rule's own book too, so the Rituals rule would come as a 240-character snippet cut before "spell slot".
+        const string whole = "Rituals. The ritual version of a spell takes 10 minutes longer to cast than normal. "
+            + "It also doesn't expend a spell slot.";
+        var entities = NSubstitute.Substitute.For<IEntityRetrievalService>();
+        static EntitySearchResult Hit(string id, EntityType type, float score, string text = "x") =>
+            new(id, type, id, "PHB", "Edition2014", 201, [], text, score);
+        entities.SearchAsync(Arg.Is<EntitySearchQuery>(q => q.Type == null), Arg.Any<CancellationToken>())
+            .Returns([Hit("phb14.class.bard", EntityType.Class, 0), Hit("phb14.class.wizard", EntityType.Class, 0),
+                Hit("phb14.rule.caasting-time", EntityType.Rule, 0), Hit("phb14.rule.rituals", EntityType.Rule, 0.76f, "Rituals. It al…")]);
+        entities.SearchAsync(Arg.Is<EntitySearchQuery>(q => q.Type == EntityType.Rule), Arg.Any<CancellationToken>())
+            .Returns([Hit("phb14.rule.caasting-time", EntityType.Rule, 0), Hit("phb14.rule.longer-casting-times", EntityType.Rule, 0)]);
+        entities.GetByIdAsync("phb14.rule.rituals", Arg.Any<CancellationToken>())
+            .Returns(new EntityFullResult(new EntityEnvelope("phb14.rule.rituals", EntityType.Rule, "Rituals", "PHB", "Edition2014",
+                201, new FirstAppearance("PHB", "Edition2014"), [], [], whole, default)));
+
+        using var doc = Parse(await MakeTools(entity: entities, fused: LionLeap()).search_dnd("ritual casting time", edition: "2014"));
+
+        doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] " + whole);
+    }
+
     [Fact]
     public async Task GetEntity_TagsCanonicalText()
     {
