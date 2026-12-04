@@ -51,3 +51,30 @@ def test_a_book_without_the_title_is_untouched():
 def test_the_front_matter_stays_lore():
     got = retype_glossary([_lore("Glossary Conventions", 359), _lore("Rules Definitions", 359)], _book())
     assert [p.type for p in got] == [EntityType.LORE, EntityType.LORE]
+
+
+def test_an_entry_that_ran_on_past_a_tagged_heading_is_cut_there():
+    host = Parsed(type=EntityType.LORE, name="INITIATIVE", fields={"entries": ["Initiative orders turns.",
+                  "See also chapter 1. Invisible [Condition] While you have the Invisible condition, you are unseen."]},
+                  text="INITIATIVE\nInitiative orders turns.\nSee also chapter 1.\nInvisible [Condition]\nWhile you have the "
+                       "Invisible condition,\nyou are unseen.",
+                  lines=[_line(t, 369) for t in ("INITIATIVE", "Initiative orders turns.", "See also chapter 1.",
+                                                 "Invisible [Condition]", "While you have the Invisible condition,",
+                                                 "you are unseen.")])
+    got = retype_glossary([host], {**_book(), 369: _page(369)})
+    assert [(p.type, p.name) for p in got] == [(EntityType.RULE, "INITIATIVE"), (EntityType.CONDITION, "Invisible [condition]")]
+    assert got[0].text == "INITIATIVE\nInitiative orders turns.\nSee also chapter 1."
+    assert got[1].text == "Invisible [condition]\nWhile you have the Invisible condition,\nyou are unseen."
+    assert got[0].fields["entries"] == ["Initiative orders turns.", "See also chapter 1."]
+    assert got[1].fields["entries"] == ["While you have the Invisible condition, you are unseen."]
+    assert [len(p.lines) for p in got] == [3, 3]
+
+
+def test_a_heading_joined_into_running_text_is_cut_too():
+    host = Parsed(type=EntityType.LORE, name="HIT POINTS", fields={"entries": ["Hit Points measure toughness. HOSTILE [ATTITUDE] A Hostile creature opposes you."]},
+                  text="HIT POINTS\nHit Points measure toughness. HOSTILE [ATTITUDE] A Hostile creature opposes you.",
+                  lines=[_line(t, 360) for t in ("HIT POINTS", "Hit Points measure toughness.", "HOSTILE [ATTITUDE]",
+                                                 "A Hostile creature opposes you.")])
+    got = retype_glossary([host], _book())
+    assert [(p.name, p.text) for p in got] == [("HIT POINTS", "HIT POINTS\nHit Points measure toughness."),
+                                               ("Hostile [attitude]", "Hostile [attitude]\nA Hostile creature opposes you.")]

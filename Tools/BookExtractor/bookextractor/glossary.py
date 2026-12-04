@@ -21,6 +21,11 @@ TITLE = 1.8  # a title line is set at least this many median line heights tall
 _GLOSSARY = re.compile(r"rules\s*glossary", re.I)
 _END = re.compile(r"\b(?:index|appendix)\b", re.I)
 _TAG = re.compile(r"\[\s*condition\s*\]\s*$", re.I)
+# "Some entries have a tag in brackets after the entry's name, as in 'Attack [Action].'" (the glossary's conventions):
+# a line that is a name and one of the five printed tags opens an entry, even where the section reader did not read it
+# as a heading ("Invisible [Condition]" at the top of a column ran on into "Initiative")
+_TAGGED_HEADING = re.compile(r"^(?P<name>[A-Za-z][A-Za-z' -]{0,40}?)\s*\[\s*(?P<tag>action|area of effect|attitude|condition|hazard)"
+                             r"\s*\]$", re.I)
 # the glossary's front matter, printed before its entries: how to read it, and the one-line lead-in to the entries
 # ("Here are definitions of various rules.", which the app declines as lead-in lore). Neither is a rule.
 _FRONT = re.compile(r"^(?:glossary\s+conventions|rules\s+definitions)$", re.I)
@@ -48,15 +53,54 @@ def glossary_pages(pages: dict[int, Page]) -> set[int]:
     return out
 
 
+def _split_tagged(p: Parsed) -> list[Parsed]:
+    """The entry, cut before each later line that is a tagged entry heading; each cut is an entry of its own."""
+    cuts = [k for k, l in enumerate(p.lines) if k > 0 and _TAGGED_HEADING.match(l.text.strip())]
+    if not cuts:
+        return [p]
+    out: list[Parsed] = []
+    entries = list(p.fields.get("entries", []))
+    text = p.text
+    for k in reversed(cuts):
+        head = p.lines[k].text.strip()
+        at = text.rfind(head)
+        if at <= 0 or not text[at - 1].isspace():
+            continue  # the heading is not in the text as a line of its own: leave the entry whole
+        m = _TAGGED_HEADING.match(head)
+        name = f"{m.group('name').strip().title()} [{m.group('tag').lower()}]"
+        body, text = text[at + len(head):].strip(), text[:at].rstrip()  # (lines are joined by a space or a break)
+        mine, rest = _split_entries(entries, head)
+        entries = rest
+        out.insert(0, dataclasses.replace(p, name=name, text=f"{name}\n{body}", lines=p.lines[k:],
+                                          fields={"entries": mine or ([body] if body else [])}, checks=[]))
+        p = dataclasses.replace(p, lines=p.lines[:k])
+    return [dataclasses.replace(p, text=text, fields={**p.fields, "entries": entries}), *out]
+
+
+def _split_entries(entries: list, head: str) -> tuple[list, list]:
+    """The entries from the one holding the heading on (heading taken out), and those before it."""
+    for i in range(len(entries) - 1, -1, -1):
+        e = entries[i]
+        if isinstance(e, str) and head in e:
+            before, after = e.split(head, 1)
+            mine = [x for x in [after.strip()] if x] + entries[i + 1:]
+            rest = entries[:i] + [x for x in [before.strip()] if x]
+            return mine, rest
+    return [], entries
+
+
 def retype_glossary(parsed: list[Parsed], pages: dict[int, Page]) -> list[Parsed]:
-    """Each Lore entry that starts in the Rules Glossary as a Rule, or a Condition when tagged "[Condition]"."""
+    """Each Lore entry that starts in the Rules Glossary as a Rule, or a Condition when tagged "[Condition]"; an
+    entry that ran on past a tagged entry heading is cut there first."""
     span = glossary_pages(pages)
     if not span:
         return parsed
     out = []
-    for p in parsed:
-        if p.type == EntityType.LORE and p.lines and p.lines[0].page in span and not _FRONT.match(p.name.strip()):
-            t = EntityType.CONDITION if _TAG.search(p.name) else EntityType.RULE
-            p = dataclasses.replace(p, type=t, fields={"entries": p.fields.get("entries", [])}, category_raw="")
-        out.append(p)
+    for q in parsed:
+        inside = q.type == EntityType.LORE and q.lines and q.lines[0].page in span
+        for p in (_split_tagged(q) if inside else [q]):
+            if p.type == EntityType.LORE and p.lines and p.lines[0].page in span and not _FRONT.match(p.name.strip()):
+                t = EntityType.CONDITION if _TAG.search(p.name) else EntityType.RULE
+                p = dataclasses.replace(p, type=t, fields={"entries": p.fields.get("entries", [])}, category_raw="")
+            out.append(p)
     return out
