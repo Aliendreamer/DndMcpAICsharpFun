@@ -19,9 +19,13 @@ public sealed partial class ClassTables
 
     internal ClassTables(IReadOnlyDictionary<string, IReadOnlyList<string>> lines) => _lines = new(() => lines);
 
-    /// <summary>The text with the printed class table swapped for named lines; any other text unchanged.</summary>
+    /// <summary>
+    /// The text with the printed class table swapped for named lines, and a spell's damage or healing dice worked out
+    /// per slot level (<see cref="SpellSlotDice"/>); any other text unchanged.
+    /// </summary>
     public string Relabel(EntityEnvelope e, string text) =>
-        e.Type == EntityType.Class && _lines.Value.TryGetValue(Key(e.SourceBook, e.Name), out var lines)
+        e.Type == EntityType.Spell ? SpellSlotDice.Append(text, e.CanonicalText)
+        : e.Type == EntityType.Class && _lines.Value.TryGetValue(Key(e.SourceBook, e.Name), out var lines)
             ? Relabel(text, e.Name, lines)
             : text;
 
