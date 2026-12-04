@@ -5,8 +5,13 @@ The glossary is printed under a title-size "RULES GLOSSARY" (two title lines on 
 every entry as Lore, with a junk category taken from the heading before it ("Exhaustion [condition]. Enemy lore.").
 The span is found by the printed title, never by page number: from the page that carries it up to the next page with a
 title-size "Index" or "Appendix". Inside it a Lore entry becomes a Condition when its heading carries the printed
-"[Condition]" tag, else a Rule; the glossary's front matter ("Glossary Conventions", "Rules Definitions") stays Lore. The name stays as printed (with its tag), so the id keeps its slug and only the type
-part changes."""
+"[Condition]" tag, else a Rule; the glossary's front matter ("Glossary Conventions", "Rules Definitions") stays Lore.
+The name stays as printed (with its tag), so the id keeps its slug and only the type part changes.
+
+The 2024 PHB's chapter 1, "Playing the Game", is its rules chapter (dice, D20 tests, actions, exploration, travel,
+combat), printed under two title-size lines ("PLAYING THE" / "GAME") that the rules reader does not read as a chapter
+title either: its Lore entries become Rules, from the title page up to the next chapter title (a title-size line of
+two or more words, "CREATING A CHARACTER")."""
 from __future__ import annotations
 
 import dataclasses
@@ -21,6 +26,10 @@ TITLE = 1.8  # a title line is set at least this many median line heights tall
 _GLOSSARY = re.compile(r"rules\s*glossary", re.I)
 _END = re.compile(r"\b(?:index|appendix)\b", re.I)
 _TAG = re.compile(r"\[\s*condition\s*\]\s*$", re.I)
+_RULES_CHAPTER = re.compile(r"playing\s+the\s+game", re.I)
+# the next chapter's title: two or more words of letters set title-size on one line ("CREATING A CHARACTER"); a lone
+# token read off art or a page number ("20", "D&") is none
+_CHAPTER_TITLE = re.compile(r"^[A-Za-z']{2,}(?:\s+[A-Za-z']+)+$")
 # "Some entries have a tag in brackets after the entry's name, as in 'Attack [Action].'" (the glossary's conventions):
 # a line that is a name and one of the five printed tags opens an entry, even where the section reader did not read it
 # as a heading ("Invisible [Condition]" at the top of a column ran on into "Initiative")
@@ -31,11 +40,30 @@ _TAGGED_HEADING = re.compile(r"^(?P<name>[A-Za-z][A-Za-z' -]{0,40}?)\s*\[\s*(?P<
 _FRONT = re.compile(r"^(?:glossary\s+conventions|rules\s+definitions)$", re.I)
 
 
-def _titles(page: Page) -> str:
+def _title_lines(page: Page) -> list[str]:
     if not page.lines:
-        return ""
+        return []
     med = statistics.median(l.height for l in page.lines)
-    return " ".join(l.text.strip() for l in page.lines if l.height >= TITLE * med)
+    return [l.text.strip() for l in page.lines if l.height >= TITLE * med]
+
+
+def _titles(page: Page) -> str:
+    return " ".join(_title_lines(page))
+
+
+def rules_chapter_pages(pages: dict[int, Page]) -> set[int]:
+    """The page numbers of "Playing the Game", from its title page up to the next chapter title."""
+    out: set[int] = set()
+    inside = False
+    for n in sorted(pages):
+        lines = _title_lines(pages[n])
+        if not inside and _RULES_CHAPTER.search(" ".join(lines)):
+            inside = True
+        elif inside and any(_CHAPTER_TITLE.match(t) for t in lines):
+            break
+        if inside:
+            out.add(n)
+    return out
 
 
 def glossary_pages(pages: dict[int, Page]) -> set[int]:
@@ -93,10 +121,15 @@ def retype_glossary(parsed: list[Parsed], pages: dict[int, Page]) -> list[Parsed
     """Each Lore entry that starts in the Rules Glossary as a Rule, or a Condition when tagged "[Condition]"; an
     entry that ran on past a tagged entry heading is cut there first."""
     span = glossary_pages(pages)
-    if not span:
+    chapter = rules_chapter_pages(pages)
+    if not span and not chapter:
         return parsed
     out = []
     for q in parsed:
+        if q.type == EntityType.LORE and q.lines and q.lines[0].page in chapter:
+            out.append(dataclasses.replace(q, type=EntityType.RULE, fields={"entries": q.fields.get("entries", [])},
+                                           category_raw=""))
+            continue
         inside = q.type == EntityType.LORE and q.lines and q.lines[0].page in span
         for p in (_split_tagged(q) if inside else [q]):
             if p.type == EntityType.LORE and p.lines and p.lines[0].page in span and not _FRONT.match(p.name.strip()):

@@ -1,6 +1,6 @@
 """The 2024 PHB's Rules Glossary: its Lore entries become Rules, and Conditions when tagged "[Condition]"."""
 from bookextractor.entity_types import EntityType
-from bookextractor.glossary import glossary_pages, retype_glossary
+from bookextractor.glossary import glossary_pages, retype_glossary, rules_chapter_pages
 from bookextractor.model import Fragment, Line, Page
 from bookextractor.parsers import Parsed
 
@@ -78,3 +78,13 @@ def test_a_heading_joined_into_running_text_is_cut_too():
     got = retype_glossary([host], _book())
     assert [(p.name, p.text) for p in got] == [("HIT POINTS", "HIT POINTS\nHit Points measure toughness."),
                                                ("Hostile [attitude]", "Hostile [attitude]\nA Hostile creature opposes you.")]
+
+
+def test_playing_the_game_is_a_rules_chapter_up_to_the_next_chapter_title():
+    book = {5: _page(5, "WELCOME"), 6: _page(6, "PLAYING THE", "GAME"), 10: _page(10, "20"), 20: _page(20, "D&"),
+            31: _page(31), 32: _page(32, "CREATING A CHARACTER"), 33: _page(33)}
+    assert rules_chapter_pages(book) == {6, 10, 20, 31}
+    got = retype_glossary([_lore("Travel Pace", 20, {"entries": ["t"], "category": "Hazards"}), _lore("Ability Scores", 33),
+                           _lore("Welcome", 5)], book)
+    assert [(p.type, p.fields) for p in got] == [(EntityType.RULE, {"entries": ["t"]}), (EntityType.LORE, {"entries": ["x"]}),
+                                                 (EntityType.LORE, {"entries": ["x"]})]
