@@ -1,6 +1,6 @@
 """The 2024 PHB's Rules Glossary: its Lore entries become Rules, and Conditions when tagged "[Condition]"."""
 from bookextractor.entity_types import EntityType
-from bookextractor.glossary import glossary_pages, retype_glossary, rules_chapter_pages
+from bookextractor.glossary import chapter_pages, glossary_pages, retype_glossary
 from bookextractor.model import Fragment, Line, Page
 from bookextractor.parsers import Parsed
 
@@ -83,8 +83,23 @@ def test_a_heading_joined_into_running_text_is_cut_too():
 def test_playing_the_game_is_a_rules_chapter_up_to_the_next_chapter_title():
     book = {5: _page(5, "WELCOME"), 6: _page(6, "PLAYING THE", "GAME"), 10: _page(10, "20"), 20: _page(20, "D&"),
             31: _page(31), 32: _page(32, "CREATING A CHARACTER"), 33: _page(33)}
-    assert rules_chapter_pages(book) == {6, 10, 20, 31}
+    assert chapter_pages(book, "playingthegame") == {6, 10, 20, 31}
     got = retype_glossary([_lore("Travel Pace", 20, {"entries": ["t"], "category": "Hazards"}), _lore("Ability Scores", 33),
                            _lore("Welcome", 5)], book)
     assert [(p.type, p.fields) for p in got] == [(EntityType.RULE, {"entries": ["t"]}), (EntityType.LORE, {"entries": ["x"]}),
                                                  (EntityType.LORE, {"entries": ["x"]})]
+
+
+def test_equipment_gear_with_a_price_is_an_item_and_the_rest_rules_up_to_the_spells_chapter():
+    book = {212: _page(212, "EQuipmenT"), 216: _page(216, "Martial Melee WeaponS"), 226: _page(226),
+            234: _page(234, "SPELLS"), 235: _page(235), 343: _page(343, "THE MULTIVERSE"), 344: _page(344)}
+    assert chapter_pages(book, "equipment") == {212, 216, 226}
+    got = retype_glossary([_lore("Caltrops (1 GP)", 226), _lore("Net (I Gp)", 226), _lore("Topple", 216),
+                           _lore("Casting Time", 235), _lore("Planes", 344)], book)
+    assert [p.type for p in got] == [EntityType.ITEM, EntityType.ITEM, EntityType.RULE, EntityType.RULE, EntityType.LORE]
+
+
+def test_the_spells_chapter_rules_end_at_the_spell_descriptions():
+    book = {234: _page(234, "SPELLS"), 235: _page(235), 238: _page(238), 250: _page(250), 343: _page(343, "THE MULTIVERSE")}
+    got = retype_glossary([_lore("Casting Time", 235), _lore("Spell Descriptions", 238), _lore("Aberrant Spirit", 250)], book)
+    assert [p.type for p in got] == [EntityType.RULE, EntityType.LORE, EntityType.LORE]

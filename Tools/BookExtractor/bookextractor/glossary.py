@@ -8,10 +8,12 @@ title-size "Index" or "Appendix". Inside it a Lore entry becomes a Condition whe
 "[Condition]" tag, else a Rule; the glossary's front matter ("Glossary Conventions", "Rules Definitions") stays Lore.
 The name stays as printed (with its tag), so the id keeps its slug and only the type part changes.
 
-The 2024 PHB's chapter 1, "Playing the Game", is its rules chapter (dice, D20 tests, actions, exploration, travel,
-combat), printed under two title-size lines ("PLAYING THE" / "GAME") that the rules reader does not read as a chapter
-title either: its Lore entries become Rules, from the title page up to the next chapter title (a title-size line of
-two or more words, "CREATING A CHARACTER")."""
+The 2024 PHB's chapter titles are printed alone and title-size ("PLAYING THE" / "GAME", "EQuipmenT", "SPELLS"), not
+as "Chapter N: Title", so the rules reader reads none of its chapters as rules. A chapter runs from the page printing
+its title to the next page printing any of the book's chapter titles (`_CHAPTERS`; a table title set as large, "Martial
+Melee Weapons", is none). In "Playing the Game" (dice, D20 tests, actions, exploration, travel, combat) and "Spells"
+(casting time, components, slots; up to its "Spell Descriptions") the Lore entries become Rules; in "Equipment" a priced entry ("Caltrops (1 GP)") is
+an Item, as the 2014 PHB's gear is, and the rest (properties, masteries, armor training, attunement, crafting) Rules."""
 from __future__ import annotations
 
 import dataclasses
@@ -26,10 +28,12 @@ TITLE = 1.8  # a title line is set at least this many median line heights tall
 _GLOSSARY = re.compile(r"rules\s*glossary", re.I)
 _END = re.compile(r"\b(?:index|appendix)\b", re.I)
 _TAG = re.compile(r"\[\s*condition\s*\]\s*$", re.I)
-_RULES_CHAPTER = re.compile(r"playing\s+the\s+game", re.I)
-# the next chapter's title: two or more words of letters set title-size on one line ("CREATING A CHARACTER"); a lone
-# token read off art or a page number ("20", "D&") is none
-_CHAPTER_TITLE = re.compile(r"^[A-Za-z']{2,}(?:\s+[A-Za-z']+)+$")
+# the 2024 PHB's chapter and appendix titles, in letters only
+_CHAPTERS = ("playingthegame", "creatingacharacter", "characterclasses", "characterorigins", "feats", "equipment",
+             "spells", "themultiverse", "creaturestatblocks", "rulesglossary")
+_ITEM_CHAPTERS = ("equipment",)
+# a priced gear entry: "Caltrops (1 GP)", "Net (I Gp)" (the scan reads 1 as I), "Holy Symbol (Varies)"
+_PRICED = re.compile(r"\((?:[\dIl,]+\s*(?:cp|sp|gp|ep|pp)|varies)\)\s*$", re.I)
 # "Some entries have a tag in brackets after the entry's name, as in 'Attack [Action].'" (the glossary's conventions):
 # a line that is a name and one of the five printed tags opens an entry, even where the section reader did not read it
 # as a heading ("Invisible [Condition]" at the top of a column ran on into "Initiative")
@@ -51,15 +55,20 @@ def _titles(page: Page) -> str:
     return " ".join(_title_lines(page))
 
 
-def rules_chapter_pages(pages: dict[int, Page]) -> set[int]:
-    """The page numbers of "Playing the Game", from its title page up to the next chapter title."""
+def _letters(text: str) -> str:
+    return re.sub(r"[^a-z]", "", text.lower())
+
+
+def chapter_pages(pages: dict[int, Page], chapter: str) -> set[int]:
+    """The page numbers of the chapter titled `chapter` (letters only), from its title page up to the next page
+    printing any chapter title."""
     out: set[int] = set()
     inside = False
     for n in sorted(pages):
-        lines = _title_lines(pages[n])
-        if not inside and _RULES_CHAPTER.search(" ".join(lines)):
+        titles = _letters(_titles(pages[n]))
+        if not inside and chapter in titles:
             inside = True
-        elif inside and any(_CHAPTER_TITLE.match(t) for t in lines):
+        elif inside and any(c in titles for c in _CHAPTERS):
             break
         if inside:
             out.add(n)
@@ -121,14 +130,21 @@ def retype_glossary(parsed: list[Parsed], pages: dict[int, Page]) -> list[Parsed
     """Each Lore entry that starts in the Rules Glossary as a Rule, or a Condition when tagged "[Condition]"; an
     entry that ran on past a tagged entry heading is cut there first."""
     span = glossary_pages(pages)
-    chapter = rules_chapter_pages(pages)
-    if not span and not chapter:
+    rules = chapter_pages(pages, "playingthegame")
+    spells = chapter_pages(pages, "spells")
+    # the Spells chapter's rules end where its spell descriptions begin (the "Spell Descriptions" heading): the Lore
+    # after it is spell and stat-block fragments ("Aberrant Spirit"), not rules
+    descriptions = min((q.lines[0].page for q in parsed if q.lines and q.lines[0].page in spells
+                        and _letters(q.name) == "spelldescriptions"), default=None)
+    rules |= {n for n in spells if descriptions is None or n < descriptions}
+    gear = set().union(*(chapter_pages(pages, c) for c in _ITEM_CHAPTERS))
+    if not span and not rules and not gear:
         return parsed
     out = []
     for q in parsed:
-        if q.type == EntityType.LORE and q.lines and q.lines[0].page in chapter:
-            out.append(dataclasses.replace(q, type=EntityType.RULE, fields={"entries": q.fields.get("entries", [])},
-                                           category_raw=""))
+        if q.type == EntityType.LORE and q.lines and q.lines[0].page in rules | gear:
+            t = EntityType.ITEM if q.lines[0].page in gear and _PRICED.search(q.name) else EntityType.RULE
+            out.append(dataclasses.replace(q, type=t, fields={"entries": q.fields.get("entries", [])}, category_raw=""))
             continue
         inside = q.type == EntityType.LORE and q.lines and q.lines[0].page in span
         for p in (_split_tagged(q) if inside else [q]):
