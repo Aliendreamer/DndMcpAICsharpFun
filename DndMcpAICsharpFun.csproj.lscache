@@ -1,4 +1,4 @@
-version=1
+version=2.3
 
 # This file caches language service data to improve the performance of C# Dev Kit.
 # It is not intended for manual editing. It can safely be deleted and will be
@@ -8,21 +8,27 @@ version=1
 #   "dotnet.projectsystem.cacheInProjectFolder": true
 
 [project]
+project=DndMcpAICsharpFun.csproj
 language=C#
 primary
 lastDtbSucceeded
 
 [properties]
 AssemblyName=DndMcpAICsharpFun
-CommandLineArgsForDesignTimeEvaluation=-langversion:14.0 -define:TRACE
-CompilerGeneratedFilesOutputPath=
+BaseIntermediateOutputPath=<PATH>obj/
+BaseOutputPath=bin/
+DebugSymbols=true
+HotReloadBrowserToolsEnabled=false
+IntermediateOutputPath=obj/Debug/net10.0/
+IsTestProject=false
 MaxSupportedLangVersion=14.0
+Optimize=false
+OutputType=Exe
 ProjectAssetsFile=<PATH>obj/project.assets.json
 RootNamespace=DndMcpAICsharpFun
-RunAnalyzers=
-RunAnalyzersDuringLiveAnalysis=
-SolutionPath=<PATH>DndMcpAICsharpFun.slnx
+TargetFramework=net10.0
 TargetFrameworkIdentifier=.NETCoreApp
+TargetFrameworkVersion=v10.0
 TargetPath=<PATH>bin/Debug/net10.0/DndMcpAICsharpFun.dll
 TargetRefPath=<PATH>obj/Debug/net10.0/ref/DndMcpAICsharpFun.dll
 TemporaryDependencyNodeTargetIdentifier=net10.0
@@ -56,15 +62,7 @@ TemporaryDependencyNodeTargetIdentifier=net10.0
 
 [sourceFiles]
 Domain/
- BookType.cs
- ChunkMetadata.cs
- ContentCategory.cs
- DndVersion.cs
  Entities/
-  CanonicalJsonFile.cs
-  EntityEnvelope.cs
-  EntityIdSlug.cs
-  EntityType.cs
   Fields/
    ArmorFields.cs
    BackgroundFields.cs
@@ -78,6 +76,7 @@ Domain/
    LocationFields.cs
    MagicItemFields.cs
    MonsterFields.cs
+   ObjectFields.cs
    PlaneFields.cs
    RaceFields.cs
    SharedTypes.cs
@@ -87,159 +86,446 @@ Domain/
    TrapFields.cs
    VehicleMountFields.cs
    WeaponFields.cs
+  CanonicalJsonFile.cs
+  CanonicalKnowledge.cs
+  EntityCheck.cs
+  EntityDisposition.cs
+  EntityEnvelope.cs
+  EntityIdSlug.cs
+  EntityNote.cs
+  EntityProvenance.cs
+  EntityType.cs
   Provenance.cs
   Spellcasting.cs
- PageBlock.cs
- StructuredPage.cs
+ Bm25Stats.cs
+ BookType.cs
+ Campaign.cs
+ CampaignLogEntry.cs
+ CharacterSheet.cs
+ ChatNotes.cs
+ ChatTurn.cs
+ ChunkMetadata.cs
+ ContentCategory.cs
+ DndVersion.cs
+ Hero.cs
+ IngestionRecord.cs
+ IngestionStatus.cs
+ Note.cs
+ StructuredFacts.cs
  TocSectionEntry.cs
+ User.cs
 Extensions/
+ AppExtensions.cs
+ AuthExtensions.cs
+ BlazorExtensions.cs
+ ChatExtensions.cs
+ ConfigurationExtensions.cs
+ DatabaseExtensions.cs
+ RateLimitExtensions.cs
  ServiceCollectionExtensions.cs
  WebApplicationExtensions.cs
-Features/Admin/
- AdminApiKeyMiddleware.cs
- AdminOptions.cs
- BooksAdminEndpoints.cs
- CanonicalNameNormalizerEndpoints.cs
- CanonicalNameNormalizerReport.cs
- CanonicalNameNormalizerService.cs
- CanonicalTypeFixerEndpoints.cs
- CanonicalTypeFixerService.cs
- CanonicalValidationEndpoints.cs
- CanonicalValidationReport.cs
- CanonicalValidationService.cs
- FivetoolsAdminEndpoints.cs
-Features/Embedding/
- IEmbeddingService.cs
- OllamaEmbeddingService.cs
-Features/Entities/
- CanonicalJsonLoader.cs
- CanonicalText/
-  ClassCanonicalTextRenderer.cs
-  EntityCanonicalTextDispatcher.cs
-  IEntityCanonicalTextRenderer.cs
-  MonsterCanonicalTextRenderer.cs
-  SimpleEntityRenderers.cs
-  SpellCanonicalTextRenderer.cs
-  SubclassCanonicalTextRenderer.cs
- EntityReferenceResolver.cs
-Features/Ingestion/
- BlockIngestionOrchestrator.cs
- Bm25Vectorizer.cs
- BookDeletionService.cs
- DeleteBookResult.cs
+Features/
+ Admin/
+  Review/
+   EntityReviewService.cs
+   FieldHints.cs
+   ReviewReindexQueue.cs
+  AdminApiKeyMiddleware.cs
+  AdminOptions.cs
+  BookRegistrationService.cs
+  BooksAdminEndpoints.cs
+  CanonicalNameNormalizerEndpoints.cs
+  CanonicalNameNormalizerReport.cs
+  CanonicalNameNormalizerService.cs
+  CanonicalSidecarFiles.cs
+  CanonicalTypeFixerEndpoints.cs
+  CanonicalTypeFixerService.cs
+  CanonicalValidationEndpoints.cs
+  CanonicalValidationReport.cs
+  CanonicalValidationService.cs
+  EvalAdminEndpoints.cs
+  FivetoolsAdminEndpoints.cs
+  NeedsReviewEndpoints.cs
+  NeedsReviewService.cs
+  RegroundResult.cs
+  RegroundService.cs
+  RetrievalAdminEndpoints.cs
+  RetrievalBackfillService.cs
+ Auth/
+  AdminAuthorization.cs
+  PasswordHasher.cs
+  UserRepository.cs
+ BookPages/
+  BookFileLocator.cs
+  BookPagesEndpoints.cs
+ Campaigns/
+  CampaignLogPayloads.cs
+  CampaignLogRepository.cs
+  CampaignRepository.cs
+  CampaignScopeDisplay.cs
+  CampaignScopeResolver.cs
+  HeroRepository.cs
+  NoteRepository.cs
+ CharacterAdvice/
+  BuildCritique.cs
+  BuildCritiqueService.cs
+  BuildRecommendation.cs
+  BuildRecommenderService.cs
+  CharacterAdviceServiceCollectionExtensions.cs
+  ClassFeatureRefParser.cs
+  EntityOptionProvider.cs
+  LevelUpAdviceService.cs
+  LevelUpModels.cs
+  LevelUpPlanner.cs
+ Chat/
+  Routing/
+   ExemplarIndex.cs
+   QueryRouter.cs
+   QueryRouterOptions.cs
+   QuerySignals.cs
+   ToolGroups.cs
+  AnswerFromResultsChatClient.cs
+  BookChoice.cs
+  BookMentions.cs
+  ChatEdition.cs
+  ChatPersonaOptions.cs
+  ChatRateLimiter.cs
+  ChatRepository.cs
+  ChatSources.cs
+  ChatTurnTrace.cs
+  ConversationNotesWriter.cs
+  DndChatService.cs
+  EditionPinnedTools.cs
+  IBookVersions.cs
+  McpClientOptions.cs
+  McpToolsProvider.cs
+  NamedEntityBackstopChatClient.cs
+  PersonaProvider.cs
+  ThoughtToolCalls.cs
+ Combat/
+  Combat.cs
+  Combatant.cs
+  CombatantOrder.cs
+  CombatRepository.cs
+  CombatService.cs
+  Condition.cs
+ Crafting/
+  CraftingMath.cs
+  CraftingResults.cs
+  Rarity.cs
+ Dice/
+  DiceExpression.cs
+  DiceRoller.cs
+  IRandomSource.cs
+  RollResult.cs
+ Downtime/
+  DowntimePlanResult.cs
+  DowntimeService.cs
+  DowntimeServiceCollectionExtensions.cs
+  DowntimeSources.cs
+ Embedding/
+  IEmbeddingService.cs
+  OllamaEmbeddingService.cs
+ Encounters/
+  Difficulty.cs
+  EncounterAssessment.cs
+  EncounterAssessor.cs
+  EncounterDesignService.cs
+  EncounterGenerator.cs
+  EncounterMath.cs
+  EntitySearchMonsterSource.cs
+  IEncounterMonsterSource.cs
+  MonsterGrouping.cs
  Entities/
-  EntityIngestionOrchestrator.cs
-  EntityMerger.cs
-  IEntityIngestionOrchestrator.cs
- EntityExtraction/
-  CanonicalJsonWriter.cs
-  EntityCandidate.cs
-  EntityCandidateScanner.cs
-  EntityExtractionOptions.cs
-  EntityExtractionOrchestrator.cs
-  ExtractionErrorsFile.cs
-  ExtractionNeedsReview.cs
-  ExtractionPromptBuilder.cs
-  ExtractionRequest.cs
-  ExtractionResponse.cs
-  ExtractionRetryPolicy.cs
-  ExtractionWarningsFile.cs
-  IEntityExtractionLlmClient.cs
-  IEntityExtractionOrchestrator.cs
-  IntraBookReferenceClassifier.cs
-  OllamaEntityExtractionClient.cs
-  ScannerInput.cs
- Extraction/TocCategoryMap.cs
- FivetoolsIngestion/
-  BookSourceRegistry.cs
-  FivetoolsIngestionService.cs
-  FivetoolsMapperBase.cs
-  FivetoolsSourceRegistry.cs
-  IFivetoolsEntityMapper.cs
-  Mappers/
-   FivetoolsArmorMapper.cs
-   FivetoolsBackgroundMapper.cs
-   FivetoolsClassMapper.cs
-   FivetoolsConditionMapper.cs
-   FivetoolsDiseasePoisonMapper.cs
-   FivetoolsFeatMapper.cs
-   FivetoolsGodMapper.cs
-   FivetoolsItemMapper.cs
-   FivetoolsMagicItemMapper.cs
-   FivetoolsMonsterMapper.cs
-   FivetoolsRaceMapper.cs
-   FivetoolsRuleMapper.cs
-   FivetoolsSpellMapper.cs
-   FivetoolsSubclassMapper.cs
-   FivetoolsSubraceMapper.cs
-   FivetoolsTrapMapper.cs
-   FivetoolsVehicleMapper.cs
-   FivetoolsWeaponMapper.cs
- IBlockIngestionOrchestrator.cs
- IBookDeletionService.cs
- IIngestionQueue.cs
- IngestionQueueWorker.cs
- Pdf/
-  BookmarkTocMapper.cs
-  DoclingBlockExtractor.cs
-  DoclingDiskCache.cs
-  DoclingDocument.cs
-  DoclingPdfConverter.cs
-  IDoclingPdfConverter.cs
-  IPdfBlockExtractor.cs
-  IPdfBookmarkReader.cs
-  IPdfStructuredExtractor.cs
-  PdfBlock.cs
-  PdfBookmark.cs
-  PdfPigBookmarkReader.cs
-  PdfPigStructuredExtractor.cs
- SparseVector.cs
- Tracking/
-  IIngestionTracker.cs
-  SqliteIngestionTracker.cs
-Features/Mcp/
- DndMcpTools.cs
- McpAuthMiddleware.cs
- McpOptions.cs
-Features/Retrieval/
- CrossEncoderReranker.cs
- Entities/
-  EntityFullResult.cs
-  EntityRetrievalEndpoints.cs
-  EntityRetrievalService.cs
-  EntitySearchQuery.cs
-  EntitySearchResult.cs
-  IEntityRetrievalService.cs
- IRagRetrievalService.cs
- ModelDownloader.cs
- QdrantPayloadMapper.cs
- RagRetrievalService.cs
- RerankerOptions.cs
- RetrievalEndpoints.cs
- RetrievalOptions.cs
- RetrievalQuery.cs
- RetrievalResult.cs
-Features/Search/
- SearchWebTool.cs
- SearXNGClient.cs
- SearXNGOptions.cs
- SearXNGResult.cs
-Features/VectorStore/
- BlockChunk.cs
- Entities/
-  EntityPoint.cs
-  IEntityVectorStore.cs
-  QdrantEntityVectorStore.cs
- IVectorStoreService.cs
- QdrantVectorStoreService.cs
-Infrastructure/Docling/
- DoclingHealthCheck.cs
- DoclingOptions.cs
-Infrastructure/Ollama/
- OllamaHealthCheck.cs
- OllamaOptions.cs
+  CanonicalText/
+   ClassCanonicalTextRenderer.cs
+   EntityCanonicalTextDispatcher.cs
+   EntityEmbeddingText.cs
+   EntityFullText.cs
+   EntityTextPieces.cs
+   FeatureSections.cs
+   MonsterCanonicalTextRenderer.cs
+   ObjectCanonicalTextRenderer.cs
+   SimpleEntityRenderers.cs
+   SpellCanonicalTextRenderer.cs
+   SubclassCanonicalTextRenderer.cs
+  CanonicalJsonLoader.cs
+  EntityReferenceResolver.cs
+  ProgrammaticCanonicalGuard.cs
+ Ingestion/
+  Entities/
+   EntityIngestionOrchestrator.cs
+   EntityMerger.cs
+   EntityPieceEmbedding.cs
+   IEntityIngestionOrchestrator.cs
+  EntityExtraction/
+   Authority/
+    IWebAuthorityReferee.cs
+    WebAuthorityReferee.cs
+    WebAuthorityRefereeOptions.cs
+   CandidateExtractor.cs
+   CanonicalJson.cs
+   CanonicalJsonWriter.cs
+   DeclineRecovery.cs
+   DeterministicTypeResolver.cs
+   EntityCandidate.cs
+   EntityCandidateBuilder.cs
+   EntityCandidateScanner.cs
+   EntityExtractionOptions.cs
+   EntityExtractionOrchestrator.cs
+   EntityExtractionRunner.cs
+   EntityFieldMerger.cs
+   EntityNameIndex.cs
+   EntityNameMatcher.cs
+   EntityNameNormalizer.cs
+   EntitySchemaProvider.cs
+   ExtractionCandidateDeduplicator.cs
+   ExtractionCheckpointStore.cs
+   ExtractionDeclinedFile.cs
+   ExtractionDispositionPolicy.cs
+   ExtractionEntityIds.cs
+   ExtractionErrorsFile.cs
+   ExtractionNeedsReview.cs
+   ExtractionPromptBuilder.cs
+   ExtractionRequest.cs
+   ExtractionResponse.cs
+   ExtractionRetryPolicy.cs
+   ExtractionSignatures.cs
+   ExtractionUnionSchemaBuilder.cs
+   ExtractionWarningsFile.cs
+   FivetoolsEntityTypeMap.cs
+   GroundingActionPolicy.cs
+   GroundingCascade.cs
+   GroundingCombiner.cs
+   GroundingOptions.cs
+   GroundingVerdict.cs
+   IEntityExtractionLlmClient.cs
+   IEntityExtractionOrchestrator.cs
+   IGroundingCascade.cs
+   IGroundingJudge.cs
+   IntraBookReferenceClassifier.cs
+   ITier1Grounding.cs
+   MagicItemStatLineName.cs
+   MinerUTableCollector.cs
+   MonsterStatLineName.cs
+   OllamaEntityExtractionClient.cs
+   PartialJsonRecoverer.cs
+   QwenGroundingJudge.cs
+   RecoveryHeadingGuard.cs
+   ScannerInput.cs
+   SemanticChunker.cs
+   SidecarJsonFileWriter.cs
+   StatBlockScanner.cs
+   Tier0FieldGrounding.cs
+   Tier1EmbeddingGrounding.cs
+   UnionExtraction.cs
+  Extraction/TocCategoryMap.cs
+  FivetoolsIngestion/
+   Mappers/
+    FivetoolsArmorMapper.cs
+    FivetoolsBackgroundMapper.cs
+    FivetoolsClassMapper.cs
+    FivetoolsConditionMapper.cs
+    FivetoolsDiseasePoisonMapper.cs
+    FivetoolsFeatMapper.cs
+    FivetoolsGodMapper.cs
+    FivetoolsItemMapper.cs
+    FivetoolsMagicItemMapper.cs
+    FivetoolsMonsterMapper.cs
+    FivetoolsRaceMapper.cs
+    FivetoolsRuleMapper.cs
+    FivetoolsSpellMapper.cs
+    FivetoolsSubclassMapper.cs
+    FivetoolsSubraceMapper.cs
+    FivetoolsTrapMapper.cs
+    FivetoolsVehicleMapper.cs
+    FivetoolsWeaponMapper.cs
+   Providers/
+    ArmorBackfillProvider.cs
+    BackgroundBackfillProvider.cs
+    BaseItemPartition.cs
+    ConditionBackfillProvider.cs
+    DiseasePoisonBackfillProvider.cs
+    FeatBackfillProvider.cs
+    GodBackfillProvider.cs
+    ItemBackfillProvider.cs
+    MagicItemBackfillProvider.cs
+    MonsterBackfillProvider.cs
+    RawFieldCopy.cs
+    SpellBackfillProvider.cs
+    TrapBackfillProvider.cs
+    VehicleBackfillProvider.cs
+    WeaponBackfillProvider.cs
+   BookSourceRegistry.cs
+   CaptionedTableProjector.cs
+   ClassProgressionTableProjector.cs
+   DraconicAncestryResolutionProjector.cs
+   EntityBackfillService.cs
+   EntityFieldFillService.cs
+   FieldFillAllowlist.cs
+   FivetoolsCoverageHealthCheck.cs
+   FivetoolsCoverageService.cs
+   FivetoolsEntryText.cs
+   FivetoolsFieldMerger.cs
+   FivetoolsImportedPoints.cs
+   FivetoolsIngestionService.cs
+   FivetoolsJson.cs
+   FivetoolsMapperBase.cs
+   FivetoolsMapperRegistry.cs
+   FivetoolsRecordIndex.cs
+   FivetoolsSourceRegistry.cs
+   FivetoolsTableProjection.cs
+   IFivetoolsBackfillProvider.cs
+   IFivetoolsEntityMapper.cs
+   MagicVariantExpander.cs
+   MonsterNameCleanup.cs
+   ProjectTablesRunner.cs
+   SubclassSpellsProjector.cs
+  Pdf/
+   BookmarkTocMapper.cs
+   FullCoverageHeadingTocMapper.cs
+   HeadingCategoryClassifier.cs
+   HeadingDespacer.cs
+   HeadingTocMapper.cs
+   HtmlTableParser.cs
+   IPdfBlockExtractor.cs
+   IPdfBookmarkReader.cs
+   IPdfStructureConverter.cs
+   MinerUOptions.cs
+   MinerUPdfConverter.cs
+   PdfBlock.cs
+   PdfBookmark.cs
+   PdfConversionDiskCache.cs
+   PdfExtraction.cs
+   PdfPigBookmarkReader.cs
+   PdfStructureDocument.cs
+   StructureBlockExtractor.cs
+  Programmatic/
+   BookExtractorClient.cs
+   BookExtractorOptions.cs
+   CanonicalBookLocks.cs
+   EntityOverrides.cs
+   LeadInLore.cs
+   OverrideMerger.cs
+   OverrideMigration.cs
+   OverridesApplier.cs
+   OverridesStore.cs
+   ProgrammaticExtractionQueue.cs
+   ProgrammaticExtractionRunner.cs
+   TextMatch.cs
+   TrimRescue.cs
+  Tracking/
+   IIngestionTracker.cs
+   IngestionTracker.cs
+  BlockIngestionOrchestrator.cs
+  BookDeletionService.cs
+  BookMetadataDeriver.cs
+  DeleteBookResult.cs
+  IBlockIngestionOrchestrator.cs
+  IBookDeletionService.cs
+  IIngestionQueue.cs
+  IngestionQueueWorker.cs
+  RegistryReconcileService.cs
+ Lore/
+  LoreServiceCollectionExtensions.cs
+  SettingCatalog.cs
+  SettingLoreResult.cs
+  SettingLoreService.cs
+ Mcp/
+  DndMcpTools.cs
+  McpAuthMiddleware.cs
+  McpOptions.cs
+ Npc/
+  GeneratedNpc.cs
+  NpcArchetypes.cs
+  NpcGenerationService.cs
+  NpcPartyTemplates.cs
+  NpcServiceCollectionExtensions.cs
+ Resolution/
+  ArmorCatalog.cs
+  BreathWeaponRules.cs
+  CharacterResolutionService.cs
+  MulticlassRules.cs
+  MulticlassSlotTableSeeder.cs
+  MulticlassSpellcasting.cs
+  SavingThrowProficiencies.cs
+  StructuredFactProjector.cs
+ Retrieval/
+  Entities/
+   Dedup/
+    BookTypeLookup.cs
+    DuplicateGroup.cs
+    DuplicateResolver.cs
+    EntityDedupKey.cs
+    EntityDuplicateService.cs
+    EntityHitCollapser.cs
+   ClassTables.cs
+   EntityFullResult.cs
+   EntityRetrievalEndpoints.cs
+   EntityRetrievalService.cs
+   EntitySearchQuery.cs
+   EntitySearchResult.cs
+   EntitySetResult.cs
+   IEntityRetrievalService.cs
+   NamedEntityLookup.cs
+   RaceAbilityParser.cs
+   RaceDamageDefenseParser.cs
+   SpellClassIndex.cs
+   SpellSlotDice.cs
+  Bm25CorpusStatsStore.cs
+  BookCatalog.cs
+  CrossEncoderReranker.cs
+  EditionOrder.cs
+  FusedCandidate.cs
+  FusedRetrievalService.cs
+  IFusedRetrievalService.cs
+  IRagRetrievalService.cs
+  IReranker.cs
+  ModelDownloader.cs
+  QdrantPayloadMapper.cs
+  RagRetrievalService.cs
+  RerankerOptions.cs
+  RerankingService.cs
+  RetrievalEndpoints.cs
+  RetrievalOptions.cs
+  RetrievalQuery.cs
+  RetrievalResult.cs
+  ScopeHealthCheck.cs
+ Rules/
+  CoreRuleEntities.cs
+  RulesAdjudicationService.cs
+  RuleSources.cs
+  RulesRulingResult.cs
+  RulesServiceCollectionExtensions.cs
+ Search/
+  SearchWebTool.cs
+  SearXNGClient.cs
+  SearXNGOptions.cs
+  SearXNGResult.cs
+ SessionPrep/
+  SessionPrepPacket.cs
+  SessionPrepService.cs
+  SessionPrepServiceCollectionExtensions.cs
+ VectorStore/
+  Entities/
+   EntityPoint.cs
+   IEntityVectorStore.cs
+   QdrantEntityVectorStore.cs
+  BlockChunk.cs
+  IVectorStoreService.cs
+  QdrantVectorStoreService.cs
 Infrastructure/
- OpenTelemetryOptions.cs
+ Http/
+  ErrorBodyLoggingHandler.cs
+  LongRunningHttpClient.cs
+ Ingestion/IngestionOptions.cs
+ Ollama/
+  OllamaHealthCheck.cs
+  OllamaOptions.cs
+ Persistence/
+  AppDbContext.cs
+  AppDbContextDesignTimeFactory.cs
+ Postgres/PostgresOptions.cs
  Qdrant/
   EntityPayloadFields.cs
   IQdrantSearchClient.cs
@@ -247,365 +533,76 @@ Infrastructure/
   QdrantHealthCheck.cs
   QdrantOptions.cs
   QdrantPayloadFields.cs
+  QdrantQuantization.cs
   QdrantSearchClientAdapter.cs
   QdrantSparseState.cs
- Sqlite/
-  IngestionDbContext.cs
-  IngestionDbContextDesignTimeFactory.cs
-  IngestionOptions.cs
-  IngestionRecord.cs
-  IngestionStatus.cs
+ Search/
+  Bm25Vectorizer.cs
+  SparseVector.cs
+ OpenTelemetryOptions.cs
  UuidV5.cs
 Migrations/
- 20260425134445_InitialCreate.cs
- 20260425134445_InitialCreate.Designer.cs
- 20260502125701_AddTocPageToIngestionRecord.cs
- 20260502125701_AddTocPageToIngestionRecord.Designer.cs
- 20260502143000_RemoveTocPageFromIngestionRecord.cs
- 20260502143000_RemoveTocPageFromIngestionRecord.Designer.cs
- 20260503165333_AddBookTypeToIngestionRecord.cs
- 20260503165333_AddBookTypeToIngestionRecord.Designer.cs
- 20260503173806_RemoveSourceNameFromIngestionRecord.cs
- 20260503173806_RemoveSourceNameFromIngestionRecord.Designer.cs
- 20260504041707_AddEntityCountColumn.cs
- 20260504041707_AddEntityCountColumn.Designer.cs
- 20260509044545_AddFivetoolsSourceKeyToIngestionRecord.cs
- 20260509044545_AddFivetoolsSourceKeyToIngestionRecord.Designer.cs
- IngestionDbContextModelSnapshot.cs
+ 20260608101641_InitialCreate.cs
+ 20260608101641_InitialCreate.Designer.cs
+ 20260608140611_AddNotes.cs
+ 20260608140611_AddNotes.Designer.cs
+ 20260627133030_AddStructuredFacts.cs
+ 20260627133030_AddStructuredFacts.Designer.cs
+ 20260702165025_AddBm25CorpusStats.cs
+ 20260702165025_AddBm25CorpusStats.Designer.cs
+ 20260709212828_AddCampaignLogEntries.cs
+ 20260709212828_AddCampaignLogEntries.Designer.cs
+ 20260710152834_AddCombats.cs
+ 20260710152834_AddCombats.Designer.cs
+ 20260710165410_ReplaceCombatTurnIndexWithCombatantId.cs
+ 20260710165410_ReplaceCombatTurnIndexWithCombatantId.Designer.cs
+ 20260710191058_AddActiveCombatUniqueIndex.cs
+ 20260710191058_AddActiveCombatUniqueIndex.Designer.cs
+ 20260712171521_AddCampaignSetting.cs
+ 20260712171521_AddCampaignSetting.Designer.cs
+ 20260722180055_AuditFkIndexes.cs
+ 20260722180055_AuditFkIndexes.Designer.cs
+ 20260727164652_AddCampaignEditionAndBooks.cs
+ 20260727164652_AddCampaignEditionAndBooks.Designer.cs
+ 20261104161335_AddUserIsAdmin.cs
+ 20261104161335_AddUserIsAdmin.Designer.cs
+ 20261129100407_AddChatNotes.cs
+ 20261129100407_AddChatNotes.Designer.cs
+ 20261201210749_AddChatTurnSources.cs
+ 20261201210749_AddChatTurnSources.Designer.cs
+ AppDbContextModelSnapshot.cs
 obj/Debug/net10.0/
  .NETCoreApp,Version=v10.0.AssemblyAttributes.cs
  DndMcpAICsharpFun.AssemblyInfo.cs
  DndMcpAICsharpFun.GlobalUsings.g.cs
+ EmbeddedAttribute.cs
+ ValidatableTypeAttribute.cs
 Program.cs
 
+[frameworkPacks]
+Microsoft.AspNetCore.App.Ref
+Microsoft.NETCore.App.Ref
+
 [metadataReferences]
-<DOTNET>/packs/Microsoft.AspNetCore.App.Ref/10.0.7/ref/net10.0/
- Microsoft.AspNetCore.Antiforgery.dll
- Microsoft.AspNetCore.Authentication.Abstractions.dll
- Microsoft.AspNetCore.Authentication.BearerToken.dll
- Microsoft.AspNetCore.Authentication.Cookies.dll
- Microsoft.AspNetCore.Authentication.Core.dll
- Microsoft.AspNetCore.Authentication.dll
- Microsoft.AspNetCore.Authentication.OAuth.dll
- Microsoft.AspNetCore.Authorization.dll
- Microsoft.AspNetCore.Authorization.Policy.dll
- Microsoft.AspNetCore.Components.Authorization.dll
- Microsoft.AspNetCore.Components.dll
- Microsoft.AspNetCore.Components.Endpoints.dll
- Microsoft.AspNetCore.Components.Forms.dll
- Microsoft.AspNetCore.Components.Server.dll
- Microsoft.AspNetCore.Components.Web.dll
- Microsoft.AspNetCore.Connections.Abstractions.dll
- Microsoft.AspNetCore.CookiePolicy.dll
- Microsoft.AspNetCore.Cors.dll
- Microsoft.AspNetCore.Cryptography.Internal.dll
- Microsoft.AspNetCore.Cryptography.KeyDerivation.dll
- Microsoft.AspNetCore.DataProtection.Abstractions.dll
- Microsoft.AspNetCore.DataProtection.dll
- Microsoft.AspNetCore.DataProtection.Extensions.dll
- Microsoft.AspNetCore.Diagnostics.Abstractions.dll
- Microsoft.AspNetCore.Diagnostics.dll
- Microsoft.AspNetCore.Diagnostics.HealthChecks.dll
- Microsoft.AspNetCore.dll
- Microsoft.AspNetCore.HostFiltering.dll
- Microsoft.AspNetCore.Hosting.Abstractions.dll
- Microsoft.AspNetCore.Hosting.dll
- Microsoft.AspNetCore.Hosting.Server.Abstractions.dll
- Microsoft.AspNetCore.Html.Abstractions.dll
- Microsoft.AspNetCore.Http.Abstractions.dll
- Microsoft.AspNetCore.Http.Connections.Common.dll
- Microsoft.AspNetCore.Http.Connections.dll
- Microsoft.AspNetCore.Http.dll
- Microsoft.AspNetCore.Http.Extensions.dll
- Microsoft.AspNetCore.Http.Features.dll
- Microsoft.AspNetCore.Http.Results.dll
- Microsoft.AspNetCore.HttpLogging.dll
- Microsoft.AspNetCore.HttpOverrides.dll
- Microsoft.AspNetCore.HttpsPolicy.dll
- Microsoft.AspNetCore.Identity.dll
- Microsoft.AspNetCore.Localization.dll
- Microsoft.AspNetCore.Localization.Routing.dll
- Microsoft.AspNetCore.Metadata.dll
- Microsoft.AspNetCore.Mvc.Abstractions.dll
- Microsoft.AspNetCore.Mvc.ApiExplorer.dll
- Microsoft.AspNetCore.Mvc.Core.dll
- Microsoft.AspNetCore.Mvc.Cors.dll
- Microsoft.AspNetCore.Mvc.DataAnnotations.dll
- Microsoft.AspNetCore.Mvc.dll
- Microsoft.AspNetCore.Mvc.Formatters.Json.dll
- Microsoft.AspNetCore.Mvc.Formatters.Xml.dll
- Microsoft.AspNetCore.Mvc.Localization.dll
- Microsoft.AspNetCore.Mvc.Razor.dll
- Microsoft.AspNetCore.Mvc.RazorPages.dll
- Microsoft.AspNetCore.Mvc.TagHelpers.dll
- Microsoft.AspNetCore.Mvc.ViewFeatures.dll
- Microsoft.AspNetCore.OutputCaching.dll
- Microsoft.AspNetCore.RateLimiting.dll
- Microsoft.AspNetCore.Razor.dll
- Microsoft.AspNetCore.Razor.Runtime.dll
- Microsoft.AspNetCore.RequestDecompression.dll
- Microsoft.AspNetCore.ResponseCaching.Abstractions.dll
- Microsoft.AspNetCore.ResponseCaching.dll
- Microsoft.AspNetCore.ResponseCompression.dll
- Microsoft.AspNetCore.Rewrite.dll
- Microsoft.AspNetCore.Routing.Abstractions.dll
- Microsoft.AspNetCore.Routing.dll
- Microsoft.AspNetCore.Server.HttpSys.dll
- Microsoft.AspNetCore.Server.IIS.dll
- Microsoft.AspNetCore.Server.IISIntegration.dll
- Microsoft.AspNetCore.Server.Kestrel.Core.dll
- Microsoft.AspNetCore.Server.Kestrel.dll
- Microsoft.AspNetCore.Server.Kestrel.Transport.NamedPipes.dll
- Microsoft.AspNetCore.Server.Kestrel.Transport.Quic.dll
- Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets.dll
- Microsoft.AspNetCore.Session.dll
- Microsoft.AspNetCore.SignalR.Common.dll
- Microsoft.AspNetCore.SignalR.Core.dll
- Microsoft.AspNetCore.SignalR.dll
- Microsoft.AspNetCore.SignalR.Protocols.Json.dll
- Microsoft.AspNetCore.StaticAssets.dll
- Microsoft.AspNetCore.StaticFiles.dll
- Microsoft.AspNetCore.WebSockets.dll
- Microsoft.AspNetCore.WebUtilities.dll
- Microsoft.Extensions.Caching.Abstractions.dll
- Microsoft.Extensions.Caching.Memory.dll
- Microsoft.Extensions.Configuration.Abstractions.dll
- Microsoft.Extensions.Configuration.Binder.dll
- Microsoft.Extensions.Configuration.CommandLine.dll
- Microsoft.Extensions.Configuration.dll
- Microsoft.Extensions.Configuration.EnvironmentVariables.dll
- Microsoft.Extensions.Configuration.FileExtensions.dll
- Microsoft.Extensions.Configuration.Ini.dll
- Microsoft.Extensions.Configuration.Json.dll
- Microsoft.Extensions.Configuration.KeyPerFile.dll
- Microsoft.Extensions.Configuration.UserSecrets.dll
- Microsoft.Extensions.Configuration.Xml.dll
- Microsoft.Extensions.DependencyInjection.Abstractions.dll
- Microsoft.Extensions.DependencyInjection.dll
- Microsoft.Extensions.Diagnostics.Abstractions.dll
- Microsoft.Extensions.Diagnostics.dll
- Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions.dll
- Microsoft.Extensions.Diagnostics.HealthChecks.dll
- Microsoft.Extensions.Features.dll
- Microsoft.Extensions.FileProviders.Abstractions.dll
- Microsoft.Extensions.FileProviders.Composite.dll
- Microsoft.Extensions.FileProviders.Embedded.dll
- Microsoft.Extensions.FileProviders.Physical.dll
- Microsoft.Extensions.FileSystemGlobbing.dll
- Microsoft.Extensions.Hosting.Abstractions.dll
- Microsoft.Extensions.Hosting.dll
- Microsoft.Extensions.Http.dll
- Microsoft.Extensions.Identity.Core.dll
- Microsoft.Extensions.Identity.Stores.dll
- Microsoft.Extensions.Localization.Abstractions.dll
- Microsoft.Extensions.Localization.dll
- Microsoft.Extensions.Logging.Abstractions.dll
- Microsoft.Extensions.Logging.Configuration.dll
- Microsoft.Extensions.Logging.Console.dll
- Microsoft.Extensions.Logging.Debug.dll
- Microsoft.Extensions.Logging.dll
- Microsoft.Extensions.Logging.EventLog.dll
- Microsoft.Extensions.Logging.EventSource.dll
- Microsoft.Extensions.Logging.TraceSource.dll
- Microsoft.Extensions.ObjectPool.dll
- Microsoft.Extensions.Options.ConfigurationExtensions.dll
- Microsoft.Extensions.Options.DataAnnotations.dll
- Microsoft.Extensions.Options.dll
- Microsoft.Extensions.Primitives.dll
- Microsoft.Extensions.Validation.dll
- Microsoft.Extensions.WebEncoders.dll
- Microsoft.JSInterop.dll
- Microsoft.Net.Http.Headers.dll
- System.Diagnostics.EventLog.dll
- System.Formats.Cbor.dll
- System.Security.Cryptography.Xml.dll
- System.Threading.RateLimiting.dll
-<DOTNET>/packs/Microsoft.NETCore.App.Ref/10.0.7/ref/net10.0/
- Microsoft.CSharp.dll
- Microsoft.VisualBasic.Core.dll
- Microsoft.VisualBasic.dll
- Microsoft.Win32.Primitives.dll
- Microsoft.Win32.Registry.dll
- mscorlib.dll
- netstandard.dll
- System.AppContext.dll
- System.Buffers.dll
- System.Collections.Concurrent.dll
- System.Collections.dll
- System.Collections.Immutable.dll
- System.Collections.NonGeneric.dll
- System.Collections.Specialized.dll
- System.ComponentModel.Annotations.dll
- System.ComponentModel.DataAnnotations.dll
- System.ComponentModel.dll
- System.ComponentModel.EventBasedAsync.dll
- System.ComponentModel.Primitives.dll
- System.ComponentModel.TypeConverter.dll
- System.Configuration.dll
- System.Console.dll
- System.Core.dll
- System.Data.Common.dll
- System.Data.DataSetExtensions.dll
- System.Data.dll
- System.Diagnostics.Contracts.dll
- System.Diagnostics.Debug.dll
- System.Diagnostics.DiagnosticSource.dll
- System.Diagnostics.FileVersionInfo.dll
- System.Diagnostics.Process.dll
- System.Diagnostics.StackTrace.dll
- System.Diagnostics.TextWriterTraceListener.dll
- System.Diagnostics.Tools.dll
- System.Diagnostics.TraceSource.dll
- System.Diagnostics.Tracing.dll
- System.dll
- System.Drawing.dll
- System.Drawing.Primitives.dll
- System.Dynamic.Runtime.dll
- System.Formats.Asn1.dll
- System.Formats.Tar.dll
- System.Globalization.Calendars.dll
- System.Globalization.dll
- System.Globalization.Extensions.dll
- System.IO.Compression.Brotli.dll
- System.IO.Compression.dll
- System.IO.Compression.FileSystem.dll
- System.IO.Compression.ZipFile.dll
- System.IO.dll
- System.IO.FileSystem.AccessControl.dll
- System.IO.FileSystem.dll
- System.IO.FileSystem.DriveInfo.dll
- System.IO.FileSystem.Primitives.dll
- System.IO.FileSystem.Watcher.dll
- System.IO.IsolatedStorage.dll
- System.IO.MemoryMappedFiles.dll
- System.IO.Pipelines.dll
- System.IO.Pipes.AccessControl.dll
- System.IO.Pipes.dll
- System.IO.UnmanagedMemoryStream.dll
- System.Linq.AsyncEnumerable.dll
- System.Linq.dll
- System.Linq.Expressions.dll
- System.Linq.Parallel.dll
- System.Linq.Queryable.dll
- System.Memory.dll
- System.Net.dll
- System.Net.Http.dll
- System.Net.Http.Json.dll
- System.Net.HttpListener.dll
- System.Net.Mail.dll
- System.Net.NameResolution.dll
- System.Net.NetworkInformation.dll
- System.Net.Ping.dll
- System.Net.Primitives.dll
- System.Net.Quic.dll
- System.Net.Requests.dll
- System.Net.Security.dll
- System.Net.ServerSentEvents.dll
- System.Net.ServicePoint.dll
- System.Net.Sockets.dll
- System.Net.WebClient.dll
- System.Net.WebHeaderCollection.dll
- System.Net.WebProxy.dll
- System.Net.WebSockets.Client.dll
- System.Net.WebSockets.dll
- System.Numerics.dll
- System.Numerics.Vectors.dll
- System.ObjectModel.dll
- System.Reflection.DispatchProxy.dll
- System.Reflection.dll
- System.Reflection.Emit.dll
- System.Reflection.Emit.ILGeneration.dll
- System.Reflection.Emit.Lightweight.dll
- System.Reflection.Extensions.dll
- System.Reflection.Metadata.dll
- System.Reflection.Primitives.dll
- System.Reflection.TypeExtensions.dll
- System.Resources.Reader.dll
- System.Resources.ResourceManager.dll
- System.Resources.Writer.dll
- System.Runtime.CompilerServices.Unsafe.dll
- System.Runtime.CompilerServices.VisualC.dll
- System.Runtime.dll
- System.Runtime.Extensions.dll
- System.Runtime.Handles.dll
- System.Runtime.InteropServices.dll
- System.Runtime.InteropServices.JavaScript.dll
- System.Runtime.InteropServices.RuntimeInformation.dll
- System.Runtime.Intrinsics.dll
- System.Runtime.Loader.dll
- System.Runtime.Numerics.dll
- System.Runtime.Serialization.dll
- System.Runtime.Serialization.Formatters.dll
- System.Runtime.Serialization.Json.dll
- System.Runtime.Serialization.Primitives.dll
- System.Runtime.Serialization.Xml.dll
- System.Security.AccessControl.dll
- System.Security.Claims.dll
- System.Security.Cryptography.Algorithms.dll
- System.Security.Cryptography.Cng.dll
- System.Security.Cryptography.Csp.dll
- System.Security.Cryptography.dll
- System.Security.Cryptography.Encoding.dll
- System.Security.Cryptography.OpenSsl.dll
- System.Security.Cryptography.Primitives.dll
- System.Security.Cryptography.X509Certificates.dll
- System.Security.dll
- System.Security.Principal.dll
- System.Security.Principal.Windows.dll
- System.Security.SecureString.dll
- System.ServiceModel.Web.dll
- System.ServiceProcess.dll
- System.Text.Encoding.CodePages.dll
- System.Text.Encoding.dll
- System.Text.Encoding.Extensions.dll
- System.Text.Encodings.Web.dll
- System.Text.Json.dll
- System.Text.RegularExpressions.dll
- System.Threading.AccessControl.dll
- System.Threading.Channels.dll
- System.Threading.dll
- System.Threading.Overlapped.dll
- System.Threading.Tasks.Dataflow.dll
- System.Threading.Tasks.dll
- System.Threading.Tasks.Extensions.dll
- System.Threading.Tasks.Parallel.dll
- System.Threading.Thread.dll
- System.Threading.ThreadPool.dll
- System.Threading.Timer.dll
- System.Transactions.dll
- System.Transactions.Local.dll
- System.ValueTuple.dll
- System.Web.dll
- System.Web.HttpUtility.dll
- System.Windows.dll
- System.Xml.dll
- System.Xml.Linq.dll
- System.Xml.ReaderWriter.dll
- System.Xml.Serialization.dll
- System.Xml.XDocument.dll
- System.Xml.XmlDocument.dll
- System.Xml.XmlSerializer.dll
- System.Xml.XPath.dll
- System.Xml.XPath.XDocument.dll
- WindowsBase.dll
 <NUGET>/
  google.protobuf/3.31.0/lib/net5.0/Google.Protobuf.dll
  grpc.core.api/2.71.0/lib/netstandard2.1/Grpc.Core.Api.dll
  grpc.net.client/2.71.0/lib/net8.0/Grpc.Net.Client.dll
  grpc.net.common/2.71.0/lib/net8.0/Grpc.Net.Common.dll
- microsoft.data.sqlite.core/10.0.7/lib/net8.0/Microsoft.Data.Sqlite.dll
- microsoft.entityframeworkcore.abstractions/10.0.7/lib/net10.0/Microsoft.EntityFrameworkCore.Abstractions.dll
- microsoft.entityframeworkcore.relational/10.0.7/lib/net10.0/Microsoft.EntityFrameworkCore.Relational.dll
- microsoft.entityframeworkcore.sqlite.core/10.0.7/lib/net10.0/Microsoft.EntityFrameworkCore.Sqlite.dll
- microsoft.entityframeworkcore/10.0.7/lib/net10.0/Microsoft.EntityFrameworkCore.dll
+ microsoft.entityframeworkcore.abstractions/10.0.4/lib/net10.0/Microsoft.EntityFrameworkCore.Abstractions.dll
+ microsoft.entityframeworkcore.relational/10.0.4/lib/net10.0/Microsoft.EntityFrameworkCore.Relational.dll
+ microsoft.entityframeworkcore/10.0.4/lib/net10.0/Microsoft.EntityFrameworkCore.dll
  microsoft.extensions.ai.abstractions/10.5.2/lib/net10.0/Microsoft.Extensions.AI.Abstractions.dll
  microsoft.extensions.ai.ollama/9.7.0-preview.1.25356.2/lib/net9.0/Microsoft.Extensions.AI.Ollama.dll
- microsoft.extensions.dependencymodel/10.0.7/lib/net10.0/Microsoft.Extensions.DependencyModel.dll
+ microsoft.extensions.ai/9.7.0/lib/net9.0/Microsoft.Extensions.AI.dll
+ microsoft.extensions.dependencymodel/10.0.4/lib/net10.0/Microsoft.Extensions.DependencyModel.dll
  microsoft.ml.onnxruntime.managed/1.21.0/lib/net8.0/Microsoft.ML.OnnxRuntime.dll
  microsoft.ml.tokenizers/0.22.0/lib/net8.0/Microsoft.ML.Tokenizers.dll
  modelcontextprotocol.aspnetcore/1.3.0/lib/net10.0/ModelContextProtocol.AspNetCore.dll
  modelcontextprotocol.core/1.3.0/lib/net10.0/ModelContextProtocol.Core.dll
  modelcontextprotocol/1.3.0/lib/net10.0/ModelContextProtocol.dll
+ npgsql.entityframeworkcore.postgresql/10.0.2/lib/net10.0/Npgsql.EntityFrameworkCore.PostgreSQL.dll
+ npgsql/10.0.3/lib/net10.0/Npgsql.dll
  ollamasharp/5.4.25/lib/net10.0/OllamaSharp.dll
  opentelemetry.api.providerbuilderextensions/1.15.3/lib/net10.0/OpenTelemetry.Api.ProviderBuilderExtensions.dll
  opentelemetry.api/1.15.3/lib/net10.0/OpenTelemetry.Api.dll
@@ -635,51 +632,77 @@ Program.cs
  serilog.sinks.debug/3.0.0/lib/net8.0/Serilog.Sinks.Debug.dll
  serilog.sinks.file/7.0.0/lib/net9.0/Serilog.Sinks.File.dll
  serilog/4.3.0/lib/net9.0/Serilog.dll
- sqlitepclraw.bundle_e_sqlite3/2.1.11/lib/netstandard2.0/SQLitePCLRaw.batteries_v2.dll
- sqlitepclraw.core/2.1.11/lib/netstandard2.0/SQLitePCLRaw.core.dll
- sqlitepclraw.provider.e_sqlite3/2.1.11/lib/net6.0/SQLitePCLRaw.provider.e_sqlite3.dll
  system.numerics.tensors/9.0.0/lib/net9.0/System.Numerics.Tensors.dll
 
 [analyzerReferences]
-<DOTNET>/packs/Microsoft.AspNetCore.App.Ref/10.0.7/analyzers/dotnet/cs/
- Microsoft.AspNetCore.App.Analyzers.dll
- Microsoft.AspNetCore.App.CodeFixes.dll
- Microsoft.AspNetCore.App.SourceGenerators.dll
- Microsoft.AspNetCore.Components.Analyzers.dll
- Microsoft.Extensions.Logging.Generators.dll
- Microsoft.Extensions.Options.SourceGeneration.dll
- Microsoft.Extensions.Validation.ValidationsGenerator.dll
-<DOTNET>/packs/Microsoft.NETCore.App.Ref/10.0.7/analyzers/dotnet/cs/
- Microsoft.Interop.ComInterfaceGenerator.dll
- Microsoft.Interop.JavaScript.JSImportGenerator.dll
- Microsoft.Interop.LibraryImportGenerator.dll
- Microsoft.Interop.SourceGeneration.dll
- System.Text.Json.SourceGeneration.dll
- System.Text.RegularExpressions.Generator.dll
-<DOTNET>/sdk/10.0.203/Sdks/Microsoft.NET.Sdk.Razor/source-generators/
- Microsoft.AspNetCore.Razor.Utilities.Shared.dll
- Microsoft.CodeAnalysis.Razor.Compiler.dll
- Microsoft.Extensions.ObjectPool.dll
-<DOTNET>/sdk/10.0.203/Sdks/Microsoft.NET.Sdk.Web/analyzers/cs/
- Microsoft.AspNetCore.Analyzers.dll
- Microsoft.AspNetCore.Mvc.Analyzers.dll
-<DOTNET>/sdk/10.0.203/Sdks/Microsoft.NET.Sdk/analyzers/
- Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll
- Microsoft.CodeAnalysis.NetAnalyzers.dll
-<DOTNET>/sdk/10.0.203/Sdks/Microsoft.NET.Sdk/codestyle/cs/
- Microsoft.CodeAnalysis.CodeStyle.dll
- Microsoft.CodeAnalysis.CodeStyle.Fixes.dll
- Microsoft.CodeAnalysis.CSharp.CodeStyle.dll
- Microsoft.CodeAnalysis.CSharp.CodeStyle.Fixes.dll
-<NUGET>/microsoft.codeanalysis.analyzers/3.11.0/analyzers/dotnet/cs/
- Microsoft.CodeAnalysis.Analyzers.dll
- Microsoft.CodeAnalysis.CSharp.Analyzers.dll
+<NETSDK>/Sdks/
+ Microsoft.NET.Sdk/
+  analyzers/
+   Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll
+   Microsoft.CodeAnalysis.NetAnalyzers.dll
+  codestyle/cs/
+   Microsoft.CodeAnalysis.CodeStyle.dll
+   Microsoft.CodeAnalysis.CodeStyle.Fixes.dll
+   Microsoft.CodeAnalysis.CSharp.CodeStyle.dll
+   Microsoft.CodeAnalysis.CSharp.CodeStyle.Fixes.dll
+ Microsoft.NET.Sdk.Razor/source-generators/
+  Microsoft.AspNetCore.Razor.Utilities.Shared.dll
+  Microsoft.CodeAnalysis.Razor.Compiler.dll
+ Microsoft.NET.Sdk.Web/analyzers/cs/
+  Microsoft.AspNetCore.Analyzers.dll
+  Microsoft.AspNetCore.Mvc.Analyzers.dll
 <NUGET>/
- microsoft.entityframeworkcore.analyzers/10.0.7/analyzers/dotnet/cs/Microsoft.EntityFrameworkCore.Analyzers.dll
+ microsoft.codeanalysis.analyzers/3.11.0/analyzers/dotnet/cs/
+  Microsoft.CodeAnalysis.Analyzers.dll
+  Microsoft.CodeAnalysis.CSharp.Analyzers.dll
+ microsoft.entityframeworkcore.analyzers/10.0.4/analyzers/dotnet/cs/Microsoft.EntityFrameworkCore.Analyzers.dll
  modelcontextprotocol.core/1.3.0/analyzers/dotnet/cs/ModelContextProtocol.Analyzers.dll
  ollamasharp/5.4.25/analyzers/dotnet/cs/OllamaSharp.SourceGenerators.dll
 
+[sdkAnalyzerConfigPolicy]
+Microsoft.NET.Sdk/analyzers
+Microsoft.NET.Sdk/codestyle/cs
+
 [analyzerConfigFiles]
-.editorconfig
-<DOTNET>/sdk/10.0.203/Sdks/Microsoft.NET.Sdk/analyzers/build/config/analysislevel_10_default.globalconfig
 obj/Debug/net10.0/DndMcpAICsharpFun.GeneratedMSBuildEditorConfig.editorconfig
+.editorconfig
+
+[additionalFiles]
+CompanionUI/
+ Components/
+  App.razor
+  BookPagePanel.razor
+  CampaignLog.razor
+  DiceRollerPanel.razor
+  EncounterPanel.razor
+  InitiativeTracker.razor
+  RedirectToLogin.razor
+  Routes.razor
+ Layout/
+  AuthLayout.razor
+  MainLayout.razor
+ Pages/
+  Campaigns/
+   CampaignDetail.razor
+   Campaigns.razor
+   CampaignTable.razor
+   HeroDetail.razor
+  Review/Review.razor
+  Chat.razor
+  Heroes.razor
+  Login.razor
+  Register.razor
+  Scratch.razor
+ _Imports.razor
+
+[projectReferences]
+
+[capabilities]
+AspNetCore
+CrossPlatformExecutable
+DotNetCoreRazor
+DotNetCoreWeb
+NativeAOT
+Pack
+SupportsHotReload
+Web
