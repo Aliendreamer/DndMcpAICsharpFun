@@ -82,8 +82,8 @@ public sealed class RulesAdjudicationServiceTests
     {
         var entities = Substitute.For<IEntityRetrievalService>();
         entities.SearchAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>())
-            .Returns(rows.Select(r => new EntitySearchResult(
-                $"x.{r.Name}", EntityType.Rule, r.Name, r.Book, "Edition2014", 182, [], r.Text, 0.9f)).ToList());
+            .Returns(rows.Select((r, i) => new EntitySearchResult(   // scores well apart: no near tie
+                $"x.{r.Name}", EntityType.Rule, r.Name, r.Book, "Edition2014", 182, [], r.Text, 0.9f - 0.1f * i)).ToList());
         return entities;
     }
 
@@ -186,6 +186,24 @@ public sealed class RulesAdjudicationServiceTests
         var result = await svc.AskAsync("exhaustion attack rolls and speed", null, DndVersion.Edition2024, CancellationToken.None);
 
         result.Passages[0].Text.Should().Be("[2024] Speed Reduced");
+    }
+
+    [Fact]
+    public async Task A_near_tied_runner_up_rule_comes_too()
+    {
+        // Live 2026-12-04: "Modifiers to the Roll" 0.815 just above "Two-Weapon Fighting", whose "unless that
+        // modifier is negative" the answer needs.
+        var rag = Substitute.For<IRagRetrievalService>();
+        rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>()).Returns(Results(("prose", "PHB")));
+        var entities = Substitute.For<IEntityRetrievalService>();
+        entities.SearchAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>()).Returns(
+            [Hit("Modifiers to the Roll", "PHB", "modifiers", 0.815f), Hit("Two-Weapon Fighting", "PHB", "unless negative", 0.81f),
+             Hit("Fighter", "PHB", "fighter", 0.78f)]);
+        var svc = new RulesAdjudicationService(rag, entities);
+
+        var result = await svc.AskAsync("two-weapon damage modifier", null, DndVersion.Edition2014, CancellationToken.None);
+
+        result.Passages.Select(p => p.Text).Should().Equal("[2014] modifiers", "[2014] unless negative", "[2014] prose");
     }
 
     [Fact]

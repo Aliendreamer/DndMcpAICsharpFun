@@ -165,6 +165,9 @@ public sealed partial class NamedEntityLookup : IBookVersions
             foreach (var e in Named(snap.ByName[phrase])) Keep(e.Id, NameRank + phrase.Length);
             // A fragment ("flurry of", "of protection") is no feature name: it would match another feature.
             if (!FeatureSections.IsFeaturePhrase(phrase)) continue;
+            // A rules term ("hit points": the Hit Points rule) is no feature, though every class heads a section with
+            // it ("drops to 0 hit points" added the Sorcerer's Hit Points section to a Disintegrate answer).
+            if (snap.ByName[phrase].Any(e => IsRuleTerm(e.Id))) continue;
             if (!snap.ByPhrase.TryGetValue(phrase, out var holders)) continue;
             // A common feature ("flurry of blows": both monks and the subclasses that mention it) is held by more
             // entries than name it; the ones that head it are still the answer when they are few.
@@ -199,6 +202,9 @@ public sealed partial class NamedEntityLookup : IBookVersions
     /// <summary>The one-word headings a text prints: a paragraph opened by a single word and a full stop
     /// ("Indomitable. Beginning at 9th level…"), at a line start or after a sentence (lost line breaks),
     /// or a stat-block feature as stored, indented before a colon ("  Wail (1/Day): The banshee…").</summary>
+    /// <summary>The id is a Rule's or a Condition's ("phb14.rule.hit-points").</summary>
+    private static bool IsRuleTerm(string id) => id.Split('.') is [_, "rule" or "condition", ..];
+
     internal static IEnumerable<string> HeadingWords(string text) =>
         HeadingWord().Matches(text).Select(m => Normal(m.Groups["w"].Value)).Distinct(StringComparer.Ordinal);
 

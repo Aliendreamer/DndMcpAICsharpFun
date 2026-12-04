@@ -121,6 +121,18 @@ public sealed class NamedEntityLookupTests
     }
 
     [Fact]
+    public async Task A_rules_term_is_no_feature_heading()
+    {
+        // Live 2026-12-04: "drops to 0 hit points" added the Sorcerer's Hit Points section to a Disintegrate answer.
+        var found = await Index(
+            Hit("phb14.rule.hit-points", "Hit Points", EntityType.Rule, "Hit Points\nHit points represent durability."),
+            Hit("phb14.class.sorcerer", "Sorcerer", EntityType.Class,
+                "Class Features\nHit Points\nHit Dice: 1d6 per sorcerer level\nProficiencies\nArmor: None")
+        ).FindMatchesAsync("what happens when it drops to 0 hit points", null, CancellationToken.None);
+        found.Should().NotContain(f => f.Id == "phb14.class.sorcerer");
+    }
+
+    [Fact]
     public async Task FindMatches_a_name_match_has_no_heading()
     {
         var found = await Index(Corpus).FindMatchesAsync("Gloom Stalker", null, CancellationToken.None);
