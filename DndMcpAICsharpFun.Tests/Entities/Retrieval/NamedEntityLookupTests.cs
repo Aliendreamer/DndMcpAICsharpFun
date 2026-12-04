@@ -121,6 +121,21 @@ public sealed class NamedEntityLookupTests
     }
 
     [Fact]
+    public async Task A_mere_mention_is_flagged_and_left_out_without_mentions()
+    {
+        var index = Index(
+            Hit("xge.subclass.drunken-master", "Way of the Drunken Master", EntityType.Subclass,
+                "When you use your Flurry of Blows, you gain more. Whenever you use Flurry of Blows, you move."),
+            Corpus[0]);
+        var found = await index.FindMatchesAsync("Flurry of Blows", null, CancellationToken.None);
+        found.Single(f => f.Id == "xge.subclass.drunken-master").Mention.Should().BeTrue();
+        found.Single(f => f.Id == "phb14.class.monk").Mention.Should().BeFalse();
+
+        (await index.FindAsync("Flurry of Blows", null, CancellationToken.None, mentions: false))
+            .Select(f => f.Id).Should().Equal("phb14.class.monk");
+    }
+
+    [Fact]
     public async Task A_rules_term_is_no_feature_heading()
     {
         // Live 2026-12-04: "drops to 0 hit points" added the Sorcerer's Hit Points section to a Disintegrate answer.

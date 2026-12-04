@@ -196,8 +196,11 @@ public sealed partial class EntityRetrievalService(
             pool = [.. pool, .. anyType.Where(h => !ofType.Contains(h.Envelope.Id))];
         }
         // What the query names joins the pool even when the vectors missed it ("Flurry of Blows" -> the monk).
+        // Only names and headings: a question's plain words ("what does", "one day") are printed inside capitalised
+        // runs all over the books ("What Quirk Does It Have?"), and a mere mention sorted above every scored hit pushed
+        // the Travel Pace rule out of a fast-travel answer.
         var named = nameIndex is null ? []
-            : await nameIndex.FindAsync(q.QueryText, filters.SourceBook, ct);
+            : await nameIndex.FindAsync(q.QueryText, filters.SourceBook, ct, mentions: false);
         var namedRank = named.ToDictionary(n => n.Id, n => n.NameLength, StringComparer.Ordinal);
         var missing = named.Select(n => n.Id).Where(id => pool.All(h => h.Envelope.Id != id)).ToList();
         if (missing.Count > 0)

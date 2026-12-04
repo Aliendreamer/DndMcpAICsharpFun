@@ -8,8 +8,12 @@ using DndMcpAICsharpFun.Features.VectorStore.Entities;
 
 namespace DndMcpAICsharpFun.Features.Retrieval.Entities;
 
-/// <summary>A named-entity match: the entity's rank, and the feature phrase it heads in its text (null for a name match or a mention).</summary>
-public sealed record NamedMatch(string Id, int Rank, string? Heading);
+/// <summary>
+/// A named-entity match: the entity's rank, and the feature phrase it heads in its text (null for a name match or a
+/// mention). <paramref name="Mention"/>: the entry only prints the phrase inside a run of capitalised words, neither
+/// as its name nor as a heading ("What Quirk Does It Have?" for "what does it cost").
+/// </summary>
+public sealed record NamedMatch(string Id, int Rank, string? Heading, bool Mention = false);
 
 /// <summary>
 /// Finds the entities a question names: by the entity's own name ("Gloom Stalker") or by a feature inside its text
@@ -134,10 +138,14 @@ public sealed partial class NamedEntityLookup : IBookVersions
     public async Task<IReadOnlyList<(string Id, string SourceBook)>> ByNameAsync(string name, CancellationToken ct) =>
         [.. (await GetAsync(ct)).ByAnyName[Normal(name)].Select(e => (e.Id, e.SourceBook))];
 
-    /// <summary>The ids the query names, with the length of the naming phrase; a whole-name match first.</summary>
+    /// <summary>
+    /// The ids the query names, with the length of the naming phrase; a whole-name match first. Without
+    /// <paramref name="mentions"/>, entries that only mention a phrase of the query are left out.
+    /// </summary>
     public async Task<IReadOnlyList<(string Id, int NameLength)>> FindAsync(
-        string query, string? sourceBook, CancellationToken ct, bool oneWordHeadings = true) =>
-        [.. (await FindMatchesAsync(query, sourceBook, ct, oneWordHeadings)).Select(m => (m.Id, m.Rank))];
+        string query, string? sourceBook, CancellationToken ct, bool oneWordHeadings = true, bool mentions = true) =>
+        [.. (await FindMatchesAsync(query, sourceBook, ct, oneWordHeadings)).Where(m => mentions || !m.Mention)
+            .Select(m => (m.Id, m.Rank))];
 
     /// <summary>
     /// Like <see cref="FindAsync"/>, with the phrase that the entry heads as a feature (<see cref="NamedMatch.Heading"/>);
@@ -155,10 +163,10 @@ public sealed partial class NamedEntityLookup : IBookVersions
         // PHB) is found in the book that does.
         IEnumerable<Entry> Named(IEnumerable<Entry> all) { var inBook = all.Where(InBook).ToList(); return inBook.Count > 0 ? inBook : all; }
 
-        var found = new Dictionary<string, (int Rank, string? Heading)>(StringComparer.Ordinal);
-        void Keep(string id, int rank, string? heading = null)
+        var found = new Dictionary<string, (int Rank, string? Heading, bool Mention)>(StringComparer.Ordinal);
+        void Keep(string id, int rank, string? heading = null, bool mention = false)
         {
-            if (!found.TryGetValue(id, out var old) || rank > old.Rank) found[id] = (rank, heading);
+            if (!found.TryGetValue(id, out var old) || rank > old.Rank) found[id] = (rank, heading, mention);
         }
         foreach (var phrase in phrases)
         {
@@ -177,7 +185,7 @@ public sealed partial class NamedEntityLookup : IBookVersions
             foreach (var e in Named(headed))
             {
                 var heads = FeatureSections.Heads(e.Raw, phrase);
-                Keep(e.Id, phrase.Length + (heads ? 1 : 0), heads ? phrase : null);
+                Keep(e.Id, phrase.Length + (heads ? 1 : 0), heads ? phrase : null, mention: !heads);
             }
         }
         // One word names too much in lower case ("fire", "level"); written capitalised it names a thing:
@@ -189,7 +197,8 @@ public sealed partial class NamedEntityLookup : IBookVersions
             if (oneWordHeadings && snap.ByHeadingWord.TryGetValue(word, out var heads) && heads.Count <= MaxTextMatches)
                 foreach (var e in Named(heads)) Keep(e.Id, word.Length + 1);
         }
-        return [.. found.OrderByDescending(kv => kv.Value.Rank).Select(kv => new NamedMatch(kv.Key, kv.Value.Rank, kv.Value.Heading))];
+        return [.. found.OrderByDescending(kv => kv.Value.Rank)
+            .Select(kv => new NamedMatch(kv.Key, kv.Value.Rank, kv.Value.Heading, kv.Value.Mention))];
     }
 
     /// <summary>The query's words written with a capital, of four letters or more, in normal form.</summary>
