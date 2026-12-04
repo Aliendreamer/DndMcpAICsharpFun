@@ -183,6 +183,43 @@ public sealed class FeatureSectionsTests
             .And.NotContain("Timeless Body");
     }
 
+
+    // As get_entity serves the 2014 bard (shortened).
+    private const string BardServed =
+        "Bardic Inspiration. You can inspire others through stirring words or music. That creature gains one Bardic "
+        + "Inspiration die, a d6.\nOnce within the next 10 minutes, the creature can roll the die, but must decide before "
+        + "the DM says whether the roll succeeds or fails. Once the Bardic Inspiration die is rolled, it is lost. You can "
+        + "use this feature a number of times equal to your Charisma modifier. You regain any expended uses when you finish "
+        + "a long rest.\nYour Bardic Inspiration die changes when you reach certain levels in this class.\n"
+        + "Jack of All Trades. Starting at 2nd level, you can add half your proficiency bonus to any ability check.\n"
+        + "Font of Inspiration. Beginning when you reach 5th level, you regain all of your expended uses of Bardic "
+        + "Inspiration when you finish a short or long rest.\n"
+        + "Countercharm. At 6th level, you gain the ability to use musical notes to disrupt mind-influencing effects.";
+
+    [Fact]
+    public void Section_AMentionOfTheFeaturesOwnNameIsNotAHeading()
+    {
+        // "… fails. Once the Bardic Inspiration die" read as a run-in heading "Once the Bardic" cut the section short.
+        FeatureSections.Section(BardServed, "Bardic Inspiration").Should()
+            .Contain("You regain any expended uses when you finish a long rest").And.NotContain("Jack of All Trades");
+    }
+
+    [Fact]
+    public void Section_BringsALaterFeatureThatChangesIt()
+    {
+        var s = FeatureSections.Section(BardServed, "Bardic Inspiration");
+        s.Should().Contain("Font of Inspiration. Beginning when you reach 5th level").And.Contain("short or long rest")
+            .And.NotContain("Countercharm");
+    }
+
+    [Fact]
+    public void Section_ALevelRowThatListsTheFeatureIsNotAChange()
+    {
+        const string text = "Sneak Attack. Once per turn, you deal an extra 1d6 damage.\nCunning Action. You can Dash.\n"
+            + "Level 1: proficiency bonus +2; features: Expertise, Sneak Attack; Sneak Attack 1d6";
+        FeatureSections.Section(text, "Sneak Attack").Should().Be("Sneak Attack. Once per turn, you deal an extra 1d6 damage.");
+    }
+
     [Theory]
     [InlineData("flurry of", false)]
     [InlineData("of protection", false)]

@@ -211,7 +211,24 @@ public sealed class DndChatService(
         // LatencyMs covers the model call only; it excludes the query router and the tool build above.
         var sw = Stopwatch.StartNew();
         var added = new List<ChatMessage>(); // the backstop's own lookup, filled by NamedEntityBackstopChatClient
-        var response = await AskModelAsync(messages, offeredTools, added, edition, ct);
+        ChatResponse response;
+        try
+        {
+            response = await AskModelAsync(messages, offeredTools, added, edition, ct);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.InternalServerError
+                                              && offeredTools.Count < toolList.Count)
+        {
+            // Ollama's ministral parser fails a call to a tool the router hid with a 500 ("tool 'x' not found";
+            // "which ability scores do I need to multiclass into monk" routed to the character tools): ask again
+            // with every tool.
+            logger?.LogWarning(ex,
+                "Ollama refused the reply with {Offered}/{Total} tools offered (a call to a hidden tool); asking again with all of them.",
+                offeredTools.Count, toolList.Count);
+            offeredTools = toolList;
+            added.Clear();
+            response = await AskModelAsync(messages, offeredTools, added, edition, ct);
+        }
         IReadOnlyList<ChatMessage> lookups = [];
         if (!CalledATool(response) && ThoughtToolCalls.Find(response) is { Count: > 0 } thoughtCalls)
         {
@@ -452,11 +469,12 @@ public sealed class DndChatService(
                 (long heroSnapshotId, string targetClass, CancellationToken toolCt) =>
                     resolutionService.ResolveMulticlassValidityForUserAsync(
                         heroSnapshotId, uid, targetClass, toolCt),
-                name: "check_multiclass",
+                name: "multiclass_prerequisites",
                 description: "Check whether the signed-in user's hero snapshot may multiclass into a " +
                     "given class (targetClass, e.g. \"Rogue\"). Returns allowed/not-allowed with the " +
                     "failed ability-score prerequisite and the reduced proficiency subset the class " +
-                    "grants. Works for any combination, caster or not."));
+                    "grants. Works for any combination, caster or not. With heroSnapshotId 0 (no saved hero) it " +
+                    "gives the class's general ability-score prerequisite."));
 
             toolList.Add(AIFunctionFactory.Create(
                 async (MonsterQuantity[] monsters, long? campaignId = null, int[]? partyLevels = null,

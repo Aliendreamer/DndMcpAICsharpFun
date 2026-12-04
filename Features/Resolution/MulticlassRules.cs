@@ -71,10 +71,14 @@ public static class MulticlassRules
             if (group.All(req => req.Score(sheet) >= 13))
                 return new PrereqResult(true, "");
 
-        // Build a reason from the option groups (e.g. "Strength 13 or Dexterity 13").
-        var options = groups.Select(g => string.Join(" and ", g.Select(r => $"{r.Ability} 13")));
-        return new PrereqResult(false, $"Requires {string.Join(" or ", options)}.");
+        return new PrereqResult(false, $"Requires {Requirement(@class)}.");
     }
+
+    /// <summary>The prerequisite as the rule prints it ("Dexterity 13 and Wisdom 13", "Strength 13 or Dexterity 13"); null for an unknown class.</summary>
+    public static string? Requirement(string @class) =>
+        Prereqs.TryGetValue(@class, out var groups)
+            ? string.Join(" or ", groups.Select(g => string.Join(" and ", g.Select(r => $"{r.Ability} 13"))))
+            : null;
 
     public static IReadOnlyList<string> MulticlassProficiencies(string @class) =>
         ProficiencySubsets.TryGetValue(@class, out var p) ? p : [];

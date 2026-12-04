@@ -553,8 +553,11 @@ public class DndMcpToolsTests
             .search_entities("Divine Smite", type: "Spell", spellLevel: 2, edition: "2014"));
 
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.class.paladin");
-        doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2014] Divine Smite. Starting at 2nd level")
-            .And.NotContain("Improved").And.NotContain("Aura of");
+        var text = doc.RootElement[0].GetProperty("text").GetString()!;
+        text.Should().StartWith("[2014] Divine Smite. Starting at 2nd level").And.NotContain("Aura of");
+        // The section ends at the next feature; Improved Divine Smite, which names it, follows as a later change.
+        text.Split("\n…\n")[0].Should().NotContain("Improved");
+        text.Should().Contain("\n…\nImproved Divine Smite");
         doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).Should().Contain("xphb.spell.divine-smite");
     }
 

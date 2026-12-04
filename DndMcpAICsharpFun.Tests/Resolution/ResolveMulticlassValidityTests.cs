@@ -28,4 +28,23 @@ public sealed class ResolveMulticlassValidityTests
         profs.Should().Contain("martial weapons");
         profs.Should().NotContain("heavy armor");
     }
+
+
+    [Theory]
+    [InlineData("Monk", "requires Dexterity 13 and Wisdom 13")]
+    [InlineData("fighter", "requires Strength 13 or Dexterity 13")]
+    public void Without_a_hero_the_general_prerequisite_is_given(string targetClass, string expected)
+    {
+        // "Which ability scores do I need to multiclass into monk?" asked with no saved hero (heroSnapshotId 0).
+        var fact = CharacterResolutionService.ResolveMulticlassRequirement(targetClass);
+
+        fact.Value.Should().Be(expected);
+        fact.Components.Single(c => c.Label == "proficiencies").Value.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void Without_a_hero_an_unknown_class_says_so()
+    {
+        CharacterResolutionService.ResolveMulticlassRequirement("Necromancer").Value.Should().Be("Unknown class 'Necromancer'.");
+    }
 }

@@ -759,7 +759,7 @@ public sealed class DndChatServiceTests : IDisposable
         await svc.SendAsync("Rate my encounter", false, CancellationToken.None);
 
         var tools = client.LastOptions!.Tools!.OfType<AIFunction>()
-            .Where(t => t.Name is "resolve_character_feature" or "check_multiclass"
+            .Where(t => t.Name is "resolve_character_feature" or "multiclass_prerequisites"
                 or "rate_encounter" or "build_encounter" or "plan_level_up" or "recommend_build"
                 or "critique_build" or "ask_setting_lore" or "ask_rules" or "plan_downtime" or "calculate_crafting"
                 or "generate_npc" or "generate_npc_party" or "prep_session");
@@ -908,6 +908,60 @@ public sealed class DndChatServiceTests : IDisposable
 
         turn.Text.Should().Be("Half the price.");
         turn.OfferedTools.Should().Contain("generate_npc");
+    }
+
+
+    /// <summary>Ollama's ministral parser fails a call to a tool the request does not offer: 500 "tool 'x' not found".</summary>
+    private sealed class HiddenToolRefusingClient(int allTools) : IChatClient
+    {
+        public List<int> OfferedCounts { get; } = [];
+
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            var offered = options?.Tools?.Count ?? 0;
+            OfferedCounts.Add(offered);
+            if (offered < allTools)
+                throw new HttpRequestException("Response status code does not indicate success: 500 (Internal Server Error).",
+                    null, System.Net.HttpStatusCode.InternalServerError);
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Dexterity 13 and Wisdom 13.")));
+        }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task A_refused_call_to_a_hidden_tool_is_asked_again_with_every_tool()
+    {
+        var tools = new[] { AIFunctionFactory.Create(() => "", "search_dnd"), AIFunctionFactory.Create(() => "", "generate_npc") };
+        var client = new HiddenToolRefusingClient(allTools: tools.Length);
+        var svc = CreateService(new FakeChatClient(), tools, queryRouter: BuildQueryRouter(enabled: true), clientOverride: client);
+
+        var turn = await svc.RunTurnAsync(
+            [new ChatMessage(ChatRole.User, "what is my breath weapon")], null, false, CancellationToken.None);
+
+        turn.Text.Should().Be("Dexterity 13 and Wisdom 13.");
+        client.OfferedCounts.Should().Equal(1, 2);
+        turn.OfferedTools.Should().Contain("generate_npc");
+    }
+
+    [Fact]
+    public async Task A_server_error_with_every_tool_offered_is_not_asked_again()
+    {
+        var tools = new[] { AIFunctionFactory.Create(() => "", "search_dnd") };
+        var client = new HiddenToolRefusingClient(allTools: 2);
+        var svc = CreateService(new FakeChatClient(), tools, clientOverride: client);
+
+        var act = () => svc.RunTurnAsync([new ChatMessage(ChatRole.User, "hi")], null, false, CancellationToken.None);
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+        client.OfferedCounts.Should().Equal(1);
     }
 
     [Fact]

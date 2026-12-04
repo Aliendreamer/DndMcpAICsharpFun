@@ -28,7 +28,7 @@ public static class ToolGroups
             ["get_entity"] = StructuredLookup,
             // deterministic character-resolution engine
             ["resolve_character_feature"] = CharacterResolution,
-            ["check_multiclass"] = CharacterResolution,
+            ["multiclass_prerequisites"] = CharacterResolution,
             // deterministic calculators
             ["calculate_crafting"] = Calculators,
             // generation / advice / design

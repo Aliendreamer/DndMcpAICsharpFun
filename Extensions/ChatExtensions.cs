@@ -48,8 +48,11 @@ internal static class ChatExtensions
             // implements MEAI IChatClient, so the FunctionInvocation stack wraps it identically.
             // Explicit HttpClient: the Uri constructor gets the .NET default 100 s timeout, which cut
             // long tool-calling turns (the level-up coach) off mid-answer.
+            var loggers = sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>();
             var chatHttp = Infrastructure.Http.LongRunningHttpClient.Create(
-                new Uri(baseUrl), config.GetValue("Ollama:ChatTimeoutSeconds", 600));
+                new Uri(baseUrl), config.GetValue("Ollama:ChatTimeoutSeconds", 600),
+                loggers is null ? null : new Infrastructure.Http.ErrorBodyLoggingHandler(
+                    loggers.CreateLogger<Infrastructure.Http.ErrorBodyLoggingHandler>()));
             var defaults = new ChatSampling();
             var sampling = new ChatSampling(
                 config.GetValue("Ollama:ChatTemperature", defaults.Temperature),

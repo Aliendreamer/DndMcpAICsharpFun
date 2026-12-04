@@ -575,6 +575,23 @@ public sealed class CharacterResolutionService(
         return new ResolvedFact($"multiclass into {targetClass}", value, components, "ok");
     }
 
+
+    /// <summary>
+    /// The general rule when no saved hero is given (heroSnapshotId 0): "which ability scores do I need to multiclass
+    /// into monk" asked in a chat with no hero. The model calls the multiclass tool anyway; a failure left it guessing.
+    /// </summary>
+    public static ResolvedFact ResolveMulticlassRequirement(string targetClass)
+    {
+        var requirement = MulticlassRules.Requirement(targetClass);
+        var components = new List<ResolvedComponent>
+        {
+            new("prerequisite", requirement ?? "unknown class", null),
+            new("proficiencies", string.Join(", ", MulticlassRules.MulticlassProficiencies(targetClass)), null),
+        };
+        var value = requirement is null ? $"Unknown class '{targetClass}'." : $"requires {requirement}";
+        return new ResolvedFact($"multiclass into {targetClass}", value, components, "ok");
+    }
+
     /// <summary>
     /// Per-ability saving-throw bonus = ability modifier + (proficiency bonus if the STARTING class is
     /// proficient in that save). Pure/computed — no DB, no provenance. Unknown starting class => needsReview.
@@ -684,6 +701,8 @@ public sealed class CharacterResolutionService(
     public async Task<ResolvedFact> ResolveMulticlassValidityForUserAsync(
         long heroSnapshotId, long userId, string targetClass, CancellationToken ct = default)
     {
+        // No hero named: the general rule, reading no one's data.
+        if (heroSnapshotId <= 0) return ResolveMulticlassRequirement(targetClass);
         var snapshot = await heroes.GetSnapshotForUserAsync(heroSnapshotId, userId);
         if (snapshot is null)
             throw new UnauthorizedAccessException("Hero snapshot not found or not owned by the caller.");

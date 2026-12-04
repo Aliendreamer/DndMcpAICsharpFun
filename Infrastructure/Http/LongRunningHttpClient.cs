@@ -7,9 +7,10 @@ namespace DndMcpAICsharpFun.Infrastructure.Http;
 /// </summary>
 public static class LongRunningHttpClient
 {
-    public static HttpClient Create(Uri? baseAddress, int timeoutSeconds)
+    public static HttpClient Create(Uri? baseAddress, int timeoutSeconds, HttpMessageHandler? handler = null)
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(timeoutSeconds) };
+        var client = handler is null ? new HttpClient() : new HttpClient(handler);
+        client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
         if (baseAddress is not null)
             client.BaseAddress = baseAddress;
         return client;

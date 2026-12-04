@@ -116,6 +116,40 @@ public static class FeatureSections
         return null;
     }
 
+    /// <summary>The feature's name as printed in a sentence, across a line break or in any case.</summary>
+    private static Regex Mention(string name)
+    {
+        var words = Regex.Split(name, @"\W+").Where(w => w.Length > 0).Select(Regex.Escape);
+        return new Regex($@"(?<![\p{{L}}\p{{N}}])(?i:{string.Join(@"\W+", words)})(?![\p{{L}}\p{{N}}])",
+            RegexOptions.CultureInvariant, Timeout);
+    }
+
+    private static readonly Regex LevelRow = new(@"^Level\s*[\dlI]+:", RegexOptions.CultureInvariant, Timeout);
+
+    /// <summary>At most this many later features that change the asked one come with its section.</summary>
+    private const int MaxChanges = 2;
+
+    /// <summary>
+    /// Later features, each on its own line, whose text names the feature: they change it ("Font of Inspiration …
+    /// you regain all of your expended uses of Bardic Inspiration when you finish a short or long rest").
+    /// </summary>
+    private static string Changes(string text, int from, Regex ownName)
+    {
+        if (from >= text.Length) return "";
+        var found = new List<string>();
+        var heading = AnyHeading.Match(text, from);
+        while (heading.Success && found.Count < MaxChanges)
+        {
+            var next = heading.Index + 1 < text.Length ? AnyHeading.Match(text, heading.Index + 1) : Match.Empty;
+            var body = text[heading.Index..(next.Success ? next.Index : text.Length)].TrimEnd();
+            var nameAt = ownName.Match(body);
+            // A level row ("Level 6: … features: Aura of Protection") lists the feature; it does not change it.
+            if (nameAt.Success && nameAt.Index > 0 && !LevelRow.IsMatch(body)) found.Add(body);
+            heading = next;
+        }
+        return found.Count == 0 ? "" : "\n…\n" + string.Join("\n…\n", found);
+    }
+
     // Prose again after a table's cells: a capitalised word and six lower-case words ("You can stay in a beast shape").
     private static readonly Regex ProseRun = new(
         @"(?<=\s)\p{Lu}[\p{L}'’-]*(?:[ ]\p{Ll}[\p{L}'’-]*){6}", RegexOptions.CultureInvariant, Timeout);
@@ -148,8 +182,17 @@ public static class FeatureSections
         }
         // ...or sits in the same line when its line break was lost, after a sentence end.
         var inline = InlineHeading.Match(text, Math.Min(inlineFrom, text.Length));
+        var ownName = Mention(name);
         while (inline.Success && inline.Index < end)
         {
+            // A sentence that names the feature itself ("… fails. Once the Bardic Inspiration die is rolled") is not
+            // a run-in heading ("Once the Bardic").
+            var reach = Math.Min(text.Length, inline.Index + inline.Length + name.Length + 2);
+            if (ownName.IsMatch(text[inline.Index..reach]))
+            {
+                inline = InlineHeading.Match(text, inline.Index + inline.Length);
+                continue;
+            }
             // A named table's title joined into the paragraph ("speed. Beast Shapes Level Max. CR …"): its header and
             // rows run on until prose resumes ("You can stay in a beast shape …").
             if (NamedTableTitle(text, start, inline) is not { } title) { end = inline.Index; break; }
@@ -157,7 +200,7 @@ public static class FeatureSections
             if (!prose.Success) break;
             inline = InlineHeading.Match(text, prose.Index);
         }
-        var section = text[start..end].TrimEnd();
+        var section = text[start..end].TrimEnd() + Changes(text, end, ownName);
         if (section.Length <= maxChars) return section;
         var cut = section.LastIndexOfAny(['.', '!', '?'], maxChars - 1);
         return cut >= maxChars / 2 ? section[..(cut + 1)] : section[..maxChars].TrimEnd();
