@@ -456,6 +456,26 @@
       "authentication": {}
     },
     {
+      "_id": "req_books_sync_related_lore",
+      "_type": "request",
+      "parentId": "fld_admin_books",
+      "name": "Sync related lore",
+      "description": "Pushes each non-Lore entity's relatedLore from books/canonical/<slug>.json to its dnd_entities payload related_lore (payload only, never re-embeds). 200 {updated}; 404 unknown book; 409 no canonical file.",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/admin/books/1/sync-related-lore",
+      "headers": [
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        }
+      ],
+      "body": {
+        "mimeType": ""
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
       "_id": "req_books_extract_entities_force",
       "_type": "request",
       "parentId": "fld_admin_books",

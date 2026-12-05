@@ -32,6 +32,13 @@ public interface IEntityVectorStore
     /// </summary>
     Task DeleteStaleForBookAsync(string sourceBook, string keepFileHash, CancellationToken ct = default);
 
+    /// <summary>
+    /// Sets only the <c>related_lore</c> payload of each entity's point (by point id); vectors are never touched
+    /// and nothing is re-embedded. Ids with no point are skipped. Returns the number of points updated.
+    /// </summary>
+    Task<int> SetRelatedLoreAsync(
+        IReadOnlyDictionary<string, IReadOnlyList<string>> byEntityId, CancellationToken ct = default);
+
     Task<EntityEnvelope?> GetByIdAsync(string id, CancellationToken ct = default);
     Task<IList<EntitySearchHit>> SearchAsync(float[] queryVector, EntityFilters filters, int topK, CancellationToken ct = default);
     Task<IReadOnlyDictionary<string, string>> GetDataSourcesAsync(

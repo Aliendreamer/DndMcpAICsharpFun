@@ -38,6 +38,29 @@ public sealed class QdrantEntityVectorStore(
             await client.UpsertAsync(_collection, batch.Select(ToPoint).ToList(), cancellationToken: ct);
     }
 
+    public async Task<int> SetRelatedLoreAsync(
+        IReadOnlyDictionary<string, IReadOnlyList<string>> byEntityId, CancellationToken ct = default)
+    {
+        var updated = 0;
+        foreach (var batch in byEntityId.Chunk(UpsertBatchSize))
+        {
+            var ids = batch.ToDictionary(kv => PointUuid(kv.Key), kv => kv.Value);
+            var found = await client.RetrieveAsync(
+                _collection, [.. ids.Keys], withPayload: false, withVectors: false, cancellationToken: ct);
+            foreach (var point in found)
+            {
+                if (!Guid.TryParse(point.Id.Uuid, out var uuid) || !ids.TryGetValue(uuid, out var lore)) continue;
+                await client.SetPayloadAsync(
+                    _collection,
+                    new Dictionary<string, Value> { [EntityPayloadFields.RelatedLore] = StringList(lore) },
+                    uuid,
+                    cancellationToken: ct);
+                updated++;
+            }
+        }
+        return updated;
+    }
+
     public async Task DeleteByFileHashAsync(string fileHash, CancellationToken ct = default)
     {
         var filter = MatchKeyword(EntityPayloadFields.FileHash, fileHash);
@@ -236,6 +259,9 @@ public sealed class QdrantEntityVectorStore(
 
     private static readonly Guid s_entityNs = new("6ba7b810-9dad-11d1-80b4-00c04fd430c8");
 
+    private static Guid PointUuid(string entityId) =>
+        Guid.Parse(UuidV5.Create(s_entityNs, System.Text.Encoding.UTF8.GetBytes(entityId)).ToString());
+
     private static PointStruct ToPoint(EntityPoint p)
     {
         var payload = new Dictionary<string, Value>
@@ -261,6 +287,8 @@ public sealed class QdrantEntityVectorStore(
         if (p.Envelope.Page is { } page) payload[EntityPayloadFields.Page] = page;
         if (p.Envelope.Keywords.Count > 0)
             payload[EntityPayloadFields.Keywords] = StringList(p.Envelope.Keywords);
+        if (p.Envelope.RelatedLore is { } relatedLore)
+            payload[EntityPayloadFields.RelatedLore] = StringList(relatedLore);
         if (p.Envelope.Notes is { Count: > 0 } notes)
         {
             payload[EntityPayloadFields.Notes] = string.Join("\n", notes.Select(n => string.IsNullOrWhiteSpace(n.By) ? n.Text : $"{n.Text} —{n.By}"));
@@ -271,7 +299,7 @@ public sealed class QdrantEntityVectorStore(
 
         var point = new PointStruct
         {
-            Id = new PointId { Uuid = UuidV5.Create(s_entityNs, System.Text.Encoding.UTF8.GetBytes(p.Envelope.Id)).ToString() },
+            Id = new PointId { Uuid = PointUuid(p.Envelope.Id).ToString() },
             Vectors = p.Vectors.ToArray(),
         };
         foreach (var (k, v) in payload) point.Payload[k] = v;
@@ -363,7 +391,10 @@ public sealed class QdrantEntityVectorStore(
             Keywords: p.TryGetValue(EntityPayloadFields.Keywords, out var kw) && kw.ListValue is { } kwList
                 ? kwList.Values.Select(v => v.StringValue).ToList()
                 : (IReadOnlyList<string>)Array.Empty<string>(),
-            Notes: ReadNotes(p));
+            Notes: ReadNotes(p),
+            RelatedLore: p.TryGetValue(EntityPayloadFields.RelatedLore, out var rl) && rl.ListValue is { } rlList
+                ? rlList.Values.Select(v => v.StringValue).ToList()
+                : null);
     }
 
     private static IReadOnlyList<EntityNote>? ReadNotes(Google.Protobuf.Collections.MapField<string, Value> p)

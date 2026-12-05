@@ -85,6 +85,19 @@ public sealed class RecordingEntityVectorStore : IEntityVectorStore
     public Task<EntityEnvelope?> GetByIdAsync(string id, CancellationToken ct = default)
         => Task.FromResult(_store.TryGetValue(id, out var v) ? v.Env : (EntityEnvelope?)null);
 
+    public Task<int> SetRelatedLoreAsync(
+        IReadOnlyDictionary<string, IReadOnlyList<string>> byEntityId, CancellationToken ct = default)
+    {
+        var n = 0;
+        foreach (var (id, lore) in byEntityId)
+        {
+            if (!_store.TryGetValue(id, out var v)) continue;
+            _store[id] = (v.Env with { RelatedLore = lore }, v.FileHash);
+            n++;
+        }
+        return Task.FromResult(n);
+    }
+
     public Task<IReadOnlyDictionary<string, EntityEnvelope>> GetByIdsAsync(
         IReadOnlyList<string> entityIds, CancellationToken ct = default)
         => Task.FromResult<IReadOnlyDictionary<string, EntityEnvelope>>(

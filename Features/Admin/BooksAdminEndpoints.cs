@@ -31,6 +31,7 @@ public static partial class BooksAdminEndpoints
         group.MapPost("/books/{id:int}/extract-entities", ExtractEntities).DisableAntiforgery();
         group.MapPost("/books/{id:int}/extract-programmatic", ExtractProgrammatic).DisableAntiforgery();
         group.MapPost("/books/{id:int}/apply-overrides", ApplyOverrides).DisableAntiforgery();
+        group.MapPost("/books/{id:int}/sync-related-lore", SyncRelatedLore).DisableAntiforgery();
         group.MapGet("/books/{id:int}/entity-recall", EntityRecall);
         group.MapGet("/books/{id:int}/coverage", GetCoverage);
         group.MapPost("/books/{id:int}/backfill-entities", BackfillEntities).DisableAntiforgery();
@@ -163,6 +164,33 @@ public static partial class BooksAdminEndpoints
         {
             return Results.Conflict(ex.Message);
         }
+    }
+
+    /// <summary>Pushes each non-Lore entity's relatedLore from the canonical file to its Qdrant payload (payload only, no re-embedding).</summary>
+    private static async Task<IResult> SyncRelatedLore(
+        int id,
+        [FromServices] IIngestionTracker tracker,
+        [FromServices] CanonicalJsonLoader loader,
+        [FromServices] Features.VectorStore.Entities.IEntityVectorStore store,
+        [FromServices] IOptions<EntityIngestionOptions> entityOptions,
+        CancellationToken ct)
+    {
+        var record = await tracker.GetByIdAsync(id, ct);
+        if (record is null)
+            return Results.NotFound($"Book with id {id} not found");
+
+        var slug = EntityIdSlug.BookSlug(record);
+        var path = Path.Combine(entityOptions.Value.CanonicalDirectory, slug + ".json");
+        if (!File.Exists(path))
+            return Results.Conflict($"No canonical file found at {path}");
+
+        var file = await loader.LoadAsync(path, ct);
+        var byId = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var e in file.Entities.Where(e => e.Type != EntityType.Lore))
+            byId[e.Id] = e.RelatedLore ?? [];
+
+        var updated = await store.SetRelatedLoreAsync(byId, ct);
+        return Results.Ok(new { updated });
     }
 
     private static async Task<IResult> ExtractEntities(
