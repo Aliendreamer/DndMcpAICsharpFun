@@ -622,6 +622,31 @@ public sealed class DndChatService(
                         {
                             return new { error = "marketValue must be a positive gold amount." };
                         }
+                        if (edition == DndVersion.Edition2024)
+                        {
+                            var n24 = CraftingMath.CraftNonmagical2024(marketValue.Value, crafters ?? 1);
+                            const string nonmagical24Citation = "Player's Handbook (2024) — Crafting Nonmagical Items";
+                            if ((crafters ?? 1) > 2)
+                            {
+                                return new
+                                {
+                                    kind = "nonmagical",
+                                    materialsGp = n24.MaterialsGp,
+                                    days = n24.Days,
+                                    crafters = n24.Crafters,
+                                    citation = nonmagical24Citation,
+                                    note = "Normally only one other character can assist (PHB 2024); the DM may allow more."
+                                };
+                            }
+                            return new
+                            {
+                                kind = "nonmagical",
+                                materialsGp = n24.MaterialsGp,
+                                days = n24.Days,
+                                crafters = n24.Crafters,
+                                citation = nonmagical24Citation
+                            };
+                        }
                         var n = CraftingMath.CraftNonmagical(marketValue.Value, crafters ?? 1);
                         return new
                         {
@@ -639,6 +664,19 @@ public sealed class DndChatService(
                     if (parsed is null)
                     {
                         return new { error = "Unknown rarity. Use common, uncommon, rare, very rare, or legendary." };
+                    }
+                    if (edition == DndVersion.Edition2024)
+                    {
+                        var m24 = CraftingMath.CraftMagicItem2024(parsed.Value);
+                        return new
+                        {
+                            kind = "magic-item",
+                            rarity = m24.Rarity.ToString(),
+                            days = m24.Days,
+                            goldCostGp = m24.GoldCostGp,
+                            citation = "Dungeon Master's Guide (2024) — Crafting Magic Items",
+                            note = "Consumable items other than Spell Scrolls take half the time and cost (DMG 2024)."
+                        };
                     }
                     var m = CraftingMath.CraftMagicItem(parsed.Value);
                     return new

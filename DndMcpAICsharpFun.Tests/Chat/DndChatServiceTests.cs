@@ -1804,4 +1804,142 @@ public sealed class DndChatServiceTests : IDisposable
         turn.Text.Should().Be("Shadar-kai have Blessing of the Raven Queen.");
         turn.AskedBooks.Should().BeNullOrEmpty();
     }
+
+    private static IEntityRetrievalService EditionCapturingSearch(List<string?> editions)
+    {
+        var s = Substitute.For<IEntityRetrievalService>();
+        s.SearchDiagnosticAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>())
+            .Returns(ci => { editions.Add(ci.Arg<EntitySearchQuery>().Edition); return new List<EntityDiagnosticResult>(); });
+        return s;
+    }
+
+    private async Task<AIFunction> ToolIn2024Async(string name, NpcGenerationService? npcs = null,
+        DndMcpAICsharpFun.Features.CharacterAdvice.BuildRecommenderService? recommender = null)
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(9),
+            npcGenerationService: npcs, buildRecommenderService: recommender);
+        await svc.SendAsync("we use the 2024 rules", false, CancellationToken.None);
+        return client.LastOptions!.Tools!.OfType<AIFunction>().Single(t => t.Name == name);
+    }
+
+    [Fact]
+    public async Task GenerateNpcTool_passes_the_chats_edition()
+    {
+        var editions = new List<string?>();
+        var tool = await ToolIn2024Async("generate_npc", BuildNpcGenerationService(EditionCapturingSearch(editions)));
+
+        await tool.InvokeAsync(ToArgs(new { concept = "x", archetype = "Spy", maxCr = (double?)null }), CancellationToken.None);
+
+        editions.Should().NotBeEmpty().And.OnlyContain(e => e == "Edition2024");
+    }
+
+    [Fact]
+    public async Task GenerateNpcPartyTool_passes_the_chats_edition()
+    {
+        var editions = new List<string?>();
+        var tool = await ToolIn2024Async("generate_npc_party", BuildNpcGenerationService(EditionCapturingSearch(editions)));
+
+        await tool.InvokeAsync(ToArgs(new { theme = "temple cult" }), CancellationToken.None);
+
+        editions.Should().NotBeEmpty().And.OnlyContain(e => e == "Edition2024");
+    }
+
+    [Fact]
+    public async Task RecommendBuildTool_passes_the_chats_edition()
+    {
+        var editions = new List<string?>();
+        var tool = await ToolIn2024Async("recommend_build",
+            recommender: BuildBuildRecommenderService(EditionCapturingSearch(editions)));
+
+        await tool.InvokeAsync(ToArgs(new { className = "Fighter", concept = "tank", targetLevel = (int?)null }), CancellationToken.None);
+
+        editions.Should().NotBeEmpty().And.OnlyContain(e => e == "Edition2024");
+    }
+
+    [Fact]
+    public async Task MulticlassPrerequisitesTool_without_a_hero_uses_the_chats_edition()
+    {
+        var tool = await ToolIn2024Async("multiclass_prerequisites");
+
+        var result = await tool.InvokeAsync(ToArgs(new { heroSnapshotId = 0L, targetClass = "Artificer" }), CancellationToken.None);
+
+        result!.ToString().Should().Contain("not in the 2024 rules");
+    }
+
+    [Fact]
+    public async Task CalculateCraftingTool_2024_nonmagical_uses_the_2024_maths_and_cites_the_PHB_2024()
+    {
+        var tool = await ToolIn2024Async("calculate_crafting");
+
+        var json = (JsonElement)(await tool.InvokeAsync(ToArgs(new { marketValue = 1000, crafters = (int?)null }), CancellationToken.None))!;
+
+        var expected = DndMcpAICsharpFun.Features.Crafting.CraftingMath.CraftNonmagical2024(1000);
+        json.GetProperty("kind").GetString().Should().Be("nonmagical");
+        json.GetProperty("materialsGp").GetInt32().Should().Be(expected.MaterialsGp).And.Be(500);
+        json.GetProperty("days").GetInt32().Should().Be(expected.Days).And.Be(100);
+        json.GetProperty("crafters").GetInt32().Should().Be(1);
+        json.GetProperty("citation").GetString().Should().Be("Player's Handbook (2024) — Crafting Nonmagical Items");
+        json.TryGetProperty("note", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CalculateCraftingTool_2024_nonmagical_reports_the_two_crafter_cap()
+    {
+        var tool = await ToolIn2024Async("calculate_crafting");
+
+        var json = (JsonElement)(await tool.InvokeAsync(ToArgs(new { marketValue = 1000, crafters = 5 }), CancellationToken.None))!;
+
+        json.GetProperty("crafters").GetInt32().Should().Be(2);
+        json.GetProperty("days").GetInt32().Should().Be(50);
+        json.GetProperty("note").GetString().Should().Be(
+            "Normally only one other character can assist (PHB 2024); the DM may allow more.");
+    }
+
+    [Fact]
+    public async Task CalculateCraftingTool_2024_magic_item_uses_the_DMG_2024_table()
+    {
+        var tool = await ToolIn2024Async("calculate_crafting");
+
+        var json = (JsonElement)(await tool.InvokeAsync(ToArgs(new { rarity = "rare" }), CancellationToken.None))!;
+
+        json.GetProperty("kind").GetString().Should().Be("magic-item");
+        json.GetProperty("rarity").GetString().Should().Be("Rare");
+        json.GetProperty("days").GetInt32().Should().Be(50);
+        json.GetProperty("goldCostGp").GetInt32().Should().Be(2000);
+        json.GetProperty("citation").GetString().Should().Be("Dungeon Master's Guide (2024) — Crafting Magic Items");
+        json.GetProperty("note").GetString().Should().Be(
+            "Consumable items other than Spell Scrolls take half the time and cost (DMG 2024).");
+    }
+
+    [Fact]
+    public async Task CalculateCraftingTool_2014_output_has_no_note()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(9));
+        await svc.SendAsync("crafting", false, CancellationToken.None);
+        var tool = client.LastOptions!.Tools!.OfType<AIFunction>().Single(t => t.Name == "calculate_crafting");
+
+        var json = (JsonElement)(await tool.InvokeAsync(ToArgs(new { rarity = "rare" }), CancellationToken.None))!;
+
+        json.TryGetProperty("note", out _).Should().BeFalse();
+        json.GetProperty("citation").GetString().Should().Be("Xanathar's Guide to Everything — Crafting Magic Items");
+    }
+
+    [Fact]
+    public async Task Companion_tool_names_and_parameters_are_unchanged()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(9));
+        await svc.SendAsync("hello", false, CancellationToken.None);
+        var tools = client.LastOptions!.Tools!.OfType<AIFunction>().ToDictionary(t => t.Name);
+
+        string[] Params(string n) => tools[n].JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToArray();
+
+        Params("calculate_crafting").Should().BeEquivalentTo("marketValue", "rarity", "crafters");
+        Params("generate_npc").Should().BeEquivalentTo("concept", "archetype", "maxCr");
+        Params("generate_npc_party").Should().BeEquivalentTo("theme");
+        Params("recommend_build").Should().BeEquivalentTo("className", "concept", "targetLevel");
+        Params("multiclass_prerequisites").Should().BeEquivalentTo("heroSnapshotId", "targetClass");
+    }
 }
