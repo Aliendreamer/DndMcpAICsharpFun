@@ -27,6 +27,7 @@ services:
       - McpClient__Url=http://localhost:5101/mcp
       - BookExtractor__ServiceUrl=http://book-extractor:8000
       - Postgres__Host=postgres
+      - OpenTelemetry__OtlpEndpoint=http://otel-collector:4317
       - Postgres__Password=${POSTGRES_PASSWORD:-dnd}
       # Login cookies survive rebuilds: Data Protection keys live on a named volume, not in the container.
       - DataProtection__KeysPath=/dp-keys

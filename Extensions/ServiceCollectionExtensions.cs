@@ -32,6 +32,7 @@ using OllamaSharp;
 
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 using Qdrant.Client;
 
@@ -256,10 +257,10 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<IChatClient>(sp => sp.GetRequiredService<OllamaApiClient>());
         services.AddSingleton<IEntityExtractionLlmClient>(sp =>
             ActivatorUtilities.CreateInstance<OllamaEntityExtractionClient>(
-                sp, sp.GetRequiredService<OllamaApiClient>()));
+                sp, InstrumentedOllama(sp, configuration)));
         services.AddScoped<IGroundingJudge>(sp =>
             ActivatorUtilities.CreateInstance<QwenGroundingJudge>(
-                sp, sp.GetRequiredService<OllamaApiClient>()));
+                sp, InstrumentedOllama(sp, configuration)));
         services.AddScoped<IGroundingCascade, GroundingCascade>();
         services.AddSingleton(sp =>
         {
@@ -347,19 +348,41 @@ internal static class ServiceCollectionExtensions
         return services;
     }
 
+    // The long-timeout Ollama client wrapped with call telemetry, for the non-chat model consumers.
+    private static IChatClient InstrumentedOllama(IServiceProvider sp, IConfiguration configuration) =>
+        ((IChatClient)sp.GetRequiredService<OllamaApiClient>()).AsBuilder()
+            .UseAiTelemetry(sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(),
+                configuration.GetSection("OpenTelemetry").Get<OpenTelemetryOptions>()?.AiSensitiveData ?? false)
+            .Build();
+
     internal static IServiceCollection AddObservability(this IServiceCollection services, IConfiguration configuration)
     {
         var otelOptions = configuration.GetSection("OpenTelemetry").Get<OpenTelemetryOptions>() ?? new OpenTelemetryOptions();
         if (!otelOptions.Enabled)
             return services;
 
-        services.AddOpenTelemetry()
+        var otlp = string.IsNullOrWhiteSpace(otelOptions.OtlpEndpoint) ? null : new Uri(otelOptions.OtlpEndpoint);
+        var otel = services.AddOpenTelemetry()
             .ConfigureResource(r => r.AddService(otelOptions.ServiceName))
-            .WithMetrics(metrics => metrics
-                .AddAspNetCoreInstrumentation()
-                .AddHttpClientInstrumentation()
-                .AddRuntimeInstrumentation()
-                .AddPrometheusExporter());
+            .WithMetrics(metrics =>
+            {
+                metrics
+                    .AddAspNetCoreInstrumentation()
+                    .AddHttpClientInstrumentation()
+                    .AddRuntimeInstrumentation()
+                    .AddMeter(AiTelemetry.SourceName)
+                    .AddPrometheusExporter();
+                if (otlp is not null) metrics.AddOtlpExporter(o => o.Endpoint = otlp);
+            })
+            .WithTracing(tracing =>
+            {
+                tracing
+                    .AddAspNetCoreInstrumentation(o => o.Filter = ctx =>
+                        !ctx.Request.Path.StartsWithSegments("/health") && !ctx.Request.Path.StartsWithSegments("/metrics"))
+                    .AddHttpClientInstrumentation()
+                    .AddSource(AiTelemetry.SourceName);
+                if (otlp is not null) tracing.AddOtlpExporter(o => o.Endpoint = otlp);
+            });
 
         return services;
     }

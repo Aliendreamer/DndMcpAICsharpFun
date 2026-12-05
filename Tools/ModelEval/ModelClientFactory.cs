@@ -1,3 +1,5 @@
+using DndMcpAICsharpFun.Infrastructure;
+
 using Microsoft.Extensions.AI;
 
 using OllamaSharp;
@@ -14,6 +16,7 @@ internal static class ModelClientFactory
         ((IChatClient)new OllamaApiClient(new Uri(a.BaseUrl), a.Model))
             .AsBuilder()
             .UseFunctionInvocation()
+            .UseAiTelemetry(null, sensitiveData: false)
             .Build();
 
     /// <summary>

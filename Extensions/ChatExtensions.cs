@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Features.Lore;
 using DndMcpAICsharpFun.Features.Npc;
 using DndMcpAICsharpFun.Features.Rules;
 using DndMcpAICsharpFun.Features.SessionPrep;
+using DndMcpAICsharpFun.Infrastructure;
 
 using Microsoft.Extensions.AI;
 
@@ -70,7 +71,8 @@ internal static class ChatExtensions
                 };
             return BuildChatClient(chatHttp, chatModel, config.GetValue("Ollama:ChatContextTokens", 12288), sampling,
                 sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(), namedEntityId,
-                sp.GetService<Microsoft.Extensions.Options.IOptions<Features.Retrieval.RetrievalOptions>>()?.Value.EntityWholeMaxChars ?? 14000);
+                sp.GetService<Microsoft.Extensions.Options.IOptions<Features.Retrieval.RetrievalOptions>>()?.Value.EntityWholeMaxChars ?? 14000,
+                config.GetSection("OpenTelemetry").Get<Infrastructure.OpenTelemetryOptions>()?.AiSensitiveData ?? false);
         });
         // chat-query-router: pre-LLM tool-set narrowing. Options bind from "ChatQueryRouter"
         // (env overrides live; appsettings git-crypt-masked). ExemplarIndex is a singleton so the
@@ -112,7 +114,8 @@ internal static class ChatExtensions
     internal static IChatClient BuildChatClient(
         HttpClient http, string model, int contextTokens, ChatSampling? sampling = null,
         Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null,
-        Func<string, CancellationToken, Task<IReadOnlyList<Features.Retrieval.Entities.NamedMatch>>>? namedEntityId = null, int entityMaxChars = 14000)
+        Func<string, CancellationToken, Task<IReadOnlyList<Features.Retrieval.Entities.NamedMatch>>>? namedEntityId = null, int entityMaxChars = 14000,
+        bool aiSensitiveData = false)
     {
         var s = sampling ?? new ChatSampling();
         IChatClient inner = new OllamaApiClient(http, model);
@@ -134,6 +137,10 @@ internal static class ChatExtensions
                 c, namedEntityId, entityMaxChars, loggerFactory?.CreateLogger<NamedEntityBackstopChatClient>()))
             // Innermost, so every request that ends in tool results (each tool round) carries the closing message.
             .Use(c => new Features.Chat.AnswerFromResultsChatClient(c))
+            // Beneath function invocation on purpose: FunctionInvokingChatClient finds its ActivitySource through
+            // this client, which is what gives every tool call its own span. Being innermost it also records the
+            // final request (sampling options, closing message) per model call.
+            .UseAiTelemetry(loggerFactory, aiSensitiveData)
             .Build();
     }
 }
