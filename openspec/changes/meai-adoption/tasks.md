@@ -59,8 +59,8 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 
 - [x] 7.1 Microsoft.ML.Tokenizers 0.22 → 3.0 (cross-encoder reranker) — verify: test pins identical token ids for fixed texts before/after; live search results byte-identical to a pre-change snapshot
 - [x] 7.2 ModelContextProtocol + .AspNetCore 1.3 → 2.4.1 — verify: build 0 warnings, MCP snapshots unchanged, live personal-key edition checks (missing/invalid/2014/optional), one chat turn through the loopback MCP client
-- [ ] 7.3 Test stack: xunit v2 → v3 (runner 4), FluentAssertions 6.12 → 8.11, NSubstitute 5 → 6 — verify: same test count, all green
-- [ ] 7.4 Commit phase 7 (one commit per package); owner checkpoint (show rulings before closing)
+- [x] 7.3 Test stack: xunit v2 → v3 (runner 4), FluentAssertions 6.12 → 8.11, NSubstitute 5 → 6 — verify: same test count, all green
+- [x] 7.4 Commit phase 7 (one commit per package); owner checkpoint (show rulings before closing)
 
 ## 6. Chat-reducer trial
 
@@ -105,3 +105,8 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 - 2026-12-05 phase 7.2: MCP SDK 2.4.1, stateless HTTP (owner 1a). Live: shared key 6 tools without handshake, personal key
   20 tools + edition errors unchanged, 401 on the request after revoke, GET 405, chat via loopback OK. Owner OK'd rulings
   (session tests replaced by per-request ones). fetch.sh simplified to one stateless tools/list; .http/Insomnia say 405.
+- 2026-12-05 phase 7.3: NSubstitute 6.2, FluentAssertions 8.11 (one rename, no meaning change), xunit.v3 4.0.4 on the
+  Microsoft Testing Platform (global.json; command `dotnet test --project DndMcpAICsharpFun.Tests`), xUnit1051 fixed at 767
+  sites (owner 4a). Two Qdrant test classes now delete their collections (container nofile limit). Owner 5b: coverlet →
+  Microsoft.Testing.Extensions.CodeCoverage 18.12 (`--coverage --coverage-output-format cobertura` → TestResults/;
+  first run 80.3% lines, 36068/44908). 3072/3072.
