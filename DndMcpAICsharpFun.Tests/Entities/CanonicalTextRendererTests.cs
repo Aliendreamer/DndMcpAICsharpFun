@@ -149,6 +149,21 @@ public class CanonicalTextRendererTests
     // specific ValueKind without checking first) that make such sparse/irregular records throw.
 
     [Fact]
+    public void Monster_renderer_prints_formula_hp_and_ac_as_printed_for_a_steel_defender_shaped_block()
+    {
+        var fields = Parse("""
+            { "size": ["M"], "type": "construct", "alignment": ["U"],
+              "ac": [ { "special": "15 (natural armor)" } ],
+              "hp": { "special": "2 + your Intelligence modifier + five times your artificer level (the defender has a number of Hit Dice [d8s] equal to your artificer level)" },
+              "cr": {}, "str": 14 }
+            """);
+        var text = new EntityCanonicalTextDispatcher().Render(BuildEnvelope(EntityType.Monster, "Steel Defender", fields));
+        text.Should().Contain("AC 15 (natural armor)");
+        text.Should().Contain("HP 2 + your Intelligence modifier + five times your artificer level (the defender");
+        text.Should().NotContain("HP 0").And.NotContain("AC ?");
+    }
+
+    [Fact]
     public void Monster_renderer_handles_real_sacred_statue_sparse_fields_Mtf()
     {
         var fields = Parse("""

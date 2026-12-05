@@ -28,6 +28,15 @@ public sealed class MonsterHpTests
     }
 
     [Fact]
+    public void Formula_only_hp_has_no_number_and_does_not_throw()
+    {
+        MonsterHp.TryRead(Fields("{\"hp\":{\"special\":\"2 + your Intelligence modifier\"}}"), out var avg, out var formula)
+            .Should().BeFalse();
+        avg.Should().Be(0);
+        formula.Should().BeNull();
+    }
+
+    [Fact]
     public void Missing_hp_returns_false()
     {
         MonsterHp.TryRead(Fields("{\"cr\":\"1/4\"}"), out var avg, out var formula).Should().BeFalse();

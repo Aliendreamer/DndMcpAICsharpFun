@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace DndMcpAICsharpFun.Domain.Entities.Fields;
 
-public sealed record MonsterHp(int Average, string? Formula = null, string? Special = null);
+public sealed record MonsterHp(int? Average = null, string? Formula = null, string? Special = null);
 
 public sealed record MonsterBlock(string Name, IReadOnlyList<JsonElement>? Entries = null);
 

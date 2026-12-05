@@ -53,8 +53,14 @@ public sealed class MonsterCanonicalTextRenderer
         // HP
         if (f.Hp is { } hp)
         {
-            var hpFormula = hp.Formula is not null ? $" ({hp.Formula})" : "";
-            sb.AppendLine($"HP {hp.Average}{hpFormula}");
+            // A printed formula ("2 + your Intelligence modifier + ...") has no average; serve it as printed.
+            if (hp.Average is { } avg)
+            {
+                var hpFormula = hp.Formula is not null ? $" ({hp.Formula})" : "";
+                sb.AppendLine($"HP {avg}{hpFormula}");
+            }
+            else if (!string.IsNullOrWhiteSpace(hp.Special))
+                sb.AppendLine($"HP {hp.Special}");
         }
 
         // Speed
@@ -242,6 +248,9 @@ public sealed class MonsterCanonicalTextRenderer
         if (ac.ValueKind == JsonValueKind.Object && ac.TryGetProperty("ac", out var acProp)
             && acProp.ValueKind == JsonValueKind.Number && acProp.TryGetInt32(out var acN))
             return acN.ToString();
+        if (ac.ValueKind == JsonValueKind.Object && ac.TryGetProperty("special", out var sp)
+            && sp.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(sp.GetString()))
+            return sp.GetString()!;
         return "?";
     }
 

@@ -48,6 +48,20 @@ public sealed class NpcGenerationServiceTests
         npc.StatBlock.Cr.Should().Be(1);
     }
 
+    [Fact]
+    public async Task Formula_only_hp_gives_a_block_without_a_hp_number()
+    {
+        var full = new EntityFullResult(new EntityEnvelope("tce.monster.x", EntityType.Monster, "Spy", "TCE", "Edition2014", null,
+            new FirstAppearance("TCE", "Edition2014"), [], [], "X\nHP 2 + your level",
+            JsonDocument.Parse("""{"cr":"1","hp":{"special":"2 + your level"},"str":10}""").RootElement));
+        var svc = new NpcGenerationService(Search(Diag("tce.monster.x", "Spy", "1"), full));
+
+        var npc = await svc.GenerateAsync("c", "Spy", maxCr: null, DndVersion.Edition2014, CancellationToken.None);
+
+        npc.StatBlock!.Hp.Should().BeNull();
+        npc.StatBlock.Str.Should().Be(10);
+    }
+
     [Theory]
     [InlineData(DndVersion.Edition2014, "MM")]
     [InlineData(DndVersion.Edition2024, "XMM")]
