@@ -94,28 +94,28 @@ public sealed class MulticlassSpellcastingTests
     public void Single_class_paladin_reads_the_half_caster_table_at_class_level()
     {
         var s = MulticlassSpellcasting.ResolveSlotSource([C("Paladin", 5)], DndVersion.Edition2014);
-        s.Kind.Should().Be("half"); s.Level.Should().Be(5);   // NOT combined level 2
+        s.Kind.Should().Be(MulticlassSpellcasting.SlotKind.Half); s.Level.Should().Be(5);   // NOT combined level 2
     }
 
     [Fact]
     public void Single_class_eldritch_knight_reads_the_third_caster_table_at_class_level()
     {
         var s = MulticlassSpellcasting.ResolveSlotSource([C("Fighter", 7, "Eldritch Knight")], DndVersion.Edition2014);
-        s.Kind.Should().Be("third"); s.Level.Should().Be(7);  // NOT combined level 2
+        s.Kind.Should().Be(MulticlassSpellcasting.SlotKind.Third); s.Level.Should().Be(7);  // NOT combined level 2
     }
 
     [Fact]
     public void Single_class_wizard_uses_the_multiclass_table_which_coincides()
     {
         var s = MulticlassSpellcasting.ResolveSlotSource([C("Wizard", 5)], DndVersion.Edition2014);
-        s.Kind.Should().Be("multiclass"); s.Level.Should().Be(5);
+        s.Kind.Should().Be(MulticlassSpellcasting.SlotKind.Multiclass); s.Level.Should().Be(5);
     }
 
     [Fact]
     public void Two_spellcasting_classes_use_the_combined_multiclass_table()
     {
         var s = MulticlassSpellcasting.ResolveSlotSource([C("Paladin", 6), C("Sorcerer", 2)], DndVersion.Edition2014);
-        s.Kind.Should().Be("multiclass"); s.Level.Should().Be(5);  // ⌊6/2⌋+2
+        s.Kind.Should().Be(MulticlassSpellcasting.SlotKind.Multiclass); s.Level.Should().Be(5);  // ⌊6/2⌋+2
     }
 
     [Fact]
@@ -123,6 +123,34 @@ public sealed class MulticlassSpellcastingTests
     {
         // Warlock is Pact (not a "spellcasting class" for the fork); Paladin is the sole caster class.
         var s = MulticlassSpellcasting.ResolveSlotSource([C("Warlock", 3), C("Paladin", 2)], DndVersion.Edition2014);
-        s.Kind.Should().Be("half"); s.Level.Should().Be(2);
+        s.Kind.Should().Be(MulticlassSpellcasting.SlotKind.Half); s.Level.Should().Be(2);
+    }
+
+    [Fact]
+    public void Pure_warlock_and_non_casters_resolve_to_the_none_source()
+    {
+        var s = MulticlassSpellcasting.ResolveSlotSource([C("Warlock", 5), C("Fighter", 3)], DndVersion.Edition2014);
+        s.Kind.Should().Be(MulticlassSpellcasting.SlotKind.None); s.Level.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(MulticlassSpellcasting.SlotKind.Half, DndVersion.Edition2014, MulticlassSlotTableSeeder.HalfCasterTableId)]
+    [InlineData(MulticlassSpellcasting.SlotKind.Third, DndVersion.Edition2014, MulticlassSlotTableSeeder.ThirdCasterTableId)]
+    [InlineData(MulticlassSpellcasting.SlotKind.Multiclass, DndVersion.Edition2014, MulticlassSlotTableSeeder.TableId)]
+    [InlineData(MulticlassSpellcasting.SlotKind.Half, DndVersion.Edition2024, MulticlassSlotTableSeeder.HalfCasterTableId2024)]
+    [InlineData(MulticlassSpellcasting.SlotKind.Third, DndVersion.Edition2024, MulticlassSlotTableSeeder.ThirdCasterTableId2024)]
+    [InlineData(MulticlassSpellcasting.SlotKind.Multiclass, DndVersion.Edition2024, MulticlassSlotTableSeeder.TableId2024)]
+    public void TableIdFor_maps_each_kind_and_edition(MulticlassSpellcasting.SlotKind kind, DndVersion edition, string expected)
+        => MulticlassSlotTableSeeder.TableIdFor(kind, edition).Should().Be(expected);
+
+    [Fact]
+    public void SlotsForCasterLevel_none_is_all_zero_and_multiclass_reads_the_table()
+    {
+        MulticlassSlotTableSeeder.SlotsForCasterLevel(
+            new MulticlassSpellcasting.SlotSource(MulticlassSpellcasting.SlotKind.None, 0), DndVersion.Edition2014)
+            .Should().Equal(new int[9]);
+        MulticlassSlotTableSeeder.SlotsForCasterLevel(
+            new MulticlassSpellcasting.SlotSource(MulticlassSpellcasting.SlotKind.Multiclass, 1), DndVersion.Edition2014)
+            .Should().Equal(2, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 }

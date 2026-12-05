@@ -79,12 +79,12 @@ public sealed class MulticlassSlotTableSeeder(IDbContextFactory<AppDbContext> db
         TableId2024, HalfCasterTableId2024, ThirdCasterTableId2024,
     };
 
-    public static string TableIdFor(string kind, DndVersion edition) => (kind, edition == DndVersion.Edition2024) switch
+    public static string TableIdFor(MulticlassSpellcasting.SlotKind kind, DndVersion edition) => (kind, edition == DndVersion.Edition2024) switch
     {
-        ("half", false) => HalfCasterTableId,
-        ("third", false) => ThirdCasterTableId,
-        ("half", true) => HalfCasterTableId2024,
-        ("third", true) => ThirdCasterTableId2024,
+        (MulticlassSpellcasting.SlotKind.Half, false) => HalfCasterTableId,
+        (MulticlassSpellcasting.SlotKind.Third, false) => ThirdCasterTableId,
+        (MulticlassSpellcasting.SlotKind.Half, true) => HalfCasterTableId2024,
+        (MulticlassSpellcasting.SlotKind.Third, true) => ThirdCasterTableId2024,
         (_, true) => TableId2024,
         _ => TableId,
     };
@@ -144,10 +144,12 @@ public sealed class MulticlassSlotTableSeeder(IDbContextFactory<AppDbContext> db
         var is2024 = edition == DndVersion.Edition2024;
         var table = src.Kind switch
         {
-            "half" => is2024 ? HalfCasterSlots2024 : HalfCasterSlots,
-            "third" => ThirdCasterSlots,
-            "multiclass" => Slots,
-            _ => null,
+            MulticlassSpellcasting.SlotKind.Half => is2024 ? HalfCasterSlots2024 : HalfCasterSlots,
+            MulticlassSpellcasting.SlotKind.Third => ThirdCasterSlots,
+            MulticlassSpellcasting.SlotKind.Multiclass => Slots,
+            MulticlassSpellcasting.SlotKind.None => null,
+            // Enums are not exhaustive-checked for out-of-range values (CS8524); guard like CraftingMath does.
+            _ => throw new ArgumentOutOfRangeException(nameof(src), src.Kind, "Unknown slot kind."),
         };
         if (table is null || src.Level < 1 || src.Level > table.Length)
             return new int[9];

@@ -109,7 +109,7 @@ public sealed class BuildCritiqueService(HeroRepository heroes, IEntityRetrieval
         // table would be meaningless, so honest-degrade by skipping the check entirely (same pattern the
         // DC/attack checks above use when the recorded value is unset).
         var slotSource = MulticlassSpellcasting.ResolveSlotSource(sheet.Classes, edition);
-        if (slotSource.Kind != "none")
+        if (slotSource.Kind != MulticlassSpellcasting.SlotKind.None)
         {
             var computedSlots = MulticlassSlotTableSeeder.SlotsForCasterLevel(slotSource, edition);
             if (!SlotsMatch(sheet.SpellSlots, computedSlots))

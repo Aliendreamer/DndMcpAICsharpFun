@@ -126,12 +126,12 @@ public sealed class MulticlassSlotTableSeederTests(PostgresFixture pg) : IAsyncL
     [Fact]
     public void SlotsForCasterLevel_2024_matches_the_xphb_rows_and_2014_is_unchanged()
     {
-        var multi5 = MulticlassSlotTableSeeder.SlotsForCasterLevel(new("multiclass", 5), DndVersion.Edition2024);
+        var multi5 = MulticlassSlotTableSeeder.SlotsForCasterLevel(new(MulticlassSpellcasting.SlotKind.Multiclass, 5), DndVersion.Edition2024);
         multi5.Should().Equal(4, 3, 2, 0, 0, 0, 0, 0, 0);
-        MulticlassSlotTableSeeder.SlotsForCasterLevel(new("half", 1), DndVersion.Edition2024)
+        MulticlassSlotTableSeeder.SlotsForCasterLevel(new(MulticlassSpellcasting.SlotKind.Half, 1), DndVersion.Edition2024)
             .Should().Equal(2, 0, 0, 0, 0, 0, 0, 0, 0);
-        MulticlassSlotTableSeeder.SlotsForCasterLevel(new("half", 1), DndVersion.Edition2014).Should().OnlyContain(x => x == 0);
-        MulticlassSlotTableSeeder.SlotsForCasterLevel(new("third", 7), DndVersion.Edition2024)
+        MulticlassSlotTableSeeder.SlotsForCasterLevel(new(MulticlassSpellcasting.SlotKind.Half, 1), DndVersion.Edition2014).Should().OnlyContain(x => x == 0);
+        MulticlassSlotTableSeeder.SlotsForCasterLevel(new(MulticlassSpellcasting.SlotKind.Third, 7), DndVersion.Edition2024)
             .Should().Equal(4, 2, 0, 0, 0, 0, 0, 0, 0);
     }
 }

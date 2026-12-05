@@ -270,7 +270,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
     {
         // PHB Pact Magic: Warlock 3 has 2 slots at 2nd level — a mechanic the standard multiclass
         // slot table doesn't model. ResolveSlotSource classifies Warlock as Pact (excluded from the
-        // Full/Half/Third caster set), so it resolves to SlotSource("none", 0) for a pure Warlock.
+        // Full/Half/Third caster set), so it resolves to SlotSource(None, 0) for a pure Warlock.
         // The slot-consistency check must be skipped entirely rather than comparing the recorded
         // (non-zero) pact slots against the computed all-zero standard table.
         var sheet = new CharacterSheet

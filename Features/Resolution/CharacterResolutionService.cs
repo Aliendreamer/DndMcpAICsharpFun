@@ -271,13 +271,13 @@ public sealed class CharacterResolutionService(
         var source = MulticlassSpellcasting.ResolveSlotSource(sheet.Classes, edition);
         var pact = MulticlassSpellcasting.WarlockPact(sheet.Classes);
 
-        if (source.Kind == "none" && pact is null)
+        if (source.Kind == MulticlassSpellcasting.SlotKind.None && pact is null)
             return new ResolvedFact("spell slots", "no spellcasting", [], "needsReview");
 
         var components = new List<ResolvedComponent>();
         var rendered = new List<string>();
 
-        if (source.Kind != "none" && source.Level >= 1)
+        if (source.Kind != MulticlassSpellcasting.SlotKind.None && source.Level >= 1)
         {
             var tableId = MulticlassSlotTableSeeder.TableIdFor(source.Kind, edition);
 
