@@ -203,3 +203,23 @@ Honest summary: there are two clear conversions (1 and 2), three optional ones, 
 and needs a byte-identical JSON guarantee. None of the top candidates touch canonical book files, MCP/HTTP
 payloads or DB JSON columns, so the JSON-shape risk in D4 does not arise for them. The gain is exhaustiveness and
 removal of impossible states, not a large simplification; this is a good place to stop rather than hunt for more.
+
+## Structured output
+
+Recon of every LLM call site (`IChatClient.GetResponseAsync` / `GetStreamingResponseAsync`; no direct OllamaSharp
+`Chat`/`Generate` calls exist outside the MEAI pipeline) across `Features/`, `Infrastructure/`, `Extensions/` and
+`Tools/ModelEval`. Five call sites exist; none is a convert candidate.
+
+| Call (file:line) | Type | Parsed today by | On bad output today | Verdict |
+| --- | --- | --- | --- | --- |
+| `Features/Ingestion/EntityExtraction/OllamaEntityExtractionClient.cs:51` | `JsonElement` (schema built per request from `req.ToolInputSchema`) | `JsonDocument.Parse(rawText)`, then `JsonRecoverer.TryRecover` for truncated JSON | empty text -> `ExtractionResponse(Success:false, "Empty response from Ollama")`; non-JSON and unrecoverable -> `Success:false`, `"Response was not valid JSON: ..."` with raw text kept; timeout and other exceptions have their own failure results | leave (runtime schema) |
+| `Features/Ingestion/EntityExtraction/QwenGroundingJudge.cs:50` | `bool?` | no JSON: `StartsWith("yes"/"no")` on free text | unparsable reply -> warning + `null` (Uncertain); exception -> warning + `null` | leave: one-word text verdict, not JSON into a fixed type; a schema would change the prompt and the `/no_think` behaviour for no gain |
+| `Features/Chat/ConversationNotesWriter.cs:53` | `string` | none (`response.Text.Trim()`) | n/a | leave: free text (conversation notes) |
+| `Features/Chat/DndChatService.cs:344` | chat answer plus tool calls | none (read as messages) | n/a | leave: free text and tool calls |
+| `Tools/ModelEval/ScenarioRunner.cs:31` | tool-call scoring | none (reads `FunctionCallContent`/`FunctionResultContent`) | n/a | leave: reads function calls, no JSON answer |
+
+Other `Deserialize`/`JsonDocument.Parse` sites in `Tools/ModelEval` read files on disk (cases, reports), not model output.
+
+Honest summary: there is no LLM call that hand-parses a JSON answer into a fixed C# type. The only JSON-answer call
+(`OllamaEntityExtractionClient`) builds its schema at runtime and already sets `ChatResponseFormat.ForJsonSchema`, so
+`GetResponseAsync<T>` does not apply. Task 4.2 has nothing to convert.
