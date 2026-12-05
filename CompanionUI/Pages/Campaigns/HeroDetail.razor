@@ -154,7 +154,7 @@ else
                             var idx = i;
                             <div class="class-edit-row">
                                 <select @bind="_editSheet.Classes[idx].Class">
-                                    @foreach (var cls in MulticlassRules.KnownClassesFor(HeroEdition))
+                                    @foreach (var cls in MulticlassRules.KnownClassesFor(_edition))
                                     {
                                         <option value="@cls">@cls</option>
                                     }
@@ -164,11 +164,11 @@ else
                                 <button type="button" @onclick="() => RemoveClass(idx)">Remove</button>
                                 @if (idx > 0)
                                 {
-                                    var check = MulticlassRules.CanMulticlassInto(_editSheet.Classes[idx].Class, _editSheet, HeroEdition);
+                                    var check = MulticlassRules.CanMulticlassInto(_editSheet.Classes[idx].Class, _editSheet, _edition);
                                     <span class="advisory @(check.Allowed ? "advisory-ok" : "advisory-warn")">
                                         @(check.Allowed ? "✓ multiclass allowed" : $"⚠ {check.Reason}")
                                     </span>
-                                    var profs = MulticlassRules.MulticlassProficiencies(_editSheet.Classes[idx].Class, HeroEdition);
+                                    var profs = MulticlassRules.MulticlassProficiencies(_editSheet.Classes[idx].Class, _edition);
                                     <span class="advisory advisory-prof">
                                         @(profs.Count == 0 ? "" : $"grants: {string.Join(", ", profs)}")
                                     </span>
@@ -426,8 +426,8 @@ else
 }
 
 @code {
-    // The hero editor's advisory class list/prereqs use the 2014 rules (this page does not load the campaign edition).
-    private static readonly DndMcpAICsharpFun.Domain.DndVersion HeroEdition = DndMcpAICsharpFun.Domain.DndVersion.Edition2014;
+    // The campaign's edition drives the editor's class list, multiclass prerequisites and proficiencies.
+    private DndMcpAICsharpFun.Domain.DndVersion _edition = DndMcpAICsharpFun.Domain.DndVersion.Edition2014;
 
     [Parameter] public long CampaignId { get; set; }
     [Parameter] public long HeroId { get; set; }
@@ -474,6 +474,7 @@ else
             Nav.NavigateTo("/campaigns");
             return;
         }
+        _edition = campaign.Edition;
 
         _snapshots = await HeroRepo.GetSnapshotsAsync(HeroId);
     }
@@ -499,7 +500,7 @@ else
     private void HideSavePrompt() => _showSavePrompt = false;
     private void AddFeature() => _editSheet.Features.Add(new CharacterFeature());
     private void AddClass() =>
-        _editSheet.Classes.Add(new ClassLevel { Class = MulticlassRules.KnownClassesFor(HeroEdition)[0], Level = 1 });
+        _editSheet.Classes.Add(new ClassLevel { Class = MulticlassRules.KnownClassesFor(_edition)[0], Level = 1 });
     private void RemoveClass(int index) => _editSheet.Classes.RemoveAt(index);
     private void ClearSnapshot() => _viewingSnapshot = null;
 
