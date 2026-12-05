@@ -46,4 +46,41 @@ public static class CraftingMath
         };
         return new MagicItemCraft(rarity, workweeks, gold);
     }
+
+    /// <summary>
+    /// PHB 2024 "Crafting Equipment" (p.232): raw materials are half the purchase cost (round down); days =
+    /// purchase cost in GP / 10 (round a fraction up), divided by the number of characters working on it.
+    /// Normally only one other character can assist, so crafters are capped at 2 (the DM may allow more).
+    /// </summary>
+    public static NonmagicalCraft2024 CraftNonmagical2024(int purchaseCostGp, int crafters = 1)
+    {
+        if (purchaseCostGp <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(purchaseCostGp), purchaseCostGp,
+                "Purchase cost must be positive.");
+        }
+
+        var effectiveCrafters = Math.Clamp(crafters, 1, 2);
+        var totalDays = (purchaseCostGp + 9) / 10;
+        var days = (totalDays + effectiveCrafters - 1) / effectiveCrafters;
+        return new NonmagicalCraft2024(purchaseCostGp / 2, days, effectiveCrafters);
+    }
+
+    /// <summary>
+    /// DMG 2024 "Magic Item Crafting Time and Cost" table (p.221): days and raw-material GP by rarity
+    /// (halved for a consumable other than a Spell Scroll; not applied here).
+    /// </summary>
+    public static MagicItemCraft2024 CraftMagicItem2024(Rarity rarity)
+    {
+        var (days, gold) = rarity switch
+        {
+            Rarity.Common => (5, 50),
+            Rarity.Uncommon => (10, 200),
+            Rarity.Rare => (50, 2000),
+            Rarity.VeryRare => (125, 20000),
+            Rarity.Legendary => (250, 100000),
+            _ => throw new ArgumentOutOfRangeException(nameof(rarity), rarity, "Unknown rarity.")
+        };
+        return new MagicItemCraft2024(rarity, days, gold);
+    }
 }
