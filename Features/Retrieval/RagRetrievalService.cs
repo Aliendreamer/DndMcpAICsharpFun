@@ -10,7 +10,7 @@ namespace DndMcpAICsharpFun.Features.Retrieval;
 
 public sealed class RagRetrievalService(
     IQdrantSearchClient qdrant,
-    IEmbeddingService embedding,
+    [FromKeyedServices(EmbeddingServiceKeys.Query)] IEmbeddingService embedding,
     IOptions<QdrantOptions> qdrantOptions,
     IOptions<RetrievalOptions> retrievalOptions,
     QdrantSparseState sparseState,

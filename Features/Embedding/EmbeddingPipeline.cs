@@ -2,6 +2,8 @@ using DndMcpAICsharpFun.Infrastructure;
 
 using Microsoft.Extensions.AI;
 
+using ZiggyCreatures.Caching.Fusion;
+
 namespace DndMcpAICsharpFun.Features.Embedding;
 
 /// <summary>
@@ -23,4 +25,20 @@ public static class EmbeddingPipeline
         }
         return builder.Build();
     }
+
+    /// <summary>
+    /// The query-time pipeline: always traced, with the cache OUTSIDE telemetry so a hit makes no model span.
+    /// </summary>
+    public static IEmbeddingGenerator<string, Embedding<float>> BuildQuery(
+        IEmbeddingGenerator<string, Embedding<float>> inner,
+        Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory,
+        IFusionCache cache,
+        string model,
+        TimeSpan duration,
+        Microsoft.Extensions.Logging.ILogger logger) =>
+        inner.AsBuilder()
+            .Use(g => new FusionEmbeddingCache(g, cache, model, duration, logger))
+            .UseOpenTelemetry(loggerFactory, AiTelemetry.SourceName)
+            .UseLogging(loggerFactory ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance)
+            .Build();
 }

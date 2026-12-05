@@ -19,7 +19,7 @@ namespace DndMcpAICsharpFun.Features.Retrieval;
 /// merged top-K. Each result carries a <c>source</c> tag ("prose" | "entity").
 /// </summary>
 public sealed class FusedRetrievalService(
-    IEmbeddingService embedding,
+    [FromKeyedServices(EmbeddingServiceKeys.Query)] IEmbeddingService embedding,
     IQdrantSearchClient qdrant,
     IEntityVectorStore entityStore,
     RerankingService rerankingService,

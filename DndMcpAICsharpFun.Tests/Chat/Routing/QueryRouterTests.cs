@@ -182,7 +182,7 @@ public sealed class QueryRouterTests
             : [0.5f, 0.5f];
 
         var services = new ServiceCollection();
-        services.AddScoped<IEmbeddingService>(_ => new FakeEmbedding(Map));
+        services.AddKeyedScoped<IEmbeddingService>(EmbeddingServiceKeys.Query, (_, _) => new FakeEmbedding(Map));
         using var sp = services.BuildServiceProvider();
 
         var opts = Options.Create(new QueryRouterOptions

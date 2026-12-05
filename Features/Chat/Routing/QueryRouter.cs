@@ -13,7 +13,7 @@ namespace DndMcpAICsharpFun.Features.Chat.Routing;
 /// model is never stranded.
 /// </summary>
 public sealed class QueryRouter(
-    IEmbeddingService embeddings,
+    [FromKeyedServices(EmbeddingServiceKeys.Query)] IEmbeddingService embeddings,
     IExemplarIndex exemplars,
     IOptions<QueryRouterOptions> options,
     ILogger<QueryRouter> logger)

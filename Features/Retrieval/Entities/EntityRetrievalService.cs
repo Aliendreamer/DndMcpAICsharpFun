@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace DndMcpAICsharpFun.Features.Retrieval.Entities;
 
 public sealed partial class EntityRetrievalService(
-    IEmbeddingService embeddings,
+    [FromKeyedServices(EmbeddingServiceKeys.Query)] IEmbeddingService embeddings,
     IEntityVectorStore store,
     IOptions<RetrievalOptions> retrievalOptions,
     RerankingService rerankingService,

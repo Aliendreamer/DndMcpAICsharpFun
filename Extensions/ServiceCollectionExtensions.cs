@@ -36,6 +36,8 @@ using OpenTelemetry.Trace;
 
 using Qdrant.Client;
 
+using ZiggyCreatures.Caching.Fusion;
+
 namespace DndMcpAICsharpFun.Extensions;
 
 [ExcludeFromCodeCoverage]
@@ -86,6 +88,49 @@ internal static class ServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Embeddings on the MEAI pipeline. The unkeyed <see cref="IEmbeddingService"/> is the bulk one (ingestion: never cached,
+    /// traced only when asked); the <see cref="EmbeddingServiceKeys.Query"/> one caches query vectors in FusionCache.
+    /// </summary>
+    internal static IServiceCollection AddEmbeddings(this IServiceCollection services)
+    {
+        services.AddOptions<EmbeddingCacheOptions>().BindConfiguration("Embeddings:Cache");
+
+        // Memory only; every entry has size 1, so SizeLimit is the entry cap.
+        services.AddKeyedSingleton<Microsoft.Extensions.Caching.Memory.IMemoryCache>(EmbeddingServiceKeys.CacheName, (sp, _) =>
+            new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions
+            {
+                SizeLimit = sp.GetRequiredService<IOptions<EmbeddingCacheOptions>>().Value.MaxEntries,
+                TrackStatistics = true,
+            }));
+        services.AddFusionCache(EmbeddingServiceKeys.CacheName)
+            .WithMemoryCache(sp => sp.GetRequiredKeyedService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(EmbeddingServiceKeys.CacheName));
+
+        // Bulk embeddings (ingestion): the MEAI pipeline over the Ollama client, traced only on request, never cached.
+        services.AddKeyedSingleton<IEmbeddingGenerator<string, Embedding<float>>>(EmbeddingServiceKeys.Bulk, (sp, _) =>
+            EmbeddingPipeline.Build(
+                sp.GetRequiredService<OllamaApiClient>(),
+                sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(),
+                sp.GetRequiredService<IConfiguration>().GetSection("OpenTelemetry").Get<OpenTelemetryOptions>() is { Enabled: true, TraceIngestion: true }));
+        services.AddKeyedSingleton<IEmbeddingGenerator<string, Embedding<float>>>(EmbeddingServiceKeys.Query, (sp, _) =>
+        {
+            var cache = sp.GetRequiredService<IOptions<EmbeddingCacheOptions>>().Value;
+            var factory = sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>();
+            return EmbeddingPipeline.BuildQuery(
+                sp.GetRequiredService<OllamaApiClient>(),
+                factory,
+                sp.GetRequiredService<ZiggyCreatures.Caching.Fusion.IFusionCacheProvider>().GetCache(EmbeddingServiceKeys.CacheName),
+                sp.GetRequiredService<IOptions<OllamaOptions>>().Value.EmbeddingModel,
+                cache.Duration,
+                (factory ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateLogger<FusionEmbeddingCache>());
+        });
+        services.AddScoped<IEmbeddingService>(sp => ActivatorUtilities.CreateInstance<OllamaEmbeddingService>(
+            sp, sp.GetRequiredKeyedService<IEmbeddingGenerator<string, Embedding<float>>>(EmbeddingServiceKeys.Bulk)));
+        services.AddKeyedScoped<IEmbeddingService>(EmbeddingServiceKeys.Query, (sp, _) => ActivatorUtilities.CreateInstance<OllamaEmbeddingService>(
+            sp, sp.GetRequiredKeyedService<IEmbeddingGenerator<string, Embedding<float>>>(EmbeddingServiceKeys.Query)));
+        return services;
+    }
+
     internal static IServiceCollection AddIngestionPipeline(this IServiceCollection services)
     {
         services.AddOptions<IngestionOptions>()
@@ -101,14 +146,7 @@ internal static class ServiceCollectionExtensions
         services.AddScoped<DndMcpAICsharpFun.Features.Ingestion.RegistryReconcileService>();
         services.AddScoped<DndMcpAICsharpFun.Features.Retrieval.IBm25CorpusStats,
             DndMcpAICsharpFun.Features.Retrieval.Bm25CorpusStatsStore>();
-        // Bulk embeddings (ingestion): the MEAI pipeline over the Ollama client, traced only on request, never cached.
-        services.AddKeyedSingleton<IEmbeddingGenerator<string, Embedding<float>>>("bulk", (sp, _) =>
-            EmbeddingPipeline.Build(
-                sp.GetRequiredService<OllamaApiClient>(),
-                sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(),
-                sp.GetRequiredService<IConfiguration>().GetSection("OpenTelemetry").Get<OpenTelemetryOptions>() is { Enabled: true, TraceIngestion: true }));
-        services.AddScoped<IEmbeddingService>(sp => ActivatorUtilities.CreateInstance<OllamaEmbeddingService>(
-            sp, sp.GetRequiredKeyedService<IEmbeddingGenerator<string, Embedding<float>>>("bulk")));
+        services.AddEmbeddings();
         services.AddScoped<IVectorStoreService, QdrantVectorStoreService>();
         services.AddScoped<IEntityVectorStore, QdrantEntityVectorStore>();
 
@@ -378,6 +416,7 @@ internal static class ServiceCollectionExtensions
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation()
                     .AddMeter(AiTelemetry.SourceName)
+                    .AddFusionCacheInstrumentation()
                     .AddPrometheusExporter();
                 if (otlp is not null) metrics.AddOtlpExporter(o => o.Endpoint = otlp);
             })

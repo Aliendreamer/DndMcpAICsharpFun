@@ -54,7 +54,7 @@ public sealed class ExemplarIndex(IServiceScopeFactory scopeFactory, IOptions<Qu
             // Resolve the scoped embedding service in a temporary scope: this index is a singleton
             // (centroids computed once for the process) and must not capture a scoped dependency.
             using var scope = scopeFactory.CreateScope();
-            var embeddings = scope.ServiceProvider.GetRequiredService<IEmbeddingService>();
+            var embeddings = scope.ServiceProvider.GetRequiredKeyedService<IEmbeddingService>(EmbeddingServiceKeys.Query);
             var built = new List<(string, float[])>();
             foreach (var (group, phrases) in _opts.Exemplars)
             {
