@@ -134,6 +134,10 @@ public sealed class CompanionToolset(
                 CancellationToken toolCt = default) =>
             {
                 string? notFoundNote = null;
+                // Without a hero, the class the model names as targetClass IS the class being levelled
+                // (the 8B model sends "level 2 rogue" as targetClass instead of className).
+                if (string.IsNullOrWhiteSpace(className) && !string.IsNullOrWhiteSpace(targetClass))
+                    className = targetClass;
                 if (heroSnapshotId is { } hid)
                 {
                     try

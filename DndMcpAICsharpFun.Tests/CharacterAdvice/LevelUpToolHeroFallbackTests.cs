@@ -85,6 +85,21 @@ public sealed class LevelUpToolHeroFallbackTests(PostgresFixture pg) : IAsyncLif
     }
 
     [Fact]
+    public async Task NoHero_targetClassWithoutClassName_isTakenAsTheClass()
+    {
+        // The 8B model passes the class it was told as targetClass ("level 2 rogue" → targetClass "Rogue");
+        // without a hero that is the class being levelled, so it plans instead of refusing.
+        var tool = await ToolAsync(userId: 999_999);
+
+        var result = (JsonElement)(await tool.InvokeAsync(
+            Args(new() { ["targetClass"] = "Fighter", ["currentLevel"] = 4 }), CancellationToken.None))!;
+
+        result.ValueKind.Should().Be(JsonValueKind.Object);
+        result.GetProperty("candidates")[0].GetProperty("className").GetString().Should().Be("Fighter");
+        result.GetRawText().Should().Contain(LevelUpAdviceService.HerolessHpNote);
+    }
+
+    [Fact]
     public async Task OwnedHeroId_stillTakesTheHeroPath()
     {
         var (snapshotId, ownerId) = await SeedHeroAsync();
