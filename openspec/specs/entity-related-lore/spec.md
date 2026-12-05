@@ -78,3 +78,18 @@ society or "what is it like".
 
 - **WHEN** a player asks "what do doppelgangers want?"
 - **THEN** the tool call fetches the doppelganger with `includeLore: true`, and the answer's source points at the lore page
+
+### Requirement: Lore reaches every entity lookup
+
+The named-entity backstop SHALL fetch an entity with its lore when the question is a lore question, and `search_dnd`
+entity hits SHALL carry the "Lore available" line.
+
+#### Scenario: Lore question without a model lookup
+
+- **WHEN** a player asks "what do doppelgangers want?" and the backstop adds the doppelganger
+- **THEN** the added result includes the doppelganger lore text
+
+#### Scenario: Prose search entity hit
+
+- **WHEN** `search_dnd` returns the doppelganger entity among its hits
+- **THEN** that hit carries "Lore available: Doppelganger (p.82)"
