@@ -104,8 +104,8 @@ internal static class FullModeRunner
         return map;
     }
 
-    /// <summary>Owner's goal for passed cases (2026-11-25). Shown only; the exit code still reports regressions.</summary>
-    private const int GoalPercent = 80;
+    /// <summary>Owner's goal for passed cases (80% set 2026-11-25, raised to 90% 2026-12-05). Shown only; the exit code still reports regressions.</summary>
+    private const int GoalPercent = 90;
 
     private static void Print(EvalReport r, EvalReport? baseline, Comparison c, string path)
     {
