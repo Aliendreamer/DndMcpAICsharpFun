@@ -64,10 +64,10 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 
 ## 6. Chat-reducer trial
 
-- [ ] 6.1 Wire `SummarizingChatReducer` and `MessageCountingChatReducer` as variants in the multi-turn harness (not production) — verify: harness runs each variant on conversation 1
-- [ ] 6.2 Run notes-only and full multi-turn eval for current notes vs both reducers (GPU, ask owner); write `reducer-trial.md` with the numbers and the decision — verify: file exists with scores per variant and "adopt"/"not adopted"
-- [ ] 6.3 If adopted: production wiring behind config + updated `chat-conversation-notes` spec delta; if not: nothing — verify: full suite passes
-- [ ] 6.4 Commit phase 6; owner checkpoint
+- [x] 6.1 Wire `SummarizingChatReducer` and `MessageCountingChatReducer` as variants in the multi-turn harness (not production) — verify: harness runs each variant on conversation 1
+- [x] 6.2 Run notes-only and full multi-turn eval for current notes vs both reducers (GPU, ask owner); write `reducer-trial.md` with the numbers and the decision — verify: file exists with scores per variant and "adopt"/"not adopted"
+- [x] 6.3 If adopted: production wiring behind config + updated `chat-conversation-notes` spec delta; if not: nothing — verify: full suite passes
+- [x] 6.4 Commit phase 6; owner checkpoint
 
 ## Workflow follow-up
 
@@ -110,3 +110,6 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
   sites (owner 4a). Two Qdrant test classes now delete their collections (container nofile limit). Owner 5b: coverlet →
   Microsoft.Testing.Extensions.CodeCoverage 18.12 (`--coverage --coverage-output-format cobertura` → TestResults/;
   first run 80.3% lines, 36068/44908). 3072/3072.
+- 2026-12-06 phase 6: SummarizingChatReducer measured (harness `meai` variant): facts 24/30 + 3 leaks vs our notes 30/30
+  + 0. MessageCounting = 2026-11-29 window 2/9. Not adopted; 6.1 covers the summarizing variant only (the counting
+  variant is the existing window run). Owner agreed to skip the full answer run. Details in reducer-trial.md.

@@ -4,6 +4,7 @@ answer use the model):
   window   today's chat: the last 12 messages, older ones dropped
   summary  every 5 prompts the turns before the last 2 are folded into short notes; the model sees
            the persona, the notes and the turns after them
+  meai     Microsoft.Extensions.AI SummarizingChatReducer (copy below), run on every request of the chat
 Commands (REPLAY_DIR holds the shared replay cache):
   needs                      -> uncached tool calls (one JSON per line) for replay/fetch.sh
   run <persona.md> [--closing F] [--label L] [ids]
@@ -26,6 +27,54 @@ NOTES_ASK = ("Current notes:\n{notes}\n\nNew player messages:\n{dialog}\n\nUpdat
              "rules answers; they can be looked up again. At most 150 words, one fact per line.")
 # NOTES_SYSTEM and NOTES_ASK are copies of Features/Chat/ConversationNotesWriter.cs (NotesSystem, NotesAsk).
 NOTES_IN_CHAT = "Notes on this conversation so far (from earlier messages the player sent):\n{notes}"
+
+# MEAI_PROMPT and meai_reduce copy Microsoft.Extensions.AI 11 SummarizingChatReducer (src/Libraries/Microsoft.Extensions.AI/
+# ChatReduction/SummarizingChatReducer.cs): default prompt verbatim; once the unsummarized messages exceed target+threshold,
+# keep the last `target` (cut moved back to a user message within the threshold); the summarizer sees [previous summary as
+# assistant] + the cut messages + the prompt as a system message; the chat sees [first system] + summary as an ASSISTANT
+# message + the kept messages. Settings (owner 2026-12-05) match our notes rhythm: target 4, threshold 6.
+MEAI_TARGET, MEAI_THRESHOLD = 4, 6
+MEAI_PROMPT = """**Generate a clear and complete summary of the entire conversation in no more than five sentences.**
+
+The summary must always:
+- Reflect contributions from both the user and the assistant
+- Preserve context to support ongoing dialogue
+- Incorporate any previously provided summary
+- Emphasize the most relevant and meaningful points
+
+The summary must never:
+- Offer critique, correction, interpretation, or speculation
+- Highlight errors, misunderstandings, or judgments of accuracy
+- Comment on events or ideas not present in the conversation
+- Omit any details included in an earlier summary"""
+
+def meai_cut(unsummarized):
+    earliest = len(unsummarized) - MEAI_THRESHOLD - MEAI_TARGET
+    if earliest <= 0: return 0
+    keep = len(unsummarized) - MEAI_TARGET  # no tool messages in these histories, so no tool-boundary step
+    for i in range(keep, earliest - 1, -1):
+        if unsummarized[i]["role"] == "user": return i
+    return keep
+
+def meai_reduce(cid, exs, final, cache):
+    """Runs the reducer on every request of the conversation (each player message, then the final question):
+    (summary, index of the first unsummarized message in flat(exs)+[final], seconds spent)."""
+    summary, start, spent = None, 0, 0.0
+    full = flat(exs) + [final]
+    for n in range(1, len(exs) + 2):           # request n carries the first n player messages
+        upto = 2 * n - 1
+        idx = meai_cut(full[start:upto])
+        if not idx: continue
+        k = f"meai|{cid}|{start + idx}"
+        if k not in cache:
+            msgs = ([{"role": "assistant", "content": summary}] if summary else []) + full[start:start + idx] \
+                   + [{"role": "system", "content": MEAI_PROMPT}]
+            t = time.time()
+            m = chat(msgs, think=False, num_predict=400)
+            cache[k] = {"notes": m.get("content", "").strip(), "secs": round(time.time() - t, 1)}
+        summary, start = cache[k]["notes"], start + idx
+        spent += cache[k]["secs"]
+    return summary or "", start, spent
 
 def chat(msgs, tools=None, think=None, num_predict=4096):
     e = os.environ.get  # MT_MODEL/MT_TEMPERATURE/MT_TOP_P/MT_TOP_K: another chat model; defaults are qwen3's
@@ -112,7 +161,8 @@ def notes_check(variants, seeds):
             SEED = s
             for i, conv in enumerate(data["conversations"]):
                 exs = exchanges(conv, data["fillers"], i * 3)
-                notes, _, _ = notes_for(conv["id"], exs, {}, v)
+                notes = (meai_reduce(conv["id"], exs, {"role": "user", "content": conv["final"]}, {})[0] if v == "meai"
+                         else notes_for(conv["id"], exs, {}, v)[0])
                 if not notes: continue
                 low = notes.lower(); total += 1
                 must = conv.get("notesMustContain", [])
@@ -148,27 +198,30 @@ def main():
         final = {"role": "user", "content": conv["final"]}
         system = {"role": "system", "content": persona}
         notes, covered, notes_secs = notes_for(conv["id"], exs, notes_cache)
+        msum, mstart, msecs = meai_reduce(conv["id"], exs, final, notes_cache)
         variants = {
             "window": [system] + (flat(exs) + [final])[-WINDOW:],
             "summary": [system] + ([{"role": "system", "content": NOTES_IN_CHAT.format(notes=notes)}] if notes else [])
                        + flat(exs[covered:]) + [final],
+            "meai": [system] + ([{"role": "assistant", "content": msum}] if msum else []) + (flat(exs) + [final])[mstart:],
         }
         for name, msgs in variants.items():
             t = time.time()
             text, status, called = answer(msgs, conv["final"], tools, cache, closing, pend)
             ok = status is None and R.allmatch(conv["facts"], text)
-            leak = name == "summary" and any(s.lower() in notes.lower() for s in conv.get("notesMustNotContain", []))
+            held = {"summary": notes, "meai": msum}.get(name)
+            leak = held is not None and any(s.lower() in held.lower() for s in conv.get("notesMustNotContain", []))
             if leak: ok, status = False, "leak"
             rows.append({"id": conv["id"], "variant": name, "pass": ok, "status": status or ("pass" if ok else "fail"),
                          "secs": round(time.time() - t, 1), "promptChars": sum(len(m["content"]) for m in msgs),
-                         "tools": called, "notes": notes if name == "summary" else None,
-                         "notesSecs": notes_secs if name == "summary" else None, "text": text})
+                         "tools": called, "notes": held,
+                         "notesSecs": {"summary": notes_secs, "meai": msecs}.get(name), "text": text})
             print(f"{(status or ('pass' if ok else 'fail')).upper():8} {name:8} {conv['id']:24} prompt {rows[-1]['promptChars']:5} chars"
                   f"  {rows[-1]['secs']:5}s  tools {called}", flush=True)
     json.dump(notes_cache, open(D + "/notes-multiturn.json", "w"), indent=1)
     json.dump(pend, open(PEND, "w"))
     lab = opts.get("label", "multiturn"); json.dump(rows, open(f"{D}/out-{lab}.json", "w"), indent=1)
-    for v in ("window", "summary"):
+    for v in ("window", "summary", "meai"):
         r = [x for x in rows if x["variant"] == v]
         print(f"{lab} {v}: {sum(x['pass'] for x in r)}/{len(r)} pass, {sum(x['status'] == 'pending' for x in r)} pending")
 
