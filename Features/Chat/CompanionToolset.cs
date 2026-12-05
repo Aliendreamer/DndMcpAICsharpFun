@@ -26,6 +26,7 @@ public sealed class CompanionToolset(
     DndMcpAICsharpFun.Features.Npc.NpcGenerationService npcGenerationService,
     DndMcpAICsharpFun.Features.SessionPrep.SessionPrepService sessionPrepService,
     DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaignRepository = null)
+    : DndMcpAICsharpFun.Features.Mcp.ICompanionTools
 {
     /// <summary>The edition a campaign tool works in: the caller's own campaign's, else the chat's.</summary>
     internal static async Task<DndVersion> ToolEditionAsync(

@@ -80,6 +80,8 @@ internal static class ChatExtensions
         services.AddSingleton<Features.Chat.Routing.IExemplarIndex, Features.Chat.Routing.ExemplarIndex>();
         services.AddScoped<Features.Chat.Routing.QueryRouter>();
         services.AddScoped<CompanionToolset>();
+        services.AddScoped<DndMcpAICsharpFun.Features.Mcp.ICompanionTools>(sp => sp.GetRequiredService<CompanionToolset>());
+        services.AddSingleton<DndMcpAICsharpFun.Features.Mcp.McpEditionRules>();
         services.AddScoped<DndChatService>();
         services.AddScoped<Features.Chat.ConversationNotesWriter>();
         services.AddScoped<Features.Admin.IEvalTurnRunner, Features.Admin.DndChatEvalTurnRunner>();

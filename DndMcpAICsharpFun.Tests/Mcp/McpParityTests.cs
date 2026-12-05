@@ -1,0 +1,477 @@
+using System.ComponentModel;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Mcp;
+using DndMcpAICsharpFun.Tests.Chat;
+using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
+
+using FluentAssertions;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace DndMcpAICsharpFun.Tests.Mcp;
+
+/// <summary>The six lookup tools, as registered on the real server, with trivial bodies.</summary>
+[McpServerToolType]
+public sealed class ParityLookupTools
+{
+    [McpServerTool(Name = "search_dnd"), Description("lookup")]
+    public string search_dnd(string query, string? edition = null) => $"search_dnd edition={edition ?? "none"}";
+
+    [McpServerTool(Name = "search_entities"), Description("lookup")]
+    public string search_entities(string query, string? edition = null) => $"search_entities edition={edition ?? "none"}";
+
+    [McpServerTool(Name = "list_entities"), Description("lookup")]
+    public string list_entities(string? type = null) => "list_entities";
+
+    [McpServerTool(Name = "get_entity"), Description("lookup")]
+    public string get_entity(string id) => "get_entity";
+
+    [McpServerTool(Name = "search_lore"), Description("lookup")]
+    public string search_lore(string query, string? edition = null) => $"search_lore edition={edition ?? "none"}";
+
+    [McpServerTool(Name = "search_web"), Description("lookup")]
+    public string search_web(string query) => "search_web";
+}
+
+/// <summary>The chat's real companion functions (real names and schemas), wrapped so a call is recorded, not run.</summary>
+public sealed class RecordingCompanionTools(IReadOnlyList<AIFunction> real) : ICompanionTools
+{
+    public List<(string Tool, long UserId, DndVersion Edition, string Args)> Calls { get; } = [];
+
+    public IReadOnlyList<AITool> CompanionTools(long userId, DndVersion edition) =>
+        real.Select(f => (AITool)new Recording(f, userId, edition, Calls)).ToList();
+
+    private sealed class Recording(
+        AIFunction inner, long userId, DndVersion edition,
+        List<(string Tool, long UserId, DndVersion Edition, string Args)> calls) : DelegatingAIFunction(inner)
+    {
+        protected override ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken ct)
+        {
+            var args = JsonSerializer.Serialize(arguments.ToDictionary(kv => kv.Key, kv => kv.Value));
+            calls.Add((Name, userId, edition, args));
+            return new ValueTask<object?>($"ran {Name} uid={userId} edition={edition} args={args}");
+        }
+    }
+}
+
+[Collection("postgres")]
+public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private const string Shared = "shared-secret";
+    private const string Header = "X-Mcp-Api-Key";
+    private static readonly string[] LookupNames =
+        ["search_dnd", "search_entities", "list_entities", "get_entity", "search_lore", "search_web"];
+
+    private McpApiKeyRepository _keys = null!;
+    private CampaignRepository _campaigns = null!;
+    private HeroRepository _heroes = null!;
+    private long _alice;
+    private long _bob;
+    private string _alicePlain = "";
+    private IHost _host = null!;
+    private HttpClient _http = null!;
+    private RecordingCompanionTools _companion = null!;
+    private List<AIFunction> _chatCompanion = null!;
+
+    public async Task InitializeAsync()
+    {
+        await pg.ResetAsync();
+        var db = new TestDb(pg);
+        _keys = new McpApiKeyRepository(db);
+        _campaigns = new CampaignRepository(db);
+        _heroes = new HeroRepository(db);
+        var users = new UserRepository(db);
+        _alice = await users.CreateAsync("alice", "hash");
+        _bob = await users.CreateAsync("bob", "hash");
+        _alicePlain = (await _keys.CreateAsync(_alice, "laptop")).Plaintext;
+
+        _chatCompanion = await ChatCompanionFunctionsAsync();
+        _companion = new RecordingCompanionTools(_chatCompanion);
+        _host = await BuildHostAsync();
+        _http = _host.GetTestClient();
+    }
+
+    public async Task DisposeAsync()
+    {
+        _http.Dispose();
+        await _host.StopAsync();
+        _host.Dispose();
+    }
+
+    // The tools the chat itself offers a signed-in user, minus the six lookups.
+    private static async Task<List<AIFunction>> ChatCompanionFunctionsAsync()
+    {
+        var client = new FakeChatClient();
+        using var tests = new DndChatServiceTests();
+        var svc = tests.CreateService(
+            client,
+            tools: LookupNames.Select(n => (AITool)AIFunctionFactory.Create((string query) => query, n, "x")).ToList());
+        await svc.RunTurnAsync([new ChatMessage(ChatRole.User, "hi")], 7L, true, CancellationToken.None);
+        return client.LastOptions!.Tools!.OfType<AIFunction>().Where(t => !LookupNames.Contains(t.Name)).ToList();
+    }
+
+    private async Task<IHost> BuildHostAsync()
+    {
+        var host = new HostBuilder()
+            .ConfigureWebHost(web => web
+                .UseTestServer()
+                .ConfigureServices(s =>
+                {
+                    s.AddRouting();
+                    s.AddSingleton(_keys);
+                    s.AddSingleton(_campaigns);
+                    s.AddSingleton(_heroes);
+                    s.AddSingleton(Options.Create(new McpOptions { ApiKey = Shared }));
+                    s.AddSingleton<McpEditionRules>();
+                    s.AddSingleton<ICompanionTools>(_companion);
+                    s.AddHttpContextAccessor();
+                    s.AddScoped<IMcpCaller, McpCaller>();
+                    s.AddMcpServer().WithHttpTransport().WithTools<ParityLookupTools>().AddCallerSurface();
+                })
+                .Configure(app =>
+                {
+                    app.UseMiddleware<McpAuthMiddleware>();
+                    app.UseRouting();
+                    app.UseEndpoints(e => e.MapMcp("/mcp"));
+                }))
+            .Build();
+        await host.StartAsync();
+        return host;
+    }
+
+    private async Task<McpClient> ConnectAsync(string key)
+    {
+        var transport = new HttpClientTransport(
+            new HttpClientTransportOptions
+            {
+                Endpoint = new Uri("http://localhost/mcp"),
+                AdditionalHeaders = new Dictionary<string, string> { [Header] = key },
+            },
+            _http, ownsHttpClient: false);
+        return await McpClient.CreateAsync(transport);
+    }
+
+    private static string Text(CallToolResult r) => string.Concat(r.Content.OfType<TextContentBlock>().Select(c => c.Text));
+
+    private static Task<CallToolResult> CallAsync(McpClient c, string tool, Dictionary<string, object?> args) =>
+        c.CallToolAsync(tool, args).AsTask();
+
+    private static bool IsRequired(JsonElement schema, string property) =>
+        schema.TryGetProperty("required", out var req) && req.EnumerateArray().Any(e => e.GetString() == property);
+
+    // ---- listing -------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task SharedKey_ListsExactlyTheSixLookupTools_UnchangedSchemas()
+    {
+        await using var client = await ConnectAsync(Shared);
+
+        var tools = await client.ListToolsAsync();
+
+        tools.Select(t => t.Name).Should().BeEquivalentTo(LookupNames);
+        tools.Single(t => t.Name == "search_dnd").ProtocolTool.InputSchema.GetRawText()
+            .Should().NotContain("\"enum\"").And.NotContain("\"required\":[\"query\",\"edition\"]");
+    }
+
+    [Fact]
+    public async Task PersonalKey_ListsSixPlusFourteen_EditionRequiredOnRequiredToolsOnly()
+    {
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var tools = await client.ListToolsAsync();
+
+        tools.Should().HaveCount(6 + 14);
+        foreach (var t in tools)
+        {
+            var schema = t.ProtocolTool.InputSchema;
+            var hasProp = schema.GetProperty("properties").TryGetProperty("edition", out var ed);
+            if (McpEditionRules.Required.Contains(t.Name) || !LookupNames.Contains(t.Name))
+            {
+                hasProp.Should().BeTrue(t.Name);
+                ed.GetProperty("type").GetString().Should().Be("string", t.Name);
+                ed.GetProperty("enum").EnumerateArray().Select(e => e.GetString()).Should().Equal("2014", "2024");
+            }
+            IsRequired(schema, "edition").Should().Be(McpEditionRules.Required.Contains(t.Name), t.Name);
+        }
+        tools.Where(t => McpEditionRules.Optional.Contains(t.Name))
+            .Should().OnlyContain(t => !IsRequired(t.ProtocolTool.InputSchema, "edition"));
+    }
+
+    [Fact]
+    public async Task ListingForAPersonalKey_DoesNotLeakIntoTheSharedKeyListing()
+    {
+        await using (var user = await ConnectAsync(_alicePlain)) { await user.ListToolsAsync(); }
+        await using var shared = await ConnectAsync(Shared);
+
+        var tools = await shared.ListToolsAsync();
+
+        tools.Should().HaveCount(6);
+        tools.Single(t => t.Name == "search_dnd").ProtocolTool.InputSchema.GetProperty("properties")
+            .GetProperty("edition").TryGetProperty("enum", out _).Should().BeFalse();
+        IsRequired(tools.Single(t => t.Name == "search_dnd").ProtocolTool.InputSchema, "edition").Should().BeFalse();
+    }
+
+    // ---- classification / parity guards ---------------------------------------------------------------------
+
+    [Fact]
+    public void EveryChatTool_IsClassifiedExactlyOnce()
+    {
+        var all = McpEditionRules.Required.Concat(McpEditionRules.Optional).ToList();
+        all.Should().OnlyHaveUniqueItems();
+        foreach (var fn in _chatCompanion)
+            all.Should().Contain(fn.Name, $"chat tool {fn.Name} must be classified REQUIRED or OPTIONAL");
+        foreach (var name in LookupNames) all.Should().Contain(name);
+        all.Should().HaveCount(LookupNames.Length + _chatCompanion.Count);
+    }
+
+    [Fact]
+    public async Task EveryChatCompanionTool_IsListedForAUserCaller_WithTheChatsSchemaPlusEdition()
+    {
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var tools = (await client.ListToolsAsync()).ToDictionary(t => t.Name);
+
+        _chatCompanion.Should().HaveCount(14);
+        foreach (var chat in _chatCompanion)
+        {
+            tools.Should().ContainKey(chat.Name);
+            var mcpProps = tools[chat.Name].ProtocolTool.InputSchema.GetProperty("properties").EnumerateObject()
+                .Select(p => p.Name).Where(n => n != "edition");
+            var chatProps = chat.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name);
+            mcpProps.Should().BeEquivalentTo(chatProps, chat.Name);
+        }
+    }
+
+    // ---- calling -------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task AskRules_WithoutEdition_IsTheRequiredError()
+    {
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var r = await CallAsync(client, "ask_rules", new() { ["question"] = "grapple?" });
+
+        r.IsError.Should().BeTrue();
+        Text(r).Should().Be(McpEditionRules.RequiredError);
+        _companion.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AskRules_With2024_RunsAsTheKeysUser_In2024()
+    {
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var r = await CallAsync(client, "ask_rules", new() { ["question"] = "grapple?", ["edition"] = "2024" });
+
+        r.IsError.Should().NotBe(true);
+        var call = _companion.Calls.Should().ContainSingle().Subject;
+        call.Tool.Should().Be("ask_rules");
+        call.UserId.Should().Be(_alice);
+        call.Edition.Should().Be(DndVersion.Edition2024);
+        call.Args.Should().NotContain("edition");
+    }
+
+    [Fact]
+    public async Task NumericEdition_IsTheAllowedValuesError()
+    {
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var r = await CallAsync(client, "ask_rules", new() { ["question"] = "q", ["edition"] = 2014 });
+
+        r.IsError.Should().BeTrue();
+        Text(r).Should().Be(McpEditionRules.BadValueError).And.Contain("2014").And.Contain("2024");
+    }
+
+    [Fact]
+    public async Task EnumNameEdition_IsTheAllowedValuesError()
+    {
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var r = await CallAsync(client, "ask_rules", new() { ["question"] = "q", ["edition"] = "Edition2014" });
+
+        r.IsError.Should().BeTrue();
+        Text(r).Should().Be(McpEditionRules.BadValueError);
+    }
+
+    [Fact]
+    public async Task BuildEncounter_OwnCampaign_NoEdition_UsesCampaignsEdition()
+    {
+        var campaign = await _campaigns.CreateAsync(_alice, "Mine", "", edition: DndVersion.Edition2024);
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var r = await CallAsync(client, "build_encounter", new() { ["difficulty"] = "Hard", ["campaignId"] = campaign });
+
+        r.IsError.Should().NotBe(true);
+        _companion.Calls.Should().ContainSingle().Which.Edition.Should().Be(DndVersion.Edition2024);
+    }
+
+    [Fact]
+    public async Task BuildEncounter_AnotherUsersCampaign_NoEdition_IsTheRequiredError()
+    {
+        var bobs = await _campaigns.CreateAsync(_bob, "Bobs", "", edition: DndVersion.Edition2024);
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var r = await CallAsync(client, "build_encounter", new() { ["difficulty"] = "Hard", ["campaignId"] = bobs });
+
+        r.IsError.Should().BeTrue();
+        Text(r).Should().Be(McpEditionRules.RequiredError);
+        _companion.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CritiqueBuild_AnotherUsersSnapshot_NoEdition_DoesNotLeakTheirCampaignEdition()
+    {
+        var campaign = await _campaigns.CreateAsync(_bob, "Bobs", "", edition: DndVersion.Edition2024);
+        var hero = await _heroes.CreateAsync(campaign, "Edda");
+        var snapshot = (await _heroes.GetSnapshotsAsync(hero))[0].Id;
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var r = await CallAsync(client, "critique_build", new() { ["heroSnapshotId"] = snapshot });
+
+        r.IsError.Should().BeTrue();
+        Text(r).Should().Be(McpEditionRules.RequiredError);
+        _companion.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CritiqueBuild_OwnSnapshot_NoEdition_UsesItsCampaignsEdition()
+    {
+        var campaign = await _campaigns.CreateAsync(_alice, "Mine", "", edition: DndVersion.Edition2024);
+        var hero = await _heroes.CreateAsync(campaign, "Edda");
+        var snapshot = (await _heroes.GetSnapshotsAsync(hero))[0].Id;
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var r = await CallAsync(client, "critique_build", new() { ["heroSnapshotId"] = snapshot });
+
+        r.IsError.Should().NotBe(true);
+        var call = _companion.Calls.Should().ContainSingle().Subject;
+        call.UserId.Should().Be(_alice);
+        call.Edition.Should().Be(DndVersion.Edition2024);
+    }
+
+    [Fact]
+    public async Task SharedKey_CallingACompanionTool_IsUnknownTool_AndNothingRuns()
+    {
+        await using var client = await ConnectAsync(Shared);
+
+        var r = await CallAsync(client, "ask_rules", new() { ["question"] = "q", ["edition"] = "2024" });
+
+        r.IsError.Should().BeTrue();
+        Text(r).Should().Contain("unknown tool");
+        _companion.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AskSettingLore_WithoutEdition_Runs()
+    {
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var r = await CallAsync(client, "ask_setting_lore", new() { ["question"] = "Who is Strahd?" });
+
+        r.IsError.Should().NotBe(true);
+        _companion.Calls.Should().ContainSingle().Which.Tool.Should().Be("ask_setting_lore");
+    }
+
+    [Fact]
+    public async Task LookupTool_ForAUser_WithoutEdition_IsTheRequiredError_AndWithEditionGetsIt()
+    {
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var missing = await CallAsync(client, "search_dnd", new() { ["query"] = "fireball" });
+        var given = await CallAsync(client, "search_dnd", new() { ["query"] = "fireball", ["edition"] = "2024" });
+        var lore = await CallAsync(client, "search_lore", new() { ["query"] = "waterdeep" });
+
+        missing.IsError.Should().BeTrue();
+        Text(missing).Should().Be(McpEditionRules.RequiredError);
+        Text(given).Should().Be("search_dnd edition=2024");
+        lore.IsError.Should().NotBe(true);
+    }
+
+    [Fact]
+    public async Task LookupTool_ForTheSharedKey_StaysExactlyAsToday()
+    {
+        await using var client = await ConnectAsync(Shared);
+
+        var r = await CallAsync(client, "search_dnd", new() { ["query"] = "fireball" });
+
+        r.IsError.Should().NotBe(true);
+        Text(r).Should().Be("search_dnd edition=none");
+    }
+
+    // ---- TryParse ------------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("\"2014\"", true)]
+    [InlineData("\"2024\"", true)]
+    [InlineData("2014", false)]
+    [InlineData("\"Edition2024\"", false)]
+    [InlineData("\"2025\"", false)]
+    [InlineData("null", false)]
+    public void TryParse_AcceptsOnlyTheTwoStrings(string json, bool ok)
+    {
+        using var doc = JsonDocument.Parse(json);
+
+        McpEditionRules.TryParse(doc.RootElement.Clone(), out _, out var error).Should().Be(ok);
+        (error is null).Should().Be(ok);
+    }
+
+    // ---- end to end: identity is per HTTP request, never captured at initialize -----------------------------
+
+    [Fact]
+    public async Task StatefulSession_ReadsTheCurrentRequestsCaller_AndRevocationIs401MidSession()
+    {
+        var key = (await _keys.ListAsync(_alice)).Single();
+
+        string? sessionId = null;
+        async Task<HttpResponseMessage> PostAsync(string body)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            };
+            req.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
+            req.Headers.TryAddWithoutValidation(Header, _alicePlain);
+            if (sessionId is not null) req.Headers.TryAddWithoutValidation("Mcp-Session-Id", sessionId);
+            return await _http.SendAsync(req);
+        }
+
+        var init = await PostAsync(
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}""");
+        init.StatusCode.Should().Be(HttpStatusCode.OK);
+        sessionId = init.Headers.GetValues("Mcp-Session-Id").Single();
+        await init.Content.ReadAsStringAsync();
+        (await PostAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}""")).StatusCode
+            .Should().Be(HttpStatusCode.Accepted);
+
+        var call = await PostAsync(
+            """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ask_rules","arguments":{"question":"q","edition":"2024"}}}""");
+        call.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await call.Content.ReadAsStringAsync()).Should().Contain($"uid={_alice}");
+        _companion.Calls.Should().ContainSingle().Which.UserId.Should().Be(_alice);
+
+        await _keys.RevokeAsync(key.Id, _alice);
+
+        var after = await PostAsync(
+            """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ask_rules","arguments":{"question":"q","edition":"2024"}}}""");
+        after.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        _companion.Calls.Should().HaveCount(1);
+    }
+}

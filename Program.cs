@@ -71,7 +71,8 @@ builder.Services.AddDndBlazor();
 
 builder.Services.AddMcpServer()
     .WithHttpTransport()
-    .WithToolsFromAssembly();
+    .WithToolsFromAssembly()
+    .AddCallerSurface();
 
 // Health checks
 builder.Services.AddHealthChecks()
