@@ -13,7 +13,8 @@ public sealed record ApplyOverridesResult(int Applied, int Accepted, int NeedsRe
 public interface IOverridesApplier
 {
     /// <summary>Null when the book is unknown; throws <see cref="NoProgrammaticFileException"/> without a programmatic canonical file.</summary>
-    Task<ApplyOverridesResult?> ApplyAsync(int bookId, CancellationToken ct);
+    /// <param name="reingest">False merges and writes the canonical file only, skipping the (GPU) entity re-ingest.</param>
+    Task<ApplyOverridesResult?> ApplyAsync(int bookId, CancellationToken ct, bool reingest = true);
 }
 
 public sealed class NoProgrammaticFileException(string message) : Exception(message);
@@ -31,7 +32,7 @@ public sealed class OverridesApplier(
     CanonicalBookLocks locks,
     IOptions<EntityIngestionOptions> entityOptions) : IOverridesApplier
 {
-    public async Task<ApplyOverridesResult?> ApplyAsync(int bookId, CancellationToken ct)
+    public async Task<ApplyOverridesResult?> ApplyAsync(int bookId, CancellationToken ct, bool reingest = true)
     {
         var record = await tracker.GetByIdAsync(bookId, ct);
         if (record is null) return null;
@@ -49,7 +50,8 @@ public sealed class OverridesApplier(
             var overrides = await overridesStore.LoadAsync(slug, ct);
             var merged = OverrideMerger.Reapply(file.Entities, overrides);
             await writer.WriteAsync(path, file with { Entities = merged.Entities }, ct);
-            await ingestion.IngestEntitiesAsync(bookId, ct);
+            if (reingest)
+                await ingestion.IngestEntitiesAsync(bookId, ct);
 
             var ids = merged.Entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
             var applied = overrides.Overrides.Count(x => ids.Contains(x.EntityId));

@@ -84,6 +84,47 @@ public class OverridesApplierTests : IDisposable
     }
 
     [Fact]
+    public async Task Reingest_false_writes_the_file_but_never_ingests()
+    {
+        await SeedAsync(Ent("mm14.monster.a", true), Ent("mm14.monster.b", false));
+        await new OverridesStore(_opts).SaveAsync("mm14", new EntityOverrides(
+            [new FieldOverride("mm14.monster.b", "fields.cr", J("\"5\""), J("\"2\""), "verified against 5etools", At)],
+            [new Approval("mm14.monster.b", "verified against 5etools", At, ["stat-block-tail"])]), default);
+
+        var r = await Applier().ApplyAsync(1, default, reingest: false);
+
+        r.Should().Be(new ApplyOverridesResult(1, 2, 0));
+        var file = await new CanonicalJsonLoader().LoadAsync(Path.Combine(_dir, "mm14.json"), default);
+        file.Entities.Single(e => e.Id == "mm14.monster.b").Fields.GetProperty("cr").GetString().Should().Be("5");
+        await _ingestion.DidNotReceive().IngestEntitiesAsync(Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("?reingest=true", true)]
+    [InlineData("?reingest=false", false)]
+    public async Task Endpoint_passes_reingest_flag_default_true(string query, bool expected)
+    {
+        var applier = Substitute.For<IOverridesApplier>();
+        applier.ApplyAsync(1, Arg.Any<CancellationToken>(), Arg.Any<bool>()).Returns(new ApplyOverridesResult(3, 10, 2));
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddSingleton(applier);
+        builder.Services.AddSingleton(Substitute.For<IIngestionTracker>());
+        builder.Services.AddSingleton(Substitute.For<IProgrammaticExtractionQueue>());
+        builder.Services.AddSingleton(Substitute.For<DndMcpAICsharpFun.Features.Ingestion.IIngestionQueue>());
+        builder.Services.AddSingleton(Substitute.For<DndMcpAICsharpFun.Features.Ingestion.IBookDeletionService>());
+        var app = builder.Build();
+        app.MapGroup("/admin").MapBooksAdmin();
+        await app.StartAsync();
+
+        var resp = await app.GetTestClient().PostAsync("/admin/books/1/apply-overrides" + query, null);
+
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        await applier.Received(1).ApplyAsync(1, Arg.Any<CancellationToken>(), expected);
+    }
+
+    [Fact]
     public async Task Unknown_book_is_null_and_missing_or_legacy_file_throws()
     {
         (await Applier().ApplyAsync(404, default)).Should().BeNull();

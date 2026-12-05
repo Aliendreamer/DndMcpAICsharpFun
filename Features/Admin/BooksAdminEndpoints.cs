@@ -151,11 +151,12 @@ public static partial class BooksAdminEndpoints
     private static async Task<IResult> ApplyOverrides(
         int id,
         Ingestion.Programmatic.IOverridesApplier applier,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool reingest = true)
     {
         try
         {
-            var r = await applier.ApplyAsync(id, ct);
+            var r = await applier.ApplyAsync(id, ct, reingest);
             return r is null
                 ? Results.NotFound($"Book with id {id} not found")
                 : Results.Ok(new { bookId = id, applied = r.Applied, accepted = r.Accepted, needsReview = r.NeedsReview });

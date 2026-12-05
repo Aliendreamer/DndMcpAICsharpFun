@@ -85,6 +85,10 @@ X-Admin-Api-Key: {{adminKey}}
 POST {{baseUrl}}/admin/books/1/apply-overrides
 X-Admin-Api-Key: {{adminKey}}
 
+### Admin Books — Apply overrides, skip re-ingest (optional query `reingest`, bool, default true; false merges and writes the canonical file but does NOT re-embed into dnd_entities. Use it to refresh derived fields such as relatedLore after the lore linker, then run sync-related-lore). Same response and status codes.
+POST {{baseUrl}}/admin/books/1/apply-overrides?reingest=false
+X-Admin-Api-Key: {{adminKey}}
+
 ### Admin Books — Sync related lore (pushes each non-Lore entity's relatedLore from books/canonical/<slug>.json to its dnd_entities payload `related_lore`; payload only, never re-embeds). 200 {updated} (points actually updated); 404 unknown book; 409 no canonical file for the book.
 POST {{baseUrl}}/admin/books/1/sync-related-lore
 X-Admin-Api-Key: {{adminKey}}

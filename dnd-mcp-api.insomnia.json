@@ -456,6 +456,26 @@
       "authentication": {}
     },
     {
+      "_id": "req_books_apply_overrides_no_reingest",
+      "_type": "request",
+      "parentId": "fld_admin_books",
+      "name": "Apply overrides (skip re-ingest)",
+      "description": "Optional query reingest (bool, default true). reingest=false merges and writes the canonical file but does NOT re-embed into dnd_entities: use it to refresh derived fields such as relatedLore, then run sync-related-lore. Same response and status codes.",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/admin/books/1/apply-overrides?reingest=false",
+      "headers": [
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        }
+      ],
+      "body": {
+        "mimeType": ""
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
       "_id": "req_books_sync_related_lore",
       "_type": "request",
       "parentId": "fld_admin_books",
