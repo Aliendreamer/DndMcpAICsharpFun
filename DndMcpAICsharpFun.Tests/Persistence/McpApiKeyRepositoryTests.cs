@@ -1,0 +1,114 @@
+using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Mcp;
+
+using FluentAssertions;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace DndMcpAICsharpFun.Tests.Persistence;
+
+[Collection("postgres")]
+public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private readonly McpApiKeyRepository _repo = new(new TestDb(pg));
+    private long _userA;
+    private long _userB;
+
+    public async Task InitializeAsync()
+    {
+        await pg.ResetAsync();
+        var users = new UserRepository(new TestDb(pg));
+        _userA = await users.CreateAsync("alice", "hash");
+        _userB = await users.CreateAsync("bob", "hash");
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task CreateAsync_ReturnsPlaintext_StoresOnlyHash()
+    {
+        var (key, plaintext) = await _repo.CreateAsync(_userA, "laptop");
+
+        plaintext.Should().StartWith("dndmcp_");
+        key.KeyHash.Should().Be(McpApiKeyRepository.Hash(plaintext));
+        key.KeyHash.Should().NotContain(plaintext);
+        key.Prefix.Should().Be(plaintext[..12]);
+
+        await using var db = pg.NewContext();
+        var stored = await db.McpApiKeys.SingleAsync();
+        stored.KeyHash.Should().Be(McpApiKeyRepository.Hash(plaintext));
+        stored.Name.Should().Be("laptop");
+        stored.UserId.Should().Be(_userA);
+        (stored.KeyHash + stored.Prefix + stored.Name).Should().NotContain(plaintext);
+    }
+
+    [Fact]
+    public async Task FindActiveByPlaintextAsync_FindsKey_ThenNullAfterRevoke()
+    {
+        var (key, plaintext) = await _repo.CreateAsync(_userA, "k");
+
+        (await _repo.FindActiveByPlaintextAsync(plaintext))!.Id.Should().Be(key.Id);
+
+        (await _repo.RevokeAsync(key.Id, _userA)).Should().BeTrue();
+        (await _repo.FindActiveByPlaintextAsync(plaintext)).Should().BeNull();
+        (await _repo.RevokeAsync(key.Id, _userA)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RevokeAsync_OtherUser_ReturnsFalse_KeyStaysActive()
+    {
+        var (key, plaintext) = await _repo.CreateAsync(_userA, "k");
+
+        (await _repo.RevokeAsync(key.Id, _userB)).Should().BeFalse();
+
+        (await _repo.FindActiveByPlaintextAsync(plaintext)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task ListAsync_OnlyOwnKeys_NewestFirst_IncludesRevoked()
+    {
+        var (first, _) = await _repo.CreateAsync(_userA, "first");
+        await _repo.CreateAsync(_userB, "other");
+        var (second, _) = await _repo.CreateAsync(_userA, "second");
+        await _repo.RevokeAsync(first.Id, _userA);
+
+        var list = await _repo.ListAsync(_userA);
+
+        list.Select(k => k.Name).Should().Equal("second", "first");
+        list.Single(k => k.Id == first.Id).RevokedAt.Should().NotBeNull();
+        second.RevokedAt.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task TouchAsync_TwiceWithinAMinute_WritesOnce()
+    {
+        var (key, _) = await _repo.CreateAsync(_userA, "k");
+
+        await _repo.TouchAsync(key.Id);
+        var first = (await _repo.ListAsync(_userA)).Single().LastUsedAt;
+        first.Should().NotBeNull();
+
+        await Task.Delay(20);
+        await _repo.TouchAsync(key.Id);
+        var second = (await _repo.ListAsync(_userA)).Single().LastUsedAt;
+
+        second.Should().Be(first);
+    }
+
+    [Fact]
+    public async Task TouchAsync_WhenOlderThanAMinute_Updates()
+    {
+        var (key, _) = await _repo.CreateAsync(_userA, "k");
+        await using (var db = pg.NewContext())
+        {
+            var stale = DateTimeOffset.UtcNow.AddMinutes(-5);
+            await db.McpApiKeys.Where(k => k.Id == key.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(k => k.LastUsedAt, stale));
+        }
+
+        await _repo.TouchAsync(key.Id);
+
+        (await _repo.ListAsync(_userA)).Single().LastUsedAt!.Value
+            .Should().BeAfter(DateTimeOffset.UtcNow.AddMinutes(-1));
+    }
+}

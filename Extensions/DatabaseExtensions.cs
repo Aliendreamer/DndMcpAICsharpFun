@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Infrastructure.Postgres;
 
 namespace DndMcpAICsharpFun.Extensions;
@@ -18,6 +19,7 @@ internal static class DatabaseExtensions
         services.AddSingleton<UserRepository>();
         services.AddSingleton<CampaignRepository>();
         services.AddSingleton<HeroRepository>();
+        services.AddSingleton<McpApiKeyRepository>();
         services.AddSingleton<NoteRepository>();
         services.AddSingleton<CampaignLogRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Combat.CombatRepository>();

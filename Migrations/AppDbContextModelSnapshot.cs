@@ -385,6 +385,51 @@ namespace DndMcpAICsharpFun.Migrations
                     b.ToTable("IngestionRecords");
                 });
 
+            modelBuilder.Entity("DndMcpAICsharpFun.Domain.McpApiKey", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Prefix")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeyHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("McpApiKeys");
+                });
+
             modelBuilder.Entity("DndMcpAICsharpFun.Domain.Note", b =>
                 {
                     b.Property<long>("Id")
@@ -605,6 +650,15 @@ namespace DndMcpAICsharpFun.Migrations
                     b.HasIndex("CombatId");
 
                     b.ToTable("Combatants");
+                });
+
+            modelBuilder.Entity("DndMcpAICsharpFun.Domain.McpApiKey", b =>
+                {
+                    b.HasOne("DndMcpAICsharpFun.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("DndMcpAICsharpFun.Features.Combat.Combatant", b =>

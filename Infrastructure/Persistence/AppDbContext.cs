@@ -32,6 +32,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<CampaignLogEntry> CampaignLogEntries => Set<CampaignLogEntry>();
     public DbSet<Combat> Combats => Set<Combat>();
     public DbSet<Combatant> Combatants => Set<Combatant>();
+    public DbSet<McpApiKey> McpApiKeys => Set<McpApiKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -53,6 +54,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.HasIndex(u => u.Username).IsUnique();
             e.Property(u => u.IsAdmin).HasDefaultValue(false);
+        });
+
+        modelBuilder.Entity<McpApiKey>(e =>
+        {
+            e.HasIndex(k => k.KeyHash).IsUnique();
+            e.HasIndex(k => k.UserId);
+            e.Property(k => k.Name).IsRequired().HasMaxLength(100);
+            e.Property(k => k.KeyHash).IsRequired().HasMaxLength(64);
+            e.Property(k => k.Prefix).IsRequired().HasMaxLength(16);
+            e.HasOne<User>().WithMany().HasForeignKey(k => k.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Campaign>(e =>
