@@ -795,6 +795,35 @@ public sealed class DndChatServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task PlanLevelUpTool_withoutHeroOrClass_namesTheMissingArguments()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(42));
+        await svc.SendAsync("Level up", false, CancellationToken.None);
+        var tool = client.LastOptions!.Tools!.OfType<AIFunction>().Single(t => t.Name == "plan_level_up");
+
+        var result = await tool.InvokeAsync(ToArgs(new { subclass = "Champion" }), CancellationToken.None);
+
+        var text = ((JsonElement)result!).GetString();
+        text.Should().Contain("className").And.Contain("currentLevel");
+    }
+
+    [Fact]
+    public async Task PlanLevelUpTool_heroIdWinsOverClassAndLevel()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(42));
+        await svc.SendAsync("Level up", false, CancellationToken.None);
+        var tool = client.LastOptions!.Tools!.OfType<AIFunction>().Single(t => t.Name == "plan_level_up");
+
+        // The hero path hits the (no-op) database; the heroless path would not.
+        var act = () => tool.InvokeAsync(
+            ToArgs(new { heroSnapshotId = 7L, className = "Fighter", currentLevel = 4 }), CancellationToken.None).AsTask();
+
+        await act.Should().ThrowAsync<Exception>();
+    }
+
+    [Fact]
     public async Task RateEncounterTool_expands_quantity_pairs_into_repeated_monsters()
     {
         var search = Substitute.For<IEntityRetrievalService>();

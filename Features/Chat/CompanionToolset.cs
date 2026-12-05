@@ -129,11 +129,27 @@ public sealed class CompanionToolset(
                 "target difficulty band."));
 
         toolList.Add(AIFunctionFactory.Create(
-            (long heroSnapshotId, string? targetClass = null, bool? considerDip = null, CancellationToken toolCt = default) =>
-                levelUpService.PlanForUserAsync(
-                    heroSnapshotId, uid, targetClass, considerDip ?? false, toolCt),
+            async (long? heroSnapshotId = null, string? className = null, int? currentLevel = null,
+                string? subclass = null, string? targetClass = null, bool? considerDip = null,
+                CancellationToken toolCt = default) =>
+            {
+                if (heroSnapshotId is { } hid)
+                    return (object)await levelUpService.PlanForUserAsync(
+                        hid, uid, targetClass, considerDip ?? false, toolCt);
+
+                var missing = new List<string>();
+                if (string.IsNullOrWhiteSpace(className)) missing.Add("className");
+                if (currentLevel is null) missing.Add("currentLevel");
+                if (missing.Count > 0)
+                    return $"plan_level_up needs a heroSnapshotId, or both className and currentLevel. Missing: {string.Join(", ", missing)}.";
+                if (currentLevel is < 1 or > 19)
+                    return "currentLevel must be between 1 and 19.";
+                return await levelUpService.PlanForClassAsync(
+                    className!, currentLevel!.Value, subclass, edition, targetClass, considerDip ?? false, toolCt);
+            },
             name: "plan_level_up",
-            description: "Plan the next level-up for a hero snapshot the signed-in user owns. Returns, " +
+            description: "Plan the next level-up for a hero snapshot the signed-in user owns. " +
+                "Without a hero, pass className and currentLevel (1-19) instead. Returns, " +
                 "for each way to advance (each existing class, plus legal new-class dips when considerDip " +
                 "is true), the rule-grounded delta (HP, proficiency bonus, spell-slot change, features " +
                 "gained) and the real cited options for each open choice (ability-score-or-feat, subclass, " +

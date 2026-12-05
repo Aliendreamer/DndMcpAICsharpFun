@@ -36,7 +36,7 @@ public sealed record AdvancementCandidate(
     DipValidity? DipValidity);
 
 public sealed record LevelUpAdvice(
-    long HeroSnapshotId,
+    long? HeroSnapshotId,
     string HeroName,
     string Edition,
     IReadOnlyList<AdvancementCandidate> Candidates,

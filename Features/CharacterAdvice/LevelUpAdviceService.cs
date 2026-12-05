@@ -33,12 +33,40 @@ public sealed class LevelUpAdviceService(
         if (owned is null)
             throw new UnauthorizedAccessException("Hero snapshot not found or not owned by the caller.");
         var (snapshot, campaignEdition) = owned.Value;
-        var levelUpEdition = campaignEdition.ToString();   // the campaign's edition: class/subclass data, slot tables and multiclass rules all agree
-        var sheet = snapshot.Sheet;
-        var notes = new List<string>();
 
         var hero = await heroes.GetByIdAsync(snapshot.HeroId);
         var heroName = hero?.Name ?? "";
+
+        return await PlanCoreAsync(
+            heroSnapshotId, heroName, snapshot.Sheet, campaignEdition, targetClass, considerDip, [], ct);
+    }
+
+    public const string HerolessHpNote = "HP gain shown without your Constitution modifier: add it.";
+    public const string HerolessDipNote = "Multiclass options need your ability scores: save a hero to see them";
+
+    /// <summary>
+    /// Plans from a class and level when the caller has no saved hero: a synthetic one-class sheet (every
+    /// ability score 10) goes through the same grounded path as a hero's sheet. No dips are offered.
+    /// </summary>
+    public Task<LevelUpAdvice> PlanForClassAsync(
+        string className, int currentLevel, string? subclass, DndVersion edition,
+        string? targetClass, bool considerDip, CancellationToken ct)
+    {
+        var sheet = new CharacterSheet
+        {
+            Strength = 10, Dexterity = 10, Constitution = 10, Intelligence = 10, Wisdom = 10, Charisma = 10,
+        };
+        sheet.SetSingleClass(className.Trim(), subclass?.Trim() ?? "", currentLevel);
+        var notes = new List<string> { HerolessHpNote };
+        if (considerDip) notes.Add(HerolessDipNote);
+        return PlanCoreAsync(null, "", sheet, edition, targetClass, considerDip: false, notes, ct);
+    }
+
+    private async Task<LevelUpAdvice> PlanCoreAsync(
+        long? heroSnapshotId, string heroName, CharacterSheet sheet, DndVersion campaignEdition,
+        string? targetClass, bool considerDip, List<string> notes, CancellationToken ct)
+    {
+        var levelUpEdition = campaignEdition.ToString();   // the campaign's edition: class/subclass data, slot tables and multiclass rules all agree
 
         var existingClassNames = sheet.Classes.Select(c => c.Class).ToList();
 
