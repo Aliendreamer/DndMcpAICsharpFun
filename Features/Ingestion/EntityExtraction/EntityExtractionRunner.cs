@@ -74,21 +74,18 @@ public sealed class EntityExtractionRunner(
         if (resolution.Outcome == DeterministicOutcome.ForceType &&
             schemas.TryGetValue(resolution.ForcedType, out var forcedSchema))
         {
-            var (forcedFields, forcedError) = await candidateExtractor.ExtractFieldsAsync(
+            var forced = await candidateExtractor.ExtractFieldsAsync(
                 record, candidate with { Type = resolution.ForcedType }, forcedSchema, ct);
-            if (forcedFields is null)
-            {
-                logger.LogWarning(
-                    "Forced {Type} extraction failed for '{Name}' (page {Page}): {Error}",
-                    resolution.ForcedType, candidate.DisplayName, candidate.Page, forcedError);
-                return (null, new ExtractionErrorEntry(
-                    SourceEntityId: id, FieldPath: "(extraction)", MissingTargetId: string.Empty,
-                    ErrorKind: "extraction_failure", Detail: forcedError));
-            }
 
-            var forcedConfidence = forcedFields.Value.TryGetProperty("confidence", out var fcp) ? fcp.GetString() : null;
-            var forcedClean = CandidateExtractor.StripConfidence(forcedFields.Value);
-            return (await BuildTypedEnvelope(id, resolution.ForcedType, displayName, sourceBook, edition, candidate, forcedClean, forcedConfidence, resolution.Matched5Etools, isOfficial, ct), null);
+            // No catch-all arm: FieldsExtraction is a union, so the compiler proves both cases are handled.
+            return forced switch
+            {
+                FieldsExtractionFailed failed => ForcedFailure(failed, candidate, resolution.ForcedType, id),
+                ExtractedFields extracted => (await BuildTypedEnvelope(
+                    id, resolution.ForcedType, displayName, sourceBook, edition, candidate,
+                    CandidateExtractor.StripConfidence(extracted.Fields), ConfidenceOf(extracted.Fields),
+                    resolution.Matched5Etools, isOfficial, ct), null),
+            };
         }
 
         var result = await candidateExtractor.ExtractUnionAsync(record, candidate, availablePrior, schemas, ct, systemPromptOverride);
@@ -101,6 +98,20 @@ public sealed class EntityExtractionRunner(
             TypedExtraction typed => (await BuildTypedEnvelope(id, typed.Type, displayName, sourceBook, edition, candidate, typed.Fields, typed.Confidence, resolution.Matched5Etools, isOfficial, ct), null),
         };
     }
+
+    private (EntityEnvelope? Envelope, ExtractionErrorEntry? Error) ForcedFailure(
+        FieldsExtractionFailed failed, EntityCandidate candidate, EntityType forcedType, string id)
+    {
+        logger.LogWarning(
+            "Forced {Type} extraction failed for '{Name}' (page {Page}): {Error}",
+            forcedType, candidate.DisplayName, candidate.Page, failed.Error);
+        return (null, new ExtractionErrorEntry(
+            SourceEntityId: id, FieldPath: "(extraction)", MissingTargetId: string.Empty,
+            ErrorKind: "extraction_failure", Detail: failed.Error));
+    }
+
+    private static string? ConfidenceOf(JsonElement fields)
+        => fields.TryGetProperty("confidence", out var fcp) ? fcp.GetString() : null;
 
     private (EntityEnvelope? Envelope, ExtractionErrorEntry? Error) UnionFailure(
         FailedExtraction failed, EntityCandidate candidate, string id)

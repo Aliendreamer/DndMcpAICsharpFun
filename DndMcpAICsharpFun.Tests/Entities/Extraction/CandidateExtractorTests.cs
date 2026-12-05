@@ -94,12 +94,11 @@ public sealed class CandidateExtractorTests
             Page: 1);
 
         // Act
-        var (fields, error) = await extractor.ExtractFieldsAsync(record, candidate, schema.RootElement.Clone(), CancellationToken.None);
+        var result = await extractor.ExtractFieldsAsync(record, candidate, schema.RootElement.Clone(), CancellationToken.None);
 
         // Assert
-        fields.Should().NotBeNull();
-        error.Should().BeNull();
-        fields!.Value.TryGetProperty("name", out var nameVal).Should().BeTrue();
+        var fields = result.Value.Should().BeOfType<ExtractedFields>().Subject.Fields;
+        fields.TryGetProperty("name", out var nameVal).Should().BeTrue();
         nameVal.GetString().Should().Be("Aboleth");
     }
 
@@ -143,10 +142,9 @@ public sealed class CandidateExtractorTests
             Text: "Beholder text.",
             Page: 2);
 
-        var (fields, error) = await extractor.ExtractFieldsAsync(record, candidate, schema.RootElement.Clone(), CancellationToken.None);
+        var result = await extractor.ExtractFieldsAsync(record, candidate, schema.RootElement.Clone(), CancellationToken.None);
 
-        fields.Should().BeNull();
-        error.Should().Be("timeout");
+        result.Value.Should().BeOfType<FieldsExtractionFailed>().Which.Error.Should().Be("timeout");
     }
 
     // ── ExtractUnionAsync ─────────────────────────────────────────────────────

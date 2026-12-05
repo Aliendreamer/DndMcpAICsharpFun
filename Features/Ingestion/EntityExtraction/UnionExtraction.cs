@@ -19,3 +19,16 @@ public sealed record FailedExtraction(string? Error);
 /// Switch over it exhaustively (no catch-all arm): the compiler proves every case is handled.
 /// </summary>
 public union UnionExtraction(TypedExtraction, DeclinedExtraction, FailedExtraction);
+
+
+/// <summary>Fields extracted for a forced-type candidate (all chunks merged).</summary>
+public sealed record ExtractedFields(JsonElement Fields);
+
+/// <summary>Forced-type field extraction produced no usable chunk.</summary>
+public sealed record FieldsExtractionFailed(string Error);
+
+/// <summary>
+/// Result of <see cref="CandidateExtractor.ExtractFieldsAsync"/>: merged fields or a failure.
+/// Switch over it exhaustively (no catch-all arm).
+/// </summary>
+public union FieldsExtraction(ExtractedFields, FieldsExtractionFailed);

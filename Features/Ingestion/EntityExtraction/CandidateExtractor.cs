@@ -25,7 +25,7 @@ public sealed class CandidateExtractor(
     private readonly EntityExtractionOptions _opts = options.Value;
     private readonly OllamaOptions _ollama = ollamaOpts.Value;
 
-    public async Task<(JsonElement? Fields, string? ErrorMessage)> ExtractFieldsAsync(
+    public async Task<FieldsExtraction> ExtractFieldsAsync(
         DndMcpAICsharpFun.Domain.IngestionRecord record,
         EntityCandidate candidate,
         JsonElement schema,
@@ -65,7 +65,7 @@ public sealed class CandidateExtractor(
         }
 
         if (partials.Count == 0)
-            return (null, lastError ?? "all chunks failed");
+            return new FieldsExtractionFailed(lastError ?? "all chunks failed");
 
         if (chunkFailures.Count > 0)
             logger.LogWarning(
@@ -74,7 +74,7 @@ public sealed class CandidateExtractor(
                 string.Join(',', chunkFailures), partials.Count, chunks.Count);
 
         var merged = partials.Count == 1 ? partials[0] : merger.Merge(partials);
-        return (merged, null);
+        return new ExtractedFields(merged);
     }
 
     /// <summary>
