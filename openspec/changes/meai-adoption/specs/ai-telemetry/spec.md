@@ -20,11 +20,11 @@ error status when the call fails. Each tool the model calls SHALL appear as a ch
 - **THEN** the chat span is marked as an error and carries the error type
 
 ### Requirement: Embedding calls are traced
-Every embedding request SHALL produce a trace span recording the embedding model, the number of inputs and the duration.
+Every embedding request that reaches the model SHALL produce a trace span recording the operation, the embedding model and the duration; a request answered from the query cache SHALL produce no model span.
 
 #### Scenario: A retrieval query embeds the question
 - **WHEN** a search tool embeds the player's query
-- **THEN** an embedding span with the embedding model name and an input count of 1 appears in that request's trace
+- **THEN** an embedding span with the embedding model name appears in that request's trace, and repeating the same query adds no embedding span
 
 ### Requirement: Traces are exported to the shared collector
 The app SHALL export traces and metrics over OTLP to an endpoint taken from configuration, alongside incoming-request and

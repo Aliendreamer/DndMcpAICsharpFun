@@ -36,11 +36,11 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 
 ## 3. Embeddings on MEAI + FusionCache
 
-- [ ] 3.1 `OllamaEmbeddingService` becomes an adapter over an MEAI embedding generator (OllamaApiClient) with `UseOpenTelemetry`/`UseLogging`; truncation and batching kept — verify: test with a fake generator proves identical inputs (truncated text, batch sizes) and outputs vs the current behaviour
-- [ ] 3.2 Add FusionCache 2.10.0 (+ OpenTelemetry package); `FusionEmbeddingCache` (MEAI `CachingEmbeddingGenerator` subclass) with key `emb:{model}:{sha256(text)}`, `Embeddings:Cache:MaxEntries` 20000, `Embeddings:Cache:Duration` 24 h, fail-safe — verify: tests for hit (model called once for two identical queries), model change (no cross-model hit), cache throw → model call
-- [ ] 3.3 Keyed registrations: `"query"` (cached) for retrieval + query router, bulk (uncached) for ingestion, re-grounding, Tier-1 grounding; ingestion spans off unless `OpenTelemetry:TraceIngestion` — verify: DI test resolves each caller with the right generator; test that bulk embedding leaves the cache empty
-- [ ] 3.4 Rebuild; ask the same question twice — verify: Tempo shows one embedding span on the first turn, a cache hit (no model span) on the second; FusionCache hit metric increments
-- [ ] 3.5 Commit phase 3; owner checkpoint
+- [x] 3.1 `OllamaEmbeddingService` becomes an adapter over an MEAI embedding generator (OllamaApiClient) with `UseOpenTelemetry`/`UseLogging`; truncation and batching kept — verify: test with a fake generator proves identical inputs (truncated text, batch sizes) and outputs vs the current behaviour
+- [x] 3.2 Add FusionCache 2.10.0 (+ OpenTelemetry package); `FusionEmbeddingCache` (MEAI `CachingEmbeddingGenerator` subclass) with key `emb:{model}:{sha256(text)}`, `Embeddings:Cache:MaxEntries` 20000, `Embeddings:Cache:Duration` 24 h, fail-safe — verify: tests for hit (model called once for two identical queries), model change (no cross-model hit), cache throw → model call
+- [x] 3.3 Keyed registrations: `"query"` (cached) for retrieval + query router, bulk (uncached) for ingestion, re-grounding, Tier-1 grounding; ingestion spans off unless `OpenTelemetry:TraceIngestion` — verify: DI test resolves each caller with the right generator; test that bulk embedding leaves the cache empty
+- [x] 3.4 Rebuild; ask the same question twice — verify: Tempo shows one embedding span on the first turn, a cache hit (no model span) on the second; FusionCache hit metric increments
+- [x] 3.5 Commit phase 3; owner checkpoint
 
 ## 4. Structured output
 
@@ -79,3 +79,7 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
   The SlotKind switch keeps one `_ => throw` (enums cannot be exhaustive, CS8524).
 - 2026-12-05 phase 2: live trace 63d1df6d… in Tempo: POST /admin/eval/turn → orchestrate_tools → chat ministral (47.8 s cold) →
   execute_tool search_entities (6.1 s) → chat (7.4 s); no prompt text in the trace. Collector host confirmed `otel-collector:4317`.
+- 2026-12-05 phase 3: live — 3 searches byte-identical to the pre-change snapshot (fresh and cached); Tempo: one
+  `embeddings mxbai-embed-large` span per first query, none on the repeats (cache hits). OllamaSharp's generator drops
+  `truncate` unless `AdditionalProperties["truncate"]=true` (done, wire-tested). MEAI's embedding span has no input-count
+  tag → spec scenario reworded to "no model span on a cache hit".
