@@ -1,0 +1,20 @@
+## search_dnd
+Lookup tool search_dnd.
+{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}
+
+## search_entities
+Lookup tool search_entities.
+{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}
+
+## list_entities
+Lookup tool list_entities.
+{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}
+
+## get_entity
+Lookup tool get_entity.
+{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}
+
+## search_web
+Lookup tool search_web.
+{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}
+
