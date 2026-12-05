@@ -7,7 +7,6 @@
 @attribute [Authorize]
 @inject CampaignRepository CampaignRepo
 @inject NavigationManager Nav
-@inject AuthenticationStateProvider Auth
 
 <PageTitle>@(_campaign?.Name ?? "Table") — Table</PageTitle>
 
@@ -39,9 +38,11 @@ else
     private CampaignLog? _log;
     private InitiativeTracker? _tracker;
 
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
     protected override async Task OnInitializedAsync()
     {
-        var state = await Auth.GetAuthenticationStateAsync();
+        var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
         if (_campaign is null)

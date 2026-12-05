@@ -11,7 +11,6 @@
 @inject HeroRepository HeroRepo
 @inject NoteRepository NoteRepo
 @inject NavigationManager Nav
-@inject AuthenticationStateProvider Auth
 
 <PageTitle>@(_campaign?.Name ?? "Campaign")</PageTitle>
 
@@ -200,9 +199,11 @@ else
     private string _editContent = "";
     private string _editNoteError = "";
 
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
     protected override async Task OnInitializedAsync()
     {
-        var state = await Auth.GetAuthenticationStateAsync();
+        var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
         if (_campaign is null)

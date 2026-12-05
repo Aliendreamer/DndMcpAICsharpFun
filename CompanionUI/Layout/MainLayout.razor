@@ -1,7 +1,6 @@
 @inherits LayoutComponentBase
 @using DndMcpAICsharpFun.Features.Auth
 @using Microsoft.AspNetCore.Authorization
-@inject AuthenticationStateProvider Auth
 @inject NavigationManager Nav
 @inject IAuthorizationService AuthZ
 
@@ -36,9 +35,11 @@
     private string _username = "";
     private bool _isAdmin;
 
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
     protected override async Task OnInitializedAsync()
     {
-        var state = await Auth.GetAuthenticationStateAsync();
+        var state = await AuthState;
         _username = state.User.Identity?.Name ?? "";
         _isAdmin = state.User.Identity?.IsAuthenticated == true
             && (await AuthZ.AuthorizeAsync(state.User, AuthPolicies.Admin)).Succeeded;

@@ -3,7 +3,6 @@
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
 @attribute [Authorize]
-@inject AuthenticationStateProvider Auth
 
 <PageTitle>Scratchpad</PageTitle>
 
@@ -35,9 +34,11 @@
     private IReadOnlyList<int> _partyLevels =>
         Enumerable.Repeat(Math.Clamp(_partyLevel, 1, 20), Math.Clamp(_partySize, 1, 10)).ToList();
 
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
     protected override async Task OnInitializedAsync()
     {
-        var state = await Auth.GetAuthenticationStateAsync();
+        var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
     }
 }

@@ -6,6 +6,8 @@ internal static class BlazorExtensions
     {
         services.AddRazorComponents()
             .AddInteractiveServerComponents();
+        // Root-level Task<AuthenticationState> so interactive pages (their own render root) can take it as a [CascadingParameter].
+        services.AddCascadingAuthenticationState();
         return services;
     }
 }

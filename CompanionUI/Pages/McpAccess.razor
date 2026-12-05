@@ -6,7 +6,6 @@
 @using DndMcpAICsharpFun.Features.Mcp
 @attribute [Authorize]
 @inject McpApiKeyRepository KeyRepo
-@inject AuthenticationStateProvider Auth
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 
@@ -102,9 +101,11 @@
     private bool _copied;
     private long? _revokeConfirmId;
 
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
     protected override async Task OnInitializedAsync()
     {
-        var state = await Auth.GetAuthenticationStateAsync();
+        var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         await LoadAsync();
     }
@@ -146,7 +147,14 @@
         {
             return;
         }
-        _copied = await JS.InvokeAsync<bool>("copyToClipboard", _plaintext);
+        try
+        {
+            _copied = await JS.InvokeAsync<bool>("copyToClipboard", _plaintext);
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException)
+        {
+            _copied = false;
+        }
         _copyFailed = !_copied;
     }
 

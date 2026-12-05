@@ -9,7 +9,6 @@
 @attribute [Authorize]
 @inject CampaignRepository CampaignRepo
 @inject NavigationManager Nav
-@inject AuthenticationStateProvider Auth
 
 <PageTitle>Campaigns</PageTitle>
 
@@ -135,9 +134,11 @@
     private string _createError = "";
     private long? _deleteConfirmId;
 
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
     protected override async Task OnInitializedAsync()
     {
-        var state = await Auth.GetAuthenticationStateAsync();
+        var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         await LoadAsync();
     }

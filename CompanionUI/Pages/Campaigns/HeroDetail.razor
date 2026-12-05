@@ -10,7 +10,6 @@
 @inject HeroRepository HeroRepo
 @inject CampaignRepository CampaignRepo
 @inject NavigationManager Nav
-@inject AuthenticationStateProvider Auth
 @inject DndMcpAICsharpFun.Features.CharacterAdvice.LevelUpAdviceService LevelUpSvc
 @inject DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService CritiqueSvc
 
@@ -456,9 +455,11 @@ else
     private string _skillProfText = "";
     private string _equipmentText = "";
 
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
     protected override async Task OnInitializedAsync()
     {
-        var state = await Auth.GetAuthenticationStateAsync();
+        var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
         _hero = await HeroRepo.GetByIdAsync(HeroId);

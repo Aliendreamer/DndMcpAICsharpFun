@@ -5,7 +5,6 @@
 @using DndMcpAICsharpFun.Features.Campaigns
 @attribute [Authorize]
 @inject HeroRepository HeroRepo
-@inject AuthenticationStateProvider Auth
 
 <PageTitle>Heroes</PageTitle>
 
@@ -39,9 +38,11 @@
 @code {
     private List<HeroWithCampaign>? _heroes;
 
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
     protected override async Task OnInitializedAsync()
     {
-        var state = await Auth.GetAuthenticationStateAsync();
+        var state = await AuthState;
         var userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         _heroes = await HeroRepo.GetAllByUserAsync(userId);
     }
