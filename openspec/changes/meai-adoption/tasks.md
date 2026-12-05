@@ -52,8 +52,8 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 ## 5. Edition pinning as a pipeline client
 
 - [x] 5.1 `EditionPinningChatClient` (D8) in `BuildChatClient`; `DndChatService` passes the edition via `ChatOptions.AdditionalProperties`; `EditionPinnedTools.Pin` call sites removed — verify: chat tool snapshots and all edition tests pass unchanged; new test proves every function-invocation round sees pinned tools
-- [ ] 5.2 Live 2014 and 2024 chat turns — verify: results carry the asked edition's `[2014]`/`[2024]` tags
-- [ ] 5.3 Commit phase 5; owner checkpoint
+- [x] 5.2 Live 2014 and 2024 chat turns — verify: results carry the asked edition's `[2014]`/`[2024]` tags
+- [x] 5.3 Commit phase 5; owner checkpoint
 
 ## 6. Chat-reducer trial
 
@@ -87,3 +87,7 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
   extraction = runtime schema, notes/chat = free text) → nothing converted, 4.3 GPU regression set moot (extraction
   unchanged). Added a wire test that `ChatResponseFormat.ForJsonSchema` still reaches Ollama as `format` (guards the
   OllamaSharp↔MEAI mapping extraction depends on).
+- 2026-12-05 phase 5: live — 2024 turn where the model passed edition "[2024]" (invalid) still got phb24 first → pinning
+  applied by the pipeline client; 2014 results listing the 2024 counterpart third is normal (same as a direct 2014 call).
+- 2026-12-05 owner review of all rulings (items 1-12): all OK except held-back packages → upgrade them all (MCP SDK 2.x,
+  xunit v3, FluentAssertions 8 — owner accepts its licence, NSubstitute 6, Microsoft.ML.Tokenizers 3). runtime async for all.
