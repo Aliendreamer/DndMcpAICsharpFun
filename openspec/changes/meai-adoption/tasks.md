@@ -22,8 +22,8 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 - [ ] 1.1 Turn on runtime async in `Directory.Build.props` (D4) — verify: build 0 warnings, full suite passes, one live chat turn works
 - [ ] 1.2 Recon: list union / closed-hierarchy candidates into `csharp15-candidates.md` (file, current shape, proposed shape, JSON-serialized yes/no) — verify: file exists, every `_ => throw` switch default in Domain/ and Features/ is listed or ruled out
 - [ ] 1.3 Convert the approved candidates; JSON-serialized types keep byte-identical JSON — verify: golden/snapshot tests unchanged, no `_ => throw` left where a union now proves exhaustiveness, full suite passes
-- [ ] 1.4 Fix the .NET 11 Blazor analyzer findings (BL0012/BL0013/BL0016, suppressed project-wide in phase 0 with a comment in `DndMcpAICsharpFun.csproj`) and remove the `NoWarn` — verify: build 0 warnings without the suppression, Blazor UI smoke test (login, chat, campaign page)
-- [ ] 1.5 Move Qdrant search off the obsolete `SearchAsync` / `ScalarQuantization.AlwaysRam` (Qdrant.Client 1.20; pragmas added in phase 0) to the current API with identical results — verify: retrieval tests pass, same top hits for 3 live queries before/after
+- [x] 1.4 Fix the .NET 11 Blazor analyzer findings (BL0012/BL0013/BL0016, suppressed project-wide in phase 0 with a comment in `DndMcpAICsharpFun.csproj`) and remove the `NoWarn` — verify: build 0 warnings without the suppression, Blazor UI smoke test (login, chat, campaign page)
+- [x] 1.5 Move Qdrant search off the obsolete `SearchAsync` / `ScalarQuantization.AlwaysRam` (Qdrant.Client 1.20; pragmas added in phase 0) to the current API with identical results — verify: retrieval tests pass, same top hits for 3 live queries before/after
 - [ ] 1.6 Commit phase 1; owner checkpoint
 
 ## 2. Telemetry and logging (chat)
