@@ -78,11 +78,10 @@ The codebase is already disciplined here, so there are few real candidates. Find
   records (`Success`, `BadRequest`, `Unprocessable`). The private ctor is the closed-set trick.
 - Proposed shape: `public closed record BookRegistrationResult;` with the same nested records deriving from it
   (nested derived types in the same assembly are allowed). Drop the private ctor.
-- Benefit: the endpoint's `switch` over the result becomes compiler-checked. Let me state what exists today: the
-  switch at `BooksAdminEndpoints.cs:516` has no `_` arm visible in the scan, so it may already warn on a missing
-  arm only for sealed enum-like shapes; with a private-ctor abstract record the compiler does NOT know the set is
-  closed, so it would only warn when the switch lacks a catch-all (and it needs one or it gets CS8509). Closed
-  removes the need for any fallback arm and makes adding a 4th case a compile error at the endpoint.
+- Benefit: the endpoint switch at `BooksAdminEndpoints.cs:514-521` currently needs a
+  `_ => Results.Problem("Unknown registration error.", 500)` fallback because the compiler cannot know the set is
+  closed (a private constructor is invisible to exhaustiveness). With `closed`, that dead arm goes away, and adding
+  a fourth case becomes a compile error at the endpoint instead of a runtime 500.
 - Risk: very low. Mechanical; same member names, same pattern matching.
 - JSON: the result itself is never serialized; the endpoint maps each case to `Results.*`. Nothing to preserve.
 - Verdict: convert (smallest, safest, a good first proof of the feature).
