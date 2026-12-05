@@ -50,7 +50,7 @@ public sealed class LevelUpAdviceService(
     /// </summary>
     public async Task<LevelUpAdvice> PlanForClassAsync(
         string className, int currentLevel, string? subclass, DndVersion edition,
-        string? targetClass, bool considerDip, CancellationToken ct)
+        string? targetClass, bool considerDip, CancellationToken ct, string? extraNote = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(currentLevel, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(currentLevel, 19);
@@ -61,6 +61,7 @@ public sealed class LevelUpAdviceService(
         sheet.SetSingleClass(className.Trim(), subclass?.Trim() ?? "", currentLevel);
         var notes = new List<string> { HerolessHpNote };
         if (considerDip) notes.Add(HerolessDipNote);
+        if (extraNote is not null) notes.Add(extraNote);
         // considerDip is deliberately false: dips need real ability scores, so the note above says so instead.
         var advice = await PlanCoreAsync(null, "", sheet, edition, targetClass, considerDip: false, notes, ct);
         if (advice.Candidates.Count == 0 && !notes.Any(n => n.Contains("is not in the")))

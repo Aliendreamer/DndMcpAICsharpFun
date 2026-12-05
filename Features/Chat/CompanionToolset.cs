@@ -133,9 +133,23 @@ public sealed class CompanionToolset(
                 string? subclass = null, string? targetClass = null, bool? considerDip = null,
                 CancellationToken toolCt = default) =>
             {
+                string? notFoundNote = null;
                 if (heroSnapshotId is { } hid)
-                    return (object)await levelUpService.PlanForUserAsync(
-                        hid, uid, targetClass, considerDip ?? false, toolCt);
+                {
+                    try
+                    {
+                        return (object)await levelUpService.PlanForUserAsync(
+                            hid, uid, targetClass, considerDip ?? false, toolCt);
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        // Not found or not owned (the model often invents an id). Nothing of that hero was read;
+                        // fall back to the class/level plan, announced, or guide the model to supply them.
+                        if (string.IsNullOrWhiteSpace(className) || currentLevel is null)
+                            return $"No saved hero with id {hid}. Call plan_level_up again with className and currentLevel (and subclass if known), without heroSnapshotId.";
+                        notFoundNote = $"Hero snapshot {hid} was not found among your heroes, so this plan uses only the class and level.";
+                    }
+                }
 
                 var missing = new List<string>();
                 if (string.IsNullOrWhiteSpace(className)) missing.Add("className");
@@ -145,11 +159,13 @@ public sealed class CompanionToolset(
                 if (currentLevel is < 1 or > 19)
                     return "currentLevel must be between 1 and 19.";
                 return await levelUpService.PlanForClassAsync(
-                    className!, currentLevel!.Value, subclass, edition, targetClass, considerDip ?? false, toolCt);
+                    className!, currentLevel!.Value, subclass, edition, targetClass, considerDip ?? false, toolCt,
+                    notFoundNote);
             },
             name: "plan_level_up",
             description: "Plan the next level-up for a hero snapshot the signed-in user owns. " +
-                "Without a hero, pass className and currentLevel (1-19) instead. Returns, " +
+                "Omit heroSnapshotId unless the user's own saved hero id is known; for a level/class the " +
+                "user just told you, pass className and currentLevel (1-19). Returns, " +
                 "for each way to advance (each existing class, plus legal new-class dips when considerDip " +
                 "is true), the rule-grounded delta (HP, proficiency bonus, spell-slot change, features " +
                 "gained) and the real cited options for each open choice (ability-score-or-feat, subclass, " +

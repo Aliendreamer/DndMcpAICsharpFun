@@ -824,23 +824,6 @@ public sealed class DndChatServiceTests : IDisposable
         await act.Should().ThrowAsync<NotSupportedException>();
     }
 
-    [Theory]
-    [InlineData(0L)]
-    [InlineData(-1L)]
-    [InlineData(999999L)]
-    public async Task PlanLevelUpTool_invalidHeroId_neverFallsBackToHeroless(long badId)
-    {
-        var client = new FakeChatClient();
-        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(42));
-        await svc.SendAsync("Level up", false, CancellationToken.None);
-        var tool = client.LastOptions!.Tools!.OfType<AIFunction>().Single(t => t.Name == "plan_level_up");
-
-        var act = () => tool.InvokeAsync(
-            ToArgs(new { heroSnapshotId = badId, className = "Fighter", currentLevel = 4 }), CancellationToken.None).AsTask();
-
-        await act.Should().ThrowAsync<NotSupportedException>();
-    }
-
     [Fact]
     public async Task PlanLevelUpTool_levelOutOfRange_returnsMessage()
     {

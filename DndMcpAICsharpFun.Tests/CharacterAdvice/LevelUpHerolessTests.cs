@@ -16,7 +16,7 @@ namespace DndMcpAICsharpFun.Tests.CharacterAdvice;
 /// <summary>Level-up advice from a class and level, with no saved hero (DB-free: the heroless path never loads one).</summary>
 public sealed class LevelUpHerolessTests
 {
-    private sealed class FighterRetrieval : IEntityRetrievalService
+    internal sealed class FighterRetrieval : IEntityRetrievalService
     {
         public List<string> ClassQueries { get; } = [];
 
