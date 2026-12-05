@@ -3,6 +3,7 @@ using System.Net;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Ingestion;
+using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
@@ -16,8 +17,10 @@ namespace DndMcpAICsharpFun.Tests.Programmatic;
 
 public class ExtractProgrammaticEndpointTests
 {
-    private static async Task<(HttpClient Client, IIngestionTracker Tracker, IProgrammaticExtractionQueue Queue)> BuildAsync()
+    private static async Task<(HttpClient Client, IIngestionTracker Tracker, IProgrammaticExtractionQueue Queue)> BuildAsync(
+        string? canonicalDirectory = null)
     {
+        canonicalDirectory ??= Directory.CreateTempSubdirectory("extract-programmatic-").FullName;
         var tracker = Substitute.For<IIngestionTracker>();
         var queue = Substitute.For<IProgrammaticExtractionQueue>();
         var builder = WebApplication.CreateBuilder();
@@ -26,6 +29,7 @@ public class ExtractProgrammaticEndpointTests
         builder.Services.AddSingleton(queue);
         builder.Services.AddSingleton(Substitute.For<IIngestionQueue>());
         builder.Services.AddSingleton(Substitute.For<IBookDeletionService>());
+        builder.Services.Configure<EntityIngestionOptions>(o => o.CanonicalDirectory = canonicalDirectory);
         var app = builder.Build();
         app.MapGroup("/admin").MapBooksAdmin();
         await app.StartAsync();
@@ -96,5 +100,52 @@ public class ExtractProgrammaticEndpointTests
         var res = await client.PostAsync("/admin/books/3/extract-programmatic", null);
 
         res.StatusCode.Should().Be(HttpStatusCode.Accepted);
+    }
+
+
+    [Fact]
+    public async Task Endpoint_409_when_the_canonical_file_exists_without_force()
+    {
+        var dir = Directory.CreateTempSubdirectory("extract-programmatic-").FullName;
+        await File.WriteAllTextAsync(Path.Combine(dir, "mm14.json"), "{}");
+        var (client, tracker, queue) = await BuildAsync(dir);
+        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(new IngestionRecord { Id = 1, FivetoolsSourceKey = "MM" });
+        queue.TryEnqueue(1).Returns(true);
+
+        var res = await client.PostAsync("/admin/books/1/extract-programmatic", null);
+
+        res.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await res.Content.ReadAsStringAsync()).Should().Contain("force=true");
+        queue.DidNotReceive().TryEnqueue(Arg.Any<int>());
+    }
+
+    [Fact]
+    public async Task Endpoint_202_when_the_canonical_file_exists_with_force()
+    {
+        var dir = Directory.CreateTempSubdirectory("extract-programmatic-").FullName;
+        await File.WriteAllTextAsync(Path.Combine(dir, "mm14.json"), "{}");
+        var (client, tracker, queue) = await BuildAsync(dir);
+        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(new IngestionRecord { Id = 1, FivetoolsSourceKey = "MM" });
+        queue.TryEnqueue(1).Returns(true);
+
+        var res = await client.PostAsync("/admin/books/1/extract-programmatic?force=true", null);
+
+        res.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        queue.Received(1).TryEnqueue(1);
+    }
+
+    [Fact]
+    public async Task Endpoint_202_without_force_when_no_canonical_file_exists()
+    {
+        var dir = Directory.CreateTempSubdirectory("extract-programmatic-").FullName;
+        await File.WriteAllTextAsync(Path.Combine(dir, "phb14.json"), "{}");
+        var (client, tracker, queue) = await BuildAsync(dir);
+        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(new IngestionRecord { Id = 1, FivetoolsSourceKey = "MM" });
+        queue.TryEnqueue(1).Returns(true);
+
+        var res = await client.PostAsync("/admin/books/1/extract-programmatic", null);
+
+        res.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        queue.Received(1).TryEnqueue(1);
     }
 }

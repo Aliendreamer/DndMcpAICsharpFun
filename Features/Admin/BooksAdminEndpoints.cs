@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Ingestion;
+using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
@@ -116,8 +117,10 @@ public static partial class BooksAdminEndpoints
 
     private static async Task<IResult> ExtractProgrammatic(
         int id,
+        bool? force,
         IIngestionTracker tracker,
         Ingestion.Programmatic.IProgrammaticExtractionQueue queue,
+        IOptions<EntityIngestionOptions> entityOptions,
         CancellationToken ct)
     {
         var record = await tracker.GetByIdAsync(id, ct);
@@ -129,6 +132,13 @@ public static partial class BooksAdminEndpoints
             return Results.BadRequest(
                 $"Programmatic extraction is only enabled for {string.Join(", ", ProgrammaticBooks.Order())}; " +
                 $"book {id} has slug '{slug}'.");
+
+        // Extraction is a one-time job per book: a canonical file means the book is extracted and reviewed.
+        var canonicalPath = Path.Combine(entityOptions.Value.CanonicalDirectory, slug + ".json");
+        if (File.Exists(canonicalPath) && force != true)
+            return Results.Conflict(
+                $"Book {id} ('{slug}') is already extracted (canonical file {canonicalPath}). " +
+                "Use ?force=true to re-extract it.");
 
         if (!queue.TryEnqueue(id))
             return Results.Conflict("Book is already queued for programmatic extraction.");
