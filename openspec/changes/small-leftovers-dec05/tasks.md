@@ -8,4 +8,4 @@
 ## 2. Lore follow-ups
 
 - [ ] 2.1 Backstop adds lore for lore questions; tests
-- [ ] 2.2 `search_dnd` / `search_lore` entity hits carry the offer line; tests
+- [ ] 2.2 `search_dnd` entity hits carry the offer line; tests
