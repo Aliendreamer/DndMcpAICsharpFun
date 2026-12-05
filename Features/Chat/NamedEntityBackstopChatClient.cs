@@ -131,6 +131,7 @@ public sealed class NamedEntityBackstopChatClient(
             var ids = matches.Select(m => m.Id).ToList();
             var id = matches[0].Id;
             var section = string.IsNullOrWhiteSpace(matches[0].Heading) ? null : matches[0].Heading;
+            var includeLore = LoreQuestions.IsLoreQuestion(question);
 
             for (var i = lastUser + 1; i < list.Count; i++)
                 if (list[i].Contents.OfType<FunctionResultContent>().Any(r => ids.Any(x => HoldsId(r.Result?.ToString(), x))))
@@ -142,7 +143,7 @@ public sealed class NamedEntityBackstopChatClient(
                 text = snapshot.Text;
             else
             {
-                var raw = (await tool.InvokeAsync(new AIFunctionArguments(CallArguments(id, section)), ct))?.ToString();
+                var raw = (await tool.InvokeAsync(new AIFunctionArguments(CallArguments(id, section, includeLore)), ct))?.ToString();
                 text = string.IsNullOrWhiteSpace(raw) || raw.StartsWith("Entity not found", StringComparison.OrdinalIgnoreCase)
                     ? null
                     : raw.Length > maxChars ? raw[..Math.Max(0, maxChars - 1)] + "…" : raw;
@@ -153,7 +154,7 @@ public sealed class NamedEntityBackstopChatClient(
             logger?.LogInformation("Backstop added the named entry {EntityId} to the tool results", id);
             ChatMessage[] pair =
             [
-                new(ChatRole.Assistant, [new FunctionCallContent(CallId, ToolName, CallArguments(id, section))]),
+                new(ChatRole.Assistant, [new FunctionCallContent(CallId, ToolName, CallArguments(id, section, includeLore))]),
                 new(ChatRole.Tool, [new FunctionResultContent(CallId, text)]),
             ];
             if (options?.AdditionalProperties?.TryGetValue(AddedKey, out var held) == true
@@ -173,10 +174,14 @@ public sealed class NamedEntityBackstopChatClient(
         }
     }
 
-    private static Dictionary<string, object?> CallArguments(string id, string? section) =>
-        section is null
-            ? new Dictionary<string, object?> { ["id"] = id }
-            : new Dictionary<string, object?> { ["id"] = id, ["section"] = section };
+    private static Dictionary<string, object?> CallArguments(string id, string? section, bool includeLore)
+    {
+        var args = new Dictionary<string, object?> { ["id"] = id };
+        if (section is not null) args["section"] = section;
+        // An entity with no lore answers the same with or without the flag.
+        if (includeLore) args["includeLore"] = true;
+        return args;
+    }
 
     /// <summary>True when the text holds the whole id: not as the start of a longer id (shield / shield-of-faith).</summary>
     private static bool HoldsId(string? text, string id)

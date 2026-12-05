@@ -610,23 +610,26 @@ public sealed class DndMcpTools(
             var rules = await CoreRuleEntities.BestAsync(entityService, query, want, CoreRuleEntities.IsRule, ct,
                 CoreRuleEntities.WideCandidates);
             var added = rules.Where(r => results.All(x => x.Id != r.Id))
-                .Select(r => new FusedCandidate("entity", r.Id, r.Name, r.Snippet, r.Score, r.SourceBook, r.Page)).ToList();
+                .Select(r => new FusedCandidate("entity", r.Id, r.Name, r.Snippet, r.Score, r.SourceBook, r.Page, r.RelatedLore)).ToList();
             if (added.Count > 0) results = [.. added, .. results];
         }
 
-        return results.Count == 0
-            ? "No results found."
-            : JsonSerializer.Serialize(results.Select(r => new
-            {
-                source = r.Source,
-                id = r.Id,
-                title = r.Title,
-                sourceBook = r.SourceBook,
-                book = BookCatalog.Title(r.SourceBook),
-                page = r.SourceBook is null ? null : BookCatalog.PrintedPage(r.SourceBook, r.Page),
-                text = EditionOrder.Tag(BookCatalog.EditionOf(r.SourceBook), r.Text),
-                score = r.Score
-            }), _json);
+        if (results.Count == 0) return "No results found.";
+
+        // Entity hits carry their RelatedLore ids; one batched fetch names the lore for every offer line.
+        var loreById = await FetchLoreAsync(results.SelectMany(r => r.RelatedLore ?? []), ct);
+        return JsonSerializer.Serialize(results.Select(r => new
+        {
+            source = r.Source,
+            id = r.Id,
+            title = r.Title,
+            sourceBook = r.SourceBook,
+            book = BookCatalog.Title(r.SourceBook),
+            page = r.SourceBook is null ? null : BookCatalog.PrintedPage(r.SourceBook, r.Page),
+            text = EditionOrder.Tag(BookCatalog.EditionOf(r.SourceBook), r.Text),
+            score = r.Score,
+            lore = OfferLine(LoreFor(r.RelatedLore, loreById))
+        }), _json);
     }
 
     /// <summary>A fused entity hit whose id's second segment is "lore" (e.g. xphb.lore.thay).</summary>

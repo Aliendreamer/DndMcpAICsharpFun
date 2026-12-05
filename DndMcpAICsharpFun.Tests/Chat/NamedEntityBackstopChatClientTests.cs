@@ -36,10 +36,14 @@ public sealed class NamedEntityBackstopChatClientTests
     {
         public int Calls;
         public string? LastSection;
+        public bool LastIncludeLore;
         public Func<string, string> Result = id => $"{{\"id\":\"{id}\",\"name\":\"X\",\"canonicalText\":\"text of {id}\"}}";
         public ChatOptions Options => new()
         {
-            Tools = [AIFunctionFactory.Create((string id, string? section = null) => { Calls++; LastSection = section; return Result(id); }, "get_entity")],
+            Tools = [AIFunctionFactory.Create((string id, string? section = null, bool includeLore = false) =>
+            {
+                Calls++; LastSection = section; LastIncludeLore = includeLore; return Result(id);
+            }, "get_entity")],
         };
     }
 
@@ -499,5 +503,61 @@ public sealed class NamedEntityBackstopChatClientTests
 
         inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
             .Last().Arguments!["id"].Should().Be("phb24.spell.x");
+    }
+
+    [Theory]
+    [InlineData("What do doppelgangers want?", true)]
+    [InlineData("Where do Kuo-toa LIVE?", true)]
+    [InlineData("What is a mind flayer like?", true)]
+    [InlineData("Tell me about the beholder", true)]
+    [InlineData("What is the lore of the Drow?", true)]
+    [InlineData("History of Waterdeep", true)]
+    [InlineData("Their ecology and Behavior", true)]
+    [InlineData("Society and culture of gnolls", true)]
+    [InlineData("What is the doppelganger's AC?", false)]
+    [InlineData("How many hit points does a goblin have?", false)]
+    [InlineData("", false)]
+    public void LoreQuestions_ReadsTheFixedPhraseList(string question, bool expected) =>
+        LoreQuestions.IsLoreQuestion(question).Should().Be(expected);
+
+    [Fact]
+    public async Task Backstop_LoreQuestion_AsksForTheLore()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+        var added = new List<ChatMessage>();
+        var options = tool.Options;
+        options.AdditionalProperties = new AdditionalPropertiesDictionary { [NamedEntityBackstopChatClient.AddedKey] = added };
+        tool.Result = id => "{\"id\":\"" + id + "\",\"name\":\"Doppelganger\",\"sourceBook\":\"MM\",\"page\":82,"
+            + "\"lore\":\"[Lore: Doppelganger, p.83]\\nThey mimic folk.\","
+            + "\"loreSources\":[{\"name\":\"Doppelganger\",\"sourceBook\":\"MM\",\"page\":83}]}";
+
+        await new NamedEntityBackstopChatClient(inner, Names("mm14.monster.doppelganger"))
+            .GetResponseAsync(AfterToolResult("What do doppelgangers want?"), options);
+
+        tool.LastIncludeLore.Should().BeTrue();
+        var call = inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Last();
+        call.Arguments!["includeLore"].Should().Be(true);
+        inner.Seen.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Last().Result!.ToString()
+            .Should().Contain("They mimic folk.");
+        // The trace gets the same pair, and its lore page becomes a chip through loreSources.
+        var result = added.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Single().Result!.ToString()!;
+        ChatSources.Pick("The doppelganger wants to mimic folk.",
+            [new ToolCallTrace("get_entity", "{}", result, null)])
+            .Should().Contain(new ChatSource("MM", 83));
+    }
+
+    [Fact]
+    public async Task Backstop_NonLoreQuestion_DoesNotAskForLore()
+    {
+        var inner = new Recorder();
+        var tool = new Tool();
+
+        await new NamedEntityBackstopChatClient(inner, Names("mm14.monster.doppelganger"))
+            .GetResponseAsync(AfterToolResult("What is the doppelganger's AC?"), tool.Options);
+
+        tool.LastIncludeLore.Should().BeFalse();
+        inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Last()
+            .Arguments!.Should().NotContainKey("includeLore");
     }
 }

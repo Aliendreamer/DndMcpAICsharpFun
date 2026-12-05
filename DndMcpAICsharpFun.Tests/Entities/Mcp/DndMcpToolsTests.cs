@@ -1255,6 +1255,46 @@ public class DndMcpToolsTests
     }
 
     [Fact]
+    public async Task Search_dnd_entity_hits_carry_offer_line_with_one_lore_batch()
+    {
+        var svc = new ByIdEntityService([
+            LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")]);
+        var fused = new FakeFusedService
+        {
+            FusedResults =
+            [
+                new FusedCandidate("entity", "mm14.monster.doppelganger", "Doppelganger", "Stat block.", 0.9, "MM", 84,
+                    ["mm14.lore.doppelganger"]),
+                new FusedCandidate("entity", "mm14.monster.goblin", "Goblin", "Stat block.", 0.8, "MM", 166),
+                new FusedCandidate("prose", "uuid", "Cover", "Half cover.", 0.7, "PlayerHandbook 2014", 197),
+            ]
+        };
+
+        using var doc = Parse(await MakeTools(entity: svc, fused: fused).search_dnd("doppelganger"));
+
+        doc.RootElement[0].GetProperty("lore").GetString().Should().Be("Lore available: Doppelganger (p.83)");
+        doc.RootElement[1].TryGetProperty("lore", out _).Should().BeFalse();
+        doc.RootElement[2].TryGetProperty("lore", out _).Should().BeFalse();
+        svc.BatchCalls.Should().ContainSingle().Which.Should().Equal("mm14.lore.doppelganger");
+        svc.SingleCalls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Search_dnd_without_lore_links_makes_no_lore_fetch()
+    {
+        var svc = new ByIdEntityService([]);
+        var fused = new FakeFusedService
+        {
+            FusedResults = [new FusedCandidate("entity", "phb.spell.fireball", "Fireball", "3rd-level.", 0.9, "PHB")]
+        };
+
+        using var doc = Parse(await MakeTools(entity: svc, fused: fused).search_dnd("fireball"));
+
+        doc.RootElement[0].TryGetProperty("lore", out _).Should().BeFalse();
+        svc.BatchCalls.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Missing_lore_id_is_skipped()
     {
         var tools = MakeTools(entity: new ByIdEntityService([

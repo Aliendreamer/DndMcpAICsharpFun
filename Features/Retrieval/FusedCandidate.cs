@@ -12,4 +12,5 @@ public sealed record FusedCandidate(
     string Text,
     double Score,
     string? SourceBook = null,
-    int? Page = null);   // as stored (PDF page); BookCatalog.PrintedPage turns it into the printed one
+    int? Page = null,   // as stored (PDF page); BookCatalog.PrintedPage turns it into the printed one
+    IReadOnlyList<string>? RelatedLore = null);   // entity hits: the Lore ids the entity links to

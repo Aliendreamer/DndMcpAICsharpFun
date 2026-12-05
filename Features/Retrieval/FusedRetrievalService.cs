@@ -139,6 +139,7 @@ public sealed class FusedRetrievalService(
             Text: classTables?.Relabel(h.Envelope, h.Envelope.CanonicalText) ?? h.Envelope.CanonicalText,
             Score: h.Score,
             SourceBook: h.Envelope.SourceBook,
-            Page: h.Envelope.Page)).ToList();
+            Page: h.Envelope.Page,
+            RelatedLore: h.Envelope.RelatedLore)).ToList();
     }
 }
