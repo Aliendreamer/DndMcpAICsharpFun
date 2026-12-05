@@ -8,6 +8,7 @@
 @inject McpApiKeyRepository KeyRepo
 @inject AuthenticationStateProvider Auth
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 
 <PageTitle>MCP access</PageTitle>
 
@@ -24,7 +25,7 @@
             <p class="error">@_createError</p>
         }
         <div class="form-actions">
-            <button class="btn-primary" @onclick="CreateAsync">Create key</button>
+            <button class="btn-primary" @onclick="CreateAsync" disabled="@_creating">Create key</button>
         </div>
     </div>
 
@@ -37,6 +38,10 @@
                 <button class="btn-primary" @onclick="CopyAsync">@(_copied ? "Copied" : "Copy key")</button>
                 <button @onclick="DismissSecret">Done</button>
             </div>
+            @if (_copyFailed)
+            {
+                <p class="mcp-copy-failed">Copy failed — select the key and copy it manually</p>
+            }
             <p class="muted">Config: URL <code>@Endpoint</code>, header <code>X-Mcp-Api-Key: @_plaintext</code></p>
         </div>
     }
@@ -65,14 +70,14 @@
                     }
                     else if (_revokeConfirmId == k.Id)
                     {
-                        <span class="campaign-card-actions">
+                        <span class="mcp-row-actions">
                             <button class="btn-danger" @onclick="() => RevokeAsync(k.Id)">Confirm revoke</button>
                             <button @onclick="() => _revokeConfirmId = null">Cancel</button>
                         </span>
                     }
                     else
                     {
-                        <span class="campaign-card-actions">
+                        <span class="mcp-row-actions">
                             <button @onclick="() => _revokeConfirmId = k.Id">Revoke</button>
                         </span>
                     }
@@ -83,8 +88,11 @@
 </div>
 
 @code {
-    private const string Endpoint = "http://localhost:5101/mcp";
     private const int MaxNameLength = 100;
+
+    private string Endpoint => new Uri(new Uri(Nav.BaseUri), "mcp").ToString();
+    private bool _creating;
+    private bool _copyFailed;
 
     private IReadOnlyList<McpApiKey>? _keys;
     private long _userId;
@@ -111,12 +119,25 @@
             _createError = $"Name must be 1 to {MaxNameLength} characters.";
             return;
         }
-        var (_, plaintext) = await KeyRepo.CreateAsync(_userId, name);
-        _plaintext = plaintext;
-        _copied = false;
-        _newName = "";
-        _createError = "";
-        await LoadAsync();
+        if (_creating)
+        {
+            return;
+        }
+        _creating = true;
+        try
+        {
+            var (_, plaintext) = await KeyRepo.CreateAsync(_userId, name);
+            _plaintext = plaintext;
+            _copied = false;
+            _copyFailed = false;
+            _newName = "";
+            _createError = "";
+            await LoadAsync();
+        }
+        finally
+        {
+            _creating = false;
+        }
     }
 
     private async Task CopyAsync()
@@ -126,12 +147,14 @@
             return;
         }
         _copied = await JS.InvokeAsync<bool>("copyToClipboard", _plaintext);
+        _copyFailed = !_copied;
     }
 
     private void DismissSecret()
     {
         _plaintext = null;
         _copied = false;
+        _copyFailed = false;
     }
 
     private async Task RevokeAsync(long id)

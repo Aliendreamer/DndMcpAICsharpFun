@@ -1260,15 +1260,15 @@ input::placeholder, textarea::placeholder { color:var(--muted); }
     border-right-color: transparent; animation: spin .7s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* surface: MCP access (McpAccess.razor) — the window never scrolls; only the key list does */
+/* surface: MCP access (McpAccess.razor) — the window never scrolls; the key list scrolls inside the page, and
+   on a very short window the page grows past the viewport so .main-content (not the browser window) scrolls */
 .mcp-page {
     flex: 1;
-    min-height: 0;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: var(--s3);
     padding: var(--s5) var(--s6);
-    overflow: hidden;
 }
 .mcp-page h1 {
     font-family: var(--font-display);
@@ -1276,13 +1276,19 @@ input::placeholder, textarea::placeholder { color:var(--muted); }
     font-size: var(--fs-2xl);
     letter-spacing: .3px;
 }
-.mcp-secret-key { word-break: break-all; font-family: var(--font-data); color: var(--ember); }
+.mcp-page code { overflow-wrap: anywhere; }
+.mcp-secret-key { overflow-wrap: anywhere; word-break: break-all; font-family: var(--font-data); color: var(--ember); }
+.mcp-secret p { overflow-wrap: anywhere; }
 .mcp-key-list {
     flex: 1;
-    min-height: 0;
+    min-height: 8rem;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: var(--s2);
 }
 .mcp-key-list .hero-list-item { flex-shrink: 0; }
+.mcp-key-list .hero-list-item:hover { transform: none; border-color: var(--border); }
+.mcp-key-list .hero-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcp-row-actions { display: flex; gap: var(--s2); flex: none; }
+.mcp-copy-failed { color: var(--hp); }
