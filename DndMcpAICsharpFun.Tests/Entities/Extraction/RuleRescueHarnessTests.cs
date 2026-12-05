@@ -185,7 +185,7 @@ public sealed class RuleRescueHarnessTests
         // Fallback/general property requested by the task brief when 'switching-weapons' isn't in
         // the built candidate list: the Item rescue must stay small enough on real declines that
         // every hit can be eyeballed by hand (logged above), not silently flood the decline pile.
-        itemSignatureDeclines.Count.Should().BeLessOrEqualTo(10,
+        itemSignatureDeclines.Count.Should().BeLessThanOrEqualTo(10,
             "the Item rescue is expected to be dormant-but-safe on this corpus — a small, " +
             "human-eyeballable count, not a flood of false item grabs");
     }
