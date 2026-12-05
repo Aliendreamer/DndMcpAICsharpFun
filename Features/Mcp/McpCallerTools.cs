@@ -16,7 +16,8 @@ namespace DndMcpAICsharpFun.Features.Mcp;
 /// <summary>The companion tools bound to one user and edition (the chat's per-user tools).</summary>
 public interface ICompanionTools
 {
-    IReadOnlyList<AITool> CompanionTools(long userId, DndVersion edition);
+    /// <param name="explicitEdition">True when the MCP caller passed <c>edition</c>: it then wins over an owned campaign's.</param>
+    IReadOnlyList<AITool> CompanionTools(long userId, DndVersion edition, bool explicitEdition = false);
 }
 
 /// <summary>
@@ -132,9 +133,11 @@ public static class McpCallerTools
                 return await next(ctx, ct);
             }
 
+            var explicitEdition = args.TryGetValue("edition", out var given)
+                && given.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined);
             args.Remove("edition");
             var fn = scope.GetRequiredService<ICompanionTools>()
-                .CompanionTools(userId, edition ?? DndVersion.Edition2014)
+                .CompanionTools(userId, edition ?? DndVersion.Edition2014, explicitEdition)
                 .OfType<AIFunction>().FirstOrDefault(f => f.Name == name);
             if (fn is null) return Error($"unknown tool: {name}");
 

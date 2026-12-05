@@ -56,8 +56,13 @@ public sealed class RecordingCompanionTools(IReadOnlyList<AIFunction> real) : IC
 {
     public List<(string Tool, long UserId, DndVersion Edition, string Args)> Calls { get; } = [];
 
-    public IReadOnlyList<AITool> CompanionTools(long userId, DndVersion edition) =>
-        real.Select(f => (AITool)new Recording(f, userId, edition, Calls)).ToList();
+    public List<bool> ExplicitFlags { get; } = [];
+
+    public IReadOnlyList<AITool> CompanionTools(long userId, DndVersion edition, bool explicitEdition = false)
+    {
+        ExplicitFlags.Add(explicitEdition);
+        return real.Select(f => (AITool)new Recording(f, userId, edition, Calls)).ToList();
+    }
 
     private sealed class Recording(
         AIFunction inner, long userId, DndVersion edition,
@@ -492,5 +497,95 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
             """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ask_rules","arguments":{"question":"q","edition":"2024"}}}""");
         after.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         _companion.Calls.Should().HaveCount(1);
+    }
+
+    // ---- session ownership ------------------------------------------------------------------------------------
+
+    private const string InitBody =
+        """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}""";
+
+    private const string AskRulesBody =
+        """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ask_rules","arguments":{"question":"q","edition":"2024"}}}""";
+
+    private async Task<HttpResponseMessage> RawPostAsync(string key, string body, string? sessionId)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        };
+        req.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
+        req.Headers.TryAddWithoutValidation(Header, key);
+        if (sessionId is not null) req.Headers.TryAddWithoutValidation("Mcp-Session-Id", sessionId);
+        return await _http.SendAsync(req);
+    }
+
+    private async Task<string> InitializeSessionAsync(string key)
+    {
+        var init = await RawPostAsync(key, InitBody, null);
+        init.StatusCode.Should().Be(HttpStatusCode.OK);
+        await init.Content.ReadAsStringAsync();
+        return init.Headers.GetValues("Mcp-Session-Id").Single();
+    }
+
+    [Fact]
+    public async Task Session_CreatedByAlicesKey_CannotBeUsedByBobsKey_AndTheToolNeverRuns()
+    {
+        var bobPlain = (await _keys.CreateAsync(_bob, "bob laptop")).Plaintext;
+        var session = await InitializeSessionAsync(_alicePlain);
+
+        var attempt = await RawPostAsync(bobPlain, AskRulesBody, session);
+
+        attempt.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        _companion.Calls.Should().BeEmpty();
+
+        // Alice still uses her own session.
+        (await RawPostAsync(_alicePlain, AskRulesBody, session)).StatusCode.Should().Be(HttpStatusCode.OK);
+        _companion.Calls.Should().ContainSingle().Which.UserId.Should().Be(_alice);
+    }
+
+    [Fact]
+    public async Task Session_CreatedByAPersonalKey_CannotBeReusedByTheSharedKey()
+    {
+        var session = await InitializeSessionAsync(_alicePlain);
+
+        var attempt = await RawPostAsync(Shared, AskRulesBody, session);
+
+        attempt.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        _companion.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task BuildEncounter_ExplicitEdition_WinsOverTheOwnedCampaignsEdition()
+    {
+        var campaign = await _campaigns.CreateAsync(_alice, "Mine", "", edition: DndVersion.Edition2014);
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var r = await CallAsync(client, "build_encounter",
+            new() { ["difficulty"] = "Hard", ["campaignId"] = campaign, ["edition"] = "2024" });
+
+        r.IsError.Should().NotBe(true);
+        _companion.Calls.Should().ContainSingle().Which.Edition.Should().Be(DndVersion.Edition2024);
+        _companion.ExplicitFlags.Last().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task BuildEncounter_NoEdition_CampaignFillsIt_AndIsNotMarkedExplicit()
+    {
+        var campaign = await _campaigns.CreateAsync(_alice, "Mine", "", edition: DndVersion.Edition2024);
+        await using var client = await ConnectAsync(_alicePlain);
+
+        await CallAsync(client, "build_encounter", new() { ["difficulty"] = "Hard", ["campaignId"] = campaign });
+
+        _companion.ExplicitFlags.Last().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task PlanDowntime_WithoutEdition_Runs()
+    {
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var r = await CallAsync(client, "plan_downtime", new() { ["activity"] = "carousing" });
+
+        r.IsError.Should().NotBe(true);
     }
 }

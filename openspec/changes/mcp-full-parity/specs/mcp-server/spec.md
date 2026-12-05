@@ -56,10 +56,10 @@ only. A shared-key caller SHALL see only the six lookup tools (`search_dnd`, `se
 For a personal-key caller, every tool SHALL accept an `edition` argument of `"2014"` or `"2024"`. On tools that can
 answer from a core book (`ask_rules`, `search_dnd`, `search_entities`, `list_entities`, `build_encounter`,
 `rate_encounter`, `plan_level_up`, `recommend_build`, `critique_build`, `resolve_character_feature`,
-`multiclass_prerequisites`, `generate_npc`, `generate_npc_party`, `prep_session`, `plan_downtime`,
+`multiclass_prerequisites`, `generate_npc`, `generate_npc_party`, `prep_session`,
 `calculate_crafting`) it SHALL be required unless a `campaignId` argument, or a `heroSnapshotId` whose hero belongs to a campaign the caller owns, supplies that campaign's edition. It SHALL be
-optional on `ask_setting_lore`, `search_lore`, `get_entity` and `search_web`. Any value other than `"2014"` or
-`"2024"` SHALL be rejected.
+optional on `ask_setting_lore`, `search_lore`, `get_entity`, `search_web` and `plan_downtime` (its XGE/DMG sources are 2014-only, so no edition applies). Any value other than `"2014"` or
+`"2024"` SHALL be rejected. An explicit `edition` SHALL win over an owned campaign's edition; the campaign only fills a missing one. A stateful MCP session SHALL be usable only by the caller that created it.
 
 #### Scenario: Missing edition on a core-book tool
 

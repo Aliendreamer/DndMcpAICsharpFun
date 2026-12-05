@@ -58,8 +58,11 @@ public sealed class CompanionToolset(
     }
 
     /// <summary>Only the 14 companion functions, bound to <paramref name="uid"/> and <paramref name="edition"/>.</summary>
-    public IReadOnlyList<AITool> CompanionTools(long uid, DndVersion edition)
+    public IReadOnlyList<AITool> CompanionTools(long uid, DndVersion edition, bool explicitEdition = false)
     {
+        // An MCP caller's explicit edition wins over an owned campaign's; the chat never sets it, so its
+        // "campaign edition wins" rule is unchanged.
+        var campaigns = explicitEdition ? null : campaignRepository;
         var toolList = new List<AITool>();
 
         toolList.Add(AIFunctionFactory.Create(
@@ -91,7 +94,7 @@ public sealed class CompanionToolset(
                 CancellationToken toolCt = default) =>
                 await encounterService.RateForUserAsync(
                     uid, campaignId, partyLevels, monsters,
-                    await ToolEditionAsync(campaignRepository, uid, campaignId, edition), toolCt),
+                    await ToolEditionAsync(campaigns, uid, campaignId, edition), toolCt),
             name: "rate_encounter",
             description: "Rate a combat encounter's difficulty (Trivial/Easy/Medium/Hard/Deadly) " +
                 "for the signed-in user's party. The party comes from the caller's own campaign " +
@@ -107,7 +110,7 @@ public sealed class CompanionToolset(
             {
                 var built = await encounterService.BuildForUserAsync(
                     uid, campaignId, partyLevels: null, ParseDifficulty(difficulty),
-                    await ToolEditionAsync(campaignRepository, uid, campaignId, edition),
+                    await ToolEditionAsync(campaigns, uid, campaignId, edition),
                     theme, crLte: maxCr, crGte: minCr, toolCt);
                 var a = built.Assessment;
                 return new BuiltEncounterView(
@@ -338,7 +341,7 @@ public sealed class CompanionToolset(
                 CancellationToken toolCt = default) =>
                 await sessionPrepService.PrepForUserAsync(
                     uid, campaignId, theme, ParseDifficulty(difficulty), npcArchetype,
-                    await ToolEditionAsync(campaignRepository, uid, campaignId, edition), toolCt),
+                    await ToolEditionAsync(campaigns, uid, campaignId, edition), toolCt),
             name: "prep_session",
             description: "Prep a game session for the signed-in user's OWN campaign (campaignId). Pass a " +
                 "theme (e.g. 'Sharn intrigue'), an optional difficulty (Trivial/Easy/Medium/Hard/Deadly), " +

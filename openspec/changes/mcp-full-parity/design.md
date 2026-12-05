@@ -92,14 +92,14 @@ switch mid-conversation).
   shared function. Classification:
   - REQUIRED (core-book tools): `ask_rules`, `search_dnd`, `search_entities`, `list_entities`, `build_encounter`,
     `rate_encounter`, `plan_level_up`, `recommend_build`, `critique_build`, `resolve_character_feature`,
-    `multiclass_prerequisites`, `generate_npc`, `generate_npc_party`, `prep_session`, `plan_downtime`,
+    `multiclass_prerequisites`, `generate_npc`, `generate_npc_party`, `prep_session`,
     `calculate_crafting`.
   - Exception: when the call carries a `campaignId`, or a `heroSnapshotId` whose hero belongs to a campaign, that
     campaign's edition fills a missing `edition` (as in the chat). A campaign the caller does not own never supplies an
     edition: a missing `edition` is then the usual "edition is required" error.
   - Every REQUIRED tool honours the edition: that is delivered first by the separate change
     `edition-aware-companion-tools` (owner decision B, 2026-12-05). This change depends on it.
-  - OPTIONAL: `ask_setting_lore`, `search_lore`, `get_entity`, `search_web`.
+  - OPTIONAL: `ask_setting_lore`, `search_lore`, `get_entity`, `search_web`, `plan_downtime` (2014-only sources).
   - Missing where required (and no `campaignId`) → tool error result `edition is required: "2014" or "2024"`.
     Any other value → tool error naming the two allowed values (do NOT use `Enum.TryParse`: it accepts bare numbers).
   - Lookup tools already accept `edition`; for them the wrapper only enforces required-ness.

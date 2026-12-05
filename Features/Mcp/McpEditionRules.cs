@@ -19,7 +19,7 @@ public sealed class McpEditionRules(CampaignRepository campaigns, HeroRepository
     {
         "ask_rules", "search_dnd", "search_entities", "list_entities", "build_encounter", "rate_encounter",
         "plan_level_up", "recommend_build", "critique_build", "resolve_character_feature",
-        "multiclass_prerequisites", "generate_npc", "generate_npc_party", "prep_session", "plan_downtime",
+        "multiclass_prerequisites", "generate_npc", "generate_npc_party", "prep_session",
         "calculate_crafting",
     };
 
@@ -27,6 +27,8 @@ public sealed class McpEditionRules(CampaignRepository campaigns, HeroRepository
     public static IReadOnlySet<string> Optional { get; } = new HashSet<string>
     {
         "ask_setting_lore", "search_lore", "get_entity", "search_web",
+        // Downtime sources (XGE, DMG) are 2014-only and the chat passes no edition, so none is required.
+        "plan_downtime",
     };
 
     /// <summary>Only JSON strings "2014" / "2024"; never numbers and never enum names.</summary>

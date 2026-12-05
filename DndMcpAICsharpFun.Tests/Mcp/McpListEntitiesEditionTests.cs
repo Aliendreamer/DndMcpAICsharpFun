@@ -52,7 +52,7 @@ public sealed class McpListEntitiesEditionTests : IAsyncLifetime
 
     private sealed class NoCompanion : ICompanionTools
     {
-        public IReadOnlyList<AITool> CompanionTools(long userId, DndVersion edition) => [];
+        public IReadOnlyList<AITool> CompanionTools(long userId, DndVersion edition, bool explicitEdition = false) => [];
     }
 
     private readonly EditionFilteringEntityService _entities = new();

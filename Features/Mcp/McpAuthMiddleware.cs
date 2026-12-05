@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Security.Cryptography;
 
 using Microsoft.Extensions.Options;
@@ -26,6 +27,7 @@ public sealed class McpAuthMiddleware(
                 System.Text.Encoding.UTF8.GetBytes(_apiKey)))
         {
             ctx.Items[McpCaller.ItemKey] = new McpCallerInfo(McpCallerKind.Service, null);
+            ctx.User = Principal("mcp-service");
             await next(ctx);
             return;
         }
@@ -37,8 +39,16 @@ public sealed class McpAuthMiddleware(
             return;
         }
 
-        await keys.TouchAsync(personal.Id);
+        // A key whose LastUsedAt is under a minute old needs no UPDATE: one round trip for a fresh key.
+        if (personal.LastUsedAt is not { } last || DateTimeOffset.UtcNow - last >= McpApiKeyRepository.TouchInterval)
+            await keys.TouchAsync(personal.Id);
         ctx.Items[McpCaller.ItemKey] = new McpCallerInfo(McpCallerKind.User, personal.UserId);
+        ctx.User = Principal($"mcp-user:{personal.UserId}");
         await next(ctx);
     }
+
+    // The MCP SDK binds a stateful session to the NameIdentifier claim of HttpContext.User and answers a
+    // different value with 403, so a session id alone is never enough to use another caller's session.
+    private static ClaimsPrincipal Principal(string id) =>
+        new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, id)], "McpKey"));
 }

@@ -26,8 +26,8 @@ Blazor Server, xUnit + FluentAssertions + NSubstitute, Testcontainers Postgres.
 - Edition values accepted over MCP: exactly `"2014"` or `"2024"`; never `Enum.TryParse` (accepts bare numbers).
 - REQUIRED-edition tools: `ask_rules`, `search_dnd`, `search_entities`, `list_entities`, `build_encounter`,
   `rate_encounter`, `plan_level_up`, `recommend_build`, `critique_build`, `resolve_character_feature`,
-  `multiclass_prerequisites`, `generate_npc`, `generate_npc_party`, `prep_session`, `plan_downtime`,
-  `calculate_crafting`. OPTIONAL: `ask_setting_lore`, `search_lore`, `get_entity`, `search_web`.
+  `multiclass_prerequisites`, `generate_npc`, `generate_npc_party`, `prep_session`,
+  `calculate_crafting`. OPTIONAL: `ask_setting_lore`, `search_lore`, `get_entity`, `search_web`, `plan_downtime` (2014-only sources).
 - Missing required edition (and no owned `campaignId` / `heroSnapshotId` campaign to supply it) → tool result with
   `IsError = true` and text `edition is required: "2014" or "2024"`. Bad value → `IsError = true`, text naming both values.
 - Personal key format `dndmcp_` + 32 random bytes base64url (`RandomNumberGenerator`); store SHA-256 hex only.

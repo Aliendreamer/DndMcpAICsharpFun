@@ -13,7 +13,7 @@ public sealed class McpApiKeyRepository(IDbContextFactory<AppDbContext> dbf)
 {
     public const string KeyPrefix = "dndmcp_";
     private const int PrefixLength = 12;
-    private static readonly TimeSpan TouchInterval = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan TouchInterval = TimeSpan.FromMinutes(1);
 
     public static string Hash(string plaintext) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(plaintext)));

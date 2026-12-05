@@ -33,7 +33,7 @@ internal static class WebApplicationExtensions
 
         var mcpOpts = app.Services.GetRequiredService<IOptions<McpOptions>>().Value;
         if (string.IsNullOrWhiteSpace(mcpOpts.ApiKey))
-            app.Logger.LogWarning("Mcp:ApiKey is not configured — all /mcp requests will return 401. Set Mcp__ApiKey to enable the MCP endpoint.");
+            app.Logger.LogWarning("Mcp:ApiKey is not configured — the shared MCP key (used by the chat loopback) is disabled; only personal keys can reach /mcp. Set Mcp__ApiKey to enable the shared key.");
     }
 
     internal static void MapAdminMiddleware(this WebApplication app)
