@@ -92,3 +92,6 @@ logs/
 Tools/BookExtractor/.venv/
 **/__pycache__/
 *.egg-info/
+
+# C# language-server cache (editor-generated)
+*.lscache
