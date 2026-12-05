@@ -43,7 +43,8 @@ public sealed class CharacterResolutionService(
         if (snapshot is null)
             throw new InvalidOperationException("snapshot not found");
 
-        return await ResolveForSheetAsync(snapshot.Sheet, feature, ct);
+        // No campaign/edition on this path (internal, non-user); the 2014 rules, as before.
+        return await ResolveForSheetAsync(snapshot.Sheet, feature, DndVersion.Edition2014, ct);
     }
 
     /// <summary>
@@ -55,31 +56,32 @@ public sealed class CharacterResolutionService(
     public async Task<ResolvedFact> ResolveForUserAsync(
         long heroSnapshotId, long userId, string feature, CancellationToken ct = default)
     {
-        var snapshot = await heroes.GetSnapshotForUserAsync(heroSnapshotId, userId);
-        if (snapshot is null)
+        var found = await heroes.GetSnapshotWithEditionForUserAsync(heroSnapshotId, userId);
+        if (found is null)
             throw new UnauthorizedAccessException(
                 "Hero snapshot not found or not owned by the caller.");
-        return await ResolveForSheetAsync(snapshot.Sheet, feature, ct);
+        return await ResolveForSheetAsync(found.Value.Snapshot.Sheet, feature, found.Value.Edition, ct);
     }
 
-    private Task<ResolvedFact> ResolveForSheetAsync(CharacterSheet sheet, string feature, CancellationToken ct)
+    private Task<ResolvedFact> ResolveForSheetAsync(
+        CharacterSheet sheet, string feature, DndVersion edition, CancellationToken ct)
     {
         if (feature.Equals("breath weapon", StringComparison.OrdinalIgnoreCase))
-            return ResolveBreathWeaponAsync(sheet, ct);
+            return ResolveBreathWeaponAsync(sheet, edition, ct);
         if (feature.Equals("spell slots", StringComparison.OrdinalIgnoreCase))
-            return ResolveSpellSlotsAsync(sheet, ct);
+            return ResolveSpellSlotsAsync(sheet, edition, ct);
         if (feature.Equals("spell save dc", StringComparison.OrdinalIgnoreCase))
             return ResolveSpellSaveDcAsync(sheet, ct);
         if (feature.Equals("spell attack", StringComparison.OrdinalIgnoreCase))
             return ResolveSpellAttackAsync(sheet, ct);
         if (feature.Equals("class features", StringComparison.OrdinalIgnoreCase))
-            return ResolveClassFeaturesAsync(sheet, ct);
+            return ResolveClassFeaturesAsync(sheet, edition, ct);
         if (feature.Equals("class resources", StringComparison.OrdinalIgnoreCase))
-            return ResolveClassResourcesAsync(sheet, ct);
+            return ResolveClassResourcesAsync(sheet, edition, ct);
         if (feature.Equals("spell count", StringComparison.OrdinalIgnoreCase))
-            return ResolveSpellCountAsync(sheet, ct);
+            return ResolveSpellCountAsync(sheet, edition, ct);
         if (feature.Equals("subclass spells", StringComparison.OrdinalIgnoreCase))
-            return ResolveSubclassSpellsAsync(sheet, ct);
+            return ResolveSubclassSpellsAsync(sheet, edition, ct);
         if (feature.Equals("saving throws", StringComparison.OrdinalIgnoreCase))
             return Task.FromResult(ResolveSavingThrows(sheet));
         if (feature.Equals("armor class", StringComparison.OrdinalIgnoreCase))
@@ -88,8 +90,61 @@ public sealed class CharacterResolutionService(
         throw new NotSupportedException($"feature not supported: {feature}");
     }
 
-    private async Task<ResolvedFact> ResolveBreathWeaponAsync(CharacterSheet sheet, CancellationToken ct)
+    /// <summary>
+    /// The edition's own class/subclass tables. 2024 reads only <c>phb24.table.*</c>; 2014 keeps reading every
+    /// table with the suffix (so a homebrew duplicate is still flagged ambiguous) except the 2024 books'.
+    /// </summary>
+    private static IQueryable<StructuredTable> TablesBySuffix(AppDbContext db, string suffix, DndVersion edition) =>
+        edition == DndVersion.Edition2024
+            ? db.StructuredTables.Where(t => t.CanonicalId.StartsWith("phb24.table.") && t.CanonicalId.EndsWith(suffix))
+            : db.StructuredTables.Where(t => t.CanonicalId.EndsWith(suffix)
+                && !t.CanonicalId.StartsWith("phb24.") && !t.CanonicalId.StartsWith("dmg24.") && !t.CanonicalId.StartsWith("mm24."));
+
+    // 2024 Dragonborn (phb24.race.dragonborn, p.186 - books/canonical/phb24.json): Draconic Ancestors table.
+    private static readonly ProvenanceRef Dragonborn2024Prov = new("phb24.race.dragonborn", "XPHB", 186);
+
+    private static readonly Dictionary<string, string> DraconicAncestors2024 = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["Black"] = "Acid", ["Blue"] = "Lightning", ["Brass"] = "Fire", ["Bronze"] = "Lightning",
+        ["Copper"] = "Acid", ["Gold"] = "Fire", ["Green"] = "Poison", ["Red"] = "Fire",
+        ["Silver"] = "Cold", ["White"] = "Cold",
+    };
+
+    // 2024: 1d10, +1d10 at character levels 5 (2d10), 11 (3d10) and 17 (4d10).
+    private static string BreathDice2024(int level) => level switch { >= 17 => "4d10", >= 11 => "3d10", >= 5 => "2d10", _ => "1d10" };
+
+    private static ResolvedFact ResolveBreathWeapon2024(CharacterSheet sheet)
+    {
+        sheet.ResolvedChoices.TryGetValue("ancestry", out var raw);
+        var key = (raw ?? "").Trim();
+        var colon = key.LastIndexOf(':');
+        if (colon >= 0) key = key[(colon + 1)..].Trim();
+        if (key.EndsWith(" dragon", StringComparison.OrdinalIgnoreCase)) key = key[..^" dragon".Length].Trim();
+        if (!DraconicAncestors2024.TryGetValue(key, out var damageType))
+            return new ResolvedFact("breath weapon", "unknown", [], "needsReview");
+
+        var pb = BreathWeaponRules.ProficiencyBonus(sheet.Level);
+        var dc = 8 + CharacterSheet.Modifier(sheet.Constitution) + pb;
+        var dice = BreathDice2024(sheet.Level);
+        const string area = "15-foot Cone or 30-foot Line (5 feet wide), choose each time";
+        var components = new List<ResolvedComponent>
+        {
+            new("damageType", damageType, Dragonborn2024Prov),
+            new("breathArea", area, Dragonborn2024Prov),
+            new("saveAbility", "Dexterity", Dragonborn2024Prov),
+            new("dice", dice, Dragonborn2024Prov),
+            new("saveDC", dc.ToString(), null),
+            new("uses", $"{pb} per Long Rest (Proficiency Bonus)", Dragonborn2024Prov),
+        };
+        return new ResolvedFact("breath weapon",
+            $"{area} of {damageType}, Dexterity save DC {dc}, {dice}", components, "ok");
+    }
+
+    private async Task<ResolvedFact> ResolveBreathWeaponAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct)
+    {
+        if (edition == DndVersion.Edition2024)
+            return ResolveBreathWeapon2024(sheet);
+
         // Step a: parse ancestry choice
         if (!sheet.ResolvedChoices.TryGetValue("ancestry", out var ancestryValue)
             || string.IsNullOrWhiteSpace(ancestryValue))
@@ -210,9 +265,9 @@ public sealed class CharacterResolutionService(
         return new ResolvedFact("breath weapon", value, components, confidence);
     }
 
-    private async Task<ResolvedFact> ResolveSpellSlotsAsync(CharacterSheet sheet, CancellationToken ct)
+    private async Task<ResolvedFact> ResolveSpellSlotsAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct)
     {
-        var source = MulticlassSpellcasting.ResolveSlotSource(sheet.Classes);
+        var source = MulticlassSpellcasting.ResolveSlotSource(sheet.Classes, edition);
         var pact = MulticlassSpellcasting.WarlockPact(sheet.Classes);
 
         if (source.Kind == "none" && pact is null)
@@ -223,12 +278,7 @@ public sealed class CharacterResolutionService(
 
         if (source.Kind != "none" && source.Level >= 1)
         {
-            var tableId = source.Kind switch
-            {
-                "half" => MulticlassSlotTableSeeder.HalfCasterTableId,
-                "third" => MulticlassSlotTableSeeder.ThirdCasterTableId,
-                _ => MulticlassSlotTableSeeder.TableId,
-            };
+            var tableId = MulticlassSlotTableSeeder.TableIdFor(source.Kind, edition);
 
             await using var db = await dbf.CreateDbContextAsync(ct);
             var table = await db.StructuredTables.FirstOrDefaultAsync(t => t.CanonicalId == tableId, ct);
@@ -310,7 +360,7 @@ public sealed class CharacterResolutionService(
             sheet, "spell attack", "spell attack", (pb, mod) => pb + mod, v => $"+{v}"));
 
 
-    private async Task<ResolvedFact> ResolveClassFeaturesAsync(CharacterSheet sheet, CancellationToken ct)
+    private async Task<ResolvedFact> ResolveClassFeaturesAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
         var components = new List<ResolvedComponent>();
@@ -321,7 +371,7 @@ public sealed class CharacterResolutionService(
         {
             if (string.IsNullOrWhiteSpace(c.Class)) continue;
             var suffix = $".table.{EntityIdSlug.Slug(c.Class)}";
-            var tables = await db.StructuredTables.Where(t => t.CanonicalId.EndsWith(suffix)).Take(2).ToListAsync(ct);
+            var tables = await TablesBySuffix(db, suffix, edition).Take(2).ToListAsync(ct);
             if (tables.Count == 0)
             {
                 confidence = "needsReview";
@@ -367,7 +417,7 @@ public sealed class CharacterResolutionService(
         "Spell Slots", "Slot Level", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th",
     };
 
-    private async Task<ResolvedFact> ResolveClassResourcesAsync(CharacterSheet sheet, CancellationToken ct)
+    private async Task<ResolvedFact> ResolveClassResourcesAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
         var components = new List<ResolvedComponent>();
@@ -378,7 +428,7 @@ public sealed class CharacterResolutionService(
         {
             if (string.IsNullOrWhiteSpace(c.Class)) continue;
             var suffix = $".table.{EntityIdSlug.Slug(c.Class)}";
-            var tables = await db.StructuredTables.Where(t => t.CanonicalId.EndsWith(suffix)).Take(2).ToListAsync(ct);
+            var tables = await TablesBySuffix(db, suffix, edition).Take(2).ToListAsync(ct);
             if (tables.Count == 0)
             {
                 confidence = "needsReview";
@@ -434,7 +484,7 @@ public sealed class CharacterResolutionService(
         _ => 10,
     });
 
-    private async Task<ResolvedFact> ResolveSpellCountAsync(CharacterSheet sheet, CancellationToken ct)
+    private async Task<ResolvedFact> ResolveSpellCountAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
         var components = new List<ResolvedComponent>();
@@ -448,7 +498,7 @@ public sealed class CharacterResolutionService(
 
             // Load the class table row (needed for the known-caster read + cantrips).
             var suffix = $".table.{EntityIdSlug.Slug(c.Class)}";
-            var tables = await db.StructuredTables.Where(t => t.CanonicalId.EndsWith(suffix)).Take(2).ToListAsync(ct);
+            var tables = await TablesBySuffix(db, suffix, edition).Take(2).ToListAsync(ct);
             var ambiguous = tables.Count > 1;
             var table = tables.Count == 1 ? tables[0] : null;
 
@@ -513,7 +563,7 @@ public sealed class CharacterResolutionService(
         return new ResolvedFact("spell count", string.Join(" | ", rendered), components, confidence);
     }
 
-    private async Task<ResolvedFact> ResolveSubclassSpellsAsync(CharacterSheet sheet, CancellationToken ct)
+    private async Task<ResolvedFact> ResolveSubclassSpellsAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
         var components = new List<ResolvedComponent>();
@@ -523,7 +573,7 @@ public sealed class CharacterResolutionService(
         {
             if (string.IsNullOrWhiteSpace(c.Subclass)) continue;
             var suffix = $".table.{EntityIdSlug.Slug(c.Subclass)}-spells";
-            var tables = await db.StructuredTables.Where(t => t.CanonicalId.EndsWith(suffix)).Take(2).ToListAsync(ct);
+            var tables = await TablesBySuffix(db, suffix, edition).Take(2).ToListAsync(ct);
             if (tables.Count == 0)
             {
                 confidence = "needsReview";
