@@ -64,7 +64,8 @@ public sealed class CrossEncoderReranker(
         BertTokenizer.Create(vocabPath, new BertOptions
         {
             LowerCaseBeforeTokenization = true,
-            ApplyBasicTokenization = true
+            ApplyBasicTokenization = true,
+            RemoveNonSpacingMarks = true // HF strip_accents=null + do_lower_case=true => accents stripped
         });
 
     // Pair encoding fed to the ONNX model: [CLS] query [SEP] passage [SEP], truncated to MaxTokens (no padding).
