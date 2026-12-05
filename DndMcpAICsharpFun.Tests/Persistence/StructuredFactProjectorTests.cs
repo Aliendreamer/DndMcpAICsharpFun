@@ -18,8 +18,8 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
 
     private const string AncestryTableId = "phb14.table.draconic-ancestry";
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private StructuredFactProjector CreateProjector()
     {
@@ -52,17 +52,17 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
         await using var db = pg.NewContext();
 
         var ancestryTable = await db.StructuredTables
-            .FirstAsync(t => t.CanonicalId == AncestryTableId);
+            .FirstAsync(t => t.CanonicalId == AncestryTableId, TestContext.Current.CancellationToken);
 
         var allRows = await db.StructuredTableRows
             .Where(r => r.TableId == ancestryTable.Id)
-            .ToListAsync();
+            .ToListAsync(TestContext.Current.CancellationToken);
 
         allRows.Should().HaveCount(10, "ancestry table has 10 rows; second run must not double-insert");
 
         // Assert row at index 7 contains "fire" and "15 ft. cone"
         var row7 = await db.StructuredTableRows
-            .SingleAsync(r => r.TableId == ancestryTable.Id && r.RowIndex == 7);
+            .SingleAsync(r => r.TableId == ancestryTable.Id && r.RowIndex == 7, TestContext.Current.CancellationToken);
 
         row7.CellsJson.Should().Contain("fire", "row 7 is Red dragon with fire damage");
         row7.CellsJson.Should().Contain("15 ft. cone", "row 7 breathes in a 15 ft. cone");
@@ -93,18 +93,18 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
 
         await using var db = pg.NewContext();
 
-        (await db.StructuredTables.AnyAsync(t => t.CanonicalId == "phb14.table.drop"))
+        (await db.StructuredTables.AnyAsync(t => t.CanonicalId == "phb14.table.drop", TestContext.Current.CancellationToken))
             .Should().BeFalse("the dropped table must be removed on re-projection");
-        (await db.StructuredTables.AnyAsync(t => t.CanonicalId == "phb14.table.keep"))
+        (await db.StructuredTables.AnyAsync(t => t.CanonicalId == "phb14.table.keep", TestContext.Current.CancellationToken))
             .Should().BeTrue("the retained table must survive");
-        (await db.ChoiceSetRows.AnyAsync(c => c.CanonicalId == "phb14.choiceset.drop"))
+        (await db.ChoiceSetRows.AnyAsync(c => c.CanonicalId == "phb14.choiceset.drop", TestContext.Current.CancellationToken))
             .Should().BeFalse("the dropped choice-set must be removed on re-projection");
-        (await db.ChoiceSetRows.AnyAsync(c => c.CanonicalId == "phb14.choiceset.keep"))
+        (await db.ChoiceSetRows.AnyAsync(c => c.CanonicalId == "phb14.choiceset.keep", TestContext.Current.CancellationToken))
             .Should().BeTrue("the retained choice-set must survive");
 
         var keepId = await db.StructuredTables
-            .Where(t => t.CanonicalId == "phb14.table.keep").Select(t => t.Id).FirstAsync();
-        (await db.StructuredTableRows.CountAsync(r => r.TableId == keepId))
+            .Where(t => t.CanonicalId == "phb14.table.keep").Select(t => t.Id).FirstAsync(TestContext.Current.CancellationToken);
+        (await db.StructuredTableRows.CountAsync(r => r.TableId == keepId, TestContext.Current.CancellationToken))
             .Should().Be(1, "orphaned rows of the dropped table must not remain");
     }
 
@@ -121,7 +121,7 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
         await projector.ProjectAsync(phb24, CancellationToken.None);
 
         await using var db = pg.NewContext();
-        var ids = await db.StructuredTables.Select(t => t.CanonicalId).ToListAsync();
+        var ids = await db.StructuredTables.Select(t => t.CanonicalId).ToListAsync(TestContext.Current.CancellationToken);
         ids.Should().Contain(MulticlassSlotTableSeeder.SeededTableIds);
     }
 }

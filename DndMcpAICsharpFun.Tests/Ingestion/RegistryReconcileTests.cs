@@ -45,7 +45,7 @@ public sealed class RegistryReconcileTests : IClassFixture<QdrantFixture>, IClas
         _pgFixture = pgFixture;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _pgFixture.ResetAsync();
 
@@ -67,7 +67,7 @@ public sealed class RegistryReconcileTests : IClassFixture<QdrantFixture>, IClas
         _service = new RegistryReconcileService(_tracker, _store);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         try { await _client.DeleteCollectionAsync(_collectionName); } catch { /* best-effort cleanup */ }
         _client.Dispose();
@@ -111,7 +111,7 @@ public sealed class RegistryReconcileTests : IClassFixture<QdrantFixture>, IClas
         var mmBlocks = Enumerable.Range(0, 5)
             .Select(i => MakeBlock("Monster Manual 2014", "mm-hash", i))
             .ToList();
-        await _store.UpsertBlocksAsync(mmBlocks);
+        await _store.UpsertBlocksAsync(mmBlocks, TestContext.Current.CancellationToken);
         await SeedPhbRecordAsync();
 
         var created = await _service.ReconcileAsync(CancellationToken.None);

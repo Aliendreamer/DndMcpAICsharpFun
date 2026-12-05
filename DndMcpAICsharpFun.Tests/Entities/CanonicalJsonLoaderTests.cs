@@ -82,7 +82,7 @@ public class CanonicalJsonLoaderTests
     public async Task Load_rejects_mismatched_schema_version()
     {
         var tmp = Path.GetTempFileName();
-        await File.WriteAllTextAsync(tmp, """{"schemaVersion":"0.5","book":{"sourceBook":"x","edition":"e","fileHash":"h","displayName":"x"},"entities":[]}""");
+        await File.WriteAllTextAsync(tmp, """{"schemaVersion":"0.5","book":{"sourceBook":"x","edition":"e","fileHash":"h","displayName":"x"},"entities":[]}""", TestContext.Current.CancellationToken);
         try
         {
             var loader = new CanonicalJsonLoader();
@@ -97,10 +97,10 @@ public class CanonicalJsonLoaderTests
     public async Task Load_rejects_duplicate_ids()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "canonical", "test-book.json");
-        var content = await File.ReadAllTextAsync(path);
+        var content = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
         var dup = content.Replace("test-book.spell.fireball", "test-book.class.fighter"); // duplicate id
         var tmp = Path.GetTempFileName();
-        await File.WriteAllTextAsync(tmp, dup);
+        await File.WriteAllTextAsync(tmp, dup, TestContext.Current.CancellationToken);
         try
         {
             var loader = new CanonicalJsonLoader();
@@ -119,7 +119,7 @@ public class CanonicalJsonLoaderTests
     public async Task LoadAsync_SecondLoadWithUnchangedMtime_ReturnsCachedInstance_ThenReloadsAfterRewrite()
     {
         var tmp = Path.GetTempFileName();
-        await File.WriteAllTextAsync(tmp, MakeMinimalCanonicalJson("x", "h1"));
+        await File.WriteAllTextAsync(tmp, MakeMinimalCanonicalJson("x", "h1"), TestContext.Current.CancellationToken);
         try
         {
             var loader = new CanonicalJsonLoader();
@@ -130,7 +130,7 @@ public class CanonicalJsonLoaderTests
 
             // Simulate a real writer's rewrite: content changes and mtime bumps (atomic tmp+rename writers
             // always change mtime on every write, per the writer contract this cache relies on).
-            await File.WriteAllTextAsync(tmp, MakeMinimalCanonicalJson("y", "h2"));
+            await File.WriteAllTextAsync(tmp, MakeMinimalCanonicalJson("y", "h2"), TestContext.Current.CancellationToken);
             File.SetLastWriteTimeUtc(tmp, DateTime.UtcNow.AddSeconds(10));
 
             var third = await loader.LoadAsync(tmp, CancellationToken.None);
@@ -152,7 +152,7 @@ public class CanonicalJsonLoaderTests
     {
         var tmp = Path.GetTempFileName();
         var fixedMtime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        await File.WriteAllTextAsync(tmp, MakeMinimalCanonicalJson("first", "h1"));
+        await File.WriteAllTextAsync(tmp, MakeMinimalCanonicalJson("first", "h1"), TestContext.Current.CancellationToken);
         File.SetLastWriteTimeUtc(tmp, fixedMtime);
         try
         {
@@ -162,7 +162,7 @@ public class CanonicalJsonLoaderTests
 
             // Simulate the WSL2 bind-mount stale-mtime bug: a second write changes content
             // (and hence length) but the FS reports the SAME mtime as before.
-            await File.WriteAllTextAsync(tmp, MakeMinimalCanonicalJson("second-with-more-content", "h2"));
+            await File.WriteAllTextAsync(tmp, MakeMinimalCanonicalJson("second-with-more-content", "h2"), TestContext.Current.CancellationToken);
             File.SetLastWriteTimeUtc(tmp, fixedMtime);
 
             var second = await loader.LoadAsync(tmp, CancellationToken.None);

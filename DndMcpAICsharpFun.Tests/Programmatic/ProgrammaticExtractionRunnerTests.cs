@@ -129,7 +129,7 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         File.ReadAllText(P("mm14.errors.json")).Should().Be("E");
         File.ReadAllText(P("mm14.declined.json")).Should().Be("D");
         File.Exists(P("mm14.report.json")).Should().BeFalse();
-        await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, default);
+        await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*ocr crashed*");
         File.ReadAllText(P("mm14.json")).Should().Be("OLD");
-        await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, default);
+        await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         await act.Should().ThrowAsync<TimeoutException>();
         File.ReadAllText(P("mm14.json")).Should().Be("OLD");
         File.ReadAllText(P("mm14.errors.json")).Should().Be("E");
-        await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, default);
+        await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -219,7 +219,7 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         ex.Should().BeAssignableTo<PostSwapException>();
         ex.Message.Should().Contain("extract-programmatic").And.NotContain("untouched");
         File.ReadAllText(P("mm14.json")).Should().NotBe("OLD");
-        await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, default);
+        await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -279,7 +279,7 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
             Pt("mm14.monster.kobold", "5etools:MM"),
             Pt("phb14.spell.fireball", "5etools:PHB"), // another book: untouched
             Pt("mm14.monster.goblin", "hash1"),       // programmatic point: untouched
-        ]);
+        ], TestContext.Current.CancellationToken);
 
         await Runner().RunAsync(1, CancellationToken.None);
 
@@ -298,7 +298,7 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
             StalePt("mm14.monster.other-hash", "MM", "oldhash", "programmatic"), // different hash
             StalePt("mm14.monster.goblin", "MM", "hash1", "programmatic"),      // this run's point: kept
             StalePt("phb14.spell.fireball", "PHB", "", "llm"),                  // other book: kept
-        ]);
+        ], TestContext.Current.CancellationToken);
 
         await Runner().RunAsync(1, CancellationToken.None);
 
@@ -311,7 +311,7 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
     {
         _ingestion.IngestEntitiesAsync(1, Arg.Any<CancellationToken>())
             .Returns<Task<EntityIngestionResult>>(_ => throw new InvalidOperationException("qdrant down"));
-        await _store.UpsertAsync([StalePt("mm14.monster.old-llm", "MM", "", "llm")]);
+        await _store.UpsertAsync([StalePt("mm14.monster.old-llm", "MM", "", "llm")], TestContext.Current.CancellationToken);
 
         var act = () => Runner().RunAsync(1, CancellationToken.None);
 
@@ -327,7 +327,7 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         var held = await _locks.AcquireAsync("mm14", CancellationToken.None);
 
         var run = Runner().RunAsync(1, CancellationToken.None);
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
 
         run.IsCompleted.Should().BeFalse();
         File.ReadAllText(P("mm14.json")).Should().Be("OLD");
@@ -386,7 +386,7 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         // An admin save lands after extraction but before the run holds the book lock.
         var held = await _locks.AcquireAsync("mm14", CancellationToken.None);
         var run = Runner().RunAsync(1, CancellationToken.None);
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
         await Store().SaveAsync("mm14", new EntityOverrides([CrOverride("mm14.monster.orc", "7", "1")], []), CancellationToken.None);
         held.Dispose();
 
@@ -402,14 +402,14 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
     public async Task Run_failing_swap_leaves_overrides_file_unchanged()
     {
         await Store().SaveAsync("mm14", new EntityOverrides([CrOverride("mm14.monster.goblin", "1", "0")], []), CancellationToken.None);
-        var before = await File.ReadAllBytesAsync(P("mm14.overrides.json"));
+        var before = await File.ReadAllBytesAsync(P("mm14.overrides.json"), TestContext.Current.CancellationToken);
         SeedOld();
         Directory.CreateDirectory(P("mm14.report.json")); // moving the report onto a directory fails
 
         var act = () => Runner().RunAsync(1, CancellationToken.None);
 
         await act.Should().ThrowAsync<Exception>();
-        (await File.ReadAllBytesAsync(P("mm14.overrides.json"))).Should().Equal(before);
+        (await File.ReadAllBytesAsync(P("mm14.overrides.json"), TestContext.Current.CancellationToken)).Should().Equal(before);
         File.ReadAllText(P("mm14.json")).Should().Be("OLD");
     }
 
@@ -420,7 +420,7 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         await Store().SaveAsync("mm14", new EntityOverrides([retirable], []), CancellationToken.None);
         var held = await _locks.AcquireAsync("mm14", CancellationToken.None);
         var run = Runner().RunAsync(1, CancellationToken.None);
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
         await Store().SaveAsync("mm14", new EntityOverrides([retirable, CrOverride("mm14.monster.orc", "7", "1")], []), CancellationToken.None);
         held.Dispose();
 

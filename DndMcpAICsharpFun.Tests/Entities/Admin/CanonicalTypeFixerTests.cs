@@ -36,7 +36,7 @@ public class CanonicalTypeFixerTests
           }]
         }
         """;
-        await File.WriteAllTextAsync(Path.Combine(dir, "tce.json"), canonicalJson);
+        await File.WriteAllTextAsync(Path.Combine(dir, "tce.json"), canonicalJson, TestContext.Current.CancellationToken);
 
         var lookup = new Dictionary<(string name, string source), EntityType>
         {
@@ -45,12 +45,12 @@ public class CanonicalTypeFixerTests
         var svc = CreateSvc(dir);
 
         // Act
-        var result = await svc.FixTypesAsync("tce", lookup);
+        var result = await svc.FixTypesAsync("tce", lookup, TestContext.Current.CancellationToken);
 
         // Assert
         result.Fixed.Should().Be(1);
         result.Unmatched.Should().Be(0);
-        var updated = await File.ReadAllTextAsync(Path.Combine(dir, "tce.json"));
+        var updated = await File.ReadAllTextAsync(Path.Combine(dir, "tce.json"), TestContext.Current.CancellationToken);
         updated.Should().Contain("\"type\": \"Subclass\"");
         updated.Should().Contain("\"id\": \"tce.subclass.circle-of-spores\"");
         updated.Should().NotContain("tce.class.circle-of-spores");
@@ -75,14 +75,14 @@ public class CanonicalTypeFixerTests
           }]
         }
         """;
-        await File.WriteAllTextAsync(Path.Combine(dir, "tce.json"), canonicalJson);
+        await File.WriteAllTextAsync(Path.Combine(dir, "tce.json"), canonicalJson, TestContext.Current.CancellationToken);
 
         var svc = CreateSvc(dir);
-        var result = await svc.FixTypesAsync("tce", new Dictionary<(string, string), EntityType>());
+        var result = await svc.FixTypesAsync("tce", new Dictionary<(string, string), EntityType>(), TestContext.Current.CancellationToken);
 
         result.Fixed.Should().Be(0);
         result.Unmatched.Should().Be(1);
-        var content = await File.ReadAllTextAsync(Path.Combine(dir, "tce.json"));
+        var content = await File.ReadAllTextAsync(Path.Combine(dir, "tce.json"), TestContext.Current.CancellationToken);
         content.Should().Contain("\"id\": \"tce.class.custom-thing\"");
     }
 
@@ -116,7 +116,7 @@ public class CanonicalTypeFixerTests
           ]
         }
         """;
-        await File.WriteAllTextAsync(Path.Combine(dir, "tce.json"), canonicalJson);
+        await File.WriteAllTextAsync(Path.Combine(dir, "tce.json"), canonicalJson, TestContext.Current.CancellationToken);
 
         var lookup = new Dictionary<(string name, string source), EntityType>
         {
@@ -124,11 +124,11 @@ public class CanonicalTypeFixerTests
         };
         var svc = CreateSvc(dir);
 
-        var result = await svc.FixTypesAsync("tce", lookup);
+        var result = await svc.FixTypesAsync("tce", lookup, TestContext.Current.CancellationToken);
 
         result.Fixed.Should().Be(1);
         result.CrossRefsUpdated.Should().BeGreaterThan(0);
-        var updated = await File.ReadAllTextAsync(Path.Combine(dir, "tce.json"));
+        var updated = await File.ReadAllTextAsync(Path.Combine(dir, "tce.json"), TestContext.Current.CancellationToken);
         updated.Should().Contain("tce.subclass.circle-of-spores");
         updated.Should().NotContain("tce.class.circle-of-spores");
     }
@@ -175,11 +175,11 @@ public class CanonicalTypeFixerTests
               "book": { "sourceBook": "TCE", "edition": "Edition2014", "fileHash": "", "displayName": "T" },
               "entities": [{ "id": "tce.class.circle-of-spores", "type": "Class", "name": "Circle of Spores",
                 "sourceBook": "TCE", "dataSource": "programmatic" }] }
-            """);
+            """, TestContext.Current.CancellationToken);
             var lookup = new Dictionary<(string name, string source), EntityType>
             { [("circle of spores", "TCE")] = EntityType.Subclass };
 
-            var result = await CreateSvc(dir).FixTypesAsync("tce", lookup);
+            var result = await CreateSvc(dir).FixTypesAsync("tce", lookup, TestContext.Current.CancellationToken);
 
             result.Fixed.Should().Be(0);
             result.SkippedProgrammatic.Should().Be(1);

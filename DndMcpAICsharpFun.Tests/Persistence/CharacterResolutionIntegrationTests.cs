@@ -18,8 +18,8 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
     private static readonly string DragonbornSlicePath =
         TestPaths.RepoFile("books/canonical/dragonborn-slice.json");
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     // ─── helpers ────────────────────────────────────────────────────────────
 
@@ -95,7 +95,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         var svc = BuildService();
 
         // Act
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014);
+        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         // Assert value contains the key substrings
         fact.Confidence.Should().Be("ok");
@@ -126,7 +126,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         var svc = BuildService();
 
         // Act
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014);
+        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         // Assert
         fact.Confidence.Should().Be("ok");
@@ -147,7 +147,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         var svc = BuildService();
 
         // Act
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014);
+        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         // Assert
         fact.Confidence.Should().Be("ok");
@@ -166,7 +166,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         {
             var sheet = new CharacterSheet { Race = "Dragonborn", Constitution = 14, Classes = [new ClassLevel { Level = 5 }] };
             db.HeroSnapshots.Add(new HeroSnapshot(0, 2, 1, "NoAncestry", 5, DateTime.UtcNow, sheet));
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         long snapshotId;
@@ -175,13 +175,13 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
             snapshotId = await db.HeroSnapshots
                 .Where(s => s.HeroId == 2)
                 .Select(s => s.Id)
-                .FirstAsync();
+                .FirstAsync(TestContext.Current.CancellationToken);
         }
 
         var svc = BuildService();
 
         // Act
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014);
+        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         // Assert
         fact.Confidence.Should().Be("needsReview");
@@ -199,7 +199,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         {
             var sheet = new CharacterSheet { Classes = [new ClassLevel { Level = 1 }] };
             db.HeroSnapshots.Add(new HeroSnapshot(0, 3, 1, "UnsupportedFeature", 1, DateTime.UtcNow, sheet));
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         long snapshotId;
@@ -208,7 +208,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
             snapshotId = await db.HeroSnapshots
                 .Where(s => s.HeroId == 3)
                 .Select(s => s.Id)
-                .FirstAsync();
+                .FirstAsync(TestContext.Current.CancellationToken);
         }
 
         var svc = BuildService();

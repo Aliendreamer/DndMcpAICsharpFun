@@ -17,12 +17,12 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     private readonly FakeChatClient _client = new();
     private readonly FakeChatClient _writerClient = new();
 
-    public Task InitializeAsync() => pg.ResetAsync();
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         _factory.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     private DndChatService NewService() =>
@@ -131,7 +131,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
 
         await svc.ClearAsync();
         gated.Open();
-        await running.WaitAsync(TimeSpan.FromSeconds(10));
+        await running.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         (await _repo.GetNotesAsync(1)).Should().BeNull();
         svc.Notes.Should().BeNull();

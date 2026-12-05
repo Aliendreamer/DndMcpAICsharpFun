@@ -59,7 +59,7 @@ public sealed class OllamaEmbeddingServiceTests
         var sut = BuildSut(handler);
         var texts = Enumerable.Range(0, 70).Select(i => i == 0 ? new string('x', 2500) : $"t{i}").ToList();
 
-        await sut.EmbedAsync(texts);
+        await sut.EmbedAsync(texts, TestContext.Current.CancellationToken);
 
         handler.Requests.Should().HaveCount(2, "64 per batch");
         handler.Requests[0].GetProperty("input").GetArrayLength().Should().Be(64);
@@ -76,7 +76,7 @@ public sealed class OllamaEmbeddingServiceTests
         var handler = new EmbedHandler(_ => """{"model":"m","embeddings":[[1.5,2,3],[4,5,6.25]]}""");
         var sut = BuildSut(handler);
 
-        var result = await sut.EmbedAsync(["a", "b"]);
+        var result = await sut.EmbedAsync(["a", "b"], TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(2);
         result[0].Should().Equal(1.5f, 2f, 3f);
@@ -89,7 +89,7 @@ public sealed class OllamaEmbeddingServiceTests
         var handler = new EmbedHandler(_ => """{"model":"m"}""");
         var sut = BuildSut(handler);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.EmbedAsync(["a"]));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.EmbedAsync(["a"], TestContext.Current.CancellationToken));
 
         ex.Message.Should().Be(
             "Ollama returned null embeddings for model 'nomic-embed-text'. Check that the model is loaded and supports embedding.");
@@ -100,7 +100,7 @@ public sealed class OllamaEmbeddingServiceTests
     {
         var sut = BuildSut(new ThrowingHandler());
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.EmbedAsync(["hello"]));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.EmbedAsync(["hello"], TestContext.Current.CancellationToken));
 
         ex.Message.Should().StartWith("Ollama embedding request failed (model: nomic-embed-text): connection refused");
         ex.InnerException.Should().BeOfType<HttpRequestException>();

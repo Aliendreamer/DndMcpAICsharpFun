@@ -59,7 +59,7 @@ public sealed class EditionPinningChatClientTests
             AdditionalProperties = new AdditionalPropertiesDictionary { [EditionPinningChatClient.EditionKey] = DndVersion.Edition2014 },
         };
 
-        await Pipeline(toolsSeen).GetResponseAsync([new ChatMessage(ChatRole.User, "fireball")], options);
+        await Pipeline(toolsSeen).GetResponseAsync([new ChatMessage(ChatRole.User, "fireball")], options, TestContext.Current.CancellationToken);
 
         seen.Should().Equal("2014", "2014");
         toolsSeen.Should().HaveCount(3);
@@ -79,7 +79,7 @@ public sealed class EditionPinningChatClientTests
         var toolsSeen = new List<IList<AITool>?>();
         var original = Search(seen);
 
-        await Pipeline(toolsSeen).GetResponseAsync([new ChatMessage(ChatRole.User, "x")], new ChatOptions { Tools = [original] });
+        await Pipeline(toolsSeen).GetResponseAsync([new ChatMessage(ChatRole.User, "x")], new ChatOptions { Tools = [original] }, TestContext.Current.CancellationToken);
 
         seen.Should().Equal("2024", "2024");
         toolsSeen.Should().OnlyContain(t => ReferenceEquals(t!.Single(), original));
@@ -96,7 +96,7 @@ public sealed class EditionPinningChatClientTests
             AdditionalProperties = new AdditionalPropertiesDictionary { [EditionPinningChatClient.EditionKey] = DndVersion.Edition2024 },
         };
 
-        await Pipeline(toolsSeen).GetResponseAsync([new ChatMessage(ChatRole.User, "x")], options);
+        await Pipeline(toolsSeen).GetResponseAsync([new ChatMessage(ChatRole.User, "x")], options, TestContext.Current.CancellationToken);
 
         options.Tools.Should().ContainSingle().Which.Should().BeSameAs(original);
     }

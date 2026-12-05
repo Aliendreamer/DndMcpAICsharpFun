@@ -29,7 +29,7 @@ public sealed class PdfConversionDiskCacheTests
         {
             var pdfBytes = new byte[] { 0x25, 0x50, 0x44, 0x46 }; // %PDF
             var pdfPath = Path.Combine(dir, "test.pdf");
-            await File.WriteAllBytesAsync(pdfPath, pdfBytes);
+            await File.WriteAllBytesAsync(pdfPath, pdfBytes, TestContext.Current.CancellationToken);
 
             var expected = new PdfStructureDocument("# Hello", [new PdfStructureItem("text", "Hello", 1, null)]);
             var inner = Substitute.For<IPdfStructureConverter>();
@@ -38,7 +38,7 @@ public sealed class PdfConversionDiskCacheTests
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = dir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
 
-            var result = await cache.ConvertAsync(pdfPath);
+            var result = await cache.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             Assert.Equal(expected.Markdown, result.Markdown);
             Assert.Single(result.Items);
@@ -59,7 +59,7 @@ public sealed class PdfConversionDiskCacheTests
         {
             var pdfBytes = new byte[] { 0x25, 0x50, 0x44, 0x46 };
             var pdfPath = Path.Combine(dir, "test.pdf");
-            await File.WriteAllBytesAsync(pdfPath, pdfBytes);
+            await File.WriteAllBytesAsync(pdfPath, pdfBytes, TestContext.Current.CancellationToken);
 
             var expected = new PdfStructureDocument("# Hello", [new PdfStructureItem("text", "Hello", 1, null)]);
             var inner = Substitute.For<IPdfStructureConverter>();
@@ -68,8 +68,8 @@ public sealed class PdfConversionDiskCacheTests
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = dir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
 
-            await cache.ConvertAsync(pdfPath);       // miss — writes cache
-            var result = await cache.ConvertAsync(pdfPath); // hit — reads cache
+            await cache.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);       // miss — writes cache
+            var result = await cache.ConvertAsync(pdfPath, TestContext.Current.CancellationToken); // hit — reads cache
 
             Assert.Equal(expected.Markdown, result.Markdown);
             await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>()); // called once only
@@ -86,11 +86,11 @@ public sealed class PdfConversionDiskCacheTests
         {
             var pdfBytes = new byte[] { 0x25, 0x50, 0x44, 0x46 };
             var pdfPath = Path.Combine(dir, "test.pdf");
-            await File.WriteAllBytesAsync(pdfPath, pdfBytes);
+            await File.WriteAllBytesAsync(pdfPath, pdfBytes, TestContext.Current.CancellationToken);
 
             // Pre-create a corrupt cache file with the correct (versioned) hash name
             var corruptPath = Path.Combine(dir, VersionedCacheFile(pdfBytes));
-            await File.WriteAllTextAsync(corruptPath, "NOT VALID JSON {{{{");
+            await File.WriteAllTextAsync(corruptPath, "NOT VALID JSON {{{{", TestContext.Current.CancellationToken);
 
             var expected = new PdfStructureDocument("# Hello", []);
             var inner = Substitute.For<IPdfStructureConverter>();
@@ -99,10 +99,10 @@ public sealed class PdfConversionDiskCacheTests
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = dir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
 
-            var result = await cache.ConvertAsync(pdfPath);
+            var result = await cache.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             // Verify the corrupt file was replaced with a valid cache entry
-            var json = await File.ReadAllTextAsync(corruptPath);
+            var json = await File.ReadAllTextAsync(corruptPath, TestContext.Current.CancellationToken);
             var rehydrated = System.Text.Json.JsonSerializer.Deserialize<PdfStructureDocument>(json, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
             Assert.NotNull(rehydrated);
             Assert.Equal(expected.Markdown, rehydrated!.Markdown);
@@ -122,7 +122,7 @@ public sealed class PdfConversionDiskCacheTests
         {
             var pdfBytes = new byte[] { 0x25, 0x50, 0x44, 0x46 };
             var pdfPath = Path.Combine(pdfDir, "test.pdf");
-            await File.WriteAllBytesAsync(pdfPath, pdfBytes);
+            await File.WriteAllBytesAsync(pdfPath, pdfBytes, TestContext.Current.CancellationToken);
 
             // Non-existent directory — the directory does not exist at all.
             var nonExistentDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
@@ -134,7 +134,7 @@ public sealed class PdfConversionDiskCacheTests
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = nonExistentDir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
 
-            var result = await cache.ConvertAsync(pdfPath);
+            var result = await cache.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             Assert.Equal(expected.Markdown, result.Markdown);
             await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>());
@@ -154,7 +154,7 @@ public sealed class PdfConversionDiskCacheTests
         {
             var pdfBytes = new byte[] { 0x25, 0x50, 0x44, 0x46 };
             var pdfPath = Path.Combine(dir, "test.pdf");
-            await File.WriteAllBytesAsync(pdfPath, pdfBytes);
+            await File.WriteAllBytesAsync(pdfPath, pdfBytes, TestContext.Current.CancellationToken);
 
             var expected = new PdfStructureDocument("# MinerU", [new PdfStructureItem("text", "MinerU", 1, null)]);
             var inner = Substitute.For<IPdfStructureConverter>();
@@ -163,7 +163,7 @@ public sealed class PdfConversionDiskCacheTests
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = dir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
 
-            await cache.ConvertAsync(pdfPath);
+            await cache.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             var minerUCacheFile = Path.Combine(dir, VersionedCacheFile(pdfBytes));
             var legacyCacheFile = Path.Combine(dir, HexHash(pdfBytes) + ".json");
@@ -185,14 +185,14 @@ public sealed class PdfConversionDiskCacheTests
         {
             var pdfBytes = new byte[] { 0x25, 0x50, 0x44, 0x46 };
             var pdfPath = Path.Combine(dir, "test.pdf");
-            await File.WriteAllBytesAsync(pdfPath, pdfBytes);
+            await File.WriteAllBytesAsync(pdfPath, pdfBytes, TestContext.Current.CancellationToken);
 
             // Write a syntactically valid JSON at the legacy path.
             var legacyDoc = new PdfStructureDocument("# Legacy", [new PdfStructureItem("text", "Legacy", 1, null)]);
             var legacyJson = System.Text.Json.JsonSerializer.Serialize(legacyDoc,
                 new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
             var legacyCachePath = Path.Combine(dir, HexHash(pdfBytes) + ".json");
-            await File.WriteAllTextAsync(legacyCachePath, legacyJson);
+            await File.WriteAllTextAsync(legacyCachePath, legacyJson, TestContext.Current.CancellationToken);
 
             var fresh = new PdfStructureDocument("# Fresh", []);
             var inner = Substitute.For<IPdfStructureConverter>();
@@ -201,7 +201,7 @@ public sealed class PdfConversionDiskCacheTests
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = dir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
 
-            var result = await cache.ConvertAsync(pdfPath);
+            var result = await cache.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             // Must return fresh result (from inner), not the legacy cached value.
             Assert.Equal("# Fresh", result.Markdown);
@@ -222,13 +222,13 @@ public sealed class PdfConversionDiskCacheTests
         {
             var pdfBytes = new byte[] { 0x25, 0x50, 0x44, 0x46 };
             var pdfPath = Path.Combine(dir, "test.pdf");
-            await File.WriteAllBytesAsync(pdfPath, pdfBytes);
+            await File.WriteAllBytesAsync(pdfPath, pdfBytes, TestContext.Current.CancellationToken);
 
             var staleDoc = new PdfStructureDocument("# Stale", [new PdfStructureItem("text", "Stale", 1, null)]);
             var staleJson = System.Text.Json.JsonSerializer.Serialize(staleDoc,
                 new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
             var unversionedCachePath = Path.Combine(dir, HexHash(pdfBytes) + ".mineru.json");
-            await File.WriteAllTextAsync(unversionedCachePath, staleJson);
+            await File.WriteAllTextAsync(unversionedCachePath, staleJson, TestContext.Current.CancellationToken);
 
             var fresh = new PdfStructureDocument("# Fresh", []);
             var inner = Substitute.For<IPdfStructureConverter>();
@@ -237,7 +237,7 @@ public sealed class PdfConversionDiskCacheTests
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = dir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
 
-            var result = await cache.ConvertAsync(pdfPath);
+            var result = await cache.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             Assert.Equal("# Fresh", result.Markdown);
             await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>());

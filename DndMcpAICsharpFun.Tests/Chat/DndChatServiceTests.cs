@@ -419,7 +419,7 @@ public sealed class DndChatServiceTests : IDisposable
         await SendPromptsAsync(svc, 1, 5);
         var sixth = svc.SendAsync("p6", false, CancellationToken.None);
 
-        (await sixth.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeTrue();
+        (await sixth.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).Should().BeTrue();
         client.LastMessages!.Should().NotContain(m =>
             m.Role == ChatRole.System && (m.Text ?? "").StartsWith("Notes on this conversation"));
     }

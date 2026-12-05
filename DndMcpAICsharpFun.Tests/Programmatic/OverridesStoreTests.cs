@@ -40,7 +40,7 @@ public class OverridesStoreTests : IDisposable
         var store = Store();
         await store.SaveAsync("book", saved, CancellationToken.None);
 
-        var text = await File.ReadAllTextAsync(Path.Combine(_dir, "book.overrides.json"));
+        var text = await File.ReadAllTextAsync(Path.Combine(_dir, "book.overrides.json"), TestContext.Current.CancellationToken);
         text.Should().Contain("\"entityId\"").And.Contain("\n");
         File.Exists(Path.Combine(_dir, "book.overrides.json.tmp")).Should().BeFalse();
 
@@ -60,7 +60,7 @@ public class OverridesStoreTests : IDisposable
         var store = Store();
         await store.SaveAsync("book", new EntityOverrides([], [], [new Decline("a.lore.credit", "art credit", at)]), CancellationToken.None);
 
-        (await File.ReadAllTextAsync(Path.Combine(_dir, "book.overrides.json"))).Should().Contain("\"declines\"");
+        (await File.ReadAllTextAsync(Path.Combine(_dir, "book.overrides.json"), TestContext.Current.CancellationToken)).Should().Contain("\"declines\"");
         var loaded = await store.LoadAsync("book", CancellationToken.None);
         loaded.Declines.Should().ContainSingle().Which.Should().Be(new Decline("a.lore.credit", "art credit", at));
     }
@@ -69,7 +69,7 @@ public class OverridesStoreTests : IDisposable
     public async Task Store_file_without_declines_key_loads_empty()
     {
         Directory.CreateDirectory(_dir);
-        await File.WriteAllTextAsync(Path.Combine(_dir, "old.overrides.json"), """{"overrides":[],"approvals":[]}""");
+        await File.WriteAllTextAsync(Path.Combine(_dir, "old.overrides.json"), """{"overrides":[],"approvals":[]}""", TestContext.Current.CancellationToken);
         var loaded = await Store().LoadAsync("old", CancellationToken.None);
         loaded.Declines.Should().NotBeNull().And.BeEmpty();
     }

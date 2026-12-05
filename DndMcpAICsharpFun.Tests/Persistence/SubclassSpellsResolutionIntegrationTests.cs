@@ -15,8 +15,8 @@ namespace DndMcpAICsharpFun.Tests.Persistence;
 [Collection("postgres")]
 public sealed class SubclassSpellsResolutionIntegrationTests(PostgresFixture pg) : IAsyncLifetime
 {
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private IDbContextFactory<AppDbContext> DbFactory()
     {
@@ -37,11 +37,11 @@ public sealed class SubclassSpellsResolutionIntegrationTests(PostgresFixture pg)
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Cleric", Subclass = "Life Domain", Level = 5 }] };
         await using var db = pg.NewContext();
         db.HeroSnapshots.Add(new HeroSnapshot(0, 2, 1, "Life5", 5, DateTime.UtcNow, sheet));
-        await db.SaveChangesAsync();
-        var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 2).Select(s => s.Id).FirstAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 2).Select(s => s.Id).FirstAsync(TestContext.Current.CancellationToken);
 
         var svc = new CharacterResolutionService(dbf, new HeroRepository(dbf));
-        var fact = await svc.ResolveAsync(snapId, "subclass spells", DndVersion.Edition2014);
+        var fact = await svc.ResolveAsync(snapId, "subclass spells", DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         fact.Confidence.Should().Be("ok");
         fact.Value.Should().Contain("bless").And.Contain("cure wounds")
@@ -68,11 +68,11 @@ public sealed class SubclassSpellsResolutionIntegrationTests(PostgresFixture pg)
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Cleric", Subclass = "Life Domain", Level = 5 }] };
         await using var db = pg.NewContext();
         db.HeroSnapshots.Add(new HeroSnapshot(0, 20, 1, "Life5Ambiguous", 5, DateTime.UtcNow, sheet));
-        await db.SaveChangesAsync();
-        var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 20).Select(s => s.Id).FirstAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 20).Select(s => s.Id).FirstAsync(TestContext.Current.CancellationToken);
 
         var svc = new CharacterResolutionService(dbf, new HeroRepository(dbf));
-        var fact = await svc.ResolveAsync(snapId, "subclass spells", DndVersion.Edition2014);
+        var fact = await svc.ResolveAsync(snapId, "subclass spells", DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         fact.Confidence.Should().Be("needsReview");
         fact.Components.Should().ContainSingle(c => c.Label == "Life Domain" && c.Value.Contains("ambiguous"));

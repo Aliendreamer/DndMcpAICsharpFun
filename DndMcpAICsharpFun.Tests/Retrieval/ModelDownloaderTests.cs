@@ -32,8 +32,8 @@ public sealed class ModelDownloaderTests : IDisposable
     public async Task EnsureModelAsync_WhenBothFilesExist_ReturnsTrueWithoutDownload()
     {
         Directory.CreateDirectory(_tempDir);
-        await File.WriteAllTextAsync(Path.Combine(_tempDir, "model.onnx"), "stub");
-        await File.WriteAllTextAsync(Path.Combine(_tempDir, "vocab.txt"), "stub");
+        await File.WriteAllTextAsync(Path.Combine(_tempDir, "model.onnx"), "stub", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_tempDir, "vocab.txt"), "stub", TestContext.Current.CancellationToken);
 
         using var client = new HttpClient(new ThrowingMessageHandler());
         var result = await ModelDownloader.EnsureModelAsync(

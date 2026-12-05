@@ -18,8 +18,8 @@ public sealed class CampaignDeleteCascadesCombatsTests(PostgresFixture pg) : IAs
     private readonly UserRepository _users = new(new TestDb(pg));
     private readonly TestDb _db = new(pg);
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Deleting_a_campaign_removes_its_combats_and_combatants()
@@ -33,7 +33,7 @@ public sealed class CampaignDeleteCascadesCombatsTests(PostgresFixture pg) : IAs
         await _campaigns.DeleteAsync(campaignId, userId);
 
         await using var db = _db.CreateDbContext();
-        (await db.Combats.AnyAsync(c => c.CampaignId == campaignId)).Should().BeFalse();
-        (await db.Combatants.AnyAsync(x => x.CombatId == combatId)).Should().BeFalse();
+        (await db.Combats.AnyAsync(c => c.CampaignId == campaignId, TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await db.Combatants.AnyAsync(x => x.CombatId == combatId, TestContext.Current.CancellationToken)).Should().BeFalse();
     }
 }

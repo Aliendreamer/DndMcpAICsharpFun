@@ -42,7 +42,7 @@ public sealed class ChatContextSizeTests
             """{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}""");
 
         await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")],
-            new ChatOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(schema.RootElement) });
+            new ChatOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(schema.RootElement) }, TestContext.Current.CancellationToken);
 
         using var doc = JsonDocument.Parse(handler.Body);
         var format = doc.RootElement.GetProperty("format");
@@ -58,7 +58,7 @@ public sealed class ChatContextSizeTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://ollama.test") };
         var client = ChatExtensions.BuildChatClient(http, "m", 8192);
 
-        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")], new ChatOptions());
+        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")], new ChatOptions(), TestContext.Current.CancellationToken);
 
         using var doc = JsonDocument.Parse(handler.Body);
         doc.RootElement.GetProperty("options").GetProperty("num_ctx").GetInt32().Should().Be(8192);
@@ -73,7 +73,7 @@ public sealed class ChatContextSizeTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://ollama.test") };
         var client = ChatExtensions.BuildChatClient(http, "m", 8192);
 
-        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")], new ChatOptions());
+        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")], new ChatOptions(), TestContext.Current.CancellationToken);
 
         using var doc = JsonDocument.Parse(handler.Body);
         var options = doc.RootElement.GetProperty("options");
@@ -113,7 +113,7 @@ public sealed class ChatContextSizeTests
 
         await client.GetResponseAsync(
             [new ChatMessage(ChatRole.User, "hello")],
-            new ChatOptions { Tools = [AIFunctionFactory.Create(() => "ok", "real_tool")] });
+            new ChatOptions { Tools = [AIFunctionFactory.Create(() => "ok", "real_tool")] }, TestContext.Current.CancellationToken);
 
         handler.Requests.Should().BeLessThanOrEqualTo(ChatExtensions.MaxToolRounds + 1);
     }
@@ -154,7 +154,7 @@ public sealed class ChatContextSizeTests
                     AIFunctionFactory.Create(
                         (string id) => "{\"id\":\"mm14.monster.intellect-devourer\",\"name\":\"Intellect Devourer\"}", "get_entity"),
                 ],
-            });
+            }, TestContext.Current.CancellationToken);
 
         handler.Bodies.Should().HaveCountGreaterThan(1);
         var second = handler.Bodies[1];
@@ -186,7 +186,7 @@ public sealed class ChatContextSizeTests
                     AIFunctionFactory.Create(
                         (string id) => "{\"id\":\"mm14.monster.intellect-devourer\",\"name\":\"Intellect Devourer\"}", "get_entity"),
                 ],
-            });
+            }, TestContext.Current.CancellationToken);
 
         added.Should().HaveCount(2);
         added[0].Contents.OfType<FunctionCallContent>().Single().CallId.Should().Be(DndMcpAICsharpFun.Features.Chat.NamedEntityBackstopChatClient.CallId);

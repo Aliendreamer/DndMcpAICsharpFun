@@ -18,8 +18,8 @@ namespace DndMcpAICsharpFun.Tests.Resolution;
 [Collection("postgres")]
 public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifetime
 {
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private static string FiveTools => TestPaths.RepoFile("5etools");
 
@@ -54,7 +54,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
         await SeedBookTablesAsync("XPHB", "Edition2024", "phb24.table.wizard");
         var (id, svc) = await HeroAsync(DndVersion.Edition2024, Wizard(5));
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "class features");
+        var fact = await svc.ResolveForUserAsync(id, 1, "class features", TestContext.Current.CancellationToken);
 
         fact.Confidence.Should().Be("ok");
         fact.Value.Should().NotContain("ambiguous");
@@ -69,7 +69,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
         await SeedBookTablesAsync("XPHB", "Edition2024", "phb24.table.wizard");
         var (id, svc) = await HeroAsync(DndVersion.Edition2014, Wizard(5));
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "class features");
+        var fact = await svc.ResolveForUserAsync(id, 1, "class features", TestContext.Current.CancellationToken);
 
         fact.Confidence.Should().Be("ok");
         fact.Value.Should().NotContain("ambiguous");
@@ -82,7 +82,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
         await SeedBookTablesAsync("PHB", "Edition2014", "phb14.table.wizard");
         var (id, svc) = await HeroAsync(DndVersion.Edition2024, Wizard(5));
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "class features");
+        var fact = await svc.ResolveForUserAsync(id, 1, "class features", TestContext.Current.CancellationToken);
 
         fact.Confidence.Should().Be("needsReview");
         fact.Components.Should().ContainSingle(c => c.Value.Contains("not found"));
@@ -91,12 +91,12 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task SpellSlots_2024_reads_the_2024_table()
     {
-        await new MulticlassSlotTableSeeder(new TestDb(pg)).SeedAsync(default);
+        await new MulticlassSlotTableSeeder(new TestDb(pg)).SeedAsync(TestContext.Current.CancellationToken);
         // 2024 Paladin L2 has slots (Spellcasting from L1); 2014 Paladin L1 has none -> proves the 2024 half-caster table.
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Paladin", Level = 2 }] };
         var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "spell slots");
+        var fact = await svc.ResolveForUserAsync(id, 1, "spell slots", TestContext.Current.CancellationToken);
 
         fact.Confidence.Should().Be("ok");
         fact.Components.Should().ContainSingle(c => c.Label == "level 1 slots" && c.Value == "2");
@@ -115,7 +115,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
         };
         var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "spell count");
+        var fact = await svc.ResolveForUserAsync(id, 1, "spell count", TestContext.Current.CancellationToken);
 
         // 2024 Wizard L5: 4 cantrips, 9 prepared spells (table row), not the 2014 mod+level formula.
         fact.Value.Should().Contain("9 prepared").And.Contain("4 cantrips");
@@ -129,7 +129,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Bard", Level = 5 }] };
         var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "class resources");
+        var fact = await svc.ResolveForUserAsync(id, 1, "class resources", TestContext.Current.CancellationToken);
 
         fact.Value.Should().Contain("Bardic Die");
         fact.Value.Should().NotContain("Cantrips").And.NotContain("Prepared Spells");
@@ -153,7 +153,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
         };
         var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon");
+        var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon", TestContext.Current.CancellationToken);
 
         var pb = 2 + (level - 1) / 4;
         fact.Confidence.Should().Be("ok");
@@ -181,7 +181,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
         };
         var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon");
+        var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon", TestContext.Current.CancellationToken);
 
         fact.Components.Single(c => c.Label == "damageType").Value.Should().Be(type);
     }
@@ -199,7 +199,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
         };
         var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon");
+        var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon", TestContext.Current.CancellationToken);
 
         fact.Confidence.Should().Be("ok");
         fact.Components.Single(c => c.Label == "damageType").Value.Should().Be(type);
@@ -212,7 +212,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Cleric", Level = 5, Subclass = "Life Domain" }] };
         var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
 
-        var fact = await svc.ResolveForUserAsync(id, 1, "subclass spells");
+        var fact = await svc.ResolveForUserAsync(id, 1, "subclass spells", TestContext.Current.CancellationToken);
 
         fact.Confidence.Should().Be("needsReview");
         fact.Components.Should().ContainSingle(c => c.Value.Contains("not found"));

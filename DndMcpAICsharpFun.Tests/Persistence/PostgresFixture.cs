@@ -24,7 +24,7 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     private Respawner _respawner = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await Container.StartAsync();
         await using var db = NewContext();
@@ -52,7 +52,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         await _respawner.ResetAsync(conn);
     }
 
-    public async Task DisposeAsync() => await Container.DisposeAsync();
+    public async ValueTask DisposeAsync() => await Container.DisposeAsync();
 }
 
 [CollectionDefinition("postgres")]

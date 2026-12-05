@@ -14,8 +14,8 @@ namespace DndMcpAICsharpFun.Tests.Persistence;
 public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly CampaignRepository _repo = new(new TestDb(pg));
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task New_2014_campaign_defaults_to_the_2014_core_only()
@@ -113,7 +113,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
             await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO "Campaigns" ("UserId", "Name", "Description", "CreatedAt", "Edition", "AllowedBookKeys")
                 VALUES (1, {name}, 'd', now(), 0, 'not valid json')
-                """);
+                """, TestContext.Current.CancellationToken);
         }
 
         var campaign = (await _repo.GetAllAsync(1)).Single(c => c.Name == name);
@@ -134,7 +134,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
             await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO "Campaigns" ("UserId", "Name", "Description", "CreatedAt", "Edition", "AllowedBookKeys")
                 VALUES (1, {name}, 'd', now(), 0, '["PHB",null]')
-                """);
+                """, TestContext.Current.CancellationToken);
         }
 
         var campaign = (await _repo.GetAllAsync(1)).Single(c => c.Name == name);

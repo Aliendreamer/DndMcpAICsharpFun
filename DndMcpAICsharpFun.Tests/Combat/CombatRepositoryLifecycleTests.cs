@@ -17,8 +17,8 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
     private readonly CampaignRepository _campaigns = new(new TestDb(pg));
     private readonly UserRepository _users = new(new TestDb(pg));
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private async Task<(long userId, long campaignId)> SeedAsync()
     {

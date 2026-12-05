@@ -61,7 +61,7 @@ public sealed class RegroundServiceIntegrationTests : IAsyncLifetime
 
     public RegroundServiceIntegrationTests(QdrantFixture fixture) => _fixture = fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var grpc = new Uri(_fixture.Container.GetGrpcConnectionString());
         _client = new QdrantClient(grpc.Host, grpc.Port);
@@ -84,7 +84,7 @@ public sealed class RegroundServiceIntegrationTests : IAsyncLifetime
         Directory.CreateDirectory(_dir);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         try { await _client.DeleteCollectionAsync(_entitiesCollection); } catch { /* best-effort cleanup */ }
         try { await _client.DeleteCollectionAsync(_blocksCollection); } catch { /* best-effort cleanup */ }
@@ -240,11 +240,11 @@ public sealed class RegroundServiceIntegrationTests : IAsyncLifetime
             Scanned: 3, Promoted: 1, MarkedUngrounded: 1, StillFlagged: 1, Tier2Invoked: 1));
 
         // ── Real-Qdrant write-path assertions (the point of this test) ─────────
-        (await _vectorStore.GetByIdAsync(grounded.Id)).Should().NotBeNull(
+        (await _vectorStore.GetByIdAsync(grounded.Id, TestContext.Current.CancellationToken)).Should().NotBeNull(
             "the promoted entity must be (re)indexed into dnd_entities");
-        (await _vectorStore.GetByIdAsync(ungrounded.Id)).Should().BeNull(
+        (await _vectorStore.GetByIdAsync(ungrounded.Id, TestContext.Current.CancellationToken)).Should().BeNull(
             "a judge-confirmed fabrication must be DELETED from dnd_entities, not merely left stale");
-        (await _vectorStore.GetByIdAsync(uncertain.Id)).Should().NotBeNull(
+        (await _vectorStore.GetByIdAsync(uncertain.Id, TestContext.Current.CancellationToken)).Should().NotBeNull(
             "an entity that remains Uncertain/NeedsReview must be left untouched in dnd_entities");
 
         // ── Canonical JSON write-back assertions ────────────────────────────────

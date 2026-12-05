@@ -34,7 +34,7 @@ public sealed class EntityRetrievalEndpointsTests
         svc.GetByIdAsync("does-not-exist", Arg.Any<CancellationToken>())
             .Returns((EntityFullResult?)null);
 
-        var response = await client.GetAsync("/retrieval/entities/does-not-exist");
+        var response = await client.GetAsync("/retrieval/entities/does-not-exist", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -44,7 +44,7 @@ public sealed class EntityRetrievalEndpointsTests
     {
         var (client, _) = await BuildClientAsync();
 
-        var response = await client.GetAsync("/retrieval/entities/search");
+        var response = await client.GetAsync("/retrieval/entities/search", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }

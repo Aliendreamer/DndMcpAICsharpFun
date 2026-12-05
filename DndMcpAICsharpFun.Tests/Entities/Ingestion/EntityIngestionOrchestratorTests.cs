@@ -135,7 +135,7 @@ public class EntityIngestionOrchestratorTests
               }]
             }
             """;
-        await File.WriteAllTextAsync(canonicalPath, canonicalJson);
+        await File.WriteAllTextAsync(canonicalPath, canonicalJson, TestContext.Current.CancellationToken);
 
         try
         {
@@ -284,7 +284,7 @@ public class EntityIngestionOrchestratorTests
               }]
             }
             """;
-        await File.WriteAllTextAsync(canonicalPath, canonicalJson);
+        await File.WriteAllTextAsync(canonicalPath, canonicalJson, TestContext.Current.CancellationToken);
 
         try
         {

@@ -64,7 +64,7 @@ public sealed class LevelUpHerolessTests
     public async Task Fighter4_2014_plansLevel5_withExtraAttack_pb3_andConNote()
     {
         var advice = await Service().PlanForClassAsync(
-            "Fighter", 4, null, DndVersion.Edition2014, null, considerDip: false, default);
+            "Fighter", 4, null, DndVersion.Edition2014, null, considerDip: false, TestContext.Current.CancellationToken);
 
         advice.HeroSnapshotId.Should().BeNull();
         advice.HeroName.Should().BeEmpty();
@@ -80,7 +80,7 @@ public sealed class LevelUpHerolessTests
     {
         var retrieval = new FighterRetrieval();
         var advice = await Service(retrieval).PlanForClassAsync(
-            "Fighter", 4, null, DndVersion.Edition2014, null, considerDip: true, default);
+            "Fighter", 4, null, DndVersion.Edition2014, null, considerDip: true, TestContext.Current.CancellationToken);
 
         advice.Candidates.Should().ContainSingle().Which.ClassName.Should().Be("Fighter");
         advice.Candidates.Should().NotContain(c => c.IsNewClassDip);
@@ -95,7 +95,7 @@ public sealed class LevelUpHerolessTests
     public async Task ClassNotGrounded_noCandidates_butNoteNamesTheClass(string className, string? targetClass, string named)
     {
         var advice = await Service().PlanForClassAsync(
-            className, 4, null, DndVersion.Edition2014, targetClass, considerDip: false, default);
+            className, 4, null, DndVersion.Edition2014, targetClass, considerDip: false, TestContext.Current.CancellationToken);
 
         advice.Candidates.Should().BeEmpty();
         advice.Notes.Should().Contain(n => n.Contains($"{named} is not in the 2014 books"));
@@ -122,7 +122,7 @@ public sealed class LevelUpHerolessTests
             {
                 ["className"] = JsonSerializer.SerializeToElement("Fighter"),
                 ["currentLevel"] = JsonSerializer.SerializeToElement(4),
-            }, 1, default);
+            }, 1, TestContext.Current.CancellationToken);
 
         resolution.Value.Should().BeOfType<EditionError>().Which.Message.Should().Be(McpEditionRules.RequiredError);
     }
@@ -137,7 +137,7 @@ public sealed class LevelUpHerolessTests
             {
                 ["className"] = JsonSerializer.SerializeToElement("Fighter"),
                 ["edition"] = JsonSerializer.SerializeToElement("2014"),
-            }, 1, default);
+            }, 1, TestContext.Current.CancellationToken);
 
         resolution.Value.Should().BeOfType<ResolvedEdition>().Which.Edition.Should().Be(DndVersion.Edition2014);
     }

@@ -35,7 +35,7 @@ public sealed class RetrievalBackfillTests : IAsyncLifetime
 
     public RetrievalBackfillTests(QdrantFixture fixture) => _fixture = fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var grpc = new Uri(_fixture.Container.GetGrpcConnectionString());
         _client = new QdrantClient(grpc.Host, grpc.Port);
@@ -53,10 +53,10 @@ public sealed class RetrievalBackfillTests : IAsyncLifetime
         _service = new RetrievalBackfillService(_store);
     }
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         _client.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     [Fact]
@@ -70,14 +70,14 @@ public sealed class RetrievalBackfillTests : IAsyncLifetime
             .ToList();
 
         // Seed blocks WITHOUT source_key (as legacy pre-migration data would look).
-        await _store.UpsertBlocksAsync([.. phbBlocks, .. mmBlocks]);
+        await _store.UpsertBlocksAsync([.. phbBlocks, .. mmBlocks], TestContext.Current.CancellationToken);
 
         var result = await _service.BackfillAsync(CancellationToken.None);
 
         result["PHB"].Should().Be(3);
         result["MM"].Should().Be(2);
 
-        var keyCounts = await _store.GetSourceKeyCountsAsync();
+        var keyCounts = await _store.GetSourceKeyCountsAsync(TestContext.Current.CancellationToken);
         keyCounts["PHB"].Should().Be(3);
         keyCounts["MM"].Should().Be(2);
 

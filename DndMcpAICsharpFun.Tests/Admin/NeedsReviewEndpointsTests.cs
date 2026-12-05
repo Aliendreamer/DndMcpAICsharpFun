@@ -89,7 +89,7 @@ public sealed class NeedsReviewEndpointsTests
     {
         var client = await BuildClientAsync();
 
-        var response = await client.GetAsync("/admin/entities/needs-review");
+        var response = await client.GetAsync("/admin/entities/needs-review", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized,
             "the AdminApiKeyMiddleware must reject requests without X-Admin-Api-Key");
@@ -101,7 +101,7 @@ public sealed class NeedsReviewEndpointsTests
         var client = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", "wrong-key");
 
-        var response = await client.GetAsync("/admin/entities/needs-review");
+        var response = await client.GetAsync("/admin/entities/needs-review", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized,
             "the AdminApiKeyMiddleware must reject requests with the wrong key");
@@ -113,7 +113,7 @@ public sealed class NeedsReviewEndpointsTests
         var client = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
 
-        var response = await client.GetAsync("/admin/entities/needs-review");
+        var response = await client.GetAsync("/admin/entities/needs-review", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().NotBe(HttpStatusCode.Unauthorized,
             "a request with the correct key must pass the auth middleware");
@@ -131,7 +131,7 @@ public sealed class NeedsReviewEndpointsTests
         var client = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
 
-        var response = await client.GetAsync("/admin/entities/needs-review");
+        var response = await client.GetAsync("/admin/entities/needs-review", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK,
             "offset and limit are optional parameters with defaults — omitting them must not produce 400");
@@ -143,7 +143,7 @@ public sealed class NeedsReviewEndpointsTests
         var client = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
 
-        var response = await client.GetAsync("/admin/entities/needs-review?offset=0&limit=10");
+        var response = await client.GetAsync("/admin/entities/needs-review?offset=0&limit=10", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK,
             "explicitly supplying valid offset/limit must also return 200");
@@ -155,8 +155,8 @@ public sealed class NeedsReviewEndpointsTests
         var client = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
 
-        var response = await client.GetAsync("/admin/entities/needs-review");
-        var body = await response.Content.ReadAsStringAsync();
+        var response = await client.GetAsync("/admin/entities/needs-review", TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         // The response envelope contains items + total; an empty dir yields total=0.
@@ -172,7 +172,7 @@ public sealed class NeedsReviewEndpointsTests
         var client = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
 
-        var response = await client.GetAsync("/admin/entities/unknown-entity-id");
+        var response = await client.GetAsync("/admin/entities/unknown-entity-id", TestContext.Current.CancellationToken);
 
         // The fake service has no canonical files, so the entity won't be found.
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -183,7 +183,7 @@ public sealed class NeedsReviewEndpointsTests
     {
         var client = await BuildClientAsync();
 
-        var response = await client.GetAsync("/admin/entities/some-id");
+        var response = await client.GetAsync("/admin/entities/some-id", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }

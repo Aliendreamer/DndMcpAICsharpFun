@@ -33,7 +33,7 @@ public sealed class QdrantVectorStoreSourceKeyTests : IAsyncLifetime
 
     public QdrantVectorStoreSourceKeyTests(QdrantFixture fixture) => _fixture = fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var grpc = new Uri(_fixture.Container.GetGrpcConnectionString());
         _client = new QdrantClient(grpc.Host, grpc.Port);
@@ -50,10 +50,11 @@ public sealed class QdrantVectorStoreSourceKeyTests : IAsyncLifetime
         _store = new QdrantVectorStoreService(_client, options, sparseState, NullLogger<QdrantVectorStoreService>.Instance);
     }
 
-    public Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
+        // Drop the collection so it does not stay open in the shared Qdrant container (whose file-handle limit is low).
+        try { await _client.DeleteCollectionAsync(CollectionName); } catch { /* best-effort cleanup */ }
         _client.Dispose();
-        return Task.CompletedTask;
     }
 
     [Fact]
@@ -66,16 +67,16 @@ public sealed class QdrantVectorStoreSourceKeyTests : IAsyncLifetime
             .Select(i => MakeBlock("Monster Manual 2014", "hash-mm", i))
             .ToList();
 
-        await _store.UpsertBlocksAsync([.. phbBlocks, .. mmBlocks]);
+        await _store.UpsertBlocksAsync([.. phbBlocks, .. mmBlocks], TestContext.Current.CancellationToken);
 
-        var bookCounts = await _store.GetSourceBookCountsAsync();
+        var bookCounts = await _store.GetSourceBookCountsAsync(TestContext.Current.CancellationToken);
         bookCounts["PlayerHandbook 2014"].Should().Be(3);
         bookCounts["Monster Manual 2014"].Should().Be(2);
 
-        var updatedCount = await _store.SetSourceKeyForBookAsync("PlayerHandbook 2014", "PHB");
+        var updatedCount = await _store.SetSourceKeyForBookAsync("PlayerHandbook 2014", "PHB", TestContext.Current.CancellationToken);
         updatedCount.Should().Be(3);
 
-        var keyCounts = await _store.GetSourceKeyCountsAsync();
+        var keyCounts = await _store.GetSourceKeyCountsAsync(TestContext.Current.CancellationToken);
         keyCounts["PHB"].Should().Be(3);
         keyCounts["MM"].Should().Be(0);
     }
@@ -87,7 +88,7 @@ public sealed class QdrantVectorStoreSourceKeyTests : IAsyncLifetime
         // from other tests in this class with no source_key set at all (also "unknown" by the
         // must_not/match-any semantics), so we only assert the drift count strictly increases
         // once a block with a genuinely unregistered key is added.
-        var before = await _store.GetUnknownSourceKeyCountAsync();
+        var before = await _store.GetUnknownSourceKeyCountAsync(TestContext.Current.CancellationToken);
 
         var metadata = new BlockMetadata(
             SourceBook: "Homebrew Grimoire",
@@ -102,9 +103,9 @@ public sealed class QdrantVectorStoreSourceKeyTests : IAsyncLifetime
             SourceKey: "NOT-A-REAL-CATALOG-KEY");
         var chunk = new BlockChunk("homebrew drift block", metadata);
         var vector = Enumerable.Range(0, 4).Select(i => (float)i / 10f).ToArray();
-        await _store.UpsertBlocksAsync([(chunk, vector, new DomainSparseVector([], []), "hash-homebrew-drift")]);
+        await _store.UpsertBlocksAsync([(chunk, vector, new DomainSparseVector([], []), "hash-homebrew-drift")], TestContext.Current.CancellationToken);
 
-        var after = await _store.GetUnknownSourceKeyCountAsync();
+        var after = await _store.GetUnknownSourceKeyCountAsync(TestContext.Current.CancellationToken);
 
         after.Should().BeGreaterThan(before,
             "a block whose source_key matches no BookCatalog key must be counted as catalog drift");

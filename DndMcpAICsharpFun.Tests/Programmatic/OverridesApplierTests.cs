@@ -68,19 +68,19 @@ public class OverridesApplierTests : IDisposable
         await SeedAsync(Ent("mm14.monster.a", true), Ent("mm14.monster.b", false));
         await new OverridesStore(_opts).SaveAsync("mm14", new EntityOverrides(
             [new FieldOverride("mm14.monster.b", "fields.cr", J("\"5\""), J("\"2\""), "verified against 5etools", At)],
-            [new Approval("mm14.monster.b", "verified against 5etools", At, ["stat-block-tail"])]), default);
+            [new Approval("mm14.monster.b", "verified against 5etools", At, ["stat-block-tail"])]), TestContext.Current.CancellationToken);
 
-        var r = await Applier().ApplyAsync(1, default);
+        var r = await Applier().ApplyAsync(1, TestContext.Current.CancellationToken);
 
         r.Should().Be(new ApplyOverridesResult(1, 2, 0));
-        var file = await new CanonicalJsonLoader().LoadAsync(Path.Combine(_dir, "mm14.json"), default);
+        var file = await new CanonicalJsonLoader().LoadAsync(Path.Combine(_dir, "mm14.json"), TestContext.Current.CancellationToken);
         var b = file.Entities.Single(e => e.Id == "mm14.monster.b");
         b.Fields.GetProperty("cr").GetString().Should().Be("5");
         b.Disposition.Should().Be(EntityDisposition.Accepted);
         await _ingestion.Received(1).IngestEntitiesAsync(1, Arg.Any<CancellationToken>());
 
         // running it again changes nothing
-        (await Applier().ApplyAsync(1, default)).Should().Be(r);
+        (await Applier().ApplyAsync(1, TestContext.Current.CancellationToken)).Should().Be(r);
     }
 
     [Fact]
@@ -89,12 +89,12 @@ public class OverridesApplierTests : IDisposable
         await SeedAsync(Ent("mm14.monster.a", true), Ent("mm14.monster.b", false));
         await new OverridesStore(_opts).SaveAsync("mm14", new EntityOverrides(
             [new FieldOverride("mm14.monster.b", "fields.cr", J("\"5\""), J("\"2\""), "verified against 5etools", At)],
-            [new Approval("mm14.monster.b", "verified against 5etools", At, ["stat-block-tail"])]), default);
+            [new Approval("mm14.monster.b", "verified against 5etools", At, ["stat-block-tail"])]), TestContext.Current.CancellationToken);
 
-        var r = await Applier().ApplyAsync(1, default, reingest: false);
+        var r = await Applier().ApplyAsync(1, TestContext.Current.CancellationToken, reingest: false);
 
         r.Should().Be(new ApplyOverridesResult(1, 2, 0));
-        var file = await new CanonicalJsonLoader().LoadAsync(Path.Combine(_dir, "mm14.json"), default);
+        var file = await new CanonicalJsonLoader().LoadAsync(Path.Combine(_dir, "mm14.json"), TestContext.Current.CancellationToken);
         file.Entities.Single(e => e.Id == "mm14.monster.b").Fields.GetProperty("cr").GetString().Should().Be("5");
         await _ingestion.DidNotReceive().IngestEntitiesAsync(Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
@@ -116,9 +116,9 @@ public class OverridesApplierTests : IDisposable
         builder.Services.AddSingleton(Substitute.For<DndMcpAICsharpFun.Features.Ingestion.IBookDeletionService>());
         var app = builder.Build();
         app.MapGroup("/admin").MapBooksAdmin();
-        await app.StartAsync();
+        await app.StartAsync(TestContext.Current.CancellationToken);
 
-        var resp = await app.GetTestClient().PostAsync("/admin/books/1/apply-overrides" + query, null);
+        var resp = await app.GetTestClient().PostAsync("/admin/books/1/apply-overrides" + query, null, TestContext.Current.CancellationToken);
 
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
         await applier.Received(1).ApplyAsync(1, Arg.Any<CancellationToken>(), expected);
@@ -127,7 +127,7 @@ public class OverridesApplierTests : IDisposable
     [Fact]
     public async Task Unknown_book_is_null_and_missing_or_legacy_file_throws()
     {
-        (await Applier().ApplyAsync(404, default)).Should().BeNull();
+        (await Applier().ApplyAsync(404, TestContext.Current.CancellationToken)).Should().BeNull();
         await FluentActions.Awaiting(() => Applier().ApplyAsync(1, default)).Should().ThrowAsync<NoProgrammaticFileException>();
         File.WriteAllText(Path.Combine(_dir, "mm14.json"), """{"schemaVersion":"1","book":{"sourceBook":"MM","edition":"Edition2014"},"entities":[]}""");
         await FluentActions.Awaiting(() => Applier().ApplyAsync(1, default)).Should().ThrowAsync<Exception>();
@@ -150,13 +150,13 @@ public class OverridesApplierTests : IDisposable
         builder.Services.AddSingleton(Substitute.For<DndMcpAICsharpFun.Features.Ingestion.IBookDeletionService>());
         var app = builder.Build();
         app.MapGroup("/admin").MapBooksAdmin();
-        await app.StartAsync();
+        await app.StartAsync(TestContext.Current.CancellationToken);
         var client = app.GetTestClient();
 
-        var ok = await client.PostAsync("/admin/books/1/apply-overrides", null);
+        var ok = await client.PostAsync("/admin/books/1/apply-overrides", null, TestContext.Current.CancellationToken);
         ok.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await ok.Content.ReadAsStringAsync()).Should().Be("""{"bookId":1,"applied":3,"accepted":10,"needsReview":2}""");
-        (await client.PostAsync("/admin/books/404/apply-overrides", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await client.PostAsync("/admin/books/9/apply-overrides", null)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ok.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be("""{"bookId":1,"applied":3,"accepted":10,"needsReview":2}""");
+        (await client.PostAsync("/admin/books/404/apply-overrides", null, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.PostAsync("/admin/books/9/apply-overrides", null, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 }

@@ -34,11 +34,11 @@ public class ErrorBodyLoggingHandlerTests
         using var http = new HttpClient(new ErrorBodyLoggingHandler(log,
             new Fixed(HttpStatusCode.InternalServerError, "{\"error\":\"tool 'search_entities' not found\"}")));
 
-        var response = await http.PostAsync("http://ollama/api/chat", new StringContent("{}"));
+        var response = await http.PostAsync("http://ollama/api/chat", new StringContent("{}"), TestContext.Current.CancellationToken);
 
         log.Lines.Should().ContainSingle().Which.Should().Contain("/api/chat").And.Contain("500")
             .And.Contain("tool 'search_entities' not found");
-        (await response.Content.ReadAsStringAsync()).Should().Be("{\"error\":\"tool 'search_entities' not found\"}");
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be("{\"error\":\"tool 'search_entities' not found\"}");
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public class ErrorBodyLoggingHandlerTests
         var log = new Recorder();
         using var http = new HttpClient(new ErrorBodyLoggingHandler(log, new Fixed(HttpStatusCode.OK, "fine")));
 
-        (await (await http.GetAsync("http://ollama/api/tags")).Content.ReadAsStringAsync()).Should().Be("fine");
+        (await (await http.GetAsync("http://ollama/api/tags", TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be("fine");
         log.Lines.Should().BeEmpty();
     }
 }

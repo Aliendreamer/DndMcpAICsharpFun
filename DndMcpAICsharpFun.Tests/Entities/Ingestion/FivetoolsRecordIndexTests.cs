@@ -44,7 +44,7 @@ public class FivetoolsRecordIndexTests
         var tmp = CreateTinySpellsDir();
         try
         {
-            var index = await FivetoolsRecordIndex.BuildAsync(tmp);
+            var index = await FivetoolsRecordIndex.BuildAsync(tmp, ct: TestContext.Current.CancellationToken);
 
             index.TryGetValue("phb14.spell.fireball", out var envelope).Should().BeTrue();
             envelope!.Name.Should().Be("Fireball");
@@ -58,7 +58,7 @@ public class FivetoolsRecordIndexTests
     public async Task BuildAsync_AbsentDirectory_ReturnsEmptyIndex()
     {
         var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "no-5etools");
-        var index = await FivetoolsRecordIndex.BuildAsync(missing);
+        var index = await FivetoolsRecordIndex.BuildAsync(missing, ct: TestContext.Current.CancellationToken);
         index.Should().BeEmpty();
     }
 
@@ -68,7 +68,7 @@ public class FivetoolsRecordIndexTests
         var tmp = CreateTinySpellsDir();
         try
         {
-            var indexPhb = await FivetoolsRecordIndex.BuildAsync(tmp, sourceKeyFilter: ["PHB"]);
+            var indexPhb = await FivetoolsRecordIndex.BuildAsync(tmp, sourceKeyFilter: ["PHB"], TestContext.Current.CancellationToken);
             indexPhb.Should().ContainKey("phb14.spell.fireball");
         }
         finally { Directory.Delete(tmp, recursive: true); }
@@ -80,7 +80,7 @@ public class FivetoolsRecordIndexTests
         var tmp = CreateTinySpellsDir();
         try
         {
-            var indexTce = await FivetoolsRecordIndex.BuildAsync(tmp, sourceKeyFilter: ["TCE"]);
+            var indexTce = await FivetoolsRecordIndex.BuildAsync(tmp, sourceKeyFilter: ["TCE"], TestContext.Current.CancellationToken);
             indexTce.Should().BeEmpty();
         }
         finally { Directory.Delete(tmp, recursive: true); }
@@ -92,7 +92,7 @@ public class FivetoolsRecordIndexTests
         var tmp = CreateTinySpellsDir();
         try
         {
-            var index = await FivetoolsRecordIndex.BuildAsync(tmp);
+            var index = await FivetoolsRecordIndex.BuildAsync(tmp, ct: TestContext.Current.CancellationToken);
             index.Should().ContainKey("phb14.spell.fireball");
             index.Should().ContainKey("phb14.spell.magic-missile");
         }
@@ -105,7 +105,7 @@ public class FivetoolsRecordIndexTests
         var tmp = CreateTinySpellsDir();
         try
         {
-            var index = await FivetoolsRecordIndex.BuildAsync(tmp, sourceKeyFilter: null);
+            var index = await FivetoolsRecordIndex.BuildAsync(tmp, sourceKeyFilter: null, TestContext.Current.CancellationToken);
             index.Count.Should().Be(2);
         }
         finally { Directory.Delete(tmp, recursive: true); }

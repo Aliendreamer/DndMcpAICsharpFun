@@ -11,8 +11,8 @@ public sealed class UserIsAdminTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly UserRepository _repo = new(new TestDb(pg));
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task IsAdmin_defaults_false()
@@ -31,7 +31,7 @@ public sealed class UserIsAdminTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.IsAdminAsync(id)).Should().BeFalse();
 
         await using var db = pg.NewContext();
-        await db.Users.Where(u => u.Id == id).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsAdmin, true));
+        await db.Users.Where(u => u.Id == id).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsAdmin, true), TestContext.Current.CancellationToken);
 
         (await _repo.IsAdminAsync(id)).Should().BeTrue();
         (await _repo.IsAdminAsync(id + 999)).Should().BeFalse();

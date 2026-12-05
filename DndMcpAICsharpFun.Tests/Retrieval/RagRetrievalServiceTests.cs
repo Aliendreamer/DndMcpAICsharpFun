@@ -56,7 +56,7 @@ public sealed class RagRetrievalServiceTests
             .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([point]));
         var sut = BuildSut();
 
-        var results = await sut.SearchAsync(new RetrievalQuery("fireball"));
+        var results = await sut.SearchAsync(new RetrievalQuery("fireball"), TestContext.Current.CancellationToken);
 
         Assert.Single(results);
         Assert.Equal("A bright streak flashes...", results[0].Text);
@@ -76,7 +76,7 @@ public sealed class RagRetrievalServiceTests
             .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([]));
         var sut = BuildSut(maxTopK: 5);
 
-        await sut.SearchAsync(new RetrievalQuery("fireball", TopK: 100));
+        await sut.SearchAsync(new RetrievalQuery("fireball", TopK: 100), TestContext.Current.CancellationToken);
 
         await _qdrant.Received(1).SearchAsync(
             Arg.Any<string>(), Arg.Any<ReadOnlyMemory<float>>(),
@@ -96,7 +96,7 @@ public sealed class RagRetrievalServiceTests
             .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([point]));
         var sut = BuildSut();
 
-        var results = await sut.SearchDiagnosticAsync(new RetrievalQuery("test"));
+        var results = await sut.SearchDiagnosticAsync(new RetrievalQuery("test"), TestContext.Current.CancellationToken);
 
         Assert.Single(results);
         Assert.Equal("diag-uuid", results[0].PointId);
@@ -118,7 +118,7 @@ public sealed class RagRetrievalServiceTests
             Version: DndVersion.Edition2014,
             Category: ContentCategory.Spell,
             SourceBook: "PHB",
-            EntityName: "Fireball"));
+            EntityName: "Fireball"), TestContext.Current.CancellationToken);
 
         await _qdrant.Received(1).SearchAsync(
             Arg.Any<string>(), Arg.Any<ReadOnlyMemory<float>>(),
@@ -138,7 +138,7 @@ public sealed class RagRetrievalServiceTests
             .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([]));
         var sut = BuildSut();
 
-        await sut.SearchAsync(new RetrievalQuery("fireball"));
+        await sut.SearchAsync(new RetrievalQuery("fireball"), TestContext.Current.CancellationToken);
 
         // An index line ("Quickened Spell (sorcerer). See Metamagic") matches a question's words and holds no rule.
         await _qdrant.Received(1).SearchAsync(
@@ -165,7 +165,7 @@ public sealed class RagRetrievalServiceTests
             .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>(points));
         var sut = BuildSut();
 
-        var results = await sut.SearchAsync(new RetrievalQuery("fireball", TopK: 3));
+        var results = await sut.SearchAsync(new RetrievalQuery("fireball", TopK: 3), TestContext.Current.CancellationToken);
 
         Assert.Equal(3, results.Count);
         Assert.Equal("text-1", results[0].Text);

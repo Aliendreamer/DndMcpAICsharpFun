@@ -83,7 +83,7 @@ public sealed class BookPagesEndpointsTests : IDisposable
     {
         var (loc, ex) = Fakes(MakePdf());
         var client = await BuildAsync(loc, ex);
-        var r = await client.GetAsync("/books/PHB/pages/228/image");
+        var r = await client.GetAsync("/books/PHB/pages/228/image", TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.OK);
         r.Content.Headers.ContentType!.MediaType.Should().Be("image/png");
         r.Headers.CacheControl!.Private.Should().BeTrue();
@@ -95,14 +95,14 @@ public sealed class BookPagesEndpointsTests : IDisposable
     public async Task Image_unknown_book_404()
     {
         var (loc, ex) = Fakes(MakePdf());
-        (await (await BuildAsync(loc, ex)).GetAsync("/books/NOPE/pages/1/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await (await BuildAsync(loc, ex)).GetAsync("/books/NOPE/pages/1/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
     public async Task Image_page_zero_404()
     {
         var (loc, ex) = Fakes(MakePdf());
-        (await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pages/0/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pages/0/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -111,24 +111,24 @@ public sealed class BookPagesEndpointsTests : IDisposable
         var (loc, ex) = Fakes(MakePdf());
         ex.GetPageImageAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns<byte[]>(_ => throw new HttpRequestException("boom"));
-        (await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pages/5/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pages/5/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
     public async Task Pdf_ok()
     {
         var (loc, ex) = Fakes(MakePdf());
-        var r = await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pdf");
+        var r = await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pdf", TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.OK);
         r.Content.Headers.ContentType!.MediaType.Should().Be("application/pdf");
-        (await r.Content.ReadAsByteArrayAsync()).Should().Equal(1, 2, 3, 4, 5);
+        (await r.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken)).Should().Equal(1, 2, 3, 4, 5);
     }
 
     [Fact]
     public async Task Pdf_unknown_404()
     {
         var (loc, ex) = Fakes(null);
-        (await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await (await BuildAsync(loc, ex)).GetAsync("/books/PHB/pdf", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public sealed class BookPagesEndpointsTests : IDisposable
         var (loc, ex) = Fakes(MakePdf());
         var client = await BuildAsync(loc, ex);
         client.DefaultRequestHeaders.Remove("X-Test-User");
-        (await client.GetAsync("/books/PHB/pdf")).StatusCode.Should().NotBe(HttpStatusCode.OK);
-        (await client.GetAsync("/books/PHB/pages/5/image")).StatusCode.Should().NotBe(HttpStatusCode.OK);
+        (await client.GetAsync("/books/PHB/pdf", TestContext.Current.CancellationToken)).StatusCode.Should().NotBe(HttpStatusCode.OK);
+        (await client.GetAsync("/books/PHB/pages/5/image", TestContext.Current.CancellationToken)).StatusCode.Should().NotBe(HttpStatusCode.OK);
     }
 }

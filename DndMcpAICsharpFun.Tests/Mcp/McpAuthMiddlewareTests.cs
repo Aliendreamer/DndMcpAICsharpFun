@@ -26,7 +26,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
     private IHost _host = null!;
     private HttpClient _client = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await pg.ResetAsync();
         _repo = new McpApiKeyRepository(new TestDb(pg));
@@ -35,7 +35,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
         _client = _host.GetTestClient();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _client.Dispose();
         await _host.StopAsync();
@@ -84,7 +84,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
         var res = await CallAsync(Shared);
 
         res.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
-        (await res.Content.ReadAsStringAsync()).Should().Be("Service:");
+        (await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be("Service:");
     }
 
     [Fact]
@@ -95,9 +95,9 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
         var res = await CallAsync(plaintext);
 
         res.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
-        (await res.Content.ReadAsStringAsync()).Should().Be($"User:{_user}");
+        (await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be($"User:{_user}");
         await using var db = pg.NewContext();
-        (await db.McpApiKeys.SingleAsync()).LastUsedAt.Should().NotBeNull();
+        (await db.McpApiKeys.SingleAsync(TestContext.Current.CancellationToken)).LastUsedAt.Should().NotBeNull();
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
     public async Task EmptyConfiguredSharedKey_DoesNotAcceptAnything_ButPersonalKeysStillWork()
     {
         _client.Dispose();
-        await _host.StopAsync();
+        await _host.StopAsync(TestContext.Current.CancellationToken);
         _host.Dispose();
         _host = await BuildHostAsync("");
         _client = _host.GetTestClient();

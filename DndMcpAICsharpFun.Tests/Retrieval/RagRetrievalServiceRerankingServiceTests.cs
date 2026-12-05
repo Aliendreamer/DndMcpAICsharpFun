@@ -75,7 +75,7 @@ public sealed class RagRetrievalServiceRerankingServiceTests
 
         var sut = BuildSut(disabledReranker);
 
-        var results = await sut.SearchAsync(new RetrievalQuery("fireball", TopK: 3));
+        var results = await sut.SearchAsync(new RetrievalQuery("fireball", TopK: 3), TestContext.Current.CancellationToken);
 
         results.Should().HaveCount(3);
         results[0].Text.Should().Be("text-1");
@@ -114,7 +114,7 @@ public sealed class RagRetrievalServiceRerankingServiceTests
 
         var sut = BuildSut(mockReranker);
 
-        var results = await sut.SearchAsync(new RetrievalQuery("fireball", TopK: 2));
+        var results = await sut.SearchAsync(new RetrievalQuery("fireball", TopK: 2), TestContext.Current.CancellationToken);
 
         results.Should().HaveCount(2);
         results[0].Text.Should().Be("high-relevance");
@@ -152,7 +152,7 @@ public sealed class RagRetrievalServiceRerankingServiceTests
             rerankSvc,
             Options.Create(opts));
 
-        var results = await sut.SearchAsync(new RetrievalQuery("fireball", TopK: 2));
+        var results = await sut.SearchAsync(new RetrievalQuery("fireball", TopK: 2), TestContext.Current.CancellationToken);
 
         results.Should().HaveCount(2);
         results[0].Text.Should().Be("vec-first");

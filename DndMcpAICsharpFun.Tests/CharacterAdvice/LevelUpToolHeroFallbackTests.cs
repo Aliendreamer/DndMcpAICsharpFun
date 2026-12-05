@@ -19,8 +19,8 @@ namespace DndMcpAICsharpFun.Tests.CharacterAdvice;
 [Collection("postgres")]
 public sealed class LevelUpToolHeroFallbackTests(PostgresFixture pg) : IAsyncLifetime
 {
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private async Task<(long SnapshotId, long OwnerId)> SeedHeroAsync()
     {

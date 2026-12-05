@@ -46,13 +46,13 @@ public class ExtractProgrammaticEndpointTests
         queue.TryEnqueue(1).Returns(true);
         queue.TryEnqueue(2).Returns(false);
 
-        var notFound = await client.PostAsync("/admin/books/404/extract-programmatic", null);
-        var accepted = await client.PostAsync("/admin/books/1/extract-programmatic", null);
-        var conflict = await client.PostAsync("/admin/books/2/extract-programmatic", null);
+        var notFound = await client.PostAsync("/admin/books/404/extract-programmatic", null, TestContext.Current.CancellationToken);
+        var accepted = await client.PostAsync("/admin/books/1/extract-programmatic", null, TestContext.Current.CancellationToken);
+        var conflict = await client.PostAsync("/admin/books/2/extract-programmatic", null, TestContext.Current.CancellationToken);
 
         notFound.StatusCode.Should().Be(HttpStatusCode.NotFound);
         accepted.StatusCode.Should().Be(HttpStatusCode.Accepted);
-        (await accepted.Content.ReadAsStringAsync()).Should().Contain("\"bookId\":1");
+        (await accepted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Contain("\"bookId\":1");
         conflict.StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
@@ -71,10 +71,10 @@ public class ExtractProgrammaticEndpointTests
         });
         queue.TryEnqueue(7).Returns(true);
 
-        var res = await client.PostAsync("/admin/books/7/extract-programmatic", null);
+        var res = await client.PostAsync("/admin/books/7/extract-programmatic", null, TestContext.Current.CancellationToken);
 
         res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await res.Content.ReadAsStringAsync()).Should().Contain("phb14").And.Contain("only enabled for");
+        (await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Contain("phb14").And.Contain("only enabled for");
         queue.DidNotReceive().TryEnqueue(Arg.Any<int>());
     }
 
@@ -97,7 +97,7 @@ public class ExtractProgrammaticEndpointTests
         });
         queue.TryEnqueue(3).Returns(true);
 
-        var res = await client.PostAsync("/admin/books/3/extract-programmatic", null);
+        var res = await client.PostAsync("/admin/books/3/extract-programmatic", null, TestContext.Current.CancellationToken);
 
         res.StatusCode.Should().Be(HttpStatusCode.Accepted);
     }
@@ -107,15 +107,15 @@ public class ExtractProgrammaticEndpointTests
     public async Task Endpoint_409_when_the_canonical_file_exists_without_force()
     {
         var dir = Directory.CreateTempSubdirectory("extract-programmatic-").FullName;
-        await File.WriteAllTextAsync(Path.Combine(dir, "mm14.json"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(dir, "mm14.json"), "{}", TestContext.Current.CancellationToken);
         var (client, tracker, queue) = await BuildAsync(dir);
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(new IngestionRecord { Id = 1, FivetoolsSourceKey = "MM" });
         queue.TryEnqueue(1).Returns(true);
 
-        var res = await client.PostAsync("/admin/books/1/extract-programmatic", null);
+        var res = await client.PostAsync("/admin/books/1/extract-programmatic", null, TestContext.Current.CancellationToken);
 
         res.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await res.Content.ReadAsStringAsync()).Should().Contain("force=true");
+        (await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Contain("force=true");
         queue.DidNotReceive().TryEnqueue(Arg.Any<int>());
     }
 
@@ -123,12 +123,12 @@ public class ExtractProgrammaticEndpointTests
     public async Task Endpoint_202_when_the_canonical_file_exists_with_force()
     {
         var dir = Directory.CreateTempSubdirectory("extract-programmatic-").FullName;
-        await File.WriteAllTextAsync(Path.Combine(dir, "mm14.json"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(dir, "mm14.json"), "{}", TestContext.Current.CancellationToken);
         var (client, tracker, queue) = await BuildAsync(dir);
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(new IngestionRecord { Id = 1, FivetoolsSourceKey = "MM" });
         queue.TryEnqueue(1).Returns(true);
 
-        var res = await client.PostAsync("/admin/books/1/extract-programmatic?force=true", null);
+        var res = await client.PostAsync("/admin/books/1/extract-programmatic?force=true", null, TestContext.Current.CancellationToken);
 
         res.StatusCode.Should().Be(HttpStatusCode.Accepted);
         queue.Received(1).TryEnqueue(1);
@@ -138,12 +138,12 @@ public class ExtractProgrammaticEndpointTests
     public async Task Endpoint_202_without_force_when_no_canonical_file_exists()
     {
         var dir = Directory.CreateTempSubdirectory("extract-programmatic-").FullName;
-        await File.WriteAllTextAsync(Path.Combine(dir, "phb14.json"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(dir, "phb14.json"), "{}", TestContext.Current.CancellationToken);
         var (client, tracker, queue) = await BuildAsync(dir);
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(new IngestionRecord { Id = 1, FivetoolsSourceKey = "MM" });
         queue.TryEnqueue(1).Returns(true);
 
-        var res = await client.PostAsync("/admin/books/1/extract-programmatic", null);
+        var res = await client.PostAsync("/admin/books/1/extract-programmatic", null, TestContext.Current.CancellationToken);
 
         res.StatusCode.Should().Be(HttpStatusCode.Accepted);
         queue.Received(1).TryEnqueue(1);

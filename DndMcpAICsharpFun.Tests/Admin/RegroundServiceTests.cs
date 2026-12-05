@@ -222,7 +222,7 @@ public sealed class RegroundServiceTests : IDisposable
         await SeedCanonicalAsync(e1, e2);
 
         // Pre-seed a checkpoint claiming e1 is already processed from a prior (crashed) run.
-        await File.WriteAllTextAsync(CheckpointPath, JsonSerializer.Serialize(new[] { e1.Id }));
+        await File.WriteAllTextAsync(CheckpointPath, JsonSerializer.Serialize(new[] { e1.Id }), TestContext.Current.CancellationToken);
 
         var cascade = new FakeGroundingCascade(new Dictionary<string, GroundingVerdict>
         {
@@ -258,7 +258,7 @@ public sealed class RegroundServiceTests : IDisposable
             doneIds = new[] { alreadyAccepted.Id },
             changedIds = new[] { alreadyAccepted.Id },
         });
-        await File.WriteAllTextAsync(CheckpointPath, checkpointJson);
+        await File.WriteAllTextAsync(CheckpointPath, checkpointJson, TestContext.Current.CancellationToken);
 
         var cascade = new FakeGroundingCascade(new Dictionary<string, GroundingVerdict>
         {

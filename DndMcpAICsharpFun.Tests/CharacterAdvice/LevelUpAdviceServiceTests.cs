@@ -256,8 +256,8 @@ file sealed class FakeEditionEchoRetrievalService : IEntityRetrievalService
 [Collection("postgres")]
 public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifetime
 {
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private IDbContextFactory<AppDbContext> DbFactory()
     {
@@ -343,7 +343,7 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(FighterSheet());
         var service = BuildService(out _);
 
-        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, default);
+        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, TestContext.Current.CancellationToken);
 
         advice.HeroSnapshotId.Should().Be(snapshotId);
         advice.Candidates.Should().Contain(c => c.ClassName == "Fighter" && !c.IsNewClassDip);
@@ -359,7 +359,7 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(FighterSheet());
         var service = BuildService(out _);
 
-        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: true, default);
+        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: true, TestContext.Current.CancellationToken);
 
         advice.Candidates.Should().NotContain(c => c.ClassName == "Wizard");
 
@@ -389,7 +389,7 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var service = BuildService(out _);
 
         var advice = await service.PlanForUserAsync(
-            snapshotId, ownerUserId, targetClass: "Barbarian", considerDip: true, default);
+            snapshotId, ownerUserId, targetClass: "Barbarian", considerDip: true, TestContext.Current.CancellationToken);
 
         advice.Candidates.Should().Contain(c => c.ClassName == "Barbarian" && c.IsNewClassDip);
         advice.Candidates.Should().NotContain(c => c.ClassName == "Bard");
@@ -406,7 +406,7 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var service = BuildService(out _, new FakeWrongClassEntityRetrievalService());
 
         var advice = await service.PlanForUserAsync(
-            snapshotId, ownerUserId, targetClass: "Barbarian", considerDip: true, default);
+            snapshotId, ownerUserId, targetClass: "Barbarian", considerDip: true, TestContext.Current.CancellationToken);
 
         // Non-vacuous: with targetClass="Barbarian" the only possible candidate is the Barbarian
         // dip (Fighter is filtered out by targetClass, Warlock is never a requested class), so an
@@ -429,7 +429,7 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(FighterSheet());
         var service = BuildService(out _, new FakeMultiEditionClassRetrievalService());
 
-        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, default);
+        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, TestContext.Current.CancellationToken);
 
         var fighter = advice.Candidates.Should().ContainSingle(c => c.ClassName == "Fighter" && !c.IsNewClassDip)
             .Subject;
@@ -444,7 +444,7 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var fake = new FakeEditionEchoRetrievalService();
         var service = BuildService(out _, fake);
 
-        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, default);
+        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, TestContext.Current.CancellationToken);
 
         advice.Edition.Should().Be("Edition2024");
         advice.Candidates.Should().ContainSingle(c => c.ClassName == "Fighter");
@@ -458,7 +458,7 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var fake = new FakeEditionEchoRetrievalService();
         var service = BuildService(out _, fake);
 
-        await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, default);
+        await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, TestContext.Current.CancellationToken);
 
         fake.Queries.Should().NotBeEmpty().And.OnlyContain(q => q.Edition == "Edition2014");
     }
@@ -477,8 +477,8 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var (id2014, owner2014) = await SeedOwnedSnapshotAsync(sheet, DndVersion.Edition2014);
         var service = BuildService(out _, new FakeEditionEchoRetrievalService());
 
-        var a2024 = await service.PlanForUserAsync(id2024, owner2024, null, considerDip: false, default);
-        var a2014 = await service.PlanForUserAsync(id2014, owner2014, null, considerDip: false, default);
+        var a2024 = await service.PlanForUserAsync(id2024, owner2024, null, considerDip: false, TestContext.Current.CancellationToken);
+        var a2014 = await service.PlanForUserAsync(id2014, owner2014, null, considerDip: false, TestContext.Current.CancellationToken);
 
         var before2024 = a2024.Candidates.Single().Delta.SpellSlotsBefore;
         var before2014 = a2014.Candidates.Single().Delta.SpellSlotsBefore;
@@ -500,7 +500,7 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet, DndVersion.Edition2024);
         var service = BuildService(out _, new FakeEditionEchoRetrievalService());
 
-        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, default);
+        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, TestContext.Current.CancellationToken);
 
         advice.Candidates.Should().BeEmpty();
         advice.Notes.Should().ContainSingle().Which.Should().Contain("Artificer").And.Contain("2024");
@@ -517,7 +517,7 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet);
         var service = BuildService(out _, new FakeWrongClassEntityRetrievalService());
 
-        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, default);
+        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, TestContext.Current.CancellationToken);
 
         advice.Candidates.Should().BeEmpty();
         advice.Notes.Should().BeNull();
@@ -537,8 +537,8 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var (id2014, owner2014) = await SeedOwnedSnapshotAsync(sheet, DndVersion.Edition2014);
         var service = BuildService(out _, new FakeEditionEchoRetrievalService());
 
-        var a2024 = await service.PlanForUserAsync(id2024, owner2024, null, considerDip: true, default);
-        var a2014 = await service.PlanForUserAsync(id2014, owner2014, null, considerDip: true, default);
+        var a2024 = await service.PlanForUserAsync(id2024, owner2024, null, considerDip: true, TestContext.Current.CancellationToken);
+        var a2014 = await service.PlanForUserAsync(id2014, owner2014, null, considerDip: true, TestContext.Current.CancellationToken);
 
         a2014.Candidates.Should().Contain(c => c.ClassName == "Artificer" && c.IsNewClassDip);
         a2024.Candidates.Should().NotContain(c => c.ClassName == "Artificer");

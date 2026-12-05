@@ -83,7 +83,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         content.Add(new StringContent("Edition2014"), "version");
         content.Add(new StringContent("Player's Handbook"), "displayName");
 
-        var response = await client.PostAsync("/admin/books/register", content);
+        var response = await client.PostAsync("/admin/books/register", content, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         await tracker.Received(1).CreateAsync(
@@ -101,7 +101,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         content.Add(new StringContent("5e"), "version");
         content.Add(new StringContent("PHB"), "displayName");
 
-        var response = await client.PostAsync("/admin/books/register", content);
+        var response = await client.PostAsync("/admin/books/register", content, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -116,7 +116,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         content.Add(new StringContent("invalid_version"), "version");
         content.Add(new StringContent("PHB"), "displayName");
 
-        var response = await client.PostAsync("/admin/books/register", content);
+        var response = await client.PostAsync("/admin/books/register", content, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -134,7 +134,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         content.Add(new StringContent("Player's Handbook"), "displayName");
         content.Add(new StringContent("supplement"), "bookType"); // case-insensitive
 
-        var response = await client.PostAsync("/admin/books/register", content);
+        var response = await client.PostAsync("/admin/books/register", content, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         await tracker.Received(1).CreateAsync(
@@ -154,7 +154,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         content.Add(new StringContent("Edition2014"), "version");
         content.Add(new StringContent("Player's Handbook"), "displayName");
 
-        var response = await client.PostAsync("/admin/books/register", content);
+        var response = await client.PostAsync("/admin/books/register", content, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         await tracker.Received(1).CreateAsync(
@@ -175,7 +175,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         content.Add(new StringContent("Player's Handbook"), "displayName");
         content.Add(new StringContent("garbage"), "bookType");
 
-        var response = await client.PostAsync("/admin/books/register", content);
+        var response = await client.PostAsync("/admin/books/register", content, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         await tracker.Received(1).CreateAsync(
@@ -188,9 +188,9 @@ public sealed class BooksAdminEndpointsTests : IDisposable
     public async Task GetAllBooks_Returns200WithList()
     {
         var (client, tracker, _, _) = await BuildClientAsync();
-        tracker.GetAllAsync().Returns(Task.FromResult(new List<IngestionRecord> { MakeRecord() }));
+        tracker.GetAllAsync(ct: TestContext.Current.CancellationToken).Returns(Task.FromResult(new List<IngestionRecord> { MakeRecord() }));
 
-        var response = await client.GetAsync("/admin/books");
+        var response = await client.GetAsync("/admin/books", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -203,7 +203,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         deletionService.DeleteBookAsync(1, Arg.Any<CancellationToken>())
             .Returns(DeleteBookResult.Deleted);
 
-        var response = await client.DeleteAsync("/admin/books/1");
+        var response = await client.DeleteAsync("/admin/books/1", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
@@ -215,7 +215,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         deletionService.DeleteBookAsync(99, Arg.Any<CancellationToken>())
             .Returns(DeleteBookResult.NotFound);
 
-        var response = await client.DeleteAsync("/admin/books/99");
+        var response = await client.DeleteAsync("/admin/books/99", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -227,7 +227,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         deletionService.DeleteBookAsync(1, Arg.Any<CancellationToken>())
             .Returns(DeleteBookResult.Conflict);
 
-        var response = await client.DeleteAsync("/admin/books/1");
+        var response = await client.DeleteAsync("/admin/books/1", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -239,7 +239,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         var (client, tracker, _, _) = await BuildClientAsync();
         tracker.GetByIdAsync(99, Arg.Any<CancellationToken>()).Returns((IngestionRecord?)null);
 
-        var response = await client.PostAsync("/admin/books/99/ingest-blocks", null);
+        var response = await client.PostAsync("/admin/books/99/ingest-blocks", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -251,7 +251,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>())
             .Returns(MakeRecord(1, IngestionStatus.Processing));
 
-        var response = await client.PostAsync("/admin/books/1/ingest-blocks", null);
+        var response = await client.PostAsync("/admin/books/1/ingest-blocks", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -263,7 +263,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(MakeRecord(1));
         queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(true);
 
-        var response = await client.PostAsync("/admin/books/1/ingest-blocks", null);
+        var response = await client.PostAsync("/admin/books/1/ingest-blocks", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         queue.Received(1).TryEnqueue(Arg.Is<IngestionWorkItem>(w =>
@@ -277,7 +277,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(MakeRecord(1));
         queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(false);
 
-        var response = await client.PostAsync("/admin/books/1/ingest-blocks", null);
+        var response = await client.PostAsync("/admin/books/1/ingest-blocks", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -297,7 +297,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         content.Add(new StringContent("Player's Handbook"), "displayName");
         content.Add(new StringContent("PHB"), "fivetoolsSourceKey");
 
-        var response = await client.PostAsync("/admin/books/register", content);
+        var response = await client.PostAsync("/admin/books/register", content, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         await tracker.Received(1).CreateAsync(
@@ -316,7 +316,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         content.Add(new StringContent("Player's Handbook"), "displayName");
         content.Add(new StringContent("NOTABOOK"), "fivetoolsSourceKey");
 
-        var response = await client.PostAsync("/admin/books/register", content);
+        var response = await client.PostAsync("/admin/books/register", content, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
     }
@@ -334,10 +334,10 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         content.Add(new StringContent("Player's Handbook"), "displayName");
         // No fivetoolsSourceKey
 
-        var response = await client.PostAsync("/admin/books/register", content);
+        var response = await client.PostAsync("/admin/books/register", content, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync();
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("suggestedSources", body, StringComparison.OrdinalIgnoreCase);
     }
 }

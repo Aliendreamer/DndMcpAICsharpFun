@@ -90,7 +90,7 @@ public sealed class EntityDuplicatesEndpointsTests
     {
         var (client, _, _, _) = await BuildClientAsync();
 
-        var response = await client.GetAsync("/admin/retrieval/entities/duplicates");
+        var response = await client.GetAsync("/admin/retrieval/entities/duplicates", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized,
             "the AdminApiKeyMiddleware must reject requests without X-Admin-Api-Key");
@@ -101,7 +101,7 @@ public sealed class EntityDuplicatesEndpointsTests
     {
         var (client, _, _, _) = await BuildClientAsync();
 
-        var response = await client.PostAsync("/admin/retrieval/entities/compact", null);
+        var response = await client.PostAsync("/admin/retrieval/entities/compact", null, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized,
             "the AdminApiKeyMiddleware must reject requests without X-Admin-Api-Key");
@@ -115,10 +115,10 @@ public sealed class EntityDuplicatesEndpointsTests
         var (client, _, phbId, xgeId) = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
 
-        var response = await client.GetAsync("/admin/retrieval/entities/duplicates");
+        var response = await client.GetAsync("/admin/retrieval/entities/duplicates", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadAsStringAsync();
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         body.Should().Contain("\"groupCount\":1");
         body.Should().Contain(phbId);
         body.Should().Contain(xgeId);
@@ -132,7 +132,7 @@ public sealed class EntityDuplicatesEndpointsTests
         var (client, store, phbId, xgeId) = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
 
-        var response = await client.PostAsync("/admin/retrieval/entities/compact", null);
+        var response = await client.PostAsync("/admin/retrieval/entities/compact", null, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         store.Ids.Should().Contain([phbId, xgeId],
@@ -145,7 +145,7 @@ public sealed class EntityDuplicatesEndpointsTests
         var (client, store, phbId, xgeId) = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
 
-        var response = await client.PostAsync("/admin/retrieval/entities/compact?apply=true", null);
+        var response = await client.PostAsync("/admin/retrieval/entities/compact?apply=true", null, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         store.Ids.Should().Contain(phbId);

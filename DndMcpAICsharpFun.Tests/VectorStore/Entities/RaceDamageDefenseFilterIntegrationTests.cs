@@ -47,7 +47,7 @@ public sealed class RaceDamageDefenseFilterIntegrationTests : IAsyncLifetime
 
     public RaceDamageDefenseFilterIntegrationTests(QdrantFixture fixture) => _fixture = fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var grpc = new Uri(_fixture.Container.GetGrpcConnectionString());
         _client = new QdrantClient(grpc.Host, grpc.Port);
@@ -88,7 +88,7 @@ public sealed class RaceDamageDefenseFilterIntegrationTests : IAsyncLifetime
             new SpellClassIndex("__no_5etools_dir__"));
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         try { await _client.DeleteCollectionAsync(_collectionName); } catch { /* best-effort cleanup */ }
         _client.Dispose();

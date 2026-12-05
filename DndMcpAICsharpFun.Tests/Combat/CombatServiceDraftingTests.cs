@@ -28,8 +28,8 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
     private CombatService NewService() =>
         new(_combats, _heroes, _log, new DiceRoller(new MinRandomSource()));
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Draft_party_creates_player_combatants_from_hero_sheets()

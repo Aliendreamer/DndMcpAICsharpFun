@@ -10,8 +10,8 @@ namespace DndMcpAICsharpFun.Tests.Persistence;
 [Collection("postgres")]
 public sealed class HeroSnapshotMulticlassRoundTripTests(PostgresFixture pg) : IAsyncLifetime
 {
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Multiclass_sheet_persists_and_reloads_with_all_classes()
@@ -31,17 +31,17 @@ public sealed class HeroSnapshotMulticlassRoundTripTests(PostgresFixture pg) : I
         await using (var db = pg.NewContext())
         {
             db.HeroSnapshots.Add(new HeroSnapshot(0, 1, 1, "MulticlassRoundTrip", sheet.Level, DateTime.UtcNow, sheet));
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             id = await db.HeroSnapshots
                 .Where(s => s.HeroId == 1 && s.SessionNumber == 1)
                 .Select(s => s.Id)
-                .FirstAsync();
+                .FirstAsync(TestContext.Current.CancellationToken);
         }
 
         HeroSnapshot reloaded;
         await using (var db = pg.NewContext())
         {
-            reloaded = await db.HeroSnapshots.SingleAsync(s => s.Id == id);
+            reloaded = await db.HeroSnapshots.SingleAsync(s => s.Id == id, TestContext.Current.CancellationToken);
         }
 
         reloaded.Sheet.Classes.Should().HaveCount(2);

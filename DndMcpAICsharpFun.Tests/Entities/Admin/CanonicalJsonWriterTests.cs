@@ -183,7 +183,7 @@ public sealed class CanonicalJsonWriterTests : IDisposable
         currentLength.Should().BeLessThanOrEqualTo(targetLength,
             "fileB must be constructed to serialise no longer than fileA for the padding trick below");
         if (currentLength < targetLength)
-            await File.AppendAllTextAsync(path, new string(' ', (int)(targetLength - currentLength)));
+            await File.AppendAllTextAsync(path, new string(' ', (int)(targetLength - currentLength)), TestContext.Current.CancellationToken);
 
         // Simulate the WSL2 bind-mount bug: the FS reports the SAME mtime as the first write even
         // though the content changed; the padding above also makes the length identical.
@@ -238,7 +238,7 @@ public sealed class CanonicalJsonWriterTests : IDisposable
         currentLength.Should().BeLessThanOrEqualTo(targetLength,
             "fileB must be constructed to serialise no longer than fileA for the padding trick below");
         if (currentLength < targetLength)
-            await File.AppendAllTextAsync(path, new string(' ', (int)(targetLength - currentLength)));
+            await File.AppendAllTextAsync(path, new string(' ', (int)(targetLength - currentLength)), TestContext.Current.CancellationToken);
         File.SetLastWriteTimeUtc(path, fixedMtime);
 
         // Load again via the FIRST (different) spelling — must see the fresh write, not a stale

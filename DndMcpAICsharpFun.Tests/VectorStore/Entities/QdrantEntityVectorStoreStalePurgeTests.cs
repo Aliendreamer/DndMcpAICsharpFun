@@ -22,7 +22,7 @@ public sealed class QdrantEntityVectorStoreStalePurgeTests(QdrantFixture fixture
     private QdrantClient _client = null!;
     private QdrantEntityVectorStore _store = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var grpc = new Uri(fixture.Container.GetGrpcConnectionString());
         _client = new QdrantClient(grpc.Host, grpc.Port);
@@ -31,10 +31,10 @@ public sealed class QdrantEntityVectorStoreStalePurgeTests(QdrantFixture fixture
         _store = new QdrantEntityVectorStore(_client, Options.Create(new QdrantOptions { EntitiesCollectionName = CollectionName }));
     }
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         _client.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     [Fact]
@@ -47,11 +47,11 @@ public sealed class QdrantEntityVectorStoreStalePurgeTests(QdrantFixture fixture
             P("tce.spell.old", "TCE", "programmatic", "oldhash"),
             P("tce.spell.new", "TCE", "programmatic", "newhash"),
             P("phb14.spell.fireball", "PHB", "llm", ""),
-        ]);
+        ], TestContext.Current.CancellationToken);
 
-        await _store.DeleteStaleForBookAsync("TCE", "newhash");
+        await _store.DeleteStaleForBookAsync("TCE", "newhash", TestContext.Current.CancellationToken);
 
-        var left = await _store.ScrollAllAsync();
+        var left = await _store.ScrollAllAsync(TestContext.Current.CancellationToken);
         left.Select(h => h.Envelope.Id).Should().BeEquivalentTo(["tce.spell.new", "phb14.spell.fireball"]);
     }
 

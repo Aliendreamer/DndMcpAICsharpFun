@@ -26,7 +26,7 @@ public class CanonicalJsonWriterTests
             await writer.WriteAsync(path, file, CancellationToken.None);
 
             File.Exists(path).Should().BeTrue();
-            var content = await File.ReadAllTextAsync(path);
+            var content = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
             content.Should().Contain("\"schemaVersion\": \"1\"");
             Directory.GetFiles(dir, "*.tmp").Should().BeEmpty();
         }

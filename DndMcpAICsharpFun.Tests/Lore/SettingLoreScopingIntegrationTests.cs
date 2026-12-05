@@ -48,7 +48,7 @@ public sealed class SettingLoreScopingIntegrationTests :
         _pgFixture = pgFixture;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _pgFixture.ResetAsync();
 
@@ -61,7 +61,7 @@ public sealed class SettingLoreScopingIntegrationTests :
         await _client.CreatePayloadIndexAsync(_collectionName, QdrantPayloadFields.SourceKey, PayloadSchemaType.Keyword);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         try { await _client.DeleteCollectionAsync(_collectionName); } catch { /* best-effort cleanup */ }
         _client.Dispose();

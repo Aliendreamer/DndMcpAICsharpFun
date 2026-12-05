@@ -88,7 +88,7 @@ public class CanonicalNameNormalizerServiceTests
         try
         {
             var filePath = Path.Combine(dir, "test.json");
-            await File.WriteAllTextAsync(filePath, OneEntityJson("CIRCLE OF SPORES", needsReview: true));
+            await File.WriteAllTextAsync(filePath, OneEntityJson("CIRCLE OF SPORES", needsReview: true), TestContext.Current.CancellationToken);
 
             var svc = new CanonicalNameNormalizerService(
                 new CanonicalJsonLoader(),
@@ -115,7 +115,7 @@ public class CanonicalNameNormalizerServiceTests
         try
         {
             var filePath = Path.Combine(dir, "test.json");
-            await File.WriteAllTextAsync(filePath, OneEntityJson("Path of the Beast f eature", needsReview: false));
+            await File.WriteAllTextAsync(filePath, OneEntityJson("Path of the Beast f eature", needsReview: false), TestContext.Current.CancellationToken);
 
             var svc = new CanonicalNameNormalizerService(
                 new CanonicalJsonLoader(),
@@ -152,7 +152,7 @@ public class CanonicalNameNormalizerServiceTests
         {
             var filePath = Path.Combine(dir, "test.json");
             var originalJson = OneEntityJson("FIREBALL");
-            await File.WriteAllTextAsync(filePath, originalJson);
+            await File.WriteAllTextAsync(filePath, originalJson, TestContext.Current.CancellationToken);
 
             var svc = new CanonicalNameNormalizerService(
                 new CanonicalJsonLoader(),
@@ -163,7 +163,7 @@ public class CanonicalNameNormalizerServiceTests
             report.Changes[0].TitleCased.Should().Be(1);
 
             // File must not be modified
-            var afterJson = await File.ReadAllTextAsync(filePath);
+            var afterJson = await File.ReadAllTextAsync(filePath, TestContext.Current.CancellationToken);
             afterJson.Should().Be(originalJson);
         }
         finally
@@ -180,17 +180,17 @@ public class CanonicalNameNormalizerServiceTests
         try
         {
             var filePath = Path.Combine(dir, "test.json");
-            await File.WriteAllTextAsync(filePath, OneEntityJson("CIRCLE OF SPORES"));
+            await File.WriteAllTextAsync(filePath, OneEntityJson("CIRCLE OF SPORES"), TestContext.Current.CancellationToken);
 
             var svc = new CanonicalNameNormalizerService(
                 new CanonicalJsonLoader(),
                 Options.Create(new EntityExtractionOptions { CanonicalDirectory = dir }));
 
             await svc.NormalizeAsync(dryRun: false, CancellationToken.None);
-            var after1 = await File.ReadAllTextAsync(filePath);
+            var after1 = await File.ReadAllTextAsync(filePath, TestContext.Current.CancellationToken);
 
             await svc.NormalizeAsync(dryRun: false, CancellationToken.None);
-            var after2 = await File.ReadAllTextAsync(filePath);
+            var after2 = await File.ReadAllTextAsync(filePath, TestContext.Current.CancellationToken);
 
             after2.Should().Be(after1);
         }
@@ -209,7 +209,7 @@ public class CanonicalNameNormalizerServiceTests
         try
         {
             var path = Path.Combine(dir, "test.json");
-            await File.WriteAllTextAsync(path, json);
+            await File.WriteAllTextAsync(path, json, TestContext.Current.CancellationToken);
             var svc = new CanonicalNameNormalizerService(
                 new CanonicalJsonLoader(),
                 Options.Create(new EntityExtractionOptions { CanonicalDirectory = dir }));

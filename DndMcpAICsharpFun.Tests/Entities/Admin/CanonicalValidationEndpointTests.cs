@@ -60,7 +60,7 @@ public class CanonicalValidationEndpointTests
         {
             await File.WriteAllTextAsync(
                 Path.Combine(dir, "broken.json"),
-                """{"schemaVersion":"99","book":{"sourceBook":"x","edition":"e","fileHash":"h","displayName":"x"},"entities":[]}""");
+                """{"schemaVersion":"99","book":{"sourceBook":"x","edition":"e","fileHash":"h","displayName":"x"},"entities":[]}""", TestContext.Current.CancellationToken);
 
             var svc = new CanonicalValidationService(
                 new CanonicalJsonLoader(),
@@ -116,7 +116,7 @@ public class CanonicalValidationEndpointTests
               ]
             }
             """;
-            await File.WriteAllTextAsync(Path.Combine(dir, "test.json"), json);
+            await File.WriteAllTextAsync(Path.Combine(dir, "test.json"), json, TestContext.Current.CancellationToken);
 
             var svc = new CanonicalValidationService(
                 new CanonicalJsonLoader(),
@@ -170,7 +170,7 @@ public class CanonicalValidationEndpointTests
                   "basicRules2024": false, "needsReview": false, "disposition": "Accepted", "keywords": [] }
               ]
             }
-            """);
+            """, TestContext.Current.CancellationToken);
 
             var registry = new BookSourceRegistry(Path.Combine(fivetoolsDir, "books.json"));
             var loader = new CanonicalJsonLoader();
@@ -237,7 +237,7 @@ public class CanonicalValidationEndpointTests
                   "basicRules2024": false, "needsReview": false, "disposition": "Accepted", "keywords": [] }
               ]
             }
-            """);
+            """, TestContext.Current.CancellationToken);
 
             var registry = new BookSourceRegistry(Path.Combine(fivetoolsDir, "books.json"));
             var loader = new CanonicalJsonLoader();
@@ -260,14 +260,14 @@ public class CanonicalValidationEndpointTests
             builder.Services.AddSingleton(validationService);
             var app = builder.Build();
             app.MapGroup("/admin").MapCanonicalValidation();
-            await app.StartAsync();
+            await app.StartAsync(TestContext.Current.CancellationToken);
             var client = app.GetTestClient();
 
-            var response = await client.PostAsync("/admin/canonical/validate", content: null);
+            var response = await client.PostAsync("/admin/canonical/validate", content: null, TestContext.Current.CancellationToken);
 
             response.StatusCode.Should().Be(System.Net.HttpStatusCode.OK,
                 "coverage below 100% must warn, never turn a clean corpus into a 422");
-            var body = await response.Content.ReadFromJsonAsync<CanonicalValidationReport>();
+            var body = await response.Content.ReadFromJsonAsync<CanonicalValidationReport>(TestContext.Current.CancellationToken);
             body!.Coverage.Should().ContainSingle(w => w.SourceKey == "MM" && w.CoveragePct == 50.0);
         }
         finally
@@ -305,7 +305,7 @@ public class CanonicalValidationEndpointTests
               ]
             }
             """;
-            await File.WriteAllTextAsync(Path.Combine(dir, "test.json"), json);
+            await File.WriteAllTextAsync(Path.Combine(dir, "test.json"), json, TestContext.Current.CancellationToken);
 
             var svc = new CanonicalValidationService(
                 new CanonicalJsonLoader(),

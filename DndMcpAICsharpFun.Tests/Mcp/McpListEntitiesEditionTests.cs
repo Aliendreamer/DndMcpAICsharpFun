@@ -59,7 +59,7 @@ public sealed class McpListEntitiesEditionTests : IAsyncLifetime
     private IHost _host = null!;
     private HttpClient _http = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _host = new HostBuilder()
             .ConfigureWebHost(web => web
@@ -96,7 +96,7 @@ public sealed class McpListEntitiesEditionTests : IAsyncLifetime
         _http = _host.GetTestClient();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _http.Dispose();
         await _host.StopAsync();
@@ -119,7 +119,7 @@ public sealed class McpListEntitiesEditionTests : IAsyncLifetime
     {
         await using var client = await ConnectAsync("user:5");
 
-        var r = await client.CallToolAsync("list_entities", new Dictionary<string, object?> { ["type"] = "Spell", ["edition"] = "2024" });
+        var r = await client.CallToolAsync("list_entities", new Dictionary<string, object?> { ["type"] = "Spell", ["edition"] = "2024" }, cancellationToken: TestContext.Current.CancellationToken);
 
         r.IsError.Should().NotBe(true);
         Text(r).Should().Contain("spell:a-2024").And.NotContain("spell:a-2014");
@@ -131,7 +131,7 @@ public sealed class McpListEntitiesEditionTests : IAsyncLifetime
     {
         await using var client = await ConnectAsync("user:5");
 
-        var r = await client.CallToolAsync("list_entities", new Dictionary<string, object?> { ["type"] = "Spell", ["edition"] = "2014" });
+        var r = await client.CallToolAsync("list_entities", new Dictionary<string, object?> { ["type"] = "Spell", ["edition"] = "2014" }, cancellationToken: TestContext.Current.CancellationToken);
 
         Text(r).Should().Contain("spell:a-2014").And.NotContain("spell:a-2024");
         _entities.Editions.Should().Equal("Edition2014");
@@ -142,7 +142,7 @@ public sealed class McpListEntitiesEditionTests : IAsyncLifetime
     {
         await using var client = await ConnectAsync("service");
 
-        var r = await client.CallToolAsync("list_entities", new Dictionary<string, object?> { ["type"] = "Spell" });
+        var r = await client.CallToolAsync("list_entities", new Dictionary<string, object?> { ["type"] = "Spell" }, cancellationToken: TestContext.Current.CancellationToken);
 
         Text(r).Should().Contain("spell:a-2014").And.Contain("spell:a-2024");
         _entities.Editions.Should().Equal([null]);
@@ -152,10 +152,10 @@ public sealed class McpListEntitiesEditionTests : IAsyncLifetime
     public async Task EditionOfOneUserCall_DoesNotLeakIntoTheNextSharedCall()
     {
         await using var user = await ConnectAsync("user:5");
-        await user.CallToolAsync("list_entities", new Dictionary<string, object?> { ["edition"] = "2024" });
+        await user.CallToolAsync("list_entities", new Dictionary<string, object?> { ["edition"] = "2024" }, cancellationToken: TestContext.Current.CancellationToken);
         await using var shared = await ConnectAsync("service");
 
-        await shared.CallToolAsync("list_entities", new Dictionary<string, object?>());
+        await shared.CallToolAsync("list_entities", new Dictionary<string, object?>(), cancellationToken: TestContext.Current.CancellationToken);
 
         _entities.Editions.Should().Equal("Edition2024", null);
     }
@@ -165,7 +165,7 @@ public sealed class McpListEntitiesEditionTests : IAsyncLifetime
     {
         await using var client = await ConnectAsync("service");
 
-        var tool = (await client.ListToolsAsync()).Single(t => t.Name == "list_entities");
+        var tool = (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Single(t => t.Name == "list_entities");
 
         tool.ProtocolTool.InputSchema.GetProperty("properties").TryGetProperty("edition", out _).Should().BeFalse();
     }

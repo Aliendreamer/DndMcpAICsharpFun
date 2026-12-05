@@ -127,7 +127,7 @@ public class EntityExtractionOrchestratorTests
 
             File.Exists(errorsPath).Should().BeTrue("errors.json must be written when a no_schema skip occurs");
 
-            var json = await File.ReadAllTextAsync(errorsPath);
+            var json = await File.ReadAllTextAsync(errorsPath, TestContext.Current.CancellationToken);
             var errors = System.Text.Json.JsonSerializer.Deserialize<
                 List<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.ExtractionErrorEntry>>(
                 json,
@@ -333,7 +333,7 @@ public class EntityExtractionOrchestratorTests
                     new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
                     {
                         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
-                    }));
+                    }), TestContext.Current.CancellationToken);
 
             // Errors file with ONLY the Aboleth ID — Beholder is not in the retry set.
             var aboleth = "test-book.monster.aboleth";
@@ -348,7 +348,7 @@ public class EntityExtractionOrchestratorTests
             await File.WriteAllTextAsync(
                 errorsPath,
                 System.Text.Json.JsonSerializer.Serialize(prevErrors,
-                    new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+                    new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)), TestContext.Current.CancellationToken);
 
             // LLM returns success — but should only be called once.
             using var fields = System.Text.Json.JsonDocument.Parse("{}");
@@ -420,7 +420,7 @@ public class EntityExtractionOrchestratorTests
             {
                 Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
             };
-            await File.WriteAllTextAsync(canonicalPath, System.Text.Json.JsonSerializer.Serialize(existing, jsonOpts));
+            await File.WriteAllTextAsync(canonicalPath, System.Text.Json.JsonSerializer.Serialize(existing, jsonOpts), TestContext.Current.CancellationToken);
 
             // errors.json points at Aboleth — that one will be re-extracted.
             var prevErrors = new List<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.ExtractionErrorEntry>
@@ -432,7 +432,7 @@ public class EntityExtractionOrchestratorTests
                     Detail: null),
             };
             await File.WriteAllTextAsync(errorsPath, System.Text.Json.JsonSerializer.Serialize(prevErrors,
-                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)), TestContext.Current.CancellationToken);
 
             // LLM returns success for the retried Aboleth.
             using var fields = System.Text.Json.JsonDocument.Parse("{}");
@@ -453,7 +453,7 @@ public class EntityExtractionOrchestratorTests
             await orchestrator.ExtractAsync(bookId, force: false, errorsOnly: true, ct: CancellationToken.None);
 
             // Assert: canonical now contains 2 entities (Beholder + the re-extracted Aboleth).
-            var mergedJson = await File.ReadAllTextAsync(canonicalPath);
+            var mergedJson = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             var merged = System.Text.Json.JsonSerializer.Deserialize<DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(
                 mergedJson,
                 new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
@@ -499,7 +499,7 @@ public class EntityExtractionOrchestratorTests
                 Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
             };
             var canonicalBefore = System.Text.Json.JsonSerializer.Serialize(existing, jsonOpts);
-            await File.WriteAllTextAsync(canonicalPath, canonicalBefore);
+            await File.WriteAllTextAsync(canonicalPath, canonicalBefore, TestContext.Current.CancellationToken);
 
             File.Exists(errorsPath).Should().BeFalse("test pre-condition: no errors file");
 
@@ -514,7 +514,7 @@ public class EntityExtractionOrchestratorTests
                 Arg.Any<CancellationToken>());
 
             // Canonical content unchanged.
-            var canonicalAfter = await File.ReadAllTextAsync(canonicalPath);
+            var canonicalAfter = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             canonicalAfter.Should().Be(canonicalBefore);
         }
         finally
@@ -596,7 +596,7 @@ public class EntityExtractionOrchestratorTests
             {
                 Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
             };
-            await File.WriteAllTextAsync(canonicalPath, System.Text.Json.JsonSerializer.Serialize(existing, jsonOpts));
+            await File.WriteAllTextAsync(canonicalPath, System.Text.Json.JsonSerializer.Serialize(existing, jsonOpts), TestContext.Current.CancellationToken);
 
             // Pre-seed a warnings file with one inter-book warning for the Beholder — NOT in the retry set.
             var preExistingWarning = new DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.ExtractionWarningEntry(
@@ -610,7 +610,7 @@ public class EntityExtractionOrchestratorTests
                 warningsPath,
                 System.Text.Json.JsonSerializer.Serialize(
                     new List<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.ExtractionWarningEntry> { preExistingWarning },
-                    webOpts));
+                    webOpts), TestContext.Current.CancellationToken);
 
             // Errors file points only at Aboleth — Beholder is NOT in the retry set.
             var prevErrors = new List<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.ExtractionErrorEntry>
@@ -621,7 +621,7 @@ public class EntityExtractionOrchestratorTests
                     ErrorKind: "extraction_failure",
                     Detail: null),
             };
-            await File.WriteAllTextAsync(errorsPath, System.Text.Json.JsonSerializer.Serialize(prevErrors, webOpts));
+            await File.WriteAllTextAsync(errorsPath, System.Text.Json.JsonSerializer.Serialize(prevErrors, webOpts), TestContext.Current.CancellationToken);
 
             // LLM returns success for the retried Aboleth.
             using var fields = System.Text.Json.JsonDocument.Parse("{}");
@@ -644,7 +644,7 @@ public class EntityExtractionOrchestratorTests
             // Assert: warnings file must still contain the pre-existing Beholder warning.
             File.Exists(warningsPath).Should().BeTrue("warnings file must exist after errorsOnly run");
 
-            var warningsJson = await File.ReadAllTextAsync(warningsPath);
+            var warningsJson = await File.ReadAllTextAsync(warningsPath, TestContext.Current.CancellationToken);
             var warnings = System.Text.Json.JsonSerializer.Deserialize<
                 List<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.ExtractionWarningEntry>>(
                 warningsJson, webOpts);
@@ -816,7 +816,7 @@ public class EntityExtractionOrchestratorTests
 
             File.Exists(canonicalPath).Should().BeTrue("canonical JSON must be written");
 
-            var json = await File.ReadAllTextAsync(canonicalPath);
+            var json = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             var canonical = System.Text.Json.JsonSerializer.Deserialize<
                 DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(
                 json,
@@ -939,7 +939,7 @@ public class EntityExtractionOrchestratorTests
 
             File.Exists(canonicalPath).Should().BeTrue("canonical JSON must be written");
 
-            var json = await File.ReadAllTextAsync(canonicalPath);
+            var json = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             var canonical = System.Text.Json.JsonSerializer.Deserialize<
                 DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(
                 json,
@@ -1040,7 +1040,7 @@ public class EntityExtractionOrchestratorTests
 
             if (File.Exists(canonicalPath))
             {
-                var json = await File.ReadAllTextAsync(canonicalPath);
+                var json = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
                 var canonical = System.Text.Json.JsonSerializer.Deserialize<
                     DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(
                     json,
@@ -1141,7 +1141,7 @@ public class EntityExtractionOrchestratorTests
 
             File.Exists(canonicalPath).Should().BeTrue("canonical JSON must be written");
 
-            var json = await File.ReadAllTextAsync(canonicalPath);
+            var json = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             var canonical = System.Text.Json.JsonSerializer.Deserialize<
                 DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(
                 json,
@@ -1266,7 +1266,7 @@ public class EntityExtractionOrchestratorTests
 
             File.Exists(canonicalPath).Should().BeTrue("canonical JSON must be written");
 
-            var json = await File.ReadAllTextAsync(canonicalPath);
+            var json = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             var canonical = System.Text.Json.JsonSerializer.Deserialize<
                 DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(
                 json,
@@ -1389,7 +1389,7 @@ public class EntityExtractionOrchestratorTests
                     SourceBook: displayName, Edition: "5e", FileHash: "fbhash1", DisplayName: displayName),
                 Entities: new List<DndMcpAICsharpFun.Domain.Entities.EntityEnvelope>());
             await File.WriteAllTextAsync(canonicalPath,
-                System.Text.Json.JsonSerializer.Serialize(emptyCanonical, jsonOpts));
+                System.Text.Json.JsonSerializer.Serialize(emptyCanonical, jsonOpts), TestContext.Current.CancellationToken);
 
             // Pre-seed errors file with the CANONICAL Fireball id (what RunErrorsOnlyAsync records).
             var prevErrors = new List<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.ExtractionErrorEntry>
@@ -1402,7 +1402,7 @@ public class EntityExtractionOrchestratorTests
             };
             await File.WriteAllTextAsync(errorsPath,
                 System.Text.Json.JsonSerializer.Serialize(prevErrors,
-                    new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+                    new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)), TestContext.Current.CancellationToken);
 
             var orchestrator = BuildOrchestrator(
                 canonicalDir, schemasDir, tracker, converter, bookmarkReader, llm,
@@ -1417,7 +1417,7 @@ public class EntityExtractionOrchestratorTests
                 Arg.Any<CancellationToken>());
 
             // Assert: merged canonical contains Fireball as a Spell.
-            var mergedJson = await File.ReadAllTextAsync(canonicalPath);
+            var mergedJson = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             var merged = System.Text.Json.JsonSerializer.Deserialize<
                 DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(mergedJson, jsonOpts);
             merged.Should().NotBeNull();
@@ -1533,11 +1533,11 @@ public class EntityExtractionOrchestratorTests
             await File.WriteAllTextAsync(checkpointPath,
                 System.Text.Json.JsonSerializer.Serialize(
                     new List<DndMcpAICsharpFun.Domain.Entities.EntityEnvelope> { checkpointEntity },
-                    checkpointOpts));
+                    checkpointOpts), TestContext.Current.CancellationToken);
             await File.WriteAllTextAsync(checkpointErrorsPath,
                 System.Text.Json.JsonSerializer.Serialize(
                     new List<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.ExtractionErrorEntry>(),
-                    checkpointOpts));
+                    checkpointOpts), TestContext.Current.CancellationToken);
 
             var orchestrator = BuildOrchestrator(
                 canonicalDir, schemasDir, tracker, converter, bookmarkReader, llm,
@@ -1553,7 +1553,7 @@ public class EntityExtractionOrchestratorTests
 
             // Assert: canonical has exactly one Fireball entity — no duplicate.
             var canonicalPath = Path.Combine(canonicalDir, bookSlug + ".json");
-            var canonicalJson = await File.ReadAllTextAsync(canonicalPath);
+            var canonicalJson = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             var canonical = System.Text.Json.JsonSerializer.Deserialize<
                 DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(canonicalJson, checkpointOpts);
             canonical.Should().NotBeNull();
@@ -1698,7 +1698,7 @@ public class EntityExtractionOrchestratorTests
 
             File.Exists(canonicalPath).Should().BeTrue("canonical JSON must be written");
 
-            var canonicalJson = await File.ReadAllTextAsync(canonicalPath);
+            var canonicalJson = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             var canonical = System.Text.Json.JsonSerializer.Deserialize<
                 DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(
                 canonicalJson,
@@ -1720,7 +1720,7 @@ public class EntityExtractionOrchestratorTests
             File.Exists(declinedPath).Should().BeTrue(
                 "declined.json must be written when at least one official candidate is declined");
 
-            var declinedJson = await File.ReadAllTextAsync(declinedPath);
+            var declinedJson = await File.ReadAllTextAsync(declinedPath, TestContext.Current.CancellationToken);
             var declined = System.Text.Json.JsonSerializer.Deserialize<
                 List<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.DeclinedEntry>>(
                 declinedJson,
@@ -1998,7 +1998,7 @@ public class EntityExtractionOrchestratorTests
             // Assert: the extracted Monster entity already carries the allowlisted 5etools fields —
             // proving EntityFieldFillService.FillAsync ran after the write, with no separate call needed.
             File.Exists(canonicalPath).Should().BeTrue("canonical JSON must be written");
-            var firstRunJson = await File.ReadAllTextAsync(canonicalPath);
+            var firstRunJson = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             var firstRunCanonical = System.Text.Json.JsonSerializer.Deserialize<
                 DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(
                 firstRunJson,
@@ -2019,7 +2019,7 @@ public class EntityExtractionOrchestratorTests
             // Act 2 — force re-extraction. Deterministic: the same LLM output + the same field-fill
             // roster must re-derive byte-identical canonical JSON.
             await orchestrator.ExtractAsync(bookId, force: true, errorsOnly: false, ct: CancellationToken.None);
-            var secondRunJson = await File.ReadAllTextAsync(canonicalPath);
+            var secondRunJson = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
 
             secondRunJson.Should().Be(firstRunJson,
                 "a force re-extract must re-derive the identical field-filled canonical (deterministic fill-missing-only merge)");
@@ -2157,7 +2157,7 @@ public class EntityExtractionOrchestratorTests
                 .For(record.FivetoolsSourceKey!, DndMcpAICsharpFun.Domain.Entities.EntityType.Class, "x")
                 .Split('.')[0];
             var canonicalPath = Path.Combine(canonicalDir, bookSlug + ".json");
-            var canonicalJson = await File.ReadAllTextAsync(canonicalPath);
+            var canonicalJson = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             var canonical = System.Text.Json.JsonSerializer.Deserialize<
                 DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(
                 canonicalJson,
@@ -2226,7 +2226,7 @@ public class EntityExtractionOrchestratorTests
                 .Split('.')[0];
 
             var canonicalPath = Path.Combine(canonicalDir, bookSlug + ".json");
-            var canonicalJson = await File.ReadAllTextAsync(canonicalPath);
+            var canonicalJson = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             var canonical = System.Text.Json.JsonSerializer.Deserialize<
                 DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(
                 canonicalJson,
@@ -2241,7 +2241,7 @@ public class EntityExtractionOrchestratorTests
             File.Exists(declinedPath).Should().BeTrue(
                 "the decline audit must be left unchanged when recovery does not run");
 
-            var declinedJson = await File.ReadAllTextAsync(declinedPath);
+            var declinedJson = await File.ReadAllTextAsync(declinedPath, TestContext.Current.CancellationToken);
             var declined = System.Text.Json.JsonSerializer.Deserialize<
                 List<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.DeclinedEntry>>(
                 declinedJson,
@@ -2393,7 +2393,7 @@ public class EntityExtractionOrchestratorTests
                 .For(record.FivetoolsSourceKey!, DndMcpAICsharpFun.Domain.Entities.EntityType.Item, "x")
                 .Split('.')[0];
             var canonicalPath = Path.Combine(canonicalDir, bookSlug + ".json");
-            var canonicalJson = await File.ReadAllTextAsync(canonicalPath);
+            var canonicalJson = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             var canonical = System.Text.Json.JsonSerializer.Deserialize<
                 DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(
                 canonicalJson,
@@ -2463,7 +2463,7 @@ public class EntityExtractionOrchestratorTests
             // then crashed before decline-recovery ran.
             await File.WriteAllTextAsync(checkpointPath,
                 System.Text.Json.JsonSerializer.Serialize(
-                    new List<DndMcpAICsharpFun.Domain.Entities.EntityEnvelope>(), checkpointOpts));
+                    new List<DndMcpAICsharpFun.Domain.Entities.EntityEnvelope>(), checkpointOpts), TestContext.Current.CancellationToken);
             await File.WriteAllTextAsync(checkpointErrorsPath,
                 System.Text.Json.JsonSerializer.Serialize(
                     new List<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.ExtractionErrorEntry>
@@ -2475,7 +2475,7 @@ public class EntityExtractionOrchestratorTests
                             ErrorKind: "extraction_declined",
                             Detail: "reads as a rules passage, not a discrete item"),
                     },
-                    checkpointOpts));
+                    checkpointOpts), TestContext.Current.CancellationToken);
 
             // Only ONE LLM call should happen this run: doneIds already contains originalId, so the
             // main union call for this candidate is skipped entirely (never re-asked this run) — the
@@ -2516,7 +2516,7 @@ public class EntityExtractionOrchestratorTests
                 Arg.Any<CancellationToken>());
 
             var canonicalPath = Path.Combine(canonicalDir, bookSlug + ".json");
-            var canonicalJson = await File.ReadAllTextAsync(canonicalPath);
+            var canonicalJson = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             var canonical = System.Text.Json.JsonSerializer.Deserialize<
                 DndMcpAICsharpFun.Domain.Entities.CanonicalJsonFile>(canonicalJson, checkpointOpts);
 
@@ -2568,7 +2568,7 @@ public class EntityExtractionOrchestratorTests
                 {
                     Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
                 });
-            await File.WriteAllTextAsync(canonicalPath, priorJson);
+            await File.WriteAllTextAsync(canonicalPath, priorJson, TestContext.Current.CancellationToken);
 
             using var fields = System.Text.Json.JsonDocument.Parse("{}");
             llm.ExtractAsync(Arg.Any<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.ExtractionRequest>(),
@@ -2590,11 +2590,11 @@ public class EntityExtractionOrchestratorTests
             // Assert: a .bak sibling was created BEFORE the overwrite, carrying the prior content.
             File.Exists(bakPath).Should().BeTrue(
                 "force=true overwriting an existing canonical must leave an 'oops' backup");
-            var bakJson = await File.ReadAllTextAsync(bakPath);
+            var bakJson = await File.ReadAllTextAsync(bakPath, TestContext.Current.CancellationToken);
             bakJson.Should().Be(priorJson);
 
             // The canonical itself must now be the freshly-written (different) content.
-            var newJson = await File.ReadAllTextAsync(canonicalPath);
+            var newJson = await File.ReadAllTextAsync(canonicalPath, TestContext.Current.CancellationToken);
             newJson.Should().NotBe(priorJson);
         }
         finally
@@ -2665,7 +2665,7 @@ public class EntityExtractionOrchestratorTests
             var progressFiles = Directory.GetFiles(canonicalDir, "*.progress.json");
             progressFiles.Should().ContainSingle(
                 "a checkpoint must have been written for the completed candidate before cancellation aborted the run");
-            var checkpointJson = await File.ReadAllTextAsync(progressFiles[0]);
+            var checkpointJson = await File.ReadAllTextAsync(progressFiles[0], TestContext.Current.CancellationToken);
             checkpointJson.Should().Contain("Aboleth", "the completed candidate must be checkpointed");
             checkpointJson.Should().NotContain("Beholder", "the loop must abort before the 2nd candidate is processed");
 
@@ -2709,7 +2709,7 @@ public class EntityExtractionOrchestratorTests
                 .For("Prog Test Book", DndMcpAICsharpFun.Domain.Entities.EntityType.Class, "x").Split('.')[0];
             var canonical = Path.Combine(canonicalDir, slug + ".json");
             const string body = """{ "schemaVersion": "2", "book": {"sourceBook":"B","edition":"Edition2014","fileHash":"","displayName":"B"}, "entities": [ { "id": "b.feat.alert", "dataSource": "programmatic" } ] }""";
-            await File.WriteAllTextAsync(canonical, body);
+            await File.WriteAllTextAsync(canonical, body, TestContext.Current.CancellationToken);
 
             var converter = Substitute.For<DndMcpAICsharpFun.Features.Ingestion.Pdf.IPdfStructureConverter>();
             var llm = Substitute.For<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.IEntityExtractionLlmClient>();
@@ -2759,7 +2759,7 @@ public class EntityExtractionOrchestratorTests
             (await act.Should().ThrowAsync<InvalidOperationException>())
                 .WithMessage("*use extract-programmatic*");
             File.ReadAllText(canonical).Should().Be(body);
-            await converter.DidNotReceiveWithAnyArgs().ConvertAsync(default!, default);
+            await converter.DidNotReceiveWithAnyArgs().ConvertAsync(default!, TestContext.Current.CancellationToken);
         }
         finally
         {

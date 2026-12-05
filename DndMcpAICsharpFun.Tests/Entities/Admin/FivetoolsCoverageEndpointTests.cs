@@ -134,7 +134,7 @@ public sealed class FivetoolsCoverageEndpointTests : IDisposable
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(Record(1, "Monster Manual 2014", "MM"));
         var client = await BuildClientAsync(tracker);
 
-        var response = await client.GetAsync("/admin/books/1/coverage");
+        var response = await client.GetAsync("/admin/books/1/coverage", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized,
             "the AdminApiKeyMiddleware must reject requests without X-Admin-Api-Key");
@@ -148,7 +148,7 @@ public sealed class FivetoolsCoverageEndpointTests : IDisposable
         var client = await BuildClientAsync(tracker);
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", "wrong-key");
 
-        var response = await client.GetAsync("/admin/books/1/coverage");
+        var response = await client.GetAsync("/admin/books/1/coverage", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
@@ -161,10 +161,10 @@ public sealed class FivetoolsCoverageEndpointTests : IDisposable
         var client = await BuildClientAsync(tracker);
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
 
-        var response = await client.GetAsync("/admin/books/1/coverage");
+        var response = await client.GetAsync("/admin/books/1/coverage", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<BookCoverage>();
+        var body = await response.Content.ReadFromJsonAsync<BookCoverage>(TestContext.Current.CancellationToken);
         body.Should().NotBeNull();
         body!.SourceKey.Should().Be("MM");
 
@@ -183,7 +183,7 @@ public sealed class FivetoolsCoverageEndpointTests : IDisposable
         var client = await BuildClientAsync(tracker);
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
 
-        var response = await client.GetAsync("/admin/books/99/coverage");
+        var response = await client.GetAsync("/admin/books/99/coverage", TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }

@@ -38,7 +38,7 @@ public sealed class AnswerFromResultsChatClientTests
         var inner = new Recorder();
         var messages = AfterToolResult();
 
-        await new AnswerFromResultsChatClient(inner).GetResponseAsync(messages);
+        await new AnswerFromResultsChatClient(inner).GetResponseAsync(messages, cancellationToken: TestContext.Current.CancellationToken);
 
         inner.Seen.Should().HaveCount(5);
         inner.Seen[^1].Role.Should().Be(ChatRole.User);
@@ -52,7 +52,7 @@ public sealed class AnswerFromResultsChatClientTests
         var inner = new Recorder();
         List<ChatMessage> messages = [new(ChatRole.System, "persona"), new(ChatRole.User, "hello")];
 
-        await new AnswerFromResultsChatClient(inner).GetResponseAsync(messages);
+        await new AnswerFromResultsChatClient(inner).GetResponseAsync(messages, cancellationToken: TestContext.Current.CancellationToken);
 
         inner.Seen.Should().Equal(messages);
     }

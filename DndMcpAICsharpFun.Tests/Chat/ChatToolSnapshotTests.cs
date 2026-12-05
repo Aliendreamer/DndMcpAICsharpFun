@@ -60,10 +60,10 @@ public sealed class ChatToolSnapshotTests
         if (Environment.GetEnvironmentVariable("UPDATE_CHAT_TOOL_SNAPSHOT") == "1")
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllTextAsync(path, actual);
+            await File.WriteAllTextAsync(path, actual, TestContext.Current.CancellationToken);
         }
 
         File.Exists(path).Should().BeTrue($"snapshot {path} must exist");
-        actual.Should().Be((await File.ReadAllTextAsync(path)).ReplaceLineEndings("\n"));
+        actual.Should().Be((await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).ReplaceLineEndings("\n"));
     }
 }

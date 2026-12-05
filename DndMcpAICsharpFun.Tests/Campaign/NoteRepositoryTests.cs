@@ -10,8 +10,8 @@ public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly NoteRepository _repo = new(new TestDb(pg));
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Create_then_GetByCampaign_returns_the_note()

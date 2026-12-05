@@ -15,9 +15,9 @@ public sealed class QdrantFixture : IAsyncLifetime
     public QdrantContainer Container { get; } =
         new QdrantBuilder("qdrant/qdrant:v1.13.4").Build();
 
-    public async Task InitializeAsync() => await Container.StartAsync();
+    public async ValueTask InitializeAsync() => await Container.StartAsync();
 
-    public async Task DisposeAsync() => await Container.DisposeAsync();
+    public async ValueTask DisposeAsync() => await Container.DisposeAsync();
 }
 
 [CollectionDefinition("qdrant")]

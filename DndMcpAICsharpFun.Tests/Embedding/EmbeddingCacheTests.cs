@@ -50,8 +50,8 @@ public sealed class EmbeddingCacheTests
     {
         var (sut, handler) = BuildQuery(NewCache());
 
-        var first = await sut.EmbedAsync(["what is a beholder"]);
-        var second = await sut.EmbedAsync(["what is a beholder"]);
+        var first = await sut.EmbedAsync(["what is a beholder"], TestContext.Current.CancellationToken);
+        var second = await sut.EmbedAsync(["what is a beholder"], TestContext.Current.CancellationToken);
 
         handler.Requests.Should().HaveCount(1, "the second identical query is served from the cache");
         second[0].Should().Equal(first[0]);
@@ -61,9 +61,9 @@ public sealed class EmbeddingCacheTests
     public async Task Cache_only_sends_the_misses_to_the_model()
     {
         var (sut, handler) = BuildQuery(NewCache());
-        await sut.EmbedAsync(["a"]);
+        await sut.EmbedAsync(["a"], TestContext.Current.CancellationToken);
 
-        var result = await sut.EmbedAsync(["a", "bb"]);
+        var result = await sut.EmbedAsync(["a", "bb"], TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(2);
         handler.Requests.Should().HaveCount(2);
@@ -77,8 +77,8 @@ public sealed class EmbeddingCacheTests
         var (a, handlerA) = BuildQuery(cache, model: "model-a");
         var (b, handlerB) = BuildQuery(cache, model: "model-b");
 
-        await a.EmbedAsync(["same text"]);
-        await b.EmbedAsync(["same text"]);
+        await a.EmbedAsync(["same text"], TestContext.Current.CancellationToken);
+        await b.EmbedAsync(["same text"], TestContext.Current.CancellationToken);
 
         handlerA.Requests.Should().HaveCount(1);
         handlerB.Requests.Should().HaveCount(1, "another model's vector must never be served");
@@ -89,24 +89,24 @@ public sealed class EmbeddingCacheTests
     {
         var cache = NewCache();
         var (sut, _) = BuildQuery(cache);
-        await sut.EmbedAsync(["abc"]);
+        await sut.EmbedAsync(["abc"], TestContext.Current.CancellationToken);
 
         var key = "emb:nomic-embed-text:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("abc"u8));
-        (await cache.TryGetAsync<Embedding<float>>(key)).HasValue.Should().BeTrue();
+        (await cache.TryGetAsync<Embedding<float>>(key, token: TestContext.Current.CancellationToken)).HasValue.Should().BeTrue();
     }
 
     [Fact]
     public async Task Cache_failure_falls_back_to_model()
     {
         var cache = Substitute.For<IFusionCache>();
-        cache.TryGetAsync<Embedding<float>>(default!, default, default).ReturnsForAnyArgs<ValueTask<MaybeValue<Embedding<float>>>>(
+        cache.TryGetAsync<Embedding<float>>(default!, default, TestContext.Current.CancellationToken).ReturnsForAnyArgs<ValueTask<MaybeValue<Embedding<float>>>>(
             _ => throw new InvalidOperationException("cache down"));
-        cache.SetAsync<Embedding<float>>(default!, default!, default(FusionCacheEntryOptions), default).ReturnsForAnyArgs<ValueTask>(
+        cache.SetAsync<Embedding<float>>(default!, default!, default(FusionCacheEntryOptions), default, TestContext.Current.CancellationToken).ReturnsForAnyArgs<ValueTask>(
             _ => throw new InvalidOperationException("cache down"));
         var logger = new CapturingLogger();
         var (sut, handler) = BuildQuery(cache, logger: logger);
 
-        var result = await sut.EmbedAsync(["hello"]);
+        var result = await sut.EmbedAsync(["hello"], TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(1);
         handler.Requests.Should().HaveCount(1);
@@ -143,13 +143,13 @@ public sealed class EmbeddingCacheTests
         await using var sp = BuildDi(handler);
         await using var scope = sp.CreateAsyncScope();
 
-        await scope.ServiceProvider.GetRequiredService<IEmbeddingService>().EmbedAsync(["ingest me", "and me"]);
-        await scope.ServiceProvider.GetRequiredService<IEmbeddingService>().EmbedAsync(["ingest me", "and me"]);
+        await scope.ServiceProvider.GetRequiredService<IEmbeddingService>().EmbedAsync(["ingest me", "and me"], TestContext.Current.CancellationToken);
+        await scope.ServiceProvider.GetRequiredService<IEmbeddingService>().EmbedAsync(["ingest me", "and me"], TestContext.Current.CancellationToken);
 
         handler.Requests.Should().HaveCount(2, "bulk embeds are never served from the cache");
         EntryCount(sp).Should().Be(0);
 
-        await scope.ServiceProvider.GetRequiredKeyedService<IEmbeddingService>("query").EmbedAsync(["a query"]);
+        await scope.ServiceProvider.GetRequiredKeyedService<IEmbeddingService>("query").EmbedAsync(["a query"], TestContext.Current.CancellationToken);
         EntryCount(sp).Should().Be(1, "the query path fills the cache");
     }
 

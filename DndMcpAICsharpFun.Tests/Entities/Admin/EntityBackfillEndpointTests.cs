@@ -156,10 +156,10 @@ public sealed class EntityBackfillEndpointTests : IDisposable
         var (client, tracker) = await BuildClientAsync();
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(Record(1, "Monster Manual 2014", "MM"));
 
-        var response = await client.GetAsync("/admin/books/1/entity-recall?type=Monster");
+        var response = await client.GetAsync("/admin/books/1/entity-recall?type=Monster", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<JsonDocumentResponse>();
+        var body = await response.Content.ReadFromJsonAsync<JsonDocumentResponse>(TestContext.Current.CancellationToken);
         Assert.NotNull(body);
         Assert.True(body!.HasSourceKey);
         Assert.Equal(1, body.Present);
@@ -184,15 +184,15 @@ public sealed class EntityBackfillEndpointTests : IDisposable
         var (client, tracker) = await BuildClientAsync();
         tracker.GetByIdAsync(2, Arg.Any<CancellationToken>()).Returns(Record(2, "Player's Handbook 2014", "PHB"));
 
-        var response = await client.PostAsync("/admin/books/2/backfill-entities?type=Spell", null);
+        var response = await client.PostAsync("/admin/books/2/backfill-entities?type=Spell", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<BackfillResponse>();
+        var body = await response.Content.ReadFromJsonAsync<BackfillResponse>(TestContext.Current.CancellationToken);
         Assert.NotNull(body);
         Assert.Equal(1, body!.AlreadyPresent);
         Assert.Contains("Ray of Sickness", body.Backfilled);
 
-        var canonical = await File.ReadAllTextAsync(Path.Combine(_canonicalDir, "phb14.json"));
+        var canonical = await File.ReadAllTextAsync(Path.Combine(_canonicalDir, "phb14.json"), TestContext.Current.CancellationToken);
         Assert.Contains("phb14.spell.ray-of-sickness", canonical);
         Assert.Contains("5etools-backfill", canonical);
     }
@@ -203,10 +203,10 @@ public sealed class EntityBackfillEndpointTests : IDisposable
         var (client, tracker) = await BuildClientAsync();
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(Record(1, "Monster Manual 2014", "MM"));
 
-        var response = await client.PostAsync("/admin/books/1/flag-unknown-entities?type=Monster", null);
+        var response = await client.PostAsync("/admin/books/1/flag-unknown-entities?type=Monster", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<FlagResponse>();
+        var body = await response.Content.ReadFromJsonAsync<FlagResponse>(TestContext.Current.CancellationToken);
         Assert.NotNull(body);
         Assert.Contains("Vault Guardian", body!.Flagged);
         Assert.Equal(1, body.FlaggedCount);
@@ -220,7 +220,7 @@ public sealed class EntityBackfillEndpointTests : IDisposable
         var (client, tracker) = await BuildClientAsync();
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(Record(1, "Monster Manual 2014", "MM"));
 
-        var response = await client.GetAsync("/admin/books/1/entity-recall?type=Plane");
+        var response = await client.GetAsync("/admin/books/1/entity-recall?type=Plane", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -268,7 +268,7 @@ public sealed class EntityBackfillEndpointTests : IDisposable
 
         foreach (var type in new[] { "Feat", "Condition", "Weapon" })
         {
-            var response = await client.PostAsync($"/admin/books/2/backfill-entities?type={type}", null);
+            var response = await client.PostAsync($"/admin/books/2/backfill-entities?type={type}", null, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
 
@@ -298,7 +298,7 @@ public sealed class EntityBackfillEndpointTests : IDisposable
         var (client, tracker) = await BuildClientAsync();
         tracker.GetByIdAsync(3, Arg.Any<CancellationToken>()).Returns(Record(3, "Homebrew Book", null));
 
-        var response = await client.PostAsync("/admin/books/3/backfill-entities?type=Monster", null);
+        var response = await client.PostAsync("/admin/books/3/backfill-entities?type=Monster", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -342,10 +342,10 @@ public sealed class EntityBackfillEndpointTests : IDisposable
         var before = await loader.LoadAsync(canonicalPath, CancellationToken.None);
         var beforeFireball = before.Entities.Single(e => e.Id == "phb14.spell.fireball");
 
-        var response = await client.PostAsync("/admin/books/2/backfill-entities?type=all", null);
+        var response = await client.PostAsync("/admin/books/2/backfill-entities?type=all", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<BackfillAllResponse>();
+        var body = await response.Content.ReadFromJsonAsync<BackfillAllResponse>(TestContext.Current.CancellationToken);
         Assert.NotNull(body);
         body!.Backfilled.Should().ContainKey("Spell");
         body.Backfilled.Should().ContainKey("Feat");
@@ -376,9 +376,9 @@ public sealed class EntityBackfillEndpointTests : IDisposable
 
         // Idempotent: a second type=all call against the now-backfilled canonical must be a
         // pure no-op — everything is already present, nothing new appended, entity count stable.
-        var second = await client.PostAsync("/admin/books/2/backfill-entities?type=all", null);
+        var second = await client.PostAsync("/admin/books/2/backfill-entities?type=all", null, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
-        var secondBody = await second.Content.ReadFromJsonAsync<BackfillAllResponse>();
+        var secondBody = await second.Content.ReadFromJsonAsync<BackfillAllResponse>(TestContext.Current.CancellationToken);
         Assert.NotNull(secondBody);
         secondBody!.Backfilled.Should().BeEmpty();
 
@@ -393,7 +393,7 @@ public sealed class EntityBackfillEndpointTests : IDisposable
         var (client, tracker) = await BuildClientAsync();
         tracker.GetByIdAsync(3, Arg.Any<CancellationToken>()).Returns(Record(3, "Homebrew Book", null));
 
-        var response = await client.PostAsync("/admin/books/3/backfill-entities?type=all", null);
+        var response = await client.PostAsync("/admin/books/3/backfill-entities?type=all", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }

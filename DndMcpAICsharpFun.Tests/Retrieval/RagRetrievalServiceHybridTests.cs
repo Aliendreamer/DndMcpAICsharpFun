@@ -55,7 +55,7 @@ public sealed class RagRetrievalServiceHybridTests
             .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([]));
 
         var sut = BuildSut(sparseSupported: false);
-        await sut.SearchAsync(new RetrievalQuery("fireball"));
+        await sut.SearchAsync(new RetrievalQuery("fireball"), TestContext.Current.CancellationToken);
 
         await _qdrant.Received(1).SearchAsync(
             Arg.Any<string>(), Arg.Any<ReadOnlyMemory<float>>(),
@@ -78,7 +78,7 @@ public sealed class RagRetrievalServiceHybridTests
             .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([]));
 
         var sut = BuildSut(sparseSupported: true);
-        await sut.SearchAsync(new RetrievalQuery("fireball"));
+        await sut.SearchAsync(new RetrievalQuery("fireball"), TestContext.Current.CancellationToken);
 
         await _qdrant.Received(1).QueryAsync(
             Arg.Any<string>(), Arg.Any<ReadOnlyMemory<float>>(),
@@ -102,7 +102,7 @@ public sealed class RagRetrievalServiceHybridTests
             .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([point]));
 
         var sut = BuildSut(sparseSupported: true);
-        var results = await sut.SearchAsync(new RetrievalQuery("fireball"));
+        var results = await sut.SearchAsync(new RetrievalQuery("fireball"), TestContext.Current.CancellationToken);
 
         Assert.Single(results);
         Assert.Equal("Fireball is a 3rd level spell.", results[0].Text);

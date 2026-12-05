@@ -70,7 +70,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var tool = new Tool();
 
         await new NamedEntityBackstopChatClient(inner, Matches(new NamedMatch("phb14.class.monk", 12, "flurry of blows")))
-            .GetResponseAsync(AfterToolResult("How does Flurry of Blows work?"), tool.Options);
+            .GetResponseAsync(AfterToolResult("How does Flurry of Blows work?"), tool.Options, TestContext.Current.CancellationToken);
 
         var call = inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Last();
         call.Arguments!["id"].Should().Be("phb14.class.monk");
@@ -85,7 +85,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var tool = new Tool();
 
         await new NamedEntityBackstopChatClient(inner, Names("phb14.class.monk"))
-            .GetResponseAsync(AfterToolResult("Tell me about the Monk"), tool.Options);
+            .GetResponseAsync(AfterToolResult("Tell me about the Monk"), tool.Options, TestContext.Current.CancellationToken);
 
         var call = inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Last();
         call.Arguments!.Should().NotContainKey("section");
@@ -106,7 +106,7 @@ public sealed class NamedEntityBackstopChatClientTests
         await new NamedEntityBackstopChatClient(inner, Matches(
                 new NamedMatch("phb14.class.monk", 12, "flurry of blows"),
                 new NamedMatch("phb24.class.monk", 12, "flurry of blows")))
-            .GetResponseAsync(AfterToolResult("How does Flurry of Blows work?"), options);
+            .GetResponseAsync(AfterToolResult("How does Flurry of Blows work?"), options, TestContext.Current.CancellationToken);
 
         var call = inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Last();
         call.Arguments!["id"].Should().Be("phb24.class.monk");
@@ -121,12 +121,12 @@ public sealed class NamedEntityBackstopChatClientTests
         var heading = "flurry of blows";
         var client = new NamedEntityBackstopChatClient(inner, (_, _) =>
             Task.FromResult<IReadOnlyList<NamedMatch>>([new NamedMatch("phb14.class.monk", 12, heading)]));
-        await client.GetResponseAsync(AfterToolResult("Flurry of Blows?"), tool.Options);
-        await client.GetResponseAsync(AfterToolResult("Flurry of Blows?"), tool.Options);
+        await client.GetResponseAsync(AfterToolResult("Flurry of Blows?"), tool.Options, TestContext.Current.CancellationToken);
+        await client.GetResponseAsync(AfterToolResult("Flurry of Blows?"), tool.Options, TestContext.Current.CancellationToken);
         tool.Calls.Should().Be(1);
 
         heading = "step of the wind";
-        await client.GetResponseAsync(AfterToolResult("Flurry of Blows?"), tool.Options);
+        await client.GetResponseAsync(AfterToolResult("Flurry of Blows?"), tool.Options, TestContext.Current.CancellationToken);
         tool.Calls.Should().Be(2);
         tool.LastSection.Should().Be("step of the wind");
     }
@@ -139,7 +139,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var messages = AfterToolResult("Tell me about Yuan-ti", "{\"id\":\"mpmm.monster.yuan-ti-abomination\"}");
 
         await new NamedEntityBackstopChatClient(inner, Names("mm14.monster.yuan-ti-abomination", "mpmm.monster.yuan-ti-abomination"))
-            .GetResponseAsync(messages, tool.Options);
+            .GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
 
         inner.Seen.Should().Equal(messages);
         tool.Calls.Should().Be(0);
@@ -152,7 +152,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var tool = new Tool();
         var messages = AfterToolResult("What does Shield do?", "{\"id\":\"phb14.spell.shield-of-faith\"}");
 
-        await new NamedEntityBackstopChatClient(inner, Names("phb14.spell.shield")).GetResponseAsync(messages, tool.Options);
+        await new NamedEntityBackstopChatClient(inner, Names("phb14.spell.shield")).GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
 
         inner.Seen.Should().HaveCount(messages.Count + 2);
         tool.Calls.Should().Be(1);
@@ -165,7 +165,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var tool = new Tool();
         var messages = AfterToolResult();
 
-        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options);
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
 
         AssertPairAdded(inner.Seen);
         messages.Should().HaveCount(4, "the caller's list is not changed");
@@ -191,7 +191,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var tool = new Tool();
         var messages = AfterToolResult("Tell me about Lamordia", "{\"id\":\"vrgr.plane.lamordia\",\"name\":\"Lamordia\"}");
 
-        await new NamedEntityBackstopChatClient(inner, Names("vrgr.plane.lamordia")).GetResponseAsync(messages, tool.Options);
+        await new NamedEntityBackstopChatClient(inner, Names("vrgr.plane.lamordia")).GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
 
         inner.Seen.Should().Equal(messages);
         tool.Calls.Should().Be(0);
@@ -211,7 +211,7 @@ public sealed class NamedEntityBackstopChatClientTests
             .. AfterToolResult().Skip(1),
         ];
 
-        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options);
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
 
         inner.Seen.Should().HaveCount(messages.Count + 2);
         tool.Calls.Should().Be(1);
@@ -224,7 +224,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var tool = new Tool();
         var messages = AfterToolResult("Do I get death saving throws?");
 
-        await new NamedEntityBackstopChatClient(inner, Names()).GetResponseAsync(messages, tool.Options);
+        await new NamedEntityBackstopChatClient(inner, Names()).GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
 
         inner.Seen.Should().Equal(messages);
         tool.Calls.Should().Be(0);
@@ -239,7 +239,7 @@ public sealed class NamedEntityBackstopChatClientTests
         List<ChatMessage> messages = [new(ChatRole.System, "persona"), new(ChatRole.User, DevourQuestion)];
 
         await new NamedEntityBackstopChatClient(inner, (_, _) => { lookups++; return Task.FromResult<IReadOnlyList<NamedMatch>>([new NamedMatch(Devourer, 1, null)]); })
-            .GetResponseAsync(messages, tool.Options);
+            .GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
 
         inner.Seen.Should().Equal(messages);
         lookups.Should().Be(0);
@@ -252,7 +252,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var tool = new Tool();
         List<ChatMessage> messages = [new(ChatRole.Tool, [new FunctionResultContent("c1", "x")])];
 
-        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options);
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
 
         inner.Seen.Should().Equal(messages);
     }
@@ -269,7 +269,7 @@ public sealed class NamedEntityBackstopChatClientTests
             new(ChatRole.Tool, [new FunctionResultContent(NamedEntityBackstopChatClient.CallId, "x")]),
         ];
 
-        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options);
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
 
         inner.Seen.Should().Equal(messages);
         tool.Calls.Should().Be(0);
@@ -282,9 +282,9 @@ public sealed class NamedEntityBackstopChatClientTests
         var tool = new Tool();
         var client = new NamedEntityBackstopChatClient(inner, Names(Devourer));
 
-        await client.GetResponseAsync(AfterToolResult(), tool.Options);
+        await client.GetResponseAsync(AfterToolResult(), tool.Options, TestContext.Current.CancellationToken);
         AssertPairAdded(inner.Seen);
-        await client.GetResponseAsync(AfterToolResult(), tool.Options);
+        await client.GetResponseAsync(AfterToolResult(), tool.Options, TestContext.Current.CancellationToken);
         AssertPairAdded(inner.Seen);
 
         tool.Calls.Should().Be(1);
@@ -296,7 +296,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var inner = new Recorder();
         var tool = new Tool { Result = _ => new string('a', 200) };
 
-        await new NamedEntityBackstopChatClient(inner, Names(Devourer), maxChars: 50).GetResponseAsync(AfterToolResult(), tool.Options);
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer), maxChars: 50).GetResponseAsync(AfterToolResult(), tool.Options, TestContext.Current.CancellationToken);
 
         var text = inner.Seen[^1].Contents.OfType<FunctionResultContent>().Single().Result!.ToString()!;
         text.Length.Should().Be(50);
@@ -310,7 +310,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var tool = new Tool { Result = id => $"Entity not found: {id}" };
         var messages = AfterToolResult();
 
-        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options);
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
 
         inner.Seen.Should().Equal(messages);
     }
@@ -323,8 +323,8 @@ public sealed class NamedEntityBackstopChatClientTests
         var messages = AfterToolResult();
         var client = new NamedEntityBackstopChatClient(inner, Names(Devourer));
 
-        await client.GetResponseAsync(messages, tool.Options);
-        await client.GetResponseAsync(messages, tool.Options);
+        await client.GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
+        await client.GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
 
         inner.Seen.Should().Equal(messages);
         tool.Calls.Should().Be(1);
@@ -337,12 +337,12 @@ public sealed class NamedEntityBackstopChatClientTests
 
         var inner = new Recorder();
         await new NamedEntityBackstopChatClient(inner, (_, _) => throw new InvalidOperationException("boom"))
-            .GetResponseAsync(messages, new Tool().Options);
+            .GetResponseAsync(messages, new Tool().Options, TestContext.Current.CancellationToken);
         inner.Seen.Should().Equal(messages);
 
         var inner2 = new Recorder();
         var tool = new Tool { Result = _ => throw new InvalidOperationException("boom") };
-        await new NamedEntityBackstopChatClient(inner2, Names(Devourer)).GetResponseAsync(messages, tool.Options);
+        await new NamedEntityBackstopChatClient(inner2, Names(Devourer)).GetResponseAsync(messages, tool.Options, TestContext.Current.CancellationToken);
         inner2.Seen.Should().Equal(messages);
     }
 
@@ -352,10 +352,10 @@ public sealed class NamedEntityBackstopChatClientTests
         var inner = new Recorder();
         var messages = AfterToolResult();
 
-        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, new ChatOptions { Tools = [] });
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, new ChatOptions { Tools = [] }, TestContext.Current.CancellationToken);
         inner.Seen.Should().Equal(messages);
 
-        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages);
+        await new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetResponseAsync(messages, cancellationToken: TestContext.Current.CancellationToken);
         inner.Seen.Should().Equal(messages);
     }
 
@@ -365,7 +365,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var inner = new Recorder();
         var tool = new Tool();
 
-        await foreach (var _ in new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetStreamingResponseAsync(AfterToolResult(), tool.Options)) { }
+        await foreach (var _ in new NamedEntityBackstopChatClient(inner, Names(Devourer)).GetStreamingResponseAsync(AfterToolResult(), tool.Options, TestContext.Current.CancellationToken)) { }
 
         AssertPairAdded(inner.Seen);
     }
@@ -380,8 +380,8 @@ public sealed class NamedEntityBackstopChatClientTests
         options.AdditionalProperties = new AdditionalPropertiesDictionary { [NamedEntityBackstopChatClient.AddedKey] = added };
         var client = new NamedEntityBackstopChatClient(inner, Names(Devourer));
 
-        await client.GetResponseAsync(AfterToolResult(), options);
-        await client.GetResponseAsync(AfterToolResult(), options);
+        await client.GetResponseAsync(AfterToolResult(), options, TestContext.Current.CancellationToken);
+        await client.GetResponseAsync(AfterToolResult(), options, TestContext.Current.CancellationToken);
 
         added.Should().HaveCount(2);
         added[0].Contents.OfType<FunctionCallContent>().Single().CallId.Should().Be(NamedEntityBackstopChatClient.CallId);
@@ -411,7 +411,7 @@ public sealed class NamedEntityBackstopChatClientTests
         };
 
         await new NamedEntityBackstopChatClient(inner, Names("phb24.spell.x", "phb14.spell.x"))
-            .GetResponseAsync(AfterToolResult("What does X do?"), options);
+            .GetResponseAsync(AfterToolResult("What does X do?"), options, TestContext.Current.CancellationToken);
 
         inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
             .Last().Arguments!["id"].Should().Be("phb14.spell.x");
@@ -436,7 +436,7 @@ public sealed class NamedEntityBackstopChatClientTests
         await new NamedEntityBackstopChatClient(inner, Matches(
                 new NamedMatch("phb14.rule.two-weapon-fighting", 1022, null),
                 new NamedMatch("phb24.feat.two-weapon-fighting", 1022, null)))
-            .GetResponseAsync(AfterToolResult("When does my modifier apply to the bonus attack?"), With2014(tool));
+            .GetResponseAsync(AfterToolResult("When does my modifier apply to the bonus attack?"), With2014(tool), TestContext.Current.CancellationToken);
 
         tool.Calls.Should().Be(0);
         inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
@@ -452,7 +452,7 @@ public sealed class NamedEntityBackstopChatClientTests
         await new NamedEntityBackstopChatClient(inner, Matches(
                 new NamedMatch("phb14.rule.two-weapon-fighting", 1022, null),
                 new NamedMatch("phb24.feat.weapon-mastery", 1015, null)))
-            .GetResponseAsync(AfterToolResult("What is Weapon Mastery?"), With2014(tool));
+            .GetResponseAsync(AfterToolResult("What is Weapon Mastery?"), With2014(tool), TestContext.Current.CancellationToken);
 
         inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
             .Last().Arguments!["id"].Should().Be("phb24.feat.weapon-mastery");
@@ -467,7 +467,7 @@ public sealed class NamedEntityBackstopChatClientTests
         await new NamedEntityBackstopChatClient(inner, Matches(
                 new NamedMatch("phb14.rule.two-weapon-fighting", 1022, null),
                 new NamedMatch("phb24.feat.two-weapon-fighting", 1022, null)))
-            .GetResponseAsync(AfterToolResult("Two-weapon fighting?"), tool.Options);
+            .GetResponseAsync(AfterToolResult("Two-weapon fighting?"), tool.Options, TestContext.Current.CancellationToken);
 
         inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
             .Last().Arguments!["id"].Should().Be("phb24.feat.two-weapon-fighting");
@@ -499,7 +499,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var tool = new Tool();
 
         await new NamedEntityBackstopChatClient(inner, Names("phb24.spell.x", "phb14.spell.x"))
-            .GetResponseAsync(AfterToolResult("What does X do?"), tool.Options);
+            .GetResponseAsync(AfterToolResult("What does X do?"), tool.Options, TestContext.Current.CancellationToken);
 
         inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>()
             .Last().Arguments!["id"].Should().Be("phb24.spell.x");
@@ -549,7 +549,7 @@ public sealed class NamedEntityBackstopChatClientTests
             + "\"loreSources\":[{\"name\":\"Doppelganger\",\"sourceBook\":\"MM\",\"page\":83}]}";
 
         await new NamedEntityBackstopChatClient(inner, Names("mm14.monster.doppelganger"))
-            .GetResponseAsync(AfterToolResult("What do doppelgangers want?"), options);
+            .GetResponseAsync(AfterToolResult("What do doppelgangers want?"), options, TestContext.Current.CancellationToken);
 
         tool.LastIncludeLore.Should().BeTrue();
         var call = inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Last();
@@ -570,7 +570,7 @@ public sealed class NamedEntityBackstopChatClientTests
         var tool = new Tool();
 
         await new NamedEntityBackstopChatClient(inner, Names("mm14.monster.doppelganger"))
-            .GetResponseAsync(AfterToolResult("What is the doppelganger's AC?"), tool.Options);
+            .GetResponseAsync(AfterToolResult("What is the doppelganger's AC?"), tool.Options, TestContext.Current.CancellationToken);
 
         tool.LastIncludeLore.Should().BeFalse();
         inner.Seen.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Last()

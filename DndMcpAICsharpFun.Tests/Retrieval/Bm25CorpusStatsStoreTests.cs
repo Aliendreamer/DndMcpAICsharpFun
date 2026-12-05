@@ -16,25 +16,25 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
 {
     private readonly Bm25CorpusStatsStore _store = new(new TestDb(pg));
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task ApplyBook_Twice_IsSelfCorrecting_NotDoubled()
     {
         var df = new Dictionary<string, int> { ["fire"] = 3, ["ice"] = 1 };
 
-        await _store.ApplyBookAsync("hashA", df, documentCount: 5, totalTokenLength: 200);
+        await _store.ApplyBookAsync("hashA", df, documentCount: 5, totalTokenLength: 200, TestContext.Current.CancellationToken);
 
-        var afterFirst = await _store.ReadAsync();
+        var afterFirst = await _store.ReadAsync(TestContext.Current.CancellationToken);
         afterFirst.DocFrequencies["fire"].Should().Be(3);
         afterFirst.DocFrequencies["ice"].Should().Be(1);
         afterFirst.DocumentCount.Should().Be(5);
 
         // Re-apply the SAME book with the SAME values.
-        await _store.ApplyBookAsync("hashA", df, documentCount: 5, totalTokenLength: 200);
+        await _store.ApplyBookAsync("hashA", df, documentCount: 5, totalTokenLength: 200, TestContext.Current.CancellationToken);
 
-        var afterSecond = await _store.ReadAsync();
+        var afterSecond = await _store.ReadAsync(TestContext.Current.CancellationToken);
         afterSecond.DocFrequencies["fire"].Should().Be(3, "re-applying the same book must not double-count");
         afterSecond.DocFrequencies["ice"].Should().Be(1);
         afterSecond.DocumentCount.Should().Be(5);
@@ -45,20 +45,20 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
     public async Task TwoBooks_AddUp_AndRemoveReverts()
     {
         await _store.ApplyBookAsync("hashA",
-            new Dictionary<string, int> { ["fire"] = 3, ["ice"] = 1 }, 5, 200);
+            new Dictionary<string, int> { ["fire"] = 3, ["ice"] = 1 }, 5, 200, TestContext.Current.CancellationToken);
         await _store.ApplyBookAsync("hashB",
-            new Dictionary<string, int> { ["fire"] = 2, ["water"] = 4 }, 3, 120);
+            new Dictionary<string, int> { ["fire"] = 2, ["water"] = 4 }, 3, 120, TestContext.Current.CancellationToken);
 
-        var combined = await _store.ReadAsync();
+        var combined = await _store.ReadAsync(TestContext.Current.CancellationToken);
         combined.DocFrequencies["fire"].Should().Be(5);
         combined.DocFrequencies["ice"].Should().Be(1);
         combined.DocFrequencies["water"].Should().Be(4);
         combined.DocumentCount.Should().Be(8);
         combined.AvgDocLength.Should().Be(320.0 / 8);
 
-        await _store.RemoveBookAsync("hashB");
+        await _store.RemoveBookAsync("hashB", TestContext.Current.CancellationToken);
 
-        var afterRemove = await _store.ReadAsync();
+        var afterRemove = await _store.ReadAsync(TestContext.Current.CancellationToken);
         afterRemove.DocFrequencies["fire"].Should().Be(3);
         afterRemove.DocFrequencies["ice"].Should().Be(1);
         afterRemove.DocFrequencies.Should().NotContainKey("water", "hashB's only term must be gone");
@@ -70,11 +70,11 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
     public async Task RemoveBook_Absent_IsNoOp()
     {
         await _store.ApplyBookAsync("hashA",
-            new Dictionary<string, int> { ["fire"] = 3 }, 5, 200);
+            new Dictionary<string, int> { ["fire"] = 3 }, 5, 200, TestContext.Current.CancellationToken);
 
-        await _store.RemoveBookAsync("does-not-exist");
+        await _store.RemoveBookAsync("does-not-exist", TestContext.Current.CancellationToken);
 
-        var stats = await _store.ReadAsync();
+        var stats = await _store.ReadAsync(TestContext.Current.CancellationToken);
         stats.DocFrequencies["fire"].Should().Be(3);
         stats.DocumentCount.Should().Be(5);
     }
@@ -83,12 +83,12 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
     public async Task ReIngest_ChangedContent_ReflectsOnlyNew()
     {
         await _store.ApplyBookAsync("hashA",
-            new Dictionary<string, int> { ["fire"] = 3 }, 5, 200);
+            new Dictionary<string, int> { ["fire"] = 3 }, 5, 200, TestContext.Current.CancellationToken);
 
         await _store.ApplyBookAsync("hashA",
-            new Dictionary<string, int> { ["fire"] = 1, ["water"] = 2 }, 2, 90);
+            new Dictionary<string, int> { ["fire"] = 1, ["water"] = 2 }, 2, 90, TestContext.Current.CancellationToken);
 
-        var stats = await _store.ReadAsync();
+        var stats = await _store.ReadAsync(TestContext.Current.CancellationToken);
         stats.DocFrequencies["fire"].Should().Be(1, "old fire=3 must be fully removed");
         stats.DocFrequencies["water"].Should().Be(2);
         stats.DocumentCount.Should().Be(2);
@@ -99,24 +99,24 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
     public async Task Rebuild_RederivesGlobals_FromPerBookRows()
     {
         await _store.ApplyBookAsync("hashA",
-            new Dictionary<string, int> { ["fire"] = 3, ["ice"] = 1 }, 5, 200);
+            new Dictionary<string, int> { ["fire"] = 3, ["ice"] = 1 }, 5, 200, TestContext.Current.CancellationToken);
         await _store.ApplyBookAsync("hashB",
-            new Dictionary<string, int> { ["fire"] = 2, ["water"] = 4 }, 3, 120);
+            new Dictionary<string, int> { ["fire"] = 2, ["water"] = 4 }, 3, 120, TestContext.Current.CancellationToken);
 
         // Corrupt the derived global aggregates directly (simulating drift from an interrupted ingest).
         await using (var db = pg.NewContext())
         {
-            var fire = await db.Bm25TermStats.FirstAsync(t => t.Term == "fire");
+            var fire = await db.Bm25TermStats.FirstAsync(t => t.Term == "fire", TestContext.Current.CancellationToken);
             fire.DocumentFrequency = 999;
-            var corpus = await db.Bm25CorpusStats.FirstAsync(c => c.Id == 1);
+            var corpus = await db.Bm25CorpusStats.FirstAsync(c => c.Id == 1, TestContext.Current.CancellationToken);
             corpus.DocumentCount = 42;
             corpus.TotalTokenLength = 9999;
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        await _store.RebuildAsync();
+        await _store.RebuildAsync(TestContext.Current.CancellationToken);
 
-        var rebuilt = await _store.ReadAsync();
+        var rebuilt = await _store.ReadAsync(TestContext.Current.CancellationToken);
         rebuilt.DocFrequencies["fire"].Should().Be(5);
         rebuilt.DocFrequencies["ice"].Should().Be(1);
         rebuilt.DocFrequencies["water"].Should().Be(4);
@@ -125,14 +125,14 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
 
         // Globals must equal the exact sum of the per-book rows.
         await using var check = pg.NewContext();
-        var books = await check.Bm25BookStats.AsNoTracking().ToListAsync();
+        var books = await check.Bm25BookStats.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken);
         books.Sum(b => b.DocumentCount).Should().Be(rebuilt.DocumentCount);
     }
 
     [Fact]
     public async Task AvgDocLength_EmptyStore_IsOne()
     {
-        var empty = await _store.ReadAsync();
+        var empty = await _store.ReadAsync(TestContext.Current.CancellationToken);
         empty.DocumentCount.Should().Be(0);
         empty.AvgDocLength.Should().Be(1.0, "no divide-by-zero on an empty corpus");
         empty.DocFrequencies.Should().BeEmpty();
@@ -148,14 +148,14 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
         var store = new Bm25CorpusStatsStore(new RetryingTestDb(pg));
         var df = new Dictionary<string, int> { ["fire"] = 2, ["ice"] = 1 };
 
-        await store.ApplyBookAsync("hashR", df, documentCount: 3, totalTokenLength: 90);
-        (await store.ReadAsync()).DocumentCount.Should().Be(3);
+        await store.ApplyBookAsync("hashR", df, documentCount: 3, totalTokenLength: 90, TestContext.Current.CancellationToken);
+        (await store.ReadAsync(TestContext.Current.CancellationToken)).DocumentCount.Should().Be(3);
 
-        await store.RebuildAsync();                    // ExecuteDelete + tracked Adds inside a transaction
-        (await store.ReadAsync()).DocFrequencies["fire"].Should().Be(2, "rebuild re-derives from the per-book row");
+        await store.RebuildAsync(TestContext.Current.CancellationToken);                    // ExecuteDelete + tracked Adds inside a transaction
+        (await store.ReadAsync(TestContext.Current.CancellationToken)).DocFrequencies["fire"].Should().Be(2, "rebuild re-derives from the per-book row");
 
-        await store.RemoveBookAsync("hashR");
-        (await store.ReadAsync()).DocumentCount.Should().Be(0);
+        await store.RemoveBookAsync("hashR", TestContext.Current.CancellationToken);
+        (await store.ReadAsync(TestContext.Current.CancellationToken)).DocumentCount.Should().Be(0);
     }
 
 
@@ -169,18 +169,18 @@ public sealed class Bm25CorpusStatsStoreTests(PostgresFixture pg) : IAsyncLifeti
         const int termCount = 750;
         var df = Enumerable.Range(0, termCount).ToDictionary(i => $"term-{i}", _ => 1);
 
-        await _store.ApplyBookAsync("hashChunked", df, documentCount: termCount, totalTokenLength: termCount * 10);
+        await _store.ApplyBookAsync("hashChunked", df, documentCount: termCount, totalTokenLength: termCount * 10, TestContext.Current.CancellationToken);
 
-        var afterApply = await _store.ReadAsync();
+        var afterApply = await _store.ReadAsync(TestContext.Current.CancellationToken);
         afterApply.DocFrequencies.Should().HaveCount(termCount);
         afterApply.DocFrequencies["term-0"].Should().Be(1);
         afterApply.DocFrequencies["term-499"].Should().Be(1, "the last term in the first 500-term chunk");
         afterApply.DocFrequencies["term-500"].Should().Be(1, "the first term in the second chunk");
         afterApply.DocFrequencies["term-749"].Should().Be(1, "the last term overall");
 
-        await _store.RemoveBookAsync("hashChunked");
+        await _store.RemoveBookAsync("hashChunked", TestContext.Current.CancellationToken);
 
-        var afterRemove = await _store.ReadAsync();
+        var afterRemove = await _store.ReadAsync(TestContext.Current.CancellationToken);
         afterRemove.DocFrequencies.Should().BeEmpty("every term's df drops to 0 and the row is pruned");
     }
 

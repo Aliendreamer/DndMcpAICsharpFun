@@ -12,14 +12,14 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     private readonly HeroRepository _repo = new(new TestDb(pg));
     private long _campaignId;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await pg.ResetAsync();
         var campRepo = new CampaignRepository(new TestDb(pg));
         _campaignId = await campRepo.CreateAsync(1, "Test Campaign", "");
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task CreateAsync_InsertsHeroWithBlankSnapshot()

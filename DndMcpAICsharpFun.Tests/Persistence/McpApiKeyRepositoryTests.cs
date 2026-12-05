@@ -14,7 +14,7 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     private long _userA;
     private long _userB;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await pg.ResetAsync();
         var users = new UserRepository(new TestDb(pg));
@@ -22,7 +22,7 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         _userB = await users.CreateAsync("bob", "hash");
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task CreateAsync_ReturnsPlaintext_StoresOnlyHash()
@@ -35,7 +35,7 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         key.Prefix.Should().Be(plaintext[..12]);
 
         await using var db = pg.NewContext();
-        var stored = await db.McpApiKeys.SingleAsync();
+        var stored = await db.McpApiKeys.SingleAsync(TestContext.Current.CancellationToken);
         stored.KeyHash.Should().Be(McpApiKeyRepository.Hash(plaintext));
         stored.Name.Should().Be("laptop");
         stored.UserId.Should().Be(_userA);
@@ -88,7 +88,7 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         var first = (await _repo.ListAsync(_userA)).Single().LastUsedAt;
         first.Should().NotBeNull();
 
-        await Task.Delay(20);
+        await Task.Delay(20, TestContext.Current.CancellationToken);
         await _repo.TouchAsync(key.Id);
         var second = (await _repo.ListAsync(_userA)).Single().LastUsedAt;
 
@@ -103,7 +103,7 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         {
             var stale = DateTimeOffset.UtcNow.AddMinutes(-5);
             await db.McpApiKeys.Where(k => k.Id == key.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(k => k.LastUsedAt, stale));
+                .ExecuteUpdateAsync(s => s.SetProperty(k => k.LastUsedAt, stale), TestContext.Current.CancellationToken);
         }
 
         await _repo.TouchAsync(key.Id);

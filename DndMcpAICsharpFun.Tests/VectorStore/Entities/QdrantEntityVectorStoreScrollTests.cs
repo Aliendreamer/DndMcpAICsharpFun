@@ -30,7 +30,7 @@ public sealed class QdrantEntityVectorStoreScrollTests : IAsyncLifetime
 
     public QdrantEntityVectorStoreScrollTests(QdrantFixture fixture) => _fixture = fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var grpc = new Uri(_fixture.Container.GetGrpcConnectionString());
         _client = new QdrantClient(grpc.Host, grpc.Port);
@@ -46,10 +46,10 @@ public sealed class QdrantEntityVectorStoreScrollTests : IAsyncLifetime
         _store = new QdrantEntityVectorStore(_client, options);
     }
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         _client.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     [Fact]
@@ -65,9 +65,9 @@ public sealed class QdrantEntityVectorStoreScrollTests : IAsyncLifetime
             TestEnvelopes.Make("phb14.spell.ice-knife", "Ice Knife", EntityType.Spell, "Edition2014", sourceBook: "PHB"),
             Vector(3), "hash-phb");
 
-        await _store.UpsertAsync([fireballCore, fireballDuplicate, iceKnife]);
+        await _store.UpsertAsync([fireballCore, fireballDuplicate, iceKnife], TestContext.Current.CancellationToken);
 
-        var all = await _store.ScrollAllAsync();
+        var all = await _store.ScrollAllAsync(TestContext.Current.CancellationToken);
         all.Should().HaveCount(3);
         all.Select(h => h.Envelope.Id).Should().BeEquivalentTo(
         [
@@ -77,11 +77,11 @@ public sealed class QdrantEntityVectorStoreScrollTests : IAsyncLifetime
         ]);
         all.Should().OnlyContain(h => h.Score == 0f);
 
-        await _store.DeleteByIdsAsync([fireballDuplicate.Envelope.Id]);
+        await _store.DeleteByIdsAsync([fireballDuplicate.Envelope.Id], TestContext.Current.CancellationToken);
 
-        (await _store.GetByIdAsync(fireballDuplicate.Envelope.Id)).Should().BeNull();
+        (await _store.GetByIdAsync(fireballDuplicate.Envelope.Id, TestContext.Current.CancellationToken)).Should().BeNull();
 
-        var remaining = await _store.ScrollAllAsync();
+        var remaining = await _store.ScrollAllAsync(TestContext.Current.CancellationToken);
         remaining.Should().HaveCount(2);
         remaining.Select(h => h.Envelope.Id).Should().BeEquivalentTo(
         [

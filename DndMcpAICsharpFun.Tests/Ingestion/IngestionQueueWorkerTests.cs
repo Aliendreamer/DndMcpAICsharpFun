@@ -27,7 +27,7 @@ public sealed class IngestionQueueWorkerTests
         worker.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestBlocks, 42));
         var run = worker.StartAsync(cts.Token);
 
-        await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         cts.Cancel();
         try { await run; } catch (OperationCanceledException) { }
         await worker.StopAsync(CancellationToken.None);
@@ -57,7 +57,7 @@ public sealed class IngestionQueueWorkerTests
         Assert.True(worker.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestBlocks, 42)));
         var run = worker.StartAsync(cts.Token);
 
-        await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         // A second enqueue for the same book id, while the first is still in-flight (the fake
         // orchestrator call is gated on completionGate), must be rejected.
@@ -90,7 +90,7 @@ public sealed class IngestionQueueWorkerTests
         Assert.True(worker.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestBlocks, 42)));
         var run = worker.StartAsync(cts.Token);
 
-        await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         // The job completes immediately (Task.CompletedTask); the worker's `finally` releases the
         // book id on its own continuation, so poll briefly rather than assert synchronously.
@@ -103,7 +103,7 @@ public sealed class IngestionQueueWorkerTests
                 reEnqueued = true;
                 break;
             }
-            await Task.Delay(20);
+            await Task.Delay(20, TestContext.Current.CancellationToken);
         }
 
         Assert.True(reEnqueued, "book id must be released once its job completes, allowing re-enqueue");

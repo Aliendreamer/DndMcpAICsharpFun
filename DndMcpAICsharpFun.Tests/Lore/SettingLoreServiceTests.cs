@@ -16,8 +16,8 @@ namespace DndMcpAICsharpFun.Tests.Lore;
 public sealed class SettingLoreServiceTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly CampaignRepository _campaigns = new(new TestDb(pg));
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private static RetrievalResult CannedResult() => new(
         "The Dragonmarked Houses are twelve noble bloodlines of Khorvaire.",

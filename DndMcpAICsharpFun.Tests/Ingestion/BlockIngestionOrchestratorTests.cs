@@ -56,7 +56,7 @@ public sealed class BlockIngestionOrchestratorTests
             bm25Stats: Substitute.For<IBm25CorpusStats>(),
             logger: NullLogger<BlockIngestionOrchestrator>.Instance);
 
-        await sut.IngestBlocksAsync(bookId);
+        await sut.IngestBlocksAsync(bookId, TestContext.Current.CancellationToken);
 
         // The failure message must mention the MinerU service so operators know where to look.
         await tracker.Received(1).MarkFailedAsync(
@@ -149,7 +149,7 @@ public sealed class BlockIngestionOrchestratorTests
             Substitute.For<IVectorStoreService>(), bm25Stats,
             NullLogger<BlockIngestionOrchestrator>.Instance);
 
-        await sut.IngestBlocksAsync(bookId);
+        await sut.IngestBlocksAsync(bookId, TestContext.Current.CancellationToken);
 
         // Ingested via the fallback (not marked failed with the old bookmark error).
         await tracker.Received(1).MarkJsonIngestedAsync(bookId, Arg.Is<int>(n => n >= 1), Arg.Any<CancellationToken>());

@@ -21,8 +21,8 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
     private CombatService NewService() =>
         new(_combats, _heroes, _log, new DiceRoller(new SystemRandomSource()));
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task EndCombat_writes_back_approved_hp_and_drops_breadcrumb()

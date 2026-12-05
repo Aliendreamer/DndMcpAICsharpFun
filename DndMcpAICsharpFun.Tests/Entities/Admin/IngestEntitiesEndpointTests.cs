@@ -60,7 +60,7 @@ public sealed class IngestEntitiesEndpointTests
         var (client, tracker, _) = await BuildClientAsync();
         tracker.GetByIdAsync(9999, Arg.Any<CancellationToken>()).Returns((IngestionRecord?)null);
 
-        var response = await client.PostAsync("/admin/books/9999/ingest-entities", null);
+        var response = await client.PostAsync("/admin/books/9999/ingest-entities", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -72,7 +72,7 @@ public sealed class IngestEntitiesEndpointTests
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>())
             .Returns(MakeRecord(1, IngestionStatus.Processing));
 
-        var response = await client.PostAsync("/admin/books/1/ingest-entities", null);
+        var response = await client.PostAsync("/admin/books/1/ingest-entities", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -84,7 +84,7 @@ public sealed class IngestEntitiesEndpointTests
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(MakeRecord(1));
         queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(true);
 
-        var response = await client.PostAsync("/admin/books/1/ingest-entities", null);
+        var response = await client.PostAsync("/admin/books/1/ingest-entities", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         queue.Received(1).TryEnqueue(Arg.Is<IngestionWorkItem>(w =>
@@ -98,7 +98,7 @@ public sealed class IngestEntitiesEndpointTests
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(MakeRecord(1));
         queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(false);
 
-        var response = await client.PostAsync("/admin/books/1/ingest-entities", null);
+        var response = await client.PostAsync("/admin/books/1/ingest-entities", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }

@@ -71,7 +71,7 @@ public class CanonicalJsonLoaderKnowledgeTests
 
         var json = MinimalJson(tablesJson, choiceSetsJson);
         var tmp = Path.GetTempFileName();
-        await File.WriteAllTextAsync(tmp, json);
+        await File.WriteAllTextAsync(tmp, json, TestContext.Current.CancellationToken);
         try
         {
             var loader = new CanonicalJsonLoader();
@@ -113,7 +113,7 @@ public class CanonicalJsonLoaderKnowledgeTests
 
         var json = MinimalJson(tablesJson);
         var tmp = Path.GetTempFileName();
-        await File.WriteAllTextAsync(tmp, json);
+        await File.WriteAllTextAsync(tmp, json, TestContext.Current.CancellationToken);
         try
         {
             var loader = new CanonicalJsonLoader();
@@ -147,7 +147,7 @@ public class CanonicalJsonLoaderKnowledgeTests
         """;
 
         var tmp = Path.GetTempFileName();
-        await File.WriteAllTextAsync(tmp, json);
+        await File.WriteAllTextAsync(tmp, json, TestContext.Current.CancellationToken);
         try
         {
             var loader = new CanonicalJsonLoader();
@@ -181,7 +181,7 @@ public class CanonicalJsonLoaderKnowledgeTests
 
         var json = MinimalJson("[]", choiceSetsJson);
         var tmp = Path.GetTempFileName();
-        await File.WriteAllTextAsync(tmp, json);
+        await File.WriteAllTextAsync(tmp, json, TestContext.Current.CancellationToken);
         try
         {
             var loader = new CanonicalJsonLoader();

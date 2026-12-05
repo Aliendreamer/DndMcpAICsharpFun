@@ -96,7 +96,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     private RecordingCompanionTools _companion = null!;
     private List<AIFunction> _chatCompanion = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await pg.ResetAsync();
         var db = new TestDb(pg);
@@ -114,7 +114,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         _http = _host.GetTestClient();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _http.Dispose();
         await _host.StopAsync();
@@ -190,7 +190,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     {
         await using var client = await ConnectAsync(Shared);
 
-        var tools = await client.ListToolsAsync();
+        var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         tools.Select(t => t.Name).Should().BeEquivalentTo(LookupNames);
         tools.Single(t => t.Name == "search_dnd").ProtocolTool.InputSchema.GetRawText()
@@ -202,7 +202,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     {
         await using var client = await ConnectAsync(_alicePlain);
 
-        var tools = await client.ListToolsAsync();
+        var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         tools.Should().HaveCount(6 + 14);
         foreach (var t in tools)
@@ -222,10 +222,10 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task ListingForAPersonalKey_DoesNotLeakIntoTheSharedKeyListing()
     {
-        await using (var user = await ConnectAsync(_alicePlain)) { await user.ListToolsAsync(); }
+        await using (var user = await ConnectAsync(_alicePlain)) { await user.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken); }
         await using var shared = await ConnectAsync(Shared);
 
-        var tools = await shared.ListToolsAsync();
+        var tools = await shared.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         tools.Should().HaveCount(6);
         tools.Single(t => t.Name == "search_dnd").ProtocolTool.InputSchema.GetProperty("properties")
@@ -251,7 +251,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     {
         await using var client = await ConnectAsync(_alicePlain);
 
-        var tools = (await client.ListToolsAsync()).ToDictionary(t => t.Name);
+        var tools = (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).ToDictionary(t => t.Name);
 
         _chatCompanion.Should().HaveCount(14);
         foreach (var chat in _chatCompanion)
@@ -467,11 +467,11 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         var init = await RawPostAsync(_alicePlain, InitBody);
         init.StatusCode.Should().Be(HttpStatusCode.OK);
         init.Headers.Contains("Mcp-Session-Id").Should().BeFalse("the transport is stateless");
-        await init.Content.ReadAsStringAsync();
+        await init.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         var call = await RawPostAsync(_alicePlain, AskRulesBody);
         call.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await call.Content.ReadAsStringAsync()).Should().Contain($"uid={_alice}");
+        (await call.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Contain($"uid={_alice}");
         _companion.Calls.Should().ContainSingle().Which.UserId.Should().Be(_alice);
 
         await _keys.RevokeAsync(key.Id, _alice);
@@ -516,7 +516,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     {
         var resp = await RawPostAsync(Shared, AskRulesBody);
 
-        (await resp.Content.ReadAsStringAsync()).Should().Contain("nknown tool");
+        (await resp.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Contain("nknown tool");
         _companion.Calls.Should().BeEmpty();
     }
 

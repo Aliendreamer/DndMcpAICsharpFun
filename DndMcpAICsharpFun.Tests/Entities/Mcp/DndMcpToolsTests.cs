@@ -123,7 +123,7 @@ public class DndMcpToolsTests
         };
         var tools = MakeTools(rag: fakeRag);
 
-        var result = await tools.search_lore("fireball");
+        var result = await tools.search_lore("fireball", ct: TestContext.Current.CancellationToken);
 
         result.Should().Contain("Fireball");
         result.Should().Contain("PHB");
@@ -134,7 +134,7 @@ public class DndMcpToolsTests
     {
         var tools = MakeTools();
 
-        var result = await tools.search_lore("xyzzy");
+        var result = await tools.search_lore("xyzzy", ct: TestContext.Current.CancellationToken);
 
         result.Should().Be("No lore results found.");
     }
@@ -157,7 +157,7 @@ public class DndMcpToolsTests
                 "PHB", "Edition2014", null, [], "restore 1d6 + 4 of the creature’s hit points", 0.9f)]
         });
 
-        (await tools.search_entities("healer")).Should().Contain("\"text\":\"[2014] restore 1d6 + 4 of the creature’s hit points\"");
+        (await tools.search_entities("healer", ct: TestContext.Current.CancellationToken)).Should().Contain("\"text\":\"[2014] restore 1d6 + 4 of the creature’s hit points\"");
     }
 
 
@@ -165,14 +165,14 @@ public class DndMcpToolsTests
     public async Task SearchEntities_TagsText()
     {
         var tools = MakeTools(entity: new FakeEntityService { SearchResults = [Spell("Fireball", "phb14.spell.fireball")] });
-        (await tools.search_entities("fireball")).Should().Contain("\"text\":\"[2014] Fireball text\"");
+        (await tools.search_entities("fireball", ct: TestContext.Current.CancellationToken)).Should().Contain("\"text\":\"[2014] Fireball text\"");
     }
 
     [Fact]
     public async Task SearchLore_TagsPassageFromDisplayName()
     {
         var rag = new FakeRagService { Results = [new RetrievalResult("Cover rules.", Metadata("Player's Handbook 2024"), 0.9f)] };
-        (await MakeTools(rag: rag).search_lore("cover")).Should().Contain("\"text\":\"[2024] Cover rules.\"");
+        (await MakeTools(rag: rag).search_lore("cover", ct: TestContext.Current.CancellationToken)).Should().Contain("\"text\":\"[2024] Cover rules.\"");
     }
 
     [Fact]
@@ -199,7 +199,7 @@ public class DndMcpToolsTests
             ],
         };
 
-        var json = await MakeTools(rag: rag).search_lore("cover", topK: 4, edition: "2014");
+        var json = await MakeTools(rag: rag).search_lore("cover", topK: 4, edition: "2014", TestContext.Current.CancellationToken);
 
         var texts = System.Text.Json.JsonDocument.Parse(json).RootElement.EnumerateArray()
             .Select(e => e.GetProperty("text").GetString()).ToArray();
@@ -217,7 +217,7 @@ public class DndMcpToolsTests
                 new FusedCandidate("prose", "uuid", "Cover", "Half cover.", 0.8, "PlayerHandbook 2014", 197),
             ]
         };
-        var json = await MakeTools(fused: fused).search_dnd("fireball");
+        var json = await MakeTools(fused: fused).search_dnd("fireball", ct: TestContext.Current.CancellationToken);
         json.Should().Contain("\"text\":\"[2024] 3rd-level.\"").And.Contain("\"text\":\"[2014] Half cover.\"");
     }
 
@@ -239,7 +239,7 @@ public class DndMcpToolsTests
             ("phb14.rule.jumping", EntityType.Rule, "PHB", "Jumping. High Jump: 3 + your Strength modifier.", 0.694f),
             ("phb14.spell.jump", EntityType.Spell, "PHB", "Jump spell.", 1f),
             ("phb24.rule.high-jump", EntityType.Rule, "XPHB", "High Jump.", 0.9f));
-        using var doc = Parse(await MakeTools(entity: entities, fused: LionLeap()).search_dnd("how far can I jump", edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities, fused: LionLeap()).search_dnd("how far can I jump", edition: "2014", ct: TestContext.Current.CancellationToken));
 
         var first = doc.RootElement[0];
         first.GetProperty("id").GetString().Should().Be("phb14.rule.jumping");
@@ -252,7 +252,7 @@ public class DndMcpToolsTests
     public async Task SearchDnd_AddsNoRuleWithoutAChatEdition()
     {
         var entities = RuleHits(("phb14.rule.jumping", EntityType.Rule, "PHB", "Jumping.", 0.7f));
-        using var doc = Parse(await MakeTools(entity: entities, fused: LionLeap()).search_dnd("how far can I jump"));
+        using var doc = Parse(await MakeTools(entity: entities, fused: LionLeap()).search_dnd("how far can I jump", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).Should().Equal("uuid");
     }
@@ -261,7 +261,7 @@ public class DndMcpToolsTests
     public async Task SearchDnd_AddsOnlyRulesAndConditions_AndNotTwice()
     {
         var onlyItem = RuleHits(("dmg14.magicitem.ioun-stone", EntityType.MagicItem, "DMG", "Ioun stone.", 0.9f));
-        using (var doc = Parse(await MakeTools(entity: onlyItem, fused: LionLeap()).search_dnd("jump", edition: "2014")))
+        using (var doc = Parse(await MakeTools(entity: onlyItem, fused: LionLeap()).search_dnd("jump", edition: "2014", ct: TestContext.Current.CancellationToken)))
             doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).Should().Equal("uuid");
 
         var already = new FakeFusedService
@@ -269,7 +269,7 @@ public class DndMcpToolsTests
             FusedResults = [new FusedCandidate("entity", "phb14.rule.jumping", "Jumping", "Jumping.", 0.9, "PHB")]
         };
         var entities = RuleHits(("phb14.rule.jumping", EntityType.Rule, "PHB", "Jumping.", 0.7f));
-        using (var doc = Parse(await MakeTools(entity: entities, fused: already).search_dnd("jump", edition: "2014")))
+        using (var doc = Parse(await MakeTools(entity: entities, fused: already).search_dnd("jump", edition: "2014", ct: TestContext.Current.CancellationToken)))
             doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).Should().Equal("phb14.rule.jumping");
     }
 
@@ -293,7 +293,7 @@ public class DndMcpToolsTests
             .Returns(new EntityFullResult(new EntityEnvelope("phb14.rule.rituals", EntityType.Rule, "Rituals", "PHB", "Edition2014",
                 201, new FirstAppearance("PHB", "Edition2014"), [], [], whole, default)));
 
-        using var doc = Parse(await MakeTools(entity: entities, fused: LionLeap()).search_dnd("ritual casting time", edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities, fused: LionLeap()).search_dnd("ritual casting time", edition: "2014", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] " + whole);
     }
@@ -305,8 +305,8 @@ public class DndMcpToolsTests
             new FirstAppearance("PHB", "Edition2014"), [], [], "A bright streak.", default);
         var tools = MakeTools(entity: new FakeEntityService { GetResult = new EntityFullResult(envelope) });
 
-        (await tools.get_entity("phb.spell.fireball")).Should().Contain("\"canonicalText\":\"[2014] A bright streak.\"");
-        (await tools.get_entity("phb.spell.fireball", part: 1)).Should().Contain("\"canonicalText\":\"[2014] ");
+        (await tools.get_entity("phb.spell.fireball", ct: TestContext.Current.CancellationToken)).Should().Contain("\"canonicalText\":\"[2014] A bright streak.\"");
+        (await tools.get_entity("phb.spell.fireball", part: 1, ct: TestContext.Current.CancellationToken)).Should().Contain("\"canonicalText\":\"[2014] ");
     }
 
     private static DndMcpTools MonkTools()
@@ -320,7 +320,7 @@ public class DndMcpToolsTests
     [Fact]
     public async Task GetEntity_Section_ReturnsOnlyTheFeature()
     {
-        var json = await MonkTools().get_entity("phb.class.monk", section: "Flurry of Blows");
+        var json = await MonkTools().get_entity("phb.class.monk", section: "Flurry of Blows", ct: TestContext.Current.CancellationToken);
 
         json.Should().Contain("\"id\":\"phb.class.monk\"").And.Contain("\"name\":\"Monk\"")
             .And.Contain("\"book\":").And.Contain("\"page\":").And.Contain("\"edition\":\"Edition2014\"")
@@ -332,7 +332,7 @@ public class DndMcpToolsTests
     [Fact]
     public async Task GetEntity_UnknownSection_ReturnsWholeEntry()
     {
-        var json = await MonkTools().get_entity("phb.class.monk", section: "Quivering Palm");
+        var json = await MonkTools().get_entity("phb.class.monk", section: "Quivering Palm", ct: TestContext.Current.CancellationToken);
         json.Should().Contain("Monk intro").And.Contain("Step of the Wind").And.NotContain("\"section\":");
     }
 
@@ -343,14 +343,14 @@ public class DndMcpToolsTests
     [InlineData(" ,. ")]
     public async Task GetEntity_BlankOrPunctuationSection_ReturnsWholeEntry(string? section)
     {
-        var json = await MonkTools().get_entity("phb.class.monk", section: section);
+        var json = await MonkTools().get_entity("phb.class.monk", section: section, ct: TestContext.Current.CancellationToken);
         json.Should().Contain("Monk intro").And.Contain("Step of the Wind");
     }
 
     [Fact]
     public async Task GetEntity_SectionWinsOverPart()
     {
-        var json = await MonkTools().get_entity("phb.class.monk", part: 1, section: "Step of the Wind");
+        var json = await MonkTools().get_entity("phb.class.monk", part: 1, section: "Step of the Wind", ct: TestContext.Current.CancellationToken);
         json.Should().Contain("You spend ki to dash").And.NotContain("Flurry of Blows");
     }
 
@@ -361,7 +361,7 @@ public class DndMcpToolsTests
         {
             SetResult = new EntitySetResult(1, 1, [new EntitySetRow("xmm.monster.a", EntityType.Monster, "Aboleth", "XMM", 10, "10", null, null)])
         };
-        (await MakeTools(entity: entity).list_entities(type: "Monster")).Should().Contain("\"name\":\"[2024] Aboleth\"");
+        (await MakeTools(entity: entity).list_entities(type: "Monster", ct: TestContext.Current.CancellationToken)).Should().Contain("\"name\":\"[2024] Aboleth\"");
     }
 
     private static EntitySearchResult Hit(string id, string name, string book, string edition, EntityType type = EntityType.Class) =>
@@ -380,7 +380,7 @@ public class DndMcpToolsTests
         };
         var entities = new FuncEntityService(_ => hits);
 
-        var json = await MakeTools(entity: entities).search_entities("monk", topK: 3, edition: "2014");
+        var json = await MakeTools(entity: entities).search_entities("monk", topK: 3, edition: "2014", ct: TestContext.Current.CancellationToken);
 
         entities.Queries[0].TopK.Should().Be(9);
         using var doc = System.Text.Json.JsonDocument.Parse(json);
@@ -395,7 +395,7 @@ public class DndMcpToolsTests
             [Hit("xphb.class.a", "A", "XPHB", "Edition2024"), Hit("phb.class.monk", "Monk", "PHB", "Edition2014"),
              Hit("xphb.class.c", "C", "XPHB", "Edition2024")]);
 
-        var json = await MakeTools(entity: entities).search_entities("monk", topK: 3);
+        var json = await MakeTools(entity: entities).search_entities("monk", topK: 3, ct: TestContext.Current.CancellationToken);
 
         entities.Queries[0].TopK.Should().Be(3);
         using var doc = System.Text.Json.JsonDocument.Parse(json);
@@ -410,7 +410,7 @@ public class DndMcpToolsTests
              Hit("mm.lore.basilisk", "Basilisk", "MM", "Edition2014", EntityType.Lore),
              Hit("mm.monster.basilisk", "Basilisk", "MM", "Edition2014", EntityType.Monster)]);
 
-        var json = await MakeTools(entity: entities).search_entities("basilisk", topK: 3, edition: "2014");
+        var json = await MakeTools(entity: entities).search_entities("basilisk", topK: 3, edition: "2014", ct: TestContext.Current.CancellationToken);
 
         using var doc = System.Text.Json.JsonDocument.Parse(json);
         // The 2014 edition leads (the 2014 stat block, then its lore), and the 2024 lore trails.
@@ -455,7 +455,7 @@ public class DndMcpToolsTests
                   Hit("phb.class.rogue", "Rogue", "PHB", "Edition2014")],
             new() { ["phb.class.fighter"] = "Fighter intro.\nSecond Wind\nYou heal.", ["phb.class.monk"] = MonkFlurry, ["phb.class.rogue"] = "Rogue." });
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows monk feature"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows monk feature", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("name").GetString().Should().Be("Monk");
         var text = doc.RootElement[0].GetProperty("text").GetString()!;
@@ -483,7 +483,7 @@ public class DndMcpToolsTests
             _ => [Hit("phb14.class.rogue", "Rogue", "PHB", "Edition2014")],
             new() { ["phb14.class.rogue"] = Flavour + "\n" + RogueRendered });
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("How much Sneak Attack damage does an 11th-level rogue deal?"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("How much Sneak Attack damage does an 11th-level rogue deal?", ct: TestContext.Current.CancellationToken));
 
         var text = doc.RootElement[0].GetProperty("text").GetString()!;
         text.Should().StartWith("[2014] Level 1: proficiency bonus +2").And.Contain("Level 11: proficiency bonus +4; features: Reliable Talent; Sneak Attack 6d6")
@@ -499,7 +499,7 @@ public class DndMcpToolsTests
             _ => [Hit("phb14.class.rogue", "Rogue", "PHB", "Edition2014")],
             new() { ["phb14.class.rogue"] = RogueRendered + "\nLevel 6: proficiency bonus +3; features: Evasion; spell slots: 1st-level 4" });
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("Cunning Action rogue"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Cunning Action rogue", ct: TestContext.Current.CancellationToken));
 
         var text = doc.RootElement[0].GetProperty("text").GetString()!;
         text.Should().Contain("Level 2: proficiency bonus +2; features: Cunning Action").And.NotContain("Level 11").And.NotContain("Level 6");
@@ -512,7 +512,7 @@ public class DndMcpToolsTests
             _ => [Hit("xphb.class.rogue", "Rogue", "XPHB", "Edition2024")],
             new() { ["xphb.class.rogue"] = Flavour + "\nLevel 1: Sneak Attack\nYou deal extra damage.\nLevel 2: Cunning Action\nDash." });
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("Sneak Attack rogue"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Sneak Attack rogue", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2024] Level 1: Sneak Attack").And.NotContain("Rogues rely").And.NotContain("…");
     }
@@ -525,7 +525,7 @@ public class DndMcpToolsTests
             _ => [new EntitySearchResult("phb14.subclass.assassin", EntityType.Subclass, "Assassin", "PHB", "Edition2014", 1, [], "", 0.9f)],
             new() { ["phb14.subclass.assassin"] = sub });
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("Infiltration Expertise"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Infiltration Expertise", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] Infiltration Expertise. You blend in.");
     }
@@ -539,7 +539,7 @@ public class DndMcpToolsTests
                 : [Hit("phb.class.monk", "Monk", "PHB", "Edition2014"), Hit("phb.class.paladin", "Paladin", "PHB", "Edition2014")],
             new() { ["phb.class.monk"] = MonkFlurry, ["phb.class.paladin"] = PaladinText });
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("Aura of Protection", type: "Spell"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Aura of Protection", type: "Spell", ct: TestContext.Current.CancellationToken));
 
         entities.Queries.Should().HaveCount(2);
         entities.Queries[1].Type.Should().BeNull();
@@ -556,7 +556,7 @@ public class DndMcpToolsTests
                 : [Hit("phb.class.wizard", "Wizard", "PHB", "Edition2014")],
             new());
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("Fireball", type: "Spell"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Fireball", type: "Spell", ct: TestContext.Current.CancellationToken));
 
         entities.Queries.Should().HaveCount(1);
         doc.RootElement[0].GetProperty("name").GetString().Should().Be("Fireball");
@@ -568,7 +568,7 @@ public class DndMcpToolsTests
         var entities = new ClassTextService(
             _ => [Hit("phb.spell.fireball", "Fireball", "PHB", "Edition2014", EntityType.Spell)], new());
 
-        await MakeTools(entity: entities).search_entities("Aura of Protection");
+        await MakeTools(entity: entities).search_entities("Aura of Protection", ct: TestContext.Current.CancellationToken);
 
         entities.Fetched.Should().BeEmpty();
     }
@@ -590,7 +590,7 @@ public class DndMcpToolsTests
             ("xphb.spell.divine-smite", "Divine Smite", EntityType.Spell, "Spell text."));
 
         using var doc = Parse(await MakeTools(entity: entities, lookup: lookup)
-            .search_entities("Divine Smite", type: "Spell", spellLevel: 2, edition: "2014"));
+            .search_entities("Divine Smite", type: "Spell", spellLevel: 2, edition: "2014", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.class.paladin");
         var text = doc.RootElement[0].GetProperty("text").GetString()!;
@@ -611,7 +611,7 @@ public class DndMcpToolsTests
             ("phb14.class.paladin", "Paladin", EntityType.Class, Paladin14Stored),
             ("xphb.class.paladin", "Paladin", EntityType.Class, Paladin24Text));
 
-        using var doc = Parse(await MakeTools(entity: entities, lookup: lookup).search_entities("Aura of Protection", edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities, lookup: lookup).search_entities("Aura of Protection", edition: "2014", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.class.paladin");
         doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2014] Aura of Protection. Starting")
@@ -627,7 +627,7 @@ public class DndMcpToolsTests
             _ => [Hit("xphb.subclass.mercy", "Warrior of Mercy", "XPHB", "Edition2024", EntityType.Subclass), Hit("phb.class.monk", "Monk", "PHB", "Edition2014")],
             new() { ["xphb.subclass.mercy"] = mercy, ["phb.class.monk"] = MonkFlurry });
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("name").GetString().Should().Be("Monk");
         doc.RootElement[1].GetProperty("text").GetString().Should().NotContain("Healing and Harm");
@@ -641,11 +641,11 @@ public class DndMcpToolsTests
             _ => [Hit("phb.class.monk", "Monk", "PHB", "Edition2014"), Hit("xphb.class.monk", "Monk", "XPHB", "Edition2024")],
             new() { ["phb.class.monk"] = MonkFlurry, ["xphb.class.monk"] = text2024 });
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows", edition: "2024"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows", edition: "2024", ct: TestContext.Current.CancellationToken));
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("xphb.class.monk");
         doc.RootElement[0].GetProperty("text").GetString().Should().StartWith("[2024] Flurry of Blows");
 
-        using var doc14 = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows", edition: "2014"));
+        using var doc14 = Parse(await MakeTools(entity: entities).search_entities("Flurry of Blows", edition: "2014", ct: TestContext.Current.CancellationToken));
         doc14.RootElement[0].GetProperty("id").GetString().Should().Be("phb.class.monk");
     }
 
@@ -691,7 +691,7 @@ public class DndMcpToolsTests
             new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered, ["xphb.class.sorcerer"] = "2024 sorcerer" });
 
         using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup)
-            .search_entities(SorcererQuery, topK: 6, edition: "2014"));
+            .search_entities(SorcererQuery, topK: 6, edition: "2014", ct: TestContext.Current.CancellationToken));
 
         var ids = doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).ToList();
         ids.Should().HaveCount(6);
@@ -707,7 +707,7 @@ public class DndMcpToolsTests
             _ => [Hit("xphb.class.sorcerer", "Sorcerer", "XPHB", "Edition2024")],
             new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered });
 
-        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities(SorcererQuery));
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities(SorcererQuery, ct: TestContext.Current.CancellationToken));
 
         doc.RootElement.GetArrayLength().Should().Be(1);
         entities.Fetched.Should().NotContain("phb14.class.sorcerer");
@@ -721,7 +721,7 @@ public class DndMcpToolsTests
                   Hit("phb14.spell.haste", "Haste", "PHB", "Edition2014", EntityType.Spell)],
             new() { ["phb14.spell.haste"] = "haste" });
 
-        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities("haste", edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities("haste", edition: "2014", ct: TestContext.Current.CancellationToken));
 
         entities.Fetched.Should().BeEmpty();
         doc.RootElement.GetArrayLength().Should().Be(2);
@@ -735,7 +735,7 @@ public class DndMcpToolsTests
             _ => [new EntitySearchResult("xphb.lore.haste", EntityType.Lore, "Haste", "XPHB", "Edition2024", null, [], "lore", 0.5f)],
             new() { ["phb14.lore.haste"] = "old lore" });
 
-        using var doc = Parse(await MakeTools(entity: entities, lookup: lookup).search_entities("haste", edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities, lookup: lookup).search_entities("haste", edition: "2014", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement.GetArrayLength().Should().Be(1);
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("xphb.lore.haste");
@@ -749,7 +749,7 @@ public class DndMcpToolsTests
             _ => [Hit("xphb.class.sorcerer", "Sorcerer", "XPHB", "Edition2024")],
             new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered });
 
-        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities(SorcererQuery, edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities(SorcererQuery, edition: "2014", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.class.sorcerer");
         var text = doc.RootElement[0].GetProperty("text").GetString()!;
@@ -771,7 +771,7 @@ public class DndMcpToolsTests
             _ => [Hit("xphb.class.sorcerer", "Sorcerer", "XPHB", "Edition2024")],
             new() { ["phb14.class.sorcerer"] = served });
 
-        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities(SorcererQuery, edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities(SorcererQuery, edition: "2014", ct: TestContext.Current.CancellationToken));
 
         var text = doc.RootElement[0].GetProperty("text").GetString()!;
         text.Should().StartWith("[2014] ").And.Contain("Quickened SPell").And.Contain("TwInned SPEll");
@@ -786,7 +786,7 @@ public class DndMcpToolsTests
             new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered });
 
         using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup)
-            .search_entities("tell me about zebras and quicken", edition: "2014"));
+            .search_entities("tell me about zebras and quicken", edition: "2014", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.class.sorcerer");
         doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] " + Sorcerer14Rendered[..240] + "…");
@@ -802,7 +802,7 @@ public class DndMcpToolsTests
             new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered, ["phb14.spell.haste"] = "Haste 2014 text" });
 
         using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup)
-            .search_entities(SorcererQuery, topK: 6, edition: "2014"));
+            .search_entities(SorcererQuery, topK: 6, edition: "2014", ct: TestContext.Current.CancellationToken));
 
         var ids = doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString()).ToList();
         ids.Should().HaveCount(6).And.OnlyHaveUniqueItems();
@@ -818,7 +818,7 @@ public class DndMcpToolsTests
             new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered });
 
         using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup)
-            .search_entities(SorcererQuery, topK: 3, edition: "2014"));
+            .search_entities(SorcererQuery, topK: 3, edition: "2014", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString())
             .Should().Equal("phb14.class.sorcerer", "l1", "l2");
@@ -831,7 +831,7 @@ public class DndMcpToolsTests
             _ => [Hit("xphb.spell.haste", "Haste", "XPHB", "Edition2024", EntityType.Spell)],
             new() { ["phb14.spell.haste"] = "Choose a willing creature that you can see within range." });
 
-        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities("haste", edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities, lookup: SorcererLookup).search_entities("haste", edition: "2014", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("phb14.spell.haste");
         doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] Choose a willing creature that you can see within range.");
@@ -850,7 +850,7 @@ public class DndMcpToolsTests
                   Hit("xphb.spell.c", "C", "XPHB", "Edition2024", EntityType.Spell)],
             new());
 
-        await MakeTools(entity: entities, lookup: lookup).search_entities("spells", edition: "2014");
+        await MakeTools(entity: entities, lookup: lookup).search_entities("spells", edition: "2014", ct: TestContext.Current.CancellationToken);
 
         entities.Fetched.Count(id => id.StartsWith("phb14", StringComparison.Ordinal)).Should().Be(2);
     }
@@ -862,7 +862,7 @@ public class DndMcpToolsTests
             _ => [Hit("phb14.class.sorcerer", "Sorcerer", "PHB", "Edition2014")],
             new() { ["phb14.class.sorcerer"] = Sorcerer14Rendered });
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities(SorcererQuery, edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities(SorcererQuery, edition: "2014", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("text").GetString().Should().Be("[2014] Sorcerer text");
     }
@@ -875,7 +875,7 @@ public class DndMcpToolsTests
             new() { ["phb14.class.rogue"] = Flavour + "\n" + RogueRendered });
 
         using var doc = Parse(await MakeTools(entity: entities)
-            .search_entities("Sneak Attack damage for rogues who rely on skill and stealth", edition: "2014"));
+            .search_entities("Sneak Attack damage for rogues who rely on skill and stealth", edition: "2014", ct: TestContext.Current.CancellationToken));
 
         var text = doc.RootElement[0].GetProperty("text").GetString()!;
         text.Should().StartWith("[2014] ").And.Contain("Sneak Attack. Beginning at 1st level");
@@ -895,7 +895,7 @@ public class DndMcpToolsTests
             ]
         });
 
-        var json = await tools.search_entities("concentration");
+        var json = await tools.search_entities("concentration", ct: TestContext.Current.CancellationToken);
 
         json.Should().Contain("\"page\":203");
         System.Text.RegularExpressions.Regex.Count(json, "\"page\"").Should().Be(1);
@@ -909,7 +909,7 @@ public class DndMcpToolsTests
             FusedResults = [new FusedCandidate("prose", "uuid", "Cover", "text", 0.9, "PlayerHandbook 2014", 197)]
         });
 
-        (await tools.search_dnd("cover")).Should()
+        (await tools.search_dnd("cover", ct: TestContext.Current.CancellationToken)).Should()
             .Contain("\"sourceBook\":\"PlayerHandbook 2014\"").And.Contain("\"page\":196");
     }
 
@@ -926,7 +926,7 @@ public class DndMcpToolsTests
         };
         var tools = MakeTools(entity: fakeEntity);
 
-        var result = await tools.search_entities("fireball");
+        var result = await tools.search_entities("fireball", ct: TestContext.Current.CancellationToken);
 
         result.Should().Contain("phb.spell.fireball");
         result.Should().Contain("Fireball");
@@ -938,7 +938,7 @@ public class DndMcpToolsTests
     {
         var tools = MakeTools();
 
-        var result = await tools.search_entities("xyzzy");
+        var result = await tools.search_entities("xyzzy", ct: TestContext.Current.CancellationToken);
 
         result.Should().Be("No entities found.");
     }
@@ -948,7 +948,7 @@ public class DndMcpToolsTests
     {
         var tools = MakeTools();
 
-        var result = await tools.search_entities("fireball", type: "NotARealType");
+        var result = await tools.search_entities("fireball", type: "NotARealType", ct: TestContext.Current.CancellationToken);
 
         result.Should().Be("No entities found.");
     }
@@ -960,7 +960,7 @@ public class DndMcpToolsTests
         var entities = new RecordingEntityService();
         var tools = MakeTools(entity: entities);
 
-        await tools.search_entities("Demogorgon", type: "Monster", sourceBook: "Mordenkainen's Tome of Foes");
+        await tools.search_entities("Demogorgon", type: "Monster", sourceBook: "Mordenkainen's Tome of Foes", ct: TestContext.Current.CancellationToken);
 
         entities.Queries[0].SourceBook.Should().Be("MTF");
     }
@@ -977,7 +977,7 @@ public class DndMcpToolsTests
             : [Spell("Disintegrate", "phb14.spell.disintegrate")]);
         var tools = MakeTools(entity: entities);
 
-        var json = await tools.search_entities("disintegrate spell", spellLevel: 7, sourceBook: "XGE");
+        var json = await tools.search_entities("disintegrate spell", spellLevel: 7, sourceBook: "XGE", ct: TestContext.Current.CancellationToken);
 
         json.Should().Contain("phb14.spell.disintegrate").And.NotContain("sequester");
         entities.Queries.Select(q => (q.SpellLevel, q.SourceBook)).Should().Equal((7, "XGE"), (null, null));
@@ -987,12 +987,12 @@ public class DndMcpToolsTests
     public async Task search_entities_keeps_the_filters_when_their_results_name_the_entity_or_nothing_named_is_found()
     {
         var named = new FuncEntityService(_ => [Spell("Fireball", "phb14.spell.fireball")]);
-        await MakeTools(entity: named).search_entities("Fireball", spellLevel: 3);
+        await MakeTools(entity: named).search_entities("Fireball", spellLevel: 3, ct: TestContext.Current.CancellationToken);
         named.Queries.Should().ContainSingle();
 
         // Nothing named either way: the model's filters stand ("fire spells of 3rd level").
         var unnamed = new FuncEntityService(q => q.SpellLevel == 3 ? [Spell("Fireball", "phb14.spell.fireball")] : [Spell("Wish", "phb14.spell.wish")]);
-        var json = await MakeTools(entity: unnamed).search_entities("fire damage", spellLevel: 3);
+        var json = await MakeTools(entity: unnamed).search_entities("fire damage", spellLevel: 3, ct: TestContext.Current.CancellationToken);
         json.Should().Contain("fireball").And.NotContain("wish");
     }
 
@@ -1000,7 +1000,7 @@ public class DndMcpToolsTests
     public async Task search_entities_returns_at_least_three_results()
     {
         var entities = new RecordingEntityService();
-        await MakeTools(entity: entities).search_entities("Niv-Mizzet", topK: 1);
+        await MakeTools(entity: entities).search_entities("Niv-Mizzet", topK: 1, ct: TestContext.Current.CancellationToken);
         entities.Queries[0].TopK.Should().Be(3);
     }
 
@@ -1010,7 +1010,7 @@ public class DndMcpToolsTests
         var entities = new RecordingEntityService { EmptyForBook = "MTF" };
         var tools = MakeTools(entity: entities);
 
-        var json = await tools.search_entities("Fireball", sourceBook: "MTF");
+        var json = await tools.search_entities("Fireball", sourceBook: "MTF", ct: TestContext.Current.CancellationToken);
 
         entities.Queries.Select(q => q.SourceBook).Should().Equal("MTF", null);
         json.Should().Contain("fireball");
@@ -1022,7 +1022,7 @@ public class DndMcpToolsTests
         var entities = new RecordingEntityService();
         var tools = MakeTools(entity: entities);
 
-        await tools.search_entities("Demogorgon", sourceBook: "Some Homebrew");
+        await tools.search_entities("Demogorgon", sourceBook: "Some Homebrew", ct: TestContext.Current.CancellationToken);
 
         entities.Queries.Should().ContainSingle().Which.SourceBook.Should().BeNull();
     }
@@ -1042,7 +1042,7 @@ public class DndMcpToolsTests
         };
         var tools = MakeTools(entity: entity);
 
-        var json = await tools.list_entities(type: "Monster", crMin: 5, crMax: 5, limit: 2);
+        var json = await tools.list_entities(type: "Monster", crMin: 5, crMax: 5, limit: 2, ct: TestContext.Current.CancellationToken);
 
         using var doc = System.Text.Json.JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -1073,7 +1073,7 @@ public class DndMcpToolsTests
         var fakeEntity = new FakeEntityService { GetResult = new EntityFullResult(envelope) };
         var tools = MakeTools(entity: fakeEntity);
 
-        var result = await tools.get_entity("phb.spell.fireball");
+        var result = await tools.get_entity("phb.spell.fireball", ct: TestContext.Current.CancellationToken);
 
         result.Should().Contain("phb.spell.fireball");
         result.Should().Contain("Fireball");
@@ -1085,7 +1085,7 @@ public class DndMcpToolsTests
     {
         var tools = MakeTools();
 
-        var result = await tools.get_entity("fake.id.does-not-exist");
+        var result = await tools.get_entity("fake.id.does-not-exist", ct: TestContext.Current.CancellationToken);
 
         result.Should().Be("Entity not found: fake.id.does-not-exist");
     }
@@ -1107,7 +1107,7 @@ public class DndMcpToolsTests
         };
         var tools = MakeTools(fused: (IFusedRetrievalService)fakeFused);
 
-        var result = await tools.search_dnd("fireball");
+        var result = await tools.search_dnd("fireball", ct: TestContext.Current.CancellationToken);
 
         result.Should().Contain("\"source\":\"entity\"");
         result.Should().Contain("\"source\":\"prose\"");
@@ -1120,7 +1120,7 @@ public class DndMcpToolsTests
     {
         var tools = MakeTools();
 
-        var result = await tools.search_dnd("xyzzy-nonexistent");
+        var result = await tools.search_dnd("xyzzy-nonexistent", ct: TestContext.Current.CancellationToken);
 
         result.Should().Be("No results found.");
     }
@@ -1130,7 +1130,7 @@ public class DndMcpToolsTests
     {
         var tools = MakeTools();
 
-        var result = await tools.search_dnd("");
+        var result = await tools.search_dnd("", ct: TestContext.Current.CancellationToken);
 
         result.Should().Be("Error: query must not be empty.");
     }
@@ -1151,7 +1151,7 @@ public class DndMcpToolsTests
             MonsterEnvelope("Stat block.", ["mm14.lore.doppelganger"]),
             LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")]));
 
-        var json = await tools.get_entity("mm14.monster.doppelganger");
+        var json = await tools.get_entity("mm14.monster.doppelganger", ct: TestContext.Current.CancellationToken);
 
         json.Should().Contain("\"lore\":\"Lore available: Doppelganger (p.83)\"");
         json.Should().NotContain("They mimic folk.");
@@ -1164,7 +1164,7 @@ public class DndMcpToolsTests
             MonsterEnvelope("Stat block.", ["mm14.lore.doppelganger"]),
             LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")]));
 
-        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true));
+        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true, ct: TestContext.Current.CancellationToken));
 
         doc.RootElement.GetProperty("lore").GetString().Should().Be("[Lore: Doppelganger, p.83]\nThey mimic folk.");
         doc.RootElement.GetProperty("canonicalText").GetString().Should().Contain("Stat block.");
@@ -1178,7 +1178,7 @@ public class DndMcpToolsTests
     {
         var tools = MakeTools(entity: new ByIdEntityService([MonsterEnvelope("Stat block.", [])]));
 
-        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true));
+        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true, ct: TestContext.Current.CancellationToken));
 
         doc.RootElement.TryGetProperty("lore", out _).Should().BeFalse();
         doc.RootElement.TryGetProperty("loreSources", out _).Should().BeFalse();
@@ -1197,7 +1197,7 @@ public class DndMcpToolsTests
             envelope,
             LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", new string('l', 8000))]));
 
-        var json = await tools.get_entity("mm14.monster.doppelganger", includeLore: true);
+        var json = await tools.get_entity("mm14.monster.doppelganger", includeLore: true, ct: TestContext.Current.CancellationToken);
         using var doc = Parse(json);
 
         var entity = doc.RootElement.GetProperty("canonicalText").GetString()!;
@@ -1215,7 +1215,7 @@ public class DndMcpToolsTests
             MonsterEnvelope(new string('e', 14500), ["mm14.lore.doppelganger"]),
             LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")]));
 
-        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true));
+        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true, ct: TestContext.Current.CancellationToken));
 
         doc.RootElement.GetProperty("lore").GetString().Should().StartWith("Lore available: Doppelganger (p.83)");
         doc.RootElement.TryGetProperty("loreSources", out _).Should().BeFalse();
@@ -1232,7 +1232,7 @@ public class DndMcpToolsTests
         var svc = new ByIdEntityService(ents, [Row("m1", "mm14.lore.a"), Row("m2", "mm14.lore.b"), Row("m3", "mm14.lore.c")]);
         var tools = MakeTools(entity: svc);
 
-        using var doc = Parse(await tools.search_entities("monsters"));
+        using var doc = Parse(await tools.search_entities("monsters", ct: TestContext.Current.CancellationToken));
 
         svc.BatchCalls.Should().ContainSingle().Which.Should().BeEquivalentTo(["mm14.lore.a", "mm14.lore.b", "mm14.lore.c"]);
         svc.SingleCalls.Should().BeEmpty();
@@ -1249,7 +1249,7 @@ public class DndMcpToolsTests
             MonsterEnvelope("Stat block.", ["mm14.lore.doppelganger"]),
             LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")], [hit]));
 
-        using var doc = Parse(await tools.search_entities("doppelganger"));
+        using var doc = Parse(await tools.search_entities("doppelganger", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("lore").GetString().Should().Be("Lore available: Doppelganger (p.83)");
     }
@@ -1270,7 +1270,7 @@ public class DndMcpToolsTests
             ]
         };
 
-        using var doc = Parse(await MakeTools(entity: svc, fused: fused).search_dnd("doppelganger"));
+        using var doc = Parse(await MakeTools(entity: svc, fused: fused).search_dnd("doppelganger", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("lore").GetString().Should().Be("Lore available: Doppelganger (p.83)");
         doc.RootElement[1].TryGetProperty("lore", out _).Should().BeFalse();
@@ -1288,7 +1288,7 @@ public class DndMcpToolsTests
             FusedResults = [new FusedCandidate("entity", "phb.spell.fireball", "Fireball", "3rd-level.", 0.9, "PHB")]
         };
 
-        using var doc = Parse(await MakeTools(entity: svc, fused: fused).search_dnd("fireball"));
+        using var doc = Parse(await MakeTools(entity: svc, fused: fused).search_dnd("fireball", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].TryGetProperty("lore", out _).Should().BeFalse();
         svc.BatchCalls.Should().BeEmpty();
@@ -1301,8 +1301,8 @@ public class DndMcpToolsTests
             MonsterEnvelope("Stat block.", ["mm14.lore.gone", "mm14.lore.doppelganger"]),
             LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")]));
 
-        (await tools.get_entity("mm14.monster.doppelganger")).Should().Contain("Lore available: Doppelganger (p.83)\"");
-        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true));
+        (await tools.get_entity("mm14.monster.doppelganger", ct: TestContext.Current.CancellationToken)).Should().Contain("Lore available: Doppelganger (p.83)\"");
+        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true, ct: TestContext.Current.CancellationToken));
         doc.RootElement.GetProperty("lore").GetString().Should().Be("[Lore: Doppelganger, p.83]\nThey mimic folk.");
     }
 
@@ -1326,7 +1326,7 @@ public class DndMcpToolsTests
              Snip("mm.monster.other", EntityType.Monster, "Other", "other"),
              Snip("mm.monster.basilisk", EntityType.Monster, "Basilisk", full[..240] + "…")]);
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("basilisk", topK: 3, edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("basilisk", topK: 3, edition: "2014", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("mm.monster.basilisk");
         doc.RootElement[0].GetProperty("text").GetString().Should().Contain(PetrifyingGaze);
@@ -1342,7 +1342,7 @@ public class DndMcpToolsTests
             [Snip("mm.lore.basilisk", EntityType.Lore, "Basilisk", "lore"),
              Snip("mm.monster.basilisk", EntityType.Monster, "Basilisk", "snippet")]);
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("basilisk eyes", topK: 3, edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("basilisk eyes", topK: 3, edition: "2014", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("mm.lore.basilisk");
         doc.RootElement[1].GetProperty("text").GetString().Should().NotContain(PetrifyingGaze);
@@ -1355,7 +1355,7 @@ public class DndMcpToolsTests
             [Snip("mm.lore.basilisk", EntityType.Lore, "Basilisk", "lore"),
              Snip("mm.monster.cockatrice", EntityType.Monster, "Cockatrice", "c")]);
 
-        using var doc = Parse(await MakeTools(entity: entities).search_entities("basilisk", topK: 3, edition: "2014"));
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("basilisk", topK: 3, edition: "2014", ct: TestContext.Current.CancellationToken));
 
         doc.RootElement[0].GetProperty("id").GetString().Should().Be("mm.lore.basilisk");
         doc.RootElement[1].GetProperty("id").GetString().Should().Be("mm.monster.cockatrice");

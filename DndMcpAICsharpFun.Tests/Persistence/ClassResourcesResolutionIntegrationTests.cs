@@ -15,8 +15,8 @@ namespace DndMcpAICsharpFun.Tests.Persistence;
 [Collection("postgres")]
 public sealed class ClassResourcesResolutionIntegrationTests(PostgresFixture pg) : IAsyncLifetime
 {
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private IDbContextFactory<AppDbContext> DbFactory()
     {
@@ -44,7 +44,7 @@ public sealed class ClassResourcesResolutionIntegrationTests(PostgresFixture pg)
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Barbarian", Level = 5 }] };
         var snapId = await SeedAsync(dbf, "barbarian", sheet, heroId: 1);
 
-        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf)).ResolveAsync(snapId, "class resources", DndVersion.Edition2014);
+        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf)).ResolveAsync(snapId, "class resources", DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         fact.Confidence.Should().Be("ok");
         fact.Components.Should().Contain(c => c.Label == "Barbarian Rages" && !string.IsNullOrWhiteSpace(c.Value));
@@ -59,7 +59,7 @@ public sealed class ClassResourcesResolutionIntegrationTests(PostgresFixture pg)
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Fighter", Level = 6 }] };
         var snapId = await SeedAsync(dbf, "fighter", sheet, heroId: 2);
 
-        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf)).ResolveAsync(snapId, "class resources", DndVersion.Edition2014);
+        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf)).ResolveAsync(snapId, "class resources", DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         fact.Confidence.Should().Be("ok");
         fact.Components.Should().ContainSingle(c => c.Label == "Fighter" && c.Value == "none");
@@ -72,10 +72,10 @@ public sealed class ClassResourcesResolutionIntegrationTests(PostgresFixture pg)
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Barbarian", Level = 5 }] };
         await using var db = pg.NewContext();
         db.HeroSnapshots.Add(new HeroSnapshot(0, 3, 1, "H", 5, DateTime.UtcNow, sheet));
-        await db.SaveChangesAsync();
-        var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 3).Select(s => s.Id).FirstAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 3).Select(s => s.Id).FirstAsync(TestContext.Current.CancellationToken);
 
-        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf)).ResolveAsync(snapId, "class resources", DndVersion.Edition2014);
+        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf)).ResolveAsync(snapId, "class resources", DndVersion.Edition2014, TestContext.Current.CancellationToken);
         fact.Confidence.Should().Be("needsReview");
     }
 }

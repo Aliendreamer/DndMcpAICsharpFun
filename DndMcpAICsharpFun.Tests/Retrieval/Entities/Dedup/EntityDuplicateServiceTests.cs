@@ -45,7 +45,7 @@ public sealed class EntityDuplicateServiceTests
     {
         var (_, service, phbId, xgeId) = await SeedAsync();
 
-        var report = await service.FindDuplicatesAsync();
+        var report = await service.FindDuplicatesAsync(TestContext.Current.CancellationToken);
 
         report.GroupCount.Should().Be(1);
         report.LoserCount.Should().Be(1);
@@ -59,7 +59,7 @@ public sealed class EntityDuplicateServiceTests
     {
         var (store, service, phbId, xgeId) = await SeedAsync();
 
-        var report = await service.CompactAsync(apply: false);
+        var report = await service.CompactAsync(apply: false, TestContext.Current.CancellationToken);
 
         report.GroupCount.Should().Be(1);
         report.Groups.Should().ContainSingle().Which.WinnerId.Should().Be(phbId);
@@ -71,7 +71,7 @@ public sealed class EntityDuplicateServiceTests
     {
         var (store, service, phbId, xgeId) = await SeedAsync();
 
-        await service.CompactAsync(apply: true);
+        await service.CompactAsync(apply: true, TestContext.Current.CancellationToken);
 
         store.Ids.Should().Contain(phbId);
         store.Ids.Should().NotContain(xgeId);

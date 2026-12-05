@@ -89,7 +89,7 @@ public class MinerUPdfConverterTests
 
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             // The converter POSTs to /file_parse.
             handler.Captured.Should().NotBeNull();
@@ -117,7 +117,7 @@ public class MinerUPdfConverterTests
         var pdfPath = await WriteTempPdfAsync();
         try
         {
-            await sut.ConvertAsync(pdfPath);
+            await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
             handler.CapturedBody.Should().NotBeNull();
             handler.CapturedBody!.Should().Contain("table_enable");
             handler.CapturedBody.Should().MatchRegex(@"table_enable[\s\S]{0,80}true");
@@ -143,7 +143,7 @@ public class MinerUPdfConverterTests
         var pdfPath = await WriteTempPdfAsync();
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             var table = doc.Items.Should().ContainSingle(i => i.Type == "table").Subject;
             table.Text.Should().Be("Draconic Ancestry"); // caption
@@ -192,7 +192,7 @@ public class MinerUPdfConverterTests
 
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
             var headings = doc.Items.Where(i => i.Type == "section_header").Select(i => i.Text).ToList();
 
             headings.Should().Contain("ACID SPLASH");   // merged name+school, cut at the school word
@@ -222,7 +222,7 @@ public class MinerUPdfConverterTests
 
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
             var headings = doc.Items
                 .Where(i => i.Type == "section_header")
                 .Select(i => i.Text)
@@ -261,7 +261,7 @@ public class MinerUPdfConverterTests
 
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
             var headings = doc.Items
                 .Where(i => i.Type == "section_header")
                 .Select(i => i.Text)
@@ -313,7 +313,7 @@ public class MinerUPdfConverterTests
 
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
             var headings = doc.Items
                 .Where(i => i.Type == "section_header")
                 .Select(i => i.Text)
@@ -357,7 +357,7 @@ public class MinerUPdfConverterTests
         var pdfPath = await WriteTempPdfAsync();
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             doc.Items.Should().ContainSingle("the one stat-line heading must produce exactly one item");
             doc.Items[0].Type.Should().Be("text", "a mis-tagged stat line must be demoted to text");
@@ -387,7 +387,7 @@ public class MinerUPdfConverterTests
         var pdfPath = await WriteTempPdfAsync();
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             var headings = doc.Items.Where(i => i.Type == "section_header").ToList();
             headings.Should().ContainSingle("only the spell name must be a section_header");
@@ -422,7 +422,7 @@ public class MinerUPdfConverterTests
         var pdfPath = await WriteTempPdfAsync();
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             // All these headings may be renamed (GNOME TRAITS → GNOME) but must stay as section_header.
             doc.Items.Should().ContainSingle();
@@ -453,7 +453,7 @@ public class MinerUPdfConverterTests
         var pdfPath = await WriteTempPdfAsync();
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
             var headings = doc.Items.Where(i => i.Type == "section_header").Select(i => i.Text).ToList();
 
             headings.Should().Contain("CLOUD OF DAGGERS",
@@ -482,7 +482,7 @@ public class MinerUPdfConverterTests
         var pdfPath = await WriteTempPdfAsync();
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
             var headings = doc.Items.Where(i => i.Type == "section_header").Select(i => i.Text).ToList();
 
             headings.Should().Contain("DISGUISE SELF",
@@ -509,7 +509,7 @@ public class MinerUPdfConverterTests
         var pdfPath = await WriteTempPdfAsync();
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
             var headings = doc.Items.Where(i => i.Type == "section_header").Select(i => i.Text).ToList();
 
             headings.Should().Contain("BLINDNESS/DEAFNESS",
@@ -536,7 +536,7 @@ public class MinerUPdfConverterTests
         var pdfPath = await WriteTempPdfAsync();
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             doc.Items.Should().NotContain(i => i.Type == "section_header",
                 "a prose block with no leading spell-header structure must not emit a synthetic section_header");
@@ -565,7 +565,7 @@ public class MinerUPdfConverterTests
         var pdfPath = await WriteTempPdfAsync();
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
             var headings = doc.Items.Where(i => i.Type == "section_header").Select(i => i.Text).ToList();
 
             headings.Should().Contain("GREATER RESTORATION",
@@ -592,7 +592,7 @@ public class MinerUPdfConverterTests
         var pdfPath = await WriteTempPdfAsync();
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
             var headings = doc.Items.Where(i => i.Type == "section_header").Select(i => i.Text).ToList();
 
             headings.Should().Contain("SHIELD OF FAITH",
@@ -619,7 +619,7 @@ public class MinerUPdfConverterTests
         var pdfPath = await WriteTempPdfAsync();
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             doc.Items.Should().NotContain(i => i.Type == "section_header",
                 "a level-first spell-list row produces an empty name from StripLevelSchool and must not be promoted");
@@ -645,7 +645,7 @@ public class MinerUPdfConverterTests
         var pdfPath = await WriteTempPdfAsync();
         try
         {
-            var doc = await sut.ConvertAsync(pdfPath);
+            var doc = await sut.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             doc.Items.Should().NotContain(i => i.Type == "section_header",
                 "a long prose line (>55 chars) containing a school word must not be promoted to a section_header");

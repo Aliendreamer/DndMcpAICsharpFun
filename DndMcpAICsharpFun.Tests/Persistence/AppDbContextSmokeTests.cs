@@ -9,19 +9,19 @@ namespace DndMcpAICsharpFun.Tests.Persistence;
 [Collection("postgres")]
 public sealed class AppDbContextSmokeTests(PostgresFixture pg) : IAsyncLifetime
 {
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task All_DbSets_are_queryable_on_a_fresh_migrated_database()
     {
         await using var db = pg.NewContext();
-        (await db.Users.CountAsync()).Should().Be(0);
-        (await db.Campaigns.CountAsync()).Should().Be(0);
-        (await db.Heroes.CountAsync()).Should().Be(0);
-        (await db.HeroSnapshots.CountAsync()).Should().Be(0);
-        (await db.ChatTurns.CountAsync()).Should().Be(0);
-        (await db.IngestionRecords.CountAsync()).Should().Be(0);
+        (await db.Users.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+        (await db.Campaigns.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+        (await db.Heroes.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+        (await db.HeroSnapshots.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+        (await db.ChatTurns.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+        (await db.IngestionRecords.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
     }
 
     [Fact]
@@ -31,12 +31,12 @@ public sealed class AppDbContextSmokeTests(PostgresFixture pg) : IAsyncLifetime
         {
             db.HeroSnapshots.Add(new HeroSnapshot(0, 1, 1, "S1", 5,
                 DateTime.UtcNow, new CharacterSheet { Race = "Dwarf", Classes = [new ClassLevel { Class = "Cleric", Level = 5 }] }));
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         await using (var db = pg.NewContext())
         {
-            var snap = await db.HeroSnapshots.SingleAsync();
+            var snap = await db.HeroSnapshots.SingleAsync(TestContext.Current.CancellationToken);
             snap.Sheet.Level.Should().Be(5);
             snap.Sheet.Race.Should().Be("Dwarf");
             snap.Sheet.Class.Should().Be("Cleric");
@@ -56,7 +56,7 @@ public sealed class AppDbContextSmokeTests(PostgresFixture pg) : IAsyncLifetime
                 $"""
                 INSERT INTO "HeroSnapshots" ("HeroId", "SessionNumber", "SessionLabel", "Level", "CreatedAt", "CharacterJson")
                 VALUES ({1L}, {1}, {"S1"}, {1}, {DateTime.UtcNow}, {"{not valid json"})
-                """);
+                """, TestContext.Current.CancellationToken);
         }
 
         await using var read = pg.NewContext();

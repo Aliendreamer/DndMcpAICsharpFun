@@ -17,10 +17,10 @@ public class ProjectTablesConsoleTests
         var (dir, fiveDir, canon) = Fixtures.OfficialBook("PHB");
         try
         {
-            var res = await ProjectTablesRunner.RunOneAsync(canon, fiveDir, new CanonicalJsonLoader(), new CanonicalJsonWriter(), default);
+            var res = await ProjectTablesRunner.RunOneAsync(canon, fiveDir, new CanonicalJsonLoader(), new CanonicalJsonWriter(), TestContext.Current.CancellationToken);
             res.Skipped.Should().BeFalse();
 
-            var reloaded = await new CanonicalJsonLoader().LoadAsync(canon, default);
+            var reloaded = await new CanonicalJsonLoader().LoadAsync(canon, TestContext.Current.CancellationToken);
             var ids = reloaded.Tables.Select(t => t.Id).ToList();
             ids.Should().Contain("phb14.table.draconic-ancestry").And.Contain("phb14.table.breath-damage-by-tier").And.OnlyHaveUniqueItems();
             ids.Should().Contain("phb14.table.life-domain-spells");
@@ -40,10 +40,10 @@ public class ProjectTablesConsoleTests
         var (dir, fiveDir, canon) = Fixtures.HomebrewBook();
         try
         {
-            var before = await File.ReadAllTextAsync(canon);
-            var res = await ProjectTablesRunner.RunOneAsync(canon, fiveDir, new CanonicalJsonLoader(), new CanonicalJsonWriter(), default);
+            var before = await File.ReadAllTextAsync(canon, TestContext.Current.CancellationToken);
+            var res = await ProjectTablesRunner.RunOneAsync(canon, fiveDir, new CanonicalJsonLoader(), new CanonicalJsonWriter(), TestContext.Current.CancellationToken);
             res.Skipped.Should().BeTrue();
-            (await File.ReadAllTextAsync(canon)).Should().Be(before);
+            (await File.ReadAllTextAsync(canon, TestContext.Current.CancellationToken)).Should().Be(before);
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -57,10 +57,10 @@ public class ProjectTablesConsoleTests
         var (dir, fiveDir, canon) = Fixtures.OfficialBookEmptyData("MM");
         try
         {
-            var before = await File.ReadAllTextAsync(canon);
-            var res = await ProjectTablesRunner.RunOneAsync(canon, fiveDir, new CanonicalJsonLoader(), new CanonicalJsonWriter(), default);
+            var before = await File.ReadAllTextAsync(canon, TestContext.Current.CancellationToken);
+            var res = await ProjectTablesRunner.RunOneAsync(canon, fiveDir, new CanonicalJsonLoader(), new CanonicalJsonWriter(), TestContext.Current.CancellationToken);
             res.Skipped.Should().BeTrue();
-            (await File.ReadAllTextAsync(canon)).Should().Be(before);
+            (await File.ReadAllTextAsync(canon, TestContext.Current.CancellationToken)).Should().Be(before);
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -71,9 +71,9 @@ public class ProjectTablesConsoleTests
         var (dir, fiveDir, canon) = Fixtures.OfficialBookOnlySubclassSpells();
         try
         {
-            var res = await ProjectTablesRunner.RunOneAsync(canon, fiveDir, new CanonicalJsonLoader(), new CanonicalJsonWriter(), default);
+            var res = await ProjectTablesRunner.RunOneAsync(canon, fiveDir, new CanonicalJsonLoader(), new CanonicalJsonWriter(), TestContext.Current.CancellationToken);
             res.Skipped.Should().BeFalse();
-            var reloaded = await new CanonicalJsonLoader().LoadAsync(canon, default);
+            var reloaded = await new CanonicalJsonLoader().LoadAsync(canon, TestContext.Current.CancellationToken);
             var ids = reloaded.Tables.Select(t => t.Id).ToList();
             ids.Should().Contain("scag.table.existing-minerU", "existing tables are preserved, not wiped");
             ids.Should().Contain("scag.table.storm-sorcery-spells", "subclass-spells are added");

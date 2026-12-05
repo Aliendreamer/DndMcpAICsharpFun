@@ -64,7 +64,7 @@ public sealed class ExtractEntitiesEndpointTests
         var (client, tracker, _) = await BuildClientAsync(tempDir);
         tracker.GetByIdAsync(9999, Arg.Any<CancellationToken>()).Returns((IngestionRecord?)null);
 
-        var response = await client.PostAsync("/admin/books/9999/extract-entities", null);
+        var response = await client.PostAsync("/admin/books/9999/extract-entities", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -77,7 +77,7 @@ public sealed class ExtractEntitiesEndpointTests
         tracker.GetByIdAsync(1, Arg.Any<CancellationToken>())
             .Returns(MakeRecord(1, IngestionStatus.EntitiesExtracting));
 
-        var response = await client.PostAsync("/admin/books/1/extract-entities", null);
+        var response = await client.PostAsync("/admin/books/1/extract-entities", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         queue.DidNotReceiveWithAnyArgs().TryEnqueue(default!);
@@ -92,7 +92,7 @@ public sealed class ExtractEntitiesEndpointTests
             .Returns(MakeRecord(1, IngestionStatus.EntitiesExtracting));
         queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(true);
 
-        var response = await client.PostAsync("/admin/books/1/extract-entities?force=true", null);
+        var response = await client.PostAsync("/admin/books/1/extract-entities?force=true", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         queue.Received(1).TryEnqueue(Arg.Is<IngestionWorkItem>(i =>
@@ -107,13 +107,13 @@ public sealed class ExtractEntitiesEndpointTests
         try
         {
             var canonicalPath = Path.Combine(tempDir, "test-book.json");
-            await File.WriteAllTextAsync(canonicalPath, "{}");
+            await File.WriteAllTextAsync(canonicalPath, "{}", TestContext.Current.CancellationToken);
 
             var (client, tracker, queue) = await BuildClientAsync(tempDir);
             tracker.GetByIdAsync(1, Arg.Any<CancellationToken>())
                 .Returns(MakeRecord(1));
 
-            var response = await client.PostAsync("/admin/books/1/extract-entities", null);
+            var response = await client.PostAsync("/admin/books/1/extract-entities", null, TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
             queue.DidNotReceiveWithAnyArgs().TryEnqueue(default!);
@@ -129,14 +129,14 @@ public sealed class ExtractEntitiesEndpointTests
         try
         {
             var canonicalPath = Path.Combine(tempDir, "test-book.json");
-            await File.WriteAllTextAsync(canonicalPath, "{}");
+            await File.WriteAllTextAsync(canonicalPath, "{}", TestContext.Current.CancellationToken);
 
             var (client, tracker, queue) = await BuildClientAsync(tempDir);
             tracker.GetByIdAsync(1, Arg.Any<CancellationToken>())
                 .Returns(MakeRecord(1));
             queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(true);
 
-            var response = await client.PostAsync("/admin/books/1/extract-entities?force=true", null);
+            var response = await client.PostAsync("/admin/books/1/extract-entities?force=true", null, TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
             queue.Received(1).TryEnqueue(Arg.Is<IngestionWorkItem>(i =>
@@ -154,14 +154,14 @@ public sealed class ExtractEntitiesEndpointTests
         {
             // errorsOnly requires an existing canonical file — create one
             var canonicalPath = Path.Combine(tempDir, "test-book.json");
-            await File.WriteAllTextAsync(canonicalPath, "{}");
+            await File.WriteAllTextAsync(canonicalPath, "{}", TestContext.Current.CancellationToken);
 
             var (client, tracker, queue) = await BuildClientAsync(tempDir);
             tracker.GetByIdAsync(1, Arg.Any<CancellationToken>())
                 .Returns(MakeRecord(1));
             queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(true);
 
-            var response = await client.PostAsync("/admin/books/1/extract-entities?errorsOnly=true", null);
+            var response = await client.PostAsync("/admin/books/1/extract-entities?errorsOnly=true", null, TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
             queue.Received(1).TryEnqueue(Arg.Is<IngestionWorkItem>(i =>
@@ -183,7 +183,7 @@ public sealed class ExtractEntitiesEndpointTests
             tracker.GetByIdAsync(1, Arg.Any<CancellationToken>())
                 .Returns(MakeRecord(1));
 
-            var response = await client.PostAsync("/admin/books/1/extract-entities?force=true&errorsOnly=true", null);
+            var response = await client.PostAsync("/admin/books/1/extract-entities?force=true&errorsOnly=true", null, TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         }
@@ -199,7 +199,7 @@ public sealed class ExtractEntitiesEndpointTests
             .Returns(MakeRecord(1));
         queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(false);
 
-        var response = await client.PostAsync("/admin/books/1/extract-entities", null);
+        var response = await client.PostAsync("/admin/books/1/extract-entities", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -216,7 +216,7 @@ public sealed class ExtractEntitiesEndpointTests
                 .Returns(MakeRecord(1));
             // No canonical file created in tempDir
 
-            var response = await client.PostAsync("/admin/books/1/extract-entities?errorsOnly=true", null);
+            var response = await client.PostAsync("/admin/books/1/extract-entities?errorsOnly=true", null, TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         }

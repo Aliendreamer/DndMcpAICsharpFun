@@ -44,7 +44,7 @@ public class SchemaGenerationTests
         var schemaPath = Path.Combine(AppContext.BaseDirectory, "Schemas", "canonical", $"{schemaName}.schema.json");
         File.Exists(schemaPath).Should().BeTrue($"expected schema at {schemaPath}");
 
-        var schema = await JsonSchema.FromFileAsync(schemaPath);
+        var schema = await JsonSchema.FromFileAsync(schemaPath, TestContext.Current.CancellationToken);
         var fieldsJson = entity.Fields.GetRawText();
         var errors = schema.Validate(fieldsJson);
         errors.Should().BeEmpty(string.Join(", ", errors.Select(e => e.ToString())));

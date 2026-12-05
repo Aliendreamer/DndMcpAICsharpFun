@@ -22,7 +22,7 @@ public sealed class StructureBlockExtractorTests
             .Returns(Task.FromResult(SampleDoc));
         var sut = new StructureBlockExtractor(converter, NullLogger<StructureBlockExtractor>.Instance);
 
-        var result = await sut.ExtractBlocksAsync("/tmp/fake.pdf");
+        var result = await sut.ExtractBlocksAsync("/tmp/fake.pdf", TestContext.Current.CancellationToken);
         var blocks = result.Blocks.ToList();
 
         Assert.Equal(4, blocks.Count);
@@ -56,7 +56,7 @@ public sealed class StructureBlockExtractorTests
             .Returns(Task.FromResult(doc));
         var sut = new StructureBlockExtractor(converter, NullLogger<StructureBlockExtractor>.Instance);
 
-        var result = await sut.ExtractBlocksAsync("/tmp/x.pdf");
+        var result = await sut.ExtractBlocksAsync("/tmp/x.pdf", TestContext.Current.CancellationToken);
         var blocks = result.Blocks.ToList();
 
         Assert.Equal(2, blocks.Count);

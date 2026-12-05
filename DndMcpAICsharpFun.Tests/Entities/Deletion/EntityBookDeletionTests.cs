@@ -34,7 +34,7 @@ public class EntityBookDeletionTests
         var canonicalDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
         Directory.CreateDirectory(canonicalDir);
         var canonicalPath = Path.Combine(canonicalDir, "test-book.json");
-        await File.WriteAllTextAsync(canonicalPath, "{}");
+        await File.WriteAllTextAsync(canonicalPath, "{}", TestContext.Current.CancellationToken);
 
         var svc = new BookDeletionService(
             tracker,

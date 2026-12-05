@@ -14,8 +14,8 @@ namespace DndMcpAICsharpFun.Tests.Persistence;
 [Collection("postgres")]
 public sealed class MulticlassSlotTableSeederTests(PostgresFixture pg) : IAsyncLifetime
 {
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private MulticlassSlotTableSeeder CreateSeeder()
     {
@@ -31,14 +31,14 @@ public sealed class MulticlassSlotTableSeederTests(PostgresFixture pg) : IAsyncL
     public async Task Seeds_20_rows_and_cites_phb_and_is_idempotent()
     {
         var seeder = CreateSeeder();
-        await seeder.SeedAsync(default);
-        await seeder.SeedAsync(default); // second call must not duplicate
+        await seeder.SeedAsync(TestContext.Current.CancellationToken);
+        await seeder.SeedAsync(TestContext.Current.CancellationToken); // second call must not duplicate
 
         await using var db = pg.NewContext();
         var table = await db.StructuredTables
-            .SingleAsync(t => t.CanonicalId == MulticlassSlotTableSeeder.TableId);
+            .SingleAsync(t => t.CanonicalId == MulticlassSlotTableSeeder.TableId, TestContext.Current.CancellationToken);
         var rows = await db.StructuredTableRows
-            .Where(r => r.TableId == table.Id).OrderBy(r => r.RowIndex).ToListAsync();
+            .Where(r => r.TableId == table.Id).OrderBy(r => r.RowIndex).ToListAsync(TestContext.Current.CancellationToken);
 
         rows.Should().HaveCount(20);
 
@@ -55,14 +55,14 @@ public sealed class MulticlassSlotTableSeederTests(PostgresFixture pg) : IAsyncL
     public async Task Seeds_half_caster_table_with_20_rows_and_cites_phb()
     {
         var seeder = CreateSeeder();
-        await seeder.SeedAsync(default);
-        await seeder.SeedAsync(default); // second call must not duplicate
+        await seeder.SeedAsync(TestContext.Current.CancellationToken);
+        await seeder.SeedAsync(TestContext.Current.CancellationToken); // second call must not duplicate
 
         await using var db = pg.NewContext();
         var table = await db.StructuredTables
-            .SingleAsync(t => t.CanonicalId == MulticlassSlotTableSeeder.HalfCasterTableId);
+            .SingleAsync(t => t.CanonicalId == MulticlassSlotTableSeeder.HalfCasterTableId, TestContext.Current.CancellationToken);
         var rows = await db.StructuredTableRows
-            .Where(r => r.TableId == table.Id).OrderBy(r => r.RowIndex).ToListAsync();
+            .Where(r => r.TableId == table.Id).OrderBy(r => r.RowIndex).ToListAsync(TestContext.Current.CancellationToken);
 
         rows.Should().HaveCount(20);
 
@@ -78,14 +78,14 @@ public sealed class MulticlassSlotTableSeederTests(PostgresFixture pg) : IAsyncL
     public async Task Seeds_third_caster_table_with_20_rows_and_cites_phb()
     {
         var seeder = CreateSeeder();
-        await seeder.SeedAsync(default);
-        await seeder.SeedAsync(default); // second call must not duplicate
+        await seeder.SeedAsync(TestContext.Current.CancellationToken);
+        await seeder.SeedAsync(TestContext.Current.CancellationToken); // second call must not duplicate
 
         await using var db = pg.NewContext();
         var table = await db.StructuredTables
-            .SingleAsync(t => t.CanonicalId == MulticlassSlotTableSeeder.ThirdCasterTableId);
+            .SingleAsync(t => t.CanonicalId == MulticlassSlotTableSeeder.ThirdCasterTableId, TestContext.Current.CancellationToken);
         var rows = await db.StructuredTableRows
-            .Where(r => r.TableId == table.Id).OrderBy(r => r.RowIndex).ToListAsync();
+            .Where(r => r.TableId == table.Id).OrderBy(r => r.RowIndex).ToListAsync(TestContext.Current.CancellationToken);
 
         rows.Should().HaveCount(20);
 
@@ -101,7 +101,7 @@ public sealed class MulticlassSlotTableSeederTests(PostgresFixture pg) : IAsyncL
     public async Task Seeds_2024_tables_under_phb24_ids_citing_xphb()
     {
         var seeder = CreateSeeder();
-        await seeder.SeedAsync(default);
+        await seeder.SeedAsync(TestContext.Current.CancellationToken);
 
         await using var db = pg.NewContext();
         foreach (var (id, level, expected) in new[]
@@ -113,8 +113,8 @@ public sealed class MulticlassSlotTableSeederTests(PostgresFixture pg) : IAsyncL
             ("phb24.table.third-caster-slots", 3, new[] { "2", "0", "0" }),
         })
         {
-            var table = await db.StructuredTables.SingleAsync(t => t.CanonicalId == id);
-            var rows = await db.StructuredTableRows.Where(r => r.TableId == table.Id).OrderBy(r => r.RowIndex).ToListAsync();
+            var table = await db.StructuredTables.SingleAsync(t => t.CanonicalId == id, TestContext.Current.CancellationToken);
+            var rows = await db.StructuredTableRows.Where(r => r.TableId == table.Id).OrderBy(r => r.RowIndex).ToListAsync(TestContext.Current.CancellationToken);
             rows.Should().HaveCount(20);
             var cells = JsonSerializer.Deserialize<List<CanonicalCell>>(rows[level - 1].CellsJson)!;
             cells[0].Value.Should().Be(level.ToString());

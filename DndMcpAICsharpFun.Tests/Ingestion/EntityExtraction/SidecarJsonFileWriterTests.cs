@@ -17,12 +17,12 @@ public sealed class SidecarJsonFileWriterTests
         var path = Path.Combine(dir, "sidecar.json");
         try
         {
-            await SidecarJsonFileWriter.WriteAsync(path, new List<string> { "first" }, Options, default);
+            await SidecarJsonFileWriter.WriteAsync(path, new List<string> { "first" }, Options, TestContext.Current.CancellationToken);
             File.Exists(path).Should().BeTrue();
 
-            await SidecarJsonFileWriter.WriteAsync(path, new List<string> { "second", "third" }, Options, default);
+            await SidecarJsonFileWriter.WriteAsync(path, new List<string> { "second", "third" }, Options, TestContext.Current.CancellationToken);
 
-            var json = await File.ReadAllTextAsync(path);
+            var json = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
             json.Should().NotContain("first");
             json.Should().Contain("second").And.Contain("third");
 
@@ -44,7 +44,7 @@ public sealed class SidecarJsonFileWriterTests
         var path = Path.Combine(dir, "sidecar.json");
         try
         {
-            await SidecarJsonFileWriter.WriteAsync(path, new List<string> { "only" }, Options, default);
+            await SidecarJsonFileWriter.WriteAsync(path, new List<string> { "only" }, Options, TestContext.Current.CancellationToken);
 
             File.Exists(path).Should().BeTrue();
             Directory.GetFiles(dir).Should().ContainSingle().Which.Should().Be(path);

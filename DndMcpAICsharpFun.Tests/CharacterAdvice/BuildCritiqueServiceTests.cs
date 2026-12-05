@@ -114,8 +114,8 @@ file sealed class FakeEdition2024FighterRetrievalService : IEntityRetrievalServi
 [Collection("postgres")]
 public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifetime
 {
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private IDbContextFactory<AppDbContext> DbFactory()
     {
@@ -198,7 +198,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
             FighterSheet(5, "Champion", "Fighting Style", "Second Wind"));
         var service = BuildService(out _);
 
-        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, default);
+        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, TestContext.Current.CancellationToken);
 
         c.Findings.Should().Contain(f => f.Kind == CritiqueKind.UntakenChoice
             && f.Observation.Contains("Extra Attack"));
@@ -216,7 +216,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
             FighterSheet(3, "", "Fighting Style", "Second Wind"));
         var service = BuildService(out _);
 
-        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, default);
+        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, TestContext.Current.CancellationToken);
 
         c.Findings.Should().Contain(f => f.Kind == CritiqueKind.UntakenChoice
             && f.Observation.Contains("subclass", StringComparison.OrdinalIgnoreCase));
@@ -231,7 +231,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
             FighterSheet(5, "Champion", "Fighting Style", "Second Wind", "Extra-Attack"));
         var service = BuildService(out _);
 
-        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, default);
+        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, TestContext.Current.CancellationToken);
 
         c.Findings.Should().NotContain(f => f.Kind == CritiqueKind.UntakenChoice
             && f.Observation.Contains("Extra Attack"));
@@ -259,7 +259,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
         var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet);
         var service = BuildService(out _);
 
-        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, default);
+        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, TestContext.Current.CancellationToken);
 
         c.Findings.Should().Contain(f => f.Kind == CritiqueKind.StatConsistency);
     }
@@ -288,7 +288,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
         var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet);
         var service = BuildService(out _);
 
-        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, default);
+        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, TestContext.Current.CancellationToken);
 
         c.Findings.Should().NotContain(f => f.Kind == CritiqueKind.StatConsistency
             && f.Observation.Contains("spell slots"));
@@ -311,7 +311,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
         var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet);
         var service = BuildService(out _);
 
-        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, default);
+        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, TestContext.Current.CancellationToken);
 
         c.Findings.Should().Contain(f => f.Kind == CritiqueKind.AbilityAlignment);
     }
@@ -327,7 +327,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
         var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet);
         var service = BuildService(out _);
 
-        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, default);
+        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, TestContext.Current.CancellationToken);
 
         c.Findings.Should().NotContain(f => f.Kind == CritiqueKind.AbilityAlignment);
     }
@@ -339,7 +339,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
         var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet);
         var service = BuildService(out _);
 
-        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, default);
+        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, TestContext.Current.CancellationToken);
 
         c.Findings.Should().BeEmpty();
     }
@@ -352,7 +352,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
         var fake = new FakeEdition2024FighterRetrievalService();
         var service = BuildService(out _, fake);
 
-        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, default);
+        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, TestContext.Current.CancellationToken);
 
         fake.Queries.Should().NotBeEmpty().And.OnlyContain(q => q.Edition == "Edition2024");
         c.Findings.Should().Contain(f => f.Kind == CritiqueKind.UntakenChoice
@@ -368,7 +368,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
         var fake = new FakeEdition2024FighterRetrievalService();
         var service = BuildService(out _, fake);
 
-        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, default);
+        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, TestContext.Current.CancellationToken);
 
         fake.Queries.Should().OnlyContain(q => q.Edition == "Edition2014");
         c.Findings.Should().NotContain(f => f.Kind == CritiqueKind.UntakenChoice);

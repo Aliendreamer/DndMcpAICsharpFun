@@ -10,8 +10,8 @@ public sealed class UserRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly UserRepository _repo = new(new TestDb(pg));
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task CreateAsync_ReturnsNewUserId_MatchingStoredRecord()

@@ -15,8 +15,8 @@ namespace DndMcpAICsharpFun.Tests.Persistence;
 [Collection("postgres")]
 public sealed class ProjectedDraconicResolutionIntegrationTests(PostgresFixture pg) : IAsyncLifetime
 {
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private IDbContextFactory<AppDbContext> DbFactory()
     {
@@ -70,7 +70,7 @@ public sealed class ProjectedDraconicResolutionIntegrationTests(PostgresFixture 
         var snapshotId = await SeedBlackDragonbornAsync(level: 5);
         var svc = BuildService();
 
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014);
+        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         fact.Confidence.Should().Be("ok", "the projected normalized table + choiceset fully drive resolution");
         fact.Value.Should().Contain("5 by 30 ft. line");

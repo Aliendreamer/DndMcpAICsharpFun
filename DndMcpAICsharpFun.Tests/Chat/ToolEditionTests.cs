@@ -18,8 +18,8 @@ namespace DndMcpAICsharpFun.Tests.Chat;
 public sealed class ToolEditionTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly CampaignRepository _campaigns = new(new TestDb(pg));
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task AskRules_UsesChatEdition()

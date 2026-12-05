@@ -127,7 +127,7 @@ public sealed class BuildRecommenderServiceTests
         var options = new EntityOptionProvider(fake);
         var sut = new BuildRecommenderService(fake, options);
 
-        var rec = await sut.RecommendBuildOptionsAsync("Fighter", "a tanky front-liner", null, DndVersion.Edition2014, default);
+        var rec = await sut.RecommendBuildOptionsAsync("Fighter", "a tanky front-liner", null, DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         rec.ClassInCorpus.Should().BeTrue();
         rec.HitDie.Should().Be("d10");
@@ -159,7 +159,7 @@ public sealed class BuildRecommenderServiceTests
         var options = new EntityOptionProvider(fake);
         var sut = new BuildRecommenderService(fake, options);
 
-        var rec = await sut.RecommendBuildOptionsAsync("Artificer", "a gadgeteer", null, DndVersion.Edition2014, default);
+        var rec = await sut.RecommendBuildOptionsAsync("Artificer", "a gadgeteer", null, DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         rec.ClassInCorpus.Should().BeFalse();
         rec.AvailableClasses.Should().Contain("Fighter");
@@ -195,7 +195,7 @@ public sealed class BuildRecommenderServiceTests
         var options = new EntityOptionProvider(fake);
         var sut = new BuildRecommenderService(fake, options);
 
-        var rec = await sut.RecommendBuildOptionsAsync("Wizard", concept, null, DndVersion.Edition2014, default);
+        var rec = await sut.RecommendBuildOptionsAsync("Wizard", concept, null, DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         rec.ClassInCorpus.Should().BeTrue();
         rec.SpellcastingAbility.Should().Be("int");
@@ -242,7 +242,7 @@ public sealed class BuildRecommenderServiceTests
         var options = new EntityOptionProvider(fake);
         var sut = new BuildRecommenderService(fake, options);
 
-        var rec = await sut.RecommendBuildOptionsAsync("Wizard", concept, targetLevel, DndVersion.Edition2014, default);
+        var rec = await sut.RecommendBuildOptionsAsync("Wizard", concept, targetLevel, DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         rec.ClassInCorpus.Should().BeTrue();
         spellLevelsQueried.Should().BeEquivalentTo(expectedLevels);
@@ -269,7 +269,7 @@ public sealed class BuildRecommenderServiceTests
         };
         var sut = new BuildRecommenderService(fake, new EntityOptionProvider(fake));
 
-        var rec = await sut.RecommendBuildOptionsAsync("Fighter", "a tank", null, DndVersion.Edition2024, default);
+        var rec = await sut.RecommendBuildOptionsAsync("Fighter", "a tank", null, DndVersion.Edition2024, TestContext.Current.CancellationToken);
 
         rec.ClassInCorpus.Should().BeTrue();
         rec.HitDie.Should().Be("d10", "the Edition2024 Fighter is the grounded one");

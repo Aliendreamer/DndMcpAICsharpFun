@@ -21,7 +21,7 @@ public sealed class EditionPinnedToolsTests
         var pinned = EditionPinnedTools.Pin([Search("search_entities", seen)], DndVersion.Edition2014);
 
         var tool = pinned.OfType<AIFunction>().Single();
-        await tool.InvokeAsync(new AIFunctionArguments(new Dictionary<string, object?> { ["query"] = "x", ["edition"] = "2024" }));
+        await tool.InvokeAsync(new AIFunctionArguments(new Dictionary<string, object?> { ["query"] = "x", ["edition"] = "2024" }), TestContext.Current.CancellationToken);
 
         seen.Should().Equal("2014");
     }
@@ -36,7 +36,7 @@ public sealed class EditionPinnedToolsTests
         var pinned = EditionPinnedTools.Pin([Search(name, seen)], DndVersion.Edition2024);
 
         await pinned.OfType<AIFunction>().Single()
-            .InvokeAsync(new AIFunctionArguments(new Dictionary<string, object?> { ["query"] = "x" }));
+            .InvokeAsync(new AIFunctionArguments(new Dictionary<string, object?> { ["query"] = "x" }), TestContext.Current.CancellationToken);
 
         seen.Should().Equal("2024");
     }

@@ -26,8 +26,8 @@ public sealed class ResolveCharacterFeatureToolTests(PostgresFixture pg) : IAsyn
     private static readonly string DragonbornSlicePath =
         TestPaths.RepoFile("books/canonical/dragonborn-slice.json");
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     // ─── helpers ────────────────────────────────────────────────────────────
 
@@ -130,7 +130,7 @@ public sealed class ResolveCharacterFeatureToolTests(PostgresFixture pg) : IAsyn
         var svc = BuildService();
 
         // Act
-        var fact = await svc.ResolveForUserAsync(snapshotId, ownerUserId, "breath weapon");
+        var fact = await svc.ResolveForUserAsync(snapshotId, ownerUserId, "breath weapon", TestContext.Current.CancellationToken);
 
         // Assert — value contains the key substrings
         fact.Confidence.Should().Be("ok");

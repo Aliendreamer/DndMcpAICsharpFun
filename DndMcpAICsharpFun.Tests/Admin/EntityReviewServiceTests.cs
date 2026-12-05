@@ -299,11 +299,11 @@ public sealed class EntityReviewServiceTests : IDisposable
         var held = await _locks.AcquireAsync(Slug, CancellationToken.None);
 
         var save = Svc().ApproveAsync(Orc, "ok", CancellationToken.None);
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
 
         save.IsCompleted.Should().BeFalse();
         (await Store().LoadAsync(Slug, CancellationToken.None)).Approvals.Should().BeEmpty();
-        await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, default);
+        await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, TestContext.Current.CancellationToken);
 
         held.Dispose();
         await save;
@@ -332,7 +332,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         var act = () => Svc().OverrideAsync(Goblin, "fields.nope.x", J("1"), "r", CancellationToken.None);
 
         await act.Should().ThrowAsync<ArgumentException>();
-        await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, default);
+        await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -486,7 +486,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         await act.Should().ThrowAsync<ArgumentException>();
         File.Exists(Path.Combine(_dir, Slug + ".overrides.json")).Should().BeFalse();
         (await FromFile(Goblin)).Fields.GetProperty("cr").GetString().Should().Be("1");
-        await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, default);
+        await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -599,7 +599,7 @@ public sealed class EntityReviewServiceTests : IDisposable
 
         await act.Should().ThrowAsync<ProgrammaticEntityReviewException>();
         (await FromFile(Orc)).Disposition.Should().Be(EntityDisposition.NeedsReview);
-        await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, default);
+        await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -612,7 +612,7 @@ public sealed class EntityReviewServiceTests : IDisposable
         result.Cleared.Should().Be(0);
         result.Skipped.Should().Be(1);
         (await FromFile(Orc)).Disposition.Should().Be(EntityDisposition.NeedsReview);
-        await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, default);
+        await DrainReindexAsync(); await _ingestion.DidNotReceiveWithAnyArgs().ReindexEntityAsync(default, default!, TestContext.Current.CancellationToken);
     }
 
     [Fact]

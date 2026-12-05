@@ -68,15 +68,15 @@ public class SyncRelatedLoreEndpointTests
                 {{Entity("mm14.lore.x", "Lore", "")}}
               ]
             }
-            """);
+            """, TestContext.Current.CancellationToken);
         IReadOnlyDictionary<string, IReadOnlyList<string>>? sent = null;
         store.SetRelatedLoreAsync(Arg.Any<IReadOnlyDictionary<string, IReadOnlyList<string>>>(), Arg.Any<CancellationToken>())
             .Returns(ci => { sent = ci.Arg<IReadOnlyDictionary<string, IReadOnlyList<string>>>(); return Task.FromResult(sent.Count); });
 
-        var res = await client.PostAsync("/admin/books/1/sync-related-lore", null);
+        var res = await client.PostAsync("/admin/books/1/sync-related-lore", null, TestContext.Current.CancellationToken);
 
         res.StatusCode.Should().Be(HttpStatusCode.OK);
-        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         doc.RootElement.GetProperty("updated").GetInt32().Should().Be(2);
         sent!.Keys.Should().BeEquivalentTo("mm14.monster.a", "mm14.monster.b");
         sent["mm14.monster.a"].Should().Equal("mm14.lore.x");
@@ -91,8 +91,8 @@ public class SyncRelatedLoreEndpointTests
         tracker.GetByIdAsync(2, Arg.Any<CancellationToken>())
             .Returns(new IngestionRecord { Id = 2, FivetoolsSourceKey = "MM" });
 
-        (await client.PostAsync("/admin/books/404/sync-related-lore", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await client.PostAsync("/admin/books/2/sync-related-lore", null)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await client.PostAsync("/admin/books/404/sync-related-lore", null, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.PostAsync("/admin/books/2/sync-related-lore", null, TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
     [Fact]
@@ -107,13 +107,13 @@ public class SyncRelatedLoreEndpointTests
               "book": { "sourceBook": "MM", "edition": "Edition2014", "fileHash": "x", "displayName": "MM" },
               "entities": [ {{Entity("mm14.monster.a", "Monster", "")}} ]
             }
-            """);
+            """, TestContext.Current.CancellationToken);
         var held = await _locks.AcquireAsync("mm14", CancellationToken.None);
 
-        var pending = client.PostAsync("/admin/books/1/sync-related-lore", null);
-        await Task.Delay(300);
+        var pending = client.PostAsync("/admin/books/1/sync-related-lore", null, TestContext.Current.CancellationToken);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
         pending.IsCompleted.Should().BeFalse();
-        await store.DidNotReceiveWithAnyArgs().SetRelatedLoreAsync(default!, default);
+        await store.DidNotReceiveWithAnyArgs().SetRelatedLoreAsync(default!, TestContext.Current.CancellationToken);
 
         held.Dispose();
         (await pending).StatusCode.Should().Be(HttpStatusCode.OK);

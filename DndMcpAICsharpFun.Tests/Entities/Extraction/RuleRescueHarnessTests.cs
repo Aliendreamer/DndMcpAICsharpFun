@@ -12,7 +12,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 using Xunit;
-using Xunit.Abstractions;
 
 namespace DndMcpAICsharpFun.Tests.Entities.Extraction;
 

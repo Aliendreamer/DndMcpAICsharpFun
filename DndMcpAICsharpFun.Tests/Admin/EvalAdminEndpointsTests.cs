@@ -76,7 +76,7 @@ public sealed class EvalAdminEndpointsTests
     public async Task NoAdminKey_Returns401()
     {
         var client = await BuildAsync(new FakeRunner(_ => Sample()), 42, key: false);
-        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" });
+        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" }, TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
@@ -84,9 +84,9 @@ public sealed class EvalAdminEndpointsTests
     public async Task ValidRequest_ReturnsTraceJson()
     {
         var client = await BuildAsync(new FakeRunner(_ => Sample()), 42);
-        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" });
+        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" }, TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.OK);
-        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         doc.RootElement.GetProperty("model").GetString().Should().Be("qwen-test");
         doc.RootElement.GetProperty("text").GetString().Should().Be("hello");
         doc.RootElement.GetProperty("offeredTools")[0].GetString().Should().Be("lookup");
@@ -107,7 +107,7 @@ public sealed class EvalAdminEndpointsTests
                 new { role = "user", text = "Tell me about Fireball" },
                 new { role = "Assistant", text = "Which one?" },
             },
-        });
+        }, TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.OK);
         runner.SeenHistory.Should().BeEquivalentTo(
             [new EvalMessage("user", "Tell me about Fireball"), new EvalMessage("Assistant", "Which one?")],
@@ -122,7 +122,7 @@ public sealed class EvalAdminEndpointsTests
         {
             prompt = "hi",
             messages = new[] { new { role = "system", text = "x" } },
-        });
+        }, TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
@@ -132,8 +132,8 @@ public sealed class EvalAdminEndpointsTests
         var turn = new ChatTurnResult("Fireball is in PHB and XGE, and the versions differ. Which one do you want?",
             [], [], 5, [new AskedBook("phb", "Player's Handbook", "phb:spell:fireball")]);
         var client = await BuildAsync(new FakeRunner(_ => turn), 42);
-        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "Fireball" });
-        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "Fireball" }, TestContext.Current.CancellationToken);
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var ask = doc.RootElement.GetProperty("askedBooks")[0];
         ask.GetProperty("key").GetString().Should().Be("phb");
         ask.GetProperty("title").GetString().Should().Be("Player's Handbook");
@@ -145,7 +145,7 @@ public sealed class EvalAdminEndpointsTests
     {
         var runner = new FakeRunner(_ => Sample());
         var client = await BuildAsync(runner, 42);
-        await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" });
+        await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" }, TestContext.Current.CancellationToken);
         runner.SeenUserId.Should().Be(42);
     }
 
@@ -154,7 +154,7 @@ public sealed class EvalAdminEndpointsTests
     {
         var runner = new FakeRunner(_ => Sample());
         var client = await BuildAsync(runner, 42);
-        await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi", userId = 7 });
+        await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi", userId = 7 }, TestContext.Current.CancellationToken);
         runner.SeenUserId.Should().Be(7);
     }
 
@@ -162,7 +162,7 @@ public sealed class EvalAdminEndpointsTests
     public async Task NoUserId_TestUserMissing_Returns400()
     {
         var client = await BuildAsync(new FakeRunner(_ => Sample()), null);
-        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" });
+        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" }, TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
@@ -170,7 +170,7 @@ public sealed class EvalAdminEndpointsTests
     public async Task EmptyPrompt_Returns400()
     {
         var client = await BuildAsync(new FakeRunner(_ => Sample()), 42);
-        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "  " });
+        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "  " }, TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
@@ -178,7 +178,7 @@ public sealed class EvalAdminEndpointsTests
     public async Task RunnerThrows_Returns502()
     {
         var client = await BuildAsync(new FakeRunner(_ => throw new InvalidOperationException("boom")), 42);
-        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" });
+        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" }, TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.BadGateway);
     }
 
@@ -188,7 +188,7 @@ public sealed class EvalAdminEndpointsTests
         // An HttpClient timeout surfaces as TaskCanceledException (an OperationCanceledException)
         // while the request token is NOT cancelled — must be a 502, not an unhandled 500.
         var client = await BuildAsync(new FakeRunner(_ => throw new TaskCanceledException("HttpClient.Timeout of 100 seconds elapsing")), 42);
-        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" });
+        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" }, TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.BadGateway);
     }
 
@@ -197,9 +197,9 @@ public sealed class EvalAdminEndpointsTests
     {
         var runner = new FakeRunner(_ => Sample());
         var client = await BuildAsync(runner, 42);
-        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = "lookup", arguments = new { query = "x" } });
+        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = "lookup", arguments = new { query = "x" } }, TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.OK);
-        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         doc.RootElement.GetProperty("result").GetString().Should().Be("full result");
         runner.SeenUserId.Should().Be(42);
         runner.SeenArguments!.Should().ContainKey("query");
@@ -209,7 +209,7 @@ public sealed class EvalAdminEndpointsTests
     public async Task Tool_UnknownName_Returns404()
     {
         var client = await BuildAsync(new FakeRunner(_ => Sample()), 42);
-        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = "nope" });
+        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = "nope" }, TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
@@ -217,7 +217,7 @@ public sealed class EvalAdminEndpointsTests
     public async Task Tool_NoName_Returns400()
     {
         var client = await BuildAsync(new FakeRunner(_ => Sample()), 42);
-        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = " " });
+        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = " " }, TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
@@ -225,7 +225,7 @@ public sealed class EvalAdminEndpointsTests
     public async Task Tool_Throws_Returns502()
     {
         var client = await BuildAsync(new FakeRunner(_ => Sample()), 42);
-        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = "boom" });
+        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = "boom" }, TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.BadGateway);
     }
 
@@ -233,7 +233,7 @@ public sealed class EvalAdminEndpointsTests
     public async Task Tool_NoAdminKey_Returns401()
     {
         var client = await BuildAsync(new FakeRunner(_ => Sample()), 42, key: false);
-        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = "lookup" });
+        var r = await client.PostAsJsonAsync("/admin/eval/tool", new { name = "lookup" }, TestContext.Current.CancellationToken);
         r.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 }

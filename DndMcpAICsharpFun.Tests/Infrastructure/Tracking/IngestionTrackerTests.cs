@@ -8,8 +8,8 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly TrackerFixture _fixture = new(pg);
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task CreateAsync_AssignsId_AndReturnsRecord()
@@ -17,7 +17,7 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
         var tracker = _fixture.CreateTracker();
         var record = TrackerFixture.SampleRecord();
 
-        var created = await tracker.CreateAsync(record);
+        var created = await tracker.CreateAsync(record, TestContext.Current.CancellationToken);
 
         Assert.True(created.Id > 0);
         Assert.Equal("Player's Handbook", created.DisplayName);
@@ -28,10 +28,10 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
     public async Task GetByIdAsync_ExistingId_ReturnsRecord()
     {
         var writer = _fixture.CreateTracker();
-        var created = await writer.CreateAsync(TrackerFixture.SampleRecord());
+        var created = await writer.CreateAsync(TrackerFixture.SampleRecord(), TestContext.Current.CancellationToken);
 
         var reader = _fixture.CreateTracker();
-        var found = await reader.GetByIdAsync(created.Id);
+        var found = await reader.GetByIdAsync(created.Id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(found);
         Assert.Equal(created.Id, found.Id);
@@ -43,7 +43,7 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
     {
         var tracker = _fixture.CreateTracker();
 
-        var result = await tracker.GetByIdAsync(99999);
+        var result = await tracker.GetByIdAsync(99999, TestContext.Current.CancellationToken);
 
         Assert.Null(result);
     }
@@ -52,13 +52,13 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
     public async Task GetAllAsync_ReturnsAllRecords()
     {
         var writer = _fixture.CreateTracker();
-        await writer.CreateAsync(TrackerFixture.SampleRecord());
+        await writer.CreateAsync(TrackerFixture.SampleRecord(), TestContext.Current.CancellationToken);
         var dmg = TrackerFixture.SampleRecord();
         dmg.DisplayName = "DMG";
-        await writer.CreateAsync(dmg);
+        await writer.CreateAsync(dmg, TestContext.Current.CancellationToken);
 
         var reader = _fixture.CreateTracker();
-        var all = await reader.GetAllAsync();
+        var all = await reader.GetAllAsync(ct: TestContext.Current.CancellationToken);
 
         Assert.Equal(2, all.Count);
     }
@@ -67,13 +67,13 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
     public async Task MarkHashAsync_SetsProcessingAndHash()
     {
         var writer = _fixture.CreateTracker();
-        var created = await writer.CreateAsync(TrackerFixture.SampleRecord());
+        var created = await writer.CreateAsync(TrackerFixture.SampleRecord(), TestContext.Current.CancellationToken);
 
         var updater = _fixture.CreateTracker();
-        await updater.MarkHashAsync(created.Id, "abc123def456");
+        await updater.MarkHashAsync(created.Id, "abc123def456", TestContext.Current.CancellationToken);
 
         var reader = _fixture.CreateTracker();
-        var updated = await reader.GetByIdAsync(created.Id);
+        var updated = await reader.GetByIdAsync(created.Id, TestContext.Current.CancellationToken);
         Assert.NotNull(updated);
         Assert.Equal("abc123def456", updated.FileHash);
         Assert.Equal(IngestionStatus.Processing, updated.Status);
@@ -83,13 +83,13 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
     public async Task MarkJsonIngestedAsync_SetsStatusAndChunkCount()
     {
         var writer = _fixture.CreateTracker();
-        var created = await writer.CreateAsync(TrackerFixture.SampleRecord());
+        var created = await writer.CreateAsync(TrackerFixture.SampleRecord(), TestContext.Current.CancellationToken);
 
         var updater = _fixture.CreateTracker();
-        await updater.MarkJsonIngestedAsync(created.Id, chunkCount: 42);
+        await updater.MarkJsonIngestedAsync(created.Id, chunkCount: 42, TestContext.Current.CancellationToken);
 
         var reader = _fixture.CreateTracker();
-        var updated = await reader.GetByIdAsync(created.Id);
+        var updated = await reader.GetByIdAsync(created.Id, TestContext.Current.CancellationToken);
         Assert.NotNull(updated);
         Assert.Equal(IngestionStatus.JsonIngested, updated.Status);
         Assert.Equal(42, updated.ChunkCount);
@@ -99,13 +99,13 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
     public async Task MarkFailedAsync_SetsStatusAndError()
     {
         var writer = _fixture.CreateTracker();
-        var created = await writer.CreateAsync(TrackerFixture.SampleRecord());
+        var created = await writer.CreateAsync(TrackerFixture.SampleRecord(), TestContext.Current.CancellationToken);
 
         var updater = _fixture.CreateTracker();
-        await updater.MarkFailedAsync(created.Id, "LLM timeout");
+        await updater.MarkFailedAsync(created.Id, "LLM timeout", TestContext.Current.CancellationToken);
 
         var reader = _fixture.CreateTracker();
-        var updated = await reader.GetByIdAsync(created.Id);
+        var updated = await reader.GetByIdAsync(created.Id, TestContext.Current.CancellationToken);
         Assert.NotNull(updated);
         Assert.Equal(IngestionStatus.Failed, updated.Status);
         Assert.Equal("LLM timeout", updated.Error);
@@ -115,15 +115,15 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
     public async Task ResetForReingestionAsync_ResetsStatusToPending()
     {
         var writer = _fixture.CreateTracker();
-        var created = await writer.CreateAsync(TrackerFixture.SampleRecord());
+        var created = await writer.CreateAsync(TrackerFixture.SampleRecord(), TestContext.Current.CancellationToken);
         var failer = _fixture.CreateTracker();
-        await failer.MarkFailedAsync(created.Id, "some error");
+        await failer.MarkFailedAsync(created.Id, "some error", TestContext.Current.CancellationToken);
 
         var resetter = _fixture.CreateTracker();
-        await resetter.ResetForReingestionAsync(created.Id);
+        await resetter.ResetForReingestionAsync(created.Id, TestContext.Current.CancellationToken);
 
         var reader = _fixture.CreateTracker();
-        var updated = await reader.GetByIdAsync(created.Id);
+        var updated = await reader.GetByIdAsync(created.Id, TestContext.Current.CancellationToken);
         Assert.NotNull(updated);
         Assert.Equal(IngestionStatus.Pending, updated.Status);
         Assert.Null(updated.Error);
@@ -134,13 +134,13 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
     public async Task DeleteAsync_RemovesRecord()
     {
         var writer = _fixture.CreateTracker();
-        var created = await writer.CreateAsync(TrackerFixture.SampleRecord());
+        var created = await writer.CreateAsync(TrackerFixture.SampleRecord(), TestContext.Current.CancellationToken);
 
         var deleter = _fixture.CreateTracker();
-        var deleted = await deleter.DeleteAsync(created.Id);
+        var deleted = await deleter.DeleteAsync(created.Id, TestContext.Current.CancellationToken);
 
         var reader = _fixture.CreateTracker();
-        var found = await reader.GetByIdAsync(created.Id);
+        var found = await reader.GetByIdAsync(created.Id, TestContext.Current.CancellationToken);
         Assert.True(deleted);
         Assert.Null(found);
     }

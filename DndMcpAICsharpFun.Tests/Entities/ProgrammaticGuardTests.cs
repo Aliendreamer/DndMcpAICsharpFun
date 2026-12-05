@@ -151,7 +151,7 @@ public sealed class ProgrammaticGuardTests : IDisposable
         var store = new DndMcpAICsharpFun.Tests.TestDoubles.RecordingEntityVectorStore();
         static EntityPoint Pt(string id, string hash) => new(new EntityEnvelope(id, EntityType.Spell, id, "PHB",
             "Edition2014", null, new FirstAppearance("PHB", "Edition2014"), [], [], "", default, "5etools"), new float[4], hash);
-        await store.UpsertAsync([Pt("a", "5etools:PHB"), Pt("b", "5etools:MM"), Pt("c", "phb-file-hash")]);
+        await store.UpsertAsync([Pt("a", "5etools:PHB"), Pt("b", "5etools:MM"), Pt("c", "phb-file-hash")], TestContext.Current.CancellationToken);
 
         await FivetoolsImportedPoints.PurgeAsync(store, "phb", CancellationToken.None);
 
@@ -181,7 +181,7 @@ public sealed class ProgrammaticGuardTests : IDisposable
         var path = WriteCanonical("phb14", Entity("phb14.class.barbarian", "Class", "Barbarian", "programmatic"));
         var before = File.ReadAllText(path);
 
-        var res = await ProjectTablesRunner.RunOneAsync(path, _root, new CanonicalJsonLoader(), new CanonicalJsonWriter(), default);
+        var res = await ProjectTablesRunner.RunOneAsync(path, _root, new CanonicalJsonLoader(), new CanonicalJsonWriter(), TestContext.Current.CancellationToken);
 
         res.Skipped.Should().BeTrue();
         File.ReadAllText(path).Should().Be(before);
@@ -200,13 +200,13 @@ public sealed class ProgrammaticGuardTests : IDisposable
         WriteFivetoolsDragonborn();
         var path = WriteCanonical("phb14", Entity("phb14.class.barbarian", "Class", "Barbarian", "programmatic"));
         var loader = new CanonicalJsonLoader();
-        var before = await loader.LoadAsync(path, default);
+        var before = await loader.LoadAsync(path, TestContext.Current.CancellationToken);
 
-        var res = await ProjectTablesRunner.RunOneAsync(path, _root, loader, new CanonicalJsonWriter(), default);
+        var res = await ProjectTablesRunner.RunOneAsync(path, _root, loader, new CanonicalJsonWriter(), TestContext.Current.CancellationToken);
 
         res.Skipped.Should().BeFalse();
         res.TableCount.Should().BeGreaterThan(0);
-        var after = await loader.LoadAsync(path, default);
+        var after = await loader.LoadAsync(path, TestContext.Current.CancellationToken);
         after.Tables.Should().NotBeEmpty();
         JsonSerializer.Serialize(after.Entities).Should().Be(JsonSerializer.Serialize(before.Entities));
         after.Book.Should().BeEquivalentTo(before.Book);
@@ -225,7 +225,7 @@ public sealed class ProgrammaticGuardTests : IDisposable
             """);
         var before = File.ReadAllText(path);
 
-        var res = await ProjectTablesRunner.RunOneAsync(path, _root, new CanonicalJsonLoader(), new CanonicalJsonWriter(), default);
+        var res = await ProjectTablesRunner.RunOneAsync(path, _root, new CanonicalJsonLoader(), new CanonicalJsonWriter(), TestContext.Current.CancellationToken);
 
         res.Skipped.Should().BeTrue();
         res.SkipReason.Should().Be("programmatic book (tables are extractor-owned)");

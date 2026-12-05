@@ -18,8 +18,8 @@ public sealed class SessionPrepServiceTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly CampaignRepository _campaigns = new(new TestDb(pg));
     private readonly HeroRepository _heroes = new(new TestDb(pg));
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     // A monster source returning a fixed pool so the encounter build has candidates.
     private sealed class PoolMonsterSource(IReadOnlyList<MonsterRef> pool) : IEncounterMonsterSource

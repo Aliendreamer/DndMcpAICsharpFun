@@ -221,7 +221,7 @@ public sealed class RegroundEndpointTests : IDisposable
     {
         var (client, _) = await BuildClientAsync();
 
-        var response = await client.PostAsync("/admin/books/1/reground-entities", null);
+        var response = await client.PostAsync("/admin/books/1/reground-entities", null, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized,
             "the AdminApiKeyMiddleware must reject requests without X-Admin-Api-Key");
@@ -235,8 +235,8 @@ public sealed class RegroundEndpointTests : IDisposable
         var (client, cascade) = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
 
-        var response = await client.PostAsync("/admin/books/1/reground-entities", null);
-        var body = await response.Content.ReadAsStringAsync();
+        var response = await client.PostAsync("/admin/books/1/reground-entities", null, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         cascade.LastJudgeEnabled.Should().BeFalse("judge defaults to false when the query param is absent");
@@ -254,8 +254,8 @@ public sealed class RegroundEndpointTests : IDisposable
         var (client, cascade) = await BuildClientAsync();
         client.DefaultRequestHeaders.Add("X-Admin-Api-Key", ValidKey);
 
-        var response = await client.PostAsync("/admin/books/1/reground-entities?judge=true", null);
-        var body = await response.Content.ReadAsStringAsync();
+        var response = await client.PostAsync("/admin/books/1/reground-entities?judge=true", null, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         cascade.LastJudgeEnabled.Should().BeTrue("?judge=true must reach RegroundService.RegroundAsync's judge parameter");

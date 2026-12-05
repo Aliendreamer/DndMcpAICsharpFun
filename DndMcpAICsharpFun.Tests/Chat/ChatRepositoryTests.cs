@@ -11,8 +11,8 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly ChatRepository _repo = new(new TestDb(pg));
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Saves_and_replays_turns_in_chronological_order()

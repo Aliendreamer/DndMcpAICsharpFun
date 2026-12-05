@@ -67,7 +67,7 @@ public sealed class QdrantSearchClientAdapterTests
         var filter = new Filter();
         filter.Must.Add(new Condition { Field = new FieldCondition { Key = "version", Match = new Match { Keyword = "2024" } } });
 
-        await adapter.SearchAsync("dnd_blocks", new float[] { 0.1f, 0.2f, 0.3f }, filter, 7, 0.4f);
+        await adapter.SearchAsync("dnd_blocks", new float[] { 0.1f, 0.2f, 0.3f }, filter, 7, 0.4f, TestContext.Current.CancellationToken);
 
         handler.Path.Should().EndWith("/Query");
         var req = QueryPoints.Parser.ParseFrom(handler.Body);
@@ -89,7 +89,7 @@ public sealed class QdrantSearchClientAdapterTests
     {
         var (adapter, handler) = Create(new QdrantQuantizationOptions { Enabled = false });
 
-        await adapter.SearchAsync("dnd_entities", new float[] { 1f });
+        await adapter.SearchAsync("dnd_entities", new float[] { 1f }, cancellationToken: TestContext.Current.CancellationToken);
 
         var req = QueryPoints.Parser.ParseFrom(handler.Body);
         req.HasScoreThreshold.Should().BeFalse();

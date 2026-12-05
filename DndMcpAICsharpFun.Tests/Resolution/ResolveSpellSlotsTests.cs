@@ -14,8 +14,8 @@ namespace DndMcpAICsharpFun.Tests.Resolution;
 [Collection("postgres")]
 public sealed class ResolveSpellSlotsTests(PostgresFixture pg) : IAsyncLifetime
 {
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     // ─── helpers ────────────────────────────────────────────────────────────
 

@@ -14,8 +14,8 @@ namespace DndMcpAICsharpFun.Tests.Auth;
 public sealed class AdminAuthorizationTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly UserRepository _repo = new(new TestDb(pg));
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private static AuthorizationHandlerContext Ctx(params Claim[] claims) =>
         new([new AdminRequirement()], new ClaimsPrincipal(new ClaimsIdentity(claims, "test")), null);

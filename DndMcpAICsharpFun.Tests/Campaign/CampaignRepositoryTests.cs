@@ -14,8 +14,8 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     private readonly HeroRepository _heroes = new(new TestDb(pg));
     private readonly ChatRepository _chat = new(new TestDb(pg));
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task CreateAndGetAll_ReturnsOnlyUserCampaigns()

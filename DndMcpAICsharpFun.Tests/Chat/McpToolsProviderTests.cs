@@ -26,7 +26,7 @@ public sealed class McpToolsProviderTests
             connect: _ => Task.FromException<(IAsyncDisposable?, IReadOnlyList<AITool>)>(
                 new InvalidOperationException("connection refused")));
 
-        var tools = await provider.GetToolsAsync();
+        var tools = await provider.GetToolsAsync(TestContext.Current.CancellationToken);
 
         Assert.Empty(tools);
     }
@@ -47,9 +47,9 @@ public sealed class McpToolsProviderTests
                     new InvalidOperationException("connection refused"));
             });
 
-        var first = await provider.GetToolsAsync();
+        var first = await provider.GetToolsAsync(TestContext.Current.CancellationToken);
         clock.Advance(McpToolsProvider.RetryCooldown - TimeSpan.FromSeconds(1));
-        var second = await provider.GetToolsAsync();
+        var second = await provider.GetToolsAsync(TestContext.Current.CancellationToken);
 
         Assert.Empty(first);
         Assert.Empty(second);
@@ -77,9 +77,9 @@ public sealed class McpToolsProviderTests
                 return Task.FromResult<(IAsyncDisposable?, IReadOnlyList<AITool>)>((null, expectedTools));
             });
 
-        var first = await provider.GetToolsAsync();
+        var first = await provider.GetToolsAsync(TestContext.Current.CancellationToken);
         clock.Advance(McpToolsProvider.RetryCooldown + TimeSpan.FromSeconds(1));
-        var second = await provider.GetToolsAsync();
+        var second = await provider.GetToolsAsync(TestContext.Current.CancellationToken);
 
         Assert.Empty(first);
         Assert.Same(expectedTools, second);
@@ -100,8 +100,8 @@ public sealed class McpToolsProviderTests
                 return Task.FromResult<(IAsyncDisposable?, IReadOnlyList<AITool>)>((null, expectedTools));
             });
 
-        var first = await provider.GetToolsAsync();
-        var second = await provider.GetToolsAsync();
+        var first = await provider.GetToolsAsync(TestContext.Current.CancellationToken);
+        var second = await provider.GetToolsAsync(TestContext.Current.CancellationToken);
 
         Assert.Same(expectedTools, first);
         Assert.Same(first, second);

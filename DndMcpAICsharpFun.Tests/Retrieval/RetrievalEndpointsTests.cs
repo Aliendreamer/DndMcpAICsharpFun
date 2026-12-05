@@ -27,7 +27,7 @@ public sealed class RetrievalEndpointsTests : IAsyncLifetime
         PageNumber: 42,
         ChunkIndex: 0);
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _retrievalService = Substitute.For<IRagRetrievalService>();
 
@@ -59,7 +59,7 @@ public sealed class RetrievalEndpointsTests : IAsyncLifetime
         _client = _app.GetTestClient();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _client.Dispose();
         await _app.DisposeAsync();
@@ -69,7 +69,7 @@ public sealed class RetrievalEndpointsTests : IAsyncLifetime
     [Fact]
     public async Task Search_NoQueryParam_Returns400()
     {
-        var response = await _client.GetAsync("/retrieval/search");
+        var response = await _client.GetAsync("/retrieval/search", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -78,7 +78,7 @@ public sealed class RetrievalEndpointsTests : IAsyncLifetime
     [Fact]
     public async Task Search_WhitespaceQuery_Returns400()
     {
-        var response = await _client.GetAsync("/retrieval/search?q=   ");
+        var response = await _client.GetAsync("/retrieval/search?q=   ", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -89,11 +89,11 @@ public sealed class RetrievalEndpointsTests : IAsyncLifetime
     {
         _retrievalService.ClearReceivedCalls();
 
-        var response = await _client.GetAsync("/retrieval/search?q=fireball");
+        var response = await _client.GetAsync("/retrieval/search?q=fireball", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var body = await response.Content.ReadAsStringAsync();
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.NotEmpty(body);
 
         await _retrievalService.Received(1).SearchAsync(
@@ -107,7 +107,7 @@ public sealed class RetrievalEndpointsTests : IAsyncLifetime
     {
         _retrievalService.ClearReceivedCalls();
 
-        var response = await _client.GetAsync("/retrieval/search?q=fireball&version=Edition2024&category=Spell");
+        var response = await _client.GetAsync("/retrieval/search?q=fireball&version=Edition2024&category=Spell", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         await _retrievalService.Received(1).SearchAsync(
@@ -124,7 +124,7 @@ public sealed class RetrievalEndpointsTests : IAsyncLifetime
     {
         _retrievalService.ClearReceivedCalls();
 
-        var response = await _client.GetAsync("/retrieval/search?q=fireball&version=invalid&category=invalid");
+        var response = await _client.GetAsync("/retrieval/search?q=fireball&version=invalid&category=invalid", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         await _retrievalService.Received(1).SearchAsync(
@@ -141,7 +141,7 @@ public sealed class RetrievalEndpointsTests : IAsyncLifetime
     {
         _retrievalService.ClearReceivedCalls();
 
-        var response = await _client.GetAsync("/admin/retrieval/search?q=fireball");
+        var response = await _client.GetAsync("/admin/retrieval/search?q=fireball", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         await _retrievalService.DidNotReceive().SearchDiagnosticAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>());
@@ -156,7 +156,7 @@ public sealed class RetrievalEndpointsTests : IAsyncLifetime
         var request = new HttpRequestMessage(HttpMethod.Get, "/admin/retrieval/search?q=fireball");
         request.Headers.Add("X-Admin-Api-Key", ValidApiKey);
 
-        var response = await _client.SendAsync(request);
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         await _retrievalService.Received(1).SearchDiagnosticAsync(

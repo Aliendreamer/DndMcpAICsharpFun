@@ -38,7 +38,7 @@ public sealed class CampaignEditionMigrationTests(PostgresFixture pg) : IAsyncLi
     private string _databaseName = null!;
     private string _connectionString = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _databaseName = $"campaign_migration_test_{Guid.NewGuid():N}";
 
@@ -57,7 +57,7 @@ public sealed class CampaignEditionMigrationTests(PostgresFixture pg) : IAsyncLi
         _connectionString = builder.ConnectionString;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await using var admin = new NpgsqlConnection(pg.Container.GetConnectionString());
         await admin.OpenAsync();
@@ -78,13 +78,13 @@ public sealed class CampaignEditionMigrationTests(PostgresFixture pg) : IAsyncLi
 
         await using (var db = NewContext())
         {
-            await db.Database.MigrateAsync(PreviousMigration);
+            await db.Database.MigrateAsync(PreviousMigration, TestContext.Current.CancellationToken);
             await InsertPreMigrationCampaignAsync(db, name);
-            await db.Database.MigrateAsync(MigrationUnderTest);
+            await db.Database.MigrateAsync(MigrationUnderTest, TestContext.Current.CancellationToken);
         }
 
         await using var verify = NewContext();
-        var campaign = await verify.Campaigns.SingleAsync(c => c.Name == name);
+        var campaign = await verify.Campaigns.SingleAsync(c => c.Name == name, TestContext.Current.CancellationToken);
 
         campaign.Edition.Should().Be(DndVersion.Edition2014,
             "the migration seeds Edition2014 for rows that predate the Edition column");
@@ -107,13 +107,13 @@ public sealed class CampaignEditionMigrationTests(PostgresFixture pg) : IAsyncLi
 
         await using (var db = NewContext())
         {
-            await db.Database.MigrateAsync(PreviousMigration);
+            await db.Database.MigrateAsync(PreviousMigration, TestContext.Current.CancellationToken);
             await InsertPreMigrationCampaignAsync(db, name);
-            await db.Database.MigrateAsync(MigrationUnderTest);
+            await db.Database.MigrateAsync(MigrationUnderTest, TestContext.Current.CancellationToken);
         }
 
         await using var verify = NewContext();
-        var campaign = await verify.Campaigns.SingleAsync(c => c.Name == name);
+        var campaign = await verify.Campaigns.SingleAsync(c => c.Name == name, TestContext.Current.CancellationToken);
 
         // Discriminating check: CampaignScopeResolver.CoreBooksFor(Edition2014) is the exact three-book
         // set ["PHB","DMG","MM"] that a NEW campaign gets by default. If someone later "simplifies" the

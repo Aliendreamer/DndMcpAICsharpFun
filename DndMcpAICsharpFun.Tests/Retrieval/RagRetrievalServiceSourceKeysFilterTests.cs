@@ -43,7 +43,7 @@ public sealed class RagRetrievalServiceSourceKeysFilterTests
             .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([]));
         var sut = BuildSut();
 
-        await sut.SearchAsync(new RetrievalQuery("who rules Sharn", SourceKeys: new[] { "ERLW", "PHB" }));
+        await sut.SearchAsync(new RetrievalQuery("who rules Sharn", SourceKeys: new[] { "ERLW", "PHB" }), TestContext.Current.CancellationToken);
 
         captured.Should().NotBeNull();
         var orCondition = captured!.Must.Single(c => c.Filter is not null);
@@ -67,7 +67,7 @@ public sealed class RagRetrievalServiceSourceKeysFilterTests
             .Returns(Task.FromResult<IReadOnlyList<ScoredPoint>>([]));
         var sut = BuildSut();
 
-        await sut.SearchAsync(new RetrievalQuery("q", SourceKeys: Array.Empty<string>()));
+        await sut.SearchAsync(new RetrievalQuery("q", SourceKeys: Array.Empty<string>()), TestContext.Current.CancellationToken);
 
         (captured?.Must.Any(c => c.Filter is not null) ?? false).Should().BeFalse();
     }

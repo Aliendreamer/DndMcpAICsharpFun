@@ -34,8 +34,8 @@ public sealed class CampaignLogRepositoryTests(PostgresFixture pg) : IAsyncLifet
         true,
         null);
 
-    public Task InitializeAsync() => pg.ResetAsync();
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private async Task<(long user1, long campaign1, long user2)> SeedAsync()
     {
