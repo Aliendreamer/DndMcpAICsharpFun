@@ -1,0 +1,153 @@
+using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Mcp;
+using DndMcpAICsharpFun.Tests.Persistence;
+
+using FluentAssertions;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace DndMcpAICsharpFun.Tests.Mcp;
+
+[Collection("postgres")]
+public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private const string Shared = "shared-secret";
+    private const string Header = "X-Mcp-Api-Key";
+
+    private McpApiKeyRepository _repo = null!;
+    private long _user;
+    private IHost _host = null!;
+    private HttpClient _client = null!;
+
+    public async Task InitializeAsync()
+    {
+        await pg.ResetAsync();
+        _repo = new McpApiKeyRepository(new TestDb(pg));
+        _user = await new UserRepository(new TestDb(pg)).CreateAsync("alice", "hash");
+        _host = await BuildHostAsync(Shared);
+        _client = _host.GetTestClient();
+    }
+
+    public async Task DisposeAsync()
+    {
+        _client.Dispose();
+        await _host.StopAsync();
+        _host.Dispose();
+    }
+
+    private async Task<IHost> BuildHostAsync(string sharedKey)
+    {
+        var host = new HostBuilder()
+            .ConfigureWebHost(web => web
+                .UseTestServer()
+                .ConfigureServices(s =>
+                {
+                    s.AddSingleton(_repo);
+                    s.AddSingleton(Options.Create(new McpOptions { ApiKey = sharedKey }));
+                    s.AddHttpContextAccessor();
+                    s.AddScoped<IMcpCaller, McpCaller>();
+                })
+                .Configure(app =>
+                {
+                    app.UseMiddleware<McpAuthMiddleware>();
+                    app.Run(ctx =>
+                    {
+                        var c = ctx.RequestServices.GetRequiredService<IMcpCaller>().Current;
+                        return ctx.Response.WriteAsync(c is null ? "none" : $"{c.Kind}:{c.UserId}");
+                    });
+                }))
+            .Build();
+        await host.StartAsync();
+        return host;
+    }
+
+    private async Task<HttpResponseMessage> CallAsync(string? key)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post, "/mcp");
+        if (key is not null)
+        {
+            req.Headers.TryAddWithoutValidation(Header, key);
+        }
+        return await _client.SendAsync(req);
+    }
+
+    [Fact]
+    public async Task SharedKey_IsServiceCaller()
+    {
+        var res = await CallAsync(Shared);
+
+        res.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        (await res.Content.ReadAsStringAsync()).Should().Be("Service:");
+    }
+
+    [Fact]
+    public async Task ActivePersonalKey_IsUserCaller_AndTouchesLastUsed()
+    {
+        var (_, plaintext) = await _repo.CreateAsync(_user, "laptop");
+
+        var res = await CallAsync(plaintext);
+
+        res.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        (await res.Content.ReadAsStringAsync()).Should().Be($"User:{_user}");
+        await using var db = pg.NewContext();
+        (await db.McpApiKeys.SingleAsync()).LastUsedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task RevokedPersonalKey_Is401()
+    {
+        var (key, plaintext) = await _repo.CreateAsync(_user, "k");
+        await _repo.RevokeAsync(key.Id, _user);
+
+        (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task UnknownKey_Is401()
+    {
+        (await CallAsync("dndmcp_nope")).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task MissingHeader_Is401()
+    {
+        (await CallAsync(null)).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task EmptyHeader_Is401()
+    {
+        (await CallAsync("")).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task KeyRevokedBetweenRequests_SecondIs401()
+    {
+        var (key, plaintext) = await _repo.CreateAsync(_user, "k");
+
+        (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        await _repo.RevokeAsync(key.Id, _user);
+        (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task EmptyConfiguredSharedKey_DoesNotAcceptAnything_ButPersonalKeysStillWork()
+    {
+        _client.Dispose();
+        await _host.StopAsync();
+        _host.Dispose();
+        _host = await BuildHostAsync("");
+        _client = _host.GetTestClient();
+        var (_, plaintext) = await _repo.CreateAsync(_user, "k");
+
+        (await CallAsync("anything")).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
+        (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+    }
+}
