@@ -18,6 +18,8 @@ public sealed class LevelUpHerolessTests
 {
     private sealed class FighterRetrieval : IEntityRetrievalService
     {
+        public List<string> ClassQueries { get; } = [];
+
         public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) => Task.FromResult<EntityFullResult?>(null);
         public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct) =>
             Task.FromResult<IList<EntitySearchResult>>([]);
@@ -27,6 +29,10 @@ public sealed class LevelUpHerolessTests
         public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct)
         {
             if (query.Type != EntityType.Class)
+                return Task.FromResult<IList<EntityDiagnosticResult>>([]);
+            ClassQueries.Add(query.QueryText);
+            // Barbarian is also "in the corpus", so a leaked dip would be grounded rather than silently skipped.
+            if (query.QueryText is not ("Fighter" or "Barbarian"))
                 return Task.FromResult<IList<EntityDiagnosticResult>>([]);
             using var doc = JsonDocument.Parse("""
                 {
@@ -40,15 +46,16 @@ public sealed class LevelUpHerolessTests
                 }
                 """);
             var result = new EntityDiagnosticResult(
-                "phb14.class.fighter", EntityType.Class, "Fighter", "PHB", query.Edition ?? "Edition2014", 72,
+                "phb14.class.fighter", EntityType.Class, query.QueryText, "PHB", query.Edition ?? "Edition2014", 72,
                 [], "point-fighter", doc.RootElement.Clone(), 1.0f);
             return Task.FromResult<IList<EntityDiagnosticResult>>([result]);
         }
     }
 
-    private static LevelUpAdviceService Service()
+    private static LevelUpAdviceService Service() => Service(new FighterRetrieval());
+
+    private static LevelUpAdviceService Service(FighterRetrieval retrieval)
     {
-        var retrieval = new FighterRetrieval();
         return new LevelUpAdviceService(
             new HeroRepository(null!), retrieval, new LevelUpPlanner(), new EntityOptionProvider(retrieval));
     }
@@ -71,12 +78,38 @@ public sealed class LevelUpHerolessTests
     [Fact]
     public async Task ConsiderDip_withoutHero_noDips_andNote()
     {
-        var advice = await Service().PlanForClassAsync(
+        var retrieval = new FighterRetrieval();
+        var advice = await Service(retrieval).PlanForClassAsync(
             "Fighter", 4, null, DndVersion.Edition2014, null, considerDip: true, default);
 
+        advice.Candidates.Should().ContainSingle().Which.ClassName.Should().Be("Fighter");
         advice.Candidates.Should().NotContain(c => c.IsNewClassDip);
+        retrieval.ClassQueries.Should().OnlyContain(q => q == "Fighter");   // no dip candidate was even considered
         advice.Notes.Should().Contain(LevelUpAdviceService.HerolessDipNote);
         advice.Notes.Should().Contain(LevelUpAdviceService.HerolessHpNote);
+    }
+
+    [Theory]
+    [InlineData("Blorbmancer", null, "Blorbmancer")]
+    [InlineData("Fighter", "Wizard", "Wizard")]
+    public async Task ClassNotGrounded_noCandidates_butNoteNamesTheClass(string className, string? targetClass, string named)
+    {
+        var advice = await Service().PlanForClassAsync(
+            className, 4, null, DndVersion.Edition2014, targetClass, considerDip: false, default);
+
+        advice.Candidates.Should().BeEmpty();
+        advice.Notes.Should().Contain(n => n.Contains($"{named} is not in the 2014 books"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(20)]
+    public async Task LevelOutOfRange_throws(int level)
+    {
+        var act = () => Service().PlanForClassAsync(
+            "Fighter", level, null, DndVersion.Edition2014, null, considerDip: false, default);
+
+        await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
     }
 
     [Fact]

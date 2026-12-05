@@ -87,12 +87,13 @@ internal static class StubTools
             description: "Answer a lore/worldbuilding question for one of the signed-in user's own campaigns, scoped to that campaign's SETTING sources. Pass campaignId and the question. Returns cited passages from the campaign's setting books. Compose STRICTLY from the returned passages and CITE each; never invent world lore."),
 
         AIFunctionFactory.Create(
-            (long heroSnapshotId, string? targetClass = null, bool? considerDip = null) =>
+            (long? heroSnapshotId = null, string? className = null, int? currentLevel = null,
+                string? subclass = null, string? targetClass = null, bool? considerDip = null) =>
             {
                 StubState.InvokedTools.Add("plan_level_up");
                 return (object)new { className = "Fighter", nextLevel = 5, hpDelta = 7, features = new[] { "Extra Attack" }, source = "Player's Handbook" };
             },
             name: "plan_level_up",
-            description: "Plan the next level-up for a hero snapshot the signed-in user owns (heroSnapshotId). Returns the rule-grounded delta (HP, proficiency, features, spell slots) and cited options. RECOMMEND a pick ONLY from the returned options; never invent a feat, subclass, or spell."),
+            description: "Plan the next level-up for a hero snapshot the signed-in user owns (heroSnapshotId). Without a hero, pass className and currentLevel (1-19) instead. Returns the rule-grounded delta (HP, proficiency, features, spell slots) and cited options. RECOMMEND a pick ONLY from the returned options; never invent a feat, subclass, or spell."),
     ];
 }

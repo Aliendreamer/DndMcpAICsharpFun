@@ -816,11 +816,42 @@ public sealed class DndChatServiceTests : IDisposable
         await svc.SendAsync("Level up", false, CancellationToken.None);
         var tool = client.LastOptions!.Tools!.OfType<AIFunction>().Single(t => t.Name == "plan_level_up");
 
-        // The hero path hits the (no-op) database; the heroless path would not.
+        // The hero path hits the (no-op) database, which throws NotSupportedException; the heroless
+        // path never touches it and would return a plan or a message instead.
         var act = () => tool.InvokeAsync(
             ToArgs(new { heroSnapshotId = 7L, className = "Fighter", currentLevel = 4 }), CancellationToken.None).AsTask();
 
-        await act.Should().ThrowAsync<Exception>();
+        await act.Should().ThrowAsync<NotSupportedException>();
+    }
+
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-1L)]
+    [InlineData(999999L)]
+    public async Task PlanLevelUpTool_invalidHeroId_neverFallsBackToHeroless(long badId)
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(42));
+        await svc.SendAsync("Level up", false, CancellationToken.None);
+        var tool = client.LastOptions!.Tools!.OfType<AIFunction>().Single(t => t.Name == "plan_level_up");
+
+        var act = () => tool.InvokeAsync(
+            ToArgs(new { heroSnapshotId = badId, className = "Fighter", currentLevel = 4 }), CancellationToken.None).AsTask();
+
+        await act.Should().ThrowAsync<NotSupportedException>();
+    }
+
+    [Fact]
+    public async Task PlanLevelUpTool_levelOutOfRange_returnsMessage()
+    {
+        var client = new FakeChatClient();
+        var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(42));
+        await svc.SendAsync("Level up", false, CancellationToken.None);
+        var tool = client.LastOptions!.Tools!.OfType<AIFunction>().Single(t => t.Name == "plan_level_up");
+
+        var result = await tool.InvokeAsync(ToArgs(new { className = "Fighter", currentLevel = 20 }), CancellationToken.None);
+
+        ((JsonElement)result!).GetString().Should().Contain("between 1 and 19");
     }
 
     [Fact]

@@ -48,10 +48,12 @@ public sealed class LevelUpAdviceService(
     /// Plans from a class and level when the caller has no saved hero: a synthetic one-class sheet (every
     /// ability score 10) goes through the same grounded path as a hero's sheet. No dips are offered.
     /// </summary>
-    public Task<LevelUpAdvice> PlanForClassAsync(
+    public async Task<LevelUpAdvice> PlanForClassAsync(
         string className, int currentLevel, string? subclass, DndVersion edition,
         string? targetClass, bool considerDip, CancellationToken ct)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(currentLevel, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(currentLevel, 19);
         var sheet = new CharacterSheet
         {
             Strength = 10, Dexterity = 10, Constitution = 10, Intelligence = 10, Wisdom = 10, Charisma = 10,
@@ -59,7 +61,15 @@ public sealed class LevelUpAdviceService(
         sheet.SetSingleClass(className.Trim(), subclass?.Trim() ?? "", currentLevel);
         var notes = new List<string> { HerolessHpNote };
         if (considerDip) notes.Add(HerolessDipNote);
-        return PlanCoreAsync(null, "", sheet, edition, targetClass, considerDip: false, notes, ct);
+        // considerDip is deliberately false: dips need real ability scores, so the note above says so instead.
+        var advice = await PlanCoreAsync(null, "", sheet, edition, targetClass, considerDip: false, notes, ct);
+        if (advice.Candidates.Count == 0 && !notes.Any(n => n.Contains("is not in the")))
+        {
+            var named = string.IsNullOrWhiteSpace(targetClass) ? className.Trim() : targetClass.Trim();
+            notes.Add($"{named} is not in the {EditionLabel(edition)} books in the corpus, so no level-up advice can be grounded for it.");
+            advice = advice with { Notes = notes };
+        }
+        return advice;
     }
 
     private async Task<LevelUpAdvice> PlanCoreAsync(
