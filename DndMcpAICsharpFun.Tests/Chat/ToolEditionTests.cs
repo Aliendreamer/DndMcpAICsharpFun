@@ -41,16 +41,16 @@ public sealed class ToolEditionTests(PostgresFixture pg) : IAsyncLifetime
     {
         var id = await _campaigns.CreateAsync(42, "Revised", "d", edition: DndVersion.Edition2024);
 
-        (await DndChatService.ToolEditionAsync(_campaigns, 42, id, DndVersion.Edition2014))
+        (await CompanionToolset.ToolEditionAsync(_campaigns, 42, id, DndVersion.Edition2014))
             .Should().Be(DndVersion.Edition2024);
     }
 
     [Fact]
     public async Task NoCampaign_UsesChatEdition()
     {
-        (await DndChatService.ToolEditionAsync(_campaigns, 42, null, DndVersion.Edition2024))
+        (await CompanionToolset.ToolEditionAsync(_campaigns, 42, null, DndVersion.Edition2024))
             .Should().Be(DndVersion.Edition2024);
-        (await DndChatService.ToolEditionAsync(null, 42, 5, DndVersion.Edition2024))
+        (await CompanionToolset.ToolEditionAsync(null, 42, 5, DndVersion.Edition2024))
             .Should().Be(DndVersion.Edition2024);
     }
 
@@ -59,7 +59,7 @@ public sealed class ToolEditionTests(PostgresFixture pg) : IAsyncLifetime
     {
         var id = await _campaigns.CreateAsync(7, "Theirs", "d", edition: DndVersion.Edition2024);
 
-        (await DndChatService.ToolEditionAsync(_campaigns, 42, id, DndVersion.Edition2014))
+        (await CompanionToolset.ToolEditionAsync(_campaigns, 42, id, DndVersion.Edition2014))
             .Should().Be(DndVersion.Edition2014);
     }
 }

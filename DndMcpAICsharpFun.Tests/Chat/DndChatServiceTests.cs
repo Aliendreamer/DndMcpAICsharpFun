@@ -250,23 +250,24 @@ public sealed class DndChatServiceTests : IDisposable
             httpContextAccessor ?? new NullHttpContextAccessor(),
             new ChatRateLimiter(1000),
             personaProvider ?? CreatePersonaProvider(),
-            new DndMcpAICsharpFun.Features.Resolution.CharacterResolutionService(
-                new NoOpDbFactory(),
-                new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory())),
-            encounterService ?? BuildEncounterDesignService(),
-            levelUpService ?? BuildLevelUpAdviceService(),
-            buildRecommenderService ?? BuildBuildRecommenderService(),
-            critiqueService ?? BuildBuildCritiqueService(),
-            settingLoreService ?? BuildSettingLoreService(),
-            rulesAdjudicationService ?? BuildRulesAdjudicationService(),
-            downtimeService ?? BuildDowntimeService(),
-            npcGenerationService ?? BuildNpcGenerationService(),
-            sessionPrepService ?? BuildSessionPrepService(),
+            new CompanionToolset(
+                new DndMcpAICsharpFun.Features.Resolution.CharacterResolutionService(
+                    new NoOpDbFactory(),
+                    new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory())),
+                encounterService ?? BuildEncounterDesignService(),
+                levelUpService ?? BuildLevelUpAdviceService(),
+                buildRecommenderService ?? BuildBuildRecommenderService(),
+                critiqueService ?? BuildBuildCritiqueService(),
+                settingLoreService ?? BuildSettingLoreService(),
+                rulesAdjudicationService ?? BuildRulesAdjudicationService(),
+                downtimeService ?? BuildDowntimeService(),
+                npcGenerationService ?? BuildNpcGenerationService(),
+                sessionPrepService ?? BuildSessionPrepService(),
+                campaignRepository),
             queryRouter ?? BuildQueryRouter(enabled: false),
             null,
             notesWriter,
-            bookVersions,
-            campaignRepository)
+            bookVersions)
         { NotesWaitBound = notesWaitBound ?? TimeSpan.FromSeconds(30) };
 
     private sealed class RouterNullEmbedding : DndMcpAICsharpFun.Features.Embedding.IEmbeddingService
