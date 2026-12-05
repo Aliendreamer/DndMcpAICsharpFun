@@ -29,6 +29,8 @@ public static class ToolGroups
             // deterministic character-resolution engine
             ["resolve_character_feature"] = CharacterResolution,
             ["multiclass_prerequisites"] = CharacterResolution,
+            // level-up questions are about "my" character, which the router sends here
+            ["plan_level_up"] = CharacterResolution,
             // deterministic calculators
             ["calculate_crafting"] = Calculators,
             // generation / advice / design
@@ -36,7 +38,6 @@ public static class ToolGroups
             ["generate_npc_party"] = Generation,
             ["prep_session"] = Generation,
             ["plan_downtime"] = Generation,
-            ["plan_level_up"] = Generation,
             ["recommend_build"] = Generation,
             ["critique_build"] = Generation,
             ["rate_encounter"] = Generation,
