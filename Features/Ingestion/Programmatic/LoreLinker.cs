@@ -9,22 +9,26 @@ namespace DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 /// Derives <see cref="EntityEnvelope.RelatedLore"/>: for each non-Lore entity, the ids of its own book's Lore entries
 /// that describe it (openspec entity-related-lore, decisions D2 and D3). Evidence tiers, strongest first:
 /// <list type="number">
-/// <item>Name: the Lore name equals the entity name (a plural Lore name such as "Beholders" counts), or a Lore name of two
-/// or more words sits inside the entity name as whole words ("Black Dragon" in "Adult Black Dragon").</item>
-/// <item>Family: a one-word Lore name that is one of the entity's type words ("Demons" for a fiend tagged demon). The
-/// Lore page must not come after the entity's page, and the entity must come before the next family-level Lore.</item>
-/// <item>Follow-on: Lore entries directly after a name-linked one in book order, on the same page, or on the next page when
-/// they share a word with it or are a generic subsection ("Lair Actions"). A follow-on that crosses a page adds the
-/// failing check <see cref="ByPageCheck"/>. The walk stops at a non-Lore entity and at Lore that another entity owns.</item>
+/// <item>Exact name: the Lore name equals the entity name (a plural Lore name such as "Beholders" counts). Every type.</item>
+/// <item>Creatures only (<see cref="EntityType.Monster"/>): a Lore name of two or more words inside the entity name as
+/// whole words ("Black Dragon" in "Adult Black Dragon"); and family, a one-word Lore name that is one of the entity's
+/// type words ("Demons" for a fiend tagged demon), with the Lore page not after the entity's page and the entity before
+/// the next family-level Lore.</item>
+/// <item>Follow-on: Lore entries directly after an exact-name link in book order, on the same page as it, or on the next
+/// page when a generic creature subsection ("Lair Actions", "Regional Effects", "Lair Traits") or sharing a significant
+/// word with the entity name. A follow-on that crosses a page adds the failing check <see cref="ByPageCheck"/>. The walk
+/// stops at the first entry that fails, at a non-Lore entity, and at Lore that another entity owns.</item>
 /// </list>
+/// At most <see cref="MaxLinks"/> links per entity, in page order.
 /// Links stay within one book (the list given, and the entities' <c>SourceBook</c>). Declined Lore is never linked.
 /// </summary>
 public static class LoreLinker
 {
     public const string ByPageCheck = "lore-link-by-page";
+    public const int MaxLinks = 6;
 
     private static readonly HashSet<string> GenericSubsections =
-        new(StringComparer.Ordinal) { "lair actions", "regional effects", "lair traits" };
+        new(StringComparer.Ordinal) { "lair action", "regional effect", "lair trait" }; // singularised, as WordsOf yields
 
     private static readonly HashSet<string> Filler =
         new(StringComparer.Ordinal) { "a", "an", "the", "of", "and", "s", "to", "in" };
@@ -81,11 +85,13 @@ public static class LoreLinker
             }
 
             if (byKey.TryGetValue(whole, out var exact)) Take(exact);
+            byName[i] = [.. direct[i]];
+            // Containment and family evidence are for creatures only; everything else links by exact name.
+            if (e.Type != EntityType.Monster) { owned.UnionWith(direct[i]); continue; }
             for (var len = 2; len <= words.Length; len++)
                 for (var start = 0; start + len <= words.Length; start++)
                     if (byKey.TryGetValue(string.Join(' ', words, start, len), out var inside)) Take(inside);
 
-            byName[i] = [.. direct[i]];
             if (e.Page is { } page)
                 foreach (var w in family[i])
                     if (byKey.TryGetValue(w, out var fam))
@@ -108,23 +114,25 @@ public static class LoreLinker
             var crossed = new List<LoreRef>();
             foreach (var start in byName[i].Order())
             {
-                var prev = byIndex[start];
+                var anchor = byIndex[start];
+                var entityWords = WordsOf(e.Name).Where(w => !Filler.Contains(w) && w.Length > 2).ToHashSet(StringComparer.Ordinal);
                 for (var j = start + 1; j < book.Count; j++)
                 {
                     if (book[j].Type != EntityType.Lore) break;
                     if (!byIndex.TryGetValue(j, out var next)) continue; // declined: skip over it
-                    if (direct[i].Contains(j)) { prev = next; continue; }
+                    if (direct[i].Contains(j)) continue;
                     if (owned.Contains(j) || !SameBook(next.Entity, e)) break;
-                    var gap = next.Entity.Page - prev.Entity.Page;
-                    var related = Shares(prev, next) || GenericSubsections.Contains(next.Key);
-                    if (gap == 1 && related) crossed.Add(next);
+                    var gap = next.Entity.Page - anchor.Entity.Page;
+                    if (gap == 1 && (GenericSubsections.Contains(next.Key) || next.Words.Any(entityWords.Contains))) crossed.Add(next);
                     else if (gap != 0) break;
                     linked.Add(j);
-                    prev = next;
                 }
             }
 
-            var ids = linked.Order().Select(j => byIndex[j].Entity.Id).ToList();
+            // At most MaxLinks, in page order.
+            var kept = linked.OrderBy(j => byIndex[j].Entity.Page ?? int.MaxValue).ThenBy(j => j).Take(MaxLinks).ToList();
+            crossed = crossed.Where(c => kept.Contains(c.Index)).ToList();
+            var ids = kept.Select(j => byIndex[j].Entity.Id).ToList();
             var checks = e.Checks;
             if (crossed.Count > 0)
                 checks =
@@ -140,9 +148,6 @@ public static class LoreLinker
 
     private static bool SameBook(EntityEnvelope a, EntityEnvelope b) =>
         string.Equals(a.SourceBook, b.SourceBook, StringComparison.OrdinalIgnoreCase);
-
-    private static bool Shares(LoreRef a, LoreRef b) =>
-        a.Words.Where(w => !Filler.Contains(w)).Intersect(b.Words.Where(w => !Filler.Contains(w))).Any();
 
     private static string[] WordsOf(string name) =>
         NamedEntityLookup.Normal(name).Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Singular).ToArray();

@@ -52,6 +52,32 @@
   "checks": []
  },
  {
+  "id": "phb14.feat.heavy-armor-master",
+  "type": "Feat",
+  "name": "Heavy Armor Master",
+  "sourceBook": "PHB",
+  "edition": "Edition2014",
+  "page": 168,
+  "firstAppearedIn": {
+   "book": "PHB",
+   "edition": "Edition2014",
+   "page": 168
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Heavy Armor Master\nPrerequisite: Proficiency with heavy armor\nYou can use your armor to deflect strikes that would kill\nothers. You gain the following benefits:",
+  "fields": {},
+  "checks": []
+ },
+ {
   "id": "phb14.lore.dwarf",
   "type": "Lore",
   "name": "Dwarf",
@@ -167,6 +193,126 @@
   "fields": {
    "entries": [
     "\"I haVE neVER ImaginED sucH BeaUTY eXIsTED,\" Goldmoon said softly. The day's march had been difficult, but the reward at the end was beyond their dreams. The co"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "phb14.lore.heavy-armor",
+  "type": "Lore",
+  "name": "Heavy Armor",
+  "sourceBook": "PHB",
+  "edition": "Edition2014",
+  "page": 146,
+  "firstAppearedIn": {
+   "book": "PHB",
+   "edition": "Edition2014",
+   "page": 146
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Heavy Armor\nOf all the armor categories, heavy armor offers the best protection. These suits of armor cover the entire body and are designed to stop a wide rang",
+  "fields": {
+   "entries": [
+    "Of all the armor categories, heavy armor offers the best protection. These suits of armor cover the entire body and are designed to stop a wide range of attacks"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "phb14.lore.getting-into-and-out-of-armor",
+  "type": "Lore",
+  "name": "Getting Into and Out of Armor",
+  "sourceBook": "PHB",
+  "edition": "Edition2014",
+  "page": 147,
+  "firstAppearedIn": {
+   "book": "PHB",
+   "edition": "Edition2014",
+   "page": 147
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Getting Into and Out of Armor\nThe time it takes to don or doff armor depends on the armor's category.\nDon. This is the time it takes to put on armor. You benefi",
+  "fields": {
+   "entries": [
+    "The time it takes to don or doff armor depends on the armor's category."
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "phb14.lore.weapon-proficiency",
+  "type": "Lore",
+  "name": "Weapon Proficiency",
+  "sourceBook": "PHB",
+  "edition": "Edition2014",
+  "page": 147,
+  "firstAppearedIn": {
+   "book": "PHB",
+   "edition": "Edition2014",
+   "page": 147
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Weapon Proficiency\nYour race, class, and feats can grant you proficiency with certain weapons or categories of weapons. The two categories are simple and martia",
+  "fields": {
+   "entries": [
+    "Your race, class, and feats can grant you proficiency with certain weapons or categories of weapons. The two categories are simple and martial. Most people can "
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "phb14.lore.weapon-properties",
+  "type": "Lore",
+  "name": "Weapon Properties",
+  "sourceBook": "PHB",
+  "edition": "Edition2014",
+  "page": 147,
+  "firstAppearedIn": {
+   "book": "PHB",
+   "edition": "Edition2014",
+   "page": 147
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Weapon Properties\nMany weapons have special properties related to their use, as shown in the Weapons table.\nAmmunition.\nYou can use a weapon that has the ammuni",
+  "fields": {
+   "entries": [
+    "Many weapons have special properties related to their use, as shown in the Weapons table."
    ]
   },
   "checks": []

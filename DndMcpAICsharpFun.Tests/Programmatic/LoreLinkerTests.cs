@@ -42,14 +42,14 @@ public class LoreLinkerTests
         var linked = LoreLinker.Link(Load("mm14"));
         foreach (var id in new[] { "ancient-black-dragon", "adult-black-dragon", "young-black-dragon", "black-dragon-wyrmling" })
             Get(linked, $"mm14.monster.{id}").RelatedLore.Should()
-                .Equal(["mm14.lore.black-dragon", "mm14.lore.a-black-dragon-s-lair"], id);
+                .Equal(["mm14.lore.black-dragon"], id);
     }
 
     [Fact]
     public void Blue_dragons_do_not_get_black_lore()
     {
         var blue = Get(LoreLinker.Link(Load("mm14")), "mm14.monster.ancient-blue-dragon");
-        blue.RelatedLore.Should().Equal("mm14.lore.blue-dragon", "mm14.lore.a-blue-dragon-s-lair");
+        blue.RelatedLore.Should().Equal("mm14.lore.blue-dragon");
     }
 
     [Fact]
@@ -100,6 +100,26 @@ public class LoreLinkerTests
     }
 
     [Fact]
+    public void Feat_containing_lore_name_does_not_link()
+    {
+        // Real phb14: lore "Heavy Armor" (p.146) and the equipment sections after it must not attach to the feat.
+        var linked = LoreLinker.Link(Load("phb14"));
+        Get(linked, "phb14.feat.heavy-armor-master").RelatedLore.Should().BeEmpty();
+        Get(linked, "phb14.lore.heavy-armor").RelatedLore.Should().BeNull();
+    }
+
+    [Fact]
+    public void Follow_on_capped_at_6()
+    {
+        static EntityEnvelope Make(string id, EntityType type, string name, int page) =>
+            Get(Load("phb14"), "phb14.feat.alert") with { Id = id, Type = type, Name = name, Page = page };
+        var book = new List<EntityEnvelope> { Make("t.monster.zog", EntityType.Monster, "Zog", 20), Make("t.lore.zog", EntityType.Lore, "Zog", 5) };
+        for (var n = 1; n <= 9; n++) book.Add(Make($"t.lore.sub{n}", EntityType.Lore, $"Section {n}", 5));
+        var zog = Get(LoreLinker.Link(book), "t.monster.zog");
+        zog.RelatedLore.Should().Equal("t.lore.zog", "t.lore.sub1", "t.lore.sub2", "t.lore.sub3", "t.lore.sub4", "t.lore.sub5");
+    }
+
+    [Fact]
     public void Declined_lore_never_linked()
     {
         var mm14 = Load("mm14");
@@ -107,7 +127,7 @@ public class LoreLinkerTests
         Get(mm14, "mm14.lore.adult-gold-draon").Disposition.Should().Be(EntityDisposition.Declined);
         LoreLinker.Link(mm14).SelectMany(e => e.RelatedLore ?? []).Should().NotContain("mm14.lore.adult-gold-draon");
         Get(LoreLinker.Link(mm14), "mm14.monster.adult-gold-draon").RelatedLore.Should()
-            .Equal("mm14.lore.gold-dragon", "mm14.lore.a-gold-dragon-s-lair");
+            .Equal("mm14.lore.gold-dragon");
 
         // Declining a same-name lore removes the link; the mtf god lore is declined in the real data.
         var declined = mm14.Select(e => e.Id == "mm14.lore.doppelganger" ? e with { Disposition = EntityDisposition.Declined } : e).ToList();
