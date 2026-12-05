@@ -83,6 +83,42 @@ public sealed class QueryRouterTests
             .And.NotContain("generate_npc");
     }
 
+    [Theory]
+    [InlineData("My fighter is level 4. What should I take when I reach level 5?")]
+    [InlineData("I play a level 2 rogue. What do I get at level 3?")]
+    [InlineData("my wizard is about to level up, what should I pick?")]
+    [InlineData("plan my next level")]
+    [InlineData("what should I choose at level 4 for my paladin")]
+    public void Level_up_signal_matches_level_up_questions(string query) =>
+        QuerySignals.IsLevelUp(query).Should().BeTrue();
+
+    [Theory]
+    [InlineData("what is my spell save DC")]
+    [InlineData("what are my class features")]
+    [InlineData("which spells can a wizard learn at level 3")]
+    [InlineData("build me an encounter for four level-5 heroes")]
+    [InlineData("how many spell slots does a level 5 wizard have")]
+    public void Level_up_signal_ignores_other_questions(string query) =>
+        QuerySignals.IsLevelUp(query).Should().BeFalse();
+
+    [Fact]
+    public async Task Plan_level_up_is_offered_only_for_level_up_questions()
+    {
+        var tools = AllTools.Append(Tool("plan_level_up")).ToArray();
+        var router = Build(new FakeIndex(null, 0)); // "my" signal → character-resolution
+
+        var levelUp = await router.RouteAsync(
+            "My fighter is level 4. What should I take when I reach level 5?", tools, CancellationToken.None);
+        var other = await router.RouteAsync("what is my spell save DC", tools, CancellationToken.None);
+
+        Names(levelUp).Should().Contain("plan_level_up").And.Contain("resolve_character_feature");
+        Names(other).Should().NotContain("plan_level_up").And.Contain("resolve_character_feature");
+    }
+
+    [Fact]
+    public void ToolGroups_keeps_plan_level_up_in_generation() =>
+        ToolGroups.Map["plan_level_up"].Should().Be(ToolGroups.Generation);
+
     [Fact]
     public async Task Embedding_verdict_narrows_to_its_group()
     {

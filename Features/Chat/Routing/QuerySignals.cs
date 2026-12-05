@@ -46,6 +46,19 @@ public static partial class QuerySignals
         RegexOptions.IgnoreCase)]
     private static partial Regex CharacterResolutionSignal();
 
+    /// <summary>
+    /// True when the query is about levelling up a character ("reach level 5", "level up", "next level",
+    /// "what should I take at level 4"). Not a routing family: it only decides whether <c>plan_level_up</c> is
+    /// offered on top of the routed group, so ordinary "my …" questions keep the smaller tool set.
+    /// </summary>
+    public static bool IsLevelUp(string query) =>
+        !string.IsNullOrWhiteSpace(query) && LevelUpSignal().IsMatch(query);
+
+    [GeneratedRegex(
+        @"\blevel(?:s|ing|led)?\s+up\b|\b(?:reach|reaching|hit|hitting|get\s+to|getting\s+to|advance\s+to)\s+level\s+\d+|\bnext\s+level\b|\b(?:take|pick|choose|get|gain)\b[^.?!]{0,40}\bat\s+level\s+\d+",
+        RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex LevelUpSignal();
+
     // Set / quantifier phrasing that wants a returned SET, not a passage.
     [GeneratedRegex(
         @"\b(all|every|list|how\s+many)\b|\bwhich\s+\w+.*\b(can|are|have|grant)\b",

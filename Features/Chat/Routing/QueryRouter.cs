@@ -34,7 +34,8 @@ public sealed class QueryRouter(
             return tools;
         }
 
-        var offered = tools.Where(t => Keep(t, group)).ToList();
+        var levelUp = QuerySignals.IsLevelUp(query);
+        var offered = tools.Where(t => Keep(t, group) || (levelUp && IsLevelUpTool(t))).ToList();
         logger.LogInformation(
             "Query router: {Path} → {Group} (conf={Conf:F3}) offering {Offered}/{Total} tools",
             path, group, confidence, offered.Count, tools.Count);
@@ -52,6 +53,11 @@ public sealed class QueryRouter(
         var (group, cos) = await exemplars.ClassifyAsync(vecs[0], ct);
         return (group, cos, "embedding");
     }
+
+    // plan_level_up rides on top of whatever group a level-up question routes to ("my fighter…" → character
+    // resolution); offering it to every "my …" question cost cross-check cases (2026-12-05).
+    private static bool IsLevelUpTool(AITool tool) =>
+        tool is AIFunction { Name: "plan_level_up" };
 
     // Keep a tool when: it is not a named function (never hide), OR it is in the always-safe core,
     // OR it is unmapped (safe by default), OR its group matches the routed group.

@@ -50,9 +50,6 @@ public sealed class QueryRouterOptions
             "how many spell slots do I have",
             "what are my class features",
             "what spells does my subclass give me",
-            "my fighter is level 4, what should I take at level 5",
-            "what should I pick when my wizard levels up",
-            "plan my next level up",
         ],
         [ToolGroups.Calculators] =
         [
