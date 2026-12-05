@@ -1,0 +1,143 @@
+@page "/mcp-access"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using System.Security.Claims
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Mcp
+@attribute [Authorize]
+@inject McpApiKeyRepository KeyRepo
+@inject AuthenticationStateProvider Auth
+@inject IJSRuntime JS
+
+<PageTitle>MCP access</PageTitle>
+
+<div class="mcp-page">
+    <h1>MCP access</h1>
+    <p class="muted">Personal keys let an MCP client use every companion tool as you. Endpoint:
+        <code>@Endpoint</code>, header <code>X-Mcp-Api-Key</code>.</p>
+
+    <div class="create-form mcp-create">
+        <h3>New key</h3>
+        <label>Name <input @bind="_newName" maxlength="100" placeholder="e.g. Claude Desktop" /></label>
+        @if (!string.IsNullOrEmpty(_createError))
+        {
+            <p class="error">@_createError</p>
+        }
+        <div class="form-actions">
+            <button class="btn-primary" @onclick="CreateAsync">Create key</button>
+        </div>
+    </div>
+
+    @if (_plaintext is not null)
+    {
+        <div class="create-form mcp-secret">
+            <h3>Copy your key now. It will not be shown again.</h3>
+            <code class="mcp-secret-key">@_plaintext</code>
+            <div class="form-actions">
+                <button class="btn-primary" @onclick="CopyAsync">@(_copied ? "Copied" : "Copy key")</button>
+                <button @onclick="DismissSecret">Done</button>
+            </div>
+            <p class="muted">Config: URL <code>@Endpoint</code>, header <code>X-Mcp-Api-Key: @_plaintext</code></p>
+        </div>
+    }
+
+    <div class="mcp-key-list">
+        @if (_keys is null)
+        {
+            <p>Loading...</p>
+        }
+        else if (_keys.Count == 0)
+        {
+            <p class="muted">No keys yet.</p>
+        }
+        else
+        {
+            @foreach (var k in _keys)
+            {
+                <div class="hero-list-item">
+                    <span class="hero-name">@k.Name</span>
+                    <code>@k.Prefix…</code>
+                    <small class="muted">created @k.CreatedAt.ToString("yyyy-MM-dd")</small>
+                    <small class="muted">last used @(k.LastUsedAt?.ToString("yyyy-MM-dd HH:mm") ?? "never")</small>
+                    @if (k.RevokedAt is not null)
+                    {
+                        <small class="error">revoked @k.RevokedAt.Value.ToString("yyyy-MM-dd")</small>
+                    }
+                    else if (_revokeConfirmId == k.Id)
+                    {
+                        <span class="campaign-card-actions">
+                            <button class="btn-danger" @onclick="() => RevokeAsync(k.Id)">Confirm revoke</button>
+                            <button @onclick="() => _revokeConfirmId = null">Cancel</button>
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="campaign-card-actions">
+                            <button @onclick="() => _revokeConfirmId = k.Id">Revoke</button>
+                        </span>
+                    }
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private const string Endpoint = "http://localhost:5101/mcp";
+    private const int MaxNameLength = 100;
+
+    private IReadOnlyList<McpApiKey>? _keys;
+    private long _userId;
+    private string _newName = "";
+    private string _createError = "";
+    private string? _plaintext;
+    private bool _copied;
+    private long? _revokeConfirmId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await Auth.GetAuthenticationStateAsync();
+        _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _keys = await KeyRepo.ListAsync(_userId);
+
+    private async Task CreateAsync()
+    {
+        var name = _newName.Trim();
+        if (name.Length is 0 or > MaxNameLength)
+        {
+            _createError = $"Name must be 1 to {MaxNameLength} characters.";
+            return;
+        }
+        var (_, plaintext) = await KeyRepo.CreateAsync(_userId, name);
+        _plaintext = plaintext;
+        _copied = false;
+        _newName = "";
+        _createError = "";
+        await LoadAsync();
+    }
+
+    private async Task CopyAsync()
+    {
+        if (_plaintext is null)
+        {
+            return;
+        }
+        _copied = await JS.InvokeAsync<bool>("copyToClipboard", _plaintext);
+    }
+
+    private void DismissSecret()
+    {
+        _plaintext = null;
+        _copied = false;
+    }
+
+    private async Task RevokeAsync(long id)
+    {
+        await KeyRepo.RevokeAsync(id, _userId);
+        _revokeConfirmId = null;
+        await LoadAsync();
+    }
+}

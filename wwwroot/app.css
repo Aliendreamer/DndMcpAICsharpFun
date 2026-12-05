@@ -1259,3 +1259,30 @@ input::placeholder, textarea::placeholder { color:var(--muted); }
 .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid currentColor;
     border-right-color: transparent; animation: spin .7s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* surface: MCP access (McpAccess.razor) — the window never scrolls; only the key list does */
+.mcp-page {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s3);
+    padding: var(--s5) var(--s6);
+    overflow: hidden;
+}
+.mcp-page h1 {
+    font-family: var(--font-display);
+    color: var(--ember);
+    font-size: var(--fs-2xl);
+    letter-spacing: .3px;
+}
+.mcp-secret-key { word-break: break-all; font-family: var(--font-data); color: var(--ember); }
+.mcp-key-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+}
+.mcp-key-list .hero-list-item { flex-shrink: 0; }
