@@ -517,6 +517,22 @@ public sealed class NamedEntityBackstopChatClientTests
     [InlineData("What is the doppelganger's AC?", false)]
     [InlineData("How many hit points does a goblin have?", false)]
     [InlineData("", false)]
+    [InlineData("the lore of the drow", true)]
+    [InlineData("the history of Waterdeep", true)]
+    [InlineData("drow culture", true)]
+    [InlineData("what is a beholder like", true)]
+    [InlineData("where do kobolds live", true)]
+    [InlineData("What is a very old red dragon like?", false)]
+    [InlineData("what is the stat block. Is it like a lich", false)]
+    [InlineData("where do I go? the kobolds live there", false)]
+    [InlineData("I want to explore the cave", false)]
+    [InlineData("folklore", false)]
+    [InlineData("prehistory", false)]
+    [InlineData("agriculture", false)]
+    [InlineData("deliver the message", false)]
+    [InlineData("is he alive", false)]
+    [InlineData("unlike a goblin", false)]
+    [InlineData("it is likely", false)]
     public void LoreQuestions_ReadsTheFixedPhraseList(string question, bool expected) =>
         LoreQuestions.IsLoreQuestion(question).Should().Be(expected);
 

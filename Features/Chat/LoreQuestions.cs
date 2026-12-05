@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace DndMcpAICsharpFun.Features.Chat;
 
 /// <summary>
@@ -6,8 +8,12 @@ namespace DndMcpAICsharpFun.Features.Chat;
 /// </summary>
 public static class LoreQuestions
 {
+    /// <summary>The most words a <c>*</c> may stand for.</summary>
+    private const int MaxGapWords = 4;
+
     /// <summary>
-    /// Lower-case phrases; a <c>*</c> stands for any words between the parts, which must appear in this order.
+    /// Lower-case phrases matched as whole words; a <c>*</c> stands for up to <see cref="MaxGapWords"/> words
+    /// within one sentence between the parts.
     /// </summary>
     internal static readonly string[] Phrases =
     [
@@ -15,21 +21,18 @@ public static class LoreQuestions
         "what is * like", "what do * want", "where do * live",
     ];
 
-    public static bool IsLoreQuestion(string? message)
-    {
-        if (string.IsNullOrWhiteSpace(message)) return false;
-        return Phrases.Any(p => Matches(message, p));
-    }
+    private static readonly Regex[] Patterns = [.. Phrases.Select(ToRegex)];
 
-    private static bool Matches(string message, string phrase)
+    public static bool IsLoreQuestion(string? message) =>
+        !string.IsNullOrWhiteSpace(message) && Patterns.Any(p => p.IsMatch(message));
+
+    private static Regex ToRegex(string phrase)
     {
-        var at = 0;
-        foreach (var part in phrase.Split('*', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-        {
-            var found = message.IndexOf(part, at, StringComparison.OrdinalIgnoreCase);
-            if (found < 0) return false;
-            at = found + part.Length;
-        }
-        return true;
+        // A gap word holds no sentence punctuation, so a gap cannot cross a full stop, question or exclamation mark.
+        var gap = $@"(?:\s+[\w'’-]+){{0,{MaxGapWords}}}\s+";
+        var parts = phrase.Split('*', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => Regex.Escape(p).Replace(@"\ ", @"\s+"));
+        return new Regex($@"\b{string.Join(gap, parts)}\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
     }
 }
