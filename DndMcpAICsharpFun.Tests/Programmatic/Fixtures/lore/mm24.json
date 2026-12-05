@@ -1,0 +1,90 @@
+[
+ {
+  "id": "mm24.monster.doppelganger",
+  "type": "Monster",
+  "name": "Doppelganger",
+  "sourceBook": "XMM",
+  "edition": "Edition2024",
+  "page": 103,
+  "firstAppearedIn": {
+   "book": "XMM",
+   "edition": "Edition2024",
+   "page": 103
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "DOPPELGANGER\nMedium Monstrosity, Neutral\nAC 14 Initiative +4 (14)\nHP 52 (8d8 + 16)\nSpeed 30 ft.\nMOD SAVE MOD SAVE MOD SAVE\nStr 11 +0 +0 Dex 18 +4 +4 Con 14 +2 +",
+  "fields": {
+   "type": "monstrosity"
+  },
+  "checks": []
+ },
+ {
+  "id": "mm24.lore.shape-shifting-infiltrator",
+  "type": "Lore",
+  "name": "Doppelganger",
+  "sourceBook": "XMM",
+  "edition": "Edition2024",
+  "page": 103,
+  "firstAppearedIn": {
+   "book": "XMM",
+   "edition": "Edition2024",
+   "page": 103
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "DOPPELGANGER\nShape-Shifting Infiltrator Habitat: Underdark, Urban; Treasure: Individual Doppelgangers are supernatural beings with the ability to shape-shift in",
+  "fields": {
+   "entries": [
+    "Shape-Shifting Infiltrator Habitat: Underdark, Urban; Treasure: Individual Doppelgangers are supernatural beings with the ability to shape-shift into any humanl"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm24.lore.doppelganger-deceptions",
+  "type": "Lore",
+  "name": "Doppelganger Deceptions",
+  "sourceBook": "XMM",
+  "edition": "Edition2024",
+  "page": 103,
+  "firstAppearedIn": {
+   "book": "XMM",
+   "edition": "Edition2024",
+   "page": 103
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Doppelganger Deceptions\n1d6 The Doppelganger Schemes To ..\nCause chaos within the temple of a deity that cursed it to live without a true form.\n2 Conceal eviden",
+  "fields": {
+   "entries": [
+    "1d6 The Doppelganger Schemes To .."
+   ]
+  },
+  "checks": []
+ }
+]

@@ -1,0 +1,174 @@
+[
+ {
+  "id": "phb14.race.dwarf",
+  "type": "Race",
+  "name": "Dwarf",
+  "sourceBook": "PHB",
+  "edition": "Edition2014",
+  "page": 21,
+  "firstAppearedIn": {
+   "book": "PHB",
+   "edition": "Edition2014",
+   "page": 21
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Dwarf TraIts\nYour dwarf character has an assortment of inborn\nabilities, part and parcel of dwarven nature.\nAbility Score Increase. Your Constitution score\nincr",
+  "fields": {},
+  "checks": []
+ },
+ {
+  "id": "phb14.feat.alert",
+  "type": "Feat",
+  "name": "Alert",
+  "sourceBook": "PHB",
+  "edition": "Edition2014",
+  "page": 166,
+  "firstAppearedIn": {
+   "book": "PHB",
+   "edition": "Edition2014",
+   "page": 166
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "ALERT\nAlways on the lookout for danger, you gain the\nfollowing benefits:\n\u2022 You gain a +5 bonus to initiative.\nYou can't be surprised while you are conscious.\n\u2022 ",
+  "fields": {},
+  "checks": []
+ },
+ {
+  "id": "phb14.lore.dwarf",
+  "type": "Lore",
+  "name": "Dwarf",
+  "sourceBook": "PHB",
+  "edition": "Edition2014",
+  "page": 19,
+  "firstAppearedIn": {
+   "book": "PHB",
+   "edition": "Edition2014",
+   "page": 19
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "DWARF\n\"YER LATE, ELF!\" CAME THE ROUGH EDGE OF A FAMILIAR voice. Bruenor Battlehammer walked up the back of his dead foe, disregarding the fact that the heavy mo",
+  "fields": {
+   "entries": [
+    "\"YER LATE, ELF!\" CAME THE ROUGH EDGE OF A FAMILIAR voice. Bruenor Battlehammer walked up the back of his dead foe, disregarding the fact that the heavy monster "
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "phb14.lore.short-and-stout",
+  "type": "Lore",
+  "name": "Short and Stout",
+  "sourceBook": "PHB",
+  "edition": "Edition2014",
+  "page": 19,
+  "firstAppearedIn": {
+   "book": "PHB",
+   "edition": "Edition2014",
+   "page": 19
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Short And Stout\nBold and hardy, dwarves are known as skilled warriors, miners, and workers of stone and metal. Though they stand well under 5 feet tall, dwarves",
+  "fields": {
+   "entries": [
+    "Bold and hardy, dwarves are known as skilled warriors, miners, and workers of stone and metal. Though they stand well under 5 feet tall, dwarves are so broad an"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "phb14.lore.clans-and-kingdoms",
+  "type": "Lore",
+  "name": "Clans and Kingdoms",
+  "sourceBook": "PHB",
+  "edition": "Edition2014",
+  "page": 20,
+  "firstAppearedIn": {
+   "book": "PHB",
+   "edition": "Edition2014",
+   "page": 20
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "CLANS AND KiNGDOMS\nDwarven kingdoms stretch deep beneath the mountains where the dwarves mine gems and precious metals and forge items of wonder. They love the ",
+  "fields": {
+   "entries": [
+    "Dwarven kingdoms stretch deep beneath the mountains where the dwarves mine gems and precious metals and forge items of wonder. They love the beauty and artistry"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "phb14.lore.elf",
+  "type": "Lore",
+  "name": "Elf",
+  "sourceBook": "PHB",
+  "edition": "Edition2014",
+  "page": 22,
+  "firstAppearedIn": {
+   "book": "PHB",
+   "edition": "Edition2014",
+   "page": 22
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "ELF\n\"I haVE neVER ImaginED sucH BeaUTY eXIsTED,\" Goldmoon said softly. The day's march had been difficult, but the reward at the end was beyond their dreams. Th",
+  "fields": {
+   "entries": [
+    "\"I haVE neVER ImaginED sucH BeaUTY eXIsTED,\" Goldmoon said softly. The day's march had been difficult, but the reward at the end was beyond their dreams. The co"
+   ]
+  },
+  "checks": []
+ }
+]

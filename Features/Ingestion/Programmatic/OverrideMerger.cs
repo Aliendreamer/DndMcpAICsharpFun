@@ -28,7 +28,8 @@ public static class OverrideMerger
     {
         // Rescue entities are derived, never input: drop any the canonical file already holds and recompute them.
         // A fresh extraction never carries rescues, so a real entity whose id merely ends in "-trimmed" is kept there.
-        var inputs = reapply ? extracted.Where(e => !TrimRescue.IsRescueId(e.Id)).ToList() : extracted.ToList();
+        // The lore-link check is derived too: drop a stale one before dispositions are computed, the linker re-adds it.
+        var inputs = (reapply ? extracted.Where(e => !TrimRescue.IsRescueId(e.Id)) : extracted).Select(LoreLinker.WithoutCheck).ToList();
 
         var result = new List<EntityEnvelope>(inputs.Count);
         var retired = new List<FieldOverride>();
@@ -38,7 +39,6 @@ public static class OverrideMerger
         {
             var original = input;
             var mine = o.Overrides.Where(x => x.EntityId == original.Id).ToList();
-            var approval = ApprovalFor(o, original.Id);
             if (reapply && mine.Count > 0)
                 original = original with
                 {
@@ -46,13 +46,11 @@ public static class OverrideMerger
                 };
             var e = original;
             // In file order: for the same field the last override wins.
-            foreach (var ov in mine)
+            // relatedLore overrides are applied after the lore linker has computed the list (below).
+            foreach (var ov in mine.Where(x => x.Field != RelatedLoreField))
                 e = ApplyOne(original, e, ov, reapply, retired);
 
-            // Programmatic entities always get a derived disposition (never trust whatever the input carried).
-            if (e.DataSource == DataSources.Programmatic || mine.Count > 0 || approval is not null || e.Checks.Count > 0 || IsDeclined(o, original.Id))
-                e = SetDisposition(e, approval, IsDeclined(o, original.Id));
-            return e;
+            return Derive(e, o, mine.Count);
         }
 
         foreach (var input in inputs)
@@ -78,6 +76,26 @@ public static class OverrideMerger
         foreach (var rescue in TrimRescue.Compute(trimmedHosts, result))
             result.Add(Process(rescue));
 
+        // Derive each entity's related lore last (it sees final names and pages), then re-apply the relatedLore overrides
+        // over the computed list. Dispositions are re-derived for entities the link step or an override changed.
+        var linked = LoreLinker.Link(result);
+        for (var i = 0; i < linked.Count; i++)
+        {
+            var e = linked[i];
+            var before = e;
+            var mine = o.Overrides.Where(x => x.EntityId == e.Id && x.Field == RelatedLoreField).ToList();
+            foreach (var ov in mine)
+            {
+                // A recorded baseline of JSON null means "no list yet", the same as an absent one.
+                var applied = ov.Extracted is { ValueKind: JsonValueKind.Null } ? ov with { Extracted = null, ExtractedAbsent = true } : ov;
+                var next = ApplyOne(before, e, applied, reapply, retired);
+                if (!ReferenceEquals(next, e)) e = next with { Checks = next.Checks.Where(c => c.Name != LoreLinker.ByPageCheck).ToList() };
+            }
+            if (!ReferenceEquals(e, linked[i]) || e.Checks.Count != result[i].Checks.Count)
+                e = Derive(e, o, mine.Count);
+            result[i] = e;
+        }
+
         var ids = result.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         var orphans = o.Overrides.Select(x => x.EntityId)
             .Concat(o.Approvals.Select(a => a.EntityId))
@@ -99,6 +117,19 @@ public static class OverrideMerger
         var have = extractedText.Split('\n').Select(l => l.Trim()).ToHashSet(StringComparer.Ordinal);
         var extra = recorded.Split('\n').Where(l => !have.Contains(l.Trim())).ToList();
         return extra.Count == 0 ? extractedText : extractedText + "\n" + string.Join("\n", extra);
+    }
+
+    /// <summary>
+    /// Programmatic entities always get a derived disposition (never trust whatever the input carried); others only when an
+    /// override, approval, check or decline gives reason to.
+    /// </summary>
+    private static EntityEnvelope Derive(EntityEnvelope e, EntityOverrides o, int overrideCount)
+    {
+        var approval = ApprovalFor(o, e.Id);
+        var declined = IsDeclined(o, e.Id);
+        return e.DataSource == DataSources.Programmatic || overrideCount > 0 || approval is not null || e.Checks.Count > 0 || declined
+            ? SetDisposition(e, approval, declined)
+            : e;
     }
 
     public static Approval? ApprovalFor(EntityOverrides o, string entityId) =>

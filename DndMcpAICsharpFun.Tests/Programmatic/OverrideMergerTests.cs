@@ -404,10 +404,9 @@ public class OverrideMergerTests
     [Fact]
     public void Override_relatedLore_rejects_non_array()
     {
-        var e = Grell() with { RelatedLore = ["a"] };
         var o = new EntityOverrides([Ov("relatedLore", "\"b\"")], []);
-        var r = OverrideMerger.Apply([e], o).Entities[0];
-        r.RelatedLore.Should().Equal("a");
+        var r = OverrideMerger.Apply([Grell()], o).Entities[0];
+        r.RelatedLore.Should().BeEmpty("the rejected override leaves the linker's computed list (no lore in this book)");
         r.Checks.Should().ContainSingle(c => c.Name == OverrideMerger.UnappliedCheck
             && c.Reason.Contains("value must be an array of strings"));
     }

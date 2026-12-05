@@ -1,0 +1,1262 @@
+[
+ {
+  "id": "mm14.monster.beholder",
+  "type": "Monster",
+  "name": "Beholder",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 29,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 29
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "BEHOLDER\nLarge aberration, lawful evil\nArmor Class 18 (natural armor)\nHit Points 180 (19d10 + 76)\nSpeed 0 ft., fly 20 ft. (hover)\nSTR DEX CON INT WIS CHA\n10 (+0",
+  "fields": {
+   "type": "aberration"
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.death-tyrant",
+  "type": "Monster",
+  "name": "Death Tyrant",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 30,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 30
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Death Tyrant\nLarge undead, lawful evil\nArmor Class 19 (natural armor)\nHit Points 187 (25d10 + 50)\nSpeed 0 ft., fly 20 ft. (hover)\nSTR DEX CON INT WIS CHA\n10 (+0",
+  "fields": {
+   "type": "undead"
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.balor",
+  "type": "Monster",
+  "name": "Balor",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 56,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 56
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "BALOR\nHuge fiend (demon), chaotic evil\nArmor Class 19 (natural armor)\nHit Points 262 (21d12+ 126)\nSpeed 40 ft., fly 80 ft.\nSTR DEX CON INT WIS CHA\n26 (+8) 15 (+",
+  "fields": {
+   "type": {
+    "type": "fiend",
+    "tags": [
+     "demon"
+    ]
+   }
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.shadow-demon",
+  "type": "Monster",
+  "name": "Shadow Demon",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 65,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 65
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "SHadoW Demon\nMedium fiend (demon), chaotic evil\nArmor Class 13\nHit Points 66 (12d8 + 12)\nSpeed 30 ft., fly 30 ft.\nSTR DEX CON INT WIS CHA\n1 (-5) 17 (+3) 12 (+1)",
+  "fields": {
+   "type": {
+    "type": "fiend",
+    "tags": [
+     "demon"
+    ]
+   }
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.vrock",
+  "type": "Monster",
+  "name": "Vrock",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 65,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 65
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "VROCK\nLarge fiend (demon), chaotic evil\nArmor Class 15 (natural armor)\nHit Points 104 (11d10 + 44)\nSpeed 40ft., fly 60 ft.\nSTR DEX CON INI WIS CHA\n17 (+3) 15 (+",
+  "fields": {
+   "type": {
+    "type": "fiend",
+    "tags": [
+     "demon"
+    ]
+   }
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.barbed-devil",
+  "type": "Monster",
+  "name": "Barbed Devil",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 71,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 71
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Barbed Devil\nMedium fiend (devil), lawful evil\nArmor Class 15 (natural armor)\nHit Points 110 (13d8 + 52)\nSpeed 30 ft.\nSTR DEX CON INT WIS CHA\n76 (+3) 17 (+3) 18",
+  "fields": {
+   "type": {
+    "type": "fiend",
+    "tags": [
+     "devil"
+    ]
+   }
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.bearded-devil",
+  "type": "Monster",
+  "name": "Bearded Devil",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 71,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 71
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Bearded Devil\nMedium fiend (devil), lawful evil\nArmor Class 13 (natural armor)\nHit Points 52 (8d8 + 16)\nSpeed 30 ft.\nSTR DEX CON INT WIS CHA\n16 (+3) 15 (+2) 15 ",
+  "fields": {
+   "type": {
+    "type": "fiend",
+    "tags": [
+     "devil"
+    ]
+   }
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.displacer-beast",
+  "type": "Monster",
+  "name": "Displacer Beast",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 82,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 82
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "DISPLACeR BeAST\nLarge monstrosity, lawful \u00e8vil\nArmor Class 13 (natural armor)\nHit Points 85 (10d10 + 30)\nSpeed 40 ft.\nSTR DEX CON INT WIS CHA\n18 (+4) 15 (+2) 16",
+  "fields": {
+   "type": "monstrosity"
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.doppelganger",
+  "type": "Monster",
+  "name": "Doppelganger",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 83,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 83
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Doppelganger\nMedium monstrosity (shapechanger), neutral\nArmor Class 14\nHit Points 52 (8d8 + 16)\nSpeed 30 ft.\nSTR DEX CON INT WIS CHA\n11 (+0) 18 (+4) 14 (+2) 11 ",
+  "fields": {
+   "type": {
+    "type": "monstrosity",
+    "tags": [
+     "shapechanger"
+    ]
+   }
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.ancient-black-dragon",
+  "type": "Monster",
+  "name": "Ancient Black Dragon",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 88,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 88
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Ancient Black Dragon\nGargantuan dragon, chaotic evil\nArmor Class 22 (natural armor)\nHit Points 367 (21d20 + 147)\nSpeed 40 ft., fly 80 ft., swim 40 ft.\nSTR DEX C",
+  "fields": {
+   "type": "dragon"
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.adult-black-dragon",
+  "type": "Monster",
+  "name": "Adult Black Dragon",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 89,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 89
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Adult Black Dragon\nHuge dragon, chaotic evil\nArmor Class 19 (natural armor)\nHit Points 195 (17d12 + 85)\nSpeed 40 ft., fly 80 ft., swim 40 ft.\nSTR DEX CON INT WI",
+  "fields": {
+   "type": "dragon"
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.young-black-dragon",
+  "type": "Monster",
+  "name": "Young Black Dragon",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 89,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 89
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Young Black Dragon\nLarge dragon, chaotic evil\nArmor Class 18 (natural armor)\nHit Points 127 (15d10 + 45)\nSpeed 40 ft., fly 80 ft., swim 40 ft.\nSTR DEX CON INT W",
+  "fields": {
+   "type": "dragon"
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.black-dragon-wyrmling",
+  "type": "Monster",
+  "name": "Black Dragon Wyrmling",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 89,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 89
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Black Dragon Wyrmling\nMedium dragon, chaotic evil\nArmor Class 17 (natural armor)\nHit Points 33 (6d8 + 6)\nSpeed 30 ft., fly 60 ft., swim 30 ft.\nSTR DEX CON INT W",
+  "fields": {
+   "type": "dragon"
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.ancient-blue-dragon",
+  "type": "Monster",
+  "name": "Ancient Blue Dragon",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 91,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 91
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Ancient Blue Dragon\nGargantuan dragon, lawful evil\nArmor Class 22 (natural armor)\nHit Points 481 (26d20 + 208)\nSpeed 40 ft., burrow 40 ft., fly 80 ft.\nSTR DEX C",
+  "fields": {
+   "type": "dragon"
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.monster.adult-gold-draon",
+  "type": "Monster",
+  "name": "Adult Gold Dragon",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 115,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 115
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Adult Gold Dragon\nHuge dragon, lawful good\nArmor Class 19 (natural armor)\nHit Points 256 (19d12 + 133)\nSpeed 40 ft., fly 80 ft., swim 40 ft.\nSTR DEX CON INT WIS",
+  "fields": {
+   "type": "dragon"
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.beholders",
+  "type": "Lore",
+  "name": "Beholders",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 27,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 27
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "BEHOLDERS\nOne gl\u00e4nce at a beholder is enough to assess its foul and otherworldly nature. Aggressive, hateful, and greedy, these aberrations dismiss all other cr",
+  "fields": {
+   "entries": [
+    "One gl\u00e4nce at a beholder is enough to assess its foul and otherworldly nature. Aggressive, hateful, and greedy, these aberrations dismiss all other creatures as"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.a-beholder-s-lair",
+  "type": "Lore",
+  "name": "A Beholder's Lair",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 27,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 27
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "A BEHOLDER'S LAIR\nA beholder's central lair is typically a large, spacious cavern with high ceilings, where it can attack without fear of closing to melee range",
+  "fields": {
+   "entries": [
+    "A beholder's central lair is typically a large, spacious cavern with high ceilings, where it can attack without fear of closing to melee range. A beholder encou"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.a-beholder-s-lair-lair-actions",
+  "type": "Lore",
+  "name": "Lair Actions",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 28,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 28
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Lair Actions\nWhen fighting inside its lair, a beholder can invoke the ambient magic to take lair actions. On initiative count 20 (losing initiative ties), the b",
+  "fields": {
+   "entries": [
+    "When fighting inside its lair, a beholder can invoke the ambient magic to take lair actions. On initiative count 20 (losing initiative ties), the beholder can t"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.a-beholder-s-lair-regional-effects",
+  "type": "Lore",
+  "name": "Regional Effects",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 28,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 28
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Regional Effects\nA region containing a beholder's lair is warped by the creatyre's unnatural presence, which creates one or more of the following effects:\nCreat",
+  "fields": {
+   "entries": [
+    "A region containing a beholder's lair is warped by the creatyre's unnatural presence, which creates one or more of the following effects:"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.death-tyrant",
+  "type": "Lore",
+  "name": "Death Tyrant",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 28,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 28
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Death TyranT\nOn rare occasions, a beholder's sleeping mind drifts to places beyond its normal madness, imagining a reality in which it exists beyond death. When",
+  "fields": {
+   "entries": [
+    "On rare occasions, a beholder's sleeping mind drifts to places beyond its normal madness, imagining a reality in which it exists beyond death. When such dreams "
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.a-death-tyrant-s-lair",
+  "type": "Lore",
+  "name": "A Death Tyrant's Lair",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 28,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 28
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "A Death Tyrant's Lair\nA death tyrant's lair is usually the same site it held as a beholder, but it contains more trappings of death and decay. A death tyrant en",
+  "fields": {
+   "entries": [
+    "A death tyrant's lair is usually the same site it held as a beholder, but it contains more trappings of death and decay. A death tyrant encountered in its lair "
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.demons",
+  "type": "Lore",
+  "name": "Demons",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 51,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 51
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "DEMONS\nSpawned in the Infinite Layers of the Abyss, demons are the embodiment of chaos and evil-engines of destruction barely contained in monstrous form. Posse",
+  "fields": {
+   "entries": [
+    "Spawned in the Infinite Layers of the Abyss, demons are the embodiment of chaos and evil-engines of destruction barely contained in monstrous form. Possessing n"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.demon-lords",
+  "type": "Lore",
+  "name": "Demon Lords",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 52,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 52
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Demon Lords\nThe chaotic power of the Abyss rewards demons of particular ruthlessness and ingenuity with a dark blessing, transforming them into unique fiends wh",
+  "fields": {
+   "entries": [
+    "The chaotic power of the Abyss rewards demons of particular ruthlessness and ingenuity with a dark blessing, transforming them into unique fiends whose power ca"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.demon-types",
+  "type": "Lore",
+  "name": "Demon Types",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 53,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 53
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Demon Types\nDemonologists organize the chaotic distribution of demons into broad categories of power known as types. Most demons fit into one of six major types",
+  "fields": {
+   "entries": [
+    "Demonologists organize the chaotic distribution of demons into broad categories of power known as types. Most demons fit into one of six major types, with the w"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.demons-by-type",
+  "type": "Lore",
+  "name": "Demons by Type",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 53,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 53
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Demons By Type\nType Examples 1 barlgura, shadow demon, vrock 2 chasme, hezrou 3 glabrezu, yochlol 4 nalfeshnee 5 marilith 6 balor, goristro",
+  "fields": {
+   "entries": [
+    "Type Examples 1 barlgura, shadow demon, vrock 2 chasme, hezrou 3 glabrezu, yochlol 4 nalfeshnee 5 marilith 6 balor, goristro"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.balor",
+  "type": "Lore",
+  "name": "Balor",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 54,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 54
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "BALOR\nFigures of ancient and terrible evil, balors rule as generals over demonic armies, yearning to seize power while destroying any creatures that oppose them",
+  "fields": {
+   "entries": [
+    "Figures of ancient and terrible evil, balors rule as generals over demonic armies, yearning to seize power while destroying any creatures that oppose them."
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.vrock",
+  "type": "Lore",
+  "name": "Vrock",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 55,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 55
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "VROCK\nVrocks are dull-witted, capricious fiends that live only to create pain and carnage. A vrock resembles a giant hybrid of humanoid and vulture, its gnarled",
+  "fields": {
+   "entries": [
+    "Vrocks are dull-witted, capricious fiends that live only to create pain and carnage. A vrock resembles a giant hybrid of humanoid and vulture, its gnarled, best"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.devils",
+  "type": "Lore",
+  "name": "Devils",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 67,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 67
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "DEVILS\nDevils personify tyranny, with a totalitarian society dedicated to the domination of mortal life. The shadow of the Nine Hells of Baator extends far acro",
+  "fields": {
+   "entries": [
+    "Devils personify tyranny, with a totalitarian society dedicated to the domination of mortal life. The shadow of the Nine Hells of Baator extends far across the "
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.the-infernal-hierarchy",
+  "type": "Lore",
+  "name": "The Infernal Hierarchy",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 68,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 68
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "The Infernal Hierarchy\nThe Nine Hells has a rigid hierarchy that defines every aspect of its society. Asmodeus is the supreme ruler of all devils, and the only ",
+  "fields": {
+   "entries": [
+    "The Nine Hells has a rigid hierarchy that defines every aspect of its society. Asmodeus is the supreme ruler of all devils, and the only creature in the Nine He"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.demons-displacer-beast",
+  "type": "Lore",
+  "name": "Displacer Beast",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 82,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 82
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "DisPLACER BEAST\nThis monstrous predator takes its name from its ability to displace light so that it appears to be several feet away from its actual location. A",
+  "fields": {
+   "entries": [
+    "This monstrous predator takes its name from its ability to displace light so that it appears to be several feet away from its actual location. A displacer beast"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.actions-displacer-beast",
+  "type": "Lore",
+  "name": "Displacer Beast",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 82,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 82
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Prized Guards and Pets. Intelligent evil creatures\nfavor displacer beasts as pets, but a displacer beast enters such an alliance only if it appears beneficial. ",
+  "fields": {
+   "entries": [
+    "Prized Guards and Pets. Intelligent evil creatures favor displacer beasts as pets, but a displacer beast enters such an alliance only if it appears beneficial. "
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.doppelganger",
+  "type": "Lore",
+  "name": "Doppelganger",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 83,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 83
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "DOPPELGANGER\nDoppelgangers are devious shapeshifters that take on the appearance of other humanoids, throwing off pursuit or luring victims to their doom with m",
+  "fields": {
+   "entries": [
+    "Doppelgangers are devious shapeshifters that take on the appearance of other humanoids, throwing off pursuit or luring victims to their doom with misdirection a"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.dracolich",
+  "type": "Lore",
+  "name": "Dracolich",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 84,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 84
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "DRAcolIcH\nEven as long-lived as they are, all dragons must eventually die. This thought doesn't sit well with many dragons, some of which allow themselves to be",
+  "fields": {
+   "entries": [
+    "Even as long-lived as they are, all dragons must eventually die. This thought doesn't sit well with many dragons, some of which allow themselves to be transform"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.dracolich-template",
+  "type": "Lore",
+  "name": "Dracolich Template",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 84,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 84
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Dracolich TempLatE\nOnly an ancient or adult true dragon can be transformed into a dracolich. Younger dragons that attempt to undergo the transformation die, as ",
+  "fields": {
+   "entries": [
+    "Only an ancient or adult true dragon can be transformed into a dracolich. Younger dragons that attempt to undergo the transformation die, as do other creatures "
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.chromatic-dragons",
+  "type": "Lore",
+  "name": "Chromatic Dragons",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 87,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 87
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Chromatic Dragons\nThe black, blue, green, red, and white dragons represent the evil side of dragonkind. Aggressive, gluttonous, and vain, chromatic dragons are ",
+  "fields": {
+   "entries": [
+    "The black, blue, green, red, and white dragons represent the evil side of dragonkind. Aggressive, gluttonous, and vain, chromatic dragons are dark sages and pow"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.black-dragon",
+  "type": "Lore",
+  "name": "Black Dragon",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 90,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 90
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Black Dragon\nThe most evil-tempered and vile of the chromatic dragons, black dragons collect the wreckage and treasures of fallen peoples. These dragons loathe ",
+  "fields": {
+   "entries": [
+    "The most evil-tempered and vile of the chromatic dragons, black dragons collect the wreckage and treasures of fallen peoples. These dragons loathe seeing the we"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.a-black-dragon-s-lair",
+  "type": "Lore",
+  "name": "A Black Dragon's Lair",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 90,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 90
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "A Black Dragon's Lair\nBlack dragons dwell in swamps on the frayed edges of civilization. A black dragon's lair is a dismal cave, grotto, or ruin that is at leas",
+  "fields": {
+   "entries": [
+    "Black dragons dwell in swamps on the frayed edges of civilization. A black dragon's lair is a dismal cave, grotto, or ruin that is at least partially flooded, p"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.blue-dragon",
+  "type": "Lore",
+  "name": "Blue Dragon",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 93,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 93
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Blue Dragon\nVain and territorial, blue dragons soar through the skies oyer deserts, preying on caravans and plundering herds and settlements in the verdant land",
+  "fields": {
+   "entries": [
+    "Vain and territorial, blue dragons soar through the skies oyer deserts, preying on caravans and plundering herds and settlements in the verdant lands beyond the"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.a-blue-dragon-s-lair",
+  "type": "Lore",
+  "name": "A Blue Dragon's Lair",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 93,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 93
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "A BlUE DrAGoN'S LaIR\nBlue dragons make their lairs in barren places, using their lightning breath and their burrowing ability to carve out crystallized caverns ",
+  "fields": {
+   "entries": [
+    "Blue dragons make their lairs in barren places, using their lightning breath and their burrowing ability to carve out crystallized caverns and tunnels beneath t"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.gold-dragon",
+  "type": "Lore",
+  "name": "Gold Dragon",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 115,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 115
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "Gold Dragon\nThe most powerful and majestic of the metallic dragons, gold dragons are dedicated foes of evil.\nA gold dragon has a sagacious face anointed with fl",
+  "fields": {
+   "entries": [
+    "The most powerful and majestic of the metallic dragons, gold dragons are dedicated foes of evil."
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.a-gold-dragon-s-lair",
+  "type": "Lore",
+  "name": "A Gold Dragon's Lair",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 115,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 115
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "A Gold Dragon's Lair\nGold dragons make their homes in out-of-the-way places, where they can do as they please without arousing suspicion or fear. Most dwell nea",
+  "fields": {
+   "entries": [
+    "Gold dragons make their homes in out-of-the-way places, where they can do as they please without arousing suspicion or fear. Most dwell near idyllic lakes and r"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "mm14.lore.adult-gold-draon",
+  "type": "Lore",
+  "name": "Adult Gold Draon",
+  "sourceBook": "MM",
+  "edition": "Edition2014",
+  "page": 115,
+  "firstAppearedIn": {
+   "book": "MM",
+   "edition": "Edition2014",
+   "page": 115
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Declined",
+  "keywords": [],
+  "canonicalText": "DRAGONS\nand rivers, mist-shrouded islands, cave complexes hidden behind sparkling waterfalls, or ancient ruins. Lair Actions On initiative count 20 (losing init",
+  "fields": {
+   "entries": [
+    "and rivers, mist-shrouded islands, cave complexes hidden behind sparkling waterfalls, or ancient ruins. Lair Actions On initiative count 20 (losing initiative t"
+   ]
+  },
+  "checks": []
+ }
+]
