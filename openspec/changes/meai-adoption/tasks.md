@@ -28,11 +28,11 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 
 ## 2. Telemetry and logging (chat)
 
-- [ ] 2.1 Add `OpenTelemetry.Exporter.OpenTelemetryProtocol`; `AddObservability` adds tracing (ASP.NET Core, HttpClient, AI sources) and OTLP export from `OpenTelemetry:OtlpEndpoint`, keeping Prometheus — verify: unit test that with the endpoint unset no OTLP exporter is registered; `/metrics` still served
-- [ ] 2.2 `UseOpenTelemetry` + `UseLogging` in `BuildChatClient`, ModelEval's client factory and every other app `IChatClient` (notes, extraction, grounding judge), outside function invocation — verify: test with an in-memory activity listener sees a chat span with a child span per tool call
-- [ ] 2.3 Sensitive-data switch `OpenTelemetry:AiSensitiveData` default false — verify: test asserts no recorded span attribute contains the prompt text with defaults, and does with the switch on
-- [ ] 2.4 Compose: set `OpenTelemetry__OtlpEndpoint` for the app; rebuild; one chat turn — verify: the trace (request → chat → tool spans) is visible in Tempo via Grafana; confirm the collector host name (design open question)
-- [ ] 2.5 Commit phase 2; owner checkpoint
+- [x] 2.1 Add `OpenTelemetry.Exporter.OpenTelemetryProtocol`; `AddObservability` adds tracing (ASP.NET Core, HttpClient, AI sources) and OTLP export from `OpenTelemetry:OtlpEndpoint`, keeping Prometheus — verify: unit test that with the endpoint unset no OTLP exporter is registered; `/metrics` still served
+- [x] 2.2 `UseOpenTelemetry` + `UseLogging` in `BuildChatClient`, ModelEval's client factory and every other app `IChatClient` (notes, extraction, grounding judge), outside function invocation — verify: test with an in-memory activity listener sees a chat span with a child span per tool call
+- [x] 2.3 Sensitive-data switch `OpenTelemetry:AiSensitiveData` default false — verify: test asserts no recorded span attribute contains the prompt text with defaults, and does with the switch on
+- [x] 2.4 Compose: set `OpenTelemetry__OtlpEndpoint` for the app; rebuild; one chat turn — verify: the trace (request → chat → tool spans) is visible in Tempo via Grafana; confirm the collector host name (design open question)
+- [x] 2.5 Commit phase 2; owner checkpoint
 
 ## 3. Embeddings on MEAI + FusionCache
 
@@ -77,3 +77,5 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
   UnionExtraction / FieldsExtraction / EditionResolution unions, BookRegistrationResult closed record, SlotKind enum (never
   serialized). Live MCP with a personal key: missing/invalid edition errors unchanged, 2014 and optional-tool calls OK.
   The SlotKind switch keeps one `_ => throw` (enums cannot be exhaustive, CS8524).
+- 2026-12-05 phase 2: live trace 63d1df6d… in Tempo: POST /admin/eval/turn → orchestrate_tools → chat ministral (47.8 s cold) →
+  execute_tool search_entities (6.1 s) → chat (7.4 s); no prompt text in the trace. Collector host confirmed `otel-collector:4317`.
