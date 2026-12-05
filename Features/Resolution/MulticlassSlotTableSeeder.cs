@@ -50,17 +50,54 @@ public sealed class MulticlassSlotTableSeeder(IDbContextFactory<AppDbContext> db
         [4,3,3,0,0,0,0,0,0], [4,3,3,0,0,0,0,0,0], [4,3,3,1,0,0,0,0,0], [4,3,3,1,0,0,0,0,0],
     ];
 
+    public const string TableId2024 = "phb24.table.multiclass-spellcaster";
+    public const string HalfCasterTableId2024 = "phb24.table.half-caster-slots";
+    public const string ThirdCasterTableId2024 = "phb24.table.third-caster-slots";
+    private static readonly ProvenanceRef Prov2024 = new("phb24.block.multiclassing", "XPHB", 43);
+
+    // 2024 PHB p.43 "Multiclass Spellcaster" table: verified identical to the 2014 rows above
+    // (books/canonical/phb24.json, Multiclassing entity text) - so the same array is reused.
+
+    // 2024 Paladin/Ranger: Spellcasting from class level 1 (5etools/class/class-paladin.json and class-ranger.json,
+    // XPHB `classTableGroups.rowsSpellProgression`, identical for both; padded to 9 spell levels).
+    private static readonly int[][] HalfCasterSlots2024 =
+    [
+        [2,0,0,0,0,0,0,0,0], [2,0,0,0,0,0,0,0,0], [3,0,0,0,0,0,0,0,0], [3,0,0,0,0,0,0,0,0],
+        [4,2,0,0,0,0,0,0,0], [4,2,0,0,0,0,0,0,0], [4,3,0,0,0,0,0,0,0], [4,3,0,0,0,0,0,0,0],
+        [4,3,2,0,0,0,0,0,0], [4,3,2,0,0,0,0,0,0], [4,3,3,0,0,0,0,0,0], [4,3,3,0,0,0,0,0,0],
+        [4,3,3,1,0,0,0,0,0], [4,3,3,1,0,0,0,0,0], [4,3,3,2,0,0,0,0,0], [4,3,3,2,0,0,0,0,0],
+        [4,3,3,3,1,0,0,0,0], [4,3,3,3,1,0,0,0,0], [4,3,3,3,2,0,0,0,0], [4,3,3,3,2,0,0,0,0],
+    ];
+
+    // 2024 Eldritch Knight / Arcane Trickster (5etools class-fighter.json / class-rogue.json XPHB subclass
+    // `subclassTableGroups`): identical to the 2014 third-caster rows above.
+
+    public static string TableIdFor(string kind, DndVersion edition) => (kind, edition == DndVersion.Edition2024) switch
+    {
+        ("half", false) => HalfCasterTableId,
+        ("third", false) => ThirdCasterTableId,
+        ("half", true) => HalfCasterTableId2024,
+        ("third", true) => ThirdCasterTableId2024,
+        (_, true) => TableId2024,
+        _ => TableId,
+    };
+
     public async Task SeedAsync(CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
         await SeedTableAsync(db, TableId, "Multiclass Spellcaster", Slots, ct);
         await SeedTableAsync(db, HalfCasterTableId, "Half-Caster Slots", HalfCasterSlots, ct);
         await SeedTableAsync(db, ThirdCasterTableId, "Third-Caster Slots", ThirdCasterSlots, ct);
+        await SeedTableAsync(db, TableId2024, "Multiclass Spellcaster", Slots, ct, Prov2024, "XPHB");
+        await SeedTableAsync(db, HalfCasterTableId2024, "Half-Caster Slots", HalfCasterSlots2024, ct, Prov2024, "XPHB");
+        await SeedTableAsync(db, ThirdCasterTableId2024, "Third-Caster Slots", ThirdCasterSlots, ct, Prov2024, "XPHB");
     }
 
     private static async Task SeedTableAsync(
-        AppDbContext db, string id, string name, int[][] rows, CancellationToken ct)
+        AppDbContext db, string id, string name, int[][] rows, CancellationToken ct,
+        ProvenanceRef? provenance = null, string sourceBook = "PHB")
     {
+        var prov = provenance ?? Prov;
         var table = await db.StructuredTables.FirstOrDefaultAsync(t => t.CanonicalId == id, ct);
         var columns = new[] { "casterLevel", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
         if (table is null)
@@ -70,7 +107,7 @@ public sealed class MulticlassSlotTableSeeder(IDbContextFactory<AppDbContext> db
                 CanonicalId = id,
                 Name = name,
                 ColumnsJson = JsonSerializer.Serialize(columns),
-                SourceBook = "PHB",
+                SourceBook = sourceBook,
             };
             db.StructuredTables.Add(table);
             await db.SaveChangesAsync(ct); // assign table.Id
@@ -80,8 +117,8 @@ public sealed class MulticlassSlotTableSeeder(IDbContextFactory<AppDbContext> db
         await db.StructuredTableRows.Where(r => r.TableId == table.Id).ExecuteDeleteAsync(ct);
         for (var i = 0; i < rows.Length; i++)
         {
-            var cells = new List<CanonicalCell> { new((i + 1).ToString(), Prov) };
-            cells.AddRange(rows[i].Select(n => new CanonicalCell(n.ToString(), Prov)));
+            var cells = new List<CanonicalCell> { new((i + 1).ToString(), prov) };
+            cells.AddRange(rows[i].Select(n => new CanonicalCell(n.ToString(), prov)));
             db.StructuredTableRows.Add(new StructuredTableRow
             {
                 TableId = table.Id,
@@ -95,11 +132,15 @@ public sealed class MulticlassSlotTableSeeder(IDbContextFactory<AppDbContext> db
 
     /// <summary>Per-spell-level (1..9) slot counts for a resolved caster source, or all-zero
     /// for a non-caster / out-of-range level. Reads the same PHB arrays this class seeds.</summary>
-    public static int[] SlotsForCasterLevel(MulticlassSpellcasting.SlotSource src)
+    public static int[] SlotsForCasterLevel(MulticlassSpellcasting.SlotSource src) =>
+        SlotsForCasterLevel(src, DndVersion.Edition2014);
+
+    public static int[] SlotsForCasterLevel(MulticlassSpellcasting.SlotSource src, DndVersion edition)
     {
+        var is2024 = edition == DndVersion.Edition2024;
         var table = src.Kind switch
         {
-            "half" => HalfCasterSlots,
+            "half" => is2024 ? HalfCasterSlots2024 : HalfCasterSlots,
             "third" => ThirdCasterSlots,
             "multiclass" => Slots,
             _ => null,

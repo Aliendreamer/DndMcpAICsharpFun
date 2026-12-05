@@ -50,7 +50,12 @@ public static class MulticlassSpellcasting
         return CasterType.None;
     }
 
-    public static int CombinedCasterLevel(IEnumerable<ClassLevel> classes)
+    public static int CombinedCasterLevel(IEnumerable<ClassLevel> classes) =>
+        CombinedCasterLevel(classes, DndVersion.Edition2014);
+
+    /// <summary>2024 PHB (books/canonical/phb24.json, Multiclassing - Spell Slots): "Half your levels (round up)"
+    /// in Paladin and Ranger; Eldritch Knight / Arcane Trickster are unchanged (third, round down).</summary>
+    public static int CombinedCasterLevel(IEnumerable<ClassLevel> classes, DndVersion edition)
     {
         var full = 0; var half = 0; var artificer = 0; var third = 0;
         foreach (var c in classes)
@@ -67,7 +72,8 @@ public static class MulticlassSpellcasting
                 case CasterType.Third: third += c.Level; break;
             }
         }
-        return full + half / 2 + (artificer + 1) / 2 + third / 3;
+        var halfPart = edition == DndVersion.Edition2024 ? (half + 1) / 2 : half / 2;
+        return full + halfPart + (artificer + 1) / 2 + third / 3;
     }
 
     public sealed record PactMagic(int SlotCount, int SlotLevel);
@@ -92,7 +98,10 @@ public static class MulticlassSpellcasting
     /// none = no non-pact spellcasting class. Warlock (Pact) is never counted here.</summary>
     public sealed record SlotSource(string Kind, int Level);
 
-    public static SlotSource ResolveSlotSource(IEnumerable<ClassLevel> classes)
+    public static SlotSource ResolveSlotSource(IEnumerable<ClassLevel> classes) =>
+        ResolveSlotSource(classes, DndVersion.Edition2014);
+
+    public static SlotSource ResolveSlotSource(IEnumerable<ClassLevel> classes, DndVersion edition)
     {
         var casters = classes
             .Where(c => Classify(c) is CasterType.Full or CasterType.Half or CasterType.Third)
@@ -108,8 +117,8 @@ public static class MulticlassSpellcasting
                 return new SlotSource("third", c.Level);
             // Single full caster or Artificer: the combined table at the class's combined level coincides
             // with the class's own progression, so reuse it.
-            return new SlotSource("multiclass", CombinedCasterLevel(casters));
+            return new SlotSource("multiclass", CombinedCasterLevel(casters, edition));
         }
-        return new SlotSource("multiclass", CombinedCasterLevel(casters));
+        return new SlotSource("multiclass", CombinedCasterLevel(casters, edition));
     }
 }

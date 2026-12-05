@@ -562,10 +562,13 @@ public sealed class CharacterResolutionService(
     /// Deterministic multiclass-validity answer for a target class: prerequisite check + reduced
     /// proficiency subset. Pure (no DB) so it serves non-caster combos with zero spellcasting.
     /// </summary>
-    public static ResolvedFact ResolveMulticlassValidity(CharacterSheet sheet, string targetClass)
+    public static ResolvedFact ResolveMulticlassValidity(CharacterSheet sheet, string targetClass) =>
+        ResolveMulticlassValidity(sheet, targetClass, DndVersion.Edition2014);
+
+    public static ResolvedFact ResolveMulticlassValidity(CharacterSheet sheet, string targetClass, DndVersion edition)
     {
-        var prereq = MulticlassRules.CanMulticlassInto(targetClass, sheet);
-        var profs = MulticlassRules.MulticlassProficiencies(targetClass);
+        var prereq = MulticlassRules.CanMulticlassInto(targetClass, sheet, edition);
+        var profs = MulticlassRules.MulticlassProficiencies(targetClass, edition);
         var components = new List<ResolvedComponent>
         {
             new("prerequisite", prereq.Allowed ? "met" : prereq.Reason, null),
@@ -580,15 +583,21 @@ public sealed class CharacterResolutionService(
     /// The general rule when no saved hero is given (heroSnapshotId 0): "which ability scores do I need to multiclass
     /// into monk" asked in a chat with no hero. The model calls the multiclass tool anyway; a failure left it guessing.
     /// </summary>
-    public static ResolvedFact ResolveMulticlassRequirement(string targetClass)
+    public static ResolvedFact ResolveMulticlassRequirement(string targetClass) =>
+        ResolveMulticlassRequirement(targetClass, DndVersion.Edition2014);
+
+    public static ResolvedFact ResolveMulticlassRequirement(string targetClass, DndVersion edition)
     {
-        var requirement = MulticlassRules.Requirement(targetClass);
+        var requirement = MulticlassRules.Requirement(targetClass, edition);
+        var not2024 = requirement is null && edition == DndVersion.Edition2024
+            && string.Equals(targetClass, "Artificer", StringComparison.OrdinalIgnoreCase);
         var components = new List<ResolvedComponent>
         {
-            new("prerequisite", requirement ?? "unknown class", null),
-            new("proficiencies", string.Join(", ", MulticlassRules.MulticlassProficiencies(targetClass)), null),
+            new("prerequisite", not2024 ? "not in the 2024 rules" : requirement ?? "unknown class", null),
+            new("proficiencies", string.Join(", ", MulticlassRules.MulticlassProficiencies(targetClass, edition)), null),
         };
-        var value = requirement is null ? $"Unknown class '{targetClass}'." : $"requires {requirement}";
+        var value = not2024 ? "Artificer is not in the 2024 rules."
+            : requirement is null ? $"Unknown class '{targetClass}'." : $"requires {requirement}";
         return new ResolvedFact($"multiclass into {targetClass}", value, components, "ok");
     }
 
@@ -699,13 +708,14 @@ public sealed class CharacterResolutionService(
 
     /// <summary>User-scoped wrapper: enforces snapshot ownership (SEC-08) then runs the pure check.</summary>
     public async Task<ResolvedFact> ResolveMulticlassValidityForUserAsync(
-        long heroSnapshotId, long userId, string targetClass, CancellationToken ct = default)
+        long heroSnapshotId, long userId, string targetClass, DndVersion fallbackEdition, CancellationToken ct = default)
     {
-        // No hero named: the general rule, reading no one's data.
-        if (heroSnapshotId <= 0) return ResolveMulticlassRequirement(targetClass);
-        var snapshot = await heroes.GetSnapshotForUserAsync(heroSnapshotId, userId);
-        if (snapshot is null)
+        // No hero named: the general rule for the chat's edition, reading no one's data.
+        if (heroSnapshotId <= 0) return ResolveMulticlassRequirement(targetClass, fallbackEdition);
+        // A named hero uses its own campaign's edition.
+        var found = await heroes.GetSnapshotWithEditionForUserAsync(heroSnapshotId, userId);
+        if (found is null)
             throw new UnauthorizedAccessException("Hero snapshot not found or not owned by the caller.");
-        return ResolveMulticlassValidity(snapshot.Sheet, targetClass);
+        return ResolveMulticlassValidity(found.Value.Snapshot.Sheet, targetClass, found.Value.Edition);
     }
 }
