@@ -93,35 +93,41 @@ public sealed class EntityExtractionRunner(
 
         var result = await candidateExtractor.ExtractUnionAsync(record, candidate, availablePrior, schemas, ct, systemPromptOverride);
 
-        switch (result.Outcome)
+        // No catch-all arm: UnionExtraction is a union, so the compiler proves every case is handled.
+        return result switch
         {
-            case UnionOutcome.Failed:
-                logger.LogWarning(
-                    "Union extraction failed for '{Name}' (page {Page}): {Error}",
-                    candidate.DisplayName, candidate.Page, result.ErrorMessage);
-                return (null, new ExtractionErrorEntry(
-                    SourceEntityId: id,
-                    FieldPath: "(extraction)",
-                    MissingTargetId: string.Empty,
-                    ErrorKind: "extraction_failure",
-                    Detail: result.ErrorMessage));
-
-            case UnionOutcome.Declined:
-                // The model chose the `none` branch — it could not confidently extract an entity.
-                // Record it as a re-triable extraction decline (errors.json) instead of persisting an
-                // empty entity whose canonicalText would be the model's classification reasoning
-                // (the reasoning-leak defect). An errorsOnly retry re-processes it.
-                return (null, new ExtractionErrorEntry(
-                    SourceEntityId: id,
-                    FieldPath: "(extraction)",
-                    MissingTargetId: string.Empty,
-                    ErrorKind: "extraction_declined",
-                    Detail: result.DeclineReason ?? "model declined (entityType:none)"));
-
-            default:
-                return (await BuildTypedEnvelope(id, result.Type, displayName, sourceBook, edition, candidate, result.Fields, result.Confidence, resolution.Matched5Etools, isOfficial, ct), null);
-        }
+            FailedExtraction failed => UnionFailure(failed, candidate, id),
+            DeclinedExtraction declined => UnionDecline(declined, id),
+            TypedExtraction typed => (await BuildTypedEnvelope(id, typed.Type, displayName, sourceBook, edition, candidate, typed.Fields, typed.Confidence, resolution.Matched5Etools, isOfficial, ct), null),
+        };
     }
+
+    private (EntityEnvelope? Envelope, ExtractionErrorEntry? Error) UnionFailure(
+        FailedExtraction failed, EntityCandidate candidate, string id)
+    {
+        logger.LogWarning(
+            "Union extraction failed for '{Name}' (page {Page}): {Error}",
+            candidate.DisplayName, candidate.Page, failed.Error);
+        return (null, new ExtractionErrorEntry(
+            SourceEntityId: id,
+            FieldPath: "(extraction)",
+            MissingTargetId: string.Empty,
+            ErrorKind: "extraction_failure",
+            Detail: failed.Error));
+    }
+
+    // The model chose the `none` branch — it could not confidently extract an entity.
+    // Record it as a re-triable extraction decline (errors.json) instead of persisting an
+    // empty entity whose canonicalText would be the model's classification reasoning
+    // (the reasoning-leak defect). An errorsOnly retry re-processes it.
+    private static (EntityEnvelope? Envelope, ExtractionErrorEntry? Error) UnionDecline(
+        DeclinedExtraction declined, string id) =>
+        (null, new ExtractionErrorEntry(
+            SourceEntityId: id,
+            FieldPath: "(extraction)",
+            MissingTargetId: string.Empty,
+            ErrorKind: "extraction_declined",
+            Detail: declined.Reason ?? "model declined (entityType:none)"));
 
     // Builds a typed entity envelope, deriving the disposition from the shared GroundingCascade
     // (Tier 0 field-text match, escalating to Tier 1/2 only when Tier 0 fails) plus name/confidence.

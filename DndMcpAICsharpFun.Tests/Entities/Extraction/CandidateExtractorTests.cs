@@ -205,7 +205,7 @@ public sealed class CandidateExtractorTests
         var result = await extractor.ExtractUnionAsync(
             record, candidate, candidate.TypePrior, schemas, CancellationToken.None);
 
-        result.Outcome.Should().Be(UnionOutcome.Typed);
+        result.Value.Should().BeOfType<TypedExtraction>();
         capturedPrompts.Should().NotBeEmpty();
         capturedPrompts[0].Should().Contain("STATBLOCK_MARKER",
             "the union/type-decision call must see the stat block, not just the lore-filled first chunk");
@@ -322,7 +322,7 @@ public sealed class CandidateExtractorTests
             record, candidate, candidate.TypePrior, schemas, CancellationToken.None,
             systemPromptOverride: overridePrompt);
 
-        result.Outcome.Should().Be(UnionOutcome.Typed);
+        result.Value.Should().BeOfType<TypedExtraction>();
         capturedSystemPrompts.Should().ContainSingle().Which.Should().Be(overridePrompt);
     }
 }

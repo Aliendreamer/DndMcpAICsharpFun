@@ -109,14 +109,14 @@ public sealed class CandidateExtractor(
             union, ct);
 
         if (!firstResp.Success || firstResp.ToolInput is null)
-            return UnionExtraction.Failure(firstResp.ErrorMessage ?? "union extraction failed");
+            return new FailedExtraction(firstResp.ErrorMessage ?? "union extraction failed");
 
         var root = firstResp.ToolInput.Value;
         var entityType = root.TryGetProperty("entityType", out var et) ? et.GetString() : null;
         if (string.Equals(entityType, ExtractionUnionSchemaBuilder.DeclineType, StringComparison.Ordinal))
         {
             var reason = root.TryGetProperty("reason", out var rp) ? rp.GetString() : null;
-            return UnionExtraction.Decline(reason);
+            return new DeclinedExtraction(reason);
         }
 
         var confidence = root.TryGetProperty("confidence", out var cp) ? cp.GetString() : null;
@@ -140,7 +140,7 @@ public sealed class CandidateExtractor(
         }
 
         var merged = partials.Count == 1 ? partials[0] : merger.Merge(partials);
-        return UnionExtraction.Typed(selectedType, merged, confidence);
+        return new TypedExtraction(selectedType, merged, confidence);
     }
 
     private async Task<ExtractionResponse> CallAsync(
