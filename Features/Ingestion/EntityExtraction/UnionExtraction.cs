@@ -18,8 +18,7 @@ public sealed record FailedExtraction(string? Error);
 /// fields, a decline, or a failure. Keeps the orchestrator free of response-parsing concerns.
 /// Switch over it exhaustively (no catch-all arm): the compiler proves every case is handled.
 /// </summary>
-public union UnionExtraction(TypedExtraction, DeclinedExtraction, FailedExtraction);
-
+public readonly union UnionExtraction(TypedExtraction, DeclinedExtraction, FailedExtraction);
 
 /// <summary>Fields extracted for a forced-type candidate (all chunks merged).</summary>
 public sealed record ExtractedFields(JsonElement Fields);
@@ -31,4 +30,4 @@ public sealed record FieldsExtractionFailed(string Error);
 /// Result of <see cref="CandidateExtractor.ExtractFieldsAsync"/>: merged fields or a failure.
 /// Switch over it exhaustively (no catch-all arm).
 /// </summary>
-public union FieldsExtraction(ExtractedFields, FieldsExtractionFailed);
+public readonly union FieldsExtraction(ExtractedFields, FieldsExtractionFailed);

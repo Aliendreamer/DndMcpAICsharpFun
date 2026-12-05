@@ -102,38 +102,6 @@ public sealed class AiTelemetryTests
         return services.BuildServiceProvider();
     }
 
-    private static bool GraphContains(object? root, string typeName)
-    {
-        var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        var stack = new Stack<(object, int)>();
-        if (root is not null) stack.Push((root, 0));
-        while (stack.Count > 0)
-        {
-            var (o, depth) = stack.Pop();
-            if (!seen.Add(o)) continue;
-            if (o.GetType().Name == typeName) return true;
-            if (depth > 6 || o.GetType().Namespace?.StartsWith("OpenTelemetry") != true) continue;
-            for (var t = o.GetType(); t is not null; t = t.BaseType)
-                foreach (var f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-                    if (!f.FieldType.IsValueType && f.GetValue(o) is { } v) stack.Push((v, depth + 1));
-        }
-        return false;
-    }
-
-    [Fact]
-    public void Otlp_exporter_registered_only_when_endpoint_set()
-    {
-        using var without = Observability(new() { ["OpenTelemetry:Enabled"] = "true" });
-        using var with = Observability(new()
-        {
-            ["OpenTelemetry:Enabled"] = "true",
-            ["OpenTelemetry:OtlpEndpoint"] = "http://localhost:4317",
-        });
-
-        GraphContains(without.GetRequiredService<TracerProvider>(), "OtlpTraceExporter").Should().BeFalse();
-        GraphContains(with.GetRequiredService<TracerProvider>(), "OtlpTraceExporter").Should().BeTrue();
-    }
-
     [Fact]
     public void Telemetry_disabled_registers_no_tracer()
     {

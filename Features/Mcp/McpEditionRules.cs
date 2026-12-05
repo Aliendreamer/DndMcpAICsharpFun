@@ -15,7 +15,7 @@ public sealed record NoEdition;
 public sealed record EditionError(string Message);
 
 /// <summary>Result of <see cref="McpEditionRules.ResolveAsync"/>. Switch over it exhaustively.</summary>
-public union EditionResolution(ResolvedEdition, NoEdition, EditionError);
+public readonly union EditionResolution(ResolvedEdition, NoEdition, EditionError);
 
 /// <summary>
 /// Which tools need an explicit edition over MCP, how the value is read, and where a missing one may come
