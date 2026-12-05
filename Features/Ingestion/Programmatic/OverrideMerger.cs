@@ -13,6 +13,7 @@ public static class OverrideMerger
     public const string DriftCheck = "override-drift";
     public const string UnappliedCheck = "override-unapplied";
     private const string FieldsPrefix = "fields.";
+    public const string RelatedLoreField = "relatedLore";
 
     /// <summary>
     /// Re-applies the overrides and approvals to entities that already hold an earlier application (the current canonical
@@ -151,7 +152,7 @@ public static class OverrideMerger
     /// </summary>
     public static bool ValidatePath(EntityEnvelope e, string field)
     {
-        if (field is "name" or "canonicalText") return true;
+        if (field is "name" or "canonicalText" or RelatedLoreField) return true;
         if (!field.StartsWith(FieldsPrefix, StringComparison.Ordinal)) return false;
         var segments = field[FieldsPrefix.Length..].Split('.');
         if (segments.Any(s => s.Length == 0)) return false;
@@ -233,6 +234,8 @@ public static class OverrideMerger
         {
             case "name": return JsonValue.Create(e.Name);
             case "canonicalText": return JsonValue.Create(e.CanonicalText);
+            case RelatedLoreField:
+                return e.RelatedLore is null ? null : new JsonArray([.. e.RelatedLore.Select(s => (JsonNode?)JsonValue.Create(s))]);
         }
         if (!field.StartsWith(FieldsPrefix, StringComparison.Ordinal)) return null;
         return TryWalk(FieldsNode(e), field[FieldsPrefix.Length..].Split('.'), out var node) ? node : null;
@@ -259,6 +262,12 @@ public static class OverrideMerger
         if (field is "name" or "canonicalText")
         {
             value = JsonDocument.Parse(JsonValue.Create(field == "name" ? e.Name : e.CanonicalText)!.ToJsonString()).RootElement.Clone();
+            return true;
+        }
+        if (field == RelatedLoreField)
+        {
+            if (e.RelatedLore is null) return false;
+            value = JsonDocument.Parse(GetCurrent(e, field)!.ToJsonString()).RootElement.Clone();
             return true;
         }
         if (!field.StartsWith(FieldsPrefix, StringComparison.Ordinal)) return false;
@@ -312,6 +321,13 @@ public static class OverrideMerger
                 return field == "name"
                     ? e with { Name = value.GetString()! }
                     : e with { CanonicalText = value.GetString()! };
+            case RelatedLoreField:
+                if (value.ValueKind != JsonValueKind.Array || value.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.String))
+                {
+                    why = "value must be an array of strings";
+                    return null;
+                }
+                return e with { RelatedLore = value.EnumerateArray().Select(x => x.GetString()!).ToList() };
         }
         if (!field.StartsWith(FieldsPrefix, StringComparison.Ordinal))
         {

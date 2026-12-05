@@ -25,7 +25,8 @@ public sealed record EntityEnvelope(
     EntityDisposition Disposition = EntityDisposition.Accepted,
     IReadOnlyList<EntityCheck> Checks = null!,
     EntityProvenance? Provenance = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<EntityNote>? Notes = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<EntityNote>? Notes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? RelatedLore = null)
 {
     public IReadOnlyList<string> Keywords { get; init; } = Keywords ?? [];
     public IReadOnlyList<EntityCheck> Checks { get; init; } = Checks ?? [];

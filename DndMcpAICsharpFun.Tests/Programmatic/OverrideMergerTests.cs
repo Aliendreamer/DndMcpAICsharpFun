@@ -392,6 +392,38 @@ public class OverrideMergerTests
     }
 
     [Fact]
+    public void Override_relatedLore_replaces_list()
+    {
+        var e = Grell() with { RelatedLore = ["a"] };
+        var o = new EntityOverrides([Ov("relatedLore", """["b","c"]""")], []);
+        var r = OverrideMerger.Apply([e], o).Entities[0];
+        r.RelatedLore.Should().Equal("b", "c");
+        r.Checks.Should().NotContain(c => c.Name == OverrideMerger.UnappliedCheck);
+    }
+
+    [Fact]
+    public void Override_relatedLore_rejects_non_array()
+    {
+        var e = Grell() with { RelatedLore = ["a"] };
+        var o = new EntityOverrides([Ov("relatedLore", "\"b\"")], []);
+        var r = OverrideMerger.Apply([e], o).Entities[0];
+        r.RelatedLore.Should().Equal("a");
+        r.Checks.Should().ContainSingle(c => c.Name == OverrideMerger.UnappliedCheck
+            && c.Reason.Contains("value must be an array of strings"));
+    }
+
+    [Fact]
+    public void Envelope_without_relatedLore_roundtrips_null()
+    {
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var json = JsonSerializer.Serialize(Grell(), web);
+        json.Should().NotContain("relatedLore");
+        var back = JsonSerializer.Deserialize<EntityEnvelope>(json, web)!;
+        back.RelatedLore.Should().BeNull();
+        JsonSerializer.Serialize(back, web).Should().NotContain("relatedLore");
+    }
+
+    [Fact]
     public void Object_key_order_does_not_drift()
     {
         var e = WithFields("""{"speed":{"walk":30,"fly":60},"list":[1,2]}""");
