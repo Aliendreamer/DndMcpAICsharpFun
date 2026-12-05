@@ -72,6 +72,13 @@ public sealed class MulticlassSlotTableSeeder(IDbContextFactory<AppDbContext> db
     // 2024 Eldritch Knight / Arcane Trickster (5etools class-fighter.json / class-rogue.json XPHB subclass
     // `subclassTableGroups`): identical to the 2014 third-caster rows above.
 
+    /// <summary>Every table id this seeder writes; the book projector must not treat them as orphans.</summary>
+    public static readonly IReadOnlySet<string> SeededTableIds = new HashSet<string>
+    {
+        TableId, HalfCasterTableId, ThirdCasterTableId,
+        TableId2024, HalfCasterTableId2024, ThirdCasterTableId2024,
+    };
+
     public static string TableIdFor(string kind, DndVersion edition) => (kind, edition == DndVersion.Edition2024) switch
     {
         ("half", false) => HalfCasterTableId,
@@ -132,9 +139,6 @@ public sealed class MulticlassSlotTableSeeder(IDbContextFactory<AppDbContext> db
 
     /// <summary>Per-spell-level (1..9) slot counts for a resolved caster source, or all-zero
     /// for a non-caster / out-of-range level. Reads the same PHB arrays this class seeds.</summary>
-    public static int[] SlotsForCasterLevel(MulticlassSpellcasting.SlotSource src) =>
-        SlotsForCasterLevel(src, DndVersion.Edition2014);
-
     public static int[] SlotsForCasterLevel(MulticlassSpellcasting.SlotSource src, DndVersion edition)
     {
         var is2024 = edition == DndVersion.Edition2024;

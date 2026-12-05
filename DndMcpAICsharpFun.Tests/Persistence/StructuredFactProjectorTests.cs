@@ -107,4 +107,21 @@ public sealed class StructuredFactProjectorTests(PostgresFixture pg) : IAsyncLif
         (await db.StructuredTableRows.CountAsync(r => r.TableId == keepId))
             .Should().Be(1, "orphaned rows of the dropped table must not remain");
     }
+
+    [Fact]
+    public async Task ProjectAsync_does_not_delete_the_multiclass_slot_tables_seeded_for_the_same_book()
+    {
+        await new MulticlassSlotTableSeeder(new TestDb(pg)).SeedAsync(CancellationToken.None);
+        var projector = CreateProjector();
+        var table = new CanonicalTable("phb14.table.x", "x", ["col"], [new CanonicalTableRow([new CanonicalCell("v", null)])]);
+        var phb14 = new CanonicalJsonFile("1", new CanonicalBookMetadata("PHB", "2014", "h1", "PHB"), [], [table], []);
+        var phb24 = new CanonicalJsonFile("1", new CanonicalBookMetadata("XPHB", "2024", "h2", "PHB24"), [], [], []);
+
+        await projector.ProjectAsync(phb14, CancellationToken.None);
+        await projector.ProjectAsync(phb24, CancellationToken.None);
+
+        await using var db = pg.NewContext();
+        var ids = await db.StructuredTables.Select(t => t.CanonicalId).ToListAsync();
+        ids.Should().Contain(MulticlassSlotTableSeeder.SeededTableIds);
+    }
 }

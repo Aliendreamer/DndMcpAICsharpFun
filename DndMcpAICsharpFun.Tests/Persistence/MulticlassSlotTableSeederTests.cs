@@ -130,7 +130,7 @@ public sealed class MulticlassSlotTableSeederTests(PostgresFixture pg) : IAsyncL
         multi5.Should().Equal(4, 3, 2, 0, 0, 0, 0, 0, 0);
         MulticlassSlotTableSeeder.SlotsForCasterLevel(new("half", 1), DndVersion.Edition2024)
             .Should().Equal(2, 0, 0, 0, 0, 0, 0, 0, 0);
-        MulticlassSlotTableSeeder.SlotsForCasterLevel(new("half", 1)).Should().OnlyContain(x => x == 0);
+        MulticlassSlotTableSeeder.SlotsForCasterLevel(new("half", 1), DndVersion.Edition2014).Should().OnlyContain(x => x == 0);
         MulticlassSlotTableSeeder.SlotsForCasterLevel(new("third", 7), DndVersion.Edition2024)
             .Should().Equal(4, 2, 0, 0, 0, 0, 0, 0, 0);
     }

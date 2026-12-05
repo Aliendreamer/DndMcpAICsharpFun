@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Resolution;
 
 using FluentAssertions;
@@ -11,21 +12,21 @@ public class SlotTableReaderTests
     [Fact]
     public void FullCaster_level3_hasTwoFirstAndTwoSecond()
     {
-        var slots = MulticlassSlotTableSeeder.SlotsForCasterLevel(new("multiclass", 3));
+        var slots = MulticlassSlotTableSeeder.SlotsForCasterLevel(new("multiclass", 3), DndVersion.Edition2014);
         slots.Should().Equal(4, 2, 0, 0, 0, 0, 0, 0, 0);
     }
 
     [Fact]
     public void HalfCaster_level1_hasNoSlots()
     {
-        MulticlassSlotTableSeeder.SlotsForCasterLevel(new("half", 1))
+        MulticlassSlotTableSeeder.SlotsForCasterLevel(new("half", 1), DndVersion.Edition2014)
             .Should().OnlyContain(x => x == 0);
     }
 
     [Fact]
     public void None_orOutOfRange_isAllZero()
     {
-        MulticlassSlotTableSeeder.SlotsForCasterLevel(new("none", 0)).Should().OnlyContain(x => x == 0);
-        MulticlassSlotTableSeeder.SlotsForCasterLevel(new("multiclass", 25)).Should().OnlyContain(x => x == 0);
+        MulticlassSlotTableSeeder.SlotsForCasterLevel(new("none", 0), DndVersion.Edition2014).Should().OnlyContain(x => x == 0);
+        MulticlassSlotTableSeeder.SlotsForCasterLevel(new("multiclass", 25), DndVersion.Edition2014).Should().OnlyContain(x => x == 0);
     }
 }

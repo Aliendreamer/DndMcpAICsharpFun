@@ -55,8 +55,12 @@ public sealed class StructuredFactProjector(IDbContextFactory<AppDbContext> dbf)
         }
 
         // COR-21: drop tables for this book that are no longer in the file (rows first, then tables).
+        // The multiclass slot tables are seeded (not part of any canonical file) under the PHB source keys;
+        // they must never be treated as orphans.
+        var seededIds = MulticlassSlotTableSeeder.SeededTableIds.ToArray();
         var orphanTableIds = await db.StructuredTables
-            .Where(t => t.SourceBook == file.Book.SourceBook && !currentTableIds.Contains(t.CanonicalId))
+            .Where(t => t.SourceBook == file.Book.SourceBook && !currentTableIds.Contains(t.CanonicalId)
+                && !seededIds.Contains(t.CanonicalId))
             .Select(t => t.Id)
             .ToListAsync(ct);
         if (orphanTableIds.Count > 0)
