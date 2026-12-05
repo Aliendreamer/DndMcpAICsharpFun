@@ -517,7 +517,6 @@ public static partial class BooksAdminEndpoints
                 Results.Created($"/admin/books/{s.Record.Id}", new RegisterBookResponse(s.Record, s.Suggestions)),
             BookRegistrationResult.Unprocessable u => Results.UnprocessableEntity(u.Message),
             BookRegistrationResult.BadRequest b => Results.Problem(b.Message, statusCode: 400),
-            _ => Results.Problem("Unknown registration error.", statusCode: 500),
         };
     }
 

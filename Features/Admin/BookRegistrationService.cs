@@ -9,15 +9,13 @@ using Microsoft.Net.Http.Headers;
 
 namespace DndMcpAICsharpFun.Features.Admin;
 
-public abstract record BookRegistrationResult
+public closed record BookRegistrationResult
 {
     public sealed record Success(IngestionRecord Record, IReadOnlyList<string> Suggestions) : BookRegistrationResult;
 
     public sealed record BadRequest(string Message) : BookRegistrationResult;
 
     public sealed record Unprocessable(string Message) : BookRegistrationResult;
-
-    private BookRegistrationResult() { }
 }
 
 public sealed partial class BookRegistrationService(
