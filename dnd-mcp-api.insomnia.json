@@ -22,7 +22,8 @@
         "adminKey": "devXXXdev",
         "qdrantUrl": "http://localhost:6333",
         "collectionName": "dnd_blocks",
-        "mcpKey": "devMcpKey"
+        "mcpKey": "devMcpKey",
+        "personalMcpKey": "dndmcp_REPLACE_WITH_YOUR_KEY"
       }
     },
     {
@@ -55,7 +56,7 @@
       "_type": "request_group",
       "parentId": "wrk_dnd_mcp",
       "name": "MCP Server",
-      "description": "Available tools: search_lore, search_entities, list_entities, get_entity, search_dnd. /mcp also carries the same generous secondary fixed-window rate limit as /admin (default 120 req/min per caller; RateLimit:AdminMcpRequestsPerMinute) — 429 if exceeded."
+      "description": "Shared key: six lookup tools (search_dnd, search_entities, list_entities, get_entity, search_lore, search_web). Personal key (from /mcp-access, dndmcp_..., acts as its user): those six plus 14 companion tools, 20 total. edition is exactly \"2014\" or \"2024\" (required on core-book tools unless an owned campaignId / heroSnapshotId supplies it). /mcp also carries the same generous secondary fixed-window rate limit as /admin (default 120 req/min per caller; RateLimit:AdminMcpRequestsPerMinute) — 429 if exceeded."
     },
     {
       "_id": "req_mcp_check",
@@ -72,6 +73,62 @@
       ],
       "body": {
         "mimeType": ""
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
+      "_id": "req_mcp_tools_list",
+      "_type": "request",
+      "parentId": "fld_mcp",
+      "name": "MCP \u2014 tools/list (personal key: 20 tools)",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/mcp",
+      "headers": [
+        {
+          "name": "X-Mcp-Api-Key",
+          "value": "{{ _.personalMcpKey }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Accept",
+          "value": "application/json, text/event-stream"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}"
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
+      "_id": "req_mcp_ask_rules",
+      "_type": "request",
+      "parentId": "fld_mcp",
+      "name": "MCP \u2014 tools/call ask_rules (edition 2024)",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/mcp",
+      "headers": [
+        {
+          "name": "X-Mcp-Api-Key",
+          "value": "{{ _.personalMcpKey }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Accept",
+          "value": "application/json, text/event-stream"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"ask_rules\",\"arguments\":{\"question\":\"How does grappling work?\",\"edition\":\"2024\"}}}"
       },
       "parameters": [],
       "authentication": {}

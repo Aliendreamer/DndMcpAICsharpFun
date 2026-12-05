@@ -1,6 +1,7 @@
 @baseUrl = http://localhost:5101
 @adminKey = devXXXdev
 @mcpKey = devMcpKey
+@personalMcpKey = dndmcp_REPLACE_WITH_YOUR_KEY
 
 ### Health — Liveness
 GET {{baseUrl}}/health
@@ -347,13 +348,37 @@ Accept: application/json
 # Configure AI clients with:
 #   URL:    http://localhost:5101/mcp
 #   Header: X-Mcp-Api-Key: devMcpKey
-# Available tools: search_lore, search_entities, list_entities, get_entity, search_dnd
+# Shared key (Mcp:ApiKey) sees six lookup tools: search_dnd, search_entities, list_entities,
+# get_entity, search_lore, search_web.
+# Personal key (created on the /mcp-access page, format dndmcp_..., shown once, sent in the same
+# X-Mcp-Api-Key header, acts as its user) sees those six plus the chat's 14 companion tools: 20 total.
+# `edition` is exactly the string "2014" or "2024". Required on the core-book tools (ask_rules,
+# search_dnd, search_entities, list_entities, build_encounter, ...) unless an owned campaignId or a
+# heroSnapshotId's campaign supplies it; optional on ask_setting_lore, search_lore, get_entity,
+# search_web. Missing/invalid -> tool error result. Revoking a key applies on the very next request.
 # /mcp also carries the same generous secondary fixed-window rate limit as /admin (default 120
 # req/min per caller; RateLimit:AdminMcpRequestsPerMinute) — 429 if exceeded.
 #
 # Verify the endpoint is alive (returns 405 Method Not Allowed for GET — that is correct):
 GET {{baseUrl}}/mcp
 X-Mcp-Api-Key: {{mcpKey}}
+
+### MCP — tools/list with a personal key (20 tools; shared key returns 6)
+# Streamable HTTP: Accept must list both types. A real client sends initialize first.
+POST {{baseUrl}}/mcp
+X-Mcp-Api-Key: {{personalMcpKey}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+
+### MCP — tools/call ask_rules with an explicit edition (personal key)
+POST {{baseUrl}}/mcp
+X-Mcp-Api-Key: {{personalMcpKey}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ask_rules","arguments":{"question":"How does grappling work?","edition":"2024"}}}
 
 ###
 

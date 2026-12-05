@@ -22,6 +22,12 @@ What exists today is **flat retrieval over book content**. Reaching the companio
 
 Each layer is its own design pass via the openspec workflow.
 
+## MCP access and personal keys
+
+Create and revoke personal keys on the `/mcp-access` page (nav "MCP access"). A key looks like `dndmcp_...`, is shown once, and goes in the `X-Mcp-Api-Key` header to `http://localhost:5101/mcp`; it acts as its user. The shared `Mcp:ApiKey` still sees the six lookup tools (`search_dnd`, `search_entities`, `list_entities`, `get_entity`, `search_lore`, `search_web`); a personal key sees those plus the chat's 14 companion tools (20 in all).
+
+`edition` is exactly the string `"2014"` or `"2024"`. It is required on the core-book tools (an owned `campaignId`, or a `heroSnapshotId`'s campaign, can supply it) and optional on `ask_setting_lore`, `search_lore`, `get_entity` and `search_web`; a missing or invalid value returns a tool error. Revoking a key takes effect on the next request, even mid-session. Examples are in `DndMcpAICsharpFun.http`.
+
 ## Architecture
 
 ```text

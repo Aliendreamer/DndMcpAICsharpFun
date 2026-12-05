@@ -25,6 +25,12 @@ Persistence tests run against a **real Postgres** via Testcontainers (`postgres:
 
 > The chat feature is an MCP **client** that calls this same host's MCP server over a loopback endpoint (`McpClient:Url`), initialised lazily on first use to avoid a single-process startup deadlock. The server's `Mcp:ApiKey` and the client's `McpClient:ApiKey` must match.
 
+### MCP access and personal keys
+
+Create and revoke personal keys on the `/mcp-access` page (nav "MCP access"). A key looks like `dndmcp_...`, is shown once, and goes in the `X-Mcp-Api-Key` header to `http://localhost:5101/mcp`; it acts as its user. The shared `Mcp:ApiKey` still sees the six lookup tools (`search_dnd`, `search_entities`, `list_entities`, `get_entity`, `search_lore`, `search_web`); a personal key sees those plus the chat's 14 companion tools (20 in all).
+
+`edition` is exactly the string `"2014"` or `"2024"`. It is required on the core-book tools (an owned `campaignId`, or a `heroSnapshotId`'s campaign, can supply it) and optional on `ask_setting_lore`, `search_lore`, `get_entity` and `search_web`; a missing or invalid value returns a tool error. Revoking a key takes effect on the next request, even mid-session. Examples are in `DndMcpAICsharpFun.http`.
+
 ### Key project settings
 
 Build configuration is centralized at the repo root — edit there, not in csproj files:
