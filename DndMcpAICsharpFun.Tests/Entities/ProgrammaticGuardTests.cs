@@ -187,6 +187,51 @@ public sealed class ProgrammaticGuardTests : IDisposable
         File.ReadAllText(path).Should().Be(before);
     }
 
+    private void WriteFivetoolsDragonborn() =>
+        File.WriteAllText(Path.Combine(_root, "races.json"), """
+            {"race":[{"name":"Dragonborn","source":"PHB","page":34,"entries":[
+              {"type":"table","caption":"Draconic Ancestry","colLabels":["Dragon","Damage Type","Breath Weapon"],
+               "rows":[["Black","Acid","5 by 30 ft. line (Dex. save)"]]}]}]}
+            """);
+
+    [Fact]
+    public async Task ProjectTables_projects_programmatic_book_with_empty_tables_and_leaves_entities_identical()
+    {
+        WriteFivetoolsDragonborn();
+        var path = WriteCanonical("phb14", Entity("phb14.class.barbarian", "Class", "Barbarian", "programmatic"));
+        var loader = new CanonicalJsonLoader();
+        var before = await loader.LoadAsync(path, default);
+
+        var res = await ProjectTablesRunner.RunOneAsync(path, _root, loader, new CanonicalJsonWriter(), default);
+
+        res.Skipped.Should().BeFalse();
+        res.TableCount.Should().BeGreaterThan(0);
+        var after = await loader.LoadAsync(path, default);
+        after.Tables.Should().NotBeEmpty();
+        JsonSerializer.Serialize(after.Entities).Should().Be(JsonSerializer.Serialize(before.Entities));
+        after.Book.Should().BeEquivalentTo(before.Book);
+    }
+
+    [Fact]
+    public async Task ProjectTables_skips_programmatic_book_that_already_has_tables()
+    {
+        WriteFivetoolsDragonborn();
+        var path = Path.Combine(_root, "phb14.json");
+        File.WriteAllText(path, $$"""
+            { "schemaVersion": "2",
+              "book": { "sourceBook": "PHB", "edition": "Edition2014", "fileHash": "", "displayName": "PHB" },
+              "entities": [ {{Entity("phb14.class.barbarian", "Class", "Barbarian", "programmatic")}} ],
+              "tables": [ { "id": "phb14.table.x", "name": "X", "columns": ["a"], "rows": [ { "cells": [ { "value": "1" } ] } ] } ] }
+            """);
+        var before = File.ReadAllText(path);
+
+        var res = await ProjectTablesRunner.RunOneAsync(path, _root, new CanonicalJsonLoader(), new CanonicalJsonWriter(), default);
+
+        res.Skipped.Should().BeTrue();
+        res.SkipReason.Should().Be("programmatic book (tables are extractor-owned)");
+        File.ReadAllText(path).Should().Be(before);
+    }
+
     private (EntityIngestionOrchestrator Orch, IEntityVectorStore Store) ReindexSetup(
         string disposition, EntityEnvelope? existing)
     {

@@ -23,7 +23,10 @@ public static class ProjectTablesRunner
         CanonicalJsonLoader loader, CanonicalJsonWriter writer, CancellationToken ct)
     {
         var file = await loader.LoadAsync(canonicalPath, ct);
-        if (file.Entities.Any(e => e.DataSource == DataSources.Programmatic))
+        // A programmatic book's entities are extractor-owned and are never touched here. Its tables are projected
+        // only when it has none yet (and no choiceSets): the write below changes tables/choiceSets only.
+        var hasProgrammatic = file.Entities.Any(e => e.DataSource == DataSources.Programmatic);
+        if (hasProgrammatic && (file.Tables.Count > 0 || file.ChoiceSets.Count > 0))
             return new ProjectResult(Skipped: true, SkipReason: "programmatic book (tables are extractor-owned)", TableCount: 0);
 
         var key = file.Book.SourceBook;
