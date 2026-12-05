@@ -198,6 +198,54 @@ file sealed class FakeMultiEditionClassRetrievalService : IEntityRetrievalServic
 }
 
 /// <summary>
+/// Edition-honouring fake: records every class/subclass query and answers with an entity whose
+/// Edition is the QUERIED edition (the way the real store filters). Artificer is absent from 2024.
+/// </summary>
+file sealed class FakeEditionEchoRetrievalService : IEntityRetrievalService
+{
+    public readonly List<EntitySearchQuery> Queries = [];
+
+    public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) =>
+        Task.FromResult<EntityFullResult?>(null);
+
+    public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct) =>
+        Task.FromResult<IList<EntitySearchResult>>([]);
+
+    public Task<DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetResult> ListAsync(
+        EntitySearchQuery query, int cap, CancellationToken ct) =>
+        Task.FromResult(new DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetResult(0, 0, []));
+
+    public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct)
+    {
+        Queries.Add(query);
+        if (query.Type != EntityType.Class)
+            return Task.FromResult<IList<EntityDiagnosticResult>>([]);
+        if (query.Edition == "Edition2024" && query.QueryText == "Artificer")
+            return Task.FromResult<IList<EntityDiagnosticResult>>([]);
+
+        using var doc = JsonDocument.Parse($$"""
+            {
+              "hd": { "number": 1, "faces": 10 },
+              "classFeatures": [ "Fighting Style|{{query.QueryText}}|PHB|1" ],
+              "subclassTitle": "Martial Archetype"
+            }
+            """);
+        var result = new EntityDiagnosticResult(
+            Id: $"x.class.{query.QueryText.ToLowerInvariant()}",
+            Type: EntityType.Class,
+            Name: query.QueryText,
+            SourceBook: query.Edition == "Edition2024" ? "PHB 2024" : "PHB",
+            Edition: query.Edition!,
+            Page: 1,
+            SettingTags: [],
+            PointId: "p",
+            Fields: doc.RootElement.Clone(),
+            Score: 1.0f);
+        return Task.FromResult<IList<EntityDiagnosticResult>>([result]);
+    }
+}
+
+/// <summary>
 /// SEC-08-style coverage for <see cref="LevelUpAdviceService"/>: ownership gating (SHIP BLOCKER),
 /// candidate construction for existing classes, and the illegal-dip contract — an ineligible
 /// multiclass dip (failing <see cref="DndMcpAICsharpFun.Features.Resolution.MulticlassRules.CanMulticlassInto"/>)
@@ -232,7 +280,8 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
     /// Seeds a full ownership chain (User → Campaign → Hero → HeroSnapshot) with the given sheet
     /// and returns the snapshot id together with the id of the user that owns it.
     /// </summary>
-    private async Task<(long SnapshotId, long OwnerUserId)> SeedOwnedSnapshotAsync(CharacterSheet sheet)
+    private async Task<(long SnapshotId, long OwnerUserId)> SeedOwnedSnapshotAsync(
+        CharacterSheet sheet, DndVersion edition = DndVersion.Edition2014)
     {
         await using var db = pg.NewContext();
 
@@ -240,7 +289,7 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var campaign = new DndMcpAICsharpFun.Domain.Campaign(0, user.Id, "Owned Campaign", "", DateTime.UtcNow);
+        var campaign = new DndMcpAICsharpFun.Domain.Campaign(0, user.Id, "Owned Campaign", "", DateTime.UtcNow, Edition: edition);
         db.Campaigns.Add(campaign);
         await db.SaveChangesAsync();
 
@@ -386,5 +435,93 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
             .Subject;
         fighter.Delta.HpRollFormula.Should().Be("1d10",
             "the grounded class entity must be the Edition2014 Fighter (d10 hit die), not the Edition2024 one (d8)");
+    }
+
+    [Fact]
+    public async Task PlanForUser_2024Campaign_searchesAndGroundsOnEdition2024()
+    {
+        var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(FighterSheet(), DndVersion.Edition2024);
+        var fake = new FakeEditionEchoRetrievalService();
+        var service = BuildService(out _, fake);
+
+        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, default);
+
+        advice.Edition.Should().Be("Edition2024");
+        advice.Candidates.Should().ContainSingle(c => c.ClassName == "Fighter");
+        fake.Queries.Should().NotBeEmpty().And.OnlyContain(q => q.Edition == "Edition2024");
+    }
+
+    [Fact]
+    public async Task PlanForUser_2014Campaign_searchesEdition2014()
+    {
+        var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(FighterSheet());
+        var fake = new FakeEditionEchoRetrievalService();
+        var service = BuildService(out _, fake);
+
+        await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, default);
+
+        fake.Queries.Should().NotBeEmpty().And.OnlyContain(q => q.Edition == "Edition2014");
+    }
+
+    [Fact]
+    public async Task PlanForUser_2024Campaign_usesThe2024SlotTable()
+    {
+        // 2024 Paladin has spell slots at level 1 (PHB 2024 Paladin table: 2 first-level slots);
+        // the 2014 half-caster table has none until level 2.
+        var sheet = new CharacterSheet
+        {
+            Classes = [new ClassLevel { Class = "Paladin", Subclass = "", Level = 1 }],
+            Strength = 15, Constitution = 14, Charisma = 13, Dexterity = 8, Intelligence = 8, Wisdom = 8,
+        };
+        var (id2024, owner2024) = await SeedOwnedSnapshotAsync(sheet, DndVersion.Edition2024);
+        var (id2014, owner2014) = await SeedOwnedSnapshotAsync(sheet, DndVersion.Edition2014);
+        var service = BuildService(out _, new FakeEditionEchoRetrievalService());
+
+        var a2024 = await service.PlanForUserAsync(id2024, owner2024, null, considerDip: false, default);
+        var a2014 = await service.PlanForUserAsync(id2014, owner2014, null, considerDip: false, default);
+
+        var before2024 = a2024.Candidates.Single().Delta.SpellSlotsBefore;
+        var before2014 = a2014.Candidates.Single().Delta.SpellSlotsBefore;
+        before2024.Should().Equal(
+            DndMcpAICsharpFun.Features.Resolution.MulticlassSlotTableSeeder.SlotsForCasterLevel(
+                DndMcpAICsharpFun.Features.Resolution.MulticlassSpellcasting.ResolveSlotSource(
+                    sheet.Classes, DndVersion.Edition2024), DndVersion.Edition2024));
+        before2024.Should().NotEqual(before2014, "the 2024 and 2014 half-caster tables differ at level 1");
+    }
+
+    [Fact]
+    public async Task PlanForUser_2024Campaign_artificerHero_saysNotIn2024Books()
+    {
+        var sheet = new CharacterSheet
+        {
+            Classes = [new ClassLevel { Class = "Artificer", Subclass = "", Level = 3 }],
+            Intelligence = 15, Constitution = 14,
+        };
+        var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet, DndVersion.Edition2024);
+        var service = BuildService(out _, new FakeEditionEchoRetrievalService());
+
+        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, default);
+
+        advice.Candidates.Should().BeEmpty();
+        advice.Notes.Should().ContainSingle().Which.Should().Contain("Artificer").And.Contain("2024");
+    }
+
+    [Fact]
+    public async Task ConsiderDip_2024Campaign_neverOffersArtificer_2014Does()
+    {
+        var sheet = new CharacterSheet
+        {
+            Classes = [new ClassLevel { Class = "Fighter", Subclass = "", Level = 3 }],
+            Strength = 15, Intelligence = 15, Constitution = 14, Dexterity = 8, Wisdom = 8, Charisma = 8,
+        };
+        var (id2024, owner2024) = await SeedOwnedSnapshotAsync(sheet, DndVersion.Edition2024);
+        var (id2014, owner2014) = await SeedOwnedSnapshotAsync(sheet, DndVersion.Edition2014);
+        var service = BuildService(out _, new FakeEditionEchoRetrievalService());
+
+        var a2024 = await service.PlanForUserAsync(id2024, owner2024, null, considerDip: true, default);
+        var a2014 = await service.PlanForUserAsync(id2014, owner2014, null, considerDip: true, default);
+
+        a2014.Candidates.Should().Contain(c => c.ClassName == "Artificer" && c.IsNewClassDip);
+        a2024.Candidates.Should().NotContain(c => c.ClassName == "Artificer");
     }
 }

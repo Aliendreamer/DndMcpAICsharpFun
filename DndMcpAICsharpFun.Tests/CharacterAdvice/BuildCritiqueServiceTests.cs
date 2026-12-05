@@ -68,6 +68,43 @@ file sealed class FakeFighterEntityRetrievalService : IEntityRetrievalService
     }
 }
 
+/// <summary>Records class queries; answers a 2024 Fighter (subclass at level 3) only for Edition2024.</summary>
+file sealed class FakeEdition2024FighterRetrievalService : IEntityRetrievalService
+{
+    public readonly List<EntitySearchQuery> Queries = [];
+
+    public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) =>
+        Task.FromResult<EntityFullResult?>(null);
+
+    public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct) =>
+        Task.FromResult<IList<EntitySearchResult>>([]);
+
+    public Task<DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetResult> ListAsync(
+        EntitySearchQuery query, int cap, CancellationToken ct) =>
+        Task.FromResult(new DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetResult(0, 0, []));
+
+    public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct)
+    {
+        Queries.Add(query);
+        if (query.Type != EntityType.Class || query.Edition != "Edition2024")
+            return Task.FromResult<IList<EntityDiagnosticResult>>([]);
+        using var doc = JsonDocument.Parse("""
+            {
+              "hd": { "number": 1, "faces": 10 },
+              "classFeatures": [
+                "Fighting Style|Fighter|XPHB|1",
+                "Second Wind|Fighter|XPHB|1",
+                "Fighter Subclass|Fighter|XPHB|3"
+              ],
+              "subclassTitle": "Fighter Subclass"
+            }
+            """);
+        return Task.FromResult<IList<EntityDiagnosticResult>>([new EntityDiagnosticResult(
+            "xphb.class.fighter", EntityType.Class, "Fighter", "PHB 2024", "Edition2024", 90, [], "p",
+            doc.RootElement.Clone(), 1.0f)]);
+    }
+}
+
 /// <summary>
 /// SEC-08-style coverage for <see cref="BuildCritiqueService"/>: ownership gating (SHIP BLOCKER),
 /// the (A) untaken-choice findings (missing feature, subclass not chosen, formatting-variant
@@ -89,14 +126,15 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
         return sp.GetRequiredService<IDbContextFactory<AppDbContext>>();
     }
 
-    private BuildCritiqueService BuildService(out HeroRepository heroes)
+    private BuildCritiqueService BuildService(out HeroRepository heroes, IEntityRetrievalService? retrieval = null)
     {
         var dbf = DbFactory();
         heroes = new HeroRepository(dbf);
-        return new BuildCritiqueService(heroes, new FakeFighterEntityRetrievalService());
+        return new BuildCritiqueService(heroes, retrieval ?? new FakeFighterEntityRetrievalService());
     }
 
-    private async Task<(long SnapshotId, long OwnerUserId)> SeedOwnedSnapshotAsync(CharacterSheet sheet)
+    private async Task<(long SnapshotId, long OwnerUserId)> SeedOwnedSnapshotAsync(
+        CharacterSheet sheet, DndVersion edition = DndVersion.Edition2014)
     {
         await using var db = pg.NewContext();
 
@@ -104,7 +142,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var campaign = new DndMcpAICsharpFun.Domain.Campaign(0, user.Id, "Owned Campaign", "", DateTime.UtcNow);
+        var campaign = new DndMcpAICsharpFun.Domain.Campaign(0, user.Id, "Owned Campaign", "", DateTime.UtcNow, Edition: edition);
         db.Campaigns.Add(campaign);
         await db.SaveChangesAsync();
 
@@ -304,5 +342,35 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
         var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, default);
 
         c.Findings.Should().BeEmpty();
+    }
+
+    [Fact] // 2024 campaign: subclass due at level 3 comes from the 2024 class features
+    public async Task Critique_2024Campaign_flagsSubclassDueAtLevel3_from2024Class()
+    {
+        var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(
+            FighterSheet(3, "", "Fighting Style", "Second Wind"), DndVersion.Edition2024);
+        var fake = new FakeEdition2024FighterRetrievalService();
+        var service = BuildService(out _, fake);
+
+        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, default);
+
+        fake.Queries.Should().NotBeEmpty().And.OnlyContain(q => q.Edition == "Edition2024");
+        c.Findings.Should().Contain(f => f.Kind == CritiqueKind.UntakenChoice
+            && f.Observation.Contains("no subclass") && f.Observation.Contains("level 3"));
+        c.Findings.First(f => f.Kind == CritiqueKind.UntakenChoice).Cite!.Source.Should().Be("PHB 2024");
+    }
+
+    [Fact] // a 2014 campaign never sees the 2024 class
+    public async Task Critique_2014Campaign_doesNotUse2024Class()
+    {
+        var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(
+            FighterSheet(3, "", "Fighting Style", "Second Wind"));
+        var fake = new FakeEdition2024FighterRetrievalService();
+        var service = BuildService(out _, fake);
+
+        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, default);
+
+        fake.Queries.Should().OnlyContain(q => q.Edition == "Edition2014");
+        c.Findings.Should().NotContain(f => f.Kind == CritiqueKind.UntakenChoice);
     }
 }

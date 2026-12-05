@@ -21,20 +21,20 @@ namespace DndMcpAICsharpFun.Features.CharacterAdvice;
 /// </summary>
 public sealed class BuildCritiqueService(HeroRepository heroes, IEntityRetrievalService retrieval)
 {
-    private const string BuildEdition = "Edition2014";
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
     public async Task<BuildCritique> CritiqueForUserAsync(long heroSnapshotId, long userId, CancellationToken ct)
     {
-        var snapshot = await heroes.GetSnapshotForUserAsync(heroSnapshotId, userId);
-        if (snapshot is null)
+        var owned = await heroes.GetSnapshotWithEditionForUserAsync(heroSnapshotId, userId);
+        if (owned is null)
             throw new UnauthorizedAccessException("Hero snapshot not found or not owned by the caller.");
+        var (snapshot, edition) = owned.Value;
         var sheet = snapshot.Sheet;
 
         var findings = new List<CritiqueFinding>();
         foreach (var cls in sheet.Classes)
-            findings.AddRange(await UntakenChoicesAsync(sheet, cls, ct));   // (A)
-        findings.AddRange(StatConsistency(sheet));                          // (B)
+            findings.AddRange(await UntakenChoicesAsync(sheet, cls, edition, ct));   // (A)
+        findings.AddRange(StatConsistency(sheet, edition));                          // (B)
         findings.AddRange(AbilityAlignment(sheet));                        // (C)
 
         return new BuildCritique(heroSnapshotId, findings, []);
@@ -42,14 +42,15 @@ public sealed class BuildCritiqueService(HeroRepository heroes, IEntityRetrieval
 
     // (A) — needs the class entity for classFeatures + subclassTitle.
     private async Task<IReadOnlyList<CritiqueFinding>> UntakenChoicesAsync(
-        CharacterSheet sheet, ClassLevel cls, CancellationToken ct)
+        CharacterSheet sheet, ClassLevel cls, DndVersion edition, CancellationToken ct)
     {
+        var buildEdition = edition.ToString();
         var results = await retrieval.SearchDiagnosticAsync(
-            new EntitySearchQuery(cls.Class, EntityType.Class, null, BuildEdition, null, null, null,
+            new EntitySearchQuery(cls.Class, EntityType.Class, null, buildEdition, null, null, null,
                 null, null, null, null, 5), ct);
         var entity = results.FirstOrDefault(r =>
             string.Equals(r.Name, cls.Class, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(r.Edition, BuildEdition, StringComparison.OrdinalIgnoreCase));
+            && string.Equals(r.Edition, buildEdition, StringComparison.OrdinalIgnoreCase));
         if (entity is null) return [];
         var fields = entity.Fields.Deserialize<ClassFields>(JsonOpts);
         if (fields is null) return [];
@@ -84,7 +85,7 @@ public sealed class BuildCritiqueService(HeroRepository heroes, IEntityRetrieval
     }
 
     // (B) — internal consistency of the recorded sheet, using shipped primitives. No class-entity lookup.
-    private static IReadOnlyList<CritiqueFinding> StatConsistency(CharacterSheet sheet)
+    private static IReadOnlyList<CritiqueFinding> StatConsistency(CharacterSheet sheet, DndVersion edition)
     {
         var findings = new List<CritiqueFinding>();
         var ability = sheet.SpellcastingAbility;                    // the sheet's recorded casting ability
@@ -107,10 +108,10 @@ public sealed class BuildCritiqueService(HeroRepository heroes, IEntityRetrieval
         // the standard table doesn't represent) — comparing recorded slots against an all-zero standard
         // table would be meaningless, so honest-degrade by skipping the check entirely (same pattern the
         // DC/attack checks above use when the recorded value is unset).
-        var slotSource = MulticlassSpellcasting.ResolveSlotSource(sheet.Classes);
+        var slotSource = MulticlassSpellcasting.ResolveSlotSource(sheet.Classes, edition);
         if (slotSource.Kind != "none")
         {
-            var computedSlots = MulticlassSlotTableSeeder.SlotsForCasterLevel(slotSource);
+            var computedSlots = MulticlassSlotTableSeeder.SlotsForCasterLevel(slotSource, edition);
             if (!SlotsMatch(sheet.SpellSlots, computedSlots))
                 findings.Add(new(CritiqueKind.StatConsistency,
                     "Your recorded spell slots don't match your caster level's slots.", null));

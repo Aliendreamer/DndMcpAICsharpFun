@@ -16,7 +16,8 @@ public sealed class LevelUpPlanner
 
     public LevelUpDelta Plan(
         CharacterSheet sheet, string targetClass,
-        ClassFields classFields, SubclassFields? currentSubclassFields)
+        ClassFields classFields, SubclassFields? currentSubclassFields,
+        DndVersion edition = DndVersion.Edition2014)
     {
         var before = sheet.Classes.Select(c => new ClassLevel { Class = c.Class, Subclass = c.Subclass, Level = c.Level }).ToList();
         var existing = before.FirstOrDefault(c => string.Equals(c.Class, targetClass, StringComparison.OrdinalIgnoreCase));
@@ -37,8 +38,8 @@ public sealed class LevelUpPlanner
         var faces = classFields.Hd?.Faces ?? 8;
         var hpAverage = Math.Max(1, (faces / 2) + 1 + CharacterSheet.Modifier(sheet.Constitution));
 
-        var slotsBefore = MulticlassSlotTableSeeder.SlotsForCasterLevel(MulticlassSpellcasting.ResolveSlotSource(before));
-        var slotsAfter = MulticlassSlotTableSeeder.SlotsForCasterLevel(MulticlassSpellcasting.ResolveSlotSource(after));
+        var slotsBefore = MulticlassSlotTableSeeder.SlotsForCasterLevel(MulticlassSpellcasting.ResolveSlotSource(before, edition), edition);
+        var slotsAfter = MulticlassSlotTableSeeder.SlotsForCasterLevel(MulticlassSpellcasting.ResolveSlotSource(after, edition), edition);
 
         var classFeaturesAtLevel = ClassFeatureRefParser.Parse(classFields.ClassFeatures, "classFeature")
             .Where(f => f.Level == newClassLevel).ToList();

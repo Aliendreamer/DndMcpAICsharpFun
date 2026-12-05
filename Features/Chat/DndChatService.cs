@@ -530,7 +530,7 @@ public sealed class DndChatService(
 
             toolList.Add(AIFunctionFactory.Create(
                 (string className, string concept, int? targetLevel = null, CancellationToken toolCt = default) =>
-                    buildRecommender.RecommendBuildOptionsAsync(className, concept, targetLevel, toolCt),
+                    buildRecommender.RecommendBuildOptionsAsync(className, concept, targetLevel, edition, toolCt),
                 name: "recommend_build",
                 description: "Recommend a single-class D&D character build for a text concept (e.g. 'a tanky " +
                     "dwarf who controls the battlefield'). YOU pick the class that best fits the concept and " +

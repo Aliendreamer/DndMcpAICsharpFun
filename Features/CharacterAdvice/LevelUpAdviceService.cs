@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Campaigns;
@@ -24,15 +25,17 @@ public sealed class LevelUpAdviceService(
     EntityOptionProvider options)
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
-    private const string LevelUpEdition = "Edition2014";  // PHB-2014 pin: the slot tables + multiclass rules are 2014-only, so class/subclass data must be 2014 too
 
     public async Task<LevelUpAdvice> PlanForUserAsync(
         long heroSnapshotId, long userId, string? targetClass, bool considerDip, CancellationToken ct)
     {
-        var snapshot = await heroes.GetSnapshotForUserAsync(heroSnapshotId, userId);
-        if (snapshot is null)
+        var owned = await heroes.GetSnapshotWithEditionForUserAsync(heroSnapshotId, userId);
+        if (owned is null)
             throw new UnauthorizedAccessException("Hero snapshot not found or not owned by the caller.");
+        var (snapshot, campaignEdition) = owned.Value;
+        var levelUpEdition = campaignEdition.ToString();   // the campaign's edition: class/subclass data, slot tables and multiclass rules all agree
         var sheet = snapshot.Sheet;
+        var notes = new List<string>();
 
         var hero = await heroes.GetByIdAsync(snapshot.HeroId);
         var heroName = hero?.Name ?? "";
@@ -48,13 +51,13 @@ public sealed class LevelUpAdviceService(
 
         if (considerDip)
         {
-            foreach (var known in MulticlassRules.KnownClasses)
+            foreach (var known in MulticlassRules.KnownClassesFor(campaignEdition))
             {
                 if (targetClass is not null && !string.Equals(known, targetClass, StringComparison.OrdinalIgnoreCase))
                     continue; // targetClass scopes dip candidates too — no whole-roster ballooning
                 if (existingClassNames.Any(c => string.Equals(c, known, StringComparison.OrdinalIgnoreCase)))
                     continue;
-                if (!MulticlassRules.CanMulticlassInto(known, sheet).Allowed)
+                if (!MulticlassRules.CanMulticlassInto(known, sheet, campaignEdition).Allowed)
                     continue; // ineligible dips are excluded — never recommended, never fabricated
                 candidateClasses.Add((known, true));
             }
@@ -70,7 +73,7 @@ public sealed class LevelUpAdviceService(
                     QueryText: className,
                     Type: EntityType.Class,
                     SourceBook: null,
-                    Edition: LevelUpEdition,
+                    Edition: levelUpEdition,
                     BookType: null,
                     SettingTag: null,
                     Keyword: null,
@@ -82,9 +85,13 @@ public sealed class LevelUpAdviceService(
                 ct);
             var classEntity = classResults.FirstOrDefault(
                 r => string.Equals(r.Name, className, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(r.Edition, LevelUpEdition, StringComparison.OrdinalIgnoreCase));
+                    && string.Equals(r.Edition, levelUpEdition, StringComparison.OrdinalIgnoreCase));
             if (classEntity is null)
+            {
+                if (!isDip)
+                    notes.Add($"{className} is not in the {EditionLabel(campaignEdition)} books in the corpus, so no level-up advice can be grounded for it.");
                 continue; // exact class not in corpus — skip rather than ground on a wrong class (grounding contract)
+            }
             var classFields = classEntity.Fields.Deserialize<ClassFields>(JsonOpts);
             if (classFields is null)
                 continue;
@@ -105,7 +112,7 @@ public sealed class LevelUpAdviceService(
                             QueryText: currentSubclass,
                             Type: EntityType.Subclass,
                             SourceBook: null,
-                            Edition: LevelUpEdition,
+                            Edition: levelUpEdition,
                             BookType: null,
                             SettingTag: null,
                             Keyword: null,
@@ -117,12 +124,12 @@ public sealed class LevelUpAdviceService(
                         ct);
                     var subclassEntity = subclassResults.FirstOrDefault(
                         r => string.Equals(r.Name, currentSubclass, StringComparison.OrdinalIgnoreCase)
-                            && string.Equals(r.Edition, LevelUpEdition, StringComparison.OrdinalIgnoreCase));
+                            && string.Equals(r.Edition, levelUpEdition, StringComparison.OrdinalIgnoreCase));
                     currentSubclassFields = subclassEntity?.Fields.Deserialize<SubclassFields>(JsonOpts);
                 }
             }
 
-            var delta = planner.Plan(sheet, className, classFields, currentSubclassFields);
+            var delta = planner.Plan(sheet, className, classFields, currentSubclassFields, campaignEdition);
 
             var filledChoices = new List<OpenChoice>();
             foreach (var choice in delta.OpenChoices)
@@ -146,8 +153,10 @@ public sealed class LevelUpAdviceService(
                 edition = candidateEdition;
         }
 
-        return new LevelUpAdvice(heroSnapshotId, heroName, edition, candidates);
+        return new LevelUpAdvice(heroSnapshotId, heroName, edition, candidates, notes);
     }
+
+    private static string EditionLabel(DndVersion edition) => edition == DndVersion.Edition2024 ? "2024" : "2014";
 
     private static int HighestSlotLevel(IReadOnlyList<int> slots)
     {

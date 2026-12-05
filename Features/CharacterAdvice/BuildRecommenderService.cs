@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -16,19 +17,19 @@ namespace DndMcpAICsharpFun.Features.CharacterAdvice;
 /// </summary>
 public sealed class BuildRecommenderService(IEntityRetrievalService retrieval, EntityOptionProvider options)
 {
-    private const string BuildEdition = "Edition2014";  // matches LevelUpAdviceService.LevelUpEdition — PHB-2014 pin
     private const int TopK = 20;
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
     public async Task<BuildRecommendation> RecommendBuildOptionsAsync(
-        string className, string concept, int? targetLevel, CancellationToken ct)
+        string className, string concept, int? targetLevel, DndVersion edition, CancellationToken ct)
     {
+        var buildEdition = edition.ToString();
         var classResults = await retrieval.SearchDiagnosticAsync(
             new EntitySearchQuery(
                 QueryText: className,
                 Type: EntityType.Class,
                 SourceBook: null,
-                Edition: BuildEdition,
+                Edition: buildEdition,
                 BookType: null,
                 SettingTag: null,
                 Keyword: null,
@@ -40,12 +41,12 @@ public sealed class BuildRecommenderService(IEntityRetrievalService retrieval, E
             ct);
         var classEntity = classResults.FirstOrDefault(
             r => string.Equals(r.Name, className, StringComparison.OrdinalIgnoreCase)
-              && string.Equals(r.Edition, BuildEdition, StringComparison.OrdinalIgnoreCase));
+              && string.Equals(r.Edition, buildEdition, StringComparison.OrdinalIgnoreCase));
 
         if (classEntity is null)
         {
             var available = classResults
-                .Where(r => string.Equals(r.Edition, BuildEdition, StringComparison.OrdinalIgnoreCase))
+                .Where(r => string.Equals(r.Edition, buildEdition, StringComparison.OrdinalIgnoreCase))
                 .Select(r => r.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (available.Count == 0)   // the query text was the (absent) class name — do a broad class scan
             {
@@ -54,7 +55,7 @@ public sealed class BuildRecommenderService(IEntityRetrievalService retrieval, E
                         QueryText: "class",
                         Type: EntityType.Class,
                         SourceBook: null,
-                        Edition: BuildEdition,
+                        Edition: buildEdition,
                         BookType: null,
                         SettingTag: null,
                         Keyword: null,
@@ -79,8 +80,8 @@ public sealed class BuildRecommenderService(IEntityRetrievalService retrieval, E
             ? sa.GetString()
             : null;
 
-        var subclasses = await options.SubclassOptions(className, BuildEdition, ct);
-        var feats = await options.FeatOptions(BuildEdition, ct, concept);
+        var subclasses = await options.SubclassOptions(className, buildEdition, ct);
+        var feats = await options.FeatOptions(buildEdition, ct, concept);
 
         IReadOnlyList<CitedOption> spells = [];
         if (spellAbility is not null)
@@ -89,7 +90,7 @@ public sealed class BuildRecommenderService(IEntityRetrievalService retrieval, E
             var maxSpellLevel = targetLevel is int lvl ? Math.Clamp((lvl + 1) / 2, 1, 9) : 1;
             var collected = new List<CitedOption>();
             for (var level = 1; level <= maxSpellLevel; level++)
-                collected.AddRange(await options.SpellOptions(className, level, BuildEdition, ct, concept));
+                collected.AddRange(await options.SpellOptions(className, level, buildEdition, ct, concept));
             spells = collected.DistinctBy(o => o.Id).Take(25).ToList();
         }
 

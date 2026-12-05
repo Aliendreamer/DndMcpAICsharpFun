@@ -39,4 +39,5 @@ public sealed record LevelUpAdvice(
     long HeroSnapshotId,
     string HeroName,
     string Edition,
-    IReadOnlyList<AdvancementCandidate> Candidates);
+    IReadOnlyList<AdvancementCandidate> Candidates,
+    IReadOnlyList<string>? Notes = null);  // honest-degrade messages, e.g. a class not in the campaign edition's books
