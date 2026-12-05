@@ -402,6 +402,21 @@ public class DndMcpToolsTests
         doc.RootElement.EnumerateArray().Select(e => e.GetProperty("name").GetString()).Should().Equal("A", "Monk", "C");
     }
 
+    [Fact]
+    public async Task Search_entities_basilisk_in_2014_chat_leads_with_2014()
+    {
+        var entities = new FuncEntityService(_ =>
+            [Hit("xmm.lore.basilisk", "Basilisk", "XMM", "Edition2024", EntityType.Lore),
+             Hit("mm.lore.basilisk", "Basilisk", "MM", "Edition2014", EntityType.Lore),
+             Hit("mm.monster.basilisk", "Basilisk", "MM", "Edition2014", EntityType.Monster)]);
+
+        var json = await MakeTools(entity: entities).search_entities("basilisk", topK: 3, edition: "2014");
+
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        doc.RootElement[0].GetProperty("id").GetString().Should().Be("mm.lore.basilisk");
+        doc.RootElement[1].GetProperty("id").GetString().Should().Be("xmm.lore.basilisk");
+    }
+
     private sealed class ClassTextService(
         Func<EntitySearchQuery, IList<EntitySearchResult>> search, Dictionary<string, string> texts) : IEntityRetrievalService
     {

@@ -57,7 +57,37 @@ public class EditionOrderTests
              ("Lore14", DndVersion.Edition2014), ("Spell14", DndVersion.Edition2014)];
 
         Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, h => h.N.StartsWith("Lore"), 10))
-            .Should().Equal("Lore24", "Spell14", "Lore14", "Spell24");
+            .Should().Equal("Lore14", "Spell14", "Lore24", "Spell24");
+    }
+
+    [Fact]
+    public void Lore_slots_put_preferred_edition_first()
+    {
+        (string N, DndVersion? E)[] hits =
+            [("Lore24", DndVersion.Edition2024), ("Lore14", DndVersion.Edition2014), ("Monster14", DndVersion.Edition2014)];
+
+        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, h => h.N.StartsWith("Lore"), 10))
+            .Should().Equal("Lore14", "Lore24", "Monster14");
+    }
+
+    [Fact]
+    public void Lore_with_unknown_edition_counts_as_preferred()
+    {
+        (string N, DndVersion? E)[] hits =
+            [("Lore24", DndVersion.Edition2024), ("LoreUnknown", null), ("Monster14", DndVersion.Edition2014)];
+
+        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, h => h.N.StartsWith("Lore"), 10))
+            .Should().Equal("LoreUnknown", "Lore24", "Monster14");
+    }
+
+    [Fact]
+    public void Lore_of_one_edition_is_unchanged()
+    {
+        (string N, DndVersion? E)[] hits =
+            [("LoreA", DndVersion.Edition2024), ("Monster14", DndVersion.Edition2014), ("LoreB", DndVersion.Edition2024)];
+
+        Names(EditionOrder.Prefer(hits, DndVersion.Edition2014, Ed, h => h.N.StartsWith("Lore"), 10))
+            .Should().Equal("LoreA", "Monster14", "LoreB");
     }
 
     [Fact]

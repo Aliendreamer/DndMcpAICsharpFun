@@ -22,8 +22,8 @@ public static class EditionOrder
     /// <summary>
     /// The first <paramref name="topK"/> hits with the preferred edition (or unknown edition) ahead. The other
     /// edition keeps up to <see cref="OtherEditionSlots"/> of the slots, its best hits in relevance order after the
-    /// preferred ones; when it has fewer hits the preferred edition takes the rest. Lore hits keep their positions:
-    /// places, gods and history hold for both editions.
+    /// preferred ones; when it has fewer hits the preferred edition takes the rest. Lore hits keep their
+    /// positions but are ordered by edition among themselves (preferred or unknown first), with no reservation.
     /// </summary>
     public static IReadOnlyList<T> Prefer<T>(
         IReadOnlyList<T> hits, DndVersion preferred, Func<T, DndVersion?> edition, Func<T, bool> isLore, int topK)
@@ -44,10 +44,17 @@ public static class EditionOrder
             .Concat(preferredHits.Skip(slots - reserved))
             .ToList();
 
+        // Lore keeps the slots Lore held, filled preferred-edition (or unknown) first, relevance order within each.
+        var loreHits = hits.Where(isLore).ToList();
+        var loreSequence = loreHits.Where(h => edition(h) is null || edition(h) == preferred)
+            .Concat(loreHits.Where(h => edition(h) is { } e && e != preferred))
+            .ToList();
+
         var result = new List<T>(hits.Count);
         var next = 0;
+        var nextLore = 0;
         foreach (var hit in hits)
-            result.Add(isLore(hit) ? hit : sequence[next++]);
+            result.Add(isLore(hit) ? loreSequence[nextLore++] : sequence[next++]);
         return result.Take(topK).ToList();
     }
 
