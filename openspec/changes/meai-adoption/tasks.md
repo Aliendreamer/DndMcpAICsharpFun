@@ -51,7 +51,7 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 
 ## 5. Edition pinning as a pipeline client
 
-- [ ] 5.1 `EditionPinningChatClient` (D8) in `BuildChatClient`; `DndChatService` passes the edition via `ChatOptions.AdditionalProperties`; `EditionPinnedTools.Pin` call sites removed — verify: chat tool snapshots and all edition tests pass unchanged; new test proves every function-invocation round sees pinned tools
+- [x] 5.1 `EditionPinningChatClient` (D8) in `BuildChatClient`; `DndChatService` passes the edition via `ChatOptions.AdditionalProperties`; `EditionPinnedTools.Pin` call sites removed — verify: chat tool snapshots and all edition tests pass unchanged; new test proves every function-invocation round sees pinned tools
 - [ ] 5.2 Live 2014 and 2024 chat turns — verify: results carry the asked edition's `[2014]`/`[2024]` tags
 - [ ] 5.3 Commit phase 5; owner checkpoint
 

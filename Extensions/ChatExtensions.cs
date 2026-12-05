@@ -120,6 +120,9 @@ internal static class ChatExtensions
         var s = sampling ?? new ChatSampling();
         IChatClient inner = new OllamaApiClient(http, model);
         return inner.AsBuilder()
+            // Outermost: FunctionInvokingChatClient invokes the functions in the options it receives, so pinning must
+            // run before it for the pinned wrappers (not the raw tools) to be both offered and invoked on every round.
+            .Use(c => new Features.Chat.EditionPinningChatClient(c))
             .UseFunctionInvocation(loggerFactory, f => f.MaximumIterationsPerRequest = MaxToolRounds)
             .ConfigureOptions(o =>
             {

@@ -171,7 +171,9 @@ public sealed class DndChatService(
             return new ChatTurnResult(asked.Question, [], [], askStopwatch.ElapsedMilliseconds, asked.Books);
         }
 
-        var toolList = EditionPinnedTools.Pin(await BuildToolsAsync(userId, allowWebSearch, edition, ct), edition);
+        // The model path is pinned per request by EditionPinningChatClient; the app's own lookups below invoke tools directly.
+        var toolList = await BuildToolsAsync(userId, allowWebSearch, edition, ct);
+        var pinnedTools = EditionPinnedTools.Pin(toolList, edition);
 
         // Per-request message list: [System(persona), System(notes)?, ...uncovered conversation window]. Not persisted.
         var messages = new List<ChatMessage>
@@ -223,7 +225,7 @@ public sealed class DndChatService(
         if (!CalledATool(response) && ThoughtToolCalls.Find(response) is { Count: > 0 } thoughtCalls)
         {
             // qwen3 wrote its tool call inside its thinking, where Ollama drops it: run it and ask again.
-            lookups = await RunCallsAsync(thoughtCalls, toolList, ct);
+            lookups = await RunCallsAsync(thoughtCalls, pinnedTools, ct);
             if (lookups.Count > 0)
             {
                 logger?.LogInformation("Ran {Count} tool calls written in the model's thinking; asking again.", lookups.Count / 2);
@@ -243,7 +245,7 @@ public sealed class DndChatService(
 
         if (lookups.Count == 0 && !CalledATool(response) && IsQuestion(lastUser))
         {
-            lookups = await LookUpAsync(LookupQuery(effective), toolList, ct);
+            lookups = await LookUpAsync(LookupQuery(effective), pinnedTools, ct);
             if (lookups.Count > 0)
             {
                 logger?.LogInformation("Question answered without a tool call; asking again with {Count} lookups.", lookups.Count / 2);
