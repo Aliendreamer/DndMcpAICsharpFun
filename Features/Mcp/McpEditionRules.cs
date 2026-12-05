@@ -5,6 +5,18 @@ using DndMcpAICsharpFun.Features.Campaigns;
 
 namespace DndMcpAICsharpFun.Features.Mcp;
 
+/// <summary>An edition was resolved for the call.</summary>
+public sealed record ResolvedEdition(DndVersion Edition);
+
+/// <summary>No edition was given or found, and the tool does not require one.</summary>
+public sealed record NoEdition;
+
+/// <summary>The edition is missing (required tool) or invalid; <see cref="Message"/> is the tool-error text.</summary>
+public sealed record EditionError(string Message);
+
+/// <summary>Result of <see cref="McpEditionRules.ResolveAsync"/>. Switch over it exhaustively.</summary>
+public union EditionResolution(ResolvedEdition, NoEdition, EditionError);
+
 /// <summary>
 /// Which tools need an explicit edition over MCP, how the value is read, and where a missing one may come
 /// from (the caller's own campaign). Chat tool schemas are untouched; this is the MCP-only layer.
@@ -59,26 +71,28 @@ public sealed class McpEditionRules(CampaignRepository campaigns, HeroRepository
     /// The edition a call runs in: the explicit argument, else the caller's own campaign's (from
     /// <c>campaignId</c> or the campaign of <c>heroSnapshotId</c>), else an error for a required tool, else null.
     /// </summary>
-    public async Task<(DndVersion? Edition, string? Error)> ResolveAsync(
+    public async Task<EditionResolution> ResolveAsync(
         string toolName, IReadOnlyDictionary<string, JsonElement> args, long userId, CancellationToken ct)
     {
         if (args.TryGetValue("edition", out var raw) && raw.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
         {
-            return TryParse(raw, out var explicitEdition, out var error) ? (explicitEdition, null) : (null, error);
+            if (TryParse(raw, out var explicitEdition, out var error)) return new ResolvedEdition(explicitEdition);
+            return new EditionError(error!);
         }
 
         if (args.TryGetValue("campaignId", out var cid) && cid.ValueKind == JsonValueKind.Number && cid.TryGetInt64(out var campaignId))
         {
             var campaign = await campaigns.GetByIdAsync(campaignId, userId);
-            if (campaign is not null) return (campaign.Edition, null);
+            if (campaign is not null) return new ResolvedEdition(campaign.Edition);
         }
 
         if (args.TryGetValue("heroSnapshotId", out var sid) && sid.ValueKind == JsonValueKind.Number && sid.TryGetInt64(out var snapshotId))
         {
             var found = await heroes.GetSnapshotWithEditionForUserAsync(snapshotId, userId);
-            if (found is { } f) return (f.Edition, null);
+            if (found is { } f) return new ResolvedEdition(f.Edition);
         }
 
-        return Required.Contains(toolName) ? (null, RequiredError) : (null, null);
+        if (Required.Contains(toolName)) return new EditionError(RequiredError);
+        return new NoEdition();
     }
 }

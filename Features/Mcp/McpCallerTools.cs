@@ -115,9 +115,15 @@ public static class McpCallerTools
             var args = ctx.Params!.Arguments is { } a
                 ? new Dictionary<string, JsonElement>(a)
                 : new Dictionary<string, JsonElement>();
-            var (edition, error) = await scope.GetRequiredService<McpEditionRules>()
+            var resolution = await scope.GetRequiredService<McpEditionRules>()
                 .ResolveAsync(name, args, userId, ct);
-            if (error is not null) return Error(error);
+            if (resolution is EditionError editionError) return Error(editionError.Message);
+            DndVersion? edition = resolution switch
+            {
+                ResolvedEdition resolved => resolved.Edition,
+                NoEdition => null,
+                EditionError => null,
+            };
 
             if (!IsCompanion(name))
             {
