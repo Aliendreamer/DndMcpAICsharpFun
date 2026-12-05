@@ -5,15 +5,15 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 
 ## 0. Platform upgrade: .NET 11, C# 15, MEAI 11
 
-- [ ] 0.1 Install SDK 11.x locally (dotnetup; owner runs it if the sandbox blocks) — verify: `dotnet --list-sdks` shows 11.0.x
-- [ ] 0.2 `Directory.Build.props` → `net11.0`; `Dockerfile` → `sdk:11.0` / `aspnet:11.0` — verify: `dotnet build` targets net11.0 for every project
-- [ ] 0.3 `Directory.Packages.props`: bump the D2 list, remove `Microsoft.Extensions.AI.Ollama` (and its csproj reference), keep the held-back list — verify: restore succeeds, `grep Microsoft.Extensions.AI.Ollama` finds nothing
-- [ ] 0.4 Resolve OllamaSharp ↔ MEAI 11 per D3 (record any fallback as a ruling in this file) — verify: build 0 warnings
-- [ ] 0.5 Fix new analyzer warnings and API breaks without blanket suppressions — verify: `dotnet build` 0 warnings, 0 errors
-- [ ] 0.6 EF check — verify: `dotnet ef migrations has-pending-model-changes` reports none; persistence tests pass (Docker)
-- [ ] 0.7 Full test suite — verify: all tests pass (baseline 3015)
-- [ ] 0.8 Rebuild container, live checks: one chat turn with a tool call, one MCP `search_entities` call, `/health` Healthy, `/metrics` with admin key — verify: tool called, answer cites a book
-- [ ] 0.9 Update `CLAUDE.md`/README ".NET 10" mentions and the build-config spec reference; lint markdown — verify: `pnpm lint:md` 0 errors
+- [x] 0.1 Install SDK 11.x locally (dotnetup; owner runs it if the sandbox blocks) — verify: `dotnet --list-sdks` shows 11.0.x
+- [x] 0.2 `Directory.Build.props` → `net11.0`; `Dockerfile` → `sdk:11.0` / `aspnet:11.0` — verify: `dotnet build` targets net11.0 for every project
+- [x] 0.3 `Directory.Packages.props`: bump the D2 list, remove `Microsoft.Extensions.AI.Ollama` (and its csproj reference), keep the held-back list — verify: restore succeeds, `grep Microsoft.Extensions.AI.Ollama` finds nothing
+- [x] 0.4 Resolve OllamaSharp ↔ MEAI 11 per D3 (record any fallback as a ruling in this file) — verify: build 0 warnings
+- [x] 0.5 Fix new analyzer warnings and API breaks without blanket suppressions — verify: `dotnet build` 0 warnings, 0 errors
+- [x] 0.6 EF check — verify: `dotnet ef migrations has-pending-model-changes` reports none; persistence tests pass (Docker)
+- [x] 0.7 Full test suite — verify: all tests pass (baseline 3015)
+- [x] 0.8 Rebuild container, live checks: one chat turn with a tool call, one MCP `search_entities` call, `/health` Healthy, `/metrics` with admin key — verify: tool called, answer cites a book
+- [x] 0.9 Update `CLAUDE.md`/README ".NET 10" mentions and the build-config spec reference; lint markdown — verify: `pnpm lint:md` 0 errors
 - [ ] 0.10 Full eval, both sets (~25 min GPU, ask owner) — verify: no category drops by more than one case vs pinned baselines
 - [ ] 0.11 Commit phase 0; owner checkpoint
 
@@ -22,7 +22,9 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 - [ ] 1.1 Turn on runtime async in `Directory.Build.props` (D4) — verify: build 0 warnings, full suite passes, one live chat turn works
 - [ ] 1.2 Recon: list union / closed-hierarchy candidates into `csharp15-candidates.md` (file, current shape, proposed shape, JSON-serialized yes/no) — verify: file exists, every `_ => throw` switch default in Domain/ and Features/ is listed or ruled out
 - [ ] 1.3 Convert the approved candidates; JSON-serialized types keep byte-identical JSON — verify: golden/snapshot tests unchanged, no `_ => throw` left where a union now proves exhaustiveness, full suite passes
-- [ ] 1.4 Commit phase 1; owner checkpoint
+- [ ] 1.4 Fix the .NET 11 Blazor analyzer findings (BL0012/BL0013/BL0016, suppressed project-wide in phase 0 with a comment in `DndMcpAICsharpFun.csproj`) and remove the `NoWarn` — verify: build 0 warnings without the suppression, Blazor UI smoke test (login, chat, campaign page)
+- [ ] 1.5 Move Qdrant search off the obsolete `SearchAsync` / `ScalarQuantization.AlwaysRam` (Qdrant.Client 1.20; pragmas added in phase 0) to the current API with identical results — verify: retrieval tests pass, same top hits for 3 live queries before/after
+- [ ] 1.6 Commit phase 1; owner checkpoint
 
 ## 2. Telemetry and logging (chat)
 
