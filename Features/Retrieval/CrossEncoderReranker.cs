@@ -37,11 +37,7 @@ public sealed class CrossEncoderReranker(
         var vocabPath = Path.Combine(opts.ModelPath, "vocab.txt");
 
         _session = new InferenceSession(modelPath);
-        _tokenizer = BertTokenizer.Create(vocabPath, new BertOptions
-        {
-            LowerCaseBeforeTokenization = true,
-            ApplyBasicTokenization = true
-        });
+        _tokenizer = CreateTokenizer(vocabPath);
 
         _enabled = true;
         logger.LogInformation("Reranker initialised from {Path}", modelPath);
@@ -64,21 +60,35 @@ public sealed class CrossEncoderReranker(
 
     public void Dispose() => _session?.Dispose();
 
-    private float ScorePair(string query, string passage)
+    internal static BertTokenizer CreateTokenizer(string vocabPath) =>
+        BertTokenizer.Create(vocabPath, new BertOptions
+        {
+            LowerCaseBeforeTokenization = true,
+            ApplyBasicTokenization = true
+        });
+
+    // Pair encoding fed to the ONNX model: [CLS] query [SEP] passage [SEP], truncated to MaxTokens (no padding).
+    internal static (int[] InputIds, int[] TypeIds) Encode(BertTokenizer tokenizer, string query, string passage)
     {
-        var queryIds = _tokenizer!.EncodeToIds(query, addSpecialTokens: false,
+        var queryIds = tokenizer.EncodeToIds(query, addSpecialTokens: false,
             considerPreTokenization: true, considerNormalization: true);
-        var passageIds = _tokenizer.EncodeToIds(passage, addSpecialTokens: false,
+        var passageIds = tokenizer.EncodeToIds(passage, addSpecialTokens: false,
             considerPreTokenization: true, considerNormalization: true);
 
-        var combined = _tokenizer.BuildInputsWithSpecialTokens(queryIds, passageIds).ToArray();
-        var typeIds = _tokenizer.CreateTokenTypeIdsFromSequences(queryIds, passageIds).ToArray();
+        var combined = tokenizer.BuildInputsWithSpecialTokens(queryIds, passageIds).ToArray();
+        var typeIds = tokenizer.CreateTokenTypeIdsFromSequences(queryIds, passageIds).ToArray();
 
         if (combined.Length > MaxTokens)
         {
             combined = combined[..MaxTokens];
             typeIds = typeIds[..MaxTokens];
         }
+        return (combined, typeIds);
+    }
+
+    private float ScorePair(string query, string passage)
+    {
+        var (combined, typeIds) = Encode(_tokenizer!, query, passage);
 
         var seq = combined.Length;
         var inputIds = new DenseTensor<long>(seq);
