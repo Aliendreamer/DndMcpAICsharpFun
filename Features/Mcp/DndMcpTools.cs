@@ -504,10 +504,10 @@ public sealed class DndMcpTools(
         }, e.CanonicalText);
     }
 
-    /// <summary>A Lore entry linked to an entity: what the offer line names and what its text and page say.</summary>
     /// <summary>Room kept for the "lore" and "loreSources" keys and their JSON escaping when sizing the lore text.</summary>
     private const int LoreKeysSlack = 400;
 
+    /// <summary>A Lore entry linked to an entity: what the offer line names and what its text and page say.</summary>
     private sealed record LoreItem(string Name, string SourceBook, int? Page, string Text);
 
     /// <summary>The linked Lore entries in link (book) order; an id the index no longer holds is left out.</summary>
