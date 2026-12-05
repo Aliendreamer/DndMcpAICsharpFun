@@ -72,8 +72,21 @@ file sealed class FakeFusedService : IFusedRetrievalService
 file sealed class ByIdEntityService(IEnumerable<EntityEnvelope> all, IList<EntitySearchResult>? search = null) : IEntityRetrievalService
 {
     private readonly Dictionary<string, EntityEnvelope> _byId = all.ToDictionary(e => e.Id, StringComparer.Ordinal);
-    public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) =>
-        Task.FromResult(_byId.TryGetValue(id, out var e) ? new EntityFullResult(e) : null);
+    /// <summary>The id lists of every batched fetch.</summary>
+    public List<IReadOnlyList<string>> BatchCalls { get; } = [];
+    /// <summary>The ids fetched one at a time.</summary>
+    public List<string> SingleCalls { get; } = [];
+    public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct)
+    {
+        SingleCalls.Add(id);
+        return Task.FromResult(_byId.TryGetValue(id, out var e) ? new EntityFullResult(e) : null);
+    }
+    public Task<IReadOnlyDictionary<string, EntityFullResult>> GetByIdsAsync(IReadOnlyList<string> ids, CancellationToken ct)
+    {
+        BatchCalls.Add(ids);
+        return Task.FromResult<IReadOnlyDictionary<string, EntityFullResult>>(
+            ids.Where(_byId.ContainsKey).Distinct().ToDictionary(i => i, i => new EntityFullResult(_byId[i])));
+    }
     public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct) => Task.FromResult(search ?? []);
     public Task<EntitySetResult> ListAsync(EntitySearchQuery query, int cap, CancellationToken ct) => Task.FromResult(new EntitySetResult(0, 0, []));
     public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) => Task.FromResult<IList<EntityDiagnosticResult>>([]);
@@ -1157,18 +1170,57 @@ public class DndMcpToolsTests
     [Fact]
     public async Task IncludeLore_respects_budget_entity_first()
     {
-        var entityText = new string('e', 13500);
+        // The stat block would travel twice (text and fields); the whole serialized result must stay in budget.
+        var entityText = new string('e', 8000);
+        var envelope = MonsterEnvelope(entityText, ["mm14.lore.doppelganger"]) with
+        {
+            Fields = System.Text.Json.JsonSerializer.SerializeToElement(new { blob = new string('f', 4000) }),
+        };
         var tools = MakeTools(entity: new ByIdEntityService([
-            MonsterEnvelope(entityText, ["mm14.lore.doppelganger"]),
-            LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", new string('l', 5000))]));
+            envelope,
+            LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", new string('l', 8000))]));
 
-        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true));
+        var json = await tools.get_entity("mm14.monster.doppelganger", includeLore: true);
+        using var doc = Parse(json);
 
         var entity = doc.RootElement.GetProperty("canonicalText").GetString()!;
         entity.Should().EndWith(entityText);
         var lore = doc.RootElement.GetProperty("lore").GetString()!;
         lore.Should().StartWith("[Lore: Doppelganger, p.83]").And.EndWith("…");
-        (entityText.Length + lore.Length).Should().BeLessThanOrEqualTo(14000);
+        doc.RootElement.TryGetProperty("fields", out _).Should().BeFalse();
+        json.Length.Should().BeLessThanOrEqualTo(14000);
+    }
+
+    [Fact]
+    public async Task IncludeLore_with_no_room_still_offers_the_lore()
+    {
+        var tools = MakeTools(entity: new ByIdEntityService([
+            MonsterEnvelope(new string('e', 14500), ["mm14.lore.doppelganger"]),
+            LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")]));
+
+        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true));
+
+        doc.RootElement.GetProperty("lore").GetString().Should().StartWith("Lore available: Doppelganger (p.83)");
+        doc.RootElement.TryGetProperty("loreSources", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Search_entities_fetches_all_lore_in_one_batch()
+    {
+        EntityEnvelope[] ents = [
+            MonsterEnvelope("a", ["mm14.lore.a"]), LoreEnvelope("mm14.lore.a", "A", "ta"),
+            LoreEnvelope("mm14.lore.b", "B", "tb"), LoreEnvelope("mm14.lore.c", "C", "tc")];
+        static EntitySearchResult Row(string id, string lore) => new(id, EntityType.Monster, id, "MM",
+            "Edition2014", 84, [], "x", 0.9f, RelatedLore: [lore]);
+        var svc = new ByIdEntityService(ents, [Row("m1", "mm14.lore.a"), Row("m2", "mm14.lore.b"), Row("m3", "mm14.lore.c")]);
+        var tools = MakeTools(entity: svc);
+
+        using var doc = Parse(await tools.search_entities("monsters"));
+
+        svc.BatchCalls.Should().ContainSingle().Which.Should().BeEquivalentTo(["mm14.lore.a", "mm14.lore.b", "mm14.lore.c"]);
+        svc.SingleCalls.Should().BeEmpty();
+        doc.RootElement.GetArrayLength().Should().Be(3);
+        doc.RootElement[2].GetProperty("lore").GetString().Should().Contain("C");
     }
 
     [Fact]

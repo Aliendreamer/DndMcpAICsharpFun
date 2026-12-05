@@ -231,8 +231,9 @@ public sealed class DndMcpTools(
         var shown = sections.ToDictionary(kv => kv.Key, kv => kv.Value.Text, StringComparer.Ordinal);
         foreach (var kv in pieces) shown[kv.Key] = kv.Value;
         var offers = new Dictionary<string, string>(StringComparer.Ordinal);
+        var loreById = await FetchLoreAsync(results.SelectMany(r => r.RelatedLore ?? []), ct);
         foreach (var r in results)
-            if (OfferLine(await LoadLoreAsync(r.RelatedLore, ct)) is { } offer) offers[r.Id] = offer;
+            if (OfferLine(LoreFor(r.RelatedLore, loreById)) is { } offer) offers[r.Id] = offer;
         return SerializeEntityHits(results, shown, sections.Keys.ToHashSet(StringComparer.Ordinal), offers);
 
         Task<IList<EntitySearchResult>> SearchEntitiesAsync(EntityType? kind, string? book, string? tag, double? cr, int? level) =>
@@ -422,26 +423,37 @@ public sealed class DndMcpTools(
 
         var e = result.Envelope;
         var tag = EditionOrder.Parse(e.Edition) ?? BookCatalog.EditionOf(e.SourceBook);
-        var lore = await LoadLoreAsync(e.RelatedLore, ct);
-        // The lore offer (a line) or, on request, the lore itself within what is left of the entity budget.
+        var lore = LoreFor(e.RelatedLore, await FetchLoreAsync(e.RelatedLore ?? [], ct));
+        // The lore offer (a line) or, on request, the lore itself within what is left of the whole serialized result.
         string Respond(object body, string entityText)
         {
             var node = JsonSerializer.SerializeToNode(body, _json)!.AsObject();
             if (lore.Count > 0 && includeLore)
             {
-                var (text, shown) = LoreText(lore, WholeMaxChars - entityText.Length);
-                if (text.Length > 0)
+                // The stat block already travels as canonicalText: the structured copy would only eat the lore's room.
+                var lean = node.DeepClone().AsObject();
+                lean.Remove("fields");
+                var budget = WholeMaxChars - lean.ToJsonString(_json).Length - LoreKeysSlack;
+                for (var attempt = 0; attempt < 4 && budget > 0; attempt++)
                 {
-                    node["lore"] = text;
-                    node["loreSources"] = JsonSerializer.SerializeToNode(shown.Select(l => new
+                    var (text, shown) = LoreText(lore, budget);
+                    if (text.Length == 0) break;
+                    lean["lore"] = text;
+                    lean["loreSources"] = JsonSerializer.SerializeToNode(shown.Select(l => new
                     {
                         name = l.Name,
                         sourceBook = l.SourceBook,
                         page = BookCatalog.PrintedPage(l.SourceBook, l.Page),
                     }), _json);
+                    var json = lean.ToJsonString(_json);
+                    if (json.Length <= WholeMaxChars) return json;
+                    budget -= json.Length - WholeMaxChars;
                 }
+                // No room: the offer line still tells the model the lore exists.
+                node["lore"] = OfferLine(lore) + " (lore omitted: the entry text leaves no room)";
+                return node.ToJsonString(_json);
             }
-            else if (OfferLine(lore) is { } offer)
+            if (OfferLine(lore) is { } offer)
                 node["lore"] = offer;
             return node.ToJsonString(_json);
         }
@@ -493,18 +505,25 @@ public sealed class DndMcpTools(
     }
 
     /// <summary>A Lore entry linked to an entity: what the offer line names and what its text and page say.</summary>
+    /// <summary>Room kept for the "lore" and "loreSources" keys and their JSON escaping when sizing the lore text.</summary>
+    private const int LoreKeysSlack = 400;
+
     private sealed record LoreItem(string Name, string SourceBook, int? Page, string Text);
 
     /// <summary>The linked Lore entries in link (book) order; an id the index no longer holds is left out.</summary>
-    private async Task<IReadOnlyList<LoreItem>> LoadLoreAsync(IReadOnlyList<string>? ids, CancellationToken ct)
+    private async Task<IReadOnlyDictionary<string, LoreItem>> FetchLoreAsync(IEnumerable<string> ids, CancellationToken ct)
     {
-        if (ids is not { Count: > 0 }) return [];
-        var items = new List<LoreItem>();
-        foreach (var id in ids)
-            if ((await entityService.GetByIdAsync(id, ct))?.Envelope is { } l)
-                items.Add(new LoreItem(l.Name, l.SourceBook, l.Page, l.CanonicalText));
-        return items;
+        var distinct = ids.Distinct(StringComparer.Ordinal).ToList();
+        if (distinct.Count == 0) return new Dictionary<string, LoreItem>();
+        var found = await entityService.GetByIdsAsync(distinct, ct);
+        return found.ToDictionary(kv => kv.Key,
+            kv => new LoreItem(kv.Value.Envelope.Name, kv.Value.Envelope.SourceBook, kv.Value.Envelope.Page, kv.Value.Envelope.CanonicalText),
+            StringComparer.Ordinal);
     }
+
+    /// <summary>The linked lore in link (book) order out of a batched fetch.</summary>
+    private static IReadOnlyList<LoreItem> LoreFor(IReadOnlyList<string>? ids, IReadOnlyDictionary<string, LoreItem> fetched) =>
+        ids is not { Count: > 0 } ? [] : [.. ids.Where(fetched.ContainsKey).Select(i => fetched[i])];
 
     private static string? OfferLine(IReadOnlyList<LoreItem> lore) =>
         lore.Count == 0 ? null

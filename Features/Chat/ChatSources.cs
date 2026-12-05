@@ -23,7 +23,7 @@ public static class ChatSources
 
     public static IReadOnlyList<ChatSource> Pick(string answer, IReadOnlyList<ToolCallTrace> toolCalls)
     {
-        var items = new List<(string? Name, ChatSource Source)>();
+        var items = new List<(string? Name, ChatSource Source, string? Parent)>();
         foreach (var call in toolCalls)
         {
             if (call.Error is not null || string.IsNullOrWhiteSpace(call.Result)) continue;
@@ -48,9 +48,7 @@ public static class ChatSources
 
         var padded = $" {NamedEntityLookup.Normal(answer ?? "")} ";
         var named = items
-            .Where(i => !string.IsNullOrWhiteSpace(i.Name)
-                && NamedEntityLookup.Normal(i.Name!) is { Length: > 0 } n
-                && padded.Contains($" {n} ", StringComparison.Ordinal))
+            .Where(i => IsNamed(padded, i.Name) || IsNamed(padded, i.Parent))
             .Select(i => i.Source)
             .Distinct()
             .ToList();
@@ -61,17 +59,23 @@ public static class ChatSources
 
     public static int? PdfPage(ChatSource s) => BookCatalog.PdfPage(s.Book, s.Page);
 
-    private static void Add(List<(string? Name, ChatSource Source)> items, JsonElement e)
+    private static bool IsNamed(string paddedAnswer, string? name) =>
+        !string.IsNullOrWhiteSpace(name)
+        && NamedEntityLookup.Normal(name) is { Length: > 0 } n
+        && paddedAnswer.Contains($" {n} ", StringComparison.Ordinal);
+
+    private static void Add(List<(string? Name, ChatSource Source, string? Parent)> items, JsonElement e, string? parent = null)
     {
         if (e.ValueKind != JsonValueKind.Object) return;
-        // get_entity with includeLore: the lore it returned sits on pages of its own, each one a source.
+        // get_entity with includeLore: the lore it returned sits on pages of its own, each one a source. Lore named
+        // unlike its entity ("Beholders", "Demons") counts as named when the entity itself is.
         if (e.TryGetProperty("loreSources", out var lore) && lore.ValueKind == JsonValueKind.Array)
-            foreach (var l in lore.EnumerateArray()) Add(items, l);
+            foreach (var l in lore.EnumerateArray()) Add(items, l, Str(e, "name"));
         if (!e.TryGetProperty("page", out var p) || p.ValueKind != JsonValueKind.Number || !p.TryGetInt32(out var page)) return;
         if (!e.TryGetProperty("sourceBook", out var b) || b.ValueKind != JsonValueKind.String) return;
         var key = BookCatalog.ResolveKey(b.GetString());
         if (key is null) return;
-        items.Add((Str(e, "name") ?? Str(e, "title"), new ChatSource(key, page)));
+        items.Add((Str(e, "name") ?? Str(e, "title"), new ChatSource(key, page), parent));
     }
 
     private static string? Str(JsonElement e, string prop) =>

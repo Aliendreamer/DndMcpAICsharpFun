@@ -258,11 +258,15 @@ public class LoreLinkerTests
     }
 
     [Fact]
-    public void Page_only_link_needs_review_until_waived()
+    public void Page_only_link_is_advisory_and_never_blocks_acceptance()
     {
         var plain = Get(OverrideMerger.Apply(Load("mm14"), EntityOverrides.Empty).Entities, "mm14.monster.beholder");
         plain.Checks.Should().Contain(c => c.Name == LoreLinker.ByPageCheck && !c.Passed);
-        plain.Disposition.Should().Be(EntityDisposition.NeedsReview);
+        plain.Disposition.Should().Be(EntityDisposition.Accepted);
+        plain.NeedsReview.Should().BeFalse();
+
+        var other = new EntityEnvelope[] { plain with { Disposition = EntityDisposition.NeedsReview } };
+        OverrideMerger.SetDisposition(other[0], null).Disposition.Should().Be(EntityDisposition.Accepted);
 
         var waive = new EntityOverrides([], [new Approval("mm14.monster.beholder", "fine", At, [LoreLinker.ByPageCheck])]);
         Get(OverrideMerger.Apply(Load("mm14"), waive).Entities, "mm14.monster.beholder").Disposition.Should().Be(EntityDisposition.Accepted);

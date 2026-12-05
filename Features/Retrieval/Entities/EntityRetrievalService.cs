@@ -31,6 +31,15 @@ public sealed partial class EntityRetrievalService(
             : new EntityFullResult(envelope with { CanonicalText = Relabel(envelope, envelope.CanonicalText) });
     }
 
+    public async Task<IReadOnlyDictionary<string, EntityFullResult>> GetByIdsAsync(IReadOnlyList<string> ids, CancellationToken ct)
+    {
+        var envelopes = await store.GetByIdsAsync([.. ids.Distinct(StringComparer.Ordinal)], ct);
+        return envelopes.ToDictionary(
+            kv => kv.Key,
+            kv => new EntityFullResult(kv.Value with { CanonicalText = Relabel(kv.Value, kv.Value.CanonicalText) }),
+            StringComparer.Ordinal);
+    }
+
     public async Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery q, CancellationToken ct)
     {
         var hits = await ExecuteAsync(q, ct);

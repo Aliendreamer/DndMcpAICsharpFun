@@ -155,6 +155,12 @@ public static class OverrideMerger
         open.Contains(EntryLevelCheck, StringComparer.Ordinal)
         && open.All(n => n is EntryLevelCheck or NameWordsKnownCheck);
 
+    /// <summary>
+    /// Checks that stay on the entity for a reviewer to see but never block acceptance: a lore-link heuristic must not
+    /// pull a core stat block out of the index (NeedsReview entities are not ingested).
+    /// </summary>
+    private static readonly HashSet<string> AlwaysAdvisory = new(StringComparer.Ordinal) { LoreLinker.ByPageCheck };
+
     /// <summary>True when the overrides file records a decline for the entity.</summary>
     public static bool IsDeclined(EntityOverrides o, string entityId) =>
         o.Declines.Any(d => d.EntityId == entityId);
@@ -170,7 +176,8 @@ public static class OverrideMerger
             return e with { Disposition = EntityDisposition.Declined, NeedsReview = false };
         var waived = approval?.WaivedChecks ?? [];
         var open = e.Checks
-            .Where(c => !c.Passed && (!IsWaivable(c.Name) || !waived.Contains(c.Name, StringComparer.Ordinal)))
+            .Where(c => !c.Passed && !AlwaysAdvisory.Contains(c.Name)
+                && (!IsWaivable(c.Name) || !waived.Contains(c.Name, StringComparer.Ordinal)))
             .Select(c => c.Name)
             .ToList();
         var blocked = open.Count > 0 && !IsAdvisoryOnly(open);

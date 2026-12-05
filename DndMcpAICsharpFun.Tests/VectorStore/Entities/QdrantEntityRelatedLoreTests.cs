@@ -83,4 +83,25 @@ public sealed class QdrantEntityRelatedLoreTests(QdrantFixture fixture) : IAsync
         before.Should().HaveCount(1);
         after.Single().Vectors.Should().Be(before.Single().Vectors);
     }
+
+    [Fact]
+    public async Task SetRelatedLoreAsync_groups_points_sharing_a_list_and_counts_every_point()
+    {
+        await _store.UpsertAsync([Point("mm14.monster.rl-g1", null), Point("mm14.monster.rl-g2", null),
+            Point("mm14.monster.rl-g3", null), Point("mm14.monster.rl-g4", ["mm14.lore.old"])]);
+
+        var updated = await _store.SetRelatedLoreAsync(new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["mm14.monster.rl-g1"] = [],
+            ["mm14.monster.rl-g2"] = [],
+            ["mm14.monster.rl-g3"] = ["mm14.lore.a", "mm14.lore.b"],
+            ["mm14.monster.rl-g4"] = ["mm14.lore.a", "mm14.lore.b"],
+        });
+
+        updated.Should().Be(4);
+        (await _store.GetByIdAsync("mm14.monster.rl-g1"))!.RelatedLore.Should().NotBeNull().And.BeEmpty();
+        (await _store.GetByIdAsync("mm14.monster.rl-g2"))!.RelatedLore.Should().NotBeNull().And.BeEmpty();
+        (await _store.GetByIdAsync("mm14.monster.rl-g3"))!.RelatedLore.Should().Equal("mm14.lore.a", "mm14.lore.b");
+        (await _store.GetByIdAsync("mm14.monster.rl-g4"))!.RelatedLore.Should().Equal("mm14.lore.a", "mm14.lore.b");
+    }
 }

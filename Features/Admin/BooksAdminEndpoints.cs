@@ -174,6 +174,7 @@ public static partial class BooksAdminEndpoints
         [FromServices] CanonicalJsonLoader loader,
         [FromServices] Features.VectorStore.Entities.IEntityVectorStore store,
         [FromServices] IOptions<EntityIngestionOptions> entityOptions,
+        [FromServices] Features.Ingestion.Programmatic.CanonicalBookLocks locks,
         CancellationToken ct)
     {
         var record = await tracker.GetByIdAsync(id, ct);
@@ -185,6 +186,8 @@ public static partial class BooksAdminEndpoints
         if (!File.Exists(path))
             return Results.Conflict($"No canonical file found at {path}");
 
+        // The same per-book lock apply-overrides holds: a sync of an old file must not land after its newer links.
+        using var held = await locks.AcquireAsync(slug, ct);
         var file = await loader.LoadAsync(path, ct);
         var byId = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (var e in file.Entities.Where(e => e.Type != EntityType.Lore))

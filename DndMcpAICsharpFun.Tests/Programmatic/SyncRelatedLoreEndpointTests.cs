@@ -29,7 +29,9 @@ public class SyncRelatedLoreEndpointTests
         }
         """;
 
-    private static async Task<(HttpClient Client, IIngestionTracker Tracker, IEntityVectorStore Store, string Dir)> BuildAsync()
+    private readonly CanonicalBookLocks _locks = new();
+
+    private async Task<(HttpClient Client, IIngestionTracker Tracker, IEntityVectorStore Store, string Dir)> BuildAsync()
     {
         var dir = Directory.CreateTempSubdirectory("sync-related-lore-").FullName;
         var tracker = Substitute.For<IIngestionTracker>();
@@ -39,6 +41,7 @@ public class SyncRelatedLoreEndpointTests
         builder.Services.AddSingleton(tracker);
         builder.Services.AddSingleton(store);
         builder.Services.AddSingleton(new CanonicalJsonLoader());
+        builder.Services.AddSingleton(_locks);
         builder.Services.AddSingleton(Substitute.For<IProgrammaticExtractionQueue>());
         builder.Services.AddSingleton(Substitute.For<IIngestionQueue>());
         builder.Services.AddSingleton(Substitute.For<IBookDeletionService>());
@@ -90,5 +93,29 @@ public class SyncRelatedLoreEndpointTests
 
         (await client.PostAsync("/admin/books/404/sync-related-lore", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await client.PostAsync("/admin/books/2/sync-related-lore", null)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Waits_for_the_per_book_canonical_lock()
+    {
+        var (client, tracker, store, dir) = await BuildAsync();
+        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>())
+            .Returns(new IngestionRecord { Id = 1, FivetoolsSourceKey = "MM" });
+        await File.WriteAllTextAsync(Path.Combine(dir, "mm14.json"), $$"""
+            {
+              "schemaVersion": "2",
+              "book": { "sourceBook": "MM", "edition": "Edition2014", "fileHash": "x", "displayName": "MM" },
+              "entities": [ {{Entity("mm14.monster.a", "Monster", "")}} ]
+            }
+            """);
+        var held = await _locks.AcquireAsync("mm14", CancellationToken.None);
+
+        var pending = client.PostAsync("/admin/books/1/sync-related-lore", null);
+        await Task.Delay(300);
+        pending.IsCompleted.Should().BeFalse();
+        await store.DidNotReceiveWithAnyArgs().SetRelatedLoreAsync(default!, default);
+
+        held.Dispose();
+        (await pending).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 }

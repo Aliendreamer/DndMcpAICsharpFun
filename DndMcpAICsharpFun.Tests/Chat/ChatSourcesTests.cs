@@ -26,6 +26,16 @@ public sealed class ChatSourcesTests
     }
 
     [Fact]
+    public void Differently_named_lore_is_a_source_when_its_entity_is_named()
+    {
+        var t = Trace("{\"name\":\"Beholder\",\"sourceBook\":\"MM\",\"page\":28,"
+            + "\"loreSources\":[{\"name\":\"Beholders\",\"sourceBook\":\"MM\",\"page\":26},"
+            + "{\"name\":\"A Beholder's Lair\",\"sourceBook\":\"MM\",\"page\":27}]}");
+        ChatSources.Pick("The beholder is a paranoid tyrant.", [t]).Should().Equal(
+            new ChatSource("MM", 26), new ChatSource("MM", 27), new ChatSource("MM", 28));
+    }
+
+    [Fact]
     public void Named_entry_only()
     {
         var t = Trace(Arr(Item("Counterspell", "PHB", 228), Item("Dispel Magic", "PHB", 234)));

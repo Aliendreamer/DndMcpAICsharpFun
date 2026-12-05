@@ -47,15 +47,23 @@ public sealed class QdrantEntityVectorStore(
             var ids = batch.ToDictionary(kv => PointUuid(kv.Key), kv => kv.Value);
             var found = await client.RetrieveAsync(
                 _collection, [.. ids.Keys], withPayload: false, withVectors: false, cancellationToken: ct);
+            // Points sharing one list (most have none) take a single SetPayload call between them.
+            var groups = new Dictionary<string, (IReadOnlyList<string> Lore, List<Guid> Points)>(StringComparer.Ordinal);
             foreach (var point in found)
             {
                 if (!Guid.TryParse(point.Id.Uuid, out var uuid) || !ids.TryGetValue(uuid, out var lore)) continue;
+                var key = string.Join('\u001f', lore);
+                if (!groups.TryGetValue(key, out var g)) groups[key] = g = (lore, []);
+                g.Points.Add(uuid);
+            }
+            foreach (var (lore, points) in groups.Values)
+            {
                 await client.SetPayloadAsync(
                     _collection,
                     new Dictionary<string, Value> { [EntityPayloadFields.RelatedLore] = StringList(lore) },
-                    uuid,
+                    points,
                     cancellationToken: ct);
-                updated++;
+                updated += points.Count;
             }
         }
         return updated;
