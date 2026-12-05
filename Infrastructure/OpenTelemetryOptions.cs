@@ -13,4 +13,7 @@ internal sealed class OpenTelemetryOptions
 
     /// <summary>Record prompt and completion text in chat spans. Off by default (player text).</summary>
     public bool AiSensitiveData { get; init; }
+
+    /// <summary>Trace bulk (ingestion) embedding calls too. Off by default: thousands of calls per book.</summary>
+    public bool TraceIngestion { get; init; }
 }

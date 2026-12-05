@@ -101,7 +101,14 @@ internal static class ServiceCollectionExtensions
         services.AddScoped<DndMcpAICsharpFun.Features.Ingestion.RegistryReconcileService>();
         services.AddScoped<DndMcpAICsharpFun.Features.Retrieval.IBm25CorpusStats,
             DndMcpAICsharpFun.Features.Retrieval.Bm25CorpusStatsStore>();
-        services.AddScoped<IEmbeddingService, OllamaEmbeddingService>();
+        // Bulk embeddings (ingestion): the MEAI pipeline over the Ollama client, traced only on request, never cached.
+        services.AddKeyedSingleton<IEmbeddingGenerator<string, Embedding<float>>>("bulk", (sp, _) =>
+            EmbeddingPipeline.Build(
+                sp.GetRequiredService<OllamaApiClient>(),
+                sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(),
+                sp.GetRequiredService<IConfiguration>().GetSection("OpenTelemetry").Get<OpenTelemetryOptions>() is { Enabled: true, TraceIngestion: true }));
+        services.AddScoped<IEmbeddingService>(sp => ActivatorUtilities.CreateInstance<OllamaEmbeddingService>(
+            sp, sp.GetRequiredKeyedService<IEmbeddingGenerator<string, Embedding<float>>>("bulk")));
         services.AddScoped<IVectorStoreService, QdrantVectorStoreService>();
         services.AddScoped<IEntityVectorStore, QdrantEntityVectorStore>();
 

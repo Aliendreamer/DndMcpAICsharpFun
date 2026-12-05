@@ -2,15 +2,13 @@ using System.Diagnostics;
 
 using DndMcpAICsharpFun.Infrastructure.Ollama;
 
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
-
-using OllamaSharp;
-using OllamaSharp.Models;
 
 namespace DndMcpAICsharpFun.Features.Embedding;
 
 public sealed partial class OllamaEmbeddingService(
-    IOllamaApiClient client,
+    IEmbeddingGenerator<string, Embedding<float>> generator,
     IOptions<OllamaOptions> options,
     ILogger<OllamaEmbeddingService> logger) : IEmbeddingService
 {
@@ -19,6 +17,13 @@ public sealed partial class OllamaEmbeddingService(
     private const int BatchSize = 64;
 
     private readonly string _model = options.Value.EmbeddingModel;
+
+    // OllamaSharp's generator adapter reads "truncate" (and keep_alive/dimensions) from AdditionalProperties; without it Truncate is not sent.
+    private readonly EmbeddingGenerationOptions _options = new()
+    {
+        ModelId = options.Value.EmbeddingModel,
+        AdditionalProperties = new() { ["truncate"] = true },
+    };
 
     public async Task<IList<float[]>> EmbedAsync(IList<string> texts, CancellationToken ct = default)
     {
@@ -48,16 +53,13 @@ public sealed partial class OllamaEmbeddingService(
             var vectors = new List<float[]>(prepared.Length);
             foreach (var batch in prepared.Chunk(BatchSize))
             {
-                var request = new EmbedRequest
-                {
-                    Model = _model,
-                    Input = [.. batch],
-                    Truncate = true
-                };
-                var response = await client.EmbedAsync(request, ct);
-                vectors.AddRange(response.Embeddings
-                    ?? throw new InvalidOperationException(
-                        $"Ollama returned null embeddings for model '{_model}'. Check that the model is loaded and supports embedding."));
+                var generated = await generator.GenerateAsync(batch, _options, ct);
+                // OllamaSharp's generator maps a null Embeddings to an empty result; an empty reply to a non-empty batch is the same failure.
+                if (generated.Count == 0 && batch.Length > 0)
+                    throw new InvalidOperationException(
+                        $"Ollama returned null embeddings for model '{_model}'. Check that the model is loaded and supports embedding.");
+                foreach (var embedding in generated)
+                    vectors.Add(embedding.Vector.ToArray());
             }
             LogEmbedBatchDone(logger, texts.Count, _model, sw.ElapsedMilliseconds);
             return vectors;
