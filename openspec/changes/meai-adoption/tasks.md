@@ -57,7 +57,7 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 
 ## 7. Held-back package upgrades (owner 2026-12-05: "update all"; before phase 6)
 
-- [ ] 7.1 Microsoft.ML.Tokenizers 0.22 → 3.0 (cross-encoder reranker) — verify: test pins identical token ids for fixed texts before/after; live search results byte-identical to a pre-change snapshot
+- [x] 7.1 Microsoft.ML.Tokenizers 0.22 → 3.0 (cross-encoder reranker) — verify: test pins identical token ids for fixed texts before/after; live search results byte-identical to a pre-change snapshot
 - [ ] 7.2 ModelContextProtocol + .AspNetCore 1.3 → 2.4.1 — verify: build 0 warnings, MCP snapshots unchanged, live personal-key edition checks (missing/invalid/2014/optional), one chat turn through the loopback MCP client
 - [ ] 7.3 Test stack: xunit v2 → v3 (runner 4), FluentAssertions 6.12 → 8.11, NSubstitute 5 → 6 — verify: same test count, all green
 - [ ] 7.4 Commit phase 7 (one commit per package); owner checkpoint (show rulings before closing)
@@ -98,3 +98,7 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
   applied by the pipeline client; 2014 results listing the 2024 counterpart third is normal (same as a direct 2014 call).
 - 2026-12-05 owner review of all rulings (items 1-12): all OK except held-back packages → upgrade them all (MCP SDK 2.x,
   xunit v3, FluentAssertions 8 — owner accepts its licence, NSubstitute 6, Microsoft.ML.Tokenizers 3). runtime async for all.
+- 2026-12-05 phase 7.1: Tokenizers 3.0, token ids identical to 0.22 (full 512 arrays, mask, no-padding pinned). Owner: fix
+  accents → `RemoveNonSpacingMarks=true` per ms-marco config (lowercase + strip accents); only the accented pin changed
+  (Mordenkainén no longer [UNK]). 42 canonical books contain 0 accented chars → snapshot searches identical, eval skipped.
+  CJK handling not pinned (owner: don't care).
