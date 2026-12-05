@@ -62,7 +62,7 @@
       "_id": "req_mcp_check",
       "_type": "request",
       "parentId": "fld_mcp",
-      "name": "MCP \u2014 Endpoint check (GET \u2192 405 is correct)",
+      "name": "MCP \u2014 Endpoint check (GET without a session \u2192 400 is correct)",
       "method": "GET",
       "url": "{{ _.baseUrl }}/mcp",
       "headers": [
@@ -73,6 +73,66 @@
       ],
       "body": {
         "mimeType": ""
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
+      "_id": "req_mcp_initialize",
+      "_type": "request",
+      "parentId": "fld_mcp",
+      "name": "MCP \u2014 initialize (returns the Mcp-Session-Id header)",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/mcp",
+      "headers": [
+        {
+          "name": "X-Mcp-Api-Key",
+          "value": "{{ _.personalMcpKey }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Accept",
+          "value": "application/json, text/event-stream"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"http\",\"version\":\"1\"}}}"
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
+      "_id": "req_mcp_initialized",
+      "_type": "request",
+      "parentId": "fld_mcp",
+      "name": "MCP \u2014 notifications/initialized (send once after initialize)",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/mcp",
+      "headers": [
+        {
+          "name": "X-Mcp-Api-Key",
+          "value": "{{ _.personalMcpKey }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Accept",
+          "value": "application/json, text/event-stream"
+        },
+        {
+          "name": "Mcp-Session-Id",
+          "value": "{% response 'header', 'req_mcp_initialize', 'b64::TWNwLVNlc3Npb24tSWQ=::46b', 'always', 60 %}"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
       },
       "parameters": [],
       "authentication": {}
@@ -96,6 +156,10 @@
         {
           "name": "Accept",
           "value": "application/json, text/event-stream"
+        },
+        {
+          "name": "Mcp-Session-Id",
+          "value": "{% response 'header', 'req_mcp_initialize', 'b64::TWNwLVNlc3Npb24tSWQ=::46b', 'always', 60 %}"
         }
       ],
       "body": {
@@ -124,6 +188,10 @@
         {
           "name": "Accept",
           "value": "application/json, text/event-stream"
+        },
+        {
+          "name": "Mcp-Session-Id",
+          "value": "{% response 'header', 'req_mcp_initialize', 'b64::TWNwLVNlc3Npb24tSWQ=::46b', 'always', 60 %}"
         }
       ],
       "body": {
