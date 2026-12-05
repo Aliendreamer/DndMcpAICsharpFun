@@ -69,6 +69,19 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf)
             select s).FirstOrDefaultAsync();
     }
 
+    /// <summary>Like <see cref="GetSnapshotForUserAsync"/>, plus the owning campaign's edition.</summary>
+    public async Task<(HeroSnapshot Snapshot, DndVersion Edition)?> GetSnapshotWithEditionForUserAsync(long snapshotId, long userId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        var row = await (
+            from s in db.HeroSnapshots.AsNoTracking()
+            join h in db.Heroes.AsNoTracking() on s.HeroId equals h.Id
+            join c in db.Campaigns.AsNoTracking() on h.CampaignId equals c.Id
+            where s.Id == snapshotId && c.UserId == userId
+            select new { Snapshot = s, c.Edition }).FirstOrDefaultAsync();
+        return row is null ? null : (row.Snapshot, row.Edition);
+    }
+
     public async Task<long> CreateAsync(long campaignId, string name)
     {
         await using var db = await dbf.CreateDbContextAsync();

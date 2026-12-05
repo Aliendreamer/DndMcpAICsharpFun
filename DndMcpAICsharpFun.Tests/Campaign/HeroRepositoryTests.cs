@@ -119,4 +119,28 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var hero = await _repo.GetByIdAsync(id);
         hero.Should().NotBeNull("a non-owning userId must not be able to delete another user's hero");
     }
+
+    [Fact]
+    public async Task GetSnapshotWithEdition_returns_campaign_edition()
+    {
+        var campaignId = await new CampaignRepository(new TestDb(pg))
+            .CreateAsync(1, "2024 Campaign", "", edition: DndVersion.Edition2024);
+        var heroId = await _repo.CreateAsync(campaignId, "Edda");
+        var snapshotId = (await _repo.GetSnapshotsAsync(heroId))[0].Id;
+
+        var result = await _repo.GetSnapshotWithEditionForUserAsync(snapshotId, 1);
+
+        result.Should().NotBeNull();
+        result!.Value.Edition.Should().Be(DndVersion.Edition2024);
+        result.Value.Snapshot.Id.Should().Be(snapshotId);
+    }
+
+    [Fact]
+    public async Task GetSnapshotWithEdition_null_for_other_user()
+    {
+        var heroId = await _repo.CreateAsync(_campaignId, "Edda");
+        var snapshotId = (await _repo.GetSnapshotsAsync(heroId))[0].Id;
+
+        (await _repo.GetSnapshotWithEditionForUserAsync(snapshotId, 999)).Should().BeNull();
+    }
 }
