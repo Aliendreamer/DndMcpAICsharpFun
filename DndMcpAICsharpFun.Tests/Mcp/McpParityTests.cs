@@ -144,6 +144,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
                     s.AddSingleton<ICompanionTools>(_companion);
                     s.AddHttpContextAccessor();
                     s.AddScoped<IMcpCaller, McpCaller>();
+                    s.AddScoped<McpRequestEdition>();
                     s.AddMcpServer().WithHttpTransport().WithTools<ParityLookupTools>().AddCallerSurface();
                 })
                 .Configure(app =>
@@ -202,10 +203,8 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         foreach (var t in tools)
         {
             var schema = t.ProtocolTool.InputSchema;
-            var hasProp = schema.GetProperty("properties").TryGetProperty("edition", out var ed);
-            if (McpEditionRules.Required.Contains(t.Name) || !LookupNames.Contains(t.Name))
+            schema.GetProperty("properties").TryGetProperty("edition", out var ed).Should().BeTrue(t.Name);
             {
-                hasProp.Should().BeTrue(t.Name);
                 ed.GetProperty("type").GetString().Should().Be("string", t.Name);
                 ed.GetProperty("enum").EnumerateArray().Select(e => e.GetString()).Should().Equal("2014", "2024");
             }
@@ -253,10 +252,17 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         foreach (var chat in _chatCompanion)
         {
             tools.Should().ContainKey(chat.Name);
-            var mcpProps = tools[chat.Name].ProtocolTool.InputSchema.GetProperty("properties").EnumerateObject()
-                .Select(p => p.Name).Where(n => n != "edition");
-            var chatProps = chat.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name);
+            var mcpSchema = tools[chat.Name].ProtocolTool.InputSchema;
+            var mcpProps = mcpSchema.GetProperty("properties").EnumerateObject()
+                .Where(p => p.Name != "edition").ToDictionary(p => p.Name, p => p.Value.GetRawText());
+            var chatProps = chat.JsonSchema.GetProperty("properties").EnumerateObject()
+                .ToDictionary(p => p.Name, p => p.Value.GetRawText());
+            // Same property names AND the same definition (type, items, description, ...) for each.
             mcpProps.Should().BeEquivalentTo(chatProps, chat.Name);
+
+            static string[] Req(JsonElement s) => s.TryGetProperty("required", out var r)
+                ? r.EnumerateArray().Select(e => e.GetString()!).Where(n => n != "edition").Order().ToArray() : [];
+            Req(mcpSchema).Should().Equal(Req(chat.JsonSchema), chat.Name);
         }
     }
 
@@ -414,6 +420,19 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
 
         r.IsError.Should().NotBe(true);
         Text(r).Should().Be("search_dnd edition=none");
+    }
+
+    [Fact]
+    public async Task GetEntity_ForAUser_AcceptsAnOptionalEdition()
+    {
+        await using var client = await ConnectAsync(_alicePlain);
+
+        var r = await CallAsync(client, "get_entity", new() { ["id"] = "spell:fireball", ["edition"] = "2024" });
+        var bad = await CallAsync(client, "get_entity", new() { ["id"] = "spell:fireball", ["edition"] = 2024 });
+
+        r.IsError.Should().NotBe(true);
+        Text(r).Should().Be("get_entity");
+        bad.IsError.Should().BeTrue();
     }
 
     // ---- TryParse ------------------------------------------------------------------------------------------

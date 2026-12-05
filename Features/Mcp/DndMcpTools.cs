@@ -18,7 +18,8 @@ public sealed class DndMcpTools(
     IRagRetrievalService ragService,
     IEntityRetrievalService entityService,
     IFusedRetrievalService fusedService,
-    NamedEntityLookup? lookup = null)
+    NamedEntityLookup? lookup = null,
+    McpRequestEdition? requestEdition = null)
 {
     // A model reads this, not a browser: "1d6 + 4" must not arrive as "1d6 + 4".
     private static readonly JsonSerializerOptions _json = new()
@@ -358,7 +359,9 @@ public sealed class DndMcpTools(
                 QueryText: string.Empty,
                 Type: entityType,
                 SourceBook: sourceBook,
-                Edition: null,
+                // A personal-key MCP call's edition (never set for the shared key or the chat); same
+                // enum-name value the other edition-scoped queries use (NpcGenerationService).
+                Edition: requestEdition?.Edition?.ToString(),
                 BookType: null,
                 SettingTag: null,
                 Keyword: keyword,

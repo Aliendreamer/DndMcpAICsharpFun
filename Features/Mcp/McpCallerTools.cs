@@ -20,6 +20,22 @@ public interface ICompanionTools
 }
 
 /// <summary>
+/// The edition a personal-key MCP call resolved to, for lookup tools whose signature has no edition parameter
+/// (list_entities). Stored on the HTTP request, so it is per request whichever DI scope the tool is built in.
+/// Never set for shared-key or chat callers.
+/// </summary>
+public sealed class McpRequestEdition(IHttpContextAccessor accessor)
+{
+    private const string Key = "McpRequestEdition";
+
+    public DndVersion? Edition
+    {
+        get => accessor.HttpContext?.Items.TryGetValue(Key, out var v) == true && v is DndVersion e ? e : null;
+        set { if (accessor.HttpContext is { } c) c.Items[Key] = value; }
+    }
+}
+
+/// <summary>
 /// The MCP tool surface per caller: the shared key sees the six lookup tools unchanged; a personal key also gets
 /// the chat's companion tools, acting as the key's user, each with an explicit <c>edition</c> argument.
 /// Caller identity is read from the CURRENT request on every list/call, never captured at session initialize.
@@ -66,8 +82,7 @@ public static class McpCallerTools
             {
                 // Copy: the registered tools' protocol objects are shared with service callers.
                 var copy = Clone(tool);
-                if (McpEditionRules.Required.Contains(copy.Name))
-                    copy.InputSchema = WithEdition(copy.InputSchema, required: true);
+                copy.InputSchema = WithEdition(copy.InputSchema, McpEditionRules.Required.Contains(copy.Name));
                 tools.Add(copy);
             }
 
@@ -105,11 +120,15 @@ public static class McpCallerTools
 
             if (!IsCompanion(name))
             {
-                if (edition is { } e && LookupsTakingEdition.Contains(name))
+                if (edition is { } e)
                 {
-                    args["edition"] = JsonSerializer.SerializeToElement(e == DndVersion.Edition2024 ? "2024" : "2014");
-                    ctx.Params.Arguments = args;
+                    // Tools whose signature has no edition (list_entities) read it from the request holder.
+                    scope.GetRequiredService<McpRequestEdition>().Edition = e;
+                    if (LookupsTakingEdition.Contains(name))
+                        args["edition"] = JsonSerializer.SerializeToElement(e == DndVersion.Edition2024 ? "2024" : "2014");
                 }
+                if (!LookupsTakingEdition.Contains(name)) args.Remove("edition");
+                ctx.Params.Arguments = args;
                 return await next(ctx, ct);
             }
 
