@@ -8,7 +8,6 @@ namespace DndMcpAICsharpFun.Infrastructure.Qdrant;
 /// rescoring <see cref="SearchParams"/> for queries. Kept side-effect-free so the mapping is
 /// unit-tested independently of the (coverage-excluded) client wiring.
 /// </summary>
-#pragma warning disable CS0612 // ScalarQuantization.AlwaysRam is obsolete in Qdrant.Client 1.20; still honoured by the server, kept for no behaviour change in the .NET 11 upgrade
 public static class QdrantQuantization
 {
     /// <summary>The scalar int8 quantization config, or <c>null</c> when quantization is disabled.</summary>
@@ -16,12 +15,7 @@ public static class QdrantQuantization
         o.Enabled
             ? new QuantizationConfig
             {
-                Scalar = new ScalarQuantization
-                {
-                    Type = QuantizationType.Int8,
-                    Quantile = o.Quantile,
-                    AlwaysRam = o.AlwaysRam,
-                },
+                Scalar = ScalarInt8(o),
             }
             : null;
 
@@ -30,12 +24,7 @@ public static class QdrantQuantization
         o.Enabled
             ? new QuantizationConfigDiff
             {
-                Scalar = new ScalarQuantization
-                {
-                    Type = QuantizationType.Int8,
-                    Quantile = o.Quantile,
-                    AlwaysRam = o.AlwaysRam,
-                },
+                Scalar = ScalarInt8(o),
             }
             : null;
 
@@ -52,4 +41,17 @@ public static class QdrantQuantization
                 },
             }
             : null;
+
+    // AlwaysRam=true maps to Memory.Pinned ("loaded in RAM and never evicted"); false leaves
+    // Memory unset so the server keeps following the main-storage config, exactly as the
+    // deprecated always_ram=false did.
+    private static ScalarQuantization ScalarInt8(QdrantQuantizationOptions o)
+    {
+        var scalar = new ScalarQuantization { Type = QuantizationType.Int8, Quantile = o.Quantile };
+        if (o.AlwaysRam)
+        {
+            scalar.Memory = Memory.Pinned;
+        }
+        return scalar;
+    }
 }

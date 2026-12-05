@@ -8,7 +8,6 @@ using Xunit;
 
 namespace DndMcpAICsharpFun.Tests.Infrastructure;
 
-#pragma warning disable CS0612 // ScalarQuantization.AlwaysRam is obsolete in Qdrant.Client 1.20; the tests pin that it is still mapped
 public sealed class QdrantQuantizationTests
 {
     [Fact]
@@ -21,7 +20,7 @@ public sealed class QdrantQuantizationTests
         config.Should().NotBeNull();
         config!.Scalar.Type.Should().Be(QuantizationType.Int8);
         config.Scalar.Quantile.Should().BeApproximately(0.99f, 1e-6f);
-        config.Scalar.AlwaysRam.Should().BeTrue();
+        config.Scalar.Memory.Should().Be(Memory.Pinned);
     }
 
     [Fact]
@@ -37,7 +36,7 @@ public sealed class QdrantQuantizationTests
 
         diff.Should().NotBeNull();
         diff!.Scalar.Type.Should().Be(QuantizationType.Int8);
-        diff.Scalar.AlwaysRam.Should().BeFalse();
+        diff.Scalar.HasMemory.Should().BeFalse();
         diff.Scalar.Quantile.Should().BeApproximately(0.95f, 1e-6f);
     }
 
