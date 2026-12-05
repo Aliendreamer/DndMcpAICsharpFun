@@ -21,6 +21,9 @@ routing + #10 failover (need a 2nd model, item 9b), #12 voice/realtime (item 9c)
 - **Table 7 small utilities:** test helpers (`TimeProvider.Testing`, `Diagnostics.Testing` fake logger, `Hosting.Testing`)
   useful in tests; `Options.Contextual` (per-campaign settings) maybe later; AsyncState/AmbientMetadata/AutoActivation/
   ObjectPool/HeaderParsing = no.
+- **Later (owner 2026-12-05): FluentAssertions → AwesomeAssertions 9.x** (Apache-2.0 community fork, same `.Should()` API):
+  one package swap + `using FluentAssertions` → `using AwesomeAssertions` in tests. Removes the FA 8 Xceed licence question
+  for good (FA 8 is free only for non-commercial use). meai-adoption phase 7 moves to FA 8.11 first.
 - **Table 3 Documents/ingestion:** NO — DataIngestion duplicates our MinerU pipeline, MarkItDown rejected (spike
   2026-07-25), DocumentExtraction is an experimental wrapper, VectorData would replace working Qdrant code for no gain.
 
