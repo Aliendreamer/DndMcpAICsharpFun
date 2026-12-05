@@ -21,10 +21,10 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 
 - [x] 1.1 Turn on runtime async in `Directory.Build.props` (D4) — verify: build 0 warnings, full suite passes, one live chat turn works
 - [x] 1.2 Recon: list union / closed-hierarchy candidates into `csharp15-candidates.md` (file, current shape, proposed shape, JSON-serialized yes/no) — verify: file exists, every `_ => throw` switch default in Domain/ and Features/ is listed or ruled out
-- [ ] 1.3 Convert the approved candidates; JSON-serialized types keep byte-identical JSON — verify: golden/snapshot tests unchanged, no `_ => throw` left where a union now proves exhaustiveness, full suite passes
+- [x] 1.3 Convert the approved candidates; JSON-serialized types keep byte-identical JSON — verify: golden/snapshot tests unchanged, no `_ => throw` left where a union now proves exhaustiveness, full suite passes
 - [x] 1.4 Fix the .NET 11 Blazor analyzer findings (BL0012/BL0013/BL0016, suppressed project-wide in phase 0 with a comment in `DndMcpAICsharpFun.csproj`) and remove the `NoWarn` — verify: build 0 warnings without the suppression, Blazor UI smoke test (login, chat, campaign page)
 - [x] 1.5 Move Qdrant search off the obsolete `SearchAsync` / `ScalarQuantization.AlwaysRam` (Qdrant.Client 1.20; pragmas added in phase 0) to the current API with identical results — verify: retrieval tests pass, same top hits for 3 live queries before/after
-- [ ] 1.6 Commit phase 1; owner checkpoint
+- [x] 1.6 Commit phase 1; owner checkpoint
 
 ## 2. Telemetry and logging (chat)
 
@@ -73,3 +73,7 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
   the level-up router change d0f6660c (49/53 with it reverted, .NET 11 kept) → fixed in 92431686 (plan_level_up only on
   level-up questions) → cross-check 50/53 (pin 51 kept, −1 = run noise). .NET 11 itself showed no regression.
 - Live: the 8B model sends the told class as targetClass → heroless plan_level_up now takes it as className (fix after 92431686).
+- 2026-12-05 phase 1: runtime async on (847→47 compiler state machines), live chat OK. C# 15 conversions 1-5 (owner: "do 1-5"):
+  UnionExtraction / FieldsExtraction / EditionResolution unions, BookRegistrationResult closed record, SlotKind enum (never
+  serialized). Live MCP with a personal key: missing/invalid edition errors unchanged, 2014 and optional-tool calls OK.
+  The SlotKind switch keeps one `_ => throw` (enums cannot be exhaustive, CS8524).
