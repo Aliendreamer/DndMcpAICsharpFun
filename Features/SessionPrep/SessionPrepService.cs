@@ -25,7 +25,7 @@ public sealed class SessionPrepService(
             userId, campaignId, partyLevels: null, difficulty, edition, theme: null,
             crLte: null, crGte: null, ct);
 
-        var npc = await npcs.GenerateAsync(concept: theme, archetype: npcArchetype, maxCr: null, ct);
+        var npc = await npcs.GenerateAsync(concept: theme, archetype: npcArchetype, maxCr: null, edition, ct);
 
         var hooks = await lore.AskForUserAsync(userId, campaignId, LoreQuestion(theme), edition, ct);
 

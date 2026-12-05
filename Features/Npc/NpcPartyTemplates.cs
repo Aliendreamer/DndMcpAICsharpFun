@@ -1,3 +1,5 @@
+using DndMcpAICsharpFun.Domain;
+
 namespace DndMcpAICsharpFun.Features.Npc;
 
 /// <summary>Deterministic theme→ensemble templates. The theme selects a template by keyword substring
@@ -24,7 +26,14 @@ public static class NpcPartyTemplates
     public static readonly IReadOnlyList<(string Role, string Archetype)> DefaultRoster =
         [("captain", "Veteran"), ("guard", "Guard"), ("guard", "Guard"), ("townsfolk", "Commoner")];
 
-    public static (string Name, IReadOnlyList<(string Role, string Archetype)> Roster) Resolve(string theme)
+    public static (string Name, IReadOnlyList<(string Role, string Archetype)> Roster) Resolve(string theme, DndVersion edition)
+    {
+        var (name, roster) = ResolveBase(theme);
+        if (edition != DndVersion.Edition2024) return (name, roster);
+        return (name, roster.Select(m => (m.Role, NpcArchetypes.Normalize(m.Archetype, edition))).ToList());
+    }
+
+    private static (string Name, IReadOnlyList<(string Role, string Archetype)> Roster) ResolveBase(string theme)
     {
         var t = (theme ?? string.Empty).ToLowerInvariant();
         foreach (var tpl in All)

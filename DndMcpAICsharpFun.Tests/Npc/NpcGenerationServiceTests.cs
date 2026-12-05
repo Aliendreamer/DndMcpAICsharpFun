@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Npc;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -38,7 +39,7 @@ public sealed class NpcGenerationServiceTests
     {
         var svc = new NpcGenerationService(Search(Diag("mm.monster.spy", "Spy", "1"), Full("mm.monster.spy", "Spy")));
 
-        var npc = await svc.GenerateAsync("a shifty dockworker", "Spy", maxCr: null, CancellationToken.None);
+        var npc = await svc.GenerateAsync("a shifty dockworker", "Spy", maxCr: null, DndVersion.Edition2014, CancellationToken.None);
 
         npc.ArchetypeInCorpus.Should().BeTrue();
         npc.StatBlock!.Name.Should().Be("Spy");
@@ -52,7 +53,7 @@ public sealed class NpcGenerationServiceTests
     {
         var svc = new NpcGenerationService(Search(hit: null, full: null));
 
-        var npc = await svc.GenerateAsync("x", "Nonexistent Archetype", null, CancellationToken.None);
+        var npc = await svc.GenerateAsync("x", "Nonexistent Archetype", null, DndVersion.Edition2014, CancellationToken.None);
 
         npc.ArchetypeInCorpus.Should().BeFalse();
         npc.StatBlock.Should().BeNull();
@@ -65,7 +66,7 @@ public sealed class NpcGenerationServiceTests
         // search returns a DIFFERENT monster than the requested archetype — must NOT be accepted
         var svc = new NpcGenerationService(Search(Diag("mm.monster.spider", "Giant Spider", "1"), Full("mm.monster.spider", "Giant Spider")));
 
-        var npc = await svc.GenerateAsync("x", "Spy", null, CancellationToken.None);
+        var npc = await svc.GenerateAsync("x", "Spy", null, DndVersion.Edition2014, CancellationToken.None);
 
         npc.ArchetypeInCorpus.Should().BeFalse();
         npc.StatBlock.Should().BeNull();
@@ -76,7 +77,7 @@ public sealed class NpcGenerationServiceTests
     {
         var svc = new NpcGenerationService(Search(Diag("mm.monster.mage", "Mage", "6"), Full("mm.monster.mage", "Mage")));
 
-        var npc = await svc.GenerateAsync("a wizard", "Mage", maxCr: 2, CancellationToken.None);
+        var npc = await svc.GenerateAsync("a wizard", "Mage", maxCr: 2, DndVersion.Edition2014, CancellationToken.None);
 
         npc.ArchetypeInCorpus.Should().BeFalse();
         npc.AvailableArchetypes.Should().NotBeEmpty();

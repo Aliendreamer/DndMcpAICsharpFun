@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Encounters;      // MonsterCr
@@ -18,13 +19,14 @@ public sealed class NpcGenerationService(IEntityRetrievalService retrieval)
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
     public async Task<GeneratedNpc> GenerateAsync(
-        string concept, string archetype, double? maxCr, CancellationToken ct)
+        string concept, string archetype, double? maxCr, DndVersion edition, CancellationToken ct)
     {
+        archetype = NpcArchetypes.Normalize(archetype, edition);
         var hits = await retrieval.SearchDiagnosticAsync(
             new EntitySearchQuery(
-                QueryText: archetype, Type: EntityType.Monster, SourceBook: null, Edition: null,
+                QueryText: archetype, Type: EntityType.Monster, SourceBook: null, Edition: edition.ToString(),
                 BookType: null, SettingTag: null, Keyword: null, CrNumericLte: null, CrNumericGte: null,
-                SpellLevel: null, DamageType: null, TopK: 1),
+                SpellLevel: null, DamageType: null, TopK: 5),
             ct);
 
         var hit = hits.FirstOrDefault(
@@ -35,7 +37,7 @@ public sealed class NpcGenerationService(IEntityRetrievalService retrieval)
             || (maxCr is { } cap && MonsterCr.TryRead(hit.Fields, out var hitCr) && hitCr > cap))
         {
             return new GeneratedNpc(concept, archetype, StatBlock: null,
-                ArchetypeInCorpus: false, AvailableArchetypes: NpcArchetypes.Common);
+                ArchetypeInCorpus: false, AvailableArchetypes: NpcArchetypes.For(edition));
         }
 
         // Fetch the full envelope for the rendered stat-block text.
@@ -55,13 +57,13 @@ public sealed class NpcGenerationService(IEntityRetrievalService retrieval)
     }
 
 
-    public async Task<GeneratedNpcParty> GeneratePartyAsync(string theme, CancellationToken ct)
+    public async Task<GeneratedNpcParty> GeneratePartyAsync(string theme, DndVersion edition, CancellationToken ct)
     {
-        var (templateName, roster) = NpcPartyTemplates.Resolve(theme);
+        var (templateName, roster) = NpcPartyTemplates.Resolve(theme, edition);
         var members = new List<NpcPartyMember>(roster.Count);
         foreach (var (role, archetype) in roster)
         {
-            var npc = await GenerateAsync(concept: role, archetype: archetype, maxCr: null, ct);
+            var npc = await GenerateAsync(concept: role, archetype: archetype, maxCr: null, edition, ct);
             members.Add(new NpcPartyMember(role, npc));
         }
         return new GeneratedNpcParty(theme, templateName, members);

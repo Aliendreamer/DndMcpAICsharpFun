@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Npc;
 using DndMcpAICsharpFun.Features.Retrieval;
@@ -92,7 +93,7 @@ public sealed class NpcGenerationIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task GenerateAsync_grounds_a_known_archetype_to_the_real_seeded_stat_block()
     {
-        var npc = await _sut.GenerateAsync("a shifty dockworker", "Spy", maxCr: null, CancellationToken.None);
+        var npc = await _sut.GenerateAsync("a shifty dockworker", "Spy", maxCr: null, DndVersion.Edition2014, CancellationToken.None);
 
         npc.ArchetypeInCorpus.Should().BeTrue();
         npc.StatBlock.Should().NotBeNull();
@@ -107,7 +108,7 @@ public sealed class NpcGenerationIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task GenerateAsync_bogus_archetype_returns_not_in_corpus_with_roster_and_no_block()
     {
-        var npc = await _sut.GenerateAsync("x", "Nonexistent Archetype", maxCr: null, CancellationToken.None);
+        var npc = await _sut.GenerateAsync("x", "Nonexistent Archetype", maxCr: null, DndVersion.Edition2014, CancellationToken.None);
 
         npc.ArchetypeInCorpus.Should().BeFalse();
         npc.StatBlock.Should().BeNull();
@@ -130,9 +131,9 @@ public sealed class NpcGenerationIntegrationTests : IAsyncLifetime
             Type: EntityType.Monster,
             Name: "Spy",
             SourceBook: "MM",
-            Edition: "2014",
+            Edition: "Edition2014",
             Page: 349,
-            FirstAppearedIn: new FirstAppearance("MM", "2014"),
+            FirstAppearedIn: new FirstAppearance("MM", "Edition2014"),
             RevisedIn: [],
             SettingTags: [],
             CanonicalText: canonicalText,

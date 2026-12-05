@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Npc;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -46,7 +47,7 @@ public sealed class NpcGenerationServicePartyTests
     public async Task Themed_party_grounds_every_member_in_roster_order()
     {
         var svc = new NpcGenerationService(EchoSearch());
-        var party = await svc.GeneratePartyAsync("a Sharn heist", CancellationToken.None);
+        var party = await svc.GeneratePartyAsync("a Sharn heist", DndVersion.Edition2014, CancellationToken.None);
 
         party.Template.Should().Be("criminal");
         party.Members.Should().HaveCount(4);
@@ -60,7 +61,7 @@ public sealed class NpcGenerationServicePartyTests
     public async Task Missing_archetype_is_flagged_but_party_still_returns()
     {
         var svc = new NpcGenerationService(EchoSearch(missing: new HashSet<string> { "Spy" }));
-        var party = await svc.GeneratePartyAsync("criminal gang", CancellationToken.None);
+        var party = await svc.GeneratePartyAsync("criminal gang", DndVersion.Edition2014, CancellationToken.None);
 
         party.Members.Should().HaveCount(4);
         party.Members.Single(m => m.Role == "informant").Npc.ArchetypeInCorpus.Should().BeFalse();

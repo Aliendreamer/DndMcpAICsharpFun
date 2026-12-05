@@ -661,7 +661,7 @@ public sealed class DndChatService(
 
             toolList.Add(AIFunctionFactory.Create(
                 (string concept, string archetype, double? maxCr = null, CancellationToken toolCt = default) =>
-                    npcGenerationService.GenerateAsync(concept, archetype, maxCr, toolCt),
+                    npcGenerationService.GenerateAsync(concept, archetype, maxCr, edition, toolCt),
                 name: "generate_npc",
                 description: "Generate an NPC for a scene from a concept (e.g. 'a shifty Sharn dockworker'). " +
                     "YOU pick the stat-block archetype that best fits the concept and pass it as archetype " +
@@ -675,7 +675,7 @@ public sealed class DndChatService(
 
             toolList.Add(AIFunctionFactory.Create(
                 (string theme, CancellationToken toolCt) =>
-                    npcGenerationService.GeneratePartyAsync(theme, toolCt),
+                    npcGenerationService.GeneratePartyAsync(theme, edition, toolCt),
                 name: "generate_npc_party",
                 description: "Generate a themed CAST of NPCs for a scene from a single theme string (e.g. " +
                     "'a Sharn heist crew', 'a temple cult', 'the city watch'). Returns an ENSEMBLE — a leader plus " +
