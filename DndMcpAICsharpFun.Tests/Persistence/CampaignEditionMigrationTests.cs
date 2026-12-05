@@ -135,7 +135,7 @@ public sealed class CampaignEditionMigrationTests(PostgresFixture pg) : IAsyncLi
     /// <c>db.Campaigns.Add(...)</c> would not reproduce the pre-migration shape this test needs.
     /// </summary>
     private static async Task InsertPreMigrationCampaignAsync(AppDbContext db, string name) =>
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        await db.Database.ExecuteSqlAsync($"""
             INSERT INTO "Campaigns" ("UserId", "Name", "Description", "CreatedAt")
             VALUES (1, {name}, 'pre-migration row', now())
             """);

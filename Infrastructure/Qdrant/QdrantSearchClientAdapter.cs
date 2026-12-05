@@ -21,9 +21,11 @@ public sealed class QdrantSearchClientAdapter(QdrantClient client, IOptions<Qdra
         ulong limit = 10,
         float? scoreThreshold = null,
         CancellationToken cancellationToken = default)
+#pragma warning disable CS0618 // QdrantClient.SearchAsync is obsolete in 1.20 (use QueryAsync); migrating is a behaviour change, out of scope for the .NET 11 upgrade
         => client.SearchAsync(collectionName, vector, filter: filter, limit: limit,
             scoreThreshold: scoreThreshold, searchParams: QdrantQuantization.SearchParamsFor(_quantization),
             cancellationToken: cancellationToken);
+#pragma warning restore CS0618
 
     public Task<IReadOnlyList<ScoredPoint>> QueryAsync(
         string collectionName,

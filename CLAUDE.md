@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A D&D-themed ASP.NET Core app on .NET 10.0. A **single host** (port 5101) serves three things at once: the ingestion/RAG **API**, the **MCP server** (`/mcp`, Model Context Protocol tools for AI integration), and the **Blazor Server UI** (auth, campaigns, heroes, chat). The companion UI was merged into this project — there is no separate `DndMcpAICompanion` project.
+A D&D-themed ASP.NET Core app on .NET 11.0. A **single host** (port 5101) serves three things at once: the ingestion/RAG **API**, the **MCP server** (`/mcp`, Model Context Protocol tools for AI integration), and the **Blazor Server UI** (auth, campaigns, heroes, chat). The companion UI was merged into this project — there is no separate `DndMcpAICompanion` project.
 
 ## Commands
 
@@ -35,7 +35,7 @@ Create and revoke personal keys on the `/mcp-access` page (nav "MCP access"). A 
 
 Build configuration is centralized at the repo root — edit there, not in csproj files:
 
-- `Directory.Build.props` — `net10.0`, nullable, implicit usings, **warnings-as-errors** for every project
+- `Directory.Build.props` — `net11.0`, nullable, implicit usings, **warnings-as-errors** for every project
 - `Directory.Packages.props` — ALL NuGet package versions (Central Package Management); csproj `PackageReference`s are version-less
 - `Directory.Build.targets` — shared test stack (xunit, FluentAssertions, Test.Sdk, coverlet) for projects with `<IsTestProject>true</IsTestProject>`
 - `Build/GenerateCanonicalSchemas.targets` — regenerates `Schemas/canonical/*.schema.json` from domain types via `Tools/SchemaGenerator`; incremental (stamp file `obj/canonical-schemas.stamp`; delete it to force regen, `SkipCanonicalSchemaGen=true` to bypass)

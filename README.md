@@ -1,6 +1,6 @@
 # DndMcpAICsharpFun
 
-A D&D AI **companion agent** backed by an ASP.NET Core Web API on .NET 10. The end goal is a phone-app assistant that **plans, recommends, and designs** — not just retrieves text — across three conversation classes:
+A D&D AI **companion agent** backed by an ASP.NET Core Web API on .NET 11. The end goal is a phone-app assistant that **plans, recommends, and designs** — not just retrieves text — across three conversation classes:
 
 1. **Character planning & progression** — full level-by-level builds (e.g. *"plan a swashbuckler rogue"*, *"scale this hero to level 15 with options"*, *"feats for cleric/fighter multiclass after level 10"*). Requires per-level class/subclass features, ASI/feat slots, multiclass rules, spell scaling, equipment progression.
 2. **DM-side encounter & world design** — encounter math plus monster selection by descriptive criteria (e.g. *"3 amphibian monsters for a level-5 party"*). Requires monster structured data (CR, type, keywords) plus encounter-budget procedures.

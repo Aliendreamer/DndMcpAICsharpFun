@@ -8,6 +8,7 @@ using Xunit;
 
 namespace DndMcpAICsharpFun.Tests.Infrastructure;
 
+#pragma warning disable CS0612 // ScalarQuantization.AlwaysRam is obsolete in Qdrant.Client 1.20; the tests pin that it is still mapped
 public sealed class QdrantQuantizationTests
 {
     [Fact]

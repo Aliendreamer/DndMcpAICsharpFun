@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
+    <!-- .NET 11 Blazor analyzers (BL0012/13/16) flag existing, intentional patterns: the auth state is read once per
+         circuit in OnInitializedAsync, StateHasChanged shows the loading state before an await, and the scroll/copy
+         JS interop is fire-and-forget UI sugar. Phase 0 is no-behaviour-change, so they are suppressed, not reworked. -->
+    <NoWarn>$(NoWarn);BL0012;BL0013;BL0016</NoWarn>
     <DefaultItemExcludes>$(DefaultItemExcludes);DndMcpAICsharpFun.Tests/**;DndMcpAICompanion/**;DndMcpAICompanion.Tests/**;.worktrees/**;Tools/**</DefaultItemExcludes>
   </PropertyGroup>
 
@@ -21,7 +25,6 @@
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.Extensions.AI" />
-    <PackageReference Include="Microsoft.Extensions.AI.Ollama" />
     <PackageReference Include="ModelContextProtocol" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <PackageReference Include="OllamaSharp" />

@@ -110,7 +110,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
         const string name = "Malformed row";
         await using (var db = pg.NewContext())
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+            await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO "Campaigns" ("UserId", "Name", "Description", "CreatedAt", "Edition", "AllowedBookKeys")
                 VALUES (1, {name}, 'd', now(), 0, 'not valid json')
                 """);
@@ -131,7 +131,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
         const string name = "Null-element row";
         await using (var db = pg.NewContext())
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+            await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO "Campaigns" ("UserId", "Name", "Description", "CreatedAt", "Edition", "AllowedBookKeys")
                 VALUES (1, {name}, 'd', now(), 0, '["PHB",null]')
                 """);

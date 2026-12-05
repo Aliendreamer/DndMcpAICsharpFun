@@ -8,6 +8,7 @@ namespace DndMcpAICsharpFun.Infrastructure.Qdrant;
 /// rescoring <see cref="SearchParams"/> for queries. Kept side-effect-free so the mapping is
 /// unit-tested independently of the (coverage-excluded) client wiring.
 /// </summary>
+#pragma warning disable CS0612 // ScalarQuantization.AlwaysRam is obsolete in Qdrant.Client 1.20; still honoured by the server, kept for no behaviour change in the .NET 11 upgrade
 public static class QdrantQuantization
 {
     /// <summary>The scalar int8 quantization config, or <c>null</c> when quantization is disabled.</summary>
