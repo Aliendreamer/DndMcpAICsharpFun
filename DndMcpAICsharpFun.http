@@ -2,8 +2,6 @@
 @adminKey = devXXXdev
 @mcpKey = devMcpKey
 @personalMcpKey = dndmcp_REPLACE_WITH_YOUR_KEY
-# Paste the Mcp-Session-Id response header of the MCP initialize request here.
-@mcpSessionId = REPLACE_WITH_SESSION_ID
 
 ### Health — Liveness
 GET {{baseUrl}}/health
@@ -369,15 +367,14 @@ Accept: application/json
 # /mcp also carries the same generous secondary fixed-window rate limit as /admin (default 120
 # req/min per caller; RateLimit:AdminMcpRequestsPerMinute) — 429 if exceeded.
 #
-# The server is stateful: send initialize first, copy the Mcp-Session-Id RESPONSE header into
-# @mcpSessionId below, then send notifications/initialized, tools/list and tools/call with it.
-# A session belongs to the key that created it (another key gets 403).
+# The transport is stateless: there is no Mcp-Session-Id and no handshake is required. Every request
+# carries its own X-Mcp-Api-Key and is authorised on its own, so tools/list and tools/call can be sent directly.
 #
-# Verify the endpoint is alive (a GET without a session returns 400 Bad Request — that is correct):
+# Verify the endpoint is alive (stateless: a GET is not served, so an error status is correct):
 GET {{baseUrl}}/mcp
 X-Mcp-Api-Key: {{mcpKey}}
 
-### MCP — initialize (personal key); copy the Mcp-Session-Id response header into @mcpSessionId
+### MCP — initialize (optional; personal key; no session id is returned)
 # Streamable HTTP: Accept must list both types.
 POST {{baseUrl}}/mcp
 X-Mcp-Api-Key: {{personalMcpKey}}
@@ -386,21 +383,11 @@ Accept: application/json, text/event-stream
 
 {"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"http","version":"1"}}}
 
-### MCP — notifications/initialized (returns 202; send once after initialize)
-POST {{baseUrl}}/mcp
-X-Mcp-Api-Key: {{personalMcpKey}}
-Content-Type: application/json
-Accept: application/json, text/event-stream
-Mcp-Session-Id: {{mcpSessionId}}
-
-{"jsonrpc":"2.0","method":"notifications/initialized"}
-
 ### MCP — tools/list with a personal key (20 tools; shared key returns 6)
 POST {{baseUrl}}/mcp
 X-Mcp-Api-Key: {{personalMcpKey}}
 Content-Type: application/json
 Accept: application/json, text/event-stream
-Mcp-Session-Id: {{mcpSessionId}}
 
 {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
 
@@ -409,7 +396,6 @@ POST {{baseUrl}}/mcp
 X-Mcp-Api-Key: {{personalMcpKey}}
 Content-Type: application/json
 Accept: application/json, text/event-stream
-Mcp-Session-Id: {{mcpSessionId}}
 
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ask_rules","arguments":{"question":"How does grappling work?","edition":"2024"}}}
 

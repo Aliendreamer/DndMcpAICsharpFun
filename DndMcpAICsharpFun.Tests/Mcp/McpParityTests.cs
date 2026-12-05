@@ -460,46 +460,28 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     // ---- end to end: identity is per HTTP request, never captured at initialize -----------------------------
 
     [Fact]
-    public async Task StatefulSession_ReadsTheCurrentRequestsCaller_AndRevocationIs401MidSession()
+    public async Task StatelessRequests_ReadTheCurrentRequestsCaller_AndRevocationIs401OnTheNextRequest()
     {
         var key = (await _keys.ListAsync(_alice)).Single();
 
-        string? sessionId = null;
-        async Task<HttpResponseMessage> PostAsync(string body)
-        {
-            var req = new HttpRequestMessage(HttpMethod.Post, "/mcp")
-            {
-                Content = new StringContent(body, Encoding.UTF8, "application/json"),
-            };
-            req.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
-            req.Headers.TryAddWithoutValidation(Header, _alicePlain);
-            if (sessionId is not null) req.Headers.TryAddWithoutValidation("Mcp-Session-Id", sessionId);
-            return await _http.SendAsync(req);
-        }
-
-        var init = await PostAsync(
-            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}""");
+        var init = await RawPostAsync(_alicePlain, InitBody);
         init.StatusCode.Should().Be(HttpStatusCode.OK);
-        sessionId = init.Headers.GetValues("Mcp-Session-Id").Single();
+        init.Headers.Contains("Mcp-Session-Id").Should().BeFalse("the transport is stateless");
         await init.Content.ReadAsStringAsync();
-        (await PostAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}""")).StatusCode
-            .Should().Be(HttpStatusCode.Accepted);
 
-        var call = await PostAsync(
-            """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ask_rules","arguments":{"question":"q","edition":"2024"}}}""");
+        var call = await RawPostAsync(_alicePlain, AskRulesBody);
         call.StatusCode.Should().Be(HttpStatusCode.OK);
         (await call.Content.ReadAsStringAsync()).Should().Contain($"uid={_alice}");
         _companion.Calls.Should().ContainSingle().Which.UserId.Should().Be(_alice);
 
         await _keys.RevokeAsync(key.Id, _alice);
 
-        var after = await PostAsync(
-            """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ask_rules","arguments":{"question":"q","edition":"2024"}}}""");
+        var after = await RawPostAsync(_alicePlain, AskRulesBody);
         after.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         _companion.Calls.Should().HaveCount(1);
     }
 
-    // ---- session ownership ------------------------------------------------------------------------------------
+    // ---- per-request identity (no sessions to own) -----------------------------------------------------------
 
     private const string InitBody =
         """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}""";
@@ -507,7 +489,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     private const string AskRulesBody =
         """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ask_rules","arguments":{"question":"q","edition":"2024"}}}""";
 
-    private async Task<HttpResponseMessage> RawPostAsync(string key, string body, string? sessionId)
+    private async Task<HttpResponseMessage> RawPostAsync(string key, string body)
     {
         var req = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
@@ -515,42 +497,26 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         };
         req.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
         req.Headers.TryAddWithoutValidation(Header, key);
-        if (sessionId is not null) req.Headers.TryAddWithoutValidation("Mcp-Session-Id", sessionId);
         return await _http.SendAsync(req);
     }
 
-    private async Task<string> InitializeSessionAsync(string key)
-    {
-        var init = await RawPostAsync(key, InitBody, null);
-        init.StatusCode.Should().Be(HttpStatusCode.OK);
-        await init.Content.ReadAsStringAsync();
-        return init.Headers.GetValues("Mcp-Session-Id").Single();
-    }
-
     [Fact]
-    public async Task Session_CreatedByAlicesKey_CannotBeUsedByBobsKey_AndTheToolNeverRuns()
+    public async Task EachRequest_RunsAsTheCallerOfItsOwnKey_NeverAnEarlierRequestsCaller()
     {
         var bobPlain = (await _keys.CreateAsync(_bob, "bob laptop")).Plaintext;
-        var session = await InitializeSessionAsync(_alicePlain);
 
-        var attempt = await RawPostAsync(bobPlain, AskRulesBody, session);
+        (await RawPostAsync(_alicePlain, AskRulesBody)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await RawPostAsync(bobPlain, AskRulesBody)).StatusCode.Should().Be(HttpStatusCode.OK);
 
-        attempt.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        _companion.Calls.Should().BeEmpty();
-
-        // Alice still uses her own session.
-        (await RawPostAsync(_alicePlain, AskRulesBody, session)).StatusCode.Should().Be(HttpStatusCode.OK);
-        _companion.Calls.Should().ContainSingle().Which.UserId.Should().Be(_alice);
+        _companion.Calls.Select(c => c.UserId).Should().Equal(_alice, _bob);
     }
 
     [Fact]
-    public async Task Session_CreatedByAPersonalKey_CannotBeReusedByTheSharedKey()
+    public async Task SharedKey_CallingACompanionToolOverRawHttp_NeverRunsIt()
     {
-        var session = await InitializeSessionAsync(_alicePlain);
+        var resp = await RawPostAsync(Shared, AskRulesBody);
 
-        var attempt = await RawPostAsync(Shared, AskRulesBody, session);
-
-        attempt.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await resp.Content.ReadAsStringAsync()).Should().Contain("nknown tool");
         _companion.Calls.Should().BeEmpty();
     }
 

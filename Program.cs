@@ -70,16 +70,8 @@ builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>
 builder.Services.AddDndBlazor();
 
 builder.Services.AddMcpServer()
-    .WithHttpTransport(o =>
-    {
-        // The caller filters read the caller from the CURRENT HTTP request (IHttpContextAccessor). Per-session
-        // execution context or legacy SSE would run handlers on the initializer's / GET's context and return
-        // the wrong caller, so both stay off explicitly rather than relying on SDK defaults.
-        o.PerSessionExecutionContext = false;
-#pragma warning disable MCP9004 // obsolete flag; set explicitly to pin it off
-        o.EnableLegacySse = false;
-#pragma warning restore MCP9004
-    })
+    // The transport is stateless (SDK 2.x default), so every request carries its own X-Mcp-Api-Key.
+    .WithHttpTransport()
     .WithToolsFromAssembly()
     .AddCallerSurface();
 
