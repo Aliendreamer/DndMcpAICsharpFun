@@ -62,7 +62,7 @@
       "_id": "req_mcp_check",
       "_type": "request",
       "parentId": "fld_mcp",
-      "name": "MCP \u2014 Endpoint check (stateless: GET is not served, an error status is correct)",
+      "name": "MCP \u2014 Endpoint check (stateless: GET is not served \u2014 returns 405)",
       "method": "GET",
       "url": "{{ _.baseUrl }}/mcp",
       "headers": [

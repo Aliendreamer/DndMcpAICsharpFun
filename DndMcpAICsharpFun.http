@@ -370,7 +370,7 @@ Accept: application/json
 # The transport is stateless: there is no Mcp-Session-Id and no handshake is required. Every request
 # carries its own X-Mcp-Api-Key and is authorised on its own, so tools/list and tools/call can be sent directly.
 #
-# Verify the endpoint is alive (stateless: a GET is not served, so an error status is correct):
+# Verify the endpoint is alive (stateless: a GET is not served — returns 405 Method Not Allowed):
 GET {{baseUrl}}/mcp
 X-Mcp-Api-Key: {{mcpKey}}
 

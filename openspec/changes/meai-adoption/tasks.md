@@ -58,7 +58,7 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 ## 7. Held-back package upgrades (owner 2026-12-05: "update all"; before phase 6)
 
 - [x] 7.1 Microsoft.ML.Tokenizers 0.22 → 3.0 (cross-encoder reranker) — verify: test pins identical token ids for fixed texts before/after; live search results byte-identical to a pre-change snapshot
-- [ ] 7.2 ModelContextProtocol + .AspNetCore 1.3 → 2.4.1 — verify: build 0 warnings, MCP snapshots unchanged, live personal-key edition checks (missing/invalid/2014/optional), one chat turn through the loopback MCP client
+- [x] 7.2 ModelContextProtocol + .AspNetCore 1.3 → 2.4.1 — verify: build 0 warnings, MCP snapshots unchanged, live personal-key edition checks (missing/invalid/2014/optional), one chat turn through the loopback MCP client
 - [ ] 7.3 Test stack: xunit v2 → v3 (runner 4), FluentAssertions 6.12 → 8.11, NSubstitute 5 → 6 — verify: same test count, all green
 - [ ] 7.4 Commit phase 7 (one commit per package); owner checkpoint (show rulings before closing)
 
@@ -102,3 +102,6 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
   accents → `RemoveNonSpacingMarks=true` per ms-marco config (lowercase + strip accents); only the accented pin changed
   (Mordenkainén no longer [UNK]). 42 canonical books contain 0 accented chars → snapshot searches identical, eval skipped.
   CJK handling not pinned (owner: don't care).
+- 2026-12-05 phase 7.2: MCP SDK 2.4.1, stateless HTTP (owner 1a). Live: shared key 6 tools without handshake, personal key
+  20 tools + edition errors unchanged, 401 on the request after revoke, GET 405, chat via loopback OK. Owner OK'd rulings
+  (session tests replaced by per-request ones). fetch.sh simplified to one stateless tools/list; .http/Insomnia say 405.
