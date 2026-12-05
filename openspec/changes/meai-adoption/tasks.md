@@ -14,8 +14,8 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 - [x] 0.7 Full test suite — verify: all tests pass (baseline 3015)
 - [x] 0.8 Rebuild container, live checks: one chat turn with a tool call, one MCP `search_entities` call, `/health` Healthy, `/metrics` with admin key — verify: tool called, answer cites a book
 - [x] 0.9 Update `CLAUDE.md`/README ".NET 10" mentions and the build-config spec reference; lint markdown — verify: `pnpm lint:md` 0 errors
-- [ ] 0.10 Full eval, both sets (~25 min GPU, ask owner) — verify: no category drops by more than one case vs pinned baselines
-- [ ] 0.11 Commit phase 0; owner checkpoint
+- [x] 0.10 Full eval, both sets (~25 min GPU, ask owner) — verify: no category drops by more than one case vs pinned baselines
+- [x] 0.11 Commit phase 0; owner checkpoint
 
 ## 1. C# 15 adoption
 
@@ -66,3 +66,10 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 
 - Archive: `openspec archive meai-adoption -y`, then skill notes (model-eval, dev-flow: .NET 11 SDK, tracing in Tempo).
 - Roadmap: mark table 1 done in Serena `roadmap_later` TOP PRIORITY and start table 4 (Http.Resilience).
+
+## Rulings and results
+
+- 2026-12-05 phase 0 eval: reference 67/71 then 68/71 (96%, new pin 20261205-181806); cross-check 47/53 twice → traced to
+  the level-up router change d0f6660c (49/53 with it reverted, .NET 11 kept) → fixed in 92431686 (plan_level_up only on
+  level-up questions) → cross-check 50/53 (pin 51 kept, −1 = run noise). .NET 11 itself showed no regression.
+- Live: the 8B model sends the told class as targetClass → heroless plan_level_up now takes it as className (fix after 92431686).
