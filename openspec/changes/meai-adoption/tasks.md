@@ -1,0 +1,66 @@
+# Tasks
+
+Each group is one phase: commit it, then stop for the owner's go before the next (owner: "step by step").
+GPU runs (live turns, full eval, extraction regression set) are confirmed with the owner first, with their duration.
+
+## 0. Platform upgrade: .NET 11, C# 15, MEAI 11
+
+- [ ] 0.1 Install SDK 11.x locally (dotnetup; owner runs it if the sandbox blocks) — verify: `dotnet --list-sdks` shows 11.0.x
+- [ ] 0.2 `Directory.Build.props` → `net11.0`; `Dockerfile` → `sdk:11.0` / `aspnet:11.0` — verify: `dotnet build` targets net11.0 for every project
+- [ ] 0.3 `Directory.Packages.props`: bump the D2 list, remove `Microsoft.Extensions.AI.Ollama` (and its csproj reference), keep the held-back list — verify: restore succeeds, `grep Microsoft.Extensions.AI.Ollama` finds nothing
+- [ ] 0.4 Resolve OllamaSharp ↔ MEAI 11 per D3 (record any fallback as a ruling in this file) — verify: build 0 warnings
+- [ ] 0.5 Fix new analyzer warnings and API breaks without blanket suppressions — verify: `dotnet build` 0 warnings, 0 errors
+- [ ] 0.6 EF check — verify: `dotnet ef migrations has-pending-model-changes` reports none; persistence tests pass (Docker)
+- [ ] 0.7 Full test suite — verify: all tests pass (baseline 3015)
+- [ ] 0.8 Rebuild container, live checks: one chat turn with a tool call, one MCP `search_entities` call, `/health` Healthy, `/metrics` with admin key — verify: tool called, answer cites a book
+- [ ] 0.9 Update `CLAUDE.md`/README ".NET 10" mentions and the build-config spec reference; lint markdown — verify: `pnpm lint:md` 0 errors
+- [ ] 0.10 Full eval, both sets (~25 min GPU, ask owner) — verify: no category drops by more than one case vs pinned baselines
+- [ ] 0.11 Commit phase 0; owner checkpoint
+
+## 1. C# 15 adoption
+
+- [ ] 1.1 Turn on runtime async in `Directory.Build.props` (D4) — verify: build 0 warnings, full suite passes, one live chat turn works
+- [ ] 1.2 Recon: list union / closed-hierarchy candidates into `csharp15-candidates.md` (file, current shape, proposed shape, JSON-serialized yes/no) — verify: file exists, every `_ => throw` switch default in Domain/ and Features/ is listed or ruled out
+- [ ] 1.3 Convert the approved candidates; JSON-serialized types keep byte-identical JSON — verify: golden/snapshot tests unchanged, no `_ => throw` left where a union now proves exhaustiveness, full suite passes
+- [ ] 1.4 Commit phase 1; owner checkpoint
+
+## 2. Telemetry and logging (chat)
+
+- [ ] 2.1 Add `OpenTelemetry.Exporter.OpenTelemetryProtocol`; `AddObservability` adds tracing (ASP.NET Core, HttpClient, AI sources) and OTLP export from `OpenTelemetry:OtlpEndpoint`, keeping Prometheus — verify: unit test that with the endpoint unset no OTLP exporter is registered; `/metrics` still served
+- [ ] 2.2 `UseOpenTelemetry` + `UseLogging` in `BuildChatClient`, ModelEval's client factory and every other app `IChatClient` (notes, extraction, grounding judge), outside function invocation — verify: test with an in-memory activity listener sees a chat span with a child span per tool call
+- [ ] 2.3 Sensitive-data switch `OpenTelemetry:AiSensitiveData` default false — verify: test asserts no recorded span attribute contains the prompt text with defaults, and does with the switch on
+- [ ] 2.4 Compose: set `OpenTelemetry__OtlpEndpoint` for the app; rebuild; one chat turn — verify: the trace (request → chat → tool spans) is visible in Tempo via Grafana; confirm the collector host name (design open question)
+- [ ] 2.5 Commit phase 2; owner checkpoint
+
+## 3. Embeddings on MEAI + FusionCache
+
+- [ ] 3.1 `OllamaEmbeddingService` becomes an adapter over an MEAI embedding generator (OllamaApiClient) with `UseOpenTelemetry`/`UseLogging`; truncation and batching kept — verify: test with a fake generator proves identical inputs (truncated text, batch sizes) and outputs vs the current behaviour
+- [ ] 3.2 Add FusionCache 2.10.0 (+ OpenTelemetry package); `FusionEmbeddingCache` (MEAI `CachingEmbeddingGenerator` subclass) with key `emb:{model}:{sha256(text)}`, `Embeddings:Cache:MaxEntries` 20000, `Embeddings:Cache:Duration` 24 h, fail-safe — verify: tests for hit (model called once for two identical queries), model change (no cross-model hit), cache throw → model call
+- [ ] 3.3 Keyed registrations: `"query"` (cached) for retrieval + query router, bulk (uncached) for ingestion, re-grounding, Tier-1 grounding; ingestion spans off unless `OpenTelemetry:TraceIngestion` — verify: DI test resolves each caller with the right generator; test that bulk embedding leaves the cache empty
+- [ ] 3.4 Rebuild; ask the same question twice — verify: Tempo shows one embedding span on the first turn, a cache hit (no model span) on the second; FusionCache hit metric increments
+- [ ] 3.5 Commit phase 3; owner checkpoint
+
+## 4. Structured output
+
+- [ ] 4.1 Recon: list LLM calls whose result is a fixed C# type and that parse JSON by hand (append to `csharp15-candidates.md` under a "structured output" heading) — verify: list exists, `OllamaEntityExtractionClient` explicitly ruled out (runtime schema)
+- [ ] 4.2 Convert them to `GetResponseAsync<T>` — verify: unit tests with a fake chat client cover valid JSON, invalid JSON and a refusal for each converted call
+- [ ] 4.3 Extraction regression set (GPU, ask owner) — verify: no regression vs its last run
+- [ ] 4.4 Commit phase 4; owner checkpoint
+
+## 5. Edition pinning as a pipeline client
+
+- [ ] 5.1 `EditionPinningChatClient` (D8) in `BuildChatClient`; `DndChatService` passes the edition via `ChatOptions.AdditionalProperties`; `EditionPinnedTools.Pin` call sites removed — verify: chat tool snapshots and all edition tests pass unchanged; new test proves every function-invocation round sees pinned tools
+- [ ] 5.2 Live 2014 and 2024 chat turns — verify: results carry the asked edition's `[2014]`/`[2024]` tags
+- [ ] 5.3 Commit phase 5; owner checkpoint
+
+## 6. Chat-reducer trial
+
+- [ ] 6.1 Wire `SummarizingChatReducer` and `MessageCountingChatReducer` as variants in the multi-turn harness (not production) — verify: harness runs each variant on conversation 1
+- [ ] 6.2 Run notes-only and full multi-turn eval for current notes vs both reducers (GPU, ask owner); write `reducer-trial.md` with the numbers and the decision — verify: file exists with scores per variant and "adopt"/"not adopted"
+- [ ] 6.3 If adopted: production wiring behind config + updated `chat-conversation-notes` spec delta; if not: nothing — verify: full suite passes
+- [ ] 6.4 Commit phase 6; owner checkpoint
+
+## Workflow follow-up
+
+- Archive: `openspec archive meai-adoption -y`, then skill notes (model-eval, dev-flow: .NET 11 SDK, tracing in Tempo).
+- Roadmap: mark table 1 done in Serena `roadmap_later` TOP PRIORITY and start table 4 (Http.Resilience).

@@ -1,3 +1,29 @@
+## TOP PRIORITY (owner 2026-12-05) — dotnet/extensions adoption, step by step
+
+Source repo: https://github.com/dotnet/extensions (src/Libraries). Owner reviewed it as 7 tables and wants to "move step by step".
+Caching = **FusionCache** (owner uses it everywhere), never HybridCache.
+
+**NOW — Table 1, Microsoft.Extensions.AI** (openspec change `meai-adoption`, see item 9 below; spec = openspec/changes/meai-adoption (phases 0-6, owner checkpoint after each)): upgrade first (owner: "update to 11"),
+then #2 UseOpenTelemetry (chat+embeddings → traces to the PCC OTel collector/Tempo; app exports metrics only today),
+#3 UseLogging, #4 caching (embeddings via FusionCache), #5 ConfigureOptions, #6 structured output, #8 chat reducer vs our
+conversation notes, #11 delegating clients (rebuild named-entity backstop / edition pinning). Deferred: #9 semantic model
+routing + #10 failover (need a 2nd model, item 9b), #12 voice/realtime (item 9c).
+
+**NEXT — the other tables, in this order after Table 1:**
+- **Table 4 Reliability:** `Microsoft.Extensions.Http.Resilience` for Ollama (retry only on connect errors/5xx, NO total
+  timeout — model calls run minutes; Ollama HttpClients are `new HttpClient` today → move to IHttpClientFactory first);
+  `Microsoft.Extensions.Resilience` could wrap Qdrant gRPC (low need). `Http.Diagnostics` maybe.
+- **Table 5 Telemetry/compliance:** `Compliance.Redaction` (admin/MCP keys + personal keys never in logs) — strong;
+  `Telemetry` log enrichment maybe; `Diagnostics.ExceptionSummarization` small win.
+- **Table 6 Health:** `HealthChecks.Common`/`ResourceUtilization`/`Probes` — /health should also check Ollama + Qdrant.
+- **Table 2 AI evaluation:** `AI.Evaluation.Quality` (LLM judge: relevance/truth/groundedness — needs a strong judge
+  model) + `AI.Evaluation.Reporting` (HTML trend reports for ModelEval). NLP (BLEU/F1) weak; Safety/Azure = no.
+- **Table 7 small utilities:** test helpers (`TimeProvider.Testing`, `Diagnostics.Testing` fake logger, `Hosting.Testing`)
+  useful in tests; `Options.Contextual` (per-campaign settings) maybe later; AsyncState/AmbientMetadata/AutoActivation/
+  ObjectPool/HeaderParsing = no.
+- **Table 3 Documents/ingestion:** NO — DataIngestion duplicates our MinerU pipeline, MarkItDown rejected (spike
+  2026-07-25), DocumentExtraction is an experimental wrapper, VectorData would replace working Qdrant code for no gain.
+
 ## FIRST PLACE — chat follow-ups after chat-tool-reach (owner, 2026-11-25)
 
 State: 29/34 (85%) on the questions the fixes were made from (was 10/34). Judge the next steps on the 50 reference + 50 cross-check questions (never tune on the cross-check half).
@@ -38,6 +64,8 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 
 7. ✅ DONE 2026-12-05 (archived 2026-12-05-small-leftovers-dec05): formula HP/AC served as printed (hp.special / ac[].special; 34 CR-less summons: tce 16, phb24 14, erlw 2, ftd 2 — "Steel Defender HP 2" bug); backstop fetches lore on lore questions (whole-word phrase list, LoreQuestions.cs); search_dnd entity hits carry the lore offer (search_lore is prose-only). Found NOT needed: stale OpportunityAttack test (already passing), PB-vs-CR (555 printed PBs all match; 2014 prints none).
 8. ✅ SHIPPED 2026-12-05 (owner option a; archived 2026-12-05-level-up-without-hero): plan_level_up takes className+currentLevel(+subclass) without a hero (CON-less HP note, no dips without ability scores); an unknown/foreign hero id no longer throws (falls back to class+level with a note, or tells the model to retry); router: plan_level_up moved to the character-resolution group (the "my" signal sent level-up questions there and hid it). Live: rogue 2→3 answered via plan_level_up; the 8B still sometimes picks search/ask_rules for fighter 4→5 (answer right).
-9. OPEN (owner: "we will talk after this task"): dotnet/extensions parts — recommended UseOpenTelemetry on the chat client (Grafana traces/tokens) + Microsoft.Extensions.Http.Resilience for Ollama/Qdrant HttpClients; then upgrade Microsoft.Extensions.AI 9.7 → current and drop the unused Microsoft.Extensions.AI.Ollama preview package; maybe AI.Evaluation (needs a strong judge), HybridCache, Compliance.Redaction. No MCP-events feature in that repo.
+9c. DEFERRED (owner 2026-12-05): VOICE — MEAI Realtime / speech-to-text / text-to-speech, "if we ever want to have voice in the app" (talk to the companion at the table). Realtime needs a model that supports live audio (cloud, e.g. OpenAI realtime); local Ollama does not.
+9b. DEFERRED (owner 2026-12-05, "put in roadmap, maybe in future"): Microsoft.Extensions.AI `SemanticRoutingChatClient` (pick a MODEL by example phrases: small model for easy questions, big for hard) and `FailoverChatClient` (try the next model when one fails). Both need a second chat model first.
+9. IN PROGRESS (owner 2026-12-05 picked from MEAI table 1: #2 OpenTelemetry, #3 logging, #4 caching, #5 ConfigureOptions, #6 structured output, #8 chat reducer vs our notes, #11 delegating clients for backstop/edition pinning; step by step): dotnet/extensions parts — recommended UseOpenTelemetry on the chat client (Grafana traces/tokens) + Microsoft.Extensions.Http.Resilience for Ollama/Qdrant HttpClients; then upgrade Microsoft.Extensions.AI 9.7 → current and drop the unused Microsoft.Extensions.AI.Ollama preview package; maybe AI.Evaluation (needs a strong judge), HybridCache, Compliance.Redaction. No MCP-events feature in that repo.
 
 Other open follow-ups at that time: ~~monster lore paragraph not attached to Monster entities~~ (done, item 6); ~~passive Perception~~ (done); ~~PB-vs-CR~~ (not needed); ~~stat-block end cutting~~ (waived after 5etools check); level-up coach without a hero (item 8); C# typed God/Faction/Location/Plane/Feat/Background records vs programmatic keys; ~~stale ManualCasesTests~~; ~~TCE monster field accuracy~~ (item 7); local chat-model upgrade (strongest lever for chat quality).
