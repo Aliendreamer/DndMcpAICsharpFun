@@ -74,7 +74,7 @@ fails (MissingMethod/TypeLoad), the fallback order is: (a) a newer OllamaSharp i
 ### D4. C# 15 adoption (phase 1)
 
 - Runtime async on for every project: `<Features>$(Features);runtime-async=on</Features>` in `Directory.Build.props`
-  (opt-in in .NET 11; `UseRuntimeAsync=false` is the per-project escape hatch). Verify with the full suite + live turn;
+  (opt-in compiler feature in .NET 11 GA; there is no `UseRuntimeAsync` property — opt a method or type out with `[RuntimeAsyncMethodGeneration(false)]`, or a project with `<Features>` overridden). Verify with the full suite + live turn;
   one-line rollback.
 - Union types / closed hierarchies: a recon pass lists candidates (abstract-record families, `_ => throw` switch defaults,
   "result-or-error" pairs, string-typed discriminators in domain code) into `openspec/changes/meai-adoption/csharp15-candidates.md`;
