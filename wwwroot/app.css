@@ -758,6 +758,7 @@ input::placeholder, textarea::placeholder { color:var(--muted); }
 
 /* shared "secondary action" look for un-classed buttons in these surfaces */
 .campaign-card-actions button,
+.mcp-row-actions button,
 .form-actions button,
 .add-hero-form button,
 .add-note-form button,
@@ -778,6 +779,7 @@ input::placeholder, textarea::placeholder { color:var(--muted); }
 }
 
 .campaign-card-actions button:hover,
+.mcp-row-actions button:hover,
 .form-actions button:hover,
 .add-hero-form button:hover,
 .add-note-form button:hover,
