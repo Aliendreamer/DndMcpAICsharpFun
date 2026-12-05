@@ -507,6 +507,25 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task PlanForUser_2014Campaign_missingClass_noNote_andJsonHasNoNotesKey()
+    {
+        var sheet = new CharacterSheet
+        {
+            Classes = [new ClassLevel { Class = "Homebrewer", Subclass = "", Level = 3 }],
+            Constitution = 14,
+        };
+        var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet);
+        var service = BuildService(out _, new FakeWrongClassEntityRetrievalService());
+
+        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, default);
+
+        advice.Candidates.Should().BeEmpty();
+        advice.Notes.Should().BeNull();
+        JsonSerializer.Serialize(advice, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            .Should().NotContain("notes");
+    }
+
+    [Fact]
     public async Task ConsiderDip_2024Campaign_neverOffersArtificer_2014Does()
     {
         var sheet = new CharacterSheet

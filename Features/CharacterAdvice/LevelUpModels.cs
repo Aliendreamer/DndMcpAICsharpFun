@@ -40,4 +40,5 @@ public sealed record LevelUpAdvice(
     string HeroName,
     string Edition,
     IReadOnlyList<AdvancementCandidate> Candidates,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<string>? Notes = null);  // honest-degrade messages, e.g. a class not in the campaign edition's books

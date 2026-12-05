@@ -88,7 +88,7 @@ public sealed class LevelUpAdviceService(
                     && string.Equals(r.Edition, levelUpEdition, StringComparison.OrdinalIgnoreCase));
             if (classEntity is null)
             {
-                if (!isDip)
+                if (!isDip && campaignEdition == DndVersion.Edition2024)   // 2014 keeps its silent skip
                     notes.Add($"{className} is not in the {EditionLabel(campaignEdition)} books in the corpus, so no level-up advice can be grounded for it.");
                 continue; // exact class not in corpus — skip rather than ground on a wrong class (grounding contract)
             }
@@ -153,7 +153,7 @@ public sealed class LevelUpAdviceService(
                 edition = candidateEdition;
         }
 
-        return new LevelUpAdvice(heroSnapshotId, heroName, edition, candidates, notes);
+        return new LevelUpAdvice(heroSnapshotId, heroName, edition, candidates, notes.Count > 0 ? notes : null);
     }
 
     private static string EditionLabel(DndVersion edition) => edition == DndVersion.Edition2024 ? "2024" : "2014";
