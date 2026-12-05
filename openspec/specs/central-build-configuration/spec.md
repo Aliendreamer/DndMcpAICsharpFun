@@ -2,14 +2,16 @@
 
 ## Purpose
 TBD - created by archiving change centralize-build-configuration. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Common MSBuild properties are defined once at repo root
-A root `Directory.Build.props` SHALL define `TargetFramework` (net10.0), `Nullable` (enable), `ImplicitUsings` (enable), `TreatWarningsAsErrors` (true), and `EnforceCodeStyleInBuild` (true) for every project in the solution. Individual csproj files SHALL NOT repeat these properties unless deliberately overriding with a justification comment.
+A root `Directory.Build.props` SHALL define `TargetFramework` (net11.0), `Nullable` (enable), `ImplicitUsings` (enable), `TreatWarningsAsErrors` (true), and `EnforceCodeStyleInBuild` (true) for every project in the solution. Individual csproj files SHALL NOT repeat these properties unless deliberately overriding with a justification comment.
 
 #### Scenario: New project inherits solution defaults
 
 - **WHEN** a new csproj is added under the repo root with no TargetFramework property
-- **THEN** it builds targeting net10.0 with nullable reference types and warnings-as-errors enabled
+- **THEN** it builds targeting net11.0 with nullable reference types and warnings-as-errors enabled
 
 #### Scenario: Solution builds warning-clean
 
@@ -49,4 +51,3 @@ The `GenerateCanonicalSchemas` target SHALL skip regeneration when its inputs ar
 
 - **WHEN** a SchemaGenerator source file changes and `dotnet build` runs
 - **THEN** the schemas are regenerated
-
