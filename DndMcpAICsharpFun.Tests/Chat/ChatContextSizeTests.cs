@@ -31,6 +31,27 @@ public sealed class ChatContextSizeTests
     }
 
     [Fact]
+    public async Task Json_schema_response_format_reaches_ollama_as_format()
+    {
+        // LLM extraction relies on this: ChatResponseFormat.ForJsonSchema must arrive as Ollama's `format`
+        // (constrained decoding). Guards the OllamaSharp <-> MEAI mapping across package upgrades.
+        var handler = new CapturingHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://ollama.test") };
+        IChatClient client = new OllamaSharp.OllamaApiClient(http, "m");
+        using var schema = JsonDocument.Parse(
+            """{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}""");
+
+        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")],
+            new ChatOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(schema.RootElement) });
+
+        using var doc = JsonDocument.Parse(handler.Body);
+        var format = doc.RootElement.GetProperty("format");
+        format.ValueKind.Should().Be(JsonValueKind.Object);
+        format.GetProperty("required")[0].GetString().Should().Be("name");
+        format.GetProperty("properties").GetProperty("name").GetProperty("type").GetString().Should().Be("string");
+    }
+
+    [Fact]
     public async Task Every_chat_request_carries_num_ctx_and_leaves_reasoning_alone()
     {
         var handler = new CapturingHandler();

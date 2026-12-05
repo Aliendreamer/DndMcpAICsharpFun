@@ -44,10 +44,10 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
 
 ## 4. Structured output
 
-- [ ] 4.1 Recon: list LLM calls whose result is a fixed C# type and that parse JSON by hand (append to `csharp15-candidates.md` under a "structured output" heading) — verify: list exists, `OllamaEntityExtractionClient` explicitly ruled out (runtime schema)
-- [ ] 4.2 Convert them to `GetResponseAsync<T>` — verify: unit tests with a fake chat client cover valid JSON, invalid JSON and a refusal for each converted call
-- [ ] 4.3 Extraction regression set (GPU, ask owner) — verify: no regression vs its last run
-- [ ] 4.4 Commit phase 4; owner checkpoint
+- [x] 4.1 Recon: list LLM calls whose result is a fixed C# type and that parse JSON by hand (append to `csharp15-candidates.md` under a "structured output" heading) — verify: list exists, `OllamaEntityExtractionClient` explicitly ruled out (runtime schema)
+- [x] 4.2 Convert them to `GetResponseAsync<T>` — verify: unit tests with a fake chat client cover valid JSON, invalid JSON and a refusal for each converted call
+- [x] 4.3 Extraction regression set (GPU, ask owner) — verify: no regression vs its last run
+- [x] 4.4 Commit phase 4; owner checkpoint
 
 ## 5. Edition pinning as a pipeline client
 
@@ -83,3 +83,7 @@ GPU runs (live turns, full eval, extraction regression set) are confirmed with t
   `embeddings mxbai-embed-large` span per first query, none on the repeats (cache hits). OllamaSharp's generator drops
   `truncate` unless `AdditionalProperties["truncate"]=true` (done, wire-tested). MEAI's embedding span has no input-count
   tag → spec scenario reworded to "no model span on a cache hit".
+- 2026-12-05 phase 4: recon found no call that hand-parses JSON into a fixed C# type (grounding judge = yes/no prefix,
+  extraction = runtime schema, notes/chat = free text) → nothing converted, 4.3 GPU regression set moot (extraction
+  unchanged). Added a wire test that `ChatResponseFormat.ForJsonSchema` still reaches Ollama as `format` (guards the
+  OllamaSharp↔MEAI mapping extraction depends on).
