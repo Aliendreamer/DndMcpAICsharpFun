@@ -23,6 +23,8 @@ public static class ProjectTablesRunner
         CanonicalJsonLoader loader, CanonicalJsonWriter writer, CancellationToken ct)
     {
         var file = await loader.LoadAsync(canonicalPath, ct);
+        // NOTE: a programmatic re-extraction rewrites the book with tables: [] again, so project-tables must be
+        // re-run afterwards to restore the 5etools-projected tables.
         // A programmatic book's entities are extractor-owned and are never touched here. Its tables are projected
         // only when it has none yet (and no choiceSets): the write below changes tables/choiceSets only.
         var hasProgrammatic = file.Entities.Any(e => e.DataSource == DataSources.Programmatic);

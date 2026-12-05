@@ -48,6 +48,20 @@ public sealed class NpcGenerationServiceTests
         npc.StatBlock.Cr.Should().Be(1);
     }
 
+    [Theory]
+    [InlineData(DndVersion.Edition2014, "MM")]
+    [InlineData(DndVersion.Edition2024, "XMM")]
+    public async Task Search_is_pinned_to_the_editions_monster_manual(DndVersion edition, string key)
+    {
+        var retrieval = Search(null, null);
+        var svc = new NpcGenerationService(retrieval);
+
+        await svc.GenerateAsync("x", "Spy", null, edition, CancellationToken.None);
+
+        await retrieval.Received(1).SearchDiagnosticAsync(
+            Arg.Is<EntitySearchQuery>(q => q.SourceBook == key && q.TopK == 5), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task Unknown_archetype_returns_not_in_corpus_with_roster_and_no_block()
     {

@@ -18,13 +18,18 @@ public sealed class NpcGenerationService(IEntityRetrievalService retrieval)
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
+    /// <summary>The edition's Monster Manual book key (mm14 "MM", mm24 "XMM"): an exact-name match
+    /// can only come from that book, never from a supplement that reuses a name.</summary>
+    internal static string MonsterManualKey(DndVersion edition) =>
+        edition == DndVersion.Edition2024 ? "XMM" : "MM";
+
     public async Task<GeneratedNpc> GenerateAsync(
         string concept, string archetype, double? maxCr, DndVersion edition, CancellationToken ct)
     {
         archetype = NpcArchetypes.Normalize(archetype, edition);
         var hits = await retrieval.SearchDiagnosticAsync(
             new EntitySearchQuery(
-                QueryText: archetype, Type: EntityType.Monster, SourceBook: null, Edition: edition.ToString(),
+                QueryText: archetype, Type: EntityType.Monster, SourceBook: MonsterManualKey(edition), Edition: edition.ToString(),
                 BookType: null, SettingTag: null, Keyword: null, CrNumericLte: null, CrNumericGte: null,
                 SpellLevel: null, DamageType: null, TopK: 5),
             ct);

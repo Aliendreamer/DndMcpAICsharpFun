@@ -50,9 +50,6 @@ public static class MulticlassSpellcasting
         return CasterType.None;
     }
 
-    public static int CombinedCasterLevel(IEnumerable<ClassLevel> classes) =>
-        CombinedCasterLevel(classes, DndVersion.Edition2014);
-
     /// <summary>2024 PHB (books/canonical/phb24.json, Multiclassing - Spell Slots): "Half your levels (round up)"
     /// in Paladin and Ranger; Eldritch Knight / Arcane Trickster are unchanged (third, round down).</summary>
     public static int CombinedCasterLevel(IEnumerable<ClassLevel> classes, DndVersion edition)
@@ -97,9 +94,6 @@ public static class MulticlassSpellcasting
     /// table; half/third = the single-class Paladin/Ranger or EK/AT progression at the class's own level;
     /// none = no non-pact spellcasting class. Warlock (Pact) is never counted here.</summary>
     public sealed record SlotSource(string Kind, int Level);
-
-    public static SlotSource ResolveSlotSource(IEnumerable<ClassLevel> classes) =>
-        ResolveSlotSource(classes, DndVersion.Edition2014);
 
     public static SlotSource ResolveSlotSource(IEnumerable<ClassLevel> classes, DndVersion edition)
     {

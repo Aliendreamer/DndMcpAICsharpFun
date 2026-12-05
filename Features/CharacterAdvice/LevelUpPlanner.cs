@@ -17,7 +17,7 @@ public sealed class LevelUpPlanner
     public LevelUpDelta Plan(
         CharacterSheet sheet, string targetClass,
         ClassFields classFields, SubclassFields? currentSubclassFields,
-        DndVersion edition = DndVersion.Edition2014)
+        DndVersion edition)
     {
         var before = sheet.Classes.Select(c => new ClassLevel { Class = c.Class, Subclass = c.Subclass, Level = c.Level }).ToList();
         var existing = before.FirstOrDefault(c => string.Equals(c.Class, targetClass, StringComparison.OrdinalIgnoreCase));

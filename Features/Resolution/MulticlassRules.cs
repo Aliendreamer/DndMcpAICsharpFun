@@ -56,7 +56,7 @@ public static class MulticlassRules
     /// to the prerequisite/proficiency map keys (unit-tested), so the UI can never offer a name the rules
     /// engine does not understand.
     /// </summary>
-    public static readonly IReadOnlyList<string> KnownClasses =
+    private static readonly IReadOnlyList<string> KnownClasses2014 =
     [
         "Barbarian", "Bard", "Cleric", "Druid", "Fighter", "Monk", "Paladin",
         "Ranger", "Rogue", "Sorcerer", "Warlock", "Wizard", "Artificer",
@@ -64,7 +64,7 @@ public static class MulticlassRules
 
     // 2024 PHB (XPHB). Primary abilities per 5etools/class/class-*.json (XPHB entries, `primaryAbility`):
     // the 2024 rule is "a score of at least 13 in the primary ability of the new class AND of your current
-    // classes" (books/canonical/phb24.json, Multiclassing). Ranger is now Dexterity AND Wisdom; no Artificer.
+    // classes" (books/canonical/phb24.json, Multiclassing). Ranger was already Dexterity AND Wisdom in 2014 (unchanged); there is no Artificer.
     private static readonly Dictionary<string, (string Ability, Func<CharacterSheet, int> Score)[][]> Prereqs2024 =
         new(StringComparer.OrdinalIgnoreCase)
         {
@@ -112,10 +112,7 @@ public static class MulticlassRules
 
     /// <summary>The supported class names for the edition (2024 has no Artificer).</summary>
     public static IReadOnlyList<string> KnownClassesFor(DndVersion edition) =>
-        edition == DndVersion.Edition2024 ? KnownClasses2024 : KnownClasses;
-
-    public static PrereqResult CanMulticlassInto(string @class, CharacterSheet sheet) =>
-        CanMulticlassInto(@class, sheet, DndVersion.Edition2014);
+        edition == DndVersion.Edition2024 ? KnownClasses2024 : KnownClasses2014;
 
     public static PrereqResult CanMulticlassInto(string @class, CharacterSheet sheet, DndVersion edition)
     {
@@ -146,15 +143,10 @@ public static class MulticlassRules
     }
 
     /// <summary>The prerequisite as the rule prints it ("Dexterity 13 and Wisdom 13", "Strength 13 or Dexterity 13"); null for an unknown class.</summary>
-    public static string? Requirement(string @class) => Requirement(@class, DndVersion.Edition2014);
-
     public static string? Requirement(string @class, DndVersion edition) =>
         PrereqsFor(edition).TryGetValue(@class, out var groups)
             ? string.Join(" or ", groups.Select(g => string.Join(" and ", g.Select(r => $"{r.Ability} 13"))))
             : null;
-
-    public static IReadOnlyList<string> MulticlassProficiencies(string @class) =>
-        MulticlassProficiencies(@class, DndVersion.Edition2014);
 
     public static IReadOnlyList<string> MulticlassProficiencies(string @class, DndVersion edition)
     {

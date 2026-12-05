@@ -37,7 +37,7 @@ public class LevelUpPlannerTests
     [Fact]
     public void Advancing_fighter_4to5_gainsHpPbAndExtraAttack()
     {
-        var delta = new LevelUpPlanner().Plan(FighterAt(4), "Fighter", FighterFields(), null);
+        var delta = new LevelUpPlanner().Plan(FighterAt(4), "Fighter", FighterFields(), null, DndVersion.Edition2014);
 
         delta.NewClassLevel.Should().Be(5);
         delta.NewTotalLevel.Should().Be(5);
@@ -50,14 +50,14 @@ public class LevelUpPlannerTests
     [Fact]
     public void Level4_opensAbilityScoreOrFeatChoice()
     {
-        var delta = new LevelUpPlanner().Plan(FighterAt(3), "Fighter", FighterFields(), null);
+        var delta = new LevelUpPlanner().Plan(FighterAt(3), "Fighter", FighterFields(), null, DndVersion.Edition2014);
         delta.OpenChoices.Select(c => c.Kind).Should().Contain(OpenChoiceKind.AbilityScoreOrFeat);
     }
 
     [Fact]
     public void Level3_opensSubclassSelection()
     {
-        var delta = new LevelUpPlanner().Plan(FighterAt(2), "Fighter", FighterFields(), null);
+        var delta = new LevelUpPlanner().Plan(FighterAt(2), "Fighter", FighterFields(), null, DndVersion.Edition2014);
         delta.IsSubclassSelectionLevel.Should().BeTrue();
         delta.OpenChoices.Select(c => c.Kind).Should().Contain(OpenChoiceKind.Subclass);
     }
@@ -65,7 +65,7 @@ public class LevelUpPlannerTests
     [Fact]
     public void NonCaster_hasNoSlotChange()
     {
-        var delta = new LevelUpPlanner().Plan(FighterAt(4), "Fighter", FighterFields(), null);
+        var delta = new LevelUpPlanner().Plan(FighterAt(4), "Fighter", FighterFields(), null, DndVersion.Edition2014);
         delta.SpellSlotsBefore.Should().OnlyContain(x => x == 0);
         delta.SpellSlotsAfter.Should().OnlyContain(x => x == 0);
     }
@@ -84,7 +84,7 @@ public class LevelUpPlannerTests
         var sheet = new CharacterSheet { Constitution = 3 };          // -4 CON mod
         sheet.SetSingleClass("Wizard", "", 1);
 
-        var delta = new LevelUpPlanner().Plan(sheet, "Wizard", fields, null);
+        var delta = new LevelUpPlanner().Plan(sheet, "Wizard", fields, null, DndVersion.Edition2014);
 
         // Raw (faces/2)+1+conMod = 3+1-4 = 0 → D&D floors HP gain at 1 per level.
         delta.HpAverageGain.Should().Be(1);

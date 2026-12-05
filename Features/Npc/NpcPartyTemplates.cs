@@ -4,7 +4,7 @@ namespace DndMcpAICsharpFun.Features.Npc;
 
 /// <summary>Deterministic theme→ensemble templates. The theme selects a template by keyword substring
 /// (first match wins) and is otherwise handed to the LLM for flavor — it is NEVER used as a monster
-/// search filter. Every archetype is a member of <see cref="NpcArchetypes.Common"/> (grounded roster).</summary>
+/// search filter. Every archetype is a member of the edition's grounded roster in <see cref="NpcArchetypes"/> (per-edition: the 2014 and 2024 rosters differ).</summary>
 public static class NpcPartyTemplates
 {
     public sealed record Template(string Name, string[] Keywords, IReadOnlyList<(string Role, string Archetype)> Roster);
