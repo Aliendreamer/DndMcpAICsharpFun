@@ -14,5 +14,5 @@
    question, it fetches it with `includeLore: true`. A lore question: the user's words hold one of a small fixed list
    (`lore`, `history`, `behaviour`/`behavior`, `ecology`, `society`, `culture`, `tell me about`, `what is * like`,
    `what do * want`, `where do * live`). The list is a constant with tests.
-4. **Offer line on prose tools.** `search_dnd` and `search_lore` results that are entity hits carry the same
+4. **Offer line on prose tools.** `search_dnd` results that are entity hits (`search_lore` returns prose only) carry the same
    "Lore available" line `search_entities` uses, with one batched lore fetch.

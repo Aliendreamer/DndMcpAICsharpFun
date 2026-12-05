@@ -21,4 +21,4 @@ Owner asked to clear the small technical leftovers. Recon:
 ## Impact
 
 `MonsterCanonicalTextRenderer`, `MonsterFields` if needed, `books/canonical/tce*.json`, `NamedEntityBackstopChatClient`,
-`DndMcpTools` (`search_dnd`, `search_lore`).
+`DndMcpTools` (`search_dnd`).
