@@ -68,7 +68,7 @@ public sealed partial class EntityRetrievalService(
     // The first results carry enough text to answer from: the chat model almost never asks for the rest of a cut
     // text, and fills the gap from memory. Bounded, because two searches share the chat's 8k context.
     private const int WideResults = 3;
-    private const int NamedChars = 3000;
+    internal const int NamedChars = 3000;
     private const int WideChars = EntityTextPieces.MaxChars;
     private const int SnippetChars = 240;
 

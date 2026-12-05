@@ -218,6 +218,36 @@ public sealed class DndMcpTools(
             results = list;
         }
 
+        // The query is exactly an entry's name: that non-Lore entry comes before every same-named Lore hit (the stat
+        // block before its lore), with its full entry text up to the named budget, because the search gave it a
+        // snippet by its lower position.
+        var named = new Dictionary<string, string>(StringComparer.Ordinal);
+        {
+            var wanted = NamedEntityLookup.Normal(query);
+            var list = results.ToList();
+            var loreAt = list.FindIndex(r => r.Type == EntityType.Lore && NamedEntityLookup.Normal(r.Name) == wanted);
+            if (loreAt >= 0)
+            {
+                var moving = list.Select((r, i) => (r, i))
+                    .Where(x => x.i > loreAt && x.r.Type != EntityType.Lore && !sections.ContainsKey(x.r.Id)
+                        && NamedEntityLookup.Normal(x.r.Name) == wanted)
+                    .Select(x => x.r).ToList();
+                foreach (var r in moving)
+                {
+                    if (!entries.TryGetValue(r.Id, out var full))
+                        entries[r.Id] = full = (await entityService.GetByIdAsync(r.Id, ct))?.Envelope.CanonicalText;
+                    if (full is null) continue;
+                    named[r.Id] = full.Length > EntityRetrievalService.NamedChars ? full[..EntityRetrievalService.NamedChars] + "…" : full;
+                }
+                if (moving.Count > 0)
+                {
+                    list.RemoveAll(moving.Contains);
+                    list.InsertRange(loreAt, moving);
+                    results = list;
+                }
+            }
+        }
+
         // A long class or subclass that heads no feature the query names shows the piece of its text that matches
         // the most of the query's words (the metamagic options of a sorcerer asked about by name).
         var pieces = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -230,6 +260,7 @@ public sealed class DndMcpTools(
 
         var shown = sections.ToDictionary(kv => kv.Key, kv => kv.Value.Text, StringComparer.Ordinal);
         foreach (var kv in pieces) shown[kv.Key] = kv.Value;
+        foreach (var kv in named) shown[kv.Key] = kv.Value;
         var offers = new Dictionary<string, string>(StringComparer.Ordinal);
         var loreById = await FetchLoreAsync(results.SelectMany(r => r.RelatedLore ?? []), ct);
         foreach (var r in results)

@@ -413,8 +413,10 @@ public class DndMcpToolsTests
         var json = await MakeTools(entity: entities).search_entities("basilisk", topK: 3, edition: "2014");
 
         using var doc = System.Text.Json.JsonDocument.Parse(json);
-        doc.RootElement[0].GetProperty("id").GetString().Should().Be("mm.lore.basilisk");
-        doc.RootElement[1].GetProperty("id").GetString().Should().Be("xmm.lore.basilisk");
+        // The 2014 edition leads (the 2014 stat block, then its lore), and the 2024 lore trails.
+        doc.RootElement[0].GetProperty("id").GetString().Should().Be("mm.monster.basilisk");
+        doc.RootElement[1].GetProperty("id").GetString().Should().Be("mm.lore.basilisk");
+        doc.RootElement[2].GetProperty("id").GetString().Should().Be("xmm.lore.basilisk");
     }
 
     private sealed class ClassTextService(
@@ -1262,5 +1264,60 @@ public class DndMcpToolsTests
         (await tools.get_entity("mm14.monster.doppelganger")).Should().Contain("Lore available: Doppelganger (p.83)\"");
         using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true));
         doc.RootElement.GetProperty("lore").GetString().Should().Be("[Lore: Doppelganger, p.83]\nThey mimic folk.");
+    }
+
+    private static EntityEnvelope BasiliskEnvelope(string id, EntityType type, string text) =>
+        new(id, type, "Basilisk", "MM", "Edition2014", 24,
+            new FirstAppearance("MM", "Edition2014"), [], [], text, default);
+
+    private static EntitySearchResult Snip(string id, EntityType type, string name, string text) =>
+        new(id, type, name, "MM", "Edition2014", 24, [], text, 0.9f);
+
+    private const string PetrifyingGaze = "Petrifying Gaze DC 12 Constitution saving throw";
+
+    [Fact]
+    public async Task Named_entry_moves_before_same_named_lore_with_full_text()
+    {
+        var full = new string('x', 300) + " " + PetrifyingGaze;
+        var entities = new ByIdEntityService(
+            [BasiliskEnvelope("mm.lore.basilisk", EntityType.Lore, "Basilisk lore"),
+             BasiliskEnvelope("mm.monster.basilisk", EntityType.Monster, full)],
+            [Snip("mm.lore.basilisk", EntityType.Lore, "Basilisk", "Basilisk lore wide"),
+             Snip("mm.monster.other", EntityType.Monster, "Other", "other"),
+             Snip("mm.monster.basilisk", EntityType.Monster, "Basilisk", full[..240] + "…")]);
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("basilisk", topK: 3, edition: "2014"));
+
+        doc.RootElement[0].GetProperty("id").GetString().Should().Be("mm.monster.basilisk");
+        doc.RootElement[0].GetProperty("text").GetString().Should().Contain(PetrifyingGaze);
+        doc.RootElement[1].GetProperty("id").GetString().Should().Be("mm.lore.basilisk");
+        doc.RootElement[2].GetProperty("id").GetString().Should().Be("mm.monster.other");
+    }
+
+    [Fact]
+    public async Task Not_exact_name_keeps_order()
+    {
+        var entities = new ByIdEntityService(
+            [BasiliskEnvelope("mm.monster.basilisk", EntityType.Monster, new string('x', 300) + PetrifyingGaze)],
+            [Snip("mm.lore.basilisk", EntityType.Lore, "Basilisk", "lore"),
+             Snip("mm.monster.basilisk", EntityType.Monster, "Basilisk", "snippet")]);
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("basilisk eyes", topK: 3, edition: "2014"));
+
+        doc.RootElement[0].GetProperty("id").GetString().Should().Be("mm.lore.basilisk");
+        doc.RootElement[1].GetProperty("text").GetString().Should().NotContain(PetrifyingGaze);
+    }
+
+    [Fact]
+    public async Task Lore_only_name_unchanged()
+    {
+        var entities = new ByIdEntityService([],
+            [Snip("mm.lore.basilisk", EntityType.Lore, "Basilisk", "lore"),
+             Snip("mm.monster.cockatrice", EntityType.Monster, "Cockatrice", "c")]);
+
+        using var doc = Parse(await MakeTools(entity: entities).search_entities("basilisk", topK: 3, edition: "2014"));
+
+        doc.RootElement[0].GetProperty("id").GetString().Should().Be("mm.lore.basilisk");
+        doc.RootElement[1].GetProperty("id").GetString().Should().Be("mm.monster.cockatrice");
     }
 }
