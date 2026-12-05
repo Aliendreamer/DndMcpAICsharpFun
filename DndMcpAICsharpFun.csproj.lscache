@@ -110,6 +110,7 @@ Domain/
  Hero.cs
  IngestionRecord.cs
  IngestionStatus.cs
+ McpApiKey.cs
  Note.cs
  StructuredFacts.cs
  TocSectionEntry.cs
@@ -193,6 +194,7 @@ Features/
   ChatRepository.cs
   ChatSources.cs
   ChatTurnTrace.cs
+  CompanionToolset.cs
   ConversationNotesWriter.cs
   DndChatService.cs
   EditionPinnedTools.cs
@@ -406,6 +408,7 @@ Features/
    CanonicalBookLocks.cs
    EntityOverrides.cs
    LeadInLore.cs
+   LoreLinker.cs
    OverrideMerger.cs
    OverrideMigration.cs
    OverridesApplier.cs
@@ -433,7 +436,11 @@ Features/
   SettingLoreService.cs
  Mcp/
   DndMcpTools.cs
+  McpApiKeyRepository.cs
   McpAuthMiddleware.cs
+  McpCaller.cs
+  McpCallerTools.cs
+  McpEditionRules.cs
   McpOptions.cs
  Npc/
   GeneratedNpc.cs
@@ -570,6 +577,8 @@ Migrations/
  20261129100407_AddChatNotes.Designer.cs
  20261201210749_AddChatTurnSources.cs
  20261201210749_AddChatTurnSources.Designer.cs
+ 20261205103357_AddMcpApiKeys.cs
+ 20261205103357_AddMcpApiKeys.Designer.cs
  AppDbContextModelSnapshot.cs
 obj/Debug/net10.0/
  .NETCoreApp,Version=v10.0.AssemblyAttributes.cs
@@ -691,6 +700,7 @@ CompanionUI/
   Chat.razor
   Heroes.razor
   Login.razor
+  McpAccess.razor
   Register.razor
   Scratch.razor
  _Imports.razor

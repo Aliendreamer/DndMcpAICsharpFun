@@ -111,6 +111,7 @@ Chat/
  ChatRateLimiterTests.cs
  ChatRepositoryTests.cs
  ChatSourcesTests.cs
+ ChatToolSnapshotTests.cs
  ChatTurnTraceTests.cs
  ConversationNotesWriterTests.cs
  DndChatServiceTests.cs
@@ -217,9 +218,7 @@ Entities/
   FivetoolsSourceRegistryTests.cs
   HeadingDespacerTests.cs
   ReindexEntityTests.cs
- Mcp/
-  DndMcpToolsTests.cs
-  McpAuthMiddlewareTests.cs
+ Mcp/DndMcpToolsTests.cs
  Retrieval/
   EntityRetrievalEndpointsTests.cs
   EntityRetrievalServiceRerankerTests.cs
@@ -305,7 +304,11 @@ Lore/
  SettingCatalogTests.cs
  SettingLoreScopingIntegrationTests.cs
  SettingLoreServiceTests.cs
-Mcp/ResolveCharacterFeatureToolTests.cs
+Mcp/
+ McpAuthMiddlewareTests.cs
+ McpListEntitiesEditionTests.cs
+ McpParityTests.cs
+ ResolveCharacterFeatureToolTests.cs
 ModelEval/
  AttributionTests.cs
  BaselineComparerTests.cs
@@ -318,6 +321,7 @@ ModelEval/
  StubToolBindingTests.cs
  SymptomChecksTests.cs
 Npc/
+ NpcEditionTests.cs
  NpcGenerationIntegrationTests.cs
  NpcGenerationServicePartyTests.cs
  NpcGenerationServiceTests.cs
@@ -336,6 +340,7 @@ Persistence/
  ClassFeaturesResolutionIntegrationTests.cs
  ClassResourcesResolutionIntegrationTests.cs
  HeroSnapshotMulticlassRoundTripTests.cs
+ McpApiKeyRepositoryTests.cs
  MulticlassSlotTableSeederTests.cs
  PostgresFixture.cs
  ProjectedDraconicResolutionIntegrationTests.cs
@@ -349,17 +354,20 @@ Programmatic/
  BookExtractorClientTests.cs
  ExtractProgrammaticEndpointTests.cs
  LeadInLoreTests.cs
+ LoreLinkerTests.cs
  OverrideMergerTests.cs
  OverrideMigrationTests.cs
  OverridesApplierTests.cs
  OverridesStoreTests.cs
  ProgrammaticExtractionRunnerTests.cs
+ SyncRelatedLoreEndpointTests.cs
  TextMatchTests.cs
  TrimRescueTests.cs
 Resolution/
  ArmorCatalogTests.cs
  ArmorClassResolutionTests.cs
  BreathWeaponRulesTests.cs
+ EditionCharacterFactsTests.cs
  MulticlassRulesTests.cs
  MulticlassSpellcastingTests.cs
  ResolveMulticlassValidityTests.cs
@@ -411,6 +419,7 @@ VectorStore/
  Entities/
   ItemTypeFilterIntegrationTests.cs
   QdrantEntityMultivectorTests.cs
+  QdrantEntityRelatedLoreTests.cs
   QdrantEntityVectorStoreScrollTests.cs
   QdrantEntityVectorStoreStalePurgeTests.cs
   QdrantFixture.cs
