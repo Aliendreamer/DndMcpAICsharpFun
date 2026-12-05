@@ -1,0 +1,178 @@
+[
+ {
+  "id": "egw.race.aarakocra",
+  "type": "Race",
+  "name": "Aarakocra",
+  "sourceBook": "EGW",
+  "edition": "Edition2014",
+  "page": 167,
+  "firstAppearedIn": {
+   "book": "EGW",
+   "edition": "Edition2014",
+   "page": 167
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "AARAKOCRA TRAITS\nBeing able to fly at high speed at 1st level is exception-\nally effective in certain circumstances and exceedingly\ndangerous in others. Keep th",
+  "fields": {},
+  "checks": []
+ },
+ {
+  "id": "egw.lore.aarakocra",
+  "type": "Lore",
+  "name": "Aarakocra",
+  "sourceBook": "EGW",
+  "edition": "Edition2014",
+  "page": 166,
+  "firstAppearedIn": {
+   "book": "EGW",
+   "edition": "Edition2014",
+   "page": 166
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "AARAKOCRA\nMany people across Wildemount consider the winged aarakocra to be a myth, so infrequently do they descend from their lofty aeries to deal with wingles",
+  "fields": {
+   "entries": [
+    "Many people across Wildemount consider the winged aarakocra to be a myth, so infrequently do they descend from their lofty aeries to deal with wingless folk. Wh"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "egw.lore.aarakocra-in-the-dwendalian-empire",
+  "type": "Lore",
+  "name": "Aarakocra in the Dwendalian Empire",
+  "sourceBook": "EGW",
+  "edition": "Edition2014",
+  "page": 166,
+  "firstAppearedIn": {
+   "book": "EGW",
+   "edition": "Edition2014",
+   "page": 166
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "AARAKOCRA IN THE DwendalIAn EmPIRe\nWithin the empire, most aarakocra keep to the hidden settlement of Vol'antim in the Cyrios Mountains. The appearance of an aa",
+  "fields": {
+   "entries": [
+    "Within the empire, most aarakocra keep to the hidden settlement of Vol'antim in the Cyrios Mountains. The appearance of an aarakocra is seen as a blessing in th"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "egw.lore.aarakocra-on-the-menagerie-coast",
+  "type": "Lore",
+  "name": "Aarakocra on the Menagerie Coast",
+  "sourceBook": "EGW",
+  "edition": "Edition2014",
+  "page": 166,
+  "firstAppearedIn": {
+   "book": "EGW",
+   "edition": "Edition2014",
+   "page": 166
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "AARAKOCRA ON THE MENAGERIE COAST\nThe few aarakocra who descend from the Cyrios Mountains or emerge from the canopy of the Quoraska Jungle for longer than a day ",
+  "fields": {
+   "entries": [
+    "The few aarakocra who descend from the Cyrios Mountains or emerge from the canopy of the Quoraska Jungle for longer than a day or two are often swept up in the "
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "egw.lore.aarakocra-in-xhorhas",
+  "type": "Lore",
+  "name": "Aarakocra in Xhorhas",
+  "sourceBook": "EGW",
+  "edition": "Edition2014",
+  "page": 166,
+  "firstAppearedIn": {
+   "book": "EGW",
+   "edition": "Edition2014",
+   "page": 166
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "AARAkOCRA IN XHOrHAS\nAarakocra are native to the mountains and jungles of western Wildemount, and have precious few settlements in the mountains surrounding Xho",
+  "fields": {
+   "entries": [
+    "Aarakocra are native to the mountains and jungles of western Wildemount, and have precious few settlements in the mountains surrounding Xhorhas. The average Kry"
+   ]
+  },
+  "checks": []
+ },
+ {
+  "id": "egw.lore.aarakocra-names",
+  "type": "Lore",
+  "name": "Aarakocra Names",
+  "sourceBook": "EGW",
+  "edition": "Edition2014",
+  "page": 166,
+  "firstAppearedIn": {
+   "book": "EGW",
+   "edition": "Edition2014",
+   "page": 166
+  },
+  "revisedIn": [],
+  "settingTags": [],
+  "dataSource": "programmatic",
+  "authority": "book",
+  "srd": false,
+  "srd52": false,
+  "basicRules2024": false,
+  "needsReview": false,
+  "disposition": "Accepted",
+  "keywords": [],
+  "canonicalText": "AARAKOCRA NAMES\nAs with much of their speech, aarakocra names include clicks, trills, and whistles to the point that other peoples have a difficult time pronoun",
+  "fields": {
+   "entries": [
+    "As with much of their speech, aarakocra names include clicks, trills, and whistles to the point that other peoples have a difficult time pronouncing them. Typic"
+   ]
+  },
+  "checks": []
+ }
+]

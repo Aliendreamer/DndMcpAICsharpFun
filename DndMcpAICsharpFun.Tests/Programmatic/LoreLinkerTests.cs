@@ -71,8 +71,50 @@ public class LoreLinkerTests
         tyrant.RelatedLore.Should().Equal("mm14.lore.death-tyrant", "mm14.lore.a-death-tyrant-s-lair");
         tyrant.Checks.Should().NotContain(c => c.Name == LoreLinker.ByPageCheck);
 
-        var dwarf = Get(LoreLinker.Link(Load("phb14")), "phb14.race.dwarf");
-        dwarf.RelatedLore.Should().Equal("phb14.lore.dwarf", "phb14.lore.short-and-stout");
+    }
+
+    [Fact]
+    public void NonMonster_same_page_followon_needs_shared_word()
+    {
+        // Real phb14: "Short and Stout" (p.19) follows "Dwarf" on the same page but shares no word with the race name.
+        Get(LoreLinker.Link(Load("phb14")), "phb14.race.dwarf").RelatedLore.Should().Equal("phb14.lore.dwarf");
+        // Real egw: the Aarakocra subsections share the word, so they follow on the same page.
+        Get(LoreLinker.Link(Load("egw")), "egw.race.aarakocra").RelatedLore.Should().Equal(
+            "egw.lore.aarakocra", "egw.lore.aarakocra-in-the-dwendalian-empire", "egw.lore.aarakocra-on-the-menagerie-coast",
+            "egw.lore.aarakocra-in-xhorhas", "egw.lore.aarakocra-names");
+        // A monster keeps its same-page subsections without a shared word (the beholder's lair here).
+        Get(LoreLinker.Link(Load("mm14")), "mm14.monster.beholder").RelatedLore.Should().Contain("mm14.lore.a-beholder-s-lair");
+    }
+
+    [Fact]
+    public void Cap_keeps_direct_links_before_followons()
+    {
+        static EntityEnvelope Make(string id, EntityType type, string name, int page) =>
+            Get(Load("phb14"), "phb14.feat.alert") with { Id = id, Type = type, Name = name, Page = page };
+        var book = new List<EntityEnvelope> { Make("t.monster.zog", EntityType.Monster, "Zog", 20), Make("t.lore.zog", EntityType.Lore, "Zog", 5) };
+        for (var n = 1; n <= 6; n++) book.Add(Make($"t.lore.sub{n}", EntityType.Lore, $"Section {n}", 5));
+        book.Add(Make("t.lore.zog2", EntityType.Lore, "Zog", 30)); // a later exact-name lore must survive the cap
+        var zog = Get(LoreLinker.Link(book), "t.monster.zog");
+        zog.RelatedLore.Should().Equal("t.lore.zog", "t.lore.sub1", "t.lore.sub2", "t.lore.sub3", "t.lore.sub4", "t.lore.zog2");
+    }
+
+    [Fact]
+    public void Rejected_relatedLore_override_keeps_page_only_flag()
+    {
+        var o = new EntityOverrides([new FieldOverride("mm14.monster.beholder", "relatedLore", J("\"bad\""), null, "oops", At, true)], []);
+        var plain = Get(OverrideMerger.Apply(Load("mm14"), EntityOverrides.Empty).Entities, "mm14.monster.beholder");
+        var r = Get(OverrideMerger.Apply(Load("mm14"), o).Entities, "mm14.monster.beholder");
+        r.RelatedLore.Should().Equal(plain.RelatedLore);
+        r.Checks.Should().Contain(c => c.Name == OverrideMerger.UnappliedCheck)
+            .And.Contain(c => c.Name == LoreLinker.ByPageCheck);
+        r.Disposition.Should().Be(EntityDisposition.NeedsReview);
+    }
+
+    [Fact]
+    public void Crossed_page_names_are_not_repeated_in_the_check()
+    {
+        var reason = Get(LoreLinker.Link(Load("mm14")), "mm14.monster.beholder").Checks.Single(c => c.Name == LoreLinker.ByPageCheck).Reason;
+        reason.Split("Lair Actions").Length.Should().Be(2);
     }
 
     [Fact]

@@ -89,7 +89,9 @@ public static class OverrideMerger
                 // A recorded baseline of JSON null means "no list yet", the same as an absent one.
                 var applied = ov.Extracted is { ValueKind: JsonValueKind.Null } ? ov with { Extracted = null, ExtractedAbsent = true } : ov;
                 var next = ApplyOne(before, e, applied, reapply, retired);
-                if (!ReferenceEquals(next, e)) e = next with { Checks = next.Checks.Where(c => c.Name != LoreLinker.ByPageCheck).ToList() };
+                // The page-only flag goes only when the override really replaced the computed list (not when it was rejected).
+                var replaced = !ReferenceEquals(next, e) && !(next.RelatedLore ?? []).SequenceEqual(e.RelatedLore ?? []);
+                e = replaced ? next with { Checks = next.Checks.Where(c => c.Name != LoreLinker.ByPageCheck).ToList() } : next;
             }
             if (!ReferenceEquals(e, linked[i]) || e.Checks.Count != result[i].Checks.Count)
                 e = Derive(e, o, mine.Count);

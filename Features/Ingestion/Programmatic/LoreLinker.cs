@@ -112,10 +112,11 @@ public static class LoreLinker
 
             var linked = new HashSet<int>(direct[i]);
             var crossed = new List<LoreRef>();
+            var isMonster = e.Type == EntityType.Monster;
+            var entityWords = WordsOf(e.Name).Where(w => !Filler.Contains(w) && w.Length > 2).ToHashSet(StringComparer.Ordinal);
             foreach (var start in byName[i].Order())
             {
                 var anchor = byIndex[start];
-                var entityWords = WordsOf(e.Name).Where(w => !Filler.Contains(w) && w.Length > 2).ToHashSet(StringComparer.Ordinal);
                 for (var j = start + 1; j < book.Count; j++)
                 {
                     if (book[j].Type != EntityType.Lore) break;
@@ -123,15 +124,24 @@ public static class LoreLinker
                     if (direct[i].Contains(j)) continue;
                     if (owned.Contains(j) || !SameBook(next.Entity, e)) break;
                     var gap = next.Entity.Page - anchor.Entity.Page;
-                    if (gap == 1 && (GenericSubsections.Contains(next.Key) || next.Words.Any(entityWords.Contains))) crossed.Add(next);
-                    else if (gap != 0) break;
+                    var sharesWord = next.Words.Any(entityWords.Contains);
+                    // A creature's same-page subsections are its own; for everything else, and across a page, evidence is needed.
+                    var samePage = gap == 0 && (isMonster || sharesWord);
+                    var nextPage = gap == 1 && ((isMonster && GenericSubsections.Contains(next.Key)) || sharesWord);
+                    if (nextPage) crossed.Add(next);
+                    else if (!samePage) break;
                     linked.Add(j);
                 }
             }
 
-            // At most MaxLinks, in page order.
-            var kept = linked.OrderBy(j => byIndex[j].Entity.Page ?? int.MaxValue).ThenBy(j => j).Take(MaxLinks).ToList();
-            crossed = crossed.Where(c => kept.Contains(c.Index)).ToList();
+            // At most MaxLinks: direct (name, family) links first, then follow-on, each in page order; output in page order.
+            static int PageOf(LoreRef l) => l.Entity.Page ?? int.MaxValue;
+            var kept = direct[i].OrderBy(j => PageOf(byIndex[j])).ThenBy(j => j)
+                .Concat(linked.Except(direct[i]).OrderBy(j => PageOf(byIndex[j])).ThenBy(j => j))
+                .Take(MaxLinks)
+                .OrderBy(j => PageOf(byIndex[j])).ThenBy(j => j)
+                .ToList();
+            crossed = crossed.Where(c => kept.Contains(c.Index)).DistinctBy(c => c.Index).ToList();
             var ids = kept.Select(j => byIndex[j].Entity.Id).ToList();
             var checks = e.Checks;
             if (crossed.Count > 0)
