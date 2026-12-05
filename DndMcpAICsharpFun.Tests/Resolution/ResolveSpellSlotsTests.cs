@@ -43,7 +43,7 @@ public sealed class ResolveSpellSlotsTests(PostgresFixture pg) : IAsyncLifetime
 
         var heroes = new HeroRepository(dbf);
         var svc = new CharacterResolutionService(dbf, heroes);
-        return await svc.ResolveAsync(snapshotId, "spell slots");
+        return await svc.ResolveAsync(snapshotId, "spell slots", DndVersion.Edition2014);
     }
 
     // ─── tests ──────────────────────────────────────────────────────────────

@@ -70,7 +70,7 @@ public sealed class ProjectedDraconicResolutionIntegrationTests(PostgresFixture 
         var snapshotId = await SeedBlackDragonbornAsync(level: 5);
         var svc = BuildService();
 
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon");
+        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014);
 
         fact.Confidence.Should().Be("ok", "the projected normalized table + choiceset fully drive resolution");
         fact.Value.Should().Contain("5 by 30 ft. line");

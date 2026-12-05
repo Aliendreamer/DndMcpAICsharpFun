@@ -41,7 +41,7 @@ public sealed class SubclassSpellsResolutionIntegrationTests(PostgresFixture pg)
         var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 2).Select(s => s.Id).FirstAsync();
 
         var svc = new CharacterResolutionService(dbf, new HeroRepository(dbf));
-        var fact = await svc.ResolveAsync(snapId, "subclass spells");
+        var fact = await svc.ResolveAsync(snapId, "subclass spells", DndVersion.Edition2014);
 
         fact.Confidence.Should().Be("ok");
         fact.Value.Should().Contain("bless").And.Contain("cure wounds")
@@ -72,7 +72,7 @@ public sealed class SubclassSpellsResolutionIntegrationTests(PostgresFixture pg)
         var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 20).Select(s => s.Id).FirstAsync();
 
         var svc = new CharacterResolutionService(dbf, new HeroRepository(dbf));
-        var fact = await svc.ResolveAsync(snapId, "subclass spells");
+        var fact = await svc.ResolveAsync(snapId, "subclass spells", DndVersion.Edition2014);
 
         fact.Confidence.Should().Be("needsReview");
         fact.Components.Should().ContainSingle(c => c.Label == "Life Domain" && c.Value.Contains("ambiguous"));

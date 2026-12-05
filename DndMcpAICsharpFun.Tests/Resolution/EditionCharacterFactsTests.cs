@@ -103,6 +103,38 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
         fact.Components[0].Provenance!.BlockId.Should().Be("phb24.block.multiclassing");
     }
 
+    // Source: 5etools XPHB class tables (projected as phb24.table.*): columns "Cantrips" / "Prepared Spells".
+    [Fact]
+    public async Task SpellCount_2024_reads_cantrips_and_prepared_spells_from_the_phb24_row()
+    {
+        await SeedBookTablesAsync("XPHB", "Edition2024", "phb24.table.wizard");
+        var sheet = new CharacterSheet
+        {
+            Classes = [new ClassLevel { Class = "Wizard", Level = 5 }],
+            Intelligence = 16,
+        };
+        var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
+
+        var fact = await svc.ResolveForUserAsync(id, 1, "spell count");
+
+        // 2024 Wizard L5: 4 cantrips, 9 prepared spells (table row), not the 2014 mod+level formula.
+        fact.Value.Should().Contain("9 prepared").And.Contain("4 cantrips");
+        fact.Components.Should().ContainSingle(c => c.Label == "Wizard" && c.Provenance != null);
+    }
+
+    [Fact]
+    public async Task ClassResources_2024_do_not_list_cantrips_or_prepared_spells()
+    {
+        await SeedBookTablesAsync("XPHB", "Edition2024", "phb24.table.bard");
+        var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Bard", Level = 5 }] };
+        var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
+
+        var fact = await svc.ResolveForUserAsync(id, 1, "class resources");
+
+        fact.Value.Should().Contain("Bardic Die");
+        fact.Value.Should().NotContain("Cantrips").And.NotContain("Prepared Spells");
+    }
+
     [Theory]
     // phb24.race.dragonborn (p.186): 1d10, +1d10 at character levels 5, 11 and 17; DC 8 + Con mod + Proficiency Bonus.
     [InlineData(4, "1d10")]
@@ -151,6 +183,25 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
 
         var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon");
 
+        fact.Components.Single(c => c.Label == "damageType").Value.Should().Be(type);
+    }
+
+    [Theory]
+    [InlineData("Red Dragon", "Fire")]                        // suffix form
+    [InlineData("phb24.choiceset.draconic-ancestry:Blue", "Lightning")] // choiceset:key form
+    [InlineData("phb24.choiceset.draconic-ancestry:Silver Dragon", "Cold")]
+    public async Task BreathWeapon_2024_parses_suffix_and_choiceset_key_forms(string ancestry, string type)
+    {
+        var sheet = new CharacterSheet
+        {
+            Classes = [new ClassLevel { Class = "Fighter", Level = 3 }],
+            ResolvedChoices = new Dictionary<string, string> { ["ancestry"] = ancestry },
+        };
+        var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
+
+        var fact = await svc.ResolveForUserAsync(id, 1, "breath weapon");
+
+        fact.Confidence.Should().Be("ok");
         fact.Components.Single(c => c.Label == "damageType").Value.Should().Be(type);
     }
 

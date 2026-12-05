@@ -95,7 +95,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         var svc = BuildService();
 
         // Act
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon");
+        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014);
 
         // Assert value contains the key substrings
         fact.Confidence.Should().Be("ok");
@@ -126,7 +126,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         var svc = BuildService();
 
         // Act
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon");
+        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014);
 
         // Assert
         fact.Confidence.Should().Be("ok");
@@ -147,7 +147,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         var svc = BuildService();
 
         // Act
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon");
+        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014);
 
         // Assert
         fact.Confidence.Should().Be("ok");
@@ -181,7 +181,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         var svc = BuildService();
 
         // Act
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon");
+        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014);
 
         // Assert
         fact.Confidence.Should().Be("needsReview");
@@ -214,7 +214,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         var svc = BuildService();
 
         // Act
-        var act = async () => await svc.ResolveAsync(snapshotId, "fireball");
+        var act = async () => await svc.ResolveAsync(snapshotId, "fireball", DndVersion.Edition2014);
 
         // Assert
         await act.Should().ThrowAsync<NotSupportedException>()

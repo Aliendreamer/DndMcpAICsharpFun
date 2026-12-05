@@ -42,7 +42,7 @@ public sealed class ResolveSpellSaveDcTests(PostgresFixture pg) : IAsyncLifetime
 
         var heroes = new HeroRepository(dbf);
         var svc = new CharacterResolutionService(dbf, heroes);
-        return await svc.ResolveAsync(snapshotId, feature);
+        return await svc.ResolveAsync(snapshotId, feature, DndVersion.Edition2014);
     }
 
     private Task<ResolvedFact> ResolveSpellSaveDcForSheet(CharacterSheet sheet) =>

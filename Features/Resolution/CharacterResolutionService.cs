@@ -37,14 +37,15 @@ public sealed class CharacterResolutionService(
     public async Task<ResolvedFact> ResolveAsync(
         long heroSnapshotId,
         string feature,
+        DndVersion edition,
         CancellationToken ct = default)
     {
         var snapshot = await heroes.GetSnapshotAsync(heroSnapshotId);
         if (snapshot is null)
             throw new InvalidOperationException("snapshot not found");
 
-        // No campaign/edition on this path (internal, non-user); the 2014 rules, as before.
-        return await ResolveForSheetAsync(snapshot.Sheet, feature, DndVersion.Edition2014, ct);
+        // Internal, non-user path: no campaign to read the edition from, so the caller states it.
+        return await ResolveForSheetAsync(snapshot.Sheet, feature, edition, ct);
     }
 
     /// <summary>
@@ -413,7 +414,7 @@ public sealed class CharacterResolutionService(
 
     private static readonly HashSet<string> NonResourceColumns = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Level", "Proficiency Bonus", "Features", "Cantrips Known", "Spells Known",
+        "Level", "Proficiency Bonus", "Features", "Cantrips Known", "Spells Known", "Cantrips", "Prepared Spells",
         "Spell Slots", "Slot Level", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th",
     };
 
@@ -519,8 +520,11 @@ public sealed class CharacterResolutionService(
                 return null;
             }
 
-            var known = Cell("Spells Known");
-            var cantrips = Cell("Cantrips Known");
+            // 2014 tables say "Spells Known"/"Cantrips Known"; the 2024 PHB says "Prepared Spells"/"Cantrips".
+            var preparedCol = edition == DndVersion.Edition2024 ? Cell("Prepared Spells") : null;
+            var known = preparedCol ?? Cell("Spells Known");
+            var knownLabel = preparedCol is not null ? "prepared" : "known";
+            var cantrips = Cell("Cantrips Known") ?? Cell("Cantrips");
             var ability = MulticlassSpellcasting.SpellcastingAbility(c.Class);
 
             List<string> Parts(string head) =>
@@ -529,7 +533,7 @@ public sealed class CharacterResolutionService(
 
             if (known is not null && !string.IsNullOrWhiteSpace(known.Value))
             {
-                var val = string.Join(", ", Parts($"{known.Value} known"));
+                var val = string.Join(", ", Parts($"{known.Value} {knownLabel}"));
                 components.Add(new ResolvedComponent(c.Class, val, known.Provenance));
                 rendered.Add($"{c.Class}: {val}");
                 contributed = true;
@@ -612,9 +616,6 @@ public sealed class CharacterResolutionService(
     /// Deterministic multiclass-validity answer for a target class: prerequisite check + reduced
     /// proficiency subset. Pure (no DB) so it serves non-caster combos with zero spellcasting.
     /// </summary>
-    public static ResolvedFact ResolveMulticlassValidity(CharacterSheet sheet, string targetClass) =>
-        ResolveMulticlassValidity(sheet, targetClass, DndVersion.Edition2014);
-
     public static ResolvedFact ResolveMulticlassValidity(CharacterSheet sheet, string targetClass, DndVersion edition)
     {
         var prereq = MulticlassRules.CanMulticlassInto(targetClass, sheet, edition);
@@ -633,9 +634,6 @@ public sealed class CharacterResolutionService(
     /// The general rule when no saved hero is given (heroSnapshotId 0): "which ability scores do I need to multiclass
     /// into monk" asked in a chat with no hero. The model calls the multiclass tool anyway; a failure left it guessing.
     /// </summary>
-    public static ResolvedFact ResolveMulticlassRequirement(string targetClass) =>
-        ResolveMulticlassRequirement(targetClass, DndVersion.Edition2014);
-
     public static ResolvedFact ResolveMulticlassRequirement(string targetClass, DndVersion edition)
     {
         var requirement = MulticlassRules.Requirement(targetClass, edition);
