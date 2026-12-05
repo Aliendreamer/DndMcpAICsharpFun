@@ -68,7 +68,7 @@ public sealed class CrossEncoderReranker(
         });
 
     // Pair encoding fed to the ONNX model: [CLS] query [SEP] passage [SEP], truncated to MaxTokens (no padding).
-    internal static (int[] InputIds, int[] TypeIds) Encode(BertTokenizer tokenizer, string query, string passage)
+    internal static (int[] InputIds, int[] TypeIds, long[] AttentionMask) Encode(BertTokenizer tokenizer, string query, string passage)
     {
         var queryIds = tokenizer.EncodeToIds(query, addSpecialTokens: false,
             considerPreTokenization: true, considerNormalization: true);
@@ -83,12 +83,15 @@ public sealed class CrossEncoderReranker(
             combined = combined[..MaxTokens];
             typeIds = typeIds[..MaxTokens];
         }
-        return (combined, typeIds);
+        // Single unpadded sequence: every position is a real token.
+        var attentionMask = new long[combined.Length];
+        Array.Fill(attentionMask, 1L);
+        return (combined, typeIds, attentionMask);
     }
 
     private float ScorePair(string query, string passage)
     {
-        var (combined, typeIds) = Encode(_tokenizer!, query, passage);
+        var (combined, typeIds, mask) = Encode(_tokenizer!, query, passage);
 
         var seq = combined.Length;
         var inputIds = new DenseTensor<long>(seq);
@@ -98,7 +101,7 @@ public sealed class CrossEncoderReranker(
         for (var j = 0; j < seq; j++)
         {
             inputIds[j] = combined[j];
-            attentionMask[j] = 1;
+            attentionMask[j] = mask[j];
             tokenTypeIds[j] = typeIds[j];
         }
 
