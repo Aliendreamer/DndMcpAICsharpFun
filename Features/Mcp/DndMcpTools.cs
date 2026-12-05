@@ -19,8 +19,11 @@ public sealed class DndMcpTools(
     IEntityRetrievalService entityService,
     IFusedRetrievalService fusedService,
     NamedEntityLookup? lookup = null,
-    McpRequestEdition? requestEdition = null)
+    McpRequestEdition? requestEdition = null,
+    Microsoft.Extensions.Options.IOptions<RetrievalOptions>? retrieval = null)
 {
+    private int WholeMaxChars => retrieval?.Value.EntityWholeMaxChars ?? 14000;
+
     // A model reads this, not a browser: "1d6 + 4" must not arrive as "1d6 + 4".
     private static readonly JsonSerializerOptions _json = new()
     {
@@ -157,7 +160,7 @@ public sealed class DndMcpTools(
             {
                 entries[env.Id] = env.CanonicalText;
                 results = [new EntitySearchResult(env.Id, env.Type, env.Name, env.SourceBook, env.Edition, env.Page,
-                    env.SettingTags, "", 1f), .. results];
+                    env.SettingTags, "", 1f, RelatedLore: env.RelatedLore), .. results];
                 added = true;
                 fetchedById.Add(env.Id);
             }
@@ -199,7 +202,7 @@ public sealed class DndMcpTools(
                 var at = list.FindIndex(r => r.Id == hit.Id);
                 var snippet = env.CanonicalText.Length > CounterpartChars ? env.CanonicalText[..CounterpartChars] + "…" : env.CanonicalText;
                 list.Insert(at, new EntitySearchResult(env.Id, env.Type, env.Name, env.SourceBook,
-                    env.Edition, env.Page, env.SettingTags, snippet, 1f));
+                    env.Edition, env.Page, env.SettingTags, snippet, 1f, RelatedLore: env.RelatedLore));
                 // The count holds: the lowest-ranked other-edition result goes (never a Lore or chat-edition one, nor
                 // another counterpart); when only the hit itself is left, the counterpart replaces it.
                 if (list.Count > topK)
@@ -227,7 +230,10 @@ public sealed class DndMcpTools(
 
         var shown = sections.ToDictionary(kv => kv.Key, kv => kv.Value.Text, StringComparer.Ordinal);
         foreach (var kv in pieces) shown[kv.Key] = kv.Value;
-        return SerializeEntityHits(results, shown, sections.Keys.ToHashSet(StringComparer.Ordinal));
+        var offers = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var r in results)
+            if (OfferLine(await LoadLoreAsync(r.RelatedLore, ct)) is { } offer) offers[r.Id] = offer;
+        return SerializeEntityHits(results, shown, sections.Keys.ToHashSet(StringComparer.Ordinal), offers);
 
         Task<IList<EntitySearchResult>> SearchEntitiesAsync(EntityType? kind, string? book, string? tag, double? cr, int? level) =>
             entityService.SearchAsync(
@@ -318,7 +324,8 @@ public sealed class DndMcpTools(
     }
 
     private static string SerializeEntityHits(
-        IList<EntitySearchResult> results, IReadOnlyDictionary<string, string> sections, ISet<string> promoted) =>
+        IList<EntitySearchResult> results, IReadOnlyDictionary<string, string> sections, ISet<string> promoted,
+        IReadOnlyDictionary<string, string> offers) =>
         JsonSerializer.Serialize(results.Select(r => new
         {
             id = r.Id,
@@ -330,6 +337,7 @@ public sealed class DndMcpTools(
             edition = r.Edition,
             text = EditionOrder.Tag(EditionOfHit(r), sections.TryGetValue(r.Id, out var section) ? section : r.Snippet),
             parts = promoted.Contains(r.Id) ? null : r.Parts,
+            lore = offers.TryGetValue(r.Id, out var offer) ? offer : null,
             score = r.Score
         }), _json);
 
@@ -402,6 +410,7 @@ public sealed class DndMcpTools(
         [Description("Canonical entity ID from a previous search_entities result")] string id,
         [Description("Only this numbered part of a long text, from the result's parts list")] int? part = null,
         [Description("Only this named feature of a class or subclass text (e.g. 'Flurry of Blows'); the whole entry when it does not head it")] string? section = null,
+        [Description("Also return this entry's lore (behaviour, history, ecology, society) from its book")] bool includeLore = false,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -413,10 +422,33 @@ public sealed class DndMcpTools(
 
         var e = result.Envelope;
         var tag = EditionOrder.Parse(e.Edition) ?? BookCatalog.EditionOf(e.SourceBook);
+        var lore = await LoadLoreAsync(e.RelatedLore, ct);
+        // The lore offer (a line) or, on request, the lore itself within what is left of the entity budget.
+        string Respond(object body, string entityText)
+        {
+            var node = JsonSerializer.SerializeToNode(body, _json)!.AsObject();
+            if (lore.Count > 0 && includeLore)
+            {
+                var (text, shown) = LoreText(lore, WholeMaxChars - entityText.Length);
+                if (text.Length > 0)
+                {
+                    node["lore"] = text;
+                    node["loreSources"] = JsonSerializer.SerializeToNode(shown.Select(l => new
+                    {
+                        name = l.Name,
+                        sourceBook = l.SourceBook,
+                        page = BookCatalog.PrintedPage(l.SourceBook, l.Page),
+                    }), _json);
+                }
+            }
+            else if (OfferLine(lore) is { } offer)
+                node["lore"] = offer;
+            return node.ToJsonString(_json);
+        }
         // A blank or punctuation-only section names nothing; Section returns null for it too.
         if (!string.IsNullOrWhiteSpace(section) && section.Any(char.IsLetterOrDigit)
             && FeatureSections.Section(e.CanonicalText, section) is { } featureText)
-            return JsonSerializer.Serialize(new
+            return Respond(new
             {
                 id = e.Id,
                 name = e.Name,
@@ -427,12 +459,12 @@ public sealed class DndMcpTools(
                 edition = e.Edition,
                 section,
                 canonicalText = EditionOrder.Tag(tag, featureText),
-            }, _json);
+            }, featureText);
         if (part is { } n)
         {
             var text = EntityTextPieces.Part(e.CanonicalText, n);
             if (text is not null)
-                return JsonSerializer.Serialize(new
+                return Respond(new
                 {
                     id = e.Id,
                     name = e.Name,
@@ -441,9 +473,9 @@ public sealed class DndMcpTools(
                     page = BookCatalog.PrintedPage(e.SourceBook, e.Page),
                     part = n,
                     canonicalText = EditionOrder.Tag(tag, text),
-                }, _json);
+                }, text);
         }
-        return JsonSerializer.Serialize(new
+        return Respond(new
         {
             id = e.Id,
             name = e.Name,
@@ -457,7 +489,48 @@ public sealed class DndMcpTools(
             srd = e.Srd,
             srd52 = e.Srd52,
             fields = e.Fields.ValueKind == JsonValueKind.Undefined ? (object?)null : e.Fields
-        }, _json);
+        }, e.CanonicalText);
+    }
+
+    /// <summary>A Lore entry linked to an entity: what the offer line names and what its text and page say.</summary>
+    private sealed record LoreItem(string Name, string SourceBook, int? Page, string Text);
+
+    /// <summary>The linked Lore entries in link (book) order; an id the index no longer holds is left out.</summary>
+    private async Task<IReadOnlyList<LoreItem>> LoadLoreAsync(IReadOnlyList<string>? ids, CancellationToken ct)
+    {
+        if (ids is not { Count: > 0 }) return [];
+        var items = new List<LoreItem>();
+        foreach (var id in ids)
+            if ((await entityService.GetByIdAsync(id, ct))?.Envelope is { } l)
+                items.Add(new LoreItem(l.Name, l.SourceBook, l.Page, l.CanonicalText));
+        return items;
+    }
+
+    private static string? OfferLine(IReadOnlyList<LoreItem> lore) =>
+        lore.Count == 0 ? null
+            : "Lore available: " + string.Join(", ", lore.Select(l =>
+                BookCatalog.PrintedPage(l.SourceBook, l.Page) is { } p ? $"{l.Name} (p.{p})" : l.Name));
+
+    /// <summary>
+    /// The lore blocks (a "[Lore: Name, p.N]" header, then the text) in book order within <paramref name="budget"/>
+    /// characters: the entity's own text was counted first, so the lore is what is cut.
+    /// </summary>
+    private static (string Text, IReadOnlyList<LoreItem> Shown) LoreText(IReadOnlyList<LoreItem> lore, int budget)
+    {
+        var sb = new System.Text.StringBuilder();
+        var shown = new List<LoreItem>();
+        foreach (var l in lore)
+        {
+            var header = BookCatalog.PrintedPage(l.SourceBook, l.Page) is { } p ? $"[Lore: {l.Name}, p.{p}]" : $"[Lore: {l.Name}]";
+            var block = header + "\n" + l.Text;
+            var room = budget - sb.Length - (sb.Length > 0 ? 2 : 0);
+            // A block that would show its header and nothing else is not worth the characters.
+            if (room <= header.Length + 2) break;
+            if (sb.Length > 0) sb.Append("\n\n");
+            sb.Append(block.Length > room ? block[..(room - 1)] + "…" : block);
+            shown.Add(l);
+        }
+        return (sb.ToString(), shown);
     }
 
     [McpServerTool, Description(

@@ -50,7 +50,7 @@ public sealed partial class EntityRetrievalService(
                 : null;
             return new EntitySearchResult(
                 e.Id, e.Type, e.Name, e.SourceBook, e.Edition, e.Page, e.SettingTags,
-                Relabel(e, text), h.Hit.Score, Authority: e.Authority, Parts: parts);
+                Relabel(e, text), h.Hit.Score, Authority: e.Authority, Parts: parts, RelatedLore: e.RelatedLore);
         }).ToList();
     }
 

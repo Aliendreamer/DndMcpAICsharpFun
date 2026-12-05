@@ -64,6 +64,9 @@ public static class ChatSources
     private static void Add(List<(string? Name, ChatSource Source)> items, JsonElement e)
     {
         if (e.ValueKind != JsonValueKind.Object) return;
+        // get_entity with includeLore: the lore it returned sits on pages of its own, each one a source.
+        if (e.TryGetProperty("loreSources", out var lore) && lore.ValueKind == JsonValueKind.Array)
+            foreach (var l in lore.EnumerateArray()) Add(items, l);
         if (!e.TryGetProperty("page", out var p) || p.ValueKind != JsonValueKind.Number || !p.TryGetInt32(out var page)) return;
         if (!e.TryGetProperty("sourceBook", out var b) || b.ValueKind != JsonValueKind.String) return;
         var key = BookCatalog.ResolveKey(b.GetString());

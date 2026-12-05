@@ -69,6 +69,16 @@ file sealed class FakeFusedService : IFusedRetrievalService
         => Task.FromResult(FusedResults);
 }
 
+file sealed class ByIdEntityService(IEnumerable<EntityEnvelope> all, IList<EntitySearchResult>? search = null) : IEntityRetrievalService
+{
+    private readonly Dictionary<string, EntityEnvelope> _byId = all.ToDictionary(e => e.Id, StringComparer.Ordinal);
+    public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) =>
+        Task.FromResult(_byId.TryGetValue(id, out var e) ? new EntityFullResult(e) : null);
+    public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct) => Task.FromResult(search ?? []);
+    public Task<EntitySetResult> ListAsync(EntitySearchQuery query, int cap, CancellationToken ct) => Task.FromResult(new EntitySetResult(0, 0, []));
+    public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) => Task.FromResult<IList<EntityDiagnosticResult>>([]);
+}
+
 public class DndMcpToolsTests
 {
     private static ChunkMetadata Metadata(string sourceBook = "PHB") =>
@@ -1093,5 +1103,97 @@ public class DndMcpToolsTests
         var result = await tools.search_dnd("");
 
         result.Should().Be("Error: query must not be empty.");
+    }
+
+    // Stored page 84 of the MM is printed page 83 (the book's offset is 1).
+    private static EntityEnvelope MonsterEnvelope(string text, IReadOnlyList<string>? lore) =>
+        new("mm14.monster.doppelganger", EntityType.Monster, "Doppelganger", "MM", "Edition2014", 84,
+            new FirstAppearance("MM", "Edition2014"), [], [], text, default, RelatedLore: lore);
+
+    private static EntityEnvelope LoreEnvelope(string id, string name, string text, int stored = 84) =>
+        new(id, EntityType.Lore, name, "MM", "Edition2014", stored,
+            new FirstAppearance("MM", "Edition2014"), [], [], text, default);
+
+    [Fact]
+    public async Task Get_entity_offers_lore_line()
+    {
+        var tools = MakeTools(entity: new ByIdEntityService([
+            MonsterEnvelope("Stat block.", ["mm14.lore.doppelganger"]),
+            LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")]));
+
+        var json = await tools.get_entity("mm14.monster.doppelganger");
+
+        json.Should().Contain("\"lore\":\"Lore available: Doppelganger (p.83)\"");
+        json.Should().NotContain("They mimic folk.");
+    }
+
+    [Fact]
+    public async Task Get_entity_includeLore_appends_lore_with_header()
+    {
+        var tools = MakeTools(entity: new ByIdEntityService([
+            MonsterEnvelope("Stat block.", ["mm14.lore.doppelganger"]),
+            LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")]));
+
+        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true));
+
+        doc.RootElement.GetProperty("lore").GetString().Should().Be("[Lore: Doppelganger, p.83]\nThey mimic folk.");
+        doc.RootElement.GetProperty("canonicalText").GetString().Should().Contain("Stat block.");
+        var source = doc.RootElement.GetProperty("loreSources")[0];
+        source.GetProperty("sourceBook").GetString().Should().Be("MM");
+        source.GetProperty("page").GetInt32().Should().Be(83);
+    }
+
+    [Fact]
+    public async Task IncludeLore_with_no_links_is_plain()
+    {
+        var tools = MakeTools(entity: new ByIdEntityService([MonsterEnvelope("Stat block.", [])]));
+
+        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true));
+
+        doc.RootElement.TryGetProperty("lore", out _).Should().BeFalse();
+        doc.RootElement.TryGetProperty("loreSources", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task IncludeLore_respects_budget_entity_first()
+    {
+        var entityText = new string('e', 13500);
+        var tools = MakeTools(entity: new ByIdEntityService([
+            MonsterEnvelope(entityText, ["mm14.lore.doppelganger"]),
+            LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", new string('l', 5000))]));
+
+        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true));
+
+        var entity = doc.RootElement.GetProperty("canonicalText").GetString()!;
+        entity.Should().EndWith(entityText);
+        var lore = doc.RootElement.GetProperty("lore").GetString()!;
+        lore.Should().StartWith("[Lore: Doppelganger, p.83]").And.EndWith("…");
+        (entityText.Length + lore.Length).Should().BeLessThanOrEqualTo(14000);
+    }
+
+    [Fact]
+    public async Task Search_entities_rows_carry_offer_line()
+    {
+        var hit = new EntitySearchResult("mm14.monster.doppelganger", EntityType.Monster, "Doppelganger", "MM",
+            "Edition2014", 84, [], "Stat block.", 0.9f, RelatedLore: ["mm14.lore.doppelganger"]);
+        var tools = MakeTools(entity: new ByIdEntityService([
+            MonsterEnvelope("Stat block.", ["mm14.lore.doppelganger"]),
+            LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")], [hit]));
+
+        using var doc = Parse(await tools.search_entities("doppelganger"));
+
+        doc.RootElement[0].GetProperty("lore").GetString().Should().Be("Lore available: Doppelganger (p.83)");
+    }
+
+    [Fact]
+    public async Task Missing_lore_id_is_skipped()
+    {
+        var tools = MakeTools(entity: new ByIdEntityService([
+            MonsterEnvelope("Stat block.", ["mm14.lore.gone", "mm14.lore.doppelganger"]),
+            LoreEnvelope("mm14.lore.doppelganger", "Doppelganger", "They mimic folk.")]));
+
+        (await tools.get_entity("mm14.monster.doppelganger")).Should().Contain("Lore available: Doppelganger (p.83)\"");
+        using var doc = Parse(await tools.get_entity("mm14.monster.doppelganger", includeLore: true));
+        doc.RootElement.GetProperty("lore").GetString().Should().Be("[Lore: Doppelganger, p.83]\nThey mimic folk.");
     }
 }

@@ -17,6 +17,15 @@ public sealed class ChatSourcesTests
     private static string Arr(params string[] items) => "[" + string.Join(",", items) + "]";
 
     [Fact]
+    public void Lore_returned_by_get_entity_is_a_source()
+    {
+        var t = Trace("{\"name\":\"Doppelganger\",\"sourceBook\":\"MM\",\"page\":82,"
+            + "\"loreSources\":[{\"name\":\"Doppelganger\",\"sourceBook\":\"MM\",\"page\":83}]}");
+        ChatSources.Pick("The doppelganger mimics folk.", [t]).Should().Equal(
+            new ChatSource("MM", 83), new ChatSource("MM", 82));
+    }
+
+    [Fact]
     public void Named_entry_only()
     {
         var t = Trace(Arr(Item("Counterspell", "PHB", 228), Item("Dispel Magic", "PHB", 234)));
