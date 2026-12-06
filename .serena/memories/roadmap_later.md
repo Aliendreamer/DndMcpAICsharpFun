@@ -9,10 +9,14 @@ then #2 UseOpenTelemetry (chat+embeddings → traces to the PCC OTel collector/T
 conversation notes, #11 delegating clients (rebuild named-entity backstop / edition pinning). Deferred: #9 semantic model
 routing + #10 failover (need a 2nd model, item 9b), #12 voice/realtime (item 9c).
 
-**NOW — next table: Table 4 Reliability (start with brainstorming + decision table). Then, in order:**
-- **Table 4 Reliability:** `Microsoft.Extensions.Http.Resilience` for Ollama (retry only on connect errors/5xx, NO total
-  timeout — model calls run minutes; Ollama HttpClients are `new HttpClient` today → move to IHttpClientFactory first);
-  `Microsoft.Extensions.Resilience` could wrap Qdrant gRPC (low need). `Http.Diagnostics` maybe.
+**DONE 2026-12-06 — Table 4 Reliability** (archived `openspec/changes/archive/2026-12-06-http-resilience`, spec
+`outbound-call-resilience`): every HTTP client via `AddDndResilience` (2 retries 200 ms ×2 jitter, cap 5 s, never on
+timeout; breaker 50%/5/30 s/30 s; per-try timeouts kept, no total); MCP cooldown → breaker; `"ollama-ingest"` client
+isolates ingest/extraction; extraction retry + Qdrant startup on Polly pipelines (extraction now retries exceptions
+too); Qdrant via gRPC's own RetryPolicy (3 attempts on Unavailable, Debug retry log); Polly metrics `<client>-dnd`;
+chat timeout shows the banner. `Http.Diagnostics` not adopted.
+
+**NOW — next table: Table 5 (start with brainstorming + decision table). Then, in order:**
 - **Table 5 Telemetry/compliance:** `Compliance.Redaction` (admin/MCP keys + personal keys never in logs) — strong;
   `Telemetry` log enrichment maybe; `Diagnostics.ExceptionSummarization` small win.
 - **Table 6 Health:** `HealthChecks.Common`/`ResourceUtilization`/`Probes` — /health should also check Ollama + Qdrant.
