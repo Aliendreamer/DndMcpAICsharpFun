@@ -42,6 +42,6 @@ EXPOSE 5101
 
 # Probe the app's readiness endpoint rather than a bare TCP connect (COR-12).
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
-    CMD curl -fsS http://localhost:5101/health || exit 1
+    CMD curl -fsS http://localhost:5101/ready || exit 1
 
 ENTRYPOINT ["dotnet", "DndMcpAICsharpFun.dll"]

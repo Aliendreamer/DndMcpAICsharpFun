@@ -437,7 +437,8 @@ internal static class ServiceCollectionExtensions
             {
                 tracing
                     .AddAspNetCoreInstrumentation(o => o.Filter = ctx =>
-                        !ctx.Request.Path.StartsWithSegments("/health") && !ctx.Request.Path.StartsWithSegments("/metrics"))
+                        !ctx.Request.Path.StartsWithSegments("/health") && !ctx.Request.Path.StartsWithSegments("/ready")
+                        && !ctx.Request.Path.StartsWithSegments("/metrics"))
                     .AddHttpClientInstrumentation()
                     .AddSource(AiTelemetry.SourceName);
                 if (otlp is not null) tracing.AddOtlpExporter(o => o.Endpoint = otlp);

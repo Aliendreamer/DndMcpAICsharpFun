@@ -3,13 +3,13 @@
 @mcpKey = devMcpKey
 @personalMcpKey = dndmcp_REPLACE_WITH_YOUR_KEY
 
-### Health — Liveness
+### Liveness (no dependency checks)
 GET {{baseUrl}}/health
 
-### Health — Readiness
+### Readiness (Postgres + Qdrant + Ollama, JSON; Ollama down = Degraded 200)
 GET {{baseUrl}}/ready
 
-### Health — Readiness (alias)
+### Readiness alias (Postgres + Qdrant + Ollama, JSON; Ollama down = Degraded 200)
 GET {{baseUrl}}/health/ready
 
 ###

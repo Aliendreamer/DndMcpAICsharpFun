@@ -15,7 +15,7 @@ public sealed class OllamaHealthCheck(IOllamaApiClient client) : IHealthCheck
         }
         catch (Exception ex)
         {
-            return HealthCheckResult.Unhealthy("Ollama is unreachable", ex);
+            return HealthCheckResult.Degraded("Ollama is unreachable", ex);
         }
     }
 }

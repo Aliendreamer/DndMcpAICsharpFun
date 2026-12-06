@@ -60,7 +60,7 @@ services:
       # Reranker:ModelPath) so it's downloaded once and reused across both projects.
       - shared_onnx_models:/app/models
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:5101/health"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:5101/ready"]
       interval: 15s
       timeout: 5s
       retries: 5

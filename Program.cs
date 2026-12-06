@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 
+using DndMcpAICsharpFun.Infrastructure.Health;
 using DndMcpAICsharpFun.Infrastructure.Logging;
 using DndMcpAICsharpFun.Infrastructure.Ollama;
 using DndMcpAICsharpFun.Infrastructure.Qdrant;
@@ -84,9 +85,7 @@ builder.Services.AddMcpServer()
     .AddCallerSurface();
 
 // Health checks
-builder.Services.AddHealthChecks()
-    .AddCheck<QdrantHealthCheck>("qdrant")
-    .AddCheck<OllamaHealthCheck>("ollama");
+builder.Services.AddDndHealthChecks();
 
 var app = builder.Build();
 
@@ -118,9 +117,7 @@ app.MapAdminMiddleware();
 app.MapObservabilityEndpoints();
 
 // Health endpoints
-app.MapHealthChecks("/health");
-app.MapHealthChecks("/ready");
-app.MapHealthChecks("/health/ready");
+app.MapDndHealthEndpoints();
 
 // Admin routes — generous secondary throttle behind the admin-key gate (see RateLimitExtensions).
 var admin = app.MapGroup("/admin").RequireRateLimiting("adminMcp");

@@ -221,8 +221,8 @@ All endpoints are on `http://localhost:5101`.
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/health` | Liveness check |
-| `GET` | `/ready` | Readiness check (Qdrant + Ollama + Marker) |
+| `GET` | `/health` | Liveness (process only) |
+| `GET` | `/ready` | Readiness (Postgres + Qdrant + Ollama; JSON) |
 
 ### Admin — Book Management
 

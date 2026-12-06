@@ -27,7 +27,7 @@ public sealed class OllamaHealthCheckTests
     }
 
     [Fact]
-    public async Task CheckHealthAsync_WhenListLocalModelsFails_ReturnsUnhealthy()
+    public async Task CheckHealthAsync_WhenListLocalModelsFails_ReturnsDegraded()
     {
         var client = Substitute.For<IOllamaApiClient>();
         var thrownException = new Exception("unreachable");
@@ -37,7 +37,7 @@ public sealed class OllamaHealthCheckTests
         var sut = BuildSut(client);
         var result = await sut.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
-        Assert.Equal(HealthStatus.Unhealthy, result.Status);
+        Assert.Equal(HealthStatus.Degraded, result.Status);
         Assert.Contains("Ollama is unreachable", result.Description);
         Assert.Same(thrownException, result.Exception);
     }
