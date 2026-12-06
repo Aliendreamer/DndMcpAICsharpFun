@@ -1,8 +1,8 @@
 using System.Text.Json;
 
-using DndMcpAICsharpFun.Features.Entities.CanonicalText;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 
 using Xunit;
 

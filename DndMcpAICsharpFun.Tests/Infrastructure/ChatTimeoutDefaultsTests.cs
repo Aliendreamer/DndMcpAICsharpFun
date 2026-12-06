@@ -1,7 +1,7 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Infrastructure.Ollama;
-
-using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Infrastructure;
 

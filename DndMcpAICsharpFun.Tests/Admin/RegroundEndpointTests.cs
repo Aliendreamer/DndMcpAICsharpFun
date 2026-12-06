@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Admin;
@@ -14,8 +16,6 @@ using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
 using DndMcpAICsharpFun.Infrastructure.Qdrant;
-
-using FluentAssertions;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;

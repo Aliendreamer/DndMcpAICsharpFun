@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Admin;
@@ -10,8 +12,6 @@ using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
 using DndMcpAICsharpFun.Infrastructure.Qdrant;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.Options;
 

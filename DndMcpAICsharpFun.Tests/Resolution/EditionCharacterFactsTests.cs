@@ -1,11 +1,11 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Tests.Persistence;
-
-using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Resolution;
 

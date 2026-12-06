@@ -1,7 +1,7 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Chat;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

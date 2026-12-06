@@ -1,9 +1,9 @@
 using System.Text.Json;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Infrastructure.Ollama;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;

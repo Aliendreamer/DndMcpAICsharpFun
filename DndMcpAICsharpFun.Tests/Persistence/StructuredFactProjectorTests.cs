@@ -1,9 +1,9 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Tests;
-
-using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

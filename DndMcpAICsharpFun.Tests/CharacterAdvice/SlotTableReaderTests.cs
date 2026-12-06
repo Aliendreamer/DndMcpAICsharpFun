@@ -1,7 +1,7 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Resolution;
-
-using FluentAssertions;
 
 using Xunit;
 

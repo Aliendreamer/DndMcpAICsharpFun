@@ -1,7 +1,7 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Mcp;
-
-using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;

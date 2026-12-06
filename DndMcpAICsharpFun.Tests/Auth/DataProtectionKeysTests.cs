@@ -1,6 +1,6 @@
-using DndMcpAICsharpFun.Extensions;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Extensions;
 
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;

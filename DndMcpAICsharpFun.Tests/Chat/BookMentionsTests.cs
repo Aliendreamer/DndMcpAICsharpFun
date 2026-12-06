@@ -1,7 +1,7 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Retrieval;
-
-using FluentAssertions;
 
 using Xunit;
 

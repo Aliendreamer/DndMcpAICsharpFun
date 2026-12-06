@@ -1,7 +1,7 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
-
-using FluentAssertions;
 
 using Xunit;
 

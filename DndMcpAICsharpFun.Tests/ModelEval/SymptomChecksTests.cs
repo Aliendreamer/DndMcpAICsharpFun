@@ -1,6 +1,6 @@
-using DndMcpAICsharpFun.Tools.ModelEval;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Tools.ModelEval;
 
 namespace DndMcpAICsharpFun.Tests.ModelEval;
 

@@ -1,7 +1,7 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;              // DndVersion
 using DndMcpAICsharpFun.Features.Encounters;
-
-using FluentAssertions;
 
 using Xunit;
 

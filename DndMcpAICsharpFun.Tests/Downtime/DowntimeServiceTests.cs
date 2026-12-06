@@ -1,8 +1,8 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Downtime;
 using DndMcpAICsharpFun.Features.Retrieval;
-
-using FluentAssertions;
 
 using NSubstitute;
 

@@ -1,9 +1,9 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 
-using DndMcpAICsharpFun.Tests.TestDoubles;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.Extensions.AI;
 

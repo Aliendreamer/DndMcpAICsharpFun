@@ -1,11 +1,11 @@
 using System.Text.Json;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
-
-using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Encounters;
 

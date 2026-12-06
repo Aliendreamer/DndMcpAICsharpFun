@@ -1,12 +1,12 @@
 using System.Text.Json;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Infrastructure.Ollama;
 using DndMcpAICsharpFun.Tests;
 using DndMcpAICsharpFun.Tests.TestDoubles;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -38,7 +38,12 @@ public sealed class EntityExtractionRunnerFailureTests
 
     private static DndMcpAICsharpFun.Domain.IngestionRecord Record() => new()
     {
-        Id = 1, FilePath = "/dev/null", FileName = "test.pdf", FileHash = "h", Version = "5e", DisplayName = "Test Book",
+        Id = 1,
+        FilePath = "/dev/null",
+        FileName = "test.pdf",
+        FileHash = "h",
+        Version = "5e",
+        DisplayName = "Test Book",
     };
 
     private static IEntityExtractionLlmClient Failing(string? message)

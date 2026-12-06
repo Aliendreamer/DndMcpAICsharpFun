@@ -2,9 +2,9 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 
-using DndMcpAICsharpFun.Extensions;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Extensions;
 
 using Microsoft.Extensions.AI;
 

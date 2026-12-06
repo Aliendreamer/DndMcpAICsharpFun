@@ -1,5 +1,7 @@
 using System.Net;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Admin;
@@ -7,8 +9,6 @@ using DndMcpAICsharpFun.Features.Retrieval.Entities.Dedup;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
 using DndMcpAICsharpFun.Tests.Retrieval.Entities.Dedup;
 using DndMcpAICsharpFun.Tests.TestDoubles;
-
-using FluentAssertions;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;

@@ -1,10 +1,10 @@
 using System.Text.Json;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion.Providers;
-
-using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Entities.Admin;
 

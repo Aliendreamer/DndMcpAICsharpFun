@@ -1,6 +1,6 @@
-using DndMcpAICsharpFun.Features.Chat;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Features.Chat;
 
 using Microsoft.Extensions.Options;
 

@@ -1,10 +1,10 @@
 using System.Text.Json;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
-
-using FluentAssertions;
 
 using Xunit;
 

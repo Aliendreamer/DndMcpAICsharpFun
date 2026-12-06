@@ -1,7 +1,7 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Features.Chat.Routing;
 using DndMcpAICsharpFun.Features.Embedding;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,10 +1,10 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
 using DndMcpAICsharpFun.Infrastructure;
 using DndMcpAICsharpFun.Infrastructure.Qdrant;
 using DndMcpAICsharpFun.Tests.Retrieval.Entities.Dedup;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.Options;
 

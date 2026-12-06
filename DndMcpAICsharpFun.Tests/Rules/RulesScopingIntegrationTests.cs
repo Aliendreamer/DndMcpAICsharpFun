@@ -1,11 +1,11 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Rules;
 using DndMcpAICsharpFun.Infrastructure.Qdrant;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 using DndMcpAICsharpFun.Tests.VectorStore.Entities;
-
-using FluentAssertions;
 
 using Qdrant.Client;
 using Qdrant.Client.Grpc;

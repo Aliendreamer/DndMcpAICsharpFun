@@ -1,9 +1,9 @@
 using System.Text.Json;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Features.Crafting;
 using DndMcpAICsharpFun.Tools.ModelEval.Full;
-
-using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.ModelEval;
 

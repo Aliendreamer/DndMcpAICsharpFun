@@ -1,7 +1,7 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Tools.ModelEval.Full;
 using DndMcpAICsharpFun.Tools.ModelEval.Trend;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.AI.Evaluation;
 using Microsoft.Extensions.AI.Evaluation.Reporting;

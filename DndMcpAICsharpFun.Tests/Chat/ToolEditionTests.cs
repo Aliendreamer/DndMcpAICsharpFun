@@ -1,3 +1,5 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Chat;
@@ -5,8 +7,6 @@ using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Rules;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
-
-using FluentAssertions;
 
 using NSubstitute;
 

@@ -1,12 +1,12 @@
 using System.Text.Json;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Tests.Persistence;
-
-using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Campaign;
 

@@ -1,9 +1,9 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Infrastructure.Qdrant;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 using DndMcpAICsharpFun.Tests.VectorStore.Entities;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.Options;
 

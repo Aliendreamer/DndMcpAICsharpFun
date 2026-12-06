@@ -1,8 +1,8 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Retrieval;
-
-using FluentAssertions;
 
 using Xunit;
 

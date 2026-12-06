@@ -1,8 +1,8 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
-
-using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
 

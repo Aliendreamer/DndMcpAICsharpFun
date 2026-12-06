@@ -1,8 +1,8 @@
 using System.Net;
 
-using DndMcpAICsharpFun.Infrastructure.Http;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Infrastructure.Http;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

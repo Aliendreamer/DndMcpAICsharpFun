@@ -1,6 +1,6 @@
-using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 
 namespace DndMcpAICsharpFun.Tests.Ingestion.EntityExtraction;
 

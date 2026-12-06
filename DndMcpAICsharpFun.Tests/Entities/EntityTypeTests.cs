@@ -1,6 +1,6 @@
-using DndMcpAICsharpFun.Domain.Entities;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Domain.Entities;
 
 using Xunit;
 

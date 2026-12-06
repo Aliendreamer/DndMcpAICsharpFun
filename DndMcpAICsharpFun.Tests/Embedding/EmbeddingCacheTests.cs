@@ -1,5 +1,7 @@
 using System.Reflection;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Chat.Routing;
@@ -11,8 +13,6 @@ using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Infrastructure.Ollama;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Caching.Memory;

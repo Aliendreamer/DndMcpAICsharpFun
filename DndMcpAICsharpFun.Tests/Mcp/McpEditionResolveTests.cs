@@ -1,9 +1,9 @@
 using System.Text.Json;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Mcp;
-
-using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Mcp;
 

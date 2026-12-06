@@ -1,9 +1,9 @@
 using System.Net;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Infrastructure.Http;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;

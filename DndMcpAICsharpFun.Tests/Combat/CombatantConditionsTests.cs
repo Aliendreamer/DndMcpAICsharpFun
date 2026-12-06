@@ -1,6 +1,6 @@
-using DndMcpAICsharpFun.Features.Combat;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Features.Combat;
 
 namespace DndMcpAICsharpFun.Tests.Combat;
 

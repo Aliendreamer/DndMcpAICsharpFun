@@ -1,10 +1,10 @@
 using System.Text.Json;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.CompanionUI.Components;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
-
-using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Campaign;
 

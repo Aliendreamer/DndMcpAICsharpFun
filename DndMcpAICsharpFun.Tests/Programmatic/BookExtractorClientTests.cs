@@ -1,10 +1,10 @@
 using System.Net;
 using System.Text;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.Options;
 

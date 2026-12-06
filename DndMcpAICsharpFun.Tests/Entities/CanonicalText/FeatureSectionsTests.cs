@@ -1,6 +1,6 @@
-using DndMcpAICsharpFun.Features.Entities.CanonicalText;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 
 namespace DndMcpAICsharpFun.Tests.Entities.CanonicalText;
 

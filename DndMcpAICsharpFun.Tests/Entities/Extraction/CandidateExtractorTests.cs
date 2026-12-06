@@ -1,8 +1,8 @@
 using System.Text.Json;
 
-using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 
 using Microsoft.Extensions.Options;
 

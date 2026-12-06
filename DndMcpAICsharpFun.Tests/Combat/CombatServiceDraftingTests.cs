@@ -1,3 +1,5 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
@@ -5,8 +7,6 @@ using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Tests.Persistence;
-
-using FluentAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Combat;
 

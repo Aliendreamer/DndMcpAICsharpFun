@@ -1,10 +1,10 @@
 using System.Text.Json;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
-
-using FluentAssertions;
 
 using Xunit;
 

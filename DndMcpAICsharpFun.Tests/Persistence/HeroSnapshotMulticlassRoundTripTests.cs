@@ -1,7 +1,7 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
-
-using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
 

@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-using DndMcpAICsharpFun.Domain.Entities;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Domain.Entities;
 
 namespace DndMcpAICsharpFun.Tests.Entities;
 

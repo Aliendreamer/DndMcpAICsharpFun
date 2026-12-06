@@ -1,9 +1,9 @@
 // DndMcpAICsharpFun.Tests/CharacterAdvice/ClassFeatureRefParserTests.cs
 using System.Text.Json;
 
-using DndMcpAICsharpFun.Features.CharacterAdvice;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Features.CharacterAdvice;
 
 using Xunit;
 

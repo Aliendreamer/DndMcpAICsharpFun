@@ -3,10 +3,10 @@ using System.Net;
 using System.Reflection;
 using System.Text;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Infrastructure;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;

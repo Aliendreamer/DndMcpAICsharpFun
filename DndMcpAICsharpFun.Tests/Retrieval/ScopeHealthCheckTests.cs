@@ -1,10 +1,10 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Features.Downtime;
 using DndMcpAICsharpFun.Features.Lore;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Rules;
 using DndMcpAICsharpFun.Features.VectorStore;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

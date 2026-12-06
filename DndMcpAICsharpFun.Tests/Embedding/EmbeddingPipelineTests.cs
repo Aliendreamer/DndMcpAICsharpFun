@@ -1,9 +1,9 @@
 using System.Diagnostics;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Features.Embedding;
 using DndMcpAICsharpFun.Infrastructure;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;

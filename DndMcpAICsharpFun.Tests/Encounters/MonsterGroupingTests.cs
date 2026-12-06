@@ -1,6 +1,6 @@
-using DndMcpAICsharpFun.Features.Encounters;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Features.Encounters;
 
 using Xunit;
 

@@ -1,6 +1,6 @@
-using DndMcpAICsharpFun.Features.Retrieval.Entities;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Features.Retrieval.Entities;
 
 namespace DndMcpAICsharpFun.Tests.Entities.Retrieval;
 

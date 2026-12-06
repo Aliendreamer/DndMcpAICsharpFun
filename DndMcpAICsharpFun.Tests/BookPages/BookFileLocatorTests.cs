@@ -1,4 +1,5 @@
-using FluentAssertions;
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.BookPages;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
@@ -29,8 +30,13 @@ public sealed class BookFileLocatorTests : IDisposable
     private static IngestionRecord Rec(string path, string? key = null, string display = "x",
         IngestionStatus status = IngestionStatus.EntitiesIngested) => new()
         {
-            FilePath = path, FileName = "a.pdf", FileHash = "h", Version = "5e",
-            DisplayName = display, FivetoolsSourceKey = key, Status = status,
+            FilePath = path,
+            FileName = "a.pdf",
+            FileHash = "h",
+            Version = "5e",
+            DisplayName = display,
+            FivetoolsSourceKey = key,
+            Status = status,
         };
 
     [Fact]

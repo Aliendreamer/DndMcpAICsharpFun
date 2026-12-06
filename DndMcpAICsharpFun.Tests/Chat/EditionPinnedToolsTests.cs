@@ -1,7 +1,7 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Chat;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.AI;
 

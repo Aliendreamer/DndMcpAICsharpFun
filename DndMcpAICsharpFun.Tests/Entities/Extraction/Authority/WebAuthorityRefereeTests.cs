@@ -1,11 +1,11 @@
 using System.Net;
 using System.Text;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.Authority;
 using DndMcpAICsharpFun.Features.Search;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;

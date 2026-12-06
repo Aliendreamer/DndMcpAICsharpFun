@@ -1,9 +1,9 @@
 using System.Text;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Infrastructure;
-
-using FluentAssertions;
 
 using Xunit;
 

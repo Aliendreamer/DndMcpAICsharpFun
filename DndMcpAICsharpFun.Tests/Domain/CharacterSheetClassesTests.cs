@@ -1,6 +1,6 @@
-using DndMcpAICsharpFun.Domain;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Domain;
 
 namespace DndMcpAICsharpFun.Tests.Domain;
 

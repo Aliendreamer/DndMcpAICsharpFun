@@ -1,7 +1,7 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Tests;
-
-using FluentAssertions;
 
 using Xunit;
 

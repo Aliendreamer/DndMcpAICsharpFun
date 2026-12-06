@@ -1,8 +1,8 @@
 using System.Text.Json;
 
-using DndMcpAICsharpFun.Features.Encounters;
+using AwesomeAssertions;
 
-using FluentAssertions;
+using DndMcpAICsharpFun.Features.Encounters;
 
 namespace DndMcpAICsharpFun.Tests.Encounters;
 

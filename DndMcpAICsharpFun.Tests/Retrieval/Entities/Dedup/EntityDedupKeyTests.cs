@@ -1,7 +1,7 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Retrieval.Entities.Dedup;
-
-using FluentAssertions;
 
 using Xunit;
 

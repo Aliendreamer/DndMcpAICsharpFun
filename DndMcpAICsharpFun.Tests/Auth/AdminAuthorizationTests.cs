@@ -1,9 +1,9 @@
 using System.Security.Claims;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Tests.Persistence;
-
-using FluentAssertions;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;

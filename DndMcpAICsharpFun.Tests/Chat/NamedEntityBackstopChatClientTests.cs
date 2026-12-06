@@ -1,8 +1,8 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
-
-using FluentAssertions;
 
 using Microsoft.Extensions.AI;
 

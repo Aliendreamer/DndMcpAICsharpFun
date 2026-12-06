@@ -1,10 +1,10 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Lore;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Tests.Persistence;
-
-using FluentAssertions;
 
 using NSubstitute;
 
