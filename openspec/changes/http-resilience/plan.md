@@ -83,7 +83,7 @@ xunit v3, FluentAssertions 8, NSubstitute 6.
   - `public static IHttpClientBuilder AddDndResilience(this IHttpClientBuilder builder, TimeSpan? perTryTimeout)`.
     It reads `IOptions<ResilienceOptions>` and sets `HttpClient.Timeout` to Infinite. Null means no per-try timeout.
 
-- [ ] Tests first (record RED). Use a fake primary handler (`ConfigurePrimaryHttpMessageHandler`) that counts calls and
+- [x] Tests first (record RED). Use a fake primary handler (`ConfigurePrimaryHttpMessageHandler`) that counts calls and
   plays scripted responses. Set `BaseDelayMilliseconds` to 0 in the tests through options.
   - `Retries_500_then_succeeds`: calls 2, status 200.
   - `Gives_up_after_three_tries`: 503×3 gives 3 calls, then 503.
@@ -98,8 +98,8 @@ xunit v3, FluentAssertions 8, NSubstitute 6.
   - `Logs_warning_per_retry_without_query`: the logger receives 1 Warning per retry. It contains the client name and
     "500", and does not contain the request's query string.
   - `Defaults_apply_without_config`.
-- [ ] Implement. Wire the options binding and the `Polly` meter.
-- [ ] Build 0 warnings; full suite green; commit `feat(resilience): shared retry + circuit breaker for outgoing HTTP`.
+- [x] Implement. Wire the options binding and the `Polly` meter.
+- [x] Build 0 warnings; full suite green; commit `feat(resilience): shared retry + circuit breaker for outgoing HTTP`.
 
 ### Task 2: All HTTP clients on the extension; MCP cooldown becomes the breaker
 
@@ -121,7 +121,7 @@ xunit v3, FluentAssertions 8, NSubstitute 6.
 - Produces: named clients `"ollama"`, `"ollama-chat"`, `"mcp-loopback"`. `McpToolsProvider` gets `IHttpClientFactory`
   (keep its test seam `connect`).
 
-- [ ] Tests first.
+- [x] Tests first.
   - `Every_outgoing_client_has_the_resilience_pipeline`: for each name or type, resolve it from the full container and
     assert the pipeline is present. Use `IHttpClientFactory` plus the handler chain, or a fake primary handler returning
     500 then 200 with calls == 2.
@@ -134,8 +134,8 @@ xunit v3, FluentAssertions 8, NSubstitute 6.
 
     Rewrite the old cooldown tests to these; each removed test is a ruling.
   - `FullContainerScopeValidationTests` still passes. Mirror any new `Add*` there.
-- [ ] Implement. Each per-try timeout follows the Global Constraints table.
-- [ ] Build 0 warnings; full suite green; commit `feat(resilience): all outgoing HTTP clients resilient; MCP cooldown replaced by the breaker`.
+- [x] Implement. Each per-try timeout follows the Global Constraints table.
+- [x] Build 0 warnings; full suite green; commit `feat(resilience): all outgoing HTTP clients resilient; MCP cooldown replaced by the breaker`.
 
 ### Task 3: Hand-written loops on keyed pipelines
 
@@ -156,22 +156,22 @@ xunit v3, FluentAssertions 8, NSubstitute 6.
   caller cancellation. The `LogCollectionInitRetry` warning is kept per retry, and `LogCollectionInitFailed` is kept
   before the final rethrow.
 
-- [ ] Tests:
+- [x] Tests:
   - the existing `ExtractionRetryPolicyTests` pass unchanged;
   - `Qdrant_startup_retries_then_succeeds`;
   - `Qdrant_startup_rethrows_after_10_attempts` (inject delay 0 for tests via a constructor seam or options).
-- [ ] Implement; build 0 warnings; full suite green; commit `refactor(resilience): extraction and Qdrant startup retries on library pipelines`.
+- [x] Implement; build 0 warnings; full suite green; commit `refactor(resilience): extraction and Qdrant startup retries on library pipelines`.
 
 ### Task 4: Qdrant gRPC (proof first; controller does the live part)
 
-- [ ] 4.1 Implementer (owner ruling D7): `QdrantClient` from a `GrpcChannel` whose `GrpcChannelOptions.ServiceConfig`
+- [x] 4.1 Implementer (owner ruling D7): `QdrantClient` from a `GrpcChannel` whose `GrpcChannelOptions.ServiceConfig`
   has one `MethodConfig` (`MethodName.Default`) with `RetryPolicy` { MaxAttempts 3, InitialBackoff 200 ms,
   BackoffMultiplier 2, MaxBackoff 2 s, RetryableStatusCodes `Unavailable` }. Retries are logged by gRPC itself
   (Debug) through `GrpcChannelOptions.LoggerFactory` (owner ruling after the live proof: a handler under the channel
   never sees the retry of a refused connection). Keep host, port, https and API key exactly as today. Check the
   Qdrant.Client 1.20 API for the exact constructor; no flag. Unit tests `Qdrant_channel_has_retry_policy` and a
   real-channel Unavailable test asserting gRPC's retry log. Commit `feat(resilience): Qdrant gRPC retry policy`.
-- [ ] 4.2 Controller, live:
+- [x] 4.2 Controller, live:
   - search results are byte-identical to the pre-change snapshot;
   - `docker stop` then `start` of Qdrant during a search gives retries logged (a pause hangs, it does not refuse).
 
@@ -179,7 +179,7 @@ xunit v3, FluentAssertions 8, NSubstitute 6.
 
 ### Task 5: Live and close (controller)
 
-- [ ] Rebuild, then check:
+- [x] Rebuild, then check:
   - a chat turn with tools;
   - the 3 snapshot searches;
   - personal-key MCP edition checks;
