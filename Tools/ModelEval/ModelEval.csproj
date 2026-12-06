@@ -7,6 +7,10 @@
     <ProjectReference Include="..\..\DndMcpAICsharpFun.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.AI.Evaluation" />
+    <PackageReference Include="Microsoft.Extensions.AI.Evaluation.Reporting" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="DndMcpAICsharpFun.Tests" />
   </ItemGroup>
 </Project>

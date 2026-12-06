@@ -72,5 +72,12 @@ report=$(docker exec "$app" sh -c "ls -1 $remote/reports 2>/dev/null | tail -1")
 if [ -n "$report" ]; then
   docker cp -q "$app:$remote/reports/$report" "$reports/$report"
   echo "Saved $reports/$report"
+  # Trend report (never changes the exit code): trend mode records the report and renders the HTML.
+  html=Tools/ModelEval/reports/aieval/$set_name/report.html
+  if trend_err=$(dotnet "$out/bin/ModelEval.dll" --mode trend --set "$set_name" --report "$reports/$report" 2>&1); then
+    echo "Trend report: $html"
+  else
+    echo "Trend report not updated: $(printf '%s' "$trend_err" | tail -3 | tr '\n' ' ')"
+  fi
 fi
 exit "$code"

@@ -17,7 +17,10 @@ internal sealed record EvalArgs(
     string CanonicalDir = "books/canonical",
     string ReportsDir = "Tools/ModelEval/reports",
     string ManualPath = "Tools/ModelEval/cases/manual.json",
-    string? Error = null)
+    string? Error = null,
+    string? TrendSet = null,
+    string? TrendReportPath = null,
+    bool TrendRebuild = false)
 {
     public static EvalArgs Parse(string[] args)
     {
@@ -38,9 +41,14 @@ internal sealed record EvalArgs(
         var reportsDir = "Tools/ModelEval/reports";
         var manualPath = "Tools/ModelEval/cases/manual.json";
         string? error = null;
+        string? trendSet = null;
+        string? trendReport = null;
+        var trendRebuild = false;
 
-        for (var i = 0; i < args.Length - 1; i++)
+        for (var i = 0; i < args.Length; i++)
         {
+            if (args[i] == "--rebuild") { trendRebuild = true; continue; }
+            if (i == args.Length - 1) break; // a trailing valued flag has no value; ignore it as before
             switch (args[i])
             {
                 case "--model": model = args[++i]; break;
@@ -50,9 +58,11 @@ internal sealed record EvalArgs(
                 case "--persona": personaPath = args[++i]; break;
                 case "--mode":
                     var m = args[++i].ToLowerInvariant();
-                    if (m is "stub" or "full") mode = m;
-                    else error = $"Unknown --mode '{m}'. Expected 'stub' or 'full'.";
+                    if (m is "stub" or "full" or "trend") mode = m;
+                    else error = $"Unknown --mode '{m}'. Expected 'stub', 'full' or 'trend'.";
                     break;
+                case "--set": trendSet = args[++i].ToLowerInvariant(); break;
+                case "--report": trendReport = args[++i]; break;
                 case "--host": host = args[++i]; break;
                 case "--admin-key": adminKey = args[++i]; break;
                 case "--seed": seed = int.Parse(args[++i]); break;
@@ -69,7 +79,16 @@ internal sealed record EvalArgs(
         adminKey ??= Environment.GetEnvironmentVariable("ADMIN_API_KEY");
         var effectiveRuns = runs ?? (mode == "full" ? 1 : 5);
 
+        if (error is null && mode == "trend")
+        {
+            if (trendSet is not ("core" or "reference" or "crosscheck"))
+                error = $"--mode trend needs --set core|reference|crosscheck (got '{trendSet}').";
+            else if ((trendReport is null) == !trendRebuild)
+                error = "--mode trend needs exactly one of --report <file> or --rebuild.";
+        }
+
         return new EvalArgs(model, thinkOn, effectiveRuns, baseUrl, personaPath, mode, host, adminKey,
-            seed, count, books, categories, baseline, canonicalDir, reportsDir, manualPath, error);
+            seed, count, books, categories, baseline, canonicalDir, reportsDir, manualPath, error,
+            trendSet, trendReport, trendRebuild);
     }
 }

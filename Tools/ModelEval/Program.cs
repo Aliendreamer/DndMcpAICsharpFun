@@ -12,6 +12,8 @@ if (a.Error is { } argError)
     Console.Error.WriteLine(argError);
     return 1;
 }
+if (a.Mode == "trend")
+    return await DndMcpAICsharpFun.Tools.ModelEval.Trend.TrendRunner.RunAsync(a);
 if (a.Mode == "full")
     return await DndMcpAICsharpFun.Tools.ModelEval.Full.FullModeRunner.RunAsync(a);
 

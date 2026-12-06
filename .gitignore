@@ -95,3 +95,6 @@ Tools/BookExtractor/.venv/
 
 # C# language-server cache (editor-generated)
 *.lscache
+
+# ModelEval aieval trend stores and HTML (regenerable)
+Tools/ModelEval/reports/aieval/
