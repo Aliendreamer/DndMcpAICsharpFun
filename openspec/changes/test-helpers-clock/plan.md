@@ -104,7 +104,7 @@ reads in app code. Test doubles move to the Microsoft packages.
   `IReadOnlyList<string>` of `"<relative path>:<line>"` (internal static, in the test project).
 
 - [ ] **Step 1: Failing tests:**
-  - `ClockGuardTests.AppCode_HasNoDirectClockReads` → `FindDirectClockReads(TestPaths.RepoRoot)` is empty, with the repo root from `TestPaths.RepoFile(".")` (red now,
+  - `ClockGuardTests.AppCode_HasNoDirectClockReads` → `FindDirectClockReads(TestPaths.RepoFile("."))` is empty (red now,
     listing today's sites).
   - `ClockGuardTests.Guard_FlagsRazorAndCs_IgnoresComments` → on a temp tree: a `.cs` line `var t = DateTime.UtcNow;`
     and a `.razor` line `@{ var t = DateTimeOffset.Now; }` are flagged; `// DateTime.UtcNow` and `/// DateTime.Now` are
