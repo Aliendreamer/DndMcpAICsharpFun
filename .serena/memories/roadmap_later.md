@@ -69,6 +69,14 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 
 0b. IMPROVE THE DESIGN (owner, 2026-12-05): improve the app's design (taken as the Blazor UI's visual design; the 2026-07-11 `visual-design-system` "arcane console" theme is the starting point). Scope not discussed yet; brainstorm first.
 
+0d. 5ETOOLS BOOKS NOT IN THE CORPUS (owner list, 2026-12-06; sizes ≈ tokens of 5etools text):
+    Forgotten Realms: Adventures in Faerûn (2025) 141k · The Book of Many Things 96k · Mythic Odysseys of Theros 91k (also
+    a PDF in books/, see 0c) · Volo's Guide to Monsters 88k · Forgotten Realms: Heroes of Faerûn (2025) 76k ·
+    Acquisitions Incorporated 65k · Sigil and the Outlands 59k · Sage Advice Compendium 2014 + 2025 42k · Eberron: Forge
+    of the Artificer (2025) 40k · Minsc and Boo's Journal of Villainy 26k · Netheril's Fall, Lorwyn, Astral Adventurer's
+    Guide, 6 Plane Shift booklets and other small ones ~150k. Listed apart (non-game material, probably skip — confirm):
+    3 cookbooks (Heroes' Feast ×2, Puncheons and Flagons), crochet patterns, the tarot deck, the Deck of Many Things card
+    list. Not started; pick order with the owner, then the book-ingestion skill (always pass `fivetoolsSourceKey`).
 0c. UNREGISTERED PDFs IN books/ (owner, 2026-12-05): five PDFs sit in books/ but were never registered/ingested — Mythic Odysseys of Theros + Magic Items by Rarity (owner: "probably yes", likely worth registering + extracting; Theros 5etools key MOT), Player's Basic Rules + Dungeon Master's Basic Rules + System Reference Document (owner: "mostly noise" — overlap the PHB/DMG; decide, probably skip). Review each, then use the book-ingestion skill for the keepers. (Same day: 25 duplicate PDF copies + dead Marker caches deleted.)
 
 1b. Standalone desktop app — a separate desktop client (owner, 2026-11-08); brainstorm together with the mobile app (shared client? MAUI covers both).
