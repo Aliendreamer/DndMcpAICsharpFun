@@ -28,9 +28,13 @@ without exception text; Docker probes `/ready`; OTel skips `/ready`. Microsoft `
 `ResourceUtilization` NOT adopted (single host on Compose; Grafana covers resources). Open: `/ready` is unauthenticated
 and opens a Postgres connection per call — revisit with the prod compose.
 
-**NOW — next table: Table 2 (start with brainstorming + decision table). Then, in order:**
-- **Table 2 AI evaluation:** `AI.Evaluation.Quality` (LLM judge: relevance/truth/groundedness — needs a strong judge
-  model) + `AI.Evaluation.Reporting` (HTML trend reports for ModelEval). NLP (BLEU/F1) weak; Safety/Azure = no.
+**DONE 2026-12-06 — Table 2 AI evaluation** (archived `openspec/changes/archive/2026-12-06-eval-reporting`): Reporting
+11.0.1 + `aieval` tool; `ModelEval --mode trend` maps saved JSON reports to an HTML trend report per set
+(`Tools/ModelEval/reports/aieval/<set>/report.html`, git-ignored, rebuildable; run-full.sh records every run). NOT
+adopted (owner): Quality LLM judge (no strong local judge on 8 GB GPU, no paid cloud), NLP BLEU/F1 (needs reference
+answers), Safety/Azure. Judge (Groundedness over saved tool results) can plug in later if a judge model appears.
+
+**NOW — next table: Table 7 (start with brainstorming + decision table). Then, in order:**
 - **Table 7 small utilities:** test helpers (`TimeProvider.Testing`, `Diagnostics.Testing` fake logger, `Hosting.Testing`)
   useful in tests; `Options.Contextual` (per-campaign settings) maybe later; AsyncState/AmbientMetadata/AutoActivation/
   ObjectPool/HeaderParsing = no.
