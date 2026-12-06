@@ -22,8 +22,13 @@ Microsoft `Compliance.Redaction` / `Telemetry` / `ExceptionSummarization` → **
 defaults (IBAN default REMOVED — it masked hex cache-key hashes), `dndmcp_` keys, `Password/Pwd/PSW=` values,
 props `ApiKey/AdminApiKey/McpApiKey/Password/Token`. No IP masking; exception text not masked (accepted gap).
 
-**NOW — next table: Table 6 (start with brainstorming + decision table). Then, in order:**
-- **Table 6 Health:** `HealthChecks.Common`/`ResourceUtilization`/`Probes` — /health should also check Ollama + Qdrant.
+**DONE 2026-12-06 — Table 6 Health** (archived `openspec/changes/archive/2026-12-06-health-endpoints`): `/health` liveness
+only; `/ready` + `/health/ready` check postgres/qdrant (Unhealthy 503) + ollama (Degraded 200), 3 s timeout, JSON body
+without exception text; Docker probes `/ready`; OTel skips `/ready`. Microsoft `HealthChecks.Common`/`Probes`/
+`ResourceUtilization` NOT adopted (single host on Compose; Grafana covers resources). Open: `/ready` is unauthenticated
+and opens a Postgres connection per call — revisit with the prod compose.
+
+**NOW — next table: Table 2 (start with brainstorming + decision table). Then, in order:**
 - **Table 2 AI evaluation:** `AI.Evaluation.Quality` (LLM judge: relevance/truth/groundedness — needs a strong judge
   model) + `AI.Evaluation.Reporting` (HTML trend reports for ModelEval). NLP (BLEU/F1) weak; Safety/Azure = no.
 - **Table 7 small utilities:** test helpers (`TimeProvider.Testing`, `Diagnostics.Testing` fake logger, `Hosting.Testing`)
