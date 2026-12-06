@@ -41,6 +41,19 @@ Hosting.Testing tried and dropped (no test gained; owner OK). `Options.Contextua
 AsyncState/AmbientMetadata/AutoActivation/ObjectPool/HeaderParsing = no.
 **dotnet/extensions tables FINISHED** (1, 2, 4, 5, 6, 7 done; 3 rejected). Remaining later items below.
 
+**RESUME HERE (session paused 2026-12-07 for a restart).** Owner: "do these two one by one":
+1. **FluentAssertions → AwesomeAssertions — IN BRAINSTORMING, short design shown, owner approval PENDING** (nothing built,
+   no openspec change created yet). Facts: FA 8.11.0 = one PackageVersion (`Directory.Packages.props:66`) + one
+   PackageReference (`Directory.Build.targets:10`); 297 test files, all plain `using FluentAssertions;`; no FA config/
+   licence/AssertionOptions use; no app project uses it. AwesomeAssertions 9.6.0 newest (9.0 = namespace rename only;
+   forked from FA 7, so a few FA 8-only assertions may need fixes). Proposed design: swap package; `using FluentAssertions;`
+   → `using AwesomeAssertions;` via Serena replace (NEVER sed); fix compile/test fallout keeping each assertion's meaning
+   and list each; gates = build 0 warn, full suite 3197 green (none deleted/skipped), scoped format; dev-flow skill line
+   "FluentAssertions 8" → AwesomeAssertions. Record as a small openspec change with skip_specs (no behaviour change).
+   On approval: openspec propose → writing-plans → subagent-driven-development → commit → archive → skill-optimizer.
+2. **MCP sign-in via the owner's Keycloak** — not started; start with brainstorming after #1 ships (see the Keycloak item
+   below).
+
 **Later items, in order:**
 - **Later (owner 2026-12-05): FluentAssertions → AwesomeAssertions 9.x** (Apache-2.0 community fork, same `.Should()` API):
   one package swap + `using FluentAssertions` → `using AwesomeAssertions` in tests. Removes the FA 8 Xceed licence question
