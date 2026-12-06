@@ -18,6 +18,7 @@ using DndMcpAICsharpFun.Features.Search;
 using DndMcpAICsharpFun.Features.VectorStore;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
 using DndMcpAICsharpFun.Infrastructure;
+using DndMcpAICsharpFun.Infrastructure.Http;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
 using DndMcpAICsharpFun.Infrastructure.Ollama;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
@@ -64,19 +65,14 @@ internal static class ServiceCollectionExtensions
             return new QdrantClient(opts.Host, opts.Port);
         });
 
+        // Factory client "ollama": retry + breaker, infinite HttpClient timeout (model cold-start can take
+        // minutes) and no per-try timeout; the CancellationToken of each call bounds it instead. The singleton
+        // below keeps this one HttpClient for the process lifetime, so its handler is never recycled (as before).
+        services.AddHttpClient("ollama", (sp, c) =>
+                c.BaseAddress = new Uri(sp.GetRequiredService<IOptions<OllamaOptions>>().Value.BaseUrl))
+            .AddDndResilience(null);
         services.AddSingleton(static sp =>
-        {
-            var opts = sp.GetRequiredService<IOptions<OllamaOptions>>().Value;
-            // Timeout.InfiniteTimeSpan: model cold-start (loading from disk) can take
-            // several minutes; the default 100 s HttpClient timeout cuts it off prematurely.
-            // CancellationToken passed to each call controls per-request cancellation instead.
-            var httpClient = new HttpClient
-            {
-                BaseAddress = new Uri(opts.BaseUrl),
-                Timeout = Timeout.InfiniteTimeSpan
-            };
-            return new OllamaApiClient(httpClient);
-        });
+            new OllamaApiClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient("ollama")));
 
         services.AddSingleton<IOllamaApiClient>(sp => sp.GetRequiredService<OllamaApiClient>());
 
@@ -181,8 +177,9 @@ internal static class ServiceCollectionExtensions
             {
                 var o = sp.GetRequiredService<IOptions<DndMcpAICsharpFun.Features.Ingestion.Programmatic.BookExtractorOptions>>().Value;
                 c.BaseAddress = new Uri(o.ServiceUrl);
-                c.Timeout = TimeSpan.FromMinutes(5); // per request; whole-job time is bounded by BookExtractorOptions.Timeout
-            });
+            })
+            // Per try 5 min; whole-job time is bounded by BookExtractorOptions.Timeout.
+            .AddDndResilience(TimeSpan.FromMinutes(5));
         services.AddScoped<DndMcpAICsharpFun.Features.BookPages.IBookFileLocator, DndMcpAICsharpFun.Features.BookPages.BookFileLocator>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Ingestion.Programmatic.OverridesStore>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Ingestion.Programmatic.CanonicalBookLocks>();
@@ -202,9 +199,8 @@ internal static class ServiceCollectionExtensions
         // service. The parser-agnostic PdfConversionDiskCache wraps it to memoise conversions.
         services.AddOptions<MinerUOptions>().BindConfiguration("MinerU");
         services.AddHttpClient(nameof(MinerUPdfConverter))
-            .ConfigureHttpClient((sp, c) =>
-                c.Timeout = TimeSpan.FromMinutes(
-                    sp.GetRequiredService<IOptions<MinerUOptions>>().Value.ConversionTimeoutMinutes));
+            .AddDndResilienceWithTimeout(static sp => TimeSpan.FromMinutes(
+                sp.GetRequiredService<IOptions<MinerUOptions>>().Value.ConversionTimeoutMinutes));
         services.AddSingleton<MinerUPdfConverter>();
         services.AddSingleton<IPdfStructureConverter>(sp =>
             new PdfConversionDiskCache(
@@ -247,7 +243,7 @@ internal static class ServiceCollectionExtensions
             .BindConfiguration("Reranker")
             .ValidateDataAnnotations()
             .ValidateOnStart();
-        services.AddHttpClient("reranker", static c => c.Timeout = TimeSpan.FromMinutes(10));
+        services.AddHttpClient("reranker").AddDndResilience(TimeSpan.FromMinutes(10));
         services.AddSingleton<CrossEncoderReranker>(static sp => new CrossEncoderReranker(
             sp.GetRequiredService<IOptions<RerankerOptions>>().Value,
             sp.GetRequiredService<IHttpClientFactory>(),
@@ -284,8 +280,7 @@ internal static class ServiceCollectionExtensions
         {
             var opts = sp.GetRequiredService<IOptions<SearXNGOptions>>().Value;
             client.BaseAddress = new Uri(opts.Url);
-            client.Timeout = TimeSpan.FromSeconds(10);
-        });
+        }).AddDndResilience(TimeSpan.FromSeconds(10));
         return services;
     }
 

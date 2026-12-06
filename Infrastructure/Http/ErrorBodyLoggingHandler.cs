@@ -7,9 +7,17 @@ namespace DndMcpAICsharpFun.Infrastructure.Http;
 /// ({"error":"tool 'search_entities' not found"}) and the exception only says "500 (Internal Server Error)".
 /// The body is put back, so the caller reads the same response.
 /// </summary>
-public sealed class ErrorBodyLoggingHandler(ILogger logger, HttpMessageHandler? inner = null)
-    : DelegatingHandler(inner ?? new HttpClientHandler())
+public sealed class ErrorBodyLoggingHandler : DelegatingHandler
 {
+    private readonly ILogger logger;
+
+    /// <summary>Standalone use: pass the handler to wrap. Leave it out when the HttpClientFactory chains the handler.</summary>
+    public ErrorBodyLoggingHandler(ILogger logger, HttpMessageHandler? inner = null)
+    {
+        this.logger = logger;
+        if (inner is not null) InnerHandler = inner;
+    }
+
     /// <summary>At most this much of a failed body is logged.</summary>
     internal const int MaxLoggedChars = 1000;
 

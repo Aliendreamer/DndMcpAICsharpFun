@@ -22,7 +22,14 @@ public static class DndResilience
     /// (innermost). <c>HttpClient.Timeout</c> becomes infinite, so the per-try timeout is the only one.
     /// Transient means connection errors, 5xx, 408 and 429; caller cancellation is neither retried nor counted.
     /// </summary>
-    public static IHttpClientBuilder AddDndResilience(this IHttpClientBuilder builder, TimeSpan? perTryTimeout)
+    public static IHttpClientBuilder AddDndResilience(this IHttpClientBuilder builder, TimeSpan? perTryTimeout) =>
+        builder.AddDndResilienceWithTimeout(_ => perTryTimeout);
+
+    /// <summary>
+    /// Same as above, but the per-try timeout is read from the service provider when the pipeline is built
+    /// (for a timeout that lives in an options class, such as <c>MinerU:ConversionTimeoutMinutes</c>).
+    /// </summary>
+    public static IHttpClientBuilder AddDndResilienceWithTimeout(this IHttpClientBuilder builder, Func<IServiceProvider, TimeSpan?> perTryTimeout)
     {
         builder.Services.AddOptions<ResilienceOptions>();
         var clientName = builder.Name;
@@ -67,7 +74,7 @@ public static class DndResilience
                     return default;
                 },
             });
-            if (perTryTimeout is { } timeout)
+            if (perTryTimeout(context.ServiceProvider) is { } timeout)
                 pipeline.AddTimeout(timeout);
         });
         return builder;

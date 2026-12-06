@@ -78,7 +78,7 @@ public sealed class FullContainerScopeValidationTests
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private static IConfiguration BuildMinimalConfig() =>
+    internal static IConfiguration BuildMinimalConfig() =>
         new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -99,7 +99,7 @@ public sealed class FullContainerScopeValidationTests
             })
             .Build();
 
-    private static ServiceCollection BuildServiceCollection(IConfiguration config)
+    internal static ServiceCollection BuildServiceCollection(IConfiguration config)
     {
         var services = new ServiceCollection();
 

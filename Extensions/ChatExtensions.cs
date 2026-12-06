@@ -6,6 +6,7 @@ using DndMcpAICsharpFun.Features.Npc;
 using DndMcpAICsharpFun.Features.Rules;
 using DndMcpAICsharpFun.Features.SessionPrep;
 using DndMcpAICsharpFun.Infrastructure;
+using DndMcpAICsharpFun.Infrastructure.Http;
 
 using Microsoft.Extensions.AI;
 
@@ -42,18 +43,24 @@ internal static class ChatExtensions
         services.AddHttpContextAccessor();
         services.AddSingleton<McpToolsProvider>();
         services.AddSingleton<IMcpToolsProvider>(sp => sp.GetRequiredService<McpToolsProvider>());
+        services.AddHttpClient(ChatHttpClientName, c => c.BaseAddress = new Uri(baseUrl))
+            .AddDndResilience(TimeSpan.FromSeconds(config.GetValue("Ollama:ChatTimeoutSeconds", 600)))
+            // After AddDndResilience on purpose: this sits inside the retry, so every failed try logs its body.
+            .AddHttpMessageHandler(static sp => new Infrastructure.Http.ErrorBodyLoggingHandler(
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>()
+                    .CreateLogger<Infrastructure.Http.ErrorBodyLoggingHandler>()));
+        services.AddHttpClient(McpToolsProvider.HttpClientName)
+            .AddDndResilience(TimeSpan.FromSeconds(config.GetValue("McpClient:TimeoutSeconds", 600)));
         services.AddTransient<IChatClient>(sp =>
         {
             // OllamaSharp's OllamaApiClient (NOT MEAI.Ollama's OllamaChatClient) — only it can send
             // the top-level `think` field that DndChatService uses to run qwen3 think-off. It
             // implements MEAI IChatClient, so the FunctionInvocation stack wraps it identically.
-            // Explicit HttpClient: the Uri constructor gets the .NET default 100 s timeout, which cut
-            // long tool-calling turns (the level-up coach) off mid-answer.
-            var loggers = sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>();
-            var chatHttp = Infrastructure.Http.LongRunningHttpClient.Create(
-                new Uri(baseUrl), config.GetValue("Ollama:ChatTimeoutSeconds", 600),
-                loggers is null ? null : new Infrastructure.Http.ErrorBodyLoggingHandler(
-                    loggers.CreateLogger<Infrastructure.Http.ErrorBodyLoggingHandler>()));
+            // The "ollama-chat" factory client: pooled handler (this lambda runs on every resolve, so it must not
+            // build one), infinite HttpClient timeout, and the retry/breaker pipeline. The .NET default 100 s
+            // timeout cut long tool-calling turns (the level-up coach) off mid-answer; the per-try timeout is
+            // Ollama:ChatTimeoutSeconds.
+            var chatHttp = sp.GetRequiredService<IHttpClientFactory>().CreateClient(ChatHttpClientName);
             var defaults = new ChatSampling();
             var sampling = new ChatSampling(
                 config.GetValue("Ollama:ChatTemperature", defaults.Temperature),
@@ -91,6 +98,8 @@ internal static class ChatExtensions
         services.AddScoped<Features.Admin.IEvalUserResolver, Features.Admin.RepositoryEvalUserResolver>();
         return services;
     }
+
+    internal const string ChatHttpClientName = "ollama-chat";
 
     /// <summary>
     /// Tool rounds per model call; real turns need at most 2-3. Without a cap the library allows 40.

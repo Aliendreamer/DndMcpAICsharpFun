@@ -17,27 +17,25 @@ public interface IMcpToolsProvider
 /// Lazily creates the MCP client and lists its tools on first use. In the merged
 /// single-process host the MCP server and client share a process, so creating the
 /// client eagerly at startup would self-deadlock (the server is not yet listening).
-/// A failed init is NOT cached forever — it self-heals: a transient failure records the
-/// failure time and short-circuits to an empty tool set for <see cref="RetryCooldown"/>,
-/// after which the next call retries the connection instead of leaving chat permanently
-/// tool-less for the rest of the process lifetime.
+/// A failed init is NOT cached forever — it self-heals: a failure returns an empty tool set and the next
+/// call tries the connection again. The "mcp-loopback" client's circuit breaker is what stops a dead
+/// endpoint from being hammered: while it is open the connect fails at once and the turn goes on without tools.
 /// </summary>
 public sealed class McpToolsProvider(
     IOptions<AppMcpClientOptions> options,
     ILogger<McpToolsProvider> logger,
-    TimeProvider? timeProvider = null,
+    IHttpClientFactory httpClientFactory,
     Func<CancellationToken, Task<(IAsyncDisposable? Client, IReadOnlyList<AITool> Tools)>>? connect = null)
     : IMcpToolsProvider, IAsyncDisposable
 {
-    internal static readonly TimeSpan RetryCooldown = TimeSpan.FromSeconds(30);
+    /// <summary>Name of the resilient HTTP client the loopback MCP calls go through.</summary>
+    internal const string HttpClientName = "mcp-loopback";
 
-    private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
     private readonly Func<CancellationToken, Task<(IAsyncDisposable? Client, IReadOnlyList<AITool> Tools)>> _connect =
-        connect ?? (ct => ConnectViaHttpAsync(options.Value, ct));
+        connect ?? (ct => ConnectViaHttpAsync(options.Value, httpClientFactory, ct));
     private readonly SemaphoreSlim _gate = new(1, 1);
     private IAsyncDisposable? _client;
     private IReadOnlyList<AITool>? _tools;
-    private DateTimeOffset? _lastFailureAt;
 
     public async Task<IReadOnlyList<AITool>> GetToolsAsync(CancellationToken ct = default)
     {
@@ -47,20 +45,15 @@ public sealed class McpToolsProvider(
         {
             if (_tools is not null) return _tools;
 
-            if (_lastFailureAt is { } lastFailure && _clock.GetUtcNow() - lastFailure < RetryCooldown)
-                return [];
-
             var (client, tools) = await _connect(ct);
             _client = client;
             _tools = tools;
-            _lastFailureAt = null;
             logger.LogInformation("MCP client initialised with {Count} tools.", _tools.Count);
             return _tools;
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to initialise the MCP client; chat will proceed without tools.");
-            _lastFailureAt = _clock.GetUtcNow();
             return [];
         }
         finally
@@ -70,14 +63,14 @@ public sealed class McpToolsProvider(
     }
 
     private static async Task<(IAsyncDisposable?, IReadOnlyList<AITool>)> ConnectViaHttpAsync(
-        AppMcpClientOptions opts, CancellationToken ct)
+        AppMcpClientOptions opts, IHttpClientFactory httpClientFactory, CancellationToken ct)
     {
         var transport = new HttpClientTransport(new HttpClientTransportOptions
         {
             Endpoint = new Uri(opts.Url),
             TransportMode = HttpTransportMode.StreamableHttp,
             AdditionalHeaders = new Dictionary<string, string> { ["X-Mcp-Api-Key"] = opts.ApiKey },
-        }, Infrastructure.Http.LongRunningHttpClient.Create(null, opts.TimeoutSeconds), loggerFactory: null, ownsHttpClient: true);
+        }, httpClientFactory.CreateClient(HttpClientName), loggerFactory: null, ownsHttpClient: true);
         var client = await McpClient.CreateAsync(transport, cancellationToken: ct);
         var tools = (await client.ListToolsAsync(cancellationToken: ct)).Cast<AITool>().ToList();
         return (client, tools);
