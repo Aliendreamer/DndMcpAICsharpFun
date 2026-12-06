@@ -34,10 +34,14 @@ and opens a Postgres connection per call — revisit with the prod compose.
 adopted (owner): Quality LLM judge (no strong local judge on 8 GB GPU, no paid cloud), NLP BLEU/F1 (needs reference
 answers), Safety/Azure. Judge (Groundedness over saved tool results) can plug in later if a judge model appears.
 
-**NOW — next table: Table 7 (start with brainstorming + decision table). Then, in order:**
-- **Table 7 small utilities:** test helpers (`TimeProvider.Testing`, `Diagnostics.Testing` fake logger, `Hosting.Testing`)
-  useful in tests; `Options.Contextual` (per-campaign settings) maybe later; AsyncState/AmbientMetadata/AutoActivation/
-  ObjectPool/HeaderParsing = no.
+**DONE 2026-12-06 — Table 7 small utilities** (archived `openspec/changes/archive/2026-12-06-test-helpers-clock`): one
+injected `TimeProvider` for all app time + `ClockGuardTests` (no direct clock reads, no `TimeProvider.System` outside
+the registration); repositories stamp on save; `FakeTimeProvider` + `FakeLogger` in tests (`CapturingLogger` deleted).
+Hosting.Testing tried and dropped (no test gained; owner OK). `Options.Contextual` still "maybe later";
+AsyncState/AmbientMetadata/AutoActivation/ObjectPool/HeaderParsing = no.
+**dotnet/extensions tables FINISHED** (1, 2, 4, 5, 6, 7 done; 3 rejected). Remaining later items below.
+
+**Later items, in order:**
 - **Later (owner 2026-12-05): FluentAssertions → AwesomeAssertions 9.x** (Apache-2.0 community fork, same `.Should()` API):
   one package swap + `using FluentAssertions` → `using AwesomeAssertions` in tests. Removes the FA 8 Xceed licence question
   for good (FA 8 is free only for non-commercial use). meai-adoption phase 7 moves to FA 8.11 first.
