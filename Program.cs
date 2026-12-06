@@ -16,7 +16,10 @@ var builder = WebApplication.CreateBuilder(args);
 // UseSerilog replaces the MEL logger factory, so MEL filters are ignored: the override has to be a Serilog one.
 // Polly's own telemetry logs several Warnings per retry; DndResilience logs the one line we want.
 builder.Host.UseSerilog((ctx, cfg) =>
-    cfg.ReadFrom.Configuration(ctx.Configuration).MinimumLevel.Override("Polly", LogEventLevel.Error));
+    cfg.ReadFrom.Configuration(ctx.Configuration)
+        .MinimumLevel.Override("Polly", LogEventLevel.Error)
+        // Makes gRPC's per-retry line ("Evaluated retry for failed gRPC call ... Attempt, Retry") visible for Qdrant retries.
+        .MinimumLevel.Override("Grpc.Net.Client.Internal.RetryCall", LogEventLevel.Debug));
 
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 500 * 1024 * 1024);
 

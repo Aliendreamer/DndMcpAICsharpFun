@@ -68,8 +68,9 @@ See proposal.md (Why). Today:
 - **D7. Qdrant gRPC (owner 2026-12-06):** use gRPC's own retry policy, not the HTTP handler. The HTTP handler is a poor
   fit: gRPC status codes arrive in trailers with HTTP 200, and the request body is streamed, so re-sending it is unsafe.
   The `QdrantClient` is built from a `GrpcChannel` with a `ServiceConfig` `RetryPolicy` for every method: 3 attempts,
-  200 ms initial backoff doubling, on `Unavailable`. gRPC buffers the call so a retry is safe. One Warning log line per
-  retry. There is no breaker on Qdrant. Task 4 starts with a proof:
+  200 ms initial backoff doubling, on `Unavailable`. gRPC buffers the call so a retry is safe. The channel gets the app's
+  `ILoggerFactory`, so gRPC logs each retry itself at Debug (owner 2026-12-06: a handler under the channel never sees a
+  retry of a refused connection, proved live). Calls over gRPC's retry buffer (1 MB per call) are not retried. There is no breaker on Qdrant. Task 4 starts with a proof:
   - `docker stop` then `start` of Qdrant during a search gives retries in the log (a paused container hangs instead
     of refusing, so it proves nothing);
   - a running Qdrant gives byte-identical search results.

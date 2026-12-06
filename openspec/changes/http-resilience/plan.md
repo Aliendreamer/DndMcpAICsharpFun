@@ -166,11 +166,11 @@ xunit v3, FluentAssertions 8, NSubstitute 6.
 
 - [ ] 4.1 Implementer (owner ruling D7): `QdrantClient` from a `GrpcChannel` whose `GrpcChannelOptions.ServiceConfig`
   has one `MethodConfig` (`MethodName.Default`) with `RetryPolicy` { MaxAttempts 3, InitialBackoff 200 ms,
-  BackoffMultiplier 2, MaxBackoff 2 s, RetryableStatusCodes `Unavailable` }. Log one Warning per retry from a small
-  `DelegatingHandler` set as the channel's `HttpHandler` (over `SocketsHttpHandler`): a request whose
-  `grpc-previous-rpc-attempts` header is > 0 is a retry. Keep host, port, https and API key exactly as today. Check the
-  Qdrant.Client 1.20 API for the exact constructor; no flag. Unit tests `Qdrant_channel_has_retry_policy` and
-  `Retry_attempt_is_logged`. Commit `feat(resilience): Qdrant gRPC retry policy`.
+  BackoffMultiplier 2, MaxBackoff 2 s, RetryableStatusCodes `Unavailable` }. Retries are logged by gRPC itself
+  (Debug) through `GrpcChannelOptions.LoggerFactory` (owner ruling after the live proof: a handler under the channel
+  never sees the retry of a refused connection). Keep host, port, https and API key exactly as today. Check the
+  Qdrant.Client 1.20 API for the exact constructor; no flag. Unit tests `Qdrant_channel_has_retry_policy` and a
+  real-channel Unavailable test asserting gRPC's retry log. Commit `feat(resilience): Qdrant gRPC retry policy`.
 - [ ] 4.2 Controller, live:
   - search results are byte-identical to the pre-change snapshot;
   - `docker stop` then `start` of Qdrant during a search gives retries logged (a pause hangs, it does not refuse).

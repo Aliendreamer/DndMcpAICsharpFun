@@ -64,7 +64,8 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton(static sp =>
         {
             var opts = sp.GetRequiredService<IOptions<QdrantOptions>>().Value;
-            return new QdrantClient(opts.Host, opts.Port);
+            // gRPC's own retry policy (D7), not the HTTP resilience handler.
+            return QdrantGrpcChannel.CreateClient(opts, sp.GetRequiredService<ILoggerFactory>());
         });
 
         // Factory client "ollama": retry + breaker, infinite HttpClient timeout (model cold-start can take
