@@ -4,8 +4,9 @@
 
 The system SHALL mask secrets and personal data in every Serilog log event, before any sink, using
 `Serilog.Enrichers.Sensitive` applied globally in the `UseSerilog` configuration. Masked text SHALL be `***MASKED***`.
-The masks SHALL be: email addresses, IBANs and credit card numbers (package defaults); personal MCP keys (`dndmcp_`
-followed by key characters); the value of `Password=` in connection strings; and any property named `ApiKey`,
+The masks SHALL be: email addresses and credit card numbers (package defaults; the package's IBAN default SHALL be
+removed, because it masks fragments of hex hashes and the app holds no bank data); personal MCP keys (`dndmcp_`
+followed by key characters); the value of `Password=` (also `Pwd=`, `PSW=`) in connection strings; and any property named `ApiKey`,
 `AdminApiKey`, `McpApiKey`, `Password` or `Token`. IP addresses SHALL NOT be masked. Exception text is not masked
 (known gap).
 
@@ -33,3 +34,8 @@ followed by key characters); the value of `Password=` in connection strings; and
 
 - **WHEN** an event has no sensitive data, such as a request log line with a client IP, path and status
 - **THEN** the written event is identical to what it was without masking
+
+#### Scenario: A hex hash is not masked
+
+- **WHEN** an event carries a cache key holding a hex hash with an IBAN-shaped run of letters and digits
+- **THEN** the key is logged unchanged

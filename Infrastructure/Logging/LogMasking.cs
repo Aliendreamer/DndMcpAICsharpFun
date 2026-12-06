@@ -21,6 +21,9 @@ public static class LogMasking
     {
         options.Mode = MaskingMode.Globally;
         options.MaskValue = MaskValue;
+        // The default IBAN regex has no word boundaries and masks fragments of hex hashes (e.g. cache keys);
+        // this app never handles bank data.
+        options.MaskingOperators.RemoveAll(o => o is IbanMaskingOperator);
         options.MaskingOperators.Add(new PersonalKeyMaskingOperator());
         options.MaskingOperators.Add(new ConnectionStringPasswordMaskingOperator());
         foreach (var name in MaskedPropertyNames)

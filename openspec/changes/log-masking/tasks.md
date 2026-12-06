@@ -12,5 +12,5 @@
 
 ## 2. Live check and close
 
-- [ ] 2.1 Rebuild the app container; baseline searches byte-identical; `/metrics` works; no masking noise in logs
-- [ ] 2.2 Roadmap: Microsoft Table 5 packages marked "no — Serilog everywhere"; Table 6 next
+- [x] 2.1 Rebuild the app container; baseline searches byte-identical; `/metrics` works; no masking noise in logs
+- [x] 2.2 Roadmap: Microsoft Table 5 packages marked "no — Serilog everywhere"; Table 6 next (IBAN default dropped after the live check)

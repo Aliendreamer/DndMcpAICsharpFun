@@ -26,7 +26,8 @@ and Telemetry enrichment hook `ExtendedLoggerFactory`, which `UseSerilog` replac
 
 - **D1 Package, not own code:** `Serilog.Enrichers.Sensitive` 2.1.0 (owner). Maintained (Aug 2025), netstandard2.0.
 - **D2 Global masking:** applied in the `UseSerilog` chain so every event is masked, not only events inside a scope.
-- **D3 Operators:** package defaults (email, IBAN, credit card) kept; IP operator not added; two regex operators added:
+- **D3 Operators:** package defaults email and credit card kept, IBAN removed (its regex has no word
+  boundaries and masked fragments of hex cache-key hashes in the live check; the app holds no bank data); IP operator not added; two regex operators added:
   `dndmcp_` personal keys and the `Password=` value in connection strings.
 - **D4 Property names:** `ApiKey`, `AdminApiKey`, `McpApiKey`, `Password`, `Token` are masked by name, because the admin
   and shared MCP keys are free-form strings no pattern can match.

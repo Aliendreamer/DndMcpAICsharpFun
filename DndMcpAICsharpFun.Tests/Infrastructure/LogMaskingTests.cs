@@ -140,6 +140,24 @@ public sealed class LogMaskingTests
     }
 
     [Fact]
+    public void HexHashCacheKey_IsUnchanged()
+    {
+        // Contains an IBAN-shaped run (ab12cdef3456789) that the package's default IBAN operator would mask.
+        const string key = "emb:mxbai-embed-large:18cc82757ab12cdef34567892b7f31f265c7127208de7480";
+        var e = LogOne(l => l.Information("{K}", key));
+        Scalar(e, "K").Should().Be(key);
+    }
+
+    [Theory]
+    [InlineData("978-0-7869-6560-1")]
+    [InlineData("9780786965601")]
+    public void Isbn_IsUnchanged(string isbn)
+    {
+        var e = LogOne(l => l.Information("{Isbn}", isbn));
+        Scalar(e, "Isbn").Should().Be(isbn);
+    }
+
+    [Fact]
     public void ConnectionStringPsw_IsMasked()
     {
         var e = LogOne(l => l.Information("{C}", "Host=db;psw=s3cret"));

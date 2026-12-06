@@ -16,9 +16,13 @@ isolates ingest/extraction; extraction retry + Qdrant startup on Polly pipelines
 too); Qdrant via gRPC's own RetryPolicy (3 attempts on Unavailable, Debug retry log); Polly metrics `<client>-dnd`;
 chat timeout shows the banner. `Http.Diagnostics` not adopted.
 
-**NOW — next table: Table 5 (start with brainstorming + decision table). Then, in order:**
-- **Table 5 Telemetry/compliance:** `Compliance.Redaction` (admin/MCP keys + personal keys never in logs) — strong;
-  `Telemetry` log enrichment maybe; `Diagnostics.ExceptionSummarization` small win.
+**DONE 2026-12-06 — Table 5 Telemetry/compliance** (archived `openspec/changes/archive/2026-12-06-log-masking`):
+Microsoft `Compliance.Redaction` / `Telemetry` / `ExceptionSummarization` → **no — Serilog everywhere**. Instead
+`Serilog.Enrichers.Sensitive` 2.1.0 globally (`LogMasking.WithDndMasking`, `***MASKED***`): email + credit card
+defaults (IBAN default REMOVED — it masked hex cache-key hashes), `dndmcp_` keys, `Password/Pwd/PSW=` values,
+props `ApiKey/AdminApiKey/McpApiKey/Password/Token`. No IP masking; exception text not masked (accepted gap).
+
+**NOW — next table: Table 6 (start with brainstorming + decision table). Then, in order:**
 - **Table 6 Health:** `HealthChecks.Common`/`ResourceUtilization`/`Probes` — /health should also check Ollama + Qdrant.
 - **Table 2 AI evaluation:** `AI.Evaluation.Quality` (LLM judge: relevance/truth/groundedness — needs a strong judge
   model) + `AI.Evaluation.Reporting` (HTML trend reports for ModelEval). NLP (BLEU/F1) weak; Safety/Azure = no.

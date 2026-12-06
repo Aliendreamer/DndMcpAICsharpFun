@@ -11,7 +11,7 @@ log line or a library from leaking one. A Serilog-native mask on every log event
 
 - Add `Serilog.Enrichers.Sensitive` 2.1.0 (pinned in `Directory.Packages.props`).
 - Program.cs `UseSerilog` chain adds `.Enrich.WithSensitiveDataMasking(...)`, applied globally to every event.
-- Masks: the package defaults (email, IBAN, credit card; no IP masking), plus regex rules for `dndmcp_` personal keys and
+- Masks: the package defaults email and credit card (IBAN removed; no IP masking), plus regex rules for `dndmcp_` personal keys and
   `Password=` in connection strings, plus masking by property name: `ApiKey`, `AdminApiKey`, `McpApiKey`, `Password`,
   `Token`. Masked text is the package default `***MASKED***`.
 - Known gap, accepted: exception text is not masked.
