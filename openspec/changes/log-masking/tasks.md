@@ -2,13 +2,13 @@
 
 ## 1. Log masking
 
-- [ ] 1.1 Pin `Serilog.Enrichers.Sensitive` 2.1.0 in `Directory.Packages.props` and reference it from the app project
-- [ ] 1.2 Build the masking options in one static helper (default operators, `dndmcp_` and `Password=` regex operators,
+- [x] 1.1 Pin `Serilog.Enrichers.Sensitive` 2.1.0 in `Directory.Packages.props` and reference it from the app project
+- [x] 1.2 Build the masking options in one static helper (default operators, `dndmcp_` and `Password=` regex operators,
   masked property names, `***MASKED***`)
-- [ ] 1.3 Apply it globally in the `UseSerilog` chain in `Program.cs`
-- [ ] 1.4 Tests through a Serilog test sink: `dndmcp_` key, email, connection string password, each masked property
+- [x] 1.3 Apply it globally in the `UseSerilog` chain in `Program.cs`
+- [x] 1.4 Tests through a Serilog test sink: `dndmcp_` key, email, connection string password, each masked property
   name, and an ordinary request-style event (with an IP) unchanged
-- [ ] 1.5 Full suite green with 0 warnings
+- [x] 1.5 Full suite green with 0 warnings
 
 ## 2. Live check and close
 

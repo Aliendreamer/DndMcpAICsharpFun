@@ -1,0 +1,148 @@
+using DndMcpAICsharpFun.Infrastructure.Logging;
+
+using FluentAssertions;
+
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
+
+namespace DndMcpAICsharpFun.Tests.Infrastructure;
+
+public sealed class LogMaskingTests
+{
+    private sealed class CollectingSink : ILogEventSink
+    {
+        public List<LogEvent> Events { get; } = [];
+        public void Emit(LogEvent logEvent) => Events.Add(logEvent);
+    }
+
+    private static (Serilog.Core.Logger Logger, CollectingSink Sink) Build(bool masked)
+    {
+        var sink = new CollectingSink();
+        var cfg = new LoggerConfiguration();
+        if (masked) cfg = cfg.Enrich.WithDndMasking();
+        return (cfg.WriteTo.Sink(sink).CreateLogger(), sink);
+    }
+
+    private static LogEvent LogOne(Action<ILogger> log)
+    {
+        var (logger, sink) = Build(true);
+        log(logger);
+        return sink.Events.Single();
+    }
+
+    private static string Scalar(LogEvent e, string name) =>
+        ((ScalarValue)e.Properties[name]).Value?.ToString() ?? "";
+
+    [Fact]
+    public void PersonalKey_InMessage_IsMasked()
+    {
+        var e = LogOne(l => l.Information("key {K}", "dndmcp_AbC123-x_y"));
+        var rendered = e.RenderMessage();
+        rendered.Should().Contain("***MASKED***").And.NotContain("dndmcp_AbC123");
+    }
+
+    [Fact]
+    public void PersonalKey_InsideText_IsMasked()
+    {
+        var e = LogOne(l => l.Information("{U}", "http://h/mcp?k=dndmcp_abc123&x=1"));
+        var rendered = e.RenderMessage();
+        rendered.Should().NotContain("dndmcp_abc123").And.Contain("&x=1");
+    }
+
+    [Fact]
+    public void Email_IsMasked()
+    {
+        var e = LogOne(l => l.Information("{E}", "player@example.com"));
+        e.RenderMessage().Should().NotContain("player@example.com");
+    }
+
+    [Fact]
+    public void ConnectionStringPassword_IsMasked()
+    {
+        var e = LogOne(l => l.Information("{C}", "Host=db;Password=s3cret;Database=dnd"));
+        e.RenderMessage().Should().Contain("Password=***MASKED***;Database=dnd").And.Contain("Host=db");
+    }
+
+    [Fact]
+    public void ConnectionStringPassword_LastSegment_IsMasked()
+    {
+        var e = LogOne(l => l.Information("{C}", "Host=db;Password=s3cret"));
+        // RenderMessage quotes string values, so assert on the property value itself.
+        Scalar(e, "C").Should().Be("Host=db;Password=***MASKED***");
+    }
+
+    [Theory]
+    [InlineData("ApiKey")]
+    [InlineData("AdminApiKey")]
+    [InlineData("McpApiKey")]
+    [InlineData("Password")]
+    [InlineData("Token")]
+    public void SensitivePropertyNames_AreMasked(string name)
+    {
+        var (logger, sink) = Build(true);
+        logger.ForContext(name, "free-form-value").Information("hello");
+        Scalar(sink.Events.Single(), name).Should().Be("***MASKED***");
+    }
+
+    [Fact]
+    public void SensitivePropertyName_IgnoresCase()
+    {
+        var e = LogOne(l => l.Information("{apiKey} {token}", "free-form-value", "other-value"));
+        Scalar(e, "apiKey").Should().Be("***MASKED***");
+        Scalar(e, "token").Should().Be("***MASKED***");
+    }
+
+    [Fact]
+    public void NonStringTokenProperty_IsMasked()
+    {
+        LogEvent? e = null;
+        var act = () => e = LogOne(l => l.Information("{Token}", 42));
+        act.Should().NotThrow();
+        Scalar(e!, "Token").Should().Be("***MASKED***");
+    }
+
+    [Fact]
+    public void OrdinaryRequestEvent_IsUnchanged()
+    {
+        const string template = "HTTP {Method} {Path} responded {Status} for {ClientIp}";
+        var (masked, maskedSink) = Build(true);
+        var (plain, plainSink) = Build(false);
+
+        masked.Information(template, "GET", "/retrieval/search", 200, "172.18.0.5");
+        plain.Information(template, "GET", "/retrieval/search", 200, "172.18.0.5");
+
+        var m = maskedSink.Events.Single();
+        var p = plainSink.Events.Single();
+        m.RenderMessage().Should().Be(p.RenderMessage());
+        m.Properties.Should().HaveCount(p.Properties.Count);
+        foreach (var (name, value) in p.Properties)
+        {
+            m.Properties.Should().ContainKey(name);
+            m.Properties[name].ToString().Should().Be(value.ToString());
+        }
+    }
+
+    [Fact]
+    public void ConnectionStringPwdKey_WithSpaces_IsMasked()
+    {
+        var e = LogOne(l => l.Information("{C}", "Pwd = s3cret;Host=db"));
+        var v = Scalar(e, "C");
+        v.Should().NotContain("s3cret").And.Contain("***MASKED***").And.Contain(";Host=db");
+    }
+
+    [Fact]
+    public void PasswordInUrlQuery_StopsAtAmpersand()
+    {
+        var e = LogOne(l => l.Information("{U}", "http://h/x?Password=abc&x=1"));
+        var v = Scalar(e, "U");
+        v.Should().NotContain("abc").And.Contain("&x=1");
+    }
+
+    [Fact]
+    public void ConnectionStringPsw_IsMasked()
+    {
+        var e = LogOne(l => l.Information("{C}", "Host=db;psw=s3cret"));
+        Scalar(e, "C").Should().Be("Host=db;psw=***MASKED***");
+    }
+}

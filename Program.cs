@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 
+using DndMcpAICsharpFun.Infrastructure.Logging;
 using DndMcpAICsharpFun.Infrastructure.Ollama;
 using DndMcpAICsharpFun.Infrastructure.Qdrant;
 
@@ -17,6 +18,8 @@ var builder = WebApplication.CreateBuilder(args);
 // Polly's own telemetry logs several Warnings per retry; DndResilience logs the one line we want.
 builder.Host.UseSerilog((ctx, cfg) =>
     cfg.ReadFrom.Configuration(ctx.Configuration)
+        // Masks keys, emails and connection-string passwords in every event; exception text is not masked.
+        .Enrich.WithDndMasking()
         .MinimumLevel.Override("Polly", LogEventLevel.Error)
         // Makes gRPC's per-retry line ("Evaluated retry for failed gRPC call ... Attempt, Retry") visible for Qdrant retries.
         .MinimumLevel.Override("Grpc.Net.Client.Internal.RetryCall", LogEventLevel.Debug));
