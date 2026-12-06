@@ -18,7 +18,7 @@ xunit v3, FluentAssertions 8, NSubstitute 6.
 
 ## Global Constraints
 
-- Retry: `MaxRetryAttempts` 2, `Delay` 1 s, `BackoffType.Exponential`, `UseJitter` true. It handles connection errors
+- Retry: `MaxRetryAttempts` 2, `Delay` 200 ms, `BackoffType.Exponential`, `UseJitter` true. It handles connection errors
   and HTTP 5xx, 408 and 429 (`HttpClientResiliencePredicates.IsTransient`); any other 4xx is never retried.
 - Breaker: `FailureRatio` 0.5, `MinimumThroughput` 5, `SamplingDuration` 30 s, `BreakDuration` 30 s. The retry is
   outside the breaker.
@@ -39,7 +39,7 @@ xunit v3, FluentAssertions 8, NSubstitute 6.
   | Key | Default |
   | --- | --- |
   | `MaxRetryAttempts` | 2 |
-  | `BaseDelaySeconds` | 1 |
+  | `BaseDelayMilliseconds` | 200 |
   | `FailureRatio` | 0.5 |
   | `MinimumThroughput` | 5 |
   | `SamplingSeconds` | 30 |
@@ -54,8 +54,8 @@ xunit v3, FluentAssertions 8, NSubstitute 6.
 
 ## Review Focus
 
-- A per-try timeout must surface to callers exactly as before, as `TaskCanceledException`/timeout, not as a new Polly
-  exception type that `DndChatService` and others don't catch. Task 1 adds a test.
+- A per-try timeout surfaces as `TimeoutRejectedException` (owner ruling D10); every caller that handled an
+  `HttpClient` timeout must catch it the same way. An open breaker reaches callers as `HttpRequestException` 503.
 - A retry must re-send a request body that was already consumed. `HttpClient` content is reusable for
   string/byte/stream content in Ollama/MinerU; test a POST with a body being retried (Task 1).
 - The chat `IChatClient` is transient, and resolving it in a loop must not create a new handler per resolve (Task 2
@@ -84,7 +84,7 @@ xunit v3, FluentAssertions 8, NSubstitute 6.
     It reads `IOptions<ResilienceOptions>` and sets `HttpClient.Timeout` to Infinite. Null means no per-try timeout.
 
 - [ ] Tests first (record RED). Use a fake primary handler (`ConfigurePrimaryHttpMessageHandler`) that counts calls and
-  plays scripted responses. Set `BaseDelaySeconds` to 0 in the tests through options.
+  plays scripted responses. Set `BaseDelayMilliseconds` to 0 in the tests through options.
   - `Retries_500_then_succeeds`: calls 2, status 200.
   - `Gives_up_after_three_tries`: 503×3 gives 3 calls, then 503.
   - `Does_not_retry_400_or_404`: 1 call each.
@@ -93,8 +93,7 @@ xunit v3, FluentAssertions 8, NSubstitute 6.
   - `Breaker_opens_after_half_of_five_fail`: 5 failing calls, then the next call throws `BrokenCircuitException` and the
     handler count does not grow.
   - `Per_try_timeout_applies_to_each_try`: the first try hangs past the timeout, the second returns 200, giving success.
-  - `Timeout_surfaces_as_TaskCanceledException_or_TimeoutRejected`: pin today's caller-visible type. If it changes,
-    STOP and report.
+  - `Timeout_surfaces_as_TimeoutRejectedException` (owner ruling D10; callers adapted).
   - `Caller_cancellation_is_not_retried`: a cancelled token gives 1 call and `OperationCanceledException`.
   - `Logs_warning_per_retry_without_query`: the logger receives 1 Warning per retry. It contains the client name and
     "500", and does not contain the request's query string.

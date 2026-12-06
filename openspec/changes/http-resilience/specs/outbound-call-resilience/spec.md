@@ -10,7 +10,7 @@ the book extractor, the app's own MCP endpoint and Qdrant. Every outgoing HTTP c
 ### Requirement: Transient failures are retried the same way everywhere
 
 Every outgoing HTTP call SHALL be retried at most 2 more times when it fails transiently. Transient means a connection
-error or an HTTP 5xx, 408 or 429 response. The waits SHALL be about 1 s and then about 2 s, with random jitter. Other
+error or an HTTP 5xx, 408 or 429 response. The waits SHALL be about 200 ms and then about 400 ms, with random jitter. Other
 4xx responses SHALL NOT be retried. The same rule SHALL apply to every outgoing HTTP client.
 
 #### Scenario: Ollama returns 500 once

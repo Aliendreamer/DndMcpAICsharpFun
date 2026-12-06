@@ -9,6 +9,7 @@ using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.VectorStore;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
 using DndMcpAICsharpFun.Infrastructure.Search;
+using Polly.Timeout;
 
 namespace DndMcpAICsharpFun.Features.Ingestion;
 
@@ -122,7 +123,7 @@ public sealed partial class BlockIngestionOrchestrator(
             await tracker.MarkJsonIngestedAsync(recordId, chunks.Count, cancellationToken);
             LogDone(logger, record.DisplayName, recordId, chunks.Count);
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutRejectedException)
         {
             throw;
         }

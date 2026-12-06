@@ -11,7 +11,7 @@ dotnet/extensions table 4) instead of manual code, with the same behaviour every
 
 - Every outgoing HTTP client gets the same retry and the same circuit breaker:
   - Ollama embeddings, Ollama chat, the MCP loopback client, MinerU, the reranker, SearXNG and the book extractor.
-  - The retry makes up to 2 more tries after about 1 s and 2 s, with jitter, on connection errors and HTTP 5xx, 408 and
+  - The retry makes up to 2 more tries after about 200 ms and 400 ms, with jitter, on connection errors and HTTP 5xx, 408 and
     429.
   - The breaker opens when at least half of at least 5 calls fail within 30 s, and stays open 30 s.
 - Today's timeouts are kept and become per-try timeouts. There is no overall timeout.

@@ -53,6 +53,10 @@ internal static class ServiceCollectionExtensions
             .BindConfiguration("Ollama")
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<DndMcpAICsharpFun.Infrastructure.Http.ResilienceOptions>()
+            .BindConfiguration(DndMcpAICsharpFun.Infrastructure.Http.ResilienceOptions.Section)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         services.AddSingleton(static sp =>
         {
@@ -416,6 +420,7 @@ internal static class ServiceCollectionExtensions
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation()
                     .AddMeter(AiTelemetry.SourceName)
+                    .AddMeter("Polly")
                     .AddFusionCacheInstrumentation()
                     .AddPrometheusExporter();
                 if (otlp is not null) metrics.AddOtlpExporter(o => o.Endpoint = otlp);

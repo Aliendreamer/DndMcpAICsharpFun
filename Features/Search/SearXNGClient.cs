@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 
 using Microsoft.Extensions.Options;
+using Polly.Timeout;
 
 namespace DndMcpAICsharpFun.Features.Search;
 
@@ -36,7 +37,7 @@ public sealed class SearXNGClient(
                 .Select(r => new SearXNGResult(r.Title ?? "", r.Url ?? "", r.Content ?? ""))
                 .ToList();
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutRejectedException)
         {
             throw;
         }

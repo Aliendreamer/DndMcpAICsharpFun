@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Search;
 
 using Microsoft.Extensions.Options;
+using Polly.Timeout;
 
 namespace DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.Authority;
 
@@ -60,7 +61,7 @@ public sealed class WebAuthorityReferee(
         {
             throw; // caller cancelled — respect it
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutRejectedException)
         {
             logger.LogDebug("Web authority referee timed out for '{Entity}'; treating as homebrew.", entityName);
             return false; // our per-call timeout — a miss, never a drop

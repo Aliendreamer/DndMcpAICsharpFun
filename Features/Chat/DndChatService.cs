@@ -10,6 +10,7 @@ using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Features.Retrieval;
 
 using Microsoft.Extensions.AI;
+using Polly.Timeout;
 
 namespace DndMcpAICsharpFun.Features.Chat;
 
@@ -142,7 +143,7 @@ public sealed class DndChatService(
                 StartNotesIfDue(id);
             return true;
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutRejectedException)
         {
             throw;
         }

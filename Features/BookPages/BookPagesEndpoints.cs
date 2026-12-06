@@ -3,6 +3,7 @@ using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
 
 using Microsoft.Extensions.Options;
+using Polly.Timeout;
 
 namespace DndMcpAICsharpFun.Features.BookPages;
 
@@ -34,7 +35,7 @@ internal static class BookPagesEndpoints
             var relative = Path.GetRelativePath(options.Value.BooksPath, path);
             bytes = await extractor.GetPageImageAsync(relative, pdfPage, ct);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or TimeoutRejectedException && !ct.IsCancellationRequested)
         {
             return Results.NotFound();
         }

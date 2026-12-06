@@ -38,7 +38,7 @@ See proposal.md (Why). Today:
 - **D1. Hand-built pipeline, not `AddStandardResilienceHandler`.** The standard handler has a 30 s total timeout and a
   10 s attempt timeout, which would kill model calls. One extension, `AddDndResilience(this IHttpClientBuilder, name)`,
   adds:
-  - a retry: `MaxRetryAttempts` 2, `Delay` 1 s, exponential backoff, jitter on, handling
+  - a retry: `MaxRetryAttempts` 2, `Delay` 200 ms (owner 2026-12-06: same container network, no point waiting seconds), exponential backoff, jitter on, handling
     `HttpClientResiliencePredicates.IsTransient` (connection errors, 5xx, 408, 429);
   - a circuit breaker: `FailureRatio` 0.5, `MinimumThroughput` 5, `SamplingDuration` 30 s, `BreakDuration` 30 s.
 
@@ -55,7 +55,7 @@ See proposal.md (Why). Today:
   it.
 - **D4. The retry is outside the breaker** (the library's order), so a retry that hits an open breaker fails fast.
 - **D5. MCP cooldown → breaker.** `_lastFailureAt` and `RetryCooldown` are removed. A connect failure still returns no
-  tools, and the next turn tries again. When the breaker is open, the try fails at once with `BrokenCircuitException`,
+  tools, and the next turn tries again. When the breaker is open, the try fails at once with `BrokenCircuitException` (callers see it as `HttpRequestException` 503, D10),
   which leads to no tools. Trade-off, accepted under "same everywhere": with fewer than 5 failing calls in 30 s the
   breaker does not open, so a failure no longer blocks reconnects for 30 s. A failed loopback connect costs
   milliseconds.
@@ -76,7 +76,7 @@ See proposal.md (Why). Today:
   client name, attempt, and status code or exception type, and never the URL query or body.
 - **D9. Config.** `ResilienceOptions` is bound to the `Resilience` section:
   - `MaxRetryAttempts` = 2
-  - `BaseDelaySeconds` = 1
+  - `BaseDelayMilliseconds` = 200 (range 0-10000; `MaxRetryAttempts` range 0-5)
   - `FailureRatio` = 0.5
   - `MinimumThroughput` = 5
   - `SamplingSeconds` = 30
@@ -102,3 +102,12 @@ This is code only, with no data change. Rollback is a revert. Live checks:
 - MCP tools
 - PDF conversion skipped (expensive)
 - the Qdrant-down proof
+
+## Owner rulings during Task 1 (2026-12-06)
+
+- **D10. Error types callers see.** A per-try timeout surfaces as Polly `TimeoutRejectedException`. Every caller that
+  handled an `HttpClient` timeout also catches it, with the same handling. There is no mapping. An open breaker
+  reaches callers as `HttpRequestException` with status 503 (the `BrokenCircuitException` is the inner exception),
+  via one handler outside the resilience handler, so existing "call failed" handling covers it.
+- **D11. Logs.** The library's own `Polly` log category logs Error and above only. Our one Warning per retry and per
+  breaker opening stays. Polly metrics are unaffected.

@@ -90,4 +90,26 @@ public sealed class SearXNGClientTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => client.SearchAsync("fireball", cts.Token));
     }
+
+    private sealed class Throwing(Exception ex) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            throw ex;
+    }
+
+    [Fact]
+    public async Task SearchAsync_TimeoutRejected_IsHandledLikeAnHttpClientTimeout()
+    {
+        var http = new HttpClient(new Throwing(new Polly.Timeout.TimeoutRejectedException("per-try timeout")))
+        { BaseAddress = new Uri("http://searxng:8080") };
+        var client = new SearXNGClient(http, Options.Create(new SearXNGOptions { Url = "http://searxng:8080" }),
+            NullLogger<SearXNGClient>.Instance);
+        var timeoutClient = new SearXNGClient(
+            new HttpClient(new Throwing(new TaskCanceledException("timeout"))) { BaseAddress = new Uri("http://searxng:8080") },
+            Options.Create(new SearXNGOptions { Url = "http://searxng:8080" }), NullLogger<SearXNGClient>.Instance);
+
+        // Today an HttpClient timeout (TaskCanceledException) propagates; the Polly timeout must do the same.
+        await Assert.ThrowsAsync<TaskCanceledException>(() => timeoutClient.SearchAsync("x", CancellationToken.None));
+        await Assert.ThrowsAsync<Polly.Timeout.TimeoutRejectedException>(() => client.SearchAsync("x", CancellationToken.None));
+    }
 }

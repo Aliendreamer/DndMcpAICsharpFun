@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Infrastructure.Ollama;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
+using Polly.Timeout;
 
 namespace DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 
@@ -95,7 +96,8 @@ public sealed class OllamaEntityExtractionClient(
                     RawJson: rawText);
             }
         }
-        catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
+        catch (Exception ex) when (!ct.IsCancellationRequested
+            && (ex is OperationCanceledException && timeoutCts.IsCancellationRequested || ex is TimeoutRejectedException))
         {
             logger.LogWarning(
                 "Ollama chat request timed out after {TimeoutSeconds}s for model {Model} — recording candidate as failed and continuing",

@@ -13,8 +13,10 @@ using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// UseSerilog replaces the MEL logger factory, so MEL filters are ignored: the override has to be a Serilog one.
+// Polly's own telemetry logs several Warnings per retry; DndResilience logs the one line we want.
 builder.Host.UseSerilog((ctx, cfg) =>
-    cfg.ReadFrom.Configuration(ctx.Configuration));
+    cfg.ReadFrom.Configuration(ctx.Configuration).MinimumLevel.Override("Polly", LogEventLevel.Error));
 
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 500 * 1024 * 1024);
 
