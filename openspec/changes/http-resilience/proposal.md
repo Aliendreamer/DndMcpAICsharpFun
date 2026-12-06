@@ -19,8 +19,10 @@ dotnet/extensions table 4) instead of manual code, with the same behaviour every
   transient and creates a new `HttpClient` on each resolve today; that goes away.
 - The MCP client's hand-written 30 s cooldown is removed. The circuit breaker on its client takes its place.
 - `ExtractionRetryPolicy` (it retries bad model output, keeping its 3 tries with a 2 s doubling delay) and the Qdrant
-  startup retry (10 tries, 3 s apart, then crash) become library pipelines with their own values.
-- Qdrant's gRPC channel gets the same retry handler for connection failures, after a proof that it works under gRPC.
+  startup retry (10 tries, 3 s apart, then crash) become library pipelines with their own values. The extraction retry
+  also retries exceptions (owner 2026-12-06).
+- Qdrant's gRPC channel gets gRPC's own retry policy (3 attempts, 200 ms then 400 ms, on `Unavailable`), after a live
+  proof.
 - Every retry and every breaker opening is logged as a warning and counted in metrics.
 - A `Resilience` config section holds the numbers. The defaults above live in code.
 

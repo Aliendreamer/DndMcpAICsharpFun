@@ -1,3 +1,6 @@
+using Polly;
+using Polly.Retry;
+
 namespace DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 
 public sealed class ExtractionRetryPolicy
@@ -10,15 +13,28 @@ public sealed class ExtractionRetryPolicy
         Func<T, bool> isSuccess,
         CancellationToken ct)
     {
-        var lastResult = default(T)!;
-        for (int attempt = 1; attempt <= MaxAttempts; attempt++)
+        var builder = new ResiliencePipelineBuilder<T>();
+        if (MaxAttempts > 1)
         {
-            ct.ThrowIfCancellationRequested();
-            lastResult = await operation(attempt, ct);
-            if (isSuccess(lastResult)) return lastResult;
-            if (attempt < MaxAttempts)
-                await Task.Delay(BaseDelay * Math.Pow(2, attempt - 1), ct);
+            builder.AddRetry(new RetryStrategyOptions<T>
+            {
+                MaxRetryAttempts = MaxAttempts - 1,
+                Delay = BaseDelay,
+                BackoffType = DelayBackoffType.Exponential,
+                UseJitter = false,
+                // Retries a failing result or a thrown exception, except the caller cancelling.
+                // When every attempt fails: the last result is returned / the last exception rethrown.
+                ShouldHandle = args => ValueTask.FromResult(
+                    args.Outcome.Exception is { } ex
+                        ? !(ex is OperationCanceledException && args.Context.CancellationToken.IsCancellationRequested)
+                        : !isSuccess(args.Outcome.Result!)),
+            });
         }
-        return lastResult;
+
+        var pipeline = builder.Build();
+        var attempt = 0;
+        return await pipeline.ExecuteAsync(
+            async token => await operation(++attempt, token),
+            ct);
     }
 }

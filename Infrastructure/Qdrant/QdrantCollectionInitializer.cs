@@ -4,6 +4,8 @@ using DndMcpAICsharpFun.Features.VectorStore.Entities;
 
 using Microsoft.Extensions.Options;
 
+using Polly.Registry;
+
 using Qdrant.Client;
 using Qdrant.Client.Grpc;
 
@@ -14,34 +16,49 @@ public sealed partial class QdrantCollectionInitializer(
     QdrantClient client,
     IOptions<QdrantOptions> options,
     QdrantSparseState sparseState,
-    ILogger<QdrantCollectionInitializer> logger) : IHostedService
+    ILogger<QdrantCollectionInitializer> logger,
+    ResiliencePipelineProvider<string> pipelines) : IHostedService
 {
     private readonly QdrantOptions _options = options.Value;
 
-    public async Task StartAsync(CancellationToken cancellationToken)
-    {
-        const int maxAttempts = 10;
-        const int delaySeconds = 3;
+    public Task StartAsync(CancellationToken cancellationToken) =>
+        RunWithRetryAsync(
+            async ct =>
+            {
+                await EnsureCollectionAsync(_options.BlocksCollectionName, ct);
+                await EnsureCollectionAsync(_options.EntitiesCollectionName, ct);
+                await DetectSparseVectorSupportAsync(_options.BlocksCollectionName, ct);
+            },
+            cancellationToken);
 
-        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+    internal async Task RunWithRetryAsync(Func<CancellationToken, Task> initialise, CancellationToken cancellationToken)
+    {
+        var pipeline = pipelines.GetPipeline(QdrantStartupResilience.PipelineKey);
+        var attempt = 0;
+        try
         {
-            try
-            {
-                await EnsureCollectionAsync(_options.BlocksCollectionName, cancellationToken);
-                await EnsureCollectionAsync(_options.EntitiesCollectionName, cancellationToken);
-                await DetectSparseVectorSupportAsync(_options.BlocksCollectionName, cancellationToken);
-                return;
-            }
-            catch (Exception ex) when (attempt < maxAttempts)
-            {
-                LogCollectionInitRetry(logger, ex, _options.BlocksCollectionName, attempt, maxAttempts, delaySeconds);
-                await Task.Delay(TimeSpan.FromSeconds(delaySeconds), cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                LogCollectionInitFailed(logger, ex, _options.BlocksCollectionName);
-                throw; // crash the host — Qdrant is required
-            }
+            await pipeline.ExecuteAsync(
+                async ct =>
+                {
+                    attempt++;
+                    try
+                    {
+                        await initialise(ct);
+                    }
+                    catch (Exception ex) when (attempt < QdrantStartupResilience.MaxAttempts
+                        && !(ex is OperationCanceledException && ct.IsCancellationRequested))
+                    {
+                        LogCollectionInitRetry(logger, ex, _options.BlocksCollectionName, attempt,
+                            QdrantStartupResilience.MaxAttempts, (int)QdrantStartupResilience.RetryDelay.TotalSeconds);
+                        throw;
+                    }
+                },
+                cancellationToken);
+        }
+        catch (Exception ex) when (!(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        {
+            LogCollectionInitFailed(logger, ex, _options.BlocksCollectionName);
+            throw; // crash the host — Qdrant is required
         }
     }
 

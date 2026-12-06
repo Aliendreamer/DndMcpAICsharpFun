@@ -34,9 +34,9 @@
 
 ## 4. Qdrant gRPC (proof first)
 
-- [ ] 4.1 Proof: a `QdrantClient` over a `GrpcChannel` with the resilience handler (D7). Verify it live:
+- [ ] 4.1 Proof: a `QdrantClient` over a `GrpcChannel` with gRPC's retry policy (D7). Verify it live:
   - search results are byte-identical to before;
-  - with Qdrant stopped for under 3 s, a search survives with retries logged.
+  - with Qdrant stopped and started during a search, retries are logged.
 
   If the proof fails, stop and report to the owner.
 - [ ] 4.2 Wire it if the proof passes. Verify that the full suite passes.

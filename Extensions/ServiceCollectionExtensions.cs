@@ -35,6 +35,8 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
+using Polly;
+
 using Qdrant.Client;
 
 using ZiggyCreatures.Caching.Fusion;
@@ -163,6 +165,9 @@ internal static class ServiceCollectionExtensions
         services.AddScoped<DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion.FivetoolsIngestionService>();
 
         services.AddSingleton<QdrantSparseState>();
+        services.AddResiliencePipeline(
+            QdrantStartupResilience.PipelineKey,
+            b => QdrantStartupResilience.Configure(b, QdrantStartupResilience.RetryDelay));
         services.AddHostedService<QdrantCollectionInitializer>();
 
         services.AddSingleton<IngestionQueueWorker>();

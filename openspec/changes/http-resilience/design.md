@@ -60,14 +60,18 @@ See proposal.md (Why). Today:
   breaker does not open, so a failure no longer blocks reconnects for 30 s. A failed loopback connect costs
   milliseconds.
 - **D6. Non-HTTP pipelines** through `Microsoft.Extensions.Resilience` (`AddResiliencePipeline` by key):
-  - `"extraction"`: a result-based retry, 3 attempts in total, 2 s doubling, no jitter, keeping today's exact delays.
+  - `"extraction"`: retries a failing result AND any exception except caller cancellation (owner 2026-12-06), 3 attempts
+    in total, 2 s doubling, no jitter, keeping today's exact delays. After the last attempt an exception rethrows.
     `ExtractionRetryPolicy` keeps its public shape, so `CandidateExtractor` does not change, and runs on the pipeline.
   - `"qdrant-startup"`: 10 attempts, a constant 3 s delay, then the original exception propagates and the host
     crashes as today. The warning log per retry is kept.
-- **D7. Qdrant gRPC:** build the `QdrantClient` from a `GrpcChannel` whose `HttpHandler` is a factory-made handler with
-  the D1 pipeline. It catches connection failures only, because gRPC status codes arrive in trailers with HTTP 200.
-  Task 4 starts with a proof:
-  - a stopped Qdrant gives retries in the log;
+- **D7. Qdrant gRPC (owner 2026-12-06):** use gRPC's own retry policy, not the HTTP handler. The HTTP handler is a poor
+  fit: gRPC status codes arrive in trailers with HTTP 200, and the request body is streamed, so re-sending it is unsafe.
+  The `QdrantClient` is built from a `GrpcChannel` with a `ServiceConfig` `RetryPolicy` for every method: 3 attempts,
+  200 ms initial backoff doubling, on `Unavailable`. gRPC buffers the call so a retry is safe. One Warning log line per
+  retry. There is no breaker on Qdrant. Task 4 starts with a proof:
+  - `docker stop` then `start` of Qdrant during a search gives retries in the log (a paused container hangs instead
+    of refusing, so it proves nothing);
   - a running Qdrant gives byte-identical search results.
 
   If the proof fails, Qdrant search stays without retry and the result goes to the owner.

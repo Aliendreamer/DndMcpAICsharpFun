@@ -82,4 +82,65 @@ public sealed class ExtractionRetryPolicyTests
         // Cancellation during the post-attempt-1 delay must prevent attempt 2.
         attempts.Should().Equal(1);
     }
+
+    [Fact]
+    public async Task Retries_when_operation_throws_then_succeeds()
+    {
+        var policy = new ExtractionRetryPolicy { MaxAttempts = 3, BaseDelay = TimeSpan.FromMilliseconds(5) };
+        var attempts = new List<int>();
+
+        var result = await policy.ExecuteAsync(
+            (attempt, ct) =>
+            {
+                attempts.Add(attempt);
+                if (attempt < 3) throw new InvalidOperationException("boom");
+                return Task.FromResult(true);
+            },
+            isSuccess: r => r,
+            CancellationToken.None);
+
+        result.Should().BeTrue();
+        attempts.Should().Equal(1, 2, 3);
+    }
+
+    [Fact]
+    public async Task Rethrows_after_three_throwing_attempts()
+    {
+        var policy = new ExtractionRetryPolicy { MaxAttempts = 3, BaseDelay = TimeSpan.FromMilliseconds(5) };
+        var attempts = new List<int>();
+
+        var act = async () => await policy.ExecuteAsync<bool>(
+            (attempt, ct) =>
+            {
+                attempts.Add(attempt);
+                throw new InvalidOperationException($"boom {attempt}");
+            },
+            isSuccess: r => r,
+            CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("boom 3");
+        attempts.Should().Equal(1, 2, 3);
+    }
+
+    [Fact]
+    public async Task Caller_cancellation_is_not_retried()
+    {
+        var policy = new ExtractionRetryPolicy { MaxAttempts = 3, BaseDelay = TimeSpan.FromMilliseconds(5) };
+        var attempts = new List<int>();
+        using var cts = new CancellationTokenSource();
+
+        var act = async () => await policy.ExecuteAsync<bool>(
+            (attempt, ct) =>
+            {
+                attempts.Add(attempt);
+                cts.Cancel();
+                ct.ThrowIfCancellationRequested();
+                return Task.FromResult(true);
+            },
+            isSuccess: r => r,
+            cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        attempts.Should().Equal(1);
+    }
 }
