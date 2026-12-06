@@ -10,9 +10,9 @@ namespace DndMcpAICsharpFun.Tests.Campaign;
 [Collection("postgres")]
 public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private readonly CampaignRepository _repo = new(new TestDb(pg));
-    private readonly HeroRepository _heroes = new(new TestDb(pg));
-    private readonly ChatRepository _chat = new(new TestDb(pg));
+    private readonly CampaignRepository _repo = new(new TestDb(pg), TimeProvider.System);
+    private readonly HeroRepository _heroes = new(new TestDb(pg), TimeProvider.System);
+    private readonly ChatRepository _chat = new(new TestDb(pg), TimeProvider.System);
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

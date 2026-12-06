@@ -2,15 +2,14 @@ using System.Collections.Concurrent;
 
 namespace DndMcpAICsharpFun.Features.Chat;
 
-public sealed class ChatRateLimiter(int messagesPerMinute, Func<DateTimeOffset>? clock = null)
+public sealed class ChatRateLimiter(int messagesPerMinute, TimeProvider time)
 {
-    private readonly Func<DateTimeOffset> _clock = clock ?? (() => DateTimeOffset.UtcNow);
     private readonly ConcurrentDictionary<string, WindowCounter> _counters = new();
     private DateTimeOffset _lastSweep = DateTimeOffset.MinValue;
 
     public bool TryAcquire(string ip)
     {
-        var now = _clock();
+        var now = time.GetUtcNow();
         EvictStale(now);
         var counter = _counters.GetOrAdd(ip, _ => new WindowCounter(now));
 

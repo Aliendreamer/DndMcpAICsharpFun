@@ -10,6 +10,7 @@ using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Features.Retrieval;
 
 using Microsoft.Extensions.AI;
+
 using Polly.Timeout;
 
 namespace DndMcpAICsharpFun.Features.Chat;
@@ -466,7 +467,6 @@ public sealed class DndChatService(
                 Role = role,
                 Content = content,
                 Sources = sources is { Count: > 0 } ? sources.ToList() : null,
-                CreatedAt = DateTime.UtcNow,
             });
         }
         catch

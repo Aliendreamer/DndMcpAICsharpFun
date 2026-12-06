@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
 /// <summary>Free-form notes scoped to a campaign.</summary>
-public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf)
+public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
 {
     public async Task<List<Note>> GetByCampaignAsync(long campaignId)
     {
@@ -21,7 +21,7 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf)
     public async Task<long> CreateAsync(long userId, long campaignId, string title, string content)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var now = DateTime.UtcNow;
+        var now = time.GetUtcNow().UtcDateTime;
         var note = new Note
         {
             UserId = userId,
@@ -43,7 +43,7 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf)
         if (note is null) return;
         note.Title = title;
         note.Content = content;
-        note.UpdatedAt = DateTime.UtcNow;
+        note.UpdatedAt = time.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync();
     }
 

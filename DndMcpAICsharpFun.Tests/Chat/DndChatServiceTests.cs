@@ -76,8 +76,8 @@ public sealed class DndChatServiceTests : IDisposable
         return new EncounterDesignService(
             assessor,
             generator,
-            new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory()),
-            new DndMcpAICsharpFun.Features.Campaigns.CampaignRepository(new NoOpDbFactory()),
+            new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System),
+            new DndMcpAICsharpFun.Features.Campaigns.CampaignRepository(new NoOpDbFactory(), TimeProvider.System),
             search ?? Substitute.For<IEntityRetrievalService>());
     }
 
@@ -113,7 +113,7 @@ public sealed class DndChatServiceTests : IDisposable
     {
         var retrieval = search ?? Substitute.For<IEntityRetrievalService>();
         return new DndMcpAICsharpFun.Features.CharacterAdvice.LevelUpAdviceService(
-            new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory()),
+            new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System),
             retrieval,
             new DndMcpAICsharpFun.Features.CharacterAdvice.LevelUpPlanner(),
             new DndMcpAICsharpFun.Features.CharacterAdvice.EntityOptionProvider(retrieval));
@@ -143,7 +143,7 @@ public sealed class DndChatServiceTests : IDisposable
     private static DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService BuildBuildCritiqueService(
         IEntityRetrievalService? search = null) =>
         new(
-            new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory()),
+            new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System),
             search ?? Substitute.For<IEntityRetrievalService>());
 
 
@@ -155,7 +155,7 @@ public sealed class DndChatServiceTests : IDisposable
     /// </summary>
     private static SettingLoreService BuildSettingLoreService(IRagRetrievalService? rag = null) =>
         new(
-            new CampaignRepository(new NoOpDbFactory()),
+            new CampaignRepository(new NoOpDbFactory(), TimeProvider.System),
             rag ?? Substitute.For<IRagRetrievalService>());
 
     /// <summary>
@@ -246,14 +246,14 @@ public sealed class DndChatServiceTests : IDisposable
         DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaignRepository = null) =>
         new(clientOverride ?? client,
             toolsProvider ?? new FakeMcpToolsProvider(tools ?? []),
-            chatRepository ?? new ChatRepository(new NoOpDbFactory()),
+            chatRepository ?? new ChatRepository(new NoOpDbFactory(), TimeProvider.System),
             httpContextAccessor ?? new NullHttpContextAccessor(),
-            new ChatRateLimiter(1000),
+            new ChatRateLimiter(1000, TimeProvider.System),
             personaProvider ?? CreatePersonaProvider(),
             new CompanionToolset(
                 new DndMcpAICsharpFun.Features.Resolution.CharacterResolutionService(
                     new NoOpDbFactory(),
-                    new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory())),
+                    new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System)),
                 encounterService ?? BuildEncounterDesignService(),
                 levelUpService ?? BuildLevelUpAdviceService(),
                 buildRecommenderService ?? BuildBuildRecommenderService(),
@@ -942,7 +942,7 @@ public sealed class DndChatServiceTests : IDisposable
         var client = new FakeChatClient();
         var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(42),
             settingLoreService: new SettingLoreService(
-                new DndMcpAICsharpFun.Features.Campaigns.CampaignRepository(new NoOpDbFactory()), rag));
+                new DndMcpAICsharpFun.Features.Campaigns.CampaignRepository(new NoOpDbFactory(), TimeProvider.System), rag));
         await svc.SendAsync("hi", false, CancellationToken.None);
         var tool = client.LastOptions!.Tools!.OfType<AIFunction>().Single(t => t.Name == "ask_setting_lore");
 

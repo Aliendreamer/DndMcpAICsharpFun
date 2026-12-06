@@ -19,10 +19,10 @@ file sealed class MinRandomSource : IRandomSource
 [Collection("postgres")]
 public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private readonly CombatRepository _combats = new(new TestDb(pg));
-    private readonly HeroRepository _heroes = new(new TestDb(pg));
-    private readonly CampaignLogRepository _log = new(new TestDb(pg));
-    private readonly CampaignRepository _campaigns = new(new TestDb(pg));
+    private readonly CombatRepository _combats = new(new TestDb(pg), TimeProvider.System);
+    private readonly HeroRepository _heroes = new(new TestDb(pg), TimeProvider.System);
+    private readonly CampaignLogRepository _log = new(new TestDb(pg), TimeProvider.System);
+    private readonly CampaignRepository _campaigns = new(new TestDb(pg), TimeProvider.System);
     private readonly UserRepository _users = new(new TestDb(pg));
 
     private CombatService NewService() =>

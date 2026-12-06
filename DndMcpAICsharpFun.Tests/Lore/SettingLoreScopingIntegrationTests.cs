@@ -93,7 +93,7 @@ public sealed class SettingLoreScopingIntegrationTests :
         await SeedBlockAsync("The Dragonmarked Houses rule commerce.", "ERLW");   // in-setting: Eberron -> ERLW
         await SeedBlockAsync("Volo describes the beholder.", "VGM");              // off-setting: must be excluded
 
-        var campaigns = new CampaignRepository(new TestDb(_pgFixture));
+        var campaigns = new CampaignRepository(new TestDb(_pgFixture), TimeProvider.System);
         var campaignId = await campaigns.CreateAsync(1, "Eberron Game", "d", setting: "Eberron");
 
         var qdrantOptions = Options.Create(new QdrantOptions

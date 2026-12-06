@@ -6,11 +6,12 @@ using Microsoft.EntityFrameworkCore;
 namespace DndMcpAICsharpFun.Features.Chat;
 
 /// <summary>Persists and replays chat conversation turns.</summary>
-public sealed class ChatRepository(IDbContextFactory<AppDbContext> dbf)
+public sealed class ChatRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
 {
     public async Task AddAsync(ChatTurn turn)
     {
         await using var db = await dbf.CreateDbContextAsync();
+        turn.CreatedAt = time.GetUtcNow().UtcDateTime;
         db.ChatTurns.Add(turn);
         await db.SaveChangesAsync();
     }
@@ -56,7 +57,7 @@ public sealed class ChatRepository(IDbContextFactory<AppDbContext> dbf)
         }
         row.Notes = notes;
         row.CoveredMessages = coveredMessages;
-        row.UpdatedAt = DateTime.UtcNow;
+        row.UpdatedAt = time.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync();
     }
 }

@@ -9,7 +9,7 @@ namespace DndMcpAICsharpFun.Tests.Chat;
 [Collection("postgres")]
 public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private readonly ChatRepository _repo = new(new TestDb(pg));
+    private readonly ChatRepository _repo = new(new TestDb(pg), TimeProvider.System);
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -33,7 +33,10 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     {
         await _repo.AddAsync(new ChatTurn
         {
-            UserId = 1, Role = "assistant", Content = "a", CreatedAt = DateTime.UtcNow,
+            UserId = 1,
+            Role = "assistant",
+            Content = "a",
+            CreatedAt = DateTime.UtcNow,
             Sources = [new ChatSource("PHB", 228), new ChatSource("XGE", 85)],
         });
 

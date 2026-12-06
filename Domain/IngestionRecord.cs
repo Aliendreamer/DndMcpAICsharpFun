@@ -26,7 +26,7 @@ public sealed class IngestionRecord
 
     public DateTime? IngestedAt { get; set; }
 
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; }
 
     public BookType BookType { get; set; } = BookType.Unknown;
 

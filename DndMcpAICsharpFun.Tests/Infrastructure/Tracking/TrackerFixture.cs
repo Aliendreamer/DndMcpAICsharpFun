@@ -7,7 +7,7 @@ namespace DndMcpAICsharpFun.Tests.Infrastructure.Tracking;
 /// <summary>Builds ingestion trackers over the shared Postgres test container.</summary>
 public sealed class TrackerFixture(PostgresFixture pg)
 {
-    public IngestionTracker CreateTracker() => new(new TestDb(pg));
+    public IngestionTracker CreateTracker() => new(new TestDb(pg), TimeProvider.System);
 
     public static IngestionRecord SampleRecord() => new()
     {

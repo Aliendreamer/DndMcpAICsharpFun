@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace DndMcpAICsharpFun.Features.Mcp;
 
 public sealed class McpAuthMiddleware(
-    RequestDelegate next, IOptions<McpOptions> options, McpApiKeyRepository keys)
+    RequestDelegate next, IOptions<McpOptions> options, McpApiKeyRepository keys, TimeProvider time)
 {
     private const string HeaderName = "X-Mcp-Api-Key";
     private readonly string _apiKey = options.Value.ApiKey;
@@ -40,7 +40,7 @@ public sealed class McpAuthMiddleware(
         }
 
         // A key whose LastUsedAt is under a minute old needs no UPDATE: one round trip for a fresh key.
-        if (personal.LastUsedAt is not { } last || DateTimeOffset.UtcNow - last >= McpApiKeyRepository.TouchInterval)
+        if (personal.LastUsedAt is not { } last || time.GetUtcNow() - last >= McpApiKeyRepository.TouchInterval)
             await keys.TouchAsync(personal.Id);
         ctx.Items[McpCaller.ItemKey] = new McpCallerInfo(McpCallerKind.User, personal.UserId);
         ctx.User = Principal($"mcp-user:{personal.UserId}");

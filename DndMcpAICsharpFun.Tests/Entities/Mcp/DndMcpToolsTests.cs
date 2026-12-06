@@ -111,7 +111,7 @@ public class DndMcpToolsTests
                 new FirstAppearance("PHB", "Edition2014"), [], [], r.Text, default), 0f, r.Id)).ToList();
         var store = NSubstitute.Substitute.For<DndMcpAICsharpFun.Features.VectorStore.Entities.IEntityVectorStore>();
         store.ScrollAllAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<EntitySearchHit>>(hits));
-        return new NamedEntityLookup(store, Microsoft.Extensions.Logging.Abstractions.NullLogger<NamedEntityLookup>.Instance);
+        return new NamedEntityLookup(store, Microsoft.Extensions.Logging.Abstractions.NullLogger<NamedEntityLookup>.Instance, TimeProvider.System);
     }
 
     [Fact]
@@ -656,7 +656,7 @@ public class DndMcpToolsTests
                 new FirstAppearance(r.Book, "Edition2014"), [], [], "text", default), 0f, r.Id)).ToList();
         var store = NSubstitute.Substitute.For<DndMcpAICsharpFun.Features.VectorStore.Entities.IEntityVectorStore>();
         store.ScrollAllAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<EntitySearchHit>>(hits));
-        return new NamedEntityLookup(store, Microsoft.Extensions.Logging.Abstractions.NullLogger<NamedEntityLookup>.Instance);
+        return new NamedEntityLookup(store, Microsoft.Extensions.Logging.Abstractions.NullLogger<NamedEntityLookup>.Instance, TimeProvider.System);
     }
 
     private const string SorcererQuery =

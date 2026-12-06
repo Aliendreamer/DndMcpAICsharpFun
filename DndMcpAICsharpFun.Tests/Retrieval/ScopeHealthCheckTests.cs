@@ -3,12 +3,12 @@ using DndMcpAICsharpFun.Features.Lore;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Rules;
 using DndMcpAICsharpFun.Features.VectorStore;
-using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using FluentAssertions;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 
 using NSubstitute;
 
@@ -35,12 +35,12 @@ public sealed class ScopeHealthCheckTests
             ["ERLW"] = 30,
         };
         var scopeKeys = new[] { "PHB", "DMG", "MM", "XGE", "ERLW" };
-        var capturingLogger = new CapturingLogger<ScopeHealthCheck>();
+        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
 
         var act = () => ScopeHealthCheck.WarnOnZeroCounts(scopeKeys, counts, capturingLogger);
 
         act.Should().NotThrow();
-        capturingLogger.Logs.Should().ContainSingle(
+        capturingLogger.Collector.GetSnapshot().Should().ContainSingle(
             l => l.Level == LogLevel.Warning && l.Message.Contains("DMG"),
             "a warning must be logged naming the zero-count scope key");
     }
@@ -54,11 +54,11 @@ public sealed class ScopeHealthCheckTests
             ["PHB"] = 100,
         };
         var scopeKeys = new[] { "PHB", "DMG" };
-        var capturingLogger = new CapturingLogger<ScopeHealthCheck>();
+        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
 
         ScopeHealthCheck.WarnOnZeroCounts(scopeKeys, counts, capturingLogger);
 
-        capturingLogger.Logs.Should().ContainSingle(
+        capturingLogger.Collector.GetSnapshot().Should().ContainSingle(
             l => l.Level == LogLevel.Warning && l.Message.Contains("DMG"));
     }
 
@@ -71,11 +71,11 @@ public sealed class ScopeHealthCheckTests
             ["DMG"] = 5,
         };
         var scopeKeys = new[] { "PHB", "DMG" };
-        var capturingLogger = new CapturingLogger<ScopeHealthCheck>();
+        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
 
         ScopeHealthCheck.WarnOnZeroCounts(scopeKeys, counts, capturingLogger);
 
-        capturingLogger.Logs.Should().BeEmpty();
+        capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
     }
 
     // ── Catalog-drift guard (unknown source_key) ────────────────────────────
@@ -83,11 +83,11 @@ public sealed class ScopeHealthCheckTests
     [Fact]
     public void WarnOnUnknownSourceKeys_logs_a_warning_with_the_count_when_positive()
     {
-        var capturingLogger = new CapturingLogger<ScopeHealthCheck>();
+        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
 
         ScopeHealthCheck.WarnOnUnknownSourceKeys(7, capturingLogger);
 
-        capturingLogger.Logs.Should().ContainSingle(
+        capturingLogger.Collector.GetSnapshot().Should().ContainSingle(
             l => l.Level == LogLevel.Warning && l.Message.Contains('7'),
             "a warning must be logged naming the unknown-source_key drift count");
     }
@@ -95,11 +95,11 @@ public sealed class ScopeHealthCheckTests
     [Fact]
     public void WarnOnUnknownSourceKeys_is_silent_when_the_count_is_zero()
     {
-        var capturingLogger = new CapturingLogger<ScopeHealthCheck>();
+        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
 
         ScopeHealthCheck.WarnOnUnknownSourceKeys(0, capturingLogger);
 
-        capturingLogger.Logs.Should().BeEmpty();
+        capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
     }
 
     [Fact]
@@ -117,12 +117,12 @@ public sealed class ScopeHealthCheckTests
         await using var provider = services.BuildServiceProvider();
         var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
 
-        var capturingLogger = new CapturingLogger<ScopeHealthCheck>();
+        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
         var check = new ScopeHealthCheck(scopeFactory, capturingLogger);
 
         await check.StartAsync(CancellationToken.None);
 
-        capturingLogger.Logs.Should().ContainSingle(
+        capturingLogger.Collector.GetSnapshot().Should().ContainSingle(
             l => l.Level == LogLevel.Warning && l.Message.Contains('3'),
             "the unknown-source_key drift count must be logged even when every known key has blocks");
     }
@@ -142,12 +142,12 @@ public sealed class ScopeHealthCheckTests
         await using var provider = services.BuildServiceProvider();
         var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
 
-        var capturingLogger = new CapturingLogger<ScopeHealthCheck>();
+        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
         var check = new ScopeHealthCheck(scopeFactory, capturingLogger);
 
         await check.StartAsync(CancellationToken.None);
 
-        capturingLogger.Logs.Should().BeEmpty();
+        capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
     }
 
     [Fact]
@@ -162,12 +162,12 @@ public sealed class ScopeHealthCheckTests
         await using var provider = services.BuildServiceProvider();
         var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
 
-        var capturingLogger = new CapturingLogger<ScopeHealthCheck>();
+        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
         var check = new ScopeHealthCheck(scopeFactory, capturingLogger);
 
         await FluentActions.Awaiting(() => check.StartAsync(CancellationToken.None))
             .Should().NotThrowAsync();
-        capturingLogger.Logs.Should().Contain(l => l.Level == LogLevel.Warning);
+        capturingLogger.Collector.GetSnapshot().Should().Contain(l => l.Level == LogLevel.Warning);
     }
 
     [Fact]
@@ -183,12 +183,12 @@ public sealed class ScopeHealthCheckTests
         await using var provider = services.BuildServiceProvider();
         var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
 
-        var capturingLogger = new CapturingLogger<ScopeHealthCheck>();
+        var capturingLogger = new FakeLogger<ScopeHealthCheck>();
         var check = new ScopeHealthCheck(scopeFactory, capturingLogger);
 
         await check.StartAsync(CancellationToken.None);
 
-        capturingLogger.Logs.Should().ContainSingle(
+        capturingLogger.Collector.GetSnapshot().Should().ContainSingle(
             l => l.Level == LogLevel.Warning && l.Message.Contains("DMG"));
     }
 
@@ -199,7 +199,7 @@ public sealed class ScopeHealthCheckTests
         services.AddSingleton(Substitute.For<IVectorStoreService>());
         await using var provider = services.BuildServiceProvider();
         var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
-        var check = new ScopeHealthCheck(scopeFactory, new CapturingLogger<ScopeHealthCheck>());
+        var check = new ScopeHealthCheck(scopeFactory, new FakeLogger<ScopeHealthCheck>());
 
         var task = check.StopAsync(CancellationToken.None);
 

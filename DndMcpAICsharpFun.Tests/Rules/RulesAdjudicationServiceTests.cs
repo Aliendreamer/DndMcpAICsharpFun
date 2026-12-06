@@ -246,7 +246,7 @@ public sealed class RulesAdjudicationServiceTests
             r.Id, EntityType.Rule, r.Id, r.Book, "Edition2014", null, new FirstAppearance(r.Book, "Edition2014"),
             [], [], r.Text, default), 0f, r.Id))];
         store.ScrollAllAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(hits));
-        return new NamedEntityLookup(store, Microsoft.Extensions.Logging.Abstractions.NullLogger<NamedEntityLookup>.Instance);
+        return new NamedEntityLookup(store, Microsoft.Extensions.Logging.Abstractions.NullLogger<NamedEntityLookup>.Instance, TimeProvider.System);
     }
 
     [Fact]

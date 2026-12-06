@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DndMcpAICsharpFun.Features.Mcp;
 
 /// <summary>Stores personal MCP API keys; the plaintext is returned once at creation and never persisted.</summary>
-public sealed class McpApiKeyRepository(IDbContextFactory<AppDbContext> dbf)
+public sealed class McpApiKeyRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
 {
     public const string KeyPrefix = "dndmcp_";
     private const int PrefixLength = 12;
@@ -27,7 +27,7 @@ public sealed class McpApiKeyRepository(IDbContextFactory<AppDbContext> dbf)
             Name = name,
             KeyHash = Hash(plaintext),
             Prefix = plaintext[..PrefixLength],
-            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedAt = time.GetUtcNow(),
         };
         await using var db = await dbf.CreateDbContextAsync();
         db.McpApiKeys.Add(key);
@@ -47,7 +47,7 @@ public sealed class McpApiKeyRepository(IDbContextFactory<AppDbContext> dbf)
     public async Task<bool> RevokeAsync(long keyId, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var now = DateTimeOffset.UtcNow;
+        var now = time.GetUtcNow();
         var rows = await db.McpApiKeys
             .Where(k => k.Id == keyId && k.UserId == userId && k.RevokedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(k => k.RevokedAt, now));
@@ -65,10 +65,10 @@ public sealed class McpApiKeyRepository(IDbContextFactory<AppDbContext> dbf)
     public async Task TouchAsync(long keyId)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var now = DateTimeOffset.UtcNow;
+        var now = time.GetUtcNow();
         var threshold = now - TouchInterval;
         await db.McpApiKeys
-            .Where(k => k.Id == keyId && (k.LastUsedAt == null || k.LastUsedAt < threshold))
+            .Where(k => k.Id == keyId && (k.LastUsedAt == null || k.LastUsedAt <= threshold))
             .ExecuteUpdateAsync(s => s.SetProperty(k => k.LastUsedAt, now));
     }
 

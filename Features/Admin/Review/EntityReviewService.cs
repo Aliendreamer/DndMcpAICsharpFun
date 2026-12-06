@@ -36,7 +36,8 @@ public sealed class EntityReviewService(
     IIngestionTracker tracker,
     IOptions<EntityIngestionOptions> entityOptions,
     IOptions<IngestionOptions> ingestionOptions,
-    CanonicalBookLocks locks)
+    CanonicalBookLocks locks,
+    TimeProvider time)
 {
     private const string ProgrammaticSchema = "2";
 
@@ -169,7 +170,7 @@ public sealed class EntityReviewService(
                           ?? throw new ArgumentException($"Cannot apply override at '{field}': {why}", nameof(changes));
                 updated = StripOverrideChecks(updated, field);
                 overrides.RemoveAll(x => x.EntityId == entityId && x.Field == field);
-                overrides.Add(new FieldOverride(entityId, field, value, baseline, reason.Trim(), DateTimeOffset.UtcNow, absent));
+                overrides.Add(new FieldOverride(entityId, field, value, baseline, reason.Trim(), time.GetUtcNow(), absent));
             }
             var next = o with { Overrides = overrides };
             return (OverrideMerger.SetDisposition(updated, OverrideMerger.ApprovalFor(next, entityId), OverrideMerger.IsDeclined(next, entityId)), next);
@@ -208,7 +209,7 @@ public sealed class EntityReviewService(
 
             // The approval waives exactly the checks failing now (drift/unapplied are never waivable), so a later
             // run that fails a different check sends the entity back to review.
-            var approval = new Approval(entityId, reason.Trim(), DateTimeOffset.UtcNow,
+            var approval = new Approval(entityId, reason.Trim(), time.GetUtcNow(),
                 OverrideMerger.WaivableFailedChecks(updated));
             var approvals = o.Approvals.Where(a => a.EntityId != entityId).Append(approval).ToList();
             return (OverrideMerger.SetDisposition(updated, approval, OverrideMerger.IsDeclined(o, entityId)),
@@ -223,7 +224,7 @@ public sealed class EntityReviewService(
         RequireReason(reason);
         return await MutateAsync(entityId, (e, o) =>
         {
-            var decline = new Decline(entityId, reason.Trim(), DateTimeOffset.UtcNow);
+            var decline = new Decline(entityId, reason.Trim(), time.GetUtcNow());
             var next = o with { Declines = o.Declines.Where(d => d.EntityId != entityId).Append(decline).ToList() };
             return (OverrideMerger.SetDisposition(e, OverrideMerger.ApprovalFor(next, entityId), declined: true), next);
         }, ct);

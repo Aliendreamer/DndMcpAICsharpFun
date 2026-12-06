@@ -2,11 +2,11 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Features.Ingestion.Extraction;
-using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using FluentAssertions;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 
 using Xunit;
 
@@ -171,12 +171,12 @@ public class EntityCandidateScannerTests
             new("ORPHAN_SECTION", 200, "some body text"), // page 200 has no TOC entry → Unknown
         };
 
-        var capturingLogger = new CapturingLogger<EntityCandidateScanner>();
+        var capturingLogger = new FakeLogger<EntityCandidateScanner>();
         var scanner = new EntityCandidateScanner(capturingLogger);
         var candidates = scanner.Scan(blocks, toc).ToList();
 
         candidates.Should().BeEmpty("the section has no entity category and must be skipped");
-        capturingLogger.Logs.Should().ContainSingle(
+        capturingLogger.Collector.GetSnapshot().Should().ContainSingle(
             l => l.Level == LogLevel.Warning && l.Message.Contains("ORPHAN_SECTION"),
             "a warning must be logged naming the dropped section");
     }
@@ -195,12 +195,12 @@ public class EntityCandidateScannerTests
             new("FIREBALL", 50, "A bright streak flashes from your pointing finger..."),
         };
 
-        var capturingLogger = new CapturingLogger<EntityCandidateScanner>();
+        var capturingLogger = new FakeLogger<EntityCandidateScanner>();
         var scanner = new EntityCandidateScanner(capturingLogger);
         var candidates = scanner.Scan(blocks, toc).ToList();
 
         candidates.Should().ContainSingle();
-        capturingLogger.Logs.Should().BeEmpty("no warning should be emitted for a correctly categorised section");
+        capturingLogger.Collector.GetSnapshot().Should().BeEmpty("no warning should be emitted for a correctly categorised section");
     }
 
     // ── 5etools-roster monster candidate recovery (Task 1.3) ─────────────────────────

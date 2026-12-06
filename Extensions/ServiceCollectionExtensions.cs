@@ -61,6 +61,9 @@ internal static class ServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        // The one wall clock of the app; tests replace it with a FakeTimeProvider.
+        services.AddSingleton(TimeProvider.System);
+
         services.AddSingleton(static sp =>
         {
             var opts = sp.GetRequiredService<IOptions<QdrantOptions>>().Value;

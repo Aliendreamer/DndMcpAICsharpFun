@@ -57,7 +57,7 @@ public sealed class LevelUpHerolessTests
     private static LevelUpAdviceService Service(FighterRetrieval retrieval)
     {
         return new LevelUpAdviceService(
-            new HeroRepository(null!), retrieval, new LevelUpPlanner(), new EntityOptionProvider(retrieval));
+            new HeroRepository(null!, TimeProvider.System), retrieval, new LevelUpPlanner(), new EntityOptionProvider(retrieval));
     }
 
     [Fact]

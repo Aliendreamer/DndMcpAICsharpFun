@@ -4,19 +4,22 @@ using DndMcpAICsharpFun.Features.Mcp;
 using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 
 namespace DndMcpAICsharpFun.Tests.Persistence;
 
 [Collection("postgres")]
 public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private readonly McpApiKeyRepository _repo = new(new TestDb(pg));
+    private readonly FakeTimeProvider _clock = new(DateTimeOffset.Parse("2026-01-02T03:04:05Z"));
+    private McpApiKeyRepository _repo = null!;
     private long _userA;
     private long _userB;
 
     public async ValueTask InitializeAsync()
     {
         await pg.ResetAsync();
+        _repo = new McpApiKeyRepository(new TestDb(pg), _clock);
         var users = new UserRepository(new TestDb(pg));
         _userA = await users.CreateAsync("alice", "hash");
         _userB = await users.CreateAsync("bob", "hash");
@@ -101,14 +104,58 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         var (key, _) = await _repo.CreateAsync(_userA, "k");
         await using (var db = pg.NewContext())
         {
-            var stale = DateTimeOffset.UtcNow.AddMinutes(-5);
+            var stale = _clock.GetUtcNow().AddMinutes(-5);
             await db.McpApiKeys.Where(k => k.Id == key.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(k => k.LastUsedAt, stale), TestContext.Current.CancellationToken);
         }
 
         await _repo.TouchAsync(key.Id);
 
-        (await _repo.ListAsync(_userA)).Single().LastUsedAt!.Value
-            .Should().BeAfter(DateTimeOffset.UtcNow.AddMinutes(-1));
+        (await _repo.ListAsync(_userA)).Single().LastUsedAt!.Value.Should().Be(_clock.GetUtcNow());
+    }
+
+    [Fact]
+    public async Task Touch_WithinInterval_DoesNotRewrite()
+    {
+        var (key, _) = await _repo.CreateAsync(_userA, "k");
+        await _repo.TouchAsync(key.Id);
+        var first = _clock.GetUtcNow();
+
+        _clock.Advance(McpApiKeyRepository.TouchInterval - TimeSpan.FromSeconds(1));
+        await _repo.TouchAsync(key.Id);
+
+        (await _repo.ListAsync(_userA)).Single().LastUsedAt.Should().Be(first);
+    }
+
+    [Fact]
+    public async Task Touch_AtExactlyInterval_Rewrites()
+    {
+        var (key, _) = await _repo.CreateAsync(_userA, "k");
+        await _repo.TouchAsync(key.Id);
+
+        _clock.Advance(McpApiKeyRepository.TouchInterval);
+        await _repo.TouchAsync(key.Id);
+
+        (await _repo.ListAsync(_userA)).Single().LastUsedAt.Should().Be(_clock.GetUtcNow());
+    }
+
+    [Fact]
+    public async Task CreateKey_CreatedAtIsClockNow()
+    {
+        var (key, _) = await _repo.CreateAsync(_userA, "k");
+
+        key.CreatedAt.Should().Be(_clock.GetUtcNow());
+        (await _repo.ListAsync(_userA)).Single().CreatedAt.Should().Be(_clock.GetUtcNow());
+    }
+
+    [Fact]
+    public async Task RevokeKey_RevokedAtIsClockNow()
+    {
+        var (key, _) = await _repo.CreateAsync(_userA, "k");
+        _clock.Advance(TimeSpan.FromHours(2));
+
+        await _repo.RevokeAsync(key.Id, _userA);
+
+        (await _repo.ListAsync(_userA)).Single().RevokedAt.Should().Be(_clock.GetUtcNow());
     }
 }

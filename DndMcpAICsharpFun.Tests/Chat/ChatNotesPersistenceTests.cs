@@ -6,13 +6,15 @@ using DndMcpAICsharpFun.Tests.TestDoubles;
 using FluentAssertions;
 
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Time.Testing;
 
 namespace DndMcpAICsharpFun.Tests.Chat;
 
 [Collection("postgres")]
 public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private readonly ChatRepository _repo = new(new TestDb(pg));
+    private static readonly DateTimeOffset Stamp = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+    private readonly ChatRepository _repo = new(new TestDb(pg), TimeProvider.System);
     private readonly DndChatServiceTests _factory = new();
     private readonly FakeChatClient _client = new();
     private readonly FakeChatClient _writerClient = new();
@@ -54,7 +56,10 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "q", CreatedAt = DateTime.UtcNow.AddMinutes(-2) });
         await _repo.AddAsync(new ChatTurn
         {
-            UserId = 1, Role = "assistant", Content = "a", CreatedAt = DateTime.UtcNow.AddMinutes(-1),
+            UserId = 1,
+            Role = "assistant",
+            Content = "a",
+            CreatedAt = DateTime.UtcNow.AddMinutes(-1),
             Sources = [new ChatSource("PHB", 228)],
         });
         var svc = NewService();
@@ -135,5 +140,35 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
 
         (await _repo.GetNotesAsync(1)).Should().BeNull();
         svc.Notes.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ChatTurn_ChatService_StampedFromClock()
+    {
+        var repo = new ChatRepository(new TestDb(pg), new FakeTimeProvider(Stamp));
+        var svc = _factory.CreateService(
+            _client,
+            httpContextAccessor: DndChatServiceTests.AuthenticatedAs(1),
+            chatRepository: repo);
+
+        await svc.SendAsync("hello", false, CancellationToken.None);
+
+        var turns = await repo.GetHistoryAsync(1);
+        turns.Should().NotBeEmpty();
+        turns.Should().OnlyContain(t => t.CreatedAt == Stamp.UtcDateTime && t.CreatedAt.Kind == DateTimeKind.Utc);
+    }
+
+    [Fact]
+    public async Task ChatNotes_SaveNotes_StampedFromClock()
+    {
+        var repo = new ChatRepository(new TestDb(pg), new FakeTimeProvider(Stamp));
+
+        await repo.SaveNotesAsync(1, "first", 2);
+        (await repo.GetNotesAsync(1))!.UpdatedAt.Should().Be(Stamp.UtcDateTime);
+        await repo.SaveNotesAsync(1, "second", 4);
+
+        var notes = await repo.GetNotesAsync(1);
+        notes!.UpdatedAt.Should().Be(Stamp.UtcDateTime);
+        notes.UpdatedAt.Kind.Should().Be(DateTimeKind.Utc);
     }
 }

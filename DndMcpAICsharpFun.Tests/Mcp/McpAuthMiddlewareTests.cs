@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 
 namespace DndMcpAICsharpFun.Tests.Mcp;
 
@@ -21,6 +22,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
     private const string Shared = "shared-secret";
     private const string Header = "X-Mcp-Api-Key";
 
+    private readonly FakeTimeProvider _clock = new(DateTimeOffset.Parse("2026-01-02T03:04:05Z"));
     private McpApiKeyRepository _repo = null!;
     private long _user;
     private IHost _host = null!;
@@ -29,7 +31,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await pg.ResetAsync();
-        _repo = new McpApiKeyRepository(new TestDb(pg));
+        _repo = new McpApiKeyRepository(new TestDb(pg), _clock);
         _user = await new UserRepository(new TestDb(pg)).CreateAsync("alice", "hash");
         _host = await BuildHostAsync(Shared);
         _client = _host.GetTestClient();
@@ -50,6 +52,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
                 .ConfigureServices(s =>
                 {
                     s.AddSingleton(_repo);
+                    s.AddSingleton<TimeProvider>(_clock);
                     s.AddSingleton(Options.Create(new McpOptions { ApiKey = sharedKey }));
                     s.AddHttpContextAccessor();
                     s.AddScoped<IMcpCaller, McpCaller>();

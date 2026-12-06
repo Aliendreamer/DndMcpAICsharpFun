@@ -11,6 +11,7 @@ using FluentAssertions;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 
 namespace DndMcpAICsharpFun.Tests.Entities.Retrieval;
 
@@ -45,7 +46,35 @@ public sealed class NamedEntityLookupTests
     }
 
     private static NamedEntityLookup Index(params EntitySearchHit[] hits) =>
-        new(Store(hits), NullLogger<NamedEntityLookup>.Instance);
+        new(Store(hits), NullLogger<NamedEntityLookup>.Instance, TimeProvider.System);
+
+    [Fact]
+    public async Task Lookup_BeforeMaxAge_ReusesSnapshot()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-01-02T03:04:05Z"));
+        var store = Store(Corpus);
+        var lookup = new NamedEntityLookup(store, NullLogger<NamedEntityLookup>.Instance, clock);
+
+        await lookup.ByNameAsync("monk", CancellationToken.None);
+        clock.Advance(TimeSpan.FromMinutes(30) - TimeSpan.FromTicks(1));
+        await lookup.ByNameAsync("monk", CancellationToken.None);
+
+        await store.Received(1).ScrollAllAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Lookup_AfterMaxAge_Rebuilds()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-01-02T03:04:05Z"));
+        var store = Store(Corpus);
+        var lookup = new NamedEntityLookup(store, NullLogger<NamedEntityLookup>.Instance, clock);
+
+        await lookup.ByNameAsync("monk", CancellationToken.None);
+        clock.Advance(TimeSpan.FromMinutes(30) + TimeSpan.FromTicks(1));
+        await lookup.ByNameAsync("monk", CancellationToken.None);
+
+        await store.Received(2).ScrollAllAsync(Arg.Any<CancellationToken>());
+    }
 
     [Fact]
     public async Task ByNameAsync_FindsTheSameNameInEveryBook_InNormalForm()
@@ -283,7 +312,7 @@ public sealed class NamedEntityLookupTests
         var rerankOpts = new RerankerOptions { Enabled = false };
         var sut = new EntityRetrievalService(emb, store, Options.Create(new RetrievalOptions()),
             new RerankingService(Substitute.For<IReranker>(), Options.Create(rerankOpts)), Options.Create(rerankOpts),
-            new SpellClassIndex("__no_5etools_dir__"), new NamedEntityLookup(store, NullLogger<NamedEntityLookup>.Instance));
+            new SpellClassIndex("__no_5etools_dir__"), new NamedEntityLookup(store, NullLogger<NamedEntityLookup>.Instance, TimeProvider.System));
 
         var results = await sut.SearchAsync(
             new EntitySearchQuery("Flurry of Blows", null, null, null, null, null, null, null, null, null, null, TopK: 5),
@@ -311,7 +340,7 @@ public sealed class NamedEntityLookupTests
         var rerankOpts = new RerankerOptions { Enabled = false };
         var sut = new EntityRetrievalService(emb, store, Options.Create(new RetrievalOptions()),
             new RerankingService(Substitute.For<IReranker>(), Options.Create(rerankOpts)), Options.Create(rerankOpts),
-            new SpellClassIndex("__no_5etools_dir__"), new NamedEntityLookup(store, NullLogger<NamedEntityLookup>.Instance));
+            new SpellClassIndex("__no_5etools_dir__"), new NamedEntityLookup(store, NullLogger<NamedEntityLookup>.Instance, TimeProvider.System));
 
         var results = await sut.SearchAsync(
             new EntitySearchQuery("banshee", EntityType.Monster, null, null, null, null, null, null, null, null, null, TopK: 1),

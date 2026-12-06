@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
-public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf)
+public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
 {
     public async Task<List<Hero>> GetByCampaignAsync(long campaignId)
     {
@@ -85,10 +85,10 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf)
     public async Task<long> CreateAsync(long campaignId, string name)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var hero = new Hero(0, campaignId, name, DateTime.UtcNow);
+        var hero = new Hero(0, campaignId, name, time.GetUtcNow().UtcDateTime);
         db.Heroes.Add(hero);
         await db.SaveChangesAsync();
-        db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 0, DateTime.UtcNow, new CharacterSheet()));
+        db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 0, time.GetUtcNow().UtcDateTime, new CharacterSheet()));
         await db.SaveChangesAsync();
         return hero.Id;
     }
@@ -96,7 +96,7 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf)
     public async Task SaveSnapshotAsync(long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        db.HeroSnapshots.Add(new HeroSnapshot(0, heroId, sessionNumber, sessionLabel, sheet.Level, DateTime.UtcNow, sheet));
+        db.HeroSnapshots.Add(new HeroSnapshot(0, heroId, sessionNumber, sessionLabel, sheet.Level, time.GetUtcNow().UtcDateTime, sheet));
         await db.SaveChangesAsync();
     }
 

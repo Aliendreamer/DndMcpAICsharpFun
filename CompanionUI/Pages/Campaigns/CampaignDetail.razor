@@ -10,6 +10,7 @@
 @inject CampaignRepository CampaignRepo
 @inject HeroRepository HeroRepo
 @inject NoteRepository NoteRepo
+@inject TimeProvider Time
 @inject NavigationManager Nav
 
 <PageTitle>@(_campaign?.Name ?? "Campaign")</PageTitle>
@@ -275,7 +276,7 @@ else
     // summary can never disagree with the checkboxes even mid-edit. No new dependency: pure function
     // over a throwaway Campaign built from the form fields, per CampaignScopeResolver's own contract.
     private CampaignScope Scope => CampaignScopeResolver.Resolve(
-        new Campaign(0, _userId, "", "", DateTime.UtcNow, null, _edition, _bookKeys.ToList()));
+        new Campaign(0, _userId, "", "", Time.GetUtcNow().UtcDateTime, null, _edition, _bookKeys.ToList()));
 
     private void ShowAddHero() => _showAddHero = true;
     private void CancelAddHero() { _showAddHero = false; _addHeroError = ""; }

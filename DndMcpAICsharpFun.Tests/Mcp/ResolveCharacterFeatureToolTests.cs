@@ -40,12 +40,12 @@ public sealed class ResolveCharacterFeatureToolTests(PostgresFixture pg) : IAsyn
         return sp.GetRequiredService<IDbContextFactory<AppDbContext>>();
     }
 
-    private HeroRepository Heroes() => new(DbFactory());
+    private HeroRepository Heroes() => new(DbFactory(), TimeProvider.System);
 
     private CharacterResolutionService BuildService()
     {
         var dbf = DbFactory();
-        var heroes = new HeroRepository(dbf);
+        var heroes = new HeroRepository(dbf, TimeProvider.System);
         return new CharacterResolutionService(dbf, heroes);
     }
 

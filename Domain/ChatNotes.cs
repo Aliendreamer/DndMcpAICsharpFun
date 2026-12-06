@@ -9,5 +9,5 @@ public sealed class ChatNotes
     public long? HeroId { get; set; }
     public string Notes { get; set; } = "";
     public int CoveredMessages { get; set; }
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; }
 }

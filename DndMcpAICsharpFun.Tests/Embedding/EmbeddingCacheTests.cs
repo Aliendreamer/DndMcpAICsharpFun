@@ -20,6 +20,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 
 using OllamaSharp;
@@ -103,25 +104,14 @@ public sealed class EmbeddingCacheTests
             _ => throw new InvalidOperationException("cache down"));
         cache.SetAsync<Embedding<float>>(default!, default!, default(FusionCacheEntryOptions), default, TestContext.Current.CancellationToken).ReturnsForAnyArgs<ValueTask>(
             _ => throw new InvalidOperationException("cache down"));
-        var logger = new CapturingLogger();
+        var logger = new FakeLogger();
         var (sut, handler) = BuildQuery(cache, logger: logger);
 
         var result = await sut.EmbedAsync(["hello"], TestContext.Current.CancellationToken);
 
         result.Should().HaveCount(1);
         handler.Requests.Should().HaveCount(1);
-        logger.Warnings.Should().NotBeEmpty("a cache failure is logged, not thrown");
-    }
-
-    private sealed class CapturingLogger : ILogger
-    {
-        public List<string> Warnings { get; } = [];
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (logLevel == LogLevel.Warning) Warnings.Add(formatter(state, exception));
-        }
+        logger.Collector.GetSnapshot().Should().Contain(r => r.Level == LogLevel.Warning, "a cache failure is logged, not thrown");
     }
 
     private static ServiceProvider BuildDi(OllamaEmbeddingServiceTests.EmbedHandler handler)

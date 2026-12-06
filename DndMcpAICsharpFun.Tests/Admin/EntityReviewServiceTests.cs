@@ -13,6 +13,8 @@ using DndMcpAICsharpFun.Infrastructure.Ingestion;
 
 using FluentAssertions;
 
+using Microsoft.Extensions.Time.Testing;
+
 namespace DndMcpAICsharpFun.Tests.Admin;
 
 public sealed class EntityReviewServiceTests : IDisposable
@@ -74,11 +76,11 @@ public sealed class EntityReviewServiceTests : IDisposable
         Ent(Goblin, "Goblin"),
         Ent(Orc, "Orc", [Failed()], EntityDisposition.NeedsReview));
 
-    private EntityReviewService Svc()
+    private EntityReviewService Svc(TimeProvider? time = null)
     {
         var eo = Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir });
         return new EntityReviewService(_loader, _writer, new OverridesStore(eo), _reindexQueue, _client, _tracker,
-            eo, Options.Create(new IngestionOptions { BooksPath = "/books" }), _locks);
+            eo, Options.Create(new IngestionOptions { BooksPath = "/books" }), _locks, time ?? TimeProvider.System);
     }
 
     private readonly ReviewReindexQueue _reindexQueue = new();
@@ -621,5 +623,37 @@ public sealed class EntityReviewServiceTests : IDisposable
         await SeedDefault();
 
         (await Legacy().ListAsync(null, null, 0, 50, CancellationToken.None)).Total.Should().Be(0);
+    }
+
+    private static readonly DateTimeOffset Stamp = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+
+    [Fact]
+    public async Task Override_StampedFromClock()
+    {
+        await SeedDefault();
+
+        await Svc(new FakeTimeProvider(Stamp)).OverrideAsync(Goblin, "fields.cr", J("\"2\""), "misread digit", CancellationToken.None);
+
+        (await Store().LoadAsync(Slug, CancellationToken.None)).Overrides.Should().ContainSingle().Which.At.Should().Be(Stamp);
+    }
+
+    [Fact]
+    public async Task Approval_StampedFromClock()
+    {
+        await SeedDefault();
+
+        await Svc(new FakeTimeProvider(Stamp)).ApproveAsync(Orc, "reviewed against page", CancellationToken.None);
+
+        (await Store().LoadAsync(Slug, CancellationToken.None)).Approvals.Should().ContainSingle().Which.At.Should().Be(Stamp);
+    }
+
+    [Fact]
+    public async Task Decline_StampedFromClock()
+    {
+        await SeedDefault();
+
+        await Svc(new FakeTimeProvider(Stamp)).DeclineAsync(Orc, "art caption", CancellationToken.None);
+
+        (await Store().LoadAsync(Slug, CancellationToken.None)).Declines.Should().ContainSingle().Which.At.Should().Be(Stamp);
     }
 }

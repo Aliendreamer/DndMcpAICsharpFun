@@ -11,7 +11,7 @@ namespace DndMcpAICsharpFun.Features.Combat;
 /// so one user can never see or mutate another's combat, even within a shared campaign. Uses
 /// short-lived contexts from <see cref="IDbContextFactory{AppDbContext}"/> (Blazor-safe).
 /// </summary>
-public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf)
+public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
 {
     public async Task<long?> StartAsync(long userId, long campaignId, string name, DndVersion edition)
     {
@@ -28,7 +28,7 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf)
             Edition = edition,
             Status = CombatStatus.Active,
             Round = 1,
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = time.GetUtcNow().UtcDateTime,
         };
         db.Combats.Add(combat);
         try
@@ -83,12 +83,13 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf)
 
     public async Task EndAsync(long combatId, long campaignId, long userId)
     {
+        var now = time.GetUtcNow().UtcDateTime;
         await using var db = await dbf.CreateDbContextAsync();
         await db.Combats
             .Where(c => c.Id == combatId && c.CampaignId == campaignId && c.UserId == userId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(c => c.Status, CombatStatus.Ended)
-                .SetProperty(c => c.EndedAt, DateTime.UtcNow));
+                .SetProperty(c => c.EndedAt, now));
     }
 
 

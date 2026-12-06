@@ -46,7 +46,7 @@ public sealed class LevelUpToolHeroFallbackTests(PostgresFixture pg) : IAsyncLif
     {
         var retrieval = new LevelUpHerolessTests.FighterRetrieval();
         var levelUp = new LevelUpAdviceService(
-            new HeroRepository(new TestDb(pg)), retrieval, new LevelUpPlanner(), new EntityOptionProvider(retrieval));
+            new HeroRepository(new TestDb(pg), TimeProvider.System), retrieval, new LevelUpPlanner(), new EntityOptionProvider(retrieval));
         var client = new FakeChatClient();
         using var tests = new DndChatServiceTests();
         var svc = tests.CreateService(client, levelUpService: levelUp, httpContextAccessor: DndChatServiceTests.AuthenticatedAs(userId));

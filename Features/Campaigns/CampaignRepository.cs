@@ -9,7 +9,7 @@ namespace DndMcpAICsharpFun.Features.Campaigns;
 
 
 
-public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf)
+public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
 {
     public async Task<List<CampaignSummary>> GetAllAsync(long userId)
     {
@@ -45,7 +45,7 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf)
         ValidateBookKeys(books);
 
         await using var db = await dbf.CreateDbContextAsync();
-        var campaign = new Campaign(0, userId, name, description, DateTime.UtcNow, setting, edition, books);
+        var campaign = new Campaign(0, userId, name, description, time.GetUtcNow().UtcDateTime, setting, edition, books);
         db.Campaigns.Add(campaign);
         await db.SaveChangesAsync();
         return campaign.Id;

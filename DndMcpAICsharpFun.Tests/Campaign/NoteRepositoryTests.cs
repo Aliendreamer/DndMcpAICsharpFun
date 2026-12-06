@@ -8,7 +8,7 @@ namespace DndMcpAICsharpFun.Tests.Campaign;
 [Collection("postgres")]
 public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private readonly NoteRepository _repo = new(new TestDb(pg));
+    private readonly NoteRepository _repo = new(new TestDb(pg), TimeProvider.System);
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -64,7 +64,7 @@ public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Deleting_the_campaign_removes_its_notes()
     {
-        var campaigns = new CampaignRepository(new TestDb(pg));
+        var campaigns = new CampaignRepository(new TestDb(pg), TimeProvider.System);
         var campaignId = await campaigns.CreateAsync(userId: 1, "C", "");
         await _repo.CreateAsync(1, campaignId, "n", "note");
 

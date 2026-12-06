@@ -3,12 +3,12 @@ using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
-using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using FluentAssertions;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace DndMcpAICsharpFun.Tests.Entities.Admin;
 
@@ -99,11 +99,11 @@ public sealed class FivetoolsCoverageHealthCheckTests : IDisposable
             "MM",
             [new TypeCoverage(EntityType.Monster, 2, 1, 1, ["Bugbear"])],
             [], TotalPresent: 1, TotalRoster: 2, CoveragePct: 50.0);
-        var capturingLogger = new CapturingLogger<FivetoolsCoverageHealthCheck>();
+        var capturingLogger = new FakeLogger<FivetoolsCoverageHealthCheck>();
 
         FivetoolsCoverageHealthCheck.WarnIfBelowFull(coverage, capturingLogger);
 
-        capturingLogger.Logs.Should().ContainSingle(
+        capturingLogger.Collector.GetSnapshot().Should().ContainSingle(
             l => l.Level == LogLevel.Warning && l.Message.Contains("MM") && l.Message.Contains("50"),
             "the warning must name the book key and the coverage percentage");
     }
@@ -115,21 +115,21 @@ public sealed class FivetoolsCoverageHealthCheckTests : IDisposable
             "MM",
             [new TypeCoverage(EntityType.Monster, 2, 2, 0, [])],
             [], TotalPresent: 2, TotalRoster: 2, CoveragePct: 100.0);
-        var capturingLogger = new CapturingLogger<FivetoolsCoverageHealthCheck>();
+        var capturingLogger = new FakeLogger<FivetoolsCoverageHealthCheck>();
 
         FivetoolsCoverageHealthCheck.WarnIfBelowFull(coverage, capturingLogger);
 
-        capturingLogger.Logs.Should().BeEmpty();
+        capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
     }
 
     [Fact]
     public void WarnIfBelowFull_IsSilent_WhenTotalRosterIsZero()
     {
-        var capturingLogger = new CapturingLogger<FivetoolsCoverageHealthCheck>();
+        var capturingLogger = new FakeLogger<FivetoolsCoverageHealthCheck>();
 
         FivetoolsCoverageHealthCheck.WarnIfBelowFull(BookCoverage.Empty, capturingLogger);
 
-        capturingLogger.Logs.Should().BeEmpty();
+        capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
     }
 
     // ── End-to-end StartAsync ────────────────────────────────────────────────
@@ -149,12 +149,12 @@ public sealed class FivetoolsCoverageHealthCheckTests : IDisposable
         await using var provider = services.BuildServiceProvider();
         var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
 
-        var capturingLogger = new CapturingLogger<FivetoolsCoverageHealthCheck>();
+        var capturingLogger = new FakeLogger<FivetoolsCoverageHealthCheck>();
         var check = new FivetoolsCoverageHealthCheck(scopeFactory, capturingLogger);
 
         await check.StartAsync(CancellationToken.None);
 
-        capturingLogger.Logs.Should().ContainSingle(
+        capturingLogger.Collector.GetSnapshot().Should().ContainSingle(
             l => l.Level == LogLevel.Warning && l.Message.Contains("MM"));
     }
 
@@ -173,12 +173,12 @@ public sealed class FivetoolsCoverageHealthCheckTests : IDisposable
         await using var provider = services.BuildServiceProvider();
         var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
 
-        var capturingLogger = new CapturingLogger<FivetoolsCoverageHealthCheck>();
+        var capturingLogger = new FakeLogger<FivetoolsCoverageHealthCheck>();
         var check = new FivetoolsCoverageHealthCheck(scopeFactory, capturingLogger);
 
         await check.StartAsync(CancellationToken.None);
 
-        capturingLogger.Logs.Should().BeEmpty();
+        capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
     }
 
     [Fact]
@@ -196,12 +196,12 @@ public sealed class FivetoolsCoverageHealthCheckTests : IDisposable
         await using var provider = services.BuildServiceProvider();
         var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
 
-        var capturingLogger = new CapturingLogger<FivetoolsCoverageHealthCheck>();
+        var capturingLogger = new FakeLogger<FivetoolsCoverageHealthCheck>();
         var check = new FivetoolsCoverageHealthCheck(scopeFactory, capturingLogger);
 
         await check.StartAsync(CancellationToken.None);
 
-        capturingLogger.Logs.Should().BeEmpty();
+        capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
     }
 
     [Fact]
@@ -217,12 +217,12 @@ public sealed class FivetoolsCoverageHealthCheckTests : IDisposable
         await using var provider = services.BuildServiceProvider();
         var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
 
-        var capturingLogger = new CapturingLogger<FivetoolsCoverageHealthCheck>();
+        var capturingLogger = new FakeLogger<FivetoolsCoverageHealthCheck>();
         var check = new FivetoolsCoverageHealthCheck(scopeFactory, capturingLogger);
 
         await FluentActions.Awaiting(() => check.StartAsync(CancellationToken.None))
             .Should().NotThrowAsync();
-        capturingLogger.Logs.Should().Contain(l => l.Level == LogLevel.Warning);
+        capturingLogger.Collector.GetSnapshot().Should().Contain(l => l.Level == LogLevel.Warning);
     }
 
     [Fact]
@@ -233,7 +233,7 @@ public sealed class FivetoolsCoverageHealthCheckTests : IDisposable
         services.AddSingleton(BuildCoverageService());
         await using var provider = services.BuildServiceProvider();
         var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
-        var check = new FivetoolsCoverageHealthCheck(scopeFactory, new CapturingLogger<FivetoolsCoverageHealthCheck>());
+        var check = new FivetoolsCoverageHealthCheck(scopeFactory, new FakeLogger<FivetoolsCoverageHealthCheck>());
 
         var task = check.StopAsync(CancellationToken.None);
 

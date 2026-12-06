@@ -271,7 +271,7 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
     private LevelUpAdviceService BuildService(out HeroRepository heroes, IEntityRetrievalService? retrieval = null)
     {
         var dbf = DbFactory();
-        heroes = new HeroRepository(dbf);
+        heroes = new HeroRepository(dbf, TimeProvider.System);
         retrieval ??= new FakeEntityRetrievalService();
         return new LevelUpAdviceService(heroes, retrieval, new LevelUpPlanner(), new EntityOptionProvider(retrieval));
     }
@@ -471,7 +471,12 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var sheet = new CharacterSheet
         {
             Classes = [new ClassLevel { Class = "Paladin", Subclass = "", Level = 1 }],
-            Strength = 15, Constitution = 14, Charisma = 13, Dexterity = 8, Intelligence = 8, Wisdom = 8,
+            Strength = 15,
+            Constitution = 14,
+            Charisma = 13,
+            Dexterity = 8,
+            Intelligence = 8,
+            Wisdom = 8,
         };
         var (id2024, owner2024) = await SeedOwnedSnapshotAsync(sheet, DndVersion.Edition2024);
         var (id2014, owner2014) = await SeedOwnedSnapshotAsync(sheet, DndVersion.Edition2014);
@@ -495,7 +500,8 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var sheet = new CharacterSheet
         {
             Classes = [new ClassLevel { Class = "Artificer", Subclass = "", Level = 3 }],
-            Intelligence = 15, Constitution = 14,
+            Intelligence = 15,
+            Constitution = 14,
         };
         var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet, DndVersion.Edition2024);
         var service = BuildService(out _, new FakeEditionEchoRetrievalService());
@@ -531,7 +537,12 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var sheet = new CharacterSheet
         {
             Classes = [new ClassLevel { Class = "Fighter", Subclass = "", Level = 3 }],
-            Strength = 15, Intelligence = 15, Constitution = 14, Dexterity = 8, Wisdom = 8, Charisma = 8,
+            Strength = 15,
+            Intelligence = 15,
+            Constitution = 14,
+            Dexterity = 8,
+            Wisdom = 8,
+            Charisma = 8,
         };
         var (id2024, owner2024) = await SeedOwnedSnapshotAsync(sheet, DndVersion.Edition2024);
         var (id2014, owner2014) = await SeedOwnedSnapshotAsync(sheet, DndVersion.Edition2014);

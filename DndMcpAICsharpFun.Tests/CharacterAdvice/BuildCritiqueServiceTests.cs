@@ -129,7 +129,7 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
     private BuildCritiqueService BuildService(out HeroRepository heroes, IEntityRetrievalService? retrieval = null)
     {
         var dbf = DbFactory();
-        heroes = new HeroRepository(dbf);
+        heroes = new HeroRepository(dbf, TimeProvider.System);
         return new BuildCritiqueService(heroes, retrieval ?? new FakeFighterEntityRetrievalService());
     }
 

@@ -49,7 +49,7 @@ public sealed class SpellCountResolutionIntegrationTests(PostgresFixture pg) : I
     {
         var dbf = DbFactory();
         var snapId = await SeedAsync(dbf, "bard", Sheet("Bard", 3, ("Charisma", 16)), heroId: 1);
-        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf)).ResolveAsync(snapId, "spell count", DndVersion.Edition2014, TestContext.Current.CancellationToken);
+        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf, TimeProvider.System)).ResolveAsync(snapId, "spell count", DndVersion.Edition2014, TestContext.Current.CancellationToken);
         fact.Confidence.Should().Be("ok");
         var bard = fact.Components.First(c => c.Label == "Bard");
         bard.Value.Should().Contain("known");
@@ -61,7 +61,7 @@ public sealed class SpellCountResolutionIntegrationTests(PostgresFixture pg) : I
     {
         var dbf = DbFactory();
         var snapId = await SeedAsync(dbf, "cleric", Sheet("Cleric", 5, ("Wisdom", 16)), heroId: 2); // +3 mod
-        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf)).ResolveAsync(snapId, "spell count", DndVersion.Edition2014, TestContext.Current.CancellationToken);
+        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf, TimeProvider.System)).ResolveAsync(snapId, "spell count", DndVersion.Edition2014, TestContext.Current.CancellationToken);
         var cleric = fact.Components.First(c => c.Label == "Cleric");
         cleric.Value.Should().Contain("8 prepared"); // 3 + 5
         cleric.Provenance.Should().BeNull(); // computed
@@ -72,7 +72,7 @@ public sealed class SpellCountResolutionIntegrationTests(PostgresFixture pg) : I
     {
         var dbf = DbFactory();
         var snapId = await SeedAsync(dbf, "paladin", Sheet("Paladin", 6, ("Charisma", 14)), heroId: 3); // +2 mod
-        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf)).ResolveAsync(snapId, "spell count", DndVersion.Edition2014, TestContext.Current.CancellationToken);
+        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf, TimeProvider.System)).ResolveAsync(snapId, "spell count", DndVersion.Edition2014, TestContext.Current.CancellationToken);
         var component = fact.Components.First(c => c.Label == "Paladin");
         component.Value.Should().Contain("5 prepared"); // 2 + 6/2 = 5
         component.Provenance.Should().BeNull(); // prepared = computed = no provenance
@@ -83,7 +83,7 @@ public sealed class SpellCountResolutionIntegrationTests(PostgresFixture pg) : I
     {
         var dbf = DbFactory();
         var snapId = await SeedAsync(dbf, "fighter", Sheet("Fighter", 3, ("Strength", 16)), heroId: 4);
-        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf)).ResolveAsync(snapId, "spell count", DndVersion.Edition2014, TestContext.Current.CancellationToken);
+        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf, TimeProvider.System)).ResolveAsync(snapId, "spell count", DndVersion.Edition2014, TestContext.Current.CancellationToken);
         fact.Components.First(c => c.Label == "Fighter").Value.Should().Be("no spellcasting");
         fact.Confidence.Should().Be("needsReview"); // non-caster contributes no count, so contributed stays false
     }

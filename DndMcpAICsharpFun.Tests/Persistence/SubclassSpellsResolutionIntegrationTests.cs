@@ -40,7 +40,7 @@ public sealed class SubclassSpellsResolutionIntegrationTests(PostgresFixture pg)
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 2).Select(s => s.Id).FirstAsync(TestContext.Current.CancellationToken);
 
-        var svc = new CharacterResolutionService(dbf, new HeroRepository(dbf));
+        var svc = new CharacterResolutionService(dbf, new HeroRepository(dbf, TimeProvider.System));
         var fact = await svc.ResolveAsync(snapId, "subclass spells", DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         fact.Confidence.Should().Be("ok");
@@ -71,7 +71,7 @@ public sealed class SubclassSpellsResolutionIntegrationTests(PostgresFixture pg)
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 20).Select(s => s.Id).FirstAsync(TestContext.Current.CancellationToken);
 
-        var svc = new CharacterResolutionService(dbf, new HeroRepository(dbf));
+        var svc = new CharacterResolutionService(dbf, new HeroRepository(dbf, TimeProvider.System));
         var fact = await svc.ResolveAsync(snapId, "subclass spells", DndVersion.Edition2014, TestContext.Current.CancellationToken);
 
         fact.Confidence.Should().Be("needsReview");

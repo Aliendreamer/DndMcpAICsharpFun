@@ -26,7 +26,8 @@ internal static class DatabaseExtensions
         services.AddSingleton<CampaignLogRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Combat.CombatRepository>();
         services.AddSingleton<ChatRepository>();
-        services.AddSingleton(new ChatRateLimiter(config.GetValue("RateLimit:MessagesPerMinute", 10)));
+        services.AddSingleton(sp => new ChatRateLimiter(
+            config.GetValue("RateLimit:MessagesPerMinute", 10), sp.GetRequiredService<TimeProvider>()));
         return services;
     }
 }

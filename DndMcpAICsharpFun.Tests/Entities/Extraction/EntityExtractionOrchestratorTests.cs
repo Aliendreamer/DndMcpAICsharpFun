@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Tests.TestDoubles;
 using FluentAssertions;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace DndMcpAICsharpFun.Tests.Entities.Extraction;
 
@@ -1789,7 +1790,7 @@ public class EntityExtractionOrchestratorTests
             var llm = Substitute.For<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.IEntityExtractionLlmClient>();
             // BuildScannerInputs (and its traceability warning) now live on EntityCandidateBuilder,
             // so capture the builder's logger. The assertion below is unchanged.
-            var capturingLogger = new CapturingLogger<EntityCandidateBuilder>();
+            var capturingLogger = new FakeLogger<EntityCandidateBuilder>();
 
             var orchestrator = BuildOrchestrator(
                 canonicalDir, schemasDir, tracker, converter, bookmarkReader, llm,
@@ -1797,7 +1798,7 @@ public class EntityExtractionOrchestratorTests
 
             await orchestrator.ExtractAsync(bookId, force: true, errorsOnly: false, ct: CancellationToken.None);
 
-            capturingLogger.Logs.Should().Contain(
+            capturingLogger.Collector.GetSnapshot().Should().Contain(
                 l => l.Level == LogLevel.Warning
                   && l.Message.Contains("MORDENKAINEN'S SWORD")
                   && l.Message.Contains("Casting Time: 1 action"),
@@ -1852,7 +1853,7 @@ public class EntityExtractionOrchestratorTests
             var llm = Substitute.For<DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.IEntityExtractionLlmClient>();
             // BuildScannerInputs (and its traceability warning) now live on EntityCandidateBuilder,
             // so capture the builder's logger. The assertion below is unchanged.
-            var capturingLogger = new CapturingLogger<EntityCandidateBuilder>();
+            var capturingLogger = new FakeLogger<EntityCandidateBuilder>();
 
             var orchestrator = BuildOrchestrator(
                 canonicalDir, schemasDir, tracker, converter, bookmarkReader, llm,
@@ -1860,7 +1861,7 @@ public class EntityExtractionOrchestratorTests
 
             await orchestrator.ExtractAsync(bookId, force: true, errorsOnly: false, ct: CancellationToken.None);
 
-            capturingLogger.Logs.Should().NotContain(
+            capturingLogger.Collector.GetSnapshot().Should().NotContain(
                 l => l.Level == LogLevel.Warning
                   && (l.Message.Contains("FIREBALL") || l.Message.Contains("SLEEP"))
                   && l.Message.Contains("received no body"),

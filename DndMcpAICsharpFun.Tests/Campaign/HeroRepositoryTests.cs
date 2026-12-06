@@ -9,13 +9,13 @@ namespace DndMcpAICsharpFun.Tests.Campaign;
 [Collection("postgres")]
 public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private readonly HeroRepository _repo = new(new TestDb(pg));
+    private readonly HeroRepository _repo = new(new TestDb(pg), TimeProvider.System);
     private long _campaignId;
 
     public async ValueTask InitializeAsync()
     {
         await pg.ResetAsync();
-        var campRepo = new CampaignRepository(new TestDb(pg));
+        var campRepo = new CampaignRepository(new TestDb(pg), TimeProvider.System);
         _campaignId = await campRepo.CreateAsync(1, "Test Campaign", "");
     }
 
@@ -123,7 +123,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task GetSnapshotWithEdition_returns_campaign_edition()
     {
-        var campaignId = await new CampaignRepository(new TestDb(pg))
+        var campaignId = await new CampaignRepository(new TestDb(pg), TimeProvider.System)
             .CreateAsync(1, "2024 Campaign", "", edition: DndVersion.Edition2024);
         var heroId = await _repo.CreateAsync(campaignId, "Edda");
         var snapshotId = (await _repo.GetSnapshotsAsync(heroId))[0].Id;

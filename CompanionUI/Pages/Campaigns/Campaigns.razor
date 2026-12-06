@@ -8,6 +8,7 @@
 @using DndMcpAICsharpFun.Features.Retrieval
 @attribute [Authorize]
 @inject CampaignRepository CampaignRepo
+@inject TimeProvider Time
 @inject NavigationManager Nav
 
 <PageTitle>Campaigns</PageTitle>
@@ -170,7 +171,7 @@
     // Same derivation as CampaignDetail.razor's Scope, but the campaign doesn't exist yet here — a
     // throwaway Campaign built from the form fields, never a duplicated mechanics ∩ edition rule.
     private CampaignScope NewScope => CampaignScopeResolver.Resolve(
-        new Campaign(0, _userId, "", "", DateTime.UtcNow, null, _newEdition, _newBookKeys.ToList()));
+        new Campaign(0, _userId, "", "", Time.GetUtcNow().UtcDateTime, null, _newEdition, _newBookKeys.ToList()));
 
     private void ToggleNewBook(string key, ChangeEventArgs e)
     {

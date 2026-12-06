@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
-public sealed class IngestionTracker(IDbContextFactory<AppDbContext> dbf) : IIngestionTracker
+public sealed class IngestionTracker(IDbContextFactory<AppDbContext> dbf, TimeProvider time) : IIngestionTracker
 {
     public async Task<IngestionRecord?> GetByHashAsync(string hash, CancellationToken ct = default)
     {
@@ -22,6 +22,7 @@ public sealed class IngestionTracker(IDbContextFactory<AppDbContext> dbf) : IIng
     public async Task<IngestionRecord> CreateAsync(IngestionRecord record, CancellationToken ct = default)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
+        record.CreatedAt = time.GetUtcNow().UtcDateTime;
         db.IngestionRecords.Add(record);
         await db.SaveChangesAsync(ct);
         return record;
@@ -98,25 +99,27 @@ public sealed class IngestionTracker(IDbContextFactory<AppDbContext> dbf) : IIng
 
     public async Task MarkJsonIngestedAsync(int id, int chunkCount, CancellationToken ct = default)
     {
+        var now = time.GetUtcNow().UtcDateTime;
         await using var db = await dbf.CreateDbContextAsync(ct);
         await db.IngestionRecords
             .Where(r => r.Id == id)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.Status, IngestionStatus.JsonIngested)
                 .SetProperty(r => r.ChunkCount, chunkCount)
-                .SetProperty(r => r.IngestedAt, DateTime.UtcNow)
+                .SetProperty(r => r.IngestedAt, now)
                 .SetProperty(r => r.Error, (string?)null), ct);
     }
 
     public async Task MarkEntitiesIngestedAsync(int id, int entityCount, CancellationToken ct = default)
     {
+        var now = time.GetUtcNow().UtcDateTime;
         await using var db = await dbf.CreateDbContextAsync(ct);
         await db.IngestionRecords
             .Where(r => r.Id == id)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.Status, IngestionStatus.EntitiesIngested)
                 .SetProperty(r => r.EntityCount, entityCount)
-                .SetProperty(r => r.IngestedAt, DateTime.UtcNow)
+                .SetProperty(r => r.IngestedAt, now)
                 .SetProperty(r => r.Error, (string?)null), ct);
     }
 
@@ -136,13 +139,14 @@ public sealed class IngestionTracker(IDbContextFactory<AppDbContext> dbf) : IIng
         // Downstream ingestion (vector upsert into dnd_entities) is a separate
         // phase and uses MarkEntitiesIngestedAsync to advance to EntitiesIngested.
         // Do NOT overwrite ChunkCount.
+        var now = time.GetUtcNow().UtcDateTime;
         await using var db = await dbf.CreateDbContextAsync(ct);
         await db.IngestionRecords
             .Where(r => r.Id == bookId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.Status, IngestionStatus.EntitiesExtracted)
                 .SetProperty(r => r.EntityCount, entityCount)
-                .SetProperty(r => r.IngestedAt, DateTime.UtcNow)
+                .SetProperty(r => r.IngestedAt, now)
                 .SetProperty(r => r.Error, (string?)null), ct);
     }
 

@@ -13,7 +13,7 @@ namespace DndMcpAICsharpFun.Features.Campaigns;
 /// beyond insert is scoped by both <c>CampaignId</c> and <c>UserId</c> so one user can never see or
 /// alter another user's log entries, even within the same campaign.
 /// </summary>
-public sealed class CampaignLogRepository(IDbContextFactory<AppDbContext> dbf)
+public sealed class CampaignLogRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
 {
     public async Task<long> AddRollAsync(long userId, long campaignId, RollResult roll, string? label, bool hidden = false)
     {
@@ -74,7 +74,7 @@ public sealed class CampaignLogRepository(IDbContextFactory<AppDbContext> dbf)
             Kind = kind,
             Label = label,
             Hidden = hidden,
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = time.GetUtcNow().UtcDateTime,
             PayloadJson = payloadJson,
         };
         db.CampaignLogEntries.Add(entry);

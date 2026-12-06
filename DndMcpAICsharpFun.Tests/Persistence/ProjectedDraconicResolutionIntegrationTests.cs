@@ -28,7 +28,7 @@ public sealed class ProjectedDraconicResolutionIntegrationTests(PostgresFixture 
     private CharacterResolutionService BuildService()
     {
         var dbf = DbFactory();
-        return new CharacterResolutionService(dbf, new HeroRepository(dbf));
+        return new CharacterResolutionService(dbf, new HeroRepository(dbf, TimeProvider.System));
     }
 
     private async Task ProjectRealDraconicArtifactsAsync()

@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
 
 using DndMcpAICsharpFun.Domain.Entities;
-using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
 
@@ -26,23 +26,26 @@ public sealed partial class NamedEntityLookup : IBookVersions
 {
     private readonly Func<CancellationToken, Task<IReadOnlyList<EntitySearchHit>>> _scrollAll;
     private readonly ILogger<NamedEntityLookup> _logger;
+    private readonly TimeProvider _time;
 
     // The store is scoped; this cache lives for the app, so each rebuild reads it from a scope of its own.
-    public NamedEntityLookup(IServiceScopeFactory scopes, ILogger<NamedEntityLookup> logger)
+    public NamedEntityLookup(IServiceScopeFactory scopes, ILogger<NamedEntityLookup> logger, TimeProvider time)
         : this(async ct =>
         {
             using var scope = scopes.CreateScope();
             return await scope.ServiceProvider.GetRequiredService<IEntityVectorStore>().ScrollAllAsync(ct);
-        }, logger)
+        }, logger, time)
     { }
 
-    internal NamedEntityLookup(IEntityVectorStore store, ILogger<NamedEntityLookup> logger)
-        : this(store.ScrollAllAsync, logger) { }
+    internal NamedEntityLookup(IEntityVectorStore store, ILogger<NamedEntityLookup> logger, TimeProvider time)
+        : this(store.ScrollAllAsync, logger, time) { }
 
-    private NamedEntityLookup(Func<CancellationToken, Task<IReadOnlyList<EntitySearchHit>>> scrollAll, ILogger<NamedEntityLookup> logger)
+    private NamedEntityLookup(
+        Func<CancellationToken, Task<IReadOnlyList<EntitySearchHit>>> scrollAll, ILogger<NamedEntityLookup> logger, TimeProvider time)
     {
         _scrollAll = scrollAll;
         _logger = logger;
+        _time = time;
     }
 
     private static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(30);
@@ -263,11 +266,11 @@ public sealed partial class NamedEntityLookup : IBookVersions
     private async Task<Snapshot> GetAsync(CancellationToken ct)
     {
         var snap = _snapshot;
-        if (snap is not null && DateTimeOffset.UtcNow - snap.BuiltAt < MaxAge) return snap;
+        if (snap is not null && _time.GetUtcNow() - snap.BuiltAt < MaxAge) return snap;
         await _gate.WaitAsync(ct);
         try
         {
-            if (_snapshot is { } s && DateTimeOffset.UtcNow - s.BuiltAt < MaxAge) return s;
+            if (_snapshot is { } s && _time.GetUtcNow() - s.BuiltAt < MaxAge) return s;
             var all = await _scrollAll(ct);
             var byName = new List<(string Name, Entry Entry)>();
             var byWordName = new List<(string Name, Entry Entry)>();
@@ -297,7 +300,7 @@ public sealed partial class NamedEntityLookup : IBookVersions
             }
             _snapshot = new Snapshot(byName.ToLookup(x => x.Name, x => x.Entry, StringComparer.Ordinal),
                 byWordName.ToLookup(x => x.Name, x => x.Entry, StringComparer.Ordinal), byPhrase, byHeadingWord,
-                holders, byId, byId.Values.ToLookup(e => Normal(e.Name), StringComparer.Ordinal), DateTimeOffset.UtcNow);
+                holders, byId, byId.Values.ToLookup(e => Normal(e.Name), StringComparer.Ordinal), _time.GetUtcNow());
             _logger.LogInformation("Named-entity lookup built: {Count} entities, {Phrases} printed names",
                 all.Count, byPhrase.Count);
             return _snapshot;

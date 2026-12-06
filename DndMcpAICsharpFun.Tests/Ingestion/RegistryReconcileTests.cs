@@ -63,7 +63,7 @@ public sealed class RegistryReconcileTests : IClassFixture<QdrantFixture>, IClas
         var sparseState = new QdrantSparseState { SparseSupported = false };
         _store = new QdrantVectorStoreService(_client, options, sparseState, NullLogger<QdrantVectorStoreService>.Instance);
 
-        _tracker = new IngestionTracker(new TestDb(_pgFixture));
+        _tracker = new IngestionTracker(new TestDb(_pgFixture), TimeProvider.System);
         _service = new RegistryReconcileService(_tracker, _store);
     }
 
