@@ -23,6 +23,9 @@ public sealed class FakeChatClient : IChatClient
     /// <summary>When true, <see cref="GetResponseAsync"/> throws <see cref="HttpRequestException"/>.</summary>
     public bool ShouldThrow { get; set; }
 
+    /// <summary>When set, <see cref="GetResponseAsync"/> throws this exception instead.</summary>
+    public Exception? ToThrow { get; set; }
+
     /// <summary>The <see cref="ChatOptions"/> from the last <see cref="GetResponseAsync"/> call.</summary>
     public ChatOptions? LastOptions { get; private set; }
 
@@ -36,6 +39,7 @@ public sealed class FakeChatClient : IChatClient
     {
         LastMessages = chatMessages.ToList();
         LastOptions = options;
+        if (ToThrow is not null) throw ToThrow;
         if (ShouldThrow) throw new HttpRequestException("Ollama unreachable");
         if (Responses is { Count: > 0 }) return Task.FromResult(Responses.Dequeue());
         if (Response is not null) return Task.FromResult(Response);

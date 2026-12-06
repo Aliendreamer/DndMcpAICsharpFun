@@ -1,9 +1,11 @@
+using Microsoft.Extensions.Logging;
+
 using Polly;
 using Polly.Retry;
 
 namespace DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 
-public sealed class ExtractionRetryPolicy
+public sealed class ExtractionRetryPolicy(ILogger<ExtractionRetryPolicy>? logger = null)
 {
     public int MaxAttempts { get; init; } = 3;
     public TimeSpan BaseDelay { get; init; } = TimeSpan.FromSeconds(2);
@@ -28,6 +30,13 @@ public sealed class ExtractionRetryPolicy
                     args.Outcome.Exception is { } ex
                         ? !(ex is OperationCanceledException && args.Context.CancellationToken.IsCancellationRequested)
                         : !isSuccess(args.Outcome.Result!)),
+                // The reason is the exception type or "failed result": never the content.
+                OnRetry = args =>
+                {
+                    logger?.LogWarning("Extraction retry {Attempt} after {Reason}", args.AttemptNumber + 1,
+                        args.Outcome.Exception is { } ex ? ex.GetType().Name : "failed result");
+                    return default;
+                },
             });
         }
 

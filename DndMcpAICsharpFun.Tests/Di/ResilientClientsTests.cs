@@ -66,6 +66,7 @@ public sealed class ResilientClientsTests
 
     [Theory]
     [InlineData("ollama")]
+    [InlineData("ollama-ingest")]
     [InlineData("ollama-chat")]
     [InlineData("mcp-loopback")]
     [InlineData("reranker")]
@@ -97,6 +98,44 @@ public sealed class ResilientClientsTests
 
         models.Should().BeEmpty();
         fake.Calls.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task An_open_ingest_breaker_does_not_affect_the_search_ollama_client()
+    {
+        var ingest = new Fake(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        var search = new Fake(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"models\":[]}") });
+        using var sp = Build(name => name == "ollama-ingest" ? ingest : search);
+        var ct = TestContext.Current.CancellationToken;
+        var ingestClient = sp.GetRequiredKeyedService<OllamaApiClient>("ollama-ingest");
+
+        for (var i = 0; i < 4; i++)
+            await ((Func<Task>)(() => ingestClient.ListLocalModelsAsync(ct))).Should().ThrowAsync<HttpRequestException>();
+        var callsWhenOpen = ingest.Calls;
+        await ((Func<Task>)(() => ingestClient.ListLocalModelsAsync(ct))).Should().ThrowAsync<HttpRequestException>();
+
+        ingest.Calls.Should().Be(callsWhenOpen, "the open breaker rejects without sending");
+        var models = await sp.GetRequiredService<OllamaApiClient>().ListLocalModelsAsync(ct);
+        models.Should().BeEmpty();
+        search.Calls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Bulk_embeddings_and_extraction_use_the_ingest_client_and_query_embeddings_use_search()
+    {
+        var ingest = new Fake(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"models\":[]}") });
+        var search = new Fake(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"models\":[]}") });
+        using var sp = Build(name => name == "ollama-ingest" ? ingest : search);
+
+        var bulk = sp.GetRequiredKeyedService<IEmbeddingGenerator<string, Embedding<float>>>("bulk");
+        var query = sp.GetRequiredKeyedService<IEmbeddingGenerator<string, Embedding<float>>>("query");
+        // The fake body is not an embed response, so the call may fail; only which client it reached matters.
+        try { await bulk.GenerateAsync(["x"], cancellationToken: TestContext.Current.CancellationToken); } catch (Exception) { }
+        ingest.Calls.Should().BeGreaterThan(0);
+        search.Calls.Should().Be(0);
+
+        try { await query.GenerateAsync(["x"], cancellationToken: TestContext.Current.CancellationToken); } catch (Exception) { }
+        search.Calls.Should().BeGreaterThan(0);
     }
 
     [Fact]

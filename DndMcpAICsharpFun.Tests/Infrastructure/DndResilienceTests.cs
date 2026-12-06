@@ -157,19 +157,43 @@ public class DndResilienceTests
     }
 
     [Fact]
-    public async Task Per_try_timeout_applies_to_each_try()
+    public async Task Breaker_counts_per_try_timeouts()
     {
-        var handler = new Scripted(async (n, _, ct) =>
+        var handler = new Scripted(async (_, _, ct) =>
         {
-            if (n == 1) await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            return Status(HttpStatusCode.OK);
+        });
+        var client = Build(handler, perTry: TimeSpan.FromMilliseconds(50), configure: o => o.MaxRetryAttempts = 0);
+
+        for (var i = 0; i < 5; i++)
+        {
+            var timedOut = () => client.GetAsync("http://x/a", TestContext.Current.CancellationToken);
+            await timedOut.Should().ThrowAsync<TimeoutRejectedException>();
+        }
+        var callsBefore = handler.Calls;
+
+        var act = () => client.GetAsync("http://x/a", TestContext.Current.CancellationToken);
+
+        var thrown = await act.Should().ThrowAsync<HttpRequestException>();
+        thrown.Which.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        handler.Calls.Should().Be(callsBefore, "the open breaker rejects without reaching the handler");
+    }
+
+    [Fact]
+    public async Task Per_try_timeout_is_not_retried()
+    {
+        var handler = new Scripted(async (_, _, ct) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
             return Status(HttpStatusCode.OK);
         });
         var client = Build(handler, perTry: TimeSpan.FromMilliseconds(200));
 
-        var response = await client.GetAsync("http://x/a", TestContext.Current.CancellationToken);
+        var act = () => client.GetAsync("http://x/a", TestContext.Current.CancellationToken);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        handler.Calls.Should().Be(2);
+        await act.Should().ThrowAsync<TimeoutRejectedException>();
+        handler.Calls.Should().Be(1);
     }
 
     [Fact]

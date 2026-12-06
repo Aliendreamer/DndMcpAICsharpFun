@@ -437,6 +437,30 @@ public sealed class DndChatServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_model_timeout_gives_the_failure_result_not_an_exception()
+    {
+        var client = new FakeChatClient { ToThrow = new Polly.Timeout.TimeoutRejectedException("model timed out") };
+        var svc = CreateService(client);
+
+        var ok = await svc.SendAsync("hello", false, CancellationToken.None);
+
+        ok.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Caller_cancellation_still_propagates_from_SendAsync()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        var client = new FakeChatClient { ToThrow = new OperationCanceledException(cts.Token) };
+        var svc = CreateService(client);
+
+        var act = () => svc.SendAsync("hello", false, cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
     public async Task A_prompt_without_a_reply_does_not_misalign_the_window()
     {
         var client = new FakeChatClient();

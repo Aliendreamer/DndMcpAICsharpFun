@@ -14,6 +14,35 @@ namespace DndMcpAICsharpFun.Tests.Ingestion.EntityExtraction;
 // elapsed-time tolerances instead of a fake clock.
 public sealed class ExtractionRetryPolicyTests
 {
+    private sealed class CapturingLogger : Microsoft.Extensions.Logging.ILogger<ExtractionRetryPolicy>
+    {
+        public List<(Microsoft.Extensions.Logging.LogLevel Level, string Message)> Entries { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+            TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception)));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_LogsOneWarningPerRetry_WithAttemptAndReason_NeverTheContent()
+    {
+        var logger = new CapturingLogger();
+        var policy = new ExtractionRetryPolicy(logger) { MaxAttempts = 3, BaseDelay = TimeSpan.FromMilliseconds(1) };
+
+        await policy.ExecuteAsync<string>(
+            (attempt, ct) => attempt == 1
+                ? throw new InvalidOperationException("secret-content")
+                : Task.FromResult("secret-bad-result"),
+            isSuccess: r => false,
+            CancellationToken.None);
+
+        logger.Entries.Should().HaveCount(2).And.OnlyContain(e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning);
+        logger.Entries[0].Message.Should().Be("Extraction retry 1 after InvalidOperationException");
+        logger.Entries[1].Message.Should().Be("Extraction retry 2 after failed result");
+        logger.Entries.Should().OnlyContain(e => !e.Message.Contains("secret"));
+    }
+
     [Fact]
     public async Task ExecuteAsync_SecondAttemptSucceeds_ReturnsSuccessAndStopsRetrying()
     {

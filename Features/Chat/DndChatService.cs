@@ -143,13 +143,14 @@ public sealed class DndChatService(
                 StartNotesIfDue(id);
             return true;
         }
-        catch (Exception ex) when (ex is OperationCanceledException or TimeoutRejectedException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
         }
         catch (Exception)
         {
-            // Failure is surfaced to the caller (UI banner); no assistant bubble is injected.
+            // Failure (including a model timeout, which is not the caller leaving) is surfaced to the
+            // caller (UI banner); no assistant bubble is injected.
             return false;
         }
     }

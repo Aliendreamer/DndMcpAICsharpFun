@@ -79,6 +79,14 @@ internal static class ServiceCollectionExtensions
 
         services.AddSingleton<IOllamaApiClient>(sp => sp.GetRequiredService<OllamaApiClient>());
 
+        // Ingestion and extraction get their own client and breaker, so a bulk failure storm cannot open the
+        // breaker that chat-time search embeddings and /health share.
+        services.AddHttpClient(OllamaClientKeys.Ingest, (sp, c) =>
+                c.BaseAddress = new Uri(sp.GetRequiredService<IOptions<OllamaOptions>>().Value.BaseUrl))
+            .AddDndResilience(null);
+        services.AddKeyedSingleton(OllamaClientKeys.Ingest, static (sp, _) =>
+            new OllamaApiClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient(OllamaClientKeys.Ingest)));
+
         services.AddDbContextFactory<AppDbContext>(static (sp, options) =>
         {
             var pg = sp.GetRequiredService<IOptions<PostgresOptions>>().Value;
@@ -112,7 +120,7 @@ internal static class ServiceCollectionExtensions
         // Bulk embeddings (ingestion): the MEAI pipeline over the Ollama client, traced only on request, never cached.
         services.AddKeyedSingleton<IEmbeddingGenerator<string, Embedding<float>>>(EmbeddingServiceKeys.Bulk, (sp, _) =>
             EmbeddingPipeline.Build(
-                sp.GetRequiredService<OllamaApiClient>(),
+                sp.GetRequiredKeyedService<OllamaApiClient>(OllamaClientKeys.Ingest),
                 sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(),
                 sp.GetRequiredService<IConfiguration>().GetSection("OpenTelemetry").Get<OpenTelemetryOptions>() is { Enabled: true, TraceIngestion: true }));
         services.AddKeyedSingleton<IEmbeddingGenerator<string, Embedding<float>>>(EmbeddingServiceKeys.Query, (sp, _) =>
@@ -298,12 +306,11 @@ internal static class ServiceCollectionExtensions
             .ValidateOnStart();
         services.Configure<GroundingOptions>(configuration.GetSection("Grounding"));
         services.AddScoped<ITier1Grounding, Tier1EmbeddingGrounding>();
-        // Extraction and grounding drive qwen3 through the infinite-timeout OllamaApiClient registered
-        // above (line ~59): a single extraction candidate — and model cold-start more so — can exceed
-        // the default 100 s HttpClient timeout and would otherwise fail the whole run before any
-        // checkpoint. Per-call CancellationToken governs cancellation instead of the socket timeout.
-        // The ambient IChatClient is the chat-UI transient (ChatExtensions, default 100 s) because it
-        // is registered last and wins, so these two consumers take the long-timeout client EXPLICITLY.
+        // Extraction and grounding drive qwen3 through the keyed "ollama-ingest" OllamaApiClient (own breaker,
+        // infinite HttpClient timeout, no per-try timeout): a single extraction candidate can run for minutes.
+        // They take it EXPLICITLY (InstrumentedOllama), because the ambient IChatClient is the chat-UI
+        // transient (AddDndChat, registered later, so it wins). Nothing resolves the unkeyed singleton below
+        // (checked 2026-12-06); it is kept only as a fallback registration on the player-facing "ollama" client.
         services.AddSingleton<IChatClient>(sp => sp.GetRequiredService<OllamaApiClient>());
         services.AddSingleton<IEntityExtractionLlmClient>(sp =>
             ActivatorUtilities.CreateInstance<OllamaEntityExtractionClient>(
@@ -400,7 +407,7 @@ internal static class ServiceCollectionExtensions
 
     // The long-timeout Ollama client wrapped with call telemetry, for the non-chat model consumers.
     private static IChatClient InstrumentedOllama(IServiceProvider sp, IConfiguration configuration) =>
-        ((IChatClient)sp.GetRequiredService<OllamaApiClient>()).AsBuilder()
+        ((IChatClient)sp.GetRequiredKeyedService<OllamaApiClient>(OllamaClientKeys.Ingest)).AsBuilder()
             .UseAiTelemetry(sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(),
                 configuration.GetSection("OpenTelemetry").Get<OpenTelemetryOptions>()?.AiSensitiveData ?? false)
             .Build();

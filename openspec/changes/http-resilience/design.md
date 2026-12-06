@@ -59,7 +59,9 @@ See proposal.md (Why). Today:
   which leads to no tools. Trade-off, accepted under "same everywhere": with fewer than 5 failing calls in 30 s the
   breaker does not open, so a failure no longer blocks reconnects for 30 s. A failed loopback connect costs
   milliseconds.
-- **D6. Non-HTTP pipelines** through `Microsoft.Extensions.Resilience` (`AddResiliencePipeline` by key):
+- **D6. Non-HTTP pipelines** through `Microsoft.Extensions.Resilience` (`"qdrant-startup"` registered with
+  `AddResiliencePipeline`; the extraction pipeline is built inside `ExtractionRetryPolicy` because its values are init
+  properties and its result type is generic):
   - `"extraction"`: retries a failing result AND any exception except caller cancellation (owner 2026-12-06), 3 attempts
     in total, 2 s doubling, no jitter, keeping today's exact delays. After the last attempt an exception rethrows.
     `ExtractionRetryPolicy` keeps its public shape, so `CandidateExtractor` does not change, and runs on the pipeline.
@@ -116,3 +118,16 @@ This is code only, with no data change. Rollback is a revert. Live checks:
   via one handler outside the resilience handler, so existing "call failed" handling covers it.
 - **D11. Logs.** The library's own `Polly` log category logs Error and above only. Our one Warning per retry and per
   breaker opening stays. Polly metrics are unaffected.
+
+## Owner rulings after the final review (2026-12-06)
+
+- **D12. Timeouts are not retried.** A try that hits its per-try timeout fails to the caller at once (it still counts
+  toward the breaker), so a chat request waits at most `Ollama:ChatTimeoutSeconds`, not three times that, and MinerU
+  never starts a second conversion. One retry wait is capped at 5 s, so a long `Retry-After` cannot stall a call.
+- **D13. Ingest has its own Ollama client.** Block ingestion and entity extraction use the named client
+  `"ollama-ingest"`, so a burst of extraction failures opens only that breaker; player searches, the chat and
+  `/health` stay on `"ollama"` / `"ollama-chat"`.
+- **D14. Chat timeout shows the banner.** A timed-out chat answer gives the player the "Couldn't send" banner; only
+  the caller cancelling rethrows. The extraction retry logs one Warning per retry. Pipeline metric labels read
+  `<client>-dnd`.
+

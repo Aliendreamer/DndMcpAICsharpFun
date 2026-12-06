@@ -131,6 +131,9 @@ public sealed class EmbeddingCacheTests
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddSingleton(new OllamaApiClient(
             new HttpClient(handler) { BaseAddress = new Uri("http://ollama.test") }, "nomic-embed-text"));
+        // Bulk embeddings resolve the ingest-keyed client; here both keys share one fake handler.
+        services.AddKeyedSingleton(DndMcpAICsharpFun.Infrastructure.Ollama.OllamaClientKeys.Ingest,
+            (sp, _) => sp.GetRequiredService<OllamaApiClient>());
         services.AddOptions<OllamaOptions>().Configure(o => o.EmbeddingModel = "nomic-embed-text");
         services.AddEmbeddings();
         return services.BuildServiceProvider(validateScopes: true);

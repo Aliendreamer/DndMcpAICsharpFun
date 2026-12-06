@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Polly;
 using Polly.CircuitBreaker;
 using Polly.Retry;
+using Polly.Timeout;
 
 namespace DndMcpAICsharpFun.Infrastructure.Http;
 
@@ -36,7 +37,7 @@ public static class DndResilience
         builder.ConfigureHttpClient(static c => c.Timeout = Timeout.InfiniteTimeSpan);
         // Must be registered BEFORE AddResilienceHandler so it stays outside it and sees the breaker's exception.
         builder.AddHttpMessageHandler(static () => new BrokenCircuitToServiceUnavailableHandler());
-        builder.AddResilienceHandler($"dnd-{clientName}", (pipeline, context) =>
+        builder.AddResilienceHandler("dnd", (pipeline, context) =>
         {
             var options = context.ServiceProvider.GetRequiredService<IOptions<ResilienceOptions>>().Value;
             var logger = context.ServiceProvider.GetRequiredService<ILoggerFactory>()
@@ -51,7 +52,11 @@ public static class DndResilience
                     Delay = TimeSpan.FromMilliseconds(options.BaseDelayMilliseconds),
                     BackoffType = DelayBackoffType.Exponential,
                     UseJitter = true,
-                    ShouldHandle = static args => ValueTask.FromResult(HttpClientResiliencePredicates.IsTransient(args.Outcome)),
+                    // A per-try timeout is not retried (the work would run again, up to 3x the timeout). The
+                    // breaker below still counts it as a failure.
+                    MaxDelay = TimeSpan.FromSeconds(5),
+                    ShouldHandle = static args => ValueTask.FromResult(
+                        HttpClientResiliencePredicates.IsTransient(args.Outcome) && args.Outcome.Exception is not TimeoutRejectedException),
                     OnRetry = args =>
                     {
                         logger.LogWarning("HTTP client {Client}: retry {Attempt} after {Failure}", clientName,
