@@ -14,6 +14,16 @@
       {
         "name": "offline_access",
         "description": "${role_offline-access}"
+      },
+      {
+        "name": "default-roles-dnd",
+        "description": "${role_default-roles}",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "offline_access"
+          ]
+        }
       }
     ]
   },
@@ -491,6 +501,14 @@
         }
       ],
       "realmRoles": [
+        "offline_access"
+      ]
+    }
+  ],
+  "scopeMappings": [
+    {
+      "clientScope": "offline_access",
+      "roles": [
         "offline_access"
       ]
     }

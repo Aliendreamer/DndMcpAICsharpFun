@@ -154,6 +154,80 @@ public sealed class KeycloakFixtureTests(KeycloakFixture keycloak)
     }
 
     [Fact]
+    public async Task AnonymousClientRegistration_RegularUser_GetsOfflineRefreshToken()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var http = new HttpClient();
+
+        using var response = await http.PostAsJsonAsync(
+            $"{keycloak.Authority}/clients-registrations/openid-connect",
+            new
+            {
+                client_name = "mcp-offline-test",
+                redirect_uris = new[] { "http://127.0.0.1:33335/callback" },
+                grant_types = new[] { "password", "refresh_token" },
+                token_endpoint_auth_method = "none",
+            },
+            ct);
+        response.IsSuccessStatusCode.Should().BeTrue(await response.Content.ReadAsStringAsync(ct));
+        var clientId = (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("client_id").GetString()!;
+
+        var adminToken = await AdminTokenAsync(http, ct);
+
+        // Lift the Consent Required policy for this one client so the password grant can run (as in the audience test).
+        using var find = new HttpRequestMessage(HttpMethod.Get, $"{keycloak.BaseAddress}/admin/realms/Dnd/clients?clientId={clientId}");
+        find.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", adminToken);
+        using var findResponse = await http.SendAsync(find, ct);
+        findResponse.EnsureSuccessStatusCode();
+        var internalId = (await findResponse.Content.ReadFromJsonAsync<JsonElement>(ct))[0].GetProperty("id").GetString();
+        using var update = new HttpRequestMessage(HttpMethod.Put, $"{keycloak.BaseAddress}/admin/realms/Dnd/clients/{internalId}")
+        {
+            Content = JsonContent.Create(new { clientId, consentRequired = false }),
+        };
+        update.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", adminToken);
+        using var updateResponse = await http.SendAsync(update, ct);
+        updateResponse.EnsureSuccessStatusCode();
+
+        // A fresh user with no explicit roles: only the realm's default roles apply (the seeded users hold offline_access directly).
+        var username = $"plain-{Guid.NewGuid():N}";
+        using var createUser = new HttpRequestMessage(HttpMethod.Post, $"{keycloak.BaseAddress}/admin/realms/Dnd/users")
+        {
+            Content = JsonContent.Create(new
+            {
+                username,
+                enabled = true,
+                emailVerified = true,
+                email = $"{username}@example.test",
+                firstName = "Plain",
+                lastName = "User",
+                credentials = new[] { new { type = "password", value = username, temporary = false } },
+            }),
+        };
+        createUser.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", adminToken);
+        using var createResponse = await http.SendAsync(createUser, ct);
+        createResponse.EnsureSuccessStatusCode();
+
+        using var tokenResponse = await http.PostAsync(
+            $"{keycloak.Authority}/protocol/openid-connect/token",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "password",
+                ["client_id"] = clientId,
+                ["username"] = username,
+                ["password"] = username,
+                ["scope"] = "openid offline_access",
+            }),
+            ct);
+        var body = await tokenResponse.Content.ReadAsStringAsync(ct);
+        tokenResponse.IsSuccessStatusCode.Should().BeTrue(body);
+
+        var tokenJson = JsonDocument.Parse(body).RootElement;
+        tokenJson.TryGetProperty("refresh_token", out var refreshElement).Should().BeTrue(body);
+        var refresh = refreshElement.GetString()!;
+        Payload(refresh).GetProperty("typ").GetString().Should().Be("Offline");
+    }
+
+    [Fact]
     public async Task AnonymousRegistrationPolicies_ArePresentAfterImport()
     {
         var ct = TestContext.Current.CancellationToken;
