@@ -34,7 +34,7 @@ The app SHALL keep one `Users` row per Keycloak account, identified by the token
 - **THEN** no new row is created and the existing row's email is updated
 
 ### Requirement: Existing local accounts are removed
-A migration SHALL delete every pre-existing user and, through the existing cascades, their data, and SHALL drop the `PasswordHash` and `IsAdmin` columns.
+A migration SHALL delete every pre-existing user and all user-owned data (every table keyed by a user id, and their children), and SHALL drop the `PasswordHash` and `IsAdmin` columns.
 
 #### Scenario: Fresh start after migration
 

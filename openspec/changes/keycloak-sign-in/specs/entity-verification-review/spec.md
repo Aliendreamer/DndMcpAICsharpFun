@@ -2,7 +2,7 @@
 
 ### Requirement: Admin access
 
-The admin review page SHALL require an authorization policy that passes only for signed-in users holding the Keycloak realm role `dnd-admin` (mapped from the token's `realm_access.roles` at sign-in). Removing the role SHALL take effect at the user's next sign-in.
+The admin review page SHALL require an authorization policy that passes only for signed-in users holding the Keycloak realm role `dnd-admin` (read from the ID token's `roles` claim, which a realm mapper fills with the realm roles, at sign-in). Removing the role SHALL take effect at the user's next sign-in.
 
 #### Scenario: Non-admin blocked
 

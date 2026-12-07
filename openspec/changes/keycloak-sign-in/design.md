@@ -45,20 +45,20 @@ The owner wants this app to work like their other projects: **Keycloak is the on
 
 - New realm **`Dnd`**, separate from `Pcc` (owner: separate accounts are fine). Registration off; the owner creates accounts.
 - Client **`dnd-web`**: confidential, standard flow, PKCE S256, redirect `http://localhost:5101/signin-oidc` (+ the container URL if different), post-logout redirect `http://localhost:5101/`.
-- Realm role **`dnd-admin`**; roles appear in tokens under `realm_access.roles`.
+- Realm role **`dnd-admin`**; a realm-roles protocol mapper adds a flat, multivalued `roles` claim to the ID token and access token.
 - MCP clients: an **audience mapper** so tokens for MCP carry `aud` = the MCP resource URL (`http://localhost:5101/mcp`). How MCP clients get a client id (Keycloak anonymous dynamic client registration restricted to loopback redirects, or a pre-registered public client `dnd-mcp` with loopback redirects) is settled by the spike task below.
 
 ### Local user
 
 - `Users`: add `KeycloakSubject` (unique, the token's `sub`) and `Email` (nullable); `Username` from `preferred_username`; drop `PasswordHash` and `IsAdmin`.
 - Created on first sign-in (web or MCP) by `sub`; username/email refreshed on each sign-in.
-- Fresh start: the migration deletes all existing users (cascades remove their campaigns, heroes, chats, notes, combats, MCP keys).
+- Fresh start: the migration deletes all existing users **and every user-owned table** (`TRUNCATE ... CASCADE`). Only `McpApiKeys` has a foreign key to `Users`; campaigns, heroes, chats, notes and combats hold a bare `UserId`, so a plain user delete would orphan them.
 - The `test` seed user is removed. The eval runner (`/admin/eval/turn`, `IEvalUserResolver`) instead uses a seeded **`eval` service user** with no Keycloak subject, so it can never sign in.
 
 ### Web sign-in
 
 - Cookie scheme stays the default (same hardening); OIDC is the challenge scheme. `/login` and `/logout` become minimal endpoints (challenge; sign out of cookie + OIDC end-session). `Login.razor`, `Register.razor`, `PasswordHasher` and their tests are deleted; `RedirectToLogin` keeps pointing at `/login`.
-- On token validation: upsert the local user, then put the local id in `NameIdentifier` (so every existing `NameIdentifier` reader — chat, rate limiter, repositories — is unchanged) and `realm_access.roles` in `ClaimTypes.Role`.
+- On token validation: upsert the local user, then put the local id in `NameIdentifier` (so every existing `NameIdentifier` reader — chat, rate limiter, repositories — is unchanged) and the ID token's `roles` claim in `ClaimTypes.Role`.
 - `Admin` policy = authenticated + role `dnd-admin`. **Change:** today admin is re-read from the database on every check, so revoking is immediate; with roles in the cookie, removing the role takes effect on the next sign-in. Accepted; cookie lifetime keeps that window bounded.
 - Tokens are not saved in the cookie (the app calls no API on the user's behalf).
 
@@ -69,7 +69,7 @@ The owner wants this app to work like their other projects: **Keycloak is the on
 
 ### Configuration
 
-- New `Keycloak` section: `Authority` (realm URL), `ClientId`, `ClientSecret` (git-crypt `Config/appsettings*.json` / env), `McpAudience`, `RequireHttpsMetadata` (false in Development).
+- New `Keycloak` options with code defaults (`Authority` = `http://keycloak.pcc.localhost/realms/Dnd`, `ClientId` = `dnd-web`, `McpAudience` = `http://localhost:5101/mcp`, `RequireHttpsMetadata` = false). `ClientSecret` comes only from the environment (`Keycloak__ClientSecret`, compose reads `${DND_KEYCLOAK_CLIENT_SECRET}` from the owner's `.env`); startup fails fast when it is empty, like the admin key. (The git-crypt `Config/appsettings*.json` files are not readable in the dev sandbox, so nothing new goes there.)
 - The container must reach Keycloak at the **same** issuer URL the browser uses (`http://keycloak.pcc.localhost/realms/Dnd`), or issuer validation fails; compose gets whatever host mapping makes that resolve to Traefik.
 
 ### Endpoints and docs
@@ -83,9 +83,9 @@ The owner wants this app to work like their other projects: **Keycloak is the on
 - Web: the token-validated hook creates the user on first sign-in and reuses it after; roles map to `ClaimTypes.Role`; `Admin` policy follows `dnd-admin`. A full browser sign-in is checked live with Playwright against the PCC Keycloak.
 - Removed: `PasswordHasherTests`, login/register tests, `UserIsAdminTests`; repository tests move to subject-based users.
 
-## Spike before building (first task)
+## MCP client check (live, last task)
 
-Against the real PCC Keycloak 26.0: can Claude Code and Claude Desktop complete the MCP login (discover metadata → register or use a client id → browser login → call a tool)? Which client-id route works (dynamic registration vs pre-registered `dnd-mcp`)? The result picks the realm's MCP client setup. If no client manages it, web sign-in still ships and MCP clients keep using personal keys.
+The app must serve the protected-resource metadata before any MCP client can try the login, so the check runs at the end: the realm enables both client-id routes (anonymous dynamic registration limited to loopback hosts, and a pre-registered public `dnd-mcp` client), then Claude Code (and Claude Desktop if available) sign in and call a tool against the real PCC Keycloak. The result is recorded here; the unused route may be removed from the realm afterwards. If no client manages it, web sign-in and bearer support still ship and MCP clients keep using personal keys.
 
 ## Risks
 

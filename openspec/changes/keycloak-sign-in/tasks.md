@@ -1,34 +1,27 @@
 # Tasks
 
-## 1. Spike and realm
+## 1. Realm and test fixture
 
-- [ ] 1.1 Spike against the live PCC Keycloak 26.0 with a throwaway realm: can Claude Code (and Claude Desktop if available) discover metadata, get a client id (dynamic registration vs pre-registered public `dnd-mcp`), sign in, and call a tool? Record the result in design.md (verify: written result names the working client-id route per client)
-- [ ] 1.2 Add `harness/keycloak/Dnd-realm.json` to PersonalCommandCenter (realm `Dnd`, `dnd-web` confidential client, `dnd-admin` role, MCP audience mapper, MCP client setup from 1.1) and commit it there (verify: after Keycloak restart, the realm's discovery document loads at `http://keycloak.pcc.localhost/realms/Dnd/.well-known/openid-configuration`)
+- [ ] 1.1 `Dnd-realm.json` committed in PersonalCommandCenter; test realm + `KeycloakFixture` here (verify: `KeycloakFixtureTests` pass — discovery loads, token carries MCP audience and `roles`)
 
-## 2. Users
+## 2. Users and web sign-in
 
-- [ ] 2.1 `User` gets `KeycloakSubject` (unique, nullable) + `Email`; drop `PasswordHash` + `IsAdmin`; migration deletes existing users; repository upsert-by-subject (verify: persistence tests for create/reuse/update pass)
-- [ ] 2.2 Seed `eval` service user at startup; `IEvalUserResolver` uses it; remove `test` seed (verify: eval resolver test on a fresh DB)
+- [ ] 2.1 Users keyed by Keycloak subject; fresh-start migration empties every user-owned table; `eval` seed; OIDC web sign-in with role mapping; local login, `PasswordHasher`, `IsAdmin` removed (verify: `KeycloakSignInTests`, `KeycloakUsersMigrationTests`, full suite green, build 0 warnings)
 
-## 3. Web sign-in
+## 3. MCP bearer tokens
 
-- [ ] 3.1 `AddDndAuthentication`: cookie default + OIDC (`Keycloak` options) + role mapping + local user upsert on token validation; `/login` and `/logout` endpoints; delete `Login.razor`, `Register.razor`, `PasswordHasher` and their tests; `Admin` policy = role `dnd-admin` (verify: unit tests for claim mapping and policy; build 0 warnings)
+- [ ] 3.1 `/mcp` key-then-token auth, 401 challenge with `resource_metadata`, metadata endpoint (verify: `McpBearerAuthTests` against real Keycloak — valid, no credentials, wrong issuer, wrong audience, expired, bad key + token, keys still work, metadata)
 
-## 4. MCP sign-in
+## 4. Config, compose, docs
 
-- [ ] 4.1 JWT bearer + MCP SDK metadata scheme; `McpAuthMiddleware` key-then-token order; 401 challenge with `resource_metadata` (verify: Testcontainers Keycloak tests — valid token, wrong audience, wrong issuer, expired, no credentials, personal key, service key, metadata document)
+- [ ] 4.1 Startup discovery warning, fail-fast on empty client secret, compose `extra_hosts` + secret env, `.http` + insomnia, `CLAUDE.md`/`README.md`/dev-flow (verify: `KeycloakDiscoveryCheckTests`; `pnpm lint:md` 0 errors; full gates)
 
-## 5. Contracts, config, docs
+## 5. Live verification
 
-- [ ] 5.1 `Keycloak` config section + startup discovery warning; compose `extra_hosts` for `keycloak.pcc.localhost` (verify: app starts with Keycloak down and logs the warning)
-- [ ] 5.2 `DndMcpAICsharpFun.http` + `dnd-mcp-api.insomnia.json` for the new/changed routes; `CLAUDE.md` + `README.md` (verify: every new route has an example; `pnpm lint:md` 0 errors)
-
-## 6. Verification
-
-- [ ] 6.1 Full gates: build 0 warnings, full suite green, scoped `dotnet format --verify-no-changes` (verify: command output)
-- [ ] 6.2 Live check on the rebuilt container: Playwright sign-in through Keycloak lands on the app, `/review` follows `dnd-admin`, logout ends the session; an MCP client from 1.1 signs in and calls a tool (verify: screenshots + tool result)
+- [ ] 5.1 Owner restarts Keycloak and creates an account; Playwright sign-in, admin role, logout on the rebuilt container (verify: screenshots)
+- [ ] 5.2 Claude Code (and Claude Desktop if available) sign in to `/mcp` through Keycloak and call a tool; result recorded in `design.md` (verify: tool result)
 
 ## Workflow follow-up
 
-- Commit to main; commit the realm file in PersonalCommandCenter.
+- Commit to main (realm file committed in PersonalCommandCenter).
 - `openspec archive keycloak-sign-in -y`; run `skill-optimizer`; update roadmap memory.
