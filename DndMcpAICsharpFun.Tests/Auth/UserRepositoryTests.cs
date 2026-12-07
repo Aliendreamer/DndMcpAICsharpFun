@@ -18,7 +18,7 @@ public sealed class UserRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     {
         var id = await _repo.CreateAsync("alice", TestContext.Current.CancellationToken);
 
-        var stored = await _repo.FindByUsernameAsync("alice");
+        var stored = await _repo.FindServiceUserAsync("alice", TestContext.Current.CancellationToken);
         stored.Should().NotBeNull();
         id.Should().Be(stored!.Id);
     }
@@ -33,10 +33,14 @@ public sealed class UserRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ExistsAsync_ReflectsCreatedUsers()
+    public async Task EnsureServiceUserAsync_CreatesOnceThenReusesRow()
     {
-        (await _repo.ExistsAsync("carol")).Should().BeFalse();
-        await _repo.CreateAsync("carol", TestContext.Current.CancellationToken);
-        (await _repo.ExistsAsync("carol")).Should().BeTrue();
+        var ct = TestContext.Current.CancellationToken;
+        (await _repo.FindServiceUserAsync("carol", ct)).Should().BeNull();
+
+        var first = await _repo.EnsureServiceUserAsync("carol", ct);
+        var second = await _repo.EnsureServiceUserAsync("carol", ct);
+
+        second.Should().Be(first);
     }
 }

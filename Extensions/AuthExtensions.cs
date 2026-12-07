@@ -41,6 +41,9 @@ internal static class AuthExtensions
                 o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
                 o.Cookie.SameSite = SameSiteMode.Lax;
                 o.Cookie.HttpOnly = true;
+                // Roles are read at sign-in only, so bound how long a session (and a stale role) can live.
+                o.ExpireTimeSpan = TimeSpan.FromHours(12);
+                o.SlidingExpiration = false;
             })
             .AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, _ => { });
 
@@ -56,7 +59,9 @@ internal static class AuthExtensions
                 o.ResponseType = "code";
                 o.UsePkce = true;
                 o.SaveTokens = false;
-                o.GetClaimsFromUserInfoEndpoint = true;
+                // The realm puts preferred_username, email and the flat `roles` claim in the ID token; the
+                // userinfo merge would run after OnTokenValidated has swapped in the local principal.
+                o.GetClaimsFromUserInfoEndpoint = false;
                 o.MapInboundClaims = false;
                 o.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
                 o.SignedOutRedirectUri = "/";

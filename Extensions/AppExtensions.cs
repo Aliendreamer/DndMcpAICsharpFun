@@ -3,6 +3,7 @@ using DndMcpAICsharpFun.Features.Auth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace DndMcpAICsharpFun.Extensions;
 
@@ -15,8 +16,7 @@ internal static class AppExtensions
         // Schema is created by EF migrations (MigrateDatabaseAsync). Seed the `eval` user (no Keycloak subject)
         // that the chat-quality eval and admin eval endpoints run as.
         var userRepo = app.Services.GetRequiredService<UserRepository>();
-        if (!await userRepo.ExistsAsync(EvalUsername))
-            await userRepo.CreateAsync(EvalUsername);
+        await userRepo.EnsureServiceUserAsync(EvalUsername, CancellationToken.None);
     }
 
     internal static WebApplication UseDndMiddleware(this WebApplication app)
@@ -30,10 +30,7 @@ internal static class AppExtensions
 
     /// <summary>Only a local path is a safe post-login target: starts with a single '/', never '//' or '/\'.</summary>
     internal static string SafeReturnUrl(string? returnUrl) =>
-        !string.IsNullOrEmpty(returnUrl) && returnUrl[0] == '/'
-        && (returnUrl.Length == 1 || (returnUrl[1] != '/' && returnUrl[1] != '\\'))
-            ? returnUrl
-            : "/";
+        RedirectHttpResult.IsLocalUrl(returnUrl) ? returnUrl! : "/";
 
     internal static WebApplication MapDndEndpoints(this WebApplication app)
     {

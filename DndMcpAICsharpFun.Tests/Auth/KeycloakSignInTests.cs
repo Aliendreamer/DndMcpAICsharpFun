@@ -7,8 +7,11 @@ using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -108,32 +111,84 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         var resolver = new RepositoryEvalUserResolver(_repo);
         (await resolver.ResolveTestUserAsync(ct)).Should().BeNull();
 
-        var id = await _repo.CreateAsync("eval", ct);
+        var id = await _repo.EnsureServiceUserAsync("eval", ct);
 
         (await resolver.ResolveTestUserAsync(ct)).Should().Be(id);
+    }
+
+    [Fact]
+    public async Task EvalSeedAndResolver_IgnoreKeycloakAccountNamedEval()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var keycloakEval = await _repo.UpsertByKeycloakSubjectAsync("s9", "eval", null, ct);
+
+        var serviceId = await _repo.EnsureServiceUserAsync("eval", ct);
+
+        serviceId.Should().NotBe(keycloakEval);
+        (await new RepositoryEvalUserResolver(_repo).ResolveTestUserAsync(ct)).Should().Be(serviceId);
+        await using var db = pg.NewContext();
+        (await db.Users.SingleAsync(u => u.Id == serviceId, ct)).KeycloakSubject.Should().BeNull();
     }
 
     [Theory]
     [InlineData(null, "/")]
     [InlineData("", "/")]
     [InlineData("/campaigns", "/campaigns")]
+    [InlineData("/campaigns/3", "/campaigns/3")]
     [InlineData("/heroes?x=1", "/heroes?x=1")]
-    [InlineData("//evil.example", "/")]
-    [InlineData("/\\evil.example", "/")]
-    [InlineData("https://evil.example", "/")]
+    [InlineData("//evil.com", "/")]
+    [InlineData("/\\evil.com", "/")]
+    [InlineData("https://evil.com", "/")]
     [InlineData("campaigns", "/")]
+    [InlineData("/\t/evil.com", "/")]
+    [InlineData("/\r\n/evil.com", "/")]
     public void SafeReturnUrl_AcceptsOnlyLocalPaths(string? input, string expected) =>
         AppExtensions.SafeReturnUrl(input).Should().Be(expected);
+
+    private static ServiceProvider AuthContainer(string? secret)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Keycloak:ClientSecret"] = secret })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<UserRepository>(_ => null!);
+        services.AddDndAuthentication(config);
+        return services.BuildServiceProvider();
+    }
 
     [Fact]
     public void KeycloakOptions_EmptyClientSecret_FailsValidation()
     {
-        var services = new ServiceCollection();
-        services.AddOptions<KeycloakOptions>().ValidateDataAnnotations();
-        using var sp = services.BuildServiceProvider();
+        using var sp = AuthContainer("");
 
         var act = () => sp.GetRequiredService<IOptions<KeycloakOptions>>().Value;
 
         act.Should().Throw<OptionsValidationException>();
+    }
+
+    [Fact]
+    public void OidcAndCookieOptions_AreWiredAsDesigned()
+    {
+        using var sp = AuthContainer("test-secret");
+        var monitor = sp.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>();
+
+        var oidc = monitor.Get(OpenIdConnectDefaults.AuthenticationScheme);
+        var cookie = sp.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(CookieAuthenticationDefaults.AuthenticationScheme);
+
+        oidc.ResponseType.Should().Be("code");
+        oidc.UsePkce.Should().BeTrue();
+        oidc.SaveTokens.Should().BeFalse();
+        oidc.GetClaimsFromUserInfoEndpoint.Should().BeFalse();
+        oidc.MapInboundClaims.Should().BeFalse();
+        oidc.Scope.Should().Contain(["openid", "profile", "email"]);
+        oidc.SignInScheme.Should().Be(CookieAuthenticationDefaults.AuthenticationScheme);
+        oidc.Authority.Should().Be("http://keycloak.pcc.localhost/realms/Dnd");
+        oidc.ClientId.Should().Be("dnd-web");
+        oidc.ClientSecret.Should().Be("test-secret");
+        oidc.Events.OnTokenValidated.Should().NotBeNull();
+        cookie.ExpireTimeSpan.Should().Be(TimeSpan.FromHours(12));
+        cookie.SlidingExpiration.Should().BeFalse();
     }
 }

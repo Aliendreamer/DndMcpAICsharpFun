@@ -7,17 +7,19 @@ namespace DndMcpAICsharpFun.Features.Auth;
 
 public sealed class UserRepository(IDbContextFactory<AppDbContext> dbf)
 {
-    public async Task<User?> FindByUsernameAsync(string username)
+    /// <summary>Finds a local service user (e.g. <c>eval</c>): only rows with NO Keycloak subject match, so a Keycloak account sharing the name is never picked.</summary>
+    public async Task<User?> FindServiceUserAsync(string username, CancellationToken ct)
     {
-        await using var db = await dbf.CreateDbContextAsync();
-        return await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Username == username);
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.Users.AsNoTracking()
+            .Where(u => u.Username == username && u.KeycloakSubject == null)
+            .OrderBy(u => u.Id)
+            .FirstOrDefaultAsync(ct);
     }
 
-    public async Task<bool> ExistsAsync(string username)
-    {
-        await using var db = await dbf.CreateDbContextAsync();
-        return await db.Users.AnyAsync(u => u.Username == username);
-    }
+    /// <summary>Returns the service user's id, creating the subject-less row if it does not exist yet.</summary>
+    public async Task<long> EnsureServiceUserAsync(string username, CancellationToken ct) =>
+        (await FindServiceUserAsync(username, ct))?.Id ?? await CreateAsync(username, ct);
 
     /// <summary>Creates a user with no Keycloak subject (the eval seed, tests).</summary>
     public async Task<long> CreateAsync(string username, CancellationToken ct = default)

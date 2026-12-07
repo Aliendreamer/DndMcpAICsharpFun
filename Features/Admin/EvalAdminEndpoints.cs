@@ -72,7 +72,7 @@ public interface IEvalUserResolver
 public sealed class RepositoryEvalUserResolver(UserRepository users) : IEvalUserResolver
 {
     public async Task<long?> ResolveTestUserAsync(CancellationToken ct) =>
-        (await users.FindByUsernameAsync("eval"))?.Id;
+        (await users.FindServiceUserAsync("eval", ct))?.Id;
 }
 
 public static class EvalAdminEndpoints
