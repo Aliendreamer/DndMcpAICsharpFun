@@ -24,7 +24,7 @@ public sealed class CampaignDeleteCascadesCombatsTests(PostgresFixture pg) : IAs
     [Fact]
     public async Task Deleting_a_campaign_removes_its_combats_and_combatants()
     {
-        var userId = await _users.CreateAsync("dm", "hash");
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
         await _combats.AddCombatantAsync(combatId, campaignId, userId,

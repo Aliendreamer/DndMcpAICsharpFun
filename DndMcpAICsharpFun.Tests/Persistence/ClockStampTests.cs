@@ -31,7 +31,7 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
 
     private async Task<(long user, long campaign)> SeedCampaignAsync()
     {
-        var user = await new UserRepository(_db).CreateAsync("dm", "hash");
+        var user = await new UserRepository(_db).CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaign = await new CampaignRepository(_db, TimeProvider.System).CreateAsync(user, "Camp", "");
         return (user, campaign);
     }
@@ -39,7 +39,7 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Campaign_Create_StampedFromClock()
     {
-        var user = await new UserRepository(_db).CreateAsync("dm", "hash");
+        var user = await new UserRepository(_db).CreateAsync("dm", TestContext.Current.CancellationToken);
         var repo = new CampaignRepository(_db, _time);
 
         var id = await repo.CreateAsync(user, "Camp", "");

@@ -412,10 +412,16 @@ X-Admin-Api-Key: {{adminKey}}
 ###
 
 # ── Web UI (Blazor) ───────────────────────────────────────────────────────────
-# The same host serves the Blazor Server UI: /login, /register, /campaigns,
-# /heroes, /chat (interactive, cookie-authenticated — open in a browser).
+# The same host serves the Blazor Server UI: /campaigns, /heroes, /chat
+# (interactive, cookie-authenticated — open in a browser). Sign-in is Keycloak
+# (realm Dnd, client dnd-web). /signin-oidc and /signout-callback-oidc are the
+# OpenID Connect handler callbacks Keycloak redirects back to — not called by hand.
 
-### Web UI — Logout (clears the auth cookie, redirects to /login)
+### Web UI — Login (302 to Keycloak; after sign-in returns to returnUrl)
+### Only a local returnUrl (starts with a single "/") is honoured; anything else goes to "/".
+GET {{baseUrl}}/login?returnUrl=/campaigns
+
+### Web UI — Logout (clears the auth cookie, 302 to Keycloak end-session, then back to /)
 GET {{baseUrl}}/logout
 
 ### Book page image — printed page of a book as an image (signed-in cookie user; Cache-Control private, 1 day).

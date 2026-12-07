@@ -27,7 +27,7 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task EndCombat_writes_back_approved_hp_and_drops_breadcrumb()
     {
-        var userId = await _users.CreateAsync("dm", "hash");
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var heroId = await _heroes.CreateAsync(campaignId, "Aria");
         await _heroes.SaveSnapshotAsync(heroId, 1, "S1",
@@ -54,7 +54,7 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task EndCombat_does_not_write_back_for_a_combatant_without_a_hero()
     {
-        var userId = await _users.CreateAsync("dm", "hash");
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var combatId = (await _combats.StartAsync(userId, campaignId, "Brawl", DndVersion.Edition2014))!.Value;
         await NewService().AddManualAsync(combatId, campaignId, userId, "Thug", 11, 12, isPlayer: true, initiativeModifier: 0);

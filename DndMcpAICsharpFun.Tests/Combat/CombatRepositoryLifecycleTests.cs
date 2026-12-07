@@ -22,7 +22,7 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
 
     private async Task<(long userId, long campaignId)> SeedAsync()
     {
-        var userId = await _users.CreateAsync("dm", "hash");
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         return (userId, campaignId);
     }

@@ -52,8 +52,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
         modelBuilder.Entity<User>(e =>
         {
-            e.HasIndex(u => u.Username).IsUnique();
-            e.Property(u => u.IsAdmin).HasDefaultValue(false);
+            // Username is a display name only: not unique, so a Keycloak account can never collide with (or
+            // take over) a local row such as `eval`. Identity is the KeycloakSubject (nulls distinct).
+            e.HasIndex(u => u.Username);
+            e.HasIndex(u => u.KeycloakSubject).IsUnique();
+            e.Property(u => u.Username).IsRequired();
+            e.Property(u => u.KeycloakSubject).HasMaxLength(64);
+            e.Property(u => u.Email).HasMaxLength(320);
         });
 
         modelBuilder.Entity<McpApiKey>(e =>

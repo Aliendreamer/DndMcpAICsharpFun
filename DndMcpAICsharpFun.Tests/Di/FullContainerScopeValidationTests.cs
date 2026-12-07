@@ -93,6 +93,8 @@ public sealed class FullContainerScopeValidationTests
                 ["EntityExtraction:SchemasDirectory"] = "Schemas/canonical",
                 // SearXNG — Url is [Required]
                 ["SearXNG:Url"] = "http://localhost:8080",
+                // KeycloakOptions — ClientSecret is [Required] (ValidateOnStart)
+                ["Keycloak:ClientSecret"] = "test-secret",
                 // AddDatabase / AddDndChat read these with GetValue, need a value.
                 ["RateLimit:MessagesPerMinute"] = "10",
                 ["RateLimit:RequestsPerMinute"] = "60",

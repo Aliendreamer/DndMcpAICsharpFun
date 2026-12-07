@@ -1,8 +1,10 @@
 using DndMcpAICsharpFun.Features.Auth;
 
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Options;
 
 namespace DndMcpAICsharpFun.Extensions;
 
@@ -23,6 +25,11 @@ internal static class AuthExtensions
 
     internal static IServiceCollection AddDndAuthentication(this IServiceCollection services, IConfiguration config)
     {
+        services.AddOptions<KeycloakOptions>()
+            .Bind(config.GetSection(KeycloakOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(o =>
             {
@@ -34,10 +41,42 @@ internal static class AuthExtensions
                 o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
                 o.Cookie.SameSite = SameSiteMode.Lax;
                 o.Cookie.HttpOnly = true;
+            })
+            .AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, _ => { });
+
+        // Configured via IOptions so it reads the validated KeycloakOptions.
+        services.AddOptions<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme)
+            .Configure<IOptions<KeycloakOptions>>((o, kc) =>
+            {
+                var k = kc.Value;
+                o.Authority = k.Authority;
+                o.ClientId = k.ClientId;
+                o.ClientSecret = k.ClientSecret;
+                o.RequireHttpsMetadata = k.RequireHttpsMetadata;
+                o.ResponseType = "code";
+                o.UsePkce = true;
+                o.SaveTokens = false;
+                o.GetClaimsFromUserInfoEndpoint = true;
+                o.MapInboundClaims = false;
+                o.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+                o.SignedOutRedirectUri = "/";
+                o.Scope.Clear();
+                o.Scope.Add("openid");
+                o.Scope.Add("profile");
+                o.Scope.Add("email");
+                o.Events.OnTokenValidated = async ctx =>
+                {
+                    var users = ctx.HttpContext.RequestServices.GetRequiredService<UserRepository>();
+                    ctx.Principal = await KeycloakSignIn.ToLocalPrincipalAsync(ctx.Principal!, users, ctx.HttpContext.RequestAborted);
+                };
             });
-        services.AddScoped<IAuthorizationHandler, AdminAuthorizationHandler>();
+
         services.AddDndDataProtection(config);
-        services.AddAuthorization(o => o.AddPolicy(AuthPolicies.Admin, p => p.RequireAuthenticatedUser().AddRequirements(new AdminRequirement())));
+        services.AddAuthorization(AddAdminPolicy);
         return services;
     }
+
+    /// <summary>Admin = signed in with the realm role <c>dnd-admin</c>.</summary>
+    internal static void AddAdminPolicy(AuthorizationOptions o) =>
+        o.AddPolicy(AuthPolicies.Admin, p => p.RequireAuthenticatedUser().RequireRole(KeycloakSignIn.AdminRole));
 }

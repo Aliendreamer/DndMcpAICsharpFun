@@ -32,7 +32,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
     {
         await pg.ResetAsync();
         _repo = new McpApiKeyRepository(new TestDb(pg), _clock);
-        _user = await new UserRepository(new TestDb(pg)).CreateAsync("alice", "hash");
+        _user = await new UserRepository(new TestDb(pg)).CreateAsync("alice");
         _host = await BuildHostAsync(Shared);
         _client = _host.GetTestClient();
     }

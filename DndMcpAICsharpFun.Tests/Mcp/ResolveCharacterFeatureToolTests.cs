@@ -68,7 +68,7 @@ public sealed class ResolveCharacterFeatureToolTests(PostgresFixture pg) : IAsyn
 
         await using var db = pg.NewContext();
 
-        var user = new User(0, $"owner-{Guid.NewGuid():N}", "hash");
+        var user = new User(0, $"owner-{Guid.NewGuid():N}");
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
@@ -90,7 +90,7 @@ public sealed class ResolveCharacterFeatureToolTests(PostgresFixture pg) : IAsyn
     private async Task<long> SeedUserAsync()
     {
         await using var db = pg.NewContext();
-        var user = new User(0, $"other-{Guid.NewGuid():N}", "hash");
+        var user = new User(0, $"other-{Guid.NewGuid():N}");
         db.Users.Add(user);
         await db.SaveChangesAsync();
         return user.Id;

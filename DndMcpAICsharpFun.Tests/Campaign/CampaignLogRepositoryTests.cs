@@ -39,9 +39,9 @@ public sealed class CampaignLogRepositoryTests(PostgresFixture pg) : IAsyncLifet
 
     private async Task<(long user1, long campaign1, long user2)> SeedAsync()
     {
-        var user1 = await _users.CreateAsync("owner", "hash-owner");
+        var user1 = await _users.CreateAsync("owner");
         var campaign1 = await _campaigns.CreateAsync(user1, "Owner's Campaign", "");
-        var user2 = await _users.CreateAsync("intruder", "hash-intruder");
+        var user2 = await _users.CreateAsync("intruder", TestContext.Current.CancellationToken);
         await _campaigns.CreateAsync(user2, "Intruder's Campaign", "");
         return (user1, campaign1, user2);
     }

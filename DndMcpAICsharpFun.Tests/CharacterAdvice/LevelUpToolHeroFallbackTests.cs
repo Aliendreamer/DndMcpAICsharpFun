@@ -25,7 +25,7 @@ public sealed class LevelUpToolHeroFallbackTests(PostgresFixture pg) : IAsyncLif
     private async Task<(long SnapshotId, long OwnerId)> SeedHeroAsync()
     {
         await using var db = pg.NewContext();
-        var user = new User(0, $"owner-{Guid.NewGuid():N}", "hash");
+        var user = new User(0, $"owner-{Guid.NewGuid():N}");
         db.Users.Add(user);
         await db.SaveChangesAsync();
         var campaign = new DndMcpAICsharpFun.Domain.Campaign(0, user.Id, "C", "", DateTime.UtcNow, Edition: DndVersion.Edition2014);

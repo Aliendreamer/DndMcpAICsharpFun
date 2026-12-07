@@ -21,8 +21,8 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
         await pg.ResetAsync();
         _repo = new McpApiKeyRepository(new TestDb(pg), _clock);
         var users = new UserRepository(new TestDb(pg));
-        _userA = await users.CreateAsync("alice", "hash");
-        _userB = await users.CreateAsync("bob", "hash");
+        _userA = await users.CreateAsync("alice");
+        _userB = await users.CreateAsync("bob");
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

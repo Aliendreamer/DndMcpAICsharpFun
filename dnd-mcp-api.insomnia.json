@@ -1406,7 +1406,7 @@
       "_type": "request_group",
       "parentId": "wrk_dnd_mcp",
       "name": "Web UI (Blazor)",
-      "description": "Blazor Server UI on the same host: /login, /register, /campaigns, /heroes, /chat (open in a browser)."
+      "description": "Blazor Server UI on the same host: /campaigns, /heroes, /chat (open in a browser). Sign-in is Keycloak; /signin-oidc and /signout-callback-oidc are OpenID Connect handler callbacks, not called by hand."
     },
     {
       "_id": "fld_needs_review",
@@ -1599,10 +1599,22 @@
       "authentication": {}
     },
     {
+      "_id": "req_login",
+      "_type": "request",
+      "parentId": "fld_webui",
+      "name": "Web UI \u2014 Login (302 to Keycloak; local returnUrl only)",
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/login?returnUrl=/campaigns",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {}
+    },
+    {
       "_id": "req_logout",
       "_type": "request",
       "parentId": "fld_webui",
-      "name": "Web UI \u2014 Logout (clears cookie, redirects to /login)",
+      "name": "Web UI \u2014 Logout (clears cookie, 302 to Keycloak end-session, back to /)",
       "method": "GET",
       "url": "{{ _.baseUrl }}/logout",
       "headers": [],

@@ -20,7 +20,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
 
     private async Task<(long userId, long campaignId, long combatId)> SeedCombatAsync()
     {
-        var userId = await _users.CreateAsync("dm", "hash");
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var combatId = (await _repo.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
         return (userId, campaignId, combatId);
@@ -113,7 +113,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
         var combatantId = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
-        var intruder = await _users.CreateAsync("intruder", "hash");
+        var intruder = await _users.CreateAsync("intruder", TestContext.Current.CancellationToken);
 
         // Wrong user on every command → no effect.
         (await _repo.AddCombatantAsync(combatId, campaignId, intruder, Monster("X", 1))).Should().Be(0);
@@ -166,7 +166,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
         var id = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("Goblin", 12));
-        var intruder = await _users.CreateAsync("intruder", "hash");
+        var intruder = await _users.CreateAsync("intruder", TestContext.Current.CancellationToken);
 
         await _repo.SetMaxHpAsync(id, combatId, campaignId, intruder, 999);
 
@@ -330,7 +330,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
         var (userId, campaignId, combatId) = await SeedCombatAsync();
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 15));
         var idB = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 15));
-        var intruder = await _users.CreateAsync("intruder", "hash");
+        var intruder = await _users.CreateAsync("intruder", TestContext.Current.CancellationToken);
 
         await _repo.MoveCombatantAsync(idB, combatId, campaignId, intruder, up: true);
 

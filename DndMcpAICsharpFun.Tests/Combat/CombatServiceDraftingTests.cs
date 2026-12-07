@@ -34,7 +34,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task Draft_party_creates_player_combatants_from_hero_sheets()
     {
-        var userId = await _users.CreateAsync("dm", "hash");
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var heroId = await _heroes.CreateAsync(campaignId, "Aria");
         await _heroes.SaveSnapshotAsync(heroId, 1, "S1",
@@ -57,7 +57,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task Draft_monsters_auto_rolls_initiative_over_the_injected_rng()
     {
-        var userId = await _users.CreateAsync("dm", "hash");
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
 
@@ -74,7 +74,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task Draft_monsters_applies_the_monster_initiative_modifier()
     {
-        var userId = await _users.CreateAsync("dm", "hash");
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
 
@@ -90,7 +90,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task Draft_monsters_uses_average_hp_when_roll_off()
     {
-        var userId = await _users.CreateAsync("dm", "hash");
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
 
@@ -105,7 +105,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task Draft_monsters_rolls_formula_when_roll_on()
     {
-        var userId = await _users.CreateAsync("dm", "hash");
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
 
@@ -121,7 +121,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task Draft_monsters_falls_back_to_average_when_formula_missing()
     {
-        var userId = await _users.CreateAsync("dm", "hash");
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
 

@@ -63,7 +63,7 @@ public sealed class DndChatEvalTurnRunner(DndChatService chat) : IEvalTurnRunner
         chat.RunToolAsync(name, arguments, userId, ct);
 }
 
-/// <summary>Resolves the seeded <c>test</c> user's id (null when absent).</summary>
+/// <summary>Resolves the seeded <c>eval</c> user's id (null when absent).</summary>
 public interface IEvalUserResolver
 {
     Task<long?> ResolveTestUserAsync(CancellationToken ct);
@@ -72,7 +72,7 @@ public interface IEvalUserResolver
 public sealed class RepositoryEvalUserResolver(UserRepository users) : IEvalUserResolver
 {
     public async Task<long?> ResolveTestUserAsync(CancellationToken ct) =>
-        (await users.FindByUsernameAsync("test"))?.Id;
+        (await users.FindByUsernameAsync("eval"))?.Id;
 }
 
 public static class EvalAdminEndpoints

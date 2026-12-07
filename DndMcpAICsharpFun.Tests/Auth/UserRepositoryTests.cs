@@ -16,7 +16,7 @@ public sealed class UserRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CreateAsync_ReturnsNewUserId_MatchingStoredRecord()
     {
-        var id = await _repo.CreateAsync("alice", "hash-a");
+        var id = await _repo.CreateAsync("alice", TestContext.Current.CancellationToken);
 
         var stored = await _repo.FindByUsernameAsync("alice");
         stored.Should().NotBeNull();
@@ -26,8 +26,8 @@ public sealed class UserRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CreateAsync_ReturnsDistinctIdsForDistinctUsers()
     {
-        var first = await _repo.CreateAsync("alice", "hash-a");
-        var second = await _repo.CreateAsync("bob", "hash-b");
+        var first = await _repo.CreateAsync("alice", TestContext.Current.CancellationToken);
+        var second = await _repo.CreateAsync("bob", TestContext.Current.CancellationToken);
 
         second.Should().NotBe(first);
     }
@@ -36,7 +36,7 @@ public sealed class UserRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     public async Task ExistsAsync_ReflectsCreatedUsers()
     {
         (await _repo.ExistsAsync("carol")).Should().BeFalse();
-        await _repo.CreateAsync("carol", "hash-c");
+        await _repo.CreateAsync("carol", TestContext.Current.CancellationToken);
         (await _repo.ExistsAsync("carol")).Should().BeTrue();
     }
 }
