@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Infrastructure.Http;
 
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -108,6 +109,10 @@ internal static class AuthExtensions
                     ctx.Principal = await KeycloakSignIn.ToLocalPrincipalAsync(ctx.Principal!, users, ctx.HttpContext.RequestAborted);
                 };
             });
+
+        // Startup-only reachability warning for the realm (never blocks or fails startup).
+        services.AddHttpClient(KeycloakDiscoveryCheck.ClientName).AddDndResilience(KeycloakDiscoveryCheck.Timeout);
+        services.AddHostedService<KeycloakDiscoveryCheck>();
 
         services.AddDndDataProtection(config);
         services.AddAuthorization(AddAdminPolicy);

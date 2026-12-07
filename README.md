@@ -172,6 +172,14 @@ git-crypt unlock
 
 This decrypts `Config/appsettings.Production.json` (which contains the admin API key and other production secrets).
 
+### Keycloak sign-in
+
+Sign-in is the Keycloak realm `Dnd` in the PersonalCommandCenter stack:
+
+1. Bring up the PersonalCommandCenter stack. The realm imports from `harness/keycloak/Dnd-realm.json`; Keycloak is served at `http://keycloak.pcc.localhost`.
+2. In the Keycloak admin console, create your account in realm `Dnd` and give it the realm role `dnd-admin` if it should be an admin.
+3. Set `DND_KEYCLOAK_CLIENT_SECRET` in `.env` and set the same value as the secret of the `dnd-web` client in the realm.
+
 ### Ollama chat model (qwen3:8b)
 
 Entity extraction uses a local Ollama model (`qwen3:8b`). The `ollama-pull` service in docker-compose pulls it automatically on first start. To pull manually:
