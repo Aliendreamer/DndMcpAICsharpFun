@@ -1,10 +1,26 @@
+@using Microsoft.AspNetCore.Components.Authorization
 @inject NavigationManager Navigation
+
+@if (_authenticated)
+{
+    <p class="not-authorized">Not authorized. You are signed in, but your account lacks access to this page.</p>
+}
 
 @code {
     // Rendered by AuthorizeRouteView's <NotAuthorized> block: send unauthenticated users to /login
-    // with a returnUrl, rather than showing an empty page.
-    protected override void OnInitialized()
+    // with a returnUrl; a signed-in user who lacks the role just sees a message (no login round trip).
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    private bool _authenticated;
+
+    protected override async Task OnInitializedAsync()
     {
+        var state = AuthState is null ? null : await AuthState;
+        if (state?.User.Identity?.IsAuthenticated == true)
+        {
+            _authenticated = true;
+            return;
+        }
         var returnUrl = Uri.EscapeDataString("/" + Navigation.ToBaseRelativePath(Navigation.Uri));
         Navigation.NavigateTo($"/login?returnUrl={returnUrl}", forceLoad: true);
     }

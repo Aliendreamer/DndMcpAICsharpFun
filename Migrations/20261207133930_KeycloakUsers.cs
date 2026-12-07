@@ -58,6 +58,8 @@ public partial class KeycloakUsers : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        // Lossy: the truncated users are not restored, and re-creating the UNIQUE IX_Users_Username index
+        // below fails if two Keycloak users share a username.
         migrationBuilder.DropIndex(
             name: "IX_Users_KeycloakSubject",
             table: "Users");

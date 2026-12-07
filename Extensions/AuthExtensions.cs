@@ -40,6 +40,11 @@ internal static class AuthExtensions
             {
                 o.LoginPath = "/login";
                 o.LogoutPath = "/logout";
+                o.AccessDeniedPath = "/";
+                // New name so cookies from the retired password login are never sent to this handler;
+                // OnValidatePrincipal additionally rejects any principal without the Keycloak marker claim.
+                o.Cookie.Name = ".Dnd.Auth.Kc";
+                o.Events.OnValidatePrincipal = KeycloakSignIn.RejectLegacyCookieAsync;
                 // Session cookie hardening: always Secure (TLS terminated at the reverse proxy —
                 // pair with UseForwardedHeaders so the framework treats requests as HTTPS), and an
                 // explicit SameSite to limit cross-site submission.
@@ -103,6 +108,13 @@ internal static class AuthExtensions
                 o.Scope.Add("openid");
                 o.Scope.Add("profile");
                 o.Scope.Add("email");
+                // Keycloak 18+ only honours post_logout_redirect_uri with id_token_hint or client_id; tokens are not
+                // saved, so there is no hint — send client_id instead.
+                o.Events.OnRedirectToIdentityProviderForSignOut = ctx =>
+                {
+                    ctx.ProtocolMessage.ClientId = o.ClientId;
+                    return Task.CompletedTask;
+                };
                 o.Events.OnTokenValidated = async ctx =>
                 {
                     var users = ctx.HttpContext.RequestServices.GetRequiredService<UserRepository>();

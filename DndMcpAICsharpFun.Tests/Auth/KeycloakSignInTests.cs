@@ -7,13 +7,16 @@ using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 namespace DndMcpAICsharpFun.Tests.Auth;
 
@@ -190,5 +193,66 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         oidc.Events.OnTokenValidated.Should().NotBeNull();
         cookie.ExpireTimeSpan.Should().Be(TimeSpan.FromHours(12));
         cookie.SlidingExpiration.Should().BeFalse();
+        cookie.Cookie.Name.Should().Be(".Dnd.Auth.Kc");
+        cookie.AccessDeniedPath.Should().Be(new PathString("/"));
+    }
+
+    [Fact]
+    public async Task Principal_CarriesKeycloakSubjectMarker()
+    {
+        var principal = await KeycloakSignIn.ToLocalPrincipalAsync(
+            Keycloak("s-marker", "alice", null), _repo, TestContext.Current.CancellationToken);
+
+        principal.FindFirstValue(KeycloakSignIn.SubjectMarkerClaim).Should().Be("s-marker");
+    }
+
+    private static async Task<CookieValidatePrincipalContext> ValidateAsync(ClaimsPrincipal principal)
+    {
+        using var sp = AuthContainer("test-secret");
+        var cookie = sp.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(CookieAuthenticationDefaults.AuthenticationScheme);
+        var http = new DefaultHttpContext { RequestServices = sp };
+        var scheme = new AuthenticationScheme(CookieAuthenticationDefaults.AuthenticationScheme, null, typeof(CookieAuthenticationHandler));
+        var ticket = new AuthenticationTicket(principal, CookieAuthenticationDefaults.AuthenticationScheme);
+        var context = new CookieValidatePrincipalContext(http, scheme, cookie, ticket);
+        await cookie.Events.OnValidatePrincipal(context);
+        return context;
+    }
+
+    [Fact]
+    public async Task Cookie_WithoutKeycloakMarker_IsRejected()
+    {
+        var legacy = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, "1"), new Claim(ClaimTypes.Name, "old")], "Cookies"));
+
+        var context = await ValidateAsync(legacy);
+
+        context.Principal.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Cookie_WithKeycloakMarker_IsKept()
+    {
+        var current = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, "1"), new Claim(KeycloakSignIn.SubjectMarkerClaim, "s1")], "Cookies"));
+
+        var context = await ValidateAsync(current);
+
+        context.Principal.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task SignOutRedirect_SendsClientId()
+    {
+        using var sp = AuthContainer("test-secret");
+        var oidc = sp.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OpenIdConnectDefaults.AuthenticationScheme);
+        var scheme = new AuthenticationScheme(OpenIdConnectDefaults.AuthenticationScheme, null, typeof(OpenIdConnectHandler));
+        var message = new OpenIdConnectMessage { PostLogoutRedirectUri = "http://localhost/signout-callback-oidc" };
+        var context = new RedirectContext(new DefaultHttpContext(), scheme, oidc, new AuthenticationProperties()) { ProtocolMessage = message };
+
+        await oidc.Events.OnRedirectToIdentityProviderForSignOut(context);
+
+        message.ClientId.Should().Be("dnd-web");
+        message.PostLogoutRedirectUri.Should().NotBeNullOrEmpty();
     }
 }
