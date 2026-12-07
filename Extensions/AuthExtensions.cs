@@ -1,10 +1,14 @@
 using DndMcpAICsharpFun.Features.Auth;
 
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
+
+using ModelContextProtocol.AspNetCore.Authentication;
+using ModelContextProtocol.Authentication;
 
 namespace DndMcpAICsharpFun.Extensions;
 
@@ -45,7 +49,36 @@ internal static class AuthExtensions
                 o.ExpireTimeSpan = TimeSpan.FromHours(12);
                 o.SlidingExpiration = false;
             })
-            .AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, _ => { });
+            .AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, _ => { })
+            // /mcp accepts Keycloak access tokens. The Bearer scheme only validates; the MCP scheme serves the
+            // protected-resource metadata and turns a failed /mcp request into the 401 + resource_metadata challenge.
+            .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, _ => { })
+            .AddMcp(_ => { });
+
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<KeycloakOptions>>((o, kc) =>
+            {
+                var k = kc.Value;
+                o.Authority = k.Authority;
+                o.Audience = k.McpAudience;
+                o.RequireHttpsMetadata = k.RequireHttpsMetadata;
+                o.MapInboundClaims = false;
+                o.TokenValidationParameters.ValidateIssuer = true;
+                o.TokenValidationParameters.ValidateAudience = true;
+                o.TokenValidationParameters.ValidateLifetime = true;
+            });
+
+        // The resource is the configured MCP audience, never derived from the request host.
+        services.AddOptions<McpAuthenticationOptions>(McpAuthenticationDefaults.AuthenticationScheme)
+            .Configure<IOptions<KeycloakOptions>>((o, kc) =>
+            {
+                var k = kc.Value;
+                o.ResourceMetadata = new ProtectedResourceMetadata
+                {
+                    Resource = k.McpAudience,
+                    AuthorizationServers = [k.Authority],
+                };
+            });
 
         // Configured via IOptions so it reads the validated KeycloakOptions.
         services.AddOptions<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme)

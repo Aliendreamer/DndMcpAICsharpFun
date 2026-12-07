@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -13,6 +14,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+
+using ModelContextProtocol.Authentication;
 
 namespace DndMcpAICsharpFun.Tests.Mcp;
 
@@ -56,6 +59,15 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
                     s.AddSingleton(Options.Create(new McpOptions { ApiKey = sharedKey }));
                     s.AddHttpContextAccessor();
                     s.AddScoped<IMcpCaller, McpCaller>();
+                    s.AddSingleton(new UserRepository(new TestDb(pg)));
+                    // No bearer token is ever sent here, so the issuer is never contacted.
+                    s.AddAuthentication()
+                        .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, o =>
+                        {
+                            o.Authority = "http://localhost:1/realms/none";
+                            o.RequireHttpsMetadata = false;
+                        })
+                        .AddMcp(o => o.ResourceMetadata = new ProtectedResourceMetadata { Resource = "http://localhost:5101/mcp" });
                 })
                 .Configure(app =>
                 {

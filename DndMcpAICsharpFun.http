@@ -2,6 +2,8 @@
 @adminKey = devXXXdev
 @mcpKey = devMcpKey
 @personalMcpKey = dndmcp_REPLACE_WITH_YOUR_KEY
+@keycloakAuthority = http://keycloak.pcc.localhost/realms/Dnd
+@keycloakToken = REPLACE_WITH_A_KEYCLOAK_ACCESS_TOKEN
 
 ### Liveness (no dependency checks)
 GET {{baseUrl}}/health
@@ -390,6 +392,24 @@ Content-Type: application/json
 Accept: application/json, text/event-stream
 
 {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+
+### MCP — tools/list with a Keycloak access token (acts as the signed-in user; 20 tools)
+# No X-Mcp-Api-Key header: send Authorization: Bearer <access token> from realm Dnd. The token must carry the
+# audience http://localhost:5101/mcp (client scope dnd-mcp-audience). An MCP client discovers this itself: the 401
+# challenge points at /.well-known/oauth-protected-resource, which names the realm as authorization server and
+# supports dynamic client registration + PKCE. To fetch a token by hand, run the authorization-code + PKCE flow
+# against {{keycloakAuthority}}/protocol/openid-connect/auth (e.g. with an MCP client or Keycloak's account console).
+# If an X-Mcp-Api-Key header is also sent, the key alone decides (a bad key is 401 even with a valid token).
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{keycloakToken}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+
+### MCP — protected-resource metadata (RFC 9728; anonymous)
+# Names the MCP resource (Keycloak:McpAudience) and the authorization server (Keycloak:Authority).
+GET {{baseUrl}}/.well-known/oauth-protected-resource
 
 ### MCP — tools/call ask_rules with an explicit edition (personal key)
 POST {{baseUrl}}/mcp

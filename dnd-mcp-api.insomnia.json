@@ -9,7 +9,7 @@
       "_type": "workspace",
       "parentId": null,
       "name": "DnD MCP API",
-      "description": "D&D MCP AI C# API \u2014 import into Yaak via File > Import",
+      "description": "D&D MCP AI C# API — import into Yaak via File > Import",
       "scope": "collection"
     },
     {
@@ -23,7 +23,8 @@
         "qdrantUrl": "http://localhost:6333",
         "collectionName": "dnd_blocks",
         "mcpKey": "devMcpKey",
-        "personalMcpKey": "dndmcp_REPLACE_WITH_YOUR_KEY"
+        "personalMcpKey": "dndmcp_REPLACE_WITH_YOUR_KEY",
+        "keycloakToken": "REPLACE_WITH_A_KEYCLOAK_ACCESS_TOKEN"
       }
     },
     {
@@ -43,7 +44,7 @@
       "_id": "fld_qdrant",
       "_type": "request_group",
       "parentId": "wrk_dnd_mcp",
-      "name": "Qdrant \u2014 Direct"
+      "name": "Qdrant — Direct"
     },
     {
       "_id": "fld_retrieval",
@@ -62,7 +63,7 @@
       "_id": "req_mcp_check",
       "_type": "request",
       "parentId": "fld_mcp",
-      "name": "MCP \u2014 Endpoint check (stateless: GET is not served \u2014 returns 405)",
+      "name": "MCP — Endpoint check (stateless: GET is not served — returns 405)",
       "method": "GET",
       "url": "{{ _.baseUrl }}/mcp",
       "headers": [
@@ -81,7 +82,7 @@
       "_id": "req_mcp_initialize",
       "_type": "request",
       "parentId": "fld_mcp",
-      "name": "MCP \u2014 initialize (optional; stateless, no session id)",
+      "name": "MCP — initialize (optional; stateless, no session id)",
       "method": "POST",
       "url": "{{ _.baseUrl }}/mcp",
       "headers": [
@@ -109,7 +110,7 @@
       "_id": "req_mcp_tools_list",
       "_type": "request",
       "parentId": "fld_mcp",
-      "name": "MCP \u2014 tools/list (personal key: 20 tools)",
+      "name": "MCP — tools/list (personal key: 20 tools)",
       "method": "POST",
       "url": "{{ _.baseUrl }}/mcp",
       "headers": [
@@ -134,10 +135,52 @@
       "authentication": {}
     },
     {
+      "_id": "req_mcp_tools_list_bearer",
+      "_type": "request",
+      "parentId": "fld_mcp",
+      "name": "MCP — tools/list with a Keycloak access token (Authorization: Bearer; no key header)",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.keycloakToken }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Accept",
+          "value": "application/json, text/event-stream"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}"
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
+      "_id": "req_mcp_resource_metadata",
+      "_type": "request",
+      "parentId": "fld_mcp",
+      "name": "MCP — protected-resource metadata (anonymous)",
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/.well-known/oauth-protected-resource",
+      "headers": [],
+      "body": {
+        "mimeType": ""
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
       "_id": "req_mcp_ask_rules",
       "_type": "request",
       "parentId": "fld_mcp",
-      "name": "MCP \u2014 tools/call ask_rules (edition 2024)",
+      "name": "MCP — tools/call ask_rules (edition 2024)",
       "method": "POST",
       "url": "{{ _.baseUrl }}/mcp",
       "headers": [
@@ -299,7 +342,7 @@
       "_id": "req_books_ingest_entities",
       "_type": "request",
       "parentId": "fld_admin_books",
-      "name": "Ingest entities (canonical JSON \u2192 dnd_entities)",
+      "name": "Ingest entities (canonical JSON → dnd_entities)",
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/books/1/ingest-entities",
       "headers": [
@@ -338,8 +381,8 @@
       "_id": "req_books_extract_entities",
       "_type": "request",
       "parentId": "fld_admin_books",
-      "name": "Extract entities (LLM \u2014 initial run)",
-      "description": "The background run fails (book marked failed) for a book whose canonical contains programmatic entities, even with force=true: use extract-programmatic.",
+      "name": "Extract entities (LLM — initial run)",
+      "description": "409 if the book is already queued/processing, including a duplicate enqueue race.",
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/books/1/extract-entities",
       "headers": [
@@ -352,7 +395,6 @@
         "mimeType": ""
       },
       "parameters": [],
-      "description": "409 if the book is already queued/processing, including a duplicate enqueue race.",
       "authentication": {}
     },
     {
@@ -917,7 +959,7 @@
       "_id": "req_5etools_sources_core",
       "_type": "request",
       "parentId": "fld_admin_books",
-      "name": "List 5etools sources \u2014 filtered by group=core",
+      "name": "List 5etools sources — filtered by group=core",
       "method": "GET",
       "url": "{{ _.baseUrl }}/admin/5etools/sources",
       "headers": [
@@ -1321,7 +1363,7 @@
       "_id": "req_retrieval_entities_srd52",
       "_type": "request",
       "parentId": "fld_retrieval",
-      "name": "Entity search \u2014 SRD 5.2.1 filter",
+      "name": "Entity search — SRD 5.2.1 filter",
       "method": "GET",
       "url": "{{ _.baseUrl }}/retrieval/entities/search",
       "headers": [
@@ -1353,7 +1395,7 @@
       "_id": "req_retrieval_entities_admin_srd52",
       "_type": "request",
       "parentId": "fld_retrieval",
-      "name": "Admin entity search \u2014 SRD 5.2.1 filter (diagnostic)",
+      "name": "Admin entity search — SRD 5.2.1 filter (diagnostic)",
       "method": "GET",
       "url": "{{ _.baseUrl }}/admin/retrieval/entities/search",
       "headers": [
@@ -1393,7 +1435,10 @@
       "method": "GET",
       "url": "{{ _.baseUrl }}/metrics",
       "headers": [
-        { "name": "X-Admin-Api-Key", "value": "{{ _.adminKey }}" }
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        }
       ],
       "body": {
         "mimeType": ""
@@ -1422,12 +1467,23 @@
       "method": "GET",
       "url": "{{ _.baseUrl }}/admin/entities/needs-review",
       "headers": [
-        { "name": "X-Admin-Api-Key", "value": "{{ _.adminKey }}" }
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        }
       ],
-      "body": { "mimeType": "" },
+      "body": {
+        "mimeType": ""
+      },
       "parameters": [
-        { "name": "offset", "value": "0" },
-        { "name": "limit", "value": "50" }
+        {
+          "name": "offset",
+          "value": "0"
+        },
+        {
+          "name": "limit",
+          "value": "50"
+        }
       ],
       "authentication": {}
     },
@@ -1439,14 +1495,31 @@
       "method": "GET",
       "url": "{{ _.baseUrl }}/admin/entities/needs-review",
       "headers": [
-        { "name": "X-Admin-Api-Key", "value": "{{ _.adminKey }}" }
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        }
       ],
-      "body": { "mimeType": "" },
+      "body": {
+        "mimeType": ""
+      },
       "parameters": [
-        { "name": "book", "value": "phb14" },
-        { "name": "reason", "value": "low-confidence" },
-        { "name": "offset", "value": "0" },
-        { "name": "limit", "value": "50" }
+        {
+          "name": "book",
+          "value": "phb14"
+        },
+        {
+          "name": "reason",
+          "value": "low-confidence"
+        },
+        {
+          "name": "offset",
+          "value": "0"
+        },
+        {
+          "name": "limit",
+          "value": "50"
+        }
       ],
       "authentication": {}
     },
@@ -1458,9 +1531,14 @@
       "method": "GET",
       "url": "{{ _.baseUrl }}/admin/entities/phb14.spell.fireball",
       "headers": [
-        { "name": "X-Admin-Api-Key", "value": "{{ _.adminKey }}" }
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        }
       ],
-      "body": { "mimeType": "" },
+      "body": {
+        "mimeType": ""
+      },
       "parameters": [],
       "authentication": {}
     },
@@ -1473,8 +1551,14 @@
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/entities/phb14.spell.fireball/resolve",
       "headers": [
-        { "name": "X-Admin-Api-Key", "value": "{{ _.adminKey }}" },
-        { "name": "Content-Type", "value": "application/json" }
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
       ],
       "body": {
         "mimeType": "application/json",
@@ -1491,8 +1575,14 @@
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/entities/phb14.monster.b-ullywug/resolve",
       "headers": [
-        { "name": "X-Admin-Api-Key", "value": "{{ _.adminKey }}" },
-        { "name": "Content-Type", "value": "application/json" }
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
       ],
       "body": {
         "mimeType": "application/json",
@@ -1510,8 +1600,14 @@
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/entities/needs-review/accept",
       "headers": [
-        { "name": "X-Admin-Api-Key", "value": "{{ _.adminKey }}" },
-        { "name": "Content-Type", "value": "application/json" }
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
       ],
       "body": {
         "mimeType": "application/json",
@@ -1528,8 +1624,14 @@
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/entities/needs-review/accept",
       "headers": [
-        { "name": "X-Admin-Api-Key", "value": "{{ _.adminKey }}" },
-        { "name": "Content-Type", "value": "application/json" }
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
       ],
       "body": {
         "mimeType": "application/json",
@@ -1542,12 +1644,18 @@
       "_id": "req_eval_turn",
       "_type": "request",
       "parentId": "fld_needs_review",
-      "name": "Eval \u2014 run one isolated chat turn (text + tool trace)",
+      "name": "Eval — run one isolated chat turn (text + tool trace)",
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/eval/turn",
       "headers": [
-        { "name": "X-Admin-Api-Key", "value": "{{ _.adminKey }}" },
-        { "name": "Content-Type", "value": "application/json" }
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
       ],
       "body": {
         "mimeType": "application/json",
@@ -1560,7 +1668,7 @@
       "_id": "req_eval_turn_messages",
       "_type": "request",
       "parentId": "fld_needs_review",
-      "name": "Eval \u2014 answer the app's book question (prior messages)",
+      "name": "Eval — answer the app's book question (prior messages)",
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/eval/turn",
       "headers": [
@@ -1584,12 +1692,18 @@
       "_id": "req_eval_tool",
       "_type": "request",
       "parentId": "fld_needs_review",
-      "name": "Eval \u2014 run one chat tool (full result, for replays)",
+      "name": "Eval — run one chat tool (full result, for replays)",
       "method": "POST",
       "url": "{{ _.baseUrl }}/admin/eval/tool",
       "headers": [
-        { "name": "X-Admin-Api-Key", "value": "{{ _.adminKey }}" },
-        { "name": "Content-Type", "value": "application/json" }
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
       ],
       "body": {
         "mimeType": "application/json",
@@ -1602,7 +1716,7 @@
       "_id": "req_login",
       "_type": "request",
       "parentId": "fld_webui",
-      "name": "Web UI \u2014 Login (302 to Keycloak; local returnUrl only)",
+      "name": "Web UI — Login (302 to Keycloak; local returnUrl only)",
       "method": "GET",
       "url": "{{ _.baseUrl }}/login?returnUrl=/campaigns",
       "headers": [],
@@ -1614,7 +1728,7 @@
       "_id": "req_logout",
       "_type": "request",
       "parentId": "fld_webui",
-      "name": "Web UI \u2014 Logout (clears cookie, 302 to Keycloak end-session, back to /)",
+      "name": "Web UI — Logout (clears cookie, 302 to Keycloak end-session, back to /)",
       "method": "GET",
       "url": "{{ _.baseUrl }}/logout",
       "headers": [],

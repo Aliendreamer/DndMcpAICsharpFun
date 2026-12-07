@@ -1,7 +1,13 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
 
+using DndMcpAICsharpFun.Features.Auth;
+
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
+
+using ModelContextProtocol.AspNetCore.Authentication;
 
 namespace DndMcpAICsharpFun.Features.Mcp;
 
@@ -14,7 +20,14 @@ public sealed class McpAuthMiddleware(
     public async Task InvokeAsync(HttpContext ctx)
     {
         // Auth runs on every request; identity is never cached across requests, so a revoked key stops working at once.
+        // A key header always decides on its own: a bad key is 401 even when a valid bearer token rides along.
         var presented = ctx.Request.Headers.TryGetValue(HeaderName, out var key) ? key.ToString() : "";
+        if (!ctx.Request.Headers.ContainsKey(HeaderName))
+        {
+            await AuthenticateBearerAsync(ctx);
+            return;
+        }
+
         if (presented.Length == 0)
         {
             ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -44,6 +57,30 @@ public sealed class McpAuthMiddleware(
             await keys.TouchAsync(personal.Id);
         ctx.Items[McpCaller.ItemKey] = new McpCallerInfo(McpCallerKind.User, personal.UserId);
         ctx.User = Principal($"mcp-user:{personal.UserId}");
+        await next(ctx);
+    }
+
+    // No key header: a Keycloak access token (audience = the MCP resource) maps to a local user by `sub`.
+    // Anything else gets the SDK challenge: 401 + WWW-Authenticate: Bearer resource_metadata="...".
+    private async Task AuthenticateBearerAsync(HttpContext ctx)
+    {
+        var result = await ctx.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
+        var principal = result.Succeeded ? result.Principal : null;
+        var sub = principal?.FindFirstValue("sub");
+        if (principal is null || string.IsNullOrEmpty(sub))
+        {
+            await ctx.ChallengeAsync(McpAuthenticationDefaults.AuthenticationScheme);
+            return;
+        }
+
+        var users = ctx.RequestServices.GetRequiredService<UserRepository>();
+        var userId = await users.UpsertByKeycloakSubjectAsync(
+            sub,
+            principal.FindFirstValue("preferred_username") ?? sub,
+            principal.FindFirstValue("email"),
+            ctx.RequestAborted);
+        ctx.Items[McpCaller.ItemKey] = new McpCallerInfo(McpCallerKind.User, userId);
+        ctx.User = Principal($"mcp-user:{userId}");
         await next(ctx);
     }
 
