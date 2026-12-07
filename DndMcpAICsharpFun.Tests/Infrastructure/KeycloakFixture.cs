@@ -66,7 +66,12 @@ public sealed class KeycloakFixture : IAsyncLifetime
                 ["scope"] = "openid",
             }),
             ct);
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException(
+                $"Token request for '{clientId}' failed with {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(ct)}");
+        }
+
         var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         return json.GetProperty("access_token").GetString()!;
     }

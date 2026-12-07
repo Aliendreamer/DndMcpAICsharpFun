@@ -63,6 +63,136 @@ public sealed class KeycloakFixtureTests(KeycloakFixture keycloak)
         response.IsSuccessStatusCode.Should().BeTrue(await response.Content.ReadAsStringAsync(ct));
     }
 
+    [Fact]
+    public async Task AnonymousClientRegistration_ClientGetsMcpAudience()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var http = new HttpClient();
+
+        // Registering with the password grant lets the test drive a token for the self-registered client.
+        using var response = await http.PostAsJsonAsync(
+            $"{keycloak.Authority}/clients-registrations/openid-connect",
+            new
+            {
+                client_name = "mcp-audience-test",
+                redirect_uris = new[] { "http://127.0.0.1:33334/callback" },
+                grant_types = new[] { "password" },
+                token_endpoint_auth_method = "none",
+            },
+            ct);
+        response.IsSuccessStatusCode.Should().BeTrue(await response.Content.ReadAsStringAsync(ct));
+        var registered = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        var clientId = registered.GetProperty("client_id").GetString()!;
+
+        // The Consent Required policy forces consent on self-registered clients, which blocks the password grant.
+        // Lift it for this one client through the admin API so the token can be requested.
+        var adminToken = await AdminTokenAsync(http, ct);
+        using var find = new HttpRequestMessage(HttpMethod.Get, $"{keycloak.BaseAddress}/admin/realms/Dnd/clients?clientId={clientId}");
+        find.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", adminToken);
+        using var findResponse = await http.SendAsync(find, ct);
+        findResponse.EnsureSuccessStatusCode();
+        var client = (await findResponse.Content.ReadFromJsonAsync<JsonElement>(ct))[0];
+        var internalId = client.GetProperty("id").GetString();
+        using var update = new HttpRequestMessage(HttpMethod.Put, $"{keycloak.BaseAddress}/admin/realms/Dnd/clients/{internalId}")
+        {
+            Content = JsonContent.Create(new { clientId, consentRequired = false }),
+        };
+        update.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", adminToken);
+        using var updateResponse = await http.SendAsync(update, ct);
+        updateResponse.EnsureSuccessStatusCode();
+
+        var payload = Payload(await keycloak.GetAccessTokenAsync(clientId, KeycloakFixture.AdminUser, ct));
+        Strings(payload, "aud").Should().Contain(KeycloakFixture.McpAudience);
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1:53123/callback")]
+    [InlineData("http://localhost:53123/callback")]
+    [InlineData("http://[::1]:53123/callback")]
+    public async Task DndMcp_LoopbackRedirectWithPort_Accepted(string redirectUri)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var http = new HttpClient();
+
+        var query = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["client_id"] = "dnd-mcp",
+            ["redirect_uri"] = redirectUri,
+            ["response_type"] = "code",
+            ["scope"] = "openid",
+            ["code_challenge"] = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+            ["code_challenge_method"] = "S256",
+        });
+        var url = $"{keycloak.Authority}/protocol/openid-connect/auth?{await query.ReadAsStringAsync(ct)}";
+
+        using var response = await http.GetAsync(url, ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        body.Should().Contain("kc-form-login").And.NotContain("Invalid parameter");
+    }
+
+    [Fact]
+    public async Task RequestingOfflineAccess_Accepted()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var http = new HttpClient();
+
+        using var response = await http.PostAsync(
+            $"{keycloak.Authority}/protocol/openid-connect/token",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "password",
+                ["client_id"] = "dnd-test",
+                ["username"] = KeycloakFixture.AdminUser,
+                ["password"] = KeycloakFixture.AdminUser,
+                ["scope"] = "openid offline_access",
+            }),
+            ct);
+
+        response.IsSuccessStatusCode.Should().BeTrue(await response.Content.ReadAsStringAsync(ct));
+    }
+
+    [Fact]
+    public async Task AnonymousRegistrationPolicies_ArePresentAfterImport()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var http = new HttpClient();
+
+        var adminToken = await AdminTokenAsync(http, ct);
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"{keycloak.BaseAddress}/admin/realms/Dnd/components?type=org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", adminToken);
+        using var response = await http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        var components = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+
+        var anonymous = components.EnumerateArray()
+            .Where(c => c.GetProperty("subType").GetString() == "anonymous")
+            .Select(c => c.GetProperty("providerId").GetString())
+            .ToList();
+
+        anonymous.Should().Contain(["trusted-hosts", "max-clients", "allowed-protocol-mappers", "allowed-client-templates"]);
+    }
+
+    private async Task<string> AdminTokenAsync(HttpClient http, CancellationToken ct)
+    {
+        using var response = await http.PostAsync(
+            $"{keycloak.BaseAddress}/realms/master/protocol/openid-connect/token",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "password",
+                ["client_id"] = "admin-cli",
+                ["username"] = "admin",
+                ["password"] = "admin",
+            }),
+            ct);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("access_token").GetString()!;
+    }
+
     private static JsonElement Payload(string jwt)
     {
         var part = jwt.Split('.')[1].Replace('-', '+').Replace('_', '/');

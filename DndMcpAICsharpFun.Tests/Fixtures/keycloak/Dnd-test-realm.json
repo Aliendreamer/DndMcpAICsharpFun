@@ -10,6 +10,10 @@
       {
         "name": "dnd-admin",
         "description": "Dnd administrator"
+      },
+      {
+        "name": "offline_access",
+        "description": "${role_offline-access}"
       }
     ]
   },
@@ -220,6 +224,16 @@
           }
         }
       ]
+    },
+    {
+      "name": "offline_access",
+      "description": "OpenID Connect built-in scope: offline_access",
+      "protocol": "openid-connect",
+      "attributes": {
+        "consent.screen.text": "${offlineAccessScopeConsentText}",
+        "display.on.consent.screen": "true",
+        "include.in.token.scope": "true"
+      }
     }
   ],
   "defaultDefaultClientScopes": [
@@ -246,6 +260,54 @@
           "trusted-hosts": [
             "localhost",
             "127.0.0.1"
+          ]
+        }
+      },
+      {
+        "name": "Consent Required",
+        "providerId": "consent-required",
+        "subType": "anonymous",
+        "config": {}
+      },
+      {
+        "name": "Full Scope Disabled",
+        "providerId": "scope",
+        "subType": "anonymous",
+        "config": {}
+      },
+      {
+        "name": "Max Clients Limit",
+        "providerId": "max-clients",
+        "subType": "anonymous",
+        "config": {
+          "max-clients": [
+            "50"
+          ]
+        }
+      },
+      {
+        "name": "Allowed Protocol Mapper Types",
+        "providerId": "allowed-protocol-mappers",
+        "subType": "anonymous",
+        "config": {
+          "allowed-protocol-mapper-types": [
+            "oidc-usermodel-property-mapper",
+            "oidc-usermodel-attribute-mapper",
+            "oidc-full-name-mapper"
+          ]
+        }
+      },
+      {
+        "name": "Allowed Client Scopes",
+        "providerId": "allowed-client-templates",
+        "subType": "anonymous",
+        "config": {
+          "allow-default-scopes": [
+            "true"
+          ],
+          "allowed-client-scopes": [
+            "offline_access",
+            "dnd-mcp-audience"
           ]
         }
       }
@@ -296,7 +358,9 @@
         "basic",
         "email"
       ],
-      "optionalClientScopes": []
+      "optionalClientScopes": [
+        "offline_access"
+      ]
     },
     {
       "clientId": "dnd-mcp",
@@ -309,7 +373,8 @@
       "serviceAccountsEnabled": false,
       "redirectUris": [
         "http://localhost/*",
-        "http://127.0.0.1/*"
+        "http://127.0.0.1/*",
+        "http://[::1]/*"
       ],
       "webOrigins": [
         "+"
@@ -325,7 +390,9 @@
         "email",
         "dnd-mcp-audience"
       ],
-      "optionalClientScopes": []
+      "optionalClientScopes": [
+        "offline_access"
+      ]
     },
     {
       "clientId": "dnd-test",
@@ -343,7 +410,9 @@
         "email",
         "dnd-mcp-audience"
       ],
-      "optionalClientScopes": []
+      "optionalClientScopes": [
+        "offline_access"
+      ]
     },
     {
       "clientId": "dnd-test-short",
@@ -363,7 +432,9 @@
         "email",
         "dnd-mcp-audience"
       ],
-      "optionalClientScopes": []
+      "optionalClientScopes": [
+        "offline_access"
+      ]
     }
   ],
   "users": [
@@ -382,7 +453,8 @@
         }
       ],
       "realmRoles": [
-        "dnd-admin"
+        "dnd-admin",
+        "offline_access"
       ]
     },
     {
@@ -398,7 +470,23 @@
           "value": "bob",
           "temporary": false
         }
+      ],
+      "realmRoles": [
+        "offline_access"
       ]
     }
-  ]
+  ],
+  "defaultOptionalClientScopes": [
+    "offline_access"
+  ],
+  "defaultRole": {
+    "name": "default-roles-dnd",
+    "description": "${role_default-roles}",
+    "composite": true,
+    "composites": {
+      "realm": [
+        "offline_access"
+      ]
+    }
+  }
 }
