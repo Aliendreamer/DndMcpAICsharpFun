@@ -87,6 +87,14 @@ The owner wants this app to work like their other projects: **Keycloak is the on
 
 The app must serve the protected-resource metadata before any MCP client can try the login, so the check runs at the end: the realm enables both client-id routes (anonymous dynamic registration limited to loopback hosts, and a pre-registered public `dnd-mcp` client), then Claude Code (and Claude Desktop if available) sign in and call a tool against the real PCC Keycloak. The result is recorded here; the unused route may be removed from the realm afterwards. If no client manages it, web sign-in and bearer support still ship and MCP clients keep using personal keys.
 
+### Result (2026-12-07)
+
+- Web: sign-in through the `Dnd` realm, `/review` for `dnd-admin`, non-admin sent home (Review link hidden), `/logout` ends the Keycloak session (Keycloak asks "Do you want to log out?" because no `id_token_hint` is sent — `SaveTokens` stays off by design).
+- Scripted MCP client (anonymous dynamic registration, auth code + PKCE, `resource` parameter): token with audience `http://localhost:5101/mcp`, `tools/list` 200 with 20 tools; tampered token 401 with `resource_metadata`. Personal key: 20 tools, `search_dnd` returns results.
+- Bug found and fixed (`1e1e95ee`, PCC `e18df83`): a dynamically registered client asking for `offline_access` was refused ("Offline tokens not allowed") — `default-roles-dnd` lacked the `offline_access` composite (the `defaultRole` block alone is ignored on import) and the `offline_access` client scope had no scope mapping, which full-scope-disabled clients need.
+- Claude Code 2.1.337 (`claude mcp login --no-browser dnd`): registered itself through anonymous dynamic registration (no `offline_access`, no consent screen), the browser sign-in and loopback callback worked, then it refused the token exchange: "Refusing to send credentials to non-https token endpoint … (localhost / 127.0.0.1 / ::1 are exempt)". `keycloak.pcc.localhost` is not exempt. Claude Desktop not tried.
+- Outcome: web sign-in and bearer support ship; Claude Code keeps using personal keys. Both client-id routes stay in the realm until an MCP client can complete the flow. Follow-up (owner-agreed): serve the `Dnd` realm over https — an added Traefik `:443` entrypoint with an mkcert certificate and the realm's own Frontend URL, so other PCC realms and apps stay on http; first confirm Keycloak 26.0.8 honours a per-realm Frontend URL alongside the fixed `KC_HOSTNAME`.
+
 ## Risks
 
 - [Issuer mismatch between browser and container] → one issuer URL everywhere; a startup check that fetches the realm's discovery document and logs clearly when it fails.
