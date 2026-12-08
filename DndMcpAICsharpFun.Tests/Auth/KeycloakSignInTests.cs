@@ -214,6 +214,16 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public void BackchannelUrl_Invalid_FailsOptionsValidation()
+    {
+        using var sp = AuthContainer("test-secret", "keycloak.pcc.localhost");
+
+        var act = () => sp.GetRequiredService<IOptions<KeycloakOptions>>().Value;
+
+        act.Should().Throw<OptionsValidationException>().WithMessage("*Keycloak:BackchannelUrl*");
+    }
+
+    [Fact]
     public void BackchannelUrl_Unset_LeavesHandlersNull()
     {
         using var sp = AuthContainer("test-secret");

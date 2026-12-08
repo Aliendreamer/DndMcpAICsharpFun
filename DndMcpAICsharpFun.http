@@ -2,7 +2,7 @@
 @adminKey = devXXXdev
 @mcpKey = devMcpKey
 @personalMcpKey = dndmcp_REPLACE_WITH_YOUR_KEY
-@keycloakAuthority = http://keycloak.pcc.localhost/realms/Dnd
+@keycloakAuthority = http://localhost:8180/realms/Dnd
 @keycloakToken = REPLACE_WITH_A_KEYCLOAK_ACCESS_TOKEN
 
 ### Liveness (no dependency checks)

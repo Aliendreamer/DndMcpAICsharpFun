@@ -27,7 +27,7 @@ Persistence tests run against a **real Postgres** via Testcontainers (`postgres:
 
 ### Sign-in
 
-Keycloak is the only sign-in: realm `Dnd` in the PersonalCommandCenter stack, public address `http://localhost:8180/realms/Dnd` (realm file `harness/keycloak/Dnd-realm.json`; a localhost address so MCP clients can sign in over plain http). The container reaches Keycloak internally through `Keycloak__BackchannelUrl=http://keycloak.pcc.localhost`; the admin console stays at `http://keycloak.pcc.localhost`. Admin = the realm role `dnd-admin`. The `dnd-web` client secret goes in `.env` as `DND_KEYCLOAK_CLIENT_SECRET` (compose passes it as `Keycloak__ClientSecret`; an empty value fails startup). Accounts are created in Keycloak, not in the app; a startup check logs one warning if the realm is unreachable.
+Keycloak is the only sign-in: realm `Dnd` in the PersonalCommandCenter stack, public address `http://localhost:8180/realms/Dnd` (realm file `harness/keycloak/Dnd-realm.json`; a localhost address so MCP clients can sign in over plain http). The container reaches Keycloak internally through `Keycloak__BackchannelUrl=http://keycloak.pcc.localhost`; the admin console stays at `http://keycloak.pcc.localhost`. Admin = the realm role `dnd-admin`. The `dnd-web` client secret goes in `.env` as `DND_KEYCLOAK_CLIENT_SECRET` (compose passes it as `Keycloak__ClientSecret`; an empty value fails startup). Accounts are created in Keycloak, not in the app; a startup check logs one warning if the realm is unreachable. If the PCC Keycloak volume already holds the `Dnd` realm, set its `frontendUrl` to `http://localhost:8180` through the admin console or API, because realm import skips a realm that already exists.
 
 ### MCP access and personal keys
 

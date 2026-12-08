@@ -215,7 +215,7 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
         using var host = await BuildHostAsync(kc.FrontRealmPublicAuthority, kc.BaseAddress);
         using var client = host.GetTestClient();
 
-        var res = await client.GetAsync("/.well-known/oauth-protected-resource", TestContext.Current.CancellationToken);
+        using var res = await client.GetAsync("/.well-known/oauth-protected-resource", TestContext.Current.CancellationToken);
 
         res.StatusCode.Should().Be(HttpStatusCode.OK);
         var body = await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);

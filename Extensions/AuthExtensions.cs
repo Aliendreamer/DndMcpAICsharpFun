@@ -33,6 +33,7 @@ internal static class AuthExtensions
         services.AddOptions<KeycloakOptions>()
             .Bind(config.GetSection(KeycloakOptions.SectionName))
             .ValidateDataAnnotations()
+            .Validate(o => KeycloakBackchannelHandler.IsValid(o.BackchannelUrl), KeycloakBackchannelHandler.BackchannelUrlError(null))
             .ValidateOnStart();
 
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

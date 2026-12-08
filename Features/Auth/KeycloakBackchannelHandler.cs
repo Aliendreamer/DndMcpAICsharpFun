@@ -34,14 +34,25 @@ public sealed class KeycloakBackchannelHandler(Uri publicOrigin, Uri backchannel
         if (string.IsNullOrWhiteSpace(o.BackchannelUrl))
             return null;
 
-        if (!Uri.TryCreate(o.BackchannelUrl, UriKind.Absolute, out var back)
-            || (back.Scheme != Uri.UriSchemeHttp && back.Scheme != Uri.UriSchemeHttps)
-            || back.AbsolutePath != "/")
-        {
-            throw new InvalidOperationException(
-                $"Keycloak:BackchannelUrl '{o.BackchannelUrl}' must be an absolute http(s) origin without a path (e.g. http://keycloak.pcc.localhost).");
-        }
+        if (!IsValidBackchannelUrl(o.BackchannelUrl, out var back))
+            throw new InvalidOperationException(BackchannelUrlError(o.BackchannelUrl));
 
-        return new KeycloakBackchannelHandler(new Uri(o.Authority), back) { InnerHandler = new HttpClientHandler() };
+        // No auto-redirect: a redirect must never carry a request around the rewrite.
+        return new KeycloakBackchannelHandler(new Uri(o.Authority), back!)
+        {
+            InnerHandler = new HttpClientHandler { AllowAutoRedirect = false },
+        };
     }
+
+    /// <summary>True for null or blank (no backchannel), or an absolute http(s) origin with path <c>/</c>.</summary>
+    public static bool IsValid(string? backchannelUrl) =>
+        string.IsNullOrWhiteSpace(backchannelUrl) || IsValidBackchannelUrl(backchannelUrl, out _);
+
+    public static string BackchannelUrlError(string? value) =>
+        $"Keycloak:BackchannelUrl '{value}' must be an absolute http(s) origin without a path (e.g. http://keycloak.pcc.localhost).";
+
+    private static bool IsValidBackchannelUrl(string? value, out Uri? uri) =>
+        Uri.TryCreate(value, UriKind.Absolute, out uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+        && uri.AbsolutePath == "/";
 }
