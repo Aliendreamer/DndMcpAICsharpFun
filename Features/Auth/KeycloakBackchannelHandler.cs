@@ -29,8 +29,19 @@ public sealed class KeycloakBackchannelHandler(Uri publicOrigin, Uri backchannel
     }
 
     /// <summary>Null when <see cref="KeycloakOptions.BackchannelUrl"/> is unset or blank (no rewrite), else the rewriting handler.</summary>
-    public static HttpMessageHandler? CreateOrNull(KeycloakOptions o) =>
-        string.IsNullOrWhiteSpace(o.BackchannelUrl)
-            ? null
-            : new KeycloakBackchannelHandler(new Uri(o.Authority), new Uri(o.BackchannelUrl)) { InnerHandler = new HttpClientHandler() };
+    public static HttpMessageHandler? CreateOrNull(KeycloakOptions o)
+    {
+        if (string.IsNullOrWhiteSpace(o.BackchannelUrl))
+            return null;
+
+        if (!Uri.TryCreate(o.BackchannelUrl, UriKind.Absolute, out var back)
+            || (back.Scheme != Uri.UriSchemeHttp && back.Scheme != Uri.UriSchemeHttps)
+            || back.AbsolutePath != "/")
+        {
+            throw new InvalidOperationException(
+                $"Keycloak:BackchannelUrl '{o.BackchannelUrl}' must be an absolute http(s) origin without a path (e.g. http://keycloak.pcc.localhost).");
+        }
+
+        return new KeycloakBackchannelHandler(new Uri(o.Authority), back) { InnerHandler = new HttpClientHandler() };
+    }
 }

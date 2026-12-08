@@ -18,6 +18,7 @@ public sealed class KeycloakOptions
     /// calls when the public <see cref="Authority"/> is not reachable from the app. Unset means no rewrite.
     /// </summary>
     public string? BackchannelUrl { get; set; }
+
     public string ClientId { get; set; } = "dnd-web";
 
     [Required(AllowEmptyStrings = false, ErrorMessage = "Keycloak:ClientSecret must be configured. Set the Keycloak__ClientSecret environment variable.")]

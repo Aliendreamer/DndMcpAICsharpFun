@@ -9,6 +9,7 @@ using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -148,10 +149,14 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
     public void SafeReturnUrl_AcceptsOnlyLocalPaths(string? input, string expected) =>
         AppExtensions.SafeReturnUrl(input).Should().Be(expected);
 
-    private static ServiceProvider AuthContainer(string? secret)
+    private static ServiceProvider AuthContainer(string? secret, string? backchannelUrl = null)
     {
         var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Keycloak:ClientSecret"] = secret })
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Keycloak:ClientSecret"] = secret,
+                ["Keycloak:BackchannelUrl"] = backchannelUrl,
+            })
             .Build();
         var services = new ServiceCollection();
         services.AddLogging();
@@ -195,6 +200,28 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         cookie.SlidingExpiration.Should().BeFalse();
         cookie.Cookie.Name.Should().Be(".Dnd.Auth.Kc");
         cookie.AccessDeniedPath.Should().Be(new PathString("/"));
+    }
+
+    [Fact]
+    public void BackchannelUrl_Set_WiresHandlerOnOidcAndJwtBearer()
+    {
+        using var sp = AuthContainer("test-secret", "http://keycloak.pcc.localhost");
+
+        sp.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OpenIdConnectDefaults.AuthenticationScheme)
+            .BackchannelHttpHandler.Should().BeOfType<KeycloakBackchannelHandler>();
+        sp.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(JwtBearerDefaults.AuthenticationScheme)
+            .BackchannelHttpHandler.Should().BeOfType<KeycloakBackchannelHandler>();
+    }
+
+    [Fact]
+    public void BackchannelUrl_Unset_LeavesHandlersNull()
+    {
+        using var sp = AuthContainer("test-secret");
+
+        sp.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OpenIdConnectDefaults.AuthenticationScheme)
+            .BackchannelHttpHandler.Should().BeNull();
+        sp.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(JwtBearerDefaults.AuthenticationScheme)
+            .BackchannelHttpHandler.Should().BeNull();
     }
 
     [Fact]
