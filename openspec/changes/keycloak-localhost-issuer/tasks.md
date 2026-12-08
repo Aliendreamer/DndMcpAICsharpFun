@@ -11,4 +11,4 @@
 ## 3. Docs and live check
 
 - [x] 3.1 `CLAUDE.md`, `README.md`, dev-flow line; `pnpm lint:md` 0 errors
-- [ ] 3.2 Rebuilt container: web sign-in, `/review`, logout; personal key; `claude mcp login dnd` then a `search_dnd` call with the Keycloak token; Claude Desktop (owner-assisted) — result in `design.md`
+- [x] 3.2 Rebuilt container: web sign-in, `/review`, logout; personal key; `claude mcp login dnd` then a `search_dnd` call with the Keycloak token; Claude Desktop (owner-assisted) — result in `design.md`

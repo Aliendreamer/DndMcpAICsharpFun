@@ -86,7 +86,7 @@ Claude Code doesn't ask for `offline_access`, so its refresh token was tied to t
 
 1. Claude Code: done. `claude mcp login --no-browser dnd` (sign-in through `localhost:8180`, driven by Playwright) succeeded. `claude -p` called `search_dnd` successfully, and the app log showed `tools/call` completing with `IsError = False`.
    - After the `offline_access` change: a fresh login, then the browser SSO session was ended. 5.5 minutes later the access token had expired; `claude mcp get dnd` showed Connected and `search_dnd` returned results, so the refresh worked through the offline session.
-2. Claude Desktop on Windows: owner-assisted, pending.
+2. Claude Desktop on Windows: done; the owner confirmed it works.
 3. Web: done. Sign-in through `localhost:8180` lands on `/review`, and logout through the `localhost:8180` end-session works. The Pcc and ControlCenter issuers are unchanged.
 4. Personal key: done. A key created on `/mcp-access` listed all 20 tools. After revoking it, the same key got 401.
 
