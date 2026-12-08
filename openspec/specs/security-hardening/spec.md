@@ -2,20 +2,8 @@
 
 ## Purpose
 TBD - created by archiving change security-vps-hardening. Update Purpose after archive.
+
 ## Requirements
-### Requirement: The seed test account is configurable
-
-The seeding of the `test` convenience account SHALL be controlled by a configuration flag so it can be
-disabled for a production deployment, while remaining available (default on) for easy local testing.
-The account is intentionally retained for local development. (SEC-02)
-
-#### Scenario: Seeding can be disabled
-- **WHEN** the seed flag is set to false (e.g. in a production configuration)
-- **THEN** no `test` account is created and `/login` with `test`/`test` is rejected
-
-#### Scenario: Local testing still gets the account
-- **WHEN** the seed flag is unset or true (local default)
-- **THEN** the `test` convenience account is seeded as before
 
 ### Requirement: Character-scoped MCP tools authorize by caller identity
 
@@ -89,23 +77,6 @@ by anonymous internet clients. (SEC-09, COR-24)
 - **WHEN** metrics are enabled
 - **THEN** `/metrics` is bound to a non-public interface or requires authorization
 
-### Requirement: Auth-critical paths are tested
-
-The suite SHALL cover the fail-closed behaviour of admin-key auth, the error paths of password
-verification, and concurrent access to the chat rate limiter. (COR-02, COR-05, COR-06)
-
-#### Scenario: Admin middleware fails closed on empty key
-- **WHEN** `AdminOptions.ApiKey` is null or empty
-- **THEN** requests (with or without a header) are rejected 401
-
-#### Scenario: Password verify tolerates malformed hashes
-- **WHEN** `PasswordHasher.Verify` is given an empty or malformed stored hash
-- **THEN** it returns false without throwing
-
-#### Scenario: Rate limiter is correct under concurrency
-- **WHEN** N parallel acquisitions target one client with a limit below N
-- **THEN** exactly the limit succeed
-
 ### Requirement: Character-scoped resolution authorizes by caller identity
 
 Character-scoped resolution SHALL authorize by the calling user's identity. `resolve_character_feature`
@@ -125,3 +96,26 @@ id the caller does not own. (SEC-08)
 - **WHEN** a caller iterates arbitrary snapshot ids
 - **THEN** only snapshots they own resolve; all others are denied
 
+### Requirement: Auth-critical paths are covered by tests
+
+The suite SHALL cover the fail-closed behaviour of admin-key auth, Keycloak token validation on `/mcp` (wrong audience, wrong issuer, expired), and concurrent access to the chat rate limiter. (COR-02, COR-05, COR-06)
+
+#### Scenario: Admin middleware fails closed on empty key
+- **WHEN** `AdminOptions.ApiKey` is null or empty
+- **THEN** requests (with or without a header) are rejected 401
+
+#### Scenario: Bad tokens are rejected
+- **WHEN** `/mcp` receives a token with the wrong audience, the wrong issuer, or past expiry
+- **THEN** it is rejected 401, tested against a real Keycloak
+
+#### Scenario: Rate limiter is correct under concurrency
+- **WHEN** N parallel acquisitions target one client with a limit below N
+- **THEN** exactly the limit succeed
+
+### Requirement: Eval service user
+
+Startup SHALL seed a local `eval` user (no Keycloak subject) if missing; it SHALL be impossible to sign in as it, and `/admin/eval/turn` SHALL run its turns as that user.
+
+#### Scenario: Eval turn runs without a Keycloak account
+- **WHEN** `/admin/eval/turn` is called with the admin key on a fresh database
+- **THEN** the turn runs as the seeded `eval` user

@@ -2,48 +2,44 @@
 
 ## Purpose
 TBD - created by archiving change companion-auth-ratelimit. Update Purpose after archive.
+
 ## Requirements
-### Requirement: Users can register with username and password
-The companion SHALL provide a `/register` page where a new user enters a username and password. The password SHALL be hashed with PBKDF2/SHA-256 before storage. Duplicate usernames SHALL be rejected with a validation message.
-
-#### Scenario: Successful registration
-
-- **WHEN** a user submits a unique username and a password of at least 8 characters
-- **THEN** the account is created, the user is signed in, and they are redirected to the chat page
-
-#### Scenario: Duplicate username
-
-- **WHEN** a user submits a username that already exists
-- **THEN** a validation message is shown and no account is created
-
-#### Scenario: Password too short
-
-- **WHEN** a user submits a password shorter than 8 characters
-- **THEN** a validation message is shown and no account is created
 
 ### Requirement: Users can log in and out
-The companion SHALL provide a `/login` page accepting username and password. On success, an authentication cookie is issued. A logout action SHALL revoke the cookie and redirect to `/login`.
+The companion SHALL sign users in only through the Keycloak realm `Dnd` using OpenID Connect (authorization code with PKCE S256). `/login` SHALL start the Keycloak sign-in; on success the app SHALL issue its authentication cookie. `/logout` SHALL clear the cookie and end the Keycloak session, then return to the app. The app SHALL NOT accept a username/password form or store any password.
 
 #### Scenario: Successful login
 
-- **WHEN** a user submits correct credentials on `/login`
-- **THEN** an auth cookie is set and the user is redirected to the chat page
+- **WHEN** an unauthenticated user opens `/login`
+- **THEN** they are redirected to the `Dnd` realm's sign-in page, and after signing in there they return to the app with an auth cookie
 
 #### Scenario: Wrong credentials
 
-- **WHEN** a user submits an incorrect username or password
-- **THEN** a generic error message is shown ("Invalid username or password") with no account enumeration
+- **WHEN** a user enters wrong credentials on the Keycloak sign-in page
+- **THEN** Keycloak shows its error, no app session is created, and the app itself has no endpoint that accepts a username and password
 
 #### Scenario: Logout
 
-- **WHEN** a logged-in user clicks Logout
-- **THEN** the auth cookie is revoked and the user is redirected to `/login`
+- **WHEN** a signed-in user opens `/logout`
+- **THEN** the auth cookie is cleared and the browser is sent to Keycloak's end-session endpoint for the `Dnd` realm
 
-### Requirement: User accounts are persisted in companion SQLite
-The companion SHALL store accounts in a `Users` table in `data/companion.db` with columns `Id` (integer PK), `Username` (text unique), and `PasswordHash` (text).
+### Requirement: Local users are keyed by Keycloak subject
+The app SHALL keep one `Users` row per Keycloak account, identified by the token's `sub` (`KeycloakSubject`, unique). The row SHALL be created on the account's first sign-in (web or MCP) and its `Username` (from `preferred_username`) and `Email` refreshed on later sign-ins. The signed-in principal's `NameIdentifier` SHALL be the local user id.
 
-#### Scenario: Account survives container restart
+#### Scenario: First sign-in creates the user
 
-- **WHEN** the companion container is restarted
-- **THEN** previously registered users can still log in
+- **WHEN** a Keycloak account signs in for the first time
+- **THEN** a `Users` row with that `sub` is created and the session acts as that row's id
 
+#### Scenario: Later sign-in reuses the user
+
+- **WHEN** the same Keycloak account signs in again with a changed email
+- **THEN** no new row is created and the existing row's email is updated
+
+### Requirement: Existing local accounts are removed
+A migration SHALL delete every pre-existing user and all user-owned data (every table keyed by a user id, and their children), and SHALL drop the `PasswordHash` and `IsAdmin` columns.
+
+#### Scenario: Fresh start after migration
+
+- **WHEN** the migration has run
+- **THEN** no user without a Keycloak subject exists other than the seeded `eval` service user, and no password column remains

@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change program-cs-extensions. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Companion Program.cs delegates configuration loading to an extension method
 The system SHALL provide an extension method `AddDndConfiguration` on `WebApplicationBuilder` in `Extensions/ConfigurationExtensions.cs` that loads `Config/appsettings.json`, the environment-specific overlay, and environment variables, so `Program.cs` makes a single call instead of three chained `AddJsonFile`/`AddEnvironmentVariables` calls.
 
@@ -36,12 +38,12 @@ The system SHALL provide an extension method `AddMcpClient` on `IServiceCollecti
 - **THEN** `McpClient` and `IReadOnlyList<AITool>` are registered as singletons in the DI container
 
 ### Requirement: Companion Program.cs delegates authentication registration to an extension method
-The system SHALL provide an extension method `AddDndAuthentication` on `IServiceCollection` in `Extensions/AuthExtensions.cs` that registers cookie authentication with `/login` and `/logout` paths, and adds authorization services.
+The system SHALL provide an extension method `AddDndAuthentication` on `IServiceCollection` in `Extensions/AuthExtensions.cs` that registers cookie authentication (default scheme, `/login` and `/logout` paths), OpenID Connect against the configured Keycloak realm, JWT bearer validation for `/mcp`, the MCP SDK's protected-resource scheme, and authorization services.
 
 #### Scenario: Authentication is registered via extension method
 
 - **WHEN** `services.AddDndAuthentication()` is called
-- **THEN** cookie authentication with `LoginPath = "/login"` and `LogoutPath = "/logout"` and authorization services are registered in the DI container
+- **THEN** cookie authentication with `LoginPath = "/login"` and `LogoutPath = "/logout"`, the OpenID Connect and JWT bearer schemes, and authorization services are registered in the DI container
 
 ### Requirement: Companion Program.cs delegates rate limiting registration to an extension method
 The system SHALL provide an extension method `AddDndRateLimiting` on `IServiceCollection` in `Extensions/RateLimitExtensions.cs` that registers a sliding window rate limiter named `"global"` using settings from configuration.
@@ -82,4 +84,3 @@ The system SHALL provide an extension method `MapDndEndpoints` on `WebApplicatio
 
 - **WHEN** `app.MapDndEndpoints(mcpOpts)` is called
 - **THEN** the `/logout` route and Razor components (`App`) with `RequireRateLimiting("global")` are registered
-
