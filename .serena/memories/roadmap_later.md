@@ -45,8 +45,19 @@ AsyncState/AmbientMetadata/AutoActivation/ObjectPool/HeaderParsing = no.
 1. ✅ **DONE 2026-12-07 — FluentAssertions → AwesomeAssertions 9.6.0** (commit 0a1998a0, archived
    `openspec/changes/archive/2026-12-07-awesome-assertions-swap`, spec `central-build-configuration` updated). No
    fallout at all: namespace swap only (+ using re-sort by dotnet format); build 0/0, full suite 3197/3197.
-2. **MCP sign-in via the owner's Keycloak** — not started; start with brainstorming after #1 ships (see the Keycloak item
-   below).
+2. ✅ **DONE 2026-12-08 — Keycloak sign-in** (archived `openspec/changes/archive/2026-12-08-keycloak-sign-in`): local
+   login removed; realm `Dnd` in PCC (`harness/keycloak/Dnd-realm.json`), `dnd-admin` role, users keyed by subject,
+   fresh-start migration; `/mcp` takes keys first, then Keycloak bearer tokens, + protected-resource metadata. Live:
+   web sign-in/logout/admin all good; scripted MCP OAuth client works (offline_access realm fix 1e1e95ee / PCC e18df83).
+   Claude Code CAN'T finish the OAuth: it refuses a non-https token endpoint (only localhost exempt) → stays on
+   personal keys. Live accounts test/test (dnd-admin), player/player.
+
+**NEXT (owner-agreed 2026-12-08): serve the `Dnd` realm over https** — add a Traefik `:443` entrypoint with an mkcert
+cert in PCC (http `:80` stays, other realms/apps untouched), set the Dnd realm's own Frontend URL to
+`https://keycloak.pcc.localhost`, app Authority https + container trusts the mkcert CA, response_mode=query (avoid
+Chrome's https→http form warning), Claude Code via NODE_EXTRA_CA_CERTS. FIRST confirm Keycloak 26.0.8 honours a
+per-realm Frontend URL alongside the fixed `KC_HOSTNAME`. Then retry `claude mcp login --no-browser dnd`. Start with
+brainstorming.
 
 **Later items, in order:**
 - **Later (owner 2026-12-05): MCP OAuth via the existing Keycloak** — MCP SDK 2.x has hardened OAuth (RFC 9207 issuer
