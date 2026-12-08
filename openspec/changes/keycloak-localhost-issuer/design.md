@@ -74,6 +74,22 @@ A probe on a throwaway realm (2026-12-08) confirmed that Keycloak 26.0.8 honours
 3. Web sign-in, admin `/review`, and logout still work.
 4. A personal key still works.
 
+## Added during the live check: long-lived MCP sign-in
+
+Claude Code doesn't ask for `offline_access`, so its refresh token was tied to the browser's Keycloak session. It lost its sign-in on website logout, after 30 minutes idle, and after 10 hours in all. The owner chose to make MCP sign-ins long-lived:
+
+- In the `Dnd` realm, `offline_access` moved from the optional to the default client scopes, in `Dnd-realm.json` (PCC `d6bb09c`) and on the live realm. Clients registered from then on get an offline refresh token without asking. The access screen lists "Offline Access".
+- Existing clients keep their scopes. The stale test registrations were deleted.
+- An offline session ends after 30 days unused. It can be revoked in the Keycloak admin under the user's sessions or consents.
+
+## Live verification (2026-12-08)
+
+1. Claude Code: done. `claude mcp login --no-browser dnd` (sign-in through `localhost:8180`, driven by Playwright) succeeded. `claude -p` called `search_dnd` successfully, and the app log showed `tools/call` completing with `IsError = False`.
+   - After the `offline_access` change: a fresh login, then the browser SSO session was ended. 5.5 minutes later the access token had expired; `claude mcp get dnd` showed Connected and `search_dnd` returned results, so the refresh worked through the offline session.
+2. Claude Desktop on Windows: owner-assisted, pending.
+3. Web: done. Sign-in through `localhost:8180` lands on `/review`, and logout through the `localhost:8180` end-session works. The Pcc and ControlCenter issuers are unchanged.
+4. Personal key: done. A key created on `/mcp-access` listed all 20 tools. After revoking it, the same key got 401.
+
 ## Left to the builder
 
 - The Traefik router and service naming.
