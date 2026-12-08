@@ -187,7 +187,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         oidc.MapInboundClaims.Should().BeFalse();
         oidc.Scope.Should().Contain(["openid", "profile", "email"]);
         oidc.SignInScheme.Should().Be(CookieAuthenticationDefaults.AuthenticationScheme);
-        oidc.Authority.Should().Be("http://keycloak.pcc.localhost/realms/Dnd");
+        oidc.Authority.Should().Be("http://localhost:8180/realms/Dnd");
         oidc.ClientId.Should().Be("dnd-web");
         oidc.ClientSecret.Should().Be("test-secret");
         oidc.Events.OnTokenValidated.Should().NotBeNull();

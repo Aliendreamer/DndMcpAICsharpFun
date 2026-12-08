@@ -10,7 +10,14 @@ public sealed class KeycloakOptions
 {
     public const string SectionName = "Keycloak";
 
-    public string Authority { get; set; } = "http://keycloak.pcc.localhost/realms/Dnd";
+    /// <summary>Public realm URL: the token issuer and the address browsers are sent to.</summary>
+    public string Authority { get; set; } = "http://localhost:8180/realms/Dnd";
+
+    /// <summary>
+    /// Internal Keycloak origin (e.g. <c>http://keycloak.pcc.localhost</c>) the app uses for its own server-to-server
+    /// calls when the public <see cref="Authority"/> is not reachable from the app. Unset means no rewrite.
+    /// </summary>
+    public string? BackchannelUrl { get; set; }
     public string ClientId { get; set; } = "dnd-web";
 
     [Required(AllowEmptyStrings = false, ErrorMessage = "Keycloak:ClientSecret must be configured. Set the Keycloak__ClientSecret environment variable.")]

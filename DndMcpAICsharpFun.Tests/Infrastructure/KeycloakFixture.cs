@@ -27,6 +27,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
         new KeycloakBuilder("quay.io/keycloak/keycloak:26.0")
             .WithResourceMapping(FilePath.Of(Path.Combine(FixtureDir, "Dnd-test-realm.json")), DirectoryPath.Of("/opt/keycloak/data/import/"))
             .WithResourceMapping(FilePath.Of(Path.Combine(FixtureDir, "Other-test-realm.json")), DirectoryPath.Of("/opt/keycloak/data/import/"))
+            .WithResourceMapping(FilePath.Of(Path.Combine(FixtureDir, "DndFront-test-realm.json")), DirectoryPath.Of("/opt/keycloak/data/import/"))
             .WithCommand("--import-realm")
             .Build();
 
@@ -38,6 +39,16 @@ public sealed class KeycloakFixture : IAsyncLifetime
 
     /// <summary>Issuer / realm URL of the unrelated <c>Other</c> realm (wrong-issuer tests).</summary>
     public string OtherRealmAuthority => $"{BaseAddress}/realms/Other";
+
+    /// <summary>Public issuer of the <c>DndFront</c> realm (its frontendUrl, a closed port; never reachable directly).</summary>
+    public string FrontRealmPublicAuthority => "http://localhost:59999/realms/DndFront";
+
+    /// <summary>Realm URL of <c>DndFront</c> through the container address.</summary>
+    public string FrontRealmAuthority => $"{BaseAddress}/realms/DndFront";
+
+    /// <summary>Access token from the DndFront realm, fetched via the container address (its <c>iss</c> is the public URL).</summary>
+    public Task<string> GetFrontRealmAccessTokenAsync(CancellationToken ct) =>
+        RequestTokenAsync(FrontRealmAuthority, "dnd-test", AdminUser, ct);
 
     public async ValueTask InitializeAsync() => await Container.StartAsync();
 

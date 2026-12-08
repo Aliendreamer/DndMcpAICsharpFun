@@ -66,6 +66,7 @@ internal static class AuthExtensions
             {
                 var k = kc.Value;
                 o.Authority = k.Authority;
+                o.BackchannelHttpHandler = KeycloakBackchannelHandler.CreateOrNull(k);
                 o.Audience = k.McpAudience;
                 o.RequireHttpsMetadata = k.RequireHttpsMetadata;
                 o.MapInboundClaims = false;
@@ -92,6 +93,7 @@ internal static class AuthExtensions
             {
                 var k = kc.Value;
                 o.Authority = k.Authority;
+                o.BackchannelHttpHandler = KeycloakBackchannelHandler.CreateOrNull(k);
                 o.ClientId = k.ClientId;
                 o.ClientSecret = k.ClientSecret;
                 o.RequireHttpsMetadata = k.RequireHttpsMetadata;
@@ -123,7 +125,11 @@ internal static class AuthExtensions
             });
 
         // Startup-only reachability warning for the realm (never blocks or fails startup).
-        services.AddHttpClient(KeycloakDiscoveryCheck.ClientName).AddDndResilience(KeycloakDiscoveryCheck.Timeout);
+        services.AddHttpClient(KeycloakDiscoveryCheck.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(sp =>
+                KeycloakBackchannelHandler.CreateOrNull(sp.GetRequiredService<IOptions<KeycloakOptions>>().Value)
+                ?? new HttpClientHandler())
+            .AddDndResilience(KeycloakDiscoveryCheck.Timeout);
         services.AddHostedService<KeycloakDiscoveryCheck>();
 
         services.AddDndDataProtection(config);

@@ -54,17 +54,18 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
         _host.Dispose();
     }
 
-    private async Task<IHost> BuildHostAsync()
+    private async Task<IHost> BuildHostAsync(string? authority = null, string? backchannelUrl = null)
     {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Keycloak:Authority"] = kc.Authority,
-                ["Keycloak:RequireHttpsMetadata"] = "false",
-                ["Keycloak:ClientSecret"] = "test-secret",
-                ["Keycloak:McpAudience"] = KeycloakFixture.McpAudience,
-            })
-            .Build();
+        var settings = new Dictionary<string, string?>
+        {
+            ["Keycloak:Authority"] = authority ?? kc.Authority,
+            ["Keycloak:RequireHttpsMetadata"] = "false",
+            ["Keycloak:ClientSecret"] = "test-secret",
+            ["Keycloak:McpAudience"] = KeycloakFixture.McpAudience,
+        };
+        if (backchannelUrl is not null)
+            settings["Keycloak:BackchannelUrl"] = backchannelUrl;
+        var config = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
 
         var host = new HostBuilder()
             .ConfigureWebHost(web => web
@@ -186,6 +187,40 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
             .Should().Be($"User:{userId}:mcp-user:{userId}");
         service.StatusCode.Should().Be(HttpStatusCode.OK);
         (await service.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().StartWith("Service:");
+    }
+
+    private async Task<HttpStatusCode> FrontRealmStatusAsync(string? backchannelUrl)
+    {
+        using var host = await BuildHostAsync(kc.FrontRealmPublicAuthority, backchannelUrl);
+        using var client = host.GetTestClient();
+        var token = await kc.GetFrontRealmAccessTokenAsync(TestContext.Current.CancellationToken);
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/mcp");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var res = await client.SendAsync(req, TestContext.Current.CancellationToken);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+        return res.StatusCode;
+    }
+
+    [Fact]
+    public async Task Bearer_PublicIssuerViaBackchannel_Accepted() =>
+        (await FrontRealmStatusAsync(kc.BaseAddress)).Should().Be(HttpStatusCode.OK);
+
+    [Fact]
+    public async Task Bearer_PublicIssuerWithoutBackchannel_Rejected() =>
+        (await FrontRealmStatusAsync(null)).Should().Be(HttpStatusCode.Unauthorized);
+
+    [Fact]
+    public async Task Metadata_AdvertisesPublicAuthority_NotBackchannel()
+    {
+        using var host = await BuildHostAsync(kc.FrontRealmPublicAuthority, kc.BaseAddress);
+        using var client = host.GetTestClient();
+
+        var res = await client.GetAsync("/.well-known/oauth-protected-resource", TestContext.Current.CancellationToken);
+
+        res.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        body.Should().Contain(kc.FrontRealmPublicAuthority).And.NotContain(kc.BaseAddress);
+        await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
