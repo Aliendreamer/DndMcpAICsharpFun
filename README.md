@@ -176,7 +176,7 @@ This decrypts `Config/appsettings.Production.json` (which contains the admin API
 
 Sign-in is the Keycloak realm `Dnd` in the PersonalCommandCenter stack:
 
-1. Bring up the PersonalCommandCenter stack. The realm imports from `harness/keycloak/Dnd-realm.json`; Keycloak is served at `http://keycloak.pcc.localhost`.
+1. Bring up the PersonalCommandCenter stack. The realm imports from `harness/keycloak/Dnd-realm.json`; the `Dnd` realm's public address is `http://localhost:8180/realms/Dnd` (admin console at `http://keycloak.pcc.localhost`); in Docker the app reaches it through `Keycloak__BackchannelUrl`.
 2. In the Keycloak admin console, create your account in realm `Dnd` and give it the realm role `dnd-admin` if it should be an admin.
 3. Set `DND_KEYCLOAK_CLIENT_SECRET` in `.env` and set the same value as the secret of the `dnd-web` client in the realm.
 
