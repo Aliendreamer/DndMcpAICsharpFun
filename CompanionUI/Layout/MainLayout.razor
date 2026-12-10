@@ -6,23 +6,24 @@
 
 <div class="app-layout">
     <nav class="sidebar">
-        <div class="sidebar-brand">⚔ DnD Companion</div>
+        <div class="sidebar-brand">DnD Companion</div>
 
         <div class="sidebar-nav">
-            <NavLink href="/" Match="NavLinkMatch.All" ActiveClass="active">💬 Chat</NavLink>
-            <NavLink href="/campaigns" ActiveClass="active">🗺 Campaigns</NavLink>
-            <NavLink href="/heroes" ActiveClass="active">🦸 Heroes</NavLink>
-            <NavLink href="/scratch" ActiveClass="active">🎲 Scratchpad</NavLink>
-            <NavLink href="/mcp-access" ActiveClass="active">🔑 MCP access</NavLink>
+            <NavLink href="/" Match="NavLinkMatch.All" ActiveClass="active" title="Chat"><Icon Name="chat" /><span class="nav-label">Chat</span></NavLink>
+            <NavLink href="/library" ActiveClass="active" title="Library"><Icon Name="library" /><span class="nav-label">Library</span></NavLink>
+            <NavLink href="/campaigns" ActiveClass="active" title="Campaigns"><Icon Name="campaigns" /><span class="nav-label">Campaigns</span></NavLink>
+            <NavLink href="/heroes" ActiveClass="active" title="Heroes"><Icon Name="heroes" /><span class="nav-label">Heroes</span></NavLink>
+            <NavLink href="/scratch" ActiveClass="active" title="Scratchpad"><Icon Name="dice" /><span class="nav-label">Scratchpad</span></NavLink>
+            <NavLink href="/mcp-access" ActiveClass="active" title="MCP access"><Icon Name="key" /><span class="nav-label">MCP access</span></NavLink>
             @if (_isAdmin)
             {
-                <NavLink href="/review" ActiveClass="active">🔎 Review</NavLink>
+                <NavLink href="/review" ActiveClass="active" title="Review"><Icon Name="review" /><span class="nav-label">Review</span></NavLink>
             }
         </div>
 
         <div class="sidebar-footer">
             <span class="sidebar-username">@_username</span>
-            <a href="/logout" class="sidebar-logout">⏻ Logout</a>
+            <a href="/logout" class="sidebar-logout" title="Logout"><Icon Name="logout" /><span class="nav-label">Logout</span></a>
         </div>
     </nav>
 

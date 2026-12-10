@@ -1,0 +1,63 @@
+@page "/library"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using DndMcpAICsharpFun.Features.Library
+@attribute [Authorize]
+@inject IBookLibrary Books
+
+<PageTitle>Library</PageTitle>
+
+<div class="library-page">
+    <h1>Library</h1>
+
+    @if (_books is null)
+    {
+        <p class="library-note">Loading...</p>
+    }
+    else if (_books.Count == 0)
+    {
+        <p class="library-note">No books yet.</p>
+    }
+    else
+    {
+        @foreach (var (title, group) in Groups)
+        {
+            var inGroup = _books.Where(b => b.Group == group).ToList();
+            if (inGroup.Count == 0)
+            {
+                continue;
+            }
+            <section class="library-section">
+                <h2 class="library-heading">@title</h2>
+                <div class="library-grid">
+                    @foreach (var book in inGroup)
+                    {
+                        <a class="library-book" href="/library/@book.Key">
+                            <span class="library-cover">
+                                <img src="/books/@book.Key/pdf-pages/1/image?size=cover" alt="" loading="lazy"
+                                     onerror="this.style.display='none'" />
+                            </span>
+                            <span class="library-title">@book.Title</span>
+                        </a>
+                    }
+                </div>
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private static readonly (string Title, LibraryGroup Group)[] Groups =
+    [
+        ("2024 rules", LibraryGroup.Rules2024),
+        ("2014 rules", LibraryGroup.Rules2014),
+        ("Worlds", LibraryGroup.Worlds),
+    ];
+
+    private IReadOnlyList<LibraryBook>? _books;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _books = await Books.ListAsync(CancellationToken.None);
+    }
+}
