@@ -1750,6 +1750,19 @@
       "authentication": {}
     },
     {
+      "_id": "req_book_pdf_page_image",
+      "_type": "request",
+      "parentId": "fld_webui",
+      "name": "Book PDF page image (signed-in)",
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/books/PHB/pdf-pages/1/image?size=cover",
+      "description": "A PDF page by position (1-based, no printed-page offset) as a JPEG. size=page (1400 px wide, default) or cover (320 px wide). Needs the signed-in auth cookie. 404 for unknown book, page < 1, unknown size, or extractor failure. Own rate limit bookPages (240/min per user). Cache-Control: private, max-age=86400.",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {}
+    },
+    {
       "_id": "req_book_pdf",
       "_type": "request",
       "parentId": "fld_webui",

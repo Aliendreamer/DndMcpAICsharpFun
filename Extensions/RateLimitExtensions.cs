@@ -26,6 +26,19 @@ internal static class RateLimitExtensions
                     QueueLimit = 0,
                 }));
 
+            // Reader page images: a spread of pages loads many images at once, so it gets its own per-user budget.
+            var bookPagesPerMinute = config.GetValue("RateLimit:BookPagesPerMinute", 240);
+            options.AddPolicy("bookPages", context => RateLimitPartition.GetSlidingWindowLimiter(
+                PartitionKey(context),
+                _ => new SlidingWindowRateLimiterOptions
+                {
+                    PermitLimit = bookPagesPerMinute,
+                    Window = TimeSpan.FromMinutes(1),
+                    SegmentsPerWindow = 6,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                    QueueLimit = 0,
+                }));
+
             // Public retrieval surface: tighter per-client budget for anonymous, unauthenticated calls.
             var retrievalPerMinute = config.GetValue("RateLimit:RetrievalRequestsPerMinute", 30);
             options.AddPolicy("retrieval", context => RateLimitPartition.GetSlidingWindowLimiter(

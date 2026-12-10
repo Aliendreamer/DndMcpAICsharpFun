@@ -448,5 +448,10 @@ GET {{baseUrl}}/logout
 ### Needs a browser session (log in via /login first); 404 for unknown book, page < 1, no page offset, or extractor failure.
 GET {{baseUrl}}/books/PHB/pages/228/image
 
+### Book PDF page image — a PDF page by position (1-based, no printed-page offset) as a JPEG (signed-in cookie user).
+### size=page (1400 px wide, default) or cover (320 px wide); anything else is 404. Own rate limit "bookPages" (240/min per user).
+### 404 for unknown book, page < 1, unknown size, or extractor failure. Cache-Control private, 1 day.
+GET {{baseUrl}}/books/PHB/pdf-pages/1/image?size=cover
+
 ### Book PDF — the whole book file (signed-in cookie user; supports Range requests)
 GET {{baseUrl}}/books/PHB/pdf

@@ -32,6 +32,11 @@ public interface IBookExtractorClient
     Task<ExtractorJobStatus> GetStatusAsync(string jobId, CancellationToken ct);
     Task<ExtractorResult> GetResultAsync(string jobId, CancellationToken ct);
     Task<byte[]> GetPageImageAsync(string pdfPath, int page, CancellationToken ct);
+
+    /// <summary>A PDF page (1-based, by position) as a JPEG; <paramref name="size"/> is <c>page</c> or <c>cover</c>.</summary>
+    Task<byte[]> GetPageJpegAsync(string pdfPath, int page, string size, CancellationToken ct);
+
+    Task<int> GetPageCountAsync(string pdfPath, CancellationToken ct);
 }
 
 /// <summary>HTTP client for the Python book-extractor service (<c>Tools/BookExtractor</c>).</summary>
@@ -65,6 +70,19 @@ public sealed class BookExtractorClient(HttpClient http) : IBookExtractorClient
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
+
+    public async Task<byte[]> GetPageJpegAsync(string pdfPath, int page, string size, CancellationToken ct)
+    {
+        using var response = await http.GetAsync(
+            $"/page-image?pdfPath={Uri.EscapeDataString(pdfPath)}&page={page}&size={Uri.EscapeDataString(size)}", ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    private sealed record PageCountResponse(int Pages);
+
+    public async Task<int> GetPageCountAsync(string pdfPath, CancellationToken ct) =>
+        (await GetJsonAsync<PageCountResponse>($"/page-count?pdfPath={Uri.EscapeDataString(pdfPath)}", ct)).Pages;
 
     private async Task<T> GetJsonAsync<T>(string url, CancellationToken ct)
     {
