@@ -165,6 +165,49 @@ public sealed class BookLibraryTests : IDisposable
     }
 
     [Fact]
+    public async Task Entries_skip_a_bad_entry_alone()
+    {
+        _records.Add(Rec("PHB", "PlayerHandbook 2014"));
+        File.WriteAllText(Path.Combine(_canonical, "phb14.json"), Canonical(
+            """{"name":"Wizard","type":"Class","page":113,"disposition":"Accepted"}""",
+            """{"name":"RomanPage","type":"Spell","page":"xii","disposition":"Accepted"}""",
+            """{"name":"HalfPage","type":"Spell","page":12.5,"disposition":"Accepted"}""",
+            """{"name":5,"type":"Spell","page":7,"disposition":"Accepted"}""",
+            """{"name":"TypeNumber","type":3,"page":7,"disposition":"Accepted"}""",
+            "\"not an object\"",
+            """{"name":"Fireball","type":"Spell","page":241,"disposition":"Accepted"}"""));
+
+        var entries = await Build().EntriesAsync("PHB", TestContext.Current.CancellationToken);
+
+        entries.Select(e => e.Name).Should().Equal("Fireball", "Wizard");
+    }
+
+    [Theory]
+    [MemberData(nameof(BadExtractorResults))]
+    public async Task PageCount_null_for_bad_extractor_result_then_recovers(Exception? failure, int count)
+    {
+        Stored("PHB");
+        var calls = 0;
+        _extractor.GetPageCountAsync("PHB.pdf", Arg.Any<CancellationToken>()).Returns(_ =>
+            ++calls == 1
+                ? (failure is null ? Task.FromResult(count) : Task.FromException<int>(failure))
+                : Task.FromResult(352));
+        var lib = Build();
+
+        (await lib.PageCountAsync("PHB", TestContext.Current.CancellationToken)).Should().BeNull();
+        (await lib.PageCountAsync("PHB", TestContext.Current.CancellationToken)).Should().Be(352);
+        calls.Should().Be(2);
+    }
+
+    public static TheoryData<Exception?, int> BadExtractorResults => new()
+    {
+        { new InvalidOperationException("empty body"), 0 },
+        { new System.Text.Json.JsonException("bad body"), 0 },
+        { null, 0 },
+        { null, -3 },
+    };
+
+    [Fact]
     public async Task PageCount_propagates_caller_cancellation()
     {
         Stored("PHB");

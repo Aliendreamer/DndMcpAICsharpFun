@@ -48,11 +48,8 @@ public sealed class BookLibrary(
     IOptions<EntityIngestionOptions> entityIngestion,
     IFusionCache cache) : IBookLibrary
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
-    private sealed record CanonicalFile(List<CanonicalEntry>? Entities);
-
-    private sealed record CanonicalEntry(string? Name, string? Type, int? Page, string? Disposition);
+    private static string? Text(JsonElement obj, string property) =>
+        obj.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
     public async Task<IReadOnlyList<LibraryBook>> ListAsync(CancellationToken ct) =>
         await CachedAsync("list", async () =>
@@ -84,10 +81,12 @@ public sealed class BookLibrary(
         try
         {
             var count = await extractor.GetPageCountAsync(Path.GetRelativePath(ingestion.Value.BooksPath, path), ct);
+            if (count < 1) return null;
             await cache.SetAsync(cacheKey, count, token: ct);
             return count;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or TimeoutRejectedException
+                                       or InvalidOperationException or JsonException
                                    && !ct.IsCancellationRequested)
         {
             return null;
@@ -160,16 +159,23 @@ public sealed class BookLibrary(
         try
         {
             await using var stream = File.OpenRead(path);
-            var file = await JsonSerializer.DeserializeAsync<CanonicalFile>(stream, Json, ct);
-            if (file?.Entities is null) return null;
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("entities", out var all) || all.ValueKind != JsonValueKind.Array) return null;
 
             var entries = new List<BookEntry>();
-            foreach (var e in file.Entities)
+            foreach (var e in all.EnumerateArray())
             {
+                // One entry of the wrong shape is skipped on its own; the rest of the book still reads.
+                if (e.ValueKind != JsonValueKind.Object
+                    || Text(e, "name") is not { } name
+                    || !e.TryGetProperty("page", out var pageEl) || pageEl.ValueKind != JsonValueKind.Number
+                    || !pageEl.TryGetInt32(out var page) || page < 1
+                    || !Enum.TryParse<EntityType>(Text(e, "type"), ignoreCase: true, out var type)) continue;
                 // A missing disposition reads as Accepted, the enum's default in the canonical model.
-                if (e.Name is null || e.Page is not > 0 || e.Disposition is not (null or nameof(EntityDisposition.Accepted))
-                    || !Enum.TryParse<EntityType>(e.Type, ignoreCase: true, out var type)) continue;
-                entries.Add(new BookEntry(e.Name, type, e.Page.Value));
+                if (e.TryGetProperty("disposition", out var disp)
+                    && !(disp.ValueKind == JsonValueKind.String && disp.GetString() == nameof(EntityDisposition.Accepted))) continue;
+                entries.Add(new BookEntry(name, type, page));
             }
 
             return entries.OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
