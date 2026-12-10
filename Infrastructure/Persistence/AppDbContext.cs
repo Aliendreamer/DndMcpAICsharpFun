@@ -33,6 +33,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Combat> Combats => Set<Combat>();
     public DbSet<Combatant> Combatants => Set<Combatant>();
     public DbSet<McpApiKey> McpApiKeys => Set<McpApiKey>();
+    public DbSet<BookReadingPosition> BookReadingPositions => Set<BookReadingPosition>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -69,6 +70,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(k => k.KeyHash).IsRequired().HasMaxLength(64);
             e.Property(k => k.Prefix).IsRequired().HasMaxLength(16);
             e.HasOne<User>().WithMany().HasForeignKey(k => k.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BookReadingPosition>(e =>
+        {
+            e.HasIndex(p => new { p.UserId, p.BookKey }).IsUnique();
+            e.Property(p => p.BookKey).IsRequired().HasMaxLength(20);
+            e.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Campaign>(e =>

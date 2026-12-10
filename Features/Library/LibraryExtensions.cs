@@ -13,6 +13,7 @@ public static class LibraryExtensions
             .WithDefaultEntryOptions(o => o.Duration = TimeSpan.FromHours(1));
         services.AddScoped<IBookLibrary>(sp => ActivatorUtilities.CreateInstance<BookLibrary>(
             sp, sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName)));
+        services.AddSingleton<IReadingPositionRepository, ReadingPositionRepository>();
         return services;
     }
 }

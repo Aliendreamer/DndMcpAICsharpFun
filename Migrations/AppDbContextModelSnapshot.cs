@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207133930_KeycloakUsers";
+    public override string LastMigrationId => "20261210193747_BookReadingPositions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -76,6 +76,36 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Term");
 
                 b.ToTable("Bm25TermStats");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.BookReadingPosition", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("BookKey")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<int>("PdfPage")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("UserId")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId", "BookKey")
+                    .IsUnique();
+
+                b.ToTable("BookReadingPositions");
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.Campaign", b =>
@@ -656,6 +686,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("CombatId");
 
                 b.ToTable("Combatants");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.BookReadingPosition", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.McpApiKey", b =>
