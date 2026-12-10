@@ -38,7 +38,7 @@ public sealed class BookPagesEndpointsTests : IDisposable
         }
     }
 
-    private async Task<HttpClient> BuildAsync(IBookFileLocator locator, IBookExtractorClient extractor, int globalLimit = 1000)
+    private async Task<HttpClient> BuildAsync(IBookFileLocator locator, IBookExtractorClient extractor, int globalLimit = 1000, int pageLimit = 1000)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -49,6 +49,7 @@ public sealed class BookPagesEndpointsTests : IDisposable
         builder.Services.AddAuthorization();
         builder.Services.AddRateLimiter(o =>
         {
+            o.RejectionStatusCode = (int)HttpStatusCode.TooManyRequests;
             o.AddFixedWindowLimiter("global", l =>
             {
                 l.PermitLimit = globalLimit;
@@ -56,7 +57,7 @@ public sealed class BookPagesEndpointsTests : IDisposable
             });
             o.AddFixedWindowLimiter("bookPages", l =>
             {
-                l.PermitLimit = 1000;
+                l.PermitLimit = pageLimit;
                 l.Window = TimeSpan.FromMinutes(1);
             });
         });
@@ -186,7 +187,7 @@ public sealed class BookPagesEndpointsTests : IDisposable
         var (loc, ex) = Fakes(MakePdf());
         var client = await BuildAsync(loc, ex);
         client.DefaultRequestHeaders.Remove("X-Test-User");
-        (await client.GetAsync("/books/PHB/pdf-pages/1/image", TestContext.Current.CancellationToken)).StatusCode.Should().NotBe(HttpStatusCode.OK);
+        (await client.GetAsync("/books/PHB/pdf-pages/1/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -197,6 +198,17 @@ public sealed class BookPagesEndpointsTests : IDisposable
         var client = await BuildAsync(loc, ex, globalLimit: 1);
         for (var i = 1; i <= 3; i++)
             (await client.GetAsync($"/books/PHB/pdf-pages/{i}/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task PdfPage_over_the_book_pages_limit_is_429()
+    {
+        var (loc, ex) = Fakes(MakePdf());
+        ex.GetPageJpegAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Jpeg);
+        var client = await BuildAsync(loc, ex, pageLimit: 2);
+        for (var i = 1; i <= 2; i++)
+            (await client.GetAsync($"/books/PHB/pdf-pages/{i}/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.GetAsync("/books/PHB/pdf-pages/3/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
     }
 
     [Fact]
@@ -222,7 +234,7 @@ public sealed class BookPagesEndpointsTests : IDisposable
         var (loc, ex) = Fakes(MakePdf());
         var client = await BuildAsync(loc, ex);
         client.DefaultRequestHeaders.Remove("X-Test-User");
-        (await client.GetAsync("/books/PHB/pdf", TestContext.Current.CancellationToken)).StatusCode.Should().NotBe(HttpStatusCode.OK);
-        (await client.GetAsync("/books/PHB/pages/5/image", TestContext.Current.CancellationToken)).StatusCode.Should().NotBe(HttpStatusCode.OK);
+        (await client.GetAsync("/books/PHB/pdf", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await client.GetAsync("/books/PHB/pages/5/image", TestContext.Current.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 }

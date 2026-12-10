@@ -200,6 +200,20 @@ def test_threads_honoured_in_process(tmp_path, monkeypatch):
     monkeypatch.delenv("BOOKEXTRACTOR_OCR_THREADS", raising=False)
 
 
+def test_pdf_sha256_is_cached_until_the_file_changes(tmp_path, monkeypatch):
+    pdf = _blank_pdf(tmp_path / "h.pdf", 1)
+    reader_mod._sha256_of.cache_clear()
+    first = pdf_sha256(pdf)
+    hashed = []
+    real = reader_mod.hashlib.sha256
+    monkeypatch.setattr(reader_mod.hashlib, "sha256", lambda *a: hashed.append(1) or real(*a))
+    assert pdf_sha256(pdf) == first
+    assert hashed == []  # the second call did not read the file again
+    _blank_pdf(pdf, 2)  # replaced: another size and mtime
+    assert pdf_sha256(pdf) != first
+    assert hashed == [1]
+
+
 def test_scan_page_layer_is_capped(tmp_path):
     pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 100, 100), False)
     pix.set_rect(pix.irect, (255, 255, 255))

@@ -129,6 +129,7 @@
     private CancellationTokenSource? _saveCts;
     private ReadingPositionSaver Saver = null!;
     private bool _disposed;
+    private bool _clearQuery;
     private int _loadGen;
 
     private string? _urlKey;
@@ -191,6 +192,7 @@
             if (requested is not null && pageChanged)
             {
                 GoTo(ReaderStart.Page(requested, _pdfPage, _pageCount, p => BookCatalog.PdfPage(_key, p)));
+                _clearQuery = true;
             }
             return;
         }
@@ -231,7 +233,8 @@
             try
             {
                 saved = await Positions.GetAsync(userId, book.Key, ct);
-                allowed = true;
+                // an unknown page count (extractor down) could save a place that does not exist
+                allowed = count is not null;
             }
             catch (Exception ex) when (!_lifetime.IsCancellationRequested)
             {
@@ -252,6 +255,7 @@
             _pdfPage = ReaderStart.Page(requested, saved, count, p => BookCatalog.PdfPage(_key, p));
             SyncBox();
             _book = book;
+            _clearQuery = requested is not null;
             ScheduleSave();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
@@ -295,6 +299,14 @@
             {
                 // the circuit is gone or the call was cut off; nothing to listen for
             }
+        }
+        if (_clearQuery && _book is not null)
+        {
+            // the page is applied: drop ?page= from the address bar (no navigation), and forget it so
+            // the same ?page= asked for again is a change
+            _clearQuery = false;
+            _urlPage = null;
+            await ScriptAsync("bookReader.clearQuery");
         }
         if (_scrollPending && _book is not null)
         {
@@ -463,10 +475,18 @@
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
-        await FlushAsync();
+        // stop the script first: no turn lands during the save, and its late stop cannot reach a newer reader
         _disposed = true;
-        _lifetime.Cancel();
         await StopScriptAsync();
+        try
+        {
+            await FlushAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+        {
+            Log.LogWarning("The final reading position save did not finish in time");
+        }
+        _lifetime.Cancel();
         _ref?.Dispose();
         _lifetime.Dispose();
     }

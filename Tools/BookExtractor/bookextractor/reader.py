@@ -1,6 +1,7 @@
 """Read a PDF into Pages: cached OCR, or the embedded text layer when it is good enough."""
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import multiprocessing
@@ -44,12 +45,19 @@ _VOWEL = re.compile(r"[aeiouyAEIOUY]")
 _EDGE = re.compile(r"^[^\w]+|[^\w]+$")
 
 
-def pdf_sha256(path: Path) -> str:
+@functools.lru_cache(maxsize=64)
+def _sha256_of(path: str, mtime_ns: int, size: int) -> str:
+    # mtime_ns and size are only the cache key: a replaced file gets a new hash
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def pdf_sha256(path: Path) -> str:
+    st = os.stat(path)
+    return _sha256_of(str(path), st.st_mtime_ns, st.st_size)
 
 
 def _is_scan_page(page: pymupdf.Page) -> bool:

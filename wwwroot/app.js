@@ -22,6 +22,8 @@ window.bookReader = (() => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
         if (ignored(e.target)) return;
         e.preventDefault();
+        // a held key repeats: one turn per press, or the image allowance is gone in seconds
+        if (e.repeat) return;
         turn(e.key === "ArrowRight" ? 1 : -1);
     };
 
@@ -38,6 +40,10 @@ window.bookReader = (() => {
             return query.matches;
         },
         turn,
+        // the ?page= that opened the book is spent: a reload must not reopen there
+        clearQuery: () => {
+            if (location.search) history.replaceState(history.state, "", location.pathname);
+        },
         // a zoomed spread keeps its scroll across a turn: bring the top-left of the current page into view
         showCurrent: () => {
             const stage = document.querySelector(".bookreader-stage");
