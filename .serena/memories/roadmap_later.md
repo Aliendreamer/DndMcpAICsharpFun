@@ -52,12 +52,14 @@ AsyncState/AmbientMetadata/AutoActivation/ObjectPool/HeaderParsing = no.
    Claude Code CAN'T finish the OAuth: it refuses a non-https token endpoint (only localhost exempt) → stays on
    personal keys. Live accounts test/test (dnd-admin), player/player.
 
-**NEXT (owner-agreed 2026-12-08): serve the `Dnd` realm over https** — add a Traefik `:443` entrypoint with an mkcert
-cert in PCC (http `:80` stays, other realms/apps untouched), set the Dnd realm's own Frontend URL to
-`https://keycloak.pcc.localhost`, app Authority https + container trusts the mkcert CA, response_mode=query (avoid
-Chrome's https→http form warning), Claude Code via NODE_EXTRA_CA_CERTS. FIRST confirm Keycloak 26.0.8 honours a
-per-realm Frontend URL alongside the fixed `KC_HOSTNAME`. Then retry `claude mcp login --no-browser dnd`. Start with
-brainstorming.
+3. ✅ **DONE 2026-12-08 — MCP clients sign in through Keycloak** (archived
+   `openspec/changes/archive/2026-12-08-keycloak-localhost-issuer`). Owner REJECTED https/mkcert for dev ("no need for
+   https"; https waits until deployment). Instead the `Dnd` realm's public address is `http://localhost:8180` (realm
+   `frontendUrl` + Traefik `:8180` entrypoint, PCC 5da3450); the app calls Keycloak through `Keycloak__BackchannelUrl`.
+   `offline_access` is a realm DEFAULT scope (PCC d6bb09c) so MCP sign-ins survive web logout (30 days unused).
+   Live: Claude Code login + search_dnd, Claude Desktop (owner confirmed), web, personal keys.
+
+**NEXT:** nothing queued from this thread — ask the owner (later items below; https for Keycloak = with the prod compose).
 
 **Later items, in order:**
 - **Later (owner 2026-12-05): MCP OAuth via the existing Keycloak** — MCP SDK 2.x has hardened OAuth (RFC 9207 issuer
@@ -96,6 +98,16 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     Guide, 6 Plane Shift booklets and other small ones ~150k. Listed apart (non-game material, probably skip — confirm):
     3 cookbooks (Heroes' Feast ×2, Puncheons and Flagons), crochet patterns, the tarot deck, the Deck of Many Things card
     list. Not started; pick order with the owner, then the book-ingestion skill (always pass `fivetoolsSourceKey`).
+    **OWNER IS LOOKING FOR THESE 5 PDFs (2026-12-10)** — no PDF in books/, so blocked until the owner adds them:
+    (1) Forgotten Realms: Adventures in Faerûn (2025, `FRAiF`, 42 monsters); (2) Forgotten Realms: Heroes of Faerûn
+    (2025, `FRHoF`); (3) Eberron: Forge of the Artificer (2025, `EFA`); (4) Volo's Guide to Monsters (2014, `VGM`, 143
+    monsters, mostly reprinted in MPMM); (5) Mythic Odysseys of Theros (2014 rules, `MOT`, 51 monsters). The three 2025
+    books use 2024 rules and may need new 2024 layouts plus `systems.SYSTEM_BY_SOURCE` entries.
+    PARKED 2026-12-10: the owner couldn't find the official Theros book for free; wait until the owner brings a PDF.
+    WARNING, two files in books/ are NOT the Theros book, do not register them (this also corrects item 0c):
+    mythic-odysseys-of-theros.pdf (9-page "Wrath of the Forsaken" handout, now also damaged) and A_Theros_Bestiary_*.pdf
+    (268-page fan-made DMs Guild book, ~348 stat blocks, unofficial, no 5etools data).
+    First check every new PDF is the real book (page count, contents).
 0c. UNREGISTERED PDFs IN books/ (owner, 2026-12-05): five PDFs sit in books/ but were never registered/ingested — Mythic Odysseys of Theros + Magic Items by Rarity (owner: "probably yes", likely worth registering + extracting; Theros 5etools key MOT), Player's Basic Rules + Dungeon Master's Basic Rules + System Reference Document (owner: "mostly noise" — overlap the PHB/DMG; decide, probably skip). Review each, then use the book-ingestion skill for the keepers. (Same day: 25 duplicate PDF copies + dead Marker caches deleted.)
 
 1b. Standalone desktop app — a separate desktop client (owner, 2026-11-08); brainstorm together with the mobile app (shared client? MAUI covers both).
