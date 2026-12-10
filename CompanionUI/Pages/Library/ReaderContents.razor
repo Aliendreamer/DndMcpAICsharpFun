@@ -1,0 +1,73 @@
+@using DndMcpAICsharpFun.Features.Library
+
+<aside class="bookreader-contents" aria-label="Contents">
+    <div class="bookreader-contents-head">
+        <input type="text" class="bookreader-search" placeholder="Search this book" aria-label="Search this book"
+               value="@_search" @oninput="OnSearch" />
+        <button type="button" class="bookreader-iconbtn" aria-label="Close contents" title="Close contents"
+                @onclick="() => OnClose.InvokeAsync()">
+            <Icon Name="close" />
+        </button>
+    </div>
+    <div class="bookreader-contents-list">
+        @if (Searching)
+        {
+            @if (_results.Count == 0)
+            {
+                <p class="bookreader-contents-note">Nothing found</p>
+            }
+            else
+            {
+                @foreach (var (entry, index) in _results.Select((e, i) => (e, i)))
+                {
+                    <button type="button" class="bookreader-contents-item" @key="index" @onclick="() => Choose(entry.PdfPage)">
+                        <span class="bookreader-contents-name">@entry.Name</span>
+                        <span class="bookreader-contents-type">@entry.Type</span>
+                    </button>
+                }
+            }
+        }
+        else if (Chapters.Count > 0)
+        {
+            @foreach (var (chapter, index) in Chapters.Select((c, i) => (c, i)))
+            {
+                <button type="button" class="bookreader-contents-item" @key="index" @onclick="() => Choose(chapter.PdfPage)">
+                    <span class="bookreader-contents-name">@chapter.Name</span>
+                </button>
+            }
+        }
+    </div>
+</aside>
+
+@code {
+    private const int MaxResults = 50;
+
+    [Parameter, EditorRequired] public IReadOnlyList<BookChapter> Chapters { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<BookEntry> Entries { get; set; } = [];
+    [Parameter] public EventCallback<int> OnChoose { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string _search = "";
+    private IReadOnlyList<BookEntry> _results = [];
+
+    private bool Searching => !string.IsNullOrWhiteSpace(_search);
+
+    private void OnSearch(ChangeEventArgs e)
+    {
+        _search = e.Value?.ToString() ?? "";
+        Refresh();
+    }
+
+    // a new book's entries can arrive while a search is typed
+    protected override void OnParametersSet() => Refresh();
+
+    private void Refresh()
+    {
+        var term = _search.Trim();
+        _results = term.Length == 0
+            ? []
+            : Entries.Where(x => x.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).Take(MaxResults).ToList();
+    }
+
+    private Task Choose(int pdfPage) => OnChoose.InvokeAsync(pdfPage);
+}

@@ -1380,3 +1380,89 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 .mcp-key-list .hero-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mcp-row-actions { display: flex; gap: var(--s2); flex: none; }
 .mcp-copy-failed { color: var(--hp); }
+
+/* ============ book reader ============
+   fills .main-content (which has no padding); the window never scrolls — only a zoomed spread scrolls, inside .bookreader-stage */
+.bookreader { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--ink); }
+.bookreader-note { padding: var(--s5) var(--s6); color: var(--muted); }
+.bookreader-toolbar {
+    position: relative; display: flex; align-items: center; gap: var(--s2); flex: none; min-width: 0;
+    padding: var(--s1) var(--s3); background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.bookreader-title {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: var(--fs-sm); font-weight: 600; color: var(--text);
+}
+.bookreader-nav { display: inline-flex; align-items: center; gap: var(--s1); flex: none; }
+.bookreader-zoom { display: inline-flex; align-items: center; gap: var(--s1); flex: none; }
+.bookreader-iconbtn {
+    display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px;
+    padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); cursor: pointer;
+    transition: background .12s ease, color .12s ease;
+}
+.bookreader-iconbtn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.bookreader-iconbtn[aria-pressed="true"] { color: var(--ember); }
+.bookreader-iconbtn:disabled { opacity: .35; cursor: default; }
+.bookreader-toolbar .bookreader-pagebox { width: 56px; padding: 4px 6px; text-align: center; font-family: var(--font-data); }
+.bookreader-of { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.bookreader-boxerror {
+    position: absolute; top: 100%; right: var(--s3); z-index: 6; margin-top: var(--s1); padding: var(--s1) var(--s3);
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm);
+    color: var(--hp); font-size: var(--fs-xs);
+}
+
+.bookreader-body { position: relative; flex: 1; min-height: 0; display: flex; }
+.bookreader-view { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }
+.bookreader-stage { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: auto; padding: var(--s2); }
+.bookreader-spread {
+    display: flex; flex: none; margin: auto; height: calc(var(--bookreader-zoom) * 100%);
+    box-shadow: var(--shadow);
+}
+.bookreader-spread.bookreader-fit { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.bookreader-page { display: flex; align-items: center; justify-content: center; height: 100%; min-width: 0; background: var(--surface); }
+.bookreader-current { background: var(--surface); }
+.bookreader-image { display: block; height: 100%; width: auto; max-width: none; background: var(--surface); }
+.bookreader-fit .bookreader-image { max-width: 100%; object-fit: contain; }
+.bookreader-missing {
+    display: flex; align-items: center; justify-content: center; height: 100%; aspect-ratio: 7 / 9;
+    padding: var(--s4); text-align: center; color: var(--muted); font-size: var(--fs-sm);
+    background: var(--surface); border: 1px solid var(--border);
+}
+.bookreader-preload { display: none; }
+
+/* large, quiet previous/next areas over the page edges */
+.bookreader-turn {
+    position: absolute; top: 0; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: center;
+    width: clamp(48px, 8vw, 110px); padding: 0; border: 0; background: transparent; color: var(--muted);
+    opacity: .3; cursor: pointer; transition: opacity .15s ease, background .15s ease;
+}
+.bookreader-turn:hover { opacity: 1; background: rgba(14, 16, 24, .45); }
+.bookreader-turn--prev { left: 0; }
+.bookreader-turn--next { right: var(--s4); }
+.bookreader-turn svg.icon { width: 36px; height: 36px; }
+
+.bookreader-contents {
+    display: flex; flex-direction: column; flex: none; width: 300px; min-height: 0;
+    background: var(--surface); border-right: 1px solid var(--border);
+}
+.bookreader-contents-head { display: flex; align-items: center; gap: var(--s2); flex: none; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--border); }
+.bookreader-contents .bookreader-search { flex: 1; min-width: 0; }
+.bookreader-contents-list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s1) 0; }
+.bookreader-contents-item {
+    display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); width: 100%;
+    padding: var(--s2) var(--s3); border: 0; background: transparent; color: var(--text); text-align: left;
+    font-size: var(--fs-sm); cursor: pointer;
+}
+.bookreader-contents-item:hover { background: var(--surface-2); }
+.bookreader-contents-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bookreader-contents-type { flex: none; font-size: var(--fs-xs); color: var(--muted); }
+.bookreader-contents-note { padding: var(--s3); color: var(--muted); font-size: var(--fs-sm); }
+
+/* narrow screens: one page at a time, and the contents cover the pages */
+@media (max-width: 820px) {
+    .bookreader-page:not(.bookreader-current) { display: none; }
+    .bookreader-contents { position: absolute; inset: 0; z-index: 5; width: auto; border-right: 0; }
+    .bookreader-toolbar { gap: var(--s1); padding: var(--s1) var(--s2); }
+    .bookreader-toolbar .bookreader-pagebox { width: 44px; }
+    .bookreader-turn { width: 40px; }
+}

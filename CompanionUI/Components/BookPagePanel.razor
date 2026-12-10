@@ -7,6 +7,7 @@
         <span class="reader-actions">
             <button type="button" class="btn btn--ghost" disabled="@(_page <= 1)" @onclick="Prev" title="Previous page">‹</button>
             <button type="button" class="btn btn--ghost" @onclick="Next" title="Next page">›</button>
+            <a class="btn btn--ghost" href="/library/@Book?page=@_page">Read in book</a>
             @if (PdfLink is not null)
             {
                 <a class="btn btn--ghost" href="@PdfLink" target="_blank" rel="noopener">Open book ↗</a>

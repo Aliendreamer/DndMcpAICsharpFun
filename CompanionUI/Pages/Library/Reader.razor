@@ -1,0 +1,464 @@
+@page "/library/{Key}"
+@* No prerender: the position and the page images are only wanted once the circuit is up. *@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using DndMcpAICsharpFun.Features.Library
+@using DndMcpAICsharpFun.Features.Retrieval
+@attribute [Authorize]
+@implements IAsyncDisposable
+@inject IBookLibrary Books
+@inject IReadingPositionRepository Positions
+@inject IJSRuntime JS
+@inject TimeProvider Time
+@inject ILogger<Reader> Log
+
+<PageTitle>@(_book?.Title ?? "Library")</PageTitle>
+
+<div class="bookreader">
+    @if (_failed)
+    {
+        <p class="bookreader-note">The book could not be loaded.</p>
+    }
+    else if (_notFound)
+    {
+        <div class="bookreader-note">
+            <p>Book not found</p>
+            <a href="/library">Back to the Library</a>
+        </div>
+    }
+    else if (_book is null)
+    {
+        <p class="bookreader-note">Loading...</p>
+    }
+    else
+    {
+        <div class="bookreader-toolbar">
+            <button type="button" class="bookreader-iconbtn" aria-label="Contents" title="Contents"
+                    aria-pressed="@(_contentsOpen ? "true" : "false")" @onclick="ToggleContents">
+                <Icon Name="contents" />
+            </button>
+            <span class="bookreader-title" title="@_book.Title">@_book.Title</span>
+            <span class="bookreader-nav">
+                <button type="button" class="bookreader-iconbtn" aria-label="Previous page" title="Previous page"
+                        @onclick="() => TurnByScriptAsync(-1)">
+                    <Icon Name="left" />
+                </button>
+                <input type="text" inputmode="numeric" class="bookreader-pagebox" aria-label="Page number"
+                       value="@_boxText" @oninput="OnBoxInput" @onkeydown="OnBoxKey" />
+                @if (PrintedTotal is { } total)
+                {
+                    <span class="bookreader-of">of @total</span>
+                }
+                <button type="button" class="bookreader-iconbtn" aria-label="Next page" title="Next page"
+                        @onclick="() => TurnByScriptAsync(1)">
+                    <Icon Name="right" />
+                </button>
+            </span>
+            <span class="bookreader-zoom">
+                <button type="button" class="bookreader-iconbtn" aria-label="Zoom out" title="Zoom out"
+                        disabled="@(_zoom == 0)" @onclick="() => ZoomBy(-1)">
+                    <Icon Name="zoom-out" />
+                </button>
+                <button type="button" class="bookreader-iconbtn" aria-label="Zoom in" title="Zoom in"
+                        disabled="@(_zoom == ZoomScales.Length - 1)" @onclick="() => ZoomBy(1)">
+                    <Icon Name="zoom-in" />
+                </button>
+            </span>
+            @if (_boxError is not null)
+            {
+                <span class="bookreader-boxerror" role="alert">@_boxError</span>
+            }
+        </div>
+        <div class="bookreader-body">
+            @if (_contentsOpen)
+            {
+                <ReaderContents @key="_key" Chapters="_chapters" Entries="_entries" OnChoose="Choose"
+                                OnClose="CloseContents" />
+            }
+            <div class="bookreader-view">
+                <button type="button" class="bookreader-turn bookreader-turn--prev" aria-label="Previous page"
+                        @onclick="() => TurnByScriptAsync(-1)">
+                    <Icon Name="left" />
+                </button>
+                <div class="bookreader-stage">
+                    <div class="bookreader-spread @(_zoom == 0 ? "bookreader-fit" : "")"
+                         style="--bookreader-zoom:@ZoomScales[_zoom]">
+                        @foreach (var p in Spread)
+                        {
+                            <div @key="p" class="bookreader-page @(p == _pdfPage ? "bookreader-current" : "")">
+                                @if (_failedPages.Contains(p))
+                                {
+                                    <div class="bookreader-missing">Page not available</div>
+                                }
+                                else
+                                {
+                                    <img class="bookreader-image" alt="@($"{_book.Title} page {p}")" src="@ImageUrl(p)"
+                                         @onerror="() => OnImageError(p)" />
+                                }
+                            </div>
+                        }
+                    </div>
+                    @foreach (var p in Upcoming)
+                    {
+                        <img @key="@($"next-{p}")" class="bookreader-preload" alt="" aria-hidden="true" src="@ImageUrl(p)" />
+                    }
+                </div>
+                <button type="button" class="bookreader-turn bookreader-turn--next" aria-label="Next page"
+                        @onclick="() => TurnByScriptAsync(1)">
+                    <Icon Name="right" />
+                </button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan SaveTimeout = TimeSpan.FromSeconds(10);
+    private const int UnknownCount = 100_000;
+    // the page's height is the reader's at 100; the rest scale it
+    private static readonly string[] ZoomScales = ["1", "1.25", "1.5", "2"];
+
+    [Parameter] public string Key { get; set; } = "";
+    [Parameter, SupplyParameterFromQuery(Name = "page")] public string? Page { get; set; }
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly HashSet<int> _failedPages = [];
+    private DotNetObjectReference<Reader>? _ref;
+    private CancellationTokenSource? _saveCts;
+    private bool _disposed;
+    private int _loadGen;
+
+    private string? _urlKey;
+    private string? _urlPage;
+    private bool _failed;
+    private bool _notFound;
+    private LibraryBook? _book;
+    private string _key = "";
+    private int? _pageCount;
+    private int? _offset;
+    private IReadOnlyList<BookChapter> _chapters = [];
+    private IReadOnlyList<BookEntry> _entries = [];
+
+    private int _pdfPage = 1;
+    private int _zoom;
+    private bool _single;
+    private bool _contentsOpen;
+    private bool _contentsTouched;
+    private string _boxText = "";
+    private string? _boxError;
+
+    private long _userId;
+    private bool _saveAllowed;
+    private int? _lastSaved;
+
+    private int SpreadCount => _pageCount ?? UnknownCount;
+
+    private int? PrintedTotal => _pageCount is { } count ? Math.Max(1, count - (_offset ?? 0)) : null;
+
+    private IReadOnlyList<int> Spread => BookSpread.Pages(_pdfPage, SpreadCount, _offset ?? 0);
+
+    private IEnumerable<int> Upcoming
+    {
+        get
+        {
+            var next = BookSpread.Turn(_pdfPage, SpreadCount, _offset ?? 0, 1, false);
+            var shown = Spread;
+            return BookSpread.Pages(next, SpreadCount, _offset ?? 0).Where(p => !shown.Contains(p));
+        }
+    }
+
+    private string ImageUrl(int pdfPage) => $"/books/{_key}/pdf-pages/{pdfPage}/image";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var requested = Page;
+        var sameBook = _book is not null && string.Equals(_urlKey, Key, StringComparison.Ordinal);
+        var pageChanged = requested != _urlPage;
+        _urlKey = Key;
+        _urlPage = requested;
+
+        if (sameBook)
+        {
+            // a new ?page= of the open book: the component is reused
+            if (requested is not null && pageChanged)
+            {
+                GoTo(ReaderStart.Page(requested, _pdfPage, _pageCount, p => BookCatalog.PdfPage(_key, p)));
+            }
+            return;
+        }
+
+        var gen = ++_loadGen;
+        await FlushAsync();
+        if (gen != _loadGen) return;
+
+        _book = null;
+        _failed = false;
+        _notFound = false;
+        _saveAllowed = false;
+        _failedPages.Clear();
+        _chapters = [];
+        _entries = [];
+        _boxError = null;
+
+        try
+        {
+            var ct = _lifetime.Token;
+            var book = await Books.FindAsync(Key, ct);
+            if (gen != _loadGen) return;
+            if (book is null)
+            {
+                _notFound = true;
+                return;
+            }
+
+            var count = await Books.PageCountAsync(book.Key, ct);
+            var chapters = await QuietAsync(() => Books.ChaptersAsync(book.Key, ct), "chapters");
+            var entries = await QuietAsync(() => Books.EntriesAsync(book.Key, ct), "entries");
+            var state = await AuthState;
+            var userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (gen != _loadGen) return;
+
+            int? saved = null;
+            var allowed = false;
+            try
+            {
+                saved = await Positions.GetAsync(userId, book.Key, ct);
+                allowed = true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // without the saved page we could only guess, so nothing is saved for this book
+                Log.LogWarning(ex, "The reading position in {Book} could not be loaded", book.Key);
+            }
+            if (gen != _loadGen) return;
+
+            var info = BookCatalog.All.FirstOrDefault(b => b.Key == book.Key);
+            _key = book.Key;
+            _offset = info?.PageOffset;
+            _pageCount = count;
+            _chapters = chapters;
+            _entries = entries;
+            _userId = userId;
+            _saveAllowed = allowed;
+            _lastSaved = allowed ? saved ?? 1 : null;
+            _pdfPage = ReaderStart.Page(requested, saved, count, p => BookCatalog.PdfPage(_key, p));
+            SyncBox();
+            _book = book;
+            ScheduleSave();
+        }
+        catch (OperationCanceledException)
+        {
+            // the page was left before the book arrived
+        }
+        catch (Exception ex)
+        {
+            if (gen != _loadGen) return;
+            Log.LogWarning(ex, "The book {Book} could not be loaded", Key);
+            _failed = true;
+        }
+    }
+
+    private async Task<IReadOnlyList<T>> QuietAsync<T>(Func<Task<IReadOnlyList<T>>> load, string what)
+    {
+        try
+        {
+            return await load();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "The book's {What} could not be loaded", what);
+            return [];
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            _ref = DotNetObjectReference.Create(this);
+            _single = await JS.InvokeAsync<bool>("bookReader.start", _ref);
+            if (!_contentsTouched)
+            {
+                _contentsOpen = !_single;
+                StateHasChanged();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // the circuit is gone; nothing to listen for
+        }
+    }
+
+    [JSInvokable]
+    public Task TurnAsync(int direction, bool single) => InvokeAsync(() =>
+    {
+        if (_disposed || _book is null) return;
+        _single = single;
+        GoTo(BookSpread.Turn(_pdfPage, SpreadCount, _offset ?? 0, direction, single));
+        StateHasChanged();
+    });
+
+    [JSInvokable]
+    public Task SingleChanged(bool single) => InvokeAsync(() =>
+    {
+        if (_disposed) return;
+        _single = single;
+        StateHasChanged();
+    });
+
+    private async Task TurnByScriptAsync(int direction)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("bookReader.turn", direction);
+        }
+        catch (JSDisconnectedException)
+        {
+            // the circuit is gone
+        }
+    }
+
+    private void GoTo(int pdfPage)
+    {
+        var page = BookSpread.Clamp(pdfPage, SpreadCount);
+        _boxError = null;
+        if (page == _pdfPage)
+        {
+            SyncBox();
+            return;
+        }
+        _pdfPage = page;
+        SyncBox();
+        ScheduleSave();
+    }
+
+    private void SyncBox() =>
+        _boxText = BookCatalog.PrintedPage(_key, _pdfPage)?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+    private void ZoomBy(int step) => _zoom = Math.Clamp(_zoom + step, 0, ZoomScales.Length - 1);
+
+    private void OnImageError(int pdfPage) => _failedPages.Add(pdfPage);
+
+    private void OnBoxInput(ChangeEventArgs e) => _boxText = e.Value?.ToString() ?? "";
+
+    private void OnBoxKey(KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter") return;
+        var target = int.TryParse(_boxText.Trim(), System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var printed) && printed >= 1
+            ? BookCatalog.PdfPage(_key, printed)
+            : null;
+        if (target is not { } pdf || pdf < 1 || (_pageCount is { } count && pdf > count))
+        {
+            _boxError = "That page is not in this book";
+            return;
+        }
+        GoTo(pdf);
+    }
+
+    private void ToggleContents()
+    {
+        _contentsTouched = true;
+        _contentsOpen = !_contentsOpen;
+    }
+
+    private void CloseContents()
+    {
+        _contentsTouched = true;
+        _contentsOpen = false;
+    }
+
+    private void Choose(int pdfPage)
+    {
+        GoTo(pdfPage);
+        if (_single) CloseContents();
+    }
+
+    private void ScheduleSave()
+    {
+        CancelPendingSave();
+        if (_disposed || !_saveAllowed || _pdfPage == _lastSaved) return;
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _saveCts = cts;
+        _ = SaveLaterAsync(cts, _loadGen, _key, _pdfPage, _userId);
+    }
+
+    private void CancelPendingSave()
+    {
+        var pending = _saveCts;
+        _saveCts = null;
+        try
+        {
+            pending?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // it already finished
+        }
+    }
+
+    private async Task SaveLaterAsync(CancellationTokenSource cts, int gen, string key, int page, long userId)
+    {
+        try
+        {
+            await Task.Delay(SaveDelay, Time, cts.Token);
+            if (_disposed || gen != _loadGen || page != _pdfPage) return;
+            await PersistAsync(gen, key, page, userId);
+        }
+        catch (OperationCanceledException)
+        {
+            // a newer turn, another book or leaving replaced this save
+        }
+        finally
+        {
+            if (ReferenceEquals(_saveCts, cts)) _saveCts = null;
+            cts.Dispose();
+        }
+    }
+
+    private async Task PersistAsync(int gen, string key, int page, long userId)
+    {
+        var previous = _lastSaved;
+        _lastSaved = page;
+        try
+        {
+            using var timeout = new CancellationTokenSource(SaveTimeout, Time);
+            await Positions.SaveAsync(userId, key, page, timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "The reading position in {Book} could not be saved", key);
+            if (gen == _loadGen && _lastSaved == page) _lastSaved = previous;
+        }
+    }
+
+    // writes the open book's page now, when it differs from the last one written
+    private async Task FlushAsync()
+    {
+        CancelPendingSave();
+        if (_book is null || !_saveAllowed || _pdfPage == _lastSaved) return;
+        await PersistAsync(_loadGen, _key, _pdfPage, _userId);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        await FlushAsync();
+        _disposed = true;
+        _lifetime.Cancel();
+        try
+        {
+            await JS.InvokeVoidAsync("bookReader.stop");
+        }
+        catch (JSDisconnectedException)
+        {
+            // the circuit is gone; its listener went with the page
+        }
+        _ref?.Dispose();
+        _lifetime.Dispose();
+    }
+}
