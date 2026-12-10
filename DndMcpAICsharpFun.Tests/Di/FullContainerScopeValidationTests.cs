@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Extensions;
+using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Features.Retrieval;
 
 using Microsoft.Extensions.Configuration;
@@ -151,6 +152,7 @@ public sealed class FullContainerScopeValidationTests
         services.AddEntityExtraction(config);
         services.AddObservability(config);
         services.AddDice();
+        services.AddBookLibrary();
 
         // Companion-layer service registrations.
         // AddDndBlazor (Razor components) requires ASP.NET Core server infrastructure

@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.BookPages;
+using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -55,6 +56,7 @@ builder.Services.AddWebSearch(builder.Configuration);
 builder.Services.AddEntityExtraction(builder.Configuration);
 builder.Services.AddObservability(builder.Configuration);
 builder.Services.AddDice();
+builder.Services.AddBookLibrary();
 
 // Companion UI: persistence, chat, auth, rate limiting, Blazor, and the loopback MCP client.
 builder.Services.AddAntiforgery();

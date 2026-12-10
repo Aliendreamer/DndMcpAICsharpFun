@@ -9,13 +9,15 @@ namespace DndMcpAICsharpFun.Features.Retrieval;
 /// rather than a second hardcoded list that could drift from it.</param>
 /// <param name="PageOffset">How far the stored page (a PDF page) lies past the printed one, measured against
 /// 5etools' page numbers; null when it is not known.</param>
+/// <param name="IsWorld">Whether this is a setting book, shown apart from the rulebooks in the library.</param>
 public sealed record BookInfo(
     string Key,
     string DisplayName,
     DndVersion Version,
     string FivetoolsSourceKey,
     bool IsCore = false,
-    int? PageOffset = null);
+    int? PageOffset = null,
+    bool IsWorld = false);
 
 public static class BookCatalog
 {
@@ -26,14 +28,14 @@ public static class BookCatalog
         new("DMG",  "Dungeon Master's Guide 2014",        DndVersion.Edition2014, "DMG", IsCore: true, PageOffset: 0),
         new("XGE",  "Xanathar's Guide to Everything",     DndVersion.Edition2014, "XGE", PageOffset: 1),
         new("TCE",  "Tasha's Cauldron of Everything",     DndVersion.Edition2014, "TCE", PageOffset: 1),
-        new("ERLW", "Eberron: Rising from the Last War",  DndVersion.Edition2014, "ERLW", PageOffset: 1),
-        new("VRGR", "Van Richten's Guide to Ravenloft",   DndVersion.Edition2014, "VRGR", PageOffset: 1),
+        new("ERLW", "Eberron: Rising from the Last War",  DndVersion.Edition2014, "ERLW", PageOffset: 1, IsWorld: true),
+        new("VRGR", "Van Richten's Guide to Ravenloft",   DndVersion.Edition2014, "VRGR", PageOffset: 1, IsWorld: true),
         new("FTD",  "Fizban's Treasury of Dragons",        DndVersion.Edition2014, "FTD", PageOffset: 2),
         new("BGG",  "Bigby Presents: Glory of the Giants", DndVersion.Edition2014, "BGG", PageOffset: 0),
-        new("EGW",  "Explorer's Guide to Wildemount",      DndVersion.Edition2014, "EGW", PageOffset: 1),
-        new("SCC",  "Strixhaven: A Curriculum of Chaos",   DndVersion.Edition2014, "SCC", PageOffset: 1),
-        new("GGR",  "Guildmasters' Guide to Ravnica",       DndVersion.Edition2014, "GGR", PageOffset: 1),
-        new("SCAG", "Sword Coast Adventurer's Guide",     DndVersion.Edition2014, "SCAG", PageOffset: 1),
+        new("EGW",  "Explorer's Guide to Wildemount",      DndVersion.Edition2014, "EGW", PageOffset: 1, IsWorld: true),
+        new("SCC",  "Strixhaven: A Curriculum of Chaos",   DndVersion.Edition2014, "SCC", PageOffset: 1, IsWorld: true),
+        new("GGR",  "Guildmasters' Guide to Ravnica",       DndVersion.Edition2014, "GGR", PageOffset: 1, IsWorld: true),
+        new("SCAG", "Sword Coast Adventurer's Guide",     DndVersion.Edition2014, "SCAG", PageOffset: 1, IsWorld: true),
         new("MTF",  "Mordenkainen's Tome of Foes",        DndVersion.Edition2014, "MTF", PageOffset: 1),
         new("MPMM", "Mordenkainen Presents: Monsters of the Multiverse", DndVersion.Edition2014, "MPMM", PageOffset: 0),
         // ── Revised core (2024/25). Registered here BEFORE the PDFs are ingested so the startup

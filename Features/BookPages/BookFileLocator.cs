@@ -17,11 +17,15 @@ public sealed class BookFileLocator(IIngestionTracker tracker) : IBookFileLocato
     {
         var records = await tracker.GetAllAsync(int.MaxValue, 0, ct);
         return records
-            .Where(r => r.Status is not (IngestionStatus.Failed or IngestionStatus.Duplicate))
-            .Where(r => string.Equals(r.FivetoolsSourceKey, key, StringComparison.OrdinalIgnoreCase)
-                        || BookCatalog.ResolveKey(r.DisplayName) == key)
+            .Where(r => IsRecordOf(r, key))
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => r.FilePath)
             .FirstOrDefault(p => !string.IsNullOrEmpty(p) && File.Exists(p));
     }
+
+    /// <summary>Whether a live (not failed, not duplicate) ingestion record is the book with catalog key <paramref name="key"/>.</summary>
+    public static bool IsRecordOf(IngestionRecord r, string key) =>
+        r.Status is not (IngestionStatus.Failed or IngestionStatus.Duplicate)
+        && (string.Equals(r.FivetoolsSourceKey, key, StringComparison.OrdinalIgnoreCase)
+            || BookCatalog.ResolveKey(r.DisplayName) == key);
 }
