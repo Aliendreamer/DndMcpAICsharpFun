@@ -9,6 +9,7 @@
 @implements IAsyncDisposable
 @inject IBookLibrary Books
 @inject IReadingPositionRepository Positions
+@inject ReadingPositionSaver Saver
 @inject IJSRuntime JS
 @inject TimeProvider Time
 @inject ILogger<Reader> Log
@@ -115,7 +116,6 @@
 
 @code {
     private static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan SaveTimeout = TimeSpan.FromSeconds(10);
     private const int UnknownCount = 100_000;
     // the page's height is the reader's at 100; the rest scale it
     private static readonly string[] ZoomScales = ["1", "1.25", "1.5", "2"];
@@ -146,7 +146,7 @@
     private int _zoom;
     private bool _single;
     private bool _contentsOpen;
-    private bool _contentsTouched;
+    private bool _scrollPending;
     private string _boxText = "";
     private string? _boxError;
 
@@ -164,6 +164,8 @@
     {
         get
         {
+            // without a page count the next page may not exist
+            if (_pageCount is null) return [];
             var next = BookSpread.Turn(_pdfPage, SpreadCount, _offset ?? 0, 1, false);
             var shown = Spread;
             return BookSpread.Pages(next, SpreadCount, _offset ?? 0).Where(p => !shown.Contains(p));
@@ -228,7 +230,7 @@
                 saved = await Positions.GetAsync(userId, book.Key, ct);
                 allowed = true;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!_lifetime.IsCancellationRequested)
             {
                 // without the saved page we could only guess, so nothing is saved for this book
                 Log.LogWarning(ex, "The reading position in {Book} could not be loaded", book.Key);
@@ -249,7 +251,7 @@
             _book = book;
             ScheduleSave();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
         {
             // the page was left before the book arrived
         }
@@ -267,7 +269,7 @@
         {
             return await load();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!_lifetime.IsCancellationRequested)
         {
             Log.LogWarning(ex, "The book's {What} could not be loaded", what);
             return [];
@@ -276,22 +278,44 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender) return;
-        try
+        if (_disposed) return;
+        if (firstRender)
         {
-            _ref = DotNetObjectReference.Create(this);
-            _single = await JS.InvokeAsync<bool>("bookReader.start", _ref);
-            if (!_contentsTouched)
+            try
             {
-                _contentsOpen = !_single;
-                StateHasChanged();
+                _ref = DotNetObjectReference.Create(this);
+                _single = await JS.InvokeAsync<bool>("bookReader.start", _ref);
+                // left while the script was starting: its listener must not outlive the page
+                if (_disposed) await StopScriptAsync();
+            }
+            catch (Exception ex) when (IsScriptGone(ex))
+            {
+                // the circuit is gone or the call was cut off; nothing to listen for
             }
         }
-        catch (JSDisconnectedException)
+        if (_scrollPending && _book is not null)
         {
-            // the circuit is gone; nothing to listen for
+            _scrollPending = false;
+            await ScriptAsync("bookReader.showCurrent");
         }
     }
+
+    private static bool IsScriptGone(Exception ex) =>
+        ex is JSDisconnectedException or JSException or OperationCanceledException;
+
+    private async Task ScriptAsync(string identifier, params object?[] args)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(identifier, args);
+        }
+        catch (Exception ex) when (IsScriptGone(ex))
+        {
+            // the circuit is gone or the call was cut off
+        }
+    }
+
+    private Task StopScriptAsync() => ScriptAsync("bookReader.stop");
 
     [JSInvokable]
     public Task TurnAsync(int direction, bool single) => InvokeAsync(() =>
@@ -310,17 +334,7 @@
         StateHasChanged();
     });
 
-    private async Task TurnByScriptAsync(int direction)
-    {
-        try
-        {
-            await JS.InvokeVoidAsync("bookReader.turn", direction);
-        }
-        catch (JSDisconnectedException)
-        {
-            // the circuit is gone
-        }
-    }
+    private Task TurnByScriptAsync(int direction) => ScriptAsync("bookReader.turn", direction);
 
     private void GoTo(int pdfPage)
     {
@@ -332,6 +346,10 @@
             return;
         }
         _pdfPage = page;
+        // a page whose image failed is asked for again when the reader comes back to it
+        var shown = Spread;
+        _failedPages.RemoveWhere(p => !shown.Contains(p));
+        _scrollPending = true;
         SyncBox();
         ScheduleSave();
     }
@@ -343,7 +361,11 @@
 
     private void OnImageError(int pdfPage) => _failedPages.Add(pdfPage);
 
-    private void OnBoxInput(ChangeEventArgs e) => _boxText = e.Value?.ToString() ?? "";
+    private void OnBoxInput(ChangeEventArgs e)
+    {
+        _boxText = e.Value?.ToString() ?? "";
+        _boxError = null;
+    }
 
     private void OnBoxKey(KeyboardEventArgs e)
     {
@@ -360,17 +382,9 @@
         GoTo(pdf);
     }
 
-    private void ToggleContents()
-    {
-        _contentsTouched = true;
-        _contentsOpen = !_contentsOpen;
-    }
+    private void ToggleContents() => _contentsOpen = !_contentsOpen;
 
-    private void CloseContents()
-    {
-        _contentsTouched = true;
-        _contentsOpen = false;
-    }
+    private void CloseContents() => _contentsOpen = false;
 
     private void Choose(int pdfPage)
     {
@@ -426,8 +440,7 @@
         _lastSaved = page;
         try
         {
-            using var timeout = new CancellationTokenSource(SaveTimeout, Time);
-            await Positions.SaveAsync(userId, key, page, timeout.Token);
+            await Saver.SaveAsync(userId, key, page);
         }
         catch (Exception ex)
         {
@@ -450,14 +463,7 @@
         await FlushAsync();
         _disposed = true;
         _lifetime.Cancel();
-        try
-        {
-            await JS.InvokeVoidAsync("bookReader.stop");
-        }
-        catch (JSDisconnectedException)
-        {
-            // the circuit is gone; its listener went with the page
-        }
+        await StopScriptAsync();
         _ref?.Dispose();
         _lifetime.Dispose();
     }

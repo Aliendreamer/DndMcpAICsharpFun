@@ -38,6 +38,22 @@ window.bookReader = (() => {
             return query.matches;
         },
         turn,
+        // a zoomed spread keeps its scroll across a turn: bring the top-left of the current page into view
+        showCurrent: () => {
+            const stage = document.querySelector(".bookreader-stage");
+            const current = stage ? stage.querySelector(".bookreader-current") : null;
+            if (!stage || !current) return;
+            const padding = parseFloat(getComputedStyle(stage).paddingLeft) || 0;
+            const place = () => {
+                stage.scrollTop = 0;
+                stage.scrollLeft = Math.max(0, current.offsetLeft - padding);
+            };
+            place();
+            // pages before this one have no width until their image arrives
+            stage.querySelectorAll(".bookreader-image").forEach((img) => {
+                if (!img.complete) img.addEventListener("load", place, { once: true });
+            });
+        },
         stop: () => {
             document.removeEventListener("keydown", onKey);
             query.removeEventListener("change", onWidth);
