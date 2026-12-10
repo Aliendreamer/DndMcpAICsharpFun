@@ -3,14 +3,20 @@
 @using Microsoft.AspNetCore.Authorization
 @using DndMcpAICsharpFun.Features.Library
 @attribute [Authorize]
+@implements IDisposable
 @inject IBookLibrary Books
+@inject ILogger<Library> Log
 
 <PageTitle>Library</PageTitle>
 
 <div class="library-page">
     <h1>Library</h1>
 
-    @if (_books is null)
+    @if (_failed)
+    {
+        <p class="library-note">The library could not be loaded.</p>
+    }
+    else if (_books is null)
     {
         <p class="library-note">Loading...</p>
     }
@@ -54,10 +60,30 @@
         ("Worlds", LibraryGroup.Worlds),
     ];
 
+    private readonly CancellationTokenSource _cts = new();
     private IReadOnlyList<LibraryBook>? _books;
+    private bool _failed;
 
     protected override async Task OnInitializedAsync()
     {
-        _books = await Books.ListAsync(CancellationToken.None);
+        try
+        {
+            _books = await Books.ListAsync(_cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // the page was left before the list arrived
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "The library list could not be loaded");
+            _failed = true;
+        }
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
     }
 }
