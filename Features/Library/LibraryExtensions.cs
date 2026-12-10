@@ -14,7 +14,6 @@ public static class LibraryExtensions
         services.AddScoped<IBookLibrary>(sp => ActivatorUtilities.CreateInstance<BookLibrary>(
             sp, sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName)));
         services.AddSingleton<IReadingPositionRepository, ReadingPositionRepository>();
-        services.AddSingleton<ReadingPositionSaver>();
         return services;
     }
 }

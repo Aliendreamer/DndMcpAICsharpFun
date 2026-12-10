@@ -18,9 +18,9 @@
             }
             else
             {
-                @foreach (var (entry, index) in _results.Select((e, i) => (e, i)))
+                @foreach (var entry in _results)
                 {
-                    <button type="button" class="bookreader-contents-item" @key="index" @onclick="() => Choose(entry.PdfPage)">
+                    <button type="button" class="bookreader-contents-item" @onclick="() => Choose(entry.PdfPage)">
                         <span class="bookreader-contents-name">@entry.Name</span>
                         <span class="bookreader-contents-type">@entry.Type</span>
                     </button>
@@ -29,9 +29,9 @@
         }
         else if (Chapters.Count > 0)
         {
-            @foreach (var (chapter, index) in Chapters.Select((c, i) => (c, i)))
+            @foreach (var chapter in Chapters)
             {
-                <button type="button" class="bookreader-contents-item" @key="index" @onclick="() => Choose(chapter.PdfPage)">
+                <button type="button" class="bookreader-contents-item" @onclick="() => Choose(chapter.PdfPage)">
                     <span class="bookreader-contents-name">@chapter.Name</span>
                 </button>
             }

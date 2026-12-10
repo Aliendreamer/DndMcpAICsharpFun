@@ -9,7 +9,6 @@
 @implements IAsyncDisposable
 @inject IBookLibrary Books
 @inject IReadingPositionRepository Positions
-@inject ReadingPositionSaver Saver
 @inject IJSRuntime JS
 @inject TimeProvider Time
 @inject ILogger<Reader> Log
@@ -128,6 +127,7 @@
     private readonly HashSet<int> _failedPages = [];
     private DotNetObjectReference<Reader>? _ref;
     private CancellationTokenSource? _saveCts;
+    private ReadingPositionSaver Saver = null!;
     private bool _disposed;
     private int _loadGen;
 
@@ -173,6 +173,9 @@
     }
 
     private string ImageUrl(int pdfPage) => $"/books/{_key}/pdf-pages/{pdfPage}/image";
+
+    // this reader's own writer: its saves go out one at a time, in order
+    protected override void OnInitialized() => Saver = new ReadingPositionSaver(Positions, Time);
 
     protected override async Task OnParametersSetAsync()
     {

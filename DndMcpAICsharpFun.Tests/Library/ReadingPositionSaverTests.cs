@@ -8,12 +8,12 @@ namespace DndMcpAICsharpFun.Tests.Library;
 
 public sealed class ReadingPositionSaverTests
 {
-    private sealed class SlowFirstRepository : IReadingPositionRepository
+    private sealed class FirstCallRepository(bool failFirst = false) : IReadingPositionRepository
     {
         private readonly object _lock = new();
         private int _calls;
         public TaskCompletionSource FirstGate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public List<(long User, string Book, int Page)> Stored { get; } = [];
+        public List<int> Stored { get; } = [];
 
         public Task<int?> GetAsync(long userId, string bookKey, CancellationToken ct) => Task.FromResult<int?>(null);
 
@@ -21,51 +21,75 @@ public sealed class ReadingPositionSaverTests
         {
             bool first;
             lock (_lock) first = ++_calls == 1;
-            if (first) await FirstGate.Task.WaitAsync(ct);
-            lock (_lock) Stored.Add((userId, bookKey, pdfPage));
+            if (first)
+            {
+                await FirstGate.Task.WaitAsync(ct);
+                if (failFirst) throw new InvalidOperationException("the first save failed");
+            }
+            lock (_lock) Stored.Add(pdfPage);
         }
     }
 
     [Fact]
-    public async Task A_slow_older_save_cannot_land_after_a_newer_one()
+    public async Task Saves_are_written_in_the_order_asked_even_when_the_first_is_slow()
     {
-        var repo = new SlowFirstRepository();
-        var saver = new ReadingPositionSaver(repo, new FakeTimeProvider());
-
-        var older = saver.SaveAsync(1, "PHB", 5);
-        var newer = saver.SaveAsync(1, "PHB", 9);
-        repo.FirstGate.SetResult();
-        await Task.WhenAll(older, newer);
-
-        repo.Stored.Select(s => s.Page).Should().Equal(5, 9);
-    }
-
-    [Fact]
-    public async Task Saves_overtaken_while_waiting_are_skipped_and_the_last_one_is_stored()
-    {
-        var repo = new SlowFirstRepository();
+        var repo = new FirstCallRepository();
         var saver = new ReadingPositionSaver(repo, new FakeTimeProvider());
 
         var first = saver.SaveAsync(1, "PHB", 5);
         var second = saver.SaveAsync(1, "PHB", 9);
         var third = saver.SaveAsync(1, "PHB", 12);
+        repo.Stored.Should().BeEmpty();
         repo.FirstGate.SetResult();
         await Task.WhenAll(first, second, third);
 
-        repo.Stored.Select(s => s.Page).Should().Equal(5, 12);
+        repo.Stored.Should().Equal(5, 9, 12);
     }
 
     [Fact]
-    public async Task Another_book_is_not_overtaken_by_a_later_save_of_this_one()
+    public async Task A_failed_save_does_not_stop_the_next_and_reaches_its_own_caller()
     {
-        var repo = new SlowFirstRepository();
+        var repo = new FirstCallRepository(failFirst: true);
         var saver = new ReadingPositionSaver(repo, new FakeTimeProvider());
 
-        var phb = saver.SaveAsync(1, "PHB", 5);
-        var mm = saver.SaveAsync(1, "MM", 7);
+        var first = saver.SaveAsync(1, "PHB", 5);
+        var second = saver.SaveAsync(1, "PHB", 9);
         repo.FirstGate.SetResult();
-        await Task.WhenAll(phb, mm);
 
-        repo.Stored.Should().BeEquivalentTo([(1L, "PHB", 5), (1L, "MM", 7)]);
+        await first.Awaiting(t => t).Should().ThrowAsync<InvalidOperationException>();
+        await second;
+        repo.Stored.Should().Equal(9);
+    }
+
+    [Fact]
+    public async Task A_save_that_times_out_does_not_stop_the_next()
+    {
+        var time = new FakeTimeProvider();
+        var repo = new FirstCallRepository();
+        var saver = new ReadingPositionSaver(repo, time);
+
+        var first = saver.SaveAsync(1, "PHB", 5);
+        var second = saver.SaveAsync(1, "PHB", 9);
+        time.Advance(TimeSpan.FromSeconds(11));
+
+        await first.Awaiting(t => t).Should().ThrowAsync<OperationCanceledException>();
+        await second;
+        repo.Stored.Should().Equal(9);
+    }
+
+    [Fact]
+    public async Task Two_savers_do_not_wait_for_each_other()
+    {
+        var slow = new FirstCallRepository();
+        var other = new FirstCallRepository();
+        other.FirstGate.SetResult();
+
+        var held = new ReadingPositionSaver(slow, new FakeTimeProvider()).SaveAsync(1, "PHB", 5);
+        await new ReadingPositionSaver(other, new FakeTimeProvider()).SaveAsync(2, "MM", 7);
+
+        other.Stored.Should().Equal(7);
+        held.IsCompleted.Should().BeFalse();
+        slow.FirstGate.SetResult();
+        await held;
     }
 }
