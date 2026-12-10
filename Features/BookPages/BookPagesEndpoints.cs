@@ -3,6 +3,7 @@ using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
 
 using Microsoft.Extensions.Options;
+
 using Polly.Timeout;
 
 namespace DndMcpAICsharpFun.Features.BookPages;

@@ -302,10 +302,9 @@
         }
         if (_clearQuery && _book is not null)
         {
-            // the page is applied: drop ?page= from the address bar (no navigation), and forget it so
-            // the same ?page= asked for again is a change
+            // the page is applied: drop ?page= from the address bar (no navigation). _urlPage keeps it,
+            // as Blazor still holds the old URL and a re-render must not jump back to that page
             _clearQuery = false;
-            _urlPage = null;
             await ScriptAsync("bookReader.clearQuery");
         }
         if (_scrollPending && _book is not null)
