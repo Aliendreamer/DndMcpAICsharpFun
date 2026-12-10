@@ -18,6 +18,8 @@ from .model import Fragment, Line, Page, clean, load_ocr_page
 
 DPI = 200
 _SCALE = DPI / 72
+JPEG_WIDTHS = {"page": 1400, "cover": 320}
+JPEG_QUALITY = 80
 
 # Quality = share of text-layer words that are dictionary-like (letters only, len >= 2, has a vowel),
 # capped at SCAN_LAYER_CAP when a raster image covers most of the page. Why the cap: the 2014 scans
@@ -226,3 +228,19 @@ class BookReader:
             data = doc[page - 1].get_pixmap(dpi=DPI).tobytes("png")
         _atomic_write(path, data)
         return data
+
+    def render_jpeg(self, page: int, size: str) -> bytes:
+        width = JPEG_WIDTHS[size]  # KeyError for an unknown size: the caller validates first
+        path = self.root / "jpg" / f"{page:03d}-{size}.jpg"
+        if path.exists():
+            return path.read_bytes()
+        with pymupdf.open(self.pdf_path) as doc:
+            pg = doc[page - 1]
+            z = width / pg.rect.width
+            data = pg.get_pixmap(matrix=pymupdf.Matrix(z, z)).tobytes("jpeg", jpg_quality=JPEG_QUALITY)
+        _atomic_write(path, data)
+        return data
+
+    def page_count(self) -> int:
+        with pymupdf.open(self.pdf_path) as doc:
+            return len(doc)

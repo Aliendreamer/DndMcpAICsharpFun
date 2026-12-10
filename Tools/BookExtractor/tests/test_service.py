@@ -30,6 +30,12 @@ class FakeReader:
     def render_png(self, page):
         return BookReaderReal(self.pdf, self.cache).render_png(page)
 
+    def render_jpeg(self, page, size):
+        return BookReaderReal(self.pdf, self.cache).render_jpeg(page, size)
+
+    def page_count(self):
+        return BookReaderReal(self.pdf, self.cache).page_count()
+
 
 BookReaderReal = service.BookReader
 
@@ -110,6 +116,38 @@ def test_page_image_png(client):
     assert r.status_code == 200 and r.headers["content-type"] == "image/png"
     assert r.content[:4] == b"\x89PNG"
     assert client.get("/page-image", params={"pdfPath": "a.pdf", "page": 9}).status_code == 400
+
+
+def test_page_image_jpeg_sizes(client):
+    for size, width in (("page", 1400), ("cover", 320)):
+        r = client.get("/page-image", params={"pdfPath": "a.pdf", "page": 1, "size": size})
+        assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+        assert pymupdf.Pixmap(r.content).width == width
+
+
+def test_page_image_unknown_size(client):
+    r = client.get("/page-image", params={"pdfPath": "a.pdf", "page": 1, "size": "huge"})
+    assert r.status_code == 400
+
+
+def test_page_image_jpeg_out_of_range(client, tmp_path):
+    r = client.get("/page-image", params={"pdfPath": "a.pdf", "page": 9999, "size": "page"})
+    assert r.status_code == 400
+    assert not list((tmp_path / "cache").rglob("*.jpg"))
+
+
+def test_page_image_jpeg_cached(client, tmp_path):
+    params = {"pdfPath": "a.pdf", "page": 1, "size": "page"}
+    first = client.get("/page-image", params=params)
+    files = list((tmp_path / "cache").rglob("jpg/001-page.jpg"))
+    assert len(files) == 1
+    assert client.get("/page-image", params=params).content == first.content
+
+
+def test_page_count(client):
+    r = client.get("/page-count", params={"pdfPath": "a.pdf"})
+    assert r.status_code == 200 and r.json() == {"pages": 1}
+    assert client.get("/page-count", params={"pdfPath": "../etc/passwd"}).status_code == 400
 
 
 def test_service_never_imports_score():

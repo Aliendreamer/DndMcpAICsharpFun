@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from .assemble import ALL_TYPES, extract_book
-from .reader import BookReader
+from .reader import JPEG_WIDTHS, BookReader
 
 
 class JobRequest(BaseModel):
@@ -98,13 +98,21 @@ def create_app(books_dir: Path | None = None, cache_dir: Path | None = None,
         return j.result
 
     @app.get("/page-image")
-    def page_image(pdfPath: str = Query(...), page: int = Query(..., ge=1)) -> Response:
+    def page_image(pdfPath: str = Query(...), page: int = Query(..., ge=1),
+                   size: str | None = Query(None)) -> Response:
+        if size is not None and size not in JPEG_WIDTHS:
+            raise HTTPException(400, f"size must be one of {sorted(JPEG_WIDTHS)}")
         pdf = resolve_pdf(pdfPath)
         try:
-            data = BookReader(pdf, cache).render_png(page)
+            if size is None:
+                return Response(content=BookReader(pdf, cache).render_png(page), media_type="image/png")
+            return Response(content=BookReader(pdf, cache).render_jpeg(page, size), media_type="image/jpeg")
         except (IndexError, ValueError):
             raise HTTPException(400, "page out of range") from None
-        return Response(content=data, media_type="image/png")
+
+    @app.get("/page-count")
+    def page_count(pdfPath: str = Query(...)) -> dict:
+        return {"pages": BookReader(resolve_pdf(pdfPath), cache).page_count()}
 
     return app
 
