@@ -84,7 +84,7 @@ public class LevelUpPlannerTests
     [Fact]
     public void ClericWizardDip_advancingWizardTo2_opensNoSpellsChoice()
     {
-        var delta = new LevelUpPlanner().Plan(Multi(("Cleric", 4), ("Wizard", 1)), "Wizard", FighterFields(), null, DndVersion.Edition2014);
+        var delta = new LevelUpPlanner().Plan(Multi(("Cleric", 3), ("Wizard", 1)), "Wizard", FighterFields(), null, DndVersion.Edition2014);
         SpellChoices(delta).Should().BeEmpty();
     }
 

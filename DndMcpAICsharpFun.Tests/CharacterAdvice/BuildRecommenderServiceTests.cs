@@ -259,6 +259,39 @@ public sealed class BuildRecommenderServiceTests
         fake.LastQueryByType[EntityType.Feat].QueryText.Should().Be(concept);
     }
 
+    // The corpus's class entities carry no spellcastingAbility, so the rules decide who casts and how far.
+    [Theory]
+    [InlineData("Bard", null, "Charisma", new[] { 1 })]
+    [InlineData("Bard", 5, "Charisma", new[] { 1, 2, 3 })]
+    [InlineData("Paladin", 5, "Charisma", new[] { 1, 2 })]
+    [InlineData("Paladin", 1, "Charisma", new int[0])]
+    [InlineData("Warlock", 11, "Charisma", new[] { 1, 2, 3, 4, 5 })]
+    [InlineData("Fighter", 5, null, new int[0])]
+    public async Task ClassWithoutAbilityField_SpellLevelsFollowTheClass(
+        string className, int? targetLevel, string? ability, int[] expectedLevels)
+    {
+        var levels = new HashSet<int>();
+        var fake = new FakeEntityRetrievalService
+        {
+            DiagnosticResponder = query => query.Type == EntityType.Class
+                ? [MakeClassResult(className, "Edition2014", """{"hd":{"number":1,"faces":8}}""")]
+                : [],
+            SearchResponder = query =>
+            {
+                if (query.Type != EntityType.Spell) return [];
+                levels.Add(query.SpellLevel!.Value);
+                return [MakeSearchResult(EntityType.Spell, $"Spell{query.SpellLevel}", "Edition2014")];
+            }
+        };
+        var sut = new BuildRecommenderService(fake, new EntityOptionProvider(fake));
+
+        var rec = await sut.RecommendBuildOptionsAsync(
+            className, "a trickster", targetLevel, DndVersion.Edition2014, TestContext.Current.CancellationToken);
+
+        rec.SpellcastingAbility.Should().Be(ability);
+        levels.Should().BeEquivalentTo(expectedLevels);
+    }
+
     [Fact]
     public async Task Edition2024_filtersClassSubclassAndFeatLookupsOnEdition2024()
     {

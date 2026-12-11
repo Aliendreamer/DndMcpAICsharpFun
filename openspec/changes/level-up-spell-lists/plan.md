@@ -35,7 +35,7 @@
 - [ ] **2. `LevelUpPlanner`**: the Spells choice opens when `SpellAccess.For` of the advanced class rises from before to
   after (before = level 0 = none for a dip). Label unchanged: `New level-{n} spells`. Slot before/after fields unchanged.
 
-  Tests: Warlock 2→3 opens "New level-2 spells"; Cleric 4/Wizard 1 advancing Wizard opens no Spells choice;
+  Tests: Warlock 2→3 opens "New level-2 spells"; Cleric 3/Wizard 1 advancing Wizard opens no Spells choice;
   Cleric 4/Wizard 2 advancing Wizard opens "New level-2 spells".
 
 - [ ] **3. `EntityOptionProvider.SpellOptions`** (same signature; `className` is the spell list). Allowed =

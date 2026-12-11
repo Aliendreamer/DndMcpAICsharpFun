@@ -27,7 +27,7 @@ pact slot level, and not from the hero's combined slots.
 
 #### Scenario: Multiclass hero
 
-- **WHEN** a Cleric 4 / Wizard 1 advances Wizard to level 2, and the combined slots reach spell level 3
+- **WHEN** a Cleric 3 / Wizard 1 advances Wizard to level 2, and the combined slots reach spell level 3
 - **THEN** no new spell level is offered, because a level-2 Wizard learns only level-1 spells
 
 ### Requirement: Option menus hold only their own kind

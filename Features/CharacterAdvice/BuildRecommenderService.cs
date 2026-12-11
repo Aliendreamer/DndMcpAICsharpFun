@@ -3,14 +3,15 @@ using System.Text.Json;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
+using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 
 namespace DndMcpAICsharpFun.Features.CharacterAdvice;
 
 /// <summary>
 /// Validates a class exists (edition-pinned) and assembles cited build-option menus (subclasses,
-/// feats, and — for casters only — spells bounded by the reachable spell level derived from
-/// <c>targetLevel</c>, a full-caster approximation clamped to 1st level when no target is given)
+/// feats, and — for casters only — spells up to the highest level the class can learn
+/// at <c>targetLevel</c>, or 1st level when no target is given)
 /// for a concept. Mirrors the class-lookup pattern in <see cref="LevelUpAdviceService"/>: exact
 /// name + edition match only, never a fuzzy first-hit (grounding contract — the service never
 /// invents options, only surfaces cited retrieval results).
@@ -78,7 +79,7 @@ public sealed class BuildRecommenderService(IEntityRetrievalService retrieval, E
             && classEntity.Fields.TryGetProperty("spellcastingAbility", out var sa)
             && sa.ValueKind == JsonValueKind.String
             ? sa.GetString()
-            : null;
+            : MulticlassSpellcasting.SpellcastingAbility(className);   // the books' class entries rarely carry the field
 
         var subclasses = await options.SubclassOptions(className, buildEdition, ct);
         var feats = await options.FeatOptions(buildEdition, ct, concept);
@@ -86,8 +87,10 @@ public sealed class BuildRecommenderService(IEntityRetrievalService retrieval, E
         IReadOnlyList<CitedOption> spells = [];
         if (spellAbility is not null)
         {
-            // Full-caster approximation, clamped 1..9: a null targetLevel means a starting build.
-            var maxSpellLevel = targetLevel is int lvl ? Math.Clamp((lvl + 1) / 2, 1, 9) : 1;
+            // A null targetLevel means a starting build.
+            var maxSpellLevel = targetLevel is int lvl
+                ? SpellAccess.For(new ClassLevel { Class = className, Subclass = "", Level = Math.Clamp(lvl, 1, 20) }, edition).HighestLevel
+                : 1;
             var collected = new List<CitedOption>();
             for (var level = 1; level <= maxSpellLevel; level++)
                 collected.AddRange(await options.SpellOptions(className, level, buildEdition, ct, concept));
