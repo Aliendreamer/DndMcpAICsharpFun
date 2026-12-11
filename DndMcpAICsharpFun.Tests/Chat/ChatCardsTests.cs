@@ -109,6 +109,66 @@ public sealed class ChatCardsTests
     }
 
     [Fact]
+    public void Chats_edition_wins_whichever_copy_comes_first()
+    {
+        var call = Call(Entry("new", "Goblin", book: "MM24", edition: "2024"), Entry("old", "Goblin", edition: "2014"));
+        Pick("The Goblin.", call, DndVersion.Edition2014).Should().Equal("old");
+        Pick("The Goblin.", call, DndVersion.Edition2024).Should().Equal("new");
+    }
+
+    [Fact]
+    public void Same_named_lore_first_does_not_hide_the_card()
+    {
+        var call = Call(Entry("lore", "Beholder", "Lore"), Entry("m", "Beholder"));
+        Pick("The Beholder floats.", call).Should().Equal("m");
+    }
+
+    [Fact]
+    public void Lore_with_a_longer_name_still_shadows_a_shorter_card()
+    {
+        var call = Call(Entry("lore", "Goblin Lore", "Lore"), Entry("g", "Goblin"));
+        Pick("Read the Goblin Lore.", call).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Underscore_emphasis_marks_are_not_word_characters()
+    {
+        Pick("Cast _Light_ now.", Call(Entry("l", "Light", "Spell", "PHB"))).Should().Equal("l");
+        Pick("A __Goblin__ hides.", Call(Entry("g", "Goblin"))).Should().Equal("g");
+    }
+
+    [Fact]
+    public void Broken_or_odd_json_gives_none()
+    {
+        Pick("The Goblin.", new ToolCallTrace("x", "{}", "{", null)).Should().BeEmpty();
+        Pick("The Goblin.", new ToolCallTrace("x", "{}", "[1,", null)).Should().BeEmpty();
+        Pick("The Goblin.", new ToolCallTrace("x", "{}", "[1,2,\"Goblin\"]", null)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Numeric_ids_are_ignored()
+    {
+        Pick("The Goblin.", Call("""{"id":7,"name":"Goblin","type":"Monster","sourceBook":"MM"}""")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Hyphen_digit_and_accent_names_match()
+    {
+        Pick("A Will-o'-Wisp drifts.", Call(Entry("w", "Will-o'-Wisp"))).Should().Equal("w");
+        Pick("Take the +1 Longsword.", Call(Entry("s", "+1 Longsword", "MagicItem", "DMG"))).Should().Equal("s");
+        Pick("The Pégase flies.", Call(Entry("p", "Pégase"))).Should().Equal("p");
+        // decomposed e + combining accent in the answer, precomposed in the entry
+        Pick("The Pégase flies.", Call(Entry("p", "Pégase"))).Should().Equal("p");
+    }
+
+    [Fact]
+    public void Straight_and_curly_apostrophes_match_both_ways()
+    {
+        Pick("Use Melf's Acid Arrow.", Call(Entry("a", "Melf’s Acid Arrow", "Spell", "PHB"))).Should().Equal("a");
+        Pick("Use Melf’s Acid Arrow.", Call(Entry("a", "Melf's Acid Arrow", "Spell", "PHB"))).Should().Equal("a");
+    }
+
+    [Fact]
     public void Of_reads_the_message_property()
     {
         var m = new ChatMessage(ChatRole.Assistant, "x") { AdditionalProperties = new() { [ChatCards.CardsKey] = new List<string> { "a" } } };

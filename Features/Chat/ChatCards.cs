@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -19,7 +20,7 @@ public static partial class ChatCards
 
     private sealed record Entry(string? Id, string Name, EntityType? Type, DndVersion? Edition);
 
-    private sealed record Mention(Entry Entry, int Start, int Length);
+    private sealed record Mention(Entry? Entry, int Start, int Length);
 
     public static IReadOnlyList<string> Of(ChatMessage m) =>
         m.AdditionalProperties?.TryGetValue(CardsKey, out var v) == true && v is IReadOnlyList<string> l ? l : [];
@@ -60,34 +61,38 @@ public static partial class ChatCards
         }
         if (entries.Count == 0) return [];
 
-        var words = Words(answer);
+        var words = Words(answer.Normalize(NormalizationForm.FormC));
         var wordText = words.Select(w => w.Value.ToLowerInvariant()).ToList();
 
-        // One entry per name: the chat's edition first, else the first looked up.
+        // Every looked-up name can shadow a shorter one; only a card entry can be picked, one per name:
+        // the chat's edition first, else the first looked up.
         var byName = entries
-            .GroupBy(e => string.Join(' ', Words(e.Name).Select(w => w.Value.ToLowerInvariant())))
+            .GroupBy(e => string.Join(' ', Words(e.Name.Normalize(NormalizationForm.FormC)).Select(w => w.Value.ToLowerInvariant())))
             .Where(g => g.Key.Length > 0)
-            .ToDictionary(g => g.Key, g => g.OrderBy(e => e.Edition == edition ? 0 : 1).First());
+            .Select(g => (g.Key, Card: g
+                .Where(e => e.Id is not null && e.Type is { } t && HasCard(t))
+                .OrderBy(e => e.Edition == edition ? 0 : 1)
+                .FirstOrDefault()))
+            .ToList();
 
         var found = new List<Mention>();
-        foreach (var (key, entry) in byName)
+        foreach (var (key, card) in byName)
         {
             var parts = key.Split(' ');
             for (var i = 0; i + parts.Length <= wordText.Count; i++)
             {
                 if (!Matches(wordText, i, parts)) continue;
-                found.Add(new Mention(entry, i, parts.Length));
+                found.Add(new Mention(card, i, parts.Length));
             }
         }
 
         var counted = found
+            .Where(m => m.Entry is not null && (m.Length > 1 || char.IsUpper(words[m.Start].Value[0])))
             .Where(m => !found.Any(o => o.Length > m.Length && o.Start <= m.Start && m.Start + m.Length <= o.Start + o.Length))
-            .Where(m => m.Length > 1 || char.IsUpper(words[m.Start].Value[0]))
-            .Where(m => m.Entry.Type is { } t && HasCard(t) && m.Entry.Id is not null)
             .OrderBy(m => m.Start)
             .ToList();
 
-        return [.. counted.Select(m => m.Entry.Id!).Distinct().Take(MaxCards)];
+        return [.. counted.Select(m => m.Entry!.Id!).Distinct().Take(MaxCards)];
     }
 
     private static bool Matches(List<string> words, int at, string[] parts)
@@ -108,16 +113,14 @@ public static partial class ChatCards
         EntityType? type = Str(e, "type") is { } t && Enum.TryParse<EntityType>(t, true, out var parsed) ? parsed : null;
         var sourceBook = Str(e, "sourceBook");
         var edition = EditionOrder.Parse(Str(e, "edition")) ?? BookCatalog.EditionOf(sourceBook);
-        var id = e.TryGetProperty("id", out var idEl) && idEl.ValueKind is JsonValueKind.String or JsonValueKind.Number
-            ? idEl.ValueKind == JsonValueKind.String ? idEl.GetString() : idEl.GetRawText()
-            : null;
+        var id = Str(e, "id");
         entries.Add(new Entry(string.IsNullOrWhiteSpace(id) ? null : id, name, type, edition));
     }
 
     private static string? Str(JsonElement e, string prop) =>
         e.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    [GeneratedRegex(@"[\p{L}\p{N}_]+")]
+    [GeneratedRegex(@"[\p{L}\p{N}]+")]
     private static partial Regex WordRx();
 
     [GeneratedRegex(@"^\s*\[(2014|2024)\]\s*")]
