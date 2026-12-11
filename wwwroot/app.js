@@ -12,6 +12,12 @@ window.scrollToLastAnswer = (elementId) => {
     list.scrollTop += answer.getBoundingClientRect().top - list.getBoundingClientRect().top;
 };
 
+// Game table: after "Next turn", bring the acting fighter into view inside the scrolling list.
+window.scrollCurrentFighter = () => {
+    const row = document.querySelector(".combatant-list .combatant.current");
+    if (row) row.scrollIntoView({ block: "nearest" });
+};
+
 // The book reader: one arrow-key listener and the narrow-screen flag, shared by the keys and the toolbar buttons.
 window.bookReader = (() => {
     const query = window.matchMedia("(max-width: 820px)");

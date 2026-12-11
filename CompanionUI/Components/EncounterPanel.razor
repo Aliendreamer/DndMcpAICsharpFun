@@ -1,13 +1,22 @@
 @inject DndMcpAICsharpFun.Features.Encounters.EncounterDesignService EncounterSvc
 @inject DndMcpAICsharpFun.Features.Campaigns.CampaignLogRepository LogRepo
+@using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Encounters
 @using DndMcpAICsharpFun.Features.Campaigns
 
 <div class="encounter-panel">
-    <h2>Encounter Builder</h2>
+    @if (ShowTitle)
+    {
+        <h2 class="panel-title">Encounter</h2>
+    }
+
+    @if (PartyInputs is not null)
+    {
+        <div class="encounter-party">@PartyInputs</div>
+    }
 
     <div class="encounter-controls">
-        <label>
+        <label class="enc-field">
             Difficulty
             <select @bind="_difficulty">
                 <option value="@Difficulty.Easy">Easy</option>
@@ -17,21 +26,24 @@
             </select>
         </label>
 
-        <label>
-            Edition
-            <select @bind="_edition">
-                <option value="@DndVersion.Edition2014">2014</option>
-                <option value="@DndVersion.Edition2024">2024</option>
-            </select>
-        </label>
+        @if (Edition is null)
+        {
+            <label class="enc-field">
+                Rules
+                <select @bind="_edition">
+                    <option value="@DndVersion.Edition2014">2014</option>
+                    <option value="@DndVersion.Edition2024">2024</option>
+                </select>
+            </label>
+        }
 
-        <label>
+        <label class="enc-field enc-field-wide">
             Theme
-            <input type="text" @bind="_theme" @bind:event="oninput" placeholder="e.g. undead (optional)" />
+            <input type="text" @bind="Theme" @bind:event="oninput" @bind:after="NotifyTheme" placeholder="undead, if you like" />
         </label>
-
-        <button type="button" class="btn btn--primary" @onclick="BuildAsync">Build</button>
     </div>
+
+    <button type="button" class="btn btn--primary encounter-build" disabled="@_building" @onclick="BuildAsync">@(_building ? "Building…" : "Build")</button>
 
     @if (_error is not null)
     {
@@ -50,16 +62,32 @@
             {
                 <p class="muted">@_built.Note</p>
             }
+        </div>
 
-            @if (CampaignId > 0)
+        @if (AddToFight is not null)
+        {
+            <div class="encounter-add">
+                <label class="encounter-roll-hp"><input type="checkbox" @bind="_rollHp" /> Roll monster HP</label>
+                <button type="button" class="btn btn--primary encounter-add-btn"
+                        disabled="@(_adding || _added)" @onclick="AddAsync">@(_added ? "Added" : "Add to the fight")</button>
+            </div>
+        }
+
+        @if (CampaignId > 0)
+        {
+            @if (_saved)
+            {
+                <p class="muted">Saved to the log.</p>
+            }
+            else
             {
                 <div class="encounter-save-row">
-                    <input type="text" @bind="_label" @bind:event="oninput" placeholder="Label (optional)" />
-                    <label><input type="checkbox" @bind="_hidden" /> Hidden</label>
+                    <input type="text" class="encounter-save-label" @bind="_label" @bind:event="oninput" placeholder="Label (optional)" />
+                    <label class="encounter-hidden"><input type="checkbox" @bind="_hidden" /> Hidden</label>
                     <button type="button" class="btn btn--primary" @onclick="SaveAsync">Save to log</button>
                 </div>
             }
-        </div>
+        }
     }
 </div>
 
@@ -67,19 +95,35 @@
     [Parameter] public long CampaignId { get; set; }
     [Parameter] public long UserId { get; set; }
     [Parameter] public EventCallback OnSaved { get; set; }
-    [Parameter] public EventCallback<BuiltEncounter> OnBuilt { get; set; }
     [Parameter] public IReadOnlyList<int>? PartyLevels { get; set; }
+    /// <summary>The rules year; when set it is used and the year select is hidden.</summary>
+    [Parameter] public DndVersion? Edition { get; set; }
+    [Parameter] public RenderFragment? PartyInputs { get; set; }
+    /// <summary>Adds a built encounter to the fight (second argument: roll monster HP); returns whether it was added.</summary>
+    [Parameter] public Func<BuiltEncounter, bool, Task<bool>>? AddToFight { get; set; }
+    [Parameter] public bool ShowTitle { get; set; } = true;
+    /// <summary>The theme text, two-way so the page can name a fight after it.</summary>
+    [Parameter] public string Theme { get; set; } = "";
+    [Parameter] public EventCallback<string> ThemeChanged { get; set; }
 
     private Difficulty _difficulty = Difficulty.Medium;
     private DndVersion _edition = DndVersion.Edition2014;
-    private string _theme = "";
     private string _label = "";
     private bool _hidden;
+    private bool _rollHp;
+    private bool _building;
+    private bool _adding;
+    private bool _added;
+    private bool _saved;
     private BuiltEncounter? _built;
     private string? _error;
 
+    private Task NotifyTheme() => ThemeChanged.InvokeAsync(Theme);
+
     private async Task BuildAsync()
     {
+        if (_building) return;
+        _building = true;
         try
         {
             _built = await EncounterSvc.BuildForUserAsync(
@@ -87,20 +131,41 @@
                 CampaignId,
                 partyLevels: PartyLevels,
                 _difficulty,
-                _edition,
-                string.IsNullOrWhiteSpace(_theme) ? null : _theme,
+                Edition ?? _edition,
+                string.IsNullOrWhiteSpace(Theme) ? null : Theme,
                 crLte: null,
                 crGte: null,
                 default);
             _error = null;
-
-            if (_built is not null)
-                await OnBuilt.InvokeAsync(_built);
+            _added = false;
+            _saved = false;
         }
         catch (Exception ex)
         {
             _error = ex.Message;
             _built = null;
+        }
+        finally
+        {
+            _building = false;
+        }
+    }
+
+    private async Task AddAsync()
+    {
+        if (_built is null || AddToFight is null || _adding || _added) return;
+        _adding = true;
+        try
+        {
+            _added = await AddToFight(_built, _rollHp);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _adding = false;
         }
     }
 
@@ -127,7 +192,7 @@
                 string.IsNullOrWhiteSpace(_label) ? null : _label,
                 _hidden);
             await OnSaved.InvokeAsync();
-            _built = null;
+            _saved = true;
             _label = "";
             _hidden = false;
             _error = null;

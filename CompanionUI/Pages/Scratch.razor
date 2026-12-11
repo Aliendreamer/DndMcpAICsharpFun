@@ -7,29 +7,38 @@
 <PageTitle>Scratchpad</PageTitle>
 
 <div class="scratch-page">
-    <h1>🎲 Scratchpad</h1>
-    <p class="muted">Quick dice and encounter math — nothing here is saved to a campaign.</p>
-
-    <DiceRollerPanel CampaignId="0" UserId="_userId" />
-
-    <div class="scratch-party">
-        <label>
-            Party size
-            <input type="number" min="1" max="10" @bind="_partySize" @bind:event="oninput" />
-        </label>
-        <label>
-            Level
-            <input type="number" min="1" max="20" @bind="_partyLevel" @bind:event="oninput" />
-        </label>
+    <div class="scratch-head">
+        <h1>Scratchpad</h1>
+        <p class="muted">Quick dice and encounter math — nothing here is saved to a campaign.</p>
     </div>
 
-    <EncounterPanel CampaignId="0" UserId="_userId" PartyLevels="_partyLevels" />
+    <div class="scratch-layout">
+        <section class="scratch-card">
+            <DiceRollerPanel CampaignId="0" UserId="_userId" />
+        </section>
+
+        <section class="scratch-card">
+            <EncounterPanel CampaignId="0" UserId="_userId" PartyLevels="_partyLevels" @bind-Theme="_theme">
+                <PartyInputs>
+                    <label class="enc-field">
+                        Heroes
+                        <input type="number" min="1" max="10" @bind="_partySize" @bind:event="oninput" />
+                    </label>
+                    <label class="enc-field">
+                        Level
+                        <input type="number" min="1" max="20" @bind="_partyLevel" @bind:event="oninput" />
+                    </label>
+                </PartyInputs>
+            </EncounterPanel>
+        </section>
+    </div>
 </div>
 
 @code {
     private long _userId;
     private int _partySize = 4;
     private int _partyLevel = 1;
+    private string _theme = "";
 
     private IReadOnlyList<int> _partyLevels =>
         Enumerable.Repeat(Math.Clamp(_partyLevel, 1, 20), Math.Clamp(_partySize, 1, 10)).ToList();

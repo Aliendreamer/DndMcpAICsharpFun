@@ -8,7 +8,7 @@
 @inject CampaignRepository CampaignRepo
 @inject NavigationManager Nav
 
-<PageTitle>@(_campaign?.Name ?? "Table") — Table</PageTitle>
+<PageTitle>@(_campaign?.Name ?? "Table") — Game table</PageTitle>
 
 @if (_campaign is null)
 {
@@ -17,26 +17,45 @@
 else
 {
     <div class="campaign-table">
-        <nav><a href="/campaigns/@Id">← @_campaign.Name</a></nav>
-        <h1>@_campaign.Name — Table</h1>
+        <div class="table-head">
+            <a href="/campaigns/@Id">← @_campaign.Name</a>
+            <h1>Game table</h1>
+        </div>
 
-        <DiceRollerPanel CampaignId="Id" UserId="_userId" OnLogged="RefreshLog" />
+        <div class="table-layout" data-tab="@_tab">
+            <section class="table-fight">
+                <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.Edition" OnLogChanged="RefreshLog" />
+            </section>
 
-        <EncounterPanel CampaignId="Id" UserId="_userId" OnSaved="RefreshLog" OnBuilt="OnEncounterBuilt" />
+            <aside class="table-side">
+                <PageTabs Tabs="_tabs" Active="@_tab" ActiveChanged="SetTab" />
 
-        <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" OnLogChanged="RefreshLog" />
-
-        <CampaignLog @ref="_log" CampaignId="Id" UserId="_userId" />
+                <div class="table-pane pane-dice">
+                    <DiceRollerPanel CampaignId="Id" UserId="_userId" OnLogged="RefreshLog" ShowTitle="false" />
+                </div>
+                <div class="table-pane pane-encounter">
+                    <EncounterPanel CampaignId="Id" UserId="_userId" OnSaved="RefreshLog" ShowTitle="false"
+                                    Edition="_campaign.Edition" AddToFight="AddToFightAsync" @bind-Theme="_theme" />
+                </div>
+                <div class="table-pane pane-log">
+                    <CampaignLog @ref="_log" CampaignId="Id" UserId="_userId" ShowTitle="false" />
+                </div>
+            </aside>
+        </div>
     </div>
 }
 
 @code {
     [Parameter] public long Id { get; set; }
 
+    private static readonly string[] _tabs = ["Fight", "Dice", "Encounter", "Log"];
+
     private Campaign? _campaign;
     private long _userId;
     private CampaignLog? _log;
     private InitiativeTracker? _tracker;
+    private string _tab = "Fight";
+    private string _theme = "";
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -49,15 +68,17 @@ else
             Nav.NavigateTo("/campaigns");
     }
 
+    private void SetTab(string tab) => _tab = tab;
+
     private async Task RefreshLog()
     {
         if (_log is not null)
             await _log.RefreshAsync();
     }
 
-    private async Task OnEncounterBuilt(BuiltEncounter built)
+    private async Task<bool> AddToFightAsync(BuiltEncounter built, bool rollHp)
     {
-        if (_tracker is not null)
-            await _tracker.AddMonstersAsync(built.Assessment.Monsters);
+        if (_tracker is null) return false;
+        return await _tracker.AddMonstersAsync(built.Assessment.Monsters, rollHp, _theme);
     }
 }

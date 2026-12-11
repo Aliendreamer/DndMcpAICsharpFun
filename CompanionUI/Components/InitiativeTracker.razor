@@ -1,133 +1,202 @@
 @inject DndMcpAICsharpFun.Features.Combat.CombatRepository CombatRepo
 @inject DndMcpAICsharpFun.Features.Combat.CombatService CombatSvc
+@inject Microsoft.JSInterop.IJSRuntime JS
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Combat
 @using DndMcpAICsharpFun.Features.Encounters
 
 <div class="initiative-tracker">
-    <h2>Initiative Tracker</h2>
-
-    @if (_error is not null)
-    {
-        <p class="error">@_error</p>
-    }
-
     @if (_combat is null)
     {
-        <div class="combat-start">
-            <input @bind="_newName" placeholder="Combat name (e.g. Goblin Ambush)" />
-            <select @bind="_newEdition">
-                <option value="@DndVersion.Edition2014">2014</option>
-                <option value="@DndVersion.Edition2024">2024</option>
-            </select>
-            <button @onclick="StartAsync">Start combat</button>
+        <div class="fight-head">
+            <h2 class="panel-title">Fight</h2>
+        </div>
+
+        @if (_error is not null)
+        {
+            <p class="error fight-error">@_error</p>
+        }
+
+        <div class="fight-empty">
+            <p class="muted">No fight running.</p>
+            <div class="fight-start">
+                <input type="text" class="fight-start-name" @bind="_newName" @bind:event="oninput"
+                       placeholder="Name, like Goblin Ambush" />
+                <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="StartAsync">Start fight</button>
+            </div>
         </div>
     }
     else
     {
-        <div class="combat-active">
-            <div class="combat-head">
-                <strong>@_combat.Name</strong>
-                <span class="muted">Round @_combat.Round · @(_combat.Edition == DndVersion.Edition2024 ? "2024" : "2014")</span>
-                <button class="btn btn--primary" @onclick="AdvanceAsync">Advance turn ▸</button>
-                <button class="btn btn--ghost" @onclick="BeginEnd">End combat</button>
-            </div>
+        <div class="fight-head">
+            <strong class="fight-name">@_combat.Name</strong>
+            <span class="fight-round">Round @(_combat.Round)</span>
+            <button type="button" class="btn btn--primary fight-next" @onclick="AdvanceAsync">Next turn</button>
+        </div>
 
-            <div class="combat-add-row">
-                <button @onclick="DraftPartyAsync">+ Party</button>
-                <input @bind="_manualName" placeholder="Add combatant" />
-                <input type="number" @bind="_manualHp" placeholder="HP" />
-                <label><input type="checkbox" @bind="_manualIsPlayer" /> Player</label>
-                <button @onclick="AddManualAsync">Add</button>
-                <label class="roll-hp-toggle"><input type="checkbox" @bind="_rollMonsterHp" /> 🎲 Roll monster HP</label>
-            </div>
+        @if (_error is not null)
+        {
+            <p class="error fight-error">@_error</p>
+        }
 
-            <ol class="combatant-list">
-                @{ var ordered = CombatantOrder.Sort(_combatants); var currentTurnId = _combat.CurrentTurnCombatantId ?? ordered.FirstOrDefault()?.Id; var idx = 0; }
-                @foreach (var c in ordered)
-                {
-                    var isCurrent = c.Id == currentTurnId;
-                    var canUp = idx > 0 && CombatantOrder.AreTied(c, ordered[idx - 1]);
-                    var canDown = idx < ordered.Count - 1 && CombatantOrder.AreTied(c, ordered[idx + 1]);
-                    <li class="@(isCurrent ? "combatant current" : "combatant")">
-                        <span class="c-reorder">
-                            <button type="button" class="reorder-btn" disabled="@(!canUp)"
-                                    title="Move up (tie)" @onclick="() => MoveAsync(c, true)">▲</button>
-                            <button type="button" class="reorder-btn" disabled="@(!canDown)"
-                                    title="Move down (tie)" @onclick="() => MoveAsync(c, false)">▼</button>
-                        </span>
-                        <span class="c-init">
-                            <input type="number" value="@c.InitiativeRoll"
-                                   @onchange="e => SetInitiativeAsync(c, e.Value?.ToString())" />
-                        </span>
-                        <span class="c-name">@c.Name @(c.IsPlayer ? "" : "(NPC)")</span>
-                        <span class="c-hp">
-                            <button @onclick="() => AdjustHpAsync(c, -HpAmount(c))">−</button>
-                            <span class="c-hp-numbers">@c.CurrentHp / <input type="number" class="c-maxhp" value="@c.MaxHp" @onchange="e => SetMaxHpAsync(c, e.Value?.ToString())" /></span>
-                            <input type="number" class="c-hpamt" min="1" value="@HpAmount(c)" @onchange="e => SetHpAmount(c, e.Value?.ToString())" />
-                            <button @onclick="() => AdjustHpAsync(c, HpAmount(c))">+</button>
-                            <span class="hp-bar"><span style="width:@(HpPercent(c))%;background:@(HpColor(c))"></span></span>
-                        </span>
-                        <span class="c-conditions">
+        <ol class="combatant-list">
+            @{
+                var ordered = CombatantOrder.Sort(_combatants);
+                var currentTurnId = _combat.CurrentTurnCombatantId ?? ordered.FirstOrDefault()?.Id;
+                var idx = 0;
+            }
+            @foreach (var c in ordered)
+            {
+                var combatant = c;
+                var isCurrent = c.Id == currentTurnId;
+                var isDown = c.MaxHp > 0 && c.CurrentHp == 0;
+                var isOpen = _openRow == c.Id;
+                var canUp = idx > 0 && CombatantOrder.AreTied(c, ordered[idx - 1]);
+                var canDown = idx < ordered.Count - 1 && CombatantOrder.AreTied(c, ordered[idx + 1]);
+                <li class="@RowClass(isCurrent, isDown)">
+                    <input type="number" class="c-init" value="@c.InitiativeRoll"
+                           aria-label="Initiative for @(c.Name)"
+                           @onchange="e => SetInitiativeAsync(combatant, e.Value?.ToString())" />
+
+                    <div class="c-main">
+                        <span class="c-name">@c.Name</span>
+                        <span class="c-sub">
+                            @if (c.Ac is not null)
+                            {
+                                <span>AC @c.Ac</span>
+                            }
+                            @if (!c.IsPlayer)
+                            {
+                                <span>Monster</span>
+                            }
                             @foreach (var t in c.Conditions)
                             {
+                                var cond = t.Condition;
                                 <span class="chip cond-chip">
-                                    @t.Condition
+                                    @cond
                                     <input type="number" class="cond-rounds" min="1" placeholder="∞"
+                                           aria-label="Rounds of @(cond) on @(c.Name)"
                                            value="@t.RoundsRemaining"
-                                           @onchange="e => SetConditionRoundsAsync(c, t.Condition, e.Value?.ToString())" />
-                                    <button type="button" class="cond-remove"
-                                            @onclick="() => ToggleConditionAsync(c, t.Condition)">✕</button>
+                                           @onchange="e => SetConditionRoundsAsync(combatant, cond, e.Value?.ToString())" />
+                                    <button type="button" class="cond-remove" aria-label="Remove @(cond) from @(c.Name)"
+                                            @onclick="() => ToggleConditionAsync(combatant, cond)">✕</button>
                                 </span>
                             }
-                            <button type="button" class="cond-menu-toggle"
-                                    @onclick="() => ToggleConditionMenu(c.Id)">+</button>
+                        </span>
+                    </div>
+
+                    <div class="c-hp">
+                        @if (c.MaxHp > 0)
+                        {
+                            <span class="c-hp-text">@c.CurrentHp <small>/ @c.MaxHp HP</small></span>
+                        }
+                        else
+                        {
+                            <span class="c-hp-text">@c.CurrentHp <small>HP</small></span>
+                        }
+                        <span class="hp-bar"><span style="width:@(HpPercent(c))%;background:@(HpColor(c))"></span></span>
+                    </div>
+
+                    <div class="c-act">
+                        <input type="number" class="c-amount" min="1" value="@HpAmount(c)" aria-label="Amount for @(c.Name)"
+                               @onchange="e => SetHpAmount(combatant, e.Value?.ToString())" />
+                        <button type="button" class="btn c-act-btn" @onclick="() => AdjustHpAsync(combatant, -HpAmount(combatant))">Hit</button>
+                        <button type="button" class="btn c-act-btn" @onclick="() => AdjustHpAsync(combatant, HpAmount(combatant))">Heal</button>
+                        <button type="button" class="btn c-more-btn" aria-expanded="@(isOpen ? "true" : "false")"
+                                aria-label="More for @(c.Name)" @onclick="() => ToggleRow(combatant.Id)">⋯</button>
+                    </div>
+
+                    @if (isOpen)
+                    {
+                        <div class="c-more">
+                            <label class="c-more-field">
+                                Max HP
+                                <input type="number" class="c-maxhp" value="@c.MaxHp"
+                                       @onchange="e => SetMaxHpAsync(combatant, e.Value?.ToString())" />
+                            </label>
+                            <button type="button" class="btn c-more-action" aria-expanded="@(_conditionMenuFor == c.Id ? "true" : "false")"
+                                    @onclick="() => ToggleConditionMenu(combatant.Id)">+ Condition</button>
+                            @if (canUp)
+                            {
+                                <button type="button" class="btn c-more-action" @onclick="() => MoveAsync(combatant, true)">Move up</button>
+                            }
+                            @if (canDown)
+                            {
+                                <button type="button" class="btn c-more-action" @onclick="() => MoveAsync(combatant, false)">Move down</button>
+                            }
+                            <button type="button" class="btn c-more-action c-more-remove" @onclick="() => RemoveAsync(combatant)">Remove</button>
                             @if (_conditionMenuFor == c.Id)
                             {
-                                <div class="cond-menu">
+                                <div class="c-conds">
                                     @foreach (var cond in Enum.GetValues<Condition>())
                                     {
                                         var on = c.Conditions.Any(x => x.Condition == cond);
+                                        var picked = cond;
                                         <button type="button" class="@(on ? "cond on" : "cond")"
-                                                @onclick="() => ToggleConditionAsync(c, cond)">@cond</button>
+                                                @onclick="() => ToggleConditionAsync(combatant, picked)">@cond</button>
                                     }
                                 </div>
                             }
-                        </span>
-                        <button class="c-remove" @onclick="() => RemoveAsync(c)">✕</button>
-                    </li>
-                    idx++;
-                }
-                @if (ordered.Count == 0)
-                {
-                    <li class="muted">No combatants yet — add the party or build an encounter above.</li>
-                }
-            </ol>
-        </div>
+                        </div>
+                    }
+                </li>
+                idx++;
+            }
+            @if (ordered.Count == 0)
+            {
+                <li class="combatant-empty muted">No one in the fight yet. Add the party, or build an encounter.</li>
+            }
+        </ol>
 
         @if (_ending)
         {
-            <div class="end-combat-review">
-                <h3>End combat — review player HP</h3>
-                @foreach (var c in _combatants.Where(c => c is { IsPlayer: true, HeroId: not null }))
+            <div class="end-review">
+                <h3 class="end-review-title">End fight: review player HP</h3>
+                <div class="end-review-list">
+                    @foreach (var c in _combatants.Where(c => c is { IsPlayer: true, HeroId: not null }))
+                    {
+                        var id = c.Id;
+                        <div class="hp-review-row">
+                            <span class="hp-review-name">@c.Name</span>
+                            <span class="muted">now @c.CurrentHp</span>
+                            <input type="number" class="hp-review-input" aria-label="Approved HP for @(c.Name)"
+                                   @bind="_approvedHp[id]" />
+                        </div>
+                    }
+                </div>
+                <div class="end-review-actions">
+                    <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="ConfirmEndAsync">Approve &amp; end</button>
+                    <button type="button" class="btn btn--ghost" @onclick="() => _ending = false">Cancel</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="fight-foot">
+                @if (_showAdd)
                 {
-                    <div class="hp-review-row">
-                        <span>@c.Name</span>
-                        <span class="muted">now @c.CurrentHp</span>
-                        <input type="number" @bind="_approvedHp[c.Id]" />
+                    <div class="fight-add">
+                        <input type="text" class="fight-add-name" @bind="_manualName" @bind:event="oninput" placeholder="Name" />
+                        <input type="number" class="fight-add-hp" @bind="_manualHp" placeholder="HP" aria-label="HP" />
+                        <label class="fight-add-player"><input type="checkbox" @bind="_manualIsPlayer" /> Player</label>
+                        <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="AddManualAsync">Add</button>
                     </div>
                 }
-                <button @onclick="ConfirmEndAsync">Approve &amp; end</button>
-                <button @onclick="() => _ending = false">Cancel</button>
+                <div class="fight-actions">
+                    <button type="button" class="btn" disabled="@_busy" @onclick="DraftPartyAsync">+ Party</button>
+                    <button type="button" class="btn" aria-expanded="@(_showAdd ? "true" : "false")"
+                            @onclick="() => _showAdd = !_showAdd">+ Someone else</button>
+                    <button type="button" class="btn btn--ghost fight-end" @onclick="BeginEnd">End fight</button>
+                </div>
             </div>
         }
     }
 
     @if (_history.Count > 0)
     {
-        <details class="combat-history">
-            <summary>Past combats (@_history.Count)</summary>
-            <ul>
+        <details class="fight-history">
+            <summary>Past fights (@_history.Count)</summary>
+            <ul class="fight-history-list">
                 @foreach (var h in _history)
                 {
                     <li>@h.Name · @h.Round rounds · @(h.EndedAt?.ToString("yyyy-MM-dd HH:mm"))</li>
@@ -140,16 +209,19 @@
 @code {
     [Parameter] public long CampaignId { get; set; }
     [Parameter] public long UserId { get; set; }
+    [Parameter] public DndVersion Edition { get; set; }
     [Parameter] public EventCallback OnLogChanged { get; set; }
 
     private Combat? _combat;
     private IReadOnlyList<Combatant> _combatants = [];
     private IReadOnlyList<Combat> _history = [];
     private string? _error;
+    private bool _busy;
+    private bool _scrollCurrent;
 
     private string _newName = "";
-    private DndVersion _newEdition = DndVersion.Edition2014;
 
+    private bool _showAdd;
     private string _manualName = "";
     private int _manualHp = 1;
     private bool _manualIsPlayer;
@@ -157,16 +229,25 @@
     private bool _ending;
     private readonly Dictionary<long, int> _approvedHp = new();
 
-    private bool _rollMonsterHp;
     private readonly Dictionary<long, int> _hpAmount = new();
     private int HpAmount(Combatant c) => _hpAmount.TryGetValue(c.Id, out var n) ? n : 1;
     private void SetHpAmount(Combatant c, string? raw) => _hpAmount[c.Id] = int.TryParse(raw, out var n) && n > 0 ? n : 1;
 
-    /// <summary>View-state only: which combatant's full 15-condition picker is currently expanded (collapse UI, no logic change).</summary>
+    /// <summary>View state: the one row whose "⋯" panel is open, and the row whose condition picker is open.</summary>
+    private long? _openRow;
     private long? _conditionMenuFor;
+
+    private void ToggleRow(long combatantId)
+    {
+        _openRow = _openRow == combatantId ? null : combatantId;
+        _conditionMenuFor = null;
+    }
 
     private void ToggleConditionMenu(long combatantId) =>
         _conditionMenuFor = _conditionMenuFor == combatantId ? null : combatantId;
+
+    private static string RowClass(bool current, bool down) =>
+        "combatant" + (current ? " current" : "") + (down ? " down" : "");
 
     private static int HpPercent(Combatant c) =>
         c.MaxHp > 0 ? Math.Clamp((int)Math.Round(100.0 * c.CurrentHp / c.MaxHp), 0, 100) : 0;
@@ -180,16 +261,62 @@
 
     protected override async Task OnInitializedAsync() => await ReloadAsync();
 
-    /// <summary>Called by the play page when an encounter is built, to draft its monsters.</summary>
-    public async Task AddMonstersAsync(IReadOnlyList<MonsterRef> monsters)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_combat is null) { _error = "Start a combat before adding monsters."; return; }
+        if (!_scrollCurrent) return;
+        _scrollCurrent = false;
         try
         {
-            await CombatSvc.DraftMonstersAsync(_combat.Id, CampaignId, UserId, monsters, _rollMonsterHp);
-            await ReloadAsync();
+            await JS.InvokeVoidAsync("scrollCurrentFighter");
         }
-        catch (Exception ex) { _error = ex.Message; }
+        catch (JSDisconnectedException)
+        {
+            // the circuit went away between render and script; nothing to scroll
+        }
+    }
+
+    /// <summary>
+    /// Called by the table page to draft an encounter's monsters. Starts a fight when none is running
+    /// (reloading first, since one may have been started elsewhere). Returns whether they were added;
+    /// a failure is shown in this panel.
+    /// </summary>
+    public async Task<bool> AddMonstersAsync(IReadOnlyList<MonsterRef> monsters, bool rollHp, string fightName)
+    {
+        if (_busy) return false;
+        _busy = true;
+        try
+        {
+            _error = null;
+            await ReloadAsync();
+            if (_error is not null) return false;
+
+            if (_combat is null)
+            {
+                var name = string.IsNullOrWhiteSpace(fightName) ? "New fight" : fightName.Trim();
+                await CombatRepo.StartAsync(UserId, CampaignId, name, Edition);
+                await ReloadAsync();
+                if (_error is not null) return false;
+                if (_combat is null)
+                {
+                    _error = "Could not start a fight.";
+                    return false;
+                }
+            }
+
+            await CombatSvc.DraftMonstersAsync(_combat.Id, CampaignId, UserId, monsters, rollHp);
+            await ReloadAsync();
+            return _error is null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            return false;
+        }
+        finally
+        {
+            _busy = false;
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     private async Task ReloadAsync()
@@ -201,32 +328,59 @@
                 ? []
                 : await CombatRepo.GetCombatantsAsync(_combat.Id, CampaignId, UserId);
             _history = await CombatRepo.GetHistoryAsync(CampaignId, UserId);
-            _error = null;
         }
         catch (Exception ex)
         {
-            _error = ex.Message;
+            _error ??= ex.Message;
             _combatants = [];
         }
     }
 
-    private async Task StartAsync()
+    // Runs a write, shows its failure, and reloads either way.
+    private async Task RunAsync(Func<Task> action)
     {
-        if (string.IsNullOrWhiteSpace(_newName)) { _error = "Name the combat first."; return; }
-        var id = await CombatRepo.StartAsync(UserId, CampaignId, _newName.Trim(), _newEdition);
-        if (id is null) { _error = "A combat is already active for this campaign."; return; }
-        _newName = "";
+        _error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
         await ReloadAsync();
     }
 
-    private async Task DraftPartyAsync()
+    // The same, but a second press while one is running does nothing.
+    private async Task GuardedAsync(Func<Task> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            await RunAsync(action);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task StartAsync() => GuardedAsync(async () =>
+    {
+        var name = string.IsNullOrWhiteSpace(_newName) ? "New fight" : _newName.Trim();
+        var id = await CombatRepo.StartAsync(UserId, CampaignId, name, Edition);
+        if (id is null) throw new InvalidOperationException("A fight is already running for this campaign.");
+        _newName = "";
+    });
+
+    private Task DraftPartyAsync() => GuardedAsync(async () =>
     {
         if (_combat is null) return;
         await CombatSvc.DraftPartyAsync(_combat.Id, CampaignId, UserId);
-        await ReloadAsync();
-    }
+    });
 
-    private async Task AddManualAsync()
+    private Task AddManualAsync() => GuardedAsync(async () =>
     {
         if (_combat is null || string.IsNullOrWhiteSpace(_manualName)) return;
         await CombatSvc.AddManualAsync(_combat.Id, CampaignId, UserId, _manualName.Trim(),
@@ -234,43 +388,42 @@
         _manualName = "";
         _manualHp = 1;
         _manualIsPlayer = false;
-        await ReloadAsync();
-    }
+    });
 
     private async Task AdvanceAsync()
     {
-        if (_combat is null) return;
-        await CombatRepo.AdvanceTurnAsync(_combat.Id, CampaignId, UserId);
-        await ReloadAsync();
+        await RunAsync(async () =>
+        {
+            if (_combat is null) return;
+            await CombatRepo.AdvanceTurnAsync(_combat.Id, CampaignId, UserId);
+            _scrollCurrent = true;
+        });
     }
 
-    private async Task AdjustHpAsync(Combatant c, int delta)
+    private Task AdjustHpAsync(Combatant c, int delta) => RunAsync(async () =>
     {
         if (_combat is null) return;
         var hp = Math.Clamp(c.CurrentHp + delta, 0, c.MaxHp > 0 ? c.MaxHp : int.MaxValue);
         await CombatRepo.UpdateCombatantAsync(c.Id, _combat.Id, CampaignId, UserId,
             hp, c.InitiativeRoll, c.InitiativeModifier, c.Conditions);
-        await ReloadAsync();
-    }
+    });
 
-    private async Task SetMaxHpAsync(Combatant c, string? raw)
+    private Task SetMaxHpAsync(Combatant c, string? raw) => RunAsync(async () =>
     {
         if (_combat is null) return;
         if (!int.TryParse(raw, out var maxHp)) return;
         await CombatRepo.SetMaxHpAsync(c.Id, _combat.Id, CampaignId, UserId, maxHp);
-        await ReloadAsync();
-    }
+    });
 
-    private async Task SetInitiativeAsync(Combatant c, string? raw)
+    private Task SetInitiativeAsync(Combatant c, string? raw) => RunAsync(async () =>
     {
         if (_combat is null) return;
         int? init = int.TryParse(raw, out var v) ? v : null;
         await CombatRepo.UpdateCombatantAsync(c.Id, _combat.Id, CampaignId, UserId,
             c.CurrentHp, init, c.InitiativeModifier, c.Conditions);
-        await ReloadAsync();
-    }
+    });
 
-    private async Task ToggleConditionAsync(Combatant c, Condition cond)
+    private Task ToggleConditionAsync(Combatant c, Condition cond) => RunAsync(async () =>
     {
         if (_combat is null) return;
         var set = c.Conditions.ToList();
@@ -279,10 +432,9 @@
         else set.Add(new ConditionTimer(cond, null));
         await CombatRepo.UpdateCombatantAsync(c.Id, _combat.Id, CampaignId, UserId,
             c.CurrentHp, c.InitiativeRoll, c.InitiativeModifier, set);
-        await ReloadAsync();
-    }
+    });
 
-    private async Task SetConditionRoundsAsync(Combatant c, Condition cond, string? raw)
+    private Task SetConditionRoundsAsync(Combatant c, Condition cond, string? raw) => RunAsync(async () =>
     {
         if (_combat is null) return;
         int? rounds = int.TryParse(raw, out var n) && n > 0 ? n : null;
@@ -291,22 +443,21 @@
             .ToList();
         await CombatRepo.UpdateCombatantAsync(c.Id, _combat.Id, CampaignId, UserId,
             c.CurrentHp, c.InitiativeRoll, c.InitiativeModifier, set);
-        await ReloadAsync();
-    }
+    });
 
-    private async Task RemoveAsync(Combatant c)
+    private Task RemoveAsync(Combatant c) => RunAsync(async () =>
     {
         if (_combat is null) return;
         await CombatRepo.RemoveCombatantAsync(c.Id, _combat.Id, CampaignId, UserId);
-        await ReloadAsync();
-    }
+        if (_openRow == c.Id) _openRow = null;
+        if (_conditionMenuFor == c.Id) _conditionMenuFor = null;
+    });
 
-    private async Task MoveAsync(Combatant c, bool up)
+    private Task MoveAsync(Combatant c, bool up) => RunAsync(async () =>
     {
         if (_combat is null) return;
         await CombatRepo.MoveCombatantAsync(c.Id, _combat.Id, CampaignId, UserId, up);
-        await ReloadAsync();
-    }
+    });
 
     private void BeginEnd()
     {
@@ -316,12 +467,14 @@
         _ending = true;
     }
 
-    private async Task ConfirmEndAsync()
+    private Task ConfirmEndAsync() => GuardedAsync(async () =>
     {
         if (_combat is null) return;
         await CombatSvc.EndCombatAsync(_combat.Id, CampaignId, UserId, new Dictionary<long, int>(_approvedHp));
         _ending = false;
-        await ReloadAsync();
+        _showAdd = false;
+        _openRow = null;
+        _conditionMenuFor = null;
         await OnLogChanged.InvokeAsync();
-    }
+    });
 }
