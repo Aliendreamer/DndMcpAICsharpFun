@@ -97,6 +97,63 @@ public class ChatMarkdownTests
         html.Should().Contain("&lt;b&gt;x");
     }
 
+    private static string Grid(int columns, int rows)
+    {
+        var header = string.Join(" | ", Enumerable.Range(0, columns).Select(i => "h" + i));
+        var divider = string.Join(" | ", Enumerable.Repeat("---", columns));
+        var row = string.Join(" | ", Enumerable.Repeat("**x**", columns));
+        return header + "\n" + divider + "\n" + string.Join("\n", Enumerable.Repeat(row, rows));
+    }
+
+    [Theory]
+    [InlineData(20_001)]
+    public void Over_long_answer_is_plain_text(int length)
+    {
+        var html = ChatMarkdown.ToHtml("**a**" + new string('b', length - 5));
+        html.Should().NotContain("<strong>").And.Contain("**a**");
+    }
+
+    [Fact]
+    public void Too_many_columns_is_plain_text()
+        => ChatMarkdown.ToHtml(Grid(52, 2)).Should().NotContain("<table").And.NotContain("<strong>");
+
+    [Fact]
+    public void Exactly_51_pipes_on_a_line_is_plain_text()
+    {
+        var line = string.Join("|", Enumerable.Repeat("a", 52)); // 51 '|'
+        line.Count(c => c == '|').Should().Be(51);
+        ChatMarkdown.ToHtml("**x**\n" + line).Should().NotContain("<strong>");
+    }
+
+    [Fact]
+    public void Exactly_50_pipes_on_a_line_is_still_formatted()
+    {
+        var line = string.Join("|", Enumerable.Repeat("a", 51)); // 50 '|'
+        ChatMarkdown.ToHtml("**x**\n\n" + line).Should().Contain("<strong>");
+    }
+
+    [Fact]
+    public void Too_many_cells_is_plain_text()
+        => ChatMarkdown.ToHtml(Grid(50, 200)).Should().NotContain("<table").And.NotContain("<strong>");
+
+    [Fact]
+    public void Normal_table_still_renders()
+        => ChatMarkdown.ToHtml(Grid(5, 20)).Should().Contain("<table>").And.Contain("<strong>x</strong>");
+
+    [Fact]
+    public void Autolink_inside_link_text_is_text()
+    {
+        var html = ChatMarkdown.ToHtml("[a <https://x.test>](https://y.test)");
+        html.Split("<a ").Length.Should().Be(2);
+    }
+
+    [Fact]
+    public void Links_in_table_cells()
+    {
+        var html = ChatMarkdown.ToHtml("| A | B |\n|---|---|\n| [ok](https://x.test) | [bad](javascript:x) |");
+        html.Should().Contain("<td><a href=\"https://x.test").And.Contain("bad").And.NotContain("javascript");
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

@@ -1,6 +1,7 @@
 using System.Net;
 
 using Markdig;
+using Markdig.Extensions.Tables;
 using Markdig.Renderers;
 using Markdig.Renderers.Html;
 using Markdig.Syntax;
@@ -14,7 +15,10 @@ namespace DndMcpAICsharpFun.Features.Chat;
 /// </summary>
 public static class ChatMarkdown
 {
-    private const int MaxDepth = 64;
+    private const int MaxBlockNesting = 64;
+    private const int MaxChars = 20_000;
+    private const int MaxPipesPerLine = 50;
+    private const int MaxTableCells = 5_000;
 
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .DisableHtml()
@@ -28,8 +32,11 @@ public static class ChatMarkdown
             return "";
         try
         {
+            if (markdown.Length > MaxChars || HasTooManyPipes(markdown))
+                return Encode(markdown);
+
             var document = Markdown.Parse(markdown, Pipeline);
-            if (IsTooDeep(document))
+            if (IsTooDeep(document) || document.Descendants<TableCell>().Count() > MaxTableCells)
                 return Encode(markdown);
 
             Sanitize(document);
@@ -49,6 +56,19 @@ public static class ChatMarkdown
 
     private static string Encode(string text) => WebUtility.HtmlEncode(text);
 
+    private static bool HasTooManyPipes(string text)
+    {
+        var pipes = 0;
+        foreach (var c in text)
+        {
+            if (c == '\n')
+                pipes = 0;
+            else if (c == '|' && ++pipes > MaxPipesPerLine)
+                return true;
+        }
+        return false;
+    }
+
     private static bool IsTooDeep(MarkdownDocument document)
     {
         var stack = new Stack<(Block Block, int Depth)>();
@@ -56,7 +76,7 @@ public static class ChatMarkdown
         while (stack.Count > 0)
         {
             var (block, depth) = stack.Pop();
-            if (depth > MaxDepth)
+            if (depth > MaxBlockNesting)
                 return true;
             if (block is ContainerBlock container)
                 foreach (var child in container)
@@ -71,7 +91,7 @@ public static class ChatMarkdown
         {
             if (autolink.Parent is null)
                 continue;
-            if (!autolink.IsEmail && IsAllowed(autolink.Url))
+            if (!autolink.IsEmail && !IsInsideLink(autolink) && IsAllowed(autolink.Url))
             {
                 var link = new LinkInline(autolink.Url, "");
                 link.AppendChild(new LiteralInline(autolink.Url));
@@ -100,6 +120,14 @@ public static class ChatMarkdown
                 attributes.AddProperty("rel", "noopener noreferrer");
             }
         }
+    }
+
+    private static bool IsInsideLink(Inline inline)
+    {
+        for (var parent = inline.Parent; parent is not null; parent = parent.Parent)
+            if (parent is LinkInline)
+                return true;
+        return false;
     }
 
     private static void Unwrap(LinkInline link)
