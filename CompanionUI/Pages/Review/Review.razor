@@ -178,13 +178,28 @@
                     }
                     @if (_imageUri is not null)
                     {
-                        <div class="review-image-wrap">
+                        <button type="button" class="review-image-wrap" title="Open full size"
+                                aria-label="Open page @(_imagePage) full size" @onclick="() => _zoom = true">
                             <img src="@_imageUri" alt="Book page @_imagePage" />
                             @foreach (var b in _boxes)
                             {
-                                <div class="review-box" style="@b"></div>
+                                <span class="review-box" style="@b"></span>
                             }
-                        </div>
+                        </button>
+
+                        @if (_zoom)
+                        {
+                            <div class="review-zoom" role="dialog" aria-label="Book page @(_imagePage), full size">
+                                <button type="button" class="btn review-zoom-close" @onclick="() => _zoom = false">Close</button>
+                                <div class="review-zoom-page">
+                                    <img src="@_imageUri" alt="Book page @_imagePage" />
+                                    @foreach (var b in _boxes)
+                                    {
+                                        <span class="review-box" style="@b"></span>
+                                    }
+                                </div>
+                            </div>
+                        }
                     }
                 </div>
             }
@@ -215,6 +230,7 @@
     private string? _imageUri;
     private List<string> _boxes = [];
     private string? _imageNote;
+    private bool _zoom;
 
     private string _reason = "";
     private string? _message;
@@ -376,6 +392,7 @@
         if (_entity is null) return;
         _imagePage = page;
         _imageUri = null;
+        _zoom = false;
         _imageLoading = true;
         _imageNote = null;
         _boxes = [];

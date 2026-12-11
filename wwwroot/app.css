@@ -1524,7 +1524,13 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 }
 .review-layout { display: grid; grid-template-columns: minmax(240px, 300px) 1fr; gap: var(--s5);
     flex: 1; min-height: 0; }
-@media (max-width: 900px) { .review-layout { grid-template-columns: 1fr; } .review-page { padding: var(--s4); } }
+@media (max-width: 900px) {
+    .review-layout { grid-template-columns: 1fr; }
+    .review-page { padding: var(--s4); }
+    /* one column: fields, then the page; the page card needs its own height for the fitted image */
+    .review-layout .review-detail { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+    .review-layout .review-source { height: 70vh; }
+}
 .review-list { display: flex; flex-direction: column; gap: var(--s3); min-height: 0; overflow-y: auto; }
 .review-filters { display: flex; flex-direction: column; gap: var(--s2); }
 .review-toggle { display: flex; align-items: center; gap: var(--s2); color: var(--muted); font-size: var(--fs-sm); }
@@ -1568,10 +1574,22 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .review-pages { display: flex; flex-wrap: wrap; gap: var(--s2); flex: none; }
 /* the wrapper shrink-wraps the image so the % provenance boxes stay aligned; the image is
    fitted to the column's height (minus the page buttons and card padding) */
-.review-image-wrap { position: relative; align-self: center; line-height: 0; }
+.review-image-wrap {
+    position: relative; display: block; align-self: center; line-height: 0; min-width: 0;
+    padding: 0; background: none; border: none; border-radius: var(--r-sm); cursor: zoom-in;
+}
+.review-image-wrap:focus-visible { outline: 2px solid var(--arcane); outline-offset: 2px; }
+/* the page at full size, over the whole window; only the overlay scrolls */
+.review-zoom {
+    position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center;
+    gap: var(--s3); padding: var(--s4); overflow: auto; background: rgba(8, 9, 14, .88);
+}
+.review-zoom-close { position: sticky; top: 0; z-index: 1; align-self: flex-end; flex: none; }
+.review-zoom-page { position: relative; flex: none; width: min(100%, 1100px); line-height: 0; }
+.review-zoom-page img { display: block; width: 100%; height: auto; border-radius: var(--r-sm); background: #fff; }
 .review-image-wrap img { max-width: 100%; max-height: calc(100cqh - 100px); width: auto; height: auto;
     display: block; border-radius: var(--r-sm); background: #fff; }
-.review-box { position: absolute; border: 2px solid var(--ember); background: rgba(232,182,90,.12); pointer-events: none; }
+.review-box { position: absolute; display: block; border: 2px solid var(--ember); background: rgba(232,182,90,.12); pointer-events: none; }
 .toast { position: fixed; right: var(--s6); bottom: var(--s6); z-index: 50; padding: var(--s3) var(--s4);
     background: var(--surface-2); color: var(--heal); border: 1px solid var(--heal); border-radius: var(--r-md);
     box-shadow: var(--shadow); font-size: var(--fs-sm); font-weight: 600; }
