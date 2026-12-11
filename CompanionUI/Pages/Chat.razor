@@ -24,7 +24,14 @@
         {
             <div class="message @(msg.Role == ChatRole.User ? "user" : "assistant")">
                 <div class="message-col">
-                <div class="bubble">@msg.Text</div>
+                @if (msg.Role == ChatRole.User)
+                {
+                    <div class="bubble">@msg.Text</div>
+                }
+                else
+                {
+                    <div class="bubble md"><MarkdownText Text="@msg.Text" /></div>
+                }
                 @if (msg.Role != ChatRole.User && ChatSources.Of(msg) is { Count: > 0 } sources)
                 {
                     <div class="source-chips">

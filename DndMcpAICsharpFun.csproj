@@ -46,6 +46,10 @@
     <PackageReference Include="Serilog.Formatting.Compact" />
   </ItemGroup>
 
+  <ItemGroup Label="Markdown">
+    <PackageReference Include="Markdig" />
+  </ItemGroup>
+
   <Import Project="Build/GenerateCanonicalSchemas.targets" />
 
 </Project>

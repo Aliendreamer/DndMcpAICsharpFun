@@ -1,0 +1,18 @@
+@using DndMcpAICsharpFun.Features.Chat
+@* The chat re-renders on every key press, so the HTML is rebuilt only when the text changes. *@
+@_html
+
+@code {
+    [Parameter] public string? Text { get; set; }
+
+    private string? _lastText;
+    private MarkupString _html;
+
+    protected override void OnParametersSet()
+    {
+        if (_lastText is not null && string.Equals(_lastText, Text, StringComparison.Ordinal))
+            return;
+        _lastText = Text ?? "";
+        _html = new MarkupString(ChatMarkdown.ToHtml(Text));
+    }
+}
