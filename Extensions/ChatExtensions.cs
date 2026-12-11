@@ -40,6 +40,7 @@ internal static class ChatExtensions
         services.AddOptions<ChatPersonaOptions>()
             .BindConfiguration("Chat");
         services.AddSingleton<PersonaProvider>();
+        services.AddScoped<ChatCardLoader>();
         services.AddHttpContextAccessor();
         services.AddSingleton<McpToolsProvider>();
         services.AddSingleton<IMcpToolsProvider>(sp => sp.GetRequiredService<McpToolsProvider>());

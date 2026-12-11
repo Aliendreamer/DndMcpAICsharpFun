@@ -11,7 +11,7 @@ public sealed class MonsterCanonicalTextRenderer
     // NOTE: AlignMap intentionally stays local -- it diverges from RendererHelpers.AlignMap
     // ("A" => "Any alignment" here vs "Any" there, plus NX/NY keys not present in the shared
     // map). See SIM-05 consolidation report: this divergence was flagged rather than merged.
-    private static readonly FrozenDictionary<string, string> AlignMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    internal static readonly FrozenDictionary<string, string> AlignMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["L"] = "Lawful",
         ["C"] = "Chaotic",
@@ -153,7 +153,7 @@ public sealed class MonsterCanonicalTextRenderer
         if (text.Length > 0) sb.AppendLine($"{label}: {text}");
     }
 
-    private static IEnumerable<string> KeyValues(JsonElement? e) =>
+    internal static IEnumerable<string> KeyValues(JsonElement? e) =>
         e is { ValueKind: JsonValueKind.Object } o
             ? o.EnumerateObject().Select(p => (p.Name, Value: RendererHelpers.NumberOrStringProp(o, p.Name)))
                 .Where(p => p.Value is not null).Select(p => $"{p.Name} {p.Value}")
@@ -162,7 +162,7 @@ public sealed class MonsterCanonicalTextRenderer
     private static readonly string[] DamageKeys = ["resist", "immune", "vulnerable", "conditionImmune"];
 
     /// <summary>"cold" or { "resist": ["bludgeoning", ...], "preNote": ..., "note": "from nonmagical attacks" }.</summary>
-    private static IEnumerable<string> DamageGroups(IReadOnlyList<JsonElement>? items)
+    internal static IEnumerable<string> DamageGroups(IReadOnlyList<JsonElement>? items)
     {
         foreach (var item in items ?? [])
         {
@@ -179,6 +179,12 @@ public sealed class MonsterCanonicalTextRenderer
     }
 
     private static void AppendSpellcasting(StringBuilder sb, MonsterFields f)
+    {
+        foreach (var (name, text) in SpellcastingBlocks(f)) sb.AppendLine($"{name}: {text}");
+    }
+
+    /// <summary>The spellcasting entries as (name, text), leaving out those already printed under Traits/Actions.</summary>
+    internal static IEnumerable<(string Name, string Text)> SpellcastingBlocks(MonsterFields f)
     {
         // Entries the extractor already printed under Traits/Actions must not be repeated.
         var printed = new[] { f.Trait, f.Action, f.Bonus, f.Reaction }
@@ -208,7 +214,7 @@ public sealed class MonsterCanonicalTextRenderer
                     AddText(parts, label + SpellList(spells), label);
                 }
             if (s.TryGetProperty("footerEntries", out var footer)) AddText(parts, RendererHelpers.EntriesText([footer]), "");
-            if (parts.Count > 0) sb.AppendLine($"{name}: {string.Join(' ', parts)}");
+            if (parts.Count > 0) yield return (name, string.Join(' ', parts));
         }
     }
 
@@ -230,7 +236,7 @@ public sealed class MonsterCanonicalTextRenderer
         parts.Add(text[^1] is '.' or ':' or '!' or '?' ? text : text + ".");
     }
 
-    private static string ExtractTypeName(JsonElement? e)
+    internal static string ExtractTypeName(JsonElement? e)
     {
         if (e is null || e.Value.ValueKind == JsonValueKind.Undefined) return "unknown";
         if (e.Value.ValueKind == JsonValueKind.String)
@@ -254,7 +260,7 @@ public sealed class MonsterCanonicalTextRenderer
         return "?";
     }
 
-    private static string ExtractCr(JsonElement? e)
+    internal static string ExtractCr(JsonElement? e)
     {
         if (e is null || e.Value.ValueKind == JsonValueKind.Undefined) return "?";
         if (e.Value.ValueKind == JsonValueKind.String)
