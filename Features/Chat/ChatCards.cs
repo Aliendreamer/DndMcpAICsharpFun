@@ -1,0 +1,125 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Retrieval;
+
+using Microsoft.Extensions.AI;
+
+namespace DndMcpAICsharpFun.Features.Chat;
+
+/// <summary>Picks the looked-up entries an answer shows as cards: the ones it names, three at most.</summary>
+public static partial class ChatCards
+{
+    /// <summary>The <see cref="ChatMessage.AdditionalProperties"/> key holding a message's card entry ids.</summary>
+    public const string CardsKey = "cards";
+
+    public const int MaxCards = 3;
+
+    private sealed record Entry(string? Id, string Name, EntityType? Type, DndVersion? Edition);
+
+    private sealed record Mention(Entry Entry, int Start, int Length);
+
+    public static IReadOnlyList<string> Of(ChatMessage m) =>
+        m.AdditionalProperties?.TryGetValue(CardsKey, out var v) == true && v is IReadOnlyList<string> l ? l : [];
+
+    public static bool HasCard(EntityType type) =>
+        type is EntityType.Monster or EntityType.Spell or EntityType.MagicItem
+            or EntityType.Item or EntityType.Weapon or EntityType.Armor;
+
+    public static IReadOnlyList<string> Pick(string? answer, IReadOnlyList<ToolCallTrace> toolCalls, DndVersion edition)
+    {
+        if (string.IsNullOrWhiteSpace(answer)) return [];
+        var entries = new List<Entry>();
+        foreach (var call in toolCalls)
+        {
+            if (call.Error is not null || string.IsNullOrWhiteSpace(call.Result)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(call.Result);
+                var root = doc.RootElement;
+                if (root.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var e in root.EnumerateArray()) Add(entries, e);
+                }
+                else if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("rows", out var rows)
+                         && rows.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var e in rows.EnumerateArray()) Add(entries, e);
+                }
+                else
+                {
+                    Add(entries, root);
+                }
+            }
+            catch (JsonException)
+            {
+                // plain text such as "No results found."
+            }
+        }
+        if (entries.Count == 0) return [];
+
+        var words = Words(answer);
+        var wordText = words.Select(w => w.Value.ToLowerInvariant()).ToList();
+
+        // One entry per name: the chat's edition first, else the first looked up.
+        var byName = entries
+            .GroupBy(e => string.Join(' ', Words(e.Name).Select(w => w.Value.ToLowerInvariant())))
+            .Where(g => g.Key.Length > 0)
+            .ToDictionary(g => g.Key, g => g.OrderBy(e => e.Edition == edition ? 0 : 1).First());
+
+        var found = new List<Mention>();
+        foreach (var (key, entry) in byName)
+        {
+            var parts = key.Split(' ');
+            for (var i = 0; i + parts.Length <= wordText.Count; i++)
+            {
+                if (!Matches(wordText, i, parts)) continue;
+                found.Add(new Mention(entry, i, parts.Length));
+            }
+        }
+
+        var counted = found
+            .Where(m => !found.Any(o => o.Length > m.Length && o.Start <= m.Start && m.Start + m.Length <= o.Start + o.Length))
+            .Where(m => m.Length > 1 || char.IsUpper(words[m.Start].Value[0]))
+            .Where(m => m.Entry.Type is { } t && HasCard(t) && m.Entry.Id is not null)
+            .OrderBy(m => m.Start)
+            .ToList();
+
+        return [.. counted.Select(m => m.Entry.Id!).Distinct().Take(MaxCards)];
+    }
+
+    private static bool Matches(List<string> words, int at, string[] parts)
+    {
+        for (var j = 0; j < parts.Length; j++)
+            if (words[at + j] != parts[j]) return false;
+        return true;
+    }
+
+    private static List<Match> Words(string text) => [.. WordRx().Matches(text).Cast<Match>()];
+
+    private static void Add(List<Entry> entries, JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Object) return;
+        var name = Str(e, "name");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        name = TagRx().Replace(name, "");
+        EntityType? type = Str(e, "type") is { } t && Enum.TryParse<EntityType>(t, true, out var parsed) ? parsed : null;
+        var sourceBook = Str(e, "sourceBook");
+        var edition = EditionOrder.Parse(Str(e, "edition")) ?? BookCatalog.EditionOf(sourceBook);
+        var id = e.TryGetProperty("id", out var idEl) && idEl.ValueKind is JsonValueKind.String or JsonValueKind.Number
+            ? idEl.ValueKind == JsonValueKind.String ? idEl.GetString() : idEl.GetRawText()
+            : null;
+        entries.Add(new Entry(string.IsNullOrWhiteSpace(id) ? null : id, name, type, edition));
+    }
+
+    private static string? Str(JsonElement e, string prop) =>
+        e.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    [GeneratedRegex(@"[\p{L}\p{N}_]+")]
+    private static partial Regex WordRx();
+
+    [GeneratedRegex(@"^\s*\[(2014|2024)\]\s*")]
+    private static partial Regex TagRx();
+}

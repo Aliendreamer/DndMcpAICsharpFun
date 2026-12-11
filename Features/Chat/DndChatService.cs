@@ -84,6 +84,8 @@ public sealed class DndChatService(
                 t.Role == "user" ? ChatRole.User : ChatRole.Assistant, t.Content);
             if (t.Sources is { Count: > 0 } sources)
                 (message.AdditionalProperties ??= [])[ChatSources.SourcesKey] = sources;
+            if (t.Cards is { Count: > 0 } cards)
+                (message.AdditionalProperties ??= [])[ChatCards.CardsKey] = cards;
             History.Add(message);
         }
 
@@ -138,8 +140,10 @@ public sealed class DndChatService(
             var assistant = new ChatMessage(ChatRole.Assistant, reply);
             if (turn.Sources is { Count: > 0 } sources)
                 (assistant.AdditionalProperties ??= [])[ChatSources.SourcesKey] = sources;
+            if (turn.Cards is { Count: > 0 } cards)
+                (assistant.AdditionalProperties ??= [])[ChatCards.CardsKey] = cards;
             History.Add(assistant);
-            await PersistAsync("assistant", reply, turn.Sources);
+            await PersistAsync("assistant", reply, turn.Sources, turn.Cards);
             if (userId is { } id)
                 StartNotesIfDue(id);
             return true;
@@ -264,7 +268,8 @@ public sealed class DndChatService(
             offeredTools.Select(t => t.Name).ToList(),
             toolCalls,
             sw.ElapsedMilliseconds,
-            Sources: ChatSources.Pick(text, toolCalls));
+            Sources: ChatSources.Pick(text, toolCalls),
+            Cards: ChatCards.Pick(text, toolCalls, edition));
     }
 
     /// <summary>
@@ -455,7 +460,7 @@ public sealed class DndChatService(
         }
     }
 
-    private async Task PersistAsync(string role, string content, IReadOnlyList<ChatSource>? sources = null)
+    private async Task PersistAsync(string role, string content, IReadOnlyList<ChatSource>? sources = null, IReadOnlyList<string>? cards = null)
     {
         try
         {
@@ -467,6 +472,7 @@ public sealed class DndChatService(
                 Role = role,
                 Content = content,
                 Sources = sources is { Count: > 0 } ? sources.ToList() : null,
+                Cards = cards is { Count: > 0 } ? cards.ToList() : null,
             });
         }
         catch

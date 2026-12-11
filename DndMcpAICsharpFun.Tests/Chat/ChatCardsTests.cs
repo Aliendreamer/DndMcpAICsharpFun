@@ -1,0 +1,118 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Chat;
+
+using Microsoft.Extensions.AI;
+
+using Xunit;
+
+namespace DndMcpAICsharpFun.Tests.Chat;
+
+public sealed class ChatCardsTests
+{
+    private static string Entry(string id, string name, string type = "Monster", string book = "MM", string? edition = "2014") =>
+        $$"""{"id":"{{id}}","name":"{{name}}","type":"{{type}}","sourceBook":"{{book}}"{{(edition is null ? "" : $",\"edition\":\"{edition}\"")}}}""";
+
+    private static ToolCallTrace Call(params string[] entries) =>
+        new("search_entities", "{}", "[" + string.Join(",", entries) + "]", null);
+
+    private static IReadOnlyList<string> Pick(string? answer, ToolCallTrace call, DndVersion edition = DndVersion.Edition2014) =>
+        ChatCards.Pick(answer, [call], edition);
+
+    [Fact]
+    public void Named_monster_only()
+    {
+        var call = Call(Entry("g", "Goblin"), Entry("h", "Hobgoblin"));
+        Pick("The Goblin hides.", call).Should().Equal("g");
+    }
+
+    [Fact]
+    public void Nothing_named_or_looked_up_gives_none()
+    {
+        var call = Call(Entry("g", "Goblin"));
+        Pick("A dragon sleeps.", call).Should().BeEmpty();
+        Pick(null, call).Should().BeEmpty();
+        ChatCards.Pick("The Goblin hides.", [], DndVersion.Edition2014).Should().BeEmpty();
+        Pick("The Goblin hides.", new ToolCallTrace("x", "{}", Call(Entry("g", "Goblin")).Result, "boom")).Should().BeEmpty();
+        Pick("The Goblin hides.", new ToolCallTrace("x", "{}", "No results found.", null)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Other_types_give_none()
+    {
+        Pick("The Fighter and Goblin Lore.", Call(
+            Entry("c", "Fighter", "Class"), Entry("l", "Goblin Lore", "Lore"))).Should().BeEmpty();
+        Pick("The Goblin.", Call("""{"id":"g","name":"Goblin","sourceBook":"MM"}""")).Should().BeEmpty();
+        Pick("The Goblin.", Call("""{"name":"Goblin","type":"Monster","sourceBook":"MM"}""")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void One_word_name_needs_a_capital()
+    {
+        var call = Call(Entry("l", "Light", "Spell", "PHB"));
+        Pick("a bright light", call).Should().BeEmpty();
+        Pick("Cast Light.", call).Should().Equal("l");
+        Pick("Cast **Light**.", call).Should().Equal("l");
+    }
+
+    [Fact]
+    public void Longer_name_matches_whatever_the_case()
+    {
+        Pick("you cast magic missile", Call(Entry("m", "Magic Missile", "Spell", "PHB"))).Should().Equal("m");
+    }
+
+    [Fact]
+    public void Part_of_a_word_is_not_a_name()
+    {
+        var call = Call(Entry("g", "Goblin"));
+        Pick("Goblins and a Hobgoblin attack.", call).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Part_of_a_longer_looked_up_name_does_not_count()
+    {
+        var call = Call(Entry("g", "Goblin"), Entry("b", "Goblin Boss"));
+        Pick("The Goblin Boss leads.", call).Should().Equal("b");
+        Pick("The Goblin Boss leads each Goblin.", call).Should().Equal("b", "g");
+    }
+
+    [Fact]
+    public void First_three_in_answer_order()
+    {
+        var call = Call(Entry("1", "Ogre"), Entry("2", "Troll"), Entry("3", "Wolf"), Entry("4", "Orc"), Entry("5", "Bear"));
+        Pick("Orc, then Bear, then Wolf, then Troll, then Ogre.", call).Should().Equal("4", "5", "3");
+    }
+
+    [Fact]
+    public void Chats_edition_wins_for_one_name()
+    {
+        var call = Call(Entry("old", "Goblin", edition: "2014"), Entry("new", "Goblin", book: "MM24", edition: "2024"));
+        Pick("The Goblin.", call, DndVersion.Edition2024).Should().Equal("new");
+        Pick("The Goblin.", call, DndVersion.Edition2014).Should().Equal("old");
+        Pick("The Goblin.", Call(Entry("new", "Goblin", book: "MM24", edition: "2024")), DndVersion.Edition2014).Should().Equal("new");
+    }
+
+    [Fact]
+    public void Reads_list_entities_rows()
+    {
+        var rows = $$"""{"total":1,"rows":[{"id":"g","name":"[2014] Goblin","type":"Monster","sourceBook":"MM"}]}""";
+        Pick("The Goblin.", new ToolCallTrace("list_entities", "{}", rows, null)).Should().Equal("g");
+        Pick("The Goblin.", new ToolCallTrace("get_entity", "{}", Entry("g", "Goblin"), null)).Should().Equal("g");
+    }
+
+    [Fact]
+    public void Apostrophes_match()
+    {
+        var call = Call(Entry("a", "Melf's Acid Arrow", "Spell", "PHB"));
+        Pick("Use Melf’s Acid Arrow.", call).Should().Equal("a");
+    }
+
+    [Fact]
+    public void Of_reads_the_message_property()
+    {
+        var m = new ChatMessage(ChatRole.Assistant, "x") { AdditionalProperties = new() { [ChatCards.CardsKey] = new List<string> { "a" } } };
+        ChatCards.Of(m).Should().Equal("a");
+        ChatCards.Of(new ChatMessage(ChatRole.User, "y")).Should().BeEmpty();
+    }
+}

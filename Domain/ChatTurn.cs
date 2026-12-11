@@ -12,5 +12,7 @@ public sealed class ChatTurn
     public string Content { get; set; } = string.Empty;
     /// <summary>The book pages an assistant answer cites; null for user turns and turns saved before this existed.</summary>
     public List<ChatSource>? Sources { get; set; }
+    /// <summary>The ids of the entries an assistant answer shows as cards; null for user turns and turns saved before this existed.</summary>
+    public List<string>? Cards { get; set; }
     public DateTime CreatedAt { get; set; }
 }

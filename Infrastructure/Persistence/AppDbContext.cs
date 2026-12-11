@@ -131,6 +131,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                     (a, b) => a == null ? b == null : b != null && a.SequenceEqual(b),
                     v => v == null ? 0 : v.Aggregate(0, (acc, s) => HashCode.Combine(acc, s)),
                     v => v == null ? null : v.ToList()));
+            e.Property(m => m.Cards)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    v => v == null ? null : JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                    v => v == null ? null : JsonSerializer.Deserialize<List<string>>(v, (JsonSerializerOptions?)null))
+                .Metadata.SetValueComparer(new ValueComparer<List<string>?>(
+                    (a, b) => a == null ? b == null : b != null && a.SequenceEqual(b),
+                    v => v == null ? 0 : v.Aggregate(0, (acc, s) => HashCode.Combine(acc, s)),
+                    v => v == null ? null : v.ToList()));
         });
 
         modelBuilder.Entity<ChatNotes>(e =>

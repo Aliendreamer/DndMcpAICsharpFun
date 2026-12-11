@@ -1694,6 +1694,27 @@ public sealed class DndChatServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Answer_naming_a_looked_up_entry_has_its_card()
+    {
+        const string result = """[{"id":"goblin-id","name":"Goblin","type":"Monster","sourceBook":"MM","page":166}]""";
+        var client = new FakeChatClient
+        {
+            Response = new ChatResponse([
+                new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("c1", "search_entities")]),
+                new ChatMessage(ChatRole.Tool, [new FunctionResultContent("c1", result)]),
+                new ChatMessage(ChatRole.Assistant, "The Goblin is small and sneaky."),
+            ])
+        };
+        var svc = CreateService(client);
+
+        (await svc.SendAsync("Tell me about goblins", false, CancellationToken.None)).Should().BeTrue();
+
+        ChatCards.Of(svc.History[^1]).Should().Equal("goblin-id");
+        var turn = await Ask(svc, "Tell me about goblins");
+        turn.Cards.Should().Equal("goblin-id");
+    }
+
+    [Fact]
     public async Task Book_question_has_no_sources()
     {
         var svc = CreateService(new FakeChatClient(), bookVersions: new FakeBookVersions(ShadarKai));

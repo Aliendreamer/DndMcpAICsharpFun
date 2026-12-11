@@ -71,6 +71,26 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task LoadHistory_restores_cards()
+    {
+        await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "q", CreatedAt = DateTime.UtcNow.AddMinutes(-2) });
+        await _repo.AddAsync(new ChatTurn
+        {
+            UserId = 1,
+            Role = "assistant",
+            Content = "a",
+            CreatedAt = DateTime.UtcNow.AddMinutes(-1),
+            Cards = ["goblin-id"],
+        });
+        var svc = NewService();
+
+        await svc.LoadHistoryAsync();
+
+        ChatCards.Of(svc.History[1]).Should().Equal("goblin-id");
+        ChatCards.Of(svc.History[0]).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Notes_survive_a_reload()
     {
         await PersistTurnsAsync(12);
