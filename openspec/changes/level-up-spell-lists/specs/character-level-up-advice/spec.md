@@ -30,6 +30,21 @@ pact slot level, and not from the hero's combined slots.
 - **WHEN** a Cleric 3 / Wizard 1 advances Wizard to level 2, and the combined slots reach spell level 3
 - **THEN** no new spell level is offered, because a level-2 Wizard learns only level-1 spells
 
+### Requirement: The subclass is asked for once, from the full list
+
+The system SHALL offer a subclass choice only to a hero without a subclass in the advanced class, and SHALL list every
+stored subclass of that class and edition, each name once.
+
+#### Scenario: Subclass already chosen
+
+- **WHEN** an Eldritch Knight Fighter reaches level 7
+- **THEN** no subclass choice is offered
+
+#### Scenario: First choice
+
+- **WHEN** a 2014 Fighter without a subclass reaches level 3
+- **THEN** every stored 2014 Fighter subclass is offered, Eldritch Knight included
+
 ### Requirement: Option menus hold only their own kind
 
 The system SHALL offer only feats as feat options and only subclasses as subclass options.

@@ -24,8 +24,14 @@ file sealed class FakeEntityRetrievalService : IEntityRetrievalService
     public Func<EntitySearchQuery, IList<EntityDiagnosticResult>> DiagnosticResponder = _ => [];
     public Func<EntitySearchQuery, IList<EntitySearchResult>> SearchResponder = _ => [];
 
+    private IList<EntityDiagnosticResult> _listedSubclasses = [];
+
     public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) =>
-        Task.FromResult<EntityFullResult?>(null);
+        Task.FromResult(_listedSubclasses.FirstOrDefault(r => r.Id == id) is { } r
+            ? new EntityFullResult(new EntityEnvelope(
+                r.Id, r.Type, r.Name, r.SourceBook, r.Edition, r.Page, new FirstAppearance(r.SourceBook, r.Edition, r.Page),
+                [], [], "", r.Fields))
+            : null);
 
     public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct)
     {
@@ -37,6 +43,16 @@ file sealed class FakeEntityRetrievalService : IEntityRetrievalService
     public Task<DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetResult> ListAsync(
         EntitySearchQuery query, int cap, CancellationToken ct)
     {
+        if (query.Type == EntityType.Subclass)
+        {
+            LastQueryByType[EntityType.Subclass] = query;
+            _listedSubclasses = DiagnosticResponder(query);
+            var subclassRows = _listedSubclasses
+                .Select(r => new EntitySetRow(r.Id, r.Type, r.Name, r.SourceBook, r.Page, null, null, null))
+                .ToList();
+            return Task.FromResult(new EntitySetResult(subclassRows.Count, subclassRows.Count, subclassRows));
+        }
+
         var rows = SearchResponder(query)
             .Select(r => new DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetRow(
                 r.Id, r.Type, r.Name, r.SourceBook, r.Page, null, query.SpellLevel, null))

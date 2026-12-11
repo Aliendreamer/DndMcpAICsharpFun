@@ -62,6 +62,24 @@ public class LevelUpPlannerTests
         delta.OpenChoices.Select(c => c.Kind).Should().Contain(OpenChoiceKind.Subclass);
     }
 
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("Eldritch Knight", false)]
+    public void ArchetypeFeatureLevel_asksForASubclassOnlyWhenNoneIsChosen(string subclass, bool asks)
+    {
+        var fields = FighterFields() with
+        {
+            ClassFeatures = JsonSerializer.Deserialize<List<JsonElement>>("""[ "Martial Archetype feature|Fighter|PHB|7" ]"""),
+        };
+        var sheet = new CharacterSheet { Constitution = 14 };
+        sheet.SetSingleClass("Fighter", subclass, 6);
+
+        var delta = new LevelUpPlanner().Plan(sheet, "Fighter", fields, null, DndVersion.Edition2014);
+
+        delta.IsSubclassSelectionLevel.Should().Be(asks);
+        delta.OpenChoices.Any(c => c.Kind == OpenChoiceKind.Subclass).Should().Be(asks);
+    }
+
     private static CharacterSheet Multi(params (string Class, int Level)[] classes)
     {
         var s = new CharacterSheet { Constitution = 14 };

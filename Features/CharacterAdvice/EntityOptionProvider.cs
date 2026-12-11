@@ -8,8 +8,8 @@ namespace DndMcpAICsharpFun.Features.CharacterAdvice;
 
 /// <summary>
 /// Cited subclass/feat/spell option menus, queried live from the typed <c>dnd_entities</c> store —
-/// every option returned is a real entity with provenance, never invented. Each menu is a top-K
-/// sample (see <see cref="TopK"/>), not an exhaustive list of every matching entity.
+/// every option returned is a real entity with provenance, never invented. Subclass and class
+/// spell menus are complete; the feat menu is a top-K sample (see <see cref="TopK"/>).
 /// </summary>
 public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
 {
@@ -18,11 +18,8 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
     /// <summary>
-    /// Subclass options for a given class. Subclasses have no dedicated class-name query field in
-    /// <see cref="EntitySearchQuery"/>, so this queries Type=Subclass by class-name text (via
-    /// <see cref="IEntityRetrievalService.SearchDiagnosticAsync"/>, which carries the raw
-    /// <c>Fields</c> JSON) and post-filters on <see cref="SubclassFields.ClassName"/> so only
-    /// subclasses that truly belong to <paramref name="className"/> are returned.
+    /// Every stored subclass of a class and edition, sorted, each name once. The class is not a payload field Qdrant
+    /// can filter on, so all subclasses of the edition are fetched and kept by <see cref="SubclassFields.ClassName"/>.
     /// </summary>
     public async Task<IReadOnlyList<CitedOption>> SubclassOptions(
         string className, string edition, CancellationToken ct)
@@ -40,19 +37,18 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
             SpellLevel: null,
             DamageType: null,
             TopK: TopK);
-        var results = await retrieval.SearchDiagnosticAsync(query, ct);
+        var listed = await retrieval.ListAsync(query, ListCap, ct);
+        var entities = await retrieval.GetByIdsAsync([.. listed.Rows.Select(r => r.Id)], ct);
 
-        var options = new List<CitedOption>();
-        foreach (var r in results)
-        {
-            if (r.Type != EntityType.Subclass)
-                continue;
-            var fields = r.Fields.Deserialize<SubclassFields>(JsonOpts);
-            if (fields is null || !string.Equals(fields.ClassName, className, StringComparison.OrdinalIgnoreCase))
-                continue;
-            options.Add(new CitedOption(r.Id, r.Name, r.SourceBook));
-        }
-        return options;
+        return entities.Values
+            .Select(e => e.Envelope)
+            .Where(e => string.Equals(
+                e.Fields.Deserialize<SubclassFields>(JsonOpts)?.ClassName, className, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(e => e.SourceBook, StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(e => new CitedOption(e.Id, e.Name, e.SourceBook))
+            .ToList();
     }
 
     /// <summary>Feat options for an edition — a top-K sample of Type=Feat entities.</summary>

@@ -53,10 +53,11 @@ public sealed class LevelUpPlanner
         if (featuresGained.Any(f => f.Name.Contains("Ability Score Improvement", StringComparison.OrdinalIgnoreCase)))
             choices.Add(new OpenChoice(OpenChoiceKind.AbilityScoreOrFeat, "Ability Score Improvement or a feat", []));
 
-        // Subclass selection = the earliest level this class grants a subclass feature (the "Martial Archetype"
-        // / "Divine Domain" style marker), matched at newClassLevel.
+        // Subclass selection = a level whose class feature carries the subclass title ("Martial Archetype"), while the
+        // hero has no subclass yet: later levels repeat the marker ("Martial Archetype feature") for the one chosen.
         var subclassMarker = classFields.SubclassTitle;
-        var isSubclassSelectionLevel = !string.IsNullOrWhiteSpace(subclassMarker)
+        var isSubclassSelectionLevel = string.IsNullOrWhiteSpace(existing?.Subclass)
+            && !string.IsNullOrWhiteSpace(subclassMarker)
             && classFeaturesAtLevel.Any(f => !string.IsNullOrWhiteSpace(subclassMarker)
                 && f.Name.Contains(subclassMarker!, StringComparison.OrdinalIgnoreCase));
         if (isSubclassSelectionLevel)

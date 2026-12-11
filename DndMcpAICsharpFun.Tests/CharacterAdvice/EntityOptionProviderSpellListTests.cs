@@ -16,11 +16,12 @@ public sealed class EntityOptionProviderSpellListTests
     {
         public List<EntitySetRow> Allowed { get; set; } = [];
         public List<EntitySearchResult> SearchHits { get; set; } = [];
-        public List<EntityDiagnosticResult> DiagnosticHits { get; set; } = [];
+        public List<EntityEnvelope> Entities { get; set; } = [];
         public List<EntitySearchQuery> ListQueries { get; } = [];
         public int SearchCalls { get; private set; }
 
-        public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) => Task.FromResult<EntityFullResult?>(null);
+        public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) =>
+            Task.FromResult(Entities.FirstOrDefault(e => e.Id == id) is { } e ? new EntityFullResult(e) : null);
 
         public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct)
         {
@@ -35,7 +36,7 @@ public sealed class EntityOptionProviderSpellListTests
         }
 
         public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) =>
-            Task.FromResult<IList<EntityDiagnosticResult>>(DiagnosticHits);
+            Task.FromResult<IList<EntityDiagnosticResult>>([]);
     }
 
     private static EntitySetRow Row(string id, string name, string book = "PHB") =>
@@ -44,10 +45,12 @@ public sealed class EntityOptionProviderSpellListTests
     private static EntitySearchResult Hit(string id, string name, EntityType type = EntityType.Spell) =>
         new(id, type, name, "PHB", "Edition2014", 1, [], "snippet", 1f);
 
-    private static EntityDiagnosticResult Diag(string id, string name, EntityType type, string className)
+    private static EntityEnvelope Entity(string id, string name, string book, string className)
     {
         using var doc = JsonDocument.Parse($$"""{"className":"{{className}}"}""");
-        return new EntityDiagnosticResult(id, type, name, "PHB", "Edition2014", 1, [], "p-" + id, doc.RootElement.Clone(), 1f);
+        return new EntityEnvelope(
+            id, EntityType.Subclass, name, book, "Edition2014", 1, new FirstAppearance(book, "Edition2014", 1), [], [], "",
+            doc.RootElement.Clone());
     }
 
     [Fact]
@@ -125,19 +128,26 @@ public sealed class EntityOptionProviderSpellListTests
     }
 
     [Fact]
-    public async Task SubclassOptions_dropsHitsOfOtherTypes()
+    public async Task SubclassOptions_givesEverySubclassOfTheClass_eachNameOnce()
     {
         var fake = new FakeRetrieval
         {
-            DiagnosticHits =
+            Entities =
             [
-                Diag("phb.champion", "Champion", EntityType.Subclass, "Fighter"),
-                Diag("phb.odd", "Odd", EntityType.Class, "Fighter"),
+                Entity("phb14.subclass.eldritch-knight", "Eldritch Knight", "PHB", "Fighter"),
+                Entity("phb14.subclass.champion", "Champion", "PHB", "Fighter"),
+                Entity("xge.subclass.champion", "champion", "XGE", "Fighter"),
+                Entity("phb14.subclass.evocation", "School of Evocation", "PHB", "Wizard"),
             ],
         };
+        fake.Allowed = [.. fake.Entities.Select(e => Row(e.Id, e.Name, e.SourceBook) with { Type = EntityType.Subclass })];
 
         var options = await new EntityOptionProvider(fake).SubclassOptions("Fighter", "Edition2014", TestContext.Current.CancellationToken);
 
-        options.Select(o => o.Name).Should().Equal("Champion");
+        options.Select(o => o.Id).Should().Equal("phb14.subclass.champion", "phb14.subclass.eldritch-knight");
+        fake.SearchCalls.Should().Be(0);
+        var q = fake.ListQueries.Should().ContainSingle().Subject;
+        q.Type.Should().Be(EntityType.Subclass);
+        q.Edition.Should().Be("Edition2014");
     }
 }
