@@ -91,9 +91,13 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 0b. APP REDESIGN (owner, started 2026-12-10): keep OUR theme (no new colours), sidebar layout. Three parts:
     (1) ✅ DONE 2026-12-11 library + in-app book reader (archived `book-library-reader`). (2) ✅ DONE
     2026-12-11 formatted answers + monster/spell/item cards (archived `chat-answer-cards`; live with real questions).
-    Left for (3): the chat does not scroll down when an answer arrives; the phone input row is cramped. Parked: no cards
-    for monsters inside build_encounter results; scan errors in book text show on cards (2014 Goblin Shortbow).
-    (3) NEXT: Campaigns, Heroes, Game table, Scratchpad, Review cleanup.
+    Parked: no cards for monsters inside build_encounter results; scan errors in book text show on cards (2014
+    Goblin Shortbow). (3) Campaign + Hero pages ✅ DONE 2026-12-11 (archived `campaign-hero-pages`, with the chat
+    scroll and phone input fixes). **NEXT: Game table + Scratchpad (design shown to the owner first), then Review.**
+    Detour ✅ DONE 2026-12-11 (archived `level-up-spell-lists`): level-up and build advice offer only spells the class
+    can learn; the subclass is asked for once, from the full list. Left in the planner: slow (embedding searches);
+    the same feat from several books is listed repeatedly; Warlock level 11+ Mystic Arcanum not covered;
+    "Beast Master Companions" is stored as a Ranger subclass (data noise).
     Small leftovers of (1): identical-looking rows in entry search; a new book shows in the library up to 1 h late.
 
 0e. LATER — TRY THE NEW QWEN AS CHAT MODEL (owner, 2026-12-11): mistral (`ministral-3-text:8b`) stays for now; a newer
