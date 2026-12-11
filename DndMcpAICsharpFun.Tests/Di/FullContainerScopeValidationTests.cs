@@ -153,6 +153,7 @@ public sealed class FullContainerScopeValidationTests
         services.AddObservability(config);
         services.AddDice();
         services.AddBookLibrary();
+        services.AddNews(config);
 
         // Companion-layer service registrations.
         // AddDndBlazor (Razor components) requires ASP.NET Core server infrastructure

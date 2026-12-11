@@ -57,6 +57,7 @@ builder.Services.AddEntityExtraction(builder.Configuration);
 builder.Services.AddObservability(builder.Configuration);
 builder.Services.AddDice();
 builder.Services.AddBookLibrary();
+builder.Services.AddNews(builder.Configuration);
 
 // Companion UI: persistence, chat, auth, rate limiting, Blazor, and the loopback MCP client.
 builder.Services.AddAntiforgery();
