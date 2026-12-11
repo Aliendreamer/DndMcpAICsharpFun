@@ -1,0 +1,62 @@
+## ADDED Requirements
+
+### Requirement: The campaign page puts the party first
+
+The campaign page SHALL show the campaign's name, setting, rules year and a "Run session" link at the top, followed by
+tabs for Party, Notes, and Settings & books. The Party tab SHALL be open when the page loads. A warning that no
+rulebooks are selected SHALL be visible on every tab.
+
+#### Scenario: Opening a campaign
+
+- **WHEN** the owner opens a campaign
+- **THEN** its heroes and "Run session" are shown, and the book list is not
+
+#### Scenario: Changing settings
+
+- **WHEN** the owner opens Settings & books and changes the setting, edition or a book
+- **THEN** the change is saved as before and the header shows the new setting and rules year
+
+### Requirement: The hero page puts the character sheet first
+
+The hero page SHALL show the hero's name and class line at the top, followed by tabs for Sheet, Level up, Build review
+and History. The Sheet tab SHALL be open when the page loads. While the sheet is being edited the tabs SHALL be hidden
+and the save and cancel buttons SHALL stay in view.
+
+#### Scenario: Opening a hero
+
+- **WHEN** the owner opens a hero
+- **THEN** the character sheet is shown, without the level-up planner above it
+
+#### Scenario: Opening an older version
+
+- **WHEN** the owner picks an older version in History
+- **THEN** the Sheet tab opens with that version, a notice and a way back to the current one
+
+#### Scenario: Saving a changed sheet
+
+- **WHEN** the owner saves the sheet after making a level-up plan or build review
+- **THEN** the older plan and review are no longer shown
+
+### Requirement: Campaigns and heroes are listed as cards
+
+The Campaigns and Heroes pages SHALL list entries as cards that open with the mouse or the keyboard. A hero card SHALL
+show the hero's name, class line, hit points, armor class and campaign, and SHALL say so when the hero has no class yet.
+
+#### Scenario: Hero without a class
+
+- **WHEN** a hero was just created and has no class
+- **THEN** the card shows "No class yet" instead of an empty line
+
+#### Scenario: Keyboard
+
+- **WHEN** a player moves to a card with the Tab key and presses Enter
+- **THEN** that campaign or hero opens
+
+### Requirement: Campaign and hero pages fit the screen
+
+These pages SHALL fit screens 1280 and 390 pixels wide without sideways scrolling, and the window SHALL NOT scroll.
+
+#### Scenario: Phone
+
+- **WHEN** a campaign or hero is opened at 390 pixels wide
+- **THEN** cards stack in one column and nothing runs off the side
