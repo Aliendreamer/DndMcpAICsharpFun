@@ -43,7 +43,7 @@
                         }
                     </div>
                 }
-                @if (msg.Role != ChatRole.User && ChatSources.Of(msg) is { Count: > 0 } sources)
+                @if (msg.Role != ChatRole.User && ChipSources(msg) is { Count: > 0 } sources)
                 {
                     <div class="source-chips">
                         @foreach (var s in sources)
@@ -114,6 +114,10 @@
         _openSource = src;
         _openClicks++;
     }
+
+    /// <summary>The message's book pages that none of its shown cards links already.</summary>
+    private List<ChatSource> ChipSources(ChatMessage msg) =>
+        [.. ChatSources.Of(msg).Except(ChatCards.Of(msg).Select(id => _cards.GetValueOrDefault(id)?.Source).OfType<ChatSource>())];
 
     /// <summary>Loads the cards of the given messages that are not held yet; the loader only throws when cancelled.</summary>
     private async Task LoadCardsAsync(IEnumerable<ChatMessage> messages)

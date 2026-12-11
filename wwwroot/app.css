@@ -127,6 +127,7 @@ input::placeholder, textarea::placeholder { color:var(--muted); }
 .entry-card.open .entry-card-chevron { transform: rotate(90deg); }
 .entry-card-name { font-weight: 700; }
 .entry-card-kind { color: var(--muted); font-size: var(--fs-xs); }
+.entry-card-facts { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); flex-basis: 100%; }
 .entry-card-label { color: var(--muted); font-size: var(--fs-xs); }
 .entry-card-value { font-family: var(--font-data); font-size: var(--fs-xs); }
 .entry-card-body { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s1) var(--s3) var(--s3) var(--s3); font-size: var(--fs-sm); }
@@ -138,6 +139,7 @@ input::placeholder, textarea::placeholder { color:var(--muted); }
 .entry-card-section-title { color: var(--ember); font-size: var(--fs-sm); font-weight: 700; }
 @media (max-width: 480px) {
     .entry-card-abilities { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .message.assistant .message-col { max-width: 96%; }
 }
 
 /* book reader beside the chat: only .reader-body scrolls, never the window */
@@ -209,6 +211,7 @@ input::placeholder, textarea::placeholder { color:var(--muted); }
     display: block;
     overflow-x: auto;
     max-width: 100%;
+    word-break: normal;
     border-collapse: collapse;
     margin: 0 0 var(--s2);
 }

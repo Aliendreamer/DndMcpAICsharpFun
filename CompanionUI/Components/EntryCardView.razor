@@ -6,9 +6,14 @@
             <span class="entry-card-chevron" aria-hidden="true">▸</span>
             <span class="entry-card-name">@Card.Name</span>
             <span class="entry-card-kind">@Card.Kind</span>
-            @foreach (var f in Card.Facts)
+            @if (Card.Facts.Count > 0)
             {
-                <span><span class="entry-card-label">@f.Label</span> <span class="entry-card-value">@f.Value</span></span>
+                <span class="entry-card-facts">
+                    @foreach (var f in Card.Facts)
+                    {
+                        <span><span class="entry-card-label">@f.Label</span> <span class="entry-card-value">@f.Value</span></span>
+                    }
+                </span>
             }
         </button>
         @if (Card.Source is { } source)
@@ -52,7 +57,7 @@
                         <p>
                             @if (!string.IsNullOrWhiteSpace(b.Name))
                             {
-                                <strong>@(b.Name.TrimEnd('.', ':') + ".")</strong>
+                                <strong>@(b.Name.TrimEnd('.', ':') + ". ")</strong>
                             }
                             @b.Text
                         </p>

@@ -5,7 +5,13 @@
 The chat SHALL show a card under an answer for each Monster, Spell, MagicItem, Item, Weapon or Armor that the turn's
 lookups returned and the answer names as whole words, at most three, in the order the answer names them, without a
 model call. A one-word name SHALL count only when the answer writes it with a capital letter. For one name found in
-several books, only the copy of the chat's edition SHALL be used, else the first returned.
+several books, only the copy of the chat's edition SHALL be used, else the first returned. When that copy is something without a card, such as a class or
+background of the same name, the name SHALL get no card; lore and rules entries do not count as copies.
+
+#### Scenario: Another thing of the same name
+
+- **WHEN** a 2024 chat's lookups returned the 2024 background Acolyte and the 2014 monster Acolyte
+- **THEN** no card is shown for Acolyte
 
 #### Scenario: Named monster gets a card
 
