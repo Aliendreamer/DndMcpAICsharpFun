@@ -22,6 +22,8 @@ public static partial class EntryCardBuilder
 
         var size = m.Size is { Count: > 0 } sizes ? string.Join(" or ", sizes.Select(RendererHelpers.MapSize)) : null;
         var type = MonsterCanonicalTextRenderer.ExtractTypeName(m.Type) is { } t && t != "unknown" ? t : null;
+        var tags = m.Type is { } typeElement ? Strings(typeElement, "tags").Select(g => g.ToLowerInvariant()).ToList() : [];
+        if (type is not null && tags.Count > 0) type += $" ({string.Join(", ", tags)})";
         parts.Kind = size is not null ? $"{size} {type}".TrimEnd() : type is not null ? Capital(type) : "Monster";
 
         parts.Fact("AC", m.Ac is { Count: > 0 } ac ? ArmorClass(ac[0]) : null);
@@ -35,12 +37,12 @@ public static partial class EntryCardBuilder
 
         parts.Detail("Alignment", m.Alignment is { Count: > 0 } al
             ? string.Join(' ', al.Select(a => MonsterCanonicalTextRenderer.AlignMap.TryGetValue(a, out var n) ? n : a)) : null);
-        parts.Detail("Saving throws", string.Join(", ", MonsterCanonicalTextRenderer.KeyValues(m.Save)));
-        parts.Detail("Skills", string.Join(", ", MonsterCanonicalTextRenderer.KeyValues(m.Skill)));
-        parts.Detail("Vulnerabilities", string.Join("; ", NonBlank(MonsterCanonicalTextRenderer.DamageGroups(m.Vulnerable))));
-        parts.Detail("Resistances", string.Join("; ", NonBlank(MonsterCanonicalTextRenderer.DamageGroups(m.Resist))));
-        parts.Detail("Immunities", string.Join("; ", NonBlank(MonsterCanonicalTextRenderer.DamageGroups(m.Immune))));
-        parts.Detail("Condition immunities", string.Join(", ", NonBlank(MonsterCanonicalTextRenderer.DamageGroups(m.ConditionImmune))));
+        parts.Detail("Saving throws", string.Join(", ", NonBlank(MonsterCanonicalTextRenderer.KeyValues(m.Save)).Select(Capital)));
+        parts.Detail("Skills", string.Join(", ", NonBlank(MonsterCanonicalTextRenderer.KeyValues(m.Skill)).Select(Capital)));
+        parts.Detail("Vulnerabilities", string.Join("; ", NonBlank(MonsterCanonicalTextRenderer.DamageGroups(m.Vulnerable)).Select(Capital)));
+        parts.Detail("Resistances", string.Join("; ", NonBlank(MonsterCanonicalTextRenderer.DamageGroups(m.Resist)).Select(Capital)));
+        parts.Detail("Immunities", string.Join("; ", NonBlank(MonsterCanonicalTextRenderer.DamageGroups(m.Immune)).Select(Capital)));
+        parts.Detail("Condition immunities", string.Join(", ", NonBlank(MonsterCanonicalTextRenderer.DamageGroups(m.ConditionImmune)).Select(Capital)));
         var senses = NonBlank(m.Senses ?? []).ToList();
         if (m.Passive is { } passive) senses.Add($"passive Perception {passive.ToString(Inv)}");
         parts.Detail("Senses", string.Join(", ", senses));

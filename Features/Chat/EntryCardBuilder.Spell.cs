@@ -12,6 +12,8 @@ public static partial class EntryCardBuilder
         parts.Fact("Casting time", CastingTime(f));
         parts.Fact("Range", RangeText(f));
         parts.Fact("Duration", DurationText(f));
+        parts.Detail("Trigger", Items(f, "time").FirstOrDefault() is { ValueKind: JsonValueKind.Object } time
+            && Str(time, "condition") is { } condition ? Capital(RendererHelpers.StripTags(condition).Trim()) : null);
         parts.Detail("Components", Components(f));
         parts.Detail("Classes", string.Join(", ", Strings(f, "classes")));
         parts.Section(null, Blocks(Prop(f, "entries")));

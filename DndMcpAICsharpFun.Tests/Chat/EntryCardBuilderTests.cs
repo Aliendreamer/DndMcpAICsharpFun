@@ -44,7 +44,7 @@ public sealed class EntryCardBuilderTests
         c.Abilities.Should().Equal(new CardAbility("STR", 19, "+4"), new CardAbility("DEX", 10, "+0"),
             new CardAbility("CON", 16, "+3"), new CardAbility("INT", 2, "-4"), new CardAbility("WIS", 13, "+1"),
             new CardAbility("CHA", 7, "-2"));
-        c.Details.Should().Equal(new CardFact("Alignment", "Unaligned"), new CardFact("Skills", "perception +3"),
+        c.Details.Should().Equal(new CardFact("Alignment", "Unaligned"), new CardFact("Skills", "Perception +3"),
             new CardFact("Senses", "passive Perception 13"), new CardFact("CR", "1"));
         c.Sections.Select(s => s.Title).Should().Equal("Traits", "Actions");
         c.Sections[0].Blocks.Should().Equal(new CardBlock("Keen Smell",
@@ -60,9 +60,10 @@ public sealed class EntryCardBuilderTests
         c.Kind.Should().Be("Large celestial");
         Fact(c, "Speed").Should().Be("40 ft., fly 120 ft.");
         Detail(c, "Alignment").Should().Be("Lawful Good");
-        Detail(c, "Saving throws").Should().Be("con +12, wis +11, cha +12");
-        Detail(c, "Resistances").Should().Be("radiant; bludgeoning, piercing, slashing from nonmagical weapons");
-        Detail(c, "Condition immunities").Should().Be("charmed, exhaustion, frightened");
+        Detail(c, "Saving throws").Should().Be("Con +12, Wis +11, Cha +12");
+        Detail(c, "Skills").Should().Be("Perception +11");
+        Detail(c, "Resistances").Should().Be("Radiant; Bludgeoning, piercing, slashing from nonmagical weapons");
+        Detail(c, "Condition immunities").Should().Be("Charmed, Exhaustion, Frightened");
         Detail(c, "Senses").Should().Be("truesight 120 ft., passive Perception 21");
         Detail(c, "Languages").Should().Be("all, telepathy 120 ft.");
         Detail(c, "CR").Should().Be("16");
@@ -80,8 +81,8 @@ public sealed class EntryCardBuilderTests
              "lair":["The lair trembles."],"variant":[{"name":"Winged","entries":["It flies."]}],
              "spellcasting":[{"name":"Spellcasting","headerEntries":["It casts spells."],"will":["light"]}]}
             """);
-        Detail(c, "Vulnerabilities").Should().Be("cold");
-        Detail(c, "Immunities").Should().Be("fire; poison");
+        Detail(c, "Vulnerabilities").Should().Be("Cold");
+        Detail(c, "Immunities").Should().Be("Fire; Poison");
         c.Sections.Select(s => s.Title).Should().Equal("Bonus actions", "Reactions", "Legendary actions",
             "Spellcasting", "Lair actions", "Variants");
         c.Sections[2].Blocks.Select(b => (b.Name, b.Text)).Should().Equal(
@@ -118,13 +119,20 @@ public sealed class EntryCardBuilderTests
 
     [Fact]
     public void Empty_challenge_rating_is_left_out() =>
-        Build(EntityType.Monster, """{"cr":""}""").Details.Should().BeEmpty();
+        Build(EntityType.Monster, """{"cr":"","str":10}""").Details.Should().BeEmpty();
 
     [Theory]
-    [InlineData("""{"type":"humanoid","tags":["elf"]}""", "Medium humanoid")]
+    [InlineData("""{"type":"humanoid","tags":["elf"]}""", "Medium humanoid (elf)")]
+    [InlineData("""{"type":"fiend","tags":["Demon","Devil",3,{"x":1}]}""", "Medium fiend (demon, devil)")]
+    [InlineData("""{"type":"fiend","tags":[]}""", "Medium fiend")]
     [InlineData("\"undead\"", "Medium undead")]
     public void Monster_type_forms(string type, string expected) =>
-        Build(EntityType.Monster, $$"""{"size":["M"],"type":{{type}}}""").Kind.Should().Be(expected);
+        Build(EntityType.Monster, $$"""{"size":["M"],"type":{{type}},"str":10}""").Kind.Should().Be(expected);
+
+    [Fact]
+    public void Large_fiend_with_demon_tag() =>
+        Build(EntityType.Monster, """{"size":["L"],"type":{"type":"fiend","tags":["demon"]},"str":10}""")
+            .Kind.Should().Be("Large fiend (demon)");
 
     [Fact]
     public void Alignment_as_text_is_kept()
@@ -164,7 +172,7 @@ public sealed class EntryCardBuilderTests
     [InlineData(3, "V", false, "3rd-level Evocation")]
     [InlineData(4, "A", false, "4th-level Abjuration")]
     public void Spell_kind(int level, string school, bool ritual, string expected) =>
-        Build(EntityType.Spell, $$"""{"level":{{level}},"school":"{{school}}","ritual":{{ritual.ToString().ToLowerInvariant()}}}""")
+        Build(EntityType.Spell, $$"""{"level":{{level}},"school":"{{school}}","ritual":{{ritual.ToString().ToLowerInvariant()}},"entries":["x"]}""")
             .Kind.Should().Be(expected);
 
     [Theory]
@@ -387,7 +395,7 @@ public sealed class EntryCardBuilderTests
     [InlineData("S", "Shield")]
     [InlineData("ZZ", "Item")]
     public void Item_kinds(string code, string expected) =>
-        Build(EntityType.Item, $$"""{"type":"{{code}}"}""").Kind.Should().Be(expected);
+        Build(EntityType.Item, $$"""{"type":"{{code}}","entries":["x"]}""").Kind.Should().Be(expected);
 
     [Theory]
     [InlineData(500, "5 gp")]
@@ -426,23 +434,54 @@ public sealed class EntryCardBuilderTests
     [InlineData(EntityType.Item)]
     [InlineData(EntityType.Weapon)]
     [InlineData(EntityType.Armor)]
-    public void Missing_fields_are_left_out(EntityType type)
+    public void Entry_with_nothing_to_show_has_no_card(EntityType type) =>
+        EntryCardBuilder.Build(Envelope(type, "Nothing", "{}", "Bogus", null)).Should().BeNull();
+
+    [Theory]
+    [InlineData(EntityType.Monster, """{"trait":[{"name":"Odd","entries":["Text."]}]}""")]
+    [InlineData(EntityType.Spell, """{"entries":["Text."]}""")]
+    [InlineData(EntityType.MagicItem, """{"entries":["Text."]}""")]
+    [InlineData(EntityType.Item, """{"entries":["Text."]}""")]
+    [InlineData(EntityType.Weapon, """{"entries":["Text."]}""")]
+    [InlineData(EntityType.Armor, """{"entries":["Text."]}""")]
+    public void Entry_with_only_text_still_has_a_card(EntityType type, string fields)
     {
-        var c = EntryCardBuilder.Build(Envelope(type, "Nothing", "{}", "Bogus", null))!;
-        c.Name.Should().Be("Nothing");
+        var c = EntryCardBuilder.Build(Envelope(type, "Texty", fields, "Bogus", null))!;
+        c.Name.Should().Be("Texty");
         c.Kind.Should().NotBeNullOrWhiteSpace();
         c.Facts.Should().BeEmpty();
-        c.Abilities.Should().BeEmpty();
         c.Details.Should().BeEmpty();
-        c.Sections.Should().BeEmpty();
+        c.Sections.Should().HaveCount(1);
         c.Source.Should().BeNull();
+    }
+
+    [Fact]
+    public void Shield_shows_its_trigger()
+    {
+        var c = Build(EntityType.Spell, """
+            {"level":1,"school":"A","time":[{"number":1,"unit":"reaction","condition":"which you take when you are hit by an attack or targeted by the {@spell magic missile} spell"}]}
+            """, "Shield");
+        Fact(c, "Casting time").Should().Be("1 reaction");
+        Detail(c, "Trigger").Should().Be("Which you take when you are hit by an attack or targeted by the magic missile spell");
+    }
+
+    [Fact]
+    public void Damage_and_condition_lists_start_with_a_capital_and_skills_are_capitalised()
+    {
+        var c = Build(EntityType.Monster, """
+            {"skill":{"perception":"+11","sleight of hand":"+5"},"conditionImmune":["charmed","exhaustion"],"vulnerable":["cold"]}
+            """);
+        Detail(c, "Skills").Should().Be("Perception +11, Sleight of hand +5");
+        Detail(c, "Condition immunities").Should().Be("Charmed, Exhaustion");
+        Detail(c, "Vulnerabilities").Should().Be("Cold");
     }
 
     [Fact]
     public void Source_is_null_without_a_printed_page()
     {
-        EntryCardBuilder.Build(Envelope(EntityType.Item, "X", "{}", "PHB", null))!.Source.Should().BeNull();
-        EntryCardBuilder.Build(Envelope(EntityType.Item, "X", "{}", "Nope", 12))!.Source.Should().BeNull();
+        const string text = """{"entries":["x"]}""";
+        EntryCardBuilder.Build(Envelope(EntityType.Item, "X", text, "PHB", null))!.Source.Should().BeNull();
+        EntryCardBuilder.Build(Envelope(EntityType.Item, "X", text, "Nope", 12))!.Source.Should().BeNull();
     }
 
     [Theory]

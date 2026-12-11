@@ -20,7 +20,7 @@ public static partial class EntryCardBuilder
     private static readonly string[] NestedKeys =
         ["headerEntries", "entry", "entries", "items", "colLabels", "rows", "footerEntries"];
 
-    /// <summary>The card for an entry, or null when its type has no card.</summary>
+    /// <summary>The card for an entry, or null when its type has no card or the entry has nothing to show.</summary>
     public static EntryCard? Build(EntityEnvelope e)
     {
         if (!ChatCards.HasCard(e.Type)) return null;
@@ -34,6 +34,8 @@ public static partial class EntryCardBuilder
             EntityType.Armor => ArmorParts(fields),
             _ => ItemParts(fields),
         };
+        if (parts.Facts.Count == 0 && parts.Abilities.Count == 0 && parts.Details.Count == 0 && parts.Sections.Count == 0)
+            return null;
         var key = BookCatalog.ResolveKey(e.SourceBook);
         var page = key is null ? null : BookCatalog.PrintedPage(key, e.Page);
         var source = key is not null && page is { } p ? new ChatSource(key, p) : null;

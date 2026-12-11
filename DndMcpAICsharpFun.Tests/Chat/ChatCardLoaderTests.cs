@@ -21,7 +21,7 @@ public sealed class ChatCardLoaderTests
     private ChatCardLoader Loader(TimeSpan? timeout = null) =>
         timeout is { } t ? new ChatCardLoader(_service, _logger) { Timeout = t } : new ChatCardLoader(_service, _logger);
 
-    private static EntityFullResult Result(string id, EntityType type = EntityType.Item, string fields = "{}")
+    private static EntityFullResult Result(string id, EntityType type = EntityType.Item, string fields = """{"entries":["x"]}""")
     {
         var e = EntryCardBuilderTests.Envelope(type, id, fields);
         return new EntityFullResult(e with { Id = id });
