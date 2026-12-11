@@ -586,8 +586,6 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 }
 .heroes-page > p { color: var(--muted); }
 
-.hero-list { display: flex; flex-direction: column; gap: var(--s2); }
-
 /* surface: library (Library.razor) */
 .library-page { padding: var(--s5) var(--s6); }
 .library-page h1 {
@@ -668,24 +666,6 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 .hero-list-item:hover { border-color: var(--arcane); transform: translateY(-2px); text-decoration: none; }
 
 .hero-name { font-family: var(--font-body); font-weight: 600; flex: 1; color: var(--text); }
-
-.hero-campaign {
-    font-size: var(--fs-xs);
-    color: var(--muted);
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: var(--r-pill);
-    padding: 2px var(--s3);
-}
-
-.hero-level {
-    font-family: var(--font-data);
-    font-size: var(--fs-sm);
-    color: var(--ember);
-    font-weight: 600;
-    min-width: 48px;
-    text-align: right;
-}
 
 /* surface: hero sheet (HeroDetail.razor) */
 .hero-detail { padding: var(--s5) var(--s6); display: flex; flex-direction: column; gap: var(--s4); max-width: 900px; }
@@ -859,12 +839,19 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 
 .campaign-card-body {
     padding: var(--s4);
-    cursor: pointer;
     flex: 1;
     display: flex;
     flex-direction: column;
     gap: var(--s2);
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--text);
+    text-decoration: none;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
 }
+
+.campaign-card-body:hover { text-decoration: none; }
+.campaign-card-body:focus-visible { outline: 2px solid var(--arcane); outline-offset: -2px; }
 
 .campaign-card-body h3 { color: var(--text); font-size: var(--fs-lg); font-weight: 600; }
 .campaign-card-body p { color: var(--muted); font-size: var(--fs-sm); }
@@ -956,6 +943,79 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 }
 
 .btn-danger:hover { border-color: var(--hp); filter: none; }
+
+/* shared: page header (title left, action right) */
+.page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+    margin-bottom: var(--s5);
+}
+
+.page-head h1 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* shared: link cards (Heroes list, campaign party) */
+.entity-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: var(--s4);
+    margin-bottom: var(--s5);
+}
+
+.entity-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s1);
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding: var(--s4);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow);
+    color: var(--text);
+    text-decoration: none;
+    transition: transform .15s ease, border-color .15s ease;
+}
+
+.entity-card:hover { border-color: var(--arcane); transform: translateY(-2px); text-decoration: none; }
+.entity-card:focus-visible { outline: 2px solid var(--arcane); outline-offset: 2px; }
+.entity-card-name { font-size: var(--fs-lg); font-weight: 600; }
+.entity-card-line { color: var(--ember); font-size: var(--fs-sm); }
+.entity-card-stats { font-family: var(--font-data); font-size: var(--fs-sm); }
+.entity-card-meta { color: var(--muted); font-size: var(--fs-xs); }
+
+/* shared: tab row (PageTabs.razor) */
+.page-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: var(--s4);
+}
+
+.page-tab {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    padding: 8px 14px;
+    color: var(--muted);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.page-tab:hover { color: var(--text); }
+.page-tab.active { color: var(--ember); border-bottom-color: var(--ember); }
+.page-tab:focus-visible { outline: 2px solid var(--arcane); outline-offset: -2px; }
+
+/* the create form's book list is a closed <details>; CampaignDetail still uses a plain div */
+details.book-select { display: block; }
+details.book-select > summary { cursor: pointer; font-weight: 600; }
+details.book-select[open] > summary { margin-bottom: var(--s2); }
 
 /* surface: campaign detail (CampaignDetail.razor) */
 .campaign-detail { padding: var(--s5) var(--s6); display: flex; flex-direction: column; gap: var(--s2); }

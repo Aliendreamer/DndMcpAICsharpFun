@@ -21,14 +21,18 @@
     }
     else
     {
-        <div class="hero-list">
+        <div class="entity-grid">
             @foreach (var h in _heroes)
             {
-                var level = h.Hero.LatestSnapshot?.Level ?? 0;
-                <a class="hero-list-item" href="/campaigns/@h.Hero.CampaignId/heroes/@h.Hero.Id">
-                    <span class="hero-name">@h.Hero.Name</span>
-                    <span class="hero-campaign">@h.CampaignName</span>
-                    <span class="hero-level">Lv @level</span>
+                var sheet = h.Hero.LatestSnapshot?.Sheet;
+                <a class="entity-card" href="/campaigns/@h.Hero.CampaignId/heroes/@h.Hero.Id">
+                    <span class="entity-card-name">@h.Hero.Name</span>
+                    <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
+                    @if (sheet is { Classes.Count: > 0 })
+                    {
+                        <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
+                    }
+                    <span class="entity-card-meta">@h.CampaignName</span>
                 </a>
             }
         </div>

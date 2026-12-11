@@ -1,0 +1,15 @@
+<div class="page-tabs">
+    @foreach (var tab in Tabs)
+    {
+        var isActive = tab == Active;
+        <button type="button" class="page-tab @(isActive ? "active" : "")"
+                aria-current="@(isActive ? "true" : null)"
+                @onclick="() => ActiveChanged.InvokeAsync(tab)">@tab</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string[] Tabs { get; set; } = [];
+    [Parameter] public string Active { get; set; } = "";
+    [Parameter] public EventCallback<string> ActiveChanged { get; set; }
+}

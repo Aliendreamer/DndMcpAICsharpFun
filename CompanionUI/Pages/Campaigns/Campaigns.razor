@@ -9,12 +9,17 @@
 @attribute [Authorize]
 @inject CampaignRepository CampaignRepo
 @inject TimeProvider Time
-@inject NavigationManager Nav
 
 <PageTitle>Campaigns</PageTitle>
 
 <div class="campaigns-page">
-    <h1>My Campaigns</h1>
+    <div class="page-head">
+        <h1>My Campaigns</h1>
+        @if (!_showCreateForm)
+        {
+            <button class="btn-primary" @onclick="() => _showCreateForm = true">+ New Campaign</button>
+        }
+    </div>
 
     @if (_campaigns is null)
     {
@@ -30,14 +35,14 @@
             @foreach (var c in _campaigns)
             {
                 <div class="campaign-card">
-                    <div class="campaign-card-body" @onclick="() => GoToCampaign(c.Id)">
+                    <a class="campaign-card-body" href="/campaigns/@c.Id">
                         <h3>@c.Name</h3>
                         @if (!string.IsNullOrEmpty(c.Description))
                         {
                             <p>@c.Description</p>
                         }
                         <small>@c.HeroCount hero@(c.HeroCount == 1 ? "" : "es") · @c.CreatedAt.ToString("yyyy-MM-dd")</small>
-                    </div>
+                    </a>
                     <div class="campaign-card-actions">
                         @if (_deleteConfirmId == c.Id)
                         {
@@ -75,8 +80,8 @@
                     <option value="@(DndVersion.Edition2024)">2024</option>
                 </select>
             </label>
-            <div class="book-select">
-                <span class="book-select-heading">Source Books</span>
+            <details class="book-select">
+                <summary class="book-select-heading">Source books (@_newBookKeys.Count selected)</summary>
                 <div class="book-select-groups">
                     <div class="book-group">
                         <h4 class="book-group-title">2024</h4>
@@ -101,7 +106,7 @@
                         }
                     </div>
                 </div>
-            </div>
+            </details>
             <p class="muted">Rules from: @CampaignScopeDisplay.Mechanics(NewScope) · Lore from: @CampaignScopeDisplay.Lore(NewScope)</p>
             @if (NewScope.MechanicsScope.Count == 0)
             {
@@ -116,10 +121,6 @@
                 <button @onclick="CancelCreate">Cancel</button>
             </div>
         </div>
-    }
-    else
-    {
-        <button class="btn-primary" @onclick="() => _showCreateForm = true">+ New Campaign</button>
     }
 </div>
 
@@ -143,8 +144,6 @@
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         await LoadAsync();
     }
-
-    private void GoToCampaign(long id) => Nav.NavigateTo($"/campaigns/{id}");
 
     private void CancelCreate()
     {
