@@ -26,7 +26,7 @@ public static partial class EntryCardBuilder
         if (type is not null && tags.Count > 0) type += $" ({string.Join(", ", tags)})";
         parts.Kind = size is not null ? $"{size} {type}".TrimEnd() : type is not null ? Capital(type) : "Monster";
 
-        parts.Fact("AC", m.Ac is { Count: > 0 } ac ? ArmorClass(ac[0]) : null);
+        parts.Fact("AC", m.Ac is { Count: > 0 } ac ? ArmorClasses(ac) : null);
         parts.Fact("HP", m.Hp is { } hp ? HitPoints(hp) : null);
         parts.Fact("Speed", Speed(m.Speed));
 
@@ -61,6 +61,12 @@ public static partial class EntryCardBuilder
     }
 
     private static IEnumerable<string> NonBlank(IEnumerable<string> values) => values.Where(v => !string.IsNullOrWhiteSpace(v));
+
+    private static string? ArmorClasses(IReadOnlyList<JsonElement> items)
+    {
+        var shown = items.Select(ArmorClass).Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+        return shown.Count > 0 ? string.Join(", ", shown) : null;
+    }
 
     private static string? ArmorClass(JsonElement ac)
     {

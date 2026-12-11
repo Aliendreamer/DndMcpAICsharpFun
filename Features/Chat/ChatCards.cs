@@ -36,30 +36,45 @@ public static partial class ChatCards
         foreach (var call in toolCalls)
         {
             if (call.Error is not null || string.IsNullOrWhiteSpace(call.Result)) continue;
+            var fromCall = new List<Entry>();
             try
             {
                 using var doc = JsonDocument.Parse(call.Result);
                 var root = doc.RootElement;
                 if (root.ValueKind == JsonValueKind.Array)
                 {
-                    foreach (var e in root.EnumerateArray()) Add(entries, e);
+                    foreach (var e in root.EnumerateArray()) Add(fromCall, e);
                 }
                 else if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("rows", out var rows)
                          && rows.ValueKind == JsonValueKind.Array)
                 {
-                    foreach (var e in rows.EnumerateArray()) Add(entries, e);
+                    foreach (var e in rows.EnumerateArray()) Add(fromCall, e);
                 }
                 else
                 {
-                    Add(entries, root);
+                    Add(fromCall, root);
                 }
+                entries.AddRange(fromCall);
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
             {
-                // plain text such as "No results found."
+                // plain text such as "No results found.", or text .NET cannot read (a lone surrogate): the call is skipped
             }
         }
         if (entries.Count == 0) return [];
+
+        try
+        {
+            return PickFrom(answer, entries, edition);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            return [];
+        }
+    }
+
+    private static IReadOnlyList<string> PickFrom(string answer, List<Entry> entries, DndVersion edition)
+    {
 
         var words = Words(answer.Normalize(NormalizationForm.FormC));
         var wordText = words.Select(w => w.Value.ToLowerInvariant()).ToList();
@@ -69,10 +84,7 @@ public static partial class ChatCards
         var byName = entries
             .GroupBy(e => string.Join(' ', Words(e.Name.Normalize(NormalizationForm.FormC)).Select(w => w.Value.ToLowerInvariant())))
             .Where(g => g.Key.Length > 0)
-            .Select(g => (g.Key, Card: g
-                .Where(e => e.Id is not null && e.Type is { } t && HasCard(t))
-                .OrderBy(e => e.Edition == edition ? 0 : 1)
-                .FirstOrDefault()))
+            .Select(g => (g.Key, Card: CardOf(g, edition)))
             .ToList();
 
         var found = new List<Mention>();
@@ -93,6 +105,20 @@ public static partial class ChatCards
             .ToList();
 
         return [.. counted.Select(m => m.Entry!.Id!).Distinct().Take(MaxCards)];
+    }
+
+    /// <summary>
+    /// The entry a name gets its card from: lore and rules never; of the others the chat's edition first, else the
+    /// first looked up. When that one has no card (or no id) the name gets none: it is a different thing, such as a
+    /// Background of the same name as a monster.
+    /// </summary>
+    private static Entry? CardOf(IEnumerable<Entry> sameName, DndVersion edition)
+    {
+        var winner = sameName
+            .Where(e => e.Type is not (EntityType.Lore or EntityType.Rule))
+            .OrderBy(e => e.Edition == edition ? 0 : 1)
+            .FirstOrDefault();
+        return winner is { Id: not null, Type: { } t } && HasCard(t) ? winner : null;
     }
 
     private static bool Matches(List<string> words, int at, string[] parts)

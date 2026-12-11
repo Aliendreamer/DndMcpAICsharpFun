@@ -168,6 +168,49 @@ public sealed class ChatCardsTests
         Pick("Use Melf’s Acid Arrow.", Call(Entry("a", "Melf's Acid Arrow", "Spell", "PHB"))).Should().Equal("a");
     }
 
+[Fact]
+    public void Same_named_other_thing_in_the_chats_edition_gives_no_card()
+    {
+        var call = Call(Entry("bg", "Acolyte", "Background", "XPHB", "2024"), Entry("m", "Acolyte", "Monster", "MM", "2014"));
+        Pick("The Acolyte prays.", call, DndVersion.Edition2024).Should().BeEmpty();
+        Pick("The Acolyte prays.", call, DndVersion.Edition2014).Should().Equal("m");
+    }
+
+    [Fact]
+    public void Same_named_other_thing_first_in_the_same_edition_gives_no_card()
+    {
+        var call = Call(Entry("sc", "Champion", "Subclass", "PHB"), Entry("m", "Champion", "Monster", "MM"));
+        Pick("The Champion fights.", call).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Same_named_rule_does_not_hide_the_item()
+    {
+        var call = Call(Entry("r", "Net", "Rule", "PHB"), Entry("i", "Net", "Item", "PHB"));
+        Pick("Throw the Net.", call).Should().Equal("i");
+    }
+
+    [Fact]
+    public void Lore_only_name_gives_no_card_but_still_shadows_a_shorter_name()
+    {
+        var call = Call(Entry("l", "Goblin Boss", "Lore"), Entry("g", "Goblin"));
+        Pick("The Goblin Boss leads.", call).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_lone_surrogate_in_the_answer_gives_none()
+    {
+        Pick("The Goblin \ud800 hides.", Call(Entry("g", "Goblin"))).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_lone_surrogate_in_one_tool_result_skips_only_that_call()
+    {
+        var bad = new ToolCallTrace("x", "{}", """[{"id":"b","name":"Bad\ud800","type":"Monster","sourceBook":"MM"}]""", null);
+        var good = Call(Entry("g", "Goblin"));
+        ChatCards.Pick("The Goblin hides.", [bad, good], DndVersion.Edition2014).Should().Equal("g");
+    }
+
     [Fact]
     public void Of_reads_the_message_property()
     {

@@ -54,7 +54,8 @@ public static class ChatMarkdown
         }
     }
 
-    private static string Encode(string text) => WebUtility.HtmlEncode(text);
+    // The bubble collapses white space, so the plain-text fallback keeps its line breaks in its own wrapper.
+    private static string Encode(string text) => $"<div class=\"md-plain\">{WebUtility.HtmlEncode(text)}</div>";
 
     private static bool HasTooManyPipes(string text)
     {

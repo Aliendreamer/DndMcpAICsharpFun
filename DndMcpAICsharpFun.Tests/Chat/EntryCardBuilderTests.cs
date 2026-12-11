@@ -107,6 +107,10 @@ public sealed class EntryCardBuilderTests
     [InlineData("""[{"ac":15,"from":["chain mail","shield"]}]""", "15 (chain mail, shield)")]
     [InlineData("""[{"ac":15,"condition":"with mage armor"}]""", "15 (with mage armor)")]
     [InlineData("""[{"special":"equal to 10 + the hero's level"}]""", "equal to 10 + the hero's level")]
+    // Archmage (mm14): one item with a condition; Werewolf (SRD): two items
+    [InlineData("""[{"ac":12,"condition":"15 with {@spell mage armor}"}]""", "12 (15 with mage armor)")]
+    [InlineData("""[{"ac":11,"from":["armor"]},{"ac":12,"from":["natural armor"]}]""", "11 (armor), 12 (natural armor)")]
+    [InlineData("""[11,{"ac":13,"condition":"in {@condition prone} form"}]""", "11, 13 (in prone form)")]
     public void Armor_class_forms(string ac, string expected) =>
         Fact(Build(EntityType.Monster, $$"""{"ac":{{ac}}}"""), "AC").Should().Be(expected);
 
@@ -213,6 +217,7 @@ public sealed class EntryCardBuilderTests
     [InlineData("""{"type":"timed","duration":{"type":"hour","amount":8,"upTo":true}}""", "Up to 8 hours")]
     [InlineData("""{"type":"timed","duration":{"type":"minute","amount":1},"concentration":true}""", "Concentration, up to 1 minute")]
     [InlineData("""{"type":"timed","duration":{"type":"hour","amount":2},"concentration":true}""", "Concentration, up to 2 hours")]
+    [InlineData("""{"type":"concentration","duration":{"type":"minute","amount":10}}""", "Concentration, up to 10 minutes")]
     public void Spell_duration_forms(string duration, string expected) =>
         Fact(Build(EntityType.Spell, $$"""{"duration":[{{duration}}]}"""), "Duration").Should().Be(expected);
 

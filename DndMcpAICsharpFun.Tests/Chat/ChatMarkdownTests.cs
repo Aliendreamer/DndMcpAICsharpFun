@@ -133,6 +133,14 @@ public class ChatMarkdownTests
     }
 
     [Fact]
+    public void Plain_text_fallback_keeps_line_breaks_in_a_pre_wrap_wrapper()
+    {
+        var html = ChatMarkdown.ToHtml("line one\nline <two>\n" + new string('x', 20_001));
+        html.Should().StartWith("<div class=\"md-plain\">").And.EndWith("</div>")
+            .And.Contain("line one\nline &lt;two&gt;\n");
+    }
+
+    [Fact]
     public void Too_many_cells_is_plain_text()
         => ChatMarkdown.ToHtml(Grid(50, 200)).Should().NotContain("<table").And.NotContain("<strong>");
 

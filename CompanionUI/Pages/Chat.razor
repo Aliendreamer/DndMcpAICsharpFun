@@ -159,6 +159,8 @@
 
         // Show the history first; the cards fill in when they have loaded.
         StateHasChanged();
+        // Not while prerendering: the page waits for this method, and a slow store would leave it blank.
+        if (!RendererInfo.IsInteractive) return;
         await LoadCardsAsync(ChatService.History);
         // The cards made the list longer: stay at its end, where the newest answer is.
         _scrollRequired = _cards.Count > 0;

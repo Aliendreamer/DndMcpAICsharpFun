@@ -111,7 +111,7 @@ public static partial class EntryCardBuilder
                 if (Prop(d, "duration") is not { ValueKind: JsonValueKind.Object } span
                     || Int(span, "amount") is not { } amount || Str(span, "type") is not { } unit) return null;
                 var length = $"{amount.ToString(Inv)} {(amount == 1 ? unit : unit + "s")}";
-                return Flag(d, "concentration") ? $"Concentration, up to {length}"
+                return Flag(d, "concentration") || Str(d, "type") == "concentration" ? $"Concentration, up to {length}"
                     : Flag(span, "upTo") ? $"Up to {length}" : length;
             default: return null;
         }
