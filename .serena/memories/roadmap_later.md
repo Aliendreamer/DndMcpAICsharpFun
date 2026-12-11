@@ -88,7 +88,18 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 
 0. ✅ SHIPPED 2026-12-02 (`chat-source-pages`: source chips per answer, saved with it, BookPagePanel reader via /books/{key}/pages/{page}/image + /books/{key}/pdf). F2 book titles also fixed (9033fc96). Original note: SOURCE PAGE LINKS IN THE CHAT UI (owner idea, 2026-11-28): under each answer, show the book pages the tool results came from as quick links (open the book/page image) so a user can check the answer fast. Results already carry book + printed page (F6); search_dnd results lack them (F2). Needs: collect cited entities/blocks per turn, page-image or PDF viewer route, UI chips. Brainstorm first.
 
-0b. IMPROVE THE DESIGN (owner, 2026-12-05): improve the app's design (taken as the Blazor UI's visual design; the 2026-07-11 `visual-design-system` "arcane console" theme is the starting point). Scope not discussed yet; brainstorm first.
+0b. APP REDESIGN (owner, started 2026-12-10): keep OUR theme (no new colours), sidebar layout. Three parts:
+    (1) ✅ DONE 2026-12-11 library + in-app book reader (archived `book-library-reader`; NOT yet clicked live: "Read in
+    book" from a chat source). (2) NEXT: chat formatting + monster/spell/item cards built by the app from stored data,
+    not by the AI. (3) Campaigns, Heroes, Game table, Scratchpad, Review cleanup.
+    Small leftovers of (1): identical-looking rows in entry search; a new book shows in the library up to 1 h late.
+
+0e. LATER — TRY THE NEW QWEN AS CHAT MODEL (owner, 2026-12-11): mistral (`ministral-3-text:8b`) stays for now; a newer
+    Qwen should fit the owner's 8 GB card. Check the exact model and size first, then compare with the full-chain eval
+    (dev-flow chat-model gate); ask the owner before the GPU run.
+
+0f. LATER — FLAVOUR BUILDS FROM ONLINE (owner, 2026-12-11): themed character builds found on the web, e.g. a
+    swashbuckler. Not scoped; brainstorm first (sources, 2014 vs 2024, how it joins recommend_build/search_web).
 
 0d. 5ETOOLS BOOKS NOT IN THE CORPUS (owner list, 2026-12-06; sizes ≈ tokens of 5etools text):
     Forgotten Realms: Adventures in Faerûn (2025) 141k · The Book of Many Things 96k · Mythic Odysseys of Theros 91k (also

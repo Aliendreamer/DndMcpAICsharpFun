@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change visual-design-system. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Token layer drives all styling
 
 The stylesheet SHALL define the design system as CSS custom properties on `:root` — a dark palette, a spacing scale, radii, shadows, and a type scale — and all component styling SHALL derive from those tokens rather than hardcoded literals. The palette SHALL be: base `#0E1018`, surface `#171A27`, inset `#20243A`, border `#2A2F48`, arcane-violet `#8B7CF6` (links / focus / secondary interactive), ember-gold `#E8B65A` (primary actions, current-turn illumination, key numbers), damage `#E5484D`, heal `#3DD68C`, muted `#8A90A6`, text `#E7E9F2`.
@@ -77,3 +79,18 @@ The UI SHALL be responsive down to a mobile viewport (the sidebar collapses rath
 - **WHEN** the user's system requests reduced motion
 - **THEN** ambient and hover animations SHALL be disabled while the layout and state styling remain intact
 
+### Requirement: One matching icon set
+
+Navigation icons SHALL come from one matching line-icon set served by the app itself, and SHALL take their colour from
+the theme. Emoji SHALL NOT be used as navigation icons. Icons SHALL be hidden from screen readers where a text label
+is present.
+
+#### Scenario: Sidebar icons match
+
+- **WHEN** the sidebar is shown
+- **THEN** every entry has an icon of the same style, and the active entry's icon takes the ember colour with its label
+
+#### Scenario: Icons work offline
+
+- **WHEN** the app is served with no internet access
+- **THEN** the icons still render
