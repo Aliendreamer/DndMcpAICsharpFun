@@ -54,17 +54,24 @@
     {
         var a = _built.Assessment;
         <div class="encounter-result">
-            <p>
-                <strong>@a.Difficulty</strong> · Total XP @a.TotalMonsterXp · Adjusted XP @a.AdjustedXp
-            </p>
-            <p>Monsters: @MonsterGrouping.Describe(a.Monsters)</p>
-            @if (!_built.FullyMatched && !string.IsNullOrWhiteSpace(_built.Note))
+            @if (a.Monsters.Count == 0)
             {
-                <p class="muted">@_built.Note</p>
+                <p>No monsters fit. Try another theme, or leave it empty.</p>
+            }
+            else
+            {
+                <p>
+                    <strong>@a.Difficulty</strong> · Total XP @a.TotalMonsterXp · Adjusted XP @a.AdjustedXp
+                </p>
+                <p>Monsters: @MonsterGrouping.Describe(a.Monsters)</p>
+                @if (!_built.FullyMatched && !string.IsNullOrWhiteSpace(_built.Note))
+                {
+                    <p class="muted">@_built.Note</p>
+                }
             }
         </div>
 
-        @if (AddToFight is not null)
+        @if (AddToFight is not null && a.Monsters.Count > 0)
         {
             <div class="encounter-add">
                 <label class="encounter-roll-hp"><input type="checkbox" @bind="_rollHp" /> Roll monster HP</label>
@@ -73,7 +80,7 @@
             </div>
         }
 
-        @if (CampaignId > 0)
+        @if (CampaignId > 0 && a.Monsters.Count > 0)
         {
             @if (_saved)
             {
@@ -140,6 +147,11 @@
             _added = false;
             _saved = false;
         }
+        catch (ArgumentOutOfRangeException ex) when (ex.ParamName == "levels")
+        {
+            _error = "Every hero needs a level first. Open the hero and save their sheet.";
+            _built = null;
+        }
         catch (Exception ex)
         {
             _error = ex.Message;
@@ -155,9 +167,12 @@
     {
         if (_built is null || AddToFight is null || _adding || _added) return;
         _adding = true;
+        _error = null;
         try
         {
             _added = await AddToFight(_built, _rollHp);
+            // The fight panel shows the cause, but on a phone it is on another tab.
+            if (!_added) _error = "Could not add it to the fight. Try again.";
         }
         catch (Exception ex)
         {

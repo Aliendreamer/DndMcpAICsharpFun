@@ -74,8 +74,9 @@
             {
                 var payload = JsonSerializer.Deserialize<RollLogPayload>(e.PayloadJson);
                 if (payload is null) return null;
-                var breakdown = payload.Breakdown ?? "";
-                return $"{Lead(e.Label)}{breakdown} · {payload.Total}";
+                // The breakdown already ends with the total.
+                var roll = string.IsNullOrWhiteSpace(payload.Breakdown) ? payload.Total.ToString() : payload.Breakdown;
+                return $"{Lead(e.Label)}{roll}";
             }
             else if (e.Kind == CampaignLogKind.Combat)
             {

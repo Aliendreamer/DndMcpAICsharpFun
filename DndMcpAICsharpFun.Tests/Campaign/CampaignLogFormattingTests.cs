@@ -77,7 +77,7 @@ public sealed class CampaignLogFormattingTests
     }
 
     [Fact]
-    public void Roll_entry_with_null_breakdown_renders_placeholder_not_thrown()
+    public void Roll_entry_with_null_breakdown_renders_the_total_not_thrown()
     {
         var json = """{"Expression":"2d6+3","Breakdown":null,"Total":12,"Dice":[4,5],"Kept":[4,5],"Mode":"Normal"}""";
         var entry = Entry(CampaignLogKind.Roll, json);
@@ -85,7 +85,7 @@ public sealed class CampaignLogFormattingTests
         var act = () => CampaignLog.FormatEntry(entry);
 
         act.Should().NotThrow();
-        act().Should().Be("Label ·  · 12");
+        act().Should().Be("Label · 12");
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public sealed class CampaignLogFormattingTests
         var payload = new RollLogPayload("2d6+3", "2d6+3 → [4,5]+3 = 12", 12, new[] { 4, 5 }, new[] { 4, 5 }, "Normal");
         var entry = Entry(CampaignLogKind.Roll, JsonSerializer.Serialize(payload));
 
-        CampaignLog.FormatEntry(entry).Should().Be("Label · 2d6+3 → [4,5]+3 = 12 · 12");
+        CampaignLog.FormatEntry(entry).Should().Be("Label · 2d6+3 → [4,5]+3 = 12");
     }
 
     [Fact]

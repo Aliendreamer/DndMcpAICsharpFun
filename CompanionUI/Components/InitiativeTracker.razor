@@ -54,33 +54,20 @@
                 var canUp = idx > 0 && CombatantOrder.AreTied(c, ordered[idx - 1]);
                 var canDown = idx < ordered.Count - 1 && CombatantOrder.AreTied(c, ordered[idx + 1]);
                 <li class="@RowClass(isCurrent, isDown)">
-                    <input type="number" class="c-init" value="@c.InitiativeRoll"
+                    <input type="number" class="c-init" placeholder="–" value="@c.InitiativeRoll"
                            aria-label="Initiative for @(c.Name)"
                            @onchange="e => SetInitiativeAsync(combatant, e.Value?.ToString())" />
 
                     <div class="c-main">
                         <span class="c-name">@c.Name</span>
                         <span class="c-sub">
-                            @if (c.Ac is not null)
+                            @if (c.Ac is > 0)
                             {
                                 <span>AC @c.Ac</span>
                             }
                             @if (!c.IsPlayer)
                             {
                                 <span>Monster</span>
-                            }
-                            @foreach (var t in c.Conditions)
-                            {
-                                var cond = t.Condition;
-                                <span class="chip cond-chip">
-                                    @cond
-                                    <input type="number" class="cond-rounds" min="1" placeholder="∞"
-                                           aria-label="Rounds of @(cond) on @(c.Name)"
-                                           value="@t.RoundsRemaining"
-                                           @onchange="e => SetConditionRoundsAsync(combatant, cond, e.Value?.ToString())" />
-                                    <button type="button" class="cond-remove" aria-label="Remove @(cond) from @(c.Name)"
-                                            @onclick="() => ToggleConditionAsync(combatant, cond)">✕</button>
-                                </span>
                             }
                         </span>
                     </div>
@@ -105,6 +92,25 @@
                         <button type="button" class="btn c-more-btn" aria-expanded="@(isOpen ? "true" : "false")"
                                 aria-label="More for @(c.Name)" @onclick="() => ToggleRow(combatant.Id)">⋯</button>
                     </div>
+
+                    @if (c.Conditions.Count > 0)
+                    {
+                        <div class="c-chips">
+                            @foreach (var t in c.Conditions)
+                            {
+                                var cond = t.Condition;
+                                <span class="chip cond-chip">
+                                    @cond
+                                    <input type="number" class="cond-rounds" min="1" placeholder="∞"
+                                           aria-label="Rounds of @(cond) on @(c.Name)"
+                                           value="@t.RoundsRemaining"
+                                           @onchange="e => SetConditionRoundsAsync(combatant, cond, e.Value?.ToString())" />
+                                    <button type="button" class="cond-remove" aria-label="Remove @(cond) from @(c.Name)"
+                                            @onclick="() => ToggleConditionAsync(combatant, cond)">✕</button>
+                                </span>
+                            }
+                        </div>
+                    }
 
                     @if (isOpen)
                     {
