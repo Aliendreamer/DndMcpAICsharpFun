@@ -124,7 +124,7 @@
             .Where(id => !_cards.ContainsKey(id))
             .Distinct()
             .ToList();
-        if (ids.Count == 0) return;
+        if (ids.Count == 0 || _disposed) return;
         try
         {
             var loaded = await CardLoader.LoadAsync(ids, _cts.Token);
@@ -160,6 +160,8 @@
         // Show the history first; the cards fill in when they have loaded.
         StateHasChanged();
         await LoadCardsAsync(ChatService.History);
+        // The cards made the list longer: stay at its end, where the newest answer is.
+        _scrollRequired = _cards.Count > 0;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

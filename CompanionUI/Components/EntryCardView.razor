@@ -8,7 +8,7 @@
             <span class="entry-card-kind">@Card.Kind</span>
             @foreach (var f in Card.Facts)
             {
-                <span class="entry-card-fact"><span class="entry-card-label">@f.Label</span> <span class="entry-card-value">@f.Value</span></span>
+                <span><span class="entry-card-label">@f.Label</span> <span class="entry-card-value">@f.Value</span></span>
             }
         </button>
         @if (Card.Source is { } source)
@@ -52,7 +52,7 @@
                         <p>
                             @if (!string.IsNullOrWhiteSpace(b.Name))
                             {
-                                <strong>@(b.Name + ".")</strong>
+                                <strong>@(b.Name.TrimEnd('.', ':') + ".")</strong>
                             }
                             @b.Text
                         </p>
