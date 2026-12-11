@@ -21,18 +21,313 @@
 }
 else
 {
+    var sheet = _editMode ? _editSheet : (_viewingSnapshot?.Sheet ?? _hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
+    var readOnly = !_editMode;
     <div class="hero-detail">
         <nav><a href="/campaigns/@CampaignId">← Campaign</a></nav>
 
-        <div class="hero-header-bar">
+        <div class="page-head">
             <h1>@_hero.Name</h1>
             @if (!_editMode)
             {
-                <button @onclick="EnterEdit">Edit</button>
+                <button type="button" @onclick="EnterEdit">Edit</button>
             }
         </div>
+        <p class="muted hero-subline">@HeroSummary.ClassLine(_hero.LatestSnapshot?.Sheet) · @_campaignName</p>
 
-        @if (!_editMode && _hero.LatestSnapshot is not null)
+        @if (!_editMode)
+        {
+            <PageTabs Tabs="Tabs" Active="@_tab" ActiveChanged="t => _tab = t" />
+        }
+
+        @if (_editMode || _tab == "Sheet")
+        {
+            @if (_viewingSnapshot is not null)
+            {
+                <p class="history-notice">Viewing snapshot: Session @_viewingSnapshot.SessionNumber — @_viewingSnapshot.SessionLabel
+                    <button type="button" @onclick="ClearSnapshot">Back to current</button>
+                </p>
+            }
+
+            @* Identity *@
+            <div class="sheet-section identity-section">
+                @if (readOnly)
+                {
+                    <div class="identity-grid">
+                        <span><b>Race:</b> @sheet.Race</span>
+                        <span><b>Class:</b> @(sheet.Classes.Count == 0
+                            ? "—"
+                            : string.Join(" / ", sheet.Classes.Select(c =>
+                                string.IsNullOrEmpty(c.Subclass) ? $"{c.Class} {c.Level}" : $"{c.Class} {c.Level} ({c.Subclass})")))</span>
+                        <span><b>Level:</b> @sheet.Level</span>
+                        <span><b>Background:</b> @sheet.Background</span>
+                        <span><b>Alignment:</b> @sheet.Alignment</span>
+                        <span><b>XP:</b> @sheet.ExperiencePoints</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="edit-grid">
+                        <label>Race <input @bind="_editSheet.Race" /></label>
+                        <div class="class-rows">
+                            <b>Classes</b>
+                            @for (int i = 0; i < _editSheet.Classes.Count; i++)
+                            {
+                                var idx = i;
+                                <div class="class-edit-row">
+                                    <select @bind="_editSheet.Classes[idx].Class">
+                                        @foreach (var cls in MulticlassRules.KnownClassesFor(_edition))
+                                        {
+                                            <option value="@cls">@cls</option>
+                                        }
+                                    </select>
+                                    <input type="number" min="1" @bind="_editSheet.Classes[idx].Level" />
+                                    <input placeholder="Subclass" @bind="_editSheet.Classes[idx].Subclass" />
+                                    <button type="button" @onclick="() => RemoveClass(idx)">Remove</button>
+                                    @if (idx > 0)
+                                    {
+                                        var check = MulticlassRules.CanMulticlassInto(_editSheet.Classes[idx].Class, _editSheet, _edition);
+                                        <span class="advisory @(check.Allowed ? "advisory-ok" : "advisory-warn")">
+                                            @(check.Allowed ? "✓ multiclass allowed" : $"⚠ {check.Reason}")
+                                        </span>
+                                        var profs = MulticlassRules.MulticlassProficiencies(_editSheet.Classes[idx].Class, _edition);
+                                        <span class="advisory advisory-prof">
+                                            @(profs.Count == 0 ? "" : $"grants: {string.Join(", ", profs)}")
+                                        </span>
+                                    }
+                                </div>
+                            }
+                            <button type="button" @onclick="AddClass">+ Add class</button>
+                            <span class="derived-readout">
+                                <b>Total level:</b> @_editSheet.Level &nbsp;
+                                <b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(_editSheet.Level)
+                            </span>
+                        </div>
+                        <label>Background <input @bind="_editSheet.Background" /></label>
+                        <label>Alignment <input @bind="_editSheet.Alignment" /></label>
+                        <label>XP <input type="number" @bind="_editSheet.ExperiencePoints" /></label>
+                    </div>
+                }
+            </div>
+
+            @* Ability Scores *@
+            <div class="sheet-section">
+                <h3>Ability Scores</h3>
+                @if (readOnly)
+                {
+                    <div class="ability-grid">
+                        <div class="ability-block">
+                            <span class="ability-label">STR</span>
+                            <span class="ability-score">@sheet.Strength</span>
+                            <span class="ability-mod">@CharacterSheet.ModifierStr(sheet.Strength)</span>
+                        </div>
+                        <div class="ability-block">
+                            <span class="ability-label">DEX</span>
+                            <span class="ability-score">@sheet.Dexterity</span>
+                            <span class="ability-mod">@CharacterSheet.ModifierStr(sheet.Dexterity)</span>
+                        </div>
+                        <div class="ability-block">
+                            <span class="ability-label">CON</span>
+                            <span class="ability-score">@sheet.Constitution</span>
+                            <span class="ability-mod">@CharacterSheet.ModifierStr(sheet.Constitution)</span>
+                        </div>
+                        <div class="ability-block">
+                            <span class="ability-label">INT</span>
+                            <span class="ability-score">@sheet.Intelligence</span>
+                            <span class="ability-mod">@CharacterSheet.ModifierStr(sheet.Intelligence)</span>
+                        </div>
+                        <div class="ability-block">
+                            <span class="ability-label">WIS</span>
+                            <span class="ability-score">@sheet.Wisdom</span>
+                            <span class="ability-mod">@CharacterSheet.ModifierStr(sheet.Wisdom)</span>
+                        </div>
+                        <div class="ability-block">
+                            <span class="ability-label">CHA</span>
+                            <span class="ability-score">@sheet.Charisma</span>
+                            <span class="ability-mod">@CharacterSheet.ModifierStr(sheet.Charisma)</span>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="ability-grid">
+                        <label>STR <input type="number" @bind="_editSheet.Strength" /></label>
+                        <label>DEX <input type="number" @bind="_editSheet.Dexterity" /></label>
+                        <label>CON <input type="number" @bind="_editSheet.Constitution" /></label>
+                        <label>INT <input type="number" @bind="_editSheet.Intelligence" /></label>
+                        <label>WIS <input type="number" @bind="_editSheet.Wisdom" /></label>
+                        <label>CHA <input type="number" @bind="_editSheet.Charisma" /></label>
+                    </div>
+                }
+            </div>
+
+            @* Combat *@
+            <div class="sheet-section">
+                <h3>Combat</h3>
+                @if (readOnly)
+                {
+                    <div class="combat-stats">
+                        <span><b>HP</b> @sheet.CurrentHitPoints / @sheet.MaxHitPoints</span>
+                        <span><b>AC</b> @sheet.ArmorClass</span>
+                        <span><b>Speed</b> @sheet.Speed ft</span>
+                        <span><b>Initiative</b> @(sheet.Initiative >= 0 ? $"+{sheet.Initiative}" : $"{sheet.Initiative}")</span>
+                        <span><b>Prof. Bonus</b> +@sheet.ProficiencyBonus</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="edit-grid">
+                        <label>Max HP <input type="number" @bind="_editSheet.MaxHitPoints" /></label>
+                        <label>Current HP <input type="number" @bind="_editSheet.CurrentHitPoints" /></label>
+                        <label>AC <input type="number" @bind="_editSheet.ArmorClass" /></label>
+                        <label>Armor
+                            <select @bind="_editSheet.WornArmor.ArmorName">
+                                <option value="">None</option>
+                                @foreach (var name in ArmorCatalog.Names)
+                                {
+                                    <option value="@name">@name</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="checkbox-label">Shield <input type="checkbox" @bind="_editSheet.WornArmor.Shield" /></label>
+                        <label>Armor Magic Bonus <input type="number" @bind="_editSheet.WornArmor.MagicBonus" /></label>
+                        <label>Speed <input type="number" @bind="_editSheet.Speed" /></label>
+                        <label>Initiative <input type="number" @bind="_editSheet.Initiative" /></label>
+                        <span class="prof-bonus-readout"><b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(_editSheet.Level) (auto, from level)</span>
+                    </div>
+                }
+            </div>
+
+            @* Spellcasting *@
+            @if (!string.IsNullOrEmpty(sheet.SpellcastingAbility) || _editMode)
+            {
+                <div class="sheet-section">
+                    <h3>Spellcasting</h3>
+                    @if (readOnly)
+                    {
+                        <p>Ability: @sheet.SpellcastingAbility · Save DC: @sheet.SpellSaveDC · Attack: +@sheet.SpellAttackBonus</p>
+                        <div class="spell-slots">
+                            @for (int i = 0; i < 9; i++)
+                            {
+                                if (sheet.SpellSlots[i] > 0)
+                                {
+                                    <span>Lv @(i + 1): @(sheet.SpellSlots[i] - sheet.UsedSpellSlots[i])/@sheet.SpellSlots[i]</span>
+                                }
+                            }
+                        </div>
+                        @if (sheet.SpellsKnown.Count > 0)
+                        {
+                            <p><b>Spells:</b> @string.Join(", ", sheet.SpellsKnown)</p>
+                        }
+                    }
+                    else
+                    {
+                        <div class="edit-grid">
+                            <label>Casting Ability <input @bind="_editSheet.SpellcastingAbility" /></label>
+                            <label>Save DC <input type="number" @bind="_editSheet.SpellSaveDC" /></label>
+                            <label>Attack Bonus <input type="number" @bind="_editSheet.SpellAttackBonus" /></label>
+                        </div>
+                        <div class="slot-grid">
+                            @for (int i = 0; i < 9; i++)
+                            {
+                                var lvl = i;
+                                <label>Lv @(lvl + 1) slots <input type="number" @bind="_editSheet.SpellSlots[lvl]" /></label>
+                            }
+                        </div>
+                        <label>Spells Known (one per line)
+                            <textarea rows="4" @bind="_spellsText"></textarea>
+                        </label>
+                    }
+                </div>
+            }
+
+            @* Proficiencies *@
+            <div class="sheet-section">
+                <h3>Proficiencies & Languages</h3>
+                @if (readOnly)
+                {
+                    @if (sheet.ArmorProficiencies.Count > 0) { <p><b>Armor:</b> @string.Join(", ", sheet.ArmorProficiencies)</p> }
+                    @if (sheet.WeaponProficiencies.Count > 0) { <p><b>Weapons:</b> @string.Join(", ", sheet.WeaponProficiencies)</p> }
+                    @if (sheet.ToolProficiencies.Count > 0) { <p><b>Tools:</b> @string.Join(", ", sheet.ToolProficiencies)</p> }
+                    @if (sheet.Languages.Count > 0) { <p><b>Languages:</b> @string.Join(", ", sheet.Languages)</p> }
+                    @if (sheet.SkillProficiencies.Count > 0) { <p><b>Skills:</b> @string.Join(", ", sheet.SkillProficiencies)</p> }
+                }
+                else
+                {
+                    <label>Armor (one per line) <textarea rows="2" @bind="_armorProfText"></textarea></label>
+                    <label>Weapons (one per line) <textarea rows="2" @bind="_weaponProfText"></textarea></label>
+                    <label>Tools (one per line) <textarea rows="2" @bind="_toolProfText"></textarea></label>
+                    <label>Languages (one per line) <textarea rows="2" @bind="_languagesText"></textarea></label>
+                    <label>Skills (one per line) <textarea rows="3" @bind="_skillProfText"></textarea></label>
+                }
+            </div>
+
+            @* Features *@
+            <div class="sheet-section">
+                <h3>Features & Traits</h3>
+                @if (readOnly)
+                {
+                    @foreach (var f in sheet.Features)
+                    {
+                        <div class="feature-item">
+                            <b>@f.Name</b>
+                            @if (!string.IsNullOrEmpty(f.Description)) { <p>@f.Description</p> }
+                        </div>
+                    }
+                }
+                else
+                {
+                    @for (int i = 0; i < _editSheet.Features.Count; i++)
+                    {
+                        var idx = i;
+                        <div class="feature-edit">
+                            <input placeholder="Feature name" @bind="_editSheet.Features[idx].Name" />
+                            <input placeholder="Description" @bind="_editSheet.Features[idx].Description" />
+                            <button type="button" @onclick="() => _editSheet.Features.RemoveAt(idx)">Remove</button>
+                        </div>
+                    }
+                    <button type="button" @onclick="AddFeature">+ Add Feature</button>
+                }
+            </div>
+
+            @* Equipment *@
+            <div class="sheet-section">
+                <h3>Equipment</h3>
+                @if (readOnly)
+                {
+                    <ul>@foreach (var e in sheet.Equipment) { <li>@e</li> }</ul>
+                }
+                else
+                {
+                    <label>Equipment (one per line) <textarea rows="4" @bind="_equipmentText"></textarea></label>
+                }
+            </div>
+
+            @* Edit actions *@
+            @if (_editMode)
+            {
+                <div class="edit-actions">
+                    @if (_showSavePrompt)
+                    {
+                        <div class="save-prompt">
+                            <label>Session # <input type="number" @bind="_sessionNumber" /></label>
+                            <label>Label <input @bind="_sessionLabel" placeholder="e.g. After Session 3" /></label>
+                            @if (!string.IsNullOrEmpty(_saveError)) { <p class="error">@_saveError</p> }
+                            <div class="save-prompt-buttons">
+                                <button type="button" @onclick="ConfirmSaveAsync">Save Snapshot</button>
+                                <button type="button" @onclick="HideSavePrompt">Cancel</button>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn-primary" @onclick="ShowSavePrompt">Save Character</button>
+                        <button type="button" @onclick="CancelEdit">Cancel</button>
+                    }
+                </div>
+            }
+        }
+        else if (_tab == "Level up" && _hero.LatestSnapshot is not null)
         {
             <div class="sheet-section levelup-section">
                 <h3>Level-Up Planner</h3>
@@ -78,8 +373,7 @@ else
                 }
             </div>
         }
-
-        @if (!_editMode && _hero.LatestSnapshot is not null)
+        else if (_tab == "Build review" && _hero.LatestSnapshot is not null)
         {
             <div class="sheet-section critique-section">
                 <h3>Build Critique</h3>
@@ -120,307 +414,26 @@ else
                 }
             </div>
         }
-
-        @{
-            var sheet = _editMode ? _editSheet : (_viewingSnapshot?.Sheet ?? _hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
-            var readOnly = !_editMode;
-        }
-
-        @* Identity *@
-        <div class="sheet-section identity-section">
-            @if (readOnly)
-            {
-                <div class="identity-grid">
-                    <span><b>Race:</b> @sheet.Race</span>
-                    <span><b>Class:</b> @(sheet.Classes.Count == 0
-                        ? "—"
-                        : string.Join(" / ", sheet.Classes.Select(c =>
-                            string.IsNullOrEmpty(c.Subclass) ? $"{c.Class} {c.Level}" : $"{c.Class} {c.Level} ({c.Subclass})")))</span>
-                    <span><b>Level:</b> @sheet.Level</span>
-                    <span><b>Background:</b> @sheet.Background</span>
-                    <span><b>Alignment:</b> @sheet.Alignment</span>
-                    <span><b>XP:</b> @sheet.ExperiencePoints</span>
-                </div>
-            }
-            else
-            {
-                <div class="edit-grid">
-                    <label>Race <input @bind="_editSheet.Race" /></label>
-                    <div class="class-rows">
-                        <b>Classes</b>
-                        @for (int i = 0; i < _editSheet.Classes.Count; i++)
-                        {
-                            var idx = i;
-                            <div class="class-edit-row">
-                                <select @bind="_editSheet.Classes[idx].Class">
-                                    @foreach (var cls in MulticlassRules.KnownClassesFor(_edition))
-                                    {
-                                        <option value="@cls">@cls</option>
-                                    }
-                                </select>
-                                <input type="number" min="1" @bind="_editSheet.Classes[idx].Level" />
-                                <input placeholder="Subclass" @bind="_editSheet.Classes[idx].Subclass" />
-                                <button type="button" @onclick="() => RemoveClass(idx)">Remove</button>
-                                @if (idx > 0)
-                                {
-                                    var check = MulticlassRules.CanMulticlassInto(_editSheet.Classes[idx].Class, _editSheet, _edition);
-                                    <span class="advisory @(check.Allowed ? "advisory-ok" : "advisory-warn")">
-                                        @(check.Allowed ? "✓ multiclass allowed" : $"⚠ {check.Reason}")
-                                    </span>
-                                    var profs = MulticlassRules.MulticlassProficiencies(_editSheet.Classes[idx].Class, _edition);
-                                    <span class="advisory advisory-prof">
-                                        @(profs.Count == 0 ? "" : $"grants: {string.Join(", ", profs)}")
-                                    </span>
-                                }
-                            </div>
-                        }
-                        <button type="button" @onclick="AddClass">+ Add class</button>
-                        <span class="derived-readout">
-                            <b>Total level:</b> @_editSheet.Level &nbsp;
-                            <b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(_editSheet.Level)
-                        </span>
-                    </div>
-                    <label>Background <input @bind="_editSheet.Background" /></label>
-                    <label>Alignment <input @bind="_editSheet.Alignment" /></label>
-                    <label>XP <input type="number" @bind="_editSheet.ExperiencePoints" /></label>
-                </div>
-            }
-        </div>
-
-        @* Ability Scores *@
-        <div class="sheet-section">
-            <h3>Ability Scores</h3>
-            @if (readOnly)
-            {
-                <div class="ability-grid">
-                    <div class="ability-block">
-                        <span class="ability-label">STR</span>
-                        <span class="ability-score">@sheet.Strength</span>
-                        <span class="ability-mod">@CharacterSheet.ModifierStr(sheet.Strength)</span>
-                    </div>
-                    <div class="ability-block">
-                        <span class="ability-label">DEX</span>
-                        <span class="ability-score">@sheet.Dexterity</span>
-                        <span class="ability-mod">@CharacterSheet.ModifierStr(sheet.Dexterity)</span>
-                    </div>
-                    <div class="ability-block">
-                        <span class="ability-label">CON</span>
-                        <span class="ability-score">@sheet.Constitution</span>
-                        <span class="ability-mod">@CharacterSheet.ModifierStr(sheet.Constitution)</span>
-                    </div>
-                    <div class="ability-block">
-                        <span class="ability-label">INT</span>
-                        <span class="ability-score">@sheet.Intelligence</span>
-                        <span class="ability-mod">@CharacterSheet.ModifierStr(sheet.Intelligence)</span>
-                    </div>
-                    <div class="ability-block">
-                        <span class="ability-label">WIS</span>
-                        <span class="ability-score">@sheet.Wisdom</span>
-                        <span class="ability-mod">@CharacterSheet.ModifierStr(sheet.Wisdom)</span>
-                    </div>
-                    <div class="ability-block">
-                        <span class="ability-label">CHA</span>
-                        <span class="ability-score">@sheet.Charisma</span>
-                        <span class="ability-mod">@CharacterSheet.ModifierStr(sheet.Charisma)</span>
-                    </div>
-                </div>
-            }
-            else
-            {
-                <div class="ability-grid">
-                    <label>STR <input type="number" @bind="_editSheet.Strength" /></label>
-                    <label>DEX <input type="number" @bind="_editSheet.Dexterity" /></label>
-                    <label>CON <input type="number" @bind="_editSheet.Constitution" /></label>
-                    <label>INT <input type="number" @bind="_editSheet.Intelligence" /></label>
-                    <label>WIS <input type="number" @bind="_editSheet.Wisdom" /></label>
-                    <label>CHA <input type="number" @bind="_editSheet.Charisma" /></label>
-                </div>
-            }
-        </div>
-
-        @* Combat *@
-        <div class="sheet-section">
-            <h3>Combat</h3>
-            @if (readOnly)
-            {
-                <div class="combat-stats">
-                    <span><b>HP:</b> @sheet.CurrentHitPoints / @sheet.MaxHitPoints</span>
-                    <span><b>AC:</b> @sheet.ArmorClass</span>
-                    <span><b>Speed:</b> @sheet.Speed ft</span>
-                    <span><b>Initiative:</b> @(sheet.Initiative >= 0 ? $"+{sheet.Initiative}" : $"{sheet.Initiative}")</span>
-                    <span><b>Prof. Bonus:</b> +@sheet.ProficiencyBonus</span>
-                </div>
-            }
-            else
-            {
-                <div class="edit-grid">
-                    <label>Max HP <input type="number" @bind="_editSheet.MaxHitPoints" /></label>
-                    <label>Current HP <input type="number" @bind="_editSheet.CurrentHitPoints" /></label>
-                    <label>AC <input type="number" @bind="_editSheet.ArmorClass" /></label>
-                    <label>Armor
-                        <select @bind="_editSheet.WornArmor.ArmorName">
-                            <option value="">None</option>
-                            @foreach (var name in ArmorCatalog.Names)
-                            {
-                                <option value="@name">@name</option>
-                            }
-                        </select>
-                    </label>
-                    <label class="checkbox-label">Shield <input type="checkbox" @bind="_editSheet.WornArmor.Shield" /></label>
-                    <label>Armor Magic Bonus <input type="number" @bind="_editSheet.WornArmor.MagicBonus" /></label>
-                    <label>Speed <input type="number" @bind="_editSheet.Speed" /></label>
-                    <label>Initiative <input type="number" @bind="_editSheet.Initiative" /></label>
-                    <span class="prof-bonus-readout"><b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(_editSheet.Level) (auto, from level)</span>
-                </div>
-            }
-        </div>
-
-        @* Spellcasting *@
-        @if (!string.IsNullOrEmpty(sheet.SpellcastingAbility) || _editMode)
+        else
         {
-            <div class="sheet-section">
-                <h3>Spellcasting</h3>
-                @if (readOnly)
+            @* Progression History *@
+            <div class="sheet-section history-section">
+                <h3>Progression History</h3>
+                @foreach (var snap in _snapshots)
                 {
-                    <p>Ability: @sheet.SpellcastingAbility · Save DC: @sheet.SpellSaveDC · Attack: +@sheet.SpellAttackBonus</p>
-                    <div class="spell-slots">
-                        @for (int i = 0; i < 9; i++)
-                        {
-                            if (sheet.SpellSlots[i] > 0)
-                            {
-                                <span>Lv @(i + 1): @(sheet.SpellSlots[i] - sheet.UsedSpellSlots[i])/@sheet.SpellSlots[i]</span>
-                            }
-                        }
-                    </div>
-                    @if (sheet.SpellsKnown.Count > 0)
-                    {
-                        <p><b>Spells:</b> @string.Join(", ", sheet.SpellsKnown)</p>
-                    }
+                    <button type="button" class="history-item @(_viewingSnapshot?.Id == snap.Id ? "active" : "")"
+                            @onclick="() => ViewSnapshotAsync(snap.Id)">
+                        <b>Session @snap.SessionNumber</b>
+                        @if (!string.IsNullOrEmpty(snap.SessionLabel)) { <span>— @snap.SessionLabel</span> }
+                        <small>Level @snap.Level · @snap.CreatedAt.ToString("yyyy-MM-dd")</small>
+                    </button>
                 }
-                else
+                @if (_snapshots.Count == 0)
                 {
-                    <div class="edit-grid">
-                        <label>Casting Ability <input @bind="_editSheet.SpellcastingAbility" /></label>
-                        <label>Save DC <input type="number" @bind="_editSheet.SpellSaveDC" /></label>
-                        <label>Attack Bonus <input type="number" @bind="_editSheet.SpellAttackBonus" /></label>
-                    </div>
-                    <div class="slot-grid">
-                        @for (int i = 0; i < 9; i++)
-                        {
-                            var lvl = i;
-                            <label>Lv @(lvl + 1) slots <input type="number" @bind="_editSheet.SpellSlots[lvl]" /></label>
-                        }
-                    </div>
-                    <label>Spells Known (one per line)
-                        <textarea rows="4" @bind="_spellsText"></textarea>
-                    </label>
+                    <p class="muted">No snapshots yet.</p>
                 }
             </div>
         }
-
-        @* Proficiencies *@
-        <div class="sheet-section">
-            <h3>Proficiencies & Languages</h3>
-            @if (readOnly)
-            {
-                @if (sheet.ArmorProficiencies.Count > 0) { <p><b>Armor:</b> @string.Join(", ", sheet.ArmorProficiencies)</p> }
-                @if (sheet.WeaponProficiencies.Count > 0) { <p><b>Weapons:</b> @string.Join(", ", sheet.WeaponProficiencies)</p> }
-                @if (sheet.ToolProficiencies.Count > 0) { <p><b>Tools:</b> @string.Join(", ", sheet.ToolProficiencies)</p> }
-                @if (sheet.Languages.Count > 0) { <p><b>Languages:</b> @string.Join(", ", sheet.Languages)</p> }
-                @if (sheet.SkillProficiencies.Count > 0) { <p><b>Skills:</b> @string.Join(", ", sheet.SkillProficiencies)</p> }
-            }
-            else
-            {
-                <label>Armor (one per line) <textarea rows="2" @bind="_armorProfText"></textarea></label>
-                <label>Weapons (one per line) <textarea rows="2" @bind="_weaponProfText"></textarea></label>
-                <label>Tools (one per line) <textarea rows="2" @bind="_toolProfText"></textarea></label>
-                <label>Languages (one per line) <textarea rows="2" @bind="_languagesText"></textarea></label>
-                <label>Skills (one per line) <textarea rows="3" @bind="_skillProfText"></textarea></label>
-            }
-        </div>
-
-        @* Features *@
-        <div class="sheet-section">
-            <h3>Features & Traits</h3>
-            @if (readOnly)
-            {
-                @foreach (var f in sheet.Features)
-                {
-                    <div class="feature-item">
-                        <b>@f.Name</b>
-                        @if (!string.IsNullOrEmpty(f.Description)) { <p>@f.Description</p> }
-                    </div>
-                }
-            }
-            else
-            {
-                @for (int i = 0; i < _editSheet.Features.Count; i++)
-                {
-                    var idx = i;
-                    <div class="feature-edit">
-                        <input placeholder="Feature name" @bind="_editSheet.Features[idx].Name" />
-                        <input placeholder="Description" @bind="_editSheet.Features[idx].Description" />
-                        <button @onclick="() => _editSheet.Features.RemoveAt(idx)">Remove</button>
-                    </div>
-                }
-                <button @onclick="AddFeature">+ Add Feature</button>
-            }
-        </div>
-
-        @* Equipment *@
-        <div class="sheet-section">
-            <h3>Equipment</h3>
-            @if (readOnly)
-            {
-                <ul>@foreach (var e in sheet.Equipment) { <li>@e</li> }</ul>
-            }
-            else
-            {
-                <label>Equipment (one per line) <textarea rows="4" @bind="_equipmentText"></textarea></label>
-            }
-        </div>
-
-        @* Edit actions *@
-        @if (_editMode)
-        {
-            <div class="edit-actions">
-                @if (_showSavePrompt)
-                {
-                    <div class="save-prompt">
-                        <label>Session # <input type="number" @bind="_sessionNumber" /></label>
-                        <label>Label <input @bind="_sessionLabel" placeholder="e.g. After Session 3" /></label>
-                        @if (!string.IsNullOrEmpty(_saveError)) { <p class="error">@_saveError</p> }
-                        <button @onclick="ConfirmSaveAsync">Save Snapshot</button>
-                        <button @onclick="HideSavePrompt">Cancel</button>
-                    </div>
-                }
-                else
-                {
-                    <button class="btn-primary" @onclick="ShowSavePrompt">Save Character</button>
-                    <button @onclick="CancelEdit">Cancel</button>
-                }
-            </div>
-        }
-
-        @* Progression History *@
-        <div class="sheet-section history-section">
-            <h3>Progression History</h3>
-            @if (_viewingSnapshot is not null)
-            {
-                <p class="history-notice">Viewing snapshot: Session @_viewingSnapshot.SessionNumber — @_viewingSnapshot.SessionLabel
-                    <button @onclick="ClearSnapshot">Back to current</button>
-                </p>
-            }
-            @foreach (var snap in _snapshots)
-            {
-                <div class="history-item @(_viewingSnapshot?.Id == snap.Id ? "active" : "")"
-                     @onclick="() => ViewSnapshotAsync(snap.Id)">
-                    <b>Session @snap.SessionNumber</b>
-                    @if (!string.IsNullOrEmpty(snap.SessionLabel)) { <span>— @snap.SessionLabel</span> }
-                    <small>Level @snap.Level · @snap.CreatedAt.ToString("yyyy-MM-dd")</small>
-                </div>
-            }
-        </div>
     </div>
 }
 
@@ -430,6 +443,12 @@ else
 
     [Parameter] public long CampaignId { get; set; }
     [Parameter] public long HeroId { get; set; }
+
+    private static readonly string[] _fullTabs = ["Sheet", "Level up", "Build review", "History"];
+    private static readonly string[] _noSheetTabs = ["Sheet", "History"];
+    private string[] Tabs => _hero?.LatestSnapshot is null ? _noSheetTabs : _fullTabs;
+    private string _tab = "Sheet";
+    private string _campaignName = "";
 
     private Hero? _hero;
     private long _userId;
@@ -476,6 +495,7 @@ else
             return;
         }
         _edition = campaign.Edition;
+        _campaignName = campaign.Name;
 
         _snapshots = await HeroRepo.GetSnapshotsAsync(HeroId);
     }
@@ -494,6 +514,7 @@ else
         _equipmentText = string.Join("\n", _editSheet.Equipment);
         _editMode = true;
         _viewingSnapshot = null;
+        _tab = "Sheet";
     }
 
     private void CancelEdit() { _editMode = false; _showSavePrompt = false; _saveError = ""; }
@@ -524,6 +545,11 @@ else
             _showSavePrompt = false;
             _sessionLabel = "";
             _saveError = "";
+            // the saved sheet is new, so earlier advice and critique no longer describe it
+            _levelUp = null;
+            _levelUpError = null;
+            _critique = null;
+            _critiqueError = null;
         }
         catch (Exception ex)
         {
@@ -536,9 +562,12 @@ else
         if (_viewingSnapshot?.Id == snapshotId)
         {
             _viewingSnapshot = null;
-            return;
         }
-        _viewingSnapshot = await HeroRepo.GetSnapshotAsync(snapshotId);
+        else
+        {
+            _viewingSnapshot = await HeroRepo.GetSnapshotAsync(snapshotId);
+        }
+        _tab = "Sheet";
     }
 
     private static List<string> Split(string text) =>
