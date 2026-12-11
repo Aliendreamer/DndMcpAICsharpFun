@@ -1,0 +1,73 @@
+@page "/news"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Microsoft.AspNetCore.Authorization
+@using DndMcpAICsharpFun.Features.News
+@attribute [Authorize]
+@inject INewsService NewsFeed
+
+<PageTitle>News</PageTitle>
+
+<div class="news-page">
+    <div class="news-head">
+        <h1>News</h1>
+        <p class="muted">Official D&amp;D news from D&amp;D Beyond</p>
+    </div>
+
+    @if (_result is null)
+    {
+        <p class="muted">Loading news…</p>
+    }
+    else if (_result.Items.Count == 0)
+    {
+        <p class="muted">The news can't be reached right now. Try again later.</p>
+    }
+    else
+    {
+        @if (_result.Stale)
+        {
+            <p class="muted news-note">Couldn't refresh the news just now; showing the last list.</p>
+        }
+        <div class="news-list">
+            @foreach (var item in _result.Items)
+            {
+                <article class="news-item">
+                    <div class="news-meta">
+                        <span class="news-tag news-tag--@item.Tag.ToString().ToLowerInvariant()">@TagLabel(item.Tag)</span>
+                        @if (item.Published is { } date)
+                        {
+                            <span class="muted">@date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)</span>
+                        }
+                    </div>
+                    <a class="news-title" href="@item.Link" target="_blank" rel="noopener noreferrer">@item.Title</a>
+                    @if (item.Summary.Length > 0)
+                    {
+                        <p class="news-summary">@item.Summary</p>
+                    }
+                </article>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private NewsResult? _result;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _result = await NewsFeed.GetAsync(CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            _result = new NewsResult([], true);
+        }
+    }
+
+    private static string TagLabel(NewsTag tag) => tag switch
+    {
+        NewsTag.Playtest => "Playtest",
+        NewsTag.NewBook => "New book",
+        _ => "News",
+    };
+}
