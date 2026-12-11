@@ -99,7 +99,9 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     (dev-flow chat-model gate); ask the owner before the GPU run.
 
 0f. LATER — FLAVOUR BUILDS FROM ONLINE (owner, 2026-12-11): themed character builds found on the web, e.g. a
-    swashbuckler. Not scoped; brainstorm first (sources, 2014 vs 2024, how it joins recommend_build/search_web).
+    swashbuckler. Owner wants (a) a BASE LIST of such builds to start from, and (b) a SYNC that finds new ones later.
+    Not scoped; brainstorm first (sources and their terms of use, 2014 vs 2024, how often the sync runs and whether the
+    owner approves new builds, how it joins recommend_build/search_web).
 
 0d. 5ETOOLS BOOKS NOT IN THE CORPUS (owner list, 2026-12-06; sizes ≈ tokens of 5etools text):
     Forgotten Realms: Adventures in Faerûn (2025) 141k · The Book of Many Things 96k · Mythic Odysseys of Theros 91k (also
