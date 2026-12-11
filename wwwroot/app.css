@@ -112,6 +112,35 @@ input::placeholder, textarea::placeholder { color:var(--muted); }
     background: rgba(139,124,246,.14); color: #c3b8ff; border: 1px solid rgba(139,124,246,.3); }
 .source-chip:hover { filter: brightness(1.2); }
 
+/* entry cards under an answer: a head button (toggles) with the page link beside it */
+.entry-cards { display: flex; flex-direction: column; gap: var(--s2); width: 100%; }
+.entry-card { display: block; min-width: 0; background: var(--surface-2); border: 1px solid var(--border);
+    border-left: 3px solid var(--arcane); border-radius: var(--r-md); overflow-wrap: anywhere; }
+.entry-card-top { display: flex; align-items: flex-start; gap: var(--s2); padding: var(--s1) var(--s2) var(--s1) 0; }
+.entry-card-top .source-chip { flex: 0 0 auto; margin-top: var(--s2); }
+.entry-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); flex: 1 1 auto; min-width: 0;
+    width: 100%; text-align: left; background: transparent; border: 0; color: var(--text); cursor: pointer;
+    padding: var(--s2) var(--s3); font-size: var(--fs-sm); border-radius: var(--r-sm); }
+.entry-card-head:hover { background: rgba(139,124,246,.08); }
+.entry-card-head:focus-visible { box-shadow: var(--ring); }
+.entry-card-chevron { display: inline-block; color: var(--arcane); transition: transform .12s ease; }
+.entry-card.open .entry-card-chevron { transform: rotate(90deg); }
+.entry-card-name { font-weight: 700; }
+.entry-card-kind { color: var(--muted); font-size: var(--fs-xs); }
+.entry-card-fact { white-space: nowrap; }
+.entry-card-label { color: var(--muted); font-size: var(--fs-xs); }
+.entry-card-value { font-family: var(--font-data); font-size: var(--fs-xs); }
+.entry-card-body { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s1) var(--s3) var(--s3) var(--s3); font-size: var(--fs-sm); }
+.entry-card-abilities { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s2); text-align: center; }
+.entry-card-ability { display: flex; flex-direction: column; align-items: center; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--r-sm); padding: var(--s1); }
+.entry-card-details { display: flex; flex-direction: column; gap: var(--s1); }
+.entry-card-section { display: flex; flex-direction: column; gap: var(--s1); }
+.entry-card-section-title { color: var(--ember); font-size: var(--fs-sm); font-weight: 700; }
+@media (max-width: 480px) {
+    .entry-card-abilities { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 /* book reader beside the chat: only .reader-body scrolls, never the window */
 .chat-container.with-reader {
     display: grid;

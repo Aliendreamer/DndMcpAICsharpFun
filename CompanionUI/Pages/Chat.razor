@@ -7,6 +7,7 @@
 @attribute [Authorize]
 @implements IAsyncDisposable
 @inject DndMcpAICsharpFun.Features.Chat.DndChatService ChatService
+@inject DndMcpAICsharpFun.Features.Chat.ChatCardLoader CardLoader
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 
@@ -31,6 +32,16 @@
                 else
                 {
                     <div class="bubble md"><MarkdownText Text="@msg.Text" /></div>
+                }
+                @if (msg.Role != ChatRole.User && ChatCards.Of(msg) is { Count: > 0 } cardIds
+                     && cardIds.Where(_cards.ContainsKey).ToList() is { Count: > 0 } shown)
+                {
+                    <div class="entry-cards">
+                        @foreach (var id in shown)
+                        {
+                            <EntryCardView @key="id" Card="@_cards[id]" OnPage="OpenPage" />
+                        }
+                    </div>
                 }
                 @if (msg.Role != ChatRole.User && ChatSources.Of(msg) is { Count: > 0 } sources)
                 {
@@ -94,10 +105,42 @@
     private bool _webSearchEnabled;
     private bool _confirmingClear;
     private bool _scrollRequired;
+    private readonly Dictionary<string, EntryCard> _cards = [];
+    private bool _disposed;
     private CancellationTokenSource _cts = new();
+
+    private void OpenPage(ChatSource src)
+    {
+        _openSource = src;
+        _openClicks++;
+    }
+
+    /// <summary>Loads the cards of the given messages that are not held yet; the loader only throws when cancelled.</summary>
+    private async Task LoadCardsAsync(IEnumerable<ChatMessage> messages)
+    {
+        var ids = messages
+            .Where(m => m.Role != ChatRole.User)
+            .SelectMany(ChatCards.Of)
+            .Where(id => !_cards.ContainsKey(id))
+            .Distinct()
+            .ToList();
+        if (ids.Count == 0) return;
+        try
+        {
+            var loaded = await CardLoader.LoadAsync(ids, _cts.Token);
+            if (_disposed) return;
+            foreach (var (id, card) in loaded) _cards[id] = card;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left; nothing to show.
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         await _cts.CancelAsync();
         _cts.Dispose();
     }
@@ -113,6 +156,10 @@
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
         if (string.IsNullOrEmpty(_input) && query.TryGetValue("prompt", out var seeded))
             _input = seeded.ToString();
+
+        // Show the history first; the cards fill in when they have loaded.
+        StateHasChanged();
+        await LoadCardsAsync(ChatService.History);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -142,14 +189,22 @@
         _loading = true;
         _scrollRequired = true;
 
+        var ok = false;
         try
         {
-            var ok = await ChatService.SendAsync(msg, _webSearchEnabled, _cts.Token);
+            ok = await ChatService.SendAsync(msg, _webSearchEnabled, _cts.Token);
             if (!ok) _sendError = "Couldn't send message. Please try again.";
         }
         finally
         {
             _loading = false;
+        }
+
+        if (ok && ChatService.History.Count > 0)
+        {
+            // The input is free again; the new answer's cards fill in when they have loaded.
+            StateHasChanged();
+            await LoadCardsAsync([ChatService.History[^1]]);
         }
     }
 

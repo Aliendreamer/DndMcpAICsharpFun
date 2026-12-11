@@ -1,0 +1,73 @@
+@using DndMcpAICsharpFun.Features.Chat
+
+<article class="entry-card @(_open ? "open" : "")">
+    <div class="entry-card-top">
+        <button type="button" class="entry-card-head" aria-expanded="@(_open ? "true" : "false")" @onclick="Toggle">
+            <span class="entry-card-chevron" aria-hidden="true">▸</span>
+            <span class="entry-card-name">@Card.Name</span>
+            <span class="entry-card-kind">@Card.Kind</span>
+            @foreach (var f in Card.Facts)
+            {
+                <span class="entry-card-fact"><span class="entry-card-label">@f.Label</span> <span class="entry-card-value">@f.Value</span></span>
+            }
+        </button>
+        @if (Card.Source is { } source)
+        {
+            <button type="button" class="source-chip" @onclick="() => OnPage.InvokeAsync(source)">@ChatSources.Label(source)</button>
+        }
+    </div>
+    @if (_open)
+    {
+        <div class="entry-card-body">
+            @if (Card.Abilities.Count > 0)
+            {
+                <div class="entry-card-abilities">
+                    @foreach (var a in Card.Abilities)
+                    {
+                        <div class="entry-card-ability">
+                            <span class="entry-card-label">@a.Label</span>
+                            <span class="entry-card-value">@a.Score (@a.Modifier)</span>
+                        </div>
+                    }
+                </div>
+            }
+            @if (Card.Details.Count > 0)
+            {
+                <div class="entry-card-details">
+                    @foreach (var d in Card.Details)
+                    {
+                        <p><span class="entry-card-label">@d.Label</span> <span class="entry-card-value">@d.Value</span></p>
+                    }
+                </div>
+            }
+            @foreach (var s in Card.Sections)
+            {
+                <div class="entry-card-section">
+                    @if (!string.IsNullOrWhiteSpace(s.Title))
+                    {
+                        <h4 class="entry-card-section-title">@s.Title</h4>
+                    }
+                    @foreach (var b in s.Blocks)
+                    {
+                        <p>
+                            @if (!string.IsNullOrWhiteSpace(b.Name))
+                            {
+                                <strong>@(b.Name + ".")</strong>
+                            }
+                            @b.Text
+                        </p>
+                    }
+                </div>
+            }
+        </div>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public EntryCard Card { get; set; } = default!;
+    [Parameter] public EventCallback<ChatSource> OnPage { get; set; }
+
+    private bool _open;
+
+    private void Toggle() => _open = !_open;
+}
