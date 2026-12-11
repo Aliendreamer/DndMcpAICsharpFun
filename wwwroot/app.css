@@ -821,8 +821,18 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 .save-prompt-buttons { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .save-prompt label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); }
 
+.main-content:has(.edit-actions) { scroll-padding-bottom: 96px; }
+.sheet-section > .btn { align-self: flex-start; }
+.sheet-section > .btn:disabled { opacity: .5; cursor: default; }
+.levelup-candidate, .critique-group { display: flex; flex-direction: column; gap: var(--s2); }
+.levelup-candidate .chip, .critique-group .chip {
+    display: block; border-radius: var(--r-sm); padding: var(--s2) var(--s3);
+    font-size: var(--fs-sm); overflow-wrap: anywhere;
+}
+
 /* Progression history */
 .history-notice {
+    position: sticky; top: var(--s2); z-index: 5;
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2);
     color: var(--muted); font-size: var(--fs-sm);
     background: var(--surface); border: 1px solid var(--ember); border-radius: var(--r-md);
@@ -926,7 +936,7 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 /* shared "secondary action" look for un-classed buttons in these surfaces */
 .campaign-card-actions button,
 .mcp-row-actions button,
-.form-actions button,
+.form-actions button:not(.btn-primary),
 .add-hero-form button,
 .add-note-form button,
 .note-card > button,
@@ -947,7 +957,7 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 
 .campaign-card-actions button:hover,
 .mcp-row-actions button:hover,
-.form-actions button:hover,
+.form-actions button:not(.btn-primary):hover,
 .add-hero-form button:hover,
 .add-note-form button:hover,
 .note-card > button:hover,
@@ -1056,6 +1066,10 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .campaign-detail { padding: var(--s5) var(--s6); display: flex; flex-direction: column; gap: var(--s2); }
 .campaign-detail nav a { color: var(--arcane); font-size: var(--fs-sm); }
 .campaign-desc { color: var(--muted); }
+.campaign-detail .page-head { margin-bottom: 0; }
+.campaign-setting { display: flex; flex-direction: column; gap: var(--s1); max-width: 320px; font-size: var(--fs-sm); color: var(--muted); }
+.campaign-tab .book-select-groups { max-height: none; }
+.book-select input[type=checkbox] { accent-color: var(--arcane); }
 
 /* tab body: a flex column, so the standalone "+ Add Note" button would stretch to full width */
 .campaign-tab { display: flex; flex-direction: column; gap: var(--s2); }
@@ -1174,6 +1188,10 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 }
 
 .book-select label.checkbox-label input[type=checkbox] { width: auto; }
+
+@media (max-width: 820px) {
+    .campaigns-page, .campaign-detail, .heroes-page, .hero-detail { padding: var(--s4); }
+}
 
 /* surface: table (CampaignTable.razor + DiceRollerPanel/EncounterPanel/InitiativeTracker/CampaignLog) */
 

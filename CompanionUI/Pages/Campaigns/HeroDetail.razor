@@ -331,7 +331,11 @@ else
         {
             <div class="sheet-section levelup-section">
                 <h3>Level-Up Planner</h3>
-                <button class="btn btn--primary" @onclick="PlanLevelUpAsync">Plan level-up</button>
+                <button class="btn btn--primary" disabled="@_planning" @onclick="PlanLevelUpAsync">Plan level-up</button>
+                @if (_planning)
+                {
+                    <p class="muted" role="status">Working… this can take a minute or two.</p>
+                }
                 @if (_levelUpError is not null)
                 {
                     <p class="error">@_levelUpError</p>
@@ -377,7 +381,11 @@ else
         {
             <div class="sheet-section critique-section">
                 <h3>Build Critique</h3>
-                <button class="btn btn--primary" @onclick="ReviewBuildAsync">Review this build</button>
+                <button class="btn btn--primary" disabled="@_reviewing" @onclick="ReviewBuildAsync">Review this build</button>
+                @if (_reviewing)
+                {
+                    <p class="muted" role="status">Working… this can take a minute or two.</p>
+                }
                 @if (_critiqueError is not null)
                 {
                     <p class="error">@_critiqueError</p>
@@ -458,6 +466,8 @@ else
     private string? _levelUpError;
     private BuildCritique? _critique;
     private string? _critiqueError;
+    private bool _planning;
+    private bool _reviewing;
 
     private bool _editMode;
     private CharacterSheet _editSheet = new();
@@ -559,46 +569,52 @@ else
 
     private async Task ViewSnapshotAsync(long snapshotId)
     {
-        if (_viewingSnapshot?.Id == snapshotId)
-        {
-            _viewingSnapshot = null;
-        }
-        else
-        {
-            _viewingSnapshot = await HeroRepo.GetSnapshotAsync(snapshotId);
-        }
+        _viewingSnapshot = await HeroRepo.GetSnapshotAsync(snapshotId);
         _tab = "Sheet";
     }
 
     private static List<string> Split(string text) =>
         text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
+    // Both look-ups can take a minute: a result for a sheet that was saved over meanwhile is dropped.
     private async Task PlanLevelUpAsync()
     {
+        var snapshotId = _hero!.LatestSnapshot!.Id;
+        _planning = true;
+        LevelUpAdvice? plan = null;
+        string? error = null;
         try
         {
-            _levelUp = await LevelUpSvc.PlanForUserAsync(_hero!.LatestSnapshot!.Id, _userId, targetClass: null, considerDip: true, default);
-            _levelUpError = null;
+            plan = await LevelUpSvc.PlanForUserAsync(snapshotId, _userId, targetClass: null, considerDip: true, default);
         }
         catch (Exception ex)
         {
-            _levelUpError = ex.Message;
-            _levelUp = null;
+            error = ex.Message;
         }
+        _planning = false;
+        if (_hero.LatestSnapshot?.Id != snapshotId) return;
+        _levelUp = plan;
+        _levelUpError = error;
     }
 
     private async Task ReviewBuildAsync()
     {
+        var snapshotId = _hero!.LatestSnapshot!.Id;
+        _reviewing = true;
+        BuildCritique? critique = null;
+        string? error = null;
         try
         {
-            _critique = await CritiqueSvc.CritiqueForUserAsync(_hero!.LatestSnapshot!.Id, _userId, default);
-            _critiqueError = null;
+            critique = await CritiqueSvc.CritiqueForUserAsync(snapshotId, _userId, default);
         }
         catch (Exception ex)
         {
-            _critiqueError = ex.Message;
-            _critique = null;
+            error = ex.Message;
         }
+        _reviewing = false;
+        if (_hero.LatestSnapshot?.Id != snapshotId) return;
+        _critique = critique;
+        _critiqueError = error;
     }
 
     private static string CritiqueKindLabel(CritiqueKind kind) => kind switch

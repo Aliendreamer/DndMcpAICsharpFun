@@ -29,7 +29,7 @@
     {
         <p>No campaigns yet. Create your first one!</p>
     }
-    else
+    else if (!_showCreateForm)
     {
         <div class="campaign-grid">
             @foreach (var c in _campaigns)
@@ -117,7 +117,7 @@
                 <p class="error">@_createError</p>
             }
             <div class="form-actions">
-                <button @onclick="CreateAsync">Create</button>
+                <button class="btn-primary" @onclick="CreateAsync">Create</button>
                 <button @onclick="CancelCreate">Cancel</button>
             </div>
         </div>

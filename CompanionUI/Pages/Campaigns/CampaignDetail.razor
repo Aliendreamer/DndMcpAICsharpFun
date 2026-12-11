@@ -49,7 +49,7 @@ else
                     <a class="entity-card" href="/campaigns/@Id/heroes/@hero.Id">
                         <span class="entity-card-name">@hero.Name</span>
                         <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
-                        @if (sheet is { Classes.Count: > 0 })
+                        @if (sheet is { MaxHitPoints: > 0 })
                         {
                             <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
                         }
