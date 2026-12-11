@@ -23,104 +23,59 @@ else
 {
     <div class="campaign-detail">
         <nav><a href="/campaigns">← Campaigns</a></nav>
-        <h1>@_campaign.Name</h1>
+        <div class="page-head">
+            <h1>@_campaign.Name</h1>
+            <p class="run-session"><a class="button" href="/campaigns/@Id/table">▶ Run session</a></p>
+        </div>
         @if (!string.IsNullOrEmpty(_campaign.Description))
         {
             <p class="campaign-desc">@_campaign.Description</p>
         }
+        <p class="muted">@(string.IsNullOrEmpty(_campaign.Setting) ? "No setting" : _campaign.Setting) · @(_campaign.Edition == DndVersion.Edition2024 ? "2024" : "2014") rules</p>
 
-        <label class="campaign-setting">Setting
-            <select value="@(_campaign.Setting ?? "")" @onchange="OnSettingChangedAsync">
-                <option value="">Generic / none</option>
-                @foreach (var s in SettingCatalog.KnownSettings)
-                {
-                    <option value="@s">@s</option>
-                }
-            </select>
-        </label>
-
-        <label class="campaign-setting">Edition
-            <select value="@_edition" @onchange="OnEditionChangedAsync">
-                <option value="@(DndVersion.Edition2014)">2014</option>
-                <option value="@(DndVersion.Edition2024)">2024</option>
-            </select>
-        </label>
-
-        @if (!string.IsNullOrEmpty(_booksError))
-        {
-            <p class="error">@_booksError</p>
-        }
-
-        <div class="book-select">
-            <h2 class="book-select-heading">Source Books</h2>
-            <div class="book-select-groups">
-                <div class="book-group">
-                    <h3 class="book-group-title">2024</h3>
-                    @foreach (var b in BookCatalog.All.Where(x => x.Version == DndVersion.Edition2024))
-                    {
-                        <label class="checkbox-label">
-                            <input type="checkbox" checked="@_bookKeys.Contains(b.Key)"
-                                   @onchange="e => OnBookToggledAsync(b.Key, e)" />
-                            @b.DisplayName
-                        </label>
-                    }
-                </div>
-                <div class="book-group">
-                    <h3 class="book-group-title">2014</h3>
-                    @foreach (var b in BookCatalog.All.Where(x => x.Version == DndVersion.Edition2014))
-                    {
-                        <label class="checkbox-label">
-                            <input type="checkbox" checked="@_bookKeys.Contains(b.Key)"
-                                   @onchange="e => OnBookToggledAsync(b.Key, e)" />
-                            @b.DisplayName
-                        </label>
-                    }
-                </div>
-            </div>
-        </div>
-
-        <p class="muted">Rules from: @CampaignScopeDisplay.Mechanics(Scope) · Lore from: @CampaignScopeDisplay.Lore(Scope)</p>
         @if (Scope.MechanicsScope.Count == 0)
         {
             <p class="error">No rulebooks for this edition are selected — rules answers will have nothing to draw on.</p>
         }
 
-        <h2>Party</h2>
-        <div class="hero-roster">
-            @foreach (var hero in _heroes)
-            {
-                var sheet = hero.LatestSnapshot?.Sheet;
-                <div class="hero-card" @onclick="() => GoToHero(hero.Id)">
-                    <strong>@hero.Name</strong>
-                    @if (sheet is not null)
-                    {
-                        <span>@sheet.Class @(string.IsNullOrEmpty(sheet.Subclass) ? "" : $"({sheet.Subclass})") · Lv @sheet.Level</span>
-                        <span class="data">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
-                    }
-                </div>
-            }
-        </div>
+        <PageTabs Tabs="_tabs" Active="@_tab" ActiveChanged="t => _tab = t" />
 
-        @if (_showAddHero)
+        @if (_tab == "Party")
         {
-            <div class="add-hero-form">
-                <input @bind="_newHeroName" placeholder="Hero name" />
-                @if (!string.IsNullOrEmpty(_addHeroError))
+            <div class="entity-grid party-grid">
+                @foreach (var hero in _heroes)
                 {
-                    <p class="error">@_addHeroError</p>
+                    var sheet = hero.LatestSnapshot?.Sheet;
+                    <a class="entity-card" href="/campaigns/@Id/heroes/@hero.Id">
+                        <span class="entity-card-name">@hero.Name</span>
+                        <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
+                        @if (sheet is { Classes.Count: > 0 })
+                        {
+                            <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
+                        }
+                    </a>
                 }
-                <button @onclick="AddHeroAsync">Add</button>
-                <button @onclick="CancelAddHero">Cancel</button>
+                @if (_showAddHero)
+                {
+                    <div class="add-hero-form party-add">
+                        <input @bind="_newHeroName" placeholder="Hero name" />
+                        @if (!string.IsNullOrEmpty(_addHeroError))
+                        {
+                            <p class="error">@_addHeroError</p>
+                        }
+                        <button @onclick="AddHeroAsync">Add</button>
+                        <button @onclick="CancelAddHero">Cancel</button>
+                    </div>
+                }
+                else
+                {
+                    <button class="entity-card add-card" @onclick="ShowAddHero">+ Add hero</button>
+                }
             </div>
         }
-        else
+        else if (_tab == "Notes")
         {
-            <button @onclick="ShowAddHero">+ Add Hero</button>
-        }
-
-        <p class="run-session"><a class="button" href="/campaigns/@Id/table">▶ Run session</a></p>
-
-        <h2>Notes</h2>
+        <div class="campaign-tab">
         <div class="notes-list">
             @foreach (var note in _notes)
             {
@@ -173,12 +128,72 @@ else
         {
             <button @onclick="() => _showAddNote = true">+ Add Note</button>
         }
+        </div>
+        }
+        else
+        {
+        <div class="campaign-tab">
+            <label class="campaign-setting">Setting
+                <select value="@(_campaign.Setting ?? "")" @onchange="OnSettingChangedAsync">
+                    <option value="">Generic / none</option>
+                    @foreach (var s in SettingCatalog.KnownSettings)
+                    {
+                        <option value="@s">@s</option>
+                    }
+                </select>
+            </label>
+
+            <label class="campaign-setting">Edition
+                <select value="@_edition" @onchange="OnEditionChangedAsync">
+                    <option value="@(DndVersion.Edition2014)">2014</option>
+                    <option value="@(DndVersion.Edition2024)">2024</option>
+                </select>
+            </label>
+
+            @if (!string.IsNullOrEmpty(_booksError))
+            {
+                <p class="error">@_booksError</p>
+            }
+
+            <div class="book-select">
+                <h2 class="book-select-heading">Source Books</h2>
+                <div class="book-select-groups">
+                    <div class="book-group">
+                        <h3 class="book-group-title">2024</h3>
+                        @foreach (var b in BookCatalog.All.Where(x => x.Version == DndVersion.Edition2024))
+                        {
+                            <label class="checkbox-label">
+                                <input type="checkbox" checked="@_bookKeys.Contains(b.Key)"
+                                       @onchange="e => OnBookToggledAsync(b.Key, e)" />
+                                @b.DisplayName
+                            </label>
+                        }
+                    </div>
+                    <div class="book-group">
+                        <h3 class="book-group-title">2014</h3>
+                        @foreach (var b in BookCatalog.All.Where(x => x.Version == DndVersion.Edition2014))
+                        {
+                            <label class="checkbox-label">
+                                <input type="checkbox" checked="@_bookKeys.Contains(b.Key)"
+                                       @onchange="e => OnBookToggledAsync(b.Key, e)" />
+                                @b.DisplayName
+                            </label>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <p class="muted">Rules from: @CampaignScopeDisplay.Mechanics(Scope) · Lore from: @CampaignScopeDisplay.Lore(Scope)</p>
+        </div>
+        }
     </div>
 }
 
 @code {
     [Parameter] public long Id { get; set; }
 
+    private static readonly string[] _tabs = ["Party", "Notes", "Settings & books"];
+    private string _tab = "Party";
     private Campaign? _campaign;
     private List<Hero> _heroes = [];
     private long _userId;
@@ -217,8 +232,6 @@ else
         _heroes = await HeroRepo.GetByCampaignAsync(Id);
         _notes = await NoteRepo.GetByCampaignAsync(Id);
     }
-
-    private void GoToHero(long heroId) => Nav.NavigateTo($"/campaigns/{Id}/heroes/{heroId}");
 
     private async Task OnSettingChangedAsync(ChangeEventArgs e)
     {
