@@ -115,7 +115,8 @@ public sealed class EncounterDesignService(
             {
                 var initMod = MonsterDex.TryReadModifier(byId.Envelope.Fields, out var m) ? m : 0;
                 MonsterHp.TryRead(byId.Envelope.Fields, out var avgHp, out var hpFormula);
-                return new MonsterRef(byId.Envelope.Id, byId.Envelope.Name, crById, EncounterMath.CrToXp(crById), initMod, avgHp, hpFormula);
+                int? acById = MonsterAc.TryRead(byId.Envelope.Fields, out var acValue) ? acValue : null;
+                return new MonsterRef(byId.Envelope.Id, byId.Envelope.Name, crById, EncounterMath.CrToXp(crById), initMod, avgHp, hpFormula, acById);
             }
             catch (ArgumentOutOfRangeException)
             {
@@ -146,7 +147,8 @@ public sealed class EncounterDesignService(
         {
             var initMod = MonsterDex.TryReadModifier(hit.Fields, out var m) ? m : 0;
             MonsterHp.TryRead(hit.Fields, out var avgHp, out var hpFormula);
-            return new MonsterRef(hit.Id, hit.Name, cr, EncounterMath.CrToXp(cr), initMod, avgHp, hpFormula);
+            int? ac = MonsterAc.TryRead(hit.Fields, out var acHit) ? acHit : null;
+            return new MonsterRef(hit.Id, hit.Name, cr, EncounterMath.CrToXp(cr), initMod, avgHp, hpFormula, ac);
         }
         catch (ArgumentOutOfRangeException)
         {

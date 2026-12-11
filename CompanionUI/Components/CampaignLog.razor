@@ -58,6 +58,8 @@
         await RefreshAsync();
     }
 
+    private static string Lead(string? label) => string.IsNullOrWhiteSpace(label) ? "" : $"{label} · ";
+
     // internal (not private) so DndMcpAICsharpFun.Tests can exercise the null-safety directly (InternalsVisibleTo is already configured).
     internal static string? FormatEntry(CampaignLogEntry e)
     {
@@ -68,7 +70,7 @@
                 var payload = JsonSerializer.Deserialize<RollLogPayload>(e.PayloadJson);
                 if (payload is null) return null;
                 var breakdown = payload.Breakdown ?? "";
-                return $"{e.Label} · {breakdown} · {payload.Total}";
+                return $"{Lead(e.Label)}{breakdown} · {payload.Total}";
             }
             else if (e.Kind == CampaignLogKind.Combat)
             {
@@ -82,7 +84,7 @@
                 var payload = JsonSerializer.Deserialize<EncounterLogPayload>(e.PayloadJson);
                 if (payload is null || payload.Monsters is null) return null;
                 var names = string.Join(", ", payload.Monsters.Select(m => m?.Name ?? "?"));
-                return $"{e.Label} · {payload.Difficulty} · {names}";
+                return $"{Lead(e.Label)}{payload.Difficulty} · {names}";
             }
         }
         catch (Exception)

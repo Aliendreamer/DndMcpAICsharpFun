@@ -63,7 +63,8 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
 
             var initMod = MonsterDex.TryReadModifier(hit.Fields, out var m) ? m : 0;
             MonsterHp.TryRead(hit.Fields, out var avgHp, out var hpFormula);
-            monsters.Add(new MonsterRef(hit.Id, hit.Name, cr, xp, initMod, avgHp, hpFormula));
+            int? ac = MonsterAc.TryRead(hit.Fields, out var acValue) ? acValue : null;
+            monsters.Add(new MonsterRef(hit.Id, hit.Name, cr, xp, initMod, avgHp, hpFormula, ac));
         }
 
         return monsters;
@@ -155,5 +156,23 @@ internal static class MonsterHp
         if (hpEl.TryGetProperty("formula", out var fEl) && fEl.ValueKind == JsonValueKind.String)
             formula = fEl.GetString();
         return true;
+    }
+}
+
+/// <summary>Reads a monster's armor class from its entity fields (<c>ac</c> is a list whose first entry is a
+/// number or an object with an <c>ac</c> number). Returns false when none is usable.</summary>
+internal static class MonsterAc
+{
+    public static bool TryRead(JsonElement fields, out int ac)
+    {
+        ac = 0;
+        if (fields.ValueKind != JsonValueKind.Object
+            || !fields.TryGetProperty("ac", out var list) || list.ValueKind != JsonValueKind.Array
+            || list.GetArrayLength() == 0)
+            return false;
+        var first = list[0];
+        if (first.ValueKind == JsonValueKind.Object && !first.TryGetProperty("ac", out first))
+            return false;
+        return first.ValueKind == JsonValueKind.Number && first.TryGetInt32(out ac);
     }
 }

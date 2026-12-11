@@ -130,4 +130,40 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
 
         (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Single().MaxHp.Should().Be(59);
     }
+
+    [Fact]
+    public async Task Draft_party_twice_adds_each_hero_once_and_picks_up_new_heroes()
+    {
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
+        var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
+        await _heroes.CreateAsync(campaignId, "Aria");
+        var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
+        var service = NewService();
+
+        await service.DraftPartyAsync(combatId, campaignId, userId);
+        await service.DraftPartyAsync(combatId, campaignId, userId);
+        (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Should().ContainSingle();
+
+        await _heroes.CreateAsync(campaignId, "Borin");
+        await service.DraftPartyAsync(combatId, campaignId, userId);
+        (await _combats.GetCombatantsAsync(combatId, campaignId, userId)).Select(c => c.Name)
+            .Should().BeEquivalentTo("Aria", "Borin");
+    }
+
+    [Fact]
+    public async Task Draft_monsters_numbers_copies_and_sets_ac()
+    {
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
+        var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
+        var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
+        var goblin = new MonsterRef("g", "Goblin", 0.25, 50, Ac: 15);
+        var service = NewService();
+
+        await service.DraftMonstersAsync(combatId, campaignId, userId, [goblin, goblin], rollHp: false);
+        await service.DraftMonstersAsync(combatId, campaignId, userId, [goblin], rollHp: false);
+
+        var all = await _combats.GetCombatantsAsync(combatId, campaignId, userId);
+        all.Select(c => c.Name).Should().BeEquivalentTo("Goblin 1", "Goblin 2", "Goblin 3");
+        all.Should().OnlyContain(c => c.Ac == 15);
+    }
 }

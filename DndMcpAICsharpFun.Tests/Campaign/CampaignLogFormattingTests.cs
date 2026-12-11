@@ -107,4 +107,17 @@ public sealed class CampaignLogFormattingTests
         act.Should().NotThrow();
         act().Should().BeNull();
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public void Blank_label_gives_no_leading_separator(string? label)
+    {
+        var roll = Entry(CampaignLogKind.Roll, """{"Breakdown":"1d20","Total":7}""", label);
+        CampaignLog.FormatEntry(roll).Should().NotStartWith(" ·").And.NotStartWith("·");
+
+        var enc = Entry(CampaignLogKind.Encounter,
+            """{"Difficulty":"Deadly","TotalXp":1,"AdjustedXp":1,"PartyLevels":[3],"Monsters":[{"Name":"Ogre"}],"FullyMatched":true,"Note":null}""", label);
+        CampaignLog.FormatEntry(enc).Should().NotStartWith(" ·").And.NotStartWith("·");
+    }
 }

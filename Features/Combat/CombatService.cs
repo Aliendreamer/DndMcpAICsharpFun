@@ -24,8 +24,11 @@ public sealed class CombatService(
     public async Task DraftPartyAsync(long combatId, long campaignId, long userId)
     {
         var party = await heroes.GetByCampaignAsync(campaignId);
+        var already = (await combats.GetCombatantsAsync(combatId, campaignId, userId))
+            .Where(c => c.HeroId is not null).Select(c => c.HeroId!.Value).ToHashSet();
         foreach (var hero in party)
         {
+            if (!already.Add(hero.Id)) continue;
             var sheet = hero.LatestSnapshot?.Sheet;
             await combats.AddCombatantAsync(combatId, campaignId, userId, new Combatant
             {
@@ -43,17 +46,21 @@ public sealed class CombatService(
     public async Task DraftMonstersAsync(
         long combatId, long campaignId, long userId, IReadOnlyList<MonsterRef> monsters, bool rollHp)
     {
-        foreach (var monster in monsters)
+        var present = (await combats.GetCombatantsAsync(combatId, campaignId, userId)).Select(c => c.Name).ToList();
+        var names = MonsterNames.Number(monsters.Select(m => m.Name).ToList(), present);
+        for (var i = 0; i < monsters.Count; i++)
         {
+            var monster = monsters[i];
             var maxHp = ResolveMonsterHp(monster, rollHp);
             await combats.AddCombatantAsync(combatId, campaignId, userId, new Combatant
             {
-                Name = monster.Name,
+                Name = names[i],
                 IsPlayer = false,
                 InitiativeModifier = monster.InitiativeModifier,
                 InitiativeRoll = RollInitiative(monster.InitiativeModifier),
                 MaxHp = maxHp,
                 CurrentHp = maxHp,
+                Ac = monster.Ac,
             });
         }
     }
