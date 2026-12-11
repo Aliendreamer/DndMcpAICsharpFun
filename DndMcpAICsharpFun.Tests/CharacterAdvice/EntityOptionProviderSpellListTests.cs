@@ -1,0 +1,143 @@
+using System.Text.Json;
+
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.Retrieval.Entities;
+
+using Xunit;
+
+namespace DndMcpAICsharpFun.Tests.CharacterAdvice;
+
+public sealed class EntityOptionProviderSpellListTests
+{
+    private sealed class FakeRetrieval : IEntityRetrievalService
+    {
+        public List<EntitySetRow> Allowed { get; set; } = [];
+        public List<EntitySearchResult> SearchHits { get; set; } = [];
+        public List<EntityDiagnosticResult> DiagnosticHits { get; set; } = [];
+        public List<EntitySearchQuery> ListQueries { get; } = [];
+        public int SearchCalls { get; private set; }
+
+        public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) => Task.FromResult<EntityFullResult?>(null);
+
+        public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct)
+        {
+            SearchCalls++;
+            return Task.FromResult<IList<EntitySearchResult>>(SearchHits);
+        }
+
+        public Task<EntitySetResult> ListAsync(EntitySearchQuery query, int cap, CancellationToken ct)
+        {
+            ListQueries.Add(query);
+            return Task.FromResult(new EntitySetResult(Allowed.Count, Allowed.Count, Allowed));
+        }
+
+        public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) =>
+            Task.FromResult<IList<EntityDiagnosticResult>>(DiagnosticHits);
+    }
+
+    private static EntitySetRow Row(string id, string name, string book = "PHB") =>
+        new(id, EntityType.Spell, name, book, 1, null, 1, null);
+
+    private static EntitySearchResult Hit(string id, string name, EntityType type = EntityType.Spell) =>
+        new(id, type, name, "PHB", "Edition2014", 1, [], "snippet", 1f);
+
+    private static EntityDiagnosticResult Diag(string id, string name, EntityType type, string className)
+    {
+        using var doc = JsonDocument.Parse($$"""{"className":"{{className}}"}""");
+        return new EntityDiagnosticResult(id, type, name, "PHB", "Edition2014", 1, [], "p-" + id, doc.RootElement.Clone(), 1f);
+    }
+
+    [Fact]
+    public async Task NoConcept_returnsClassListSortedDistinct_withoutSearching()
+    {
+        var fake = new FakeRetrieval
+        {
+            Allowed =
+            [
+                Row("phb.zap", "Zap"), Row("phb.alarm", "Alarm"), Row("xge.alarm", "alarm", "XGE"), Row("phb.bless", "Bless"),
+            ],
+        };
+
+        var options = await new EntityOptionProvider(fake).SpellOptions("Cleric", 1, "Edition2014", TestContext.Current.CancellationToken);
+
+        options.Select(o => o.Name).Should().Equal("Alarm", "Bless", "Zap");
+        fake.SearchCalls.Should().Be(0);
+        var q = fake.ListQueries.Should().ContainSingle().Subject;
+        q.CastableByClass.Should().Be("Cleric");
+        q.SpellLevel.Should().Be(1);
+        q.Type.Should().Be(EntityType.Spell);
+        q.Edition.Should().Be("Edition2014");
+    }
+
+    [Fact]
+    public async Task Concept_keepsHitOrder_dropsForeignSpellAndNonSpellHits()
+    {
+        var fake = new FakeRetrieval
+        {
+            Allowed = [Row("phb.a", "Aid"), Row("phb.b", "Bane")],
+            SearchHits =
+            [
+                Hit("phb.b", "Bane"), Hit("phb.foreign", "Fireball"), Hit("phb.cls", "Cleric", EntityType.Class), Hit("phb.a", "Aid"),
+            ],
+        };
+
+        var options = await new EntityOptionProvider(fake).SpellOptions("Cleric", 1, "Edition2014", TestContext.Current.CancellationToken, "buff");
+
+        options.Select(o => o.Name).Should().Equal("Bane", "Aid");
+    }
+
+    [Fact]
+    public async Task Concept_withNoAllowedHit_fallsBackToClassList()
+    {
+        var fake = new FakeRetrieval
+        {
+            Allowed = [Row("phb.b", "Bane"), Row("phb.a", "Aid")],
+            SearchHits = [Hit("phb.foreign", "Fireball")],
+        };
+
+        var options = await new EntityOptionProvider(fake).SpellOptions("Cleric", 1, "Edition2014", TestContext.Current.CancellationToken, "fire");
+
+        options.Select(o => o.Name).Should().Equal("Aid", "Bane");
+    }
+
+    [Fact]
+    public async Task EmptyClassList_givesNoOptions_andNoSearch()
+    {
+        var fake = new FakeRetrieval { SearchHits = [Hit("phb.foreign", "Fireball")] };
+
+        var options = await new EntityOptionProvider(fake).SpellOptions("Cleric", 1, "Edition2014", TestContext.Current.CancellationToken, "fire");
+
+        options.Should().BeEmpty();
+        fake.SearchCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task FeatOptions_dropsHitsOfOtherTypes()
+    {
+        var fake = new FakeRetrieval { SearchHits = [Hit("phb.tough", "Tough", EntityType.Feat), Hit("phb.fighter", "Fighter", EntityType.Class)] };
+
+        var options = await new EntityOptionProvider(fake).FeatOptions("Edition2014", TestContext.Current.CancellationToken);
+
+        options.Select(o => o.Name).Should().Equal("Tough");
+    }
+
+    [Fact]
+    public async Task SubclassOptions_dropsHitsOfOtherTypes()
+    {
+        var fake = new FakeRetrieval
+        {
+            DiagnosticHits =
+            [
+                Diag("phb.champion", "Champion", EntityType.Subclass, "Fighter"),
+                Diag("phb.odd", "Odd", EntityType.Class, "Fighter"),
+            ],
+        };
+
+        var options = await new EntityOptionProvider(fake).SubclassOptions("Fighter", "Edition2014", TestContext.Current.CancellationToken);
+
+        options.Select(o => o.Name).Should().Equal("Champion");
+    }
+}

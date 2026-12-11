@@ -14,6 +14,7 @@ namespace DndMcpAICsharpFun.Features.CharacterAdvice;
 public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
 {
     private const int TopK = 25;
+    private const int ListCap = 200;
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
     /// <summary>
@@ -44,6 +45,8 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
         var options = new List<CitedOption>();
         foreach (var r in results)
         {
+            if (r.Type != EntityType.Subclass)
+                continue;
             var fields = r.Fields.Deserialize<SubclassFields>(JsonOpts);
             if (fields is null || !string.Equals(fields.ClassName, className, StringComparison.OrdinalIgnoreCase))
                 continue;
@@ -69,20 +72,20 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
             DamageType: null,
             TopK: TopK);
         var results = await retrieval.SearchAsync(query, ct);
-        return results.Select(r => new CitedOption(r.Id, r.Name, r.SourceBook)).ToList();
+        return results.Where(r => r.Type == EntityType.Feat).Select(r => new CitedOption(r.Id, r.Name, r.SourceBook)).ToList();
     }
 
     /// <summary>
-    /// Spell options for a class/level/edition — a top-K sample of Type=Spell entities at
-    /// <paramref name="spellLevel"/>. Slice 1: no class-list post-filter yet (spells aren't
-    /// tagged by class in the typed store), so this returns the level's spells for the edition
-    /// with the class name only as query text; a class-list post-filter is a later refinement.
+    /// Spell options for a spell list (<paramref name="className"/>), level and edition: the spells the class can
+    /// learn at <paramref name="spellLevel"/>, from the class-list join. Without a concept that is the whole list,
+    /// sorted by name; with one, the concept search hits that are on the list, or the whole list if none are.
+    /// Empty when the class has no list (no option is better than a wrong one).
     /// </summary>
     public async Task<IReadOnlyList<CitedOption>> SpellOptions(
         string className, int spellLevel, string edition, CancellationToken ct, string? concept = null)
     {
-        var query = new EntitySearchQuery(
-            QueryText: string.IsNullOrWhiteSpace(concept) ? className : concept,
+        var listQuery = new EntitySearchQuery(
+            QueryText: className,
             Type: EntityType.Spell,
             SourceBook: null,
             Edition: edition,
@@ -93,8 +96,26 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
             CrNumericGte: null,
             SpellLevel: spellLevel,
             DamageType: null,
-            TopK: TopK);
-        var results = await retrieval.SearchAsync(query, ct);
-        return results.Select(r => new CitedOption(r.Id, r.Name, r.SourceBook)).ToList();
+            TopK: TopK,
+            CastableByClass: className);
+        var allowed = await retrieval.ListAsync(listQuery, ListCap, ct);
+
+        var classList = allowed.Rows
+            .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.SourceBook, StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(r => new CitedOption(r.Id, r.Name, r.SourceBook))
+            .ToList();
+        if (classList.Count == 0 || string.IsNullOrWhiteSpace(concept))
+            return classList;
+
+        var allowedIds = allowed.Rows.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        var hits = await retrieval.SearchAsync(listQuery with { QueryText = concept, CastableByClass = null }, ct);
+        var matching = hits
+            .Where(r => allowedIds.Contains(r.Id))
+            .DistinctBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(r => new CitedOption(r.Id, r.Name, r.SourceBook))
+            .ToList();
+        return matching.Count > 0 ? matching : classList;
     }
 }

@@ -33,9 +33,16 @@ file sealed class FakeEntityRetrievalService : IEntityRetrievalService
         return Task.FromResult(SearchResponder(query));
     }
 
+    // The class spell list: whatever the test's SearchResponder offers for the query (not recorded in LastQueryByType).
     public Task<DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetResult> ListAsync(
-        EntitySearchQuery query, int cap, CancellationToken ct) =>
-        Task.FromResult(new DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetResult(0, 0, []));
+        EntitySearchQuery query, int cap, CancellationToken ct)
+    {
+        var rows = SearchResponder(query)
+            .Select(r => new DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetRow(
+                r.Id, r.Type, r.Name, r.SourceBook, r.Page, null, query.SpellLevel, null))
+            .ToList();
+        return Task.FromResult(new DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetResult(rows.Count, rows.Count, rows));
+    }
 
     public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct)
     {

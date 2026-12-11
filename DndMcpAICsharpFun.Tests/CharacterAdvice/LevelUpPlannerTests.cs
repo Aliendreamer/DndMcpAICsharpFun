@@ -62,6 +62,39 @@ public class LevelUpPlannerTests
         delta.OpenChoices.Select(c => c.Kind).Should().Contain(OpenChoiceKind.Subclass);
     }
 
+    private static CharacterSheet Multi(params (string Class, int Level)[] classes)
+    {
+        var s = new CharacterSheet { Constitution = 14 };
+        s.Classes = classes.Select(c => new ClassLevel { Class = c.Class, Subclass = "", Level = c.Level }).ToList();
+        return s;
+    }
+
+    private static IEnumerable<string> SpellChoices(LevelUpDelta delta) =>
+        delta.OpenChoices.Where(c => c.Kind == OpenChoiceKind.Spells).Select(c => c.Label);
+
+    [Fact]
+    public void Warlock_2to3_opensLevel2Spells()
+    {
+        var sheet = new CharacterSheet { Constitution = 14 };
+        sheet.SetSingleClass("Warlock", "", 2);
+        var delta = new LevelUpPlanner().Plan(sheet, "Warlock", FighterFields(), null, DndVersion.Edition2014);
+        SpellChoices(delta).Should().Equal("New level-2 spells");
+    }
+
+    [Fact]
+    public void ClericWizardDip_advancingWizardTo2_opensNoSpellsChoice()
+    {
+        var delta = new LevelUpPlanner().Plan(Multi(("Cleric", 4), ("Wizard", 1)), "Wizard", FighterFields(), null, DndVersion.Edition2014);
+        SpellChoices(delta).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ClericWizard_advancingWizardTo3_opensLevel2Spells()
+    {
+        var delta = new LevelUpPlanner().Plan(Multi(("Cleric", 4), ("Wizard", 2)), "Wizard", FighterFields(), null, DndVersion.Edition2014);
+        SpellChoices(delta).Should().Equal("New level-2 spells");
+    }
+
     [Fact]
     public void NonCaster_hasNoSlotChange()
     {

@@ -177,8 +177,7 @@ public sealed class LevelUpAdviceService(
                 {
                     OpenChoiceKind.Subclass => await options.SubclassOptions(className, candidateEdition, ct),
                     OpenChoiceKind.AbilityScoreOrFeat => await options.FeatOptions(candidateEdition, ct),
-                    OpenChoiceKind.Spells => await options.SpellOptions(
-                        className, HighestSlotLevel(delta.SpellSlotsAfter), candidateEdition, ct),
+                    OpenChoiceKind.Spells => await SpellChoiceOptions(sheet, className, delta, candidateEdition, campaignEdition, ct),
                     _ => choice.Options, // ClassSpecific — surfaced, not optimized
                 };
                 filledChoices.Add(choice with { Options = filledOptions });
@@ -195,12 +194,17 @@ public sealed class LevelUpAdviceService(
         return new LevelUpAdvice(heroSnapshotId, heroName, edition, candidates, notes.Count > 0 ? notes : null);
     }
 
-    private static string EditionLabel(DndVersion edition) => edition == DndVersion.Edition2024 ? "2024" : "2014";
-
-    private static int HighestSlotLevel(IReadOnlyList<int> slots)
+    private async Task<IReadOnlyList<CitedOption>> SpellChoiceOptions(
+        CharacterSheet sheet, string className, LevelUpDelta delta, string candidateEdition, DndVersion campaignEdition, CancellationToken ct)
     {
-        for (var i = slots.Count - 1; i >= 0; i--)
-            if (slots[i] > 0) return i + 1;
-        return 0;
+        var subclass = sheet.Classes
+            .FirstOrDefault(c => string.Equals(c.Class, className, StringComparison.OrdinalIgnoreCase))?.Subclass ?? "";
+        var access = SpellAccess.For(
+            new ClassLevel { Class = className, Subclass = subclass, Level = delta.NewClassLevel }, campaignEdition);
+        return access.SpellList is null
+            ? []
+            : await options.SpellOptions(access.SpellList, access.HighestLevel, candidateEdition, ct);
     }
+
+    private static string EditionLabel(DndVersion edition) => edition == DndVersion.Edition2024 ? "2024" : "2014";
 }

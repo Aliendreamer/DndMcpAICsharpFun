@@ -62,11 +62,11 @@ public sealed class LevelUpPlanner
         if (isSubclassSelectionLevel)
             choices.Add(new OpenChoice(OpenChoiceKind.Subclass, $"Choose your {subclassMarker}", []));
 
-        // Caster gained access to a new highest spell level → a Spells choice (options filled by the provider).
-        var newHighestBefore = HighestSlotLevel(slotsBefore);
-        var newHighestAfter = HighestSlotLevel(slotsAfter);
-        if (newHighestAfter > newHighestBefore && newHighestAfter > 0)
-            choices.Add(new OpenChoice(OpenChoiceKind.Spells, $"New level-{newHighestAfter} spells", []));
+        // The advanced class can now learn a higher spell level → a Spells choice (options filled by the provider).
+        var accessBefore = existing is null ? new SpellAccess(null, 0) : SpellAccess.For(existing, edition);
+        var accessAfter = SpellAccess.For(afterTarget ?? after[^1], edition);
+        if (accessAfter.HighestLevel > accessBefore.HighestLevel)
+            choices.Add(new OpenChoice(OpenChoiceKind.Spells, $"New level-{accessAfter.HighestLevel} spells", []));
 
         foreach (var marker in ClassSpecificMarkers)
             if (featuresGained.Any(f => f.Name.Contains(marker, StringComparison.OrdinalIgnoreCase)))
@@ -75,12 +75,5 @@ public sealed class LevelUpPlanner
         return new LevelUpDelta(
             targetClass, newClassLevel, newTotalLevel, hpAverage, $"1d{faces}",
             pbBefore, pbAfter, slotsBefore, slotsAfter, featuresGained, choices, isSubclassSelectionLevel);
-    }
-
-    private static int HighestSlotLevel(IReadOnlyList<int> slots)
-    {
-        for (var i = slots.Count - 1; i >= 0; i--)
-            if (slots[i] > 0) return i + 1;
-        return 0;
     }
 }
