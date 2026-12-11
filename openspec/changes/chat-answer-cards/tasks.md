@@ -22,7 +22,7 @@
 
 - [x] 4.1 Build, full test suite, format and markdown lint all clean.
 - [x] 4.2 Security review of the Markdown output.
-- [ ] 4.3 Live: ask about one monster, one spell and one item, after asking the owner about the graphics card; also
+- [x] 4.3 Live: ask about one monster, one spell and one item, after asking the owner about the graphics card; also
   click "Read in book" (left over from `book-library-reader`).
 
 ## Workflow follow-up

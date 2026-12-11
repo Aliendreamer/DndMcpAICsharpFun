@@ -207,6 +207,7 @@ input::placeholder, textarea::placeholder { color:var(--muted); }
 .bubble.md h3, .bubble.md h4, .bubble.md h5, .bubble.md h6 { font-size: var(--fs-md); }
 .bubble.md ul, .bubble.md ol { margin: 0 0 var(--s2); padding-left: var(--s5); }
 .bubble.md li { margin: 0; }
+.bubble.md hr { border: 0; border-top: 1px solid var(--border); margin: var(--s3) 0; }
 .bubble.md table {
     display: block;
     overflow-x: auto;
