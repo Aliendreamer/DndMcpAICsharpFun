@@ -105,6 +105,7 @@
     private bool _webSearchEnabled;
     private bool _confirmingClear;
     private bool _scrollRequired;
+    private bool _showAnswer;
     private readonly Dictionary<string, EntryCard> _cards = [];
     private bool _disposed;
     private CancellationTokenSource _cts = new();
@@ -172,12 +173,14 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender || _scrollRequired)
+        if (firstRender || _scrollRequired || _showAnswer)
         {
+            var script = _showAnswer ? "scrollToLastAnswer" : "scrollToBottom";
             _scrollRequired = false;
+            _showAnswer = false;
             try
             {
-                await JS.InvokeVoidAsync("scrollToBottom", "messages-container");
+                await JS.InvokeVoidAsync(script, "messages-container");
             }
             catch (JSDisconnectedException)
             {
@@ -211,6 +214,7 @@
         if (ok && ChatService.History.Count > 0)
         {
             // The input is free again; the new answer's cards fill in when they have loaded.
+            _showAnswer = true;
             StateHasChanged();
             await LoadCardsAsync([ChatService.History[^1]]);
         }

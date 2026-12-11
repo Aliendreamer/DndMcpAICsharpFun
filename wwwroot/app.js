@@ -3,6 +3,15 @@ window.scrollToBottom = (elementId) => {
     if (el) el.scrollTop = el.scrollHeight;
 };
 
+// Brings the first line of the newest answer to the top of the message list.
+window.scrollToLastAnswer = (elementId) => {
+    const list = document.getElementById(elementId);
+    const answers = list ? list.querySelectorAll(".message.assistant") : [];
+    if (answers.length === 0) return;
+    const answer = answers[answers.length - 1];
+    list.scrollTop += answer.getBoundingClientRect().top - list.getBoundingClientRect().top;
+};
+
 // The book reader: one arrow-key listener and the narrow-screen flag, shared by the keys and the toolbar buttons.
 window.bookReader = (() => {
     const query = window.matchMedia("(max-width: 820px)");

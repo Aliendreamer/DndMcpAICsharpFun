@@ -361,6 +361,12 @@ input::placeholder, textarea::placeholder { color:var(--muted); }
 
 .web-search-toggle input[type="checkbox"] { accent-color: var(--arcane); cursor: pointer; }
 
+@media (max-width: 820px) {
+    .input-row { flex-wrap: wrap; padding-bottom: var(--s3); }
+    .input-row textarea { flex: 1 1 100%; }
+    .web-search-toggle { margin-right: auto; }
+}
+
 /* surface: sidebar / layout (MainLayout.razor) */
 .app-layout {
     display: grid;
@@ -1077,7 +1083,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 }
 
 .add-card:hover { color: var(--text); }
-.party-add { max-width: none; margin: 0; }
+.add-hero-form.party-add { max-width: none; margin: 0; }
 
 @media (max-width: 820px) {
     .party-grid { grid-template-columns: 1fr; }
