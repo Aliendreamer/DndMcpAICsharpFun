@@ -89,9 +89,11 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 0. ✅ SHIPPED 2026-12-02 (`chat-source-pages`: source chips per answer, saved with it, BookPagePanel reader via /books/{key}/pages/{page}/image + /books/{key}/pdf). F2 book titles also fixed (9033fc96). Original note: SOURCE PAGE LINKS IN THE CHAT UI (owner idea, 2026-11-28): under each answer, show the book pages the tool results came from as quick links (open the book/page image) so a user can check the answer fast. Results already carry book + printed page (F6); search_dnd results lack them (F2). Needs: collect cited entities/blocks per turn, page-image or PDF viewer route, UI chips. Brainstorm first.
 
 0b. APP REDESIGN (owner, started 2026-12-10): keep OUR theme (no new colours), sidebar layout. Three parts:
-    (1) ✅ DONE 2026-12-11 library + in-app book reader (archived `book-library-reader`; NOT yet clicked live: "Read in
-    book" from a chat source). (2) NEXT: chat formatting + monster/spell/item cards built by the app from stored data,
-    not by the AI. (3) Campaigns, Heroes, Game table, Scratchpad, Review cleanup.
+    (1) ✅ DONE 2026-12-11 library + in-app book reader (archived `book-library-reader`). (2) ✅ DONE
+    2026-12-11 formatted answers + monster/spell/item cards (archived `chat-answer-cards`; live with real questions).
+    Left for (3): the chat does not scroll down when an answer arrives; the phone input row is cramped. Parked: no cards
+    for monsters inside build_encounter results; scan errors in book text show on cards (2014 Goblin Shortbow).
+    (3) NEXT: Campaigns, Heroes, Game table, Scratchpad, Review cleanup.
     Small leftovers of (1): identical-looking rows in entry search; a new book shows in the library up to 1 h late.
 
 0e. LATER — TRY THE NEW QWEN AS CHAT MODEL (owner, 2026-12-11): mistral (`ministral-3-text:8b`) stays for now; a newer
