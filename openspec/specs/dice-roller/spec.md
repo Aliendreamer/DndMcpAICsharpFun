@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change dice-roller. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Parse standard dice notation
 
 The system SHALL parse dice expressions in the form `NdX±K`: an optional count `N` (default 1), a
@@ -114,3 +116,12 @@ of rolls remains the concern of the `campaign-log-history` capability.)
 - **WHEN** the user rolls dice
 - **THEN** no roll SHALL be written to the database or any persistent store by the component itself (recent rolls are in-memory only)
 
+### Requirement: Tapping a die rolls it
+
+Tapping a die SHALL roll it at once with the chosen number of dice, modifier and, for a single d20, advantage or
+disadvantage. A typed roll SHALL remain available.
+
+#### Scenario: One tap
+
+- **WHEN** two dice and a modifier of 3 are chosen and d6 is tapped
+- **THEN** 2d6+3 is rolled and shown

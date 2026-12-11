@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change scratch-surface. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Global scratch page for off-campaign dice and encounters
 
 The system SHALL provide an authorized page at `/scratch`, reached from the sidebar, that lets the
@@ -44,3 +46,11 @@ log).
 - **WHEN** an encounter is built on the scratch page
 - **THEN** there SHALL be no "save to log" action (nothing is persisted)
 
+### Requirement: Scratchpad shows dice and encounter together
+
+The Scratchpad SHALL show dice and encounter side by side on a wide screen and stacked at 820 px or narrower.
+
+#### Scenario: Wide screen
+
+- **WHEN** the Scratchpad is opened at 1280 px
+- **THEN** both are visible without scrolling

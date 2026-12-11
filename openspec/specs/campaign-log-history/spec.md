@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change campaign-log-history. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Campaign log entry persisted as a unified timeline row
 
 The system SHALL persist campaign log entries in a single table as `CampaignLogEntry` with a
@@ -109,3 +111,17 @@ every other log entry.
 - **WHEN** a combat is ended for a campaign
 - **THEN** a `Combat` log entry SHALL be persisted for that campaign and SHALL appear in the campaign log
 
+### Requirement: A built encounter joins the fight on request
+
+Building an encounter on the Game table SHALL NOT change the fight. Its monsters SHALL join only when the user adds
+them, once per build, starting a fight if none is running. The campaign's edition SHALL be used.
+
+#### Scenario: Building twice
+
+- **WHEN** an encounter is built twice during a fight and not added
+- **THEN** the fight is unchanged
+
+#### Scenario: No fight running
+
+- **WHEN** a built encounter is added while no fight is running
+- **THEN** a fight starts with those monsters, in the campaign's edition
