@@ -469,14 +469,14 @@ public sealed class EntityFieldFillServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task FillFields_PresentButNullKey_IsNotFilled_DocumentingTheMergerRule()
+    public async Task FillFields_PresentButNullKey_IsFilled_NullCountsAsMissing()
     {
-        // A key that is present counts as present even with a null value; the merger never replaces it.
+        // A key whose stored value is JSON null counts as missing, so the merger fills it (a non-null value is never replaced).
         var f = await FillOriginAsync("races.json", """
             { "race": [ { "name": "Elf", "source": "PHB", "darkvision": 60 } ] }
             """, "Race", "Elf", """{ "darkvision": null, "entries": [] }""", DataSources.Programmatic);
 
-        Assert.Equal(JsonValueKind.Null, f.GetProperty("darkvision").ValueKind);
+        Assert.Equal(60, f.GetProperty("darkvision").GetInt32());
     }
 
     /// <summary>

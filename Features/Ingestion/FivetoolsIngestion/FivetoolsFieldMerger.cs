@@ -28,7 +28,7 @@ public static class FivetoolsFieldMerger
                 || !fivetoolsFields.TryGetProperty(field, out var incoming))
                 continue;                                   // 5etools doesn't have it → nothing to fill
 
-            var present = obj.ContainsKey(field);
+            var present = obj[field] is not null;           // absent or JSON null both count as missing
             if (present && !filled.Contains(field))
                 continue;                                   // extraction/human produced it → never touch
 
