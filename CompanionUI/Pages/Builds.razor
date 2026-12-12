@@ -1,0 +1,159 @@
+@page "/builds"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Microsoft.AspNetCore.Authorization
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.PopularBuilds
+@attribute [Authorize]
+@inject PopularBuildRepository BuildRepo
+
+<PageTitle>Popular builds</PageTitle>
+
+<div class="builds-page">
+    <div class="builds-head">
+        <h1>Popular builds</h1>
+        <p class="muted">Well-known community builds, with where to read more.</p>
+    </div>
+
+    @if (_all is null)
+    {
+        <p class="muted">Loading builds…</p>
+    }
+    else
+    {
+        <div class="builds-filters">
+            <label>Edition
+                <select value="@_edition" @onchange="e => _edition = e.Value?.ToString() ?? string.Empty">
+                    <option value="">All</option>
+                    <option value="2014">2014</option>
+                    <option value="2024">2024</option>
+                </select>
+            </label>
+            <label>Class
+                <select value="@_class" @onchange="e => _class = e.Value?.ToString() ?? string.Empty">
+                    <option value="">All</option>
+                    @foreach (var c in _classes)
+                    {
+                        <option value="@c">@c</option>
+                    }
+                </select>
+            </label>
+            <label>Tag
+                <select value="@_tag" @onchange="e => _tag = e.Value?.ToString() ?? string.Empty">
+                    <option value="">All</option>
+                    @foreach (var t in _tags)
+                    {
+                        <option value="@t">@t</option>
+                    }
+                </select>
+            </label>
+        </div>
+
+        @* Task 4 adds the admin add/edit/delete form here, above the panes. *@
+
+        var shown = PopularBuildService.Filter(_all, _edition, _class, _tag);
+        var selected = shown.FirstOrDefault(b => b.Id == _selectedId);
+
+        <div class="builds-layout">
+            <div class="builds-list">
+                @if (shown.Count == 0)
+                {
+                    <p class="muted">No builds match these filters.</p>
+                }
+                @foreach (var b in shown)
+                {
+                    <button type="button" class="builds-item @(b.Id == _selectedId ? "selected" : "")"
+                            @onclick="() => _selectedId = b.Id">
+                        <span class="builds-item-name">@b.Name</span>
+                        <span class="builds-chips">
+                            <span class="builds-chip builds-chip--edition">@b.Edition</span>
+                            @foreach (var t in b.Tags)
+                            {
+                                <span class="builds-chip">@t</span>
+                            }
+                        </span>
+                        <span class="builds-item-classes muted">@string.Join(" / ", b.Classes)</span>
+                    </button>
+                }
+            </div>
+
+            <div class="builds-detail">
+                @if (selected is null)
+                {
+                    <p class="muted">Pick a build to see how it plays.</p>
+                }
+                else
+                {
+                    <h2>@selected.Name</h2>
+                    <div class="builds-chips">
+                        <span class="builds-chip builds-chip--edition">@selected.Edition</span>
+                        @foreach (var t in selected.Tags)
+                        {
+                            <span class="builds-chip">@t</span>
+                        }
+                    </div>
+                    <p class="muted">@string.Join(" / ", selected.Classes)</p>
+                    <p class="builds-summary">@selected.Summary</p>
+                    <p>
+                        <a class="builds-source" href="@selected.SourceUrl" target="_blank" rel="noopener noreferrer">@selected.SourceTitle ↗</a>
+                    </p>
+
+                    @if (selected.Progression.Count > 0)
+                    {
+                        <div class="builds-table-wrap">
+                            <table class="builds-table">
+                                <thead>
+                                    <tr><th>Level</th><th>Class</th><th>Gains</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var step in selected.Progression)
+                                    {
+                                        <tr>
+                                            <td>@step.Level</td>
+                                            <td>@step.Class @step.ClassLevel</td>
+                                            <td>@step.Gains</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+
+                    <h3>How it works</h3>
+                    @foreach (var para in Paragraphs(selected.HowItWorks))
+                    {
+                        <p class="builds-para">@para</p>
+                    }
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<PopularBuild>? _all;
+    private List<string> _classes = [];
+    private List<string> _tags = [];
+    private string _edition = string.Empty;
+    private string _class = string.Empty;
+    private string _tag = string.Empty;
+    private int _selectedId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _all = await BuildRepo.ListAsync(CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            _all = [];
+        }
+        _classes = [.. _all.SelectMany(b => b.Classes).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
+        _tags = [.. _all.SelectMany(b => b.Tags).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private static IEnumerable<string> Paragraphs(string text) =>
+        System.Text.RegularExpressions.Regex.Split(text.Replace("\r\n", "\n"), @"\n\s*\n")
+            .Select(p => p.Trim())
+            .Where(p => p.Length > 0);
+}
