@@ -1,4 +1,5 @@
 @page "/campaigns/{CampaignId:long}/heroes/{HeroId:long}"
+@page "/heroes/{HeroId:long}"
 @rendermode InteractiveServer
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
@@ -15,7 +16,14 @@
 
 <PageTitle>@(_hero?.Name ?? "Hero")</PageTitle>
 
-@if (_hero is null)
+@if (_notFound)
+{
+    <div class="hero-detail">
+        <nav><a href="/heroes">← Heroes</a></nav>
+        <p>Hero not found</p>
+    </div>
+}
+else if (_hero is null)
 {
     <p>Loading...</p>
 }
@@ -24,16 +32,68 @@ else
     var sheet = _editMode ? _editSheet : (_viewingSnapshot?.Sheet ?? _hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
     var readOnly = !_editMode;
     <div class="hero-detail">
-        <nav><a href="/campaigns/@CampaignId">← Campaign</a></nav>
+        @if (_hero.CampaignId is long backCampaignId)
+        {
+            <nav><a href="/campaigns/@backCampaignId">← Campaign</a></nav>
+        }
+        else
+        {
+            <nav><a href="/heroes">← Heroes</a></nav>
+        }
 
         <div class="page-head">
             <h1>@_hero.Name</h1>
             @if (!_editMode)
             {
                 <button type="button" @onclick="EnterEdit">Edit</button>
+                @if (!_confirmDelete)
+                {
+                    <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="StartDelete">Delete hero</button>
+                }
             }
         </div>
-        <p class="muted hero-subline">@HeroSummary.ClassLine(_hero.LatestSnapshot?.Sheet) · @_campaignName</p>
+        @if (_confirmDelete)
+        {
+            <div class="hero-delete-confirm">
+                <p>Delete @_hero.Name and all its saved levels? This can't be undone.</p>
+                @if (_deleteError is not null)
+                {
+                    <p class="error" role="alert">@_deleteError</p>
+                }
+                <div class="hero-detail-actions">
+                    <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="DeleteAsync">Delete</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="CancelDelete">Cancel</button>
+                </div>
+            </div>
+        }
+        <p class="muted hero-subline">@HeroSummary.ClassLine(_hero.LatestSnapshot?.Sheet) · @(_hero.CampaignId is null ? $"Practice · {(_edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014")}" : _campaignName)</p>
+
+        @if (_hero.CampaignId is null && !_editMode)
+        {
+            <div class="hero-move">
+                @if (_moveTargets.Count == 0)
+                {
+                    <span class="muted">No @(_edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014") campaign to move this hero into yet.</span>
+                }
+                else
+                {
+                    <label>Move to campaign
+                        <select value="@_moveTarget" disabled="@_busy" @onchange="e => _moveTarget = long.TryParse(e.Value?.ToString(), out var t) ? t : 0">
+                            <option value="0">Choose…</option>
+                            @foreach (var c in _moveTargets)
+                            {
+                                <option value="@c.Id">@c.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <button type="button" class="btn btn--ghost" disabled="@(_busy || _moveTarget == 0)" @onclick="MoveAsync">Move to campaign</button>
+                }
+                @if (_moveError is not null)
+                {
+                    <p class="error" role="alert">@_moveError</p>
+                }
+            </div>
+        }
 
         @if (!_editMode)
         {
@@ -449,8 +509,17 @@ else
     // The campaign's edition drives the editor's class list, multiclass prerequisites and proficiencies.
     private DndMcpAICsharpFun.Domain.DndVersion _edition = DndMcpAICsharpFun.Domain.DndVersion.Edition2014;
 
+    // Route value only; 0 on /heroes/{HeroId}. The hero's own CampaignId decides what the page shows.
     [Parameter] public long CampaignId { get; set; }
     [Parameter] public long HeroId { get; set; }
+
+    private bool _notFound;
+    private bool _busy;
+    private bool _confirmDelete;
+    private string? _deleteError;
+    private List<CampaignSummary> _moveTargets = [];
+    private long _moveTarget;
+    private string? _moveError;
 
     private static readonly string[] _fullTabs = ["Sheet", "Level up", "Build review", "History"];
     private static readonly string[] _noSheetTabs = ["Sheet", "History"];
@@ -491,29 +560,104 @@ else
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        _hero = (await HeroRepo.GetForUserAsync(HeroId, _userId))?.Hero;
-        if (_hero is null)
+        var found = await HeroRepo.GetForUserAsync(HeroId, _userId);
+        if (found is null)
         {
-            Nav.NavigateTo($"/campaigns/{CampaignId}");
+            _notFound = true;
             return;
         }
+        _hero = found.Value.Hero;
+        _edition = found.Value.Edition;
 
-        if (_hero.CampaignId is not long heroCampaignId)
+        if (_hero.CampaignId is long heroCampaignId)
         {
-            Nav.NavigateTo("/heroes");
-            return;
+            var campaign = await CampaignRepo.GetByIdAsync(heroCampaignId, _userId);
+            if (campaign is null)
+            {
+                Nav.NavigateTo("/campaigns");
+                return;
+            }
+            _campaignName = campaign.Name;
         }
-
-        var campaign = await CampaignRepo.GetByIdAsync(heroCampaignId, _userId);
-        if (campaign is null)
+        else
         {
-            Nav.NavigateTo("/campaigns");
-            return;
+            await LoadMoveTargetsAsync();
         }
-        _edition = campaign.Edition;
-        _campaignName = campaign.Name;
 
         _snapshots = await HeroRepo.GetSnapshotsAsync(HeroId);
+    }
+
+    // Campaigns of the same edition the practice hero can move into.
+    private async Task LoadMoveTargetsAsync()
+    {
+        var targets = new List<CampaignSummary>();
+        foreach (var summary in await CampaignRepo.GetAllAsync(_userId))
+            if ((await CampaignRepo.GetByIdAsync(summary.Id, _userId))?.Edition == _edition)
+                targets.Add(summary);
+        _moveTargets = targets;
+    }
+
+    private async Task MoveAsync()
+    {
+        if (_busy || _moveTarget == 0) return;
+        _busy = true;
+        _moveError = null;
+        try
+        {
+            var result = await HeroRepo.MoveToCampaignAsync(HeroId, _moveTarget, _userId);
+            if (result == MoveResult.Moved)
+            {
+                Nav.NavigateTo($"/campaigns/{_moveTarget}/heroes/{HeroId}", forceLoad: true);
+                return;
+            }
+            _moveError = result switch
+            {
+                MoveResult.EditionMismatch => "That campaign is for a different edition.",
+                MoveResult.AlreadyInCampaign => "This hero is already in a campaign.",
+                _ => "The hero or campaign could not be found.",
+            };
+        }
+        catch (Exception)
+        {
+            _moveError = "The hero couldn't be moved. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void StartDelete()
+    {
+        _deleteError = null;
+        _confirmDelete = true;
+    }
+
+    private void CancelDelete()
+    {
+        _confirmDelete = false;
+        _deleteError = null;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _deleteError = null;
+        try
+        {
+            var campaignId = _hero!.CampaignId;
+            await HeroRepo.DeleteAsync(HeroId, _userId);
+            Nav.NavigateTo(campaignId is long cid ? $"/campaigns/{cid}" : "/heroes");
+        }
+        catch (Exception)
+        {
+            _deleteError = "The hero couldn't be deleted. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private void EnterEdit()
@@ -555,7 +699,7 @@ else
         try
         {
             await HeroRepo.SaveSnapshotAsync(HeroId, _sessionNumber, _sessionLabel.Trim(), _editSheet);
-            _hero = await HeroRepo.GetByIdAsync(HeroId);
+            _hero = (await HeroRepo.GetForUserAsync(HeroId, _userId))?.Hero ?? _hero;
             _snapshots = await HeroRepo.GetSnapshotsAsync(HeroId);
             _editMode = false;
             _showSavePrompt = false;

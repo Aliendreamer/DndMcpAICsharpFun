@@ -1,0 +1,489 @@
+@page "/heroes/new"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Microsoft.AspNetCore.Authorization
+@using System.Security.Claims
+@using DndMcpAICsharpFun.Features.CharacterAdvice
+@using DndMcpAICsharpFun.Features.LevelUp
+@using DndMcpAICsharpFun.Features.Resolution
+@attribute [Authorize]
+@inject HeroCreationService Creation
+@inject LevelUpEngine Engine
+@inject IClassDataSource ClassData
+@inject IOriginData Origins
+@inject NavigationManager Nav
+@inject ILogger<HeroCreate> Log
+
+<PageTitle>New practice hero</PageTitle>
+
+<div class="hero-create">
+    <div class="hero-create-head">
+        <nav><a href="/heroes">← Heroes</a></nav>
+        <h1>New practice hero</h1>
+        <p class="muted">Build a level 1 hero outside any campaign. Move it into a campaign of the same edition later.</p>
+    </div>
+
+    <div class="hero-create-layout">
+        <div class="hero-create-form">
+            <label>Name
+                <input type="text" @bind="_name" @bind:event="oninput" maxlength="80" disabled="@_busy" />
+            </label>
+            <label>Edition
+                <select value="@_editionText" disabled="@_busy" @onchange="OnEditionChangedAsync">
+                    <option value="2024">2024</option>
+                    <option value="2014">2014</option>
+                </select>
+            </label>
+
+            <label>Class
+                <select value="@_class" disabled="@_busy" @onchange="OnClassChangedAsync">
+                    @foreach (var c in MulticlassRules.KnownClassesFor(_edition))
+                    {
+                        <option value="@c">@c</option>
+                    }
+                </select>
+            </label>
+
+            <label>Species
+                @if (_species.Count > 0)
+                {
+                    <select value="@_speciesName" disabled="@_busy" @onchange="OnSpeciesChangedAsync">
+                        <option value="">Choose…</option>
+                        @foreach (var o in _species)
+                        {
+                            <option value="@o.Name">@o.Name (@o.Source)</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <span class="muted">Not in the books on file: type your pick</span>
+                    <input type="text" value="@_speciesName" disabled="@_busy" @onchange="OnSpeciesChangedAsync" />
+                }
+            </label>
+            @if (_edition == DndVersion.Edition2014 && _subraceNames.Count > 0)
+            {
+                <label>Subrace
+                    <select value="@_subrace" disabled="@_busy" @onchange="OnSubraceChangedAsync">
+                        <option value="">None</option>
+                        @foreach (var s in _subraceNames)
+                        {
+                            <option value="@s">@s</option>
+                        }
+                    </select>
+                </label>
+            }
+
+            <label>Background
+                @if (_backgrounds.Count > 0)
+                {
+                    <select value="@_background" disabled="@_busy" @onchange="OnBackgroundChangedAsync">
+                        <option value="">Choose…</option>
+                        @foreach (var o in _backgrounds)
+                        {
+                            <option value="@o.Name">@o.Name (@o.Source)</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <span class="muted">Not in the books on file: type your pick</span>
+                    <input type="text" value="@_background" disabled="@_busy" @onchange="OnBackgroundChangedAsync" />
+                }
+            </label>
+
+            @if (_edition == DndVersion.Edition2014)
+            {
+                <label class="checkbox-label hero-create-check">
+                    <input type="checkbox" checked="@_custom" disabled="@_busy" @onchange="OnCustomChangedAsync" />
+                    Custom origin (+2 and +1 on any scores)
+                </label>
+            }
+
+            <fieldset class="hero-create-group" disabled="@_busy">
+                <legend>Ability scores</legend>
+                <label>Method
+                    <select value="@_method" @onchange="OnMethodChangedAsync">
+                        <option value="array">Standard array (15, 14, 13, 12, 10, 8)</option>
+                        <option value="pointbuy">Point buy (27 points)</option>
+                        <option value="manual">Manual</option>
+                    </select>
+                </label>
+                <div class="hero-create-scores">
+                    @for (var i = 0; i < 6; i++)
+                    {
+                        var idx = i;
+                        <label>@Abilities[idx]
+                            <input type="number" min="1" max="20" @bind="_scores[idx]" @bind:after="ReplanAsync" />
+                        </label>
+                    }
+                </div>
+                @if (_method == "pointbuy")
+                {
+                    var cost = AbilityScoreRules.PointBuyCost(CurrentScores());
+                    <p class="@(cost > AbilityScoreRules.PointBuyBudget ? "error" : "muted")">
+                        @cost of @AbilityScoreRules.PointBuyBudget points used (scores 8 to 15)
+                    </p>
+                }
+            </fieldset>
+
+            <fieldset class="hero-create-group" disabled="@_busy">
+                <legend>Origin ability increases</legend>
+                @if (UsesPickedIncreases)
+                {
+                    <label>+2 to
+                        <select value="@_inc2" @onchange="e => SetIncreaseAsync(v => _inc2 = v, e.Value?.ToString())">
+                            <option value="">Choose…</option>
+                            @foreach (var a in IncreaseChoices) { <option value="@a">@a</option> }
+                        </select>
+                    </label>
+                    <label>+1 to
+                        <select value="@_inc1" @onchange="e => SetIncreaseAsync(v => _inc1 = v, e.Value?.ToString())">
+                            <option value="">Choose…</option>
+                            @foreach (var a in IncreaseChoices) { <option value="@a">@a</option> }
+                        </select>
+                    </label>
+                    @if (_edition == DndVersion.Edition2024)
+                    {
+                        <label class="checkbox-label hero-create-check">
+                            <input type="checkbox" checked="@_allOnes" @onchange="OnAllOnesChangedAsync" />
+                            +1 to all three instead
+                        </label>
+                    }
+                }
+                else
+                {
+                    @if (_fixedIncreases.Count > 0)
+                    {
+                        <p>From the species: @string.Join(", ", _fixedIncreases.Select(kv => $"{kv.Key} +{kv.Value}"))</p>
+                    }
+                    else
+                    {
+                        <p class="muted">The species gives no fixed increases.</p>
+                    }
+                    @if (_chooseCount > 0)
+                    {
+                        <p class="muted">Choose @_chooseCount more (+1 each, all different)</p>
+                        @for (var i = 0; i < _chooseCount; i++)
+                        {
+                            var idx = i;
+                            <select value="@_picks[idx]" @onchange="e => SetIncreaseAsync(v => _picks[idx] = v, e.Value?.ToString())">
+                                <option value="">Choose…</option>
+                                @foreach (var a in _chooseFrom) { <option value="@a">@a</option> }
+                            </select>
+                        }
+                    }
+                }
+            </fieldset>
+
+            @if (_error is not null)
+            {
+                <p class="error" role="alert">@_error</p>
+            }
+            <div class="hero-create-actions">
+                <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="CreateAsync">Create hero</button>
+                <a class="btn btn--ghost" href="/heroes">Cancel</a>
+            </div>
+        </div>
+
+        <div class="hero-create-step">
+            @if (_plan is null)
+            {
+                <p class="muted">@(_planError ?? "Loading level 1…")</p>
+            }
+            else
+            {
+                @if (_planError is not null)
+                {
+                    <p class="error" role="alert">@_planError</p>
+                }
+                <LevelStepPanel Plan="_plan" Answers="_choices" Disabled="_busy" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private static readonly string[] Abilities = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private long _userId;
+    private bool _busy;
+    private string? _error;
+    private string? _planError;
+
+    private string _name = "";
+    private string _editionText = "2024";
+    private DndVersion _edition = DndVersion.Edition2024;
+    private string _class = "";
+    private string _speciesName = "";
+    private string _subrace = "";
+    private string _background = "";
+    private bool _custom;
+    private string _method = "array";
+    private readonly int[] _scores = [15, 14, 13, 12, 10, 8];
+
+    private IReadOnlyList<CitedOption> _species = [];
+    private IReadOnlyList<CitedOption> _backgrounds = [];
+    private IReadOnlyList<string> _subraceNames = [];
+    private SpeciesInfo? _race;
+    private SpeciesInfo? _sub;
+
+    private string _inc2 = "";
+    private string _inc1 = "";
+    private bool _allOnes;
+    private IReadOnlyDictionary<string, int> _fixedIncreases = new Dictionary<string, int>();
+    private int _chooseCount;
+    private IReadOnlyList<string> _chooseFrom = [];
+    private string[] _picks = [];
+
+    private StepPlan? _plan;
+    private int _planVersion;
+    private readonly Dictionary<string, string> _choices = new();
+
+    private bool UsesPickedIncreases => _edition == DndVersion.Edition2024 || _custom;
+
+    private IReadOnlyList<string> BackgroundAbilities =>
+        _edition == DndVersion.Edition2024 && OriginRules.Background2024(_background) is { } bg ? bg.Abilities : Abilities;
+
+    private IReadOnlyList<string> IncreaseChoices => _edition == DndVersion.Edition2024 ? BackgroundAbilities : Abilities;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthState;
+        _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        _class = MulticlassRules.KnownClassesFor(_edition)[0];
+        await LoadListsAsync();
+        await ReplanAsync();
+    }
+
+    private AbilityScores CurrentScores() => new(_scores[0], _scores[1], _scores[2], _scores[3], _scores[4], _scores[5]);
+
+    private async Task LoadListsAsync()
+    {
+        try
+        {
+            _species = await ClassData.OptionsAsync(ChoiceListKind.Species, "", 0, _edition, default);
+            _backgrounds = await ClassData.OptionsAsync(ChoiceListKind.Background, "", 0, _edition, default);
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Loading species and background lists failed");
+            _species = [];
+            _backgrounds = [];
+            _error = "The species and background lists can't be loaded right now.";
+        }
+    }
+
+    private async Task OnEditionChangedAsync(ChangeEventArgs e)
+    {
+        _editionText = e.Value?.ToString() == "2014" ? "2014" : "2024";
+        _edition = _editionText == "2014" ? DndVersion.Edition2014 : DndVersion.Edition2024;
+        if (!MulticlassRules.KnownClassesFor(_edition).Contains(_class)) _class = MulticlassRules.KnownClassesFor(_edition)[0];
+        _speciesName = _subrace = _background = "";
+        _custom = false;
+        _race = _sub = null;
+        _subraceNames = [];
+        _allOnes = false;
+        _inc1 = _inc2 = "";
+        _error = null;
+        _choices.Clear();
+        _planVersion++;
+        ComputeIncreaseState();
+        await LoadListsAsync();
+        await ReplanAsync();
+    }
+
+    private async Task OnClassChangedAsync(ChangeEventArgs e)
+    {
+        _class = e.Value?.ToString() ?? _class;
+        _choices.Clear();
+        _planVersion++;
+        await ReplanAsync();
+    }
+
+    private async Task OnSpeciesChangedAsync(ChangeEventArgs e)
+    {
+        _speciesName = e.Value?.ToString()?.Trim() ?? "";
+        _subrace = "";
+        _sub = null;
+        _race = null;
+        _subraceNames = [];
+        try
+        {
+            if (_speciesName.Length > 0)
+            {
+                _race = await Origins.GetSpeciesAsync(_speciesName, _edition, default);
+                if (_edition == DndVersion.Edition2014) _subraceNames = await Origins.SubraceNamesAsync(_speciesName, default);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Loading species {Species} failed", _speciesName);
+            _error = "The species details can't be loaded right now.";
+        }
+        ComputeIncreaseState();
+        await ReplanAsync();
+    }
+
+    private async Task OnSubraceChangedAsync(ChangeEventArgs e)
+    {
+        _subrace = e.Value?.ToString() ?? "";
+        _sub = null;
+        try
+        {
+            if (_subrace.Length > 0) _sub = await Origins.GetSubraceAsync(_subrace, _speciesName, default);
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Loading subrace {Subrace} failed", _subrace);
+            _error = "The subrace details can't be loaded right now.";
+        }
+        ComputeIncreaseState();
+        await ReplanAsync();
+    }
+
+    private async Task OnBackgroundChangedAsync(ChangeEventArgs e)
+    {
+        _background = e.Value?.ToString()?.Trim() ?? "";
+        _inc1 = _inc2 = "";
+        _allOnes = false;
+        await ReplanAsync();
+    }
+
+    private async Task OnCustomChangedAsync(ChangeEventArgs e)
+    {
+        _custom = e.Value is true;
+        _inc1 = _inc2 = "";
+        ComputeIncreaseState();
+        await ReplanAsync();
+    }
+
+    private async Task OnMethodChangedAsync(ChangeEventArgs e)
+    {
+        _method = e.Value?.ToString() ?? "array";
+        var start = _method switch
+        {
+            "array" => AbilityScoreRules.StandardArray,
+            "pointbuy" => [8, 8, 8, 8, 8, 8],
+            _ => [10, 10, 10, 10, 10, 10],
+        };
+        for (var i = 0; i < 6; i++) _scores[i] = start[i];
+        await ReplanAsync();
+    }
+
+    // 2014 species: fixed increases from the race and subrace, plus the "choose" block either one carries.
+    private void ComputeIncreaseState()
+    {
+        var fixedIncreases = new Dictionary<string, int>();
+        foreach (var s in new[] { _race, _sub })
+            if (s is not null)
+                foreach (var (k, v) in s.FixedIncreases) fixedIncreases[k] = fixedIncreases.GetValueOrDefault(k) + v;
+        _fixedIncreases = fixedIncreases;
+        var chooser = _sub is { ChooseCount: > 0 } ? _sub : _race;
+        _chooseCount = chooser?.ChooseCount ?? 0;
+        _chooseFrom = chooser?.ChooseFrom ?? [];
+        _picks = new string[_chooseCount];
+        Array.Fill(_picks, "");
+    }
+
+    private Dictionary<string, int> BuildIncreases()
+    {
+        var inc = new Dictionary<string, int>();
+        void Add(string key, int amount)
+        {
+            if (key.Length > 0) inc[key] = inc.GetValueOrDefault(key) + amount;
+        }
+        if (UsesPickedIncreases)
+        {
+            if (_allOnes && _edition == DndVersion.Edition2024)
+                foreach (var a in BackgroundAbilities) Add(a, 1);
+            else
+            {
+                Add(_inc2, 2);
+                if (_inc1 != _inc2) Add(_inc1, 1);
+            }
+        }
+        else
+        {
+            foreach (var (k, v) in _fixedIncreases) Add(k, v);
+            foreach (var p in _picks) Add(p, 1);
+        }
+        return inc;
+    }
+
+    private async Task SetIncreaseAsync(Action<string> set, string? value)
+    {
+        set(value ?? "");
+        await ReplanAsync();
+    }
+
+    private async Task OnAllOnesChangedAsync(ChangeEventArgs e)
+    {
+        _allOnes = e.Value is true;
+        await ReplanAsync();
+    }
+
+    private async Task OnChoiceChangedAsync(string key)
+    {
+        if (key == "subclass") await ReplanAsync();
+    }
+
+    private async Task ReplanAsync()
+    {
+        _planError = null;
+        if (string.IsNullOrWhiteSpace(_class)) return;
+        try
+        {
+            var preview = new CharacterSheet
+            {
+                BaseScores = CurrentScores(),
+                Origin = new HeroOrigin { Species = _speciesName, Background = _background, Increases = BuildIncreases() },
+            };
+            _plan = await Engine.PlanStepAsync(preview, _class, _edition, default, _choices.GetValueOrDefault("subclass"));
+            var due = _plan.Choices.Select(c => c.Key).ToHashSet();
+            foreach (var key in _choices.Keys.Where(k => !due.Contains(k)).ToList()) _choices.Remove(key);
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Planning level 1 of {Class} failed", _class);
+            _planError = "Level 1 can't be planned right now. Try again.";
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_busy) return;
+        _error = null;
+        if (!UsesPickedIncreases && _chooseCount > 0
+            && (_picks.Any(p => p.Length == 0) || _picks.Distinct().Count() != _picks.Length))
+        {
+            _error = $"Choose {_chooseCount} different abilities for the species increases";
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var input = new NewHeroInput(
+                _name, _edition, _speciesName, _background, _class, _method, CurrentScores(),
+                BuildIncreases(), _custom, new Dictionary<string, string>(_choices),
+                string.IsNullOrWhiteSpace(_subrace) ? null : _subrace);
+            var result = await Creation.CreateAsync(_userId, input, default);
+            if (result.HeroId is long id)
+            {
+                Nav.NavigateTo($"/heroes/{id}");
+                return;
+            }
+            _error = result.Error ?? "The hero couldn't be created.";
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Creating a practice hero failed");
+            _error = "The hero couldn't be created. Nothing was saved. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

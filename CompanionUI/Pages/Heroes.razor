@@ -9,7 +9,10 @@
 <PageTitle>Heroes</PageTitle>
 
 <div class="heroes-page">
-    <h1>All Heroes</h1>
+    <div class="heroes-head">
+        <h1>All Heroes</h1>
+        <a class="btn btn--primary" href="/heroes/new">New practice hero</a>
+    </div>
 
     @if (_heroes is null)
     {
@@ -21,21 +24,49 @@
     }
     else
     {
-        <div class="entity-grid">
-            @foreach (var h in _heroes)
+        var practice = _heroes.Where(h => h.Hero.CampaignId is null).ToList();
+        var inCampaigns = _heroes.Where(h => h.Hero.CampaignId is not null).ToList();
+        @if (practice.Count > 0)
+        {
+            <h2 class="heroes-group">Practice</h2>
+            <div class="entity-grid">
+                @foreach (var h in practice)
+                {
+                    var sheet = h.Hero.LatestSnapshot?.Sheet;
+                    <a class="entity-card" href="/heroes/@h.Hero.Id">
+                        <span class="entity-card-name">@h.Hero.Name</span>
+                        <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
+                        @if (sheet is { MaxHitPoints: > 0 })
+                        {
+                            <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
+                        }
+                        <span class="entity-card-meta">Practice · @(h.Hero.PracticeEdition is { } ed ? (ed == DndVersion.Edition2024 ? "2024" : "2014") : "")</span>
+                    </a>
+                }
+            </div>
+        }
+        @if (inCampaigns.Count > 0)
+        {
+            @if (practice.Count > 0)
             {
-                var sheet = h.Hero.LatestSnapshot?.Sheet;
-                <a class="entity-card" href="@(h.Hero.CampaignId is { } cid ? $"/campaigns/{cid}/heroes/{h.Hero.Id}" : $"/heroes/{h.Hero.Id}")">
-                    <span class="entity-card-name">@h.Hero.Name</span>
-                    <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
-                    @if (sheet is { MaxHitPoints: > 0 })
-                    {
-                        <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
-                    }
-                    <span class="entity-card-meta">@(h.CampaignName ?? "Practice")</span>
-                </a>
+                <h2 class="heroes-group">Campaigns</h2>
             }
-        </div>
+            <div class="entity-grid">
+                @foreach (var h in inCampaigns)
+                {
+                    var sheet = h.Hero.LatestSnapshot?.Sheet;
+                    <a class="entity-card" href="/campaigns/@h.Hero.CampaignId/heroes/@h.Hero.Id">
+                        <span class="entity-card-name">@h.Hero.Name</span>
+                        <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
+                        @if (sheet is { MaxHitPoints: > 0 })
+                        {
+                            <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
+                        }
+                        <span class="entity-card-meta">@h.CampaignName</span>
+                    </a>
+                }
+            </div>
+        }
     }
 </div>
 

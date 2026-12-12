@@ -99,14 +99,15 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
     }
 
     /// <summary>Creates a hero with no campaign, owned by <paramref name="userId"/>, plus its first snapshot.</summary>
-    public async Task<long> CreatePracticeAsync(long userId, string name, DndVersion edition, CharacterSheet sheet)
+    public async Task<long> CreatePracticeAsync(
+        long userId, string name, DndVersion edition, CharacterSheet sheet, string snapshotLabel = "Created")
     {
         await using var db = await dbf.CreateDbContextAsync();
         var now = time.GetUtcNow().UtcDateTime;
         var hero = new Hero(0, null, name, now) { UserId = userId, PracticeEdition = edition };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync();
-        db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", sheet.Level, now, sheet));
+        db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, snapshotLabel, sheet.Level, now, sheet));
         await db.SaveChangesAsync();
         return hero.Id;
     }
