@@ -268,12 +268,24 @@
         _isAdmin = state.User.Identity?.IsAuthenticated == true
             && (await AuthZ.AuthorizeAsync(state.User, AuthPolicies.Admin)).Succeeded;
         await LoadAsync();
-        if (!string.IsNullOrEmpty(Slug))
-            _selectedId = _all?.FirstOrDefault(b => b.Slug == Slug)?.Id ?? 0;
     }
 
     /// <summary>Opens the build with this short name (the hero summary links here).</summary>
     [SupplyParameterFromQuery(Name = "slug")] private string? Slug { get; set; }
+
+    private string? _appliedSlug;
+
+    protected override void OnParametersSet()
+    {
+        if (string.IsNullOrEmpty(Slug) || Slug == _appliedSlug || _all is null) return;
+        var build = _all.FirstOrDefault(b => b.Slug == Slug);
+        if (build is null) return;
+        _appliedSlug = Slug;
+        _edition = string.Empty;
+        _class = string.Empty;
+        _tag = string.Empty;
+        _selectedId = build.Id;
+    }
 
     private async Task LoadAsync()
     {
