@@ -78,6 +78,15 @@ public sealed partial class EntityRetrievalService(
     // Upper bound on the spell set scanned for a castable-by-class join (spells are ~700 corpus-wide).
     private const int SpellClassMaxScan = 3000;
 
+    // Upper bound on a structured full listing (a type and edition, such as all feats); far above any real set.
+    private const int FullListMaxScan = 3000;
+
+    public async Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery q, CancellationToken ct)
+    {
+        var (_, hits) = await store.ListByFilterAsync(BuildFilters(q), FullListMaxScan, ct);
+        return [.. hits.Select(h => h.Envelope)];
+    }
+
     public async Task<EntitySetResult> ListAsync(EntitySearchQuery q, int cap, CancellationToken ct)
     {
         var clamped = Math.Clamp(cap <= 0 ? DefaultSetCap : cap, 1, MaxSetCap);

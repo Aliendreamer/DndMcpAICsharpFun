@@ -586,6 +586,36 @@ public sealed class LevelUpEngineTests
     }
 
     [Fact]
+    public async Task SpellsAlreadyKnown_AreMarkedTaken_AndRefused()
+    {
+        var engine = Engine();
+        var hero = Practice();
+        hero.SpellsKnown = ["Spell 1.1"];
+
+        var plan = await engine.PlanStepAsync(hero, "Wizard", DndVersion.Edition2014, Ct);
+        plan.Choices.Single(c => c.Key == "spells").Taken.Should().BeEquivalentTo(["Spell 1.1"]);
+
+        var act = () => engine.ApplyStepAsync(hero,
+            Step("Wizard", ("skills", "Arcana,History"), ("cantrips", "Cantrip 1,Cantrip 2,Cantrip 3"),
+                ("spells", "Spell 1.1,Spell 1.2,Spell 1.3,Spell 1.4,Spell 1.5,Spell 1.6")),
+            DndVersion.Edition2014, Ct);
+        (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("Spell 1.1 is already known");
+    }
+
+    [Fact]
+    public async Task ChosenSubclass_FeaturesOfThatLevel_AreListedAsGains()
+    {
+        var plan = await Engine().PlanStepAsync(Sheet("Fighter", "", 2), "Fighter", DndVersion.Edition2014, Ct, "Eldritch Knight");
+
+        // The class gives "Martial Archetype"; the subclass data gives its own level-3 feature (named for the subclass).
+        plan.Features.Select(f => f.Name).Should().Contain("Martial Archetype").And.Contain("Eldritch Knight");
+        plan.Features.Should().Contain(f => f.Name == "Eldritch Knight" && f.Source == "Eldritch Knight");
+
+        var withoutSubclass = await Engine().PlanStepAsync(Sheet("Fighter", "", 2), "Fighter", DndVersion.Edition2014, Ct);
+        withoutSubclass.Features.Select(f => f.Name).Should().NotContain("Eldritch Knight");
+    }
+
+    [Fact]
     public async Task Cleric2014_NoSpellPick_Wizard2_TwoSpells()
     {
         var engine = Engine();

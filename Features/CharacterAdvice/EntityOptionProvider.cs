@@ -51,7 +51,48 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
             .ToList();
     }
 
-    /// <summary>Feat options for an edition — a top-K sample of Type=Feat entities.</summary>
+    /// <summary>One feat of the edition with its structured category ("O" origin, "G" general, "FS" fighting style, "EB"
+    /// epic boon; null when the book gives none).</summary>
+    public sealed record FeatEntry(CitedOption Option, string? Category);
+
+    /// <summary>
+    /// EVERY feat of the edition, by a structured type and edition listing (never a ranked sample), each with its
+    /// prerequisite, repeatable flag and category from the stored fields. Sorted by name, a name once.
+    /// </summary>
+    public async Task<IReadOnlyList<FeatEntry>> AllFeats(string edition, CancellationToken ct)
+    {
+        var query = new EntitySearchQuery(
+            QueryText: "feat", Type: EntityType.Feat, SourceBook: null, Edition: edition, BookType: null, SettingTag: null,
+            Keyword: null, CrNumericLte: null, CrNumericGte: null, SpellLevel: null, DamageType: null, TopK: ListCap);
+        var envelopes = await retrieval.ListFullAsync(query, ct);
+        return [.. envelopes
+            .Where(e => e.Type == EntityType.Feat && string.Equals(e.Edition, edition, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(e => e.SourceBook, StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(e =>
+            {
+                var (prerequisite, repeatable) = FeatFacts(e.Fields);
+                string? category = e.Fields.ValueKind == JsonValueKind.Object
+                    && e.Fields.TryGetProperty("category", out var c) && c.ValueKind == JsonValueKind.String
+                    ? c.GetString() : null;
+                return new FeatEntry(new CitedOption(e.Id, e.Name, e.SourceBook, prerequisite, repeatable), category);
+            })];
+    }
+
+    private static (string? Prerequisite, bool Repeatable) FeatFacts(JsonElement fields)
+    {
+        if (fields.ValueKind != JsonValueKind.Object) return (null, false);
+        string? prerequisite = null;
+        if (fields.TryGetProperty("prerequisite", out var pre))
+        {
+            var text = DndMcpAICsharpFun.Features.Entities.CanonicalText.RendererHelpers.FormatPrerequisiteReadable(pre);
+            prerequisite = text.Length == 0 ? null : text;
+        }
+        return (prerequisite, fields.TryGetProperty("repeatable", out var rep) && rep.ValueKind == JsonValueKind.True);
+    }
+
+    /// <summary>Feat options for an edition — a top-K sample of Type=Feat entities (concept-ranked callers only).</summary>
     public async Task<IReadOnlyList<CitedOption>> FeatOptions(string edition, CancellationToken ct, string? concept = null)
     {
         var query = new EntitySearchQuery(
@@ -76,18 +117,7 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
         return feats.Select(r =>
         {
             if (!full.TryGetValue(r.Id, out var entity)) return new CitedOption(r.Id, r.Name, r.SourceBook);
-            var fields = entity.Envelope.Fields;
-            string? prerequisite = null;
-            var repeatable = false;
-            if (fields.ValueKind == JsonValueKind.Object)
-            {
-                if (fields.TryGetProperty("prerequisite", out var pre))
-                {
-                    var text = DndMcpAICsharpFun.Features.Entities.CanonicalText.RendererHelpers.FormatPrerequisite(pre);
-                    prerequisite = text.Length == 0 ? null : text;
-                }
-                repeatable = fields.TryGetProperty("repeatable", out var rep) && rep.ValueKind == JsonValueKind.True;
-            }
+            var (prerequisite, repeatable) = FeatFacts(entity.Envelope.Fields);
             return new CitedOption(r.Id, r.Name, r.SourceBook, prerequisite, repeatable);
         }).ToList();
     }

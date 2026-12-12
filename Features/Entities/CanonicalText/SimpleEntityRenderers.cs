@@ -187,6 +187,108 @@ internal static partial class RendererHelpers
         return string.Join(" or ", orParts);
     }
 
+    /// <summary>
+    /// A 5etools prerequisite array as a short sentence for a picker: "Level 4; Strength 13 or Dexterity 13". Parts every
+    /// alternative shares (the level) come first; the rest differ per alternative and are joined with "or". Covers level,
+    /// ability (any of), proficiency, spellcasting, feature, feat, species, background and free text. A separate method:
+    /// <see cref="FormatPrerequisite"/> feeds the stored canonical text and is left as it was.
+    /// </summary>
+    public static string FormatPrerequisiteReadable(JsonElement prerequisite)
+    {
+        if (prerequisite.ValueKind != JsonValueKind.Array) return string.Empty;
+        var alternatives = new List<List<string>>();
+        foreach (var entry in prerequisite.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object))
+        {
+            var parts = entry.EnumerateObject()
+                .Select(p => ReadablePrerequisitePart(p.Name, p.Value))
+                .Where(t => t.Length > 0).ToList();
+            if (parts.Count > 0) alternatives.Add(parts);
+        }
+        if (alternatives.Count == 0) return string.Empty;
+
+        var common = alternatives[0].Where(p => alternatives.All(a => a.Contains(p))).ToList();
+        var rest = alternatives
+            .Select(a => a.Where(p => !common.Contains(p)).ToList())
+            .Where(a => a.Count > 0)
+            .Select(a => string.Join(", ", a)).ToList();
+        var sentence = new List<string>(common);
+        if (rest.Count > 0) sentence.Add(string.Join(" or ", rest));
+        return string.Join("; ", sentence);
+    }
+
+    private static string ReadablePrerequisitePart(string key, JsonElement value)
+    {
+        switch (key)
+        {
+            case "level":
+                if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var level)) return $"Level {level}";
+                if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("level", out var nested)
+                    && nested.ValueKind == JsonValueKind.Number && nested.TryGetInt32(out var nestedLevel))
+                {
+                    var cls = value.TryGetProperty("class", out var c) && c.ValueKind == JsonValueKind.Object ? StringProp(c, "name") : "";
+                    return string.IsNullOrEmpty(cls) ? $"Level {nestedLevel}" : $"Level {nestedLevel} {Capitalize(cls)}";
+                }
+                return string.Empty;
+            case "ability":
+                if (value.ValueKind != JsonValueKind.Array) return string.Empty;
+                // Each object is one alternative; the abilities inside one object are all required.
+                return string.Join(" or ", value.EnumerateArray().Where(g => g.ValueKind == JsonValueKind.Object)
+                    .Select(g => string.Join(" and ", g.EnumerateObject()
+                        .Where(p => AbilityNameMap.ContainsKey(p.Name) && p.Value.ValueKind == JsonValueKind.Number)
+                        .Select(p => $"{AbilityNameMap[p.Name]} {p.Value.GetInt32()}")))
+                    .Where(s => s.Length > 0));
+            case "proficiency":
+                if (value.ValueKind != JsonValueKind.Array) return string.Empty;
+                return string.Join(", ", value.EnumerateArray().Where(p => p.ValueKind == JsonValueKind.Object).Select(p =>
+                {
+                    var armor = StringProp(p, "armor");
+                    var weapon = StringProp(p, "weapon");
+                    return armor.Length > 0 ? $"Proficiency with {armor} armor"
+                        : weapon.Length > 0 ? $"Proficiency with {weapon} weapons" : string.Empty;
+                }).Where(s => s.Length > 0));
+            case "spellcasting" or "spellcasting2020":
+                return value.ValueKind == JsonValueKind.True ? "The ability to cast at least one spell" : string.Empty;
+            case "spellcastingFeature":
+                return value.ValueKind == JsonValueKind.True ? "The Spellcasting or Pact Magic feature" : string.Empty;
+            case "spellcastingPrepared":
+                return value.ValueKind == JsonValueKind.True ? "The ability to prepare spells" : string.Empty;
+            case "feature":
+                return NamedList("Feature", value);
+            case "feat":
+                return NamedList("Feat", value);
+            case "race":
+                if (value.ValueKind != JsonValueKind.Array) return string.Empty;
+                var species = value.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.Object).Select(r =>
+                {
+                    var name = Capitalize(StringProp(r, "name"));
+                    var sub = StringProp(r, "subrace");
+                    return sub.Length > 0 ? $"{name} ({Capitalize(sub)})" : name;
+                }).Where(s => s.Length > 0).ToList();
+                return species.Count > 0 ? $"Species: {string.Join(" or ", species)}" : string.Empty;
+            case "background":
+                if (value.ValueKind != JsonValueKind.Array) return string.Empty;
+                var backgrounds = value.EnumerateArray().Where(b => b.ValueKind == JsonValueKind.Object)
+                    .Select(b => Capitalize(StringProp(b, "name"))).Where(s => s.Length > 0).ToList();
+                return backgrounds.Count > 0 ? $"Background: {string.Join(" or ", backgrounds)}" : string.Empty;
+            case "other":
+                var text = FormatPrerequisiteBestEffort(value);
+                // An extraction that could not read the prerequisite left a diagnostic here; it is not a prerequisite.
+                return text.StartsWith("mixed and/or not understood", StringComparison.OrdinalIgnoreCase) ? string.Empty : text;
+            default:
+                return string.Empty;
+        }
+    }
+
+    private static string NamedList(string label, JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Array) return string.Empty;
+        var names = value.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String)
+            .Select(e => Capitalize(e.GetString() ?? "")).Where(s => s.Length > 0).ToList();
+        return names.Count > 0 ? $"{label}: {string.Join(" or ", names)}" : string.Empty;
+    }
+
+    private static string Capitalize(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
     /// <summary>A 5etools proficiency array as prose: fixed names ({"insight": true}), open picks ({"any": 2} reads
     /// "any 2 of your choice") and {"choose": {"from": [...], "count": n}} ("choose n from a, b").</summary>
     public static string FormatProficiencies(JsonElement array)

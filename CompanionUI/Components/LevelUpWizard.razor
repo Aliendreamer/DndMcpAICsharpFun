@@ -19,7 +19,7 @@
     {
         <div class="levelup-wizard-controls">
             <label>Class
-                <select value="@_className" disabled="@Locked" @onchange="OnClassChangedAsync">
+                <select value="@_className" disabled="@Locked" @onchange="OnClassChanged">
                     @foreach (var c in ClassNames()) { <option value="@c">@c</option> }
                 </select>
             </label>
@@ -27,9 +27,9 @@
                 <input type="number" min="@(_sheet.Level + 1)" max="@LevelUpEngine.MaxLevel" @bind="_target" disabled="@Locked" />
             </label>
         </div>
-        @if (!TargetValid)
+        @if (_targetError is not null)
         {
-            <p class="error" role="alert">The target level must be between @(_sheet.Level + 1) and @LevelUpEngine.MaxLevel.</p>
+            <p class="error" role="alert">@_targetError</p>
         }
         @if (_planning)
         {
@@ -56,11 +56,12 @@
             }
             else
             {
-                <button type="button" class="btn btn--primary" disabled="@(Locked || !TargetValid)" @onclick="NextAsync">Next</button>
+                <button type="button" class="btn btn--primary" disabled="@Locked" @onclick="NextAsync">Next</button>
             }
         }
-        else if (!_planning && _error is null && TargetValid)
+        else if (!_planning)
         {
+            @* Opening the tab never plans or saves: levels are taken only after this click. *@
             <button type="button" class="btn btn--primary" disabled="@Locked" @onclick="StartAsync">Plan level @(_sheet.Level + 1)</button>
         }
     }
@@ -100,6 +101,7 @@
     private bool _busy;
     private string? _error;
     private string? _notice;
+    private string? _targetError;
     private int _planToken;
     private int _planVersion;
 
@@ -128,20 +130,35 @@
         _notice = null;
         _planVersion++;
         _className = _sheet.Classes.LastOrDefault()?.Class ?? MulticlassRules.KnownClassesFor(Edition).FirstOrDefault() ?? "";
+        _targetError = null;
         _target = Math.Min(_sheet.Level + 1, LevelUpEngine.MaxLevel);
-        var hasStart = _sheet.Classes.Count > 0 || _sheet.Origin is not null || _sheet.BaseScores is not null;
-        if (hasStart && _sheet.Level < LevelUpEngine.MaxLevel) await RunAsync();
+        // Nothing is planned or taken until the player clicks Plan: opening the tab must never save a level.
+        await Task.CompletedTask;
     }
 
-    private async Task OnClassChangedAsync(ChangeEventArgs e)
+    private void OnClassChanged(ChangeEventArgs e)
     {
         _className = e.Value?.ToString() ?? _className;
         _choices.Clear();
+        _plan = null;
+        _error = null;
+        _notice = null;
         _planVersion++;
-        await RunAsync();
     }
 
-    private Task StartAsync() => RunAsync();
+    /// <summary>The range check happens here, on the click, not while the number is being typed.</summary>
+    private bool ValidateTarget()
+    {
+        if (TargetValid) { _targetError = null; return true; }
+        _targetError = $"The target level must be between {_sheet.Level + 1} and {LevelUpEngine.MaxLevel}.";
+        return false;
+    }
+
+    private async Task StartAsync()
+    {
+        if (Locked || !ValidateTarget()) return;
+        await RunAsync();
+    }
 
     private async Task OnChoiceChangedAsync(string key)
     {
@@ -218,7 +235,7 @@
 
     private async Task NextAsync()
     {
-        if (Locked || _plan is null || !TargetValid) return;
+        if (Locked || _plan is null || !ValidateTarget()) return;
         _error = null;
         _warnings.Clear();
         if (!await CommitAsync()) return;

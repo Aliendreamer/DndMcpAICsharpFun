@@ -178,7 +178,8 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             ? (subTable?.CantripsKnown(classLevel) ?? 0) - (subTable?.CantripsKnown(classLevel - 1) ?? 0)
             : Diff(r => r.Cantrips);
         if (cantrips > 0)
-            Add(Make("cantrips", OpenChoiceKind.Spells, $"New cantrips ({cantrips})", cantrips, await Opts(ChoiceListKind.Cantrip, 0, listClass)));
+            Add(Make("cantrips", OpenChoiceKind.Spells, $"New cantrips ({cantrips})", cantrips, await Opts(ChoiceListKind.Cantrip, 0, listClass))
+                with { Taken = [.. sheet.SpellsKnown] });
 
         var spellCount = 0;
         if (fromSubclass)
@@ -216,10 +217,21 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             for (var level = 1; level <= highest; level++)
                 foreach (var option in await Opts(ChoiceListKind.Spell, level, listClass))
                     if (seen.Add(option.Id)) all.Add(option);
-            Add(Make("spells", OpenChoiceKind.Spells, $"New spells ({spellCount})", spellCount, all));
+            Add(Make("spells", OpenChoiceKind.Spells, $"New spells ({spellCount})", spellCount, all)
+                with { Taken = [.. sheet.SpellsKnown] });
         }
 
-        var plan = new StepPlan(totalLevel, className, classLevel, hp, delta.FeaturesGained, choices, notes);
+        // What the level gives: the class features plus the subclass's own features at this class level (the existing
+        // subclass, or the one picked in this very step).
+        var gains = delta.FeaturesGained.ToList();
+        var gainSub = sub ?? (string.IsNullOrWhiteSpace(existing?.Subclass) && chosen.Length > 0 ? spellSub : null);
+        var gainName = !string.IsNullOrWhiteSpace(existing?.Subclass) ? existing!.Subclass : chosen;
+        if (gainSub is not null)
+            foreach (var f in ClassFeatureRefParser.Parse(gainSub.SubclassFeatures, "subclassFeature").Where(f => f.Level == classLevel))
+                if (!gains.Any(g => string.Equals(g.Name, f.Name, StringComparison.OrdinalIgnoreCase)))
+                    gains.Add(new FeatureGain(f.Name, gainName));
+
+        var plan = new StepPlan(totalLevel, className, classLevel, hp, gains, choices, notes);
         return new PlanContext(plan, cd, faces, informational);
 
         async Task AddClassSpecificAsync(string marker)
@@ -297,7 +309,10 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             }
             foreach (var given in Split(step.Choices[c.Key]))
                 if (c.Taken!.Contains(given, StringComparer.OrdinalIgnoreCase))
-                    throw new ArgumentException($"{given} is already granted by your background or species; pick another.", nameof(step));
+                    throw new ArgumentException(
+                        c.Key is "spells" or "cantrips"
+                            ? $"{given} is already known; pick another."
+                            : $"{given} is already granted by your background or species; pick another.", nameof(step));
         }
 
         var next = Clone(sheet);

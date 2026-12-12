@@ -82,7 +82,7 @@
                     <option value="">Choose…</option>
                     @foreach (var o in choice.Options)
                     {
-                        <option value="@o.Name" disabled="@IsTaken(choice, o.Name)">@o.Name (@o.Source)@(IsTaken(choice, o.Name) ? " (from background or species)" : "")</option>
+                        <option value="@o.Name" disabled="@IsTaken(choice, o.Name)">@o.Name (@o.Source)@(IsTaken(choice, o.Name) ? TakenLabel(choice) : "")</option>
                     }
                 </select>
             }
@@ -98,7 +98,7 @@
                         <label class="level-check">
                             <input type="checkbox" checked="@(isOn && !taken)" disabled="@(Disabled || taken || (full && !isOn))"
                                    @onchange="e => Toggle(choice, o.Name, e.Value is true)" />
-                            <span>@o.Name <span class="muted">(@o.Source)@(taken ? " (from background or species)" : "")</span></span>
+                            <span>@o.Name <span class="muted">(@o.Source)@(taken ? TakenLabel(choice) : "")</span></span>
                         </label>
                     }
                 </div>
@@ -124,6 +124,9 @@
 
     /// <summary>The hero's current ability totals ("STR".."CHA"); lets the ability picks refuse a score at its cap.</summary>
     [Parameter] public IReadOnlyDictionary<string, int>? Scores { get; set; }
+
+    private static string TakenLabel(StepChoice c) =>
+        c.Key is "spells" or "cantrips" ? " (already known)" : " (from background or species)";
 
     private bool Capped(string ability, int amount, int cap) =>
         Scores is not null && Scores.TryGetValue(ability, out var score) && score + amount > cap;

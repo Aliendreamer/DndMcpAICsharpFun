@@ -154,12 +154,24 @@ public sealed class ClassDataSource(
             case ChoiceListKind.Subclass:
                 return await _options.SubclassOptions(className, ed, ct);
             case ChoiceListKind.Feat:
-                return await _options.FeatOptions(ed, ct);
+                // Every feat an Ability Score Improvement can take: general feats and origin feats (2024 allows both), or
+                // every feat when the book gives no category (2014). Fighting style and epic boon feats have their own
+                // picks, and the Ability Score Improvement feat itself is the pick being made.
+                return [.. (await _options.AllFeats(ed, ct))
+                    .Where(f => f.Category is null
+                        || string.Equals(f.Category, "G", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(f.Category, "O", StringComparison.OrdinalIgnoreCase))
+                    .Where(f => !string.Equals(f.Option.Name, "Ability Score Improvement", StringComparison.OrdinalIgnoreCase))
+                    .Select(f => f.Option)];
             case ChoiceListKind.EpicBoon:
-                return edition != DndVersion.Edition2024
-                    ? []
-                    : [.. (await _options.FeatOptions(ed, ct, ClassSpecificOptions.EpicBoonPrefix))
-                        .Where(o => o.Name.StartsWith(ClassSpecificOptions.EpicBoonPrefix, StringComparison.OrdinalIgnoreCase))];
+                if (edition != DndVersion.Edition2024) return [];
+                var feats = await _options.AllFeats(ed, ct);
+                var boons = feats.Where(f => string.Equals(f.Category, "EB", StringComparison.OrdinalIgnoreCase)).ToList();
+                // A corpus without the category falls back to the "Boon of ..." names.
+                return [.. (boons.Count > 0
+                        ? boons
+                        : feats.Where(f => f.Option.Name.StartsWith(ClassSpecificOptions.EpicBoonPrefix, StringComparison.OrdinalIgnoreCase)))
+                    .Select(f => f.Option)];
             case ChoiceListKind.Spell:
                 return await _options.SpellOptions(className, spellLevel, ed, ct);
             case ChoiceListKind.Cantrip:
@@ -218,22 +230,9 @@ public sealed class ClassDataSource(
     private async Task<IReadOnlyList<CitedOption>> FeatsOfCategoryAsync(string category, string edition, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(category)) return [];
-        List<EntityDiagnosticResult> matches = [];
-        for (var topK = InvocationTopK; topK <= InvocationMaxTopK; topK *= 2)
-        {
-            var hits = await retrieval.SearchDiagnosticAsync(Query("feat", EntityType.Feat, edition, topK), ct);
-            var found = hits
-                .Where(h => string.Equals(h.Edition, edition, StringComparison.OrdinalIgnoreCase) && HasCategory(h.Fields, category))
-                .ToList();
-            var grew = found.Count > matches.Count;
-            matches = found;
-            if (hits.Count < topK || !grew) break;
-        }
-        return [.. matches
-            .OrderBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(h => h.SourceBook, StringComparer.OrdinalIgnoreCase)
-            .DistinctBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(h => new CitedOption(h.Id, h.Name, h.SourceBook))];
+        return [.. (await _options.AllFeats(edition, ct))
+            .Where(f => string.Equals(f.Category, category, StringComparison.OrdinalIgnoreCase))
+            .Select(f => f.Option)];
     }
 
     private static bool HasCategory(JsonElement fields, string category) =>

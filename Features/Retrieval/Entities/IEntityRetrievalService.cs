@@ -16,6 +16,18 @@ public interface IEntityRetrievalService
         return found;
     }
 
+    /// <summary>
+    /// Every entity matching the structured filters (type, edition, source...), full envelopes, never a top-K sample.
+    /// The real service scrolls the store up to a large scan bound; the default falls back to one capped set listing.
+    /// </summary>
+    async Task<IReadOnlyList<DndMcpAICsharpFun.Domain.Entities.EntityEnvelope>> ListFullAsync(
+        EntitySearchQuery query, CancellationToken ct)
+    {
+        var set = await ListAsync(query, 200, ct);
+        var found = await GetByIdsAsync([.. set.Rows.Select(r => r.Id)], ct);
+        return [.. set.Rows.Where(r => found.ContainsKey(r.Id)).Select(r => found[r.Id].Envelope)];
+    }
+
     Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct);
 
     /// <summary>Complete filter-set retrieval (entity-set-query): compact rows + honest total.</summary>
