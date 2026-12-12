@@ -509,6 +509,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
 
         HandEditSync.Apply(w);
         ApplySpellStats(w, edition);
+        HandEditSync.ApplySpellAdjustments(w);
         if (!isBaseline && w.Origin is not null) ApplyBasics(sheet, w);
         w.Derived = HandEditSync.Snapshot(w);
         return new ReplayResult(w, dropped, pending, warnings);

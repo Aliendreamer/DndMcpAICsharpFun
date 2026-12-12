@@ -24,6 +24,7 @@ internal static class HandEditSync
     {
         Str = w.Strength, Dex = w.Dexterity, Con = w.Constitution, Int = w.Intelligence, Wis = w.Wisdom, Cha = w.Charisma,
         MaxHitPoints = w.MaxHitPoints,
+        SpellSaveDC = w.SpellSaveDC, SpellAttackBonus = w.SpellAttackBonus, SpellSlots = [.. w.SpellSlots],
         Features = [.. w.Features.Select(f => f.Name)],
         Spells = [.. w.SpellsKnown], Armor = [.. w.ArmorProficiencies], Weapons = [.. w.WeaponProficiencies],
         Tools = [.. w.ToolProficiencies], Skills = [.. w.SkillProficiencies], Languages = [.. w.Languages],
@@ -44,6 +45,37 @@ internal static class HandEditSync
             var removed = h.Removed.GetValueOrDefault(key) ?? [];
             list.RemoveAll(x => removed.Any(r => Same(r, x)));
         }
+    }
+
+    /// <summary>The classes, subclasses and levels of a hero with a level history are the history itself: whatever the
+    /// Sheet tab sent for them is replaced by the saved ones (the Level up tab is where they change).</summary>
+    public static void LockClasses(CharacterSheet edited, CharacterSheet? stored)
+    {
+        if (stored is null || stored.LevelHistory.Count == 0) return;
+        edited.Classes = [.. stored.Classes.Select(c => new ClassLevel { Class = c.Class, Level = c.Level, Subclass = c.Subclass })];
+    }
+
+    /// <summary>Lays the stored spell save DC, attack bonus and slot adjustments over the engine's computed values.</summary>
+    public static void ApplySpellAdjustments(CharacterSheet w)
+    {
+        w.SpellSaveDC += w.SpellSaveDcAdjustment;
+        w.SpellAttackBonus += w.SpellAttackAdjustment;
+        var adjust = w.SpellSlotAdjustment ?? [];
+        for (var i = 0; i < w.SpellSlots.Length && i < adjust.Length; i++)
+            w.SpellSlots[i] = Math.Max(0, w.SpellSlots[i] + adjust[i]);
+    }
+
+    /// <summary>Adds what the player typed over the engine's last output (DC, attack bonus, slots) to the stored
+    /// adjustments of <paramref name="adjusted"/>, a copy of <paramref name="saved"/>.</summary>
+    public static void CaptureSpellStats(CharacterSheet adjusted, CharacterSheet saved, DerivedValues was)
+    {
+        if (was.SpellSaveDC is { } dc) adjusted.SpellSaveDcAdjustment += saved.SpellSaveDC - dc;
+        if (was.SpellAttackBonus is { } attack) adjusted.SpellAttackAdjustment += saved.SpellAttackBonus - attack;
+        if (was.SpellSlots is not { } slots) return;
+        var adjust = adjusted.SpellSlotAdjustment is { Length: 9 } a ? a : new int[9];
+        for (var i = 0; i < 9 && i < slots.Length && i < saved.SpellSlots.Length; i++)
+            adjust[i] += saved.SpellSlots[i] - slots[i];
+        adjusted.SpellSlotAdjustment = adjust;
     }
 
     /// <summary>The edit record after taking the saved sheet's differences from <paramref name="derived"/> (what the engine

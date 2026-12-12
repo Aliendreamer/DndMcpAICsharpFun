@@ -187,6 +187,8 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         var adjusted = Copy(saved);
         // Items typed in or deleted from the lists by hand: kept in HandEdits, which every replay lays over its lists.
         adjusted.HandEdits = HandEditSync.Capture(saved, was);
+        // A typed spell save DC, attack bonus or slot count moves into stored adjustments the replay adds back.
+        HandEditSync.CaptureSpellStats(adjusted, saved, was);
         if (d.All(x => x == 0))
         {
             adjusted.MaxHpAdjustment += handHp;

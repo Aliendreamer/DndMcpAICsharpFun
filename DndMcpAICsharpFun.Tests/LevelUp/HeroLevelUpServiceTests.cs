@@ -255,6 +255,68 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CampaignHero_TypedSpellDcAttackAndSlots_SurviveTheNextLevel()
+    {
+        var id = await CampaignHeroAsync(CampaignFighter(5));
+        var service = Service();
+        await service.CommitStepAsync(id, 1, 5, Fighter(("asi", "STR+2")), Ct); // level 6
+        // +1 DC and +1 attack from an item, and one extra first level slot.
+        await EditByHandAsync(id, s => { s.SpellSaveDC += 1; s.SpellAttackBonus += 1; s.SpellSlots[0] += 1; });
+
+        await service.CommitStepAsync(id, 1, 6, Fighter(), Ct); // level 7
+
+        var sheet = await LatestAsync(id);
+        sheet.SpellSaveDC.Should().Be(1);
+        sheet.SpellAttackBonus.Should().Be(1);
+        sheet.SpellSlots[0].Should().Be(1);
+        sheet.SpellSaveDcAdjustment.Should().Be(1);
+
+        // A second edit stacks on the stored adjustment instead of replacing it.
+        await EditByHandAsync(id, s => s.SpellSaveDC += 2);
+        await service.CommitStepAsync(id, 1, 7, Fighter(("asi", "STR+2")), Ct); // level 8
+        (await LatestAsync(id)).SpellSaveDC.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task ClassRows_OfAHeroWithALevelHistory_AreLockedToTheSavedOnes()
+    {
+        var id = await PracticeHeroAsync();
+        var stored = await LatestAsync(id);
+        var edited = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(stored))!;
+        edited.Classes[0].Class = "Wizard";
+        edited.Classes[0].Level = 9;
+        edited.Classes[0].Subclass = "Evocation";
+        edited.Classes.Add(new ClassLevel { Class = "Cleric", Level = 1 });
+
+        HandEditSync.LockClasses(edited, stored);
+
+        edited.Classes.Should().ContainSingle().Which.Should().BeEquivalentTo(new ClassLevel { Class = "Fighter", Level = 1, Subclass = "" });
+
+        // A hero with no history keeps its typed rows.
+        var imported = new CharacterSheet();
+        imported.SetSingleClass("Fighter", "", 3);
+        var typed = new CharacterSheet();
+        typed.SetSingleClass("Wizard", "", 4);
+        HandEditSync.LockClasses(typed, imported);
+        typed.Classes.Single().Class.Should().Be("Wizard");
+    }
+
+    [Fact]
+    public async Task PracticeHero_SheetWithoutRecordedSpellValues_AssumesNoSpellHandEdit()
+    {
+        var id = await PracticeHeroAsync();
+        await EditByHandAsync(id, s =>
+        {
+            s.Derived!.SpellSaveDC = null; s.Derived.SpellAttackBonus = null; s.Derived.SpellSlots = null;
+            s.SpellSaveDC = 15; // an older save: the typed value cannot be told from the engine's
+        });
+
+        await Service().CommitStepAsync(id, 1, 1, Fighter(), Ct); // level 2
+
+        (await LatestAsync(id)).SpellSaveDC.Should().Be(0);
+    }
+
+    [Fact]
     public async Task PracticeHero_HandEditedScoresAndHitPoints_AreKept()
     {
         var id = await PracticeHeroAsync();

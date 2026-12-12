@@ -129,6 +129,21 @@ else
                 {
                     <div class="edit-grid">
                         <label>Race <input @bind="_editSheet.Race" /></label>
+                        @if (_editSheet.LevelHistory.Count > 0)
+                        {
+                            <div class="class-rows">
+                                <b>Classes</b>
+                                <span>@string.Join(" / ", _editSheet.Classes.Select(c =>
+                                    string.IsNullOrEmpty(c.Subclass) ? $"{c.Class} {c.Level}" : $"{c.Class} {c.Level} ({c.Subclass})"))</span>
+                                <span class="muted">Change classes on the Level up tab.</span>
+                                <span class="derived-readout">
+                                    <b>Total level:</b> @_editSheet.Level &nbsp;
+                                    <b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(_editSheet.Level)
+                                </span>
+                            </div>
+                        }
+                        else
+                        {
                         <div class="class-rows">
                             <b>Classes</b>
                             @for (int i = 0; i < _editSheet.Classes.Count; i++)
@@ -163,6 +178,7 @@ else
                                 <b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(_editSheet.Level)
                             </span>
                         </div>
+                        }
                         <label>Background <input @bind="_editSheet.Background" /></label>
                         <label>Alignment <input @bind="_editSheet.Alignment" /></label>
                         <label>XP <input type="number" @bind="_editSheet.ExperiencePoints" /></label>
@@ -227,7 +243,7 @@ else
                 @if (readOnly)
                 {
                     <div class="combat-stats">
-                        <span><b>HP</b> @sheet.CurrentHitPoints / @sheet.MaxHitPoints</span>
+                        <span><b>HP</b> @sheet.CurrentHitPoints / @(sheet.MaxHitPoints)@(HandEditNote(sheet.MaxHpAdjustment))</span>
                         <span><b>AC</b> @sheet.ArmorClass</span>
                         <span><b>Speed</b> @sheet.Speed ft</span>
                         <span><b>Initiative</b> @(sheet.Initiative >= 0 ? $"+{sheet.Initiative}" : $"{sheet.Initiative}")</span>
@@ -265,13 +281,13 @@ else
                     <h3>Spellcasting</h3>
                     @if (readOnly)
                     {
-                        <p>Ability: @sheet.SpellcastingAbility · Save DC: @sheet.SpellSaveDC · Attack: +@sheet.SpellAttackBonus</p>
+                        <p>Ability: @sheet.SpellcastingAbility · Save DC: @(sheet.SpellSaveDC)@(HandEditNote(sheet.SpellSaveDcAdjustment)) · Attack: +@(sheet.SpellAttackBonus)@(HandEditNote(sheet.SpellAttackAdjustment))</p>
                         <div class="spell-slots">
                             @for (int i = 0; i < 9; i++)
                             {
                                 if (sheet.SpellSlots[i] > 0)
                                 {
-                                    <span>Lv @(i + 1): @(sheet.SpellSlots[i] - sheet.UsedSpellSlots[i])/@sheet.SpellSlots[i]</span>
+                                    <span>Lv @(i + 1): @(sheet.SpellSlots[i] - sheet.UsedSpellSlots[i])/@(sheet.SpellSlots[i])@(HandEditNote(sheet.SpellSlotAdjustment.ElementAtOrDefault(i)))</span>
                                 }
                             }
                         </div>
@@ -693,6 +709,10 @@ else
         _tab = "Sheet";
     }
 
+    // " (includes +N hand edit)" for a value the player typed on top of what the level-up engine computes.
+    private static string HandEditNote(int adjustment) =>
+        adjustment == 0 ? "" : $" (includes {(adjustment > 0 ? "+" : "")}{adjustment} hand edit)";
+
     private void CancelEdit() { _editMode = false; _showSavePrompt = false; _saveError = ""; }
     private void ShowSavePrompt() => _showSavePrompt = true;
     private void HideSavePrompt() => _showSavePrompt = false;
@@ -704,6 +724,8 @@ else
 
     private async Task ConfirmSaveAsync()
     {
+        // Classes, subclasses and levels of a hero with a level history are the history itself: kept as saved.
+        DndMcpAICsharpFun.Features.LevelUp.HandEditSync.LockClasses(_editSheet, _hero?.LatestSnapshot?.Sheet);
         _editSheet.SpellsKnown = Split(_spellsText);
         _editSheet.ArmorProficiencies = Split(_armorProfText);
         _editSheet.WeaponProficiencies = Split(_weaponProfText);

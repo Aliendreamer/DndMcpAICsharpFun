@@ -40,6 +40,13 @@ public sealed class CharacterSheet : IJsonOnDeserialized
     public int SpellSaveDC { get; set; }
     public int SpellAttackBonus { get; set; }
     public int[] SpellSlots { get; set; } = new int[9];
+
+    /// <summary>Spell save DC, attack bonus and slots a player typed on a hero the level-up engine rebuilds, as the
+    /// difference from what the engine computes (like <see cref="MaxHpAdjustment"/>); the replay adds them back so a
+    /// +1 from an item survives the next level.</summary>
+    public int SpellSaveDcAdjustment { get; set; }
+    public int SpellAttackAdjustment { get; set; }
+    public int[] SpellSlotAdjustment { get; set; } = new int[9];
     public int[] UsedSpellSlots { get; set; } = new int[9];
     public List<string> SpellsKnown { get; set; } = [];
 

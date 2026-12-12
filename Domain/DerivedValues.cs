@@ -12,6 +12,11 @@ public sealed class DerivedValues
     public int Wis { get; set; }
     public int Cha { get; set; }
     public int MaxHitPoints { get; set; }
+
+    /// <summary>Null on saves made before these were recorded: no spell hand edit is assumed for them.</summary>
+    public int? SpellSaveDC { get; set; }
+    public int? SpellAttackBonus { get; set; }
+    public int[]? SpellSlots { get; set; }
     public List<string> Features { get; set; } = [];
     public List<string> Spells { get; set; } = [];
     public List<string> Armor { get; set; } = [];
