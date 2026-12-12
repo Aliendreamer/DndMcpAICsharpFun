@@ -1245,21 +1245,20 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .builds-filters select { min-width: 140px; min-height: 40px; }
 .builds-layout { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--s4); }
 .builds-list {
-    flex: none; min-width: 0; max-height: 8.5rem; overflow-y: auto;
+    flex: none; min-width: 0; max-height: 17rem; overflow-y: auto;
     display: flex; flex-flow: row wrap; align-content: flex-start; gap: var(--s2);
 }
 .builds-item {
-    flex: 1 1 220px; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: var(--s2);
-    text-align: left; color: var(--text); cursor: pointer; white-space: nowrap;
+    flex: 1 1 200px; max-width: 320px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1);
+    text-align: left; color: var(--text); cursor: pointer;
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
-    padding: var(--s1) var(--s3);
+    padding: var(--s3) var(--s4);
 }
 .builds-row-gains { min-width: 0; }
 .builds-item:hover { border-color: var(--arcane); }
 .builds-item.selected { border-color: var(--ember); }
-.builds-item-name { flex: 0 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.builds-item .builds-chip { flex: none; }
-.builds-item-classes { flex: 1 1 0; min-width: 0; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; }
+.builds-item-name { font-weight: 600; overflow-wrap: anywhere; }
+.builds-item-classes { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .builds-chips { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .builds-chip {
     padding: 2px var(--s2); border: 1px solid var(--border); border-radius: var(--r-lg);
@@ -1598,7 +1597,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     .news-head h1 { font-size: var(--fs-xl); }
     .builds-page { padding: var(--s3) var(--s4); gap: var(--s3); }
     .builds-head h1 { font-size: var(--fs-xl); }
-    .builds-list { max-height: 5.75rem; }
+    .builds-list { max-height: 13rem; }
     .builds-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .builds-row-gains { grid-column: 1 / -1; }
     .table-head h1, .scratch-head h1 { font-size: var(--fs-xl); }

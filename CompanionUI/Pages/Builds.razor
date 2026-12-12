@@ -149,7 +149,9 @@
                     <button type="button" class="builds-item @(b.Id == _selectedId ? "selected" : "")"
                             @onclick="() => _selectedId = b.Id">
                         <span class="builds-item-name">@b.Name</span>
-                        <span class="builds-chip builds-chip--edition">@b.Edition</span>
+                        <span class="builds-chips">
+                            <span class="builds-chip builds-chip--edition">@b.Edition</span>
+                        </span>
                         <span class="builds-item-classes muted">@string.Join(" / ", b.Classes)</span>
                     </button>
                 }
