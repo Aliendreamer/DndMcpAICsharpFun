@@ -50,6 +50,34 @@ public sealed class PopularBuildServiceValidationTests
     }
 
     [Fact]
+    public void Validate_NullBuild_Refused() =>
+        PopularBuildService.Validate(null).Should().NotBeEmpty();
+
+    [Fact]
+    public void Validate_NullClasses_Refused()
+    {
+        var b = Valid();
+        b.Classes = null!;
+        PopularBuildService.Validate(b).Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void Validate_NullTags_Refused()
+    {
+        var b = Valid();
+        b.Tags = null!;
+        PopularBuildService.Validate(b).Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void Validate_NullProgression_Refused()
+    {
+        var b = Valid();
+        b.Progression = null!;
+        PopularBuildService.Validate(b).Should().NotBeEmpty();
+    }
+
+    [Fact]
     public void Validate_NoClasses_Refused()
     {
         var b = Valid();

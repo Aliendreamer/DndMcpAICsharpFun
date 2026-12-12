@@ -86,6 +86,21 @@ public sealed class PopularBuildSeederTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Seed_NullElementsAndNullLists_AreSkipped_ValidOneAdded()
+    {
+        var path = Write(
+            "null",
+            """{"slug":"no-classes","name":"n","edition":"2014","classes":null,"tags":[],"sourceUrl":"https://example.com/x","progression":[]}""",
+            """{"slug":"no-prog","name":"n","edition":"2014","classes":["Fighter"],"tags":[],"sourceUrl":"https://example.com/x","progression":null}""",
+            """{"slug":"no-tags","name":"n","edition":"2014","classes":["Fighter"],"tags":null,"sourceUrl":"https://example.com/x","progression":[]}""",
+            Entry("valid"));
+
+        (await _seeder.SeedAsync(path, TestContext.Current.CancellationToken)).Should().Be(1);
+
+        (await _repo.SlugsAsync(TestContext.Current.CancellationToken)).Should().BeEquivalentTo("valid");
+    }
+
+    [Fact]
     public async Task Seed_MissingFile_ReturnsZero_NoThrow()
     {
         (await _seeder.SeedAsync(Path.Combine(_dir, "nope.json"), TestContext.Current.CancellationToken)).Should().Be(0);

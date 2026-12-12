@@ -34,21 +34,30 @@ public sealed class PopularBuildSeeder(
 
         var known = new HashSet<string>(await repo.SlugsAsync(ct), StringComparer.Ordinal);
         var added = 0;
-        foreach (var build in builds)
+        for (var i = 0; i < builds.Count; i++)
         {
-            var errors = PopularBuildService.Validate(build);
-            if (errors.Count > 0)
+            var build = builds[i];
+            try
             {
-                logger.LogWarning("Skipping seed build '{Slug}': {Errors}", build.Slug, string.Join(" ", errors));
-                continue;
-            }
-            if (!known.Add(build.Slug))
-                continue;
+                var errors = PopularBuildService.Validate(build);
+                if (errors.Count > 0)
+                {
+                    logger.LogWarning("Skipping seed build #{Index} '{Slug}': {Errors}",
+                        i, build?.Slug, string.Join(" ", errors));
+                    continue;
+                }
+                if (!known.Add(build!.Slug))
+                    continue;
 
-            build.Id = 0;
-            build.CreatedAt = build.UpdatedAt = time.GetUtcNow();
-            await repo.AddAsync(build, ct);
-            added++;
+                build.Id = 0;
+                build.CreatedAt = build.UpdatedAt = time.GetUtcNow();
+                await repo.AddAsync(build, ct);
+                added++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Skipping seed build #{Index} '{Slug}': it could not be saved", i, build?.Slug);
+            }
         }
         if (added > 0)
             logger.LogInformation("Seeded {Count} popular builds", added);

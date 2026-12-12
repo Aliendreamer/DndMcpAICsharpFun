@@ -19,8 +19,10 @@ public sealed partial class PopularBuildService(
     [GeneratedRegex("^[a-z0-9]+(-[a-z0-9]+)*$")]
     private static partial Regex SlugPattern();
 
-    public static IReadOnlyList<string> Validate(PopularBuild b)
+    public static IReadOnlyList<string> Validate(PopularBuild? b)
     {
+        if (b is null)
+            return ["Build is required."];
         var errors = new List<string>();
         if (string.IsNullOrEmpty(b.Slug) || b.Slug.Length > 60 || !SlugPattern().IsMatch(b.Slug))
             errors.Add("Short name must be lowercase letters, digits and hyphens (max 60).");
@@ -28,11 +30,18 @@ public sealed partial class PopularBuildService(
             errors.Add("Name is required.");
         if (b.Edition is not ("2014" or "2024"))
             errors.Add("Edition must be 2014 or 2024.");
-        if (b.Classes.Count == 0 || b.Classes.Any(string.IsNullOrWhiteSpace))
+        if (b.Classes is null || b.Classes.Count == 0 || b.Classes.Any(string.IsNullOrWhiteSpace))
             errors.Add("At least one class is required.");
+        if (b.Tags is null)
+            errors.Add("Tags are required (use an empty list for none).");
         if (!Uri.TryCreate(b.SourceUrl, UriKind.Absolute, out var uri)
             || uri.Scheme is not ("http" or "https"))
             errors.Add("Source URL must be an absolute http or https address.");
+        if (b.Progression is null)
+        {
+            errors.Add("Progression is required (use an empty list for none).");
+            return errors;
+        }
         foreach (var step in b.Progression)
         {
             if (step.Level is < 1 or > 20)

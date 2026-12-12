@@ -285,6 +285,10 @@
         }
         _classes = [.. _all.SelectMany(b => b.Classes).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
         _tags = [.. _all.SelectMany(b => b.Tags).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
+        if (_class.Length > 0 && !_classes.Contains(_class, StringComparer.OrdinalIgnoreCase))
+            _class = string.Empty;
+        if (_tag.Length > 0 && !_tags.Contains(_tag, StringComparer.OrdinalIgnoreCase))
+            _tag = string.Empty;
     }
 
     private void StartAdd()
@@ -347,6 +351,7 @@
                 return;
             }
             await LoadAsync();
+            _edition = _class = _tag = string.Empty;
             _selectedId = _all?.FirstOrDefault(b => b.Slug == build.Slug)?.Id ?? 0;
             _form = null;
         }

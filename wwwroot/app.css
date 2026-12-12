@@ -1241,6 +1241,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
     padding: var(--s3) var(--s4);
 }
+.builds-row-gains { min-width: 0; }
 .builds-item:hover { border-color: var(--arcane); }
 .builds-item.selected { border-color: var(--ember); }
 .builds-item-name { font-weight: 600; overflow-wrap: anywhere; }
@@ -1584,7 +1585,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     .builds-page { padding: var(--s3) var(--s4); gap: var(--s3); }
     .builds-head h1 { font-size: var(--fs-xl); }
     .builds-layout { flex-direction: column; overflow-y: auto; }
-    .builds-list { flex: none; overflow-y: visible; }
+    .builds-list { flex: none; max-height: 40vh; overflow-y: auto; }
     .builds-detail { flex: none; overflow-y: visible; }
     .builds-form { flex: 1 1 0; }
     .builds-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

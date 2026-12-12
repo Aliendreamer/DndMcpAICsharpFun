@@ -258,19 +258,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         });
     }
 
-    // Contains corrupted/truncated CharacterJson to the single affected row instead of throwing out of
-    // EF's materialization — AttachLatestSnapshotsAsync batches ALL heroes' latest snapshots in one query,
-    // so an unguarded throw here would take down an entire campaign's hero list for one bad row (audit P3,
-    // persistence.md §7). A malformed row surfaces as an empty CharacterSheet rather than an exception.
-    /// <summary>Same containment rule as <see cref="DeserializeCharacterSheet"/>: a corrupted row
-    /// surfaces as an empty allowlist rather than throwing out of EF's materialization and taking down
-    /// the caller's whole campaign list. A parse failure is logged loudly (this is a value-converter
-    /// constructed by EF with no DI access, so it uses the static Serilog logger — the same pattern as
-    /// <see cref="Features.Ingestion.FivetoolsIngestion.FivetoolsRecordIndex"/>'s missing-directory
-    /// warning — rather than an indistinguishable-from-normal silent empty result. Null elements
-    /// (a malformed but syntactically valid row, e.g. '["PHB",null]') are filtered out so downstream
-    /// <c>HashSet&lt;string&gt;</c> consumers (<see cref="Features.Campaigns.CampaignScopeResolver"/>,
-    /// this type's own value comparer) never see a null and throw.</summary>
     /// <summary>Reads a popular build's progression JSON; malformed JSON or null rows yield an empty/clean list.</summary>
     private static List<ProgressionStep> DeserializeProgression(string v)
     {
@@ -286,6 +273,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         }
     }
 
+    // Contains corrupted/truncated CharacterJson to the single affected row instead of throwing out of
+    // EF's materialization — AttachLatestSnapshotsAsync batches ALL heroes' latest snapshots in one query,
+    // so an unguarded throw here would take down an entire campaign's hero list for one bad row (audit P3,
+    // persistence.md §7). A malformed row surfaces as an empty CharacterSheet rather than an exception.
+    /// <summary>Same containment rule as <see cref="DeserializeCharacterSheet"/>: a corrupted row
+    /// surfaces as an empty allowlist rather than throwing out of EF's materialization and taking down
+    /// the caller's whole campaign list. A parse failure is logged loudly (this is a value-converter
+    /// constructed by EF with no DI access, so it uses the static Serilog logger — the same pattern as
+    /// <see cref="Features.Ingestion.FivetoolsIngestion.FivetoolsRecordIndex"/>'s missing-directory
+    /// warning — rather than an indistinguishable-from-normal silent empty result. Null elements
+    /// (a malformed but syntactically valid row, e.g. '["PHB",null]') are filtered out so downstream
+    /// <c>HashSet&lt;string&gt;</c> consumers (<see cref="Features.Campaigns.CampaignScopeResolver"/>,
+    /// this type's own value comparer) never see a null and throw.</summary>
     private static IReadOnlyList<string> DeserializeBookKeys(string v)
     {
         try
