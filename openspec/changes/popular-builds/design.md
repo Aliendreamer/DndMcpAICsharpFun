@@ -36,7 +36,8 @@ class and tag.
 
 ## Follow-up (owner 2026-12-12, after the first browser check)
 
-- Vertical layout: filters, then a short band of compact build cards (name, edition, classes; wraps; scrolls inside
+- (Tried and reverted 2026-12-12: the owner found the stacked layout less clear; the list stays a column on the left
+  with the detail on the right.) Vertical layout: filters, then a short band of compact build cards (name, edition, classes; wraps; scrolls inside
   when it outgrows the band, about 3 lines at 1280 px), then the detail filling the remaining height and scrolling
   inside. Same order on a phone.
 - Every starting build's table runs to character level 20, still only at notable levels (about 10–14 rows). A test

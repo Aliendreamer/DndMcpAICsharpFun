@@ -22,3 +22,6 @@ shown as one band per site on a page that fits the screen and never scrolls.
 
 - `Features/News/*`, `Extensions/NewsExtensions.cs`, `CompanionUI/Pages/News.razor`, `wwwroot/app.css`, tests.
 - No database change, no background job, no HTTP route, no GPU, no chat change.
+
+> 2026-12-12 after the browser check: the owner removed Polygon (blocks automated readers) and Bell of Lost Souls
+> (mostly Warhammer; one D&D post got through the filter). Defaults are D&D Beyond, EN World and Wargamer.
