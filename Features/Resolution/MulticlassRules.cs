@@ -59,10 +59,20 @@ public static partial class MulticlassRules
     public static MulticlassInfo? Parse(ClassFields? fields, DndVersion edition)
     {
         if (fields is null) return null;
-        var groups = edition == DndVersion.Edition2024
-            ? FromPrimaryAbility(fields.PrimaryAbility) is { Count: > 0 } p ? p : FromRequirements(fields.Multiclassing)
-            : FromRequirements(fields.Multiclassing) is { Count: > 0 } r ? r : FromPrimaryAbility(fields.PrimaryAbility);
-        if (groups.Count == 0) return null;
+        // 2014 reads multiclassing.requirements only (a class whose multiclassing has none has no requirement);
+        // without the multiclassing field the books have no rules for it. 2024 reads primaryAbility.
+        List<IReadOnlyList<AbilityRequirement>> groups;
+        if (edition == DndVersion.Edition2024)
+        {
+            groups = FromPrimaryAbility(fields.PrimaryAbility);
+            if (groups.Count == 0) groups = FromRequirements(fields.Multiclassing);
+            if (groups.Count == 0) return null;
+        }
+        else
+        {
+            if (fields.Multiclassing is not { ValueKind: JsonValueKind.Object }) return null;
+            groups = FromRequirements(fields.Multiclassing);
+        }
 
         var armor = new List<string>();
         var weapons = new List<string>();
@@ -206,7 +216,7 @@ public static partial class MulticlassRules
     };
 
     private static bool Met(MulticlassInfo info, CharacterSheet sheet) =>
-        info.Requirement.Any(group => group.All(r => Score(sheet, r.Ability) >= r.Minimum));
+        info.Requirement.Count == 0 || info.Requirement.Any(group => group.All(r => Score(sheet, r.Ability) >= r.Minimum));
 
     public static string NotOnFile(string @class) => $"multiclass rules for {@class} aren't in the books on file";
 
@@ -229,7 +239,7 @@ public static partial class MulticlassRules
 
     /// <summary>The prerequisite as the rule prints it ("Dexterity 13 and Wisdom 13", "Strength 13 or Dexterity 13").</summary>
     public static string Requirement(MulticlassInfo info) =>
-        string.Join(" or ", info.Requirement.Select(g => string.Join(" and ", g.Select(r => $"{r.Ability} {r.Minimum}"))));
+        info.Requirement.Count == 0 ? "no ability score" : string.Join(" or ", info.Requirement.Select(g => string.Join(" and ", g.Select(r => $"{r.Ability} {r.Minimum}"))));
 
     /// <summary>What the class grants as a multiclass, as the rule prints it, picks included ("one skill of your choice").</summary>
     public static IReadOnlyList<string> Proficiencies(MulticlassInfo info)

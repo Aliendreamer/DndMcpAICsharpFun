@@ -83,6 +83,29 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task HandEdits_SurviveAnEditedClassesReplay()
+    {
+        var plain = await FighterRogueAsync();
+        var edited = await FighterRogueAsync();
+        var sheet = System.Text.Json.JsonSerializer.Deserialize<CharacterSheet>(System.Text.Json.JsonSerializer.Serialize(await LatestAsync(edited)))!;
+        sheet.Strength += 1;
+        sheet.MaxHitPoints += 5;
+        sheet.Features.Add(new CharacterFeature { Name = "Custom Feature", Description = "typed in" });
+        sheet.Languages.Add("Elvish");
+        await _heroes.SaveSnapshotAsync(edited, 9, "Hand edit", sheet);
+
+        var a = await Service().ChangeStepClassAsync(plain, Owner, 2, "Fighter", Ct);
+        var b = await Service().ChangeStepClassAsync(edited, Owner, 2, "Fighter", Ct);
+
+        b.Sheet.Strength.Should().Be(a.Sheet.Strength + 1);
+        b.Sheet.MaxHitPoints.Should().Be(a.Sheet.MaxHitPoints + 5);
+        b.Sheet.Features.Should().Contain(f => f.Name == "Custom Feature");
+        b.Sheet.Languages.Should().Contain("Elvish");
+        a.Sheet.Features.Should().NotContain(f => f.Name == "Custom Feature");
+        (await LatestAsync(edited)).Strength.Should().Be(b.Sheet.Strength);
+    }
+
+    [Fact]
     public async Task RemoveClass_GivesItsLevelsToAnotherClassAndSavesOneSnapshot()
     {
         var id = await FighterRogueAsync();

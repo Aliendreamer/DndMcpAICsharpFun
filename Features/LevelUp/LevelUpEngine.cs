@@ -842,6 +842,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
     {
         var slots = MulticlassSlotTableSeeder.SlotsForCasterLevel(MulticlassSpellcasting.ResolveSlotSource(w.Classes, edition), edition);
         var pact = MulticlassSpellcasting.WarlockPact(w.Classes);
+        // Pact slots share the single SpellSlots array with the regular ones (existing behaviour; no separate pact field).
         if (pact is not null) slots[pact.SlotLevel - 1] += pact.SlotCount;
         w.SpellSlots = slots;
 

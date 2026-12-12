@@ -15,25 +15,28 @@ public sealed class MulticlassEngineTests
     /// <summary>Class fields from the real 2014 canonical book; progression rows are hand-written.</summary>
     internal sealed class FakeClassData : IClassDataSource
     {
-        private static readonly string[] Names = ["Fighter", "Wizard", "Sorcerer", "Cleric", "Paladin", "Warlock", "Rogue", "Bard", "Barbarian"];
-        private readonly Dictionary<string, ClassData> _classes = [];
+        private static readonly string[] Names = ["Fighter", "Wizard", "Sorcerer", "Cleric", "Paladin", "Warlock", "Rogue", "Bard", "Barbarian", "Monk"];
+        private readonly Dictionary<(string, DndVersion), ClassData> _classes = [];
 
         /// <param name="withoutRules">A class whose multiclass fields are left out, like a class the books don't carry them for.</param>
         public FakeClassData(string? withoutRules = null)
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "books", "canonical"))) dir = dir.Parent;
-            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "books", "canonical", "phb14.json")));
-            foreach (var e in doc.RootElement.GetProperty("entities").EnumerateArray())
+            foreach (var (book, edition) in new[] { ("phb14", DndVersion.Edition2014), ("phb24", DndVersion.Edition2024) })
             {
-                if (e.GetProperty("type").GetString() != "Class") continue;
-                var name = e.GetProperty("name").GetString()!;
-                if (!Names.Contains(name)) continue;
-                var fields = e.GetProperty("fields").Deserialize<ClassFields>()!;
-                // The multiclass rules exactly as 5etools has them (what the field-fill puts on the canonical class).
-                var rules = name == withoutRules ? null : MulticlassFixtures.Fields(name, DndVersion.Edition2014);
-                fields = fields with { Multiclassing = rules?.Multiclassing, PrimaryAbility = rules?.PrimaryAbility };
-                _classes[name] = new ClassData(name, DndVersion.Edition2014, fields, Table(name));
+                using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "books", "canonical", $"{book}.json")));
+                foreach (var e in doc.RootElement.GetProperty("entities").EnumerateArray())
+                {
+                    if (e.GetProperty("type").GetString() != "Class") continue;
+                    var name = e.GetProperty("name").GetString()!;
+                    if (!Names.Contains(name)) continue;
+                    var fields = e.GetProperty("fields").Deserialize<ClassFields>()!;
+                    // The multiclass rules exactly as 5etools has them (what the field-fill puts on the canonical class).
+                    var rules = name == withoutRules ? null : MulticlassFixtures.Fields(name, edition);
+                    fields = fields with { Multiclassing = rules?.Multiclassing, PrimaryAbility = rules?.PrimaryAbility };
+                    _classes[(name, edition)] = new ClassData(name, edition, fields, Table(name));
+                }
             }
         }
 
@@ -46,7 +49,7 @@ public sealed class MulticlassEngineTests
         };
 
         public Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct) =>
-            Task.FromResult(edition == DndVersion.Edition2014 ? _classes.GetValueOrDefault(className) : null);
+            Task.FromResult(_classes.GetValueOrDefault((className, edition)));
 
         public Task<SubclassFields?> GetSubclassAsync(string subclass, DndVersion edition, CancellationToken ct) =>
             Task.FromResult<SubclassFields?>(null);
@@ -58,6 +61,7 @@ public sealed class MulticlassEngineTests
             {
                 ChoiceListKind.Feat => [new("feat.alert", "Alert", "PHB p.165")],
                 ChoiceListKind.Subclass => [new("sub.champion", "Champion", "PHB"), new("sub.draconic", "Draconic Bloodline", "PHB"),
+                    new("sub.ek", "Eldritch Knight", "PHB"),
                     new("sub.devotion", "Oath of Devotion", "PHB")],
                 ChoiceListKind.FightingStyle => [new("fs.defense", "Defense", "PHB")],
                 ChoiceListKind.Invocation => [new("inv.1", "Agonizing Blast", "PHB"), new("inv.2", "Devil's Sight", "PHB")],
@@ -291,6 +295,140 @@ public sealed class MulticlassEngineTests
         var closed = fighterOnly.Single(o => o.Class == "Rogue");
         closed.Allowed.Should().BeFalse();
         closed.Reason.Should().Contain("aren't in the books on file");
+    }
+
+    /// <summary>Level steps of one class with no answers (replay lists the due choices as pending).</summary>
+    private static IEnumerable<LevelStep> Levels(string cls, int count, ref int level)
+    {
+        var steps = new List<LevelStep>();
+        for (var i = 0; i < count; i++) steps.Add(Step(level++, cls));
+        return steps;
+    }
+
+    private static async Task<ReplayResult> ReplayMixAsync(
+        DndVersion edition, AbilityScores scores, params (string Class, int Count)[] mix)
+    {
+        var level = 1;
+        var steps = mix.SelectMany(m => Levels(m.Class, m.Count, ref level)).ToArray();
+        return await Engine().ReplayAsync(Practice(scores, steps), edition, Ct);
+    }
+
+    [Fact]
+    public async Task Paladin5Sorcerer3_2014_CombinedCasterLevel5()
+    {
+        // 2014: half of Paladin 5 rounds down (2) + Sorcerer 3 = caster level 5 -> 4/3/2.
+        var result = await ReplayMixAsync(DndVersion.Edition2014, new AbilityScores(13, 10, 14, 10, 10, 13), ("Paladin", 5), ("Sorcerer", 3));
+
+        result.Sheet.SpellSlots.Take(4).Should().Equal(4, 3, 2, 0);
+        result.Warnings.Should().NotContain(w => w.Contains("prerequisites"));
+    }
+
+    [Fact]
+    public async Task Paladin5Sorcerer3_2024_PaladinRoundsUp_CasterLevel6()
+    {
+        // 2024: half of Paladin 5 rounds up (3) + Sorcerer 3 = caster level 6 -> 4/3/3.
+        var result = await ReplayMixAsync(DndVersion.Edition2024, new AbilityScores(13, 10, 14, 10, 10, 13), ("Paladin", 5), ("Sorcerer", 3));
+
+        result.Sheet.SpellSlots.Take(4).Should().Equal(4, 3, 3, 0);
+    }
+
+    [Fact]
+    public async Task EldritchKnight3Wizard1_ThirdCasterPlusFullCaster_CasterLevel2()
+    {
+        var level = 1;
+        var steps = new List<LevelStep>
+        {
+            Step(level++, "Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")),
+            Step(level++, "Fighter"),
+            Step(level++, "Fighter", ("subclass", "Eldritch Knight")),
+            Step(level++, "Wizard"),
+        };
+
+        var result = await Engine().ReplayAsync(Practice(new AbilityScores(13, 10, 14, 13, 10, 10), [.. steps]), DndVersion.Edition2014, Ct);
+
+        result.Sheet.Classes.Single(c => c.Class == "Fighter").Subclass.Should().Be("Eldritch Knight");
+        // Fighter 3 as an Eldritch Knight is caster level 1, Wizard 1 adds 1: caster level 2 -> three 1st-level slots.
+        result.Sheet.SpellSlots.Take(3).Should().Equal(3, 0, 0);
+    }
+
+    [Fact]
+    public async Task Warlock2Sorcerer3_PactSlotsAreAddedToTheSorcererSlots()
+    {
+        var result = await ReplayMixAsync(DndVersion.Edition2014, new AbilityScores(10, 10, 14, 10, 10, 13), ("Warlock", 2), ("Sorcerer", 3));
+
+        // Sorcerer 3 alone is 4/2; the Warlock's two pact slots (1st level) are added into the same array
+        // (existing behaviour: there is no separate pact field).
+        result.Sheet.SpellSlots.Take(3).Should().Equal(6, 2, 0);
+    }
+
+    [Fact]
+    public async Task Edition2024_ClassOptions_ReadPrimaryAbility()
+    {
+        var engine = Engine();
+        var rogueDex14 = new CharacterSheet { Strength = 10, Dexterity = 14, Constitution = 12, Intelligence = 10, Wisdom = 8, Charisma = 10 };
+        rogueDex14.SetSingleClass("Rogue", "", 3);
+
+        var options = await engine.ClassOptionsAsync(rogueDex14, DndVersion.Edition2024, Ct);
+
+        options.Single(o => o.Class == "Fighter").Allowed.Should().BeTrue("Fighter takes Strength 13 or Dexterity 13");
+        var monk = options.Single(o => o.Class == "Monk");
+        monk.Allowed.Should().BeFalse();
+        monk.Reason.Should().Be("needs Dexterity 13 and Wisdom 13");
+        options.Should().NotContain(o => o.Class == "Artificer");
+
+        rogueDex14.Wisdom = 13;
+        (await engine.ClassOptionsAsync(rogueDex14, DndVersion.Edition2024, Ct)).Single(o => o.Class == "Monk").Allowed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task RemovingTheFirstClass_TheOldSecondClassBecomesLevel1_AndGetsTheMaxHitDie()
+    {
+        // Rule (PHB: the hero's first level takes the full hit die): replay gives the max die + CON to whichever
+        // class holds hero level 1, and the average (faces/2 + 1) + CON to every other level.
+        var scores = new AbilityScores(15, 10, 14, 13, 10, 10);
+        var sheet = Practice(scores,
+            Step(1, "Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")), Step(2, "Fighter"),
+            Step(3, "Wizard"), Step(4, "Wizard"));
+        var engine = Engine();
+        var before = await engine.ReplayAsync(sheet, DndVersion.Edition2014, Ct);
+        before.Sheet.MaxHitPoints.Should().Be(10 + 2 + (5 + 1 + 2) + 2 * (3 + 1 + 2));   // d10 first level, d6 later
+
+        var result = await engine.RemoveClassAsync(sheet, "Fighter", "Wizard", DndVersion.Edition2014, Ct);
+
+        result.Sheet.Classes.Select(c => (c.Class, c.Level)).Should().Equal(("Wizard", 4));
+        result.Sheet.MaxHitPoints.Should().Be((6 + 2) + 3 * (3 + 1 + 2));                // d6 max at level 1, then three averages
+        result.Dropped.Should().Contain(d => d.Key == "fightingStyle" && d.Reason == "Fighter level removed");
+    }
+
+    [Fact]
+    public async Task RemovingASecondClass_DropsItsMulticlassProficiencies()
+    {
+        var sheet = Practice(new AbilityScores(15, 10, 14, 13, 10, 10), Step(1, "Wizard"), Step(2, "Wizard"), Step(3, "Fighter"));
+        var engine = Engine();
+        var before = await engine.ReplayAsync(sheet, DndVersion.Edition2014, Ct);
+        before.Sheet.ArmorProficiencies.Should().Contain(["Light armor", "Medium armor", "Shields"]);
+        before.Sheet.WeaponProficiencies.Should().Contain("Martial weapons");
+
+        var result = await engine.RemoveClassAsync(sheet, "Fighter", "Wizard", DndVersion.Edition2014, Ct);
+
+        result.Sheet.ArmorProficiencies.Should().BeEmpty();
+        result.Sheet.WeaponProficiencies.Should().NotContain("Martial weapons");
+    }
+
+    [Fact]
+    public async Task ReplayTwice_GivesTheIdenticalSheet()
+    {
+        var engine = Engine();
+        var removed = await engine.RemoveClassAsync(Paladin6Sorcerer2(), "Sorcerer", "Paladin", DndVersion.Edition2014, Ct);
+
+        var again = await engine.ReplayAsync(removed.Sheet, DndVersion.Edition2014, Ct);
+        var thrice = await engine.ReplayAsync(again.Sheet, DndVersion.Edition2014, Ct);
+
+        JsonSerializer.Serialize(again.Sheet).Should().Be(JsonSerializer.Serialize(removed.Sheet));
+        JsonSerializer.Serialize(thrice.Sheet).Should().Be(JsonSerializer.Serialize(removed.Sheet));
+        // The history keeps the unusable answers, so every replay lists them again (same keys, same levels).
+        again.Dropped.Select(d => (d.Level, d.Key)).Should().Equal(removed.Dropped.Select(d => (d.Level, d.Key)));
+        again.Pending.Should().Equal(removed.Pending);
     }
 
     [Fact]
