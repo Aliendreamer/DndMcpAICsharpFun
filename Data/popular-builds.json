@@ -14,7 +14,7 @@
       "BG3"
     ],
     "summary": "A Sorcerer with a Warlock dip: short-rest Pact Magic slots turn into sorcery points, and Eldritch Blast gets quickened for extra damage.",
-    "howItWorks": "Take Sorcerer first and reach level 3 so you have Font of Magic and Metamagic, then add two Warlock levels. Warlock levels give you Pact Magic slots that come back on a short rest, plus Eldritch Blast with Agonizing Blast.\n\nFont of Magic lets you convert any spell slot, including those short-rest Pact slots, into sorcery points. Spend those points on Quickened Spell so you can cast a cantrip and a leveled spell in the same turn, or to make more Sorcerer slots.\n\nMulticlass prerequisite: Charisma 13 for both Sorcerer and Warlock, so Charisma is your main stat anyway. Spell slots from the two classes are tracked separately, except that Pact slots can still fuel Sorcerer features. Differences from the game: Baldur's Gate 3 stops at level 12 and uses its own action, rest and item rules, so use this table version at your own table rather than copying a game save.",
+    "howItWorks": "Take Sorcerer first and reach level 3 so you have Font of Magic and Metamagic, then add two Warlock levels. Warlock levels give you Pact Magic slots that come back on a short rest, plus Eldritch Blast with Agonizing Blast.\n\nFont of Magic lets you convert any spell slot, including those short-rest Pact slots, into sorcery points. Spend those points on Quickened Spell so you can cast a cantrip and a leveled spell in the same turn, or to make more Sorcerer slots.\n\nMulticlass prerequisite: Charisma 13 for both Sorcerer and Warlock, so Charisma is your main stat anyway. Spell slots from the two classes are tracked separately, except that Pact slots can still fuel Sorcerer features.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Resting also works differently: short rests in the game cost camp supplies, which changes how often Warlock slots refresh compared with the table.",
     "sourceTitle": "Comic Book — strongest multiclass builds",
     "sourceUrl": "https://comicbook.com/gaming/list/5-strongest-dd-multiclass-builds-for-min-maxers",
     "progression": [
@@ -163,7 +163,7 @@
       "BG3"
     ],
     "summary": "A Hexblade Warlock level plus Paladin: Charisma-based weapon attacks, Hexblade's Curse and Divine Smite, nicknamed Lockadin.",
-    "howItWorks": "Open with one level of Warlock and pick The Hexblade patron. You gain medium armor, shields, martial weapons, Hexblade's Curse and Hex Warrior, which lets one weapon use Charisma for attack and damage. Then take Paladin levels for Smite, Extra Attack and Aura of Protection.\n\nPact Magic slots recover on a short rest, so you can burn them on smites early in the day and still have Paladin slots later.\n\nMulticlass prerequisites: Warlock needs Charisma 13; Paladin needs Strength 13 and Charisma 13. The Hexblade patron comes from Xanathar's Guide to Everything. Differences from the game: Baldur's Gate 3 stops at level 12 and uses its own action, rest and item rules, so use this table version at your own table rather than copying a game save.",
+    "howItWorks": "Open with one level of Warlock and pick The Hexblade patron. You gain medium armor, shields, martial weapons, Hexblade's Curse and Hex Warrior, which lets one weapon use Charisma for attack and damage. Then take Paladin levels for Smite, Extra Attack and Aura of Protection.\n\nPact Magic slots recover on a short rest, so you can burn them on smites early in the day and still have Paladin slots later.\n\nMulticlass prerequisites: Warlock needs Charisma 13; Paladin needs Strength 13 and Charisma 13. The Hexblade patron comes from Xanathar's Guide to Everything.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Short rests in the game cost camp supplies, so the short-rest Pact Magic slots refresh less freely than at the table.",
     "sourceTitle": "Wargamer — D&D character builds",
     "sourceUrl": "https://www.wargamer.com/dnd/character-builds",
     "progression": [
@@ -306,7 +306,7 @@
       "BG3"
     ],
     "summary": "Ranger (Gloom Stalker) with Rogue (Assassin): a huge first-round strike that crits creatures that have not acted yet.",
-    "howItWorks": "Gloom Stalker gives you a big bonus to Initiative and an extra attack on the first turn of combat, plus invisibility to creatures that rely on darkvision. Assassin gives you advantage on attacks against creatures that have not taken a turn yet, and any hit on a surprised creature is a critical hit.\n\nTogether you win initiative, get an extra attack, add Sneak Attack to a hit and crit if the target was surprised. After round one the build is solid but less explosive, so play it as an ambush striker.\n\nMulticlass prerequisites: Ranger needs Dexterity 13 and Wisdom 13; Rogue needs Dexterity 13. Differences from the game: Baldur's Gate 3 stops at level 12 and uses its own action, rest and item rules, so use this table version at your own table rather than copying a game save.",
+    "howItWorks": "Gloom Stalker gives you a big bonus to Initiative and an extra attack on the first turn of combat, plus invisibility to creatures that rely on darkvision. Assassin gives you advantage on attacks against creatures that have not taken a turn yet, and any hit on a surprised creature is a critical hit.\n\nTogether you win initiative, get an extra attack, add Sneak Attack to a hit and crit if the target was surprised. After round one the build is solid but less explosive, so play it as an ambush striker.\n\nMulticlass prerequisites: Ranger needs Dexterity 13 and Wisdom 13; Rogue needs Dexterity 13.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Surprise and Initiative follow the game's own stealth and turn-order system, so the first-round ambush does not work exactly like the table rules.",
     "sourceTitle": "PC Gamer — BG3 multiclass builds",
     "sourceUrl": "https://www.pcgamer.com/baldurs-gate-3-multiclass-builds",
     "progression": [
@@ -446,7 +446,7 @@
         "level": 1,
         "class": "Fighter",
         "classLevel": 1,
-        "gains": "Fighting Style (Great Weapon Fighting or Protection), Second Wind"
+        "gains": "Fighting Style: Great Weapon Fighting, Second Wind"
       },
       {
         "level": 2,
@@ -698,7 +698,7 @@
       "BG3"
     ],
     "summary": "A College of Swords Bard: Blade Flourishes that turn weapon hits into extra damage and mobility.",
-    "howItWorks": "College of Swords (Xanathar's) gives medium armor, scimitar proficiency and a Fighting Style such as Dueling. Blade Flourish lets you spend a Bardic Inspiration die on a hit for extra damage plus a defensive, mobile or area effect. Extra Attack arrives at Bard level 6.\n\nUse a rapier or scimitar and Dexterity or Charisma as your main scores. Spend inspiration dice on flourishes when you hit; recharge them on a short rest from level 5 with Font of Inspiration.\n\nNo multiclass prerequisites. Differences from the game: Baldur's Gate 3 stops at level 12 and uses its own action, rest and item rules, so use this table version at your own table rather than copying a game save.",
+    "howItWorks": "College of Swords (Xanathar's) gives medium armor, scimitar proficiency and a Fighting Style such as Dueling. Blade Flourish lets you spend a Bardic Inspiration die on a hit for extra damage plus a defensive, mobile or area effect. Extra Attack arrives at Bard level 6.\n\nUse a rapier or scimitar and Dexterity or Charisma as your main scores. Spend inspiration dice on flourishes when you hit; recharge them on a short rest from level 5 with Font of Inspiration.\n\nNo multiclass prerequisites.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. The Swords Bard's level 14 Master's Flourish is never reachable there, while at the table it is.",
     "sourceTitle": "PC Gamer — BG3 multiclass builds",
     "sourceUrl": "https://www.pcgamer.com/baldurs-gate-3-multiclass-builds",
     "progression": [
@@ -766,7 +766,7 @@
       "BG3"
     ],
     "summary": "A Barbarian who grabs anything in reach and throws it: Tavern Brawler turns bar stools and bottles into weapons.",
-    "howItWorks": "Take Path of the Totem Warrior (Eagle) for mobility and pick Tavern Brawler for proficiency with improvised weapons and a bonus action to grapple. Rage keeps the damage high.\n\nAt the table, improvised weapons use the stats of the nearest real weapon, and thrown improvised weapons have a range of 20/60 feet. Most of this is the DM's call, so agree it before play. Strength is the main score.\n\nNo multiclass prerequisites. Differences from the game: Baldur's Gate 3 stops at level 12 and uses its own action, rest and item rules, so use this table version at your own table rather than copying a game save.",
+    "howItWorks": "Take Path of the Totem Warrior (Eagle) for mobility and pick Tavern Brawler for proficiency with improvised weapons and a bonus action to grapple. Rage keeps the damage high.\n\nAt the table, improvised weapons use the stats of the nearest real weapon, and thrown improvised weapons have a range of 20/60 feet. Most of this is the DM's call, so agree it before play. Strength is the main score.\n\nNo multiclass prerequisites.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. In the game, Tavern Brawler adds your Strength modifier to attack and damage rolls with unarmed, improvised and thrown attacks; the tabletop feat does not, and instead gives improvised-weapon and unarmed proficiency, a d4 unarmed strike and a bonus-action grapple.",
     "sourceTitle": "PC Gamer — BG3 multiclass builds",
     "sourceUrl": "https://www.pcgamer.com/baldurs-gate-3-multiclass-builds",
     "progression": [
@@ -892,7 +892,7 @@
       "support"
     ],
     "summary": "A Monk who grapples a foe and then ties them up: bound enemies are easy targets for the whole party.",
-    "howItWorks": "Hit with an Unarmed Strike and use the Grapple option. A grappled creature can then be bound with Manacles as a Utilize action (a Sleight of Hand check against DC 13), leaving it with Disadvantage on attacks, and Restrained if the manacles are fixed in place. Check with your DM if you want to use rope or a similar restraint.\n\nWarrior of the Open Hand adds Flurry of Blows effects: Addle, Push or Topple. The Grappler feat at level 4 lets you punch and grab in one hit and gives advantage against grappled targets.\n\nNo multiclass prerequisites. Dexterity and Wisdom are the main scores.",
+    "howItWorks": "Hit with an Unarmed Strike and use the Grapple option. A grappled creature can then be bound with Manacles as a Utilize action (a Dexterity (Sleight of Hand) check against DC 13). Manacles can bind an unwilling Small or Medium creature that is Grappled, Incapacitated or Restrained, and while bound it has Disadvantage on attack rolls, and is Restrained if the manacles are attached to a fixed chain or hook. Escaping needs a DC 20 Dexterity (Sleight of Hand) check as an action. Check with your DM if you want to use rope or a similar restraint.\n\nWarrior of the Open Hand adds Flurry of Blows effects: Addle, Push or Topple. The Grappler feat at level 4 lets you punch and grab in one hit and gives advantage against grappled targets.\n\nNo multiclass prerequisites. Dexterity and Wisdom are the main scores.",
     "sourceTitle": "RPGBOT — 2024 meta",
     "sourceUrl": "https://rpgbot.net/2024-dnd/2024-dnd-meta/",
     "progression": [
@@ -1069,7 +1069,7 @@
         "level": 7,
         "class": "Cleric",
         "classLevel": 7,
-        "gains": "4th-level spells"
+        "gains": "4th-level spells, Blessed Strikes"
       },
       {
         "level": 8,
@@ -1159,7 +1159,7 @@
       "caster"
     ],
     "summary": "2024 version: Paladin's Divine Smite spell with Sorcerer slots and sorcery points.",
-    "howItWorks": "In 2024 Divine Smite is a spell, cast as a bonus action when you hit with a weapon. Paladin gives you Smite free once per Long Rest from level 2 and Extra Attack at 5, and Sorcerer adds spell slots and Font of Magic to convert sorcery points into slots.\n\nSorcerer's Innate Sorcery gives a boost to spell DC, and Metamagic adds options such as Quickened Spell. Divine Smite is not a Sorcerer spell, so the Paladin side carries the weapon damage.\n\nMulticlass prerequisites: Paladin needs Strength 13 and Charisma 13; Sorcerer needs Charisma 13. Choose an origin feat from your background.",
+    "howItWorks": "In 2024 Divine Smite is a spell, cast as a bonus action when you hit with a weapon. Paladin gives you Smite free once per Long Rest from level 2 and Extra Attack at 5, and Sorcerer adds spell slots and Font of Magic to convert sorcery points into slots.\n\nSorcerer's Innate Sorcery gives a boost to spell DC, and Metamagic adds options such as Quickened Spell. Remember the 2024 rule that you can expend only one spell slot per turn to cast a spell, so Divine Smite and a leveled spell cannot both use slots on the same turn (a free Paladin's Smite or a cantrip is fine). Divine Smite is not a Sorcerer spell, so the Paladin side carries the weapon damage.\n\nMulticlass prerequisites: Paladin needs Strength 13 and Charisma 13; Sorcerer needs Charisma 13. Choose an origin feat from your background.",
     "sourceTitle": "RPGBOT — 2024 meta update",
     "sourceUrl": "https://rpgbot.net/updates-to-the-state-of-the-2024-dnd-meta/",
     "progression": [
