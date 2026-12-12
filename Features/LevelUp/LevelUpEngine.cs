@@ -26,7 +26,8 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
     [GeneratedRegex(@"^(STR|DEX|CON|INT|WIS|CHA)\s*\+\s*(\d)$", RegexOptions.IgnoreCase)]
     private static partial Regex IncreaseRegex();
 
-    private sealed record PlanContext(StepPlan Plan, ClassData? Data, int Faces);
+    /// <param name="Informational">Plan notes that only explain a count; replay does not repeat them as warnings.</param>
+    private sealed record PlanContext(StepPlan Plan, ClassData? Data, int Faces, IReadOnlySet<string>? Informational = null);
 
     private sealed record AbilityIncrease(string Key, int Amount, bool Epic);
 
@@ -47,9 +48,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         CharacterSheet sheet, string className, DndVersion edition, CancellationToken ct, string? chosenSubclass = null)
     {
         var existing = sheet.Classes.FirstOrDefault(c => string.Equals(c.Class, className, StringComparison.OrdinalIgnoreCase));
-        // A subclass picked in this very step already decides the spell picks (Eldritch Knight at Fighter 3).
-        var effectiveSubclass = !string.IsNullOrWhiteSpace(existing?.Subclass) ? existing!.Subclass
-            : ThirdCasterTables.Applies(chosenSubclass?.Trim() ?? "") ? chosenSubclass!.Trim() : "";
+        var chosen = chosenSubclass?.Trim() ?? "";
         var classLevel = (existing?.Level ?? 0) + 1;
         var totalLevel = sheet.Level + 1;
 
@@ -66,6 +65,17 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             sub = await data.GetSubclassAsync(existing.Subclass, edition, ct);
             if (sub is null) notes.Add($"{existing.Subclass} is not in the {Label(edition)} books on file");
         }
+
+        // A subclass picked in this very step already decides the spell picks (Eldritch Knight at Fighter 3).
+        var spellSub = sub;
+        if (spellSub is null && string.IsNullOrWhiteSpace(existing?.Subclass) && chosen.Length > 0)
+            spellSub = await data.GetSubclassAsync(chosen, edition, ct);
+        var subTable = SubclassSpellTable.From(spellSub, edition);
+        var effectiveSubclass = !string.IsNullOrWhiteSpace(existing?.Subclass) ? existing!.Subclass
+            : chosen.Length > 0 && (subTable is not null
+                || MulticlassSpellcasting.Classify(new ClassLevel { Class = className, Level = classLevel, Subclass = chosen }) == CasterType.Third)
+                ? chosen : "";
+        var informational = new HashSet<string>(StringComparer.Ordinal);
 
         var delta = planner.Plan(sheet, className, cd.Fields, sub, edition);
         var faces = cd.Fields.Hd?.Faces ?? 8;
@@ -129,18 +139,34 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
 
         var thirdCaster = MulticlassSpellcasting.Classify(casterClass) == CasterType.Third;
         var listClass = thirdCaster ? "Wizard" : null; // third casters pick from the Wizard list
-        var cantrips = thirdCaster
-            ? ThirdCasterTables.CantripsKnown(classLevel) - ThirdCasterTables.CantripsKnown(classLevel - 1)
-            : Diff(r => r.Cantrips);
+        // Class tables keep priority; a class whose table has no spell columns (Fighter, Rogue) reads its subclass data.
+        var classTableHasSpells = cd.Table.Any(r => r.Cantrips is not null || r.SpellsKnown is not null || r.Prepared is not null);
+        var fromSubclass = !classTableHasSpells && (subTable is not null || thirdCaster);
+        // The 2014 Arcane Trickster cantrip count includes Mage Hand, which is granted rather than picked.
+        var mageHandInCount = edition == DndVersion.Edition2014
+            && effectiveSubclass.Equals("Arcane Trickster", StringComparison.OrdinalIgnoreCase);
+        int SubCantrips(int level) => (subTable?.CantripsKnown(level) ?? 0) - (mageHandInCount && level >= 3 ? 1 : 0);
+        var cantrips = fromSubclass ? SubCantrips(classLevel) - SubCantrips(classLevel - 1) : Diff(r => r.Cantrips);
         if (cantrips > 0)
             Add(Make("cantrips", OpenChoiceKind.Spells, $"New cantrips ({cantrips})", cantrips, await Opts(ChoiceListKind.Cantrip, 0, listClass)));
 
         var spellCount = 0;
-        if (thirdCaster)
+        if (fromSubclass)
         {
-            spellCount = ThirdCasterTables.SpellsKnown(classLevel) - ThirdCasterTables.SpellsKnown(classLevel - 1);
-            notes.Add($"Counts from the {ThirdCasterTables.Source(edition)} ({casterClass.Subclass})");
-            if (ThirdCasterTables.SchoolNote(casterClass.Subclass, edition) is { } school) notes.Add(school);
+            if (subTable is null)
+                notes.Add($"The {casterClass.Subclass} cantrip and spell counts are not on file; none are offered");
+            else
+            {
+                spellCount = subTable.SpellsKnown(classLevel) - subTable.SpellsKnown(classLevel - 1);
+                var source = $"Counts from the {subTable.Source} {casterClass.Subclass} table";
+                notes.Add(source);
+                informational.Add(source);
+                if (SubclassSpellTable.SchoolNote(casterClass.Subclass, edition) is { } school)
+                {
+                    notes.Add(school);
+                    informational.Add(school);
+                }
+            }
         }
         else if (isCaster)
         {
@@ -164,7 +190,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         }
 
         var plan = new StepPlan(totalLevel, className, classLevel, hp, delta.FeaturesGained, choices, notes);
-        return new PlanContext(plan, cd, faces);
+        return new PlanContext(plan, cd, faces, informational);
 
         async Task AddClassSpecificAsync(string marker)
         {
@@ -334,7 +360,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 continue;
             }
 
-            foreach (var n in plan.Notes) warnings.Add(n);
+            foreach (var n in plan.Notes.Where(n => ctx.Informational?.Contains(n) != true)) warnings.Add(n);
             hpLevels.Add((ctx.Faces, level == 1 && !isBaseline));
             foreach (var f in plan.Features)
                 AddFeature(w, f.Name, string.IsNullOrEmpty(f.Source) ? $"{cl.Class} {cl.Level}" : $"{f.Source}, {cl.Class} {cl.Level}");
@@ -351,6 +377,10 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 }
                 await ApplyChoiceAsync(w, cl, level, choice, value.Trim(), edition, increases, dropped, ct);
             }
+
+            // Arcane Trickster always knows Mage Hand (2014 and 2024); it is granted, not one of the picks.
+            if (cl.Subclass.Equals("Arcane Trickster", StringComparison.OrdinalIgnoreCase))
+                AddUnique(w.SpellsKnown, "Mage Hand");
 
             var swapOut = step.Choices.GetValueOrDefault("swapOut");
             var swapIn = step.Choices.GetValueOrDefault("swapIn");

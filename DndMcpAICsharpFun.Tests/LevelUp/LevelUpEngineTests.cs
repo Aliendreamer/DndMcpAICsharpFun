@@ -54,8 +54,31 @@ public sealed class LevelUpEngineTests
         public Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct) =>
             Task.FromResult(_classes.GetValueOrDefault((className, edition)));
 
+        // The third-caster subclasses with the real 5etools shapes (class-fighter.json / class-rogue.json).
+        private const string Progression =
+            "\"cantripProgression\":[0,0,2,2,2,2,2,2,2,3,3,3,3,3,3,3,3,3,3,3],\"casterProgression\":\"1/3\"";
+        private const string Counts = "[0,0,3,4,4,4,5,6,6,7,8,8,9,10,10,11,11,11,12,13]";
+
+        private static string Groups(string subclass, string source, string label) =>
+            $$"""
+            "subclassTableGroups":[{"subclasses":[{"name":"{{subclass}}","source":"{{source}}"}],"colLabels":["{@filter {{label}}|spells|subclass=X}"],"rows":[[0],[0],[3],[4],[4],[4],[5],[6],[6],[7],[8],[8],[9],[10],[10],[11],[11],[11],[12],[13]]}]
+            """;
+
+        private static readonly Dictionary<(string, DndVersion), string> Subclasses = new()
+        {
+            [("Eldritch Knight", DndVersion.Edition2014)] =
+                $$"""{"className":"Fighter","source":"PHB",{{Progression}},"spellsKnownProgression":{{Counts}}}""",
+            [("Arcane Trickster", DndVersion.Edition2014)] =
+                $$"""{"className":"Rogue","source":"PHB","cantripProgression":[0,0,3,3,3,3,3,3,3,4,4,4,4,4,4,4,4,4,4,4],"spellsKnownProgression":{{Counts}}}""",
+            [("Eldritch Knight", DndVersion.Edition2024)] =
+                $$"""{"className":"Fighter","source":"XPHB",{{Progression}},{{Groups("Eldritch Knight", "XPHB", "Spells Prepared")}}}""",
+            [("Arcane Trickster", DndVersion.Edition2024)] =
+                $$"""{"className":"Rogue","source":"XPHB",{{Progression}},{{Groups("Arcane Trickster", "XPHB", "Prepared Spells")}}}""",
+        };
+
         public Task<SubclassFields?> GetSubclassAsync(string subclass, DndVersion edition, CancellationToken ct) =>
-            Task.FromResult<SubclassFields?>(null);
+            Task.FromResult(Subclasses.TryGetValue((subclass, edition), out var json)
+                ? JsonSerializer.Deserialize<SubclassFields>(json) : null);
 
         public Task<IReadOnlyList<CitedOption>> OptionsAsync(
             ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct)
@@ -64,7 +87,8 @@ public sealed class LevelUpEngineTests
             {
                 ChoiceListKind.Feat => [new("feat.alert", "Alert", "PHB p.165"), new("feat.lucky", "Lucky", "PHB p.167")],
                 ChoiceListKind.EpicBoon => [new("feat.fate", "Boon of Fate", "XPHB p.200")],
-                ChoiceListKind.Subclass => [new("sub.champion", "Champion", "PHB p.72"), new("sub.draconic", "Draconic Bloodline", "PHB p.102")],
+                ChoiceListKind.Subclass => [new("sub.champion", "Champion", "PHB p.72"), new("sub.draconic", "Draconic Bloodline", "PHB p.102"),
+                    new("sub.ek", "Eldritch Knight", "PHB p.74"), new("sub.at", "Arcane Trickster", "PHB p.97")],
                 ChoiceListKind.FightingStyle => [new("fs.defense", "Defense", "PHB p.72")],
                 ChoiceListKind.Cantrip => [.. Enumerable.Range(1, 5).Select(i => new CitedOption($"c{i}", $"Cantrip {i}", "PHB"))],
                 ChoiceListKind.Spell => [.. Enumerable.Range(1, 4).Select(i => new CitedOption($"s{spellLevel}-{i}", $"Spell {spellLevel}.{i}", "PHB"))],
@@ -345,27 +369,51 @@ public sealed class LevelUpEngineTests
     }
 
     [Fact]
-    public async Task ThirdCasters_UseSubclassTables_AndNonCastersGetNoTableNote()
+    public async Task EldritchKnight2014_Fighter3_CountsFromSubclassData()
     {
         var engine = Engine();
         var ek3 = await engine.PlanStepAsync(Sheet("Fighter", "", 2), "Fighter", DndVersion.Edition2014, Ct, "Eldritch Knight");
         ek3.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(2);
         ek3.Choices.Single(c => c.Key == "spells").Count.Should().Be(3);
         ek3.Notes.Should().Contain(n => n.Contains("abjuration or evocation, except at levels 3, 8, 14 and 20"));
-        ek3.Notes.Should().Contain(n => n.Contains("PHB 2014 subclass table"));
+        ek3.Notes.Should().Contain(n => n.Contains("PHB Eldritch Knight table"));
         ek3.Notes.Should().NotContain(n => n.Contains("progression table"));
 
         var ek4 = await engine.PlanStepAsync(Sheet("Fighter", "Eldritch Knight", 3), "Fighter", DndVersion.Edition2014, Ct);
         ek4.Choices.Single(c => c.Key == "spells").Count.Should().Be(1);
         ek4.Choices.Should().NotContain(c => c.Key == "cantrips");
 
+        var plain = await engine.PlanStepAsync(Sheet("Fighter", "Champion", 3), "Fighter", DndVersion.Edition2014, Ct);
+        plain.Notes.Should().NotContain(n => n.Contains("progression table") || n.Contains("Counts from"));
+    }
+
+    [Fact]
+    public async Task ArcaneTrickster2024_Rogue3_PreparedFromTableGroups()
+    {
+        var engine = Engine();
         var at24 = await engine.PlanStepAsync(Sheet("Rogue", "", 2), "Rogue", DndVersion.Edition2024, Ct, "Arcane Trickster");
         at24.Choices.Single(c => c.Key == "spells").Count.Should().Be(3);
-        at24.Notes.Should().Contain(n => n.Contains("PHB 2024 subclass table"));
+        at24.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(2);
+        at24.Notes.Should().Contain(n => n.Contains("XPHB Arcane Trickster table"));
         at24.Notes.Should().NotContain(n => n.Contains("except at levels"));
+    }
 
-        var plain = await engine.PlanStepAsync(Sheet("Fighter", "Champion", 3), "Fighter", DndVersion.Edition2014, Ct);
-        plain.Notes.Should().NotContain(n => n.Contains("progression table"));
+    [Fact]
+    public async Task ArcaneTrickster2014_MageHandIsGrantedNotPicked_AndNoteIsNotAReplayWarning()
+    {
+        var engine = Engine();
+        var at3 = await engine.PlanStepAsync(Sheet("Rogue", "", 2), "Rogue", DndVersion.Edition2014, Ct, "Arcane Trickster");
+        at3.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(2); // 3 on the table, one of them Mage Hand
+
+        var sheet = Sheet("Rogue", "", 2);
+        sheet.Baseline = Sheet("Rogue", "", 2);
+        sheet.LevelHistory.Add(Step("Rogue", ("subclass", "Arcane Trickster"), ("cantrips", "Cantrip 1,Cantrip 2"),
+            ("spells", "Spell 1.1,Spell 1.2,Spell 1.3")));
+        var result = await engine.ReplayAsync(sheet, DndVersion.Edition2014, Ct);
+
+        result.Dropped.Should().BeEmpty();
+        result.Sheet.SpellsKnown.Should().Contain("Mage Hand").And.Contain("Cantrip 1");
+        result.Warnings.Should().NotContain(w => w.Contains("Counts from") || w.Contains("except at levels"));
     }
 
     [Fact]

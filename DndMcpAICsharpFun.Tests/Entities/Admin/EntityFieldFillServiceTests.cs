@@ -192,6 +192,88 @@ public sealed class EntityFieldFillServiceTests : IDisposable
         Assert.Equal(afterFirst, File.ReadAllText(_canonicalPath));
     }
 
+    private static string Envelope(string id, string type, string name, string fields, string dataSource) => $$"""
+        { "id": "{{id}}", "type": "{{type}}", "name": "{{name}}", "sourceBook": "PHB",
+          "edition": "Edition2014", "page": 1,
+          "firstAppearedIn": { "book": "PHB", "edition": "Edition2014", "page": 1 },
+          "revisedIn": [], "settingTags": [], "canonicalText": "",
+          "fields": {{fields}}, "dataSource": "{{dataSource}}", "srd": false, "srd52": false,
+          "basicRules2024": false, "needsReview": false, "disposition": "Accepted", "keywords": [] }
+        """;
+
+    private void Seed(string fivetoolsClassFile, params string[] entities)
+    {
+        File.WriteAllText(Path.Combine(_fivetoolsDir, "class", "class-barbarian.json"), fivetoolsClassFile);
+        File.WriteAllText(_canonicalPath, $$"""
+        {
+          "schemaVersion": "1",
+          "book": { "sourceBook": "PHB", "edition": "Edition2014", "fileHash": "", "displayName": "Player's Handbook 2014" },
+          "entities": [ {{string.Join(",", entities)}} ]
+        }
+        """);
+    }
+
+    private const string ProgressionFixture = """
+        {
+          "class": [
+            { "name": "Barbarian", "source": "PHB", "hd": { "number": 1, "faces": 12 },
+              "cantripProgression": [1, 2], "spellsKnownProgression": [3, 4] }
+          ],
+          "subclass": [
+            { "name": "Path of the Berserker", "shortName": "Berserker", "source": "PHB", "className": "Barbarian",
+              "classSource": "PHB", "casterProgression": "1/3", "cantripProgression": [0, 0, 2],
+              "spellsKnownProgression": [0, 0, 3], "subclassFeatures": [ "Frenzy|Barbarian||Berserker||3" ] }
+          ]
+        }
+        """;
+
+    [Fact]
+    public async Task FillFields_ProgrammaticSubclass_GetsMissingProgressionOnly()
+    {
+        Seed(ProgressionFixture, Envelope("phb14.subclass.berserker", "Subclass", "Path of the Berserker",
+            """{ "className": "Barbarian", "spellsKnownProgression": [9, 9, 9] }""", DataSources.Programmatic));
+
+        var result = await _service.FillAsync(Record(SourceKey), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, result.FilledByType.GetValueOrDefault(EntityType.Subclass));
+        var file = await _loader.LoadAsync(_canonicalPath, TestContext.Current.CancellationToken);
+        var f = file.Entities.Single().Fields;
+        Assert.Equal(2, f.GetProperty("cantripProgression")[2].GetInt32());     // missing, filled
+        Assert.Equal("1/3", f.GetProperty("casterProgression").GetString());   // missing, filled
+        Assert.Equal(9, f.GetProperty("spellsKnownProgression")[0].GetInt32()); // present, never overwritten
+        Assert.False(f.TryGetProperty("subclassFeatures", out _));              // not in the progression subset
+    }
+
+    [Fact]
+    public async Task FillFields_ProgrammaticClass_ExistingFieldNotOverwritten()
+    {
+        Seed(ProgressionFixture, Envelope("phb14.class.barbarian", "Class", "Barbarian",
+            """{ "cantripProgression": [7, 7] }""", DataSources.Programmatic));
+
+        await _service.FillAsync(Record(SourceKey), TestContext.Current.CancellationToken);
+
+        var file = await _loader.LoadAsync(_canonicalPath, TestContext.Current.CancellationToken);
+        var f = file.Entities.Single().Fields;
+        Assert.Equal(7, f.GetProperty("cantripProgression")[0].GetInt32());
+        Assert.Equal(3, f.GetProperty("spellsKnownProgression")[0].GetInt32());
+        Assert.False(f.TryGetProperty("hd", out _)); // outside the progression subset: still skipped for programmatic
+    }
+
+    [Fact]
+    public async Task FillFields_ProgrammaticSpell_StillSkipped()
+    {
+        Seed("""{ "class": [] }""", Envelope("phb14.spell.fireball", "Spell", "Fireball", """{ "entries": [] }""", DataSources.Programmatic));
+        Directory.CreateDirectory(Path.Combine(_fivetoolsDir, "spells"));
+        File.WriteAllText(Path.Combine(_fivetoolsDir, "spells", "spells-phb.json"),
+            """{ "spell": [ { "name": "Fireball", "source": "PHB", "level": 3, "school": "V" } ] }""");
+        var before = File.ReadAllText(_canonicalPath);
+
+        var result = await _service.FillAsync(Record(SourceKey), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, result.EntitiesTouched);
+        Assert.Equal(before, File.ReadAllText(_canonicalPath));
+    }
+
     /// <summary>
     /// Real-data spot check (don't trust the fixture): the actual corpus file backing the Class/Subclass
     /// registry entries really does carry the allowlisted "hd"/"classFeatures" fields, so the field-fill has

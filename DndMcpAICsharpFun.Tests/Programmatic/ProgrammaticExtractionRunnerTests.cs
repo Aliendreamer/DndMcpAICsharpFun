@@ -73,7 +73,9 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
             PollInterval = TimeSpan.FromMilliseconds(5),
             Timeout = timeout ?? TimeSpan.FromSeconds(30),
         }),
-        new CanonicalJsonWriter(), new CanonicalJsonLoader(), _store, _locks, NullLogger<ProgrammaticExtractionRunner>.Instance, deleteFile);
+        new CanonicalJsonWriter(), new CanonicalJsonLoader(),
+        new EntityFieldFillService(new CanonicalJsonLoader(), new CanonicalJsonWriter(), _dir, Path.Combine(_dir, "5etools")),
+        _store, _locks, NullLogger<ProgrammaticExtractionRunner>.Instance, deleteFile);
 
     private string P(string name) => Path.Combine(_dir, name);
 
@@ -113,6 +115,31 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         ents[0].GetProperty("provenance").GetProperty("pages")[0].GetProperty("boxes")[0]
             .GetProperty("x1").GetDouble().Should().Be(3);
         await _ingestion.Received(1).IngestEntitiesAsync(1, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Success_fills_spell_progressions_before_ingesting()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "5etools", "class"));
+        File.WriteAllText(Path.Combine(_dir, "5etools", "class", "class-fighter.json"), """
+            { "class": [], "subclass": [ { "name": "Eldritch Knight", "source": "MM", "className": "Fighter",
+              "casterProgression": "1/3", "cantripProgression": [0, 0, 2], "spellsKnownProgression": [0, 0, 3] } ] }
+            """);
+        var knight = new ExtractedEntity("mm14.subclass.eldritch-knight", EntityType.Subclass, "Eldritch Knight", 10, "text",
+            J("""{"className":"Fighter"}"""), [new EntityCheck("c", true, "")],
+            new EntityProvenance([new ProvenancePage(10, [new PageBox(1, 2, 3, 4)])]));
+        _client.GetResultAsync("job1", Arg.Any<CancellationToken>()).Returns(new ExtractorResult([knight], J("""{"pages":2}""")));
+        string? atIngest = null;
+        _ingestion.When(i => i.IngestEntitiesAsync(1, Arg.Any<CancellationToken>()))
+            .Do(_ => atIngest = File.ReadAllText(P("mm14.json")));
+
+        await Runner().RunAsync(1, TestContext.Current.CancellationToken);
+
+        atIngest.Should().NotBeNull();
+        var fields = JsonDocument.Parse(atIngest!).RootElement.GetProperty("entities")[0].GetProperty("fields");
+        fields.GetProperty("cantripProgression")[2].GetInt32().Should().Be(2);
+        fields.GetProperty("spellsKnownProgression")[2].GetInt32().Should().Be(3);
+        fields.GetProperty("casterProgression").GetString().Should().Be("1/3");
     }
 
     [Fact]

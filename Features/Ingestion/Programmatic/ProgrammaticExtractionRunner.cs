@@ -52,6 +52,7 @@ public sealed partial class ProgrammaticExtractionRunner(
     IOptions<BookExtractorOptions> extractorOptions,
     CanonicalJsonWriter writer,
     CanonicalJsonLoader loader,
+    EntityFieldFillService fieldFill,
     IEntityVectorStore entityStore,
     CanonicalBookLocks locks,
     ILogger<ProgrammaticExtractionRunner> logger,
@@ -168,6 +169,17 @@ public sealed partial class ProgrammaticExtractionRunner(
             throw new PartialSwapException(bookId, ex);
         }
 
+        // The new canonical replaced the filled one: fill the spell progressions (and any other allowlisted 5etools
+        // fields) back in before ingesting. Deterministic and fill-missing-only; a failure must not fail the extraction.
+        try
+        {
+            await fieldFill.FillAsync(record, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogFillFailed(logger, ex, bookId);
+        }
+
         // No rollback: the old data is known-wrong. If ingestion fails the new canonical file stays in place
         // and the admin re-runs ingest-entities to bring dnd_entities in line.
         try
@@ -245,6 +257,10 @@ public sealed partial class ProgrammaticExtractionRunner(
     [LoggerMessage(Level = LogLevel.Error,
         Message = "Book {BookId}: the new canonical file is in place, but ingestion failed; dnd_entities is stale. Run POST /admin/books/{BookId}/ingest-entities to retry")]
     private static partial void LogIngestAfterSwapFailed(ILogger logger, Exception ex, int bookId);
+
+    [LoggerMessage(Level = LogLevel.Error,
+        Message = "Book {BookId}: 5etools field-fill failed after the canonical swap; the canonical is unfilled. Run POST /admin/books/{BookId}/fill-fields")]
+    private static partial void LogFillFailed(ILogger logger, Exception ex, int bookId);
 
     [LoggerMessage(Level = LogLevel.Information,
         Message = "Book {BookId}: programmatic extraction done — {Entities} entities ({Accepted} accepted, {NeedsReview} needs review, {Orphans} orphaned overrides, {Retired} retired, {Moved} moved)")]

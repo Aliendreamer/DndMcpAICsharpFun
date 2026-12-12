@@ -14,4 +14,8 @@ public sealed record ClassFields(
     [property: JsonPropertyName("classFeatures")] IReadOnlyList<JsonElement>? ClassFeatures,
     [property: JsonPropertyName("multiclassing")] JsonElement? Multiclassing,
     [property: JsonPropertyName("entries")] IReadOnlyList<JsonElement>? Entries,
-    [property: JsonPropertyName("subclassTitle")] string? SubclassTitle);
+    [property: JsonPropertyName("subclassTitle")] string? SubclassTitle,
+    [property: JsonPropertyName("casterProgression")] string? CasterProgression = null,
+    [property: JsonPropertyName("cantripProgression")] JsonElement? CantripProgression = null,
+    [property: JsonPropertyName("spellsKnownProgression")] JsonElement? SpellsKnownProgression = null,
+    [property: JsonPropertyName("subclassTableGroups")] JsonElement? SubclassTableGroups = null);
