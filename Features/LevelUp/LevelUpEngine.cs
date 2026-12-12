@@ -17,7 +17,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
     public const int MaxLevel = 20;
 
     private static readonly HashSet<string> ClassSpecificKeys =
-        new(["fightingStyle", "maneuvers", "metamagic", "invocations"], StringComparer.Ordinal);
+        new(["fightingStyle", "maneuvers", "metamagic", "invocations", "weaponMastery"], StringComparer.Ordinal);
     private static readonly HashSet<string> PreparedCasters2024 =
         new(["Bard", "Ranger", "Sorcerer", "Warlock"], StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> NoPickCasters =
@@ -136,6 +136,19 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         var invocationDiff = Diff(r => r.InvocationsKnown);
         if (invocationDiff > 0)
             Add(Make("invocations", OpenChoiceKind.ClassSpecific, "Eldritch Invocation", invocationDiff, await Opts(ChoiceListKind.Invocation)));
+
+        // 2024 Weapon Mastery: the class table's column says how many kinds are known (the new ones this level);
+        // there are no weapon-property entities to cite, so the picks are typed. Without the column the pick is still
+        // asked for (no count) on the level whose features name it.
+        if (edition == DndVersion.Edition2024)
+        {
+            var masteryDiff = Diff(r => r.WeaponMastery);
+            var masteryFeature = delta.FeaturesGained.Any(f => f.Name.Contains("Weapon Mastery", StringComparison.OrdinalIgnoreCase));
+            var hasColumn = cd.Table.Any(r => r.WeaponMastery is not null);
+            if (masteryDiff > 0 || (masteryFeature && !hasColumn))
+                Add(Make("weaponMastery", OpenChoiceKind.ClassSpecific,
+                    "Weapon Mastery", Math.Max(1, masteryDiff), []));
+        }
 
         var thirdCaster = MulticlassSpellcasting.Classify(casterClass) == CasterType.Third;
         var listClass = thirdCaster ? "Wizard" : null; // third casters pick from the Wizard list
@@ -470,6 +483,10 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                         dropped.Add(new DroppedChoice(level, choice.Key, s, "Expertise needs a skill the hero is proficient in"));
                     else AddFeature(w, $"Expertise: {s}", source);
                 }
+                break;
+
+            case "weaponMastery":
+                foreach (var s in Split(value)) AddFeature(w, $"Weapon Mastery: {s}", source);
                 break;
 
             default: // fightingStyle, maneuvers, metamagic, invocations

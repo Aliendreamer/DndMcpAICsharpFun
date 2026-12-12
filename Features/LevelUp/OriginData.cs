@@ -7,15 +7,25 @@ using DndMcpAICsharpFun.Features.Retrieval.Entities;
 
 namespace DndMcpAICsharpFun.Features.LevelUp;
 
-/// <summary>A species (or subrace) as the corpus has it: fixed ability bonuses, a "choose" block, and grants.</summary>
+/// <summary>A grant the book leaves to the player ("two languages of your choice"). <c>Kind</c> is "Language",
+/// "Tool" or "Skill"; <c>Hint</c> is the book's own list text, if any. The form takes it as free text.</summary>
+public sealed record OpenGrant(string Kind, int Count, string Hint);
+
+/// <summary>A species (or subrace) as the corpus has it: fixed ability bonuses, a "choose" block, and grants.
+/// <c>ChooseAmounts</c> holds the bonus of each pick (1,1 for "+1 to two others"; 2,1 for a weighted block).</summary>
 public sealed record SpeciesInfo(
     string Name,
     IReadOnlyDictionary<string, int> FixedIncreases,
-    int ChooseCount,
+    IReadOnlyList<int> ChooseAmounts,
     IReadOnlyList<string> ChooseFrom,
     IReadOnlyList<string> Languages,
     IReadOnlyList<string> Skills,
-    IReadOnlyList<string> Traits);
+    IReadOnlyList<string> Traits,
+    IReadOnlyList<OpenGrant>? Open = null)
+{
+    public int ChooseCount => ChooseAmounts.Count;
+    public IReadOnlyList<OpenGrant> OpenGrants => Open ?? [];
+}
 
 /// <summary>A background as the corpus has it.</summary>
 public sealed record BackgroundInfo(
@@ -23,7 +33,11 @@ public sealed record BackgroundInfo(
     IReadOnlyList<string> Skills,
     IReadOnlyList<string> Tools,
     IReadOnlyList<string> Languages,
-    string? FeatureName);
+    string? FeatureName,
+    IReadOnlyList<OpenGrant>? Open = null)
+{
+    public IReadOnlyList<OpenGrant> OpenGrants => Open ?? [];
+}
 
 /// <summary>Species, subrace and background details for hero creation, all from the corpus.</summary>
 public interface IOriginData
@@ -40,6 +54,13 @@ public interface IOriginData
 
 public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOriginData
 {
+    private const int LookupTopK = 20;
+
+    // Racial entries that describe the species but are not traits a sheet should list.
+    private static readonly HashSet<string> NotTraits = new(
+        ["Age", "Size", "Speed", "Alignment", "Language", "Languages", "Creature Type", "Ability Score Increase",
+         "Ability Score Increases"], StringComparer.OrdinalIgnoreCase);
+
     private static EntitySearchQuery Query(string text, EntityType type, string edition, int topK) =>
         new(text, type, null, edition, null, null, null, null, null, null, null, topK);
 
@@ -47,7 +68,7 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
         var ed = edition.ToString();
-        var hits = await retrieval.SearchDiagnosticAsync(Query(name, type, ed, 5), ct);
+        var hits = await retrieval.SearchDiagnosticAsync(Query(name, type, ed, LookupTopK), ct);
         return hits.FirstOrDefault(h => string.Equals(h.Name, name, StringComparison.OrdinalIgnoreCase)
             && string.Equals(h.Edition, ed, StringComparison.OrdinalIgnoreCase));
     }
@@ -78,7 +99,7 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
         var ed = DndVersion.Edition2014.ToString();
-        var hits = await retrieval.SearchDiagnosticAsync(Query(name, EntityType.Subrace, ed, 20), ct);
+        var hits = await retrieval.SearchDiagnosticAsync(Query(name, EntityType.Subrace, ed, LookupTopK), ct);
         var hit = hits.FirstOrDefault(h => string.Equals(h.Name, name, StringComparison.OrdinalIgnoreCase)
             && string.Equals(h.Edition, ed, StringComparison.OrdinalIgnoreCase)
             && h.Fields.ValueKind == JsonValueKind.Object
@@ -90,8 +111,11 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
     public async Task<BackgroundInfo?> GetBackgroundAsync(string name, DndVersion edition, CancellationToken ct)
     {
         var hit = await FindAsync(name, EntityType.Background, edition, ct);
-        if (hit is null) return null;
-        var f = hit.Fields;
+        return hit is null ? null : ParseBackground(hit.Name, hit.Fields);
+    }
+
+    internal static BackgroundInfo ParseBackground(string name, JsonElement f)
+    {
         string? feature = null;
         if (f.ValueKind == JsonValueKind.Object && f.TryGetProperty("entries", out var entries) && entries.ValueKind == JsonValueKind.Array)
             foreach (var e in entries.EnumerateArray())
@@ -101,25 +125,36 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
                     feature = n.GetString()!["Feature:".Length..].Trim();
                     break;
                 }
-        return new BackgroundInfo(hit.Name, TrueKeys(f, "skillProficiencies"), TrueKeys(f, "toolProficiencies"),
-            TrueKeys(f, "languageProficiencies"), feature);
+        return new BackgroundInfo(name, TrueKeys(f, "skillProficiencies"), TrueKeys(f, "toolProficiencies"),
+            TrueKeys(f, "languageProficiencies"), feature,
+            [.. OpenGrants(f, "skillProficiencies", "Skill"), .. OpenGrants(f, "toolProficiencies", "Tool"),
+             .. OpenGrants(f, "languageProficiencies", "Language")]);
     }
 
     internal static SpeciesInfo ParseSpecies(string name, JsonElement fields)
     {
         var ability = new List<JsonElement>();
-        var chooseCount = 0;
-        var chooseFrom = new List<string>();
+        List<int> chooseAmounts = [];
+        List<string> chooseFrom = [];
         if (fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty("ability", out var arr) && arr.ValueKind == JsonValueKind.Array)
             foreach (var el in arr.EnumerateArray())
             {
                 ability.Add(el.Clone());
-                if (el.ValueKind == JsonValueKind.Object && el.TryGetProperty("choose", out var choose)
-                    && choose.ValueKind == JsonValueKind.Object && choose.TryGetProperty("from", out var from)
-                    && from.ValueKind == JsonValueKind.Array)
+                if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty("choose", out var choose) || choose.ValueKind != JsonValueKind.Object)
+                    continue;
+                if (choose.TryGetProperty("weighted", out var weighted) && weighted.ValueKind == JsonValueKind.Object)
                 {
-                    chooseFrom = [.. from.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!.ToUpperInvariant())];
-                    chooseCount = choose.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 1;
+                    chooseFrom = Upper(weighted, "from");
+                    chooseAmounts = weighted.TryGetProperty("weights", out var w) && w.ValueKind == JsonValueKind.Array
+                        ? [.. w.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Number).Select(x => x.GetInt32())]
+                        : [];
+                }
+                else if (choose.TryGetProperty("from", out _))
+                {
+                    chooseFrom = Upper(choose, "from");
+                    var count = choose.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 1;
+                    var amount = choose.TryGetProperty("amount", out var a) && a.ValueKind == JsonValueKind.Number ? a.GetInt32() : 1;
+                    chooseAmounts = [.. Enumerable.Repeat(amount, Math.Max(0, count))];
                 }
             }
 
@@ -127,13 +162,22 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
         var traits = new List<string>();
         if (fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty("entries", out var entries) && entries.ValueKind == JsonValueKind.Array)
             foreach (var e in entries.EnumerateArray())
-                if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String)
+                if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String
+                    && !NotTraits.Contains(n.GetString()!.Trim()))
                     traits.Add(n.GetString()!);
-        return new SpeciesInfo(name, OriginRules.SpeciesIncreases2014(race), chooseCount, chooseFrom,
-            TrueKeys(fields, "languageProficiencies"), TrueKeys(fields, "skillProficiencies"), traits);
+        return new SpeciesInfo(name, OriginRules.SpeciesIncreases2014(race), chooseAmounts, chooseFrom,
+            TrueKeys(fields, "languageProficiencies"), TrueKeys(fields, "skillProficiencies"), traits,
+            [.. OpenGrants(fields, "skillProficiencies", "Skill"), .. OpenGrants(fields, "languageProficiencies", "Language"),
+             .. OpenGrants(fields, "toolProficiencies", "Tool")]);
     }
 
-    /// <summary>Names granted outright by a 5etools proficiency array ({"insight": true}); "any"/"choose" blocks are skipped.</summary>
+    private static List<string> Upper(JsonElement block, string property) =>
+        block.TryGetProperty(property, out var from) && from.ValueKind == JsonValueKind.Array
+            ? [.. from.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!.ToUpperInvariant())]
+            : [];
+
+    /// <summary>Names granted outright by a 5etools proficiency array ({"insight": true}); "any"/"choose" blocks are
+    /// not names, see <see cref="OpenGrants"/>.</summary>
     internal static IReadOnlyList<string> TrueKeys(JsonElement fields, string property)
     {
         var result = new List<string>();
@@ -145,6 +189,32 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
             foreach (var p in el.EnumerateObject())
                 if (p.Value.ValueKind == JsonValueKind.True && !p.Name.StartsWith("any", StringComparison.OrdinalIgnoreCase))
                     result.Add(TitleCase(p.Name));
+        }
+        return result;
+    }
+
+    /// <summary>Picks the book leaves open: {"anyStandard": 2}, {"anyMusicalInstrument": 1} or a "choose" block.</summary>
+    internal static IReadOnlyList<OpenGrant> OpenGrants(JsonElement fields, string property, string kind)
+    {
+        var result = new List<OpenGrant>();
+        if (fields.ValueKind != JsonValueKind.Object || !fields.TryGetProperty(property, out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return result;
+        foreach (var el in arr.EnumerateArray())
+        {
+            if (el.ValueKind != JsonValueKind.Object) continue;
+            foreach (var p in el.EnumerateObject())
+            {
+                if (p.Name.StartsWith("any", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.Number)
+                    result.Add(new OpenGrant(kind, p.Value.GetInt32(), ""));
+                else if (p.Name == "choose" && p.Value.ValueKind == JsonValueKind.Object)
+                {
+                    var count = p.Value.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 1;
+                    var from = p.Value.TryGetProperty("from", out var f) && f.ValueKind == JsonValueKind.Array
+                        ? string.Join(", ", f.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => TitleCase(e.GetString()!)))
+                        : "";
+                    result.Add(new OpenGrant(kind, count, from.Length > 0 ? $"from: {from}" : ""));
+                }
+            }
         }
         return result;
     }

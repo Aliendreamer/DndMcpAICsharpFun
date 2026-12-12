@@ -44,7 +44,11 @@
             </label>
 
             <label>Species
-                @if (_species.Count > 0)
+                @if (_listsLoading)
+                {
+                    <select disabled><option>Loading…</option></select>
+                }
+                else if (_species.Count > 0)
                 {
                     <select value="@_speciesName" disabled="@_busy" @onchange="OnSpeciesChangedAsync">
                         <option value="">Choose…</option>
@@ -74,7 +78,11 @@
             }
 
             <label>Background
-                @if (_backgrounds.Count > 0)
+                @if (_listsLoading)
+                {
+                    <select disabled><option>Loading…</option></select>
+                }
+                else if (_backgrounds.Count > 0)
                 {
                     <select value="@_background" disabled="@_busy" @onchange="OnBackgroundChangedAsync">
                         <option value="">Choose…</option>
@@ -162,7 +170,7 @@
                     }
                     @if (_chooseCount > 0)
                     {
-                        <p class="muted">Choose @_chooseCount more (+1 each, all different)</p>
+                        <p class="muted">Choose @_chooseCount more (@string.Join(", ", _chooseAmounts.Select(a => $"+{a}")), all different)</p>
                         @for (var i = 0; i < _chooseCount; i++)
                         {
                             var idx = i;
@@ -175,28 +183,47 @@
                 }
             </fieldset>
 
+            @{
+                var open = OpenGrants();
+            }
+            @if (open.Count > 0)
+            {
+                <fieldset class="hero-create-group" disabled="@_busy">
+                    <legend>Also yours to choose</legend>
+                    @for (var i = 0; i < open.Count; i++)
+                    {
+                        var idx = i;
+                        var g = open[idx];
+                        <label>Your @g.Source also lets you choose: @g.Grant.Count @(g.Grant.Kind.ToLowerInvariant())@(g.Grant.Count > 1 ? "s" : "")@(g.Grant.Hint.Length > 0 ? $" ({g.Grant.Hint})" : "")
+                            <span class="muted">Not in the books on file: type your pick@(g.Grant.Count > 1 ? " (separate with commas)" : "")</span>
+                            <input type="text" value="@Extra(idx)" @onchange="e => _extra[idx] = e.Value?.ToString() ?? string.Empty" />
+                        </label>
+                    }
+                </fieldset>
+            }
+
             @if (_error is not null)
             {
                 <p class="error" role="alert">@_error</p>
             }
             <div class="hero-create-actions">
-                <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="CreateAsync">Create hero</button>
+                <button type="button" class="btn btn--primary" disabled="@(_busy || _planning || _listsLoading)" @onclick="CreateAsync">Create hero</button>
                 <a class="btn btn--ghost" href="/heroes">Cancel</a>
             </div>
         </div>
 
         <div class="hero-create-step">
-            @if (_plan is null)
+            @if (_planning)
             {
-                <p class="muted">@(_planError ?? "Loading level 1…")</p>
+                <p class="muted" role="status">Loading level 1 for @_class…</p>
             }
-            else
+            @if (_planError is not null)
             {
-                @if (_planError is not null)
-                {
-                    <p class="error" role="alert">@_planError</p>
-                }
-                <LevelStepPanel Plan="_plan" Answers="_choices" Disabled="_busy" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
+                <p class="error" role="alert">@_planError</p>
+            }
+            @if (_plan is not null)
+            {
+                <LevelStepPanel Plan="_plan" Answers="_choices" Disabled="@(_busy || _planning)" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
             }
         </div>
     </div>
@@ -209,6 +236,8 @@
 
     private long _userId;
     private bool _busy;
+    private bool _planning = true;
+    private bool _listsLoading = true;
     private string? _error;
     private string? _planError;
 
@@ -234,11 +263,16 @@
     private bool _allOnes;
     private IReadOnlyDictionary<string, int> _fixedIncreases = new Dictionary<string, int>();
     private int _chooseCount;
+    private IReadOnlyList<int> _chooseAmounts = [];
     private IReadOnlyList<string> _chooseFrom = [];
     private string[] _picks = [];
 
+    private BackgroundInfo? _bgInfo;
+    private readonly Dictionary<int, string> _extra = new();
+
     private StepPlan? _plan;
     private int _planVersion;
+    private int _planToken;
     private readonly Dictionary<string, string> _choices = new();
 
     private bool UsesPickedIncreases => _edition == DndVersion.Edition2024 || _custom;
@@ -253,26 +287,32 @@
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         _class = MulticlassRules.KnownClassesFor(_edition)[0];
-        await LoadListsAsync();
-        await ReplanAsync();
+        await Task.WhenAll(LoadListsAsync(), ReplanAsync());
     }
 
     private AbilityScores CurrentScores() => new(_scores[0], _scores[1], _scores[2], _scores[3], _scores[4], _scores[5]);
 
     private async Task LoadListsAsync()
     {
+        var edition = _edition;
+        _listsLoading = true;
+        _species = [];
+        _backgrounds = [];
         try
         {
-            _species = await ClassData.OptionsAsync(ChoiceListKind.Species, "", 0, _edition, default);
-            _backgrounds = await ClassData.OptionsAsync(ChoiceListKind.Background, "", 0, _edition, default);
+            var species = ClassData.OptionsAsync(ChoiceListKind.Species, "", 0, edition, default);
+            var backgrounds = ClassData.OptionsAsync(ChoiceListKind.Background, "", 0, edition, default);
+            await Task.WhenAll(species, backgrounds);
+            if (edition != _edition) return; // the edition changed again meanwhile; its own load is running
+            _species = species.Result;
+            _backgrounds = backgrounds.Result;
         }
         catch (Exception ex)
         {
             Log.LogError(ex, "Loading species and background lists failed");
-            _species = [];
-            _backgrounds = [];
             _error = "The species and background lists can't be loaded right now.";
         }
+        if (edition == _edition) _listsLoading = false;
     }
 
     private async Task OnEditionChangedAsync(ChangeEventArgs e)
@@ -289,9 +329,10 @@
         _error = null;
         _choices.Clear();
         _planVersion++;
+        _bgInfo = null;
+        _plan = null;
         ComputeIncreaseState();
-        await LoadListsAsync();
-        await ReplanAsync();
+        await Task.WhenAll(LoadListsAsync(), ReplanAsync());
     }
 
     private async Task OnClassChangedAsync(ChangeEventArgs e)
@@ -348,7 +389,19 @@
         _background = e.Value?.ToString()?.Trim() ?? "";
         _inc1 = _inc2 = "";
         _allOnes = false;
-        await ReplanAsync();
+        _bgInfo = null;
+        _extra.Clear();
+        var replan = ReplanAsync();
+        try
+        {
+            if (_background.Length > 0) _bgInfo = await Origins.GetBackgroundAsync(_background, _edition, default);
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Loading background {Background} failed", _background);
+            _error = "The background details can't be loaded right now.";
+        }
+        await replan;
     }
 
     private async Task OnCustomChangedAsync(ChangeEventArgs e)
@@ -382,12 +435,30 @@
         _fixedIncreases = fixedIncreases;
         var chooser = _sub is { ChooseCount: > 0 } ? _sub : _race;
         _chooseCount = chooser?.ChooseCount ?? 0;
+        _chooseAmounts = chooser?.ChooseAmounts ?? [];
+        _extra.Clear();
         _chooseFrom = chooser?.ChooseFrom ?? [];
         _picks = new string[_chooseCount];
         Array.Fill(_picks, "");
     }
 
-    private Dictionary<string, int> BuildIncreases()
+    private string Extra(int index) => _extra.TryGetValue(index, out var text) ? text : "";
+
+    // Grants the books leave to the player: the species' and subrace's, then the background's.
+    private List<(string Source, OpenGrant Grant)> OpenGrants()
+    {
+        var list = new List<(string, OpenGrant)>();
+        if (_race is not null) list.AddRange(_race.OpenGrants.Select(g => ("species", g)));
+        if (_sub is not null) list.AddRange(_sub.OpenGrants.Select(g => ("subrace", g)));
+        if (_bgInfo is not null) list.AddRange(_bgInfo.OpenGrants.Select(g => ("background", g)));
+        return list;
+    }
+
+    // What the service takes: for a 2014 species without a custom origin only the picks (it adds the fixed
+    // bonuses itself from the books); otherwise the full increases.
+    private Dictionary<string, int> SentIncreases() => BuildIncreases(includeFixed: UsesPickedIncreases);
+
+    private Dictionary<string, int> BuildIncreases(bool includeFixed = true)
     {
         var inc = new Dictionary<string, int>();
         void Add(string key, int amount)
@@ -406,8 +477,9 @@
         }
         else
         {
-            foreach (var (k, v) in _fixedIncreases) Add(k, v);
-            foreach (var p in _picks) Add(p, 1);
+            if (includeFixed)
+                foreach (var (k, v) in _fixedIncreases) Add(k, v);
+            for (var i = 0; i < _picks.Length; i++) Add(_picks[i], i < _chooseAmounts.Count ? _chooseAmounts[i] : 1);
         }
         return inc;
     }
@@ -429,10 +501,14 @@
         if (key == "subclass") await ReplanAsync();
     }
 
+    // A cold class lookup can take several seconds: the panel says so, and a result that a newer edit has
+    // overtaken (token) is discarded instead of overwriting it.
     private async Task ReplanAsync()
     {
         _planError = null;
         if (string.IsNullOrWhiteSpace(_class)) return;
+        var token = ++_planToken;
+        _planning = true;
         try
         {
             var preview = new CharacterSheet
@@ -440,14 +516,24 @@
                 BaseScores = CurrentScores(),
                 Origin = new HeroOrigin { Species = _speciesName, Background = _background, Increases = BuildIncreases() },
             };
-            _plan = await Engine.PlanStepAsync(preview, _class, _edition, default, _choices.GetValueOrDefault("subclass"));
-            var due = _plan.Choices.Select(c => c.Key).ToHashSet();
-            foreach (var key in _choices.Keys.Where(k => !due.Contains(k)).ToList()) _choices.Remove(key);
+            var plan = await Engine.PlanStepAsync(preview, _class, _edition, default, _choices.GetValueOrDefault("subclass"));
+            if (token != _planToken) return;
+            _plan = plan;
+            var due = plan.Choices.Select(c => c.Key).ToHashSet();
+            var stale = _choices.Keys.Where(k => !due.Contains(k)).ToList();
+            foreach (var key in stale) _choices.Remove(key);
+            if (stale.Count > 0) _planVersion++; // the panel keeps its own picks: rebuild it so it matches the answers
         }
         catch (Exception ex)
         {
+            if (token != _planToken) return;
             Log.LogError(ex, "Planning level 1 of {Class} failed", _class);
+            _plan = null;
             _planError = "Level 1 can't be planned right now. Try again.";
+        }
+        finally
+        {
+            if (token == _planToken) _planning = false;
         }
     }
 
@@ -464,10 +550,18 @@
         _busy = true;
         try
         {
+            var extra = new Dictionary<string, string>();
+            var open = OpenGrants();
+            foreach (var (idx, text) in _extra)
+                if (idx < open.Count && text.Trim().Length > 0)
+                {
+                    var kind = open[idx].Grant.Kind;
+                    extra[kind] = extra.TryGetValue(kind, out var have) ? $"{have},{text.Trim()}" : text.Trim();
+                }
             var input = new NewHeroInput(
                 _name, _edition, _speciesName, _background, _class, _method, CurrentScores(),
-                BuildIncreases(), _custom, new Dictionary<string, string>(_choices),
-                string.IsNullOrWhiteSpace(_subrace) ? null : _subrace);
+                SentIncreases(), _custom, new Dictionary<string, string>(_choices),
+                string.IsNullOrWhiteSpace(_subrace) ? null : _subrace, extra);
             var result = await Creation.CreateAsync(_userId, input, default);
             if (result.HeroId is long id)
             {

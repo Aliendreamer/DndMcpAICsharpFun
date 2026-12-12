@@ -513,6 +513,7 @@ else
     [Parameter] public long CampaignId { get; set; }
     [Parameter] public long HeroId { get; set; }
 
+    private long _loadedHeroId = -1;
     private bool _notFound;
     private bool _busy;
     private bool _confirmDelete;
@@ -559,6 +560,30 @@ else
     {
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+    }
+
+    // The same component instance serves /heroes/1 then /heroes/2: everything is reset and the hero is loaded
+    // through the ownership check before anything else (snapshot list, saves) can touch the new id.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedHeroId == HeroId) return;
+        _loadedHeroId = HeroId;
+        _hero = null;
+        _notFound = false;
+        _editMode = false;
+        _showSavePrompt = false;
+        _viewingSnapshot = null;
+        _snapshots = [];
+        _levelUp = null;
+        _levelUpError = null;
+        _critique = null;
+        _critiqueError = null;
+        _confirmDelete = false;
+        _deleteError = null;
+        _moveError = null;
+        _moveTarget = 0;
+        _moveTargets = [];
+        _tab = "Sheet";
 
         var found = await HeroRepo.GetForUserAsync(HeroId, _userId);
         if (found is null)
@@ -719,7 +744,7 @@ else
 
     private async Task ViewSnapshotAsync(long snapshotId)
     {
-        _viewingSnapshot = await HeroRepo.GetSnapshotAsync(snapshotId);
+        _viewingSnapshot = await HeroRepo.GetSnapshotForUserAsync(snapshotId, _userId);
         _tab = "Sheet";
     }
 

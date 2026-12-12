@@ -1896,3 +1896,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     .hero-create-layout { flex-direction: column; overflow-y: auto; }
     .hero-create-form, .hero-create-step { flex: none; overflow-y: visible; }
 }
+
+.hero-create-check { align-self: flex-start; }
+.level-other { margin-top: var(--s1); }
+.level-step-features { overflow-wrap: anywhere; }

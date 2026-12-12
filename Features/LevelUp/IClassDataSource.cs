@@ -5,7 +5,8 @@ using DndMcpAICsharpFun.Features.CharacterAdvice;
 namespace DndMcpAICsharpFun.Features.LevelUp;
 
 /// <summary>One row of a class progression table; a count the book leaves blank ("—") is null.</summary>
-public sealed record ProgressionRow(int Level, int? Cantrips, int? SpellsKnown, int? Prepared, int? InvocationsKnown);
+public sealed record ProgressionRow(
+    int Level, int? Cantrips, int? SpellsKnown, int? Prepared, int? InvocationsKnown, int? WeaponMastery = null);
 
 /// <summary>A class entity's fields plus its progression-table rows, for one edition.</summary>
 public sealed record ClassData(string Name, DndVersion Edition, ClassFields Fields, IReadOnlyList<ProgressionRow> Table);

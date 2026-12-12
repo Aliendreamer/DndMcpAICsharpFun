@@ -58,7 +58,11 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     private sealed class FakeOrigins : IOriginData
     {
         public Task<SpeciesInfo?> GetSpeciesAsync(string name, DndVersion edition, CancellationToken ct) =>
-            Task.FromResult<SpeciesInfo?>(new SpeciesInfo(name, new Dictionary<string, int>(), 0, [], ["Common"], [], ["Darkvision"]));
+            Task.FromResult<SpeciesInfo?>(name == "Half-Elf"
+                ? new SpeciesInfo(name, new Dictionary<string, int> { ["CHA"] = 2 }, [1, 1], ["STR", "DEX", "CON", "INT", "WIS"],
+                    ["Common"], [], ["Darkvision"])
+                : new SpeciesInfo(name, new Dictionary<string, int>(), [], [], ["Common"], [], ["Darkvision"],
+                    [new OpenGrant("Language", 1, "")]));
 
         public Task<IReadOnlyList<string>> SubraceNamesAsync(string species, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<string>>([]);
@@ -81,7 +85,12 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
         string method = "array", AbilityScores? scores = null, Dictionary<string, int>? increases = null)
         => new(name, edition, "Human", background, "Fighter", method,
             scores ?? new AbilityScores(15, 13, 14, 8, 12, 10), increases ?? [], false,
-            new Dictionary<string, string> { ["skills"] = "Acrobatics,Perception", ["fightingStyle"] = "Defense" });
+            edition == DndVersion.Edition2024
+                ? new Dictionary<string, string>
+                {
+                    ["skills"] = "Acrobatics,Perception", ["fightingStyle"] = "Defense", ["weaponMastery"] = "Greatsword",
+                }
+                : new Dictionary<string, string> { ["skills"] = "Acrobatics,Perception", ["fightingStyle"] = "Defense" });
 
     [Fact]
     public async Task Create_PointBuyOverBudget_ReturnsErrorAndSavesNothing()
@@ -139,6 +148,89 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
         result.HeroId.Should().BeNull();
         result.Error.Should().NotBeNullOrEmpty();
         (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_EngineRefusesStep_ErrorAndNothingSaved()
+    {
+        var input = Input() with { Level1Choices = new Dictionary<string, string> { ["skills"] = "Acrobatics,Perception" } };
+
+        var result = await Service().CreateAsync(1, input, Ct);
+
+        result.HeroId.Should().BeNull();
+        result.Error.Should().Contain("fightingStyle");
+        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_2014CustomOrigin_KeepsSpeciesAndBackgroundGrants()
+    {
+        var input = Input() with { CustomOrigin = true, Increases = new() { ["STR"] = 2, ["CON"] = 1 } };
+
+        var result = await Service().CreateAsync(1, input, Ct);
+
+        result.Error.Should().BeNull();
+        var sheet = (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
+        sheet.Languages.Should().Contain("Common");
+        sheet.ToolProficiencies.Should().Contain("Gaming Set");
+        sheet.Features.Should().Contain(f => f.Name == "Military Rank");
+        sheet.Features.Should().Contain(f => f.Name == "Darkvision");
+        sheet.Strength.Should().Be(17);
+    }
+
+    [Fact]
+    public async Task Create_2014FixedIncreasesComeFromCorpus_ClientBonusRefused()
+    {
+        var result = await Service().CreateAsync(1, Input() with { Increases = new() { ["str"] = 9 } }, Ct);
+
+        result.HeroId.Should().BeNull();
+        result.Error.Should().NotBeNullOrEmpty();
+        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_2014HalfElf_FixedPlusValidatedChoosePicks()
+    {
+        var ok = Input() with { Species = "Half-Elf", Increases = new() { ["dex"] = 1, ["con"] = 1 } };
+
+        var result = await Service().CreateAsync(1, ok, Ct);
+
+        result.Error.Should().BeNull();
+        var sheet = (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
+        sheet.Charisma.Should().Be(12);
+        sheet.Dexterity.Should().Be(14);
+        sheet.Constitution.Should().Be(15);
+    }
+
+    [Theory]
+    [InlineData("dex", "dex")]   // same ability twice collapses to one pick
+    [InlineData("dex", "cha")]   // not in the choose list
+    [InlineData("dex", "")]      // only one pick
+    public async Task Create_2014HalfElf_BadChoosePicks_Refused(string first, string second)
+    {
+        var picks = new Dictionary<string, int> { [first] = 1 };
+        if (second.Length > 0 && second != first) picks[second] = 1;
+        if (second == first) picks[first] = 2;
+
+        var result = await Service().CreateAsync(1, Input() with { Species = "Half-Elf", Increases = picks }, Ct);
+
+        result.HeroId.Should().BeNull();
+        result.Error.Should().Contain("Choose 2 different abilities");
+        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_OpenGrantPicks_StoredButNotBeyondWhatBooksAllow()
+    {
+        var ok = Input() with { ExtraGrants = new() { ["Language"] = "Elvish" } };
+        var tooMany = Input() with { ExtraGrants = new() { ["Language"] = "Elvish, Dwarvish" } };
+
+        var good = await Service().CreateAsync(1, ok, Ct);
+        var bad = await Service().CreateAsync(1, tooMany, Ct);
+
+        good.Error.Should().BeNull();
+        (await _heroes.GetForUserAsync(good.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet.Languages.Should().Contain("Elvish");
+        bad.HeroId.Should().BeNull();
     }
 
     [Fact]

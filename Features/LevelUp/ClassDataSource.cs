@@ -120,6 +120,7 @@ public sealed class ClassDataSource(
         var knownCol = Col("Spells Known");
         var preparedCol = Col("Prepared Spells");
         var invocationCol = Col("Invocations Known", "Eldritch Invocations", "Invocations");
+        var masteryCol = Col("Weapon Mastery");
 
         var rows = await db.StructuredTableRows.Where(r => r.TableId == table.Id).OrderBy(r => r.RowIndex).ToListAsync(ct);
         var result = new List<ProgressionRow>();
@@ -129,7 +130,7 @@ public sealed class ClassDataSource(
             string? Cell(int col) => col >= 0 && col < cells.Count ? cells[col].Value : null;
             var level = LeadingInt(Cell(levelCol)) ?? row.RowIndex + 1;
             result.Add(new ProgressionRow(level, LeadingInt(Cell(cantripCol)), LeadingInt(Cell(knownCol)),
-                LeadingInt(Cell(preparedCol)), LeadingInt(Cell(invocationCol))));
+                LeadingInt(Cell(preparedCol)), LeadingInt(Cell(invocationCol)), LeadingInt(Cell(masteryCol))));
         }
         return result;
     }

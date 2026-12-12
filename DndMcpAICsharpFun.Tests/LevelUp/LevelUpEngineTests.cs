@@ -48,6 +48,8 @@ public sealed class LevelUpEngineTests
             ("Sorcerer", DndVersion.Edition2014) => [new(1, 4, 2, null, null), new(2, 4, 3, null, null)],
             ("Sorcerer", DndVersion.Edition2024) => [new(1, 4, null, 2, null), new(2, 4, null, 4, null)],
             ("Cleric", DndVersion.Edition2014) => [new(1, 3, null, null, null), new(2, 3, null, null, null)],
+            ("Fighter", DndVersion.Edition2024) =>
+                [new(1, null, null, null, null, 3), new(2, null, null, null, null, 3), new(3, null, null, null, null, 3), new(4, null, null, null, null, 4)],
             _ => [],
         };
 
@@ -280,6 +282,43 @@ public sealed class LevelUpEngineTests
 
         plan.Choices.Should().Contain(c => c.Key == "epicBoon" && c.Options.Count > 0);
         plan.Choices.Should().NotContain(c => c.Key == "asi");
+    }
+
+    [Fact]
+    public async Task Edition2024_Fighter1_AsksForWeaponMastery_CountFromTable_FreeText()
+    {
+        var plan = await Engine().PlanStepAsync(Practice(), "Fighter", DndVersion.Edition2024, Ct);
+
+        var mastery = plan.Choices.Should().ContainSingle(c => c.Key == "weaponMastery").Subject;
+        mastery.Count.Should().Be(3);
+        mastery.FreeText.Should().BeTrue();
+        mastery.Options.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Edition2024_FighterLevel4_AsksOnlyForTheNewMastery()
+    {
+        var plan = await Engine().PlanStepAsync(Sheet("Fighter", "Champion", 3), "Fighter", DndVersion.Edition2024, Ct);
+
+        plan.Choices.Should().ContainSingle(c => c.Key == "weaponMastery").Which.Count.Should().Be(1);
+        (await Engine().PlanStepAsync(Sheet("Fighter", "Champion", 1), "Fighter", DndVersion.Edition2024, Ct))
+            .Choices.Should().NotContain(c => c.Key == "weaponMastery");
+    }
+
+    [Fact]
+    public async Task Edition2024_WeaponMastery_IsRequiredAndRecordedAsFeatures()
+    {
+        var engine = Engine();
+        var without = Step("Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense"));
+        var act = () => engine.ApplyStepAsync(Practice(), without, DndVersion.Edition2024, Ct);
+        (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("weaponMastery");
+
+        var with = Step("Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense"),
+            ("weaponMastery", "Greatsword, Longbow, Handaxe"));
+        var result = await engine.ApplyStepAsync(Practice(), with, DndVersion.Edition2024, Ct);
+
+        result.Sheet.Features.Select(f => f.Name).Should()
+            .Contain(["Weapon Mastery: Greatsword", "Weapon Mastery: Longbow", "Weapon Mastery: Handaxe"]);
     }
 
     [Fact]
