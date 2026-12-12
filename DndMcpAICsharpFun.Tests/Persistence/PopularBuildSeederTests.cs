@@ -101,6 +101,61 @@ public sealed class PopularBuildSeederTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Seed_DeletedSeededBuild_IsNotReAdded()
+    {
+        var path = Write(Entry("a"), Entry("b"));
+        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
+        var a = (await _repo.ListAsync(TestContext.Current.CancellationToken)).Single(x => x.Slug == "a");
+        await _repo.DeleteAsync(a.Id, TestContext.Current.CancellationToken);
+
+        (await _seeder.SeedAsync(path, TestContext.Current.CancellationToken)).Should().Be(0);
+
+        (await _repo.SlugsAsync(TestContext.Current.CancellationToken)).Should().BeEquivalentTo("b");
+    }
+
+    [Fact]
+    public async Task Seed_RenamedSeededBuild_IsNotReAdded()
+    {
+        var path = Write(Entry("a"));
+        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
+        var a = (await _repo.ListAsync(TestContext.Current.CancellationToken)).Single();
+        a.Slug = "renamed";
+        await _repo.UpdateAsync(a, TestContext.Current.CancellationToken);
+
+        (await _seeder.SeedAsync(path, TestContext.Current.CancellationToken)).Should().Be(0);
+
+        (await _repo.SlugsAsync(TestContext.Current.CancellationToken)).Should().BeEquivalentTo("renamed");
+    }
+
+    [Fact]
+    public async Task Seed_NewSlugInFile_IsAddedOnReseed()
+    {
+        await _seeder.SeedAsync(Write(Entry("a")), TestContext.Current.CancellationToken);
+
+        (await _seeder.SeedAsync(Write(Entry("a"), Entry("c")), TestContext.Current.CancellationToken)).Should().Be(1);
+
+        (await _repo.SlugsAsync(TestContext.Current.CancellationToken)).Should().BeEquivalentTo("a", "c");
+    }
+
+    [Fact]
+    public async Task Seed_FileSlugAlreadyAHandMadeBuild_IsRecordedNotAdded()
+    {
+        var hand = new PopularBuild
+        {
+            Slug = "a", Name = "Hand", Edition = "2014", Classes = ["Fighter"], Tags = [],
+            SourceUrl = "https://example.com/x", Progression = [],
+        };
+        await _repo.AddAsync(hand, TestContext.Current.CancellationToken);
+        var path = Write(Entry("a"));
+
+        (await _seeder.SeedAsync(path, TestContext.Current.CancellationToken)).Should().Be(0);
+        (await _repo.SeededSlugsAsync(TestContext.Current.CancellationToken)).Should().Contain("a");
+        await _repo.DeleteAsync(hand.Id, TestContext.Current.CancellationToken);
+
+        (await _seeder.SeedAsync(path, TestContext.Current.CancellationToken)).Should().Be(0);
+    }
+
+    [Fact]
     public async Task Seed_MissingFile_ReturnsZero_NoThrow()
     {
         (await _seeder.SeedAsync(Path.Combine(_dir, "nope.json"), TestContext.Current.CancellationToken)).Should().Be(0);

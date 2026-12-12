@@ -47,6 +47,30 @@ public sealed class PopularBuildRepository(IDbContextFactory<AppDbContext> dbf)
         return await db.PopularBuilds.Where(b => b.Id == id).ExecuteDeleteAsync(ct) > 0;
     }
 
+    /// <summary>Short names the seeder has already handled (added, or found already present).</summary>
+    public async Task<IReadOnlySet<string>> SeededSlugsAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return (await db.SeededBuildSlugs.AsNoTracking().Select(s => s.Slug).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>Adds a seeded build and records its short name in one save.</summary>
+    public async Task AddSeededAsync(PopularBuild build, DateTimeOffset now, CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        db.PopularBuilds.Add(build);
+        db.SeededBuildSlugs.Add(new SeededBuildSlug { Slug = build.Slug, SeededAt = now });
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Records a short name as seeded without adding a build (it already exists by hand).</summary>
+    public async Task MarkSeededAsync(string slug, DateTimeOffset now, CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        db.SeededBuildSlugs.Add(new SeededBuildSlug { Slug = slug, SeededAt = now });
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task<IReadOnlySet<string>> SlugsAsync(CancellationToken ct = default)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);

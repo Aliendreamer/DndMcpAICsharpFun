@@ -32,7 +32,8 @@ public sealed class PopularBuildSeeder(
         if (builds is null)
             return 0;
 
-        var known = new HashSet<string>(await repo.SlugsAsync(ct), StringComparer.Ordinal);
+        var present = await repo.SlugsAsync(ct);
+        var known = new HashSet<string>(await repo.SeededSlugsAsync(ct), StringComparer.Ordinal);
         var added = 0;
         for (var i = 0; i < builds.Count; i++)
         {
@@ -49,9 +50,15 @@ public sealed class PopularBuildSeeder(
                 if (!known.Add(build!.Slug))
                     continue;
 
+                if (present.Contains(build.Slug))
+                {
+                    await repo.MarkSeededAsync(build.Slug, time.GetUtcNow(), ct);
+                    continue;
+                }
+
                 build.Id = 0;
                 build.CreatedAt = build.UpdatedAt = time.GetUtcNow();
-                await repo.AddAsync(build, ct);
+                await repo.AddSeededAsync(build, build.CreatedAt, ct);
                 added++;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

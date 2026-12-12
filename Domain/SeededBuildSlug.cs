@@ -1,0 +1,8 @@
+namespace DndMcpAICsharpFun.Domain;
+
+/// <summary>A starting-list build short name the seeder has handled, so an admin's delete or rename sticks.</summary>
+public sealed class SeededBuildSlug
+{
+    public string Slug { get; set; } = "";
+    public DateTimeOffset SeededAt { get; set; }
+}

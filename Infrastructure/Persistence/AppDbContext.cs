@@ -35,6 +35,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<McpApiKey> McpApiKeys => Set<McpApiKey>();
     public DbSet<BookReadingPosition> BookReadingPositions => Set<BookReadingPosition>();
     public DbSet<PopularBuild> PopularBuilds => Set<PopularBuild>();
+    public DbSet<SeededBuildSlug> SeededBuildSlugs => Set<SeededBuildSlug>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -99,6 +100,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                     (a, b) => a!.SequenceEqual(b!),
                     v => v.Aggregate(0, (acc, s) => HashCode.Combine(acc, s.GetHashCode(StringComparison.Ordinal))),
                     v => v.ToList()));
+        });
+
+        modelBuilder.Entity<SeededBuildSlug>(e =>
+        {
+            e.HasKey(s => s.Slug);
+            e.Property(s => s.Slug).HasMaxLength(60);
         });
 
         modelBuilder.Entity<PopularBuild>(e =>
