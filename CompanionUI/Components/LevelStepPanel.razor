@@ -45,6 +45,7 @@
                             @foreach (var ab in Abilities) { <option value="@ab">@ab</option> }
                         </select>
                     }
+                    <span class="muted level-prereq">Ability totals stop at 20.</span>
                 }
                 else
                 {
@@ -52,8 +53,12 @@
                     {
                         <select value="@asi.Feat" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Feat), e.Value?.ToString())">
                             <option value="">Choose…</option>
-                            @foreach (var o in choice.Options) { <option value="@o.Name">@o.Name (@o.Source)</option> }
+                            @foreach (var o in choice.Options) { <option value="@o.Name">@o.Name (@o.Source)@(o.Prerequisite is null ? "" : $" - needs {o.Prerequisite}")</option> }
                         </select>
+                        @if (choice.Options.FirstOrDefault(o => string.Equals(o.Name, asi.Feat, StringComparison.OrdinalIgnoreCase))?.Prerequisite is { } need)
+                        {
+                            <span class="muted level-prereq">Prerequisite: @need. Check that your hero meets it.</span>
+                        }
                     }
                     else
                     {

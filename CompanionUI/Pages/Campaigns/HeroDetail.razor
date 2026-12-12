@@ -11,7 +11,6 @@
 @inject HeroRepository HeroRepo
 @inject CampaignRepository CampaignRepo
 @inject NavigationManager Nav
-@inject DndMcpAICsharpFun.Features.CharacterAdvice.LevelUpAdviceService LevelUpSvc
 @inject DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService CritiqueSvc
 
 <PageTitle>@(_hero?.Name ?? "Hero")</PageTitle>
@@ -390,51 +389,13 @@ else
         else if (_tab == "Level up" && _hero.LatestSnapshot is not null)
         {
             <div class="sheet-section levelup-section">
-                <h3>Level-Up Planner</h3>
-                <button class="btn btn--primary" disabled="@_planning" @onclick="PlanLevelUpAsync">Plan level-up</button>
-                @if (_planning)
-                {
-                    <p class="muted" role="status">Working… this can take a minute or two.</p>
-                }
-                @if (_levelUpError is not null)
-                {
-                    <p class="error">@_levelUpError</p>
-                }
-                @if (_levelUp is not null)
-                {
-                    @foreach (var candidate in _levelUp.Candidates)
-                    {
-                        var delta = candidate.Delta;
-                        var slotSummary = SlotSummary(delta.SpellSlotsBefore, delta.SpellSlotsAfter);
-                        <div class="card levelup-candidate">
-                            <h4>@candidate.ClassName → level @delta.NewClassLevel @(candidate.IsNewClassDip ? "(dip)" : "")</h4>
-                            <p>+@delta.HpAverageGain HP (@delta.HpRollFormula)</p>
-                            <p>Proficiency bonus +@delta.ProficiencyBonusBefore → +@delta.ProficiencyBonusAfter</p>
-                            @if (!string.IsNullOrEmpty(slotSummary))
-                            {
-                                <p>Spell slots: @slotSummary</p>
-                            }
-                            @if (delta.FeaturesGained.Count > 0)
-                            {
-                                <p>Features gained: @string.Join(", ", delta.FeaturesGained.Select(f => f.Name))</p>
-                            }
-                            @foreach (var choice in delta.OpenChoices)
-                            {
-                                <div class="chip levelup-choice">
-                                    <b>@choice.Label</b>
-                                    @if (choice.Options.Count > 0)
-                                    {
-                                        <span>: @string.Join(", ", choice.Options.Select(o => $"{o.Name} ({o.Source})"))</span>
-                                    }
-                                </div>
-                            }
-                        </div>
-                    }
-                    <a class="btn btn--ghost"
-                       href="@($"/?prompt={Uri.EscapeDataString($"Plan my level-up for hero snapshot {_hero!.LatestSnapshot!.Id} ({_hero.Name}). Recommend a pick and explain why.")}")">
-                        Ask the assistant to recommend →
-                    </a>
-                }
+                <h3>Level up</h3>
+                <LevelUpWizard HeroId="HeroId" UserId="_userId" Sheet="_hero.LatestSnapshot.Sheet" Edition="_edition"
+                               OnLevelTaken="OnLevelTakenAsync" />
+                <a class="btn btn--ghost"
+                   href="@($"/?prompt={Uri.EscapeDataString($"Plan my level-up for hero snapshot {_hero!.LatestSnapshot!.Id} ({_hero.Name}). Recommend a pick and explain why.")}")">
+                    Ask the assistant to recommend →
+                </a>
             </div>
         }
         else if (_tab == "Build review" && _hero.LatestSnapshot is not null)
@@ -532,11 +493,8 @@ else
     private long _userId;
     private List<HeroSnapshotMeta> _snapshots = [];
     private HeroSnapshot? _viewingSnapshot;
-    private LevelUpAdvice? _levelUp;
-    private string? _levelUpError;
     private BuildCritique? _critique;
     private string? _critiqueError;
-    private bool _planning;
     private bool _reviewing;
 
     private bool _editMode;
@@ -574,8 +532,6 @@ else
         _showSavePrompt = false;
         _viewingSnapshot = null;
         _snapshots = [];
-        _levelUp = null;
-        _levelUpError = null;
         _critique = null;
         _critiqueError = null;
         _confirmDelete = false;
@@ -743,9 +699,7 @@ else
             _showSavePrompt = false;
             _sessionLabel = "";
             _saveError = "";
-            // the saved sheet is new, so earlier advice and critique no longer describe it
-            _levelUp = null;
-            _levelUpError = null;
+            // the saved sheet is new, so an earlier critique no longer describes it
             _critique = null;
             _critiqueError = null;
         }
@@ -764,25 +718,17 @@ else
     private static List<string> Split(string text) =>
         text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
-    // Both look-ups can take a minute: a result for a sheet that was saved over meanwhile is dropped.
-    private async Task PlanLevelUpAsync()
+    // The wizard saved a level: reload the hero (through the ownership check) and its history, drop the stale critique.
+    private async Task OnLevelTakenAsync()
     {
-        var snapshotId = _hero!.LatestSnapshot!.Id;
-        _planning = true;
-        LevelUpAdvice? plan = null;
-        string? error = null;
-        try
-        {
-            plan = await LevelUpSvc.PlanForUserAsync(snapshotId, _userId, targetClass: null, considerDip: true, default);
-        }
-        catch (Exception ex)
-        {
-            error = ex.Message;
-        }
-        _planning = false;
-        if (_hero.LatestSnapshot?.Id != snapshotId) return;
-        _levelUp = plan;
-        _levelUpError = error;
+        var heroId = HeroId;
+        var found = await HeroRepo.GetForUserAsync(heroId, _userId);
+        var snapshots = await HeroRepo.GetSnapshotsAsync(heroId);
+        if (_loadedHeroId != heroId || found is null) return;
+        _hero = found.Value.Hero;
+        _snapshots = snapshots;
+        _critique = null;
+        _critiqueError = null;
     }
 
     private async Task ReviewBuildAsync()
@@ -813,14 +759,4 @@ else
         _ => kind.ToString(),
     };
 
-    private static string SlotSummary(IReadOnlyList<int> before, IReadOnlyList<int> after)
-    {
-        var changes = new List<string>();
-        for (var i = 0; i < before.Count && i < after.Count; i++)
-        {
-            if (before[i] != after[i])
-                changes.Add($"Lv{i + 1} {before[i]}→{after[i]}");
-        }
-        return string.Join(", ", changes);
-    }
 }

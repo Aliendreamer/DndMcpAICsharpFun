@@ -68,7 +68,20 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
             DamageType: null,
             TopK: TopK);
         var results = await retrieval.SearchAsync(query, ct);
-        return results.Where(r => r.Type == EntityType.Feat).Select(r => new CitedOption(r.Id, r.Name, r.SourceBook)).ToList();
+        return results.Where(r => r.Type == EntityType.Feat)
+            .Select(r => new CitedOption(r.Id, r.Name, r.SourceBook, PrerequisiteOf(r.Snippet))).ToList();
+    }
+
+    /// <summary>The feat canonical text reads "Name. Prerequisite: X. Summary"; X, or null when it states none.</summary>
+    internal static string? PrerequisiteOf(string? snippet)
+    {
+        if (string.IsNullOrEmpty(snippet)) return null;
+        var at = snippet.IndexOf(" Prerequisite: ", StringComparison.Ordinal);
+        if (at < 0) return null;
+        var rest = snippet[(at + " Prerequisite: ".Length)..];
+        var end = rest.IndexOf(". ", StringComparison.Ordinal);
+        var text = (end < 0 ? rest : rest[..end]).Trim().TrimEnd('.');
+        return text.Length == 0 ? null : text;
     }
 
     /// <summary>

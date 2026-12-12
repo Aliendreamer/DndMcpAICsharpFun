@@ -1890,7 +1890,15 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s2);
 }
 
+.levelup-wizard { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.levelup-wizard-controls { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.levelup-wizard-controls label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
+.levelup-wizard button { align-self: flex-start; }
+.levelup-taken ul { max-height: 160px; overflow-y: auto; }
+.level-prereq { font-size: var(--fs-sm); }
+
 @media (max-width: 820px) {
+    .levelup-wizard-controls { flex-direction: column; }
     .hero-create { padding: var(--s3) var(--s4); gap: var(--s3); }
     .hero-create-head h1 { font-size: var(--fs-xl); }
     .hero-create-layout { flex-direction: column; overflow-y: auto; }

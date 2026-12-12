@@ -127,6 +127,19 @@ public sealed class EntityOptionProviderSpellListTests
         options.Select(o => o.Name).Should().Equal("Tough");
     }
 
+    [Theory]
+    [InlineData("Grappler. Prerequisite: Strength 13 or higher. You can grapple.", "Strength 13 or higher")]
+    [InlineData("Tough. Your hit point maximum rises.", null)]
+    [InlineData("Heavy Armor Master. Prerequisite: Proficiency with heavy armor.", "Proficiency with heavy armor")]
+    public async Task FeatOptions_readsThePrerequisiteFromTheSnippet(string snippet, string? expected)
+    {
+        var fake = new FakeRetrieval { SearchHits = [Hit("phb.f", "Feat", EntityType.Feat) with { Snippet = snippet }] };
+
+        var options = await new EntityOptionProvider(fake).FeatOptions("Edition2014", TestContext.Current.CancellationToken);
+
+        options.Should().ContainSingle().Which.Prerequisite.Should().Be(expected);
+    }
+
     [Fact]
     public async Task SubclassOptions_givesEverySubclassOfTheClass_eachNameOnce()
     {
