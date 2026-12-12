@@ -21,7 +21,11 @@
     {
         var empty = _all.Where(s => s.Items.Count == 0).Select(s => s.Source.Name).ToList();
         var shown = _all.Where(s => s.Items.Count > 0).ToList();
-        @if (empty.Count > 0)
+        @if (shown.Count == 0)
+        {
+            <p class="muted news-note">The news can't be reached right now. Try again later.</p>
+        }
+        else if (empty.Count > 0)
         {
             <p class="muted news-note">@(string.Join(", ", empty)) can't be reached right now.</p>
         }

@@ -1208,7 +1208,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .news-band {
     flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--s1);
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow);
-    padding: var(--s2) var(--s4);
+    padding: var(--s2) var(--s4); overflow: hidden;
 }
 .news-band-head { flex: none; display: flex; align-items: baseline; gap: var(--s3); font-size: var(--fs-sm); }
 .news-site { color: var(--ember); font-family: var(--font-display); font-size: var(--fs-lg); }
@@ -1217,6 +1217,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     flex: 1 1 0; min-height: 0; overflow: hidden;
     display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start;
 }
+/* the fixed height is what makes an overflowing headline wrap to the hidden column whole, never half-cut */
 .news-row {
     flex: none; box-sizing: border-box; width: 100%; height: 28px; min-width: 0;
     display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm);
