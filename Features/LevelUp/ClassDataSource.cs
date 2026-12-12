@@ -76,6 +76,19 @@ public sealed class ClassDataSource(
         }, token: ct);
     }
 
+    public async Task<HpPerLevel?> GetHpPerLevelAsync(EntityType type, string name, DndVersion edition, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        return await cache.GetOrSetAsync<HpPerLevel?>(Key($"hpperlevel-{type}", edition, name, 0), async (ctx, token) =>
+        {
+            var hit = await FindExactAsync(name, type, edition, token);
+            var bonus = hit is null ? null : HpPerLevel.From(hit.Fields);
+            // Most entities give none: remembered for the full time once the entity itself was found.
+            if (hit is null) ctx.Options.Duration = _missingDuration;
+            return bonus;
+        }, token: ct);
+    }
+
     public async Task<IReadOnlyList<CitedOption>> OptionsAsync(
         ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct)
     {

@@ -13,4 +13,6 @@ public sealed record SubclassFields(
     [property: JsonPropertyName("casterProgression")] string? CasterProgression = null,
     [property: JsonPropertyName("cantripProgression")] JsonElement? CantripProgression = null,
     [property: JsonPropertyName("spellsKnownProgression")] JsonElement? SpellsKnownProgression = null,
-    [property: JsonPropertyName("subclassTableGroups")] JsonElement? SubclassTableGroups = null);
+    [property: JsonPropertyName("subclassTableGroups")] JsonElement? SubclassTableGroups = null,
+    // Hand-added: {"amount": N, "per": "class"} extra hit points per level in the subclass's class (Draconic Bloodline).
+    [property: JsonPropertyName("hpPerLevel")] JsonElement? HpPerLevel = null);

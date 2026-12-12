@@ -19,6 +19,22 @@ public enum ChoiceListKind
     FeatCategory,
 }
 
+/// <summary>Extra hit points a feat, species, subrace or subclass gives for each level (the hand-added <c>hpPerLevel</c>
+/// field): <c>Per</c> is "character" (every character level) or "class" (every level in the subclass's class).</summary>
+public sealed record HpPerLevel(int Amount, string Per)
+{
+    /// <summary>Reads <c>{"amount": N, "per": "..."}</c> from an entity's <c>hpPerLevel</c> field; null when absent.</summary>
+    public static HpPerLevel? From(System.Text.Json.JsonElement fields)
+    {
+        if (fields.ValueKind != System.Text.Json.JsonValueKind.Object
+            || !fields.TryGetProperty("hpPerLevel", out var hp) || hp.ValueKind != System.Text.Json.JsonValueKind.Object
+            || !hp.TryGetProperty("amount", out var amount) || amount.ValueKind != System.Text.Json.JsonValueKind.Number)
+            return null;
+        var per = hp.TryGetProperty("per", out var p) && p.ValueKind == System.Text.Json.JsonValueKind.String ? p.GetString()! : "character";
+        return new HpPerLevel(amount.GetInt32(), per);
+    }
+}
+
 /// <summary>Cached class data for the level-up engine: class, subclass and cited option lists, all from the corpus.</summary>
 public interface IClassDataSource
 {
@@ -31,4 +47,10 @@ public interface IClassDataSource
     /// <summary>The cited options of a kind. <paramref name="className"/> and <paramref name="spellLevel"/> matter for some kinds only.</summary>
     Task<IReadOnlyList<CitedOption>> OptionsAsync(
         ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct);
+
+    /// <summary>The extra hit points per level the books give the feat, race, subrace or subclass of that exact name;
+    /// null when it gives none (or is not on file). Sources without the data need not override this.</summary>
+    Task<HpPerLevel?> GetHpPerLevelAsync(
+        DndMcpAICsharpFun.Domain.Entities.EntityType type, string name, DndVersion edition, CancellationToken ct) =>
+        Task.FromResult<HpPerLevel?>(null);
 }

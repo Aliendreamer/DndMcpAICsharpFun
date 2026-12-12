@@ -411,6 +411,9 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
 
         var increases = new List<(int Level, AbilityIncrease Inc)>();
         var hpLevels = new List<(int Faces, bool First)>();
+        // Feats the history gave the hero (and the origin feat): the ones whose books add hit points per level.
+        var featsTaken = new List<string>();
+        if (!isBaseline && !string.IsNullOrWhiteSpace(w.Origin?.OriginFeat)) featsTaken.Add(w.Origin!.OriginFeat!);
 
         foreach (var step in w.LevelHistory)
         {
@@ -466,7 +469,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                     pending.Add(new PendingChoice(level, choice.Key));
                     continue;
                 }
-                await ApplyChoiceAsync(w, cl, level, choice, value.Trim(), edition, increases, dropped, ct);
+                await ApplyChoiceAsync(w, cl, level, choice, value.Trim(), edition, increases, dropped, featsTaken, ct);
             }
 
             // Arcane Trickster always knows Mage Hand (2014 and 2024); it is granted, not one of the picks.
@@ -505,6 +508,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         hp += sheet.MaxHpAdjustment;
         foreach (var (faces, first) in hpLevels)
             hp += first ? Math.Max(1, faces + conMod) : Math.Max(1, faces / 2 + 1 + conMod);
+        hp += await ExtraHitPointsAsync(w, featsTaken, edition, ct);
         w.MaxHitPoints = hp;
 
         HandEditSync.Apply(w);
@@ -760,7 +764,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
 
     private async Task ApplyChoiceAsync(
         CharacterSheet w, ClassLevel cl, int level, StepChoice choice, string value, DndVersion edition,
-        List<(int Level, AbilityIncrease Inc)> increases, List<DroppedChoice> dropped, CancellationToken ct)
+        List<(int Level, AbilityIncrease Inc)> increases, List<DroppedChoice> dropped, List<string> featsTaken, CancellationToken ct)
     {
         var source = $"{cl.Class} {cl.Level}";
         switch (choice.Key)
@@ -809,6 +813,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                         return;
                     }
                     AddFeature(w, feat, $"{(epic ? "Epic Boon" : "Feat")}, {source}");
+                    featsTaken.Add(feat);
                 }
                 foreach (var (key, amount) in incs) increases.Add((level, new AbilityIncrease(key, amount, epic)));
                 break;
@@ -952,6 +957,36 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
     }
 
     // ---------------------------------------------------------------- derived
+
+    /// <summary>The hit points the books add per level (the <c>hpPerLevel</c> field): a feat the hero took (Tough), the
+    /// species and subrace (Dwarven Toughness), counted for every character level, even those before it was gained; and
+    /// the subclass (Draconic Bloodline), counted for every level in its own class. Rebuilt on every replay from the
+    /// recorded choices, so it never stacks on a saved maximum; the hand-edit difference is taken against the same value.</summary>
+    private async Task<int> ExtraHitPointsAsync(CharacterSheet w, IEnumerable<string> feats, DndVersion edition, CancellationToken ct)
+    {
+        var total = w.Level;
+        async Task<int> Bonus(Domain.Entities.EntityType type, string name, int levels)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return 0;
+            var found = await data.GetHpPerLevelAsync(type, name.Trim(), edition, ct);
+            if (found is null || found.Amount == 0) return 0;
+            return found.Amount * (string.Equals(found.Per, "class", StringComparison.OrdinalIgnoreCase) ? levels : total);
+        }
+
+        var extra = 0;
+        foreach (var feat in feats) extra += await Bonus(Domain.Entities.EntityType.Feat, feat, total);
+        if (w.Origin is { } origin && !string.IsNullOrWhiteSpace(origin.Species))
+        {
+            // The species as the creator writes it: "Dwarf" or "Dwarf (Hill Dwarf)" (species and subrace).
+            var open = origin.Species.IndexOf(" (", StringComparison.Ordinal);
+            var species = open < 0 ? origin.Species : origin.Species[..open];
+            extra += await Bonus(Domain.Entities.EntityType.Race, species, total);
+            if (open >= 0 && origin.Species.EndsWith(')'))
+                extra += await Bonus(Domain.Entities.EntityType.Subrace, origin.Species[(open + 2)..^1], total);
+        }
+        foreach (var cl in w.Classes) extra += await Bonus(Domain.Entities.EntityType.Subclass, cl.Subclass, cl.Level);
+        return extra;
+    }
 
     private static void ApplySpellStats(CharacterSheet w, DndVersion edition)
     {

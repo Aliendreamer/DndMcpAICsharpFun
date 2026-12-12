@@ -255,6 +255,24 @@ public sealed class ClassDataSourceTests(PostgresFixture pg) : IAsyncLifetime
         fake.ListCalls.Should().BeGreaterThan(2);
     }
 
+    [Fact]
+    public async Task HpPerLevel_IsReadFromTheHandAddedFieldOfTheEntity()
+    {
+        var fake = new FakeLevelUpRetrieval();
+        // Shapes as hand-added in books/canonical (phb14 Tough, Hill Dwarf subrace, Draconic Bloodline).
+        fake.Add(EntityType.Feat, "Tough", "Edition2014", """{"hpPerLevel":{"amount":2,"per":"character"},"_handAddedFields":["hpPerLevel"]}""");
+        fake.Add(EntityType.Feat, "Alert", "Edition2014", """{}""");
+        fake.Add(EntityType.Subclass, "Draconic Bloodline", "Edition2014", """{"className":"Sorcerer","hpPerLevel":{"amount":1,"per":"class"}}""");
+        var source = Source(fake);
+        var ct = TestContext.Current.CancellationToken;
+
+        (await source.GetHpPerLevelAsync(EntityType.Feat, "Tough", DndVersion.Edition2014, ct)).Should().Be(new HpPerLevel(2, "character"));
+        (await source.GetHpPerLevelAsync(EntityType.Subclass, "Draconic Bloodline", DndVersion.Edition2014, ct)).Should().Be(new HpPerLevel(1, "class"));
+        (await source.GetHpPerLevelAsync(EntityType.Feat, "Alert", DndVersion.Edition2014, ct)).Should().BeNull();
+        (await source.GetHpPerLevelAsync(EntityType.Feat, "Nothing", DndVersion.Edition2014, ct)).Should().BeNull();
+        fake.EmbeddingCalls.Should().Be(0);
+    }
+
     private static string StyleClass(string code) =>
         $$$"""{"hd":{"number":1,"faces":10},"optionalfeatureProgression":[{"name":"Fighting Style","featureType":["{{{code}}}"],"progression":{"1":1}}]}""";
 

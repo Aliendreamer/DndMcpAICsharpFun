@@ -54,12 +54,19 @@ public sealed class MulticlassEngineTests
         public Task<SubclassFields?> GetSubclassAsync(string subclass, DndVersion edition, CancellationToken ct) =>
             Task.FromResult<SubclassFields?>(null);
 
+        /// <summary>The books' hand-added hpPerLevel fields, by (type, name); empty = none on file.</summary>
+        public Dictionary<(DndMcpAICsharpFun.Domain.Entities.EntityType, string), HpPerLevel> HpBonuses { get; } = [];
+
+        public Task<HpPerLevel?> GetHpPerLevelAsync(
+            DndMcpAICsharpFun.Domain.Entities.EntityType type, string name, DndVersion edition, CancellationToken ct) =>
+            Task.FromResult(HpBonuses.GetValueOrDefault((type, name)));
+
         public Task<IReadOnlyList<CitedOption>> OptionsAsync(
             ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct)
         {
             IReadOnlyList<CitedOption> list = kind switch
             {
-                ChoiceListKind.Feat => [new("feat.alert", "Alert", "PHB p.165")],
+                ChoiceListKind.Feat => [new("feat.alert", "Alert", "PHB p.165"), new("feat.tough", "Tough", "PHB p.170")],
                 ChoiceListKind.Subclass => [new("sub.champion", "Champion", "PHB"), new("sub.draconic", "Draconic Bloodline", "PHB"),
                     new("sub.ek", "Eldritch Knight", "PHB"),
                     new("sub.devotion", "Oath of Devotion", "PHB")],

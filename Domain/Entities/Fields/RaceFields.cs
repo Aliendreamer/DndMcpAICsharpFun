@@ -17,4 +17,6 @@ public sealed record RaceFields(
     IReadOnlyList<JsonElement>? Resist,
     IReadOnlyList<JsonElement>? Immune,
     IReadOnlyList<JsonElement>? Entries,
-    string? Lineage);
+    string? Lineage,
+    // Hand-added: {"amount": N, "per": "character"|"class"} extra hit points per level (Dwarven Toughness).
+    [property: System.Text.Json.Serialization.JsonPropertyName("hpPerLevel")] JsonElement? HpPerLevel = null);
