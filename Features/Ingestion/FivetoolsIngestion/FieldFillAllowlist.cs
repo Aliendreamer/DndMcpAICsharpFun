@@ -35,7 +35,9 @@ public static class FieldFillAllowlist
         "casterProgression", "cantripProgression", "spellsKnownProgression", "preparedSpells",
         "spellsKnownProgressionFixed", "subclassTableGroups", "spellcastingAbility",
         // The multiclass rules (2014 requirements + proficienciesGained; 2024 primaryAbility), read by MulticlassRules.
-        "multiclassing", "primaryAbility");
+        "multiclassing", "primaryAbility",
+        // The class table columns (Sneak Attack dice and the like), read by the hero summary.
+        "classTableGroups");
 
     public static IReadOnlySet<string>? For(EntityType type) => Map.TryGetValue(type, out var s) ? s : null;
 

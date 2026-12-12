@@ -245,6 +245,32 @@ public sealed class EntityFieldFillServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task FillFields_ProgrammaticClass_FillsMissingClassTableGroupsOnly()
+    {
+        const string fixture = """
+            {
+              "class": [
+                { "name": "Rogue", "source": "PHB", "hd": { "number": 1, "faces": 8 },
+                  "classTableGroups": [ { "colLabels": ["Sneak Attack"], "rows": [ [ { "type": "dice", "toRoll": [ { "number": 1, "faces": 6 } ] } ] ] } ] },
+                { "name": "Bard", "source": "PHB", "hd": { "number": 1, "faces": 8 },
+                  "classTableGroups": [ { "colLabels": ["Bardic"], "rows": [ [ "d6" ] ] } ] }
+              ]
+            }
+            """;
+        Seed(fixture,
+            Envelope("phb14.class.rogue", "Class", "Rogue", """{ "name": "Rogue" }""", DataSources.Programmatic),
+            Envelope("phb14.class.bard", "Class", "Bard", """{ "classTableGroups": [ { "colLabels": ["Kept"], "rows": [] } ] }""", DataSources.Programmatic));
+
+        await _service.FillAsync(Record(SourceKey), TestContext.Current.CancellationToken);
+
+        var file = await _loader.LoadAsync(_canonicalPath, TestContext.Current.CancellationToken);
+        var rogue = file.Entities.Single(e => e.Name == "Rogue").Fields;
+        var bard = file.Entities.Single(e => e.Name == "Bard").Fields;
+        Assert.Equal("Sneak Attack", rogue.GetProperty("classTableGroups")[0].GetProperty("colLabels")[0].GetString());
+        Assert.Equal("Kept", bard.GetProperty("classTableGroups")[0].GetProperty("colLabels")[0].GetString());
+    }
+
+    [Fact]
     public async Task FillFields_ProgrammaticClass_ExistingFieldNotOverwritten()
     {
         Seed(ProgressionFixture, Envelope("phb14.class.barbarian", "Class", "Barbarian",
