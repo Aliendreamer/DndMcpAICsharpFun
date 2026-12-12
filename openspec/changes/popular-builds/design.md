@@ -21,7 +21,10 @@ class and tag.
 - Only notable levels get a progression row (subclass, feat, dip, key spell): about 6–12 rows a build.
 - `PopularBuildRepository` on `IDbContextFactory<AppDbContext>`; `PopularBuildService` validates (slug pattern
   `^[a-z0-9-]+$`, edition, ≥1 class, absolute http/https URL, levels 1–20) and refuses writes from non-admins.
-- Seeder runs after migrations at startup: reads `Data/popular-builds.json` (copied to output), inserts missing slugs.
+- Seeder runs after migrations at startup: reads `Data/popular-builds.json` (copied to output), inserts slugs it has
+  never seeded, and records each seeded slug in a small `SeededBuildSlugs` table (owner 2026-12-12), so admin deletes
+  and slug renames stick while new file entries still arrive. On first run with this table, slugs already in
+  `PopularBuilds` count as seeded.
   A bad file logs an error and does not stop the app.
 - Filtering happens in memory on the loaded list (tens of builds); class and tag match case-insensitively.
 - Page `/builds` after News in the sidebar: list with filters on the left, detail on the right; on a phone the detail

@@ -31,10 +31,16 @@ exactly `2014` or `2024`, at least one class, and a source URL that is an absolu
 
 ### Requirement: Starting list is seeded without overwriting
 
-On startup the system SHALL add every build from `Data/popular-builds.json` whose short name is not yet in the
-database, and SHALL NOT change or re-add builds already present.
+On startup the system SHALL add every build from `Data/popular-builds.json` whose short name it has never seeded
+before, and SHALL record each seeded short name. It SHALL NOT change builds already present, and SHALL NOT re-add a
+seeded build that an admin deleted or whose short name an admin changed.
 
 #### Scenario: An admin edited a seeded build
 
 - **WHEN** an admin has changed the Sorlock's summary and the app restarts
 - **THEN** the Sorlock keeps the admin's summary
+
+#### Scenario: An admin deleted a seeded build
+
+- **WHEN** an admin has deleted the Polearm Sentinel and the app restarts
+- **THEN** the Polearm Sentinel is not added again
