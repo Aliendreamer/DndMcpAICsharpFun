@@ -75,6 +75,10 @@ public sealed class CharacterSheet : IJsonOnDeserialized
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public HandEditedLists? HandEdits { get; set; }
 
+    /// <summary>The values the level-up engine last wrote; the hand-edit check compares the saved sheet with it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DerivedValues? Derived { get; set; }
+
     public static int Modifier(int score) => (int)Math.Floor((score - 10) / 2.0);
     public static string ModifierStr(int score)
     {

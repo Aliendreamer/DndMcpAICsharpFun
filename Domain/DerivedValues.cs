@@ -1,0 +1,22 @@
+namespace DndMcpAICsharpFun.Domain;
+
+/// <summary>What the level-up engine itself wrote the last time it rebuilt the sheet: ability totals, maximum hit
+/// points and the lists it owns (feature names only). A player's hand edit is whatever the saved sheet has that this
+/// does not, or lacks that this has. Absent on older saves, which are then assumed to hold no hand edits.</summary>
+public sealed class DerivedValues
+{
+    public int Str { get; set; }
+    public int Dex { get; set; }
+    public int Con { get; set; }
+    public int Int { get; set; }
+    public int Wis { get; set; }
+    public int Cha { get; set; }
+    public int MaxHitPoints { get; set; }
+    public List<string> Features { get; set; } = [];
+    public List<string> Spells { get; set; } = [];
+    public List<string> Armor { get; set; } = [];
+    public List<string> Weapons { get; set; } = [];
+    public List<string> Tools { get; set; } = [];
+    public List<string> Skills { get; set; } = [];
+    public List<string> Languages { get; set; } = [];
+}

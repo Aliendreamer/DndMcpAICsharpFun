@@ -305,6 +305,66 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         saved.SkillProficiencies.Should().Contain("Arcana").And.Contain("Acrobatics");
     }
 
+    /// <summary>A save written before a data change: the engine's output then lacked "Second Wind", so both the sheet and
+    /// its record of that output lack it, while a fresh replay grants it.</summary>
+    private async Task OldEngineOutputLackedAsync(long id, string feature, bool keepRecord = true)
+    {
+        await EditByHandAsync(id, s =>
+        {
+            s.Features.RemoveAll(f => f.Name == feature);
+            if (keepRecord) s.Derived!.Features.RemoveAll(n => n == feature);
+            else s.Derived = null;
+        });
+    }
+
+    [Fact]
+    public async Task DataChange_FeatureTheReplayNowGrants_IsNotRecordedAsRemoved_AndAppearsNextLevel()
+    {
+        var id = await PracticeHeroAsync();
+        var service = Service();
+        await service.CommitStepAsync(id, 1, 1, Fighter(), Ct); // level 2
+        (await LatestAsync(id)).Features.Should().Contain(f => f.Name == "Second Wind");
+        await OldEngineOutputLackedAsync(id, "Second Wind");
+
+        await service.CommitStepAsync(id, 1, 2, new LevelStep { Class = "Fighter", Choices = new() { ["subclass"] = "Champion" } }, Ct);
+
+        var saved = await LatestAsync(id);
+        saved.Features.Should().Contain(f => f.Name == "Second Wind");
+        saved.HandEdits.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task OlderSaveWithoutDerived_RecordsNoHandEdits()
+    {
+        var id = await PracticeHeroAsync();
+        var service = Service();
+        await service.CommitStepAsync(id, 1, 1, Fighter(), Ct); // level 2
+        await OldEngineOutputLackedAsync(id, "Second Wind", keepRecord: false);
+
+        await service.CommitStepAsync(id, 1, 2, new LevelStep { Class = "Fighter", Choices = new() { ["subclass"] = "Champion" } }, Ct);
+
+        var saved = await LatestAsync(id);
+        saved.Features.Should().Contain(f => f.Name == "Second Wind");
+        saved.HandEdits.Should().BeNull();
+        saved.Derived.Should().NotBeNull(); // the next commit writes the record
+    }
+
+    [Fact]
+    public async Task HandEditAfterACommit_StillSurvives_WhileADataChangeAlsoAppears()
+    {
+        var id = await PracticeHeroAsync();
+        var service = Service();
+        await service.CommitStepAsync(id, 1, 1, Fighter(), Ct);
+        await OldEngineOutputLackedAsync(id, "Second Wind");
+        await EditByHandAsync(id, s => { s.Features.Add(new CharacterFeature { Name = "Lucky Charm", Description = "x" }); s.Strength += 1; });
+
+        await service.CommitStepAsync(id, 1, 2, new LevelStep { Class = "Fighter", Choices = new() { ["subclass"] = "Champion" } }, Ct);
+
+        var saved = await LatestAsync(id);
+        saved.Features.Should().Contain(f => f.Name == "Lucky Charm").And.Contain(f => f.Name == "Second Wind");
+        saved.Strength.Should().Be(16); // base 15 plus the hand-added point
+    }
+
     [Fact]
     public async Task HandEdits_ReAddingARemovedItem_ClearsTheRemoval()
     {

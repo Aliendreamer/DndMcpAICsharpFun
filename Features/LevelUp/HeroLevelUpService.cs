@@ -69,28 +69,33 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
 
     /// <summary>The replay rebuilds ability totals and hit points from the starting point and the recorded levels, so
     /// a value changed by hand on the Sheet tab since the last level would be overwritten. Hand-editable engine-owned
-    /// values are the six ability scores and MaxHitPoints. When the saved sheet differs from the replay of its own
-    /// history, the difference moves into the starting point so the next replay reproduces it: an ability difference is
+    /// values are the six ability scores and MaxHitPoints. The saved sheet is compared with <see cref="CharacterSheet.Derived"/>,
+    /// what the engine wrote last time, never with a fresh replay (book data may have changed since); a save without it
+    /// is assumed to hold no hand edits. A difference moves into the starting point so the next replay reproduces it: an ability difference is
     /// added to the campaign hero's Baseline scores (practice hero: BaseScores), a hit point difference goes to
     /// <see cref="CharacterSheet.MaxHpAdjustment"/>. List items (features, proficiencies, languages, spells known) the
-    /// saved sheet has and the replay lacks are recorded as additions, ones the replay has and the saved sheet lacks as
-    /// removals, in <see cref="CharacterSheet.HandEdits"/>, which the replay lays over its rebuilt lists. Classes and
+    /// saved sheet has and the engine's last output lacks are recorded as additions, ones it had and the saved sheet lacks
+    /// as removals, in <see cref="CharacterSheet.HandEdits"/>, which the replay lays over its rebuilt lists. Classes and
     /// levels are the history itself and are never carried.</summary>
     private async Task<CharacterSheet> CarryHandEditsAsync(CharacterSheet saved, DndVersion edition, CancellationToken ct)
     {
-        if (saved.LevelHistory.Count == 0) return saved;
-        var replayed = (await engine.ReplayAsync(saved, edition, ct)).Sheet;
+        // Without a record of the engine's last output (older saves) no hand edit is assumed.
+        if (saved.LevelHistory.Count == 0 || saved.Derived is not { } was) return saved;
         var d = new[]
         {
-            saved.Strength - replayed.Strength, saved.Dexterity - replayed.Dexterity, saved.Constitution - replayed.Constitution,
-            saved.Intelligence - replayed.Intelligence, saved.Wisdom - replayed.Wisdom, saved.Charisma - replayed.Charisma,
+            saved.Strength - was.Str, saved.Dexterity - was.Dex, saved.Constitution - was.Con,
+            saved.Intelligence - was.Int, saved.Wisdom - was.Wis, saved.Charisma - was.Cha,
         };
+        var handHp = saved.MaxHitPoints - was.MaxHitPoints;
         var adjusted = Copy(saved);
         // Items typed in or deleted from the lists by hand: kept in HandEdits, which every replay lays over its lists.
-        adjusted.HandEdits = HandEditSync.Capture(saved, replayed);
-        if (d.All(x => x == 0) && saved.MaxHitPoints == replayed.MaxHitPoints) return adjusted;
+        adjusted.HandEdits = HandEditSync.Capture(saved, was);
+        if (d.All(x => x == 0))
+        {
+            adjusted.MaxHpAdjustment += handHp;
+            return adjusted;
+        }
 
-        if (d.Any(x => x != 0))
         {
             if (adjusted.Baseline is { } b)
             {
@@ -102,9 +107,11 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
                 adjusted.BaseScores = new AbilityScores(
                     s.Str + d[0], s.Dex + d[1], s.Con + d[2], s.Int + d[3], s.Wis + d[4], s.Cha + d[5]);
             }
-            replayed = (await engine.ReplayAsync(adjusted, edition, ct)).Sheet;
+            // A changed CON moves the hit points the replay computes; the player's own hit point edit is what remains.
+            var before = (await engine.ReplayAsync(saved, edition, ct)).Sheet.MaxHitPoints;
+            var after = (await engine.ReplayAsync(adjusted, edition, ct)).Sheet.MaxHitPoints;
+            adjusted.MaxHpAdjustment += handHp - (after - before);
         }
-        adjusted.MaxHpAdjustment += saved.MaxHitPoints - replayed.MaxHitPoints;
         return adjusted;
     }
 
