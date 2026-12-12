@@ -32,18 +32,24 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
 
     // ---------------------------------------------------------------- planning
 
-    public async Task<StepPlan> PlanStepAsync(CharacterSheet sheet, string className, DndVersion edition, CancellationToken ct)
+    /// <param name="chosenSubclass">The subclass already picked for this step, when the page re-plans after that pick.</param>
+    public async Task<StepPlan> PlanStepAsync(
+        CharacterSheet sheet, string className, DndVersion edition, CancellationToken ct, string? chosenSubclass = null)
     {
         if (sheet.Level >= MaxLevel)
             throw new ArgumentException($"The hero is already level {MaxLevel}; there is no next level.", nameof(sheet));
-        return (await PlanCoreAsync(sheet, className, edition, ct)).Plan;
+        return (await PlanCoreAsync(sheet, className, edition, ct, chosenSubclass)).Plan;
     }
 
     private static string Label(DndVersion edition) => edition == DndVersion.Edition2024 ? "2024" : "2014";
 
-    private async Task<PlanContext> PlanCoreAsync(CharacterSheet sheet, string className, DndVersion edition, CancellationToken ct)
+    private async Task<PlanContext> PlanCoreAsync(
+        CharacterSheet sheet, string className, DndVersion edition, CancellationToken ct, string? chosenSubclass = null)
     {
         var existing = sheet.Classes.FirstOrDefault(c => string.Equals(c.Class, className, StringComparison.OrdinalIgnoreCase));
+        // A subclass picked in this very step already decides the spell picks (Eldritch Knight at Fighter 3).
+        var effectiveSubclass = !string.IsNullOrWhiteSpace(existing?.Subclass) ? existing!.Subclass
+            : ThirdCasterTables.Applies(chosenSubclass?.Trim() ?? "") ? chosenSubclass!.Trim() : "";
         var classLevel = (existing?.Level ?? 0) + 1;
         var totalLevel = sheet.Level + 1;
 
@@ -63,8 +69,11 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
 
         var delta = planner.Plan(sheet, className, cd.Fields, sub, edition);
         var faces = cd.Fields.Hd?.Faces ?? 8;
+        var startCon = sheet.Constitution;
+        if (sheet.Level == 0 && sheet.Baseline is null && sheet.BaseScores is not null)
+            startCon = Math.Min(20, sheet.BaseScores.Con + (sheet.Origin?.Increases.GetValueOrDefault("CON") ?? 0));
         var hp = sheet.Level == 0
-            ? Math.Max(1, faces + CharacterSheet.Modifier(sheet.Constitution))
+            ? Math.Max(1, faces + CharacterSheet.Modifier(startCon))
             : delta.HpAverageGain;
 
         var choices = new List<StepChoice>();
@@ -74,8 +83,8 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         }
         StepChoice Make(string key, OpenChoiceKind kind, string label, int count, IReadOnlyList<CitedOption> options) =>
             new(key, kind, label, count, options, ClassSpecificKeys.Contains(key) || options.Count == 0);
-        Task<IReadOnlyList<CitedOption>> Opts(ChoiceListKind kind, int spellLevel = 0) =>
-            data.OptionsAsync(kind, className, spellLevel, edition, ct);
+        Task<IReadOnlyList<CitedOption>> Opts(ChoiceListKind kind, int spellLevel = 0, string? listClass = null) =>
+            data.OptionsAsync(kind, listClass ?? className, spellLevel, edition, ct);
 
         var row = cd.Table.FirstOrDefault(r => r.Level == classLevel);
         var prev = cd.Table.FirstOrDefault(r => r.Level == classLevel - 1);
@@ -110,7 +119,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         if (epicBoon)
             Add(Make("epicBoon", OpenChoiceKind.AbilityScoreOrFeat, "Choose an Epic Boon", 1, await Opts(ChoiceListKind.EpicBoon)));
 
-        var casterClass = new ClassLevel { Class = className, Level = classLevel, Subclass = existing?.Subclass ?? "" };
+        var casterClass = new ClassLevel { Class = className, Level = classLevel, Subclass = effectiveSubclass };
         var highest = Math.Max(1, SpellAccess.For(casterClass, edition).HighestLevel);
         var isCaster = SpellAccess.For(casterClass, edition).HighestLevel > 0;
 
@@ -118,12 +127,22 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         if (invocationDiff > 0)
             Add(Make("invocations", OpenChoiceKind.ClassSpecific, "Eldritch Invocation", invocationDiff, await Opts(ChoiceListKind.Invocation)));
 
-        var cantrips = Diff(r => r.Cantrips);
+        var thirdCaster = MulticlassSpellcasting.Classify(casterClass) == CasterType.Third;
+        var listClass = thirdCaster ? "Wizard" : null; // third casters pick from the Wizard list
+        var cantrips = thirdCaster
+            ? ThirdCasterTables.CantripsKnown(classLevel) - ThirdCasterTables.CantripsKnown(classLevel - 1)
+            : Diff(r => r.Cantrips);
         if (cantrips > 0)
-            Add(Make("cantrips", OpenChoiceKind.Spells, $"New cantrips ({cantrips})", cantrips, await Opts(ChoiceListKind.Cantrip)));
+            Add(Make("cantrips", OpenChoiceKind.Spells, $"New cantrips ({cantrips})", cantrips, await Opts(ChoiceListKind.Cantrip, 0, listClass)));
 
         var spellCount = 0;
-        if (isCaster)
+        if (thirdCaster)
+        {
+            spellCount = ThirdCasterTables.SpellsKnown(classLevel) - ThirdCasterTables.SpellsKnown(classLevel - 1);
+            notes.Add($"Counts from the {ThirdCasterTables.Source(edition)} ({casterClass.Subclass})");
+            if (ThirdCasterTables.SchoolNote(casterClass.Subclass, edition) is { } school) notes.Add(school);
+        }
+        else if (isCaster)
         {
             if (string.Equals(className, "Wizard", StringComparison.OrdinalIgnoreCase))
                 spellCount = classLevel == 1 ? 6 : 2;
@@ -139,7 +158,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             var all = new List<CitedOption>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (var level = 1; level <= highest; level++)
-                foreach (var option in await Opts(ChoiceListKind.Spell, level))
+                foreach (var option in await Opts(ChoiceListKind.Spell, level, listClass))
                     if (seen.Add(option.Id)) all.Add(option);
             Add(Make("spells", OpenChoiceKind.Spells, $"New spells ({spellCount})", spellCount, all));
         }
@@ -156,7 +175,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             {
                 var first = ClassFeatureRefParser.Parse(cd.Fields.ClassFeatures, "classFeature")
                     .Where(f => f.Name.Contains("Metamagic", StringComparison.OrdinalIgnoreCase)).Select(f => f.Level).DefaultIfEmpty(classLevel).Min();
-                Add(Make("metamagic", OpenChoiceKind.ClassSpecific, "Metamagic", classLevel == first ? 2 : 1, await Opts(ChoiceListKind.Metamagic)));
+                Add(Make("metamagic", OpenChoiceKind.ClassSpecific, "Metamagic", edition == DndVersion.Edition2024 || classLevel == first ? 2 : 1, await Opts(ChoiceListKind.Metamagic)));
             }
             else if (marker.Contains("Maneuver", StringComparison.OrdinalIgnoreCase))
                 Add(Make("maneuvers", OpenChoiceKind.ClassSpecific, "Maneuvers", classLevel <= 3 ? 3 : 2, await Opts(ChoiceListKind.Maneuver)));
@@ -198,10 +217,17 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         if (sheet.Level >= MaxLevel)
             throw new ArgumentException($"The hero is already level {MaxLevel}; there is no next level.", nameof(sheet));
 
-        var plan = (await PlanCoreAsync(sheet, step.Class, edition, ct)).Plan;
+        var plan = (await PlanCoreAsync(sheet, step.Class, edition, ct, step.Choices.GetValueOrDefault("subclass"))).Plan;
         var missing = plan.Choices.Where(c => string.IsNullOrWhiteSpace(step.Choices.GetValueOrDefault(c.Key))).Select(c => c.Key).ToList();
         if (missing.Count > 0)
             throw new ArgumentException($"Missing choice(s) for this level: {string.Join(", ", missing)}.", nameof(step));
+
+        foreach (var c in plan.Choices.Where(c => !c.FreeText && c.Key is not ("asi" or "epicBoon")))
+        {
+            var given = Split(step.Choices[c.Key]).Count();
+            if (given != c.Count)
+                throw new ArgumentException($"Choice '{c.Key}' needs {c.Count} pick(s), got {given}.", nameof(step));
+        }
 
         var next = Clone(sheet);
         next.LevelHistory.Add(new LevelStep
@@ -211,7 +237,12 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             ClassLevel = plan.ClassLevel,
             Choices = new Dictionary<string, string>(step.Choices),
         });
-        return await ReplayAsync(next, edition, ct);
+        var result = await ReplayAsync(next, edition, ct);
+        var bad = result.Dropped.Where(d => d.Level == plan.Level).ToList();
+        if (bad.Count > 0)
+            throw new ArgumentException(
+                $"Choice(s) refused: {string.Join("; ", bad.Select(d => $"{d.Key} '{d.Value}': {d.Reason}"))}.", nameof(step));
+        return result;
     }
 
     // ---------------------------------------------------------------- replay
@@ -224,7 +255,9 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         var warnings = new List<string>();
 
         var isBaseline = sheet.Baseline is not null;
-        if (!isBaseline && sheet.Origin is null && sheet.BaseScores is null && sheet.LevelHistory.Count == 0)
+        if (!isBaseline && sheet.Origin is null && sheet.BaseScores is null && sheet.LevelHistory.Count > 0)
+            throw new InvalidOperationException("Sheet has a level history but no starting point.");
+        if (!isBaseline && sheet.Origin is null && sheet.BaseScores is null)
             return new ReplayResult(w, dropped, pending, ["The hero has no origin or level history to replay."]);
 
         var totals = new Dictionary<string, int>();
@@ -247,6 +280,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             w.WeaponProficiencies = [];
             w.ToolProficiencies = [];
             w.SkillProficiencies = [];
+            w.Languages = [];
             w.SpellsKnown = [];
             w.SpellSlots = new int[9];
             var scores = w.BaseScores;
@@ -265,6 +299,10 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 }
                 if (!string.IsNullOrWhiteSpace(w.Origin.OriginFeat))
                     w.Features.Add(new CharacterFeature { Name = w.Origin.OriginFeat!, Description = "Origin feat" });
+                foreach (var s in w.Origin.Skills) AddUnique(w.SkillProficiencies, s);
+                foreach (var l in w.Origin.Languages) AddUnique(w.Languages, l);
+                foreach (var t in w.Origin.Tools) AddUnique(w.ToolProficiencies, t);
+                foreach (var f in w.Origin.Features) AddFeature(w, f.Name, f.Description);
             }
         }
 
@@ -279,7 +317,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 break;
             }
 
-            var ctx = await PlanCoreAsync(w, step.Class, edition, ct);
+            var ctx = await PlanCoreAsync(w, step.Class, edition, ct, step.Choices.GetValueOrDefault("subclass"));
             var plan = ctx.Plan;
             var level = plan.Level;
             var cl = w.Classes.FirstOrDefault(c => string.Equals(c.Class, step.Class, StringComparison.OrdinalIgnoreCase));
@@ -335,7 +373,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             var cap = inc.Epic ? 30 : 20;
             var wanted = totals[inc.Key] + inc.Amount;
             if (wanted > cap) warnings.Add($"Level {level}: {inc.Key} is capped at {cap}.");
-            totals[inc.Key] = Math.Min(cap, wanted);
+            totals[inc.Key] = Math.Max(totals[inc.Key], Math.Min(cap, wanted));
         }
         w.Strength = totals["STR"]; w.Dexterity = totals["DEX"]; w.Constitution = totals["CON"];
         w.Intelligence = totals["INT"]; w.Wisdom = totals["WIS"]; w.Charisma = totals["CHA"];
@@ -395,7 +433,14 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 break;
 
             case "expertise":
-                foreach (var s in Split(value)) AddFeature(w, $"Expertise: {s}", source);
+                // At level 1 the options list every class skill (the picks are made in the same step), so
+                // the real check is against the skills the hero holds once this step's skills were applied.
+                foreach (var s in Split(value))
+                {
+                    if (!w.SkillProficiencies.Contains(s, StringComparer.OrdinalIgnoreCase))
+                        dropped.Add(new DroppedChoice(level, choice.Key, s, "Expertise needs a skill the hero is proficient in"));
+                    else AddFeature(w, $"Expertise: {s}", source);
+                }
                 break;
 
             default: // fightingStyle, maneuvers, metamagic, invocations
@@ -509,8 +554,9 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         totals["INT"] = s.Intelligence; totals["WIS"] = s.Wisdom; totals["CHA"] = s.Charisma;
     }
 
-    private static void CopyEngineOwned(CharacterSheet from, CharacterSheet to)
+    private static void CopyEngineOwned(CharacterSheet source, CharacterSheet to)
     {
+        var from = Clone(source); // deep copy: the target must never share lists with the baseline
         to.Classes = from.Classes;
         to.Strength = from.Strength; to.Dexterity = from.Dexterity; to.Constitution = from.Constitution;
         to.Intelligence = from.Intelligence; to.Wisdom = from.Wisdom; to.Charisma = from.Charisma;

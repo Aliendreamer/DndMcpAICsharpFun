@@ -14,6 +14,12 @@ public sealed class HeroOrigin
     public Dictionary<string, int> Increases { get; set; } = new();
 
     public string? OriginFeat { get; set; }
+
+    /// <summary>Background and species grants, filled from the corpus at creation and seeded into the sheet by replay.</summary>
+    public List<string> Skills { get; set; } = [];
+    public List<string> Languages { get; set; } = [];
+    public List<string> Tools { get; set; } = [];
+    public List<CharacterFeature> Features { get; set; } = [];
     public bool CustomOrigin { get; set; }
 }
 
