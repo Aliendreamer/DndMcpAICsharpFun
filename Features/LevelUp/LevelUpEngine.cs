@@ -796,6 +796,13 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 {
                     // A feat from the books brings its own ability increases (the canonical ability field).
                     var known = choice.Options.FirstOrDefault(o => string.Equals(o.Name, feat, StringComparison.OrdinalIgnoreCase));
+                    // With a feat list on file the pick must be on it: a feat the list lacks would be applied without
+                    // its ability increases. (With no list at all the form takes a typed name.)
+                    if (known is null && choice.Options.Count > 0)
+                    {
+                        dropped.Add(new DroppedChoice(level, choice.Key, value, $"{feat} is not in the {Label(edition)} books on file"));
+                        return;
+                    }
                     if (!TryResolveFeatAbility(feat, known, alt, incs, out incs, out error))
                     {
                         dropped.Add(new DroppedChoice(level, choice.Key, value, error));

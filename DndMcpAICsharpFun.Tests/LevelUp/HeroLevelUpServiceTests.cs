@@ -89,7 +89,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     {
         var campaignId = await _campaigns.CreateAsync(userId, "C", "d", edition: DndVersion.Edition2014);
         var id = await _heroes.CreateAsync(campaignId, "Sir Test");
-        await _heroes.SaveSnapshotAsync(id, 1, "Imported", sheet);
+        await _heroes.SaveSnapshotAsync(1, id, 1, "Imported", sheet);
         return id;
     }
 
@@ -121,7 +121,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     {
         var sheet = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(await LatestAsync(id)))!;
         edit(sheet);
-        await _heroes.SaveSnapshotAsync(id, 9, "Hand edit", sheet);
+        await _heroes.SaveSnapshotAsync(1, id, 9, "Hand edit", sheet);
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         await service.CommitStepAsync(id, 1, 2,
             new LevelStep { Class = "Fighter", Choices = plan3.Choices.ToDictionary(c => c.Key, _ => "Champion") }, Ct);
 
-        var snaps = await _heroes.GetSnapshotsAsync(id);
+        var snaps = await _heroes.GetSnapshotsAsync(1, id);
         snaps.Select(s => s.SessionLabel).Should().BeEquivalentTo(
             "Level 1 (Fighter 1)", "Level 2 (Fighter 2)", "Level 3 (Fighter 3)");
         (await LatestAsync(id)).LevelHistory.Should().HaveCount(3);
@@ -155,7 +155,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         var act = () => Service().CommitStepAsync(id, 1, 1, Fighter(), Ct);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
-        (await _heroes.GetSnapshotsAsync(id)).Should().ContainSingle();
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().ContainSingle();
     }
 
     [Fact]
@@ -166,7 +166,19 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         var act = () => Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "STR+3")), Ct);
 
         await act.Should().ThrowAsync<ArgumentException>();
-        (await _heroes.GetSnapshotsAsync(id)).Should().HaveCount(2); // created + imported, no level
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(2); // created + imported, no level
+    }
+
+    [Fact]
+    public async Task Commit_FeatMissingFromTheFeatList_IsRefusedAndNothingSaved()
+    {
+        var id = await CampaignHeroAsync(CampaignFighter(3));
+
+        // Level 4 is an ASI level; "Made Up Feat" is not on the list the data source offers.
+        var act = () => Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Made Up Feat|STR+1")), Ct);
+
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*Made Up Feat*");
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(2);
     }
 
     [Fact]
@@ -177,7 +189,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         var act = () => Service().CommitStepAsync(id, 1, 3, new LevelStep { Class = "Artificer" }, Ct);
 
         (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("isn't in the books on file");
-        (await _heroes.GetSnapshotsAsync(id)).Should().HaveCount(2);
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(2);
     }
 
     [Fact]
@@ -191,7 +203,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("now level 6, not 5");
         (await LatestAsync(id)).Level.Should().Be(6);
-        (await _heroes.GetSnapshotsAsync(id)).Should().HaveCount(3); // created, imported, level 6
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(3); // created, imported, level 6
     }
 
     [Fact]
@@ -222,7 +234,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         saved.Baseline.MaxHitPoints.Should().Be(44);
         saved.LevelHistory.Should().ContainSingle();
         result.Sheet.Level.Should().Be(6);
-        (await _heroes.GetSnapshotsAsync(id)).Select(s => s.SessionLabel).Should().Contain("Level 6 (Fighter 6)");
+        (await _heroes.GetSnapshotsAsync(1, id)).Select(s => s.SessionLabel).Should().Contain("Level 6 (Fighter 6)");
     }
 
     [Fact]
@@ -461,10 +473,10 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     {
         var id = await CampaignHeroAsync(CampaignFighter(3));
 
-        await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Not In Books|CON+1")), Ct);
+        await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Tough|CON+1")), Ct);
 
         var saved = await LatestAsync(id);
-        saved.Features.Select(f => f.Name).Should().Contain("Not In Books");
+        saved.Features.Select(f => f.Name).Should().Contain("Tough");
         saved.Constitution.Should().Be(15);
     }
 
@@ -490,7 +502,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
             .Should().ThrowAsync<ArgumentException>().WithMessage("*1 different ability pick*");
         await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Sentinel|CON+1")), Ct)))
             .Should().ThrowAsync<ArgumentException>().WithMessage("*1 different ability pick*");
-        (await _heroes.GetSnapshotsAsync(id)).Should().HaveCount(2);
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(2);
 
         await service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Sentinel|DEX+1")), Ct);
         var saved = await LatestAsync(id);
@@ -657,6 +669,6 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         await ((Func<Task>)(() => service.NextAsync(id, 2, Ct))).Should().ThrowAsync<UnauthorizedAccessException>();
         await ((Func<Task>)(() => service.CommitStepAsync(id, 2, 1, Fighter(), Ct)))
             .Should().ThrowAsync<UnauthorizedAccessException>();
-        (await _heroes.GetSnapshotsAsync(id)).Should().ContainSingle();
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().ContainSingle();
     }
 }

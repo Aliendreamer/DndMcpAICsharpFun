@@ -151,7 +151,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
         sheet.CurrentHitPoints.Should().Be(12);
         sheet.LevelHistory.Should().ContainSingle();
         sheet.Origin!.Skills.Should().Contain("Athletics");
-        (await _heroes.GetSnapshotsAsync(result.HeroId.Value)).Should().ContainSingle()
+        (await _heroes.GetSnapshotsAsync(1, result.HeroId.Value)).Should().ContainSingle()
             .Which.SessionLabel.Should().Be("Level 1 (Fighter 1)");
     }
 

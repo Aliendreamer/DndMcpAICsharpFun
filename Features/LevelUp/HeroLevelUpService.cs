@@ -46,7 +46,7 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         var taken = result.Sheet.LevelHistory.LastOrDefault();
         var classLevel = result.Sheet.Classes
             .FirstOrDefault(c => string.Equals(c.Class, taken?.Class, StringComparison.OrdinalIgnoreCase))?.Level ?? taken?.ClassLevel ?? 0;
-        await heroes.SaveSnapshotAsync(heroId, 0, $"Level {result.Sheet.Level} ({taken?.Class} {classLevel})", result.Sheet);
+        await heroes.SaveSnapshotAsync(userId, heroId, 0, $"Level {result.Sheet.Level} ({taken?.Class} {classLevel})", result.Sheet);
         return result;
     }
 
@@ -139,7 +139,7 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         var practice = (await heroes.GetForUserAsync(heroId, userId))?.Hero.CampaignId is null;
         if (practice && before.CurrentHitPoints == before.MaxHitPoints)
             result.Sheet.CurrentHitPoints = result.Sheet.MaxHitPoints;
-        await heroes.SaveSnapshotAsync(heroId, 0, label, result.Sheet);
+        await heroes.SaveSnapshotAsync(userId, heroId, 0, label, result.Sheet);
     }
 
     private async Task<(CharacterSheet Sheet, DndVersion Edition)> LoadAsync(long heroId, long userId)

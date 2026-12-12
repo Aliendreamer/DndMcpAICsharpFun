@@ -45,7 +45,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
             step.Choices[c.Key] = c.Key == "multiclassSkills" ? "Stealth" : c.Key == "expertise" ? "Athletics,Perception" : "x";
         var two = (await engine.ApplyStepAsync(one, step, DndVersion.Edition2014, Ct)).Sheet;
         var id = await _heroes.CreatePracticeAsync(Owner, "Mixed", DndVersion.Edition2014, one, "Level 1 (Fighter 1)");
-        await _heroes.SaveSnapshotAsync(id, 0, "Level 2 (Rogue 1)", two);
+        await _heroes.SaveSnapshotAsync(1, id, 0, "Level 2 (Rogue 1)", two);
         return id;
     }
 
@@ -71,12 +71,12 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     public async Task ChangeStepClass_SavesOneEditedClassesSnapshot()
     {
         var id = await FighterRogueAsync();
-        var before = (await _heroes.GetSnapshotsAsync(id)).Count;
+        var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
         var result = await Service().ChangeStepClassAsync(id, Owner, 2, "Fighter", 2, Ct);
 
         result.Sheet.Classes.Select(c => (c.Class, c.Level)).Should().Equal(("Fighter", 2));
-        var snaps = await _heroes.GetSnapshotsAsync(id);
+        var snaps = await _heroes.GetSnapshotsAsync(1, id);
         snaps.Should().HaveCount(before + 1);
         snaps.Select(s => s.SessionLabel).Should().Contain("Edited classes");
         (await LatestAsync(id)).Classes.Should().ContainSingle().Which.Level.Should().Be(2);
@@ -92,7 +92,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
         sheet.MaxHitPoints += 5;
         sheet.Features.Add(new CharacterFeature { Name = "Custom Feature", Description = "typed in" });
         sheet.Languages.Add("Elvish");
-        await _heroes.SaveSnapshotAsync(edited, 9, "Hand edit", sheet);
+        await _heroes.SaveSnapshotAsync(1, edited, 9, "Hand edit", sheet);
 
         var a = await Service().ChangeStepClassAsync(plain, Owner, 2, "Fighter", 2, Ct);
         var b = await Service().ChangeStepClassAsync(edited, Owner, 2, "Fighter", 2, Ct);
@@ -109,13 +109,13 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     public async Task RemoveClass_GivesItsLevelsToAnotherClassAndSavesOneSnapshot()
     {
         var id = await FighterRogueAsync();
-        var before = (await _heroes.GetSnapshotsAsync(id)).Count;
+        var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
         var result = await Service().RemoveClassAsync(id, Owner, "Rogue", "Fighter", 2, Ct);
 
         result.Sheet.Classes.Select(c => (c.Class, c.Level)).Should().Equal(("Fighter", 2));
         result.Dropped.Should().Contain(d => d.Key == "multiclassSkills" && d.Reason == "Rogue level removed");
-        (await _heroes.GetSnapshotsAsync(id)).Select(s => s.SessionLabel).Should().Contain("Edited classes")
+        (await _heroes.GetSnapshotsAsync(1, id)).Select(s => s.SessionLabel).Should().Contain("Edited classes")
             .And.HaveCount(before + 1);
     }
 
@@ -140,7 +140,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     public async Task RefusedEdit_SavesNothing()
     {
         var id = await FighterRogueAsync();
-        var before = (await _heroes.GetSnapshotsAsync(id)).Count;
+        var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
         var level = () => Service().ChangeStepClassAsync(id, Owner, 9, "Fighter", 2, Ct);
         var unknown = () => Service().ChangeStepClassAsync(id, Owner, 2, "Artificer", 2, Ct);
@@ -151,7 +151,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
         await unknown.Should().ThrowAsync<ArgumentException>();
         await same.Should().ThrowAsync<ArgumentException>();
         await missing.Should().ThrowAsync<ArgumentException>();
-        (await _heroes.GetSnapshotsAsync(id)).Should().HaveCount(before);
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(before);
     }
 
     /// <summary>The Fighter/Rogue hero whose Rogue level has lost its skill answer (it owes one).</summary>
@@ -160,7 +160,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
         var id = await FighterRogueAsync();
         var sheet = System.Text.Json.JsonSerializer.Deserialize<CharacterSheet>(System.Text.Json.JsonSerializer.Serialize(await LatestAsync(id)))!;
         sheet.LevelHistory.Single(s => s.Level == 2).Choices.Remove("multiclassSkills");
-        await _heroes.SaveSnapshotAsync(id, 0, "Owing", sheet);
+        await _heroes.SaveSnapshotAsync(1, id, 0, "Owing", sheet);
         return id;
     }
 
@@ -173,12 +173,12 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
         (await Service().PendingAsync(id, Owner, Ct)).Should().Contain(new PendingChoice(2, "multiclassSkills"));
         var plan = await Service().PlanPendingAsync(id, Owner, 2, Ct);
         plan.Choices.Select(c => c.Key).Should().Equal("multiclassSkills");
-        var before = (await _heroes.GetSnapshotsAsync(id)).Count;
+        var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
         var result = await Service().AnswerStepAsync(id, Owner, 2, Answer("Stealth"), 2, Ct);
 
         result.Sheet.SkillProficiencies.Should().Contain("Stealth");
-        var snaps = await _heroes.GetSnapshotsAsync(id);
+        var snaps = await _heroes.GetSnapshotsAsync(1, id);
         snaps.Should().HaveCount(before + 1);
         snaps.Select(s => s.SessionLabel).Should().Contain("Answered level 2");
         (await Service().PendingAsync(id, Owner, Ct)).Should().BeEmpty();
@@ -188,7 +188,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     public async Task AnswerStep_MissingRefusedOrUnlistedAnswers_SaveNothing()
     {
         var id = await OwingAsync();
-        var before = (await _heroes.GetSnapshotsAsync(id)).Count;
+        var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
         var missing = () => Service().AnswerStepAsync(id, Owner, 2, new Dictionary<string, string>(), 2, Ct);
         var refused = () => Service().AnswerStepAsync(id, Owner, 2, Answer("Arcana"), 2, Ct);
@@ -200,14 +200,14 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
         await refused.Should().ThrowAsync<ArgumentException>();
         await unlisted.Should().ThrowAsync<ArgumentException>().WithMessage("*nonsense*");
         await unknownLevel.Should().ThrowAsync<ArgumentException>();
-        (await _heroes.GetSnapshotsAsync(id)).Should().HaveCount(before);
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(before);
     }
 
     [Fact]
     public async Task StaleExpectedLevel_IsRefused_ForAnswerChangeAndRemove()
     {
         var id = await OwingAsync();
-        var before = (await _heroes.GetSnapshotsAsync(id)).Count;
+        var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
         var answer = () => Service().AnswerStepAsync(id, Owner, 2, Answer("Stealth"), 5, Ct);
         var change = () => Service().ChangeStepClassAsync(id, Owner, 2, "Fighter", 5, Ct);
@@ -216,14 +216,14 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
         await answer.Should().ThrowAsync<ArgumentException>().WithMessage("*another tab*");
         await change.Should().ThrowAsync<ArgumentException>().WithMessage("*another tab*");
         await remove.Should().ThrowAsync<ArgumentException>().WithMessage("*another tab*");
-        (await _heroes.GetSnapshotsAsync(id)).Should().HaveCount(before);
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(before);
     }
 
     [Fact]
     public async Task ChangeOrRemove_ToAClassWhosePrerequisitesFail_IsRefusedAndSavesNothing()
     {
         var id = await FighterRogueAsync();
-        var before = (await _heroes.GetSnapshotsAsync(id)).Count;
+        var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
         var options = await Service().ClassOptionsAtAsync(id, Owner, 2, Ct);
         var change = () => Service().ChangeStepClassAsync(id, Owner, 2, "Wizard", 2, Ct);
@@ -233,7 +233,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
         options.Single(o => o.Class == "Fighter").Allowed.Should().BeTrue();
         await change.Should().ThrowAsync<ArgumentException>().WithMessage("*Intelligence 13*");
         await remove.Should().ThrowAsync<ArgumentException>().WithMessage("*Intelligence 13*");
-        (await _heroes.GetSnapshotsAsync(id)).Should().HaveCount(before);
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(before);
     }
 
     [Fact]
@@ -266,7 +266,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     public async Task AnotherUsersHero_OwedChoicesBehaveAsNotFound()
     {
         var id = await OwingAsync();
-        var before = (await _heroes.GetSnapshotsAsync(id)).Count;
+        var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
         var pending = () => Service().PendingAsync(id, Stranger, Ct);
         var plan = () => Service().PlanPendingAsync(id, Stranger, 2, Ct);
@@ -277,14 +277,14 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
         await plan.Should().ThrowAsync<UnauthorizedAccessException>().WithMessage("Hero not found");
         await answer.Should().ThrowAsync<UnauthorizedAccessException>().WithMessage("Hero not found");
         await at.Should().ThrowAsync<UnauthorizedAccessException>().WithMessage("Hero not found");
-        (await _heroes.GetSnapshotsAsync(id)).Should().HaveCount(before);
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(before);
     }
 
     [Fact]
     public async Task AnotherUsersHero_BehavesAsNotFound_AndIsNeverWritten()
     {
         var id = await FighterRogueAsync();
-        var before = (await _heroes.GetSnapshotsAsync(id)).Count;
+        var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
         var options = () => Service().ClassOptionsAsync(id, Stranger, Ct);
         var change = () => Service().ChangeStepClassAsync(id, Stranger, 2, "Fighter", 2, Ct);
@@ -293,7 +293,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
         await options.Should().ThrowAsync<UnauthorizedAccessException>().WithMessage("Hero not found");
         await change.Should().ThrowAsync<UnauthorizedAccessException>().WithMessage("Hero not found");
         await remove.Should().ThrowAsync<UnauthorizedAccessException>().WithMessage("Hero not found");
-        (await _heroes.GetSnapshotsAsync(id)).Should().HaveCount(before);
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(before);
         (await LatestAsync(id)).Classes.Should().HaveCount(2);
     }
 }

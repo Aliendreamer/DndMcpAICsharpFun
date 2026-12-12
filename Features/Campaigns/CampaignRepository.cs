@@ -23,6 +23,19 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
             .ToListAsync();
     }
 
+    /// <summary>The user's campaigns of one edition, in one query.</summary>
+    public async Task<List<CampaignSummary>> GetByEditionAsync(long userId, DndVersion edition)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.Campaigns.AsNoTracking()
+            .Where(c => c.UserId == userId && c.Edition == edition)
+            .OrderByDescending(c => c.CreatedAt)
+            .Select(c => new CampaignSummary(
+                c.Id, c.UserId, c.Name, c.Description, c.CreatedAt,
+                db.Heroes.Count(h => h.CampaignId == c.Id)))
+            .ToListAsync();
+    }
+
     public async Task<Campaign?> GetByIdAsync(long id, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();

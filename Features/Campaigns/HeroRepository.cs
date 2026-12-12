@@ -41,11 +41,12 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         return hero;
     }
 
-    public async Task<List<HeroSnapshotMeta>> GetSnapshotsAsync(long heroId)
+    /// <summary>The snapshots of a hero owned by <paramref name="userId"/>; empty for another user's hero.</summary>
+    public async Task<List<HeroSnapshotMeta>> GetSnapshotsAsync(long userId, long heroId)
     {
         await using var db = await dbf.CreateDbContextAsync();
         return await db.HeroSnapshots.AsNoTracking()
-            .Where(s => s.HeroId == heroId)
+            .Where(s => s.HeroId == heroId && db.Heroes.Any(h => h.Id == heroId && h.UserId == userId))
             .OrderByDescending(s => s.CreatedAt)
             .Select(s => new HeroSnapshotMeta(s.Id, s.HeroId, s.SessionNumber, s.SessionLabel, s.Level, s.CreatedAt))
             .ToListAsync();
@@ -150,9 +151,13 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         return stillThere ? MoveResult.AlreadyInCampaign : MoveResult.NotFound;
     }
 
-    public async Task SaveSnapshotAsync(long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet)
+    /// <summary>Adds a snapshot to a hero owned by <paramref name="userId"/>; another user's hero id throws
+    /// <see cref="UnauthorizedAccessException"/> and saves nothing.</summary>
+    public async Task SaveSnapshotAsync(long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet)
     {
         await using var db = await dbf.CreateDbContextAsync();
+        if (!await db.Heroes.AsNoTracking().AnyAsync(h => h.Id == heroId && h.UserId == userId))
+            throw new UnauthorizedAccessException("Hero not found");
         db.HeroSnapshots.Add(new HeroSnapshot(0, heroId, sessionNumber, sessionLabel, sheet.Level, time.GetUtcNow().UtcDateTime, sheet));
         await db.SaveChangesAsync();
     }

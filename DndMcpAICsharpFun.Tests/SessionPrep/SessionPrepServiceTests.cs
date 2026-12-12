@@ -91,7 +91,7 @@ public sealed class SessionPrepServiceTests(PostgresFixture pg) : IAsyncLifetime
         var heroId = await _heroes.CreateAsync(campaignId, "Hero");
         var sheet = new CharacterSheet();
         sheet.SetSingleClass("Fighter", "", level);
-        await _heroes.SaveSnapshotAsync(heroId, 1, $"L{level}", sheet);
+        await _heroes.SaveSnapshotAsync(userId, heroId, 1, $"L{level}", sheet);
         return campaignId;
     }
 }

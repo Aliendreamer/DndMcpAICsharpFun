@@ -117,7 +117,7 @@ public sealed class CombatService(
             var approvedHp = approvedHpByCombatantId.TryGetValue(c.Id, out var hp) ? hp : c.CurrentHp;
             var sheet = latest.Sheet;
             sheet.CurrentHitPoints = approvedHp;
-            await heroes.SaveSnapshotAsync(c.HeroId.Value, latest.SessionNumber, $"Post-combat: {combat.Name}", sheet);
+            await heroes.SaveSnapshotAsync(userId, c.HeroId.Value, latest.SessionNumber, $"Post-combat: {combat.Name}", sheet);
         }
 
         await combats.EndAsync(combatId, campaignId, userId);

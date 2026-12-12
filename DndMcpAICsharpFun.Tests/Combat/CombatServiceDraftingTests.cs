@@ -37,7 +37,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
         var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var heroId = await _heroes.CreateAsync(campaignId, "Aria");
-        await _heroes.SaveSnapshotAsync(heroId, 1, "S1",
+        await _heroes.SaveSnapshotAsync(userId, heroId, 1, "S1",
             new CharacterSheet { MaxHitPoints = 12, CurrentHitPoints = 9, ArmorClass = 15 });
         var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
 

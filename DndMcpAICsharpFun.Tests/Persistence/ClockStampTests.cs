@@ -50,13 +50,13 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Hero_Create_StampedFromClock()
     {
-        var (_, campaign) = await SeedCampaignAsync();
+        var (user, campaign) = await SeedCampaignAsync();
         var repo = new HeroRepository(_db, _time);
 
         var id = await repo.CreateAsync(campaign, "Sera");
 
         IsStamp((await repo.GetByIdAsync(id))!.CreatedAt);
-        var snapshots = await repo.GetSnapshotsAsync(id);
+        var snapshots = await repo.GetSnapshotsAsync(user, id);
         snapshots.Should().ContainSingle();
         IsStamp(snapshots[0].CreatedAt);
     }
@@ -64,13 +64,13 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task HeroSnapshot_Save_StampedFromClock()
     {
-        var (_, campaign) = await SeedCampaignAsync();
+        var (user, campaign) = await SeedCampaignAsync();
         var repo = new HeroRepository(_db, _time);
         var id = await repo.CreateAsync(campaign, "Sera");
 
-        await repo.SaveSnapshotAsync(id, 1, "Session 1", new CharacterSheet());
+        await repo.SaveSnapshotAsync(user, id, 1, "Session 1", new CharacterSheet());
 
-        var snapshots = await repo.GetSnapshotsAsync(id);
+        var snapshots = await repo.GetSnapshotsAsync(user, id);
         snapshots.Should().HaveCount(2);
         snapshots.Should().OnlyContain(s => s.CreatedAt == Stamp.UtcDateTime && s.CreatedAt.Kind == DateTimeKind.Utc);
     }

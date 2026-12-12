@@ -30,7 +30,7 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
         var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var heroId = await _heroes.CreateAsync(campaignId, "Aria");
-        await _heroes.SaveSnapshotAsync(heroId, 1, "S1",
+        await _heroes.SaveSnapshotAsync(userId, heroId, 1, "S1",
             new CharacterSheet { MaxHitPoints = 12, CurrentHitPoints = 12, ArmorClass = 15 });
         var combatId = (await _combats.StartAsync(userId, campaignId, "Goblin Ambush", DndVersion.Edition2014))!.Value;
         await NewService().DraftPartyAsync(combatId, campaignId, userId);
@@ -40,7 +40,7 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
             new Dictionary<long, int> { [aria.Id] = 4 });
 
         // A NEW snapshot is appended with the approved HP; the original snapshot is preserved.
-        var snapshots = await _heroes.GetSnapshotsAsync(heroId);
+        var snapshots = await _heroes.GetSnapshotsAsync(userId, heroId);
         snapshots.Should().HaveCountGreaterThanOrEqualTo(2);
         var hero = await _heroes.GetByIdAsync(heroId);
         hero!.LatestSnapshot!.Sheet.CurrentHitPoints.Should().Be(4);

@@ -353,7 +353,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     {
         var campaign = await _campaigns.CreateAsync(_bob, "Bobs", "", edition: DndVersion.Edition2024);
         var hero = await _heroes.CreateAsync(campaign, "Edda");
-        var snapshot = (await _heroes.GetSnapshotsAsync(hero))[0].Id;
+        var snapshot = (await _heroes.GetSnapshotsAsync(_bob, hero))[0].Id;
         await using var client = await ConnectAsync(_alicePlain);
 
         var r = await CallAsync(client, "critique_build", new() { ["heroSnapshotId"] = snapshot });
@@ -368,7 +368,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     {
         var campaign = await _campaigns.CreateAsync(_alice, "Mine", "", edition: DndVersion.Edition2024);
         var hero = await _heroes.CreateAsync(campaign, "Edda");
-        var snapshot = (await _heroes.GetSnapshotsAsync(hero))[0].Id;
+        var snapshot = (await _heroes.GetSnapshotsAsync(_alice, hero))[0].Id;
         await using var client = await ConnectAsync(_alicePlain);
 
         var r = await CallAsync(client, "critique_build", new() { ["heroSnapshotId"] = snapshot });

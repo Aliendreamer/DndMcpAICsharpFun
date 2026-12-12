@@ -598,7 +598,7 @@ else
             if (_loadedHeroId != heroId) return;
         }
 
-        var snapshots = await HeroRepo.GetSnapshotsAsync(heroId);
+        var snapshots = await HeroRepo.GetSnapshotsAsync(_userId, heroId);
         if (_loadedHeroId != heroId) return;
         _hero = hero;
         _edition = edition;
@@ -609,13 +609,7 @@ else
 
     // Campaigns of the same edition the practice hero can move into.
     private async Task<List<CampaignSummary>> MoveTargetsAsync(DndMcpAICsharpFun.Domain.DndVersion edition)
-    {
-        var targets = new List<CampaignSummary>();
-        foreach (var summary in await CampaignRepo.GetAllAsync(_userId))
-            if ((await CampaignRepo.GetByIdAsync(summary.Id, _userId))?.Edition == edition)
-                targets.Add(summary);
-        return targets;
-    }
+        => await CampaignRepo.GetByEditionAsync(_userId, edition);
 
     private async Task MoveAsync()
     {
@@ -745,9 +739,9 @@ else
 
         try
         {
-            await HeroRepo.SaveSnapshotAsync(HeroId, _sessionNumber, _sessionLabel.Trim(), _editSheet);
+            await HeroRepo.SaveSnapshotAsync(_userId, HeroId, _sessionNumber, _sessionLabel.Trim(), _editSheet);
             _hero = (await HeroRepo.GetForUserAsync(HeroId, _userId))?.Hero ?? _hero;
-            _snapshots = await HeroRepo.GetSnapshotsAsync(HeroId);
+            _snapshots = await HeroRepo.GetSnapshotsAsync(_userId, HeroId);
             _editMode = false;
             _showSavePrompt = false;
             _sessionLabel = "";
@@ -776,7 +770,7 @@ else
     {
         var heroId = HeroId;
         var found = await HeroRepo.GetForUserAsync(heroId, _userId);
-        var snapshots = await HeroRepo.GetSnapshotsAsync(heroId);
+        var snapshots = await HeroRepo.GetSnapshotsAsync(_userId, heroId);
         if (_loadedHeroId != heroId || found is null) return;
         _hero = found.Value.Hero;
         _snapshots = snapshots;

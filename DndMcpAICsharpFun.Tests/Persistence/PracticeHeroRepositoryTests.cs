@@ -73,7 +73,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
     public async Task SnapshotWithEdition_PracticeHero_UsesPracticeEdition()
     {
         var id = await _heroes.CreatePracticeAsync(1, "P", DndVersion.Edition2024, new CharacterSheet());
-        var snapshotId = (await _heroes.GetSnapshotsAsync(id)).Single().Id;
+        var snapshotId = (await _heroes.GetSnapshotsAsync(1, id)).Single().Id;
 
         var found = await _heroes.GetSnapshotWithEditionForUserAsync(snapshotId, 1);
 
@@ -110,13 +110,13 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
         var campaignId = await _campaigns.CreateAsync(1, "C", "d");
         var inCampaign = await _heroes.CreateAsync(campaignId, "Campaign Hero");
         var practice = await _heroes.CreatePracticeAsync(1, "Practice", DndVersion.Edition2014, new CharacterSheet());
-        await _heroes.SaveSnapshotAsync(practice, 1, "Level 2", new CharacterSheet());
+        await _heroes.SaveSnapshotAsync(1, practice, 1, "Level 2", new CharacterSheet());
 
         await _heroes.DeleteAsync(practice, 1);
         await _heroes.DeleteAsync(inCampaign, 1);
 
         (await _heroes.GetByIdAsync(practice)).Should().BeNull();
-        (await _heroes.GetSnapshotsAsync(practice)).Should().BeEmpty();
+        (await _heroes.GetSnapshotsAsync(1, practice)).Should().BeEmpty();
         (await _heroes.GetByIdAsync(inCampaign)).Should().BeNull();
         (await _campaigns.GetByIdAsync(campaignId, 1)).Should().NotBeNull();
     }
@@ -129,7 +129,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
         await _heroes.DeleteAsync(id, 2);
 
         (await _heroes.GetByIdAsync(id)).Should().NotBeNull();
-        (await _heroes.GetSnapshotsAsync(id)).Should().ContainSingle();
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().ContainSingle();
     }
 
     [Fact]
