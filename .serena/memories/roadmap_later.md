@@ -134,6 +134,13 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     /news; Polygon (blocks bots) and Bell of Lost Souls (mostly Warhammer) removed by owner. Builds tables run to level
     20 ✅; a stacked /builds layout was tried and REVERTED (owner: side-by-side is clearer). Archive both pending "commit".
 
+0i. LATER — SCRATCHPAD ENCOUNTER RESULT IS TOO THIN (owner, 2026-12-12, screenshot of /scratch): "Build" for 4 heroes
+    level 5, Medium, 2024 shows only one line — "Medium · Total XP 4100 · Adjusted XP 4100 / Monsters: 1× Mammoth,
+    1× Giant Shark" — an odd mix (a shark on land, no theme), no monster cards/stats, no reroll/swap, no way to take it
+    to a fight or campaign, and the right panel leaves most of the screen empty. Known related gap: Theme is an exact
+    monster keyword ("goblin" found nothing for a level 3 party). Owner: "we should improve this later". Not scoped;
+    brainstorm first (what a good result shows; environment/theme coherence; cards like chat-answer-cards; reroll).
+
 0g. LATER — LEARNING SOURCES (owner, 2026-12-12): add sites like https://rpgbot.net/2024-dnd/2024-dnd-meta/ and
     D&D Beyond as sources the app learns from (meta, builds, optimisation advice). Not scoped; brainstorm first
     (terms of use, what is stored — links/summaries vs text, how it reaches chat/search).
