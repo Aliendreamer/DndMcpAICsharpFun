@@ -141,6 +141,12 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     monster keyword ("goblin" found nothing for a level 3 party). Owner: "we should improve this later". Not scoped;
     brainstorm first (what a good result shows; environment/theme coherence; cards like chat-answer-cards; reroll).
 
+0j. LATER — TRY Qwen4-35B-A3B AS THE LOCAL CHAT MODEL (owner, 2026-12-12): a post claims it runs with its full
+    1M-token context on one RTX 3060 (12 GB VRAM, 16 GB RAM) — an MoE with ~3B active params. Owner's card has 8 GB
+    VRAM shared with the display/games (see memory: warn before GPU runs), so check fit (quant, offload, context
+    actually needed ~32-64k) before any run. Measure with the model-eval skill against the qwen3:8b pins (reference
+    65/71, cross-check 51/53) — this is the "local model upgrade" lever on the companion roadmap. Unverified claim; try.
+
 0g. LATER — LEARNING SOURCES (owner, 2026-12-12): add sites like https://rpgbot.net/2024-dnd/2024-dnd-meta/ and
     D&D Beyond as sources the app learns from (meta, builds, optimisation advice). Not scoped; brainstorm first
     (terms of use, what is stored — links/summaries vs text, how it reaches chat/search).
