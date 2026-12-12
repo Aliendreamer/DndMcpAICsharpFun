@@ -234,7 +234,9 @@ The fix lives in the data so a Qdrant rebuild reproduces it.
 - [ ] **Steps 2–4:** run → FAIL, implement, run → PASS; delete ThirdCasterTables.
 - [ ] **Step 5:** run fill on the books, verify with a script that only allowlisted keys were added, commit
   `data(canonical): spell progressions for classes and subclasses from 5etools`.
-- [ ] **Step 6:** (if owner agrees) Qdrant set-payload of the filled fields on the matching `dnd_entities` points; spot-check Eldritch Knight.
+- [ ] **Step 6:** (owner agreed) `POST /admin/books/{id}/ingest-entities` for each changed book (re-embeds entities from the
+  JSON; brief GPU embedding, no extraction); spot-check Eldritch Knight. The programmatic extraction path runs the fill
+  after rewriting a canonical, so a re-extraction keeps these fields.
 - [ ] **Step 7: Commit** code `feat(ingestion): fill spell progressions on programmatic classes and subclasses`.
 
 ### Task 5: Practice group, creation page, hero page without a campaign
