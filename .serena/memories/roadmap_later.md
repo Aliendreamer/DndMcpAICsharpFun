@@ -147,6 +147,12 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     actually needed ~32-64k) before any run. Measure with the model-eval skill against the qwen3:8b pins (reference
     65/71, cross-check 51/53) — this is the "local model upgrade" lever on the companion roadmap. Unverified claim; try.
 
+0k. LATER — BASTIONS (owner, 2026-12-12): https://rpgbot.net/2024-dnd/bastions/ — the 2024 DMG Bastion rules
+    (a hero's base from level 5: special facilities by level, hirelings, Bastion turns and orders). Use the RPGBOT guide
+    as a learning source (see 0g) for which facilities are strong and why. The facilities are already structured data in
+    the corpus (BastionFacility entities, dmg24). Not scoped yet — brainstorm first; possible shape: a Bastion tab on a
+    2024 hero (facilities allowed at its level, picks, orders per turn) or a chat tool. Link with practice heroes (0h).
+
 0g. LATER — LEARNING SOURCES (owner, 2026-12-12): add sites like https://rpgbot.net/2024-dnd/2024-dnd-meta/ and
     D&D Beyond as sources the app learns from (meta, builds, optimisation advice). Not scoped; brainstorm first
     (terms of use, what is stored — links/summaries vs text, how it reaches chat/search).
