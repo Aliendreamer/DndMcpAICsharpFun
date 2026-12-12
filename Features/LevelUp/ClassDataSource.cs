@@ -59,6 +59,8 @@ public sealed class ClassDataSource(
         {
             var hit = await FindExactAsync(subclass, EntityType.Subclass, edition, token);
             var fields = hit?.Fields.Deserialize<SubclassFields>(WebOpts);
+            // The entity's fields carry no "source"; the citation is the hit's source book.
+            if (fields is not null && hit is not null) fields = fields with { Source = hit.SourceBook };
             if (fields is null) ctx.Options.Duration = _missingDuration;
             return fields;
         }, token: ct);

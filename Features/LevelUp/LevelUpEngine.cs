@@ -142,11 +142,10 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         // Class tables keep priority; a class whose table has no spell columns (Fighter, Rogue) reads its subclass data.
         var classTableHasSpells = cd.Table.Any(r => r.Cantrips is not null || r.SpellsKnown is not null || r.Prepared is not null);
         var fromSubclass = !classTableHasSpells && (subTable is not null || thirdCaster);
-        // The 2014 Arcane Trickster cantrip count includes Mage Hand, which is granted rather than picked.
-        var mageHandInCount = edition == DndVersion.Edition2014
-            && effectiveSubclass.Equals("Arcane Trickster", StringComparison.OrdinalIgnoreCase);
-        int SubCantrips(int level) => (subTable?.CantripsKnown(level) ?? 0) - (mageHandInCount && level >= 3 ? 1 : 0);
-        var cantrips = fromSubclass ? SubCantrips(classLevel) - SubCantrips(classLevel - 1) : Diff(r => r.Cantrips);
+        // The 5etools cantrip count of Arcane Trickster excludes Mage Hand (both editions): picks are the data count.
+        var cantrips = fromSubclass
+            ? (subTable?.CantripsKnown(classLevel) ?? 0) - (subTable?.CantripsKnown(classLevel - 1) ?? 0)
+            : Diff(r => r.Cantrips);
         if (cantrips > 0)
             Add(Make("cantrips", OpenChoiceKind.Spells, $"New cantrips ({cantrips})", cantrips, await Opts(ChoiceListKind.Cantrip, 0, listClass)));
 

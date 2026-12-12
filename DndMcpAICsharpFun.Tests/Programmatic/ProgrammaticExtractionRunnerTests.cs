@@ -63,7 +63,8 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         [Ent("mm14.monster.goblin", "Goblin", true), Ent("mm14.monster.orc", "Orc", false)],
         J("""{"pages":2}"""));
 
-    private ProgrammaticExtractionRunner Runner(TimeSpan? timeout = null, Action<string>? deleteFile = null) => new(
+    private ProgrammaticExtractionRunner Runner(
+        TimeSpan? timeout = null, Action<string>? deleteFile = null, EntityFieldFillService? fill = null) => new(
         _tracker, _client, new OverridesStore(Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir })),
         _ingestion, new BookSourceRegistry("does-not-exist.json"),
         Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir }),
@@ -74,7 +75,7 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
             Timeout = timeout ?? TimeSpan.FromSeconds(30),
         }),
         new CanonicalJsonWriter(), new CanonicalJsonLoader(),
-        new EntityFieldFillService(new CanonicalJsonLoader(), new CanonicalJsonWriter(), _dir, Path.Combine(_dir, "5etools")),
+        fill ?? new EntityFieldFillService(new CanonicalJsonLoader(), new CanonicalJsonWriter(), _dir, Path.Combine(_dir, "5etools")),
         _store, _locks, NullLogger<ProgrammaticExtractionRunner>.Instance, deleteFile);
 
     private string P(string name) => Path.Combine(_dir, name);
@@ -140,6 +141,36 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         fields.GetProperty("cantripProgression")[2].GetInt32().Should().Be(2);
         fields.GetProperty("spellsKnownProgression")[2].GetInt32().Should().Be(3);
         fields.GetProperty("casterProgression").GetString().Should().Be("1/3");
+    }
+
+    [Fact]
+    public async Task Fill_failure_is_reported_in_the_result_and_the_run_still_ingests()
+    {
+        // The fill service reads a different canonical directory whose file is not valid JSON, so FillAsync throws.
+        var brokenDir = Path.Combine(_dir, "broken");
+        Directory.CreateDirectory(brokenDir);
+        File.WriteAllText(Path.Combine(brokenDir, "mm14.json"), "not json");
+        var fill = new EntityFieldFillService(new CanonicalJsonLoader(), new CanonicalJsonWriter(), brokenDir, _dir);
+
+        var r = await Runner(fill: fill).RunAsync(1, TestContext.Current.CancellationToken);
+
+        r.Warnings.Should().ContainSingle().Which.Should().Contain("field-fill failed").And.Contain("fill-fields");
+        await _ingestion.Received(1).IngestEntitiesAsync(1, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Fill_without_a_source_key_is_reported_as_a_warning()
+    {
+        _tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(new IngestionRecord
+        {
+            Id = 1, FilePath = "/books/mm.pdf", FileName = "mm.pdf", FileHash = "hash1", Version = "Edition2014",
+            DisplayName = "Monster Manual", FivetoolsSourceKey = null,
+        });
+        _client.SubmitAsync("mm.pdf", Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns("job1");
+
+        var r = await Runner().RunAsync(1, TestContext.Current.CancellationToken);
+
+        r.Warnings.Should().ContainSingle().Which.Should().Contain("no 5etools source key");
     }
 
     [Fact]

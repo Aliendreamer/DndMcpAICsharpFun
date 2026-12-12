@@ -54,31 +54,34 @@ public sealed class LevelUpEngineTests
         public Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct) =>
             Task.FromResult(_classes.GetValueOrDefault((className, edition)));
 
-        // The third-caster subclasses with the real 5etools shapes (class-fighter.json / class-rogue.json).
-        private const string Progression =
-            "\"cantripProgression\":[0,0,2,2,2,2,2,2,2,3,3,3,3,3,3,3,3,3,3,3],\"casterProgression\":\"1/3\"";
-        private const string Counts = "[0,0,3,4,4,4,5,6,6,7,8,8,9,10,10,11,11,11,12,13]";
+        public static readonly Dictionary<(string, DndVersion), SubclassFields> Subclasses = LoadSubclasses();
 
-        private static string Groups(string subclass, string source, string label) =>
-            $$"""
-            "subclassTableGroups":[{"subclasses":[{"name":"{{subclass}}","source":"{{source}}"}],"colLabels":["{@filter {{label}}|spells|subclass=X}"],"rows":[[0],[0],[3],[4],[4],[4],[5],[6],[6],[7],[8],[8],[9],[10],[10],[11],[11],[11],[12],[13]]}]
-            """;
-
-        private static readonly Dictionary<(string, DndVersion), string> Subclasses = new()
+        // The third-caster subclasses exactly as 5etools has them (class-fighter.json / class-rogue.json). Like the
+        // real data source, the entity fields carry no "source": it is set from the entity's book (PHB / XPHB).
+        private static Dictionary<(string, DndVersion), SubclassFields> LoadSubclasses()
         {
-            [("Eldritch Knight", DndVersion.Edition2014)] =
-                $$"""{"className":"Fighter","source":"PHB",{{Progression}},"spellsKnownProgression":{{Counts}}}""",
-            [("Arcane Trickster", DndVersion.Edition2014)] =
-                $$"""{"className":"Rogue","source":"PHB","cantripProgression":[0,0,3,3,3,3,3,3,3,4,4,4,4,4,4,4,4,4,4,4],"spellsKnownProgression":{{Counts}}}""",
-            [("Eldritch Knight", DndVersion.Edition2024)] =
-                $$"""{"className":"Fighter","source":"XPHB",{{Progression}},{{Groups("Eldritch Knight", "XPHB", "Spells Prepared")}}}""",
-            [("Arcane Trickster", DndVersion.Edition2024)] =
-                $$"""{"className":"Rogue","source":"XPHB",{{Progression}},{{Groups("Arcane Trickster", "XPHB", "Prepared Spells")}}}""",
-        };
+            var result = new Dictionary<(string, DndVersion), SubclassFields>();
+            foreach (var file in new[] { "class-fighter", "class-rogue" })
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "5etools", "class", file + ".json")));
+                foreach (var s in doc.RootElement.GetProperty("subclass").EnumerateArray())
+                {
+                    var name = s.GetProperty("name").GetString()!;
+                    var source = s.GetProperty("source").GetString()!;
+                    if (name is not ("Eldritch Knight" or "Arcane Trickster") || source is not ("PHB" or "XPHB")) continue;
+                    // 5etools also lists a PHB-sourced stub under the 2024 class; only the entry with spell data counts.
+                    if (!s.TryGetProperty("cantripProgression", out _)) continue;
+                    var node = System.Text.Json.Nodes.JsonNode.Parse(s.GetRawText())!.AsObject();
+                    node.Remove("source");
+                    var fields = node.Deserialize<SubclassFields>()! with { Source = source };
+                    result[(name, source == "PHB" ? DndVersion.Edition2014 : DndVersion.Edition2024)] = fields;
+                }
+            }
+            return result;
+        }
 
         public Task<SubclassFields?> GetSubclassAsync(string subclass, DndVersion edition, CancellationToken ct) =>
-            Task.FromResult(Subclasses.TryGetValue((subclass, edition), out var json)
-                ? JsonSerializer.Deserialize<SubclassFields>(json) : null);
+            Task.FromResult(Subclasses.GetValueOrDefault((subclass, edition)));
 
         public Task<IReadOnlyList<CitedOption>> OptionsAsync(
             ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct)
@@ -403,7 +406,7 @@ public sealed class LevelUpEngineTests
     {
         var engine = Engine();
         var at3 = await engine.PlanStepAsync(Sheet("Rogue", "", 2), "Rogue", DndVersion.Edition2014, Ct, "Arcane Trickster");
-        at3.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(2); // 3 on the table, one of them Mage Hand
+        at3.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(2); // the 5etools count excludes Mage Hand, which is granted
 
         var sheet = Sheet("Rogue", "", 2);
         sheet.Baseline = Sheet("Rogue", "", 2);
@@ -414,6 +417,21 @@ public sealed class LevelUpEngineTests
         result.Dropped.Should().BeEmpty();
         result.Sheet.SpellsKnown.Should().Contain("Mage Hand").And.Contain("Cantrip 1");
         result.Warnings.Should().NotContain(w => w.Contains("Counts from") || w.Contains("except at levels"));
+    }
+
+    [Theory]
+    [InlineData(DndVersion.Edition2014)]
+    [InlineData(DndVersion.Edition2024)]
+    public async Task ArcaneTrickster_RealFivetoolsData_Rogue3IsTwoPicks_Rogue10IsOneMore(DndVersion edition)
+    {
+        var engine = Engine();
+        var r3 = await engine.PlanStepAsync(Sheet("Rogue", "", 2), "Rogue", edition, Ct, "Arcane Trickster");
+        r3.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(2);
+        r3.Choices.Single(c => c.Key == "spells").Count.Should().Be(3);
+        r3.Notes.Should().Contain(n => n.Contains(edition == DndVersion.Edition2014 ? "PHB Arcane" : "XPHB Arcane"));
+
+        var r10 = await engine.PlanStepAsync(Sheet("Rogue", "Arcane Trickster", 9), "Rogue", edition, Ct);
+        r10.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(1);
     }
 
     [Fact]

@@ -17,7 +17,7 @@ namespace DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 
 public sealed record ProgrammaticRunResult(
     int Entities, int Accepted, int NeedsReview, IReadOnlyList<string> Orphans, JsonElement Report,
-    int Retired, IReadOnlyList<string> Moved);
+    int Retired, IReadOnlyList<string> Moved, IReadOnlyList<string>? Warnings = null);
 
 /// <summary>A failure after the point of no return: existing files or points were already (partly) replaced.</summary>
 public abstract class PostSwapException(string message, Exception inner) : Exception(message, inner);
@@ -79,6 +79,7 @@ public sealed partial class ProgrammaticExtractionRunner(
         MergeResult merged;
         MigrationResult migration;
         int retired;
+        IReadOnlyList<string> warnings;
         // Overrides are read, migrated, merged, reduced and saved inside the lock, so an admin save made on the
         // review page while the extractor ran is neither lost nor overwritten. The swap + ingest is one write on
         // the book: the review page's saves wait for it (and vice versa).
@@ -102,7 +103,7 @@ public sealed partial class ProgrammaticExtractionRunner(
                 SchemaVersion: CanonicalJsonSchema.CurrentVersion,
                 Book: new CanonicalBookMetadata(sourceBook, edition, record.FileHash, record.DisplayName),
                 Entities: merged.Entities);
-            await SwapAndIngestAsync(record, bookId, slug, dir, file, result, sourceBook, reducedToSave, ct);
+            warnings = await SwapAndIngestAsync(record, bookId, slug, dir, file, result, sourceBook, reducedToSave, ct);
         }
 
         var moved = migration.Moved.Select(m => $"{m.From} -> {m.To}").ToList();
@@ -116,7 +117,7 @@ public sealed partial class ProgrammaticExtractionRunner(
         if (merged.Retired.Count > 0)
             LogRetired(logger, bookId, string.Join("; ", merged.Retired.Select(r => $"{r.EntityId}.{r.Field}")));
         return new ProgrammaticRunResult(
-            merged.Entities.Count, accepted, needsReview, migration.Orphaned, result.Report, retired, moved);
+            merged.Entities.Count, accepted, needsReview, migration.Orphaned, result.Report, retired, moved, warnings);
     }
 
     /// <summary>The canonical file about to be replaced; none when absent or unreadable (no rename candidates then).</summary>
@@ -134,7 +135,7 @@ public sealed partial class ProgrammaticExtractionRunner(
         }
     }
 
-    private async Task SwapAndIngestAsync(
+    private async Task<IReadOnlyList<string>> SwapAndIngestAsync(
         DndMcpAICsharpFun.Domain.IngestionRecord record, int bookId, string slug, string dir, CanonicalJsonFile file,
         ExtractorResult result, string sourceBook, EntityOverrides? reducedOverrides, CancellationToken ct)
     {
@@ -171,14 +172,21 @@ public sealed partial class ProgrammaticExtractionRunner(
 
         // The new canonical replaced the filled one: fill the spell progressions (and any other allowlisted 5etools
         // fields) back in before ingesting. Deterministic and fill-missing-only; a failure must not fail the extraction.
+        var warnings = new List<string>();
         try
         {
-            await fieldFill.FillAsync(record, ct);
+            var fill = await fieldFill.FillAsync(record, ct);
+            if (!fill.HasSourceKey)
+                warnings.Add("5etools field-fill skipped: the book has no 5etools source key, so spell progressions are not filled");
+            else if (fill.CanonicalPath is not null && !File.Exists(fill.CanonicalPath))
+                warnings.Add($"5etools field-fill skipped: no canonical file at {fill.CanonicalPath}");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LogFillFailed(logger, ex, bookId);
+            warnings.Add($"5etools field-fill failed ({ex.Message}); the canonical lacks spell progressions. Run POST /admin/books/{bookId}/fill-fields");
         }
+        foreach (var w in warnings) LogWarning(logger, bookId, w);
 
         // No rollback: the old data is known-wrong. If ingestion fails the new canonical file stays in place
         // and the admin re-runs ingest-entities to bring dnd_entities in line.
@@ -201,6 +209,8 @@ public sealed partial class ProgrammaticExtractionRunner(
             LogIngestAfterSwapFailed(logger, ex, bookId);
             throw new PostSwapIngestionException(bookId, ex);
         }
+
+        return warnings;
     }
 
     private async Task WaitForJobAsync(string jobId, BookExtractorOptions opts, CancellationToken ct)
@@ -257,6 +267,9 @@ public sealed partial class ProgrammaticExtractionRunner(
     [LoggerMessage(Level = LogLevel.Error,
         Message = "Book {BookId}: the new canonical file is in place, but ingestion failed; dnd_entities is stale. Run POST /admin/books/{BookId}/ingest-entities to retry")]
     private static partial void LogIngestAfterSwapFailed(ILogger logger, Exception ex, int bookId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Book {BookId}: {Warning}")]
+    private static partial void LogWarning(ILogger logger, int bookId, string warning);
 
     [LoggerMessage(Level = LogLevel.Error,
         Message = "Book {BookId}: 5etools field-fill failed after the canonical swap; the canonical is unfilled. Run POST /admin/books/{BookId}/fill-fields")]
