@@ -223,10 +223,10 @@ The fix lives in the data so a Qdrant rebuild reproduces it.
 - Engine: Eldritch Knight / Arcane Trickster (and any subclass with progression data) read counts from
   `SubclassFields` — 2014 `cantripProgression`/`spellsKnownProgression`, 2024 the `subclassTableGroups` "Spells
   Prepared" column; class tables keep priority for classes. Cite the subclass entity's source.
-- Run fill-fields for the official books (phb14, phb24, xge, tce, scag, egw, ftd, …: every ingested book with a
-  5etools source key), check the diff touches only those fields, commit the canonical JSON, re-ingest entities of
-  changed books so Qdrant has them (`book-ingestion` skill); no GPU (re-embedding entity text only if the canonical text
-  changes — progression fields are not in canonicalText).
+- Owner (2026-12-12): no re-ingest. Run the fill code locally against `books/canonical/*.json` with the local
+  `5etools/` data (no admin endpoint, no container), check the diff touches only those fields, commit the canonical
+  JSON. The live Qdrant `dnd_entities` records get only a payload update of the same fields (set-payload, no
+  re-embedding, no GPU) if the owner agrees; a future rebuild reads them from the JSON.
 
 - [ ] **Step 1: Failing tests**: `FillFields_ProgrammaticSubclass_GetsMissingProgressionOnly`,
   `FillFields_ProgrammaticClass_ExistingFieldNotOverwritten`, `FillFields_ProgrammaticSpell_StillSkipped`,
@@ -234,7 +234,7 @@ The fix lives in the data so a Qdrant rebuild reproduces it.
 - [ ] **Steps 2–4:** run → FAIL, implement, run → PASS; delete ThirdCasterTables.
 - [ ] **Step 5:** run fill on the books, verify with a script that only allowlisted keys were added, commit
   `data(canonical): spell progressions for classes and subclasses from 5etools`.
-- [ ] **Step 6:** re-ingest changed books' entities; spot-check `GET /retrieval/entities/...` for Eldritch Knight fields.
+- [ ] **Step 6:** (if owner agrees) Qdrant set-payload of the filled fields on the matching `dnd_entities` points; spot-check Eldritch Knight.
 - [ ] **Step 7: Commit** code `feat(ingestion): fill spell progressions on programmatic classes and subclasses`.
 
 ### Task 5: Practice group, creation page, hero page without a campaign
