@@ -152,6 +152,12 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     as a learning source (see 0g) for which facilities are strong and why. The facilities are already structured data in
     the corpus (BastionFacility entities, dmg24). Not scoped yet — brainstorm first; possible shape: a Bastion tab on a
     2024 hero (facilities allowed at its level, picks, orders per turn) or a chat tool. Link with practice heroes (0h).
+    WHAT WE KNOW (checked 2026-12-12): dmg24 canonical has all 29 XDMG special facilities with structured fields
+    (level, prerequisite, space, hirelings, orders, entries) + the rules as Lore (Gaining a Bastion, Bastion Turns,
+    Facility Space, Basic Facilities, Hirelings, Orders, Bastion Events, Fall of a Bastion, Bastion Tracker…).
+    GAPS vs 5etools bastions.json (53): the 6 XDMG BASIC facilities are not entities (only prose); `facilityType`
+    (basic/special) not filled; 8 FRHoF + 10 EFA facilities missing because those books aren't in the corpus (see 0d).
+    Fix path when this starts: fill facilityType + add the 6 basic facilities from 5etools (owner rule: JSON is base).
 
 0g. LATER — LEARNING SOURCES (owner, 2026-12-12): add sites like https://rpgbot.net/2024-dnd/2024-dnd-meta/ and
     D&D Beyond as sources the app learns from (meta, builds, optimisation advice). Not scoped; brainstorm first
