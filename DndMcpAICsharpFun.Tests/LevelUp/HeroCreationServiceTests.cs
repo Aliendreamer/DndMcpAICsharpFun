@@ -73,7 +73,11 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
             Task.FromResult<SpeciesInfo?>(null);
 
         public Task<BackgroundInfo?> GetBackgroundAsync(string name, DndVersion edition, CancellationToken ct) =>
-            Task.FromResult<BackgroundInfo?>(new BackgroundInfo(name, ["Athletics", "Intimidation"], ["Gaming Set"], [], "Military Rank"));
+            Task.FromResult<BackgroundInfo?>(name == "Nowhere" ? null
+                : edition == DndVersion.Edition2024
+                    ? RetrievalOriginData.ParseBackground(name, JsonDocument.Parse(
+                        """{"ability":[{"choose":{"weighted":{"from":["str","dex","con"],"weights":[2,1]}}},{"choose":{"weighted":{"from":["str","dex","con"],"weights":[1,1,1]}}}],"feats":[{"savage attacker|xphb":true}]}""").RootElement)
+                    : new BackgroundInfo(name, ["Athletics", "Intimidation"], ["Gaming Set"], [], "Military Rank"));
     }
 
     private HeroCreationService Service()
@@ -122,6 +126,15 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
         sheet.Dexterity.Should().Be(14);
         sheet.Origin!.Increases.Should().ContainKey("STR").WhoseValue.Should().Be(2);
         sheet.Origin.OriginFeat.Should().Be("Savage Attacker");
+    }
+
+    [Fact]
+    public async Task Create_UnknownBackground_ReturnsError()
+    {
+        var result = await Service().CreateAsync(1, Input(background: "Nowhere"), Ct);
+
+        result.HeroId.Should().BeNull();
+        result.Error.Should().Contain("Nowhere");
     }
 
     [Fact]

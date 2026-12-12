@@ -38,9 +38,14 @@ public sealed record BackgroundInfo(
     IReadOnlyList<string> Tools,
     IReadOnlyList<string> Languages,
     string? FeatureName,
-    IReadOnlyList<OpenGrant>? Open = null)
+    IReadOnlyList<OpenGrant>? Open = null,
+    IReadOnlyList<string>? AbilityOptions = null,
+    string? OriginFeat = null)
 {
     public IReadOnlyList<OpenGrant> OpenGrants => Open ?? [];
+
+    /// <summary>The abilities the 2024 background lets the player raise (upper case); empty when the corpus has none.</summary>
+    public IReadOnlyList<string> Abilities => AbilityOptions ?? [];
 }
 
 /// <summary>Species, subrace and background details for hero creation, all from the corpus.</summary>
@@ -132,7 +137,47 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
         return new BackgroundInfo(name, TrueKeys(f, "skillProficiencies"), TrueKeys(f, "toolProficiencies"),
             TrueKeys(f, "languageProficiencies"), feature,
             [.. OpenGrants(f, "skillProficiencies", "Skill"), .. OpenGrants(f, "toolProficiencies", "Tool"),
-             .. OpenGrants(f, "languageProficiencies", "Language"), .. FeatGrants(f)]);
+             .. OpenGrants(f, "languageProficiencies", "Language"), .. FeatGrants(f)],
+            BackgroundAbilityOptions(f), FixedFeat(f));
+    }
+
+    /// <summary>The abilities named by the "from" lists of a 5etools background <c>ability</c> array (weighted choose
+    /// blocks), in the order the book lists them, upper case.</summary>
+    internal static IReadOnlyList<string> BackgroundAbilityOptions(JsonElement fields)
+    {
+        var result = new List<string>();
+        if (fields.ValueKind != JsonValueKind.Object || !fields.TryGetProperty("ability", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return result;
+        foreach (var el in arr.EnumerateArray())
+        {
+            if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty("choose", out var choose) || choose.ValueKind != JsonValueKind.Object)
+                continue;
+            var block = choose.TryGetProperty("weighted", out var w) && w.ValueKind == JsonValueKind.Object ? w : choose;
+            foreach (var a in Upper(block, "from"))
+                if (!result.Contains(a)) result.Add(a);
+        }
+        return result;
+    }
+
+    /// <summary>The origin feat a 5etools <c>feats</c> entry names outright, e.g. "magic initiate; cleric|xphb" becomes
+    /// "Magic Initiate (Cleric)"; null when the entry is absent or leaves the feat open.</summary>
+    internal static string? FixedFeat(JsonElement fields)
+    {
+        if (fields.ValueKind != JsonValueKind.Object || !fields.TryGetProperty("feats", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return null;
+        foreach (var el in arr.EnumerateArray())
+        {
+            if (el.ValueKind != JsonValueKind.Object) continue;
+            foreach (var p in el.EnumerateObject())
+            {
+                if (p.Value.ValueKind != JsonValueKind.True || p.Name.StartsWith("any", StringComparison.OrdinalIgnoreCase)) continue;
+                var text = p.Name.Split('|')[0];
+                var parts = text.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 0) continue;
+                return parts.Length == 1 ? TitleCase(parts[0]) : $"{TitleCase(parts[0])} ({TitleCase(parts[1])})";
+            }
+        }
+        return null;
     }
 
     internal static SpeciesInfo ParseSpecies(string name, JsonElement fields)

@@ -47,11 +47,17 @@ public sealed class HeroCreationService(
             return Fail($"{input.Class} is not in the {label} books on file");
 
         var parts = new List<SpeciesInfo>();
-        if (await origins.GetSpeciesAsync(input.Species.Trim(), input.Edition, ct) is { } race) parts.Add(race);
-        if (input.Edition == DndVersion.Edition2014 && !string.IsNullOrWhiteSpace(input.Subrace)
-            && await origins.GetSubraceAsync(input.Subrace.Trim(), input.Species.Trim(), ct) is { } sub)
+        if (await origins.GetSpeciesAsync(input.Species.Trim(), input.Edition, ct) is not { } race)
+            return Fail($"{input.Species.Trim()} is not a {label} species in the books on file");
+        parts.Add(race);
+        if (input.Edition == DndVersion.Edition2014 && !string.IsNullOrWhiteSpace(input.Subrace))
+        {
+            if (await origins.GetSubraceAsync(input.Subrace.Trim(), input.Species.Trim(), ct) is not { } sub)
+                return Fail($"{input.Subrace.Trim()} is not a {input.Species.Trim()} subrace in the books on file");
             parts.Add(sub);
+        }
         var bg = await origins.GetBackgroundAsync(input.Background.Trim(), input.Edition, ct);
+        if (bg is null) return Fail($"{input.Background.Trim()} is not a {label} background in the books on file");
 
         var increases = sent;
         if (input.Edition == DndVersion.Edition2014 && !input.CustomOrigin)
@@ -70,9 +76,9 @@ public sealed class HeroCreationService(
             Increases = increases,
             CustomOrigin = input.CustomOrigin,
         };
-        if (OriginRules.ValidateIncreases(input.Edition, origin) is { } increaseError) return Fail(increaseError);
+        if (OriginRules.ValidateIncreases(input.Edition, origin, bg) is { } increaseError) return Fail(increaseError);
         if (input.Edition == DndVersion.Edition2024)
-            origin.OriginFeat = OriginRules.Background2024(origin.Background)?.OriginFeat;
+            origin.OriginFeat = bg?.OriginFeat;
 
         // A custom origin only replaces the increases; the species and background still grant their proficiencies.
         origin.Speed = parts.LastOrDefault(p => p.Speed is > 0)?.Speed ?? 0;

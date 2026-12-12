@@ -16,34 +16,38 @@ public sealed class OriginRulesTests
         return new RaceFields(null, null, elements, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
-    [Fact]
-    public void Background2024_Acolyte()
-    {
-        var bg = OriginRules.Background2024("Acolyte");
-        bg.Should().NotBeNull();
-        bg!.Value.Abilities.Should().Equal("INT", "WIS", "CHA");
-        bg.Value.OriginFeat.Should().Be("Magic Initiate (Cleric)");
-        OriginRules.Background2024("Homebrew").Should().BeNull();
-    }
+    // Shapes copied from books/canonical/phb24.json (Acolyte, Noble).
+    private static BackgroundInfo Bg(string name, string abilities, string feats) =>
+        RetrievalOriginData.ParseBackground(name,
+            JsonDocument.Parse($$"""{"ability":{{abilities}},"feats":{{feats}}}""").RootElement);
+
+    private static readonly BackgroundInfo Acolyte = Bg("Acolyte",
+        """[{"choose":{"weighted":{"from":["int","wis","cha"],"weights":[2,1]}}},{"choose":{"weighted":{"from":["int","wis","cha"],"weights":[1,1,1]}}}]""",
+        """[{"magic initiate; cleric|xphb":true}]""");
 
     [Fact]
-    public void Background2024_TableHasSixteen_EachWithThreeAbilities()
+    public void Background2024_ReadsAbilitiesAndOriginFeatFromCorpusShape()
     {
-        string[] names = ["Acolyte", "Artisan", "Charlatan", "Criminal", "Entertainer", "Farmer", "Guard", "Guide",
-            "Hermit", "Merchant", "Noble", "Sage", "Sailor", "Scribe", "Soldier", "Wayfarer"];
-        foreach (var n in names)
-            OriginRules.Background2024(n)!.Value.Abilities.Should().HaveCount(3, n);
+        Acolyte.Abilities.Should().Equal("INT", "WIS", "CHA");
+        Acolyte.OriginFeat.Should().Be("Magic Initiate (Cleric)");
+        var noble = Bg("Noble", """[{"choose":{"weighted":{"from":["str","int","cha"],"weights":[2,1]}}}]""", """[{"Skilled|xphb":true}]""");
+        noble.OriginFeat.Should().Be("Skilled");
     }
 
     [Fact]
     public void Increases2024_NotInBackgroundAbilities_Refused()
     {
-        var origin = new HeroOrigin
-        {
-            Background = "Acolyte",
-            Increases = new() { ["STR"] = 2, ["WIS"] = 1 },
-        };
-        OriginRules.ValidateIncreases(DndVersion.Edition2024, origin).Should().NotBeNull();
+        var origin = new HeroOrigin { Background = "Acolyte", Increases = new() { ["STR"] = 2, ["WIS"] = 1 } };
+        OriginRules.ValidateIncreases(DndVersion.Edition2024, origin, Acolyte).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Increases2024_BackgroundWithoutAbilityData_Refused()
+    {
+        var origin = new HeroOrigin { Background = "Homebrew", Increases = new() { ["STR"] = 2, ["WIS"] = 1 } };
+        OriginRules.ValidateIncreases(DndVersion.Edition2024, origin, null).Should().Contain("books on file");
+        OriginRules.ValidateIncreases(DndVersion.Edition2024, origin,
+            new BackgroundInfo("Homebrew", [], [], [], null)).Should().Contain("books on file");
     }
 
     [Fact]
@@ -52,9 +56,9 @@ public sealed class OriginRulesTests
         var a = new HeroOrigin { Background = "Acolyte", Increases = new() { ["INT"] = 2, ["WIS"] = 1 } };
         var b = new HeroOrigin { Background = "Acolyte", Increases = new() { ["INT"] = 1, ["WIS"] = 1, ["CHA"] = 1 } };
         var c = new HeroOrigin { Background = "Acolyte", Increases = new() { ["INT"] = 2, ["WIS"] = 2 } };
-        OriginRules.ValidateIncreases(DndVersion.Edition2024, a).Should().BeNull();
-        OriginRules.ValidateIncreases(DndVersion.Edition2024, b).Should().BeNull();
-        OriginRules.ValidateIncreases(DndVersion.Edition2024, c).Should().NotBeNull();
+        OriginRules.ValidateIncreases(DndVersion.Edition2024, a, Acolyte).Should().BeNull();
+        OriginRules.ValidateIncreases(DndVersion.Edition2024, b, Acolyte).Should().BeNull();
+        OriginRules.ValidateIncreases(DndVersion.Edition2024, c, Acolyte).Should().NotBeNull();
     }
 
     [Fact]

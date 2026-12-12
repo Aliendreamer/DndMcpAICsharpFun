@@ -138,6 +138,10 @@
                 <legend>Origin ability increases</legend>
                 @if (UsesPickedIncreases)
                 {
+                    @if (_edition == DndVersion.Edition2024 && !_bgLoading && _background.Length > 0 && BackgroundAbilities.Count == 0)
+                    {
+                        <p class="muted">The ability options for this background are not in the books on file.</p>
+                    }
                     <label>+2 to
                         <select value="@_inc2" @onchange="e => SetIncreaseAsync(v => _inc2 = v, e.Value?.ToString())">
                             <option value="">Choose…</option>
@@ -307,7 +311,7 @@
     private bool UsesPickedIncreases => _edition == DndVersion.Edition2024 || _custom;
 
     private IReadOnlyList<string> BackgroundAbilities =>
-        _edition == DndVersion.Edition2024 && OriginRules.Background2024(_background) is { } bg ? bg.Abilities : Abilities;
+        _edition == DndVersion.Edition2024 ? _bgInfo?.Abilities ?? [] : Abilities;
 
     private IReadOnlyList<string> IncreaseChoices => _edition == DndVersion.Edition2024 ? BackgroundAbilities : Abilities;
 
