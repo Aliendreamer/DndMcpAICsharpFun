@@ -30,7 +30,8 @@ public sealed class ClassDataSource(
 
     private readonly TimeSpan _missingDuration = missingDuration ?? MissingDuration;
 
-    private const int InvocationTopK = 100;
+    // Two embedding searches at most (400, then 800), not four: each costs a round trip to the embedding model.
+    private const int InvocationTopK = 400;
     private const int InvocationMaxTopK = 800;
     private static readonly JsonSerializerOptions WebOpts = new(JsonSerializerDefaults.Web);
     private static readonly JsonSerializerOptions PlainOpts = new();
@@ -39,6 +40,15 @@ public sealed class ClassDataSource(
 
     private static string Key(string kind, DndVersion edition, string className, int level) =>
         $"levelup:{kind}:{edition}:{className.Trim().ToLowerInvariant()}:{level}";
+
+    /// <summary>Kinds whose list does not depend on the class asking: one cache entry per edition, so the warm-up and
+    /// every class share it (a class name in the key made each class repeat the whole feat scan).</summary>
+    internal static bool ClassIndependent(ChoiceListKind kind) =>
+        kind is ChoiceListKind.Feat or ChoiceListKind.EpicBoon or ChoiceListKind.Metamagic or ChoiceListKind.Maneuver
+            or ChoiceListKind.Invocation or ChoiceListKind.Species or ChoiceListKind.Background;
+
+    /// <summary>An empty option list is kept only briefly: it may come from a half-loaded store.</summary>
+    private static readonly TimeSpan EmptyListDuration = TimeSpan.FromSeconds(30);
 
     public async Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct)
     {
@@ -71,24 +81,53 @@ public sealed class ClassDataSource(
     {
         className ??= "";
         var level = kind == ChoiceListKind.Spell ? spellLevel : 0;
-        var list = await cache.GetOrSetAsync<IReadOnlyList<CitedOption>>(Key(kind.ToString(), edition, className, level),
+        var keyClass = ClassIndependent(kind) ? "" : className;
+        var list = await cache.GetOrSetAsync<IReadOnlyList<CitedOption>>(Key(kind.ToString(), edition, keyClass, level),
             async (ctx, token) =>
             {
                 var loaded = await LoadOptionsAsync(kind, className, spellLevel, edition, token);
-                if (loaded.Count == 0) ctx.Options.Duration = _missingDuration;
+                if (loaded.Count == 0) ctx.Options.Duration = Min(_missingDuration, EmptyListDuration);
                 return loaded;
             }, token: ct);
         return list ?? [];
     }
 
-    private async Task<EntityDiagnosticResult?> FindExactAsync(string name, EntityType type, DndVersion edition, CancellationToken ct)
+    private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
+
+    /// <summary>Every feat of the edition with its category, scanned once and shared by the feat, epic boon, origin feat
+    /// and fighting style lists.</summary>
+    private async Task<IReadOnlyList<EntityOptionProvider.FeatEntry>> FeatsAsync(string edition, CancellationToken ct) =>
+        await cache.GetOrSetAsync<IReadOnlyList<EntityOptionProvider.FeatEntry>>($"levelup:allfeats:{edition}",
+            async (ctx, token) =>
+            {
+                var feats = await _options.AllFeats(edition, token);
+                if (feats.Count == 0) ctx.Options.Duration = Min(_missingDuration, EmptyListDuration);
+                return feats;
+            }, token: ct) ?? [];
+
+    // The entity of that exact name, type and edition by a payload filter (no embedding). A name typed in another case
+    // ("sorcerer") is tried once more in title case. Of several books' entries the player's handbook wins.
+    private async Task<EntityEnvelope?> FindExactAsync(string name, EntityType type, DndVersion edition, CancellationToken ct)
     {
         var edName = edition.ToString();
-        var results = await retrieval.SearchDiagnosticAsync(Query(name, type, edName, 5), ct);
-        return results.FirstOrDefault(
-            r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(r.Edition, edName, StringComparison.OrdinalIgnoreCase));
+        var trimmed = name.Trim();
+        foreach (var candidate in new[] { trimmed, TitleCase(trimmed) }.Distinct(StringComparer.Ordinal))
+        {
+            var rows = await retrieval.ListFullAsync(Query(candidate, type, edName, 5) with { Name = candidate }, ct);
+            var hit = rows
+                .Where(r => r.Type == type
+                    && string.Equals(r.Name, trimmed, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(r.Edition, edName, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(r => r.Id.StartsWith("phb", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(r => r.Id, StringComparer.Ordinal)
+                .FirstOrDefault();
+            if (hit is not null) return hit;
+        }
+        return null;
     }
+
+    private static string TitleCase(string s) => string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Select(w => char.ToUpperInvariant(w[0]) + w[1..].ToLowerInvariant()));
 
     private static EntitySearchQuery Query(string text, EntityType? type, string edition, int topK) =>
         new(text, type, null, edition, null, null, null, null, null, null, null, topK);
@@ -157,7 +196,7 @@ public sealed class ClassDataSource(
                 // Every feat an Ability Score Improvement can take: general feats and origin feats (2024 allows both), or
                 // every feat when the book gives no category (2014). Fighting style and epic boon feats have their own
                 // picks, and the Ability Score Improvement feat itself is the pick being made.
-                return [.. (await _options.AllFeats(ed, ct))
+                return [.. (await FeatsAsync(ed, ct))
                     .Where(f => f.Category is null
                         || string.Equals(f.Category, "G", StringComparison.OrdinalIgnoreCase)
                         || string.Equals(f.Category, "O", StringComparison.OrdinalIgnoreCase))
@@ -165,7 +204,7 @@ public sealed class ClassDataSource(
                     .Select(f => f.Option)];
             case ChoiceListKind.EpicBoon:
                 if (edition != DndVersion.Edition2024) return [];
-                var feats = await _options.AllFeats(ed, ct);
+                var feats = await FeatsAsync(ed, ct);
                 var boons = feats.Where(f => string.Equals(f.Category, "EB", StringComparison.OrdinalIgnoreCase)).ToList();
                 // A corpus without the category falls back to the "Boon of ..." names.
                 return [.. (boons.Count > 0
@@ -232,7 +271,7 @@ public sealed class ClassDataSource(
     private async Task<IReadOnlyList<CitedOption>> FeatsOfCategoryAsync(string category, string edition, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(category)) return [];
-        return [.. (await _options.AllFeats(edition, ct))
+        return [.. (await FeatsAsync(edition, ct))
             .Where(f => string.Equals(f.Category, category, StringComparison.OrdinalIgnoreCase))
             .Select(f => f.Option)];
     }
@@ -254,21 +293,18 @@ public sealed class ClassDataSource(
             .OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
-    private async Task<IReadOnlyList<EntityDiagnosticResult>> NamedLoreAsync(
+    // One payload-filter listing per name (type, edition, exact name), all at once: no embedding calls.
+    private async Task<IReadOnlyList<EntityEnvelope>> NamedLoreAsync(
         IReadOnlyList<string> names, string ed, string category, CancellationToken ct)
     {
-        var found = new List<EntityDiagnosticResult>();
-        foreach (var name in names)
-        {
-            var hits = await retrieval.SearchDiagnosticAsync(Query(name, EntityType.Lore, ed, 10), ct);
-            // Every same-name Lore of the category counts (a book may print one option twice, for different classes).
-            found.AddRange(hits.Where(h =>
-                h.Type == EntityType.Lore
-                && string.Equals(h.Name, name, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(h.Edition, ed, StringComparison.OrdinalIgnoreCase)
-                && HasCategory(h.Fields, category)));
-        }
-        return found;
+        var lists = await Task.WhenAll(names.Select(name =>
+            retrieval.ListFullAsync(Query(name, EntityType.Lore, ed, 10) with { Name = name }, ct)));
+        // Every same-name Lore of the category counts (a book may print one option twice, for different classes).
+        return [.. lists.SelectMany(rows => rows).Where(h =>
+            h.Type == EntityType.Lore
+            && string.Equals(h.Edition, ed, StringComparison.OrdinalIgnoreCase)
+            && names.Contains(h.Name, StringComparer.OrdinalIgnoreCase)
+            && HasCategory(h.Fields, category))];
     }
 
     // 2024: fighting styles are the Feat entities of category "FS"; every class that has the Fighting Style feature takes
@@ -279,7 +315,7 @@ public sealed class ClassDataSource(
     {
         var ed = edition.ToString();
         if (edition == DndVersion.Edition2024)
-            return [.. (await _options.AllFeats(ed, ct))
+            return [.. (await FeatsAsync(ed, ct))
                 .Where(f => string.Equals(f.Category, "FS", StringComparison.OrdinalIgnoreCase))
                 .Select(f => f.Option)];
 

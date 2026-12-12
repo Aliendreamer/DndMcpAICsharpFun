@@ -161,7 +161,7 @@ public sealed partial class EntityRetrievalService(
         BookType: q.BookType, SettingTag: q.SettingTag, Keyword: q.Keyword,
         CrNumericLte: q.CrNumericLte, CrNumericGte: q.CrNumericGte,
         SpellLevel: q.SpellLevel, DamageType: q.DamageType,
-        Srd: q.Srd, Srd52: q.Srd52, BasicRules2024: q.BasicRules2024);
+        Srd: q.Srd, Srd52: q.Srd52, BasicRules2024: q.BasicRules2024, Name: q.Name);
 
     // Best-effort discriminators pulled from the entity's fields (present per type: cr/level/damageType).
     private static EntitySetRow ToRow(EntityEnvelope e)

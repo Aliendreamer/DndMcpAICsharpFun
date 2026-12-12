@@ -45,7 +45,7 @@ else
             <h1>@_hero.Name</h1>
             @if (!_editMode)
             {
-                <button type="button" @onclick="EnterEdit">Edit</button>
+                <button type="button" disabled="@_enteringEdit" @onclick="EnterEdit">@(_enteringEdit ? "Loading…" : "Edit")</button>
                 @if (!_confirmDelete)
                 {
                     <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="StartDelete">Delete hero</button>
@@ -683,8 +683,13 @@ else
     // The multiclass rules of the edition's classes, from the class data in the books (empty when it can't be read).
     private Func<string, MulticlassRules.MulticlassInfo?> _rules = _ => null;
 
+    private bool _enteringEdit;
+
     private async Task EnterEdit()
     {
+        if (_enteringEdit) return;
+        // The class data can be cold (minutes after a restart): say so and keep the button from being pressed again.
+        _enteringEdit = true; // the first await below re-renders the button as "Loading…"
         try
         {
             _rules = await MulticlassRules.LoadAsync(
@@ -693,6 +698,10 @@ else
         catch (Exception)
         {
             _rules = _ => null;
+        }
+        finally
+        {
+            _enteringEdit = false;
         }
         var src = _hero!.LatestSnapshot?.Sheet ?? new CharacterSheet();
         _editSheet = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(src))!;

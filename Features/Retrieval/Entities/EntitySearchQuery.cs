@@ -24,4 +24,6 @@ public sealed record EntitySearchQuery(
     string? AbilityBonus = null,
     // race-damage-defense-filter: restrict to races that resist / are immune to a damage type.
     string? ResistDamage = null,
-    string? ImmuneDamage = null);
+    string? ImmuneDamage = null,
+    // exact entity name (payload keyword match, case-sensitive); the structured listings honour it, no embedding.
+    string? Name = null);

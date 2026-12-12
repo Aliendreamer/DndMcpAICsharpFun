@@ -15,7 +15,8 @@ public sealed record EntityFilters(
     string? DamageType = null,
     bool? Srd = null,
     bool? Srd52 = null,
-    bool? BasicRules2024 = null);
+    bool? BasicRules2024 = null,
+    string? Name = null);
 
 public interface IEntityVectorStore
 {

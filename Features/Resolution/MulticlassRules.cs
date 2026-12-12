@@ -202,8 +202,12 @@ public static partial class MulticlassRules
     {
         var infos = new Dictionary<string, MulticlassInfo?>(StringComparer.OrdinalIgnoreCase);
         if (data is not null)
-            foreach (var name in classes.Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.OrdinalIgnoreCase))
-                infos[name] = Parse((await data.GetClassAsync(name, edition, ct))?.Fields, edition);
+        {
+            // All the classes at once: on a cold cache each is a store round trip.
+            var names = classes.Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var loaded = await Task.WhenAll(names.Select(async name => Parse((await data.GetClassAsync(name, edition, ct))?.Fields, edition)));
+            for (var i = 0; i < names.Count; i++) infos[names[i]] = loaded[i];
+        }
         return name => infos.GetValueOrDefault(name);
     }
 

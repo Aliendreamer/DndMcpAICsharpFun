@@ -12,6 +12,8 @@ using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using ZiggyCreatures.Caching.Fusion;
 
@@ -21,7 +23,10 @@ namespace DndMcpAICsharpFun.Tests.LevelUp;
 internal sealed class FakeLevelUpRetrieval : IEntityRetrievalService
 {
     public List<EntityDiagnosticResult> Entities { get; } = [];
-    public int DiagnosticCalls { get; private set; }
+    /// <summary>Every read of the store so far, embedding searches and payload listings alike.</summary>
+    public int DiagnosticCalls => _diagnosticCalls;
+    /// <summary>Embedding (ranked) searches so far.</summary>
+    public int EmbeddingCalls => _diagnosticCalls - _listCalls;
     public bool Throw { get; set; }
 
     public void Add(EntityType type, string name, string edition, string fieldsJson, string book = "PHB")
@@ -39,25 +44,32 @@ internal sealed class FakeLevelUpRetrieval : IEntityRetrievalService
 
     private List<EntityDiagnosticResult> Matching(EntitySearchQuery q) =>
     [.. Entities.Where(e =>
-        (q.Type is null || e.Type == q.Type) && (q.Edition is null || e.Edition == q.Edition))];
+        (q.Type is null || e.Type == q.Type) && (q.Edition is null || e.Edition == q.Edition)
+        && (q.Name is null || e.Name == q.Name))];
 
     public Task<EntitySetResult> ListAsync(EntitySearchQuery query, int cap, CancellationToken ct) =>
         Task.FromResult(new EntitySetResult(Matching(query).Count, 0, []));
 
-    /// <summary>A structured payload listing (type, edition, exact name): no embedding, so it is not a diagnostic call.</summary>
+    /// <summary>A structured payload listing (type, edition, exact name): no embedding. Counted in <see cref="DiagnosticCalls"/>
+    /// too, which counts every read of the store.</summary>
     public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct)
     {
-        ListCalls++;
+        Interlocked.Increment(ref _diagnosticCalls);
+        Interlocked.Increment(ref _listCalls);
         if (Throw) throw new InvalidOperationException("retrieval down");
         return Task.FromResult<IReadOnlyList<EntityEnvelope>>([.. Matching(query).Select(e => new EntityEnvelope(
             e.Id, e.Type, e.Name, e.SourceBook, e.Edition, 1, new FirstAppearance(e.SourceBook, e.Edition, 1), [], [], "", e.Fields))]);
     }
 
-    public int ListCalls { get; private set; }
+    private int _listCalls;
+    private int _diagnosticCalls;
+
+    /// <summary>Payload listings (no embedding) so far.</summary>
+    public int ListCalls => _listCalls;
 
     public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct)
     {
-        DiagnosticCalls++;
+        Interlocked.Increment(ref _diagnosticCalls);
         if (Throw) throw new InvalidOperationException("retrieval down");
         IList<EntityDiagnosticResult> hits = [.. Entities.Where(e =>
             (query.Type is null || e.Type == query.Type) && (query.Edition is null || e.Edition == query.Edition)).Take(query.TopK)];
@@ -187,6 +199,60 @@ public sealed class ClassDataSourceTests(PostgresFixture pg) : IAsyncLifetime
 
         (await source.GetClassAsync("Fighter", DndVersion.Edition2014, ct)).Should().NotBeNull();
         (await source.GetSubclassAsync("Fighter", DndVersion.Edition2014, ct)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task AfterWarmup_TheEnginesFirstRequestsAreAllCacheHits()
+    {
+        var fake = new FakeLevelUpRetrieval();
+        fake.Add(EntityType.Class, "Wizard", "Edition2014", ClassJson);
+        fake.Add(EntityType.Class, "Fighter", "Edition2014", StyleClass("FS:F"));
+        fake.Add(EntityType.Feat, "Tough", "Edition2014", """{}""");
+        var source = Source(fake);
+        var ct = TestContext.Current.CancellationToken;
+        var warmup = new ClassDataWarmup(
+            new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<ClassDataWarmup>.Instance, TimeSpan.Zero);
+
+        await warmup.WarmAsync(source, ct);
+        var warmed = fake.DiagnosticCalls;
+        warmed.Should().BeGreaterThan(0);
+
+        // What LevelUpEngine.PlanStepAsync asks for, with the class name it passes (never the warm-up's empty one).
+        await source.GetClassAsync("Wizard", DndVersion.Edition2014, ct);
+        await source.GetClassAsync("Fighter", DndVersion.Edition2014, ct);
+        await source.OptionsAsync(ChoiceListKind.Subclass, "Wizard", 0, DndVersion.Edition2014, ct);
+        await source.OptionsAsync(ChoiceListKind.Feat, "Wizard", 0, DndVersion.Edition2014, ct);
+        await source.OptionsAsync(ChoiceListKind.Feat, "Fighter", 0, DndVersion.Edition2014, ct);
+        await source.OptionsAsync(ChoiceListKind.Cantrip, "Wizard", 0, DndVersion.Edition2014, ct);
+        for (var level = 1; level <= 9; level++)
+            await source.OptionsAsync(ChoiceListKind.Spell, "Wizard", level, DndVersion.Edition2014, ct);
+        await source.OptionsAsync(ChoiceListKind.FightingStyle, "Fighter", 0, DndVersion.Edition2014, ct);
+        await source.OptionsAsync(ChoiceListKind.Invocation, "Warlock", 0, DndVersion.Edition2014, ct);
+        await source.OptionsAsync(ChoiceListKind.Metamagic, "Sorcerer", 0, DndVersion.Edition2014, ct);
+        await source.OptionsAsync(ChoiceListKind.Maneuver, "Fighter", 0, DndVersion.Edition2014, ct);
+        await source.OptionsAsync(ChoiceListKind.EpicBoon, "Fighter", 0, DndVersion.Edition2024, ct);
+
+        fake.DiagnosticCalls.Should().Be(warmed);
+    }
+
+    [Fact]
+    public async Task ClassSubclassAndNamedOptionLookups_UseThePayloadFilter_NotAnEmbeddingSearch()
+    {
+        var fake = new FakeLevelUpRetrieval();
+        fake.Add(EntityType.Class, "Sorcerer", "Edition2014", ClassJson);
+        fake.Add(EntityType.Subclass, "Wild Magic", "Edition2014", """{"className":"Sorcerer"}""");
+        fake.Add(EntityType.Lore, "Careful Spell", "Edition2014", """{"category":"Metamagic Options"}""", "TCE");
+        var source = Source(fake);
+        var ct = TestContext.Current.CancellationToken;
+
+        (await source.GetClassAsync("Sorcerer", DndVersion.Edition2014, ct)).Should().NotBeNull();
+        (await source.GetSubclassAsync("Wild Magic", DndVersion.Edition2014, ct)).Should().NotBeNull();
+        (await source.OptionsAsync(ChoiceListKind.Metamagic, "Sorcerer", 0, DndVersion.Edition2014, ct))
+            .Select(o => o.Name).Should().Equal("Careful Spell");
+
+        fake.EmbeddingCalls.Should().Be(0);
+        fake.ListCalls.Should().BeGreaterThan(2);
     }
 
     private static string StyleClass(string code) =>
