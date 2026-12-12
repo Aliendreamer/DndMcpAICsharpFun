@@ -45,13 +45,16 @@ public sealed class EntityFieldFillService
     private readonly CanonicalJsonWriter _writer;
     private readonly string _canonicalDirectory;
     private readonly string _fivetoolsDirectory;
+    private readonly ILogger<EntityFieldFillService>? _log;
 
     public EntityFieldFillService(
         CanonicalJsonLoader loader,
         CanonicalJsonWriter writer,
         string canonicalDirectory,
-        string fivetoolsDirectory)
+        string fivetoolsDirectory,
+        ILogger<EntityFieldFillService>? log = null)
     {
+        _log = log;
         _loader = loader;
         _writer = writer;
         _canonicalDirectory = canonicalDirectory;
@@ -92,10 +95,22 @@ public sealed class EntityFieldFillService
             // Programmatic entities are skipped, except Class/Subclass which get only missing spell progressions.
             var programmatic = string.Equals(e.DataSource, DataSources.Programmatic, StringComparison.Ordinal);
             var allow = programmatic ? FieldFillAllowlist.ForProgrammatic(e.Type) : FieldFillAllowlist.For(e.Type);
+            string? lookupKey = null;
+            if (allow is not null && e.Type == EntityType.Subrace)
+            {
+                // A canonical subrace without its race name cannot be matched safely.
+                var raceName = RaceNameOf(e.Fields);
+                if (string.IsNullOrWhiteSpace(raceName))
+                    _log?.LogDebug("Field-fill: canonical subrace '{Name}' has no raceName; skipped", e.Name);
+                else lookupKey = SubraceKey(e.Name, raceName);
+            }
+            else lookupKey = EntityNameIndex.Normalize(e.Name);
+
             if (allow is null
+                || lookupKey is null
                 || string.Equals(e.DataSource, "manual", StringComparison.Ordinal)
                 || !fivetoolsIndex.TryGetValue(e.Type, out var byName)
-                || !byName.TryGetValue(EntityNameIndex.Normalize(e.Name), out var fiveFields))
+                || !byName.TryGetValue(lookupKey, out var fiveFields))
             {
                 entities.Add(e);
                 continue;
@@ -128,6 +143,8 @@ public sealed class EntityFieldFillService
     {
         var result = new Dictionary<EntityType, Dictionary<string, JsonElement>>();
         if (typesNeeded.Count == 0) return result;
+        var stubKeys = new HashSet<string>(StringComparer.Ordinal);
+        var ambiguous = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var entry in FivetoolsSourceRegistry.AllEntries)
         {
@@ -162,15 +179,38 @@ public sealed class EntityFieldFillService
 
                     // A "_copy" record is a stub (name/source only) that 5etools lists beside the full record of the
                     // same name; it must never replace one. A full record still replaces an earlier stub.
-                    var nameKey = EntityNameIndex.Normalize(envelope.Name);
-                    if (item.TryGetProperty("_copy", out _) && byName.ContainsKey(nameKey)) continue;
+                    var nameKey = entry.EntityType == EntityType.Subrace
+                        ? SubraceKey(envelope.Name, RaceNameOf(envelope.Fields))
+                        : EntityNameIndex.Normalize(envelope.Name);
+                    var isStub = item.TryGetProperty("_copy", out _);
+                    if (isStub && byName.ContainsKey(nameKey)) continue;
+                    // Two full subrace records with the same name and race in one source cannot be told apart:
+                    // neither is used (never last-wins onto the wrong entity).
+                    if (entry.EntityType == EntityType.Subrace && !isStub && byName.ContainsKey(nameKey) && !stubKeys.Contains(nameKey))
+                    {
+                        ambiguous.Add(nameKey);
+                        _log?.LogDebug("Field-fill: subrace '{Name}' is ambiguous in source {Source}; skipped", envelope.Name, sourceKey);
+                    }
+                    if (isStub) stubKeys.Add(nameKey); else stubKeys.Remove(nameKey);
                     byName[nameKey] = envelope.Fields;
                 }
             }
         }
 
+        if (ambiguous.Count > 0 && result.TryGetValue(EntityType.Subrace, out var subraces))
+            foreach (var key in ambiguous) subraces.Remove(key);
+
         return result;
     }
+
+    // Subraces are keyed by name AND race: "Variant; Mark of Finding" exists under both Half-Orc and Human.
+    private static string SubraceKey(string name, string? raceName) =>
+        EntityNameIndex.Normalize(name) + "|" + EntityNameIndex.Normalize(raceName ?? "");
+
+    private static string? RaceNameOf(JsonElement fields) =>
+        fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty("raceName", out var r) && r.ValueKind == JsonValueKind.String
+            ? r.GetString()
+            : null;
 
     /// <summary>Remaps a registry <c>"5etools/..."</c>-relative path onto the configured 5etools directory.</summary>
     private string ResolvePath(string relativePath)

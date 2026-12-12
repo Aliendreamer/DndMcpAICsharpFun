@@ -29,6 +29,30 @@ public class SimpleEntityRendererTests
     }
 
     [Fact]
+    public void Background_renderer_reads_open_skill_shapes_as_prose()
+    {
+        var any = new BackgroundCanonicalTextRenderer().Render("Custom",
+            J("{\"skillProficiencies\":[{\"any\":2}]}"));
+        any.Should().Contain("any 2 of your choice");
+
+        var choose = new BackgroundCanonicalTextRenderer().Render("Guide",
+            J("{\"skillProficiencies\":[{\"choose\":{\"from\":[\"nature\",\"survival\",\"stealth\"],\"count\":2}}]}"));
+        choose.Should().Contain("choose 2 from nature, survival, stealth");
+
+        var fixedAndOpen = new BackgroundCanonicalTextRenderer().Render("Mixed",
+            J("{\"skillProficiencies\":[{\"insight\":true,\"any\":1}]}"));
+        fixedAndOpen.Should().Contain("insight").And.Contain("any 1 of your choice").And.NotContain("any.");
+    }
+
+    [Fact]
+    public void Race_renderer_reads_object_speed_with_walk_first_then_other_modes()
+    {
+        var text = new RaceCanonicalTextRenderer().Render("Aarakocra",
+            J("{\"size\":[\"M\"],\"speed\":{\"fly\":50,\"walk\":25}}"));
+        text.Should().Contain("Speed: 25 ft., fly 50 ft.");
+    }
+
+    [Fact]
     public void Feat_renderer_includes_prerequisite_and_entries()
     {
         var fields = J("{\"prerequisite\":[{\"level\":{\"level\":4}}],\"entries\":[\"You master the technique of fighting in two weapons.\"]}");

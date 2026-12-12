@@ -384,7 +384,8 @@ internal static class ServiceCollectionExtensions
             var writer = sp.GetRequiredService<CanonicalJsonWriter>();
             var canonicalDir = sp.GetRequiredService<IOptions<EntityExtractionOptions>>().Value.CanonicalDirectory;
             var fivetoolsDir = configuration["EntityExtraction:FivetoolsDataDirectory"] ?? "5etools";
-            return new EntityFieldFillService(loader, writer, canonicalDir, fivetoolsDir);
+            return new EntityFieldFillService(loader, writer, canonicalDir, fivetoolsDir,
+                sp.GetService<ILogger<EntityFieldFillService>>());
         });
         // Report-only aggregator over the SAME per-type backfill services above; never applies.
         services.AddSingleton(sp =>

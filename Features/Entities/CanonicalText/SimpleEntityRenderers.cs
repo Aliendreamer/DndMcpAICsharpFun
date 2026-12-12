@@ -187,6 +187,41 @@ internal static partial class RendererHelpers
         return string.Join(" or ", orParts);
     }
 
+    /// <summary>A 5etools proficiency array as prose: fixed names ({"insight": true}), open picks ({"any": 2} reads
+    /// "any 2 of your choice") and {"choose": {"from": [...], "count": n}} ("choose n from a, b").</summary>
+    public static string FormatProficiencies(JsonElement array)
+    {
+        var parts = new List<string>();
+        if (array.ValueKind != JsonValueKind.Array) return string.Empty;
+        foreach (var el in array.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object))
+            foreach (var p in el.EnumerateObject())
+            {
+                if (p.Value.ValueKind == JsonValueKind.True)
+                    parts.Add(p.Name);
+                else if (p.Name.StartsWith("any", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.Number)
+                    parts.Add($"any {p.Value.GetInt32()} of your choice");
+                else if (p.Name == "choose" && p.Value.ValueKind == JsonValueKind.Object)
+                {
+                    var count = p.Value.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 1;
+                    var from = StringArray(p.Value, "from").ToList();
+                    parts.Add(from.Count > 0 ? $"choose {count} from {string.Join(", ", from)}" : $"choose {count} of your choice");
+                }
+            }
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>A 5etools speed: a number, or an object with walk/fly/swim/climb/burrow ("30 ft., fly 30 ft.").</summary>
+    public static string FormatSpeed(JsonElement speed)
+    {
+        if (speed.ValueKind == JsonValueKind.Number) return $"{speed.GetInt32()} ft.";
+        if (speed.ValueKind != JsonValueKind.Object) return string.Empty;
+        var parts = new List<string>();
+        foreach (var p in speed.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.Number)
+                     .OrderBy(p => p.Name == "walk" ? 0 : 1))
+            parts.Add(p.Name == "walk" ? $"{p.Value.GetInt32()} ft." : $"{p.Name} {p.Value.GetInt32()} ft.");
+        return string.Join(", ", parts);
+    }
+
     private static string FormatPrerequisiteKey(string key, JsonElement value) => key switch
     {
         "race" => FormatPrerequisiteRace(value),
@@ -273,8 +308,8 @@ public sealed class RaceCanonicalTextRenderer : ISimpleEntityRenderer
         sb.Append($"{name} — {sizeText} race.");
         if (f.TryGetProperty("speed", out var spd))
         {
-            var spdText = spd.ValueKind == JsonValueKind.Number ? $" Speed: {spd.GetInt32()} ft." : string.Empty;
-            sb.Append(spdText);
+            var spdText = RendererHelpers.FormatSpeed(spd);
+            if (spdText.Length > 0) sb.Append($" Speed: {spdText}");
         }
         var traits = RendererHelpers.StringArray(f, "traitTags").ToList();
         if (traits.Count > 0) sb.Append($" Traits: {string.Join(", ", traits)}.");
@@ -304,11 +339,8 @@ public sealed class BackgroundCanonicalTextRenderer : ISimpleEntityRenderer
         var sb = new StringBuilder($"{name}.");
         if (f.TryGetProperty("skillProficiencies", out var sp) && sp.ValueKind == JsonValueKind.Array)
         {
-            var skills = sp.EnumerateArray()
-                .Where(x => x.ValueKind == JsonValueKind.Object)
-                .SelectMany(x => x.EnumerateObject().Select(p => p.Name))
-                .ToList();
-            if (skills.Count > 0) sb.Append($" Skills: {string.Join(", ", skills)}.");
+            var skills = RendererHelpers.FormatProficiencies(sp);
+            if (skills.Length > 0) sb.Append($" Skills: {skills}.");
         }
         var summary = RendererHelpers.FirstEntryText(f);
         if (!string.IsNullOrEmpty(summary)) sb.Append($" {summary}");

@@ -418,6 +418,67 @@ public sealed class EntityFieldFillServiceTests : IDisposable
         Assert.Equal(60, f.GetProperty("darkvision").GetInt32());
     }
 
+    private async Task<List<EntityEnvelope>> FillSubracesAsync(string fivetoolsJson, params (string name, string? raceName)[] canonical)
+    {
+        File.WriteAllText(Path.Combine(_fivetoolsDir, "races.json"), fivetoolsJson);
+        var entities = string.Join(",", canonical.Select((c, i) => Envelope(
+            $"phb14.subrace.s{i}", "Subrace", c.name,
+            c.raceName is null ? """{ "entries": [] }""" : $$"""{ "raceName": "{{c.raceName}}", "entries": [] }""",
+            DataSources.Programmatic)));
+        File.WriteAllText(_canonicalPath, $$"""
+        {
+          "schemaVersion": "1",
+          "book": { "sourceBook": "PHB", "edition": "Edition2014", "fileHash": "", "displayName": "Player's Handbook 2014" },
+          "entities": [ {{entities}} ]
+        }
+        """);
+        await _service.FillAsync(Record(SourceKey), TestContext.Current.CancellationToken);
+        return (await _loader.LoadAsync(_canonicalPath, TestContext.Current.CancellationToken)).Entities.ToList();
+    }
+
+    [Fact]
+    public async Task FillFields_SameNamedSubracesUnderDifferentRaces_EachGetsItsOwnRacesFields()
+    {
+        var entities = await FillSubracesAsync("""
+            { "race": [], "subrace": [
+                { "name": "Variant; Mark of Finding", "source": "PHB", "raceName": "Half-Orc", "darkvision": 60 },
+                { "name": "Variant; Mark of Finding", "source": "PHB", "raceName": "Human", "darkvision": 0, "speed": 30 } ] }
+            """, ("Variant; Mark of Finding", "Human"), ("Variant; Mark of Finding", "Half-Orc"));
+
+        var human = entities[0].Fields;
+        var halfOrc = entities[1].Fields;
+        Assert.Equal(30, human.GetProperty("speed").GetInt32());
+        Assert.False(human.TryGetProperty("darkvision", out var hd) && hd.GetInt32() == 60);
+        Assert.Equal(60, halfOrc.GetProperty("darkvision").GetInt32());
+        Assert.False(halfOrc.TryGetProperty("speed", out _));
+    }
+
+    [Fact]
+    public async Task FillFields_AmbiguousSubraceKey_AndMissingRaceName_AreLeftUntouched()
+    {
+        var entities = await FillSubracesAsync("""
+            { "race": [], "subrace": [
+                { "name": "Ixalan", "source": "PHB", "raceName": "Goblin", "darkvision": 60 },
+                { "name": "Ixalan", "source": "PHB", "raceName": "Goblin", "darkvision": 30 },
+                { "name": "Wood Elf", "source": "PHB", "raceName": "Elf", "speed": 35 } ] }
+            """, ("Ixalan", "Goblin"), ("Wood Elf", null));
+
+        Assert.False(entities[0].Fields.TryGetProperty("darkvision", out _));   // same name + race twice: skipped
+        Assert.False(entities[0].Fields.TryGetProperty("_fivetoolsFilledFields", out _));
+        Assert.False(entities[1].Fields.TryGetProperty("speed", out _));        // no raceName on the canonical entity
+    }
+
+    [Fact]
+    public async Task FillFields_PresentButNullKey_IsNotFilled_DocumentingTheMergerRule()
+    {
+        // A key that is present counts as present even with a null value; the merger never replaces it.
+        var f = await FillOriginAsync("races.json", """
+            { "race": [ { "name": "Elf", "source": "PHB", "darkvision": 60 } ] }
+            """, "Race", "Elf", """{ "darkvision": null, "entries": [] }""", DataSources.Programmatic);
+
+        Assert.Equal(JsonValueKind.Null, f.GetProperty("darkvision").ValueKind);
+    }
+
     /// <summary>
     /// Real-data spot check (don't trust the fixture): the actual corpus file backing the Class/Subclass
     /// registry entries really does carry the allowlisted "hd"/"classFeatures" fields, so the field-fill has
