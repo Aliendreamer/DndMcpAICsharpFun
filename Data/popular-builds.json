@@ -15,7 +15,7 @@
     ],
     "summary": "A Sorcerer with a Warlock dip: short-rest Pact Magic slots turn into sorcery points, and Eldritch Blast gets quickened for extra damage.",
     "howItWorks": "Take Sorcerer first and reach level 3 so you have Font of Magic and Metamagic, then add two Warlock levels. Warlock levels give you Pact Magic slots that come back on a short rest, plus Eldritch Blast with Agonizing Blast.\n\nFont of Magic lets you convert any spell slot, including those short-rest Pact slots, into sorcery points. Spend those points on Quickened Spell so you can cast a cantrip and a leveled spell in the same turn, or to make more Sorcerer slots.\n\nMulticlass prerequisite: Charisma 13 for both Sorcerer and Warlock, so Charisma is your main stat anyway. Spell slots from the two classes are tracked separately, except that Pact slots can still fuel Sorcerer features.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Resting also works differently: short rests in the game cost camp supplies, which changes how often Warlock slots refresh compared with the table.",
-    "sourceTitle": "Comic Book — strongest multiclass builds",
+    "sourceTitle": "Comic Book \u2014 strongest multiclass builds",
     "sourceUrl": "https://comicbook.com/gaming/list/5-strongest-dd-multiclass-builds-for-min-maxers",
     "progression": [
       {
@@ -83,7 +83,7 @@
     ],
     "summary": "A Paladin who fuels Divine Smite with Sorcerer slots and uses Charisma for nearly everything.",
     "howItWorks": "Start as a Paladin to get heavy armor, and take six levels for Extra Attack and Aura of Protection. Then add Sorcerer levels. Divine Smite can use any spell slot, so the extra slots from Sorcerer are more smites per day.\n\nFont of Magic converts spare sorcery points into slots, which you then spend on smites. Metamagic at Sorcerer 3 adds tricks such as Quickened Spell.\n\nMulticlass prerequisites: Paladin needs Strength 13 and Charisma 13; Sorcerer needs Charisma 13. Charisma carries your spells, saves and aura, with Strength as the weapon stat.",
-    "sourceTitle": "Comic Book — strongest multiclass builds",
+    "sourceTitle": "Comic Book \u2014 strongest multiclass builds",
     "sourceUrl": "https://comicbook.com/gaming/list/5-strongest-dd-multiclass-builds-for-min-maxers",
     "progression": [
       {
@@ -164,7 +164,7 @@
     ],
     "summary": "A Hexblade Warlock level plus Paladin: Charisma-based weapon attacks, Hexblade's Curse and Divine Smite, nicknamed Lockadin.",
     "howItWorks": "Open with one level of Warlock and pick The Hexblade patron. You gain medium armor, shields, martial weapons, Hexblade's Curse and Hex Warrior, which lets one weapon use Charisma for attack and damage. Then take Paladin levels for Smite, Extra Attack and Aura of Protection.\n\nPact Magic slots recover on a short rest, so you can burn them on smites early in the day and still have Paladin slots later.\n\nMulticlass prerequisites: Warlock needs Charisma 13; Paladin needs Strength 13 and Charisma 13. The Hexblade patron comes from Xanathar's Guide to Everything.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Short rests in the game cost camp supplies, so the short-rest Pact Magic slots refresh less freely than at the table.",
-    "sourceTitle": "Wargamer — D&D character builds",
+    "sourceTitle": "Wargamer \u2014 D&D character builds",
     "sourceUrl": "https://www.wargamer.com/dnd/character-builds",
     "progression": [
       {
@@ -231,7 +231,7 @@
     ],
     "summary": "A frontline Paladin who also hands out Bardic Inspiration and uses Charisma for everything.",
     "howItWorks": "Charisma powers both classes, so one ability score covers smites, spell save DCs and Bardic Inspiration. The Paladin side gives armor, Extra Attack and Aura of Protection; the Bard side gives Inspiration dice, skill expertise and Cutting Words from the College of Lore.\n\nA few Bard levels early give you Inspiration quickly, then you return to Paladin for the tougher features. Aura of Protection and Inspiration dice together make the party's saves very reliable.\n\nMulticlass prerequisites: Paladin needs Strength 13 and Charisma 13; Bard needs Charisma 13.",
-    "sourceTitle": "Wargamer — D&D character builds",
+    "sourceTitle": "Wargamer \u2014 D&D character builds",
     "sourceUrl": "https://www.wargamer.com/dnd/character-builds",
     "progression": [
       {
@@ -307,7 +307,7 @@
     ],
     "summary": "Ranger (Gloom Stalker) with Rogue (Assassin): a huge first-round strike that crits creatures that have not acted yet.",
     "howItWorks": "Gloom Stalker gives you a big bonus to Initiative and an extra attack on the first turn of combat, plus invisibility to creatures that rely on darkvision. Assassin gives you advantage on attacks against creatures that have not taken a turn yet, and any hit on a surprised creature is a critical hit.\n\nTogether you win initiative, get an extra attack, add Sneak Attack to a hit and crit if the target was surprised. After round one the build is solid but less explosive, so play it as an ambush striker.\n\nMulticlass prerequisites: Ranger needs Dexterity 13 and Wisdom 13; Rogue needs Dexterity 13.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Surprise and Initiative follow the game's own stealth and turn-order system, so the first-round ambush does not work exactly like the table rules.",
-    "sourceTitle": "PC Gamer — BG3 multiclass builds",
+    "sourceTitle": "PC Gamer \u2014 BG3 multiclass builds",
     "sourceUrl": "https://www.pcgamer.com/baldurs-gate-3-multiclass-builds",
     "progression": [
       {
@@ -365,22 +365,23 @@
     "name": "Gloom Stalker Sniper",
     "edition": "2014",
     "classes": [
-      "Ranger"
+      "Ranger",
+      "Fighter"
     ],
     "tags": [
       "ranged",
       "beginner-friendly"
     ],
-    "summary": "A single-class archer: Gloom Stalker initiative and first-turn extra attack, plus Sharpshooter for long range.",
-    "howItWorks": "Stay Ranger the whole way. Pick the Archery fighting style, then take the Sharpshooter feat at level 4 so you can shoot at long range without penalty and trade accuracy for damage.\n\nDread Ambusher gives you an extra attack in the first round and Initiative bonus from Wisdom, so you usually act before enemies. Umbral Sight lets you hide from darkvision creatures while in darkness.\n\nNo multiclass prerequisites. Dexterity and Wisdom are your main scores.",
-    "sourceTitle": "RPGBOT — 10 favorite non-wizard builds",
+    "summary": "A Gloom Stalker Ranger 5 with Battle Master Fighter levels: a huge first-turn burst with Dread Ambusher, Action Surge and Crossbow Expert.",
+    "howItWorks": "Start as a Variant Human with Sharpshooter at level 1 and take Ranger to level 5 for Gloom Stalker, Extra Attack and Dread Ambusher. Then take at least three levels in Fighter for Action Surge and the Battle Master archetype, with Crossbow Expert as your next feat.\n\nOn the first turn Dread Ambusher adds an extra weapon attack, Action Surge gives another action, Extra Attack doubles each action's attacks, and Crossbow Expert adds a bonus-action hand-crossbow attack. Sharpshooter lets you trade accuracy for damage and ignore long-range disadvantage.\n\nMulticlassing needs Dexterity 13 and Wisdom 13 for Ranger, and Strength 13 or Dexterity 13 for Fighter. Your spell progression stalls at Ranger 5.",
+    "sourceTitle": "RPGBOT \u2014 10 favorite non-wizard builds",
     "sourceUrl": "https://rpgbot.net/rpgbots-10-favorite-dnd-character-builds-that-arent-wizards",
     "progression": [
       {
         "level": 1,
         "class": "Ranger",
         "classLevel": 1,
-        "gains": "Favored Enemy, Natural Explorer"
+        "gains": "Favored Enemy, Natural Explorer; Variant Human feat: Sharpshooter"
       },
       {
         "level": 2,
@@ -392,13 +393,13 @@
         "level": 3,
         "class": "Ranger",
         "classLevel": 3,
-        "gains": "Gloom Stalker: Dread Ambusher, Umbral Sight"
+        "gains": "Gloom Stalker: Dread Ambusher, Umbral Sight, Gloom Stalker Magic"
       },
       {
         "level": 4,
         "class": "Ranger",
         "classLevel": 4,
-        "gains": "Sharpshooter feat"
+        "gains": "Ability Score Improvement: Crossbow Expert"
       },
       {
         "level": 5,
@@ -407,22 +408,22 @@
         "gains": "Extra Attack"
       },
       {
+        "level": 6,
+        "class": "Fighter",
+        "classLevel": 1,
+        "gains": "Fighting Style, Second Wind (multiclass)"
+      },
+      {
         "level": 7,
-        "class": "Ranger",
-        "classLevel": 7,
-        "gains": "Iron Mind (Wisdom saves)"
+        "class": "Fighter",
+        "classLevel": 2,
+        "gains": "Action Surge"
       },
       {
         "level": 8,
-        "class": "Ranger",
-        "classLevel": 8,
-        "gains": "Ability Score Improvement (Dexterity)"
-      },
-      {
-        "level": 11,
-        "class": "Ranger",
-        "classLevel": 11,
-        "gains": "Stalker's Flurry"
+        "class": "Fighter",
+        "classLevel": 3,
+        "gains": "Martial Archetype: Battle Master, Combat Superiority, Maneuvers"
       }
     ]
   },
@@ -439,7 +440,7 @@
     ],
     "summary": "A Fighter who holds a doorway: Polearm Master plus Sentinel stops enemies in their tracks.",
     "howItWorks": "Use a glaive, halberd or pike. Polearm Master lets you attack enemies who step into your reach with an opportunity attack. Sentinel makes any creature hit by an opportunity attack stop moving, so enemies cannot reach your allies.\n\nPolearm Master also gives a bonus-action butt-end attack. Take Polearm Master at level 4 and Sentinel at level 6, or start as a Variant Human with one of them.\n\nNo multiclass prerequisites. Strength is the main score.",
-    "sourceTitle": "RPGBOT — 10 favorite non-wizard builds",
+    "sourceTitle": "RPGBOT \u2014 10 favorite non-wizard builds",
     "sourceUrl": "https://rpgbot.net/rpgbots-10-favorite-dnd-character-builds-that-arent-wizards",
     "progression": [
       {
@@ -505,7 +506,7 @@
     ],
     "summary": "A Life Cleric who uses Goodberry through Magic Initiate: many berries from one spell, boosted by Disciple of Life.",
     "howItWorks": "Take Life Domain. Disciple of Life adds extra hit points whenever you restore hit points with a spell of 1st level or higher. Goodberry produces up to ten berries from one casting, and each restores a little health.\n\nGoodberry is a Druid spell, so Cleric reaches it through the Magic Initiate feat (Druid). That gives it once per long rest at 1st level, using Wisdom. Whether Disciple of Life adds its bonus to every berry is a table ruling, so ask your DM first.\n\nNo multiclass prerequisites if you take the feat route. Wisdom is the main score.",
-    "sourceTitle": "RPGBOT — 10 favorite non-wizard builds",
+    "sourceTitle": "RPGBOT \u2014 10 favorite non-wizard builds",
     "sourceUrl": "https://rpgbot.net/rpgbots-10-favorite-dnd-character-builds-that-arent-wizards",
     "progression": [
       {
@@ -557,15 +558,16 @@
     "name": "Bear-barian",
     "edition": "2014",
     "classes": [
-      "Barbarian"
+      "Barbarian",
+      "Druid"
     ],
     "tags": [
       "melee",
       "beginner-friendly"
     ],
-    "summary": "A Totem Warrior who takes everything: Bear spirit resistance to nearly every damage type while raging.",
-    "howItWorks": "Choose Path of the Totem Warrior at level 3 and pick the Bear spirit. While raging you resist all damage except psychic, which makes you hard to kill for a long time. At level 6 Aspect of the Beast (Bear) doubles your carrying capacity.\n\nUse Reckless Attack for advantage and a two-handed weapon with Great Weapon Master if you want more damage. Danger Sense and Unarmored Defense keep you protected out of heavy armor.\n\nNo multiclass prerequisites. Strength and Constitution are the main scores.",
-    "sourceTitle": "RPGBOT — 10 favorite non-wizard builds",
+    "summary": "A Totem Warrior Barbarian who goes deep into Circle of the Moon Druid: Bear spirit resistance while raging, then Wild Shape for the rest of the game.",
+    "howItWorks": "Take Barbarian 3 for Rage and Path of the Totem Warrior (Bear spirit), which gives resistance to almost every damage type while raging. Then put every remaining level into Druid, reaching Barbarian 3 / Druid 17, and pick the Circle of the Moon for Combat Wild Shape and tougher beast forms.\n\nRage and spellcasting do not mix: you cannot cast spells or keep concentration while raging, so rage in a Wild Shape form is a separate choice from casting. Multiclassing needs Strength 13 to enter Barbarian and Wisdom 13 to enter Druid, so you need both from the start. A Kalashtar is an optional fit for the Wisdom score.\n\nSpells come from the Druid table only (Barbarian adds none), so your top spell level trails a pure Druid.",
+    "sourceTitle": "RPGBOT \u2014 10 favorite non-wizard builds",
     "sourceUrl": "https://rpgbot.net/rpgbots-10-favorite-dnd-character-builds-that-arent-wizards",
     "progression": [
       {
@@ -575,12 +577,6 @@
         "gains": "Rage, Unarmored Defense"
       },
       {
-        "level": 2,
-        "class": "Barbarian",
-        "classLevel": 2,
-        "gains": "Reckless Attack, Danger Sense"
-      },
-      {
         "level": 3,
         "class": "Barbarian",
         "classLevel": 3,
@@ -588,33 +584,57 @@
       },
       {
         "level": 4,
-        "class": "Barbarian",
-        "classLevel": 4,
-        "gains": "Great Weapon Master feat"
+        "class": "Druid",
+        "classLevel": 1,
+        "gains": "Druid 1: Spellcasting, Druidic"
       },
       {
         "level": 5,
-        "class": "Barbarian",
-        "classLevel": 5,
-        "gains": "Extra Attack, Fast Movement"
+        "class": "Druid",
+        "classLevel": 2,
+        "gains": "Druid 2: Wild Shape"
       },
       {
         "level": 6,
-        "class": "Barbarian",
-        "classLevel": 6,
-        "gains": "Aspect of the Beast (bear)"
+        "class": "Druid",
+        "classLevel": 3,
+        "gains": "Druid 3: Circle of the Moon: Combat Wild Shape, Circle Forms"
       },
       {
-        "level": 7,
-        "class": "Barbarian",
+        "level": 8,
+        "class": "Druid",
+        "classLevel": 5,
+        "gains": "Druid 5: 3rd-level spells"
+      },
+      {
+        "level": 10,
+        "class": "Druid",
         "classLevel": 7,
-        "gains": "Feral Instinct"
+        "gains": "Druid 7: 4th-level spells"
       },
       {
-        "level": 9,
-        "class": "Barbarian",
+        "level": 12,
+        "class": "Druid",
         "classLevel": 9,
-        "gains": "Brutal Critical"
+        "gains": "Druid 9: 5th-level spells"
+      },
+      {
+        "level": 14,
+        "class": "Druid",
+        "classLevel": 11,
+        "gains": "Druid 11: 6th-level spells"
+      },
+      {
+        "level": 17,
+        "class": "Druid",
+        "classLevel": 14,
+        "gains": "Druid 14: 7th-level spells"
+      },
+      {
+        "level": 20,
+        "class": "Druid",
+        "classLevel": 17,
+        "gains": "Druid 17: 9th-level spells, Elemental Wild Shape available since Druid 10"
       }
     ]
   },
@@ -631,7 +651,7 @@
     ],
     "summary": "A mobile duelist Rogue: Fancy Footwork lets you attack without opportunity attacks and Sneak Attack works when you are alone with a foe.",
     "howItWorks": "Rogue Swashbuckler is a mobile melee fighter. Fancy Footwork means a creature you attack cannot make opportunity attacks against you. Rakish Audacity adds Charisma to your Initiative and lets you Sneak Attack without advantage if no one else is near your target.\n\nFinesse weapons like a rapier fit it well. Panache lets you charm or taunt enemies at level 9.\n\nNo multiclass prerequisites. Dexterity and Charisma matter most.",
-    "sourceTitle": "RPGBOT — 10 favorite non-wizard builds",
+    "sourceTitle": "RPGBOT \u2014 10 favorite non-wizard builds",
     "sourceUrl": "https://rpgbot.net/rpgbots-10-favorite-dnd-character-builds-that-arent-wizards",
     "progression": [
       {
@@ -689,7 +709,8 @@
     "name": "Swords Bard",
     "edition": "2014",
     "classes": [
-      "Bard"
+      "Bard",
+      "Fighter"
     ],
     "tags": [
       "melee",
@@ -697,57 +718,75 @@
       "video game",
       "BG3"
     ],
-    "summary": "A College of Swords Bard: Blade Flourishes that turn weapon hits into extra damage and mobility.",
-    "howItWorks": "College of Swords (Xanathar's) gives medium armor, scimitar proficiency and a Fighting Style such as Dueling. Blade Flourish lets you spend a Bardic Inspiration die on a hit for extra damage plus a defensive, mobile or area effect. Extra Attack arrives at Bard level 6.\n\nUse a rapier or scimitar and Dexterity or Charisma as your main scores. Spend inspiration dice on flourishes when you hit; recharge them on a short rest from level 5 with Font of Inspiration.\n\nNo multiclass prerequisites.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. The Swords Bard's level 14 Master's Flourish is never reachable there, while at the table it is.",
-    "sourceTitle": "PC Gamer — BG3 multiclass builds",
+    "summary": "A College of Swords Bard with two Fighter levels up front: heavier armor, Action Surge, and Blade Flourish on top.",
+    "howItWorks": "Take Fighter 2 for armor, a Fighting Style (such as Dueling) and Action Surge, then continue as a College of Swords Bard. At Bard 3 the college adds a second Fighting Style option, medium armor and scimitar proficiency, and Blade Flourish lets you spend a Bardic Inspiration die on a hit for extra damage and an effect.\n\nSpend inspiration dice on flourishes when you hit; they recharge on a short rest from Bard 5 with Font of Inspiration. Multiclassing needs Charisma 13 plus Strength 13 or Dexterity 13, so begin with a high Dexterity and Charisma. Bard 6 gives Extra Attack; it does not stack with Fighter's.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. The Swords Bard's level 14 Master's Flourish is never reachable there, while at the table it is. Delaying Bard levels also delays your higher spell levels.",
+    "sourceTitle": "PC Gamer \u2014 BG3 multiclass builds",
     "sourceUrl": "https://www.pcgamer.com/baldurs-gate-3-multiclass-builds",
     "progression": [
       {
         "level": 1,
+        "class": "Fighter",
+        "classLevel": 1,
+        "gains": "Fighting Style, Second Wind"
+      },
+      {
+        "level": 2,
+        "class": "Fighter",
+        "classLevel": 2,
+        "gains": "Action Surge"
+      },
+      {
+        "level": 3,
         "class": "Bard",
         "classLevel": 1,
         "gains": "Bardic Inspiration, Spellcasting"
       },
       {
-        "level": 2,
+        "level": 4,
         "class": "Bard",
         "classLevel": 2,
         "gains": "Jack of All Trades, Song of Rest"
       },
       {
-        "level": 3,
+        "level": 5,
         "class": "Bard",
         "classLevel": 3,
         "gains": "College of Swords: Fighting Style, Blade Flourish, Expertise"
       },
       {
-        "level": 4,
+        "level": 6,
         "class": "Bard",
         "classLevel": 4,
         "gains": "Ability Score Improvement"
       },
       {
-        "level": 5,
+        "level": 7,
         "class": "Bard",
         "classLevel": 5,
         "gains": "Font of Inspiration"
       },
       {
-        "level": 6,
+        "level": 8,
         "class": "Bard",
         "classLevel": 6,
         "gains": "Extra Attack"
       },
       {
-        "level": 8,
+        "level": 9,
+        "class": "Bard",
+        "classLevel": 7,
+        "gains": "Spell progression"
+      },
+      {
+        "level": 10,
         "class": "Bard",
         "classLevel": 8,
         "gains": "Ability Score Improvement"
       },
       {
-        "level": 10,
+        "level": 11,
         "class": "Bard",
-        "classLevel": 10,
+        "classLevel": 9,
         "gains": "Magical Secrets"
       }
     ]
@@ -757,7 +796,8 @@
     "name": "Tavern Brawler Thrower",
     "edition": "2014",
     "classes": [
-      "Barbarian"
+      "Monk",
+      "Rogue"
     ],
     "tags": [
       "melee",
@@ -765,52 +805,70 @@
       "video game",
       "BG3"
     ],
-    "summary": "A Barbarian who grabs anything in reach and throws it: Tavern Brawler turns bar stools and bottles into weapons.",
-    "howItWorks": "Take Path of the Totem Warrior (Eagle) for mobility and pick Tavern Brawler for proficiency with improvised weapons and a bonus action to grapple. Rage keeps the damage high.\n\nAt the table, improvised weapons use the stats of the nearest real weapon, and thrown improvised weapons have a range of 20/60 feet. Most of this is the DM's call, so agree it before play. Strength is the main score.\n\nNo multiclass prerequisites.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. In the game, Tavern Brawler adds your Strength modifier a second time to the attack and damage rolls of unarmed, improvised and thrown attacks. The tabletop feat has no such bonus (your attacks add Strength anyway); it instead gives a d4 unarmed strike, proficiency with improvised weapons and a bonus-action grapple.",
-    "sourceTitle": "PC Gamer — BG3 multiclass builds",
+    "summary": "An Open Hand Monk with Thief Rogue levels and the Tavern Brawler feat: mostly flavour for grabbing and throwing whatever is nearby.",
+    "howItWorks": "Take Way of the Open Hand Monk to level 6, then three or four Thief Rogue levels. Tavern Brawler gives proficiency with improvised weapons, a d4 unarmed strike and a bonus-action grapple after a hit. Fast Hands from the Thief lets you use the bonus action to use an object, such as lobbing a potion or flask.\n\nBe honest about the power: the tabletop Tavern Brawler is much weaker than BG3's, since Monk already attacks with Martial Arts and improvised weapons add little. Treat this as a flavour build, with the Monk's mobility and Sneak Attack doing the real work. Improvised-weapon rulings are the DM's call.\n\nMulticlassing needs Dexterity 13 and Wisdom 13 for Monk, and Dexterity 13 for Rogue.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. In the game, Tavern Brawler adds your Strength modifier a second time to the attack and damage rolls of unarmed, improvised and thrown attacks. The tabletop feat has no such bonus; it instead gives a d4 unarmed strike, proficiency with improvised weapons and a bonus-action grapple.",
+    "sourceTitle": "PC Gamer \u2014 BG3 multiclass builds",
     "sourceUrl": "https://www.pcgamer.com/baldurs-gate-3-multiclass-builds",
     "progression": [
       {
         "level": 1,
-        "class": "Barbarian",
+        "class": "Monk",
         "classLevel": 1,
-        "gains": "Rage, Unarmored Defense"
+        "gains": "Unarmored Defense, Martial Arts"
       },
       {
         "level": 2,
-        "class": "Barbarian",
+        "class": "Monk",
         "classLevel": 2,
-        "gains": "Reckless Attack, Danger Sense"
+        "gains": "Ki, Unarmored Movement"
       },
       {
         "level": 3,
-        "class": "Barbarian",
+        "class": "Monk",
         "classLevel": 3,
-        "gains": "Path of the Totem Warrior: Eagle spirit"
+        "gains": "Way of the Open Hand: Open Hand Technique, Deflect Missiles"
       },
       {
         "level": 4,
-        "class": "Barbarian",
+        "class": "Monk",
         "classLevel": 4,
-        "gains": "Tavern Brawler feat"
+        "gains": "Tavern Brawler feat (Ability Score Improvement)"
       },
       {
         "level": 5,
-        "class": "Barbarian",
+        "class": "Monk",
         "classLevel": 5,
-        "gains": "Extra Attack, Fast Movement"
+        "gains": "Extra Attack, Stunning Strike"
       },
       {
         "level": 6,
-        "class": "Barbarian",
+        "class": "Monk",
         "classLevel": 6,
-        "gains": "Aspect of the Beast (eagle)"
+        "gains": "Ki-Empowered Strikes, Wholeness of Body"
+      },
+      {
+        "level": 7,
+        "class": "Rogue",
+        "classLevel": 1,
+        "gains": "Expertise, Sneak Attack, Thieves' Cant"
       },
       {
         "level": 8,
-        "class": "Barbarian",
-        "classLevel": 8,
-        "gains": "Ability Score Improvement (Strength)"
+        "class": "Rogue",
+        "classLevel": 2,
+        "gains": "Cunning Action"
+      },
+      {
+        "level": 9,
+        "class": "Rogue",
+        "classLevel": 3,
+        "gains": "Thief: Fast Hands, Second-Story Work"
+      },
+      {
+        "level": 10,
+        "class": "Rogue",
+        "classLevel": 4,
+        "gains": "Uncanny Dodge"
       }
     ]
   },
@@ -827,7 +885,7 @@
     ],
     "summary": "An Evoker Wizard who pairs Conjure Minor Elementals with multi-hit spells for big extra damage.",
     "howItWorks": "Conjure Minor Elementals (4th level) fills a 15-foot Emanation around you, and every attack you make that hits a creature there deals 2d8 extra Acid, Cold, Fire or Lightning damage. The extra damage grows by 2d8 per slot level above 4.\n\nAny spell that makes several attack rolls, such as Scorching Ray, gets the bonus on each hit. Combine with Evoker features like Sculpt Spells to protect allies.\n\nChoose an origin feat from your background such as Magic Initiate. No multiclass prerequisites. Intelligence is the main score.",
-    "sourceTitle": "RPGBOT — 2024 meta",
+    "sourceTitle": "RPGBOT \u2014 2024 meta",
     "sourceUrl": "https://rpgbot.net/2024-dnd/2024-dnd-meta/",
     "progression": [
       {
@@ -893,7 +951,7 @@
     ],
     "summary": "A Monk who grapples a foe and then ties them up: bound enemies are easy targets for the whole party.",
     "howItWorks": "Hit with an Unarmed Strike and use the Grapple option. A grappled creature can then be bound with Manacles as a Utilize action (a Dexterity (Sleight of Hand) check against DC 13). Manacles can bind an unwilling Small or Medium creature that is Grappled, Incapacitated or Restrained, and while bound it has Disadvantage on attack rolls, and is Restrained if the manacles are attached to a fixed chain or hook. Escaping needs a DC 20 Dexterity (Sleight of Hand) check as an action, and bursting the manacles needs a DC 25 Strength (Athletics) check as an action. Check with your DM if you want to use rope or a similar restraint.\n\nWarrior of the Open Hand adds Flurry of Blows effects: Addle, Push or Topple. The Grappler feat at level 4 lets you punch and grab in one hit and gives advantage against grappled targets.\n\nNo multiclass prerequisites. Dexterity and Wisdom are the main scores.",
-    "sourceTitle": "RPGBOT — 2024 meta",
+    "sourceTitle": "RPGBOT \u2014 2024 meta",
     "sourceUrl": "https://rpgbot.net/2024-dnd/2024-dnd-meta/",
     "progression": [
       {
@@ -959,7 +1017,7 @@
     ],
     "summary": "A Ranger who opens combat with a long-reach ambush: Bugbear Long-Limbed reach plus Gloom Stalker's first-turn burst.",
     "howItWorks": "Bugbear is not in the 2024 Player's Handbook; it comes from Monsters of the Multiverse and can be used with 2024 rules if your DM allows it. Long-Limbed gives you extra reach, Surprise Attack adds damage in the first round, and Sneaky gives Stealth proficiency.\n\nGloom Stalker's Dread Ambusher gives a speed boost in round one, a Psychic damage rider on a weapon hit and Wisdom to Initiative.\n\nChoose a background with an origin feat such as Alert. No multiclass prerequisites. Dexterity and Wisdom are the main scores.",
-    "sourceTitle": "RPGBOT — 2024 meta",
+    "sourceTitle": "RPGBOT \u2014 2024 meta",
     "sourceUrl": "https://rpgbot.net/2024-dnd/2024-dnd-meta/",
     "progression": [
       {
@@ -1026,7 +1084,7 @@
     ],
     "summary": "A durable Cleric who sits in the middle of combat with Spirit Guardians and lets enemies take damage just by being near.",
     "howItWorks": "Spirit Guardians creates a 15-foot Emanation around you. Enemies in it have halved Speed and take 3d8 Radiant (or Necrotic) damage with a Wisdom save for half, whenever they enter or end their turn there. It scales by 1d8 per slot level above 3.\n\nWear heavy armor and pick War or Life Domain for extra durability. Keep Concentration safe with Constitution saves, and use the Healer or Resilient feats if you want help.\n\nNo multiclass prerequisites. Wisdom and Constitution matter most.",
-    "sourceTitle": "RPGBOT — 2024 meta",
+    "sourceTitle": "RPGBOT \u2014 2024 meta",
     "sourceUrl": "https://rpgbot.net/2024-dnd/2024-dnd-meta/",
     "progression": [
       {
@@ -1092,7 +1150,7 @@
     ],
     "summary": "A Bard with the Musician origin feat who hands out Heroic Inspiration to the whole party.",
     "howItWorks": "Musician gives proficiency with three instruments and, after a Short or Long Rest, lets you play a song that grants Heroic Inspiration to a number of allies equal to your Proficiency Bonus. Heroic Inspiration lets a creature reroll one die.\n\nBardic Inspiration dice, Cutting Words from College of Lore and healing spells make you a very flexible support.\n\nTake Musician as your origin feat from a background such as Entertainer. No multiclass prerequisites. Charisma is your main score.",
-    "sourceTitle": "RPGBOT — 2024 meta",
+    "sourceTitle": "RPGBOT \u2014 2024 meta",
     "sourceUrl": "https://rpgbot.net/2024-dnd/2024-dnd-meta/",
     "progression": [
       {
@@ -1160,7 +1218,7 @@
     ],
     "summary": "2024 version: Paladin's Divine Smite spell with Sorcerer slots and sorcery points.",
     "howItWorks": "In 2024 Divine Smite is a spell, cast as a bonus action when you hit with a weapon. Paladin gives you Smite free once per Long Rest from level 2 and Extra Attack at 5, and Sorcerer adds spell slots and Font of Magic to convert sorcery points into slots.\n\nSorcerer's Innate Sorcery gives a boost to spell DC, and Metamagic adds options such as Quickened Spell. Remember the 2024 rule that you can expend only one spell slot per turn to cast a spell, so Divine Smite and a leveled spell cannot both use slots on the same turn (a free Paladin's Smite or a cantrip is fine). Divine Smite is not a Sorcerer spell, so the Paladin side carries the weapon damage.\n\nMulticlass prerequisites: Paladin needs Strength 13 and Charisma 13; Sorcerer needs Charisma 13. Choose an origin feat from your background.",
-    "sourceTitle": "RPGBOT — 2024 meta update",
+    "sourceTitle": "RPGBOT \u2014 2024 meta update",
     "sourceUrl": "https://rpgbot.net/updates-to-the-state-of-the-2024-dnd-meta/",
     "progression": [
       {
@@ -1232,7 +1290,7 @@
     ],
     "summary": "A Fighter who uses weapon mastery properties like Push, Topple and Graze to control the fight.",
     "howItWorks": "Fighters know more weapon mastery properties than anyone else. Push moves enemies into position, Topple knocks them prone, Graze deals damage on misses and Vex gives advantage on your next attack. Pick weapons to cover different needs.\n\nThe Weapon Master feat adds one more mastery, and Action Surge and Extra Attack make each hit count. Push can also move foes into the area of a friendly spellcaster's spells.\n\nNo multiclass prerequisites. Strength or Dexterity is the main score.",
-    "sourceTitle": "RPGBOT — 2024 meta",
+    "sourceTitle": "RPGBOT \u2014 2024 meta",
     "sourceUrl": "https://rpgbot.net/2024-dnd/2024-dnd-meta/",
     "progression": [
       {
