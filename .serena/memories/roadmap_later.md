@@ -121,6 +121,10 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     + "BG3"; other D&D-based RPGs like earlier BG games too). Admin adds/edits by hand. NO SYNC (option 2
     "suggestions from the news feed" maybe later; full auto-sync rejected as overstretch). Starting list ~12 2014 +
     ~7 2024 incl. BG3-popular builds (tabletop-legal versions with a note on game differences) — owner OK'd list.
+    Popular builds ✅ BUILT 2026-12-12 (openspec `popular-builds`, commits 3a8a3e60..9d0643e9): `/builds` page, 19 seeded
+    builds from `Data/popular-builds.json`, admin add/edit/delete; seeded slugs remembered in `SeededBuildSlugs` so
+    admin deletes/renames stick (owner) — NEVER change a slug in the file. Left: chat/recommend_build don't use builds;
+    sources are approximate for a few builds; Kalashtar (ERLW) named in Bear-barian. Archive pending owner's "commit".
 
 0g. LATER — LEARNING SOURCES (owner, 2026-12-12): add sites like https://rpgbot.net/2024-dnd/2024-dnd-meta/ and
     D&D Beyond as sources the app learns from (meta, builds, optimisation advice). Not scoped; brainstorm first
