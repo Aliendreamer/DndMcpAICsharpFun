@@ -23,6 +23,12 @@ internal static class WebApplicationExtensions
         var seeder = scope.ServiceProvider
             .GetRequiredService<DndMcpAICsharpFun.Features.Resolution.MulticlassSlotTableSeeder>();
         await seeder.SeedAsync(CancellationToken.None);
+
+        // Starting list of popular builds, copied next to the binaries (see the csproj Data/** item).
+        var buildSeeder = scope.ServiceProvider
+            .GetRequiredService<DndMcpAICsharpFun.Features.PopularBuilds.PopularBuildSeeder>();
+        await buildSeeder.SeedAsync(
+            Path.Combine(AppContext.BaseDirectory, "Data", "popular-builds.json"), CancellationToken.None);
     }
 
     internal static void ValidateStartupConfiguration(this WebApplication app)

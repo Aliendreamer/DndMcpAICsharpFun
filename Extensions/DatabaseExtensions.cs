@@ -22,6 +22,7 @@ internal static class DatabaseExtensions
         services.AddSingleton<McpApiKeyRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.PopularBuilds.PopularBuildRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.PopularBuilds.PopularBuildService>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.PopularBuilds.PopularBuildSeeder>();
         services.AddHttpContextAccessor();
         services.AddScoped<IMcpCaller, McpCaller>();
         services.AddSingleton<NoteRepository>();
