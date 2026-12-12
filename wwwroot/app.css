@@ -1232,7 +1232,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .news-title:hover { color: var(--arcane); }
 .news-date { flex: none; }
 
-/* surface: builds (Builds.razor) — list band on top, detail below; each scrolls inside, the window never does */
+/* surface: builds (Builds.razor) — list left, detail right; each scrolls inside, the window never does */
 .builds-page {
     flex: 1 1 0; min-height: 0; min-width: 0;
     display: flex; flex-direction: column; gap: var(--s4);
@@ -1243,13 +1243,13 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .builds-filters { flex: none; display: flex; flex-wrap: wrap; gap: var(--s3); }
 .builds-filters label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
 .builds-filters select { min-width: 140px; min-height: 40px; }
-.builds-layout { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--s4); }
+.builds-layout { flex: 1 1 0; min-height: 0; display: flex; gap: var(--s4); }
 .builds-list {
-    flex: none; min-width: 0; max-height: 17rem; overflow-y: auto;
-    display: flex; flex-flow: row wrap; align-content: flex-start; gap: var(--s2);
+    flex: 0 0 340px; min-width: 0; min-height: 0; overflow-y: auto;
+    display: flex; flex-direction: column; gap: var(--s2);
 }
 .builds-item {
-    flex: 1 1 200px; max-width: 320px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1);
+    flex: none; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1);
     text-align: left; color: var(--text); cursor: pointer;
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
     padding: var(--s3) var(--s4);
@@ -1597,7 +1597,10 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     .news-head h1 { font-size: var(--fs-xl); }
     .builds-page { padding: var(--s3) var(--s4); gap: var(--s3); }
     .builds-head h1 { font-size: var(--fs-xl); }
-    .builds-list { max-height: 13rem; }
+    .builds-layout { flex-direction: column; overflow-y: auto; }
+    .builds-list { flex: none; max-height: 40vh; overflow-y: auto; }
+    .builds-detail { flex: none; overflow-y: visible; }
+    .builds-form { flex: 1 1 0; }
     .builds-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .builds-row-gains { grid-column: 1 / -1; }
     .table-head h1, .scratch-head h1 { font-size: var(--fs-xl); }
