@@ -301,6 +301,123 @@ public sealed class EntityFieldFillServiceTests : IDisposable
         Assert.Equal("1/3", f.GetProperty("casterProgression").GetString());
     }
 
+    // ---- origin types: Race, Subrace, Background, Feat (programmatic entities are filled too) ----
+
+    private async Task<JsonElement> FillOriginAsync(
+        string fivetoolsFile, string fivetoolsJson, string type, string name, string existingFields, string dataSource)
+    {
+        File.WriteAllText(Path.Combine(_fivetoolsDir, fivetoolsFile), fivetoolsJson);
+        File.WriteAllText(_canonicalPath, $$"""
+        {
+          "schemaVersion": "1",
+          "book": { "sourceBook": "PHB", "edition": "Edition2014", "fileHash": "", "displayName": "Player's Handbook 2014" },
+          "entities": [ {{Envelope("phb14." + type.ToLowerInvariant() + ".x", type, name, existingFields, dataSource)}} ]
+        }
+        """);
+        await _service.FillAsync(Record(SourceKey), TestContext.Current.CancellationToken);
+        return (await _loader.LoadAsync(_canonicalPath, TestContext.Current.CancellationToken)).Entities.Single().Fields;
+    }
+
+    [Theory]
+    [InlineData("Programmatic")]
+    [InlineData("")]
+    public async Task FillFields_Race_AddsMissingGrants_NeverOverwrites_LeavesProseAlone(string dataSource)
+    {
+        var f = await FillOriginAsync("races.json", """
+            { "race": [ { "name": "Half-Elf", "source": "PHB", "speed": 30, "darkvision": 60,
+                "ability": [ { "cha": 2, "choose": { "from": ["str","dex"], "count": 2 } } ],
+                "skillProficiencies": [ { "any": 2 } ], "languageProficiencies": [ { "common": true, "anyStandard": 1 } ],
+                "entries": [ "5etools prose" ] } ] }
+            """, "Race", "Half-Elf", """{ "speed": 25, "entries": ["extracted prose"] }""",
+            dataSource == "" ? "" : DataSources.Programmatic);
+
+        Assert.Equal(25, f.GetProperty("speed").GetInt32());                          // present: kept
+        Assert.Equal(60, f.GetProperty("darkvision").GetInt32());                     // missing: filled
+        Assert.Equal(2, f.GetProperty("skillProficiencies")[0].GetProperty("any").GetInt32());
+        Assert.Equal(2, f.GetProperty("ability")[0].GetProperty("choose").GetProperty("count").GetInt32());
+        Assert.Equal("extracted prose", f.GetProperty("entries")[0].GetString());     // prose untouched
+    }
+
+    [Fact]
+    public async Task FillFields_Subrace_AddsMissingGrants_NeverOverwrites_LeavesProseAlone()
+    {
+        var f = await FillOriginAsync("races.json", """
+            { "race": [], "subrace": [ { "name": "Wood Elf", "source": "PHB", "raceName": "Elf", "raceSource": "PHB",
+                "speed": 35, "ability": [ { "wis": 1 } ], "weaponProficiencies": [ { "longsword": true } ],
+                "entries": [ "5etools prose" ] } ] }
+            """, "Subrace", "Wood Elf", """{ "raceName": "Elf", "ability": [ { "wis": 9 } ], "entries": ["extracted prose"] }""",
+            DataSources.Programmatic);
+
+        Assert.Equal(35, f.GetProperty("speed").GetInt32());
+        Assert.True(f.GetProperty("weaponProficiencies")[0].GetProperty("longsword").GetBoolean());
+        Assert.Equal(9, f.GetProperty("ability")[0].GetProperty("wis").GetInt32());   // present: kept
+        Assert.Equal("extracted prose", f.GetProperty("entries")[0].GetString());
+    }
+
+    [Fact]
+    public async Task FillFields_Background_AddsMissingGrants_NeverOverwrites_LeavesProseAlone()
+    {
+        var f = await FillOriginAsync("backgrounds.json", """
+            { "background": [ { "name": "Acolyte", "source": "PHB",
+                "skillProficiencies": [ { "insight": true, "religion": true } ], "languageProficiencies": [ { "anyStandard": 2 } ],
+                "feats": [ { "any": 1 } ], "entries": [ "5etools prose" ] } ] }
+            """, "Background", "Acolyte", """{ "skillProficiencies": [ { "arcana": true } ], "entries": ["extracted prose"] }""",
+            DataSources.Programmatic);
+
+        Assert.True(f.GetProperty("skillProficiencies")[0].TryGetProperty("arcana", out _));  // present: kept
+        Assert.Equal(2, f.GetProperty("languageProficiencies")[0].GetProperty("anyStandard").GetInt32());
+        Assert.Equal(1, f.GetProperty("feats")[0].GetProperty("any").GetInt32());
+        Assert.Equal("extracted prose", f.GetProperty("entries")[0].GetString());
+    }
+
+    [Fact]
+    public async Task FillFields_Feat_AddsCategory_NeverOverwrites_LeavesProseAlone()
+    {
+        var f = await FillOriginAsync("feats.json", """
+            { "feat": [ { "name": "Alert", "source": "PHB", "category": "O", "repeatable": false,
+                "prerequisite": [ { "level": 4 } ], "entries": [ "5etools prose" ] } ] }
+            """, "Feat", "Alert", """{ "prerequisite": [ { "level": 1 } ], "entries": ["extracted prose"] }""",
+            DataSources.Programmatic);
+
+        Assert.Equal("O", f.GetProperty("category").GetString());
+        Assert.False(f.GetProperty("repeatable").GetBoolean());
+        Assert.Equal(1, f.GetProperty("prerequisite")[0].GetProperty("level").GetInt32()); // present: kept
+        Assert.Equal("extracted prose", f.GetProperty("entries")[0].GetString());
+    }
+
+    [Fact]
+    public async Task FillFields_2024Book_NeverFilledFrom2014Record()
+    {
+        // The XPHB canonical book only matches XPHB records; a same-named PHB record must not leak in.
+        File.WriteAllText(Path.Combine(_fivetoolsDir, "races.json"), """
+            { "race": [ { "name": "Human", "source": "PHB", "ability": [ { "str": 1 } ] } ] }
+            """);
+        File.WriteAllText(Path.Combine(_canonicalDir, "phb24.json"), $$"""
+        {
+          "schemaVersion": "1",
+          "book": { "sourceBook": "XPHB", "edition": "Edition2024", "fileHash": "", "displayName": "Player's Handbook 2024" },
+          "entities": [ {{Envelope("phb24.race.human", "Race", "Human", """{ "speed": 30 }""", DataSources.Programmatic)}} ]
+        }
+        """);
+
+        var result = await _service.FillAsync(Record("XPHB"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, result.EntitiesTouched);
+        var f = (await _loader.LoadAsync(Path.Combine(_canonicalDir, "phb24.json"), TestContext.Current.CancellationToken)).Entities.Single().Fields;
+        Assert.False(f.TryGetProperty("ability", out _));
+    }
+
+    [Fact]
+    public async Task FillFields_CopyStubOfARace_NeverReplacesTheFullRecord()
+    {
+        var f = await FillOriginAsync("races.json", """
+            { "race": [ { "name": "Elf", "source": "PHB", "darkvision": 60 },
+                        { "name": "Elf", "source": "PHB", "_copy": { "name": "Elf", "source": "XPHB" } } ] }
+            """, "Race", "Elf", """{ "entries": [] }""", DataSources.Programmatic);
+
+        Assert.Equal(60, f.GetProperty("darkvision").GetInt32());
+    }
+
     /// <summary>
     /// Real-data spot check (don't trust the fixture): the actual corpus file backing the Class/Subclass
     /// registry entries really does carry the allowlisted "hd"/"classFeatures" fields, so the field-fill has

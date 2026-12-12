@@ -17,7 +17,17 @@ public static class FieldFillAllowlist
                 "cantripProgression", "spellsKnownProgression"),
             [EntityType.Spell] = Set("level", "school", "range", "components", "duration", "time", "classes"),
             [EntityType.Monster] = Set("environment", "traitTags", "senseTags", "languageTags"),
+            // Origin grants the hero creator reads (granted and open proficiencies, feat picks, speed, ability bonuses).
+            [EntityType.Race] = RaceFields,
+            [EntityType.Subrace] = RaceFields,
+            [EntityType.Background] = Set("skillProficiencies", "languageProficiencies", "toolProficiencies", "feats", "ability"),
+            // "category" is what separates origin feats ("O") from general ones; the picker filters on it.
+            [EntityType.Feat] = Set("category", "prerequisite", "ability", "repeatable"),
         }.ToFrozenDictionary();
+
+    private static IReadOnlySet<string> RaceFields => Set(
+        "skillProficiencies", "languageProficiencies", "toolProficiencies", "weaponProficiencies", "armorProficiencies",
+        "feats", "additionalSpells", "speed", "darkvision", "resist", "ability");
 
     /// <summary>The only fields filled onto a <c>programmatic</c> Class or Subclass entity (spell progressions that
     /// the extractor never reads); every other programmatic type stays skipped.</summary>
@@ -28,11 +38,14 @@ public static class FieldFillAllowlist
     public static IReadOnlySet<string>? For(EntityType type) => Map.TryGetValue(type, out var s) ? s : null;
 
     /// <summary>The allowlist for a programmatic entity of <paramref name="type"/>: the progression subset for
-    /// Class/Subclass, otherwise null (skipped).</summary>
+    /// Class/Subclass, the whole structured allowlist for the origin types (Race, Subrace, Background, Feat: their
+    /// extractor never reads these fields), otherwise null (skipped).</summary>
     public static IReadOnlySet<string>? ForProgrammatic(EntityType type) =>
         type is EntityType.Class or EntityType.Subclass && Map.TryGetValue(type, out var s)
             ? s.Where(ProgressionSubset.Contains).ToFrozenSet()
-            : null;
+            : type is EntityType.Race or EntityType.Subrace or EntityType.Background or EntityType.Feat
+                ? For(type)
+                : null;
 
     private static IReadOnlySet<string> Set(params string[] fields) => fields.ToFrozenSet();
 }

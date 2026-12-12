@@ -62,6 +62,44 @@ public sealed class OriginDataParsingTests
         info.OpenGrants.Should().Contain(g => g.Kind == "Skill" && g.Count == 1);
     }
 
+    // The real 5etools records: what the field-fill copies into the canonical books is what the parser reads.
+    [Fact]
+    public void Real5etools_Human2024_ParsesToSkillAndOriginFeatGrants()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllBytes(TestPaths.RepoFile("5etools/races.json")));
+        var human = doc.RootElement.GetProperty("race").EnumerateArray()
+            .First(r => r.GetProperty("name").GetString() == "Human" && r.GetProperty("source").GetString() == "XPHB");
+
+        var info = RetrievalOriginData.ParseSpecies("Human", human);
+
+        info.Speed.Should().Be(30);
+        info.OpenGrants.Should().Contain(g => g.Kind == "Skill" && g.Count == 1 && g.From!.Count == 18);
+        info.OpenGrants.Should().Contain(g => g.Kind == "Feat" && g.Category == "O" && g.Count == 1);
+    }
+
+    [Fact]
+    public void Real5etools_2024OriginFeats_CarryCategoryO_ThatTheFilterReads()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllBytes(TestPaths.RepoFile("5etools/feats.json")));
+        var alert = doc.RootElement.GetProperty("feat").EnumerateArray()
+            .First(f => f.GetProperty("name").GetString() == "Alert" && f.GetProperty("source").GetString() == "XPHB");
+
+        alert.GetProperty("category").GetString().Should().Be("O");
+    }
+
+    [Fact]
+    public void Real5etools_Acolyte2014_AnyStandardLanguages_AreOpen()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllBytes(TestPaths.RepoFile("5etools/backgrounds.json")));
+        var acolyte = doc.RootElement.GetProperty("background").EnumerateArray()
+            .First(b => b.GetProperty("name").GetString() == "Acolyte" && b.GetProperty("source").GetString() == "PHB");
+
+        var bg = RetrievalOriginData.ParseBackground("Acolyte", acolyte);
+
+        bg.Skills.Should().BeEquivalentTo(["Insight", "Religion"]);
+        bg.OpenGrants.Should().Contain(g => g.Kind == "Language" && g.Count == 2);
+    }
+
     [Fact]
     public void Speed_AcceptsNumberOrWalkObject_AndIsNullWhenAbsent()
     {
