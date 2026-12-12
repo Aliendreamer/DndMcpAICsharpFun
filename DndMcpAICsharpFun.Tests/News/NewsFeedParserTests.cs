@@ -6,6 +6,11 @@ namespace DndMcpAICsharpFun.Tests.News;
 
 public sealed class NewsFeedParserTests
 {
+    internal static readonly NewsSource Beyond = NewsSource.Defaults[0];
+    internal static readonly NewsSource EnWorld = NewsSource.Defaults[1];
+    internal static readonly NewsSource Bols = NewsSource.Defaults[3];
+    internal static readonly NewsSource Polygon = NewsSource.Defaults[4];
+
     internal const string Sample = """
         <?xml version="1.0" encoding="utf-8"?>
         <rss xmlns:a10="http://www.w3.org/2005/Atom" version="2.0"><channel><title>Posts</title>
@@ -35,10 +40,48 @@ public sealed class NewsFeedParserTests
         </channel></rss>
         """;
 
+    internal const string EnWorldSample = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel><title>EN World</title>
+        <item><title>Kobold Press announces a new setting</title><link>https://www.enworld.org/threads/kobold-setting.1/</link>
+          <description>News</description><pubDate>Fri, 11 Dec 2026 10:00:00 +0000</pubDate></item>
+        <item><title>From D&amp;D Beyond</title><link>https://www.dndbeyond.com/posts/9</link>
+          <description>Wrong host</description><pubDate>Fri, 11 Dec 2026 11:00:00 +0000</pubDate></item>
+        </channel></rss>
+        """;
+
+    internal const string BolsSample = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel><title>Bell of Lost Souls</title>
+        <item><title>D&#038;D: Trying To Make Healing Paladins A Thing</title><link>https://www.belloflostsouls.net/2026/12/paladins.html</link>
+          <description>Paladin healing.</description><pubDate>Fri, 11 Dec 2026 10:00:00 +0000</pubDate></item>
+        <item><title>Warhammer 40K: The Warbringer Battle Titan</title><link>https://www.belloflostsouls.net/2026/12/titan.html</link>
+          <description>Big robot.</description><pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate></item>
+        <item><title>Dungeons Deep: a crawl</title><link>https://www.belloflostsouls.net/2026/12/crawl.html</link>
+          <description>Crawl.</description><pubDate>Fri, 11 Dec 2026 08:00:00 +0000</pubDate></item>
+        </channel></rss>
+        """;
+
+    internal const string AtomSample = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom"><title>Polygon</title>
+        <entry><title>Critical Role announces a new campaign</title>
+          <link rel="alternate" type="text/html" href="https://www.polygon.com/tabletop-games/1/critical-role"/>
+          <updated>2026-12-10T12:00:00-05:00</updated>
+          <summary type="html">&lt;p&gt;A new campaign begins.&lt;/p&gt;</summary></entry>
+        <entry><title>Board game of the year</title>
+          <link href="https://www.polygon.com/tabletop-games/2/board-game"/>
+          <published>2026-12-09T09:00:00Z</published>
+          <content type="html">&lt;p&gt;Winner.&lt;/p&gt;</content></entry>
+        <entry><title>Elsewhere</title>
+          <link href="https://example.com/x"/><updated>2026-12-11T09:00:00Z</updated></entry>
+        </feed>
+        """;
+
     [Fact]
     public void Items_are_newest_first_and_foreign_or_untitled_items_are_dropped()
     {
-        var items = NewsFeedParser.Parse(Sample);
+        var items = NewsFeedParser.Parse(Sample, Beyond);
 
         items.Select(i => i.Title).Should().Equal(
             "Designer Insights from Unearthed Arcana: Underdark Options 3",
@@ -48,7 +91,7 @@ public sealed class NewsFeedParserTests
     [Fact]
     public void The_summary_is_plain_text_and_the_link_is_https()
     {
-        var item = NewsFeedParser.Parse(Sample)[0];
+        var item = NewsFeedParser.Parse(Sample, Beyond)[0];
 
         item.Summary.Should().Be("Looking for the perfect gift for the D&D fan in your life?");
         item.Link.ToString().Should().StartWith("https://www.dndbeyond.com/posts/2293");
@@ -57,11 +100,43 @@ public sealed class NewsFeedParserTests
     }
 
     [Fact]
+    public void A_source_keeps_its_own_host_and_drops_another()
+    {
+        var items = NewsFeedParser.Parse(EnWorldSample, EnWorld);
+
+        items.Should().ContainSingle().Which.Link.Host.Should().Be("www.enworld.org");
+        NewsFeedParser.Parse(EnWorldSample, Beyond).Should().ContainSingle().Which.Link.Host.Should().Be("www.dndbeyond.com");
+    }
+
+    [Fact]
+    public void The_title_filter_keeps_dnd_titles_after_decoding_entities()
+    {
+        var titles = NewsFeedParser.Parse(BolsSample, Bols).Select(i => i.Title).ToList();
+
+        titles.Should().Contain("D&D: Trying To Make Healing Paladins A Thing");
+        titles.Should().Contain("Dungeons Deep: a crawl");
+        titles.Should().NotContain("Warhammer 40K: The Warbringer Battle Titan");
+    }
+
+    [Fact]
+    public void An_atom_feed_is_parsed_with_title_link_and_date()
+    {
+        var items = NewsFeedParser.Parse(AtomSample, Polygon);
+
+        items.Select(i => i.Title).Should().Equal("Critical Role announces a new campaign", "Board game of the year");
+        items[0].Link.ToString().Should().Be("https://www.polygon.com/tabletop-games/1/critical-role");
+        items[0].Published.Should().Be(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.FromHours(-5)));
+        items[0].Summary.Should().Be("A new campaign begins.");
+        items[1].Published.Should().Be(new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero));
+        items[1].Summary.Should().Be("Winner.");
+    }
+
+    [Fact]
     public void A_long_summary_is_capped()
     {
         var xml = $"<rss><channel><item><link>https://www.dndbeyond.com/posts/1</link><title>T</title><description>&lt;p&gt;{new string('a', 500)}&lt;/p&gt;</description></item></channel></rss>";
 
-        var item = NewsFeedParser.Parse(xml).Single();
+        var item = NewsFeedParser.Parse(xml, Beyond).Single();
 
         item.Summary.Length.Should().BeLessThanOrEqualTo(240);
         item.Published.Should().BeNull();
@@ -73,7 +148,7 @@ public sealed class NewsFeedParserTests
         var items = string.Concat(Enumerable.Range(1, 30).Select(i =>
             $"<item><link>https://www.dndbeyond.com/posts/{i}</link><title>T{i}</title><pubDate>Thu, 03 Dec 2026 10:{i:00}:00 Z</pubDate></item>"));
 
-        var parsed = NewsFeedParser.Parse($"<rss><channel>{items}</channel></rss>");
+        var parsed = NewsFeedParser.Parse($"<rss><channel>{items}</channel></rss>", Beyond);
 
         parsed.Should().HaveCount(20);
         parsed[0].Title.Should().Be("T30");
@@ -84,7 +159,7 @@ public sealed class NewsFeedParserTests
     [InlineData("not xml at all")]
     [InlineData("")]
     public void Malformed_xml_gives_an_empty_list(string xml) =>
-        NewsFeedParser.Parse(xml).Should().BeEmpty();
+        NewsFeedParser.Parse(xml, Beyond).Should().BeEmpty();
 
     [Theory]
     [InlineData("Designer Insights from Unearthed Arcana: Underdark Options 3", "", NewsTag.Playtest)]

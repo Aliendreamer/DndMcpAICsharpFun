@@ -50,17 +50,18 @@
 </div>
 
 @code {
-    private NewsResult? _result;
+    private SourceNews? _result;
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            _result = await NewsFeed.GetAsync(CancellationToken.None);
+            var all = await NewsFeed.GetAllAsync(CancellationToken.None);
+            _result = all.FirstOrDefault();
         }
         catch (Exception)
         {
-            _result = new NewsResult([], true);
+            _result = new SourceNews(NewsSource.Defaults[0], [], true);
         }
     }
 

@@ -6,4 +6,4 @@ public enum NewsTag { News, Playtest, NewBook }
 public sealed record NewsItem(string Title, Uri Link, DateTimeOffset? Published, string Summary, NewsTag Tag);
 
 /// <param name="Stale">True when the last read failed, so the items are an older list (or empty).</param>
-public sealed record NewsResult(IReadOnlyList<NewsItem> Items, bool Stale);
+public sealed record SourceNews(NewsSource Source, IReadOnlyList<NewsItem> Items, bool Stale);

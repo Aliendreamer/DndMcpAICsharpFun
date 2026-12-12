@@ -8,9 +8,8 @@ namespace DndMcpAICsharpFun.Extensions;
 public static class NewsExtensions
 {
     public const string CacheName = "news";
-    public const string DefaultFeedUrl = "https://www.dndbeyond.com/posts.rss";
 
-    /// <summary>The D&amp;D Beyond news feed: a resilient client, a three-hour FusionCache named <c>news</c>, and the reader.</summary>
+    /// <summary>The news sites (<c>News:Sources</c>, or the five defaults): a resilient client, a three-hour FusionCache named <c>news</c>, and the reader.</summary>
     public static IServiceCollection AddNews(this IServiceCollection services, IConfiguration config)
     {
         services.AddHttpClient(NewsService.ClientName).AddDndResilience(TimeSpan.FromSeconds(10));
@@ -22,11 +21,12 @@ public static class NewsExtensions
                 o.FailSafeMaxDuration = TimeSpan.FromDays(7);
                 o.FailSafeThrottleDuration = NewsService.RetryAfter;
             });
-        var feedUrl = config.GetValue("News:FeedUrl", DefaultFeedUrl) ?? DefaultFeedUrl;
+        var configured = config.GetSection("News:Sources").Get<NewsSource[]>();
+        IReadOnlyList<NewsSource> sources = configured is { Length: > 0 } ? configured : NewsSource.Defaults;
         services.AddSingleton<INewsService>(sp => new NewsService(
             sp.GetRequiredService<IHttpClientFactory>(),
             sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName),
-            feedUrl,
+            sources,
             sp.GetRequiredService<ILogger<NewsService>>()));
         return services;
     }

@@ -6,15 +6,17 @@ using System.Xml.Linq;
 
 namespace DndMcpAICsharpFun.Features.News;
 
-/// <summary>Reads the D&amp;D Beyond RSS 2.0 feed into a short list of safe, plain-text items.</summary>
+/// <summary>Reads an RSS 2.0 or Atom feed into a short list of safe, plain-text items for one source.</summary>
 public static partial class NewsFeedParser
 {
     public const int MaxItems = 20;
     public const int MaxSummaryLength = 240;
-    private const string AllowedHost = "www.dndbeyond.com";
 
-    /// <summary>Newest first, at most 20. Malformed XML gives an empty list; items without a title or a dndbeyond link are dropped.</summary>
-    public static IReadOnlyList<NewsItem> Parse(string xml)
+    /// <summary>
+    /// Newest first, at most 20. Malformed XML gives an empty list; items without a title, without a link on the
+    /// source's host, or failing the source's title filter are dropped.
+    /// </summary>
+    public static IReadOnlyList<NewsItem> Parse(string xml, NewsSource source)
     {
         XDocument doc;
         try
@@ -27,17 +29,20 @@ public static partial class NewsFeedParser
             return [];
         }
 
+        var filter = (source.TitleFilter ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var items = new List<NewsItem>();
-        foreach (var node in doc.Descendants("item"))
+        foreach (var node in doc.Descendants().Where(e => e.Name.LocalName is "item" or "entry"))
         {
-            var title = Collapse(node.Element("title")?.Value);
-            if (title.Length == 0 || !TryLink(node.Element("link")?.Value, out var link))
+            var title = Collapse(WebUtility.HtmlDecode(Child(node, "title")?.Value));
+            if (title.Length == 0 || !TryLink(LinkOf(node), source.Host, out var link)
+                || (filter.Length > 0 && !filter.Any(f => Has(title, f))))
             {
                 continue;
             }
 
-            var summary = Summarize(node.Element("description")?.Value);
-            DateTimeOffset? published = DateTimeOffset.TryParse(node.Element("pubDate")?.Value, CultureInfo.InvariantCulture,
+            var summary = Summarize(Child(node, "description")?.Value ?? Child(node, "summary")?.Value ?? Child(node, "content")?.Value);
+            var rawDate = Child(node, "pubDate")?.Value ?? Child(node, "updated")?.Value ?? Child(node, "published")?.Value;
+            DateTimeOffset? published = DateTimeOffset.TryParse(rawDate, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal, out var date) ? date : null;
             items.Add(new NewsItem(title, link, published, summary, TagFor(title, summary)));
         }
@@ -58,12 +63,24 @@ public static partial class NewsFeedParser
 
     private static bool Has(string text, string needle) => text.Contains(needle, StringComparison.OrdinalIgnoreCase);
 
-    private static bool TryLink(string? raw, out Uri link)
+    private static XElement? Child(XElement node, string localName) =>
+        node.Elements().FirstOrDefault(e => e.Name.LocalName == localName);
+
+    /// <summary>RSS: the link text. Atom: <c>link@href</c>, preferring rel="alternate" (or no rel).</summary>
+    private static string? LinkOf(XElement node)
+    {
+        var links = node.Elements().Where(e => e.Name.LocalName == "link").ToList();
+        var atom = links.FirstOrDefault(l => l.Attribute("href") is not null
+            && ((string?)l.Attribute("rel") is null or "alternate"));
+        return atom?.Attribute("href")?.Value ?? links.FirstOrDefault(l => l.Attribute("href") is null)?.Value;
+    }
+
+    private static bool TryLink(string? raw, string host, out Uri link)
     {
         link = null!;
         if (!Uri.TryCreate(raw?.Trim(), UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
-            || !string.Equals(uri.Host, AllowedHost, StringComparison.OrdinalIgnoreCase))
+            || !string.Equals(uri.Host, host, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
