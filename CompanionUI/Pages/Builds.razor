@@ -3,8 +3,11 @@
 @using Microsoft.AspNetCore.Authorization
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.PopularBuilds
+@using DndMcpAICsharpFun.Features.Auth
 @attribute [Authorize]
 @inject PopularBuildRepository BuildRepo
+@inject PopularBuildService BuildService
+@inject IAuthorizationService AuthZ
 @inject ILogger<Builds> Log
 
 <PageTitle>Popular builds</PageTitle>
@@ -13,6 +16,10 @@
     <div class="builds-head">
         <h1>Popular builds</h1>
         <p class="muted">Well-known community builds, with where to read more.</p>
+        @if (_isAdmin && _all is not null && !_loadFailed && _form is null)
+        {
+            <button type="button" class="btn btn--primary builds-add" @onclick="StartAdd">Add build</button>
+        }
     </div>
 
     @if (_all is null)
@@ -53,11 +60,84 @@
             </label>
         </div>
 
-        @* Task 4 adds the admin add/edit/delete form here, above the panes. *@
-
         var shown = PopularBuildService.Filter(_all, _edition, _class, _tag);
         var selected = shown.FirstOrDefault(b => b.Id == _selectedId);
 
+        if (_form is not null)
+        {
+            <div class="builds-form">
+                <h2>@(_form.Id == 0 ? "Add build" : "Edit build")</h2>
+                <label>Short name
+                    <input type="text" @bind="_form.Slug" @bind:event="oninput" maxlength="60" placeholder="e.g. sorlock" />
+                </label>
+                <label>Name
+                    <input type="text" @bind="_form.Name" @bind:event="oninput" />
+                </label>
+                <label>Edition
+                    <select @bind="_form.Edition">
+                        <option value="2014">2014</option>
+                        <option value="2024">2024</option>
+                    </select>
+                </label>
+                <label>Classes (comma-separated)
+                    <input type="text" @bind="_form.Classes" @bind:event="oninput" placeholder="Sorcerer, Warlock" />
+                </label>
+                <label>Tags (comma-separated)
+                    <input type="text" @bind="_form.Tags" @bind:event="oninput" placeholder="caster, bg3" />
+                </label>
+                <label>Summary
+                    <input type="text" @bind="_form.Summary" @bind:event="oninput" />
+                </label>
+                <label>How it works
+                    <textarea rows="8" @bind="_form.HowItWorks" @bind:event="oninput"></textarea>
+                </label>
+                <label>Source title
+                    <input type="text" @bind="_form.SourceTitle" @bind:event="oninput" />
+                </label>
+                <label>Source URL
+                    <input type="text" @bind="_form.SourceUrl" @bind:event="oninput" placeholder="https://" />
+                </label>
+
+                <div class="builds-rows-head">
+                    <h3>Progression</h3>
+                    <button type="button" class="btn btn--ghost" @onclick="AddRow">Add row</button>
+                </div>
+                @foreach (var row in _form.Rows)
+                {
+                    <div class="builds-row" @key="row">
+                        <label>Level
+                            <input type="number" min="1" max="20" @bind="row.Level" />
+                        </label>
+                        <label>Class
+                            <input type="text" @bind="row.Class" @bind:event="oninput" />
+                        </label>
+                        <label>Class level
+                            <input type="number" min="1" max="20" @bind="row.ClassLevel" />
+                        </label>
+                        <label class="builds-row-gains">Gains
+                            <input type="text" @bind="row.Gains" @bind:event="oninput" />
+                        </label>
+                        <button type="button" class="btn btn--danger" @onclick="() => _form.Rows.Remove(row)">Remove</button>
+                    </div>
+                }
+
+                @if (_errors.Count > 0)
+                {
+                    <ul class="builds-errors">
+                        @foreach (var err in _errors)
+                        {
+                            <li class="error">@err</li>
+                        }
+                    </ul>
+                }
+                <div class="builds-actions">
+                    <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="SaveAsync">Save</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="CancelForm">Cancel</button>
+                </div>
+            </div>
+        }
+        else
+        {
         <div class="builds-layout">
             <div class="builds-list">
                 @if (shown.Count == 0)
@@ -89,6 +169,35 @@
                 else
                 {
                     <h2>@selected.Name</h2>
+                    @if (_isAdmin)
+                    {
+                        if (_confirmDeleteId == selected.Id)
+                        {
+                            <div class="builds-confirm">
+                                <p>Delete @selected.Name? This can't be undone.</p>
+                                @if (_errors.Count > 0)
+                                {
+                                    <ul class="builds-errors">
+                                        @foreach (var err in _errors)
+                                        {
+                                            <li class="error">@err</li>
+                                        }
+                                    </ul>
+                                }
+                                <div class="builds-actions">
+                                    <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="() => DeleteAsync(selected.Id)">Delete</button>
+                                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="CancelDelete">Cancel</button>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="builds-actions">
+                                <button type="button" class="btn btn--ghost" @onclick="() => StartEdit(selected)">Edit</button>
+                                <button type="button" class="btn btn--danger" @onclick="() => StartDelete(selected.Id)">Delete</button>
+                            </div>
+                        }
+                    }
                     <div class="builds-chips">
                         <span class="builds-chip builds-chip--edition">@selected.Edition</span>
                         @foreach (var t in selected.Tags)
@@ -131,10 +240,19 @@
                 }
             </div>
         </div>
+        }
     }
 </div>
 
 @code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private bool _isAdmin;
+    private bool _busy;
+    private BuildForm? _form;
+    private List<string> _errors = [];
+    private int _confirmDeleteId;
+
     private IReadOnlyList<PopularBuild>? _all;
     private List<string> _classes = [];
     private List<string> _tags = [];
@@ -146,6 +264,15 @@
 
     protected override async Task OnInitializedAsync()
     {
+        var state = await AuthState;
+        _isAdmin = state.User.Identity?.IsAuthenticated == true
+            && (await AuthZ.AuthorizeAsync(state.User, AuthPolicies.Admin)).Succeeded;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadFailed = false;
         try
         {
             _all = await BuildRepo.ListAsync(CancellationToken.None);
@@ -158,6 +285,165 @@
         }
         _classes = [.. _all.SelectMany(b => b.Classes).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
         _tags = [.. _all.SelectMany(b => b.Tags).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private void StartAdd()
+    {
+        _errors = [];
+        _confirmDeleteId = 0;
+        _form = new BuildForm { Edition = "2024" };
+    }
+
+    private void StartEdit(PopularBuild b)
+    {
+        _errors = [];
+        _confirmDeleteId = 0;
+        _form = BuildForm.From(b);
+    }
+
+    private void CancelForm()
+    {
+        _form = null;
+        _errors = [];
+    }
+
+    private void AddRow() => _form?.Rows.Add(new BuildRow { Level = 1, ClassLevel = 1 });
+
+    private void StartDelete(int id)
+    {
+        _errors = [];
+        _confirmDeleteId = id;
+    }
+
+    private void CancelDelete()
+    {
+        _confirmDeleteId = 0;
+        _errors = [];
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_form is null || _busy || !_isAdmin) return;
+        _busy = true;
+        _errors = [];
+        try
+        {
+            var build = _form.ToBuild();
+            var user = (await AuthState).User;
+            SaveResult result;
+            try
+            {
+                result = await BuildService.SaveAsync(user, build, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                Log.LogError(ex, "Saving popular build {Slug} failed", build.Slug);
+                _errors = ["Couldn't save the build. Try again."];
+                return;
+            }
+            if (!result.Saved)
+            {
+                _errors = [.. result.Errors];
+                return;
+            }
+            await LoadAsync();
+            _selectedId = _all?.FirstOrDefault(b => b.Slug == build.Slug)?.Id ?? 0;
+            _form = null;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        if (_busy || !_isAdmin) return;
+        _busy = true;
+        _errors = [];
+        try
+        {
+            var user = (await AuthState).User;
+            try
+            {
+                await BuildService.DeleteAsync(user, id, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                Log.LogError(ex, "Deleting popular build {Id} failed", id);
+                _errors = ["Couldn't delete the build. Try again."];
+                return;
+            }
+            await LoadAsync();
+            _selectedId = 0;
+            _confirmDeleteId = 0;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private sealed class BuildRow
+    {
+        public int Level { get; set; } = 1;
+        public string Class { get; set; } = "";
+        public int ClassLevel { get; set; } = 1;
+        public string Gains { get; set; } = "";
+    }
+
+    private sealed class BuildForm
+    {
+        public int Id { get; set; }
+        public DateTimeOffset CreatedAt { get; set; }
+        public string Slug { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Edition { get; set; } = "2024";
+        public string Classes { get; set; } = "";
+        public string Tags { get; set; } = "";
+        public string Summary { get; set; } = "";
+        public string HowItWorks { get; set; } = "";
+        public string SourceTitle { get; set; } = "";
+        public string SourceUrl { get; set; } = "";
+        public List<BuildRow> Rows { get; set; } = [];
+
+        public static BuildForm From(PopularBuild b) => new()
+        {
+            Id = b.Id,
+            CreatedAt = b.CreatedAt,
+            Slug = b.Slug,
+            Name = b.Name,
+            Edition = b.Edition,
+            Classes = string.Join(", ", b.Classes),
+            Tags = string.Join(", ", b.Tags),
+            Summary = b.Summary,
+            HowItWorks = b.HowItWorks,
+            SourceTitle = b.SourceTitle,
+            SourceUrl = b.SourceUrl,
+            Rows = [.. b.Progression.Select(s => new BuildRow
+            {
+                Level = s.Level, Class = s.Class, ClassLevel = s.ClassLevel, Gains = s.Gains
+            })]
+        };
+
+        public PopularBuild ToBuild() => new()
+        {
+            Id = Id,
+            CreatedAt = CreatedAt,
+            Slug = Slug.Trim(),
+            Name = Name.Trim(),
+            Edition = Edition,
+            Classes = Split(Classes),
+            Tags = Split(Tags),
+            Summary = Summary.Trim(),
+            HowItWorks = HowItWorks.Trim(),
+            SourceTitle = SourceTitle.Trim(),
+            SourceUrl = SourceUrl.Trim(),
+            Progression = [.. Rows.Select(r => new ProgressionStep(r.Level, r.Class.Trim(), r.ClassLevel, r.Gains.Trim()))]
+        };
+
+        private static List<string> Split(string text) =>
+            [.. text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)];
     }
 
     private static IEnumerable<string> Paragraphs(string text) =>

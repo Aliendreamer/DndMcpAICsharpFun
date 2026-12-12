@@ -1269,6 +1269,25 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 }
 .builds-table th:nth-child(1) { width: 3.5rem; }
 .builds-table th:nth-child(2) { width: 28%; }
+.builds-add { margin-left: auto; align-self: center; }
+.builds-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.builds-errors { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
+.builds-errors .error { overflow-wrap: anywhere; }
+.builds-confirm { display: flex; flex-direction: column; gap: var(--s2); overflow-wrap: anywhere; }
+.builds-form {
+    flex: 1 1 0; min-width: 0; min-height: 0; overflow-y: auto;
+    display: flex; flex-direction: column; gap: var(--s3);
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow);
+    padding: var(--s4);
+}
+.builds-form > * { flex: none; }
+.builds-form label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
+.builds-form input, .builds-form select, .builds-form textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.builds-rows-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+.builds-row {
+    display: grid; gap: var(--s2); align-items: end;
+    grid-template-columns: 5rem minmax(0, 1fr) 6rem minmax(0, 2fr) auto;
+}
 
 /* surface: table (CampaignTable.razor + DiceRollerPanel/EncounterPanel/InitiativeTracker/CampaignLog) and Scratchpad (Scratch.razor) */
 
@@ -1567,6 +1586,9 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     .builds-layout { flex-direction: column; overflow-y: auto; }
     .builds-list { flex: none; overflow-y: visible; }
     .builds-detail { flex: none; overflow-y: visible; }
+    .builds-form { flex: 1 1 0; }
+    .builds-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .builds-row-gains { grid-column: 1 / -1; }
     .table-head h1, .scratch-head h1 { font-size: var(--fs-xl); }
 
     .table-layout { display: flex; flex-direction: column; gap: var(--s3); }
