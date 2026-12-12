@@ -57,7 +57,7 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         return await db.HeroSnapshots.AsNoTracking().FirstOrDefaultAsync(s => s.Id == snapshotId);
     }
 
-    /// <summary>Loads a snapshot only if it belongs to a campaign owned by <paramref name="userId"/>;
+    /// <summary>Loads a snapshot only if its hero is owned by <paramref name="userId"/>;
     /// returns null otherwise (used to enforce per-user access to character-scoped resolution).</summary>
     public async Task<HeroSnapshot?> GetSnapshotForUserAsync(long snapshotId, long userId)
     {
@@ -139,11 +139,14 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
             .FirstOrDefaultAsync(c => c.Id == campaignId && c.UserId == userId);
         if (campaign is null) return MoveResult.NotFound;
         if (campaign.Edition != hero.PracticeEdition) return MoveResult.EditionMismatch;
-        await db.Heroes.Where(h => h.Id == heroId)
+        var rows = await db.Heroes
+            .Where(h => h.Id == heroId && h.UserId == userId && h.CampaignId == null)
             .ExecuteUpdateAsync(u => u
                 .SetProperty(h => h.CampaignId, campaignId)
                 .SetProperty(h => h.PracticeEdition, (DndVersion?)null));
-        return MoveResult.Moved;
+        if (rows == 1) return MoveResult.Moved;
+        var stillThere = await db.Heroes.AsNoTracking().AnyAsync(h => h.Id == heroId && h.UserId == userId);
+        return stillThere ? MoveResult.AlreadyInCampaign : MoveResult.NotFound;
     }
 
     public async Task SaveSnapshotAsync(long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet)

@@ -491,14 +491,20 @@ else
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
-        _hero = await HeroRepo.GetByIdAsync(HeroId);
+        _hero = (await HeroRepo.GetForUserAsync(HeroId, _userId))?.Hero;
         if (_hero is null)
         {
             Nav.NavigateTo($"/campaigns/{CampaignId}");
             return;
         }
 
-        var campaign = await CampaignRepo.GetByIdAsync(_hero.CampaignId ?? 0, _userId);
+        if (_hero.CampaignId is not long heroCampaignId)
+        {
+            Nav.NavigateTo("/heroes");
+            return;
+        }
+
+        var campaign = await CampaignRepo.GetByIdAsync(heroCampaignId, _userId);
         if (campaign is null)
         {
             Nav.NavigateTo("/campaigns");
