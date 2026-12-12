@@ -498,7 +498,7 @@ else
             return;
         }
 
-        var campaign = await CampaignRepo.GetByIdAsync(_hero.CampaignId, _userId);
+        var campaign = await CampaignRepo.GetByIdAsync(_hero.CampaignId ?? 0, _userId);
         if (campaign is null)
         {
             Nav.NavigateTo("/campaigns");

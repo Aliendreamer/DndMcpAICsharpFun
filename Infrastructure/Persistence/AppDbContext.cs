@@ -133,6 +133,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.Ignore(h => h.LatestSnapshot);
             e.HasIndex(h => h.CampaignId);
+            e.HasIndex(h => h.UserId);
         });
 
         modelBuilder.Entity<HeroSnapshot>(e =>

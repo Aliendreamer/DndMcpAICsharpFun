@@ -1,7 +1,13 @@
 namespace DndMcpAICsharpFun.Domain;
 
-public sealed record Hero(long Id, long CampaignId, string Name, DateTime CreatedAt)
+public sealed record Hero(long Id, long? CampaignId, string Name, DateTime CreatedAt)
 {
+    /// <summary>Owner of the hero (campaign-less practice heroes have no campaign to derive it from).</summary>
+    public long UserId { get; init; }
+
+    /// <summary>Edition of a practice hero (no campaign); null while the hero belongs to a campaign.</summary>
+    public DndVersion? PracticeEdition { get; init; }
+
     /// <summary>Latest snapshot, populated by the repository as a projection (not a mapped column).</summary>
     public HeroSnapshot? LatestSnapshot { get; set; }
 }
@@ -10,4 +16,4 @@ public sealed record HeroSnapshot(long Id, long HeroId, int SessionNumber, strin
 
 public sealed record HeroSnapshotMeta(long Id, long HeroId, int SessionNumber, string SessionLabel, int Level, DateTime CreatedAt);
 
-public sealed record HeroWithCampaign(Hero Hero, string CampaignName);
+public sealed record HeroWithCampaign(Hero Hero, string? CampaignName);

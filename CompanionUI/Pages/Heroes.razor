@@ -25,14 +25,14 @@
             @foreach (var h in _heroes)
             {
                 var sheet = h.Hero.LatestSnapshot?.Sheet;
-                <a class="entity-card" href="/campaigns/@h.Hero.CampaignId/heroes/@h.Hero.Id">
+                <a class="entity-card" href="@(h.Hero.CampaignId is { } cid ? $"/campaigns/{cid}/heroes/{h.Hero.Id}" : $"/heroes/{h.Hero.Id}")">
                     <span class="entity-card-name">@h.Hero.Name</span>
                     <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
                     @if (sheet is { MaxHitPoints: > 0 })
                     {
                         <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
                     }
-                    <span class="entity-card-meta">@h.CampaignName</span>
+                    <span class="entity-card-meta">@(h.CampaignName ?? "Practice")</span>
                 </a>
             }
         </div>

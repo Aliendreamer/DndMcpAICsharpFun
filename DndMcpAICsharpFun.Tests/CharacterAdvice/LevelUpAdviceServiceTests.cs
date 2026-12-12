@@ -293,7 +293,7 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         db.Campaigns.Add(campaign);
         await db.SaveChangesAsync();
 
-        var hero = new Hero(0, campaign.Id, "Test Hero", DateTime.UtcNow);
+        var hero = new Hero(0, campaign.Id, "Test Hero", DateTime.UtcNow) { UserId = user.Id };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync();
 

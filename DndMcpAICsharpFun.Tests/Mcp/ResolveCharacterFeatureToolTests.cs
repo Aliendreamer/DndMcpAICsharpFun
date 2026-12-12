@@ -76,7 +76,7 @@ public sealed class ResolveCharacterFeatureToolTests(PostgresFixture pg) : IAsyn
         db.Campaigns.Add(campaign);
         await db.SaveChangesAsync();
 
-        var hero = new Hero(0, campaign.Id, "Dragonborn Hero", DateTime.UtcNow);
+        var hero = new Hero(0, campaign.Id, "Dragonborn Hero", DateTime.UtcNow) { UserId = user.Id };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync();
 

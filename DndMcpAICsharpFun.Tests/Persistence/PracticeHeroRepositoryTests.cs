@@ -1,0 +1,136 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
+
+using Microsoft.EntityFrameworkCore;
+
+using Npgsql;
+
+using Xunit;
+
+namespace DndMcpAICsharpFun.Tests.Persistence;
+
+[Collection("postgres")]
+public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private readonly HeroRepository _heroes = new(new TestDb(pg), TimeProvider.System);
+    private readonly CampaignRepository _campaigns = new(new TestDb(pg), TimeProvider.System);
+
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    [Fact]
+    public async Task CreatePractice_ListsWithNullCampaignName()
+    {
+        var id = await _heroes.CreatePracticeAsync(1, "Practice", DndVersion.Edition2024, new CharacterSheet());
+
+        var all = await _heroes.GetAllByUserAsync(1);
+
+        var row = all.Should().ContainSingle().Subject;
+        row.Hero.Id.Should().Be(id);
+        row.Hero.CampaignId.Should().BeNull();
+        row.CampaignName.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetForUser_OtherUsersHero_ReturnsNull()
+    {
+        var id = await _heroes.CreatePracticeAsync(1, "Mine", DndVersion.Edition2014, new CharacterSheet());
+
+        (await _heroes.GetForUserAsync(id, 2)).Should().BeNull();
+        var own = await _heroes.GetForUserAsync(id, 1);
+        own.Should().NotBeNull();
+        own!.Value.Edition.Should().Be(DndVersion.Edition2014);
+    }
+
+    [Fact]
+    public async Task MoveToCampaign_SameEdition_Moves()
+    {
+        var campaignId = await _campaigns.CreateAsync(1, "C", "d", edition: DndVersion.Edition2024);
+        var id = await _heroes.CreatePracticeAsync(1, "Mover", DndVersion.Edition2024, new CharacterSheet());
+
+        (await _heroes.MoveToCampaignAsync(id, campaignId, 1)).Should().Be(MoveResult.Moved);
+
+        var hero = (await _heroes.GetByIdAsync(id))!;
+        hero.CampaignId.Should().Be(campaignId);
+        hero.PracticeEdition.Should().BeNull();
+        (await _heroes.MoveToCampaignAsync(id, campaignId, 1)).Should().Be(MoveResult.AlreadyInCampaign);
+    }
+
+    [Fact]
+    public async Task MoveToCampaign_OtherEdition_ReturnsEditionMismatch()
+    {
+        var campaignId = await _campaigns.CreateAsync(1, "C", "d", edition: DndVersion.Edition2014);
+        var id = await _heroes.CreatePracticeAsync(1, "Mover", DndVersion.Edition2024, new CharacterSheet());
+
+        (await _heroes.MoveToCampaignAsync(id, campaignId, 1)).Should().Be(MoveResult.EditionMismatch);
+        (await _heroes.GetByIdAsync(id))!.CampaignId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SnapshotWithEdition_PracticeHero_UsesPracticeEdition()
+    {
+        var id = await _heroes.CreatePracticeAsync(1, "P", DndVersion.Edition2024, new CharacterSheet());
+        var snapshotId = (await _heroes.GetSnapshotsAsync(id)).Single().Id;
+
+        var found = await _heroes.GetSnapshotWithEditionForUserAsync(snapshotId, 1);
+
+        found.Should().NotBeNull();
+        found!.Value.Edition.Should().Be(DndVersion.Edition2024);
+        (await _heroes.GetSnapshotWithEditionForUserAsync(snapshotId, 2)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task CreateAsync_CampaignHero_TakesOwnerFromCampaign()
+    {
+        var campaignId = await _campaigns.CreateAsync(7, "C", "d");
+        var id = await _heroes.CreateAsync(campaignId, "H");
+
+        (await _heroes.GetByIdAsync(id))!.UserId.Should().Be(7);
+    }
+
+    [Fact]
+    public async Task ExistingCampaignHero_UserIdBackfilledFromCampaign()
+    {
+        var dbName = $"hero_owner_migration_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(pg.Container.GetConnectionString()))
+        {
+            await admin.OpenAsync(TestContext.Current.CancellationToken);
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE DATABASE \"{dbName}\"";
+            await create.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        var cs = new NpgsqlConnectionStringBuilder(pg.Container.GetConnectionString()) { Database = dbName }.ConnectionString;
+        try
+        {
+            await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(cs).Options))
+            {
+                await db.Database.MigrateAsync("20261212104359_SeededBuildSlugs", TestContext.Current.CancellationToken);
+                await db.Database.ExecuteSqlAsync($"""
+                    INSERT INTO "Campaigns" ("UserId", "Name", "Description", "CreatedAt", "Edition", "AllowedBookKeys")
+                    VALUES (42, 'Old', 'd', now(), 0, ARRAY['PHB'])
+                    """, TestContext.Current.CancellationToken);
+                await db.Database.ExecuteSqlAsync($"""
+                    INSERT INTO "Heroes" ("CampaignId", "Name", "CreatedAt")
+                    SELECT "Id", 'Old Hero', now() FROM "Campaigns" WHERE "Name" = 'Old'
+                    """, TestContext.Current.CancellationToken);
+                await db.Database.MigrateAsync(TestContext.Current.CancellationToken);
+            }
+
+            await using var verify = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(cs).Options);
+            var hero = await verify.Heroes.SingleAsync(h => h.Name == "Old Hero", TestContext.Current.CancellationToken);
+            hero.UserId.Should().Be(42);
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(pg.Container.GetConnectionString());
+            await admin.OpenAsync(TestContext.Current.CancellationToken);
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP DATABASE IF EXISTS \"{dbName}\" WITH (FORCE)";
+            await drop.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+    }
+}

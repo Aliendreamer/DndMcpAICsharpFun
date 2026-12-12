@@ -31,7 +31,7 @@ public sealed class LevelUpToolHeroFallbackTests(PostgresFixture pg) : IAsyncLif
         var campaign = new DndMcpAICsharpFun.Domain.Campaign(0, user.Id, "C", "", DateTime.UtcNow, Edition: DndVersion.Edition2014);
         db.Campaigns.Add(campaign);
         await db.SaveChangesAsync();
-        var hero = new Hero(0, campaign.Id, "Hero", DateTime.UtcNow);
+        var hero = new Hero(0, campaign.Id, "Hero", DateTime.UtcNow) { UserId = user.Id };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync();
         var sheet = new CharacterSheet { Constitution = 14 };
