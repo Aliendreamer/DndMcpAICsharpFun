@@ -60,9 +60,10 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
     /// <summary>Makes the step at <paramref name="level"/> a level of <paramref name="newClass"/>, replays, and saves one
     /// snapshot labelled "Edited classes". An edit the engine refuses throws <see cref="ArgumentException"/> and saves nothing.</summary>
     public async Task<ReplayResult> ChangeStepClassAsync(
-        long heroId, long userId, int level, string newClass, CancellationToken ct)
+        long heroId, long userId, int level, string newClass, int expectedLevel, CancellationToken ct)
     {
         var (sheet, edition) = await LoadAsync(heroId, userId);
+        EnsureCurrent(sheet, expectedLevel);
         var result = await engine.ChangeStepClassAsync(await PrepareAsync(sheet, edition, ct), level, newClass, edition, ct);
         await SaveEditedAsync(heroId, userId, sheet, result);
         return result;
@@ -71,9 +72,10 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
     /// <summary>Gives the levels of <paramref name="removed"/> to <paramref name="reassignTo"/>, replays, and saves one
     /// snapshot labelled "Edited classes".</summary>
     public async Task<ReplayResult> RemoveClassAsync(
-        long heroId, long userId, string removed, string reassignTo, CancellationToken ct)
+        long heroId, long userId, string removed, string reassignTo, int expectedLevel, CancellationToken ct)
     {
         var (sheet, edition) = await LoadAsync(heroId, userId);
+        EnsureCurrent(sheet, expectedLevel);
         var result = await engine.RemoveClassAsync(await PrepareAsync(sheet, edition, ct), removed, reassignTo, edition, ct);
         await SaveEditedAsync(heroId, userId, sheet, result);
         return result;
@@ -84,7 +86,31 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
     {
         var (sheet, edition) = await LoadAsync(heroId, userId);
         if (sheet.LevelHistory.Count == 0) return [];
-        return (await engine.ReplayAsync(await PrepareAsync(sheet, edition, ct), edition, ct)).Pending;
+        var prepared = await PrepareAsync(sheet, edition, ct);
+        var pending = (await engine.ReplayAsync(prepared, edition, ct)).Pending;
+        // Only choices the page can actually ask for: an entry the planner can't list would be a dead end.
+        var listed = new List<PendingChoice>();
+        foreach (var level in pending.Select(p => p.Level).Distinct())
+        {
+            var plan = await engine.PlanExistingStepAsync(prepared, level, edition, ct);
+            listed.AddRange(pending.Where(p => p.Level == level && plan.Choices.Any(c => c.Key == p.Key)));
+        }
+        return listed;
+    }
+
+    /// <summary>The classes the step at <paramref name="level"/> could be taken in, judged on the hero as it stood just
+    /// before that level (not the next-level reasons of <see cref="ClassOptionsAsync"/>).</summary>
+    public async Task<IReadOnlyList<ClassOption>> ClassOptionsAtAsync(long heroId, long userId, int level, CancellationToken ct)
+    {
+        var (sheet, edition) = await LoadAsync(heroId, userId);
+        return await engine.ClassOptionsAtAsync(await PrepareAsync(sheet, edition, ct), level, edition, ct);
+    }
+
+    /// <summary>A page that planned from another level of the hero (another tab took one meanwhile) is refused.</summary>
+    private static void EnsureCurrent(CharacterSheet sheet, int expectedLevel)
+    {
+        if (sheet.Level != expectedLevel)
+            throw new ArgumentException("This hero changed in another tab — reload the page to continue.");
     }
 
     /// <summary>The unanswered choices of the saved step at <paramref name="level"/>, with their options.</summary>
@@ -98,9 +124,10 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
     /// <summary>Answers the owed choices of the saved step at <paramref name="level"/>, replays, and saves one snapshot
     /// labelled "Answered level N". A refused answer throws <see cref="ArgumentException"/> and saves nothing.</summary>
     public async Task<ReplayResult> AnswerStepAsync(
-        long heroId, long userId, int level, IReadOnlyDictionary<string, string> answers, CancellationToken ct)
+        long heroId, long userId, int level, IReadOnlyDictionary<string, string> answers, int expectedLevel, CancellationToken ct)
     {
         var (sheet, edition) = await LoadAsync(heroId, userId);
+        EnsureCurrent(sheet, expectedLevel);
         var result = await engine.AnswerStepAsync(await PrepareAsync(sheet, edition, ct), level, answers, edition, ct);
         await SaveEditedAsync(heroId, userId, sheet, result, $"Answered level {level}");
         return result;

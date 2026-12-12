@@ -162,7 +162,7 @@ public sealed class MulticlassEngineTests
     [Fact]
     public async Task ChangeLevel4ToWarlock_AsiDroppedAndInvocationsPending()
     {
-        var sheet = Practice(new AbilityScores(15, 10, 14, 10, 10, 10),
+        var sheet = Practice(new AbilityScores(15, 10, 14, 10, 10, 13),
             Step(1, "Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")),
             Step(2, "Fighter"),
             Step(3, "Fighter", ("subclass", "Champion")),
@@ -175,10 +175,35 @@ public sealed class MulticlassEngineTests
         result.Pending.Should().Contain(new PendingChoice(5, "invocations"));
         result.Sheet.Classes.Select(c => (c.Class, c.Level)).Should().Equal(("Fighter", 3), ("Warlock", 2));
         result.Sheet.Strength.Should().Be(15);
-        // Charisma 10 does not meet Warlock's prerequisite: a warning, the level stays.
-        result.Warnings.Should().Contain(w => w.Contains("Warlock") && w.Contains("prerequisites") && w.Contains("Charisma 13"));
+        result.Warnings.Should().NotContain(w => w.Contains("prerequisites"));
         // The input sheet is never touched.
         sheet.LevelHistory[3].Class.Should().Be("Fighter");
+    }
+
+    [Fact]
+    public async Task ChangeAndRemove_ToAClassWhosePrerequisitesFail_AreRefusedWithTheReason()
+    {
+        var engine = Engine();
+        var sheet = Practice(new AbilityScores(15, 10, 14, 10, 10, 10),
+            Step(1, "Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")),
+            Step(2, "Fighter"), Step(3, "Fighter"));
+
+        // Charisma 10: Warlock is closed at level 3, judged on the hero as it stood before that level.
+        var change = async () => await engine.ChangeStepClassAsync(sheet, 3, "Warlock", DndVersion.Edition2014, Ct);
+        await change.Should().ThrowAsync<ArgumentException>().WithMessage("*Warlock*level 3*needs Charisma 13*");
+        var options = await engine.ClassOptionsAtAsync(sheet, 3, DndVersion.Edition2014, Ct);
+        options.Single(o => o.Class == "Warlock").Allowed.Should().BeFalse();
+        options.Single(o => o.Class == "Fighter").Allowed.Should().BeTrue();
+
+        var withSecond = Practice(new AbilityScores(15, 10, 14, 10, 10, 10),
+            Step(1, "Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")),
+            Step(2, "Fighter"), Step(3, "Fighter"), Step(4, "Rogue"));
+        // Wizard needs Intelligence 13 (the hero has 10): the reassign target is checked at the first removed level.
+        var remove = async () => await engine.RemoveClassAsync(withSecond, "Rogue", "Wizard", DndVersion.Edition2014, Ct);
+        await remove.Should().ThrowAsync<ArgumentException>().WithMessage("*Wizard*level 4*Intelligence 13*");
+        // A class the hero already had before the step is never re-checked.
+        var same = await engine.ChangeStepClassAsync(sheet, 3, "Fighter", DndVersion.Edition2014, Ct);
+        same.Sheet.Classes.Should().ContainSingle().Which.Level.Should().Be(3);
     }
 
     [Fact]
@@ -495,7 +520,7 @@ public sealed class MulticlassEngineTests
     [Fact]
     public async Task BaselineLevels_NotEditable()
     {
-        var start = new CharacterSheet { Strength = 15, Dexterity = 10, Constitution = 14, Intelligence = 10, Wisdom = 10, Charisma = 13 };
+        var start = new CharacterSheet { Strength = 15, Dexterity = 13, Constitution = 14, Intelligence = 10, Wisdom = 10, Charisma = 13 };
         start.SetSingleClass("Fighter", "Champion", 5);
         var sheet = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(start))!;
         sheet.Baseline = start;

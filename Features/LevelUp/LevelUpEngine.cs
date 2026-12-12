@@ -547,6 +547,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         var step = w.LevelHistory.FirstOrDefault(s => s.Level == level)
             ?? throw new ArgumentException($"Level {level} can't be edited: it is not a level taken in this app.", nameof(level));
         var target = await ResolveClassNameAsync(newClass, edition, ct);
+        await CheckPrerequisitesAsync(sheet, level, target, edition, ct);
         var old = step.Class;
         step.Class = target;
         var result = await ReplayAsync(w, edition, ct);
@@ -568,6 +569,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         if (string.Equals(removed, reassignTo, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Pick a different class for the removed levels.", nameof(reassignTo));
         var target = await ResolveClassNameAsync(reassignTo, edition, ct);
+        await CheckPrerequisitesAsync(sheet, steps.Min(s => s.Level), target, edition, ct);
         var levels = steps.Select(s => s.Level).ToHashSet();
         var old = steps[0].Class;
         foreach (var s in steps) s.Class = target;
@@ -593,6 +595,9 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
     {
         var given = answers.Where(a => !string.IsNullOrWhiteSpace(a.Value)).ToDictionary(a => a.Key, a => a.Value);
         var plan = await PlanExistingStepAsync(sheet, level, edition, ct, given.GetValueOrDefault("subclass"));
+        var unlisted = given.Keys.Where(k => plan.Choices.All(c => c.Key != k)).ToList();
+        if (unlisted.Count > 0)
+            throw new ArgumentException($"Not a choice this level owes: {string.Join(", ", unlisted)}.", nameof(answers));
         var missing = plan.Choices.Where(c => !given.ContainsKey(c.Key)).Select(c => c.Key).ToList();
         if (missing.Count > 0)
             throw new ArgumentException($"Missing choice(s) for this level: {string.Join(", ", missing)}.", nameof(answers));
@@ -612,6 +617,32 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             throw new ArgumentException(
                 $"Choice(s) refused: {string.Join("; ", bad.Select(d => $"{d.Key} '{d.Value}': {d.Reason}"))}.", nameof(answers));
         return Forget(result);
+    }
+
+    /// <summary>The classes the step at <paramref name="level"/> could be taken in, judged on the hero as it stood just
+    /// before that level (what a class edit of that level is checked against).</summary>
+    public async Task<IReadOnlyList<ClassOption>> ClassOptionsAtAsync(
+        CharacterSheet sheet, int level, DndVersion edition, CancellationToken ct)
+    {
+        var (before, _) = await BeforeStepAsync(sheet, level, edition, ct);
+        return await ClassOptionsAsync(before, edition, ct);
+    }
+
+    /// <summary>A class the hero had no levels in before <paramref name="level"/> can only be taken there when its
+    /// multiclass prerequisites are met by the hero as it stood just before that level.</summary>
+    private async Task CheckPrerequisitesAsync(
+        CharacterSheet sheet, int level, string target, DndVersion edition, CancellationToken ct)
+    {
+        var (before, _) = await BeforeStepAsync(sheet, level, edition, ct);
+        if (before.Classes.Count == 0
+            || before.Classes.Any(c => string.Equals(c.Class, target, StringComparison.OrdinalIgnoreCase)))
+            return;
+        var infos = await MulticlassRules.LoadAsync(data, [target, .. before.Classes.Select(c => c.Class)], edition, ct);
+        var check = MulticlassRules.CanMulticlassInto(target, before, infos);
+        if (!check.Allowed)
+            throw new ArgumentException(
+                $"{target} can't be taken at level {level}: {check.Reason.Replace("Requires ", "needs ", StringComparison.Ordinal).TrimEnd('.')}.",
+                nameof(level));
     }
 
     /// <summary>The hero as it stood before the step at <paramref name="level"/>, and that step.</summary>

@@ -65,7 +65,11 @@
         {
             @* A class edit left some steps with unanswered choices: they are answered first, and no new level is offered. *@
             <p class="error" role="status">Level @PendingLevel needs answers before the hero can take another level.</p>
-            @if (_pendingPlan is not null)
+            @if (_pendingPlan is not null && _pendingPlan.Choices.Count == 0)
+            {
+                <p class="error" role="alert">Level @PendingLevel asks for something that can't be shown here. Reload the page.</p>
+            }
+            else if (_pendingPlan is not null)
             {
                 <LevelStepPanel Plan="_pendingPlan" Answers="_pendingChoices" Scores="Scores()" Disabled="@Locked"
                                 OnChanged="OnPendingChoiceChangedAsync" @key="_pendingVersion" />
@@ -79,7 +83,11 @@
         else if (_sheet.Level < LevelUpEngine.MaxLevel)
         {
             <fieldset class="levelup-class" disabled="@Locked">
-                <legend>Take level @(_sheet.Level + 1) in:</legend>
+                <legend>@(_target > _sheet.Level + 1 ? $"Take levels {_sheet.Level + 1}–{_target} in:" : $"Take level {_sheet.Level + 1} in:")</legend>
+                @if (_target > _sheet.Level + 1)
+                {
+                    <p class="muted level-prereq">All these levels are taken in the class you pick; the run stops at any level that needs a choice. To switch class every level, set the target one level up.</p>
+                }
                 <div class="levelup-class-list">
                     @foreach (var o in ClassChoices())
                     {
@@ -131,8 +139,13 @@
                     <li class="levelup-taken-row">
                         <span>Level @step.Level · @step.Class @step.ClassLevel</span>
                         <select aria-label="@($"Change the class of level {step.Level}")" value="@EditClass(step)" disabled="@Locked"
+                                @onfocus="() => LoadLevelOptionsAsync(step.Level)"
                                 @onchange="e => _editClass[step.Level] = e.Value?.ToString() ?? step.Class">
-                            @foreach (var name in KnownClasses()) { <option value="@name">@OptionLabel(name)</option> }
+                            @foreach (var name in KnownClasses())
+                            {
+                                var closed = ClosedAt(step.Level, name);
+                                <option value="@name" disabled="@(closed is not null && name != step.Class)">@name@(closed is null ? "" : $" ({closed})")</option>
+                            }
                         </select>
                         <button type="button" class="btn btn--ghost" disabled="@(Locked || EditClass(step) == step.Class)"
                                 @onclick="() => ChangeClassAsync(step.Level)">Change class</button>
@@ -149,7 +162,7 @@
                     var removable = Removable(cls);
                     <li class="levelup-taken-row">
                         <span>@cls @c.Level</span>
-                        @if (removable > 0)
+                        @if (removable > 0 && _sheet.Classes.Count > 1)
                         {
                             <button type="button" class="btn btn--ghost" disabled="@Locked" @onclick="() => StartRemove(cls)">Remove</button>
                         }
@@ -161,7 +174,11 @@
                 <div class="levelup-confirm" role="group" aria-label="Confirm removing a class">
                     <span>Remove @_removing? Its @Removable(_removing) @(Removable(_removing) == 1 ? "level goes" : "levels go") to</span>
                     <select value="@_reassign" disabled="@Locked" @onchange="e => _reassign = e.Value?.ToString() ?? _reassign">
-                        @foreach (var name in KnownClasses().Where(n => !string.Equals(n, _removing, StringComparison.OrdinalIgnoreCase))) { <option value="@name">@OptionLabel(name)</option> }
+                        @foreach (var name in KnownClasses().Where(n => !string.Equals(n, _removing, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            var closed = ClosedAt(RemovedFromLevel(_removing), name);
+                            <option value="@name" disabled="@(closed is not null)">@name@(closed is null ? "" : $" ({closed})")</option>
+                        }
                     </select>
                     <button type="button" class="btn btn--primary" disabled="@Locked" @onclick="ConfirmRemoveAsync">Remove @_removing</button>
                     <button type="button" class="btn btn--ghost" disabled="@Locked" @onclick="() => _removing = null">Cancel</button>
@@ -219,10 +236,32 @@
             ? _options
             : [.. (_sheet.Classes.Count > 0 ? _sheet.Classes.Select(c => c.Class) : KnownClasses()).Select(n => new ClassOption(n, true, ""))];
 
-    private string OptionLabel(string name) =>
-        _options.FirstOrDefault(o => string.Equals(o.Class, name, StringComparison.OrdinalIgnoreCase)) is { Allowed: false } o
-            ? $"{name} ({o.Reason})"
-            : name;
+    // What each taken level could have been, judged on the hero as it stood just before it (loaded on demand).
+    private readonly Dictionary<int, List<ClassOption>> _levelOptions = new();
+
+    /// <summary>Why a class can't be taken at that level, or null when it can (or the answer is not loaded yet).</summary>
+    private string? ClosedAt(int level, string name) =>
+        _levelOptions.TryGetValue(level, out var list)
+        && list.FirstOrDefault(o => string.Equals(o.Class, name, StringComparison.OrdinalIgnoreCase)) is { Allowed: false } o
+            ? o.Reason
+            : null;
+
+    private int RemovedFromLevel(string className) =>
+        _sheet.LevelHistory.Where(s => string.Equals(s.Class, className, StringComparison.OrdinalIgnoreCase))
+            .Select(s => s.Level).DefaultIfEmpty(0).Min();
+
+    private async Task LoadLevelOptionsAsync(int level)
+    {
+        if (level == 0 || _levelOptions.ContainsKey(level)) return;
+        try
+        {
+            _levelOptions[level] = [.. await LevelUp.ClassOptionsAtAsync(HeroId, UserId, level, default)];
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Reading the class options of level {Level} for hero {HeroId} failed", level, HeroId);
+        }
+    }
 
     private string EditClass(LevelStep step) => _editClass.GetValueOrDefault(step.Level, step.Class);
 
@@ -453,17 +492,23 @@
         if (Locked) return;
         var newClass = _editClass.GetValueOrDefault(level, "");
         if (newClass.Length == 0) return;
-        await EditAsync(() => LevelUp.ChangeStepClassAsync(HeroId, UserId, level, newClass, default),
+        var expected = _sheet.Level;
+        await EditAsync(() => LevelUp.ChangeStepClassAsync(HeroId, UserId, level, newClass, expected, default),
             $"Changing the class of level {level} for hero {HeroId} failed");
     }
 
-    private void StartRemove(string className)
+    private async Task StartRemove(string className)
     {
         if (Locked) return;
+        _loading = true;
+        try { await LoadLevelOptionsAsync(RemovedFromLevel(className)); }
+        finally { _loading = false; }
         _removing = className;
+        // The default receiver is a class the hero has (always allowed at that level), else the first open one.
+        var from = RemovedFromLevel(className);
         _reassign = _sheet.Classes.Select(c => c.Class)
-                        .FirstOrDefault(n => !string.Equals(n, className, StringComparison.OrdinalIgnoreCase))
-                    ?? KnownClasses().FirstOrDefault(n => !string.Equals(n, className, StringComparison.OrdinalIgnoreCase))
+                        .FirstOrDefault(n => !string.Equals(n, className, StringComparison.OrdinalIgnoreCase) && ClosedAt(from, n) is null)
+                    ?? KnownClasses().FirstOrDefault(n => !string.Equals(n, className, StringComparison.OrdinalIgnoreCase) && ClosedAt(from, n) is null)
                     ?? "";
     }
 
@@ -472,7 +517,8 @@
         if (Locked || _removing is null || _reassign.Length == 0) return;
         var removed = _removing;
         var target = _reassign;
-        await EditAsync(() => LevelUp.RemoveClassAsync(HeroId, UserId, removed, target, default),
+        var expected = _sheet.Level;
+        await EditAsync(() => LevelUp.RemoveClassAsync(HeroId, UserId, removed, target, expected, default),
             $"Removing {removed} from hero {HeroId} failed");
     }
 
@@ -514,11 +560,12 @@
             _removing = null;
             _target = Math.Max(_target, Math.Min(_sheet.Level + 1, LevelUpEngine.MaxLevel));
             _className = _sheet.Classes.LastOrDefault()?.Class ?? _className;
-            _pending = [.. result.Pending];
+            _levelOptions.Clear();
+            _pending = [];
             _pendingPlan = null;
             await NotifyPageAsync(failure);
             await RefreshOptionsAsync();
-            await StartPendingAsync();
+            await LoadPendingAsync();
         }
         finally
         {
@@ -635,7 +682,7 @@
             ReplayResult result;
             try
             {
-                result = await LevelUp.AnswerStepAsync(HeroId, UserId, level, answers, default);
+                result = await LevelUp.AnswerStepAsync(HeroId, UserId, level, answers, _sheet.Level, default);
             }
             catch (ArgumentException ex)
             {
@@ -655,10 +702,11 @@
             _pendingChoices.Clear();
             _pendingPlan = null;
             _pendingVersion++;
-            _pending = [.. result.Pending];
+            _levelOptions.Clear();
+            _pending = [];
             await NotifyPageAsync($"Reloading hero {HeroId} after the answers of level {level} failed");
             await RefreshOptionsAsync();
-            await StartPendingAsync();
+            await LoadPendingAsync();
         }
         finally
         {
