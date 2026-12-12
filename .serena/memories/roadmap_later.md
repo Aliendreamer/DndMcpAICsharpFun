@@ -130,7 +130,9 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     and take it to level 10 / 16 / 20 "to see how it looks". Today heroes live under a campaign
     (`/campaigns/{cid}/heroes/{id}`, snapshots, Level-up planner tab). Natural link: "try this build" from /builds.
     Not scoped; brainstorm first. Also open from the same day: extend all 19 builds' tables to level 20 (proposed);
-    more news feeds (EN World, Bell of Lost Souls, Wargamer, Polygon offered) — owner to answer.
+    News sources ✅ BUILT 2026-12-12 (openspec `news-sources`): D&D Beyond + EN World + Wargamer bands on a one-screen
+    /news; Polygon (blocks bots) and Bell of Lost Souls (mostly Warhammer) removed by owner. Builds tables run to level
+    20 ✅; a stacked /builds layout was tried and REVERTED (owner: side-by-side is clearer). Archive both pending "commit".
 
 0g. LATER — LEARNING SOURCES (owner, 2026-12-12): add sites like https://rpgbot.net/2024-dnd/2024-dnd-meta/ and
     D&D Beyond as sources the app learns from (meta, builds, optimisation advice). Not scoped; brainstorm first
