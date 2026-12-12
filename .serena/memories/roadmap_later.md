@@ -93,7 +93,11 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     2026-12-11 formatted answers + monster/spell/item cards (archived `chat-answer-cards`; live with real questions).
     Parked: no cards for monsters inside build_encounter results; scan errors in book text show on cards (2014
     Goblin Shortbow). (3) Campaign + Hero pages ✅ DONE 2026-12-11 (archived `campaign-hero-pages`, with the chat
-    scroll and phone input fixes). **NEXT: Game table + Scratchpad (design shown to the owner first), then Review.**
+    scroll and phone input fixes). Game table + Scratchpad ✅ DONE 2026-12-11 (archived `game-table-scratchpad`: fight first, tabbed
+    dice/encounter/log, one-tap dice, add-to-fight on request, party once, numbered copies, monster AC, campaign
+    edition). Left: the encounter theme is an exact monster keyword ("goblin" found nothing for a level 3 party).
+    Review page: owner said it was fine; only fixed 2026-12-11 (7927d20e): click the page image for full size, no
+    sideways scroll on a phone. **REDESIGN FINISHED. NEXT: nothing queued — ask the owner.**
     Detour ✅ DONE 2026-12-11 (archived `level-up-spell-lists`): level-up and build advice offer only spells the class
     can learn; the subclass is asked for once, from the full list. Left in the planner: slow (embedding searches);
     the same feat from several books is listed repeatedly; Warlock level 11+ Mystic Arcanum not covered;
@@ -106,8 +110,21 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 
 0f. LATER — FLAVOUR BUILDS FROM ONLINE (owner, 2026-12-11): themed character builds found on the web, e.g. a
     swashbuckler. Owner wants (a) a BASE LIST of such builds to start from, and (b) a SYNC that finds new ones later.
+    2026-12-11 owner: wants this plus ONE news page, but "we don't want to make the app too heavy". GPU busy (owner
+    is training a model): no chat, eval or extraction runs until the owner says so.
     Not scoped; brainstorm first (sources and their terms of use, 2014 vs 2024, how often the sync runs and whether the
-    owner approves new builds, how it joins recommend_build/search_web).
+    owner approves new builds, how it joins recommend_build/search_web). NEXT UP (owner "yes" 2026-12-11).
+    News page ✅ DONE 2026-12-11 (archived `news-page`): `/news` reads dndbeyond.com/posts.rss on open, FusionCache 3 h,
+    last good list kept in memory only (lost on restart). Tags are keyword guesses (WoW posts tagged "New book").
+    2026-12-12 BRAINSTORM (owner): becomes a "Popular builds" page — list with info, source URL, progression TABLE
+    (notable levels only) + "how it works"; filter by class, edition AND tags (multiple free tags, e.g. "video game"
+    + "BG3"; other D&D-based RPGs like earlier BG games too). Admin adds/edits by hand. NO SYNC (option 2
+    "suggestions from the news feed" maybe later; full auto-sync rejected as overstretch). Starting list ~12 2014 +
+    ~7 2024 incl. BG3-popular builds (tabletop-legal versions with a note on game differences) — owner OK'd list.
+
+0g. LATER — LEARNING SOURCES (owner, 2026-12-12): add sites like https://rpgbot.net/2024-dnd/2024-dnd-meta/ and
+    D&D Beyond as sources the app learns from (meta, builds, optimisation advice). Not scoped; brainstorm first
+    (terms of use, what is stored — links/summaries vs text, how it reaches chat/search).
 
 0d. 5ETOOLS BOOKS NOT IN THE CORPUS (owner list, 2026-12-06; sizes ≈ tokens of 5etools text):
     Forgotten Realms: Adventures in Faerûn (2025) 141k · The Book of Many Things 96k · Mythic Odysseys of Theros 91k (also

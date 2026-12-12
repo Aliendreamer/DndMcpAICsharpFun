@@ -1,0 +1,32 @@
+# Design: popular builds
+
+## Approaches
+
+1. **Seed file in the repo, added on startup when missing (picked).** Reviewed like the canonical book files; admin
+   edits are never overwritten; more builds can ship later by adding to the file.
+2. Seed rows in an EF migration: admin edits clash with later migrations, and the text is hard to review in C#.
+3. Admin form only, empty start: simplest code, but the owner types all builds by hand.
+
+Also decided in the brainstorm: no sync (suggestions from the news feed may come later; a full automatic sync was
+rejected as too heavy), tags are free and multiple (`video game` + `BG3`, other D&D-based games too), filter by edition,
+class and tag.
+
+## Decisions
+
+- Entity `PopularBuild`: `Id`, `Slug` (unique), `Name`, `Edition` (`"2014"`/`"2024"`), `Classes` (`List<string>`,
+  Postgres `text[]`), `Tags` (`List<string>`, `text[]`), `Summary` (one line), `HowItWorks` (plain text, paragraphs),
+  `SourceTitle`, `SourceUrl`, `Progression` (JSON column, list of `{ Level, Class, ClassLevel, Gains }`), `CreatedAt`,
+  `UpdatedAt`. Progression is JSON because it is always shown with its build and never searched alone (same as
+  `HeroSnapshot.CharacterSheet`).
+- Only notable levels get a progression row (subclass, feat, dip, key spell): about 6–12 rows a build.
+- `PopularBuildRepository` on `IDbContextFactory<AppDbContext>`; `PopularBuildService` validates (slug pattern
+  `^[a-z0-9-]+$`, edition, ≥1 class, absolute http/https URL, levels 1–20) and refuses writes from non-admins.
+- Seeder runs after migrations at startup: reads `Data/popular-builds.json` (copied to output), inserts missing slugs.
+  A bad file logs an error and does not stop the app.
+- Filtering happens in memory on the loaded list (tens of builds); class and tag match case-insensitively.
+- Page `/builds` after News in the sidebar: list with filters on the left, detail on the right; on a phone the detail
+  follows the list. Only inner lists scroll. Admin controls inside an admin-role check; the form is on the same page.
+- Starting list content: written from the guides found in the brainstorm (RPGBOT, Wargamer, Comicbook, PC Gamer), every
+  class, subclass, feat and spell name checked against `books/canonical/` (no GPU). BG3 builds are the tabletop-legal
+  version and their "how it works" ends with a line on the differences from the game. Source links point to the guide
+  that describes the build.

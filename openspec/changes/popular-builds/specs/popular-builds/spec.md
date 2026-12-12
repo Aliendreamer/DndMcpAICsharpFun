@@ -1,0 +1,40 @@
+## ADDED Requirements
+
+### Requirement: Builds page lists popular builds with filters
+
+The system SHALL provide an authorized `/builds` page, linked from the sidebar, listing popular builds by name with
+edition, classes and tags, filterable by edition (`2014`/`2024`), class (a build matches every class it uses) and tag.
+Choosing a build SHALL show its summary, source link (opening in a new tab), progression table (character level,
+class and class level, gains or picks) and "how it works".
+
+#### Scenario: Filtering by class finds multiclass builds
+
+- **WHEN** the user filters by Warlock
+- **THEN** both the Sorlock (Sorcerer + Warlock) and the Hexadin (Paladin + Warlock) are listed
+
+#### Scenario: Filtering by tag
+
+- **WHEN** the user filters by the tag `BG3`
+- **THEN** only builds tagged `BG3` are listed
+
+### Requirement: Admins manage builds
+
+The system SHALL let users with the `dnd-admin` role add, edit and delete builds from the page, with every field
+editable and progression rows added or removed; delete SHALL ask for confirmation. Other users SHALL NOT see these
+controls, and the service SHALL refuse writes from non-admins. A build SHALL have a unique short name, an edition of
+exactly `2014` or `2024`, at least one class, and a source URL that is an absolute `http` or `https` link.
+
+#### Scenario: A bad source link is refused
+
+- **WHEN** an admin saves a build whose source URL is `javascript:alert(1)`
+- **THEN** the build is not saved and the form shows why
+
+### Requirement: Starting list is seeded without overwriting
+
+On startup the system SHALL add every build from `Data/popular-builds.json` whose short name is not yet in the
+database, and SHALL NOT change or re-add builds already present.
+
+#### Scenario: An admin edited a seeded build
+
+- **WHEN** an admin has changed the Sorlock's summary and the app restarts
+- **THEN** the Sorlock keeps the admin's summary
