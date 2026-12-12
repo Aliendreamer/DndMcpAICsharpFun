@@ -29,6 +29,7 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         long heroId, long userId, int expectedLevel, LevelStep step, CancellationToken ct)
     {
         var (sheet, edition) = await LoadAsync(heroId, userId);
+        var practice = (await heroes.GetForUserAsync(heroId, userId))?.Hero.CampaignId is null;
         if (sheet.Level != expectedLevel)
             throw new ArgumentException(
                 $"The hero is now level {sheet.Level}, not {expectedLevel} (it changed in another tab). Reload the page to continue.");
@@ -38,6 +39,10 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
             throw new ArgumentException("This class isn't in the books on file.");
 
         var result = await engine.ApplyStepAsync(await PrepareAsync(sheet, edition, ct), step, edition, ct);
+        // A practice hero that was at full health stays at full health at the new maximum. A campaign hero's
+        // current hit points belong to the table and are never touched.
+        if (practice && sheet.CurrentHitPoints == sheet.MaxHitPoints)
+            result.Sheet.CurrentHitPoints = result.Sheet.MaxHitPoints;
         var taken = result.Sheet.LevelHistory.LastOrDefault();
         var classLevel = result.Sheet.Classes
             .FirstOrDefault(c => string.Equals(c.Class, taken?.Class, StringComparison.OrdinalIgnoreCase))?.Level ?? taken?.ClassLevel ?? 0;

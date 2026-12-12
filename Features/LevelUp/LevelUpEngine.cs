@@ -524,11 +524,16 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                     return;
                 }
                 cl.Subclass = value;
-                AddFeature(w, value, $"{choice.Label}, {source}");
-                var sub = await data.GetSubclassAsync(value, edition, ct);
-                if (sub is not null)
-                    foreach (var f in ClassFeatureRefParser.Parse(sub.SubclassFeatures, "subclassFeature").Where(f => f.Level == cl.Level))
-                        AddFeature(w, f.Name, string.IsNullOrEmpty(f.Source) ? $"{value}, {source}" : $"{f.Source}, {value}, {source}");
+                // The generic "<Class> Subclass" placeholder is replaced by the chosen subclass. The subclass's own
+                // features of this level were already listed from the plan; the subclass shows once, with its source.
+                w.Features.RemoveAll(f => f.Name.EndsWith(" Subclass", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(f.Description, source, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(f.Name, $"{cl.Class} Subclass", StringComparison.OrdinalIgnoreCase));
+                if (!w.Features.Any(f => string.Equals(f.Name, value, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var sub = await data.GetSubclassAsync(value, edition, ct);
+                    AddFeature(w, value, string.IsNullOrEmpty(sub?.Source) ? $"Subclass, {source}" : $"{sub!.Source}, {source}");
+                }
                 break;
 
             case "asi":
@@ -540,7 +545,31 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                     return;
                 }
                 if (feat is not null)
+                {
+                    // A feat from the books brings its own ability increases (the canonical ability field): the fixed
+                    // ones are always applied, a "choose" block needs exactly the pick the player made.
+                    var known = choice.Options.FirstOrDefault(o => string.Equals(o.Name, feat, StringComparison.OrdinalIgnoreCase));
+                    if (known?.Ability is { } fa)
+                    {
+                        var picked = incs;
+                        incs = [];
+                        {
+                            incs.AddRange(fa.Fixed.Select(kv => (kv.Key, kv.Value)));
+                            if (fa.ChooseFrom.Count > 0)
+                            {
+                                var pick = picked.Where(p => fa.ChooseFrom.Contains(p.Key, StringComparer.OrdinalIgnoreCase)).ToList();
+                                if (picked.Count != pick.Count || pick.Count != 1)
+                                {
+                                    dropped.Add(new DroppedChoice(level, choice.Key, value,
+                                        $"{feat} needs one ability increase: {string.Join(" or ", fa.ChooseFrom)}"));
+                                    return;
+                                }
+                                incs.Add((pick[0].Key, fa.ChooseAmount));
+                            }
+                        }
+                    }
                     AddFeature(w, feat, $"{(epic ? "Epic Boon" : "Feat")}, {source}");
+                }
                 foreach (var (key, amount) in incs) increases.Add((level, new AbilityIncrease(key, amount, epic)));
                 break;
 

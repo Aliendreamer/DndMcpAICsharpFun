@@ -73,11 +73,43 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
             .Select(e =>
             {
                 var (prerequisite, repeatable) = FeatFacts(e.Fields);
+                var ability = FeatAbilityOf(e.Fields);
                 string? category = e.Fields.ValueKind == JsonValueKind.Object
                     && e.Fields.TryGetProperty("category", out var c) && c.ValueKind == JsonValueKind.String
                     ? c.GetString() : null;
-                return new FeatEntry(new CitedOption(e.Id, e.Name, e.SourceBook, prerequisite, repeatable), category);
+                return new FeatEntry(new CitedOption(e.Id, e.Name, e.SourceBook, prerequisite, repeatable, ability), category);
             })];
+    }
+
+    /// <summary>Reads the feat's canonical <c>ability</c> array: fixed keys (<c>{"str":1}</c>) and a
+    /// <c>choose</c> block (<c>from</c>, <c>amount</c> default 1). Hidden entries (the ASI feat) are skipped.</summary>
+    internal static FeatAbility? FeatAbilityOf(JsonElement fields)
+    {
+        if (fields.ValueKind != JsonValueKind.Object || !fields.TryGetProperty("ability", out var ab)
+            || ab.ValueKind != JsonValueKind.Array) return null;
+        foreach (var entry in ab.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object) continue;
+            if (entry.TryGetProperty("hidden", out var h) && h.ValueKind == JsonValueKind.True) continue;
+            var fixedInc = new Dictionary<string, int>();
+            var from = new List<string>();
+            var amount = 1;
+            foreach (var p in entry.EnumerateObject())
+            {
+                if (p.NameEquals("choose") && p.Value.ValueKind == JsonValueKind.Object)
+                {
+                    if (p.Value.TryGetProperty("from", out var f) && f.ValueKind == JsonValueKind.Array)
+                        from.AddRange(f.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String)
+                            .Select(x => x.GetString()!.ToUpperInvariant()));
+                    if (p.Value.TryGetProperty("amount", out var a) && a.ValueKind == JsonValueKind.Number) amount = a.GetInt32();
+                }
+                else if (p.Value.ValueKind == JsonValueKind.Number && p.Name.Length == 3)
+                    fixedInc[p.Name.ToUpperInvariant()] = p.Value.GetInt32();
+            }
+            if (fixedInc.Count == 0 && from.Count == 0) continue;
+            return new FeatAbility(fixedInc, from, amount);
+        }
+        return null;
     }
 
     private static (string? Prerequisite, bool Repeatable) FeatFacts(JsonElement fields)
@@ -118,7 +150,7 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
         {
             if (!full.TryGetValue(r.Id, out var entity)) return new CitedOption(r.Id, r.Name, r.SourceBook);
             var (prerequisite, repeatable) = FeatFacts(entity.Envelope.Fields);
-            return new CitedOption(r.Id, r.Name, r.SourceBook, prerequisite, repeatable);
+            return new CitedOption(r.Id, r.Name, r.SourceBook, prerequisite, repeatable, FeatAbilityOf(entity.Envelope.Fields));
         }).ToList();
     }
 

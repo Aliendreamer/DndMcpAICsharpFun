@@ -58,7 +58,11 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         public Task<IReadOnlyList<CitedOption>> OptionsAsync(
             ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<CitedOption>>(kind == ChoiceListKind.Feat
-                ? [new("feat.tough", "Tough", "PHB", "Level 4+"), new("feat.ea", "Elemental Adept", "PHB", null, true)]
+                ? [new("feat.tough", "Tough", "PHB", "Level 4+"), new("feat.ea", "Elemental Adept", "PHB", null, true),
+                    new("feat.gwm", "Great Weapon Master", "XPHB", null, false,
+                        new FeatAbility(new Dictionary<string, int> { ["STR"] = 1 }, [], 1)),
+                    new("feat.sentinel", "Sentinel", "XPHB", null, false,
+                        new FeatAbility(new Dictionary<string, int>(), ["STR", "DEX"], 1))]
                 : kind == ChoiceListKind.FightingStyle ? [new("fs.defense", "Defense", "PHB")] : []);
     }
 
@@ -386,11 +390,82 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     {
         var id = await CampaignHeroAsync(CampaignFighter(3));
 
-        await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Tough|CON+1")), Ct);
+        await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Not In Books|CON+1")), Ct);
 
         var saved = await LatestAsync(id);
-        saved.Features.Select(f => f.Name).Should().Contain("Tough");
+        saved.Features.Select(f => f.Name).Should().Contain("Not In Books");
         saved.Constitution.Should().Be(15);
+    }
+
+    [Fact]
+    public async Task Commit_Feat_FixedAbilityIncrease_IsAppliedAutomatically()
+    {
+        var id = await CampaignHeroAsync(CampaignFighter(3));
+
+        await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Great Weapon Master")), Ct);
+
+        var saved = await LatestAsync(id);
+        saved.Features.Select(f => f.Name).Should().Contain("Great Weapon Master");
+        saved.Strength.Should().Be(16);
+    }
+
+    [Fact]
+    public async Task Commit_Feat_ChooseAbility_NeedsAListedPick()
+    {
+        var id = await CampaignHeroAsync(CampaignFighter(3));
+        var service = Service();
+
+        await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Sentinel")), Ct)))
+            .Should().ThrowAsync<ArgumentException>().WithMessage("*one ability increase*");
+        await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Sentinel|CON+1")), Ct)))
+            .Should().ThrowAsync<ArgumentException>().WithMessage("*one ability increase*");
+        (await _heroes.GetSnapshotsAsync(id)).Should().HaveCount(2);
+
+        await service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Sentinel|DEX+1")), Ct);
+        var saved = await LatestAsync(id);
+        saved.Dexterity.Should().Be(11);
+        saved.Strength.Should().Be(15);
+    }
+
+    [Fact]
+    public async Task PracticeHero_AtFullHealth_StaysAtFullHealthAfterTheLevel()
+    {
+        var id = await PracticeHeroAsync();
+        var before = await LatestAsync(id);
+        before.CurrentHitPoints = before.MaxHitPoints;
+        await EditByHandAsync(id, s => s.CurrentHitPoints = s.MaxHitPoints);
+
+        await Service().CommitStepAsync(id, 1, 1, Fighter(), Ct);
+
+        var saved = await LatestAsync(id);
+        saved.MaxHitPoints.Should().BeGreaterThan(before.MaxHitPoints);
+        saved.CurrentHitPoints.Should().Be(saved.MaxHitPoints);
+    }
+
+    [Fact]
+    public async Task PracticeHero_Hurt_KeepsCurrentHitPoints()
+    {
+        var id = await PracticeHeroAsync();
+        await EditByHandAsync(id, s => s.CurrentHitPoints = s.MaxHitPoints - 3);
+        var hurt = (await LatestAsync(id)).CurrentHitPoints;
+
+        await Service().CommitStepAsync(id, 1, 1, Fighter(), Ct);
+
+        (await LatestAsync(id)).CurrentHitPoints.Should().Be(hurt);
+    }
+
+    [Fact]
+    public async Task CampaignHero_CurrentHitPoints_AreNeverTouched()
+    {
+        var sheet = CampaignFighter(3);
+        sheet.CurrentHitPoints = sheet.MaxHitPoints;
+        var id = await CampaignHeroAsync(sheet);
+
+        await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "STR+2")), Ct);
+
+        var saved = await LatestAsync(id);
+        saved.MaxHitPoints.Should().BeGreaterThan(44);
+        saved.CurrentHitPoints.Should().Be(44);
     }
 
     [Fact]

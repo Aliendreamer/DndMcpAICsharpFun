@@ -616,6 +616,25 @@ public sealed class LevelUpEngineTests
     }
 
     [Fact]
+    public async Task ChoosingASubclass_ListsItOnce_AndDropsTheGenericPlaceholder()
+    {
+        var hero = Sheet("Fighter", "", 2);
+        hero.MaxHitPoints = 20;
+        hero.Baseline = Sheet("Fighter", "", 2);
+        hero.Baseline.MaxHitPoints = 20;
+        hero.Baseline.Features = [new CharacterFeature { Name = "Fighter Subclass", Description = "Fighter 3" }];
+        hero.Features = [new CharacterFeature { Name = "Fighter Subclass", Description = "Fighter 3" }];
+
+        var applied = await Engine().ApplyStepAsync(hero, Step("Fighter", ("subclass", "Eldritch Knight"),
+            ("cantrips", "Fire Bolt,Light"), ("spells", "Shield,Magic Missile,Burning Hands")), DndVersion.Edition2014, Ct);
+
+        var names = applied.Sheet.Features.Select(f => f.Name).ToList();
+        names.Count(n => n == "Eldritch Knight").Should().Be(1);
+        names.Should().NotContain("Fighter Subclass");
+        applied.Sheet.Features.Should().NotContain(f => f.Description.Contains("Choose your"));
+    }
+
+    [Fact]
     public async Task Cleric2014_NoSpellPick_Wizard2_TwoSpells()
     {
         var engine = Engine();

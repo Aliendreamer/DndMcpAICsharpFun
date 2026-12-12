@@ -65,10 +65,29 @@
                         <span class="muted">Not in the books on file: type your pick</span>
                         <input type="text" value="@asi.Feat" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Feat), e.Value?.ToString())" />
                     }
-                    <select value="@asi.FeatAbility" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.FeatAbility), e.Value?.ToString())">
-                        <option value="">No ability increase</option>
-                        @foreach (var ab in Abilities) { <option value="@ab" disabled="@Capped(ab, 1, choice.Key == "epicBoon" ? 30 : 20)">+1 @ab@(Capped(ab, 1, choice.Key == "epicBoon" ? 30 : 20) ? " (at the cap)" : "")</option> }
-                    </select>
+                    var picked = choice.Options.FirstOrDefault(o => string.Equals(o.Name, asi.Feat, StringComparison.OrdinalIgnoreCase));
+                    var cap = choice.Key == "epicBoon" ? 30 : 20;
+                    @if (picked is null)
+                    {
+                        <select value="@asi.FeatAbility" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.FeatAbility), e.Value?.ToString())">
+                            <option value="">No ability increase</option>
+                            @foreach (var ab in Abilities) { <option value="@ab" disabled="@Capped(ab, 1, cap)">+1 @ab@(Capped(ab, 1, cap) ? " (at the cap)" : "")</option> }
+                        </select>
+                    }
+                    else if (picked.Ability is { } fa)
+                    {
+                        @if (fa.Fixed.Count > 0)
+                        {
+                            <span class="muted level-prereq">Raises @string.Join(", ", fa.Fixed.Select(kv => $"{kv.Key} +{kv.Value}")) automatically.</span>
+                        }
+                        @if (fa.ChooseFrom.Count > 0)
+                        {
+                            <select value="@asi.FeatAbility" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.FeatAbility), e.Value?.ToString())">
+                                <option value="">Choose an ability (+@fa.ChooseAmount)…</option>
+                                @foreach (var ab in fa.ChooseFrom) { <option value="@ab" disabled="@Capped(ab, fa.ChooseAmount, cap)">+@fa.ChooseAmount @ab@(Capped(ab, fa.ChooseAmount, cap) ? " (at the cap)" : "")</option> }
+                            </select>
+                        }
+                    }
                 }
             }
             else if (choice.Options.Count == 0)
@@ -200,7 +219,7 @@
             case nameof(AsiState.Mode): a.Mode = v.Length == 0 ? "abilities2" : v; break;
             case nameof(AsiState.First): a.First = v; break;
             case nameof(AsiState.Second): a.Second = v; break;
-            case nameof(AsiState.Feat): a.Feat = v; break;
+            case nameof(AsiState.Feat): a.Feat = v; a.FeatAbility = ""; break;
             case nameof(AsiState.FeatAbility): a.FeatAbility = v; break;
         }
         string? value = null;
@@ -210,8 +229,13 @@
             value = $"{a.First}+1,{a.Second}+1";
         else if ((c.Key == "epicBoon" || a.Mode == "feat") && a.Feat.Trim().Length > 0)
         {
-            var bump = a.FeatAbility.Length > 0 ? $"|{a.FeatAbility}+1" : "";
-            value = c.Key == "epicBoon" ? $"{a.Feat.Trim()}{bump}" : $"feat:{a.Feat.Trim()}{bump}";
+            var known = c.Options.FirstOrDefault(o => string.Equals(o.Name, a.Feat.Trim(), StringComparison.OrdinalIgnoreCase));
+            var amount = known?.Ability is { ChooseFrom.Count: > 0 } ch ? ch.ChooseAmount : 1;
+            // A feat whose ability is a choice stays unanswered until the pick is made.
+            var needsPick = known?.Ability is { ChooseFrom.Count: > 0 } need
+                && !need.ChooseFrom.Contains(a.FeatAbility, StringComparer.OrdinalIgnoreCase);
+            var bump = a.FeatAbility.Length > 0 && !needsPick ? $"|{a.FeatAbility}+{amount}" : "";
+            if (!needsPick) value = c.Key == "epicBoon" ? $"{a.Feat.Trim()}{bump}" : $"feat:{a.Feat.Trim()}{bump}";
         }
         if (value is null) Answers.Remove(c.Key);
         else Answers[c.Key] = value;
