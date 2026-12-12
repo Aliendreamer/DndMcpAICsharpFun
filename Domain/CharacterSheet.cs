@@ -51,6 +51,21 @@ public sealed class CharacterSheet : IJsonOnDeserialized
 
     public WornArmor WornArmor { get; set; } = new();
 
+    /// <summary>Scores before origin and level-up increases (practice heroes); null for older heroes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AbilityScores? BaseScores { get; set; }
+
+    /// <summary>Species, background and how the scores were set; null for older heroes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HeroOrigin? Origin { get; set; }
+
+    /// <summary>One entry per level taken; replayed by the engine. Empty for older heroes.</summary>
+    public List<LevelStep> LevelHistory { get; set; } = [];
+
+    /// <summary>Frozen sheet an imported hero started from; null for practice heroes. Never nested further.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CharacterSheet? Baseline { get; set; }
+
     public static int Modifier(int score) => (int)Math.Floor((score - 10) / 2.0);
     public static string ModifierStr(int score)
     {
