@@ -29,6 +29,8 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     private sealed class SwitchableData : IClassDataSource
     {
         public bool Down { get; set; }
+        /// <summary>The feat list came back empty (the store failed).</summary>
+        public bool NoFeats { get; set; }
 
         private readonly Dictionary<DndVersion, ClassData> _fighters = new()
         {
@@ -57,7 +59,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         public Task<IReadOnlyList<CitedOption>> OptionsAsync(
             ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<CitedOption>>(kind == ChoiceListKind.Feat
+            Task.FromResult<IReadOnlyList<CitedOption>>(kind == ChoiceListKind.Feat && !NoFeats
                 ? [new("feat.tough", "Tough", "PHB", "Level 4+"), new("feat.ea", "Elemental Adept", "PHB", null, true),
                     new("feat.gwm", "Great Weapon Master", "XPHB", null, false,
                         [new FeatAbility(new Dictionary<string, int> { ["STR"] = 1 }, [], 1)]),
@@ -178,6 +180,18 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         var act = () => Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Made Up Feat|STR+1")), Ct);
 
         await act.Should().ThrowAsync<ArgumentException>().WithMessage("*Made Up Feat*");
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Commit_FeatPickWithAnEmptyFeatList_IsRefusedAndNothingSaved()
+    {
+        var id = await CampaignHeroAsync(CampaignFighter(3));
+        _data.NoFeats = true;
+
+        var act = () => Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Tough")), Ct);
+
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*Feat data isn't loaded yet*");
         (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(2);
     }
 

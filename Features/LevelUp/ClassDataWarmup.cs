@@ -72,6 +72,8 @@ public sealed class ClassDataWarmup(
                     Item($"{name} {ed} fighting styles", () => data.OptionsAsync(ChoiceListKind.FightingStyle, name, 0, ed, ct));
                 if (!CasterClasses.Contains(name)) continue;
                 Item($"{name} {ed} cantrips", () => data.OptionsAsync(ChoiceListKind.Cantrip, name, 0, ed, ct));
+                // Classes that prepare from their whole list never get a spell pick at level-up: no lists to load.
+                if (LevelUpEngine.NoPickCasters.Contains(name)) continue;
                 // Every spell level the class reaches: the engine asks for 1..highest when it plans a spell pick.
                 var highest = Math.Max(1, SpellAccess.For(new ClassLevel { Class = name, Subclass = "", Level = 20 }, ed).HighestLevel);
                 for (var level = 1; level <= highest; level++)

@@ -118,6 +118,43 @@ public sealed class HpPerLevelTests
     }
 
     [Fact]
+    public async Task ImportedDraconicSorcerer5_Level6_AddsOnlyTheNewLevel()
+    {
+        var baseline = new CharacterSheet { Strength = 10, Dexterity = 10, Constitution = 14, Intelligence = 10, Wisdom = 10, Charisma = 16 };
+        baseline.SetSingleClass("Sorcerer", "Draconic Bloodline", 5);
+        baseline.MaxHitPoints = 33;
+        var hero = new CharacterSheet
+        {
+            Baseline = baseline, Strength = 10, Dexterity = 10, Constitution = 14, Intelligence = 10, Wisdom = 10, Charisma = 16,
+        };
+        hero.Classes = [.. baseline.Classes];
+
+        async Task<int> LevelSixAsync(bool withBonus)
+        {
+            var data = new MulticlassEngineTests.FakeClassData();
+            if (withBonus) data.HpBonuses[(EntityType.Subclass, "Draconic Bloodline")] = new HpPerLevel(1, "class");
+            var step = Step(6, "Sorcerer");
+            return (await new LevelUpEngine(data, new LevelUpPlanner())
+                .ApplyStepAsync(hero, step, DndVersion.Edition2014, Ct)).Sheet.MaxHitPoints;
+        }
+
+        (await LevelSixAsync(true) - await LevelSixAsync(false)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task OriginFeatPickedAtCreation_Tough_CountsForEveryLevel()
+    {
+        var sheet = Practice("Human", Step(1, "Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")),
+            Step(2, "Fighter"), Step(3, "Fighter", ("subclass", "Champion")));
+        sheet.Origin!.Features.Add(new CharacterFeature { Name = "Tough", Description = "Origin feat" });
+
+        var plain = await HpAsync(sheet);
+        var tough = await HpAsync(sheet, ((EntityType.Feat, "Tough"), new HpPerLevel(2, "character")));
+
+        (tough - plain).Should().Be(6);
+    }
+
+    [Fact]
     public async Task ReplayingASavedSheet_DoesNotStackTheBonus()
     {
         var data = new MulticlassEngineTests.FakeClassData();

@@ -167,11 +167,11 @@ public sealed class ClassDataSourceTests(PostgresFixture pg) : IAsyncLifetime
 
         (await source.GetClassAsync("Artificer", DndVersion.Edition2014, ct)).Should().BeNull();
         await source.GetClassAsync("Artificer", DndVersion.Edition2014, ct);
-        fake.DiagnosticCalls.Should().Be(1);
+        fake.DiagnosticCalls.Should().Be(2); // the exact-name read plus the case-insensitive listing, once
 
         await Task.Delay(600, ct);
         await source.GetClassAsync("Artificer", DndVersion.Edition2014, ct);
-        fake.DiagnosticCalls.Should().Be(2);
+        fake.DiagnosticCalls.Should().Be(4);
     }
 
     [Fact]
@@ -234,6 +234,17 @@ public sealed class ClassDataSourceTests(PostgresFixture pg) : IAsyncLifetime
         await source.OptionsAsync(ChoiceListKind.EpicBoon, "Fighter", 0, DndVersion.Edition2024, ct);
 
         fake.DiagnosticCalls.Should().Be(warmed);
+    }
+
+    [Fact]
+    public async Task SubclassLookup_IgnoresCase()
+    {
+        var fake = new FakeLevelUpRetrieval();
+        fake.Add(EntityType.Subclass, "Way of the Open Hand", "Edition2014", """{"className":"Monk"}""");
+        var source = Source(fake);
+        var ct = TestContext.Current.CancellationToken;
+
+        (await source.GetSubclassAsync("way of the open hand", DndVersion.Edition2014, ct)).Should().NotBeNull();
     }
 
     [Fact]

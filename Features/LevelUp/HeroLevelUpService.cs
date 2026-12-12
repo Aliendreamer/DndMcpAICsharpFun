@@ -38,6 +38,12 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         if (await classes.GetClassAsync(step.Class, edition, ct) is null)
             throw new ArgumentException("This class isn't in the books on file.");
 
+        // A feat pick with no feat list loaded (a store outage) would be saved without its ability increases.
+        foreach (var (key, kind) in new[] { ("asi", ChoiceListKind.Feat), ("epicBoon", ChoiceListKind.EpicBoon) })
+            if (step.Choices.TryGetValue(key, out var pick) && pick.TrimStart().StartsWith("feat:", StringComparison.OrdinalIgnoreCase)
+                && (await classes.OptionsAsync(kind, "", 0, edition, ct)).Count == 0)
+                throw new ArgumentException("Feat data isn't loaded yet — try again in a moment");
+
         var result = await engine.ApplyStepAsync(await PrepareAsync(sheet, edition, ct), step, edition, ct);
         // A practice hero that was at full health stays at full health at the new maximum. A campaign hero's
         // current hit points belong to the table and are never touched.

@@ -20,7 +20,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         new(["fightingStyle", "maneuvers", "metamagic", "invocations", "weaponMastery"], StringComparer.Ordinal);
     private static readonly HashSet<string> PreparedCasters2024 =
         new(["Bard", "Ranger", "Sorcerer", "Warlock"], StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> NoPickCasters =
+    internal static readonly HashSet<string> NoPickCasters =
         new(["Cleric", "Druid", "Paladin", "Artificer"], StringComparer.OrdinalIgnoreCase);
 
     [GeneratedRegex(@"^(STR|DEX|CON|INT|WIS|CHA)\s*\+\s*(\d)$", RegexOptions.IgnoreCase)]
@@ -414,6 +414,10 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         // Feats the history gave the hero (and the origin feat): the ones whose books add hit points per level.
         var featsTaken = new List<string>();
         if (!isBaseline && !string.IsNullOrWhiteSpace(w.Origin?.OriginFeat)) featsTaken.Add(w.Origin!.OriginFeat!);
+        // Feats picked at creation through an open origin grant sit in the origin's features.
+        if (!isBaseline && w.Origin is not null)
+            foreach (var f in w.Origin.Features.Where(f => f.Description == "Origin feat"))
+                if (!featsTaken.Contains(f.Name, StringComparer.OrdinalIgnoreCase)) featsTaken.Add(f.Name);
 
         foreach (var step in w.LevelHistory)
         {
@@ -964,7 +968,11 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
     /// recorded choices, so it never stacks on a saved maximum; the hand-edit difference is taken against the same value.</summary>
     private async Task<int> ExtraHitPointsAsync(CharacterSheet w, IEnumerable<string> feats, DndVersion edition, CancellationToken ct)
     {
-        var total = w.Level;
+        // A baseline hero's hit points already hold what its imported levels earned: only the levels the history added count.
+        var baselineClasses = w.Baseline?.Classes ?? [];
+        var total = w.Level - (w.Baseline?.Level ?? 0);
+        int HistoryLevels(ClassLevel cl) => cl.Level - baselineClasses
+            .Where(b => string.Equals(b.Class, cl.Class, StringComparison.OrdinalIgnoreCase)).Sum(b => b.Level);
         async Task<int> Bonus(Domain.Entities.EntityType type, string name, int levels)
         {
             if (string.IsNullOrWhiteSpace(name)) return 0;
@@ -984,7 +992,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             if (open >= 0 && origin.Species.EndsWith(')'))
                 extra += await Bonus(Domain.Entities.EntityType.Subrace, origin.Species[(open + 2)..^1], total);
         }
-        foreach (var cl in w.Classes) extra += await Bonus(Domain.Entities.EntityType.Subclass, cl.Subclass, cl.Level);
+        foreach (var cl in w.Classes) extra += await Bonus(Domain.Entities.EntityType.Subclass, cl.Subclass, Math.Max(0, HistoryLevels(cl)));
         return extra;
     }
 

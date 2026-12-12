@@ -136,7 +136,16 @@ public sealed class ClassDataSource(
                 .FirstOrDefault();
             if (hit is not null) return hit;
         }
-        return null;
+        // No payload field holds a lower-cased name, so a name in any other case ("way of the open hand") is found by
+        // listing the type and edition and comparing ignoring case.
+        var all = await retrieval.ListFullAsync(Query(trimmed, type, edName, 5), ct);
+        return all
+            .Where(r => r.Type == type
+                && string.Equals(r.Name.Trim(), trimmed, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(r.Edition, edName, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(r => r.Id.StartsWith("phb", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(r => r.Id, StringComparer.Ordinal)
+            .FirstOrDefault();
     }
 
     private static string TitleCase(string s) => string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries)

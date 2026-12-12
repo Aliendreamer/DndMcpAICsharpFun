@@ -95,9 +95,12 @@ public sealed class ClassDataWarmupTests
             var wizard = source.ListsWithLevel.Where(l => l.Kind == ChoiceListKind.Spell && l.Class == "Wizard" && l.Edition == edition)
                 .Select(l => l.SpellLevel);
             wizard.Should().BeEquivalentTo(Enumerable.Range(1, 9));
-            var paladin = source.ListsWithLevel.Where(l => l.Kind == ChoiceListKind.Spell && l.Class == "Paladin" && l.Edition == edition)
+            var ranger = source.ListsWithLevel.Where(l => l.Kind == ChoiceListKind.Spell && l.Class == "Ranger" && l.Edition == edition)
                 .Select(l => l.SpellLevel);
-            paladin.Should().BeEquivalentTo(Enumerable.Range(1, 5)); // a half caster stops at level 5
+            ranger.Should().BeEquivalentTo(Enumerable.Range(1, 5)); // a half caster stops at level 5
+            // Classes that never pick spells at level-up load no spell lists.
+            foreach (var none in new[] { "Cleric", "Druid", "Paladin", "Artificer" })
+                source.ListsWithLevel.Should().NotContain(l => l.Kind == ChoiceListKind.Spell && l.Class == none && l.Edition == edition);
         }
     }
 
