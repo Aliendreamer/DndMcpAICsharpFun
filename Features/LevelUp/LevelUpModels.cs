@@ -26,3 +26,6 @@ public sealed record PendingChoice(int Level, string Key);
 public sealed record ReplayResult(
     CharacterSheet Sheet, IReadOnlyList<DroppedChoice> Dropped,
     IReadOnlyList<PendingChoice> Pending, IReadOnlyList<string> Warnings);
+
+/// <summary>A class the hero could take a level in, and why not when it is closed ("needs Charisma 13").</summary>
+public sealed record ClassOption(string Class, bool Allowed, string Reason);

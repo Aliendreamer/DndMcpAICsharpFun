@@ -50,6 +50,43 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         return result;
     }
 
+    /// <summary>The classes the hero may take its next level in, with the reason a closed one is closed.</summary>
+    public async Task<IReadOnlyList<ClassOption>> ClassOptionsAsync(long heroId, long userId)
+    {
+        var (sheet, edition) = await LoadAsync(heroId, userId);
+        return engine.ClassOptions(sheet, edition);
+    }
+
+    /// <summary>Makes the step at <paramref name="level"/> a level of <paramref name="newClass"/>, replays, and saves one
+    /// snapshot labelled "Edited classes". An edit the engine refuses throws <see cref="ArgumentException"/> and saves nothing.</summary>
+    public async Task<ReplayResult> ChangeStepClassAsync(
+        long heroId, long userId, int level, string newClass, CancellationToken ct)
+    {
+        var (sheet, edition) = await LoadAsync(heroId, userId);
+        var result = await engine.ChangeStepClassAsync(await PrepareAsync(sheet, edition, ct), level, newClass, edition, ct);
+        await SaveEditedAsync(heroId, userId, sheet, result);
+        return result;
+    }
+
+    /// <summary>Gives the levels of <paramref name="removed"/> to <paramref name="reassignTo"/>, replays, and saves one
+    /// snapshot labelled "Edited classes".</summary>
+    public async Task<ReplayResult> RemoveClassAsync(
+        long heroId, long userId, string removed, string reassignTo, CancellationToken ct)
+    {
+        var (sheet, edition) = await LoadAsync(heroId, userId);
+        var result = await engine.RemoveClassAsync(await PrepareAsync(sheet, edition, ct), removed, reassignTo, edition, ct);
+        await SaveEditedAsync(heroId, userId, sheet, result);
+        return result;
+    }
+
+    private async Task SaveEditedAsync(long heroId, long userId, CharacterSheet before, ReplayResult result)
+    {
+        var practice = (await heroes.GetForUserAsync(heroId, userId))?.Hero.CampaignId is null;
+        if (practice && before.CurrentHitPoints == before.MaxHitPoints)
+            result.Sheet.CurrentHitPoints = result.Sheet.MaxHitPoints;
+        await heroes.SaveSnapshotAsync(heroId, 0, "Edited classes", result.Sheet);
+    }
+
     private async Task<(CharacterSheet Sheet, DndVersion Edition)> LoadAsync(long heroId, long userId)
     {
         var found = await heroes.GetForUserAsync(heroId, userId)

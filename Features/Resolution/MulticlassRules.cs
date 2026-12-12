@@ -127,16 +127,15 @@ public static class MulticlassRules
         if (!targetOk)
             return new PrereqResult(false, $"Requires {Requirement(@class, edition)}.");
 
-        if (edition == DndVersion.Edition2024)
+        // Both editions also require the ability scores of EVERY class the hero already has
+        // (2014 PHB p.163: "you must meet the prerequisites for your current classes and your new one";
+        // 2024: the primary ability of each current class).
+        foreach (var current in sheet.Classes.Select(c => c.Class).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            // 2024 also requires the primary ability of EVERY current class.
-            foreach (var current in sheet.Classes.Select(c => c.Class).Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                if (!table.TryGetValue(current, out var currentGroups)) continue;
-                if (!currentGroups.Any(group => group.All(req => req.Score(sheet) >= 13)))
-                    return new PrereqResult(false,
-                        $"Requires {Requirement(current, edition)} for your current {current} levels.");
-            }
+            if (!table.TryGetValue(current, out var currentGroups)) continue;
+            if (!currentGroups.Any(group => group.All(req => req.Score(sheet) >= 13)))
+                return new PrereqResult(false,
+                    $"Requires {Requirement(current, edition)} for your current {current} levels.");
         }
 
         return new PrereqResult(true, "");

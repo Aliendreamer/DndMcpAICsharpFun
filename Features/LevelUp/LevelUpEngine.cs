@@ -407,18 +407,30 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             var plan = ctx.Plan;
             var level = plan.Level;
             var cl = w.Classes.FirstOrDefault(c => string.Equals(c.Class, step.Class, StringComparison.OrdinalIgnoreCase));
+            // Taking a class the hero does not have yet while already having another one is a multiclass step.
+            var multiclassEntry = cl is null && w.Classes.Count > 0;
+            if (multiclassEntry)
+            {
+                var check = MulticlassRules.CanMulticlassInto(step.Class, ScoresAt(totals, increases, w.Classes), edition);
+                if (!check.Allowed)
+                    warnings.Add($"Level {level}: {step.Class} is taken without meeting its multiclass prerequisites ({check.Reason.TrimEnd('.')}).");
+            }
             if (cl is null)
             {
                 cl = new ClassLevel { Class = step.Class, Level = 0, Subclass = "" };
                 w.Classes.Add(cl);
             }
             cl.Level++;
+            // The history records where each step landed; the class level is recomputed on every replay.
+            step.Level = level;
+            step.ClassLevel = cl.Level;
 
             if (ctx.Data is null)
             {
                 warnings.AddRange(plan.Notes);
                 continue;
             }
+            if (multiclassEntry) AddMulticlassProficiencies(w, step.Class, edition);
 
             foreach (var n in plan.Notes.Where(n => ctx.Informational?.Contains(n) != true)) warnings.Add(n);
             hpLevels.Add((ctx.Faces, level == 1 && !isBaseline));
@@ -453,7 +465,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
 
             foreach (var (key, value) in step.Choices)
                 if (!dueKeys.Contains(key) && key is not ("swapOut" or "swapIn"))
-                    dropped.Add(new DroppedChoice(level, key, value, "Not a choice at this level"));
+                    dropped.Add(new DroppedChoice(level, key, value, $"Not a choice at {cl.Class} level {cl.Level}"));
         }
 
         // Ability totals: starting scores plus every recorded increase, capped.
@@ -481,6 +493,119 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         if (!isBaseline && w.Origin is not null) ApplyBasics(sheet, w);
         w.Derived = HandEditSync.Snapshot(w);
         return new ReplayResult(w, dropped, pending, warnings);
+    }
+
+    // ---------------------------------------------------------------- multiclass
+
+    /// <summary>Every class of the edition, and whether the hero may take a level in it now: a class the hero already
+    /// has is always open; any other needs the ability scores of the new class and of every current class.</summary>
+    public IReadOnlyList<ClassOption> ClassOptions(CharacterSheet sheet, DndVersion edition)
+    {
+        var options = new List<ClassOption>();
+        foreach (var name in MulticlassRules.KnownClassesFor(edition))
+        {
+            if (sheet.Classes.Count == 0
+                || sheet.Classes.Any(c => string.Equals(c.Class, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                options.Add(new ClassOption(name, true, ""));
+                continue;
+            }
+            var check = MulticlassRules.CanMulticlassInto(name, sheet, edition);
+            var reason = check.Allowed ? "" : check.Reason.Replace("Requires ", "needs ", StringComparison.Ordinal).TrimEnd('.');
+            options.Add(new ClassOption(name, check.Allowed, reason));
+        }
+        return options;
+    }
+
+    /// <summary>Makes the level-up step at <paramref name="level"/> a level of <paramref name="newClass"/> and replays.
+    /// Only levels in the history can be edited, never the levels a hero was imported with. Pure: returns a new sheet.</summary>
+    public async Task<ReplayResult> ChangeStepClassAsync(
+        CharacterSheet sheet, int level, string newClass, DndVersion edition, CancellationToken ct)
+    {
+        var w = Clone(sheet);
+        var step = w.LevelHistory.FirstOrDefault(s => s.Level == level)
+            ?? throw new ArgumentException($"Level {level} can't be edited: it is not a level taken in this app.", nameof(level));
+        var target = await ResolveClassNameAsync(newClass, edition, ct);
+        var old = step.Class;
+        step.Class = target;
+        var result = await ReplayAsync(w, edition, ct);
+        return Relabel(result, new HashSet<int> { level }, old);
+    }
+
+    /// <summary>Gives every level taken in <paramref name="removed"/> to <paramref name="reassignTo"/> and replays. Choices
+    /// still due at the new (class, class level) are kept; the others are listed as dropped or pending.</summary>
+    public async Task<ReplayResult> RemoveClassAsync(
+        CharacterSheet sheet, string removed, string reassignTo, DndVersion edition, CancellationToken ct)
+    {
+        var w = Clone(sheet);
+        var steps = w.LevelHistory.Where(s => string.Equals(s.Class, removed, StringComparison.OrdinalIgnoreCase)).ToList();
+        var baselineLevels = w.Baseline?.Classes
+            .Where(c => string.Equals(c.Class, removed, StringComparison.OrdinalIgnoreCase)).Sum(c => c.Level) ?? 0;
+        if (steps.Count == 0 || baselineLevels > 0)
+            throw new ArgumentException(
+                $"{removed} can't be removed: {(steps.Count == 0 ? "the hero has no levels in it taken in this app" : "some of its levels are not levels taken in this app")}.", nameof(removed));
+        if (string.Equals(removed, reassignTo, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Pick a different class for the removed levels.", nameof(reassignTo));
+        var target = await ResolveClassNameAsync(reassignTo, edition, ct);
+        var levels = steps.Select(s => s.Level).ToHashSet();
+        var old = steps[0].Class;
+        foreach (var s in steps) s.Class = target;
+        var result = await ReplayAsync(w, edition, ct);
+        return Relabel(result, levels, old);
+    }
+
+    private async Task<string> ResolveClassNameAsync(string name, DndVersion edition, CancellationToken ct)
+    {
+        var known = MulticlassRules.KnownClassesFor(edition)
+            .FirstOrDefault(k => string.Equals(k, name?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (known is null || await data.GetClassAsync(known, edition, ct) is null)
+            throw new ArgumentException($"{name} is not in the {Label(edition)} books on file.", nameof(name));
+        return known;
+    }
+
+    /// <summary>A choice dropped from a step whose class was changed says which class level was removed.</summary>
+    private static ReplayResult Relabel(ReplayResult result, IReadOnlySet<int> changedLevels, string oldClass) =>
+        result with
+        {
+            Dropped =
+            [
+                .. result.Dropped.Select(d => changedLevels.Contains(d.Level) && d.Reason.StartsWith("Not a choice", StringComparison.Ordinal)
+                    ? d with { Reason = $"{oldClass} level removed" }
+                    : d),
+            ],
+        };
+
+    /// <summary>The ability scores as they stand before the next step: starting totals plus the increases recorded so far.</summary>
+    private static CharacterSheet ScoresAt(
+        Dictionary<string, int> totals, List<(int Level, AbilityIncrease Inc)> increases, List<ClassLevel> classes)
+    {
+        var t = new Dictionary<string, int>(totals);
+        foreach (var (_, inc) in increases)
+            if (t.TryGetValue(inc.Key, out var current))
+                t[inc.Key] = Math.Max(current, Math.Min(inc.Epic ? 30 : 20, current + inc.Amount));
+        return new CharacterSheet
+        {
+            Strength = t["STR"], Dexterity = t["DEX"], Constitution = t["CON"],
+            Intelligence = t["INT"], Wisdom = t["WIS"], Charisma = t["CHA"],
+            Classes = [.. classes],
+        };
+    }
+
+    /// <summary>The reduced proficiencies a class gives when it is not the hero's first class. A "one skill" or
+    /// "one musical instrument" pick is a typed choice on the Sheet tab, not something the engine invents.</summary>
+    private static void AddMulticlassProficiencies(CharacterSheet w, string className, DndVersion edition)
+    {
+        foreach (var raw in MulticlassRules.MulticlassProficiencies(className, edition))
+        {
+            if (raw.StartsWith("one ", StringComparison.OrdinalIgnoreCase)) continue;
+            if (raw.EndsWith("armor", StringComparison.OrdinalIgnoreCase)) AddUnique(w.ArmorProficiencies, Cap(raw));
+            else if (raw.Equals("shields", StringComparison.OrdinalIgnoreCase)) AddUnique(w.ArmorProficiencies, "Shields");
+            else if (raw.EndsWith("weapons", StringComparison.OrdinalIgnoreCase) || raw.Equals("shortswords", StringComparison.OrdinalIgnoreCase))
+                AddUnique(w.WeaponProficiencies, Cap(raw));
+            else AddUnique(w.ToolProficiencies, TitleCase(raw));
+        }
+
+        static string Cap(string s) => char.ToUpperInvariant(s[0]) + s[1..];
     }
 
     // Speed, initiative and unarmored AC of a practice hero. A value the player set by hand (it differs from what the

@@ -108,7 +108,19 @@ public sealed class MulticlassRulesTests
         var r = MulticlassRules.CanMulticlassInto("Rogue", sheet, E24);
         r.Allowed.Should().BeFalse();
         r.Reason.Should().Contain("Strength 13");
-        // The 2014 rule only checks the target class.
+        // The 2014 rule (PHB p.163) requires the current classes' prerequisites as well.
+        MulticlassRules.CanMulticlassInto("Rogue", sheet, DndVersion.Edition2014).Allowed.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Multiclass2014_RequiresCurrentClassPrereq()
+    {
+        var sheet = Sheet(dex: 13, str: 12);
+        sheet.Classes = [new ClassLevel { Class = "Barbarian", Level = 3 }];
+        var r = MulticlassRules.CanMulticlassInto("Rogue", sheet, DndVersion.Edition2014);
+        r.Allowed.Should().BeFalse();
+        r.Reason.Should().Contain("Strength 13").And.Contain("Barbarian");
+        sheet.Strength = 13;
         MulticlassRules.CanMulticlassInto("Rogue", sheet, DndVersion.Edition2014).Allowed.Should().BeTrue();
     }
 

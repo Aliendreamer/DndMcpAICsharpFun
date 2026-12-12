@@ -20,7 +20,7 @@ public sealed class ResolveMulticlassValidityTests
     [Fact]
     public void Allowed_multiclass_lists_the_reduced_proficiency_subset()
     {
-        var sheet = new CharacterSheet { Classes = [new() { Class = "Wizard", Level = 5 }], Dexterity = 14 };
+        var sheet = new CharacterSheet { Classes = [new() { Class = "Wizard", Level = 5 }], Dexterity = 14, Intelligence = 13 };
         var fact = CharacterResolutionService.ResolveMulticlassValidity(sheet, "Fighter", DndVersion.Edition2014);
 
         fact.Value.Should().Be("allowed");
