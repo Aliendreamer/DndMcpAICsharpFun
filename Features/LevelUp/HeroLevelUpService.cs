@@ -79,12 +79,40 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         return result;
     }
 
-    private async Task SaveEditedAsync(long heroId, long userId, CharacterSheet before, ReplayResult result)
+    /// <summary>The choices the hero's saved steps still owe an answer for (after a class edit, for instance).</summary>
+    public async Task<IReadOnlyList<PendingChoice>> PendingAsync(long heroId, long userId, CancellationToken ct)
+    {
+        var (sheet, edition) = await LoadAsync(heroId, userId);
+        if (sheet.LevelHistory.Count == 0) return [];
+        return (await engine.ReplayAsync(await PrepareAsync(sheet, edition, ct), edition, ct)).Pending;
+    }
+
+    /// <summary>The unanswered choices of the saved step at <paramref name="level"/>, with their options.</summary>
+    public async Task<StepPlan> PlanPendingAsync(
+        long heroId, long userId, int level, CancellationToken ct, string? subclass = null)
+    {
+        var (sheet, edition) = await LoadAsync(heroId, userId);
+        return await engine.PlanExistingStepAsync(await PrepareAsync(sheet, edition, ct), level, edition, ct, subclass);
+    }
+
+    /// <summary>Answers the owed choices of the saved step at <paramref name="level"/>, replays, and saves one snapshot
+    /// labelled "Answered level N". A refused answer throws <see cref="ArgumentException"/> and saves nothing.</summary>
+    public async Task<ReplayResult> AnswerStepAsync(
+        long heroId, long userId, int level, IReadOnlyDictionary<string, string> answers, CancellationToken ct)
+    {
+        var (sheet, edition) = await LoadAsync(heroId, userId);
+        var result = await engine.AnswerStepAsync(await PrepareAsync(sheet, edition, ct), level, answers, edition, ct);
+        await SaveEditedAsync(heroId, userId, sheet, result, $"Answered level {level}");
+        return result;
+    }
+
+    private async Task SaveEditedAsync(
+        long heroId, long userId, CharacterSheet before, ReplayResult result, string label = "Edited classes")
     {
         var practice = (await heroes.GetForUserAsync(heroId, userId))?.Hero.CampaignId is null;
         if (practice && before.CurrentHitPoints == before.MaxHitPoints)
             result.Sheet.CurrentHitPoints = result.Sheet.MaxHitPoints;
-        await heroes.SaveSnapshotAsync(heroId, 0, "Edited classes", result.Sheet);
+        await heroes.SaveSnapshotAsync(heroId, 0, label, result.Sheet);
     }
 
     private async Task<(CharacterSheet Sheet, DndVersion Edition)> LoadAsync(long heroId, long userId)

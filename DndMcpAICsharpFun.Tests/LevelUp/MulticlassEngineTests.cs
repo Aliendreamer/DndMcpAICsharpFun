@@ -513,4 +513,32 @@ public sealed class MulticlassEngineTests
         var ok = await engine.ChangeStepClassAsync(sheet, 6, "Rogue", DndVersion.Edition2014, Ct);
         ok.Sheet.Classes.Select(c => (c.Class, c.Level)).Should().Equal(("Fighter", 5), ("Rogue", 1));
     }
+
+    [Fact]
+    public async Task PendingStep_PlansOnlyWhatIsOwed_AndAnsweringItClearsIt()
+    {
+        var engine = Engine();
+        var sheet = Practice(new AbilityScores(15, 13, 14, 10, 10, 10),
+            Step(1, "Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")),
+            Step(2, "Rogue"), Step(3, "Fighter"));
+
+        var plan = await engine.PlanExistingStepAsync(sheet, 2, DndVersion.Edition2014, Ct);
+        plan.Choices.Select(c => c.Key).Should().Contain("multiclassSkills");
+        plan.Choices.Should().OnlyContain(c => c.Key != "skills");
+
+        var ok = await engine.AnswerStepAsync(sheet, 2,
+            new Dictionary<string, string> { ["multiclassSkills"] = "Stealth", ["expertise"] = "Athletics,Perception" }, DndVersion.Edition2014, Ct);
+        ok.Sheet.SkillProficiencies.Should().Contain("Stealth");
+        ok.Pending.Should().NotContain(p => p.Level == 2 && p.Key == "multiclassSkills");
+        // The input sheet is never touched.
+        sheet.LevelHistory[1].Choices.Should().BeEmpty();
+
+        var missing = async () => await engine.AnswerStepAsync(sheet, 2, new Dictionary<string, string>(), DndVersion.Edition2014, Ct);
+        var refused = async () => await engine.AnswerStepAsync(sheet, 2,
+            new Dictionary<string, string> { ["multiclassSkills"] = "Arcana", ["expertise"] = "Athletics,Perception" }, DndVersion.Edition2014, Ct);
+        var unknown = async () => await engine.PlanExistingStepAsync(sheet, 9, DndVersion.Edition2014, Ct);
+        await missing.Should().ThrowAsync<ArgumentException>().WithMessage("*Missing choice*");
+        await refused.Should().ThrowAsync<ArgumentException>().WithMessage("*Arcana*");
+        await unknown.Should().ThrowAsync<ArgumentException>().WithMessage("*Level 9*");
+    }
 }

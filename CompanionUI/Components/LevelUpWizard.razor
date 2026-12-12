@@ -5,35 +5,35 @@
 @inject ILogger<LevelUpWizard> Log
 
 @* Step-by-step level-up: plans one level at a time (LevelStepPanel), saves each finished level as a snapshot, and
-   walks on to the target level. Levels that ask nothing are taken automatically (LevelUpFlow decides). *@
+   walks on to the target level. Each new level is taken in a class the player picks (closed classes show why).
+   Levels taken here can change class or be removed with their class; answers that no longer fit are listed once,
+   and steps that owe answers are walked first. Levels that ask nothing are taken automatically (LevelUpFlow decides). *@
 <div class="levelup-wizard">
     @if (_sheet.Classes.Count == 0 && _sheet.Origin is null && _sheet.BaseScores is null)
     {
         <p class="muted" role="status">This hero has no class yet. Set its class on the Sheet tab, then level up here.</p>
     }
-    else if (_sheet.Level >= LevelUpEngine.MaxLevel)
-    {
-        <p class="muted" role="status">This hero is level @LevelUpEngine.MaxLevel: there is no next level.</p>
-    }
     else
     {
-        <div class="levelup-wizard-controls">
-            <label>Class
-                <select value="@_className" disabled="@Locked" @onchange="OnClassChanged">
-                    @foreach (var c in ClassNames()) { <option value="@c">@c</option> }
-                </select>
-            </label>
-            <label>Take the hero to level
-                <input type="number" min="@(_sheet.Level + 1)" max="@LevelUpEngine.MaxLevel" @bind="_target" disabled="@Locked" />
-            </label>
-        </div>
-        @if (_targetError is not null)
+        @if (_sheet.Level >= LevelUpEngine.MaxLevel)
         {
-            <p class="error" role="alert">@_targetError</p>
+            <p class="muted" role="status">This hero is level @LevelUpEngine.MaxLevel: there is no next level.</p>
         }
-        @if (_planning)
+        else
         {
-            <p class="muted" role="status">Planning level @(_sheet.Level + 1)…</p>
+            <div class="levelup-wizard-controls">
+                <label>Take the hero to level
+                    <input type="number" min="@(_sheet.Level + 1)" max="@LevelUpEngine.MaxLevel" @bind="_target" disabled="@(Locked || _pending.Count > 0)" />
+                </label>
+            </div>
+            @if (_targetError is not null)
+            {
+                <p class="error" role="alert">@_targetError</p>
+            }
+        }
+        @if (_planning || _loading)
+        {
+            <p class="muted" role="status">Planning…</p>
         }
         @if (_error is not null)
         {
@@ -47,35 +47,126 @@
         {
             <p class="muted" role="status">@_notice</p>
         }
-        @if (_plan is not null)
+        @if (_dropped.Count > 0)
         {
-            <LevelStepPanel Plan="_plan" Answers="_choices" Scores="Scores()" Disabled="@Locked" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
-            @if (_action == FlowAction.ClassMissing)
+            <div class="levelup-dropped" role="status">
+                <b>These answers no longer fit and were removed:</b>
+                <ul>
+                    @foreach (var d in _dropped)
+                    {
+                        <li>Level @d.Level · @d.Key: @d.Value <span class="muted">(@d.Reason)</span></li>
+                    }
+                </ul>
+                <button type="button" class="btn btn--ghost" disabled="@Locked" @onclick="() => _dropped.Clear()">Dismiss</button>
+            </div>
+        }
+
+        @if (_pending.Count > 0)
+        {
+            @* A class edit left some steps with unanswered choices: they are answered first, and no new level is offered. *@
+            <p class="error" role="status">Level @PendingLevel needs answers before the hero can take another level.</p>
+            @if (_pendingPlan is not null)
             {
-                <p class="error" role="alert">This class isn't in the books on file.</p>
+                <LevelStepPanel Plan="_pendingPlan" Answers="_pendingChoices" Scores="Scores()" Disabled="@Locked"
+                                OnChanged="OnPendingChoiceChangedAsync" @key="_pendingVersion" />
+                <button type="button" class="btn btn--primary" disabled="@Locked" @onclick="AnswerPendingAsync">Save answers</button>
             }
-            else
+            else if (!_planning && !_loading)
             {
-                <button type="button" class="btn btn--primary" disabled="@Locked" @onclick="NextAsync">Next</button>
+                <button type="button" class="btn btn--primary" disabled="@Locked" @onclick="() => PlanPendingAsync(null)">Plan level @PendingLevel</button>
             }
         }
-        else if (!_planning)
+        else if (_sheet.Level < LevelUpEngine.MaxLevel)
         {
-            @* Opening the tab never plans or saves: levels are taken only after this click. *@
-            <button type="button" class="btn btn--primary" disabled="@Locked" @onclick="StartAsync">Plan level @(_sheet.Level + 1)</button>
+            <fieldset class="levelup-class" disabled="@Locked">
+                <legend>Take level @(_sheet.Level + 1) in:</legend>
+                <div class="levelup-class-list">
+                    @foreach (var o in ClassChoices())
+                    {
+                        var option = o;
+                        <label class="levelup-class-option">
+                            <input type="radio" name="levelup-class" checked="@(string.Equals(option.Class, _className, StringComparison.OrdinalIgnoreCase))"
+                                   disabled="@(Locked || !option.Allowed)" @onchange="() => OnClassChosen(option.Class)" />
+                            <span>@option.Class</span>
+                            @if (!option.Allowed)
+                            {
+                                <span class="muted level-prereq">(@option.Reason)</span>
+                            }
+                        </label>
+                    }
+                </div>
+            </fieldset>
+            @if (_plan is not null)
+            {
+                <LevelStepPanel Plan="_plan" Answers="_choices" Scores="Scores()" Disabled="@Locked" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
+                @if (_action == FlowAction.ClassMissing)
+                {
+                    <p class="error" role="alert">This class isn't in the books on file.</p>
+                }
+                else
+                {
+                    <button type="button" class="btn btn--primary" disabled="@Locked" @onclick="NextAsync">Next</button>
+                }
+            }
+            else if (!_planning && !_loading)
+            {
+                @* Opening the tab never plans or saves: levels are taken only after this click. *@
+                <button type="button" class="btn btn--primary" disabled="@Locked" @onclick="StartAsync">Plan level @(_sheet.Level + 1)</button>
+            }
         }
     }
 
-    @if (_sheet.LevelHistory.Count > 0)
+    @if (_sheet.LevelHistory.Count > 0 || BaselineText() is not null)
     {
         <div class="levelup-taken">
             <b>Levels taken</b>
+            @if (BaselineText() is { } baseline)
+            {
+                <p class="muted level-prereq">Levels the hero had before it came here (@baseline) can't be edited.</p>
+            }
             <ul>
                 @foreach (var s in _sheet.LevelHistory.OrderBy(s => s.Level))
                 {
-                    <li>Level @s.Level · @s.Class @s.ClassLevel</li>
+                    var step = s;
+                    <li class="levelup-taken-row">
+                        <span>Level @step.Level · @step.Class @step.ClassLevel</span>
+                        <select aria-label="@($"Change the class of level {step.Level}")" value="@EditClass(step)" disabled="@Locked"
+                                @onchange="e => _editClass[step.Level] = e.Value?.ToString() ?? step.Class">
+                            @foreach (var name in KnownClasses()) { <option value="@name">@OptionLabel(name)</option> }
+                        </select>
+                        <button type="button" class="btn btn--ghost" disabled="@(Locked || EditClass(step) == step.Class)"
+                                @onclick="() => ChangeClassAsync(step.Level)">Change class</button>
+                    </li>
                 }
             </ul>
+        </div>
+        <div class="levelup-classes">
+            <b>Classes</b>
+            <ul>
+                @foreach (var c in _sheet.Classes)
+                {
+                    var cls = c.Class;
+                    var removable = Removable(cls);
+                    <li class="levelup-taken-row">
+                        <span>@cls @c.Level</span>
+                        @if (removable > 0)
+                        {
+                            <button type="button" class="btn btn--ghost" disabled="@Locked" @onclick="() => StartRemove(cls)">Remove</button>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (_removing is not null)
+            {
+                <div class="levelup-confirm" role="group" aria-label="Confirm removing a class">
+                    <span>Remove @_removing? Its @Removable(_removing) @(Removable(_removing) == 1 ? "level goes" : "levels go") to</span>
+                    <select value="@_reassign" disabled="@Locked" @onchange="e => _reassign = e.Value?.ToString() ?? _reassign">
+                        @foreach (var name in KnownClasses().Where(n => !string.Equals(n, _removing, StringComparison.OrdinalIgnoreCase))) { <option value="@name">@OptionLabel(name)</option> }
+                    </select>
+                    <button type="button" class="btn btn--primary" disabled="@Locked" @onclick="ConfirmRemoveAsync">Remove @_removing</button>
+                    <button type="button" class="btn btn--ghost" disabled="@Locked" @onclick="() => _removing = null">Cancel</button>
+                </div>
+            }
         </div>
     }
 </div>
@@ -86,7 +177,7 @@
     [Parameter, EditorRequired] public CharacterSheet Sheet { get; set; } = default!;
     [Parameter] public DndVersion Edition { get; set; }
 
-    /// <summary>Raised after each saved level so the page can reload the hero.</summary>
+    /// <summary>Raised after each saved change so the page can reload the hero.</summary>
     [Parameter] public EventCallback OnLevelTaken { get; set; }
 
     private CharacterSheet _sheet = new();
@@ -97,19 +188,57 @@
     private FlowAction _action = FlowAction.Finished;
     private readonly Dictionary<string, string> _choices = new();
     private readonly List<string> _warnings = [];
+    private List<ClassOption> _options = [];
+    private readonly List<DroppedChoice> _dropped = [];
+    private List<PendingChoice> _pending = [];
+    private StepPlan? _pendingPlan;
+    private int _pendingLevelPlanned;
+    private readonly Dictionary<string, string> _pendingChoices = new();
+    private readonly Dictionary<int, string> _editClass = new();
+    private string? _removing;
+    private string _reassign = "";
     private bool _planning;
+    private bool _loading;
     private bool _busy;
     private string? _error;
     private string? _notice;
     private string? _targetError;
     private int _planToken;
     private int _planVersion;
+    private int _pendingVersion;
+    private int _loadToken;
 
-    private bool Locked => _planning || _busy;
+    private bool Locked => _planning || _loading || _busy;
     private bool TargetValid => LevelUpFlow.TargetValid(_sheet.Level, _target);
+    private int PendingLevel => _pending.Count == 0 ? 0 : _pending.Min(p => p.Level);
 
-    private IReadOnlyList<string> ClassNames() =>
-        _sheet.Classes.Count > 0 ? [.. _sheet.Classes.Select(c => c.Class)] : MulticlassRules.KnownClassesFor(Edition);
+    private IReadOnlyList<string> KnownClasses() => MulticlassRules.KnownClassesFor(Edition);
+
+    private IReadOnlyList<ClassOption> ClassChoices() =>
+        _options.Count > 0
+            ? _options
+            : [.. (_sheet.Classes.Count > 0 ? _sheet.Classes.Select(c => c.Class) : KnownClasses()).Select(n => new ClassOption(n, true, ""))];
+
+    private string OptionLabel(string name) =>
+        _options.FirstOrDefault(o => string.Equals(o.Class, name, StringComparison.OrdinalIgnoreCase)) is { Allowed: false } o
+            ? $"{name} ({o.Reason})"
+            : name;
+
+    private string EditClass(LevelStep step) => _editClass.GetValueOrDefault(step.Level, step.Class);
+
+    /// <summary>The levels of this class that were taken in this app (the only ones that can be edited or removed);
+    /// 0 when the hero also had levels in it before coming here.</summary>
+    private int Removable(string className)
+    {
+        var before = _sheet.Baseline?.Classes
+            .Where(c => string.Equals(c.Class, className, StringComparison.OrdinalIgnoreCase)).Sum(c => c.Level) ?? 0;
+        return before > 0
+            ? 0
+            : _sheet.LevelHistory.Count(s => string.Equals(s.Class, className, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private string? BaselineText() =>
+        _sheet.Baseline is { Classes.Count: > 0 } b ? string.Join(", ", b.Classes.Select(c => $"{c.Class} {c.Level}")) : null;
 
     private IReadOnlyDictionary<string, int> Scores() => new Dictionary<string, int>
     {
@@ -121,24 +250,36 @@
     protected override async Task OnParametersSetAsync()
     {
         if (_loadedHeroId == HeroId) return;
-        _loadedHeroId = HeroId;
+        var heroId = HeroId;
+        _loadedHeroId = heroId;
         _sheet = Sheet;
         _plan = null;
+        _pendingPlan = null;
+        _pending = [];
+        _options = [];
         _choices.Clear();
+        _pendingChoices.Clear();
+        _editClass.Clear();
         _warnings.Clear();
+        _dropped.Clear();
+        _removing = null;
         _error = null;
         _notice = null;
         _planVersion++;
-        _className = _sheet.Classes.LastOrDefault()?.Class ?? MulticlassRules.KnownClassesFor(Edition).FirstOrDefault() ?? "";
+        _pendingVersion++;
+        _className = _sheet.Classes.LastOrDefault()?.Class ?? KnownClasses().FirstOrDefault() ?? "";
         _targetError = null;
         _target = Math.Min(_sheet.Level + 1, LevelUpEngine.MaxLevel);
-        // Nothing is planned or taken until the player clicks Plan: opening the tab must never save a level.
-        await Task.CompletedTask;
+        // Reading what is allowed and what is owed saves nothing: levels are taken only after a click.
+        if (_sheet.Classes.Count == 0 && _sheet.Origin is null && _sheet.BaseScores is null) return;
+        await RefreshOptionsAsync();
+        if (heroId != HeroId) return;
+        await LoadPendingAsync();
     }
 
-    private void OnClassChanged(ChangeEventArgs e)
+    private void OnClassChosen(string className)
     {
-        _className = e.Value?.ToString() ?? _className;
+        _className = className;
         _choices.Clear();
         _plan = null;
         _error = null;
@@ -165,8 +306,14 @@
         if (key == "subclass") await ReplanAsync();
     }
 
-    // Plans the next level; levels with nothing to ask are taken until one needs input or the target is reached.
     private async Task RunAsync()
+    {
+        await RunCoreAsync();
+        await RefreshOptionsAsync();
+    }
+
+    // Plans the next level; levels with nothing to ask are taken until one needs input or the target is reached.
+    private async Task RunCoreAsync()
     {
         _error = null;
         _notice = null;
@@ -245,6 +392,7 @@
         {
             _plan = null;
             _notice = $"The hero reached level {_sheet.Level}.";
+            await RefreshOptionsAsync();
             return;
         }
         await RunAsync();
@@ -281,15 +429,240 @@
             _busy = false;
         }
 
+        await NotifyPageAsync($"Reloading hero {HeroId} after level {level} failed");
+        return true;
+    }
+
+    private async Task NotifyPageAsync(string failure)
+    {
         try
         {
             await OnLevelTaken.InvokeAsync();
         }
         catch (Exception ex)
         {
-            Log.LogError(ex, "Reloading hero {HeroId} after level {Level} failed", HeroId, level);
-            _notice = "The level is saved; refresh the page to see it.";
+            Log.LogError(ex, "{Failure}", failure);
+            _notice = "The change is saved; refresh the page to see it.";
         }
-        return true;
+    }
+
+    // ---------------------------------------------------------------- class edits
+
+    private async Task ChangeClassAsync(int level)
+    {
+        if (Locked) return;
+        var newClass = _editClass.GetValueOrDefault(level, "");
+        if (newClass.Length == 0) return;
+        await EditAsync(() => LevelUp.ChangeStepClassAsync(HeroId, UserId, level, newClass, default),
+            $"Changing the class of level {level} for hero {HeroId} failed");
+    }
+
+    private void StartRemove(string className)
+    {
+        if (Locked) return;
+        _removing = className;
+        _reassign = _sheet.Classes.Select(c => c.Class)
+                        .FirstOrDefault(n => !string.Equals(n, className, StringComparison.OrdinalIgnoreCase))
+                    ?? KnownClasses().FirstOrDefault(n => !string.Equals(n, className, StringComparison.OrdinalIgnoreCase))
+                    ?? "";
+    }
+
+    private async Task ConfirmRemoveAsync()
+    {
+        if (Locked || _removing is null || _reassign.Length == 0) return;
+        var removed = _removing;
+        var target = _reassign;
+        await EditAsync(() => LevelUp.RemoveClassAsync(HeroId, UserId, removed, target, default),
+            $"Removing {removed} from hero {HeroId} failed");
+    }
+
+    /// <summary>Runs a class edit (one saved snapshot). A refused edit shows the engine's message and saves nothing.
+    /// After it the dropped answers are listed once and any step that now owes answers is shown before Next.</summary>
+    private async Task EditAsync(Func<Task<ReplayResult>> edit, string failure)
+    {
+        _error = null;
+        _notice = null;
+        _warnings.Clear();
+        _busy = true;
+        try
+        {
+            ReplayResult result;
+            try
+            {
+                result = await edit();
+            }
+            catch (ArgumentException ex)
+            {
+                _error = ex.Message;
+                return;
+            }
+            catch (Exception ex)
+            {
+                Log.LogError(ex, "{Failure}", failure);
+                _error = "The change couldn't be saved. Nothing was changed. Try again.";
+                return;
+            }
+
+            _sheet = result.Sheet;
+            _dropped.Clear();
+            _dropped.AddRange(result.Dropped);
+            _warnings.AddRange(result.Warnings);
+            _plan = null;
+            _choices.Clear();
+            _planVersion++;
+            _editClass.Clear();
+            _removing = null;
+            _target = Math.Max(_target, Math.Min(_sheet.Level + 1, LevelUpEngine.MaxLevel));
+            _className = _sheet.Classes.LastOrDefault()?.Class ?? _className;
+            _pending = [.. result.Pending];
+            _pendingPlan = null;
+            await NotifyPageAsync(failure);
+            await RefreshOptionsAsync();
+            await StartPendingAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    // ---------------------------------------------------------------- what is allowed and what is owed
+
+    /// <summary>Reads which classes the next level may be taken in. A failure keeps the previous list.</summary>
+    private async Task RefreshOptionsAsync()
+    {
+        var token = ++_loadToken;
+        _loading = true;
+        StateHasChanged();
+        try
+        {
+            var options = await LevelUp.ClassOptionsAsync(HeroId, UserId, default);
+            if (token != _loadToken) return;
+            _options = [.. options];
+        }
+        catch (Exception ex)
+        {
+            if (token != _loadToken) return;
+            Log.LogError(ex, "Reading the class options of hero {HeroId} failed", HeroId);
+        }
+        finally
+        {
+            if (token == _loadToken) _loading = false;
+        }
+    }
+
+    /// <summary>Reads the choices the saved steps still owe (nothing is saved).</summary>
+    private async Task LoadPendingAsync()
+    {
+        var token = ++_loadToken;
+        _loading = true;
+        StateHasChanged();
+        try
+        {
+            var pending = await LevelUp.PendingAsync(HeroId, UserId, default);
+            if (token != _loadToken) return;
+            _pending = [.. pending];
+        }
+        catch (Exception ex)
+        {
+            if (token != _loadToken) return;
+            Log.LogError(ex, "Reading the open choices of hero {HeroId} failed", HeroId);
+            _error = "The hero's earlier levels can't be checked right now. Try again.";
+            return;
+        }
+        finally
+        {
+            if (token == _loadToken) _loading = false;
+        }
+        await StartPendingAsync();
+    }
+
+    private async Task StartPendingAsync()
+    {
+        if (_pending.Count > 0) await PlanPendingAsync(null);
+    }
+
+    /// <summary>Plans the earliest step that owes answers; a result a newer request overtook is discarded (token).</summary>
+    private async Task PlanPendingAsync(string? subclass)
+    {
+        var level = PendingLevel;
+        if (level == 0) return;
+        var token = ++_planToken;
+        _planning = true;
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            var plan = await LevelUp.PlanPendingAsync(HeroId, UserId, level, default, subclass);
+            if (token != _planToken) return;
+            if (level != _pendingLevelPlanned) _pendingChoices.Clear();
+            _pendingLevelPlanned = level;
+            var due = plan.Choices.Select(c => c.Key).ToHashSet();
+            foreach (var key in _pendingChoices.Keys.Where(k => !due.Contains(k)).ToList()) _pendingChoices.Remove(key);
+            _pendingPlan = plan;
+            _pendingVersion++;
+            if (plan.Choices.Count == 0)
+                _error = $"Level {level} asks for something that can't be shown here.";
+        }
+        catch (Exception ex)
+        {
+            if (token != _planToken) return;
+            Log.LogError(ex, "Planning the open choices of level {Level} for hero {HeroId} failed", level, HeroId);
+            _pendingPlan = null;
+            _error = $"Level {level} can't be planned right now. Try again.";
+        }
+        finally
+        {
+            if (token == _planToken) _planning = false;
+        }
+    }
+
+    private async Task OnPendingChoiceChangedAsync(string key)
+    {
+        if (key == "subclass") await PlanPendingAsync(_pendingChoices.GetValueOrDefault("subclass"));
+    }
+
+    private async Task AnswerPendingAsync()
+    {
+        if (Locked || _pendingPlan is null) return;
+        var level = _pendingLevelPlanned;
+        var answers = new Dictionary<string, string>(_pendingChoices);
+        _error = null;
+        _warnings.Clear();
+        _busy = true;
+        try
+        {
+            ReplayResult result;
+            try
+            {
+                result = await LevelUp.AnswerStepAsync(HeroId, UserId, level, answers, default);
+            }
+            catch (ArgumentException ex)
+            {
+                _error = ex.Message;
+                return;
+            }
+            catch (Exception ex)
+            {
+                Log.LogError(ex, "Saving the answers of level {Level} for hero {HeroId} failed", level, HeroId);
+                _error = "The answers couldn't be saved. Nothing was changed. Try again.";
+                return;
+            }
+
+            _sheet = result.Sheet;
+            foreach (var d in result.Dropped) _dropped.Add(d);
+            _warnings.AddRange(result.Warnings);
+            _pendingChoices.Clear();
+            _pendingPlan = null;
+            _pendingVersion++;
+            _pending = [.. result.Pending];
+            await NotifyPageAsync($"Reloading hero {HeroId} after the answers of level {level} failed");
+            await RefreshOptionsAsync();
+            await StartPendingAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 }

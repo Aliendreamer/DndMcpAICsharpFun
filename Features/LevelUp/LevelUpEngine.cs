@@ -575,6 +575,56 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         return Forget(Relabel(result, levels, old));
     }
 
+    /// <summary>The choices a recorded step at <paramref name="level"/> still owes (due at its class level, no answer
+    /// recorded), planned from the hero as it stood just before that level. Pure; saves nothing.</summary>
+    public async Task<StepPlan> PlanExistingStepAsync(
+        CharacterSheet sheet, int level, DndVersion edition, CancellationToken ct, string? chosenSubclass = null)
+    {
+        var (before, step) = await BeforeStepAsync(sheet, level, edition, ct);
+        var plan = (await PlanCoreAsync(before, step.Class, edition, ct,
+            chosenSubclass ?? step.Choices.GetValueOrDefault("subclass"))).Plan;
+        return plan with { Choices = [.. plan.Choices.Where(c => string.IsNullOrWhiteSpace(step.Choices.GetValueOrDefault(c.Key)))] };
+    }
+
+    /// <summary>Records answers for the choices a step at <paramref name="level"/> still owes and replays. A missing or
+    /// refused answer throws <see cref="ArgumentException"/>; the input sheet is never changed.</summary>
+    public async Task<ReplayResult> AnswerStepAsync(
+        CharacterSheet sheet, int level, IReadOnlyDictionary<string, string> answers, DndVersion edition, CancellationToken ct)
+    {
+        var given = answers.Where(a => !string.IsNullOrWhiteSpace(a.Value)).ToDictionary(a => a.Key, a => a.Value);
+        var plan = await PlanExistingStepAsync(sheet, level, edition, ct, given.GetValueOrDefault("subclass"));
+        var missing = plan.Choices.Where(c => !given.ContainsKey(c.Key)).Select(c => c.Key).ToList();
+        if (missing.Count > 0)
+            throw new ArgumentException($"Missing choice(s) for this level: {string.Join(", ", missing)}.", nameof(answers));
+        foreach (var c in plan.Choices.Where(c => (!c.FreeText || c.Key == "multiclassTools") && c.Key is not ("asi" or "epicBoon")))
+        {
+            var count = Split(given[c.Key]).Count();
+            if (count != c.Count)
+                throw new ArgumentException($"Choice '{c.Key}' needs {c.Count} pick(s), got {count}.", nameof(answers));
+        }
+
+        var w = Clone(sheet);
+        var step = w.LevelHistory.First(s => s.Level == level);
+        foreach (var (key, value) in given) step.Choices[key] = value;
+        var result = await ReplayAsync(w, edition, ct);
+        var bad = result.Dropped.Where(d => d.Level == level).ToList();
+        if (bad.Count > 0)
+            throw new ArgumentException(
+                $"Choice(s) refused: {string.Join("; ", bad.Select(d => $"{d.Key} '{d.Value}': {d.Reason}"))}.", nameof(answers));
+        return Forget(result);
+    }
+
+    /// <summary>The hero as it stood before the step at <paramref name="level"/>, and that step.</summary>
+    private async Task<(CharacterSheet Before, LevelStep Step)> BeforeStepAsync(
+        CharacterSheet sheet, int level, DndVersion edition, CancellationToken ct)
+    {
+        var w = Clone(sheet);
+        var step = w.LevelHistory.FirstOrDefault(s => s.Level == level)
+            ?? throw new ArgumentException($"Level {level} can't be answered: it is not a level taken in this app.", nameof(level));
+        w.LevelHistory = [.. w.LevelHistory.Where(s => s.Level < level)];
+        return ((await ReplayAsync(w, edition, ct)).Sheet, step);
+    }
+
     private async Task<string> ResolveClassNameAsync(string name, DndVersion edition, CancellationToken ct)
     {
         var known = MulticlassRules.KnownClassesFor(edition)
