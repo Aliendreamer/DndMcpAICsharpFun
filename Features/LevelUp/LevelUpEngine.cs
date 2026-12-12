@@ -590,7 +590,23 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
     private static ReplayResult Forget(ReplayResult result)
     {
         foreach (var d in result.Dropped)
-            result.Sheet.LevelHistory.FirstOrDefault(s => s.Level == d.Level)?.Choices.Remove(d.Key);
+        {
+            if (result.Sheet.LevelHistory.FirstOrDefault(s => s.Level == d.Level)?.Choices is not { } choices) continue;
+            if (d.Key == "swapOut")
+            {
+                // A swap is one answer in two keys: when the spell to swap out is refused, so is its replacement.
+                choices.Remove("swapOut");
+                choices.Remove("swapIn");
+                continue;
+            }
+            if (!choices.TryGetValue(d.Key, out var stored)) continue;
+            // Only the refused value goes; the key stays while other picks of the same answer are still valid.
+            var kept = Split(stored).Where(v => !string.Equals(v, d.Value.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            if (string.Equals(stored.Trim(), d.Value.Trim(), StringComparison.OrdinalIgnoreCase) || kept.Count == 0)
+                choices.Remove(d.Key);
+            else
+                choices[d.Key] = string.Join(",", kept);
+        }
         return result;
     }
 

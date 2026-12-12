@@ -455,6 +455,44 @@ public sealed class MulticlassEngineTests
     }
 
     [Fact]
+    public async Task Forgetting_RemovesOnlyTheDroppedValue_NotTheValidPicks()
+    {
+        var sheet = Practice(new AbilityScores(15, 13, 14, 10, 10, 10),
+            Step(1, "Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")),
+            // Arcana is not one of the Rogue's multiclass skills; Stealth is.
+            Step(2, "Rogue", ("multiclassSkills", "Stealth,Arcana"), ("expertise", "Athletics,Perception")),
+            Step(3, "Fighter"));
+
+        var result = await Engine().ChangeStepClassAsync(sheet, 3, "Fighter", DndVersion.Edition2014, Ct);
+
+        result.Dropped.Should().Contain(d => d.Level == 2 && d.Key == "multiclassSkills" && d.Value == "Arcana");
+        result.Sheet.LevelHistory.Single(s => s.Level == 2).Choices["multiclassSkills"].Should().Be("Stealth");
+        result.Sheet.SkillProficiencies.Should().Contain("Stealth");
+        // Nothing valid left: the key goes, and the answer is pending again.
+        var none = await Engine().ChangeStepClassAsync(Practice(new AbilityScores(15, 13, 14, 10, 10, 10),
+            Step(1, "Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")),
+            Step(2, "Rogue", ("multiclassSkills", "Arcana"), ("expertise", "Athletics,Perception")), Step(3, "Fighter")),
+            3, "Fighter", DndVersion.Edition2014, Ct);
+        none.Sheet.LevelHistory.Single(s => s.Level == 2).Choices.Should().NotContainKey("multiclassSkills");
+        (await Engine().ReplayAsync(none.Sheet, DndVersion.Edition2014, Ct)).Pending.Should().Contain(new PendingChoice(2, "multiclassSkills"));
+    }
+
+    [Fact]
+    public async Task Forgetting_ADroppedSwapOut_AlsoForgetsItsSwapIn()
+    {
+        var sheet = Practice(new AbilityScores(10, 10, 14, 10, 10, 13),
+            Step(1, "Sorcerer"),
+            Step(2, "Sorcerer", ("swapOut", "Not A Known Spell"), ("swapIn", "Spell 1.4")));
+
+        var result = await Engine().ChangeStepClassAsync(sheet, 1, "Sorcerer", DndVersion.Edition2014, Ct);
+
+        result.Dropped.Should().Contain(d => d.Level == 2 && d.Key == "swapOut");
+        var kept = result.Sheet.LevelHistory.Single(s => s.Level == 2).Choices;
+        kept.Should().NotContainKey("swapOut").And.NotContainKey("swapIn");
+        (await Engine().ReplayAsync(result.Sheet, DndVersion.Edition2014, Ct)).Dropped.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task BaselineLevels_NotEditable()
     {
         var start = new CharacterSheet { Strength = 15, Dexterity = 10, Constitution = 14, Intelligence = 10, Wisdom = 10, Charisma = 13 };
