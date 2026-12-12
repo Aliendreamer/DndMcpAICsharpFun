@@ -221,7 +221,12 @@ Blazor pages: creation `/heroes/new`, hero page also at `/heroes/{id}`, a level-
 - [ ] **Step 5:** Heroes page: a "Practice" group (cards link to `/heroes/{id}`) above campaign heroes, and a
   "New practice hero" button. Creation page: one screen, origin form left, level-1 `LevelStepPanel` right; at ≤820px
   stacked.
-- [ ] **Step 6: Commit** `feat(heroes): practice heroes and level-1 creation`.
+- [ ] **Step 6:** Hero page "Delete hero" button (owner request 2026-12-12) for practice AND campaign heroes: inline
+  confirm ("Delete <name> and all its saved levels? This can't be undone." → Delete / Cancel), calls
+  `HeroRepository.DeleteAsync(heroId, userId)` (already owner-scoped), then navigates to `/heroes` (practice) or
+  `/campaigns/{id}` (campaign hero). Persistence test `Delete_RemovesHeroAndSnapshots_LeavesCampaign` and
+  `Delete_OtherUsersHero_NoOp`.
+- [ ] **Step 7: Commit** `feat(heroes): practice heroes, level-1 creation and hero delete`.
 
 ### Task 6: Step-by-step level-up wizard
 

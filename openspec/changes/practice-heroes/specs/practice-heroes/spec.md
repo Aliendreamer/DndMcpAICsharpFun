@@ -10,6 +10,12 @@ The system SHALL let a signed-in user create a hero that belongs to no campaign 
 - **WHEN** a user creates a hero without choosing a campaign
 - **THEN** the hero is saved with no campaign and appears under "Practice" on the Heroes page, visible only to its owner
 
+#### Scenario: Delete a hero
+
+- **WHEN** the user deletes a practice or campaign hero and confirms
+- **THEN** the hero and its snapshots are removed, its campaign is unchanged, and another user's hero can never be
+  deleted
+
 #### Scenario: Move to a campaign
 
 - **WHEN** the user moves a 2014 practice hero to a campaign
