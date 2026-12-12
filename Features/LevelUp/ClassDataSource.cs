@@ -1,0 +1,214 @@
+using System.Text.Json;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Domain.Entities.Fields;
+using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.Resolution;
+using DndMcpAICsharpFun.Features.Retrieval.Entities;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
+
+using Microsoft.EntityFrameworkCore;
+
+using ZiggyCreatures.Caching.Fusion;
+
+namespace DndMcpAICsharpFun.Features.LevelUp;
+
+/// <summary>
+/// Class, subclass and option-list reads for the level-up engine. Class and subclass matching is exact on name and
+/// edition (else null); the progression table is read from the structured tables of the edition; every answer is
+/// cached (key <c>levelup:{kind}:{edition}:{class}:{level}</c>), a missing class only for five minutes.
+/// </summary>
+public sealed class ClassDataSource(
+    IEntityRetrievalService retrieval,
+    IDbContextFactory<AppDbContext> dbf,
+    IFusionCache cache) : IClassDataSource
+{
+    public static readonly TimeSpan CacheDuration = TimeSpan.FromHours(6);
+    public static readonly TimeSpan MissingDuration = TimeSpan.FromMinutes(5);
+
+    private const int InvocationTopK = 100;
+    private static readonly JsonSerializerOptions WebOpts = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions PlainOpts = new();
+
+    private readonly EntityOptionProvider _options = new(retrieval);
+
+    private static string Key(string kind, DndVersion edition, string className, int level) =>
+        $"levelup:{kind}:{edition}:{className.Trim().ToLowerInvariant()}:{level}";
+
+    public async Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(className)) return null;
+        return await cache.GetOrSetAsync<ClassData?>(Key("class", edition, className, 0), async (ctx, token) =>
+        {
+            var result = await LoadClassAsync(className, edition, token);
+            if (result is null) ctx.Options.Duration = MissingDuration;
+            return result;
+        }, token: ct);
+    }
+
+    public async Task<SubclassFields?> GetSubclassAsync(string subclass, DndVersion edition, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(subclass)) return null;
+        return await cache.GetOrSetAsync<SubclassFields?>(Key("subclass", edition, subclass, 0), async (ctx, token) =>
+        {
+            var hit = await FindExactAsync(subclass, EntityType.Subclass, edition, token);
+            var fields = hit?.Fields.Deserialize<SubclassFields>(WebOpts);
+            if (fields is null) ctx.Options.Duration = MissingDuration;
+            return fields;
+        }, token: ct);
+    }
+
+    public async Task<IReadOnlyList<CitedOption>> OptionsAsync(
+        ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct)
+    {
+        className ??= "";
+        var level = kind is ChoiceListKind.Spell or ChoiceListKind.Cantrip ? spellLevel : 0;
+        var list = await cache.GetOrSetAsync<IReadOnlyList<CitedOption>>(Key(kind.ToString(), edition, className, level),
+            async (ctx, token) =>
+            {
+                var loaded = await LoadOptionsAsync(kind, className, spellLevel, edition, token);
+                if (loaded.Count == 0) ctx.Options.Duration = MissingDuration;
+                return loaded;
+            }, token: ct);
+        return list ?? [];
+    }
+
+    private async Task<EntityDiagnosticResult?> FindExactAsync(string name, EntityType type, DndVersion edition, CancellationToken ct)
+    {
+        var edName = edition.ToString();
+        var results = await retrieval.SearchDiagnosticAsync(Query(name, type, edName, 5), ct);
+        return results.FirstOrDefault(
+            r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(r.Edition, edName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static EntitySearchQuery Query(string text, EntityType? type, string edition, int topK) =>
+        new(text, type, null, edition, null, null, null, null, null, null, null, topK);
+
+    private async Task<ClassData?> LoadClassAsync(string className, DndVersion edition, CancellationToken ct)
+    {
+        var hit = await FindExactAsync(className, EntityType.Class, edition, ct);
+        var fields = hit?.Fields.Deserialize<ClassFields>(WebOpts);
+        if (hit is null || fields is null) return null;
+        var table = await LoadTableAsync(hit.Name, edition, ct);
+        return new ClassData(hit.Name, edition, fields, table);
+    }
+
+    private async Task<IReadOnlyList<ProgressionRow>> LoadTableAsync(string className, DndVersion edition, CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var suffix = $".table.{EntityIdSlug.Slug(className)}";
+        var tables = await CharacterResolutionService.TablesBySuffix(db, suffix, edition).Take(2).ToListAsync(ct);
+        if (tables.Count > 1)
+            tables = [.. tables.Where(t => t.CanonicalId.StartsWith("phb", StringComparison.OrdinalIgnoreCase))];
+        if (tables.Count != 1) return [];
+
+        var table = tables[0];
+        var columns = JsonSerializer.Deserialize<List<string>>(table.ColumnsJson, PlainOpts) ?? [];
+        int Col(params string[] names) =>
+            columns.FindIndex(c => names.Any(n => string.Equals(c.Trim(), n, StringComparison.OrdinalIgnoreCase)));
+        var levelCol = Col("Level");
+        var cantripCol = Col("Cantrips Known", "Cantrips");
+        var knownCol = Col("Spells Known");
+        var preparedCol = Col("Prepared Spells");
+        var invocationCol = Col("Invocations Known", "Eldritch Invocations", "Invocations");
+
+        var rows = await db.StructuredTableRows.Where(r => r.TableId == table.Id).OrderBy(r => r.RowIndex).ToListAsync(ct);
+        var result = new List<ProgressionRow>();
+        foreach (var row in rows)
+        {
+            var cells = JsonSerializer.Deserialize<List<CanonicalCell>>(row.CellsJson, PlainOpts) ?? [];
+            string? Cell(int col) => col >= 0 && col < cells.Count ? cells[col].Value : null;
+            var level = LeadingInt(Cell(levelCol)) ?? row.RowIndex + 1;
+            result.Add(new ProgressionRow(level, LeadingInt(Cell(cantripCol)), LeadingInt(Cell(knownCol)),
+                LeadingInt(Cell(preparedCol)), LeadingInt(Cell(invocationCol))));
+        }
+        return result;
+    }
+
+    /// <summary>The leading integer of a cell ("1st" is 1); a blank, "-" or "—" cell is null.</summary>
+    internal static int? LeadingInt(string? cell)
+    {
+        if (string.IsNullOrWhiteSpace(cell)) return null;
+        var s = cell.Trim();
+        var end = 0;
+        while (end < s.Length && char.IsAsciiDigit(s[end])) end++;
+        return end > 0 && int.TryParse(s[..end], out var n) ? n : null;
+    }
+
+    private async Task<IReadOnlyList<CitedOption>> LoadOptionsAsync(
+        ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct)
+    {
+        var ed = edition.ToString();
+        switch (kind)
+        {
+            case ChoiceListKind.Subclass:
+                return await _options.SubclassOptions(className, ed, ct);
+            case ChoiceListKind.Feat:
+                return await _options.FeatOptions(ed, ct);
+            case ChoiceListKind.EpicBoon:
+                return edition != DndVersion.Edition2024
+                    ? []
+                    : [.. (await _options.FeatOptions(ed, ct, ClassSpecificOptions.EpicBoonPrefix))
+                        .Where(o => o.Name.StartsWith(ClassSpecificOptions.EpicBoonPrefix, StringComparison.OrdinalIgnoreCase))];
+            case ChoiceListKind.Spell:
+                return await _options.SpellOptions(className, spellLevel, ed, ct);
+            case ChoiceListKind.Cantrip:
+                return await _options.SpellOptions(className, 0, ed, ct);
+            case ChoiceListKind.Species:
+                return await ListOfTypeAsync(EntityType.Race, ed, ct);
+            case ChoiceListKind.Background:
+                return await ListOfTypeAsync(EntityType.Background, ed, ct);
+            case ChoiceListKind.Invocation:
+                return await InvocationsAsync(ed, ct);
+            default:
+                return await NamedOptionsAsync(kind, edition, ct);
+        }
+    }
+
+    private async Task<IReadOnlyList<CitedOption>> ListOfTypeAsync(EntityType type, string edition, CancellationToken ct)
+    {
+        var listed = await retrieval.ListAsync(Query(type.ToString(), type, edition, 25), 200, ct);
+        return [.. listed.Rows
+            .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.SourceBook, StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(r => new CitedOption(r.Id, r.Name, r.SourceBook))];
+    }
+
+    // Lore entities with fields.category "Eldritch Invocations". Retrieval cannot filter on a payload category, so the
+    // lore hits for the category name are fetched and filtered here.
+    private async Task<IReadOnlyList<CitedOption>> InvocationsAsync(string edition, CancellationToken ct)
+    {
+        var hits = await retrieval.SearchDiagnosticAsync(
+            Query(ClassSpecificOptions.InvocationCategory, EntityType.Lore, edition, InvocationTopK), ct);
+        return [.. hits
+            .Where(h => string.Equals(h.Edition, edition, StringComparison.OrdinalIgnoreCase)
+                && h.Fields.ValueKind == JsonValueKind.Object
+                && h.Fields.TryGetProperty("category", out var cat)
+                && cat.ValueKind == JsonValueKind.String
+                && string.Equals(cat.GetString(), ClassSpecificOptions.InvocationCategory, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(h => h.SourceBook, StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(h => new CitedOption(h.Id, h.Name, h.SourceBook))];
+    }
+
+    // Hand-list names kept only when an entity (Lore or Feat) of that exact name exists in the edition.
+    private async Task<IReadOnlyList<CitedOption>> NamedOptionsAsync(ChoiceListKind kind, DndVersion edition, CancellationToken ct)
+    {
+        var ed = edition.ToString();
+        var found = new List<CitedOption>();
+        foreach (var name in ClassSpecificOptions.Names(kind, edition))
+        {
+            var hits = await retrieval.SearchDiagnosticAsync(Query(name, null, ed, 5), ct);
+            var hit = hits.FirstOrDefault(h =>
+                h.Type is EntityType.Lore or EntityType.Feat
+                && string.Equals(h.Name, name, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(h.Edition, ed, StringComparison.OrdinalIgnoreCase));
+            if (hit is not null) found.Add(new CitedOption(hit.Id, hit.Name, hit.SourceBook));
+        }
+        return [.. found.OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+}

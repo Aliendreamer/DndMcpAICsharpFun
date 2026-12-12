@@ -95,7 +95,7 @@ public sealed class CharacterResolutionService(
     /// The edition's own class/subclass tables. 2024 reads only <c>phb24.table.*</c>; 2014 keeps reading every
     /// table with the suffix (so a homebrew duplicate is still flagged ambiguous) except the 2024 books'.
     /// </summary>
-    private static IQueryable<StructuredTable> TablesBySuffix(AppDbContext db, string suffix, DndVersion edition) =>
+    internal static IQueryable<StructuredTable> TablesBySuffix(AppDbContext db, string suffix, DndVersion edition) =>
         edition == DndVersion.Edition2024
             ? db.StructuredTables.Where(t => t.CanonicalId.StartsWith("phb24.table.") && t.CanonicalId.EndsWith(suffix))
             : db.StructuredTables.Where(t => t.CanonicalId.EndsWith(suffix)
