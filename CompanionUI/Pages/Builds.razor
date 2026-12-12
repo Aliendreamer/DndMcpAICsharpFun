@@ -151,10 +151,6 @@
                         <span class="builds-item-name">@b.Name</span>
                         <span class="builds-chips">
                             <span class="builds-chip builds-chip--edition">@b.Edition</span>
-                            @foreach (var t in b.Tags)
-                            {
-                                <span class="builds-chip">@t</span>
-                            }
                         </span>
                         <span class="builds-item-classes muted">@string.Join(" / ", b.Classes)</span>
                     </button>
