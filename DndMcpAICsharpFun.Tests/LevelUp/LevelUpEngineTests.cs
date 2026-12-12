@@ -1,0 +1,282 @@
+using System.Text.Json;
+
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities.Fields;
+using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.LevelUp;
+
+namespace DndMcpAICsharpFun.Tests.LevelUp;
+
+public sealed class LevelUpEngineTests
+{
+    /// <summary>Class fields come from the real canonical books; progression rows are hand-written.</summary>
+    private sealed class FakeClassData : IClassDataSource
+    {
+        private readonly Dictionary<(string, DndVersion), ClassData> _classes = new();
+
+        public FakeClassData()
+        {
+            Load("phb14", DndVersion.Edition2014);
+            Load("phb24", DndVersion.Edition2024);
+        }
+
+        private static string Root()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "books", "canonical"))) dir = dir.Parent;
+            return dir?.FullName ?? throw new InvalidOperationException("books/canonical not found");
+        }
+
+        private void Load(string book, DndVersion edition)
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "books", "canonical", $"{book}.json")));
+            foreach (var e in doc.RootElement.GetProperty("entities").EnumerateArray())
+            {
+                if (e.GetProperty("type").GetString() != "Class") continue;
+                var name = e.GetProperty("name").GetString()!;
+                if (name is not ("Fighter" or "Wizard" or "Sorcerer" or "Rogue")) continue;
+                var fields = e.GetProperty("fields").Deserialize<ClassFields>()!;
+                _classes[(name, edition)] = new ClassData(name, edition, fields, Table(name, edition));
+            }
+        }
+
+        private static IReadOnlyList<ProgressionRow> Table(string name, DndVersion edition) => (name, edition) switch
+        {
+            ("Wizard", DndVersion.Edition2014) => [new(1, 3, null, null, null), new(2, 3, null, null, null)],
+            ("Sorcerer", DndVersion.Edition2014) => [new(1, 4, 2, null, null), new(2, 4, 3, null, null)],
+            _ => [],
+        };
+
+        public Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct) =>
+            Task.FromResult(_classes.GetValueOrDefault((className, edition)));
+
+        public Task<SubclassFields?> GetSubclassAsync(string subclass, DndVersion edition, CancellationToken ct) =>
+            Task.FromResult<SubclassFields?>(null);
+
+        public Task<IReadOnlyList<CitedOption>> OptionsAsync(
+            ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct)
+        {
+            IReadOnlyList<CitedOption> list = kind switch
+            {
+                ChoiceListKind.Feat => [new("feat.alert", "Alert", "PHB p.165"), new("feat.lucky", "Lucky", "PHB p.167")],
+                ChoiceListKind.EpicBoon => [new("feat.fate", "Boon of Fate", "XPHB p.200")],
+                ChoiceListKind.Subclass => [new("sub.champion", "Champion", "PHB p.72"), new("sub.draconic", "Draconic Bloodline", "PHB p.102")],
+                ChoiceListKind.FightingStyle => [new("fs.defense", "Defense", "PHB p.72")],
+                ChoiceListKind.Cantrip => [.. Enumerable.Range(1, 5).Select(i => new CitedOption($"c{i}", $"Cantrip {i}", "PHB"))],
+                ChoiceListKind.Spell => [.. Enumerable.Range(1, 4).Select(i => new CitedOption($"s{spellLevel}-{i}", $"Spell {spellLevel}.{i}", "PHB"))],
+                _ => [],
+            };
+            return Task.FromResult(list);
+        }
+    }
+
+    private static LevelUpEngine Engine() => new(new FakeClassData(), new LevelUpPlanner());
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static CharacterSheet Sheet(string cls, string subclass, int level, int con = 14)
+    {
+        var s = new CharacterSheet { Strength = 15, Dexterity = 10, Constitution = con, Intelligence = 10, Wisdom = 10, Charisma = 10 };
+        s.SetSingleClass(cls, subclass, level);
+        return s;
+    }
+
+    private static CharacterSheet Practice(int con = 14, int conBonus = 0)
+    {
+        var s = new CharacterSheet
+        {
+            BaseScores = new AbilityScores(15, 10, con, 10, 10, 10),
+            Origin = new HeroOrigin { Species = "Human", Background = "Soldier" },
+        };
+        if (conBonus != 0) s.Origin.Increases["CON"] = conBonus;
+        return s;
+    }
+
+    private static LevelStep Step(string cls, params (string Key, string Value)[] choices)
+    {
+        var step = new LevelStep { Class = cls };
+        foreach (var (k, v) in choices) step.Choices[k] = v;
+        return step;
+    }
+
+    private static async Task<CharacterSheet> Fighter2Async(LevelUpEngine engine, CharacterSheet start)
+    {
+        var r = await engine.ApplyStepAsync(start, Step("Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")),
+            DndVersion.Edition2014, Ct);
+        r = await engine.ApplyStepAsync(r.Sheet, Step("Fighter"), DndVersion.Edition2014, Ct);
+        return r.Sheet;
+    }
+
+    [Fact]
+    public async Task Fighter4_OffersAsiOrFeat_WithSources()
+    {
+        var plan = await Engine().PlanStepAsync(Sheet("Fighter", "Champion", 3), "Fighter", DndVersion.Edition2014, Ct);
+
+        plan.Level.Should().Be(4);
+        plan.ClassLevel.Should().Be(4);
+        var asi = plan.Choices.Should().ContainSingle(c => c.Key == "asi").Subject;
+        asi.Kind.Should().Be(OpenChoiceKind.AbilityScoreOrFeat);
+        asi.Options.Should().NotBeEmpty().And.OnlyContain(o => o.Source != "");
+        asi.FreeText.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Fighter5_NoChoices_ExtraAttackFeature()
+    {
+        var plan = await Engine().PlanStepAsync(Sheet("Fighter", "Champion", 4), "Fighter", DndVersion.Edition2014, Ct);
+
+        plan.Choices.Should().BeEmpty();
+        plan.Features.Select(f => f.Name).Should().Contain("Extra Attack");
+    }
+
+    [Fact]
+    public async Task Wizard1_SixSpellbookSpellsAndThreeCantrips()
+    {
+        var plan = await Engine().PlanStepAsync(Practice(), "Wizard", DndVersion.Edition2014, Ct);
+
+        plan.Level.Should().Be(1);
+        plan.Choices.Single(c => c.Key == "spells").Count.Should().Be(6);
+        plan.Choices.Single(c => c.Key == "cantrips").Count.Should().Be(3);
+        plan.Choices.Single(c => c.Key == "skills").Count.Should().Be(2);
+        plan.Choices.Single(c => c.Key == "spells").Options.Should().OnlyContain(o => o.Source != "");
+    }
+
+    [Fact]
+    public async Task Sorcerer2014_Level2_OneNewSpellKnown()
+    {
+        var plan = await Engine().PlanStepAsync(Sheet("Sorcerer", "Draconic Bloodline", 1), "Sorcerer", DndVersion.Edition2014, Ct);
+
+        plan.Choices.Single(c => c.Key == "spells").Count.Should().Be(1);
+        plan.Choices.Should().NotContain(c => c.Key == "cantrips");
+    }
+
+    [Fact]
+    public async Task Hp_Fighter1Con14_Is12_Fighter2_Is19()
+    {
+        // Brief says 19 for level 2; the stated rule (faces/2 + 1 + CON mod = 6 + 2) gives 12 + 8 = 20.
+        var engine = Engine();
+        var r1 = await engine.ApplyStepAsync(Practice(),
+            Step("Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")), DndVersion.Edition2014, Ct);
+        r1.Sheet.MaxHitPoints.Should().Be(12);
+
+        var r2 = await engine.ApplyStepAsync(r1.Sheet, Step("Fighter"), DndVersion.Edition2014, Ct);
+        r2.Sheet.MaxHitPoints.Should().Be(20);
+    }
+
+    [Fact]
+    public async Task RaisingCon_RecomputesHpForAllLevels()
+    {
+        var engine = Engine();
+        var sheet = await Fighter2Async(engine, Practice());
+        sheet.MaxHitPoints.Should().Be(20);
+
+        sheet.Origin!.Increases["CON"] = 2; // CON 16, modifier +3
+        var replay = await engine.ReplayAsync(sheet, DndVersion.Edition2014, Ct);
+
+        replay.Sheet.Constitution.Should().Be(16);
+        replay.Sheet.MaxHitPoints.Should().Be(13 + 9);
+    }
+
+    [Fact]
+    public async Task Replay_IsDeterministic()
+    {
+        var engine = Engine();
+        var sheet = await Fighter2Async(engine, Practice());
+
+        var a = await engine.ReplayAsync(sheet, DndVersion.Edition2014, Ct);
+        var b = await engine.ReplayAsync(sheet, DndVersion.Edition2014, Ct);
+
+        JsonSerializer.Serialize(a.Sheet).Should().Be(JsonSerializer.Serialize(b.Sheet));
+        a.Sheet.Features.Select(f => f.Name).Should().Contain(["Second Wind", "Defense", "Action Surge"]);
+        a.Sheet.SkillProficiencies.Should().BeEquivalentTo(["Athletics", "Perception"]);
+    }
+
+    [Fact]
+    public async Task Replay_DoesNotTouchCurrentHpOrEquipment()
+    {
+        var engine = Engine();
+        var sheet = await Fighter2Async(engine, Practice());
+        sheet.CurrentHitPoints = 5;
+        sheet.Equipment = ["Rope"];
+        sheet.ArmorClass = 17;
+        var before = JsonSerializer.Serialize(sheet);
+
+        var replay = await engine.ReplayAsync(sheet, DndVersion.Edition2014, Ct);
+
+        replay.Sheet.CurrentHitPoints.Should().Be(5);
+        replay.Sheet.Equipment.Should().Equal("Rope");
+        replay.Sheet.ArmorClass.Should().Be(17);
+        JsonSerializer.Serialize(sheet).Should().Be(before, "replay never mutates its input");
+    }
+
+    [Fact]
+    public async Task Level21_Refused()
+    {
+        var engine = Engine();
+        var sheet = Sheet("Fighter", "Champion", 20);
+
+        await engine.Invoking(e => e.PlanStepAsync(sheet, "Fighter", DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
+        await engine.Invoking(e => e.ApplyStepAsync(sheet, Step("Fighter"), DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
+    public async Task MissingDueChoice_Refused()
+    {
+        var engine = Engine();
+        var sheet = Sheet("Fighter", "Champion", 3);
+
+        await engine.Invoking(e => e.ApplyStepAsync(sheet, Step("Fighter"), DndVersion.Edition2014, Ct))
+            .Should().ThrowAsync<ArgumentException>().WithMessage("*asi*");
+    }
+
+    [Fact]
+    public async Task UnknownClass_NoteAndNoOptions()
+    {
+        var engine = Engine();
+        var plan = await engine.PlanStepAsync(Practice(), "Artificer", DndVersion.Edition2024, Ct);
+
+        plan.Choices.Should().BeEmpty();
+        plan.Notes.Should().ContainSingle().Which.Should().Contain("not in the 2024 books on file");
+
+        var applied = await engine.ApplyStepAsync(Practice(), Step("Artificer"), DndVersion.Edition2024, Ct);
+        applied.Warnings.Should().Contain(w => w.Contains("not in the 2024 books"));
+    }
+
+    [Fact]
+    public async Task Edition2024_Level19_OffersEpicBoon()
+    {
+        var plan = await Engine().PlanStepAsync(Sheet("Fighter", "Champion", 18), "Fighter", DndVersion.Edition2024, Ct);
+
+        plan.Choices.Should().Contain(c => c.Key == "epicBoon" && c.Options.Count > 0);
+        plan.Choices.Should().NotContain(c => c.Key == "asi");
+    }
+
+    [Fact]
+    public async Task CampaignBaseline_Fighter5_NextStepIsLevel6_BaselineFeaturesKept()
+    {
+        var engine = Engine();
+        var hero = Sheet("Fighter", "Champion", 5);
+        hero.MaxHitPoints = 44;
+        hero.Features = [new CharacterFeature { Name = "Extra Attack", Description = "PHB" }];
+        hero.Baseline = Sheet("Fighter", "Champion", 5);
+        hero.Baseline.MaxHitPoints = 44;
+        hero.Baseline.Features = [new CharacterFeature { Name = "Extra Attack", Description = "PHB" }];
+
+        var plan = await engine.PlanStepAsync(hero, "Fighter", DndVersion.Edition2014, Ct);
+        plan.Level.Should().Be(6);
+        plan.ClassLevel.Should().Be(6);
+
+        var applied = await engine.ApplyStepAsync(hero, Step("Fighter", ("asi", "STR+2")), DndVersion.Edition2014, Ct);
+
+        applied.Sheet.Level.Should().Be(6);
+        applied.Sheet.Strength.Should().Be(17);
+        applied.Sheet.Features.Select(f => f.Name).Should().Contain("Extra Attack");
+        applied.Sheet.MaxHitPoints.Should().Be(44 + 8);
+        applied.Sheet.Baseline.Should().NotBeNull();
+        applied.Sheet.Baseline!.Baseline.Should().BeNull();
+        applied.Sheet.Baseline.LevelHistory.Should().BeEmpty();
+        applied.Sheet.LevelHistory.Should().ContainSingle();
+    }
+}

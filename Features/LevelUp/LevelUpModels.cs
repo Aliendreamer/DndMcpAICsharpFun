@@ -1,0 +1,25 @@
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.CharacterAdvice;
+
+namespace DndMcpAICsharpFun.Features.LevelUp;
+
+/// <summary>One decision a level asks for. <c>Key</c> is the <see cref="LevelStep.Choices"/> key; the answer is the
+/// chosen names joined by commas. FreeText means the UI also takes a typed pick.</summary>
+public sealed record StepChoice(
+    string Key, OpenChoiceKind Kind, string Label, int Count, IReadOnlyList<CitedOption> Options, bool FreeText);
+
+/// <summary>What the next level of a class gives and asks for.</summary>
+public sealed record StepPlan(
+    int Level, string Class, int ClassLevel, int HpGain,
+    IReadOnlyList<FeatureGain> Features, IReadOnlyList<StepChoice> Choices, IReadOnlyList<string> Notes);
+
+/// <summary>A recorded answer the replay could not apply.</summary>
+public sealed record DroppedChoice(int Level, string Key, string Value, string Reason);
+
+/// <summary>A due choice a recorded step has no answer for.</summary>
+public sealed record PendingChoice(int Level, string Key);
+
+/// <summary>The sheet rebuilt from its level history, plus what could not be applied.</summary>
+public sealed record ReplayResult(
+    CharacterSheet Sheet, IReadOnlyList<DroppedChoice> Dropped,
+    IReadOnlyList<PendingChoice> Pending, IReadOnlyList<string> Warnings);

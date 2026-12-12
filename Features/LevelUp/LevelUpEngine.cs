@@ -1,0 +1,533 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.Resolution;
+
+namespace DndMcpAICsharpFun.Features.LevelUp;
+
+/// <summary>
+/// The deterministic level-up engine: plans one step (the due choices with cited options) and replays a level
+/// history into a sheet. No language model; every option comes from <see cref="IClassDataSource"/>. Replay is pure:
+/// it returns a new sheet and never touches the input or any store.
+/// </summary>
+public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner planner)
+{
+    public const int MaxLevel = 20;
+
+    private static readonly HashSet<string> ClassSpecificKeys =
+        new(["fightingStyle", "maneuvers", "metamagic", "invocations"], StringComparer.Ordinal);
+    private static readonly HashSet<string> PreparedCasters2024 =
+        new(["Bard", "Ranger", "Sorcerer", "Warlock"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> NoPickCasters =
+        new(["Cleric", "Druid", "Paladin", "Artificer"], StringComparer.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"^(STR|DEX|CON|INT|WIS|CHA)\s*\+\s*(\d)$", RegexOptions.IgnoreCase)]
+    private static partial Regex IncreaseRegex();
+
+    private sealed record PlanContext(StepPlan Plan, ClassData? Data, int Faces);
+
+    private sealed record AbilityIncrease(string Key, int Amount, bool Epic);
+
+    // ---------------------------------------------------------------- planning
+
+    public async Task<StepPlan> PlanStepAsync(CharacterSheet sheet, string className, DndVersion edition, CancellationToken ct)
+    {
+        if (sheet.Level >= MaxLevel)
+            throw new ArgumentException($"The hero is already level {MaxLevel}; there is no next level.", nameof(sheet));
+        return (await PlanCoreAsync(sheet, className, edition, ct)).Plan;
+    }
+
+    private static string Label(DndVersion edition) => edition == DndVersion.Edition2024 ? "2024" : "2014";
+
+    private async Task<PlanContext> PlanCoreAsync(CharacterSheet sheet, string className, DndVersion edition, CancellationToken ct)
+    {
+        var existing = sheet.Classes.FirstOrDefault(c => string.Equals(c.Class, className, StringComparison.OrdinalIgnoreCase));
+        var classLevel = (existing?.Level ?? 0) + 1;
+        var totalLevel = sheet.Level + 1;
+
+        var cd = string.IsNullOrWhiteSpace(className) ? null : await data.GetClassAsync(className, edition, ct);
+        if (cd is null)
+            return new PlanContext(
+                new StepPlan(totalLevel, className, classLevel, 0, [], [], [$"{className} is not in the {Label(edition)} books on file"]),
+                null, 8);
+
+        var notes = new List<string>();
+        Domain.Entities.Fields.SubclassFields? sub = null;
+        if (existing is not null && !string.IsNullOrWhiteSpace(existing.Subclass))
+        {
+            sub = await data.GetSubclassAsync(existing.Subclass, edition, ct);
+            if (sub is null) notes.Add($"{existing.Subclass} is not in the {Label(edition)} books on file");
+        }
+
+        var delta = planner.Plan(sheet, className, cd.Fields, sub, edition);
+        var faces = cd.Fields.Hd?.Faces ?? 8;
+        var hp = sheet.Level == 0
+            ? Math.Max(1, faces + CharacterSheet.Modifier(sheet.Constitution))
+            : delta.HpAverageGain;
+
+        var choices = new List<StepChoice>();
+        void Add(StepChoice c)
+        {
+            if (choices.All(x => x.Key != c.Key)) choices.Add(c);
+        }
+        StepChoice Make(string key, OpenChoiceKind kind, string label, int count, IReadOnlyList<CitedOption> options) =>
+            new(key, kind, label, count, options, ClassSpecificKeys.Contains(key) || options.Count == 0);
+        Task<IReadOnlyList<CitedOption>> Opts(ChoiceListKind kind, int spellLevel = 0) =>
+            data.OptionsAsync(kind, className, spellLevel, edition, ct);
+
+        var row = cd.Table.FirstOrDefault(r => r.Level == classLevel);
+        var prev = cd.Table.FirstOrDefault(r => r.Level == classLevel - 1);
+        int Diff(Func<ProgressionRow, int?> f) => (row is null ? 0 : f(row) ?? 0) - (prev is null ? 0 : f(prev) ?? 0);
+
+        // Skills: only the hero's very first level.
+        var (skillCount, skillFrom) = sheet.Level == 0 ? SkillChoose(cd) : (0, []);
+        if (skillCount > 0)
+            Add(Make("skills", OpenChoiceKind.ClassSpecific, $"Choose {skillCount} class skills", skillCount,
+                [.. skillFrom.Select(s => new CitedOption(s.ToLowerInvariant(), TitleCase(s), $"{cd.Name} class skills"))]));
+
+        var epicBoon = edition == DndVersion.Edition2024
+            && (classLevel == 19 || delta.FeaturesGained.Any(f => f.Name.Contains("Epic Boon", StringComparison.OrdinalIgnoreCase)));
+
+        foreach (var open in delta.OpenChoices)
+        {
+            switch (open.Kind)
+            {
+                case OpenChoiceKind.Subclass:
+                    Add(Make("subclass", OpenChoiceKind.Subclass, open.Label, 1, await Opts(ChoiceListKind.Subclass)));
+                    break;
+                case OpenChoiceKind.AbilityScoreOrFeat when !epicBoon:
+                    Add(Make("asi", OpenChoiceKind.AbilityScoreOrFeat, open.Label, 1, await Opts(ChoiceListKind.Feat)));
+                    break;
+                case OpenChoiceKind.ClassSpecific:
+                    await AddClassSpecificAsync(open.Label);
+                    break;
+                // Spells: counts come from the progression table below, not from the planner's marker.
+            }
+        }
+
+        if (epicBoon)
+            Add(Make("epicBoon", OpenChoiceKind.AbilityScoreOrFeat, "Choose an Epic Boon", 1, await Opts(ChoiceListKind.EpicBoon)));
+
+        var casterClass = new ClassLevel { Class = className, Level = classLevel, Subclass = existing?.Subclass ?? "" };
+        var highest = Math.Max(1, SpellAccess.For(casterClass, edition).HighestLevel);
+        var isCaster = SpellAccess.For(casterClass, edition).HighestLevel > 0;
+
+        var invocationDiff = Diff(r => r.InvocationsKnown);
+        if (invocationDiff > 0)
+            Add(Make("invocations", OpenChoiceKind.ClassSpecific, "Eldritch Invocation", invocationDiff, await Opts(ChoiceListKind.Invocation)));
+
+        var cantrips = Diff(r => r.Cantrips);
+        if (cantrips > 0)
+            Add(Make("cantrips", OpenChoiceKind.Spells, $"New cantrips ({cantrips})", cantrips, await Opts(ChoiceListKind.Cantrip)));
+
+        var spellCount = 0;
+        if (isCaster)
+        {
+            if (string.Equals(className, "Wizard", StringComparison.OrdinalIgnoreCase))
+                spellCount = classLevel == 1 ? 6 : 2;
+            else if (!NoPickCasters.Contains(className))
+                spellCount = edition == DndVersion.Edition2024
+                    ? PreparedCasters2024.Contains(className) ? Diff(r => r.Prepared) : 0
+                    : Diff(r => r.SpellsKnown);
+            if (cd.Table.Count == 0)
+                notes.Add($"The {className} progression table is not on file; cantrip and spell counts are not offered");
+        }
+        if (spellCount > 0)
+        {
+            var all = new List<CitedOption>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var level = 1; level <= highest; level++)
+                foreach (var option in await Opts(ChoiceListKind.Spell, level))
+                    if (seen.Add(option.Id)) all.Add(option);
+            Add(Make("spells", OpenChoiceKind.Spells, $"New spells ({spellCount})", spellCount, all));
+        }
+
+        var plan = new StepPlan(totalLevel, className, classLevel, hp, delta.FeaturesGained, choices, notes);
+        return new PlanContext(plan, cd, faces);
+
+        async Task AddClassSpecificAsync(string marker)
+        {
+            if (marker.Contains("Invocation", StringComparison.OrdinalIgnoreCase)) return; // table-driven above
+            if (marker.Contains("Fighting Style", StringComparison.OrdinalIgnoreCase))
+                Add(Make("fightingStyle", OpenChoiceKind.ClassSpecific, "Fighting Style", 1, await Opts(ChoiceListKind.FightingStyle)));
+            else if (marker.Contains("Metamagic", StringComparison.OrdinalIgnoreCase))
+            {
+                var first = ClassFeatureRefParser.Parse(cd.Fields.ClassFeatures, "classFeature")
+                    .Where(f => f.Name.Contains("Metamagic", StringComparison.OrdinalIgnoreCase)).Select(f => f.Level).DefaultIfEmpty(classLevel).Min();
+                Add(Make("metamagic", OpenChoiceKind.ClassSpecific, "Metamagic", classLevel == first ? 2 : 1, await Opts(ChoiceListKind.Metamagic)));
+            }
+            else if (marker.Contains("Maneuver", StringComparison.OrdinalIgnoreCase))
+                Add(Make("maneuvers", OpenChoiceKind.ClassSpecific, "Maneuvers", classLevel <= 3 ? 3 : 2, await Opts(ChoiceListKind.Maneuver)));
+            else if (marker.Contains("Expertise", StringComparison.OrdinalIgnoreCase))
+            {
+                var names = sheet.SkillProficiencies.Concat(sheet.Level == 0 ? skillFrom.Select(TitleCase) : [])
+                    .Distinct(StringComparer.OrdinalIgnoreCase);
+                Add(Make("expertise", OpenChoiceKind.ClassSpecific, "Expertise", 2,
+                    [.. names.Select(n => new CitedOption(n.ToLowerInvariant(), n, "Your skill proficiencies"))]));
+            }
+        }
+    }
+
+    private static (int Count, IReadOnlyList<string> From) SkillChoose(ClassData cd)
+    {
+        var sp = cd.Fields.StartingProficiencies;
+        if (sp is not { ValueKind: JsonValueKind.Object } obj
+            || !obj.TryGetProperty("skills", out var skills) || skills.ValueKind != JsonValueKind.Array)
+            return (0, []);
+        foreach (var entry in skills.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("choose", out var choose)) continue;
+            var count = choose.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 1;
+            var from = choose.TryGetProperty("from", out var f) && f.ValueKind == JsonValueKind.Array
+                ? f.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToList()
+                : [];
+            return (count, from);
+        }
+        return (0, []);
+    }
+
+    private static string TitleCase(string s) => string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Select(w => w == "of" ? w : char.ToUpperInvariant(w[0]) + w[1..]));
+
+    // ---------------------------------------------------------------- apply
+
+    public async Task<ReplayResult> ApplyStepAsync(CharacterSheet sheet, LevelStep step, DndVersion edition, CancellationToken ct)
+    {
+        if (sheet.Level >= MaxLevel)
+            throw new ArgumentException($"The hero is already level {MaxLevel}; there is no next level.", nameof(sheet));
+
+        var plan = (await PlanCoreAsync(sheet, step.Class, edition, ct)).Plan;
+        var missing = plan.Choices.Where(c => string.IsNullOrWhiteSpace(step.Choices.GetValueOrDefault(c.Key))).Select(c => c.Key).ToList();
+        if (missing.Count > 0)
+            throw new ArgumentException($"Missing choice(s) for this level: {string.Join(", ", missing)}.", nameof(step));
+
+        var next = Clone(sheet);
+        next.LevelHistory.Add(new LevelStep
+        {
+            Level = plan.Level,
+            Class = step.Class,
+            ClassLevel = plan.ClassLevel,
+            Choices = new Dictionary<string, string>(step.Choices),
+        });
+        return await ReplayAsync(next, edition, ct);
+    }
+
+    // ---------------------------------------------------------------- replay
+
+    public async Task<ReplayResult> ReplayAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct)
+    {
+        var w = Clone(sheet);
+        var dropped = new List<DroppedChoice>();
+        var pending = new List<PendingChoice>();
+        var warnings = new List<string>();
+
+        var isBaseline = sheet.Baseline is not null;
+        if (!isBaseline && sheet.Origin is null && sheet.BaseScores is null && sheet.LevelHistory.Count == 0)
+            return new ReplayResult(w, dropped, pending, ["The hero has no origin or level history to replay."]);
+
+        var totals = new Dictionary<string, int>();
+        var baselineHp = 0; var baselineLevel = 0; var baselineCon = 10;
+        if (isBaseline)
+        {
+            var b = Clone(sheet.Baseline!);
+            b.Baseline = null;
+            b.LevelHistory = [];
+            CopyEngineOwned(b, w);
+            w.Baseline = b;
+            SetTotals(totals, b);
+            baselineHp = b.MaxHitPoints; baselineLevel = b.Level; baselineCon = b.Constitution;
+        }
+        else
+        {
+            w.Classes = [];
+            w.Features = [];
+            w.ArmorProficiencies = [];
+            w.WeaponProficiencies = [];
+            w.ToolProficiencies = [];
+            w.SkillProficiencies = [];
+            w.SpellsKnown = [];
+            w.SpellSlots = new int[9];
+            var scores = w.BaseScores;
+            if (scores is not null)
+            {
+                totals["STR"] = scores.Str; totals["DEX"] = scores.Dex; totals["CON"] = scores.Con;
+                totals["INT"] = scores.Int; totals["WIS"] = scores.Wis; totals["CHA"] = scores.Cha;
+            }
+            else SetTotals(totals, w);
+            if (w.Origin is not null)
+            {
+                foreach (var (key, amount) in w.Origin.Increases)
+                {
+                    var k = key.ToUpperInvariant();
+                    if (totals.ContainsKey(k)) totals[k] = Math.Min(20, totals[k] + amount);
+                }
+                if (!string.IsNullOrWhiteSpace(w.Origin.OriginFeat))
+                    w.Features.Add(new CharacterFeature { Name = w.Origin.OriginFeat!, Description = "Origin feat" });
+            }
+        }
+
+        var increases = new List<(int Level, AbilityIncrease Inc)>();
+        var hpLevels = new List<(int Faces, bool First)>();
+
+        foreach (var step in w.LevelHistory)
+        {
+            if (w.Level >= MaxLevel)
+            {
+                warnings.Add($"Level history goes past level {MaxLevel}; the extra steps were ignored.");
+                break;
+            }
+
+            var ctx = await PlanCoreAsync(w, step.Class, edition, ct);
+            var plan = ctx.Plan;
+            var level = plan.Level;
+            var cl = w.Classes.FirstOrDefault(c => string.Equals(c.Class, step.Class, StringComparison.OrdinalIgnoreCase));
+            if (cl is null)
+            {
+                cl = new ClassLevel { Class = step.Class, Level = 0, Subclass = "" };
+                w.Classes.Add(cl);
+            }
+            cl.Level++;
+
+            if (ctx.Data is null)
+            {
+                warnings.AddRange(plan.Notes);
+                continue;
+            }
+
+            foreach (var n in plan.Notes) warnings.Add(n);
+            hpLevels.Add((ctx.Faces, level == 1 && !isBaseline));
+            foreach (var f in plan.Features)
+                AddFeature(w, f.Name, string.IsNullOrEmpty(f.Source) ? $"{cl.Class} {cl.Level}" : $"{f.Source}, {cl.Class} {cl.Level}");
+            if (level == 1 && !isBaseline) AddStartingProficiencies(w, ctx.Data);
+
+            var dueKeys = plan.Choices.Select(c => c.Key).ToHashSet();
+            foreach (var choice in plan.Choices)
+            {
+                var value = step.Choices.GetValueOrDefault(choice.Key);
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    pending.Add(new PendingChoice(level, choice.Key));
+                    continue;
+                }
+                await ApplyChoiceAsync(w, cl, level, choice, value.Trim(), edition, increases, dropped, ct);
+            }
+
+            var swapOut = step.Choices.GetValueOrDefault("swapOut");
+            var swapIn = step.Choices.GetValueOrDefault("swapIn");
+            if (!string.IsNullOrWhiteSpace(swapOut) && !string.IsNullOrWhiteSpace(swapIn))
+            {
+                if (w.SpellsKnown.RemoveAll(s => string.Equals(s, swapOut.Trim(), StringComparison.OrdinalIgnoreCase)) == 0)
+                    dropped.Add(new DroppedChoice(level, "swapOut", swapOut, "Not a spell the hero knows"));
+                else AddUnique(w.SpellsKnown, swapIn.Trim());
+            }
+
+            foreach (var (key, value) in step.Choices)
+                if (!dueKeys.Contains(key) && key is not ("swapOut" or "swapIn"))
+                    dropped.Add(new DroppedChoice(level, key, value, "Not a choice at this level"));
+        }
+
+        // Ability totals: starting scores plus every recorded increase, capped.
+        foreach (var (level, inc) in increases)
+        {
+            if (!totals.ContainsKey(inc.Key)) continue;
+            var cap = inc.Epic ? 30 : 20;
+            var wanted = totals[inc.Key] + inc.Amount;
+            if (wanted > cap) warnings.Add($"Level {level}: {inc.Key} is capped at {cap}.");
+            totals[inc.Key] = Math.Min(cap, wanted);
+        }
+        w.Strength = totals["STR"]; w.Dexterity = totals["DEX"]; w.Constitution = totals["CON"];
+        w.Intelligence = totals["INT"]; w.Wisdom = totals["WIS"]; w.Charisma = totals["CHA"];
+
+        // Hit points from the final CON modifier, for every level.
+        var conMod = CharacterSheet.Modifier(w.Constitution);
+        var hp = isBaseline ? baselineHp + (conMod - CharacterSheet.Modifier(baselineCon)) * baselineLevel : 0;
+        foreach (var (faces, first) in hpLevels)
+            hp += first ? Math.Max(1, faces + conMod) : Math.Max(1, faces / 2 + 1 + conMod);
+        w.MaxHitPoints = hp;
+
+        ApplySpellStats(w, edition);
+        return new ReplayResult(w, dropped, pending, warnings);
+    }
+
+    private async Task ApplyChoiceAsync(
+        CharacterSheet w, ClassLevel cl, int level, StepChoice choice, string value, DndVersion edition,
+        List<(int Level, AbilityIncrease Inc)> increases, List<DroppedChoice> dropped, CancellationToken ct)
+    {
+        var source = $"{cl.Class} {cl.Level}";
+        switch (choice.Key)
+        {
+            case "subclass":
+                if (choice.Options.Count > 0 && !choice.Options.Any(o => string.Equals(o.Name, value, StringComparison.OrdinalIgnoreCase)))
+                {
+                    dropped.Add(new DroppedChoice(level, choice.Key, value, $"{value} is not in the {Label(edition)} books on file"));
+                    return;
+                }
+                cl.Subclass = value;
+                AddFeature(w, value, $"{choice.Label}, {source}");
+                var sub = await data.GetSubclassAsync(value, edition, ct);
+                if (sub is not null)
+                    foreach (var f in ClassFeatureRefParser.Parse(sub.SubclassFeatures, "subclassFeature").Where(f => f.Level == cl.Level))
+                        AddFeature(w, f.Name, string.IsNullOrEmpty(f.Source) ? $"{value}, {source}" : $"{f.Source}, {value}, {source}");
+                break;
+
+            case "asi":
+            case "epicBoon":
+                var epic = choice.Key == "epicBoon";
+                if (!TryParseAsi(value, epic, out var feat, out var incs, out var error))
+                {
+                    dropped.Add(new DroppedChoice(level, choice.Key, value, error));
+                    return;
+                }
+                if (feat is not null)
+                    AddFeature(w, feat, $"{(epic ? "Epic Boon" : "Feat")}, {source}");
+                foreach (var (key, amount) in incs) increases.Add((level, new AbilityIncrease(key, amount, epic)));
+                break;
+
+            case "skills":
+                foreach (var s in Split(value)) AddUnique(w.SkillProficiencies, s);
+                break;
+
+            case "cantrips":
+            case "spells":
+                foreach (var s in Split(value)) AddUnique(w.SpellsKnown, s);
+                break;
+
+            case "expertise":
+                foreach (var s in Split(value)) AddFeature(w, $"Expertise: {s}", source);
+                break;
+
+            default: // fightingStyle, maneuvers, metamagic, invocations
+                foreach (var s in Split(value)) AddFeature(w, s, $"{choice.Label}, {source}");
+                break;
+        }
+    }
+
+    private static IEnumerable<string> Split(string value) =>
+        value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static void AddUnique(List<string> list, string value)
+    {
+        if (!list.Contains(value, StringComparer.OrdinalIgnoreCase)) list.Add(value);
+    }
+
+    private static void AddFeature(CharacterSheet w, string name, string description)
+    {
+        if (w.Features.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(f.Description, description, StringComparison.OrdinalIgnoreCase))) return;
+        w.Features.Add(new CharacterFeature { Name = name, Description = description });
+    }
+
+    /// <summary>"STR+2", "STR+1,CON+1" or "feat:Name|CON+1" (Epic Boon: "Name|CON+1"). Error text when invalid.</summary>
+    private static bool TryParseAsi(
+        string value, bool epic, out string? feat, out List<(string Key, int Amount)> incs, out string error)
+    {
+        feat = null; incs = []; error = "";
+        var text = value.Trim();
+        string? incText = text;
+        if (epic || text.StartsWith("feat:", StringComparison.OrdinalIgnoreCase))
+        {
+            if (text.StartsWith("feat:", StringComparison.OrdinalIgnoreCase)) text = text[5..];
+            var parts = text.Split('|', 2);
+            feat = parts[0].Trim();
+            incText = parts.Length > 1 ? parts[1] : null;
+            if (feat.Length == 0) { error = "No feat name given"; return false; }
+        }
+        var max = feat is not null ? 1 : 2;
+        if (incText is not null)
+            foreach (var token in Split(incText))
+            {
+                var m = IncreaseRegex().Match(token);
+                if (!m.Success) { error = $"'{token}' is not an ability increase like STR+2"; return false; }
+                incs.Add((m.Groups[1].Value.ToUpperInvariant(), int.Parse(m.Groups[2].Value)));
+            }
+        if (feat is null && incs.Count == 0) { error = "No ability increase given"; return false; }
+        if (incs.Sum(i => i.Amount) > max) { error = $"At most +{max} in total"; return false; }
+        return true;
+    }
+
+    // ---------------------------------------------------------------- derived
+
+    private static void ApplySpellStats(CharacterSheet w, DndVersion edition)
+    {
+        var slots = MulticlassSlotTableSeeder.SlotsForCasterLevel(MulticlassSpellcasting.ResolveSlotSource(w.Classes, edition), edition);
+        var pact = MulticlassSpellcasting.WarlockPact(w.Classes);
+        if (pact is not null) slots[pact.SlotLevel - 1] += pact.SlotCount;
+        w.SpellSlots = slots;
+
+        string? ability = null;
+        foreach (var c in w.Classes)
+        {
+            if (MulticlassSpellcasting.Classify(c) == CasterType.None) continue;
+            ability = MulticlassSpellcasting.SpellcastingAbility(c.Class) ?? MulticlassSpellcasting.SpellcastingAbility(c.Subclass);
+            if (ability is not null) break;
+        }
+        if (ability is null)
+        {
+            w.SpellcastingAbility = "";
+            w.SpellSaveDC = 0;
+            w.SpellAttackBonus = 0;
+            return;
+        }
+        var mod = CharacterSheet.Modifier(ability switch
+        {
+            "Strength" => w.Strength, "Dexterity" => w.Dexterity, "Constitution" => w.Constitution,
+            "Intelligence" => w.Intelligence, "Wisdom" => w.Wisdom, _ => w.Charisma,
+        });
+        w.SpellcastingAbility = ability;
+        w.SpellSaveDC = 8 + w.ProficiencyBonus + mod;
+        w.SpellAttackBonus = w.ProficiencyBonus + mod;
+    }
+
+    private static void AddStartingProficiencies(CharacterSheet w, ClassData cd)
+    {
+        if (cd.Fields.StartingProficiencies is not { ValueKind: JsonValueKind.Object } obj) return;
+        foreach (var (property, list, suffix) in new (string, List<string>, string)[]
+        {
+            ("armor", w.ArmorProficiencies, " armor"),
+            ("weapons", w.WeaponProficiencies, " weapons"),
+            ("tools", w.ToolProficiencies, ""),
+        })
+        {
+            if (!obj.TryGetProperty(property, out var arr) || arr.ValueKind != JsonValueKind.Array) continue;
+            foreach (var e in arr.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String))
+            {
+                var raw = e.GetString()!;
+                var name = raw.Equals("shield", StringComparison.OrdinalIgnoreCase) ? "Shields"
+                    : property == "weapons" && raw is not ("simple" or "martial") ? TitleCase(raw)
+                    : property == "tools" ? TitleCase(raw)
+                    : TitleCase(raw) + suffix;
+                AddUnique(list, name);
+            }
+        }
+    }
+
+    private static void SetTotals(Dictionary<string, int> totals, CharacterSheet s)
+    {
+        totals["STR"] = s.Strength; totals["DEX"] = s.Dexterity; totals["CON"] = s.Constitution;
+        totals["INT"] = s.Intelligence; totals["WIS"] = s.Wisdom; totals["CHA"] = s.Charisma;
+    }
+
+    private static void CopyEngineOwned(CharacterSheet from, CharacterSheet to)
+    {
+        to.Classes = from.Classes;
+        to.Strength = from.Strength; to.Dexterity = from.Dexterity; to.Constitution = from.Constitution;
+        to.Intelligence = from.Intelligence; to.Wisdom = from.Wisdom; to.Charisma = from.Charisma;
+        to.MaxHitPoints = from.MaxHitPoints;
+        to.SpellSlots = from.SpellSlots;
+        to.SpellcastingAbility = from.SpellcastingAbility;
+        to.SpellSaveDC = from.SpellSaveDC;
+        to.SpellAttackBonus = from.SpellAttackBonus;
+        to.SpellsKnown = from.SpellsKnown;
+        to.Features = from.Features;
+        to.ArmorProficiencies = from.ArmorProficiencies;
+        to.WeaponProficiencies = from.WeaponProficiencies;
+        to.ToolProficiencies = from.ToolProficiencies;
+        to.SkillProficiencies = from.SkillProficiencies;
+        to.Languages = from.Languages;
+    }
+
+    private static CharacterSheet Clone(CharacterSheet sheet) =>
+        JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(sheet))!;
+}
