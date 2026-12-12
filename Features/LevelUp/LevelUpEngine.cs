@@ -550,7 +550,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         var old = step.Class;
         step.Class = target;
         var result = await ReplayAsync(w, edition, ct);
-        return Relabel(result, new HashSet<int> { level }, old);
+        return Forget(Relabel(result, new HashSet<int> { level }, old));
     }
 
     /// <summary>Gives every level taken in <paramref name="removed"/> to <paramref name="reassignTo"/> and replays. Choices
@@ -572,7 +572,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         var old = steps[0].Class;
         foreach (var s in steps) s.Class = target;
         var result = await ReplayAsync(w, edition, ct);
-        return Relabel(result, levels, old);
+        return Forget(Relabel(result, levels, old));
     }
 
     private async Task<string> ResolveClassNameAsync(string name, DndVersion edition, CancellationToken ct)
@@ -582,6 +582,16 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         if (known is null || await data.GetClassAsync(known, edition, ct) is null)
             throw new ArgumentException($"{name} is not in the {Label(edition)} books on file.", nameof(name));
         return known;
+    }
+
+    /// <summary>A class edit reports the answers it could not keep once, then forgets them: they are removed from the
+    /// returned sheet's level history, so later replays do not report them again and a class added back later starts
+    /// fresh. Only the edit methods call this; a plain replay never prunes.</summary>
+    private static ReplayResult Forget(ReplayResult result)
+    {
+        foreach (var d in result.Dropped)
+            result.Sheet.LevelHistory.FirstOrDefault(s => s.Level == d.Level)?.Choices.Remove(d.Key);
+        return result;
     }
 
     /// <summary>A choice dropped from a step whose class was changed says which class level was removed.</summary>

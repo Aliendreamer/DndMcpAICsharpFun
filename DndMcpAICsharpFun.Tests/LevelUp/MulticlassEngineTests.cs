@@ -426,9 +426,32 @@ public sealed class MulticlassEngineTests
 
         JsonSerializer.Serialize(again.Sheet).Should().Be(JsonSerializer.Serialize(removed.Sheet));
         JsonSerializer.Serialize(thrice.Sheet).Should().Be(JsonSerializer.Serialize(removed.Sheet));
-        // The history keeps the unusable answers, so every replay lists them again (same keys, same levels).
-        again.Dropped.Select(d => (d.Level, d.Key)).Should().Equal(removed.Dropped.Select(d => (d.Level, d.Key)));
+        removed.Dropped.Should().NotBeEmpty();   // the edit reports them once ...
+        again.Dropped.Should().BeEmpty();        // ... and a later replay does not
+        thrice.Dropped.Should().BeEmpty();
         again.Pending.Should().Equal(removed.Pending);
+    }
+
+    [Fact]
+    public async Task DroppedAnswers_AreListedOnceAndForgotten_SoReAddingTheClassStartsFresh()
+    {
+        var engine = Engine();
+        var removed = await engine.RemoveClassAsync(Paladin6Sorcerer2(), "Sorcerer", "Paladin", DndVersion.Edition2014, Ct);
+        removed.Dropped.Select(d => d.Key).Should().Contain(["subclass", "cantrips", "spells"]);
+        removed.Sheet.LevelHistory.Single(s => s.Level == 7).Choices.Should().BeEmpty();
+        removed.Sheet.LevelHistory.Single(s => s.Level == 8).Choices.Should().BeEmpty();
+
+        // The next level (a plain step) and a plain replay report nothing.
+        var next = await engine.ApplyStepAsync(removed.Sheet, Step(0, "Paladin"), DndVersion.Edition2014, Ct);
+        next.Dropped.Should().BeEmpty();
+        (await engine.ReplayAsync(removed.Sheet, DndVersion.Edition2014, Ct)).Dropped.Should().BeEmpty();
+
+        // Taking Sorcerer again at level 8 does not bring the old Sorcerer answers back.
+        var back = await engine.ChangeStepClassAsync(removed.Sheet, 8, "Sorcerer", DndVersion.Edition2014, Ct);
+        back.Sheet.Classes.Select(c => (c.Class, c.Level)).Should().Equal(("Paladin", 7), ("Sorcerer", 1));
+        back.Sheet.SpellsKnown.Should().BeEmpty();
+        back.Pending.Select(p => (p.Level, p.Key)).Should().Contain([(8, "subclass"), (8, "cantrips"), (8, "spells")]);
+        back.Dropped.Should().BeEmpty();
     }
 
     [Fact]

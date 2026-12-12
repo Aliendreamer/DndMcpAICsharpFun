@@ -120,6 +120,23 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SavedEdit_ForgetsDroppedAnswers_SoTheNextLevelReportsNone()
+    {
+        var id = await FighterRogueAsync();
+
+        var edit = await Service().RemoveClassAsync(id, Owner, "Rogue", "Fighter", Ct);
+
+        edit.Dropped.Should().Contain(d => d.Key == "multiclassSkills");
+        (await LatestAsync(id)).LevelHistory.Single(s => s.Level == 2).Choices.Should().NotContainKey("multiclassSkills");
+        var plan = (await Service().NextAsync(id, Owner, Ct))!;
+        var step = new LevelStep { Class = "Fighter" };
+        foreach (var c in plan.Choices) step.Choices[c.Key] = c.Options.FirstOrDefault()?.Name ?? "x";
+        var next = await Service().CommitStepAsync(id, Owner, 2, step, Ct);
+        next.Dropped.Should().BeEmpty();
+        next.Sheet.Level.Should().Be(3);
+    }
+
+    [Fact]
     public async Task RefusedEdit_SavesNothing()
     {
         var id = await FighterRogueAsync();
