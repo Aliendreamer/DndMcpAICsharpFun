@@ -22,7 +22,8 @@ public sealed class LevelUpAdviceService(
     HeroRepository heroes,
     IEntityRetrievalService retrieval,
     LevelUpPlanner planner,
-    EntityOptionProvider options)
+    EntityOptionProvider options,
+    DndMcpAICsharpFun.Features.LevelUp.IClassDataSource? classData = null)
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
@@ -90,13 +91,16 @@ public sealed class LevelUpAdviceService(
 
         if (considerDip)
         {
+            // The multiclass rules come from the class data; a class without them is never offered as a dip.
+            var rules = await MulticlassRules.LoadAsync(
+                classData, [.. MulticlassRules.KnownClassesFor(campaignEdition), .. existingClassNames], campaignEdition, ct);
             foreach (var known in MulticlassRules.KnownClassesFor(campaignEdition))
             {
                 if (targetClass is not null && !string.Equals(known, targetClass, StringComparison.OrdinalIgnoreCase))
                     continue; // targetClass scopes dip candidates too — no whole-roster ballooning
                 if (existingClassNames.Any(c => string.Equals(c, known, StringComparison.OrdinalIgnoreCase)))
                     continue;
-                if (!MulticlassRules.CanMulticlassInto(known, sheet, campaignEdition).Allowed)
+                if (!MulticlassRules.CanMulticlassInto(known, sheet, rules).Allowed)
                     continue; // ineligible dips are excluded — never recommended, never fabricated
                 candidateClasses.Add((known, true));
             }

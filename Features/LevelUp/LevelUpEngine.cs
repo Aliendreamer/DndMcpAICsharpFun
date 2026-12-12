@@ -118,6 +118,23 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 with { Taken = taken });
         }
 
+        // Taking a class the hero lacks while already having another: the book's skill and tool picks for that class.
+        if (existing is null && sheet.Classes.Count > 0 && MulticlassRules.Parse(cd.Fields, edition) is { } multiclass)
+        {
+            if (multiclass.Skills is { Count: > 0 } skillPick)
+            {
+                var owned = sheet.SkillProficiencies.Concat(sheet.Origin?.Skills ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                Add(Make("multiclassSkills", OpenChoiceKind.ClassSpecific,
+                    $"Choose {skillPick.Count} skill{(skillPick.Count == 1 ? "" : "s")} (multiclassing into {cd.Name})", skillPick.Count,
+                    [.. skillPick.From.Select(s => new CitedOption(s.ToLowerInvariant(), TitleCase(s), $"{cd.Name} multiclass skills"))])
+                    with { Taken = owned });
+            }
+            var toolCount = multiclass.ToolPicks.Sum(p => p.Count);
+            if (toolCount > 0)
+                Add(Make("multiclassTools", OpenChoiceKind.ClassSpecific,
+                    $"Choose {toolCount} {string.Join(" / ", multiclass.ToolPicks.Select(p => p.Kind))} (multiclassing into {cd.Name})", toolCount, []));
+        }
+
         var epicBoon = edition == DndVersion.Edition2024
             && (classLevel == 19 || delta.FeaturesGained.Any(f => f.Name.Contains("Epic Boon", StringComparison.OrdinalIgnoreCase)));
 
@@ -290,7 +307,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         if (missing.Count > 0)
             throw new ArgumentException($"Missing choice(s) for this level: {string.Join(", ", missing)}.", nameof(step));
 
-        foreach (var c in plan.Choices.Where(c => !c.FreeText && c.Key is not ("asi" or "epicBoon")))
+        foreach (var c in plan.Choices.Where(c => (!c.FreeText || c.Key == "multiclassTools") && c.Key is not ("asi" or "epicBoon")))
         {
             var given = Split(step.Choices[c.Key]).Count();
             if (given != c.Count)
@@ -411,7 +428,8 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             var multiclassEntry = cl is null && w.Classes.Count > 0;
             if (multiclassEntry)
             {
-                var check = MulticlassRules.CanMulticlassInto(step.Class, ScoresAt(totals, increases, w.Classes), edition);
+                var infos = await MulticlassRules.LoadAsync(data, [step.Class, .. w.Classes.Select(c => c.Class)], edition, ct);
+                var check = MulticlassRules.CanMulticlassInto(step.Class, ScoresAt(totals, increases, w.Classes), infos);
                 if (!check.Allowed)
                     warnings.Add($"Level {level}: {step.Class} is taken without meeting its multiclass prerequisites ({check.Reason.TrimEnd('.')}).");
             }
@@ -430,7 +448,8 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 warnings.AddRange(plan.Notes);
                 continue;
             }
-            if (multiclassEntry) AddMulticlassProficiencies(w, step.Class, edition);
+            if (multiclassEntry && MulticlassRules.Parse(ctx.Data.Fields, edition) is { } gained)
+                AddMulticlassProficiencies(w, gained);
 
             foreach (var n in plan.Notes.Where(n => ctx.Informational?.Contains(n) != true)) warnings.Add(n);
             hpLevels.Add((ctx.Faces, level == 1 && !isBaseline));
@@ -499,10 +518,12 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
 
     /// <summary>Every class of the edition, and whether the hero may take a level in it now: a class the hero already
     /// has is always open; any other needs the ability scores of the new class and of every current class.</summary>
-    public IReadOnlyList<ClassOption> ClassOptions(CharacterSheet sheet, DndVersion edition)
+    public async Task<IReadOnlyList<ClassOption>> ClassOptionsAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct)
     {
         var options = new List<ClassOption>();
-        foreach (var name in MulticlassRules.KnownClassesFor(edition))
+        var known = MulticlassRules.KnownClassesFor(edition);
+        var infos = await MulticlassRules.LoadAsync(data, [.. known, .. sheet.Classes.Select(c => c.Class)], edition, ct);
+        foreach (var name in known)
         {
             if (sheet.Classes.Count == 0
                 || sheet.Classes.Any(c => string.Equals(c.Class, name, StringComparison.OrdinalIgnoreCase)))
@@ -510,7 +531,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 options.Add(new ClassOption(name, true, ""));
                 continue;
             }
-            var check = MulticlassRules.CanMulticlassInto(name, sheet, edition);
+            var check = MulticlassRules.CanMulticlassInto(name, sheet, infos);
             var reason = check.Allowed ? "" : check.Reason.Replace("Requires ", "needs ", StringComparison.Ordinal).TrimEnd('.');
             options.Add(new ClassOption(name, check.Allowed, reason));
         }
@@ -591,19 +612,13 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         };
     }
 
-    /// <summary>The reduced proficiencies a class gives when it is not the hero's first class. A "one skill" or
-    /// "one musical instrument" pick is a typed choice on the Sheet tab, not something the engine invents.</summary>
-    private static void AddMulticlassProficiencies(CharacterSheet w, string className, DndVersion edition)
+    /// <summary>The fixed reduced proficiencies a class gives when it is not the hero's first class (armor, weapons, tools
+    /// the book names). The skill and tool picks are step choices ("multiclassSkills", "multiclassTools").</summary>
+    private static void AddMulticlassProficiencies(CharacterSheet w, MulticlassRules.MulticlassInfo gained)
     {
-        foreach (var raw in MulticlassRules.MulticlassProficiencies(className, edition))
-        {
-            if (raw.StartsWith("one ", StringComparison.OrdinalIgnoreCase)) continue;
-            if (raw.EndsWith("armor", StringComparison.OrdinalIgnoreCase)) AddUnique(w.ArmorProficiencies, Cap(raw));
-            else if (raw.Equals("shields", StringComparison.OrdinalIgnoreCase)) AddUnique(w.ArmorProficiencies, "Shields");
-            else if (raw.EndsWith("weapons", StringComparison.OrdinalIgnoreCase) || raw.Equals("shortswords", StringComparison.OrdinalIgnoreCase))
-                AddUnique(w.WeaponProficiencies, Cap(raw));
-            else AddUnique(w.ToolProficiencies, TitleCase(raw));
-        }
+        foreach (var armor in gained.Armor) AddUnique(w.ArmorProficiencies, Cap(armor));
+        foreach (var weapon in gained.Weapons) AddUnique(w.WeaponProficiencies, Cap(weapon));
+        foreach (var tool in gained.Tools) AddUnique(w.ToolProficiencies, TitleCase(tool));
 
         static string Cap(string s) => char.ToUpperInvariant(s[0]) + s[1..];
     }
@@ -685,6 +700,21 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
 
             case "skills":
                 foreach (var s in Split(value)) AddUnique(w.SkillProficiencies, s);
+                break;
+
+            case "multiclassSkills":
+                foreach (var s in Split(value))
+                {
+                    if (choice.Options.Count > 0 && !choice.Options.Any(o => string.Equals(o.Name, s, StringComparison.OrdinalIgnoreCase)))
+                        dropped.Add(new DroppedChoice(level, choice.Key, s, $"{s} is not a skill {cl.Class} offers when multiclassing"));
+                    else if (w.SkillProficiencies.Contains(s, StringComparer.OrdinalIgnoreCase))
+                        dropped.Add(new DroppedChoice(level, choice.Key, s, $"{s} is already a skill of the hero; pick another"));
+                    else AddUnique(w.SkillProficiencies, s);
+                }
+                break;
+
+            case "multiclassTools":
+                foreach (var s in Split(value)) AddUnique(w.ToolProficiencies, s);
                 break;
 
             case "cantrips":

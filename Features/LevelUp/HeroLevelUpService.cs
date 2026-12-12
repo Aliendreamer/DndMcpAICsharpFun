@@ -51,10 +51,10 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
     }
 
     /// <summary>The classes the hero may take its next level in, with the reason a closed one is closed.</summary>
-    public async Task<IReadOnlyList<ClassOption>> ClassOptionsAsync(long heroId, long userId)
+    public async Task<IReadOnlyList<ClassOption>> ClassOptionsAsync(long heroId, long userId, CancellationToken ct)
     {
         var (sheet, edition) = await LoadAsync(heroId, userId);
-        return engine.ClassOptions(sheet, edition);
+        return await engine.ClassOptionsAsync(sheet, edition, ct);
     }
 
     /// <summary>Makes the step at <paramref name="level"/> a level of <paramref name="newClass"/>, replays, and saves one

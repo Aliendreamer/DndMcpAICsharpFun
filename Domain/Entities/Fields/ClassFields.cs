@@ -18,4 +18,5 @@ public sealed record ClassFields(
     [property: JsonPropertyName("casterProgression")] string? CasterProgression = null,
     [property: JsonPropertyName("cantripProgression")] JsonElement? CantripProgression = null,
     [property: JsonPropertyName("spellsKnownProgression")] JsonElement? SpellsKnownProgression = null,
-    [property: JsonPropertyName("subclassTableGroups")] JsonElement? SubclassTableGroups = null);
+    [property: JsonPropertyName("subclassTableGroups")] JsonElement? SubclassTableGroups = null,
+    [property: JsonPropertyName("primaryAbility")] JsonElement? PrimaryAbility = null);

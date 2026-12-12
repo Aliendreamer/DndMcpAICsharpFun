@@ -273,7 +273,8 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var dbf = DbFactory();
         heroes = new HeroRepository(dbf, TimeProvider.System);
         retrieval ??= new FakeEntityRetrievalService();
-        return new LevelUpAdviceService(heroes, retrieval, new LevelUpPlanner(), new EntityOptionProvider(retrieval));
+        return new LevelUpAdviceService(heroes, retrieval, new LevelUpPlanner(), new EntityOptionProvider(retrieval),
+            new DndMcpAICsharpFun.Tests.Resolution.MulticlassFixtures.FixtureClassData());
     }
 
     /// <summary>

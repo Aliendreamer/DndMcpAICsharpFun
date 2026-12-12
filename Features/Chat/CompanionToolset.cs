@@ -25,7 +25,8 @@ public sealed class CompanionToolset(
     DowntimeService downtimeService,
     DndMcpAICsharpFun.Features.Npc.NpcGenerationService npcGenerationService,
     DndMcpAICsharpFun.Features.SessionPrep.SessionPrepService sessionPrepService,
-    DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaignRepository = null)
+    DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaignRepository = null,
+    DndMcpAICsharpFun.Features.LevelUp.IClassDataSource? classData = null)
     : DndMcpAICsharpFun.Features.Mcp.ICompanionTools
 {
     /// <summary>The edition a campaign tool works in: the caller's own campaign's, else the chat's.</summary>
@@ -81,7 +82,7 @@ public sealed class CompanionToolset(
         toolList.Add(AIFunctionFactory.Create(
             (long heroSnapshotId, string targetClass, CancellationToken toolCt) =>
                 resolutionService.ResolveMulticlassValidityForUserAsync(
-                    heroSnapshotId, uid, targetClass, edition, toolCt),
+                    heroSnapshotId, uid, targetClass, edition, classData, toolCt),
             name: "multiclass_prerequisites",
             description: "Check whether the signed-in user's hero snapshot may multiclass into a " +
                 "given class (targetClass, e.g. \"Rogue\"). Returns allowed/not-allowed with the " +

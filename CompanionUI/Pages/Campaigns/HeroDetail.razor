@@ -11,6 +11,7 @@
 @inject HeroRepository HeroRepo
 @inject CampaignRepository CampaignRepo
 @inject NavigationManager Nav
+@inject DndMcpAICsharpFun.Features.LevelUp.IClassDataSource ClassData
 @inject DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService CritiqueSvc
 
 <PageTitle>@(_hero?.Name ?? "Hero")</PageTitle>
@@ -145,11 +146,11 @@ else
                                     <button type="button" @onclick="() => RemoveClass(idx)">Remove</button>
                                     @if (idx > 0)
                                     {
-                                        var check = MulticlassRules.CanMulticlassInto(_editSheet.Classes[idx].Class, _editSheet, _edition);
+                                        var check = MulticlassRules.CanMulticlassInto(_editSheet.Classes[idx].Class, _editSheet, _rules);
                                         <span class="advisory @(check.Allowed ? "advisory-ok" : "advisory-warn")">
                                             @(check.Allowed ? "✓ multiclass allowed" : $"⚠ {check.Reason}")
                                         </span>
-                                        var profs = MulticlassRules.MulticlassProficiencies(_editSheet.Classes[idx].Class, _edition);
+                                        var profs = _rules(_editSheet.Classes[idx].Class) is { } rule ? MulticlassRules.Proficiencies(rule) : [];
                                         <span class="advisory advisory-prof">
                                             @(profs.Count == 0 ? "" : $"grants: {string.Join(", ", profs)}")
                                         </span>
@@ -654,8 +655,20 @@ else
         }
     }
 
-    private void EnterEdit()
+    // The multiclass rules of the edition's classes, from the class data in the books (empty when it can't be read).
+    private Func<string, MulticlassRules.MulticlassInfo?> _rules = _ => null;
+
+    private async Task EnterEdit()
     {
+        try
+        {
+            _rules = await MulticlassRules.LoadAsync(
+                ClassData, MulticlassRules.KnownClassesFor(_edition), _edition, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            _rules = _ => null;
+        }
         var src = _hero!.LatestSnapshot?.Sheet ?? new CharacterSheet();
         _editSheet = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(src))!;
         _editSheet.WornArmor ??= new();

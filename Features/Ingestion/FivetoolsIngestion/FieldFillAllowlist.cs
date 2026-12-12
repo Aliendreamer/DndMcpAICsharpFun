@@ -11,7 +11,7 @@ public static class FieldFillAllowlist
     private static readonly FrozenDictionary<EntityType, IReadOnlySet<string>> Map =
         new Dictionary<EntityType, IReadOnlySet<string>>
         {
-            [EntityType.Class] = Set("hd", "classFeatures", "subclassTitle", "proficiency", "spellcastingAbility", "casterProgression", "classTableGroups", "startingProficiencies", "multiclassing",
+            [EntityType.Class] = Set("hd", "classFeatures", "subclassTitle", "proficiency", "spellcastingAbility", "casterProgression", "classTableGroups", "startingProficiencies", "multiclassing", "primaryAbility",
                 "cantripProgression", "spellsKnownProgression", "preparedSpells", "spellsKnownProgressionFixed"),
             [EntityType.Subclass] = Set("subclassFeatures", "subclassTableGroups", "spellcastingAbility", "casterProgression",
                 "cantripProgression", "spellsKnownProgression"),
@@ -33,7 +33,9 @@ public static class FieldFillAllowlist
     /// the extractor never reads); every other programmatic type stays skipped.</summary>
     private static readonly IReadOnlySet<string> ProgressionSubset = Set(
         "casterProgression", "cantripProgression", "spellsKnownProgression", "preparedSpells",
-        "spellsKnownProgressionFixed", "subclassTableGroups", "spellcastingAbility");
+        "spellsKnownProgressionFixed", "subclassTableGroups", "spellcastingAbility",
+        // The multiclass rules (2014 requirements + proficienciesGained; 2024 primaryAbility), read by MulticlassRules.
+        "multiclassing", "primaryAbility");
 
     public static IReadOnlySet<string>? For(EntityType type) => Map.TryGetValue(type, out var s) ? s : null;
 

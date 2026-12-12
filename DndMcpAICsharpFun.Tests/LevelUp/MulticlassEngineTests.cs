@@ -6,18 +6,20 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Tests.Resolution;
 
 namespace DndMcpAICsharpFun.Tests.LevelUp;
 
 public sealed class MulticlassEngineTests
 {
     /// <summary>Class fields from the real 2014 canonical book; progression rows are hand-written.</summary>
-    private sealed class FakeClassData : IClassDataSource
+    internal sealed class FakeClassData : IClassDataSource
     {
-        private static readonly string[] Names = ["Fighter", "Wizard", "Sorcerer", "Cleric", "Paladin", "Warlock", "Rogue"];
+        private static readonly string[] Names = ["Fighter", "Wizard", "Sorcerer", "Cleric", "Paladin", "Warlock", "Rogue", "Bard", "Barbarian"];
         private readonly Dictionary<string, ClassData> _classes = [];
 
-        public FakeClassData()
+        /// <param name="withoutRules">A class whose multiclass fields are left out, like a class the books don't carry them for.</param>
+        public FakeClassData(string? withoutRules = null)
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "books", "canonical"))) dir = dir.Parent;
@@ -27,7 +29,11 @@ public sealed class MulticlassEngineTests
                 if (e.GetProperty("type").GetString() != "Class") continue;
                 var name = e.GetProperty("name").GetString()!;
                 if (!Names.Contains(name)) continue;
-                _classes[name] = new ClassData(name, DndVersion.Edition2014, e.GetProperty("fields").Deserialize<ClassFields>()!, Table(name));
+                var fields = e.GetProperty("fields").Deserialize<ClassFields>()!;
+                // The multiclass rules exactly as 5etools has them (what the field-fill puts on the canonical class).
+                var rules = name == withoutRules ? null : MulticlassFixtures.Fields(name, DndVersion.Edition2014);
+                fields = fields with { Multiclassing = rules?.Multiclassing, PrimaryAbility = rules?.PrimaryAbility };
+                _classes[name] = new ClassData(name, DndVersion.Edition2014, fields, Table(name));
             }
         }
 
@@ -63,7 +69,7 @@ public sealed class MulticlassEngineTests
         }
     }
 
-    private static LevelUpEngine Engine() => new(new FakeClassData(), new LevelUpPlanner());
+    private static LevelUpEngine Engine(string? withoutRules = null) => new(new FakeClassData(withoutRules), new LevelUpPlanner());
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -86,12 +92,12 @@ public sealed class MulticlassEngineTests
     }
 
     [Fact]
-    public void Charisma12_SorcererNotOffered_NeedsCharisma13()
+    public async Task Charisma12_SorcererNotOffered_NeedsCharisma13()
     {
         var sheet = new CharacterSheet { Strength = 15, Dexterity = 10, Constitution = 14, Intelligence = 10, Wisdom = 10, Charisma = 12 };
         sheet.SetSingleClass("Fighter", "Champion", 3);
 
-        var options = Engine().ClassOptions(sheet, DndVersion.Edition2014);
+        var options = await Engine().ClassOptionsAsync(sheet, DndVersion.Edition2014, Ct);
 
         var sorcerer = options.Single(o => o.Class == "Sorcerer");
         sorcerer.Allowed.Should().BeFalse();
@@ -101,12 +107,12 @@ public sealed class MulticlassEngineTests
     }
 
     [Fact]
-    public void Multiclass2014_RequiresCurrentClassPrereq()
+    public async Task Multiclass2014_RequiresCurrentClassPrereq()
     {
         var sheet = new CharacterSheet { Strength = 12, Dexterity = 14, Constitution = 14, Intelligence = 10, Wisdom = 10, Charisma = 10 };
         sheet.SetSingleClass("Barbarian", "", 3);
 
-        var rogue = Engine().ClassOptions(sheet, DndVersion.Edition2014).Single(o => o.Class == "Rogue");
+        var rogue = (await Engine().ClassOptionsAsync(sheet, DndVersion.Edition2014, Ct)).Single(o => o.Class == "Rogue");
 
         rogue.Allowed.Should().BeFalse();
         rogue.Reason.Should().Contain("Strength 13").And.Contain("Barbarian");
@@ -185,6 +191,106 @@ public sealed class MulticlassEngineTests
         result.Warnings.Should().NotContain(w => w.Contains("prerequisites"));
         // The second class only brings the reduced multiclass proficiencies.
         result.Sheet.ArmorProficiencies.Should().BeEquivalentTo("Light armor", "Medium armor", "Shields");
+    }
+
+    private static async Task<CharacterSheet> Fighter1Async(LevelUpEngine engine, AbilityScores scores)
+    {
+        var start = Practice(scores);
+        var made = await engine.ApplyStepAsync(start,
+            Step(0, "Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")), DndVersion.Edition2014, Ct);
+        return made.Sheet;
+    }
+
+    /// <summary>A step answering every due choice of the plan (first options), with the given overrides.</summary>
+    private static async Task<LevelStep> AnsweredAsync(
+        LevelUpEngine engine, CharacterSheet sheet, string cls, params (string Key, string Value)[] overrides)
+    {
+        var plan = await engine.PlanStepAsync(sheet, cls, DndVersion.Edition2014, Ct);
+        var step = new LevelStep { Class = cls };
+        foreach (var c in plan.Choices)
+            step.Choices[c.Key] = c.Key == "expertise" ? "Athletics,Perception"
+                : string.Join(",", c.Options.Take(c.Count).Select(o => o.Name).DefaultIfEmpty("Typed pick"));
+        foreach (var (k, v) in overrides) step.Choices[k] = v;
+        return step;
+    }
+
+    [Fact]
+    public async Task MulticlassIntoRogue_SkillPickFromTheBook_RequiredAndValidated()
+    {
+        var engine = Engine();
+        var fighter = await Fighter1Async(engine, new AbilityScores(15, 13, 14, 10, 10, 10));
+
+        var plan = await engine.PlanStepAsync(fighter, "Rogue", DndVersion.Edition2014, Ct);
+        var pick = plan.Choices.Single(c => c.Key == "multiclassSkills");
+        pick.Count.Should().Be(1);
+        pick.Options.Select(o => o.Name).Should().Contain(["Stealth", "Acrobatics"]).And.HaveCount(11);
+        pick.Taken.Should().Contain("Athletics");
+        // Thieves' tools are fixed, so no tool pick.
+        plan.Choices.Should().NotContain(c => c.Key == "multiclassTools");
+
+        // Unanswered: the replay lists it as pending.
+        var pending = await engine.ReplayAsync(Practice(new AbilityScores(15, 13, 14, 10, 10, 10),
+            Step(1, "Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")), Step(2, "Rogue")),
+            DndVersion.Edition2014, Ct);
+        pending.Pending.Should().Contain(new PendingChoice(2, "multiclassSkills"));
+
+        var ok = await engine.ApplyStepAsync(fighter, await AnsweredAsync(engine, fighter, "Rogue", ("multiclassSkills", "Stealth")), DndVersion.Edition2014, Ct);
+        ok.Sheet.SkillProficiencies.Should().Contain("Stealth");
+        ok.Sheet.ToolProficiencies.Should().Contain("Thieves' Tools");
+        ok.Sheet.ArmorProficiencies.Should().Contain("Light armor");
+        ok.Pending.Should().BeEmpty();
+
+        // Server-side checks: a skill the hero has, one the class does not offer, the wrong number, none at all.
+        var owned = async () => await engine.ApplyStepAsync(fighter, await AnsweredAsync(engine, fighter, "Rogue", ("multiclassSkills", "Athletics")), DndVersion.Edition2014, Ct);
+        var foreign = async () => await engine.ApplyStepAsync(fighter, await AnsweredAsync(engine, fighter, "Rogue", ("multiclassSkills", "Arcana")), DndVersion.Edition2014, Ct);
+        var tooMany = async () => await engine.ApplyStepAsync(fighter, await AnsweredAsync(engine, fighter, "Rogue", ("multiclassSkills", "Stealth,Acrobatics")), DndVersion.Edition2014, Ct);
+        var none = async () => await engine.ApplyStepAsync(fighter, await AnsweredAsync(engine, fighter, "Rogue", ("multiclassSkills", "")), DndVersion.Edition2014, Ct);
+        await owned.Should().ThrowAsync<ArgumentException>();
+        await foreign.Should().ThrowAsync<ArgumentException>().WithMessage("*Arcana*");
+        await tooMany.Should().ThrowAsync<ArgumentException>().WithMessage("*needs 1 pick*");
+        await none.Should().ThrowAsync<ArgumentException>().WithMessage("*Missing choice*");
+    }
+
+    [Fact]
+    public async Task MulticlassIntoBard_InstrumentIsAFreeTextPick()
+    {
+        var engine = Engine();
+        var fighter = await Fighter1Async(engine, new AbilityScores(15, 13, 14, 10, 10, 13));
+
+        var plan = await engine.PlanStepAsync(fighter, "Bard", DndVersion.Edition2014, Ct);
+        var tools = plan.Choices.Single(c => c.Key == "multiclassTools");
+        tools.FreeText.Should().BeTrue();
+        tools.Count.Should().Be(1);
+        tools.Options.Should().BeEmpty();
+        plan.Choices.Should().Contain(c => c.Key == "multiclassSkills");
+
+        var ok = await engine.ApplyStepAsync(fighter,
+            await AnsweredAsync(engine, fighter, "Bard", ("multiclassTools", "Lute"), ("multiclassSkills", "Stealth")), DndVersion.Edition2014, Ct);
+        ok.Sheet.ToolProficiencies.Should().Contain("Lute");
+        ok.Sheet.SkillProficiencies.Should().Contain("Stealth");
+
+        var two = async () => await engine.ApplyStepAsync(fighter,
+            await AnsweredAsync(engine, fighter, "Bard", ("multiclassTools", "Lute,Flute"), ("multiclassSkills", "Stealth")), DndVersion.Edition2014, Ct);
+        await two.Should().ThrowAsync<ArgumentException>().WithMessage("*needs 1 pick*");
+    }
+
+    [Fact]
+    public async Task ClassWithoutRulesInTheBooks_IsClosedAndWarned()
+    {
+        var engine = Engine(withoutRules: "Rogue");
+        var sheet = Practice(new AbilityScores(15, 18, 14, 10, 10, 10),
+            Step(1, "Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")), Step(2, "Rogue", ("multiclassSkills", "Stealth")));
+
+        var replay = await engine.ReplayAsync(sheet, DndVersion.Edition2014, Ct);
+        replay.Warnings.Should().Contain(w => w.Contains("rules for Rogue aren't in the books on file"));
+
+        var options = await engine.ClassOptionsAsync(replay.Sheet, DndVersion.Edition2014, Ct);
+        options.Single(o => o.Class == "Rogue").Allowed.Should().BeTrue("the hero already has Rogue");
+        var fighterOnly = await engine.ClassOptionsAsync(
+            (await Fighter1Async(engine, new AbilityScores(15, 18, 14, 10, 10, 10))), DndVersion.Edition2014, Ct);
+        var closed = fighterOnly.Single(o => o.Class == "Rogue");
+        closed.Allowed.Should().BeFalse();
+        closed.Reason.Should().Contain("aren't in the books on file");
     }
 
     [Fact]

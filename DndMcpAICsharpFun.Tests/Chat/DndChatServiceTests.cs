@@ -263,7 +263,8 @@ public sealed class DndChatServiceTests : IDisposable
                 downtimeService ?? BuildDowntimeService(),
                 npcGenerationService ?? BuildNpcGenerationService(),
                 sessionPrepService ?? BuildSessionPrepService(),
-                campaignRepository),
+                campaignRepository,
+                new DndMcpAICsharpFun.Tests.Resolution.MulticlassFixtures.FixtureClassData()),
             queryRouter ?? BuildQueryRouter(enabled: false),
             null,
             notesWriter,
@@ -1953,7 +1954,7 @@ public sealed class DndChatServiceTests : IDisposable
 
         var result = await tool.InvokeAsync(ToArgs(new { heroSnapshotId = 0L, targetClass = "Artificer" }), CancellationToken.None);
 
-        result!.ToString().Should().Contain("not in the 2024 rules");
+        result!.ToString().Should().Contain("aren't in the books on file");
     }
 
     [Fact]
