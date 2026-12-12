@@ -195,6 +195,48 @@ Blazor pages: creation `/heroes/new`, hero page also at `/heroes/{id}`, a level-
 - [ ] **Steps 2–4:** run → FAIL, implement, run → PASS.
 - [ ] **Step 5: Commit** `feat(levelup): deterministic level-up engine (single class)`.
 
+### Task 4b: Spell progressions in the book data (owner decision 2026-12-12)
+
+Why: the book extractor builds classes/subclasses from PDF text and never reads their spellcasting tables, and the
+5etools fill-fields step skips every `programmatic` entity, so `cantripProgression`/`spellsKnownProgression`/
+`casterProgression`/`subclassTableGroups` are missing from `books/canonical/*.json` (all 174 subclasses; most classes).
+The fix lives in the data so a Qdrant rebuild reproduces it.
+
+**Files:**
+
+- Modify: `Features/Ingestion/FivetoolsIngestion/FieldFillAllowlist.cs`, `EntityFieldFillService.cs`,
+  `Domain/Entities/Fields/ClassFields.cs`, `Domain/Entities/Fields/SubclassFields.cs`, `Features/LevelUp/LevelUpEngine.cs`
+- Delete: `Features/LevelUp/ThirdCasterTables.cs` (and its tests become data-driven)
+- Modify (data): `books/canonical/<official books>.json` via `POST /admin/books/{id}/fill-fields` (or the service directly)
+- Test: `DndMcpAICsharpFun.Tests/Entities/Admin/EntityFieldFillServiceTests.cs`, `.../LevelUp/LevelUpEngineTests.cs`
+
+**Interfaces / rules:**
+
+- Allowlist: Class adds `cantripProgression`, `spellsKnownProgression`, `preparedSpells`, `spellsKnownProgressionFixed`;
+  Subclass adds `cantripProgression`, `spellsKnownProgression`.
+- `EntityFieldFillService`: programmatic entities of type Class or Subclass ARE filled, but only with the
+  progression subset (`casterProgression`, `cantripProgression`, `spellsKnownProgression`, `preparedSpells`,
+  `spellsKnownProgressionFixed`, `subclassTableGroups`, `spellcastingAbility`) and only when missing — never
+  overwriting. Other programmatic types stay skipped.
+- `ClassFields`/`SubclassFields` expose `CasterProgression`, `CantripProgression`, `SpellsKnownProgression`,
+  `SubclassTableGroups` (JsonElement where shapes vary).
+- Engine: Eldritch Knight / Arcane Trickster (and any subclass with progression data) read counts from
+  `SubclassFields` — 2014 `cantripProgression`/`spellsKnownProgression`, 2024 the `subclassTableGroups` "Spells
+  Prepared" column; class tables keep priority for classes. Cite the subclass entity's source.
+- Run fill-fields for the official books (phb14, phb24, xge, tce, scag, egw, ftd, …: every ingested book with a
+  5etools source key), check the diff touches only those fields, commit the canonical JSON, re-ingest entities of
+  changed books so Qdrant has them (`book-ingestion` skill); no GPU (re-embedding entity text only if the canonical text
+  changes — progression fields are not in canonicalText).
+
+- [ ] **Step 1: Failing tests**: `FillFields_ProgrammaticSubclass_GetsMissingProgressionOnly`,
+  `FillFields_ProgrammaticClass_ExistingFieldNotOverwritten`, `FillFields_ProgrammaticSpell_StillSkipped`,
+  engine `EldritchKnight2014_Fighter3_CountsFromSubclassData`, `ArcaneTrickster2024_Rogue3_PreparedFromTableGroups`.
+- [ ] **Steps 2–4:** run → FAIL, implement, run → PASS; delete ThirdCasterTables.
+- [ ] **Step 5:** run fill on the books, verify with a script that only allowlisted keys were added, commit
+  `data(canonical): spell progressions for classes and subclasses from 5etools`.
+- [ ] **Step 6:** re-ingest changed books' entities; spot-check `GET /retrieval/entities/...` for Eldritch Knight fields.
+- [ ] **Step 7: Commit** code `feat(ingestion): fill spell progressions on programmatic classes and subclasses`.
+
 ### Task 5: Practice group, creation page, hero page without a campaign
 
 **Files:**
