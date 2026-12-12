@@ -25,6 +25,7 @@ public static class LevelUpServiceCollectionExtensions
         services.AddScoped<IOriginData, RetrievalOriginData>();
         services.AddScoped<HeroCreationService>();
         services.AddScoped<HeroLevelUpService>();
+        services.AddScoped<HeroSummaryService>();
         services.AddHostedService(sp => new ClassDataWarmup(
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILogger<ClassDataWarmup>>()));
         return services;

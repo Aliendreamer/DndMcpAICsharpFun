@@ -392,11 +392,20 @@ else
             <div class="sheet-section levelup-section">
                 <h3>Level up</h3>
                 <LevelUpWizard HeroId="HeroId" UserId="_userId" Sheet="_hero.LatestSnapshot.Sheet" Edition="_edition"
+                               SnapshotId="_hero.LatestSnapshot.Id" HeroName="@_hero.Name"
                                OnLevelTaken="OnLevelTakenAsync" />
                 <a class="btn btn--ghost"
                    href="@($"/?prompt={Uri.EscapeDataString($"Plan my level-up for hero snapshot {_hero!.LatestSnapshot!.Id} ({_hero.Name}). Recommend a pick and explain why.")}")">
                     Ask the assistant to recommend →
                 </a>
+            </div>
+        }
+        else if (_tab == "Summary" && _hero.LatestSnapshot is not null)
+        {
+            <div class="sheet-section">
+                <h3>Summary</h3>
+                <HeroSummaryPanel Sheet="_hero.LatestSnapshot.Sheet" Edition="_edition"
+                                  SnapshotId="_hero.LatestSnapshot.Id" HeroName="@_hero.Name" />
             </div>
         }
         else if (_tab == "Build review" && _hero.LatestSnapshot is not null)
@@ -484,7 +493,7 @@ else
     private long _moveTarget;
     private string? _moveError;
 
-    private static readonly string[] _fullTabs = ["Sheet", "Level up", "Build review", "History"];
+    private static readonly string[] _fullTabs = ["Sheet", "Summary", "Level up", "Build review", "History"];
     private static readonly string[] _noSheetTabs = ["Sheet", "History"];
     private string[] Tabs => _hero?.LatestSnapshot is null ? _noSheetTabs : _fullTabs;
     private string _tab = "Sheet";

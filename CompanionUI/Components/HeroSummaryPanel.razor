@@ -1,0 +1,107 @@
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.LevelUp
+@inject HeroSummaryService SummarySvc
+@inject ILogger<HeroSummaryPanel> Log
+
+@* The hero at a glance, worked out from the sheet. Reloads when the sheet (a new snapshot) changes. *@
+<div class="hero-summary">
+    @if (_failed)
+    {
+        <p class="muted" role="status">The summary can't be worked out right now.</p>
+    }
+    else if (_summary is null)
+    {
+        <p class="muted" role="status">Working out the summary…</p>
+    }
+    else
+    {
+        <div class="hero-summary-cols">
+            <section>
+                <h4>Key facts</h4>
+                <ul>
+                    @foreach (var f in _summary.Facts)
+                    {
+                        <li>@f</li>
+                    }
+                </ul>
+            </section>
+            <section>
+                <h4>Strengths</h4>
+                @if (_summary.Strengths.Count == 0)
+                {
+                    <p class="muted">Nothing stands out yet.</p>
+                }
+                else
+                {
+                    <ul>
+                        @foreach (var s in _summary.Strengths)
+                        {
+                            <li>@s</li>
+                        }
+                    </ul>
+                }
+            </section>
+            <section>
+                <h4>Weak spots</h4>
+                @if (_summary.WeakSpots.Count == 0)
+                {
+                    <p class="muted">None found.</p>
+                }
+                else
+                {
+                    <ul>
+                        @foreach (var w in _summary.WeakSpots)
+                        {
+                            <li>@w</li>
+                        }
+                    </ul>
+                }
+            </section>
+        </div>
+        @if (_summary.MatchingBuild is { } b)
+        {
+            <section class="hero-summary-build">
+                <h4>Matches a popular build: <a href="@($"/builds?slug={Uri.EscapeDataString(b.Slug)}")">@b.Name</a></h4>
+                <MarkdownText Text="@b.HowItWorks" />
+            </section>
+        }
+        <a class="btn btn--ghost"
+           href="@($"/?prompt={Uri.EscapeDataString(HeroSummaryService.AskPrompt(SnapshotId, HeroName))}")">
+            Ask the companion →
+        </a>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CharacterSheet Sheet { get; set; } = default!;
+    [Parameter] public DndVersion Edition { get; set; }
+    [Parameter] public long SnapshotId { get; set; }
+    [Parameter] public string HeroName { get; set; } = "";
+
+    private HeroSummary? _summary;
+    private bool _failed;
+    private CharacterSheet? _loadedFor;
+    private DndVersion _loadedEdition;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(_loadedFor, Sheet) && _loadedEdition == Edition) return;
+        var sheet = Sheet;
+        var edition = Edition;
+        _loadedFor = sheet;
+        _loadedEdition = edition;
+        _summary = null;
+        _failed = false;
+        try
+        {
+            var result = await SummarySvc.BuildAsync(sheet, edition, CancellationToken.None);
+            if (!ReferenceEquals(_loadedFor, sheet)) return;
+            _summary = result;
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Hero summary failed");
+            if (ReferenceEquals(_loadedFor, sheet)) _failed = true;
+        }
+    }
+}

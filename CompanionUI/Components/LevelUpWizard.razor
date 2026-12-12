@@ -46,6 +46,10 @@
         @if (_notice is not null)
         {
             <p class="muted" role="status">@_notice</p>
+            @if (ReferenceEquals(_notice, _reachedNotice) && SnapshotId > 0)
+            {
+                <HeroSummaryPanel Sheet="_sheet" Edition="Edition" SnapshotId="SnapshotId" HeroName="@HeroName" />
+            }
         }
         @if (_dropped.Count > 0)
         {
@@ -194,6 +198,10 @@
     [Parameter, EditorRequired] public CharacterSheet Sheet { get; set; } = default!;
     [Parameter] public DndVersion Edition { get; set; }
 
+    /// <summary>The latest snapshot and the hero's name, for the summary shown once the target level is reached.</summary>
+    [Parameter] public long SnapshotId { get; set; }
+    [Parameter] public string HeroName { get; set; } = "";
+
     /// <summary>Raised after each saved change so the page can reload the hero.</summary>
     [Parameter] public EventCallback OnLevelTaken { get; set; }
 
@@ -219,6 +227,7 @@
     private bool _busy;
     private string? _error;
     private string? _notice;
+    private string? _reachedNotice;
     private string? _targetError;
     private int _planToken;
     private int _planVersion;
@@ -368,14 +377,14 @@
                     return;
                 case FlowAction.TargetReached:
                     _plan = null;
-                    _notice = $"The hero is at level {_sheet.Level}, the target.";
+                    _notice = _reachedNotice = $"The hero is at level {_sheet.Level}, the target.";
                     return;
                 case FlowAction.ClassMissing:
                 case FlowAction.NeedsInput:
                     return;
             }
             if (!await CommitAsync()) return;
-            if (_sheet.Level >= _target) { _notice = $"The hero reached level {_sheet.Level}."; return; }
+            if (_sheet.Level >= _target) { _notice = _reachedNotice = $"The hero reached level {_sheet.Level}."; return; }
         }
     }
 
@@ -430,7 +439,7 @@
         if (_sheet.Level >= _target)
         {
             _plan = null;
-            _notice = $"The hero reached level {_sheet.Level}.";
+            _notice = _reachedNotice = $"The hero reached level {_sheet.Level}.";
             await RefreshOptionsAsync();
             return;
         }
