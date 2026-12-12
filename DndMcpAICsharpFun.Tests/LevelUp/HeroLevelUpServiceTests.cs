@@ -60,9 +60,18 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
             Task.FromResult<IReadOnlyList<CitedOption>>(kind == ChoiceListKind.Feat
                 ? [new("feat.tough", "Tough", "PHB", "Level 4+"), new("feat.ea", "Elemental Adept", "PHB", null, true),
                     new("feat.gwm", "Great Weapon Master", "XPHB", null, false,
-                        new FeatAbility(new Dictionary<string, int> { ["STR"] = 1 }, [], 1)),
+                        [new FeatAbility(new Dictionary<string, int> { ["STR"] = 1 }, [], 1)]),
                     new("feat.sentinel", "Sentinel", "XPHB", null, false,
-                        new FeatAbility(new Dictionary<string, int>(), ["STR", "DEX"], 1))]
+                        [new FeatAbility(new Dictionary<string, int>(), ["STR", "DEX"], 1)]),
+                    // Shapes from the books: choose amount 2 (tce.json, count 1); fixed + choose count 2 (phb14.json);
+                    // two alternatives (a fixed one and a choose one). No feat in 5etools has these today.
+                    new("feat.amount2", "Amount Two", "TCE", null, false,
+                        [new FeatAbility(new Dictionary<string, int>(), ["STR", "DEX", "CON", "INT", "WIS", "CHA"], 2)]),
+                    new("feat.count2", "Count Two", "PHB", null, false,
+                        [new FeatAbility(new Dictionary<string, int> { ["CHA"] = 2 }, ["STR", "DEX", "CON", "INT", "WIS"], 1, 2)]),
+                    new("feat.alt", "Either Or", "XPHB", null, false,
+                        [new FeatAbility(new Dictionary<string, int> { ["STR"] = 1 }, [], 1),
+                         new FeatAbility(new Dictionary<string, int>(), ["INT", "WIS", "CHA"], 1)])]
                 : kind == ChoiceListKind.FightingStyle ? [new("fs.defense", "Defense", "PHB")] : []);
     }
 
@@ -416,15 +425,78 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         var service = Service();
 
         await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Sentinel")), Ct)))
-            .Should().ThrowAsync<ArgumentException>().WithMessage("*one ability increase*");
+            .Should().ThrowAsync<ArgumentException>().WithMessage("*1 different ability pick*");
         await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Sentinel|CON+1")), Ct)))
-            .Should().ThrowAsync<ArgumentException>().WithMessage("*one ability increase*");
+            .Should().ThrowAsync<ArgumentException>().WithMessage("*1 different ability pick*");
         (await _heroes.GetSnapshotsAsync(id)).Should().HaveCount(2);
 
         await service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Sentinel|DEX+1")), Ct);
         var saved = await LatestAsync(id);
         saved.Dexterity.Should().Be(11);
         saved.Strength.Should().Be(15);
+    }
+
+    [Fact]
+    public async Task Commit_Feat_ChooseAmountTwo_AddsTwoToThePick()
+    {
+        var id = await CampaignHeroAsync(CampaignFighter(3));
+
+        await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Amount Two|WIS+2")), Ct);
+
+        (await LatestAsync(id)).Wisdom.Should().Be(12);
+    }
+
+    [Fact]
+    public async Task Commit_Feat_ChooseAmountTwo_WrongAmountIsRefused()
+    {
+        var id = await CampaignHeroAsync(CampaignFighter(3));
+
+        await ((Func<Task>)(() => Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Amount Two|WIS+1")), Ct)))
+            .Should().ThrowAsync<ArgumentException>().WithMessage("*+2 each*");
+    }
+
+    [Fact]
+    public async Task Commit_Feat_ChooseCountTwo_NeedsTwoDifferentPicks_AndAppliesFixedToo()
+    {
+        var id = await CampaignHeroAsync(CampaignFighter(3));
+        var service = Service();
+
+        foreach (var bad in new[] { "feat:Count Two|STR+1", "feat:Count Two|STR+1,STR+1", "feat:Count Two|STR+1,CHA+1", "feat:Count Two|STR+1,DEX+1,CON+1" })
+            await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", bad)), Ct)))
+                .Should().ThrowAsync<ArgumentException>().WithMessage("*2 different ability pick*");
+
+        await service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Count Two|STR+1,DEX+1")), Ct);
+        var saved = await LatestAsync(id);
+        (saved.Strength, saved.Dexterity, saved.Charisma).Should().Be((16, 11, 12));
+    }
+
+    [Fact]
+    public async Task Commit_Feat_WithAlternatives_NeedsAChoice_AndAppliesTheChosenOne()
+    {
+        var id = await CampaignHeroAsync(CampaignFighter(3));
+        var service = Service();
+
+        await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Either Or")), Ct)))
+            .Should().ThrowAsync<ArgumentException>().WithMessage("*needs a choice of ability increase*");
+        await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Either Or|#2:STR+1")), Ct)))
+            .Should().ThrowAsync<ArgumentException>().WithMessage("*different ability pick*");
+        await ((Func<Task>)(() => service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Either Or|#3:STR+1")), Ct)))
+            .Should().ThrowAsync<ArgumentException>();
+
+        await service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Either Or|#2:WIS+1")), Ct);
+        var saved = await LatestAsync(id);
+        saved.Wisdom.Should().Be(11);
+        saved.Strength.Should().Be(15);
+    }
+
+    [Fact]
+    public async Task Commit_Feat_FirstAlternativeFixed_NeedsNoPick()
+    {
+        var id = await CampaignHeroAsync(CampaignFighter(3));
+
+        await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Either Or|#1:")), Ct);
+
+        (await LatestAsync(id)).Strength.Should().Be(16);
     }
 
     [Fact]

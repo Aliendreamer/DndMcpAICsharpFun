@@ -83,10 +83,11 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
 
     /// <summary>Reads the feat's canonical <c>ability</c> array: fixed keys (<c>{"str":1}</c>) and a
     /// <c>choose</c> block (<c>from</c>, <c>amount</c> default 1). Hidden entries (the ASI feat) are skipped.</summary>
-    internal static FeatAbility? FeatAbilityOf(JsonElement fields)
+    internal static IReadOnlyList<FeatAbility>? FeatAbilityOf(JsonElement fields)
     {
         if (fields.ValueKind != JsonValueKind.Object || !fields.TryGetProperty("ability", out var ab)
             || ab.ValueKind != JsonValueKind.Array) return null;
+        var alternatives = new List<FeatAbility>();
         foreach (var entry in ab.EnumerateArray())
         {
             if (entry.ValueKind != JsonValueKind.Object) continue;
@@ -94,6 +95,7 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
             var fixedInc = new Dictionary<string, int>();
             var from = new List<string>();
             var amount = 1;
+            var count = 1;
             foreach (var p in entry.EnumerateObject())
             {
                 if (p.NameEquals("choose") && p.Value.ValueKind == JsonValueKind.Object)
@@ -102,14 +104,16 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
                         from.AddRange(f.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String)
                             .Select(x => x.GetString()!.ToUpperInvariant()));
                     if (p.Value.TryGetProperty("amount", out var a) && a.ValueKind == JsonValueKind.Number) amount = a.GetInt32();
+                    if (p.Value.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number) count = c.GetInt32();
                 }
-                else if (p.Value.ValueKind == JsonValueKind.Number && p.Name.Length == 3)
+                else if (p.Value.ValueKind == JsonValueKind.Number
+                    && p.Name is "str" or "dex" or "con" or "int" or "wis" or "cha")
                     fixedInc[p.Name.ToUpperInvariant()] = p.Value.GetInt32();
             }
             if (fixedInc.Count == 0 && from.Count == 0) continue;
-            return new FeatAbility(fixedInc, from, amount);
+            alternatives.Add(new FeatAbility(fixedInc, from, amount, Math.Max(1, count)));
         }
-        return null;
+        return alternatives.Count == 0 ? null : alternatives;
     }
 
     private static (string? Prerequisite, bool Repeatable) FeatFacts(JsonElement fields)

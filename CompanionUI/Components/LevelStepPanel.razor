@@ -74,17 +74,26 @@
                             @foreach (var ab in Abilities) { <option value="@ab" disabled="@Capped(ab, 1, cap)">+1 @ab@(Capped(ab, 1, cap) ? " (at the cap)" : "")</option> }
                         </select>
                     }
-                    else if (picked.Ability is { } fa)
+                    else if (picked.Abilities is { Count: > 0 } alternatives)
                     {
+                        var altIndex = alternatives.Count > 1 ? Math.Clamp(asi.FeatAlt, 1, alternatives.Count) : 1;
+                        var fa = alternatives[altIndex - 1];
+                        @if (alternatives.Count > 1)
+                        {
+                            <select value="@altIndex" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.FeatAlt), e.Value?.ToString())">
+                                @for (var i = 0; i < alternatives.Count; i++) { <option value="@(i + 1)">@alternatives[i].Describe()</option> }
+                            </select>
+                        }
                         @if (fa.Fixed.Count > 0)
                         {
                             <span class="muted level-prereq">Raises @string.Join(", ", fa.Fixed.Select(kv => $"{kv.Key} +{kv.Value}")) automatically.</span>
                         }
-                        @if (fa.ChooseFrom.Count > 0)
+                        @for (var slot = 0; slot < (fa.ChooseFrom.Count > 0 ? fa.ChooseCount : 0); slot++)
                         {
-                            <select value="@asi.FeatAbility" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.FeatAbility), e.Value?.ToString())">
+                            var s = slot;
+                            <select value="@asi.PickAt(s)" disabled="@Disabled" @onchange="e => SetAsi(choice, PickField(s), e.Value?.ToString())">
                                 <option value="">Choose an ability (+@fa.ChooseAmount)…</option>
-                                @foreach (var ab in fa.ChooseFrom) { <option value="@ab" disabled="@Capped(ab, fa.ChooseAmount, cap)">+@fa.ChooseAmount @ab@(Capped(ab, fa.ChooseAmount, cap) ? " (at the cap)" : "")</option> }
+                                @foreach (var ab in fa.ChooseFrom) { <option value="@ab" disabled="@(Capped(ab, fa.ChooseAmount, cap) || (asi.PickAt(s) != ab && asi.Picks.Contains(ab)))">+@fa.ChooseAmount @ab@(Capped(ab, fa.ChooseAmount, cap) ? " (at the cap)" : "")</option> }
                             </select>
                         }
                     }
@@ -156,8 +165,20 @@
         public string First { get; set; } = "";
         public string Second { get; set; } = "";
         public string Feat { get; set; } = "";
-        public string FeatAbility { get; set; } = "";
+        public string FeatAbility { get; set; } = "";   // the typed bump for a feat that is not in the books
+        public int FeatAlt { get; set; } = 1;            // which ability alternative of the feat (1-based)
+        public List<string> Picks { get; } = [];         // the picks of the chosen alternative, by slot
+
+        public string PickAt(int slot) => slot < Picks.Count ? Picks[slot] : "";
+
+        public void SetPick(int slot, string ability)
+        {
+            while (Picks.Count <= slot) Picks.Add("");
+            Picks[slot] = ability;
+        }
     }
+
+    private static string PickField(int slot) => $"Pick{slot}";
 
     // Checked options and typed picks are kept apart so a typed pick is never mistaken for a checked one.
     private readonly Dictionary<string, List<string>> _picked = new();
@@ -219,8 +240,13 @@
             case nameof(AsiState.Mode): a.Mode = v.Length == 0 ? "abilities2" : v; break;
             case nameof(AsiState.First): a.First = v; break;
             case nameof(AsiState.Second): a.Second = v; break;
-            case nameof(AsiState.Feat): a.Feat = v; a.FeatAbility = ""; break;
+            case nameof(AsiState.Feat): a.Feat = v; a.FeatAbility = ""; a.FeatAlt = 1; a.Picks.Clear(); break;
             case nameof(AsiState.FeatAbility): a.FeatAbility = v; break;
+            case nameof(AsiState.FeatAlt): a.FeatAlt = int.TryParse(v, out var n) && n > 0 ? n : 1; a.Picks.Clear(); break;
+            default:
+                if (field.StartsWith("Pick", StringComparison.Ordinal) && int.TryParse(field[4..], out var slot))
+                    a.SetPick(slot, v);
+                break;
         }
         string? value = null;
         if (c.Key == "asi" && a.Mode == "abilities2" && a.First.Length > 0)
@@ -230,12 +256,25 @@
         else if ((c.Key == "epicBoon" || a.Mode == "feat") && a.Feat.Trim().Length > 0)
         {
             var known = c.Options.FirstOrDefault(o => string.Equals(o.Name, a.Feat.Trim(), StringComparison.OrdinalIgnoreCase));
-            var amount = known?.Ability is { ChooseFrom.Count: > 0 } ch ? ch.ChooseAmount : 1;
-            // A feat whose ability is a choice stays unanswered until the pick is made.
-            var needsPick = known?.Ability is { ChooseFrom.Count: > 0 } need
-                && !need.ChooseFrom.Contains(a.FeatAbility, StringComparer.OrdinalIgnoreCase);
-            var bump = a.FeatAbility.Length > 0 && !needsPick ? $"|{a.FeatAbility}+{amount}" : "";
-            if (!needsPick) value = c.Key == "epicBoon" ? $"{a.Feat.Trim()}{bump}" : $"feat:{a.Feat.Trim()}{bump}";
+            var name = a.Feat.Trim();
+            string? payload = "";
+            if (known?.Abilities is { Count: > 0 } alternatives)
+            {
+                // The chosen alternative's picks must all be made (different, from its list) before the pick is answered.
+                var altIndex = alternatives.Count > 1 ? Math.Clamp(a.FeatAlt, 1, alternatives.Count) : 1;
+                var fa = alternatives[altIndex - 1];
+                var picks = fa.ChooseFrom.Count == 0 ? [] : a.Picks.Take(fa.ChooseCount)
+                    .Where(p => fa.ChooseFrom.Contains(p, StringComparer.OrdinalIgnoreCase)).Distinct().ToList();
+                payload = fa.ChooseFrom.Count > 0 && picks.Count != fa.ChooseCount
+                    ? null
+                    : (alternatives.Count > 1 ? $"#{altIndex}:" : "") + string.Join(",", picks.Select(p => $"{p}+{fa.ChooseAmount}"));
+            }
+            else if (a.FeatAbility.Length > 0) payload = $"{a.FeatAbility}+1";
+            if (payload is not null)
+            {
+                var bump = payload.Length > 0 ? $"|{payload}" : "";
+                value = c.Key == "epicBoon" ? $"{name}{bump}" : $"feat:{name}{bump}";
+            }
         }
         if (value is null) Answers.Remove(c.Key);
         else Answers[c.Key] = value;

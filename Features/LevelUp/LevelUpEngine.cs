@@ -302,7 +302,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             if (c.Key is "asi" or "epicBoon")
             {
                 // A feat the hero already has can only be picked again when the corpus says it is repeatable.
-                if (TryParseAsi(step.Choices[c.Key], c.Key == "epicBoon", out var pickedFeat, out _, out _)
+                if (TryParseAsi(step.Choices[c.Key], c.Key == "epicBoon", out var pickedFeat, out _, out _, out _)
                     && pickedFeat is not null && c.Taken!.Contains(pickedFeat, StringComparer.OrdinalIgnoreCase))
                     throw new ArgumentException($"{pickedFeat} is already on the hero and can't be taken again; pick another.", nameof(step));
                 continue;
@@ -539,34 +539,19 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             case "asi":
             case "epicBoon":
                 var epic = choice.Key == "epicBoon";
-                if (!TryParseAsi(value, epic, out var feat, out var incs, out var error))
+                if (!TryParseAsi(value, epic, out var feat, out var incs, out var alt, out var error))
                 {
                     dropped.Add(new DroppedChoice(level, choice.Key, value, error));
                     return;
                 }
                 if (feat is not null)
                 {
-                    // A feat from the books brings its own ability increases (the canonical ability field): the fixed
-                    // ones are always applied, a "choose" block needs exactly the pick the player made.
+                    // A feat from the books brings its own ability increases (the canonical ability field).
                     var known = choice.Options.FirstOrDefault(o => string.Equals(o.Name, feat, StringComparison.OrdinalIgnoreCase));
-                    if (known?.Ability is { } fa)
+                    if (!TryResolveFeatAbility(feat, known, alt, incs, out incs, out error))
                     {
-                        var picked = incs;
-                        incs = [];
-                        {
-                            incs.AddRange(fa.Fixed.Select(kv => (kv.Key, kv.Value)));
-                            if (fa.ChooseFrom.Count > 0)
-                            {
-                                var pick = picked.Where(p => fa.ChooseFrom.Contains(p.Key, StringComparer.OrdinalIgnoreCase)).ToList();
-                                if (picked.Count != pick.Count || pick.Count != 1)
-                                {
-                                    dropped.Add(new DroppedChoice(level, choice.Key, value,
-                                        $"{feat} needs one ability increase: {string.Join(" or ", fa.ChooseFrom)}"));
-                                    return;
-                                }
-                                incs.Add((pick[0].Key, fa.ChooseAmount));
-                            }
-                        }
+                        dropped.Add(new DroppedChoice(level, choice.Key, value, error));
+                        return;
                     }
                     AddFeature(w, feat, $"{(epic ? "Epic Boon" : "Feat")}, {source}");
                 }
@@ -619,10 +604,10 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
     }
 
     /// <summary>"STR+2", "STR+1,CON+1" or "feat:Name|CON+1" (Epic Boon: "Name|CON+1"). Error text when invalid.</summary>
-    private static bool TryParseAsi(
-        string value, bool epic, out string? feat, out List<(string Key, int Amount)> incs, out string error)
+    bool TryParseAsi(
+        string value, bool epic, out string? feat, out List<(string Key, int Amount)> incs, out int? alt, out string error)
     {
-        feat = null; incs = []; error = "";
+        feat = null; incs = []; alt = null; error = "";
         var text = value.Trim();
         string? incText = text;
         if (epic || text.StartsWith("feat:", StringComparison.OrdinalIgnoreCase))
@@ -630,10 +615,18 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             if (text.StartsWith("feat:", StringComparison.OrdinalIgnoreCase)) text = text[5..];
             var parts = text.Split('|', 2);
             feat = parts[0].Trim();
-            incText = parts.Length > 1 ? parts[1] : null;
+            incText = parts.Length > 1 ? parts[1].Trim() : null;
             if (feat.Length == 0) { error = "No feat name given"; return false; }
+            // "#2:" in front of the picks names which of the feat's ability alternatives was taken (1-based).
+            if (incText is { Length: > 0 } && incText[0] == '#')
+            {
+                var colon = incText.IndexOf(':');
+                if (colon < 2 || !int.TryParse(incText[1..colon], out var n) || n < 1)
+                { error = "The ability alternative is not valid"; return false; }
+                alt = n;
+                incText = incText[(colon + 1)..];
+            }
         }
-        var max = feat is not null ? 1 : 2;
         if (incText is not null)
             foreach (var token in Split(incText))
             {
@@ -642,7 +635,49 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 incs.Add((m.Groups[1].Value.ToUpperInvariant(), int.Parse(m.Groups[2].Value)));
             }
         if (feat is null && incs.Count == 0) { error = "No ability increase given"; return false; }
-        if (incs.Sum(i => i.Amount) > max) { error = $"At most +{max} in total"; return false; }
+        if (feat is null && incs.Sum(i => i.Amount) > 2) { error = "At most +2 in total"; return false; }
+        return true;
+    }
+
+    /// <summary>The ability increases a taken feat gives. A feat with ability data (its alternatives from the books)
+    /// applies the chosen alternative: fixed increases, plus exactly <c>count</c> different picks from the
+    /// <c>choose</c> list, each worth the block's amount. Any other feat keeps a typed pick of at most +1 in total.</summary>
+    private static bool TryResolveFeatAbility(
+        string feat, CitedOption? known, int? alt, List<(string Key, int Amount)> picked,
+        out List<(string Key, int Amount)> result, out string error)
+    {
+        error = "";
+        if (known?.Abilities is not { Count: > 0 } alternatives)
+        {
+            result = picked;
+            if (picked.Sum(i => i.Amount) > 1) { error = "At most +1 in total"; return false; }
+            return true;
+        }
+        result = [];
+        if (alternatives.Count > 1 && alt is null)
+        {
+            error = $"{feat} needs a choice of ability increase: {string.Join(" / ", alternatives.Select(a => a.Describe()))}";
+            return false;
+        }
+        var index = (alt ?? 1) - 1;
+        if (index < 0 || index >= alternatives.Count)
+        {
+            error = $"{feat} has no ability alternative #{index + 1}";
+            return false;
+        }
+        var chosen = alternatives[index];
+        result.AddRange(chosen.Fixed.Select(kv => (kv.Key, kv.Value)));
+        if (chosen.ChooseFrom.Count == 0) return true;
+
+        var keys = picked.Select(p => p.Key).ToList();
+        if (picked.Count != chosen.ChooseCount
+            || keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != keys.Count
+            || picked.Any(p => p.Amount != chosen.ChooseAmount || !chosen.ChooseFrom.Contains(p.Key, StringComparer.OrdinalIgnoreCase)))
+        {
+            error = $"{feat} needs {chosen.ChooseCount} different ability pick(s) from {string.Join(", ", chosen.ChooseFrom)}, +{chosen.ChooseAmount} each";
+            return false;
+        }
+        result.AddRange(picked);
         return true;
     }
 
