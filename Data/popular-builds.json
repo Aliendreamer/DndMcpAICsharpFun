@@ -14,7 +14,7 @@
       "BG3"
     ],
     "summary": "A Sorcerer with a Warlock dip: short-rest Pact Magic slots turn into sorcery points, and Eldritch Blast gets quickened for extra damage.",
-    "howItWorks": "Take Sorcerer first and reach level 3 so you have Font of Magic and Metamagic, then add two Warlock levels. Warlock levels give you Pact Magic slots that come back on a short rest, plus Eldritch Blast with Agonizing Blast.\n\nFont of Magic lets you convert any spell slot, including those short-rest Pact slots, into sorcery points. Spend those points on Quickened Spell so you can cast a cantrip and a leveled spell in the same turn, or to make more Sorcerer slots.\n\nMulticlass prerequisite: Charisma 13 for both Sorcerer and Warlock, so Charisma is your main stat anyway. Spell slots from the two classes are tracked separately, except that Pact slots can still fuel Sorcerer features.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Resting also works differently: short rests in the game cost camp supplies, which changes how often Warlock slots refresh compared with the table.",
+    "howItWorks": "Take Sorcerer first and reach level 3 so you have Font of Magic and Metamagic, then add two Warlock levels. Warlock levels give you Pact Magic slots that come back on a short rest, plus Eldritch Blast with Agonizing Blast.\n\nFont of Magic lets you convert any spell slot, including those short-rest Pact slots, into sorcery points. Spend those points on Quickened Spell so you can cast a cantrip and a leveled spell in the same turn, or to make more Sorcerer slots.\n\nMulticlass prerequisite: Charisma 13 for both Sorcerer and Warlock, so Charisma is your main stat anyway. Spell slots from the two classes are tracked separately, except that Pact slots can still fuel Sorcerer features.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Resting also works differently: short rests in the game cost camp supplies, which changes how often Warlock slots refresh compared with the table.\n\nPast level 8 every level goes into Sorcerer, ending at Sorcerer 18 / Warlock 2. You keep the two Pact Magic slots and Agonizing Blast while your Sorcerer spell levels climb to 9th. Sorcerous Restoration (Sorcerer 20) is the price of stopping at 18.",
     "sourceTitle": "Comic Book \u2014 strongest multiclass builds",
     "sourceUrl": "https://comicbook.com/gaming/list/5-strongest-dd-multiclass-builds-for-min-maxers",
     "progression": [
@@ -65,6 +65,42 @@
         "class": "Sorcerer",
         "classLevel": 6,
         "gains": "Sorcerous Origin feature"
+      },
+      {
+        "level": 11,
+        "class": "Sorcerer",
+        "classLevel": 9,
+        "gains": "5th-level spells"
+      },
+      {
+        "level": 13,
+        "class": "Sorcerer",
+        "classLevel": 11,
+        "gains": "6th-level spells"
+      },
+      {
+        "level": 16,
+        "class": "Sorcerer",
+        "classLevel": 14,
+        "gains": "Sorcerous Origin feature (Dragon Wings or Controlled Chaos)"
+      },
+      {
+        "level": 17,
+        "class": "Sorcerer",
+        "classLevel": 15,
+        "gains": "8th-level spells"
+      },
+      {
+        "level": 19,
+        "class": "Sorcerer",
+        "classLevel": 17,
+        "gains": "9th-level spells, extra Metamagic option"
+      },
+      {
+        "level": 20,
+        "class": "Sorcerer",
+        "classLevel": 18,
+        "gains": "Sorcerous Origin feature (Draconic Presence or Spell Bombardment)"
       }
     ]
   },
@@ -82,7 +118,7 @@
       "caster"
     ],
     "summary": "A Paladin who fuels Divine Smite with Sorcerer slots and uses Charisma for nearly everything.",
-    "howItWorks": "Start as a Paladin to get heavy armor, and take six levels for Extra Attack and Aura of Protection. Then add Sorcerer levels. Divine Smite can use any spell slot, so the extra slots from Sorcerer are more smites per day.\n\nFont of Magic converts spare sorcery points into slots, which you then spend on smites. Metamagic at Sorcerer 3 adds tricks such as Quickened Spell.\n\nMulticlass prerequisites: Paladin needs Strength 13 and Charisma 13; Sorcerer needs Charisma 13. Charisma carries your spells, saves and aura, with Strength as the weapon stat.",
+    "howItWorks": "Start as a Paladin to get heavy armor, and take six levels for Extra Attack and Aura of Protection. Then add Sorcerer levels. Divine Smite can use any spell slot, so the extra slots from Sorcerer are more smites per day.\n\nFont of Magic converts spare sorcery points into slots, which you then spend on smites. Metamagic at Sorcerer 3 adds tricks such as Quickened Spell.\n\nMulticlass prerequisites: Paladin needs Strength 13 and Charisma 13; Sorcerer needs Charisma 13. Charisma carries your spells, saves and aura, with Strength as the weapon stat.\n\nAfter Paladin 6 every level goes into Sorcerer, ending at Paladin 6 / Sorcerer 14. You give up Paladin's Aura of Courage (Paladin 10) and Improved Divine Smite (Paladin 11) in exchange for 7th-level Sorcerer spells and more sorcery points to turn into smite slots.",
     "sourceTitle": "Comic Book \u2014 strongest multiclass builds",
     "sourceUrl": "https://comicbook.com/gaming/list/5-strongest-dd-multiclass-builds-for-min-maxers",
     "progression": [
@@ -145,6 +181,30 @@
         "class": "Sorcerer",
         "classLevel": 4,
         "gains": "Ability Score Improvement"
+      },
+      {
+        "level": 12,
+        "class": "Sorcerer",
+        "classLevel": 6,
+        "gains": "Sorcerous Origin feature"
+      },
+      {
+        "level": 15,
+        "class": "Sorcerer",
+        "classLevel": 9,
+        "gains": "5th-level spells"
+      },
+      {
+        "level": 17,
+        "class": "Sorcerer",
+        "classLevel": 11,
+        "gains": "6th-level spells"
+      },
+      {
+        "level": 20,
+        "class": "Sorcerer",
+        "classLevel": 14,
+        "gains": "Sorcerous Origin feature (Dragon Wings or Controlled Chaos)"
       }
     ]
   },
@@ -163,7 +223,7 @@
       "BG3"
     ],
     "summary": "A Hexblade Warlock level plus Paladin: Charisma-based weapon attacks, Hexblade's Curse and Divine Smite, nicknamed Lockadin.",
-    "howItWorks": "Open with one level of Warlock and pick The Hexblade patron. You gain medium armor, shields, martial weapons, Hexblade's Curse and Hex Warrior, which lets one weapon use Charisma for attack and damage. Then take Paladin levels for Smite, Extra Attack and Aura of Protection.\n\nPact Magic slots recover on a short rest, so you can burn them on smites early in the day and still have Paladin slots later.\n\nMulticlass prerequisites: Warlock needs Charisma 13; Paladin needs Strength 13 and Charisma 13. The Hexblade patron comes from Xanathar's Guide to Everything.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Short rests in the game cost camp supplies, so the short-rest Pact Magic slots refresh less freely than at the table.",
+    "howItWorks": "Open with one level of Warlock and pick The Hexblade patron. You gain medium armor, shields, martial weapons, Hexblade's Curse and Hex Warrior, which lets one weapon use Charisma for attack and damage. Then take Paladin levels for Smite, Extra Attack and Aura of Protection.\n\nPact Magic slots recover on a short rest, so you can burn them on smites early in the day and still have Paladin slots later.\n\nMulticlass prerequisites: Warlock needs Charisma 13; Paladin needs Strength 13 and Charisma 13. The Hexblade patron comes from Xanathar's Guide to Everything.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Short rests in the game cost camp supplies, so the short-rest Pact Magic slots refresh less freely than at the table.\n\nAfter the second Warlock level every remaining level goes into Paladin, ending at Warlock 2 / Paladin 18. That keeps Improved Divine Smite and bigger auras, while the Hexblade's later patron features (Warlock 6 and up) are never reached.",
     "sourceTitle": "Wargamer \u2014 D&D character builds",
     "sourceUrl": "https://www.wargamer.com/dnd/character-builds",
     "progression": [
@@ -214,6 +274,42 @@
         "class": "Warlock",
         "classLevel": 2,
         "gains": "Eldritch Invocations"
+      },
+      {
+        "level": 10,
+        "class": "Paladin",
+        "classLevel": 8,
+        "gains": "Ability Score Improvement"
+      },
+      {
+        "level": 12,
+        "class": "Paladin",
+        "classLevel": 10,
+        "gains": "Aura of Courage"
+      },
+      {
+        "level": 13,
+        "class": "Paladin",
+        "classLevel": 11,
+        "gains": "Improved Divine Smite"
+      },
+      {
+        "level": 17,
+        "class": "Paladin",
+        "classLevel": 15,
+        "gains": "Sacred Oath feature"
+      },
+      {
+        "level": 19,
+        "class": "Paladin",
+        "classLevel": 17,
+        "gains": "5th-level spells"
+      },
+      {
+        "level": 20,
+        "class": "Paladin",
+        "classLevel": 18,
+        "gains": "Aura improvements (Auras reach 30 feet)"
       }
     ]
   },
@@ -230,7 +326,7 @@
       "support"
     ],
     "summary": "A frontline Paladin who also hands out Bardic Inspiration and uses Charisma for everything.",
-    "howItWorks": "Charisma powers both classes, so one ability score covers smites, spell save DCs and Bardic Inspiration. The Paladin side gives armor, Extra Attack and Aura of Protection; the Bard side gives Inspiration dice, skill expertise and Cutting Words from the College of Lore.\n\nA few Bard levels early give you Inspiration quickly, then you return to Paladin for the tougher features. Aura of Protection and Inspiration dice together make the party's saves very reliable.\n\nMulticlass prerequisites: Paladin needs Strength 13 and Charisma 13; Bard needs Charisma 13.",
+    "howItWorks": "Charisma powers both classes, so one ability score covers smites, spell save DCs and Bardic Inspiration. The Paladin side gives armor, Extra Attack and Aura of Protection; the Bard side gives Inspiration dice, skill expertise and Cutting Words from the College of Lore.\n\nA few Bard levels early give you Inspiration quickly, then you return to Paladin for the tougher features. Aura of Protection and Inspiration dice together make the party's saves very reliable.\n\nMulticlass prerequisites: Paladin needs Strength 13 and Charisma 13; Bard needs Charisma 13.\n\nThe Bard side stays at 3 levels, so after that every level goes into Paladin, ending at Paladin 17 / Bard 3. Aura improvements (Paladin 18) fall just short.",
     "sourceTitle": "Wargamer \u2014 D&D character builds",
     "sourceUrl": "https://www.wargamer.com/dnd/character-builds",
     "progression": [
@@ -287,6 +383,36 @@
         "class": "Paladin",
         "classLevel": 6,
         "gains": "Aura of Protection"
+      },
+      {
+        "level": 11,
+        "class": "Paladin",
+        "classLevel": 8,
+        "gains": "Ability Score Improvement"
+      },
+      {
+        "level": 13,
+        "class": "Paladin",
+        "classLevel": 10,
+        "gains": "Aura of Courage"
+      },
+      {
+        "level": 14,
+        "class": "Paladin",
+        "classLevel": 11,
+        "gains": "Improved Divine Smite"
+      },
+      {
+        "level": 18,
+        "class": "Paladin",
+        "classLevel": 15,
+        "gains": "Sacred Oath feature"
+      },
+      {
+        "level": 20,
+        "class": "Paladin",
+        "classLevel": 17,
+        "gains": "5th-level spells"
       }
     ]
   },
@@ -306,7 +432,7 @@
       "BG3"
     ],
     "summary": "Ranger (Gloom Stalker) with Rogue (Assassin): a huge first-round strike that crits creatures that have not acted yet.",
-    "howItWorks": "Gloom Stalker gives you a big bonus to Initiative and an extra attack on the first turn of combat, plus invisibility to creatures that rely on darkvision. Assassin gives you advantage on attacks against creatures that have not taken a turn yet, and any hit on a surprised creature is a critical hit.\n\nTogether you win initiative, get an extra attack, add Sneak Attack to a hit and crit if the target was surprised. After round one the build is solid but less explosive, so play it as an ambush striker.\n\nMulticlass prerequisites: Ranger needs Dexterity 13 and Wisdom 13; Rogue needs Dexterity 13.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Surprise and Initiative follow the game's own stealth and turn-order system, so the first-round ambush does not work exactly like the table rules.",
+    "howItWorks": "Gloom Stalker gives you a big bonus to Initiative and an extra attack on the first turn of combat, plus invisibility to creatures that rely on darkvision. Assassin gives you advantage on attacks against creatures that have not taken a turn yet, and any hit on a surprised creature is a critical hit.\n\nTogether you win initiative, get an extra attack, add Sneak Attack to a hit and crit if the target was surprised. After round one the build is solid but less explosive, so play it as an ambush striker.\n\nMulticlass prerequisites: Ranger needs Dexterity 13 and Wisdom 13; Rogue needs Dexterity 13.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Surprise and Initiative follow the game's own stealth and turn-order system, so the first-round ambush does not work exactly like the table rules.\n\nAfter the Assassin dip the build keeps taking Rogue levels, ending at Ranger 5 / Rogue 15. That gives Sneak Attack up to 8d6, Reliable Talent, Impostor and Slippery Mind, but no Ranger spell slots above 2nd level and no Gloom Stalker features past Dread Ambusher.",
     "sourceTitle": "PC Gamer \u2014 BG3 multiclass builds",
     "sourceUrl": "https://www.pcgamer.com/baldurs-gate-3-multiclass-builds",
     "progression": [
@@ -357,6 +483,42 @@
         "class": "Rogue",
         "classLevel": 3,
         "gains": "Assassin: Assassinate"
+      },
+      {
+        "level": 9,
+        "class": "Rogue",
+        "classLevel": 4,
+        "gains": "Ability Score Improvement"
+      },
+      {
+        "level": 12,
+        "class": "Rogue",
+        "classLevel": 7,
+        "gains": "Evasion"
+      },
+      {
+        "level": 14,
+        "class": "Rogue",
+        "classLevel": 9,
+        "gains": "Assassin: Infiltration Expertise"
+      },
+      {
+        "level": 16,
+        "class": "Rogue",
+        "classLevel": 11,
+        "gains": "Reliable Talent"
+      },
+      {
+        "level": 18,
+        "class": "Rogue",
+        "classLevel": 13,
+        "gains": "Assassin: Impostor"
+      },
+      {
+        "level": 20,
+        "class": "Rogue",
+        "classLevel": 15,
+        "gains": "Slippery Mind"
       }
     ]
   },
@@ -373,7 +535,7 @@
       "beginner-friendly"
     ],
     "summary": "A Gloom Stalker Ranger 5 with Battle Master Fighter levels: a huge first-turn burst with Dread Ambusher, Action Surge and Crossbow Expert.",
-    "howItWorks": "Start as a Variant Human with Sharpshooter at level 1 and take Ranger to level 5 for Gloom Stalker, Extra Attack and Dread Ambusher. Then take at least three levels in Fighter for Action Surge and the Battle Master archetype, with Crossbow Expert as your next feat.\n\nOn the first turn Dread Ambusher adds an extra weapon attack, Action Surge gives another action, Extra Attack doubles each action's attacks, and Crossbow Expert adds a bonus-action hand-crossbow attack. Sharpshooter lets you trade accuracy for damage and ignore long-range disadvantage.\n\nMulticlassing needs Dexterity 13 and Wisdom 13 for Ranger, and Strength 13 or Dexterity 13 for Fighter. Your spell progression stalls at Ranger 5.",
+    "howItWorks": "Start as a Variant Human with Sharpshooter at level 1 and take Ranger to level 5 for Gloom Stalker, Extra Attack and Dread Ambusher. Then take at least three levels in Fighter for Action Surge and the Battle Master archetype, with Crossbow Expert as your next feat.\n\nOn the first turn Dread Ambusher adds an extra weapon attack, Action Surge gives another action, Extra Attack doubles each action's attacks, and Crossbow Expert adds a bonus-action hand-crossbow attack. Sharpshooter lets you trade accuracy for damage and ignore long-range disadvantage.\n\nMulticlassing needs Dexterity 13 and Wisdom 13 for Ranger, and Strength 13 or Dexterity 13 for Fighter. Your spell progression stalls at Ranger 5.\n\nThe rest of the levels go into Fighter, ending at Ranger 5 / Fighter 15. Fighter 11 gives a second Extra Attack (three attacks per Attack action, which does not add to the Ranger's), and Fighter 17 (Action Surge twice) is the only big Fighter feature not reached.",
     "sourceTitle": "RPGBOT \u2014 10 favorite non-wizard builds",
     "sourceUrl": "https://rpgbot.net/rpgbots-10-favorite-dnd-character-builds-that-arent-wizards",
     "progression": [
@@ -424,6 +586,42 @@
         "class": "Fighter",
         "classLevel": 3,
         "gains": "Martial Archetype: Battle Master, Combat Superiority, Maneuvers"
+      },
+      {
+        "level": 9,
+        "class": "Fighter",
+        "classLevel": 4,
+        "gains": "Ability Score Improvement"
+      },
+      {
+        "level": 12,
+        "class": "Fighter",
+        "classLevel": 7,
+        "gains": "Battle Master: Know Your Enemy"
+      },
+      {
+        "level": 14,
+        "class": "Fighter",
+        "classLevel": 9,
+        "gains": "Indomitable"
+      },
+      {
+        "level": 15,
+        "class": "Fighter",
+        "classLevel": 10,
+        "gains": "Battle Master: Improved Combat Superiority (d10), more Maneuvers"
+      },
+      {
+        "level": 16,
+        "class": "Fighter",
+        "classLevel": 11,
+        "gains": "Extra Attack (2): three attacks per Attack action"
+      },
+      {
+        "level": 20,
+        "class": "Fighter",
+        "classLevel": 15,
+        "gains": "Battle Master: Relentless, more Maneuvers and Superiority Dice"
       }
     ]
   },
@@ -490,6 +688,42 @@
         "class": "Fighter",
         "classLevel": 8,
         "gains": "Ability Score Improvement (Strength)"
+      },
+      {
+        "level": 10,
+        "class": "Fighter",
+        "classLevel": 10,
+        "gains": "Archetype feature"
+      },
+      {
+        "level": 11,
+        "class": "Fighter",
+        "classLevel": 11,
+        "gains": "Extra Attack (2)"
+      },
+      {
+        "level": 12,
+        "class": "Fighter",
+        "classLevel": 12,
+        "gains": "Ability Score Improvement"
+      },
+      {
+        "level": 15,
+        "class": "Fighter",
+        "classLevel": 15,
+        "gains": "Archetype feature"
+      },
+      {
+        "level": 17,
+        "class": "Fighter",
+        "classLevel": 17,
+        "gains": "Action Surge (two uses), Indomitable (three uses)"
+      },
+      {
+        "level": 20,
+        "class": "Fighter",
+        "classLevel": 20,
+        "gains": "Extra Attack (3)"
       }
     ]
   },
@@ -549,7 +783,49 @@
         "level": 8,
         "class": "Cleric",
         "classLevel": 8,
-        "gains": "Divine Strike"
+        "gains": "Ability Score Improvement, Divine Strike"
+      },
+      {
+        "level": 9,
+        "class": "Cleric",
+        "classLevel": 9,
+        "gains": "5th-level spells"
+      },
+      {
+        "level": 10,
+        "class": "Cleric",
+        "classLevel": 10,
+        "gains": "Divine Intervention"
+      },
+      {
+        "level": 11,
+        "class": "Cleric",
+        "classLevel": 11,
+        "gains": "6th-level spells, Destroy Undead (CR 2)"
+      },
+      {
+        "level": 12,
+        "class": "Cleric",
+        "classLevel": 12,
+        "gains": "Ability Score Improvement"
+      },
+      {
+        "level": 13,
+        "class": "Cleric",
+        "classLevel": 13,
+        "gains": "7th-level spells"
+      },
+      {
+        "level": 17,
+        "class": "Cleric",
+        "classLevel": 17,
+        "gains": "9th-level spells, Supreme Healing"
+      },
+      {
+        "level": 20,
+        "class": "Cleric",
+        "classLevel": 20,
+        "gains": "Divine Intervention improvement"
       }
     ]
   },
@@ -697,10 +973,46 @@
         "gains": "Panache"
       },
       {
+        "level": 10,
+        "class": "Rogue",
+        "classLevel": 10,
+        "gains": "Ability Score Improvement"
+      },
+      {
+        "level": 11,
+        "class": "Rogue",
+        "classLevel": 11,
+        "gains": "Reliable Talent"
+      },
+      {
         "level": 13,
         "class": "Rogue",
         "classLevel": 13,
         "gains": "Elegant Maneuver"
+      },
+      {
+        "level": 15,
+        "class": "Rogue",
+        "classLevel": 15,
+        "gains": "Slippery Mind"
+      },
+      {
+        "level": 17,
+        "class": "Rogue",
+        "classLevel": 17,
+        "gains": "Swashbuckler: Master Duelist"
+      },
+      {
+        "level": 18,
+        "class": "Rogue",
+        "classLevel": 18,
+        "gains": "Elusive"
+      },
+      {
+        "level": 20,
+        "class": "Rogue",
+        "classLevel": 20,
+        "gains": "Stroke of Luck"
       }
     ]
   },
@@ -719,7 +1031,7 @@
       "BG3"
     ],
     "summary": "A College of Swords Bard with two Fighter levels up front: heavier armor, Action Surge, and Blade Flourish on top.",
-    "howItWorks": "Take Fighter 2 for armor, a Fighting Style (such as Dueling) and Action Surge, then continue as a College of Swords Bard. At Bard 3 the college adds a second Fighting Style option, medium armor and scimitar proficiency, and Blade Flourish lets you spend a Bardic Inspiration die on a hit for extra damage and an effect.\n\nSpend inspiration dice on flourishes when you hit; they recharge on a short rest from Bard 5 with Font of Inspiration. Multiclassing needs Charisma 13 plus Strength 13 or Dexterity 13, so begin with a high Dexterity and Charisma. Bard 6 gives Extra Attack; it does not stack with Fighter's.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. The Swords Bard's level 14 Master's Flourish is never reachable there, while at the table it is. Delaying Bard levels also delays your higher spell levels.",
+    "howItWorks": "Take Fighter 2 for armor, a Fighting Style (such as Dueling) and Action Surge, then continue as a College of Swords Bard. At Bard 3 the college adds a second Fighting Style option, medium armor and scimitar proficiency, and Blade Flourish lets you spend a Bardic Inspiration die on a hit for extra damage and an effect.\n\nSpend inspiration dice on flourishes when you hit; they recharge on a short rest from Bard 5 with Font of Inspiration. Multiclassing needs Charisma 13 plus Strength 13 or Dexterity 13, so begin with a high Dexterity and Charisma. Bard 6 gives Extra Attack; it does not stack with Fighter's.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. The Swords Bard's level 14 Master's Flourish is never reachable there, while at the table it is. Delaying Bard levels also delays your higher spell levels.\n\nAfter Fighter 2 and Bard 3, every level goes into Bard, ending at Fighter 2 / Bard 18. Master's Flourish arrives at Bard 14 (character level 16), and 9th-level spells at Bard 17. Bard 19 (Ability Score Improvement) and Superior Inspiration (Bard 20) are the cost of the Fighter dip.",
     "sourceTitle": "PC Gamer \u2014 BG3 multiclass builds",
     "sourceUrl": "https://www.pcgamer.com/baldurs-gate-3-multiclass-builds",
     "progression": [
@@ -788,6 +1100,30 @@
         "class": "Bard",
         "classLevel": 9,
         "gains": "5th-level spells, Song of Rest (d8)"
+      },
+      {
+        "level": 12,
+        "class": "Bard",
+        "classLevel": 10,
+        "gains": "Expertise, Magical Secrets, Bardic Inspiration (d10)"
+      },
+      {
+        "level": 16,
+        "class": "Bard",
+        "classLevel": 14,
+        "gains": "Swords: Master's Flourish, Magical Secrets"
+      },
+      {
+        "level": 19,
+        "class": "Bard",
+        "classLevel": 17,
+        "gains": "9th-level spells, Song of Rest (d12)"
+      },
+      {
+        "level": 20,
+        "class": "Bard",
+        "classLevel": 18,
+        "gains": "Magical Secrets"
       }
     ]
   },
@@ -806,7 +1142,7 @@
       "BG3"
     ],
     "summary": "An Open Hand Monk with Thief Rogue levels and the Tavern Brawler feat: mostly flavour for grabbing and throwing whatever is nearby.",
-    "howItWorks": "Take Way of the Open Hand Monk to level 6, then three or four Thief Rogue levels. Tavern Brawler gives proficiency with improvised weapons, a d4 unarmed strike and a bonus-action grapple after a hit. Fast Hands from the Thief lets you use the bonus action to use an object, such as lobbing a potion or flask.\n\nBe honest about the power: the tabletop Tavern Brawler is much weaker than BG3's, since Monk already attacks with Martial Arts and improvised weapons add little. Treat this as a flavour build, with the Monk's mobility and Sneak Attack doing the real work. Improvised-weapon rulings are the DM's call.\n\nMulticlassing needs Dexterity 13 and Wisdom 13 for Monk, and Dexterity 13 for Rogue.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. In the game, Tavern Brawler adds your Strength modifier a second time to the attack and damage rolls of unarmed, improvised and thrown attacks. The tabletop feat has no such bonus; it instead gives a d4 unarmed strike, proficiency with improvised weapons and a bonus-action grapple.",
+    "howItWorks": "Take Way of the Open Hand Monk to level 6, then three or four Thief Rogue levels. Tavern Brawler gives proficiency with improvised weapons, a d4 unarmed strike and a bonus-action grapple after a hit. Fast Hands from the Thief lets you use the bonus action to use an object, such as lobbing a potion or flask.\n\nBe honest about the power: the tabletop Tavern Brawler is much weaker than BG3's, since Monk already attacks with Martial Arts and improvised weapons add little. Treat this as a flavour build, with the Monk's mobility and Sneak Attack doing the real work. Improvised-weapon rulings are the DM's call.\n\nMulticlassing needs Dexterity 13 and Wisdom 13 for Monk, and Dexterity 13 for Rogue.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. In the game, Tavern Brawler adds your Strength modifier a second time to the attack and damage rolls of unarmed, improvised and thrown attacks. The tabletop feat has no such bonus; it instead gives a d4 unarmed strike, proficiency with improvised weapons and a bonus-action grapple.\n\nOnce you reach Rogue 4 the remaining levels go into Rogue, ending at Monk 6 / Rogue 14. You keep Monk's Extra Attack and Stunning Strike while Sneak Attack climbs to 7d6, Reliable Talent and Supreme Sneak arrive, and Open Hand's later features (Monk 11 and up) are never reached.",
     "sourceTitle": "PC Gamer \u2014 BG3 multiclass builds",
     "sourceUrl": "https://www.pcgamer.com/baldurs-gate-3-multiclass-builds",
     "progression": [
@@ -868,7 +1204,43 @@
         "level": 10,
         "class": "Rogue",
         "classLevel": 4,
+        "gains": "Ability Score Improvement"
+      },
+      {
+        "level": 11,
+        "class": "Rogue",
+        "classLevel": 5,
         "gains": "Uncanny Dodge"
+      },
+      {
+        "level": 13,
+        "class": "Rogue",
+        "classLevel": 7,
+        "gains": "Evasion"
+      },
+      {
+        "level": 15,
+        "class": "Rogue",
+        "classLevel": 9,
+        "gains": "Thief: Supreme Sneak"
+      },
+      {
+        "level": 17,
+        "class": "Rogue",
+        "classLevel": 11,
+        "gains": "Reliable Talent"
+      },
+      {
+        "level": 19,
+        "class": "Rogue",
+        "classLevel": 13,
+        "gains": "Thief: Use Magic Device"
+      },
+      {
+        "level": 20,
+        "class": "Rogue",
+        "classLevel": 14,
+        "gains": "Blindsense"
       }
     ]
   },
@@ -935,6 +1307,42 @@
         "class": "Wizard",
         "classLevel": 10,
         "gains": "Evoker: Empowered Evocation"
+      },
+      {
+        "level": 11,
+        "class": "Wizard",
+        "classLevel": 11,
+        "gains": "6th-level spells"
+      },
+      {
+        "level": 14,
+        "class": "Wizard",
+        "classLevel": 14,
+        "gains": "Evoker: Overchannel"
+      },
+      {
+        "level": 17,
+        "class": "Wizard",
+        "classLevel": 17,
+        "gains": "9th-level spells"
+      },
+      {
+        "level": 18,
+        "class": "Wizard",
+        "classLevel": 18,
+        "gains": "Spell Mastery"
+      },
+      {
+        "level": 19,
+        "class": "Wizard",
+        "classLevel": 19,
+        "gains": "Epic Boon"
+      },
+      {
+        "level": 20,
+        "class": "Wizard",
+        "classLevel": 20,
+        "gains": "Signature Spells"
       }
     ]
   },
@@ -1001,6 +1409,42 @@
         "class": "Monk",
         "classLevel": 8,
         "gains": "Ability Score Improvement"
+      },
+      {
+        "level": 10,
+        "class": "Monk",
+        "classLevel": 10,
+        "gains": "Heightened Focus, Self-Restoration"
+      },
+      {
+        "level": 11,
+        "class": "Monk",
+        "classLevel": 11,
+        "gains": "Warrior of the Open Hand: Fleet Step"
+      },
+      {
+        "level": 14,
+        "class": "Monk",
+        "classLevel": 14,
+        "gains": "Disciplined Survivor"
+      },
+      {
+        "level": 17,
+        "class": "Monk",
+        "classLevel": 17,
+        "gains": "Warrior of the Open Hand: Quivering Palm"
+      },
+      {
+        "level": 19,
+        "class": "Monk",
+        "classLevel": 19,
+        "gains": "Epic Boon"
+      },
+      {
+        "level": 20,
+        "class": "Monk",
+        "classLevel": 20,
+        "gains": "Body and Mind"
       }
     ]
   },
@@ -1067,6 +1511,42 @@
         "class": "Ranger",
         "classLevel": 11,
         "gains": "Stalker's Flurry"
+      },
+      {
+        "level": 13,
+        "class": "Ranger",
+        "classLevel": 13,
+        "gains": "Relentless Hunter"
+      },
+      {
+        "level": 15,
+        "class": "Ranger",
+        "classLevel": 15,
+        "gains": "Gloom Stalker: Shadowy Dodge"
+      },
+      {
+        "level": 17,
+        "class": "Ranger",
+        "classLevel": 17,
+        "gains": "Precise Hunter"
+      },
+      {
+        "level": 18,
+        "class": "Ranger",
+        "classLevel": 18,
+        "gains": "Feral Senses"
+      },
+      {
+        "level": 19,
+        "class": "Ranger",
+        "classLevel": 19,
+        "gains": "Epic Boon"
+      },
+      {
+        "level": 20,
+        "class": "Ranger",
+        "classLevel": 20,
+        "gains": "Foe Slayer"
       }
     ]
   },
@@ -1134,6 +1614,42 @@
         "class": "Cleric",
         "classLevel": 8,
         "gains": "Ability Score Improvement"
+      },
+      {
+        "level": 10,
+        "class": "Cleric",
+        "classLevel": 10,
+        "gains": "Divine Intervention"
+      },
+      {
+        "level": 12,
+        "class": "Cleric",
+        "classLevel": 12,
+        "gains": "Ability Score Improvement"
+      },
+      {
+        "level": 14,
+        "class": "Cleric",
+        "classLevel": 14,
+        "gains": "Improved Blessed Strikes"
+      },
+      {
+        "level": 17,
+        "class": "Cleric",
+        "classLevel": 17,
+        "gains": "9th-level spells, subclass feature (Supreme Healing or Avatar of Battle)"
+      },
+      {
+        "level": 19,
+        "class": "Cleric",
+        "classLevel": 19,
+        "gains": "Epic Boon"
+      },
+      {
+        "level": 20,
+        "class": "Cleric",
+        "classLevel": 20,
+        "gains": "Greater Divine Intervention"
       }
     ]
   },
@@ -1196,10 +1712,46 @@
         "gains": "Countercharm"
       },
       {
+        "level": 9,
+        "class": "Bard",
+        "classLevel": 9,
+        "gains": "Expertise"
+      },
+      {
         "level": 10,
         "class": "Bard",
         "classLevel": 10,
         "gains": "Magical Secrets"
+      },
+      {
+        "level": 12,
+        "class": "Bard",
+        "classLevel": 12,
+        "gains": "Ability Score Improvement or feat"
+      },
+      {
+        "level": 14,
+        "class": "Bard",
+        "classLevel": 14,
+        "gains": "College of Lore: Peerless Skill"
+      },
+      {
+        "level": 18,
+        "class": "Bard",
+        "classLevel": 18,
+        "gains": "Superior Inspiration"
+      },
+      {
+        "level": 19,
+        "class": "Bard",
+        "classLevel": 19,
+        "gains": "Epic Boon"
+      },
+      {
+        "level": 20,
+        "class": "Bard",
+        "classLevel": 20,
+        "gains": "Words of Creation"
       }
     ]
   },
@@ -1217,7 +1769,7 @@
       "caster"
     ],
     "summary": "2024 version: Paladin's Divine Smite spell with Sorcerer slots and sorcery points.",
-    "howItWorks": "In 2024 Divine Smite is a spell, cast as a bonus action when you hit with a weapon. Paladin gives you Smite free once per Long Rest from level 2 and Extra Attack at 5, and Sorcerer adds spell slots and Font of Magic to convert sorcery points into slots.\n\nSorcerer's Innate Sorcery gives a boost to spell DC, and Metamagic adds options such as Quickened Spell. Remember the 2024 rule that you can expend only one spell slot per turn to cast a spell, so Divine Smite and a leveled spell cannot both use slots on the same turn (a free Paladin's Smite or a cantrip is fine). Divine Smite is not a Sorcerer spell, so the Paladin side carries the weapon damage.\n\nMulticlass prerequisites: Paladin needs Strength 13 and Charisma 13; Sorcerer needs Charisma 13. Choose an origin feat from your background.",
+    "howItWorks": "In 2024 Divine Smite is a spell, cast as a bonus action when you hit with a weapon. Paladin gives you Smite free once per Long Rest from level 2 and Extra Attack at 5, and Sorcerer adds spell slots and Font of Magic to convert sorcery points into slots.\n\nSorcerer's Innate Sorcery gives a boost to spell DC, and Metamagic adds options such as Quickened Spell. Remember the 2024 rule that you can expend only one spell slot per turn to cast a spell, so Divine Smite and a leveled spell cannot both use slots on the same turn (a free Paladin's Smite or a cantrip is fine). Divine Smite is not a Sorcerer spell, so the Paladin side carries the weapon damage.\n\nMulticlass prerequisites: Paladin needs Strength 13 and Charisma 13; Sorcerer needs Charisma 13. Choose an origin feat from your background.\n\nAfter Paladin 6 every level goes into Sorcerer, ending at Paladin 6 / Sorcerer 14. You never reach Paladin's Aura of Courage or Radiant Strikes, but get 7th-level Sorcerer spells and Sorcery Incarnate. The one-slot-per-turn rule still applies at every level.",
     "sourceTitle": "RPGBOT \u2014 2024 meta update",
     "sourceUrl": "https://rpgbot.net/updates-to-the-state-of-the-2024-dnd-meta/",
     "progression": [
@@ -1274,6 +1826,36 @@
         "class": "Sorcerer",
         "classLevel": 3,
         "gains": "Sorcerer subclass (Draconic Sorcery or Wild Magic Sorcery)"
+      },
+      {
+        "level": 10,
+        "class": "Sorcerer",
+        "classLevel": 4,
+        "gains": "Ability Score Improvement or feat"
+      },
+      {
+        "level": 11,
+        "class": "Sorcerer",
+        "classLevel": 5,
+        "gains": "3rd-level spells, Sorcerous Restoration"
+      },
+      {
+        "level": 12,
+        "class": "Sorcerer",
+        "classLevel": 6,
+        "gains": "Sorcerer subclass feature"
+      },
+      {
+        "level": 13,
+        "class": "Sorcerer",
+        "classLevel": 7,
+        "gains": "Sorcery Incarnate"
+      },
+      {
+        "level": 20,
+        "class": "Sorcerer",
+        "classLevel": 14,
+        "gains": "Sorcerer subclass feature (Dragon Wings or Controlled Chaos)"
       }
     ]
   },
@@ -1340,6 +1922,42 @@
         "class": "Fighter",
         "classLevel": 9,
         "gains": "Tactical Master"
+      },
+      {
+        "level": 10,
+        "class": "Fighter",
+        "classLevel": 10,
+        "gains": "Subclass feature (Heroic Warrior or Improved Combat Superiority)"
+      },
+      {
+        "level": 11,
+        "class": "Fighter",
+        "classLevel": 11,
+        "gains": "Two Extra Attacks"
+      },
+      {
+        "level": 15,
+        "class": "Fighter",
+        "classLevel": 15,
+        "gains": "Subclass feature (Superior Critical or Relentless)"
+      },
+      {
+        "level": 17,
+        "class": "Fighter",
+        "classLevel": 17,
+        "gains": "Action Surge (two uses), Indomitable (three uses)"
+      },
+      {
+        "level": 19,
+        "class": "Fighter",
+        "classLevel": 19,
+        "gains": "Epic Boon"
+      },
+      {
+        "level": 20,
+        "class": "Fighter",
+        "classLevel": 20,
+        "gains": "Three Extra Attacks"
       }
     ]
   }
