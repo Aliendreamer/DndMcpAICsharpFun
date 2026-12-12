@@ -132,3 +132,36 @@ of the others), `CompanionUI/Components/Icon.razor` only if a new glyph is neede
 - [ ] Full tests (Docker up), rebuild the app container, browser check `/builds` at 1280 and 390 px as admin and
   non-admin: filters, detail, add/edit/delete, no window scroll. Tick `tasks.md`, commit
   `docs(openspec): popular-builds tasks done`.
+
+---
+
+## Follow-up (owner 2026-12-12): level 20 and vertical layout
+
+### Task 6: Every starting build to level 20
+
+**Files:** `Data/popular-builds.json`; test in `DndMcpAICsharpFun.Tests/PopularBuilds/` (the real-file test).
+
+- [ ] Failing test first: every entry's last progression row has `Level == 20`; levels strictly increase; per class the
+  class level increases; sum of final class levels = 20.
+- [ ] Extend each of the 19 builds to character level 20 at notable levels only (ASIs/feats, subclass features,
+  Extra Attack, new spell levels, capstones), about 10–14 rows; keep slugs, edition, classes, tags, sources. Multiclass
+  splits beyond the current last row follow the build's stated plan (e.g. Sorlock 18/2, Bear-barian 3/17). Edition-
+  accurate feature levels; check names against `books/canonical/` (no GPU). Update "how it works" only where the late
+  levels change the advice.
+- [ ] Run `dotnet test --filter-class "*PopularBuild*"`; commit `feat(builds): starting builds run to level 20`.
+
+### Task 7: Vertical one-screen layout
+
+**Files:** `CompanionUI/Pages/Builds.razor`, `wwwroot/app.css`.
+
+- `.builds-page` fills `.main-content` height (flex column, `min-height: 0`), never scrolls.
+- Order: head, filters, `.builds-list` as a wrapping band of compact cards (name, edition chip, classes; tags dropped
+  from the card) with `max-height` ≈ 3 card rows and `overflow-y: auto`, then `.builds-detail` with `flex: 1 1 0;
+  min-height: 0; overflow-y: auto`. The admin form takes the detail's place in the same flow.
+- Same order at ≤ 820 px (remove the old side-by-side and phone-stack rules that no longer apply).
+- [ ] Implement, build 0 warnings, `FullyQualifiedName!~Persistence` green, commit `feat(builds): stacked one-screen layout`.
+
+### Task 8: Check (controller)
+
+- [ ] Tests, rebuild, delete untouched seeded rows (`CreatedAt = "UpdatedAt"`) and their `SeededBuildSlugs`, restart,
+  browser check at 1280×800 and 390×844: no window scroll, detail scrolls inside, every table ends at 20.

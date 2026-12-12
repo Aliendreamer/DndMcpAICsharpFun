@@ -126,6 +126,12 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     admin deletes/renames stick (owner) — NEVER change a slug in the file. Left: chat/recommend_build don't use builds;
     sources are approximate for a few builds; Kalashtar (ERLW) named in Bear-barian. Archive pending owner's "commit".
 
+0h. LATER — PRACTICE HEROES OUTSIDE CAMPAIGNS (owner, 2026-12-12): build a hero with no campaign, as an experiment,
+    and take it to level 10 / 16 / 20 "to see how it looks". Today heroes live under a campaign
+    (`/campaigns/{cid}/heroes/{id}`, snapshots, Level-up planner tab). Natural link: "try this build" from /builds.
+    Not scoped; brainstorm first. Also open from the same day: extend all 19 builds' tables to level 20 (proposed);
+    more news feeds (EN World, Bell of Lost Souls, Wargamer, Polygon offered) — owner to answer.
+
 0g. LATER — LEARNING SOURCES (owner, 2026-12-12): add sites like https://rpgbot.net/2024-dnd/2024-dnd-meta/ and
     D&D Beyond as sources the app learns from (meta, builds, optimisation advice). Not scoped; brainstorm first
     (terms of use, what is stored — links/summaries vs text, how it reaches chat/search).

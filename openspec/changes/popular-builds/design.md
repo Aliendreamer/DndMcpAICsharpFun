@@ -33,3 +33,13 @@ class and tag.
   class, subclass, feat and spell name checked against `books/canonical/` (no GPU). BG3 builds are the tabletop-legal
   version and their "how it works" ends with a line on the differences from the game. Source links point to the guide
   that describes the build.
+
+## Follow-up (owner 2026-12-12, after the first browser check)
+
+- Vertical layout: filters, then a short band of compact build cards (name, edition, classes; wraps; scrolls inside
+  when it outgrows the band, about 3 lines at 1280 px), then the detail filling the remaining height and scrolling
+  inside. Same order on a phone.
+- Every starting build's table runs to character level 20, still only at notable levels (about 10–14 rows). A test
+  asserts the last row of every starting build is level 20.
+- The live database is refreshed by deleting starting builds that are still untouched (`CreatedAt = UpdatedAt`) and
+  their `SeededBuildSlugs` rows, then restarting (one-off, by hand; no code).

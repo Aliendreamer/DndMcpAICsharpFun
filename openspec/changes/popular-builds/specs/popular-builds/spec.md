@@ -12,10 +12,26 @@ class and class level, gains or picks) and "how it works".
 - **WHEN** the user filters by Warlock
 - **THEN** both the Sorlock (Sorcerer + Warlock) and the Hexadin (Paladin + Warlock) are listed
 
+#### Scenario: Every starting build reaches level 20
+
+- **WHEN** any build from the starting list is shown
+- **THEN** its progression table's last row is character level 20
+
 #### Scenario: Filtering by tag
 
 - **WHEN** the user filters by the tag `BG3`
 - **THEN** only builds tagged `BG3` are listed
+
+### Requirement: Builds page fits one screen, stacked vertically
+
+The builds page SHALL be laid out vertically and fit the window height: filters, then the builds as compact cards in a
+short band, then the chosen build filling the remaining height. The page SHALL NOT scroll; the band and the detail
+scroll inside themselves when their content is longer.
+
+#### Scenario: A long build on a laptop screen
+
+- **WHEN** the user picks a build with a 14-row table at 1280×800
+- **THEN** the window does not scroll and the build's detail scrolls inside its own area
 
 ### Requirement: Admins manage builds
 
