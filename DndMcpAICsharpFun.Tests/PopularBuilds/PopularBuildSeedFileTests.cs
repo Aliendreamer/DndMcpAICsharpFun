@@ -25,7 +25,7 @@ public sealed class PopularBuildSeedFileTests
         foreach (var b in builds)
         {
             PopularBuildService.Validate(b).Should().BeEmpty($"'{b.Slug}' must be valid");
-            b.Progression.Count.Should().BeInRange(6, 16, $"'{b.Slug}' progression rows");
+            b.Progression.Count.Should().BeInRange(6, 20, $"'{b.Slug}' progression rows");
             b.Summary.Should().NotBeNullOrWhiteSpace();
             b.HowItWorks.Should().NotBeNullOrWhiteSpace();
             b.SourceTitle.Should().NotBeNullOrWhiteSpace();
@@ -43,6 +43,14 @@ public sealed class PopularBuildSeedFileTests
             var rows = b.Progression;
             rows[^1].Level.Should().Be(20, $"'{b.Slug}' must end at level 20");
             rows.Select(r => r.Level).Should().BeInAscendingOrder($"'{b.Slug}' levels").And.OnlyHaveUniqueItems();
+
+            var reached = new Dictionary<string, int>();
+            foreach (var row in rows)
+            {
+                reached[row.Class] = row.ClassLevel;
+                row.Level.Should().Be(reached.Values.Sum(),
+                    $"'{b.Slug}' level {row.Level} ({row.Class} {row.ClassLevel}) must equal the class levels reached so far");
+            }
 
             foreach (var group in rows.GroupBy(r => r.Class))
             {

@@ -67,6 +67,12 @@
         "gains": "Sorcerous Origin feature"
       },
       {
+        "level": 10,
+        "class": "Sorcerer",
+        "classLevel": 8,
+        "gains": "Ability Score Improvement: +2 Charisma"
+      },
+      {
         "level": 11,
         "class": "Sorcerer",
         "classLevel": 9,
@@ -79,6 +85,12 @@
         "gains": "6th-level spells"
       },
       {
+        "level": 14,
+        "class": "Sorcerer",
+        "classLevel": 12,
+        "gains": "Feat: War Caster"
+      },
+      {
         "level": 16,
         "class": "Sorcerer",
         "classLevel": 14,
@@ -89,6 +101,12 @@
         "class": "Sorcerer",
         "classLevel": 15,
         "gains": "8th-level spells"
+      },
+      {
+        "level": 18,
+        "class": "Sorcerer",
+        "classLevel": 16,
+        "gains": "Ability Score Improvement: +2 Constitution"
       },
       {
         "level": 19,
@@ -189,6 +207,12 @@
         "gains": "Sorcerous Origin feature"
       },
       {
+        "level": 14,
+        "class": "Sorcerer",
+        "classLevel": 8,
+        "gains": "Ability Score Improvement: +2 Charisma"
+      },
+      {
         "level": 15,
         "class": "Sorcerer",
         "classLevel": 9,
@@ -199,6 +223,12 @@
         "class": "Sorcerer",
         "classLevel": 11,
         "gains": "6th-level spells"
+      },
+      {
+        "level": 18,
+        "class": "Sorcerer",
+        "classLevel": 12,
+        "gains": "Feat: Resilient (Constitution)"
       },
       {
         "level": 20,
@@ -223,7 +253,7 @@
       "BG3"
     ],
     "summary": "A Hexblade Warlock level plus Paladin: Charisma-based weapon attacks, Hexblade's Curse and Divine Smite, nicknamed Lockadin.",
-    "howItWorks": "Open with one level of Warlock and pick The Hexblade patron. You gain medium armor, shields, martial weapons, Hexblade's Curse and Hex Warrior, which lets one weapon use Charisma for attack and damage. Then take Paladin levels for Smite, Extra Attack and Aura of Protection.\n\nPact Magic slots recover on a short rest, so you can burn them on smites early in the day and still have Paladin slots later.\n\nMulticlass prerequisites: Warlock needs Charisma 13; Paladin needs Strength 13 and Charisma 13. The Hexblade patron comes from Xanathar's Guide to Everything.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Short rests in the game cost camp supplies, so the short-rest Pact Magic slots refresh less freely than at the table.\n\nAfter the second Warlock level every remaining level goes into Paladin, ending at Warlock 2 / Paladin 18. That keeps Improved Divine Smite and bigger auras, while the Hexblade's later patron features (Warlock 6 and up) are never reached.",
+    "howItWorks": "Open with one level of Warlock and pick The Hexblade patron. You gain medium armor, shields, martial weapons, Hexblade's Curse and Hex Warrior, which lets one weapon use Charisma for attack and damage. Then take six Paladin levels for Smite, Extra Attack and Aura of Protection, a second Warlock level (more Eldritch Invocations) at character level 8, and Paladin for the rest.\n\nPact Magic slots recover on a short rest, so you can burn them on smites early in the day and still have Paladin slots later.\n\nMulticlass prerequisites: Warlock needs Charisma 13; Paladin needs Strength 13 and Charisma 13. The Hexblade patron comes from Xanathar's Guide to Everything.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. Short rests in the game cost camp supplies, so the short-rest Pact Magic slots refresh less freely than at the table.\n\nAfter the second Warlock level every remaining level goes into Paladin, ending at Warlock 2 / Paladin 18. That keeps Improved Divine Smite and bigger auras, while the Hexblade's later patron features (Warlock 6 and up) are never reached.",
     "sourceTitle": "Wargamer \u2014 D&D character builds",
     "sourceUrl": "https://www.wargamer.com/dnd/character-builds",
     "progression": [
@@ -294,10 +324,22 @@
         "gains": "Improved Divine Smite"
       },
       {
+        "level": 14,
+        "class": "Paladin",
+        "classLevel": 12,
+        "gains": "Ability Score Improvement: +2 Constitution"
+      },
+      {
         "level": 17,
         "class": "Paladin",
         "classLevel": 15,
         "gains": "Sacred Oath feature"
+      },
+      {
+        "level": 18,
+        "class": "Paladin",
+        "classLevel": 16,
+        "gains": "Feat: Resilient (Wisdom)"
       },
       {
         "level": 19,
@@ -403,10 +445,22 @@
         "gains": "Improved Divine Smite"
       },
       {
+        "level": 15,
+        "class": "Paladin",
+        "classLevel": 12,
+        "gains": "Feat: Resilient (Wisdom)"
+      },
+      {
         "level": 18,
         "class": "Paladin",
         "classLevel": 15,
         "gains": "Sacred Oath feature"
+      },
+      {
+        "level": 19,
+        "class": "Paladin",
+        "classLevel": 16,
+        "gains": "Feat: War Caster"
       },
       {
         "level": 20,
@@ -497,16 +551,34 @@
         "gains": "Evasion"
       },
       {
+        "level": 13,
+        "class": "Rogue",
+        "classLevel": 8,
+        "gains": "Ability Score Improvement: +2 Dexterity"
+      },
+      {
         "level": 14,
         "class": "Rogue",
         "classLevel": 9,
         "gains": "Assassin: Infiltration Expertise"
       },
       {
+        "level": 15,
+        "class": "Rogue",
+        "classLevel": 10,
+        "gains": "Feat: Alert"
+      },
+      {
         "level": 16,
         "class": "Rogue",
         "classLevel": 11,
         "gains": "Reliable Talent"
+      },
+      {
+        "level": 17,
+        "class": "Rogue",
+        "classLevel": 12,
+        "gains": "Ability Score Improvement: +2 Wisdom"
       },
       {
         "level": 18,
@@ -594,10 +666,22 @@
         "gains": "Ability Score Improvement"
       },
       {
+        "level": 11,
+        "class": "Fighter",
+        "classLevel": 6,
+        "gains": "Ability Score Improvement: +2 Dexterity"
+      },
+      {
         "level": 12,
         "class": "Fighter",
         "classLevel": 7,
         "gains": "Battle Master: Know Your Enemy"
+      },
+      {
+        "level": 13,
+        "class": "Fighter",
+        "classLevel": 8,
+        "gains": "Ability Score Improvement: +2 Constitution"
       },
       {
         "level": 14,
@@ -616,6 +700,18 @@
         "class": "Fighter",
         "classLevel": 11,
         "gains": "Extra Attack (2): three attacks per Attack action"
+      },
+      {
+        "level": 17,
+        "class": "Fighter",
+        "classLevel": 12,
+        "gains": "Feat: Alert"
+      },
+      {
+        "level": 19,
+        "class": "Fighter",
+        "classLevel": 14,
+        "gains": "Feat: Resilient (Wisdom)"
       },
       {
         "level": 20,
@@ -708,16 +804,40 @@
         "gains": "Ability Score Improvement"
       },
       {
+        "level": 14,
+        "class": "Fighter",
+        "classLevel": 14,
+        "gains": "Feat: Great Weapon Master"
+      },
+      {
         "level": 15,
         "class": "Fighter",
         "classLevel": 15,
         "gains": "Archetype feature"
       },
       {
+        "level": 16,
+        "class": "Fighter",
+        "classLevel": 16,
+        "gains": "Ability Score Improvement: +2 Constitution"
+      },
+      {
         "level": 17,
         "class": "Fighter",
         "classLevel": 17,
         "gains": "Action Surge (two uses), Indomitable (three uses)"
+      },
+      {
+        "level": 18,
+        "class": "Fighter",
+        "classLevel": 18,
+        "gains": "Archetype feature"
+      },
+      {
+        "level": 19,
+        "class": "Fighter",
+        "classLevel": 19,
+        "gains": "Feat: Tough"
       },
       {
         "level": 20,
@@ -780,6 +900,12 @@
         "gains": "Blessed Healer"
       },
       {
+        "level": 7,
+        "class": "Cleric",
+        "classLevel": 7,
+        "gains": "4th-level spells"
+      },
+      {
         "level": 8,
         "class": "Cleric",
         "classLevel": 8,
@@ -816,10 +942,28 @@
         "gains": "7th-level spells"
       },
       {
+        "level": 15,
+        "class": "Cleric",
+        "classLevel": 15,
+        "gains": "8th-level spells"
+      },
+      {
+        "level": 16,
+        "class": "Cleric",
+        "classLevel": 16,
+        "gains": "Ability Score Improvement: +2 Wisdom"
+      },
+      {
         "level": 17,
         "class": "Cleric",
         "classLevel": 17,
         "gains": "9th-level spells, Supreme Healing"
+      },
+      {
+        "level": 19,
+        "class": "Cleric",
+        "classLevel": 19,
+        "gains": "Feat: Resilient (Constitution)"
       },
       {
         "level": 20,
@@ -868,13 +1012,19 @@
         "level": 5,
         "class": "Druid",
         "classLevel": 2,
-        "gains": "Druid 2: Wild Shape"
+        "gains": "Druid 2: Wild Shape, Circle of the Moon: Combat Wild Shape, Circle Forms"
       },
       {
         "level": 6,
         "class": "Druid",
         "classLevel": 3,
-        "gains": "Druid 3: Circle of the Moon: Combat Wild Shape, Circle Forms"
+        "gains": "Druid 3: 2nd-level spells"
+      },
+      {
+        "level": 7,
+        "class": "Druid",
+        "classLevel": 4,
+        "gains": "Druid 4: Ability Score Improvement: +2 Wisdom, Wild Shape improvement"
       },
       {
         "level": 8,
@@ -883,10 +1033,22 @@
         "gains": "Druid 5: 3rd-level spells"
       },
       {
+        "level": 9,
+        "class": "Druid",
+        "classLevel": 6,
+        "gains": "Druid 6: Circle of the Moon: Primal Strike"
+      },
+      {
         "level": 10,
         "class": "Druid",
         "classLevel": 7,
         "gains": "Druid 7: 4th-level spells"
+      },
+      {
+        "level": 11,
+        "class": "Druid",
+        "classLevel": 8,
+        "gains": "Druid 8: Feat: Resilient (Constitution), Wild Shape improvement"
       },
       {
         "level": 12,
@@ -901,16 +1063,40 @@
         "gains": "Druid 11: 6th-level spells"
       },
       {
+        "level": 15,
+        "class": "Druid",
+        "classLevel": 12,
+        "gains": "Druid 12: Ability Score Improvement: +2 Constitution"
+      },
+      {
+        "level": 16,
+        "class": "Druid",
+        "classLevel": 13,
+        "gains": "Druid 13: 7th-level spells"
+      },
+      {
         "level": 17,
         "class": "Druid",
         "classLevel": 14,
-        "gains": "Druid 14: 7th-level spells"
+        "gains": "Druid 14: Circle of the Moon: Thousand Forms"
+      },
+      {
+        "level": 18,
+        "class": "Druid",
+        "classLevel": 15,
+        "gains": "Druid 15: 8th-level spells"
+      },
+      {
+        "level": 19,
+        "class": "Druid",
+        "classLevel": 16,
+        "gains": "Druid 16: Ability Score Improvement: +2 Dexterity"
       },
       {
         "level": 20,
         "class": "Druid",
         "classLevel": 17,
-        "gains": "Druid 17: 9th-level spells, Elemental Wild Shape available since Druid 10"
+        "gains": "Druid 17: 9th-level spells, Elemental Wild Shape (Circle of the Moon, Druid 10) still available"
       }
     ]
   },
@@ -967,6 +1153,12 @@
         "gains": "Evasion"
       },
       {
+        "level": 8,
+        "class": "Rogue",
+        "classLevel": 8,
+        "gains": "Ability Score Improvement: +2 Charisma"
+      },
+      {
         "level": 9,
         "class": "Rogue",
         "classLevel": 9,
@@ -985,6 +1177,12 @@
         "gains": "Reliable Talent"
       },
       {
+        "level": 12,
+        "class": "Rogue",
+        "classLevel": 12,
+        "gains": "Feat: Alert"
+      },
+      {
         "level": 13,
         "class": "Rogue",
         "classLevel": 13,
@@ -997,6 +1195,12 @@
         "gains": "Slippery Mind"
       },
       {
+        "level": 16,
+        "class": "Rogue",
+        "classLevel": 16,
+        "gains": "Feat: Mobile"
+      },
+      {
         "level": 17,
         "class": "Rogue",
         "classLevel": 17,
@@ -1007,6 +1211,12 @@
         "class": "Rogue",
         "classLevel": 18,
         "gains": "Elusive"
+      },
+      {
+        "level": 19,
+        "class": "Rogue",
+        "classLevel": 19,
+        "gains": "Ability Score Improvement: +2 Constitution"
       },
       {
         "level": 20,
@@ -1108,10 +1318,22 @@
         "gains": "Expertise, Magical Secrets, Bardic Inspiration (d10)"
       },
       {
+        "level": 14,
+        "class": "Bard",
+        "classLevel": 12,
+        "gains": "Ability Score Improvement: +2 Constitution"
+      },
+      {
         "level": 16,
         "class": "Bard",
         "classLevel": 14,
         "gains": "Swords: Master's Flourish, Magical Secrets"
+      },
+      {
+        "level": 18,
+        "class": "Bard",
+        "classLevel": 16,
+        "gains": "Feat: War Caster"
       },
       {
         "level": 19,
@@ -1142,7 +1364,7 @@
       "BG3"
     ],
     "summary": "An Open Hand Monk with Thief Rogue levels and the Tavern Brawler feat: mostly flavour for grabbing and throwing whatever is nearby.",
-    "howItWorks": "Take Way of the Open Hand Monk to level 6, then three or four Thief Rogue levels. Tavern Brawler gives proficiency with improvised weapons, a d4 unarmed strike and a bonus-action grapple after a hit. Fast Hands from the Thief lets you use the bonus action to use an object, such as lobbing a potion or flask.\n\nBe honest about the power: the tabletop Tavern Brawler is much weaker than BG3's, since Monk already attacks with Martial Arts and improvised weapons add little. Treat this as a flavour build, with the Monk's mobility and Sneak Attack doing the real work. Improvised-weapon rulings are the DM's call.\n\nMulticlassing needs Dexterity 13 and Wisdom 13 for Monk, and Dexterity 13 for Rogue.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. In the game, Tavern Brawler adds your Strength modifier a second time to the attack and damage rolls of unarmed, improvised and thrown attacks. The tabletop feat has no such bonus; it instead gives a d4 unarmed strike, proficiency with improvised weapons and a bonus-action grapple.\n\nOnce you reach Rogue 4 the remaining levels go into Rogue, ending at Monk 6 / Rogue 14. You keep Monk's Extra Attack and Stunning Strike while Sneak Attack climbs to 7d6, Reliable Talent and Supreme Sneak arrive, and Open Hand's later features (Monk 11 and up) are never reached.",
+    "howItWorks": "Take Way of the Open Hand Monk to level 6 for Extra Attack, Stunning Strike and Ki-Empowered Strikes, then put every remaining level into Rogue (the Thief archetype from Rogue 3), ending at Monk 6 / Rogue 14. Tavern Brawler gives proficiency with improvised weapons, a d4 unarmed strike and a bonus-action grapple after a hit. Fast Hands from the Thief lets you use the bonus action to use an object, such as lobbing a potion or flask.\n\nBe honest about the power: the tabletop Tavern Brawler is much weaker than BG3's, since Monk already attacks with Martial Arts and improvised weapons add little. Treat this as a flavour build, with the Monk's mobility and Sneak Attack doing the real work. Improvised-weapon rulings are the DM's call.\n\nMulticlassing needs Dexterity 13 and Wisdom 13 for Monk, and Dexterity 13 for Rogue.\n\nDifferences from the game: BG3 caps characters at level 12, so features above that are never reached in the game, and it has no multiclass ability-score prerequisites, which the table rules do. In the game, Tavern Brawler adds your Strength modifier a second time to the attack and damage rolls of unarmed, improvised and thrown attacks. The tabletop feat has no such bonus; it instead gives a d4 unarmed strike, proficiency with improvised weapons and a bonus-action grapple.\n\nThe late Rogue levels add Sneak Attack up to 7d6, Reliable Talent and Supreme Sneak. You keep Monk's Extra Attack and Stunning Strike, but Open Hand's later features (Monk 11 and up) are never reached.",
     "sourceTitle": "PC Gamer \u2014 BG3 multiclass builds",
     "sourceUrl": "https://www.pcgamer.com/baldurs-gate-3-multiclass-builds",
     "progression": [
@@ -1219,16 +1441,34 @@
         "gains": "Evasion"
       },
       {
+        "level": 14,
+        "class": "Rogue",
+        "classLevel": 8,
+        "gains": "Ability Score Improvement: +2 Wisdom"
+      },
+      {
         "level": 15,
         "class": "Rogue",
         "classLevel": 9,
         "gains": "Thief: Supreme Sneak"
       },
       {
+        "level": 16,
+        "class": "Rogue",
+        "classLevel": 10,
+        "gains": "Feat: Mobile"
+      },
+      {
         "level": 17,
         "class": "Rogue",
         "classLevel": 11,
         "gains": "Reliable Talent"
+      },
+      {
+        "level": 18,
+        "class": "Rogue",
+        "classLevel": 12,
+        "gains": "Ability Score Improvement: +2 Constitution"
       },
       {
         "level": 19,
@@ -1303,6 +1543,12 @@
         "gains": "4th-level spells: Conjure Minor Elementals"
       },
       {
+        "level": 8,
+        "class": "Wizard",
+        "classLevel": 8,
+        "gains": "Ability Score Improvement: +2 Intelligence"
+      },
+      {
         "level": 10,
         "class": "Wizard",
         "classLevel": 10,
@@ -1315,10 +1561,22 @@
         "gains": "6th-level spells"
       },
       {
+        "level": 12,
+        "class": "Wizard",
+        "classLevel": 12,
+        "gains": "Feat: Resilient (Constitution)"
+      },
+      {
         "level": 14,
         "class": "Wizard",
         "classLevel": 14,
         "gains": "Evoker: Overchannel"
+      },
+      {
+        "level": 16,
+        "class": "Wizard",
+        "classLevel": 16,
+        "gains": "Feat: War Caster"
       },
       {
         "level": 17,
@@ -1336,7 +1594,7 @@
         "level": 19,
         "class": "Wizard",
         "classLevel": 19,
-        "gains": "Epic Boon"
+        "gains": "Epic Boon: Boon of Spell Recall"
       },
       {
         "level": 20,
@@ -1423,10 +1681,22 @@
         "gains": "Warrior of the Open Hand: Fleet Step"
       },
       {
+        "level": 12,
+        "class": "Monk",
+        "classLevel": 12,
+        "gains": "Ability Score Improvement: +2 Wisdom"
+      },
+      {
         "level": 14,
         "class": "Monk",
         "classLevel": 14,
         "gains": "Disciplined Survivor"
+      },
+      {
+        "level": 16,
+        "class": "Monk",
+        "classLevel": 16,
+        "gains": "Ability Score Improvement: +2 Constitution"
       },
       {
         "level": 17,
@@ -1438,7 +1708,7 @@
         "level": 19,
         "class": "Monk",
         "classLevel": 19,
-        "gains": "Epic Boon"
+        "gains": "Epic Boon: Boon of Speed"
       },
       {
         "level": 20,
@@ -1501,6 +1771,12 @@
         "gains": "Iron Mind (Wisdom saves)"
       },
       {
+        "level": 8,
+        "class": "Ranger",
+        "classLevel": 8,
+        "gains": "Ability Score Improvement: +2 Dexterity"
+      },
+      {
         "level": 9,
         "class": "Ranger",
         "classLevel": 9,
@@ -1513,6 +1789,12 @@
         "gains": "Stalker's Flurry"
       },
       {
+        "level": 12,
+        "class": "Ranger",
+        "classLevel": 12,
+        "gains": "Ability Score Improvement: +2 Wisdom"
+      },
+      {
         "level": 13,
         "class": "Ranger",
         "classLevel": 13,
@@ -1523,6 +1805,12 @@
         "class": "Ranger",
         "classLevel": 15,
         "gains": "Gloom Stalker: Shadowy Dodge"
+      },
+      {
+        "level": 16,
+        "class": "Ranger",
+        "classLevel": 16,
+        "gains": "Feat: Resilient (Constitution)"
       },
       {
         "level": 17,
@@ -1540,7 +1828,7 @@
         "level": 19,
         "class": "Ranger",
         "classLevel": 19,
-        "gains": "Epic Boon"
+        "gains": "Epic Boon: Boon of the Night Spirit"
       },
       {
         "level": 20,
@@ -1634,6 +1922,12 @@
         "gains": "Improved Blessed Strikes"
       },
       {
+        "level": 16,
+        "class": "Cleric",
+        "classLevel": 16,
+        "gains": "Ability Score Improvement: +2 Wisdom"
+      },
+      {
         "level": 17,
         "class": "Cleric",
         "classLevel": 17,
@@ -1643,7 +1937,7 @@
         "level": 19,
         "class": "Cleric",
         "classLevel": 19,
-        "gains": "Epic Boon"
+        "gains": "Epic Boon: Boon of Fortitude"
       },
       {
         "level": 20,
@@ -1712,6 +2006,12 @@
         "gains": "Countercharm"
       },
       {
+        "level": 8,
+        "class": "Bard",
+        "classLevel": 8,
+        "gains": "Ability Score Improvement: +2 Charisma"
+      },
+      {
         "level": 9,
         "class": "Bard",
         "classLevel": 9,
@@ -1736,6 +2036,12 @@
         "gains": "College of Lore: Peerless Skill"
       },
       {
+        "level": 16,
+        "class": "Bard",
+        "classLevel": 16,
+        "gains": "Feat: Inspiring Leader"
+      },
+      {
         "level": 18,
         "class": "Bard",
         "classLevel": 18,
@@ -1745,7 +2051,7 @@
         "level": 19,
         "class": "Bard",
         "classLevel": 19,
-        "gains": "Epic Boon"
+        "gains": "Epic Boon: Boon of Skill"
       },
       {
         "level": 20,
@@ -1852,6 +2158,18 @@
         "gains": "Sorcery Incarnate"
       },
       {
+        "level": 14,
+        "class": "Sorcerer",
+        "classLevel": 8,
+        "gains": "Ability Score Improvement: +2 Charisma"
+      },
+      {
+        "level": 18,
+        "class": "Sorcerer",
+        "classLevel": 12,
+        "gains": "Feat: Resilient (Constitution)"
+      },
+      {
         "level": 20,
         "class": "Sorcerer",
         "classLevel": 14,
@@ -1918,10 +2236,16 @@
         "gains": "Subclass feature"
       },
       {
+        "level": 8,
+        "class": "Fighter",
+        "classLevel": 8,
+        "gains": "Ability Score Improvement: +2 Strength"
+      },
+      {
         "level": 9,
         "class": "Fighter",
         "classLevel": 9,
-        "gains": "Tactical Master"
+        "gains": "Tactical Master, Indomitable"
       },
       {
         "level": 10,
@@ -1936,10 +2260,28 @@
         "gains": "Two Extra Attacks"
       },
       {
+        "level": 12,
+        "class": "Fighter",
+        "classLevel": 12,
+        "gains": "Feat: Resilient (Constitution)"
+      },
+      {
+        "level": 14,
+        "class": "Fighter",
+        "classLevel": 14,
+        "gains": "Feat: Great Weapon Master"
+      },
+      {
         "level": 15,
         "class": "Fighter",
         "classLevel": 15,
         "gains": "Subclass feature (Superior Critical or Relentless)"
+      },
+      {
+        "level": 16,
+        "class": "Fighter",
+        "classLevel": 16,
+        "gains": "Ability Score Improvement: +2 Constitution"
       },
       {
         "level": 17,
@@ -1948,10 +2290,16 @@
         "gains": "Action Surge (two uses), Indomitable (three uses)"
       },
       {
+        "level": 18,
+        "class": "Fighter",
+        "classLevel": 18,
+        "gains": "Subclass feature (Survivor or Ultimate Combat Superiority)"
+      },
+      {
         "level": 19,
         "class": "Fighter",
         "classLevel": 19,
-        "gains": "Epic Boon"
+        "gains": "Epic Boon: Boon of Combat Prowess"
       },
       {
         "level": 20,
