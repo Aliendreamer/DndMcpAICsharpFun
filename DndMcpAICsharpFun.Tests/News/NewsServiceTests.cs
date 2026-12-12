@@ -5,6 +5,8 @@ using DndMcpAICsharpFun.Features.News;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
+using NSubstitute;
+
 using ZiggyCreatures.Caching.Fusion;
 
 namespace DndMcpAICsharpFun.Tests.News;
@@ -91,6 +93,41 @@ public sealed class NewsServiceTests
         var wargamer = all.Single(s => s.Source.Name == "Wargamer");
         wargamer.Stale.Should().BeTrue();
         wargamer.Items.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task A_cache_error_outside_the_read_isolates_to_that_source()
+    {
+        var handler = new StubHandler();
+        var services = new ServiceCollection();
+        services.AddHttpClient(NewsService.ClientName).ConfigurePrimaryHttpMessageHandler(() => handler);
+        var http = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>();
+        IFusionCache real = new FusionCache(new FusionCacheOptions());
+        var cache = Substitute.For<IFusionCache>();
+        cache.GetOrSetAsync<SourceNews>(
+                Arg.Any<string>(),
+                Arg.Any<Func<FusionCacheFactoryExecutionContext<SourceNews>, CancellationToken, Task<SourceNews>>>(),
+                Arg.Any<MaybeValue<SourceNews>>(),
+                Arg.Any<FusionCacheEntryOptions?>(),
+                Arg.Any<IEnumerable<string>?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(ci => ((string)ci[0]).EndsWith("Polygon", StringComparison.Ordinal)
+                ? ValueTask.FromException<SourceNews>(new InvalidOperationException("cache down"))
+                : real.GetOrSetAsync(
+                    (string)ci[0],
+                    ci.Arg<Func<FusionCacheFactoryExecutionContext<SourceNews>, CancellationToken, Task<SourceNews>>>(),
+                    ci.Arg<MaybeValue<SourceNews>>(),
+                    ci.Arg<FusionCacheEntryOptions?>(),
+                    ci.Arg<IEnumerable<string>?>(),
+                    ci.Arg<CancellationToken>()));
+        var service = new NewsService(http, cache, NewsSource.Defaults, NullLogger<NewsService>.Instance);
+
+        var all = await service.GetAllAsync(TestContext.Current.CancellationToken);
+
+        var polygon = all.Single(s => s.Source.Name == "Polygon");
+        polygon.Stale.Should().BeTrue();
+        polygon.Items.Should().BeEmpty();
+        all.Where(s => s != polygon).Should().OnlyContain(s => !s.Stale && s.Items.Count > 0);
     }
 
     [Fact]

@@ -132,6 +132,25 @@ public sealed class NewsFeedParserTests
     }
 
     [Fact]
+    public void Atom_content_fallback_ignores_media_content()
+    {
+        const string xml = """
+            <feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+            <entry><title>T</title><link href="https://www.polygon.com/1"/>
+              <media:content url="https://img.example/x.jpg"/>
+              <content type="html">&lt;p&gt;Real text.&lt;/p&gt;</content></entry>
+            <entry><title>U</title><link href="https://www.polygon.com/2"/>
+              <media:content url="https://img.example/y.jpg">Media text</media:content></entry>
+            </feed>
+            """;
+
+        var items = NewsFeedParser.Parse(xml, Polygon);
+
+        items.Single(i => i.Title == "T").Summary.Should().Be("Real text.");
+        items.Single(i => i.Title == "U").Summary.Should().BeEmpty();
+    }
+
+    [Fact]
     public void A_long_summary_is_capped()
     {
         var xml = $"<rss><channel><item><link>https://www.dndbeyond.com/posts/1</link><title>T</title><description>&lt;p&gt;{new string('a', 500)}&lt;/p&gt;</description></item></channel></rss>";

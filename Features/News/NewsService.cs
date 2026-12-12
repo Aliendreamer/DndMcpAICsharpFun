@@ -25,7 +25,21 @@ public sealed class NewsService(IHttpClientFactory http, IFusionCache cache, IRe
     private readonly ConcurrentDictionary<string, IReadOnlyList<NewsItem>> _lastGood = new();
 
     public async Task<IReadOnlyList<SourceNews>> GetAllAsync(CancellationToken ct) =>
-        await Task.WhenAll(sources.Select(s => GetOneAsync(s, ct)));
+        await Task.WhenAll(sources.Select(s => GetGuardedAsync(s, ct)));
+
+    /// <summary>A cache failure outside the read itself must not take the other sources down with it.</summary>
+    private async Task<SourceNews> GetGuardedAsync(NewsSource source, CancellationToken ct)
+    {
+        try
+        {
+            return await GetOneAsync(source, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            log.LogWarning(ex, "The {Source} news could not be read from the cache", source.Name);
+            return new SourceNews(source, _lastGood.GetValueOrDefault(source.Name) ?? [], true);
+        }
+    }
 
     private async Task<SourceNews> GetOneAsync(NewsSource source, CancellationToken ct) =>
         await cache.GetOrSetAsync<SourceNews>(CacheKeyPrefix + source.Name, async (ctx, token) =>

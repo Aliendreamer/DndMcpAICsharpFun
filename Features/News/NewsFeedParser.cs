@@ -64,12 +64,12 @@ public static partial class NewsFeedParser
     private static bool Has(string text, string needle) => text.Contains(needle, StringComparison.OrdinalIgnoreCase);
 
     private static XElement? Child(XElement node, string localName) =>
-        node.Elements().FirstOrDefault(e => e.Name.LocalName == localName);
+        node.Elements().FirstOrDefault(e => e.Name.LocalName == localName && e.Name.Namespace == node.Name.Namespace);
 
     /// <summary>RSS: the link text. Atom: <c>link@href</c>, preferring rel="alternate" (or no rel).</summary>
     private static string? LinkOf(XElement node)
     {
-        var links = node.Elements().Where(e => e.Name.LocalName == "link").ToList();
+        var links = node.Elements().Where(e => e.Name.LocalName == "link" && e.Name.Namespace == node.Name.Namespace).ToList();
         var atom = links.FirstOrDefault(l => l.Attribute("href") is not null
             && ((string?)l.Attribute("rel") is null or "alternate"));
         return atom?.Attribute("href")?.Value ?? links.FirstOrDefault(l => l.Attribute("href") is null)?.Value;
