@@ -9,7 +9,5 @@ public sealed record NewsSource(string Name, string FeedUrl, string SiteUrl, str
         new("D&D Beyond", "https://www.dndbeyond.com/posts.rss", "https://www.dndbeyond.com/posts", "www.dndbeyond.com"),
         new("EN World", "https://www.enworld.org/ewr-porta/index.rss", "https://www.enworld.org/", "www.enworld.org"),
         new("Wargamer", "https://www.wargamer.com/dnd/feed", "https://www.wargamer.com/dnd", "www.wargamer.com"),
-        new("Bell of Lost Souls", "https://www.belloflostsouls.net/feed", "https://www.belloflostsouls.net/", "www.belloflostsouls.net", "D&D|Dungeons"),
-        new("Polygon", "https://www.polygon.com/rss/tabletop-games/index.xml", "https://www.polygon.com/tabletop-games", "www.polygon.com"),
     ];
 }

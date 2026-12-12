@@ -16,7 +16,7 @@ public sealed class NewsExtensionsTests
     {
         var warnings = new List<string>();
 
-        NewsExtensions.ResolveSources(Config(), warnings).Should().HaveCount(5);
+        NewsExtensions.ResolveSources(Config(), warnings).Should().HaveCount(3);
         warnings.Should().BeEmpty();
     }
 
@@ -61,7 +61,7 @@ public sealed class NewsExtensionsTests
 
         var sources = NewsExtensions.ResolveSources(Config(("News:Sources:0:Name", "OnlyName")), warnings);
 
-        sources.Should().HaveCount(5);
+        sources.Should().HaveCount(3);
         warnings.Should().ContainSingle();
     }
 }

@@ -37,8 +37,6 @@ public sealed class NewsServiceTests
             var body = host switch
             {
                 "www.enworld.org" => NewsFeedParserTests.EnWorldSample,
-                "www.belloflostsouls.net" => NewsFeedParserTests.BolsSample,
-                "www.polygon.com" => NewsFeedParserTests.AtomSample,
                 _ => NewsFeedParserTests.Sample.Replace("www.dndbeyond.com", host, StringComparison.Ordinal),
             };
             return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(body) };
@@ -111,7 +109,7 @@ public sealed class NewsServiceTests
                 Arg.Any<FusionCacheEntryOptions?>(),
                 Arg.Any<IEnumerable<string>?>(),
                 Arg.Any<CancellationToken>())
-            .Returns(ci => ((string)ci[0]).EndsWith("Polygon", StringComparison.Ordinal)
+            .Returns(ci => ((string)ci[0]).EndsWith("Wargamer", StringComparison.Ordinal)
                 ? ValueTask.FromException<SourceNews>(new InvalidOperationException("cache down"))
                 : real.GetOrSetAsync(
                     (string)ci[0],
@@ -124,10 +122,10 @@ public sealed class NewsServiceTests
 
         var all = await service.GetAllAsync(TestContext.Current.CancellationToken);
 
-        var polygon = all.Single(s => s.Source.Name == "Polygon");
-        polygon.Stale.Should().BeTrue();
-        polygon.Items.Should().BeEmpty();
-        all.Where(s => s != polygon).Should().OnlyContain(s => !s.Stale && s.Items.Count > 0);
+        var wargamer = all.Single(s => s.Source.Name == "Wargamer");
+        wargamer.Stale.Should().BeTrue();
+        wargamer.Items.Should().BeEmpty();
+        all.Where(s => s != wargamer).Should().OnlyContain(s => !s.Stale && s.Items.Count > 0);
     }
 
     [Fact]

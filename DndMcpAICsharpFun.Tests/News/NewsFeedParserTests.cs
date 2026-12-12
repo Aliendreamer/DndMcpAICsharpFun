@@ -8,8 +8,8 @@ public sealed class NewsFeedParserTests
 {
     internal static readonly NewsSource Beyond = NewsSource.Defaults[0];
     internal static readonly NewsSource EnWorld = NewsSource.Defaults[1];
-    internal static readonly NewsSource Bols = NewsSource.Defaults[3];
-    internal static readonly NewsSource Polygon = NewsSource.Defaults[4];
+    internal static readonly NewsSource Bols = new("Filtered Site", "https://filtered.example/feed", "https://filtered.example/", "www.filtered.example", "D&D|Dungeons");
+    internal static readonly NewsSource AtomSite = new("Atom Site", "https://atom.example/feed.xml", "https://atom.example/", "www.atom.example");
 
     internal const string Sample = """
         <?xml version="1.0" encoding="utf-8"?>
@@ -52,25 +52,25 @@ public sealed class NewsFeedParserTests
 
     internal const string BolsSample = """
         <?xml version="1.0" encoding="UTF-8"?>
-        <rss version="2.0"><channel><title>Bell of Lost Souls</title>
-        <item><title>D&#038;D: Trying To Make Healing Paladins A Thing</title><link>https://www.belloflostsouls.net/2026/12/paladins.html</link>
+        <rss version="2.0"><channel><title>Filtered Site</title>
+        <item><title>D&#038;D: Trying To Make Healing Paladins A Thing</title><link>https://www.filtered.example/2026/12/paladins.html</link>
           <description>Paladin healing.</description><pubDate>Fri, 11 Dec 2026 10:00:00 +0000</pubDate></item>
-        <item><title>Warhammer 40K: The Warbringer Battle Titan</title><link>https://www.belloflostsouls.net/2026/12/titan.html</link>
+        <item><title>Warhammer 40K: The Warbringer Battle Titan</title><link>https://www.filtered.example/2026/12/titan.html</link>
           <description>Big robot.</description><pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate></item>
-        <item><title>Dungeons Deep: a crawl</title><link>https://www.belloflostsouls.net/2026/12/crawl.html</link>
+        <item><title>Dungeons Deep: a crawl</title><link>https://www.filtered.example/2026/12/crawl.html</link>
           <description>Crawl.</description><pubDate>Fri, 11 Dec 2026 08:00:00 +0000</pubDate></item>
         </channel></rss>
         """;
 
     internal const string AtomSample = """
         <?xml version="1.0" encoding="UTF-8"?>
-        <feed xmlns="http://www.w3.org/2005/Atom"><title>Polygon</title>
+        <feed xmlns="http://www.w3.org/2005/Atom"><title>Atom Site</title>
         <entry><title>Critical Role announces a new campaign</title>
-          <link rel="alternate" type="text/html" href="https://www.polygon.com/tabletop-games/1/critical-role"/>
+          <link rel="alternate" type="text/html" href="https://www.atom.example/tabletop-games/1/critical-role"/>
           <updated>2026-12-10T12:00:00-05:00</updated>
           <summary type="html">&lt;p&gt;A new campaign begins.&lt;/p&gt;</summary></entry>
         <entry><title>Board game of the year</title>
-          <link href="https://www.polygon.com/tabletop-games/2/board-game"/>
+          <link href="https://www.atom.example/tabletop-games/2/board-game"/>
           <published>2026-12-09T09:00:00Z</published>
           <content type="html">&lt;p&gt;Winner.&lt;/p&gt;</content></entry>
         <entry><title>Elsewhere</title>
@@ -121,10 +121,10 @@ public sealed class NewsFeedParserTests
     [Fact]
     public void An_atom_feed_is_parsed_with_title_link_and_date()
     {
-        var items = NewsFeedParser.Parse(AtomSample, Polygon);
+        var items = NewsFeedParser.Parse(AtomSample, AtomSite);
 
         items.Select(i => i.Title).Should().Equal("Critical Role announces a new campaign", "Board game of the year");
-        items[0].Link.ToString().Should().Be("https://www.polygon.com/tabletop-games/1/critical-role");
+        items[0].Link.ToString().Should().Be("https://www.atom.example/tabletop-games/1/critical-role");
         items[0].Published.Should().Be(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.FromHours(-5)));
         items[0].Summary.Should().Be("A new campaign begins.");
         items[1].Published.Should().Be(new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero));
@@ -136,15 +136,15 @@ public sealed class NewsFeedParserTests
     {
         const string xml = """
             <feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
-            <entry><title>T</title><link href="https://www.polygon.com/1"/>
+            <entry><title>T</title><link href="https://www.atom.example/1"/>
               <media:content url="https://img.example/x.jpg"/>
               <content type="html">&lt;p&gt;Real text.&lt;/p&gt;</content></entry>
-            <entry><title>U</title><link href="https://www.polygon.com/2"/>
+            <entry><title>U</title><link href="https://www.atom.example/2"/>
               <media:content url="https://img.example/y.jpg">Media text</media:content></entry>
             </feed>
             """;
 
-        var items = NewsFeedParser.Parse(xml, Polygon);
+        var items = NewsFeedParser.Parse(xml, AtomSite);
 
         items.Single(i => i.Title == "T").Summary.Should().Be("Real text.");
         items.Single(i => i.Title == "U").Summary.Should().BeEmpty();
