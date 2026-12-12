@@ -34,6 +34,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Combatant> Combatants => Set<Combatant>();
     public DbSet<McpApiKey> McpApiKeys => Set<McpApiKey>();
     public DbSet<BookReadingPosition> BookReadingPositions => Set<BookReadingPosition>();
+    public DbSet<PopularBuild> PopularBuilds => Set<PopularBuild>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -97,6 +98,27 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .Metadata.SetValueComparer(new ValueComparer<IReadOnlyList<string>>(
                     (a, b) => a!.SequenceEqual(b!),
                     v => v.Aggregate(0, (acc, s) => HashCode.Combine(acc, s.GetHashCode(StringComparison.Ordinal))),
+                    v => v.ToList()));
+        });
+
+        modelBuilder.Entity<PopularBuild>(e =>
+        {
+            e.HasIndex(b => b.Slug).IsUnique();
+            e.Property(b => b.Slug).IsRequired().HasMaxLength(60);
+            e.Property(b => b.Name).IsRequired();
+            e.Property(b => b.Edition).IsRequired().HasMaxLength(4);
+            e.Property(b => b.Classes).HasColumnType("text[]");
+            e.Property(b => b.Tags).HasColumnType("text[]");
+
+            // Progression is a small value list owned by its build, never queried across builds: a JSON
+            // string column (the AllowedBookKeys precedent); malformed JSON reads as an empty list.
+            e.Property(b => b.Progression)
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                    v => DeserializeProgression(v))
+                .Metadata.SetValueComparer(new ValueComparer<List<ProgressionStep>>(
+                    (a, b) => a!.SequenceEqual(b!),
+                    v => v.Aggregate(0, (acc, s) => HashCode.Combine(acc, s.GetHashCode())),
                     v => v.ToList()));
         });
 
@@ -249,6 +271,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     /// (a malformed but syntactically valid row, e.g. '["PHB",null]') are filtered out so downstream
     /// <c>HashSet&lt;string&gt;</c> consumers (<see cref="Features.Campaigns.CampaignScopeResolver"/>,
     /// this type's own value comparer) never see a null and throw.</summary>
+    /// <summary>Reads a popular build's progression JSON; malformed JSON or null rows yield an empty/clean list.</summary>
+    private static List<ProgressionStep> DeserializeProgression(string v)
+    {
+        try
+        {
+            var steps = JsonSerializer.Deserialize<List<ProgressionStep?>>(v) ?? [];
+            return steps.Where(s => s is not null).Select(s => s!).ToList();
+        }
+        catch (JsonException ex)
+        {
+            Serilog.Log.Warning(ex, "PopularBuild.Progression column contains malformed JSON ('{Raw}') — treating as empty.", v);
+            return [];
+        }
+    }
+
     private static IReadOnlyList<string> DeserializeBookKeys(string v)
     {
         try
