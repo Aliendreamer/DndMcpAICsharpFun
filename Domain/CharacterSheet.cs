@@ -70,6 +70,11 @@ public sealed class CharacterSheet : IJsonOnDeserialized
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CharacterSheet? Baseline { get; set; }
 
+    /// <summary>List items the player added or removed by hand on a hero the level-up engine rebuilds; the replay lays
+    /// them over the rebuilt lists.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HandEditedLists? HandEdits { get; set; }
+
     public static int Modifier(int score) => (int)Math.Floor((score - 10) / 2.0);
     public static string ModifierStr(int score)
     {

@@ -72,8 +72,10 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
     /// values are the six ability scores and MaxHitPoints. When the saved sheet differs from the replay of its own
     /// history, the difference moves into the starting point so the next replay reproduces it: an ability difference is
     /// added to the campaign hero's Baseline scores (practice hero: BaseScores), a hit point difference goes to
-    /// <see cref="CharacterSheet.MaxHpAdjustment"/>. Other engine-owned lists (features, proficiencies, spells) are not
-    /// carried: the replay stays authoritative for them.</summary>
+    /// <see cref="CharacterSheet.MaxHpAdjustment"/>. List items (features, proficiencies, languages, spells known) the
+    /// saved sheet has and the replay lacks are recorded as additions, ones the replay has and the saved sheet lacks as
+    /// removals, in <see cref="CharacterSheet.HandEdits"/>, which the replay lays over its rebuilt lists. Classes and
+    /// levels are the history itself and are never carried.</summary>
     private async Task<CharacterSheet> CarryHandEditsAsync(CharacterSheet saved, DndVersion edition, CancellationToken ct)
     {
         if (saved.LevelHistory.Count == 0) return saved;
@@ -83,9 +85,11 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
             saved.Strength - replayed.Strength, saved.Dexterity - replayed.Dexterity, saved.Constitution - replayed.Constitution,
             saved.Intelligence - replayed.Intelligence, saved.Wisdom - replayed.Wisdom, saved.Charisma - replayed.Charisma,
         };
-        if (d.All(x => x == 0) && saved.MaxHitPoints == replayed.MaxHitPoints) return saved;
-
         var adjusted = Copy(saved);
+        // Items typed in or deleted from the lists by hand: kept in HandEdits, which every replay lays over its lists.
+        adjusted.HandEdits = HandEditSync.Capture(saved, replayed);
+        if (d.All(x => x == 0) && saved.MaxHitPoints == replayed.MaxHitPoints) return adjusted;
+
         if (d.Any(x => x != 0))
         {
             if (adjusted.Baseline is { } b)

@@ -260,6 +260,68 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CampaignHero_HandAddedFeatureSpellAndLanguage_SurviveALevel()
+    {
+        var id = await CampaignHeroAsync(CampaignFighter(5));
+        var service = Service();
+        await service.CommitStepAsync(id, 1, 5, Fighter(("asi", "STR+2")), Ct); // level 6
+        await EditByHandAsync(id, s =>
+        {
+            s.Features.Add(new CharacterFeature { Name = "Lucky Charm", Description = "Gift from the DM" });
+            s.SpellsKnown.Add("Shield");
+            s.Languages.Add("Thieves' Cant");
+        });
+
+        await service.CommitStepAsync(id, 1, 6, Fighter(), Ct); // level 7
+        await service.CommitStepAsync(id, 1, 7, Fighter(("asi", "STR+2")), Ct); // level 8
+
+        var saved = await LatestAsync(id);
+        saved.Features.Should().Contain(f => f.Name == "Lucky Charm" && f.Description == "Gift from the DM");
+        saved.SpellsKnown.Should().Contain("Shield");
+        saved.Languages.Should().Contain("Thieves' Cant");
+        saved.Features.Count(f => f.Name == "Lucky Charm").Should().Be(1);
+    }
+
+    [Fact]
+    public async Task PracticeHero_HandRemovedEngineFeature_StaysRemoved_AndAddedOnesStay()
+    {
+        var id = await PracticeHeroAsync();
+        var service = Service();
+        await service.CommitStepAsync(id, 1, 1, Fighter(), Ct); // level 2
+        (await LatestAsync(id)).Features.Should().Contain(f => f.Name == "Defense"); // the fighting style the engine granted
+        await EditByHandAsync(id, s =>
+        {
+            s.Features.RemoveAll(f => f.Name == "Defense");
+            s.Features.Add(new CharacterFeature { Name = "Lucky Charm", Description = "Gift" });
+            s.SkillProficiencies.Add("Arcana");
+        });
+
+        await service.CommitStepAsync(id, 1, 2,
+            new LevelStep { Class = "Fighter", Choices = new() { ["subclass"] = "Champion" } }, Ct); // level 3
+
+        var saved = await LatestAsync(id);
+        saved.Features.Should().NotContain(f => f.Name == "Defense");
+        saved.Features.Should().Contain(f => f.Name == "Lucky Charm");
+        saved.SkillProficiencies.Should().Contain("Arcana").And.Contain("Acrobatics");
+    }
+
+    [Fact]
+    public async Task HandEdits_ReAddingARemovedItem_ClearsTheRemoval()
+    {
+        var id = await PracticeHeroAsync();
+        var service = Service();
+        await service.CommitStepAsync(id, 1, 1, Fighter(), Ct);
+        await EditByHandAsync(id, s => s.Features.RemoveAll(f => f.Name == "Defense"));
+        await service.CommitStepAsync(id, 1, 2, new LevelStep { Class = "Fighter", Choices = new() { ["subclass"] = "Champion" } }, Ct);
+        (await LatestAsync(id)).Features.Should().NotContain(f => f.Name == "Defense");
+
+        await EditByHandAsync(id, s => s.Features.Add(new CharacterFeature { Name = "Defense", Description = "back" }));
+        await service.CommitStepAsync(id, 1, 3, Fighter(("asi", "STR+2")), Ct); // level 4
+
+        (await LatestAsync(id)).Features.Count(f => f.Name == "Defense").Should().Be(1);
+    }
+
+    [Fact]
     public async Task Commit_Asi_FeatWithAbilityBump_IsRecorded()
     {
         var id = await CampaignHeroAsync(CampaignFighter(3));

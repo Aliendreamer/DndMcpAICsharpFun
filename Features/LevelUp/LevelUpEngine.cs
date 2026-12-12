@@ -461,6 +461,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             hp += first ? Math.Max(1, faces + conMod) : Math.Max(1, faces / 2 + 1 + conMod);
         w.MaxHitPoints = hp;
 
+        HandEditSync.Apply(w);
         ApplySpellStats(w, edition);
         if (!isBaseline && w.Origin is not null) ApplyBasics(sheet, w);
         return new ReplayResult(w, dropped, pending, warnings);
