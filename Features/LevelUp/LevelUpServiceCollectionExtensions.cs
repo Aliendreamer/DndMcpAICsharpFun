@@ -1,3 +1,8 @@
+using DndMcpAICsharpFun.Features.Retrieval.Entities;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
+
+using Microsoft.EntityFrameworkCore;
+
 using ZiggyCreatures.Caching.Fusion;
 
 namespace DndMcpAICsharpFun.Features.LevelUp;
@@ -13,8 +18,8 @@ public static class LevelUpServiceCollectionExtensions
             .WithDefaultEntryOptions(o => o.Duration = ClassDataSource.CacheDuration);
         // Scoped: it reads the scoped retrieval service; the cache itself is a shared singleton.
         services.AddScoped<IClassDataSource>(sp => new ClassDataSource(
-            sp.GetRequiredService<DndMcpAICsharpFun.Features.Retrieval.Entities.IEntityRetrievalService>(),
-            sp.GetRequiredService<Microsoft.EntityFrameworkCore.IDbContextFactory<DndMcpAICsharpFun.Infrastructure.Persistence.AppDbContext>>(),
+            sp.GetRequiredService<IEntityRetrievalService>(),
+            sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
             sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName)));
         return services;
     }

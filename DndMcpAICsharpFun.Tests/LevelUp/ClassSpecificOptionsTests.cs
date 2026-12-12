@@ -61,6 +61,31 @@ public sealed class ClassSpecificOptionsTests
     }
 
     [Fact]
+    public async Task FightingStyle2014_SameNameLoreOfAnotherCategory_IsNotOffered()
+    {
+        var fake = new FakeLevelUpRetrieval();
+        fake.Add(EntityType.Lore, "Protection", "Edition2014", """{"category":"Adventure Types"}""", "GGR");
+        fake.Add(EntityType.Lore, "Dueling", "Edition2014", """{"category":"Fighting Style Options"}""", "TCE");
+
+        var options = await Source(fake).OptionsAsync(ChoiceListKind.FightingStyle, "Fighter", 0, DndVersion.Edition2014, TestContext.Current.CancellationToken);
+
+        options.Select(o => o.Name).Should().Equal("Dueling");
+    }
+
+    [Fact]
+    public async Task Invocations_AreCollectedPastTheFirstPage()
+    {
+        var fake = new FakeLevelUpRetrieval();
+        for (var i = 0; i < 150; i++)
+            fake.Add(EntityType.Lore, $"Invocation {i:000}", "Edition2014", """{"category":"Eldritch Invocations"}""");
+        fake.Add(EntityType.Lore, "Other", "Edition2014", """{"category":"Backgrounds"}""");
+
+        var options = await Source(fake).OptionsAsync(ChoiceListKind.Invocation, "Warlock", 0, DndVersion.Edition2014, TestContext.Current.CancellationToken);
+
+        options.Should().HaveCount(150);
+    }
+
+    [Fact]
     public void Names_HaveHandListsOnlyForTheFixedSets()
     {
         ClassSpecificOptions.Names(ChoiceListKind.Maneuver, DndVersion.Edition2014).Should().Contain("Parry");

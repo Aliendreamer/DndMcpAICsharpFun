@@ -22,12 +22,16 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 public sealed class ClassDataSource(
     IEntityRetrievalService retrieval,
     IDbContextFactory<AppDbContext> dbf,
-    IFusionCache cache) : IClassDataSource
+    IFusionCache cache,
+    TimeSpan? missingDuration = null) : IClassDataSource
 {
     public static readonly TimeSpan CacheDuration = TimeSpan.FromHours(6);
     public static readonly TimeSpan MissingDuration = TimeSpan.FromMinutes(5);
 
+    private readonly TimeSpan _missingDuration = missingDuration ?? MissingDuration;
+
     private const int InvocationTopK = 100;
+    private const int InvocationMaxTopK = 800;
     private static readonly JsonSerializerOptions WebOpts = new(JsonSerializerDefaults.Web);
     private static readonly JsonSerializerOptions PlainOpts = new();
 
@@ -39,10 +43,11 @@ public sealed class ClassDataSource(
     public async Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(className)) return null;
-        return await cache.GetOrSetAsync<ClassData?>(Key("class", edition, className, 0), async (ctx, token) =>
+        return await cache.GetOrSetAsync<ClassData?>(Key("classdata", edition, className, 0), async (ctx, token) =>
         {
             var result = await LoadClassAsync(className, edition, token);
-            if (result is null) ctx.Options.Duration = MissingDuration;
+            // A missing class, or one whose progression table is not ingested yet, is retried soon.
+            if (result is null || result.Table.Count == 0) ctx.Options.Duration = _missingDuration;
             return result;
         }, token: ct);
     }
@@ -50,11 +55,11 @@ public sealed class ClassDataSource(
     public async Task<SubclassFields?> GetSubclassAsync(string subclass, DndVersion edition, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(subclass)) return null;
-        return await cache.GetOrSetAsync<SubclassFields?>(Key("subclass", edition, subclass, 0), async (ctx, token) =>
+        return await cache.GetOrSetAsync<SubclassFields?>(Key("subclassfields", edition, subclass, 0), async (ctx, token) =>
         {
             var hit = await FindExactAsync(subclass, EntityType.Subclass, edition, token);
             var fields = hit?.Fields.Deserialize<SubclassFields>(WebOpts);
-            if (fields is null) ctx.Options.Duration = MissingDuration;
+            if (fields is null) ctx.Options.Duration = _missingDuration;
             return fields;
         }, token: ct);
     }
@@ -63,12 +68,12 @@ public sealed class ClassDataSource(
         ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct)
     {
         className ??= "";
-        var level = kind is ChoiceListKind.Spell or ChoiceListKind.Cantrip ? spellLevel : 0;
+        var level = kind == ChoiceListKind.Spell ? spellLevel : 0;
         var list = await cache.GetOrSetAsync<IReadOnlyList<CitedOption>>(Key(kind.ToString(), edition, className, level),
             async (ctx, token) =>
             {
                 var loaded = await LoadOptionsAsync(kind, className, spellLevel, edition, token);
-                if (loaded.Count == 0) ctx.Options.Duration = MissingDuration;
+                if (loaded.Count == 0) ctx.Options.Duration = _missingDuration;
                 return loaded;
             }, token: ct);
         return list ?? [];
@@ -177,36 +182,60 @@ public sealed class ClassDataSource(
             .Select(r => new CitedOption(r.Id, r.Name, r.SourceBook))];
     }
 
-    // Lore entities with fields.category "Eldritch Invocations". Retrieval cannot filter on a payload category, so the
-    // lore hits for the category name are fetched and filtered here.
+    // Lore entities with fields.category "Eldritch Invocations". Retrieval cannot filter on a payload category and a
+    // set listing is capped (200) below the size of an edition's Lore, so the lore hits for the category name are
+    // fetched with a growing TopK until the count of category matches stops growing (or the search returns fewer
+    // hits than asked for, i.e. the corpus is exhausted), then filtered here.
     private async Task<IReadOnlyList<CitedOption>> InvocationsAsync(string edition, CancellationToken ct)
     {
-        var hits = await retrieval.SearchDiagnosticAsync(
-            Query(ClassSpecificOptions.InvocationCategory, EntityType.Lore, edition, InvocationTopK), ct);
-        return [.. hits
-            .Where(h => string.Equals(h.Edition, edition, StringComparison.OrdinalIgnoreCase)
-                && h.Fields.ValueKind == JsonValueKind.Object
-                && h.Fields.TryGetProperty("category", out var cat)
-                && cat.ValueKind == JsonValueKind.String
-                && string.Equals(cat.GetString(), ClassSpecificOptions.InvocationCategory, StringComparison.OrdinalIgnoreCase))
+        List<EntityDiagnosticResult> matches = [];
+        for (var topK = InvocationTopK; topK <= InvocationMaxTopK; topK *= 2)
+        {
+            var hits = await retrieval.SearchDiagnosticAsync(
+                Query(ClassSpecificOptions.InvocationCategory, EntityType.Lore, edition, topK), ct);
+            var found = hits
+                .Where(h => string.Equals(h.Edition, edition, StringComparison.OrdinalIgnoreCase)
+                    && HasCategory(h.Fields, ClassSpecificOptions.InvocationCategory))
+                .ToList();
+            var grew = found.Count > matches.Count;
+            matches = found;
+            if (hits.Count < topK || !grew) break;
+        }
+        return [.. matches
             .OrderBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(h => h.SourceBook, StringComparer.OrdinalIgnoreCase)
             .DistinctBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
             .Select(h => new CitedOption(h.Id, h.Name, h.SourceBook))];
     }
 
-    // Hand-list names kept only when an entity (Lore or Feat) of that exact name exists in the edition.
+    private static bool HasCategory(JsonElement fields, string category) =>
+        fields.ValueKind == JsonValueKind.Object
+        && fields.TryGetProperty("category", out var cat)
+        && cat.ValueKind == JsonValueKind.String
+        && string.Equals(cat.GetString(), category, StringComparison.OrdinalIgnoreCase);
+
+    // Hand-list names kept only when an entity of that exact name exists in the edition: a Lore entity of the kind's
+    // category (2014 sets), or a Feat entity (2024 fighting styles). A same-name Lore of another category is not offered.
     private async Task<IReadOnlyList<CitedOption>> NamedOptionsAsync(ChoiceListKind kind, DndVersion edition, CancellationToken ct)
     {
         var ed = edition.ToString();
+        var asFeat = kind == ChoiceListKind.FightingStyle && edition == DndVersion.Edition2024;
+        var type = asFeat ? EntityType.Feat : EntityType.Lore;
+        var category = kind switch
+        {
+            ChoiceListKind.FightingStyle => "Fighting Style Options",
+            ChoiceListKind.Maneuver => "Maneuver Options",
+            _ => "Metamagic Options",
+        };
         var found = new List<CitedOption>();
         foreach (var name in ClassSpecificOptions.Names(kind, edition))
         {
-            var hits = await retrieval.SearchDiagnosticAsync(Query(name, null, ed, 5), ct);
+            var hits = await retrieval.SearchDiagnosticAsync(Query(name, type, ed, 10), ct);
             var hit = hits.FirstOrDefault(h =>
-                h.Type is EntityType.Lore or EntityType.Feat
+                h.Type == type
                 && string.Equals(h.Name, name, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(h.Edition, ed, StringComparison.OrdinalIgnoreCase));
+                && string.Equals(h.Edition, ed, StringComparison.OrdinalIgnoreCase)
+                && (asFeat || HasCategory(h.Fields, category)));
             if (hit is not null) found.Add(new CitedOption(hit.Id, hit.Name, hit.SourceBook));
         }
         return [.. found.OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase)];

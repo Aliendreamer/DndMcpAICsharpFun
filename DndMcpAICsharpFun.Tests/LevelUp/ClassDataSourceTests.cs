@@ -22,6 +22,7 @@ internal sealed class FakeLevelUpRetrieval : IEntityRetrievalService
 {
     public List<EntityDiagnosticResult> Entities { get; } = [];
     public int DiagnosticCalls { get; private set; }
+    public bool Throw { get; set; }
 
     public void Add(EntityType type, string name, string edition, string fieldsJson, string book = "PHB")
     {
@@ -42,8 +43,9 @@ internal sealed class FakeLevelUpRetrieval : IEntityRetrievalService
     public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct)
     {
         DiagnosticCalls++;
+        if (Throw) throw new InvalidOperationException("retrieval down");
         IList<EntityDiagnosticResult> hits = [.. Entities.Where(e =>
-            (query.Type is null || e.Type == query.Type) && (query.Edition is null || e.Edition == query.Edition))];
+            (query.Type is null || e.Type == query.Type) && (query.Edition is null || e.Edition == query.Edition)).Take(query.TopK)];
         return Task.FromResult(hits);
     }
 }
@@ -127,6 +129,49 @@ public sealed class ClassDataSourceTests(PostgresFixture pg) : IAsyncLifetime
 
         after.Should().Be(1);
         fake.DiagnosticCalls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task MissingClass_IsRetriedAfterTheShortDuration()
+    {
+        var fake = new FakeLevelUpRetrieval();
+        var source = new ClassDataSource(fake, new TestDb(pg), new FusionCache(new FusionCacheOptions()), TimeSpan.FromMilliseconds(200));
+        var ct = TestContext.Current.CancellationToken;
+
+        (await source.GetClassAsync("Artificer", DndVersion.Edition2014, ct)).Should().BeNull();
+        await source.GetClassAsync("Artificer", DndVersion.Edition2014, ct);
+        fake.DiagnosticCalls.Should().Be(1);
+
+        await Task.Delay(600, ct);
+        await source.GetClassAsync("Artificer", DndVersion.Edition2014, ct);
+        fake.DiagnosticCalls.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task RetrievalFailure_IsNotCached()
+    {
+        var fake = new FakeLevelUpRetrieval { Throw = true };
+        fake.Add(EntityType.Class, "Fighter", "Edition2014", ClassJson);
+        var source = Source(fake);
+        var ct = TestContext.Current.CancellationToken;
+
+        await FluentActions.Awaiting(() => source.GetClassAsync("Fighter", DndVersion.Edition2014, ct)).Should().ThrowAsync<Exception>();
+        fake.Throw = false;
+
+        (await source.GetClassAsync("Fighter", DndVersion.Edition2014, ct)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task SubclassAndClassOfTheSameName_DoNotShareACacheEntry()
+    {
+        var fake = new FakeLevelUpRetrieval();
+        fake.Add(EntityType.Class, "Fighter", "Edition2014", ClassJson);
+        fake.Add(EntityType.Subclass, "Fighter", "Edition2014", """{"className":"Fighter"}""");
+        var source = Source(fake);
+        var ct = TestContext.Current.CancellationToken;
+
+        (await source.GetClassAsync("Fighter", DndVersion.Edition2014, ct)).Should().NotBeNull();
+        (await source.GetSubclassAsync("Fighter", DndVersion.Edition2014, ct)).Should().NotBeNull();
     }
 
     [Theory]
