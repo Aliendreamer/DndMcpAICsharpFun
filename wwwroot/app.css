@@ -1193,7 +1193,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     .campaigns-page, .campaign-detail, .heroes-page, .hero-detail { padding: var(--s4); }
 }
 
-/* surface: news (News.razor) — fills .main-content; the list scrolls inside, the window never does */
+/* surface: news (News.razor) — fills .main-content; bands share its height, the window never scrolls */
 .news-page {
     flex: 1 1 0; min-height: 0; min-width: 0;
     display: flex; flex-direction: column; gap: var(--s4);
@@ -1202,22 +1202,34 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .news-head { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s5); }
 .news-head h1 { font-family: var(--font-display); color: var(--ember); font-size: var(--fs-2xl); line-height: 1; letter-spacing: .3px; }
 .news-note { flex: none; }
-.news-list { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s3); }
-.news-item {
-    flex: none; min-width: 0; display: flex; flex-direction: column; gap: var(--s2);
+/* one band per site, equal height; a band's rows are a wrapping column with hidden overflow, so a row that
+   does not fit the height moves to a hidden next column whole instead of being cut */
+.news-bands { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
+.news-band {
+    flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--s1);
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow);
-    padding: var(--s4);
+    padding: var(--s2) var(--s4);
 }
-.news-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: var(--fs-sm); }
+.news-band-head { flex: none; display: flex; align-items: baseline; gap: var(--s3); font-size: var(--fs-sm); }
+.news-site { color: var(--ember); font-family: var(--font-display); font-size: var(--fs-lg); }
+.news-site:hover { color: var(--arcane); }
+.news-rows {
+    flex: 1 1 0; min-height: 0; overflow: hidden;
+    display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start;
+}
+.news-row {
+    flex: none; box-sizing: border-box; width: 100%; height: 28px; min-width: 0;
+    display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm);
+}
 .news-tag {
-    padding: 2px var(--s2); border: 1px solid var(--border); border-radius: var(--r-lg);
-    font-size: var(--fs-sm); color: var(--muted);
+    flex: none; padding: 0 var(--s2); border: 1px solid var(--border); border-radius: var(--r-lg);
+    font-size: var(--fs-sm); line-height: 1.5; color: var(--muted);
 }
 .news-tag--playtest { color: var(--arcane); border-color: var(--arcane); }
 .news-tag--newbook { color: var(--ember); border-color: var(--ember); }
-.news-title { color: var(--text); font-size: var(--fs-lg); font-weight: 600; overflow-wrap: anywhere; }
+.news-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: var(--fs-md); }
 .news-title:hover { color: var(--arcane); }
-.news-summary { color: var(--muted); overflow-wrap: anywhere; }
+.news-date { flex: none; }
 
 /* surface: builds (Builds.razor) — list band on top, detail below; each scrolls inside, the window never does */
 .builds-page {

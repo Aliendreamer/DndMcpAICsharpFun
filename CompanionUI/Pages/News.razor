@@ -10,58 +10,63 @@
 <div class="news-page">
     <div class="news-head">
         <h1>News</h1>
-        <p class="muted">Official D&amp;D news from D&amp;D Beyond</p>
+        <p class="muted">D&amp;D news from around the web</p>
     </div>
 
-    @if (_result is null)
+    @if (_all is null)
     {
         <p class="muted">Loading news…</p>
     }
-    else if (_result.Items.Count == 0)
-    {
-        <p class="muted">The news can't be reached right now. Try again later.</p>
-    }
     else
     {
-        @if (_result.Stale)
+        var empty = _all.Where(s => s.Items.Count == 0).Select(s => s.Source.Name).ToList();
+        var shown = _all.Where(s => s.Items.Count > 0).ToList();
+        @if (empty.Count > 0)
         {
-            <p class="muted news-note">Couldn't refresh the news just now; showing the last list.</p>
+            <p class="muted news-note">@(string.Join(", ", empty)) can't be reached right now.</p>
         }
-        <div class="news-list">
-            @foreach (var item in _result.Items)
+        <div class="news-bands">
+            @foreach (var band in shown)
             {
-                <article class="news-item">
-                    <div class="news-meta">
-                        <span class="news-tag news-tag--@item.Tag.ToString().ToLowerInvariant()">@TagLabel(item.Tag)</span>
-                        @if (item.Published is { } date)
+                <section class="news-band">
+                    <div class="news-band-head">
+                        <a class="news-site" href="@band.Source.SiteUrl" target="_blank" rel="noopener noreferrer">@band.Source.Name</a>
+                        @if (band.Stale)
                         {
-                            <span class="muted">@date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)</span>
+                            <span class="muted">not refreshed</span>
                         }
                     </div>
-                    <a class="news-title" href="@item.Link" target="_blank" rel="noopener noreferrer">@item.Title</a>
-                    @if (item.Summary.Length > 0)
-                    {
-                        <p class="news-summary">@item.Summary</p>
-                    }
-                </article>
+                    <div class="news-rows">
+                        @foreach (var item in band.Items)
+                        {
+                            <div class="news-row">
+                                <span class="news-tag news-tag--@item.Tag.ToString().ToLowerInvariant()">@TagLabel(item.Tag)</span>
+                                <a class="news-title" href="@item.Link" target="_blank" rel="noopener noreferrer" title="@item.Title">@item.Title</a>
+                                @if (item.Published is { } date)
+                                {
+                                    <span class="muted news-date">@date.ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture)</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                </section>
             }
         </div>
     }
 </div>
 
 @code {
-    private SourceNews? _result;
+    private IReadOnlyList<SourceNews>? _all;
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            var all = await NewsFeed.GetAllAsync(CancellationToken.None);
-            _result = all.FirstOrDefault();
+            _all = await NewsFeed.GetAllAsync(CancellationToken.None);
         }
         catch (Exception)
         {
-            _result = new SourceNews(NewsSource.Defaults[0], [], true);
+            _all = [];
         }
     }
 
