@@ -25,6 +25,10 @@ public sealed class CharacterSheet : IJsonOnDeserialized
     public int Charisma { get; set; }
 
     public int MaxHitPoints { get; set; }
+
+    /// <summary>Hit points a player added or removed by hand on a hero the level-up engine rebuilds; the replay adds
+    /// it to the computed maximum so the hand edit survives the next level.</summary>
+    public int MaxHpAdjustment { get; set; }
     public int CurrentHitPoints { get; set; }
     public int ArmorClass { get; set; }
     public int Speed { get; set; }

@@ -127,17 +127,41 @@ public sealed class EntityOptionProviderSpellListTests
         options.Select(o => o.Name).Should().Equal("Tough");
     }
 
-    [Theory]
-    [InlineData("Grappler. Prerequisite: Strength 13 or higher. You can grapple.", "Strength 13 or higher")]
-    [InlineData("Tough. Your hit point maximum rises.", null)]
-    [InlineData("Heavy Armor Master. Prerequisite: Proficiency with heavy armor.", "Proficiency with heavy armor")]
-    public async Task FeatOptions_readsThePrerequisiteFromTheSnippet(string snippet, string? expected)
+    private static EntityEnvelope FeatEntity(string id, string name, string fieldsJson)
     {
-        var fake = new FakeRetrieval { SearchHits = [Hit("phb.f", "Feat", EntityType.Feat) with { Snippet = snippet }] };
+        using var doc = JsonDocument.Parse(fieldsJson);
+        return new EntityEnvelope(
+            id, EntityType.Feat, name, "PHB", "Edition2014", 1, new FirstAppearance("PHB", "Edition2014", 1), [], [], "",
+            doc.RootElement.Clone());
+    }
+
+    [Fact]
+    public async Task FeatOptions_readTheStructuredPrerequisiteAndRepeatableFields()
+    {
+        var fake = new FakeRetrieval
+        {
+            SearchHits =
+            [
+                Hit("phb.grappler", "Grappler", EntityType.Feat), Hit("phb.odd", "Odd One", EntityType.Feat),
+                Hit("phb.ea", "Elemental Adept", EntityType.Feat), Hit("phb.tough", "Tough", EntityType.Feat),
+            ],
+            Entities =
+            [
+                FeatEntity("phb.grappler", "Grappler", """{"prerequisite":[{"ability":[{"str":13}]}]}"""),
+                // a prerequisite whose text holds ". " must not be cut short
+                FeatEntity("phb.odd", "Odd One", """{"prerequisite":[{"other":"Level 4. Strength 13"}]}"""),
+                FeatEntity("phb.ea", "Elemental Adept", """{"prerequisite":[{"spellcasting":true}],"repeatable":true}"""),
+                FeatEntity("phb.tough", "Tough", """{"entries":["More hit points."]}"""),
+            ],
+        };
 
         var options = await new EntityOptionProvider(fake).FeatOptions("Edition2014", TestContext.Current.CancellationToken);
 
-        options.Should().ContainSingle().Which.Prerequisite.Should().Be(expected);
+        options.Single(o => o.Name == "Grappler").Prerequisite.Should().Contain("Strength 13");
+        options.Single(o => o.Name == "Odd One").Prerequisite.Should().Be("Level 4. Strength 13");
+        options.Single(o => o.Name == "Elemental Adept").Repeatable.Should().BeTrue();
+        options.Single(o => o.Name == "Elemental Adept").Prerequisite.Should().Be("The ability to cast at least one spell");
+        options.Single(o => o.Name == "Tough").Should().Match<CitedOption>(o => o.Prerequisite == null && !o.Repeatable);
     }
 
     [Fact]

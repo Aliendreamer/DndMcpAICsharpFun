@@ -68,20 +68,28 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
             DamageType: null,
             TopK: TopK);
         var results = await retrieval.SearchAsync(query, ct);
-        return results.Where(r => r.Type == EntityType.Feat)
-            .Select(r => new CitedOption(r.Id, r.Name, r.SourceBook, PrerequisiteOf(r.Snippet))).ToList();
-    }
-
-    /// <summary>The feat canonical text reads "Name. Prerequisite: X. Summary"; X, or null when it states none.</summary>
-    internal static string? PrerequisiteOf(string? snippet)
-    {
-        if (string.IsNullOrEmpty(snippet)) return null;
-        var at = snippet.IndexOf(" Prerequisite: ", StringComparison.Ordinal);
-        if (at < 0) return null;
-        var rest = snippet[(at + " Prerequisite: ".Length)..];
-        var end = rest.IndexOf(". ", StringComparison.Ordinal);
-        var text = (end < 0 ? rest : rest[..end]).Trim().TrimEnd('.');
-        return text.Length == 0 ? null : text;
+        var feats = results.Where(r => r.Type == EntityType.Feat).ToList();
+        // The structured fields carry the prerequisite and whether the feat can be taken again.
+        var full = feats.Count == 0
+            ? new Dictionary<string, EntityFullResult>()
+            : (await retrieval.GetByIdsAsync([.. feats.Select(f => f.Id)], ct)).ToDictionary(kv => kv.Key, kv => kv.Value);
+        return feats.Select(r =>
+        {
+            if (!full.TryGetValue(r.Id, out var entity)) return new CitedOption(r.Id, r.Name, r.SourceBook);
+            var fields = entity.Envelope.Fields;
+            string? prerequisite = null;
+            var repeatable = false;
+            if (fields.ValueKind == JsonValueKind.Object)
+            {
+                if (fields.TryGetProperty("prerequisite", out var pre))
+                {
+                    var text = DndMcpAICsharpFun.Features.Entities.CanonicalText.RendererHelpers.FormatPrerequisite(pre);
+                    prerequisite = text.Length == 0 ? null : text;
+                }
+                repeatable = fields.TryGetProperty("repeatable", out var rep) && rep.ValueKind == JsonValueKind.True;
+            }
+            return new CitedOption(r.Id, r.Name, r.SourceBook, prerequisite, repeatable);
+        }).ToList();
     }
 
     /// <summary>

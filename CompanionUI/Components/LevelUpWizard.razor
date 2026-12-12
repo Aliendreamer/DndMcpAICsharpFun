@@ -5,7 +5,7 @@
 @inject ILogger<LevelUpWizard> Log
 
 @* Step-by-step level-up: plans one level at a time (LevelStepPanel), saves each finished level as a snapshot, and
-   walks on to the target level. Levels that ask nothing are taken automatically. *@
+   walks on to the target level. Levels that ask nothing are taken automatically (LevelUpFlow decides). *@
 <div class="levelup-wizard">
     @if (_sheet.Classes.Count == 0 && _sheet.Origin is null && _sheet.BaseScores is null)
     {
@@ -39,16 +39,27 @@
         {
             <p class="error" role="alert">@_error</p>
         }
+        @foreach (var w in _warnings)
+        {
+            <p class="error" role="status">@w</p>
+        }
         @if (_notice is not null)
         {
             <p class="muted" role="status">@_notice</p>
         }
         @if (_plan is not null)
         {
-            <LevelStepPanel Plan="_plan" Answers="_choices" Disabled="@Locked" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
-            <button type="button" class="btn btn--primary" disabled="@(Locked || !TargetValid)" @onclick="NextAsync">Next</button>
+            <LevelStepPanel Plan="_plan" Answers="_choices" Scores="Scores()" Disabled="@Locked" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
+            @if (_action == FlowAction.ClassMissing)
+            {
+                <p class="error" role="alert">This class isn't in the books on file.</p>
+            }
+            else
+            {
+                <button type="button" class="btn btn--primary" disabled="@(Locked || !TargetValid)" @onclick="NextAsync">Next</button>
+            }
         }
-        else if (!_planning && _error is null && TargetValid && _target > _sheet.Level)
+        else if (!_planning && _error is null && TargetValid)
         {
             <button type="button" class="btn btn--primary" disabled="@Locked" @onclick="StartAsync">Plan level @(_sheet.Level + 1)</button>
         }
@@ -82,7 +93,9 @@
     private string _className = "";
     private int _target;
     private StepPlan? _plan;
+    private FlowAction _action = FlowAction.Finished;
     private readonly Dictionary<string, string> _choices = new();
+    private readonly List<string> _warnings = [];
     private bool _planning;
     private bool _busy;
     private string? _error;
@@ -91,10 +104,16 @@
     private int _planVersion;
 
     private bool Locked => _planning || _busy;
-    private bool TargetValid => _target > _sheet.Level && _target <= LevelUpEngine.MaxLevel;
+    private bool TargetValid => LevelUpFlow.TargetValid(_sheet.Level, _target);
 
     private IReadOnlyList<string> ClassNames() =>
         _sheet.Classes.Count > 0 ? [.. _sheet.Classes.Select(c => c.Class)] : MulticlassRules.KnownClassesFor(Edition);
+
+    private IReadOnlyDictionary<string, int> Scores() => new Dictionary<string, int>
+    {
+        ["STR"] = _sheet.Strength, ["DEX"] = _sheet.Dexterity, ["CON"] = _sheet.Constitution,
+        ["INT"] = _sheet.Intelligence, ["WIS"] = _sheet.Wisdom, ["CHA"] = _sheet.Charisma,
+    };
 
     // A different hero (same component instance) starts over; the same hero keeps the wizard's own state.
     protected override async Task OnParametersSetAsync()
@@ -104,6 +123,7 @@
         _sheet = Sheet;
         _plan = null;
         _choices.Clear();
+        _warnings.Clear();
         _error = null;
         _notice = null;
         _planVersion++;
@@ -133,17 +153,24 @@
     {
         _error = null;
         _notice = null;
+        _warnings.Clear();
         while (true)
         {
             if (!await PlanAsync(subclass: null)) return;
-            if (_plan is null) return;
-            if (_plan.Level > _target)
+            _action = LevelUpFlow.Decide(_plan, _target);
+            switch (_action)
             {
-                _plan = null;
-                _notice = $"The hero is at level {_sheet.Level}, the target.";
-                return;
+                case FlowAction.Finished:
+                    _notice = $"This hero is already level {LevelUpEngine.MaxLevel}.";
+                    return;
+                case FlowAction.TargetReached:
+                    _plan = null;
+                    _notice = $"The hero is at level {_sheet.Level}, the target.";
+                    return;
+                case FlowAction.ClassMissing:
+                case FlowAction.NeedsInput:
+                    return;
             }
-            if (_plan.Choices.Count > 0 || _plan.HpGain <= 0) return; // needs input, or the class is not in the books
             if (!await CommitAsync()) return;
             if (_sheet.Level >= _target) { _notice = $"The hero reached level {_sheet.Level}."; return; }
         }
@@ -154,6 +181,7 @@
         _error = null;
         await PlanAsync(_choices.GetValueOrDefault("subclass"));
         if (_plan is null) return;
+        _action = LevelUpFlow.Decide(_plan, _target);
         var due = _plan.Choices.Select(c => c.Key).ToHashSet();
         var stale = _choices.Keys.Where(k => !due.Contains(k)).ToList();
         foreach (var key in stale) _choices.Remove(key);
@@ -171,7 +199,6 @@
             var plan = await LevelUp.NextAsync(HeroId, UserId, default, _className, subclass);
             if (token != _planToken) return false;
             _plan = plan;
-            if (plan is null) _notice = $"This hero is already level {LevelUpEngine.MaxLevel}.";
             _planVersion++;
             return true;
         }
@@ -193,6 +220,7 @@
     {
         if (Locked || _plan is null || !TargetValid) return;
         _error = null;
+        _warnings.Clear();
         if (!await CommitAsync()) return;
         _choices.Clear();
         _planVersion++;
@@ -205,19 +233,20 @@
         await RunAsync();
     }
 
-    /// <summary>Saves the shown step with the answers given. A refused pick shows the engine's message and saves nothing.</summary>
+    /// <summary>Saves the shown step with the answers given. A refused pick shows the engine's message and saves nothing.
+    /// The page is told after the save, apart from the save's own error handling.</summary>
     private async Task<bool> CommitAsync()
     {
         if (_plan is null) return false;
         _busy = true;
+        var level = _plan.Level;
         try
         {
             var step = new LevelStep { Class = _plan.Class, Choices = new Dictionary<string, string>(_choices) };
-            var result = await LevelUp.CommitStepAsync(HeroId, UserId, step, default);
+            var result = await LevelUp.CommitStepAsync(HeroId, UserId, level - 1, step, default);
             _sheet = result.Sheet;
             _plan = null;
-            await OnLevelTaken.InvokeAsync();
-            return true;
+            _warnings.AddRange(LevelUpFlow.WarningsForLevel(result.Warnings, level));
         }
         catch (ArgumentException ex)
         {
@@ -226,7 +255,7 @@
         }
         catch (Exception ex)
         {
-            Log.LogError(ex, "Saving level {Level} for hero {HeroId} failed", _plan?.Level, HeroId);
+            Log.LogError(ex, "Saving level {Level} for hero {HeroId} failed", level, HeroId);
             _error = "The level couldn't be saved. Nothing was changed. Try again.";
             return false;
         }
@@ -234,5 +263,16 @@
         {
             _busy = false;
         }
+
+        try
+        {
+            await OnLevelTaken.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Reloading hero {HeroId} after level {Level} failed", HeroId, level);
+            _notice = "The level is saved; refresh the page to see it.";
+        }
+        return true;
     }
 }

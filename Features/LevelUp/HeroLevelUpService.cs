@@ -8,7 +8,7 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 /// <summary>Runs the level-up wizard against a saved hero: plans the next step and commits one level at a time,
 /// each as its own snapshot. Every call is scoped by the owner; another user's hero id behaves as unauthorized.
 /// Nothing is saved unless the engine accepts the step.</summary>
-public sealed class HeroLevelUpService(LevelUpEngine engine, HeroRepository heroes)
+public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource classes, HeroRepository heroes)
 {
     /// <summary>The plan for the hero's next level in <paramref name="className"/> (default: the class last taken);
     /// null when the hero is already level 20.</summary>
@@ -18,17 +18,26 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, HeroRepository hero
         var (sheet, edition) = await LoadAsync(heroId, userId);
         if (sheet.Level >= LevelUpEngine.MaxLevel) return null;
         var cls = string.IsNullOrWhiteSpace(className) ? sheet.Classes.LastOrDefault()?.Class ?? "" : className.Trim();
-        return await engine.PlanStepAsync(WithBaseline(sheet), cls, edition, ct, subclass);
+        return await engine.PlanStepAsync(await PrepareAsync(sheet, edition, ct), cls, edition, ct, subclass);
     }
 
     /// <summary>Applies one step through the engine, then saves one snapshot labelled "Level N (Class M)". The engine
     /// throws <see cref="ArgumentException"/> for a refused pick; in that case nothing is saved.</summary>
-    public async Task<ReplayResult> CommitStepAsync(long heroId, long userId, LevelStep step, CancellationToken ct)
+    /// <param name="expectedLevel">The hero's level the player planned from; a different saved level (another tab
+    /// took a level meanwhile) is refused.</param>
+    public async Task<ReplayResult> CommitStepAsync(
+        long heroId, long userId, int expectedLevel, LevelStep step, CancellationToken ct)
     {
         var (sheet, edition) = await LoadAsync(heroId, userId);
+        if (sheet.Level != expectedLevel)
+            throw new ArgumentException(
+                $"The hero is now level {sheet.Level}, not {expectedLevel} (it changed in another tab). Reload the page to continue.");
         if (sheet.Classes.Count == 0 && sheet.Origin is null && sheet.BaseScores is null)
             throw new ArgumentException("This hero has no class yet. Set its class on the Sheet tab first.");
-        var result = await engine.ApplyStepAsync(WithBaseline(sheet), step, edition, ct);
+        if (await classes.GetClassAsync(step.Class, edition, ct) is null)
+            throw new ArgumentException("This class isn't in the books on file.");
+
+        var result = await engine.ApplyStepAsync(await PrepareAsync(sheet, edition, ct), step, edition, ct);
         var taken = result.Sheet.LevelHistory.LastOrDefault();
         var classLevel = result.Sheet.Classes
             .FirstOrDefault(c => string.Equals(c.Class, taken?.Class, StringComparison.OrdinalIgnoreCase))?.Level ?? taken?.ClassLevel ?? 0;
@@ -43,6 +52,9 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, HeroRepository hero
         return (found.Hero.LatestSnapshot?.Sheet ?? new CharacterSheet(), found.Edition);
     }
 
+    private async Task<CharacterSheet> PrepareAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct) =>
+        await CarryHandEditsAsync(WithBaseline(sheet), edition, ct);
+
     /// <summary>A hero the engine did not build (no origin, no history) levels up from a copy of its current sheet,
     /// which the replay keeps as its starting point. A hero with no classes yet has nothing to keep.</summary>
     private static CharacterSheet WithBaseline(CharacterSheet sheet)
@@ -50,9 +62,48 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, HeroRepository hero
         if (sheet.Baseline is not null || sheet.Origin is not null || sheet.BaseScores is not null
             || sheet.LevelHistory.Count > 0 || sheet.Classes.Count == 0)
             return sheet;
-        var copy = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(sheet))!;
-        var current = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(sheet))!;
-        current.Baseline = copy;
+        var current = Copy(sheet);
+        current.Baseline = Copy(sheet);
         return current;
     }
+
+    /// <summary>The replay rebuilds ability totals and hit points from the starting point and the recorded levels, so
+    /// a value changed by hand on the Sheet tab since the last level would be overwritten. Hand-editable engine-owned
+    /// values are the six ability scores and MaxHitPoints. When the saved sheet differs from the replay of its own
+    /// history, the difference moves into the starting point so the next replay reproduces it: an ability difference is
+    /// added to the campaign hero's Baseline scores (practice hero: BaseScores), a hit point difference goes to
+    /// <see cref="CharacterSheet.MaxHpAdjustment"/>. Other engine-owned lists (features, proficiencies, spells) are not
+    /// carried: the replay stays authoritative for them.</summary>
+    private async Task<CharacterSheet> CarryHandEditsAsync(CharacterSheet saved, DndVersion edition, CancellationToken ct)
+    {
+        if (saved.LevelHistory.Count == 0) return saved;
+        var replayed = (await engine.ReplayAsync(saved, edition, ct)).Sheet;
+        var d = new[]
+        {
+            saved.Strength - replayed.Strength, saved.Dexterity - replayed.Dexterity, saved.Constitution - replayed.Constitution,
+            saved.Intelligence - replayed.Intelligence, saved.Wisdom - replayed.Wisdom, saved.Charisma - replayed.Charisma,
+        };
+        if (d.All(x => x == 0) && saved.MaxHitPoints == replayed.MaxHitPoints) return saved;
+
+        var adjusted = Copy(saved);
+        if (d.Any(x => x != 0))
+        {
+            if (adjusted.Baseline is { } b)
+            {
+                b.Strength += d[0]; b.Dexterity += d[1]; b.Constitution += d[2];
+                b.Intelligence += d[3]; b.Wisdom += d[4]; b.Charisma += d[5];
+            }
+            else if (adjusted.BaseScores is { } s)
+            {
+                adjusted.BaseScores = new AbilityScores(
+                    s.Str + d[0], s.Dex + d[1], s.Con + d[2], s.Int + d[3], s.Wis + d[4], s.Cha + d[5]);
+            }
+            replayed = (await engine.ReplayAsync(adjusted, edition, ct)).Sheet;
+        }
+        adjusted.MaxHpAdjustment += saved.MaxHitPoints - replayed.MaxHitPoints;
+        return adjusted;
+    }
+
+    private static CharacterSheet Copy(CharacterSheet sheet) =>
+        JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(sheet))!;
 }

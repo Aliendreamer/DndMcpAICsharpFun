@@ -36,13 +36,13 @@
                 {
                     <select value="@asi.First" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.First), e.Value?.ToString())">
                         <option value="">Ability…</option>
-                        @foreach (var ab in Abilities) { <option value="@ab">@ab</option> }
+                        @foreach (var ab in Abilities) { <option value="@ab" disabled="@Capped(ab, asi.Mode == "abilities2" ? 2 : 1, 20)">@ab@(Capped(ab, asi.Mode == "abilities2" ? 2 : 1, 20) ? " (at the cap)" : "")</option> }
                     </select>
                     @if (asi.Mode == "abilities11")
                     {
                         <select value="@asi.Second" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Second), e.Value?.ToString())">
                             <option value="">Ability…</option>
-                            @foreach (var ab in Abilities) { <option value="@ab">@ab</option> }
+                            @foreach (var ab in Abilities) { <option value="@ab" disabled="@Capped(ab, 1, 20)">@ab@(Capped(ab, 1, 20) ? " (at the cap)" : "")</option> }
                         </select>
                     }
                     <span class="muted level-prereq">Ability totals stop at 20.</span>
@@ -53,7 +53,7 @@
                     {
                         <select value="@asi.Feat" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Feat), e.Value?.ToString())">
                             <option value="">Choose…</option>
-                            @foreach (var o in choice.Options) { <option value="@o.Name">@o.Name (@o.Source)@(o.Prerequisite is null ? "" : $" - needs {o.Prerequisite}")</option> }
+                            @foreach (var o in choice.Options) { <option value="@o.Name" disabled="@IsTaken(choice, o.Name)">@o.Name (@o.Source)@(o.Prerequisite is null ? "" : $" - needs {o.Prerequisite}")@(IsTaken(choice, o.Name) ? " (already taken)" : "")</option> }
                         </select>
                         @if (choice.Options.FirstOrDefault(o => string.Equals(o.Name, asi.Feat, StringComparison.OrdinalIgnoreCase))?.Prerequisite is { } need)
                         {
@@ -67,7 +67,7 @@
                     }
                     <select value="@asi.FeatAbility" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.FeatAbility), e.Value?.ToString())">
                         <option value="">No ability increase</option>
-                        @foreach (var ab in Abilities) { <option value="@ab">+1 @ab</option> }
+                        @foreach (var ab in Abilities) { <option value="@ab" disabled="@Capped(ab, 1, choice.Key == "epicBoon" ? 30 : 20)">+1 @ab@(Capped(ab, 1, choice.Key == "epicBoon" ? 30 : 20) ? " (at the cap)" : "")</option> }
                     </select>
                 }
             }
@@ -121,6 +121,12 @@
     [Parameter, EditorRequired] public Dictionary<string, string> Answers { get; set; } = default!;
     [Parameter] public EventCallback<string> OnChanged { get; set; }
     [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>The hero's current ability totals ("STR".."CHA"); lets the ability picks refuse a score at its cap.</summary>
+    [Parameter] public IReadOnlyDictionary<string, int>? Scores { get; set; }
+
+    private bool Capped(string ability, int amount, int cap) =>
+        Scores is not null && Scores.TryGetValue(ability, out var score) && score + amount > cap;
 
     private sealed class AsiState
     {

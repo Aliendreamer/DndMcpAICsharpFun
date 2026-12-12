@@ -42,6 +42,14 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         return (await PlanCoreAsync(sheet, className, edition, ct, chosenSubclass)).Plan;
     }
 
+    /// <summary>Offered feats the hero already has and the corpus does not mark repeatable.</summary>
+    private static List<string> OwnedFeats(CharacterSheet sheet, IReadOnlyList<CitedOption> options) =>
+    [
+        .. options.Where(o => !o.Repeatable
+                && sheet.Features.Any(f => string.Equals(f.Name, o.Name, StringComparison.OrdinalIgnoreCase)))
+            .Select(o => o.Name),
+    ];
+
     private static string Label(DndVersion edition) => edition == DndVersion.Edition2024 ? "2024" : "2014";
 
     private async Task<PlanContext> PlanCoreAsync(
@@ -121,7 +129,10 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                     Add(Make("subclass", OpenChoiceKind.Subclass, open.Label, 1, await Opts(ChoiceListKind.Subclass)));
                     break;
                 case OpenChoiceKind.AbilityScoreOrFeat when !epicBoon:
-                    Add(Make("asi", OpenChoiceKind.AbilityScoreOrFeat, open.Label, 1, await Opts(ChoiceListKind.Feat)));
+                {
+                    var feats = await Opts(ChoiceListKind.Feat);
+                    Add(Make("asi", OpenChoiceKind.AbilityScoreOrFeat, open.Label, 1, feats) with { Taken = OwnedFeats(sheet, feats) });
+                }
                     break;
                 case OpenChoiceKind.ClassSpecific:
                     await AddClassSpecificAsync(open.Label);
@@ -131,7 +142,10 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         }
 
         if (epicBoon)
-            Add(Make("epicBoon", OpenChoiceKind.AbilityScoreOrFeat, "Choose an Epic Boon", 1, await Opts(ChoiceListKind.EpicBoon)));
+        {
+            var boons = await Opts(ChoiceListKind.EpicBoon);
+            Add(Make("epicBoon", OpenChoiceKind.AbilityScoreOrFeat, "Choose an Epic Boon", 1, boons) with { Taken = OwnedFeats(sheet, boons) });
+        }
 
         var casterClass = new ClassLevel { Class = className, Level = classLevel, Subclass = effectiveSubclass };
         var highest = Math.Max(1, SpellAccess.For(casterClass, edition).HighestLevel);
@@ -272,9 +286,19 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         }
 
         foreach (var c in plan.Choices.Where(c => c.Taken is { Count: > 0 }))
+        {
+            if (c.Key is "asi" or "epicBoon")
+            {
+                // A feat the hero already has can only be picked again when the corpus says it is repeatable.
+                if (TryParseAsi(step.Choices[c.Key], c.Key == "epicBoon", out var pickedFeat, out _, out _)
+                    && pickedFeat is not null && c.Taken!.Contains(pickedFeat, StringComparer.OrdinalIgnoreCase))
+                    throw new ArgumentException($"{pickedFeat} is already on the hero and can't be taken again; pick another.", nameof(step));
+                continue;
+            }
             foreach (var given in Split(step.Choices[c.Key]))
                 if (c.Taken!.Contains(given, StringComparer.OrdinalIgnoreCase))
                     throw new ArgumentException($"{given} is already granted by your background or species; pick another.", nameof(step));
+        }
 
         var next = Clone(sheet);
         next.LevelHistory.Add(new LevelStep
@@ -432,6 +456,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         // Hit points from the final CON modifier, for every level.
         var conMod = CharacterSheet.Modifier(w.Constitution);
         var hp = isBaseline ? baselineHp + (conMod - CharacterSheet.Modifier(baselineCon)) * baselineLevel : 0;
+        hp += sheet.MaxHpAdjustment;
         foreach (var (faces, first) in hpLevels)
             hp += first ? Math.Max(1, faces + conMod) : Math.Max(1, faces / 2 + 1 + conMod);
         w.MaxHitPoints = hp;
