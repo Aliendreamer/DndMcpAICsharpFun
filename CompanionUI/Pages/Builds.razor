@@ -5,6 +5,7 @@
 @using DndMcpAICsharpFun.Features.PopularBuilds
 @attribute [Authorize]
 @inject PopularBuildRepository BuildRepo
+@inject ILogger<Builds> Log
 
 <PageTitle>Popular builds</PageTitle>
 
@@ -17,6 +18,10 @@
     @if (_all is null)
     {
         <p class="muted">Loading builds…</p>
+    }
+    else if (_loadFailed)
+    {
+        <p class="muted">Builds can't be loaded right now.</p>
     }
     else
     {
@@ -137,6 +142,7 @@
     private string _class = string.Empty;
     private string _tag = string.Empty;
     private int _selectedId;
+    private bool _loadFailed;
 
     protected override async Task OnInitializedAsync()
     {
@@ -144,8 +150,10 @@
         {
             _all = await BuildRepo.ListAsync(CancellationToken.None);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            Log.LogError(ex, "Loading popular builds failed");
+            _loadFailed = true;
             _all = [];
         }
         _classes = [.. _all.SelectMany(b => b.Classes).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
