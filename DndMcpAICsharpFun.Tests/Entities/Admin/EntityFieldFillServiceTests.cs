@@ -274,6 +274,33 @@ public sealed class EntityFieldFillServiceTests : IDisposable
         Assert.Equal(before, File.ReadAllText(_canonicalPath));
     }
 
+    private const string FullSubclass = """
+        { "name": "Path of the Berserker", "shortName": "Berserker", "source": "PHB", "className": "Barbarian",
+          "classSource": "PHB", "casterProgression": "1/3", "cantripProgression": [0, 0, 2], "spellsKnownProgression": [0, 0, 3] }
+        """;
+
+    private const string CopyStub = """
+        { "name": "Path of the Berserker", "shortName": "Berserker", "source": "PHB", "className": "Barbarian",
+          "classSource": "XPHB", "_copy": { "name": "Path of the Berserker", "source": "XPHB", "className": "Barbarian", "classSource": "XPHB" } }
+        """;
+
+    [Theory]
+    [InlineData(true)]   // full record first, stub after
+    [InlineData(false)]  // stub first, full record after
+    public async Task FillFields_CopyStubNeverReplacesTheFullRecord(bool fullFirst)
+    {
+        var subclasses = fullFirst ? $"{FullSubclass}, {CopyStub}" : $"{CopyStub}, {FullSubclass}";
+        Seed($$"""{ "class": [], "subclass": [ {{subclasses}} ] }""", Envelope("phb14.subclass.berserker", "Subclass",
+            "Path of the Berserker", """{ "className": "Barbarian" }""", DataSources.Programmatic));
+
+        await _service.FillAsync(Record(SourceKey), TestContext.Current.CancellationToken);
+
+        var file = await _loader.LoadAsync(_canonicalPath, TestContext.Current.CancellationToken);
+        var f = file.Entities.Single().Fields;
+        Assert.Equal(2, f.GetProperty("cantripProgression")[2].GetInt32());
+        Assert.Equal("1/3", f.GetProperty("casterProgression").GetString());
+    }
+
     /// <summary>
     /// Real-data spot check (don't trust the fixture): the actual corpus file backing the Class/Subclass
     /// registry entries really does carry the allowlisted "hd"/"classFeatures" fields, so the field-fill has

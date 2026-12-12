@@ -160,7 +160,11 @@ public sealed class EntityFieldFillService
                     if (!result.TryGetValue(entry.EntityType, out var byName))
                         result[entry.EntityType] = byName = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
 
-                    byName[EntityNameIndex.Normalize(envelope.Name)] = envelope.Fields;
+                    // A "_copy" record is a stub (name/source only) that 5etools lists beside the full record of the
+                    // same name; it must never replace one. A full record still replaces an earlier stub.
+                    var nameKey = EntityNameIndex.Normalize(envelope.Name);
+                    if (item.TryGetProperty("_copy", out _) && byName.ContainsKey(nameKey)) continue;
+                    byName[nameKey] = envelope.Fields;
                 }
             }
         }
