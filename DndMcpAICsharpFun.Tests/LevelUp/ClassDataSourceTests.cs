@@ -37,8 +37,23 @@ internal sealed class FakeLevelUpRetrieval : IEntityRetrievalService
     public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct) =>
         Task.FromResult<IList<EntitySearchResult>>([]);
 
+    private List<EntityDiagnosticResult> Matching(EntitySearchQuery q) =>
+    [.. Entities.Where(e =>
+        (q.Type is null || e.Type == q.Type) && (q.Edition is null || e.Edition == q.Edition))];
+
     public Task<EntitySetResult> ListAsync(EntitySearchQuery query, int cap, CancellationToken ct) =>
-        Task.FromResult(new EntitySetResult(0, 0, []));
+        Task.FromResult(new EntitySetResult(Matching(query).Count, 0, []));
+
+    /// <summary>A structured payload listing (type, edition, exact name): no embedding, so it is not a diagnostic call.</summary>
+    public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct)
+    {
+        ListCalls++;
+        if (Throw) throw new InvalidOperationException("retrieval down");
+        return Task.FromResult<IReadOnlyList<EntityEnvelope>>([.. Matching(query).Select(e => new EntityEnvelope(
+            e.Id, e.Type, e.Name, e.SourceBook, e.Edition, 1, new FirstAppearance(e.SourceBook, e.Edition, 1), [], [], "", e.Fields))]);
+    }
+
+    public int ListCalls { get; private set; }
 
     public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct)
     {
@@ -172,6 +187,49 @@ public sealed class ClassDataSourceTests(PostgresFixture pg) : IAsyncLifetime
 
         (await source.GetClassAsync("Fighter", DndVersion.Edition2014, ct)).Should().NotBeNull();
         (await source.GetSubclassAsync("Fighter", DndVersion.Edition2014, ct)).Should().NotBeNull();
+    }
+
+    private static string StyleClass(string code) =>
+        $$$"""{"hd":{"number":1,"faces":10},"optionalfeatureProgression":[{"name":"Fighting Style","featureType":["{{{code}}}"],"progression":{"1":1}}]}""";
+
+    [Fact]
+    public async Task FightingStyle2014_FilteredByTheClassFeatureTypeCode()
+    {
+        var fake = new FakeLevelUpRetrieval();
+        fake.Add(EntityType.Class, "Fighter", "Edition2014", StyleClass("FS:F"));
+        fake.Add(EntityType.Class, "Paladin", "Edition2014", StyleClass("FS:P"));
+        fake.Add(EntityType.Class, "Ranger", "Edition2014", StyleClass("FS:R"));
+        // featureType values as in 5etools optionalfeatures.json; entity shapes as in books/canonical/tce.json.
+        fake.Add(EntityType.Lore, "Superior Technique", "Edition2014", """{"category":"Fighting Style Options","featureType":["FS:F"]}""", "TCE");
+        fake.Add(EntityType.Lore, "Blessed Warrior", "Edition2014", """{"category":"Fighting Style Options","featureType":["FS:P"]}""", "TCE");
+        fake.Add(EntityType.Lore, "Druidic Warrior", "Edition2014", """{"category":"Fighting Style Options","featureType":["FS:R"]}""", "TCE");
+        fake.Add(EntityType.Lore, "Interception", "Edition2014", """{"category":"Fighting Style Options","featureType":["FS:F","FS:P"]}""", "TCE");
+        var source = Source(fake);
+        var ct = TestContext.Current.CancellationToken;
+
+        async Task<string[]> Styles(string cls) =>
+            [.. (await source.OptionsAsync(ChoiceListKind.FightingStyle, cls, 0, DndVersion.Edition2014, ct)).Select(o => o.Name)];
+
+        (await Styles("Fighter")).Should().Equal("Interception", "Superior Technique");
+        (await Styles("Paladin")).Should().Equal("Blessed Warrior", "Interception");
+        (await Styles("Ranger")).Should().Equal("Druidic Warrior");
+    }
+
+    [Fact]
+    public async Task FightingStyle2014_NoFeatureType_OrOtherCategory_OrClassWithoutData_IsNotOffered()
+    {
+        var fake = new FakeLevelUpRetrieval();
+        fake.Add(EntityType.Class, "Fighter", "Edition2014", StyleClass("FS:F"));
+        fake.Add(EntityType.Class, "Bard", "Edition2014", ClassJson);
+        fake.Add(EntityType.Lore, "Dueling", "Edition2014", """{"category":"Fighting Style Options"}""", "TCE");
+        fake.Add(EntityType.Lore, "Protection", "Edition2014", """{"category":"Adventure Types","featureType":["FS:F"]}""", "GGR");
+        fake.Add(EntityType.Lore, "Defense", "Edition2014", """{"category":"Fighting Style Options","featureType":["FS:F"]}""", "TCE");
+        var source = Source(fake);
+        var ct = TestContext.Current.CancellationToken;
+
+        (await source.OptionsAsync(ChoiceListKind.FightingStyle, "Fighter", 0, DndVersion.Edition2014, ct))
+            .Select(o => o.Name).Should().Equal("Defense");
+        (await source.OptionsAsync(ChoiceListKind.FightingStyle, "Bard", 0, DndVersion.Edition2014, ct)).Should().BeEmpty();
     }
 
     [Theory]

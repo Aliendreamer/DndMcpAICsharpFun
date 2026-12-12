@@ -184,6 +184,8 @@ public sealed class ClassDataSource(
                 return await InvocationsAsync(ed, ct);
             case ChoiceListKind.FeatCategory:
                 return await FeatsOfCategoryAsync(className, ed, ct);
+            case ChoiceListKind.FightingStyle:
+                return await FightingStylesAsync(className, edition, ct);
             default:
                 return await NamedOptionsAsync(kind, edition, ct);
         }
@@ -241,30 +243,70 @@ public sealed class ClassDataSource(
         && cat.ValueKind == JsonValueKind.String
         && string.Equals(cat.GetString(), category, StringComparison.OrdinalIgnoreCase);
 
-    // Hand-list names kept only when an entity of that exact name exists in the edition: a Lore entity of the kind's
-    // category (2014 sets), or a Feat entity (2024 fighting styles). A same-name Lore of another category is not offered.
+    // Hand-list names kept only when a Lore entity of that exact name and the kind's category exists in the edition.
+    // A same-name Lore of another category is not offered.
     private async Task<IReadOnlyList<CitedOption>> NamedOptionsAsync(ChoiceListKind kind, DndVersion edition, CancellationToken ct)
     {
-        var ed = edition.ToString();
-        var asFeat = kind == ChoiceListKind.FightingStyle && edition == DndVersion.Edition2024;
-        var type = asFeat ? EntityType.Feat : EntityType.Lore;
-        var category = kind switch
+        var category = kind == ChoiceListKind.Maneuver ? "Maneuver Options" : "Metamagic Options";
+        var hits = await NamedLoreAsync(ClassSpecificOptions.Names(kind, edition), edition.ToString(), category, ct);
+        return [.. hits
+            .Select(h => new CitedOption(h.Id, h.Name, h.SourceBook))
+            .OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private async Task<IReadOnlyList<EntityDiagnosticResult>> NamedLoreAsync(
+        IReadOnlyList<string> names, string ed, string category, CancellationToken ct)
+    {
+        var found = new List<EntityDiagnosticResult>();
+        foreach (var name in names)
         {
-            ChoiceListKind.FightingStyle => "Fighting Style Options",
-            ChoiceListKind.Maneuver => "Maneuver Options",
-            _ => "Metamagic Options",
-        };
-        var found = new List<CitedOption>();
-        foreach (var name in ClassSpecificOptions.Names(kind, edition))
-        {
-            var hits = await retrieval.SearchDiagnosticAsync(Query(name, type, ed, 10), ct);
-            var hit = hits.FirstOrDefault(h =>
-                h.Type == type
+            var hits = await retrieval.SearchDiagnosticAsync(Query(name, EntityType.Lore, ed, 10), ct);
+            // Every same-name Lore of the category counts (a book may print one option twice, for different classes).
+            found.AddRange(hits.Where(h =>
+                h.Type == EntityType.Lore
                 && string.Equals(h.Name, name, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(h.Edition, ed, StringComparison.OrdinalIgnoreCase)
-                && (asFeat || HasCategory(h.Fields, category)));
-            if (hit is not null) found.Add(new CitedOption(hit.Id, hit.Name, hit.SourceBook));
+                && HasCategory(h.Fields, category)));
         }
-        return [.. found.OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase)];
+        return found;
     }
+
+    // 2024: fighting styles are the Feat entities of category "FS"; every class that has the Fighting Style feature takes
+    // them. 2014: the Lore options of category "Fighting Style Options", kept for the class when the entity's
+    // featureType (5etools optionalfeature, e.g. "FS:F") shares a code with the class's optionalfeatureProgression. A
+    // class without that data, or an option without featureType, gets nothing: never offered to everyone.
+    private async Task<IReadOnlyList<CitedOption>> FightingStylesAsync(string className, DndVersion edition, CancellationToken ct)
+    {
+        var ed = edition.ToString();
+        if (edition == DndVersion.Edition2024)
+            return [.. (await _options.AllFeats(ed, ct))
+                .Where(f => string.Equals(f.Category, "FS", StringComparison.OrdinalIgnoreCase))
+                .Select(f => f.Option)];
+
+        var codes = FightingStyleCodes((await GetClassAsync(className, edition, ct))?.Fields);
+        if (codes.Count == 0) return [];
+        var hits = await NamedLoreAsync(ClassSpecificOptions.Names(ChoiceListKind.FightingStyle, edition), ed, "Fighting Style Options", ct);
+        return [.. hits
+            .Where(h => FeatureTypes(h.Fields).Any(codes.Contains))
+            .Select(h => new CitedOption(h.Id, h.Name, h.SourceBook))
+            .OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(o => o.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>The "FS:x" codes of a class's 5etools <c>optionalfeatureProgression</c> (e.g. "FS:F" for the Fighter).</summary>
+    internal static HashSet<string> FightingStyleCodes(ClassFields? fields)
+    {
+        var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (fields?.OptionalfeatureProgression is not { ValueKind: JsonValueKind.Array } progression) return codes;
+        foreach (var entry in progression.EnumerateArray())
+            foreach (var code in FeatureTypes(entry))
+                if (code.StartsWith("FS:", StringComparison.OrdinalIgnoreCase)) codes.Add(code);
+        return codes;
+    }
+
+    /// <summary>The 5etools <c>featureType</c> codes of an optional feature or of a class progression entry.</summary>
+    internal static IEnumerable<string> FeatureTypes(JsonElement fields) =>
+        fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty("featureType", out var ft) && ft.ValueKind == JsonValueKind.Array
+            ? ft.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!)
+            : [];
 }

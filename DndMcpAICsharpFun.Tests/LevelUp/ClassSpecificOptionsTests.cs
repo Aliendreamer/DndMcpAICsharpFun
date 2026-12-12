@@ -49,27 +49,17 @@ public sealed class ClassSpecificOptionsTests
     }
 
     [Fact]
-    public async Task FightingStyle2024_AreFeatEntitiesFromTheHandList()
+    public async Task FightingStyle2024_AreTheFeatsOfCategoryFS()
     {
         var fake = new FakeLevelUpRetrieval();
-        fake.Add(EntityType.Feat, "Archery", "Edition2024", """{}""", "XPHB");
-        fake.Add(EntityType.Feat, "Alert", "Edition2024", """{}""", "XPHB");
+        // Shapes from books/canonical/phb24.json: the fighting styles carry category "FS".
+        fake.Add(EntityType.Feat, "Archery", "Edition2024", """{"category":"FS","prerequisite":[{"other":"Fighting Style Feature"}]}""", "XPHB");
+        fake.Add(EntityType.Feat, "Alert", "Edition2024", """{"category":"O"}""", "XPHB");
+        fake.Add(EntityType.Feat, "Mystery", "Edition2024", """{}""", "XPHB");
 
         var options = await Source(fake).OptionsAsync(ChoiceListKind.FightingStyle, "Fighter", 0, DndVersion.Edition2024, TestContext.Current.CancellationToken);
 
         options.Select(o => o.Name).Should().Equal("Archery");
-    }
-
-    [Fact]
-    public async Task FightingStyle2014_SameNameLoreOfAnotherCategory_IsNotOffered()
-    {
-        var fake = new FakeLevelUpRetrieval();
-        fake.Add(EntityType.Lore, "Protection", "Edition2014", """{"category":"Adventure Types"}""", "GGR");
-        fake.Add(EntityType.Lore, "Dueling", "Edition2014", """{"category":"Fighting Style Options"}""", "TCE");
-
-        var options = await Source(fake).OptionsAsync(ChoiceListKind.FightingStyle, "Fighter", 0, DndVersion.Edition2014, TestContext.Current.CancellationToken);
-
-        options.Select(o => o.Name).Should().Equal("Dueling");
     }
 
     [Fact]

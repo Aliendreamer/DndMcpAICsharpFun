@@ -12,7 +12,9 @@ public static class FieldFillAllowlist
         new Dictionary<EntityType, IReadOnlySet<string>>
         {
             [EntityType.Class] = Set("hd", "classFeatures", "subclassTitle", "proficiency", "spellcastingAbility", "casterProgression", "classTableGroups", "startingProficiencies", "multiclassing", "primaryAbility",
-                "cantripProgression", "spellsKnownProgression", "preparedSpells", "spellsKnownProgressionFixed"),
+                "cantripProgression", "spellsKnownProgression", "preparedSpells", "spellsKnownProgressionFixed",
+                // Which optional features (fighting styles: "FS:F"...) the class picks, read by the level-up engine.
+                "optionalfeatureProgression"),
             [EntityType.Subclass] = Set("subclassFeatures", "subclassTableGroups", "spellcastingAbility", "casterProgression",
                 "cantripProgression", "spellsKnownProgression"),
             [EntityType.Spell] = Set("level", "school", "range", "components", "duration", "time", "classes"),
@@ -23,6 +25,9 @@ public static class FieldFillAllowlist
             [EntityType.Background] = Set("skillProficiencies", "languageProficiencies", "toolProficiencies", "feats", "ability"),
             // "category" is what separates origin feats ("O") from general ones; the picker filters on it.
             [EntityType.Feat] = Set("category", "prerequisite", "ability", "repeatable"),
+            // The 5etools optionalfeature record behind a Lore option (a fighting style): "featureType" says which
+            // classes can take it ("FS:F", "FS:P"...). Filled from optionalfeatures.json, see EntityFieldFillService.
+            [EntityType.Lore] = Set("featureType"),
         }.ToFrozenDictionary();
 
     private static IReadOnlySet<string> RaceFields => Set(
@@ -37,17 +42,19 @@ public static class FieldFillAllowlist
         // The multiclass rules (2014 requirements + proficienciesGained; 2024 primaryAbility), read by MulticlassRules.
         "multiclassing", "primaryAbility",
         // The class table columns (Sneak Attack dice and the like), read by the hero summary.
-        "classTableGroups");
+        "classTableGroups",
+        // The fighting-style codes a class takes ("FS:F"), read by the level-up engine.
+        "optionalfeatureProgression");
 
     public static IReadOnlySet<string>? For(EntityType type) => Map.TryGetValue(type, out var s) ? s : null;
 
     /// <summary>The allowlist for a programmatic entity of <paramref name="type"/>: the progression subset for
     /// Class/Subclass, the whole structured allowlist for the origin types (Race, Subrace, Background, Feat: their
-    /// extractor never reads these fields), otherwise null (skipped).</summary>
+    /// extractor never reads these fields) and Lore (only <c>featureType</c>), otherwise null (skipped).</summary>
     public static IReadOnlySet<string>? ForProgrammatic(EntityType type) =>
         type is EntityType.Class or EntityType.Subclass && Map.TryGetValue(type, out var s)
             ? s.Where(ProgressionSubset.Contains).ToFrozenSet()
-            : type is EntityType.Race or EntityType.Subrace or EntityType.Background or EntityType.Feat
+            : type is EntityType.Race or EntityType.Subrace or EntityType.Background or EntityType.Feat or EntityType.Lore
                 ? For(type)
                 : null;
 

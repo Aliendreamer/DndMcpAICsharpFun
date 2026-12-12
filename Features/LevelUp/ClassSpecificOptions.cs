@@ -20,12 +20,6 @@ public static class ClassSpecificOptions
         "Blessed Warrior", "Druidic Warrior",
     ];
 
-    private static readonly string[] FightingStyles2024 =
-    [
-        "Archery", "Blind Fighting", "Defense", "Dueling", "Great Weapon Fighting", "Interception", "Protection",
-        "Thrown Weapon Fighting", "Two-Weapon Fighting", "Unarmed Fighting", "Blessed Warrior", "Druidic Warrior",
-    ];
-
     private static readonly string[] Metamagic =
     [
         "Careful Spell", "Distant Spell", "Empowered Spell", "Extended Spell", "Heightened Spell", "Quickened Spell",
@@ -44,7 +38,9 @@ public static class ClassSpecificOptions
     /// <summary>The hand list for a kind; empty for kinds that have none.</summary>
     public static IReadOnlyList<string> Names(ChoiceListKind kind, DndVersion edition) => kind switch
     {
-        ChoiceListKind.FightingStyle => edition == DndVersion.Edition2024 ? FightingStyles2024 : FightingStyles2014,
+        // Candidate names only (2014 options are Lore entities that cannot be listed by category); which class may take
+        // one comes from the entity's featureType. 2024 fighting styles are Feat entities of category "FS", no list.
+        ChoiceListKind.FightingStyle => edition == DndVersion.Edition2024 ? [] : FightingStyles2014,
         ChoiceListKind.Metamagic => Metamagic,
         ChoiceListKind.Maneuver => Maneuvers,
         _ => [],

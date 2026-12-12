@@ -200,7 +200,36 @@ public sealed class EntityFieldFillService
         if (ambiguous.Count > 0 && result.TryGetValue(EntityType.Subrace, out var subraces))
             foreach (var key in ambiguous) subraces.Remove(key);
 
+        if (typesNeeded.Contains(EntityType.Lore)) AddOptionalFeatures(result, sourceKey);
+
         return result;
+    }
+
+    /// <summary>5etools <c>optionalfeatures.json</c> (fighting styles, invocations, metamagic...) has no entity type of
+    /// its own; the books hold those options as Lore entities, so the records of the book's source are indexed for
+    /// Lore, by name, carrying the <c>featureType</c> codes (e.g. "FS:F" = Fighter fighting style).</summary>
+    private void AddOptionalFeatures(Dictionary<EntityType, Dictionary<string, JsonElement>> result, string sourceKey)
+    {
+        var path = ResolvePath(Path.Combine(StandardFivetoolsBase, "optionalfeatures.json"));
+        if (!File.Exists(path)) return;
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(File.ReadAllBytes(path)); }
+        catch (JsonException) { return; }
+        using (doc)
+        {
+            if (!doc.RootElement.TryGetProperty("optionalfeature", out var arr) || arr.ValueKind != JsonValueKind.Array) return;
+            foreach (var item in arr.EnumerateArray())
+            {
+                if (!item.TryGetProperty("source", out var src) || src.ValueKind != JsonValueKind.String
+                    || !string.Equals(src.GetString(), sourceKey, StringComparison.OrdinalIgnoreCase)
+                    || !item.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String
+                    || !item.TryGetProperty("featureType", out var ft) || ft.ValueKind != JsonValueKind.Array)
+                    continue;
+                if (!result.TryGetValue(EntityType.Lore, out var byName))
+                    result[EntityType.Lore] = byName = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+                byName[EntityNameIndex.Normalize(name.GetString()!)] = item.Clone();
+            }
+        }
     }
 
     // Subraces are keyed by name AND race: "Variant; Mark of Finding" exists under both Half-Orc and Human.
