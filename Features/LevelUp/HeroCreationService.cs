@@ -23,7 +23,7 @@ public sealed record CreateResult(long? HeroId, string? Error);
 public sealed class HeroCreationService(
     LevelUpEngine engine, IClassDataSource classes, IOriginData origins, HeroRepository heroes)
 {
-    private static readonly string[] GrantKinds = ["Language", "Tool", "Skill"];
+    private static readonly string[] GrantKinds = ["Language", "Tool", "Skill", "Feat"];
 
     public async Task<CreateResult> CreateAsync(long userId, NewHeroInput input, CancellationToken ct)
     {
@@ -75,7 +75,8 @@ public sealed class HeroCreationService(
             origin.OriginFeat = OriginRules.Background2024(origin.Background)?.OriginFeat;
 
         // A custom origin only replaces the increases; the species and background still grant their proficiencies.
-        if (FillGrants(origin, parts, bg, input.ExtraGrants) is { } grantError) return Fail(grantError);
+        origin.Speed = parts.LastOrDefault(p => p.Speed is > 0)?.Speed ?? 0;
+        if (await FillGrantsAsync(origin, parts, bg, input.ExtraGrants, input.Edition, ct) is { } grantError) return Fail(grantError);
 
         var sheet = new CharacterSheet
         {
@@ -136,8 +137,9 @@ public sealed class HeroCreationService(
 
     // Species, subrace and background grants come from the corpus; an entry the corpus lacks simply grants nothing.
     // Typed picks fill the grants the books leave open; more picks than the books allow are refused.
-    private static string? FillGrants(
-        HeroOrigin origin, IReadOnlyList<SpeciesInfo> parts, BackgroundInfo? bg, Dictionary<string, string>? extra)
+    private async Task<string?> FillGrantsAsync(
+        HeroOrigin origin, IReadOnlyList<SpeciesInfo> parts, BackgroundInfo? bg, Dictionary<string, string>? extra,
+        DndVersion edition, CancellationToken ct)
     {
         foreach (var p in parts)
         {
@@ -162,12 +164,46 @@ public sealed class HeroCreationService(
             if (!GrantKinds.Contains(kind)) return $"'{kind}' is not a grant kind";
             var items = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (items.Length == 0) continue;
-            var allowed = open.Where(g => g.Kind == kind).Sum(g => g.Count);
+            var grants = open.Where(g => g.Kind == kind).ToList();
+            var allowed = grants.Sum(g => g.Count);
             if (items.Length > allowed)
                 return allowed == 0
                     ? $"The books give no {kind.ToLowerInvariant()} picks here"
                     : $"At most {allowed} {kind.ToLowerInvariant()} pick(s) here";
-            AddNew(kind switch { "Language" => origin.Languages, "Tool" => origin.Tools, _ => origin.Skills }, items);
+            if (items.Distinct(StringComparer.OrdinalIgnoreCase).Count() != items.Length)
+                return $"Pick different {kind.ToLowerInvariant()}s";
+
+            // A pick must come from the list the books (or the 18 skills) fix, when the grants have one.
+            if (grants.All(g => g.From is not null))
+            {
+                var pool = grants.SelectMany(g => g.From!).ToList();
+                if (items.FirstOrDefault(i => !pool.Contains(i, StringComparer.OrdinalIgnoreCase)) is { } bad)
+                    return $"'{bad}' is not one of the {kind.ToLowerInvariant()}s on offer";
+            }
+            switch (kind)
+            {
+                case "Skill":
+                    if (items.FirstOrDefault(i => origin.Skills.Contains(i, StringComparer.OrdinalIgnoreCase)) is { } dup)
+                        return $"{dup} is already granted; pick another skill";
+                    AddNew(origin.Skills, items);
+                    break;
+                case "Feat":
+                    foreach (var feat in items)
+                    {
+                        // A listed category narrows the pick to the corpus' feats of that category, when it has any.
+                        foreach (var g in grants.Where(g => g.Category is not null).Take(1))
+                        {
+                            var listed = await classes.OptionsAsync(ChoiceListKind.FeatCategory, g.Category!, 0, edition, ct);
+                            if (listed.Count > 0 && !listed.Any(o => string.Equals(o.Name, feat, StringComparison.OrdinalIgnoreCase)))
+                                return $"{feat} is not a {g.Hint} feat on file";
+                        }
+                        if (!origin.Features.Any(f => string.Equals(f.Name, feat, StringComparison.OrdinalIgnoreCase)))
+                            origin.Features.Add(new CharacterFeature { Name = feat, Description = "Origin feat" });
+                    }
+                    break;
+                case "Tool": AddNew(origin.Tools, items); break;
+                default: AddNew(origin.Languages, items); break;
+            }
         }
         return null;
     }

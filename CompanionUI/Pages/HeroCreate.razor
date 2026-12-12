@@ -190,14 +190,37 @@
             {
                 <fieldset class="hero-create-group" disabled="@_busy">
                     <legend>Also yours to choose</legend>
-                    @for (var i = 0; i < open.Count; i++)
+                    @foreach (var og in open)
                     {
-                        var idx = i;
-                        var g = open[idx];
-                        <label>Your @g.Source also lets you choose: @g.Grant.Count @(g.Grant.Kind.ToLowerInvariant())@(g.Grant.Count > 1 ? "s" : "")@(g.Grant.Hint.Length > 0 ? $" ({g.Grant.Hint})" : "")
-                            <span class="muted">Not in the books on file: type your pick@(g.Grant.Count > 1 ? " (separate with commas)" : "")</span>
-                            <input type="text" value="@Extra(idx)" @onchange="e => _extra[idx] = e.Value?.ToString() ?? string.Empty" />
-                        </label>
+                        var g = og.Grant;
+                        var key = og.Key;
+                        var kindText = g.Kind == "Feat" ? "feat" : g.Kind.ToLowerInvariant();
+                        var pool = PoolFor(g);
+                        <div class="hero-create-grant">
+                            <span class="level-choice-label">Your @og.Source also lets you choose: @g.Count @kindText@(g.Count > 1 ? "s" : "")@(g.Kind != "Feat" && g.Hint.Length > 0 ? $" ({g.Hint})" : "")</span>
+                            @if (pool is null)
+                            {
+                                <span class="muted">Not in the books on file: type your pick@(g.Count > 1 ? " (separate with commas)" : "")</span>
+                                <input type="text" value="@SlotText(key, 0)" @onchange="e => SetSlot(og, 0, e.Value?.ToString())" />
+                            }
+                            else
+                            {
+                                @for (var s = 0; s < g.Count; s++)
+                                {
+                                    var slot = s;
+                                    var current = SlotText(key, slot);
+                                    <select value="@current" @onchange="e => SetSlot(og, slot, e.Value?.ToString())">
+                                        <option value="">Choose…</option>
+                                        @foreach (var o in pool)
+                                        {
+                                            var blocked = g.Kind == "Skill" && !string.Equals(o.Name, current, StringComparison.OrdinalIgnoreCase)
+                                                && SkillTaken(o.Name);
+                                            <option value="@o.Name" disabled="@blocked">@o.Name@(o.Source.Length > 0 ? $" ({o.Source})" : "")@(blocked ? " (already granted)" : "")</option>
+                                        }
+                                    </select>
+                                }
+                            }
+                        </div>
                     }
                 </fieldset>
             }
@@ -207,7 +230,7 @@
                 <p class="error" role="alert">@_error</p>
             }
             <div class="hero-create-actions">
-                <button type="button" class="btn btn--primary" disabled="@(_busy || _planning || _listsLoading)" @onclick="CreateAsync">Create hero</button>
+                <button type="button" class="btn btn--primary" disabled="@(_busy || _planning || _listsLoading || _detailsLoading)" @onclick="CreateAsync">Create hero</button>
                 <a class="btn btn--ghost" href="/heroes">Cancel</a>
             </div>
         </div>
@@ -268,7 +291,13 @@
     private string[] _picks = [];
 
     private BackgroundInfo? _bgInfo;
-    private readonly Dictionary<int, string> _extra = new();
+    private bool _speciesLoading;
+    private bool _bgLoading;
+    private int _speciesToken;
+    private int _bgToken;
+    private bool _detailsLoading => _speciesLoading || _bgLoading;
+    private readonly Dictionary<string, string[]> _extra = new();
+    private readonly Dictionary<string, IReadOnlyList<CitedOption>> _featOptions = new();
 
     private StepPlan? _plan;
     private int _planVersion;
@@ -331,6 +360,11 @@
         _planVersion++;
         _bgInfo = null;
         _plan = null;
+        _extra.Clear();
+        _featOptions.Clear();
+        _speciesToken++;
+        _bgToken++;
+        _speciesLoading = _bgLoading = false;
         ComputeIncreaseState();
         await Task.WhenAll(LoadListsAsync(), ReplanAsync());
     }
@@ -339,6 +373,7 @@
     {
         _class = e.Value?.ToString() ?? _class;
         _choices.Clear();
+        _plan = null; // the old class' level must not stay on screen while the new one loads
         _planVersion++;
         await ReplanAsync();
     }
@@ -350,12 +385,17 @@
         _sub = null;
         _race = null;
         _subraceNames = [];
+        var token = ++_speciesToken;
+        _speciesLoading = true;
+        ComputeIncreaseState();
+        SpeciesInfo? race = null;
+        IReadOnlyList<string> subraces = [];
         try
         {
             if (_speciesName.Length > 0)
             {
-                _race = await Origins.GetSpeciesAsync(_speciesName, _edition, default);
-                if (_edition == DndVersion.Edition2014) _subraceNames = await Origins.SubraceNamesAsync(_speciesName, default);
+                race = await Origins.GetSpeciesAsync(_speciesName, _edition, default);
+                if (_edition == DndVersion.Edition2014) subraces = await Origins.SubraceNamesAsync(_speciesName, default);
             }
         }
         catch (Exception ex)
@@ -363,7 +403,13 @@
             Log.LogError(ex, "Loading species {Species} failed", _speciesName);
             _error = "The species details can't be loaded right now.";
         }
+        if (token != _speciesToken) return; // a newer species pick owns the state
+        _race = race;
+        _subraceNames = subraces;
         ComputeIncreaseState();
+        await LoadFeatOptionsAsync();
+        if (token != _speciesToken) return;
+        _speciesLoading = false;
         await ReplanAsync();
     }
 
@@ -371,16 +417,24 @@
     {
         _subrace = e.Value?.ToString() ?? "";
         _sub = null;
+        var token = ++_speciesToken;
+        _speciesLoading = true;
+        SpeciesInfo? sub = null;
         try
         {
-            if (_subrace.Length > 0) _sub = await Origins.GetSubraceAsync(_subrace, _speciesName, default);
+            if (_subrace.Length > 0) sub = await Origins.GetSubraceAsync(_subrace, _speciesName, default);
         }
         catch (Exception ex)
         {
             Log.LogError(ex, "Loading subrace {Subrace} failed", _subrace);
             _error = "The subrace details can't be loaded right now.";
         }
+        if (token != _speciesToken) return;
+        _sub = sub;
         ComputeIncreaseState();
+        await LoadFeatOptionsAsync();
+        if (token != _speciesToken) return;
+        _speciesLoading = false;
         await ReplanAsync();
     }
 
@@ -390,18 +444,25 @@
         _inc1 = _inc2 = "";
         _allOnes = false;
         _bgInfo = null;
-        _extra.Clear();
-        var replan = ReplanAsync();
+        foreach (var key in _extra.Keys.Where(k => k.StartsWith("background|")).ToList()) _extra.Remove(key);
+        var token = ++_bgToken;
+        _bgLoading = true;
+        BackgroundInfo? info = null;
         try
         {
-            if (_background.Length > 0) _bgInfo = await Origins.GetBackgroundAsync(_background, _edition, default);
+            if (_background.Length > 0) info = await Origins.GetBackgroundAsync(_background, _edition, default);
         }
         catch (Exception ex)
         {
             Log.LogError(ex, "Loading background {Background} failed", _background);
             _error = "The background details can't be loaded right now.";
         }
-        await replan;
+        if (token != _bgToken) return; // a newer background pick owns the state
+        _bgInfo = info;
+        await LoadFeatOptionsAsync();
+        if (token != _bgToken) return;
+        _bgLoading = false;
+        await ReplanAsync(); // the background's skills are no longer class-skill picks
     }
 
     private async Task OnCustomChangedAsync(ChangeEventArgs e)
@@ -436,22 +497,85 @@
         var chooser = _sub is { ChooseCount: > 0 } ? _sub : _race;
         _chooseCount = chooser?.ChooseCount ?? 0;
         _chooseAmounts = chooser?.ChooseAmounts ?? [];
-        _extra.Clear();
+        foreach (var key in _extra.Keys.Where(k => !k.StartsWith("background|")).ToList()) _extra.Remove(key);
         _chooseFrom = chooser?.ChooseFrom ?? [];
         _picks = new string[_chooseCount];
         Array.Fill(_picks, "");
     }
 
-    private string Extra(int index) => _extra.TryGetValue(index, out var text) ? text : "";
+    private sealed record OwnedGrant(string Source, OpenGrant Grant, string Key);
 
-    // Grants the books leave to the player: the species' and subrace's, then the background's.
-    private List<(string Source, OpenGrant Grant)> OpenGrants()
+    private string SlotText(string key, int slot) =>
+        _extra.TryGetValue(key, out var slots) && slot < slots.Length ? slots[slot] : "";
+
+    // Grants the books leave to the player: the species', the subrace's, then the background's. The key names the
+    // owner, so changing the background leaves what was typed for the species alone.
+    private List<OwnedGrant> OpenGrants()
     {
-        var list = new List<(string, OpenGrant)>();
-        if (_race is not null) list.AddRange(_race.OpenGrants.Select(g => ("species", g)));
-        if (_sub is not null) list.AddRange(_sub.OpenGrants.Select(g => ("subrace", g)));
-        if (_bgInfo is not null) list.AddRange(_bgInfo.OpenGrants.Select(g => ("background", g)));
+        var list = new List<OwnedGrant>();
+        void AddAll(string source, IEnumerable<OpenGrant>? grants)
+        {
+            var n = 0;
+            foreach (var g in grants ?? []) list.Add(new OwnedGrant(source, g, $"{source}|{n++}"));
+        }
+        AddAll("species", _race?.OpenGrants);
+        AddAll("subrace", _sub?.OpenGrants);
+        AddAll("background", _bgInfo?.OpenGrants);
         return list;
+    }
+
+    // The picker list of a grant: its own list, or the corpus' feats; null means free text.
+    private IReadOnlyList<CitedOption>? PoolFor(OpenGrant g)
+    {
+        if (g.Kind == "Feat")
+        {
+            var feats = _featOptions.GetValueOrDefault(g.Category ?? "");
+            return feats is { Count: > 0 } ? feats : null;
+        }
+        return g.From is null ? null : [.. g.From.Select(n => new CitedOption(n, n, ""))];
+    }
+
+    // Skills already held from the species, subrace or background, or picked in another open slot.
+    private HashSet<string> TakenSkills()
+    {
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in new[] { _race, _sub }) foreach (var k in s?.Skills ?? []) taken.Add(k);
+        foreach (var k in _bgInfo?.Skills ?? []) taken.Add(k);
+        foreach (var og in OpenGrants().Where(o => o.Grant.Kind == "Skill"))
+            if (_extra.TryGetValue(og.Key, out var slots)) foreach (var s in slots) if (s.Length > 0) taken.Add(s);
+        return taken;
+    }
+
+    private bool SkillTaken(string name) => TakenSkills().Contains(name);
+
+    private async Task SetSlot(OwnedGrant og, int slot, string? value)
+    {
+        var count = PoolFor(og.Grant) is null ? 1 : og.Grant.Count;
+        var slots = _extra.TryGetValue(og.Key, out var have) && have.Length == count ? have : new string[count];
+        for (var i = 0; i < slots.Length; i++) slots[i] ??= "";
+        slots[slot] = (value ?? "").Trim();
+        _extra[og.Key] = slots;
+        if (og.Grant.Kind == "Skill") await ReplanAsync(); // class-skill picks can no longer use this skill
+    }
+
+    private async Task LoadFeatOptionsAsync()
+    {
+        foreach (var g in OpenGrants().Select(o => o.Grant).Where(g => g.Kind == "Feat"))
+        {
+            var code = g.Category ?? "";
+            if (_featOptions.ContainsKey(code)) continue;
+            try
+            {
+                _featOptions[code] = code.Length == 0
+                    ? await ClassData.OptionsAsync(ChoiceListKind.Feat, "", 0, _edition, default)
+                    : await ClassData.OptionsAsync(ChoiceListKind.FeatCategory, code, 0, _edition, default);
+            }
+            catch (Exception ex)
+            {
+                Log.LogError(ex, "Loading feats of category {Category} failed", code);
+                _featOptions[code] = [];
+            }
+        }
     }
 
     // What the service takes: for a 2014 species without a custom origin only the picks (it adds the fixed
@@ -514,7 +638,10 @@
             var preview = new CharacterSheet
             {
                 BaseScores = CurrentScores(),
-                Origin = new HeroOrigin { Species = _speciesName, Background = _background, Increases = BuildIncreases() },
+                Origin = new HeroOrigin
+                {
+                    Species = _speciesName, Background = _background, Increases = BuildIncreases(), Skills = [.. TakenSkills()],
+                },
             };
             var plan = await Engine.PlanStepAsync(preview, _class, _edition, default, _choices.GetValueOrDefault("subclass"));
             if (token != _planToken) return;
@@ -522,6 +649,15 @@
             var due = plan.Choices.Select(c => c.Key).ToHashSet();
             var stale = _choices.Keys.Where(k => !due.Contains(k)).ToList();
             foreach (var key in stale) _choices.Remove(key);
+            // A pick the origin now grants (a skill) is dropped from the answers.
+            foreach (var c in plan.Choices.Where(c => c.Taken is { Count: > 0 } && _choices.ContainsKey(c.Key)))
+            {
+                var kept = _choices[c.Key].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Where(v => !c.Taken!.Contains(v, StringComparer.OrdinalIgnoreCase)).ToList();
+                if (kept.Count == _choices[c.Key].Split(',', StringSplitOptions.RemoveEmptyEntries).Length) continue;
+                if (kept.Count == 0) _choices.Remove(c.Key); else _choices[c.Key] = string.Join(",", kept);
+                stale.Add(c.Key);
+            }
             if (stale.Count > 0) _planVersion++; // the panel keeps its own picks: rebuild it so it matches the answers
         }
         catch (Exception ex)
@@ -552,12 +688,13 @@
         {
             var extra = new Dictionary<string, string>();
             var open = OpenGrants();
-            foreach (var (idx, text) in _extra)
-                if (idx < open.Count && text.Trim().Length > 0)
-                {
-                    var kind = open[idx].Grant.Kind;
-                    extra[kind] = extra.TryGetValue(kind, out var have) ? $"{have},{text.Trim()}" : text.Trim();
-                }
+            foreach (var og in open)
+            {
+                if (!_extra.TryGetValue(og.Key, out var slots)) continue;
+                var text = string.Join(",", slots.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()));
+                if (text.Length == 0) continue;
+                extra[og.Grant.Kind] = extra.TryGetValue(og.Grant.Kind, out var have) ? $"{have},{text}" : text;
+            }
             var input = new NewHeroInput(
                 _name, _edition, _speciesName, _background, _class, _method, CurrentScores(),
                 SentIncreases(), _custom, new Dictionary<string, string>(_choices),

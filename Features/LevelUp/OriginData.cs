@@ -8,8 +8,11 @@ using DndMcpAICsharpFun.Features.Retrieval.Entities;
 namespace DndMcpAICsharpFun.Features.LevelUp;
 
 /// <summary>A grant the book leaves to the player ("two languages of your choice"). <c>Kind</c> is "Language",
-/// "Tool" or "Skill"; <c>Hint</c> is the book's own list text, if any. The form takes it as free text.</summary>
-public sealed record OpenGrant(string Kind, int Count, string Hint);
+/// "Tool", "Skill" or "Feat"; <c>Hint</c> is the book's own list text, if any. <c>From</c> is the list the picks come
+/// from when the books or the rules fix one (a "choose" block, the 18 skills); null means the form takes free text.
+/// <c>Category</c> is a feat category code ("O" = origin) for Feat grants; null means any feat.</summary>
+public sealed record OpenGrant(
+    string Kind, int Count, string Hint, IReadOnlyList<string>? From = null, string? Category = null);
 
 /// <summary>A species (or subrace) as the corpus has it: fixed ability bonuses, a "choose" block, and grants.
 /// <c>ChooseAmounts</c> holds the bonus of each pick (1,1 for "+1 to two others"; 2,1 for a weighted block).</summary>
@@ -21,7 +24,8 @@ public sealed record SpeciesInfo(
     IReadOnlyList<string> Languages,
     IReadOnlyList<string> Skills,
     IReadOnlyList<string> Traits,
-    IReadOnlyList<OpenGrant>? Open = null)
+    IReadOnlyList<OpenGrant>? Open = null,
+    int? Speed = null)
 {
     public int ChooseCount => ChooseAmounts.Count;
     public IReadOnlyList<OpenGrant> OpenGrants => Open ?? [];
@@ -128,7 +132,7 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
         return new BackgroundInfo(name, TrueKeys(f, "skillProficiencies"), TrueKeys(f, "toolProficiencies"),
             TrueKeys(f, "languageProficiencies"), feature,
             [.. OpenGrants(f, "skillProficiencies", "Skill"), .. OpenGrants(f, "toolProficiencies", "Tool"),
-             .. OpenGrants(f, "languageProficiencies", "Language")]);
+             .. OpenGrants(f, "languageProficiencies", "Language"), .. FeatGrants(f)]);
     }
 
     internal static SpeciesInfo ParseSpecies(string name, JsonElement fields)
@@ -168,7 +172,52 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
         return new SpeciesInfo(name, OriginRules.SpeciesIncreases2014(race), chooseAmounts, chooseFrom,
             TrueKeys(fields, "languageProficiencies"), TrueKeys(fields, "skillProficiencies"), traits,
             [.. OpenGrants(fields, "skillProficiencies", "Skill"), .. OpenGrants(fields, "languageProficiencies", "Language"),
-             .. OpenGrants(fields, "toolProficiencies", "Tool")]);
+             .. OpenGrants(fields, "toolProficiencies", "Tool"), .. FeatGrants(fields)],
+            WalkSpeed(fields));
+    }
+
+    /// <summary>The walking speed of a 5etools <c>speed</c> value (a number, or an object with <c>walk</c>).</summary>
+    internal static int? WalkSpeed(JsonElement fields)
+    {
+        if (fields.ValueKind != JsonValueKind.Object || !fields.TryGetProperty("speed", out var s)) return null;
+        if (s.ValueKind == JsonValueKind.Number) return s.GetInt32();
+        return s.ValueKind == JsonValueKind.Object && s.TryGetProperty("walk", out var w) && w.ValueKind == JsonValueKind.Number
+            ? w.GetInt32()
+            : null;
+    }
+
+    /// <summary>The 18 skills; "any skill" picks come from this list.</summary>
+    public static readonly IReadOnlyList<string> AllSkills =
+    [
+        "Acrobatics", "Animal Handling", "Arcana", "Athletics", "Deception", "History", "Insight", "Intimidation",
+        "Investigation", "Medicine", "Nature", "Perception", "Performance", "Persuasion", "Religion", "Sleight of Hand",
+        "Stealth", "Survival",
+    ];
+
+    /// <summary>Feat picks a 5etools <c>feats</c> array leaves open: {"any": 1} or {"anyFromCategory": {"category": ["O"], "count": 1}}.</summary>
+    internal static IReadOnlyList<OpenGrant> FeatGrants(JsonElement fields)
+    {
+        var result = new List<OpenGrant>();
+        if (fields.ValueKind != JsonValueKind.Object || !fields.TryGetProperty("feats", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return result;
+        foreach (var el in arr.EnumerateArray())
+        {
+            if (el.ValueKind != JsonValueKind.Object) continue;
+            if (el.TryGetProperty("any", out var any) && any.ValueKind == JsonValueKind.Number)
+                result.Add(new OpenGrant("Feat", any.GetInt32(), ""));
+            if (el.TryGetProperty("anyFromCategory", out var cat) && cat.ValueKind == JsonValueKind.Object)
+            {
+                var count = cat.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 1;
+                string? code = null;
+                if (cat.TryGetProperty("category", out var cc))
+                    code = cc.ValueKind == JsonValueKind.String ? cc.GetString()
+                        : cc.ValueKind == JsonValueKind.Array
+                            ? cc.EnumerateArray().FirstOrDefault(x => x.ValueKind == JsonValueKind.String).GetString()
+                            : null;
+                result.Add(new OpenGrant("Feat", count, code is null ? "" : $"category {code}", null, code));
+            }
+        }
+        return result;
     }
 
     private static List<string> Upper(JsonElement block, string property) =>
@@ -205,14 +254,15 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
             foreach (var p in el.EnumerateObject())
             {
                 if (p.Name.StartsWith("any", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.Number)
-                    result.Add(new OpenGrant(kind, p.Value.GetInt32(), ""));
+                    result.Add(new OpenGrant(kind, p.Value.GetInt32(), "", kind == "Skill" ? AllSkills : null));
                 else if (p.Name == "choose" && p.Value.ValueKind == JsonValueKind.Object)
                 {
                     var count = p.Value.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 1;
-                    var from = p.Value.TryGetProperty("from", out var f) && f.ValueKind == JsonValueKind.Array
-                        ? string.Join(", ", f.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => TitleCase(e.GetString()!)))
-                        : "";
-                    result.Add(new OpenGrant(kind, count, from.Length > 0 ? $"from: {from}" : ""));
+                    List<string> names = p.Value.TryGetProperty("from", out var f) && f.ValueKind == JsonValueKind.Array
+                        ? [.. f.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => TitleCase(e.GetString()!))]
+                        : [];
+                    result.Add(new OpenGrant(kind, count, names.Count > 0 ? $"from: {string.Join(", ", names)}" : "",
+                        names.Count > 0 ? names : null));
                 }
             }
         }

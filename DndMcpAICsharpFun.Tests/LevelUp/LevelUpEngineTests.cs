@@ -322,6 +322,53 @@ public sealed class LevelUpEngineTests
     }
 
     [Fact]
+    public void UnarmoredClass_BarbarianAddsCon_MonkAddsWis_OthersDexOnly()
+    {
+        var s = new CharacterSheet { Dexterity = 14, Constitution = 16, Wisdom = 12 };
+        s.SetSingleClass("Fighter", "", 1);
+        LevelUpEngine.UnarmoredClass(s).Should().Be(12);
+        s.SetSingleClass("Barbarian", "", 1);
+        LevelUpEngine.UnarmoredClass(s).Should().Be(15);
+        s.SetSingleClass("Monk", "", 1);
+        LevelUpEngine.UnarmoredClass(s).Should().Be(13);
+    }
+
+    [Fact]
+    public async Task Replay_PracticeHero_FillsSpeedInitiativeAc_ButKeepsHandSetValues()
+    {
+        var engine = Engine();
+        var origin = Practice();
+        origin.Origin!.Speed = 35;
+        var first = (await engine.ApplyStepAsync(origin, Step("Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")),
+            DndVersion.Edition2014, Ct)).Sheet;
+
+        first.Speed.Should().Be(35);
+        first.Initiative.Should().Be(0);   // DEX 10
+        first.ArmorClass.Should().Be(10);
+
+        first.ArmorClass = 18;             // the player wore armor and edited the sheet
+        var second = (await engine.ApplyStepAsync(first, Step("Fighter"), DndVersion.Edition2014, Ct)).Sheet;
+
+        second.ArmorClass.Should().Be(18);
+        second.Speed.Should().Be(35);
+    }
+
+    [Fact]
+    public async Task Replay_BaselineHero_NeverGetsSpeedOrAcFilledIn()
+    {
+        var baseline = Sheet("Fighter", "Champion", 3);
+        baseline.Speed = 0;
+        baseline.ArmorClass = 0;
+        var hero = new CharacterSheet { Baseline = baseline, Strength = 15, Dexterity = 10, Constitution = 14, Intelligence = 10, Wisdom = 10, Charisma = 10 };
+        hero.Classes = [.. baseline.Classes];
+
+        var r = await Engine().ReplayAsync(hero, DndVersion.Edition2014, Ct);
+
+        r.Sheet.Speed.Should().Be(0);
+        r.Sheet.ArmorClass.Should().Be(0);
+    }
+
+    [Fact]
     public async Task CampaignBaseline_Fighter5_NextStepIsLevel6_BaselineFeaturesKept()
     {
         var engine = Engine();

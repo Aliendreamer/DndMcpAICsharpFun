@@ -21,6 +21,9 @@ public sealed class HeroOrigin
     public List<string> Tools { get; set; } = [];
     public List<CharacterFeature> Features { get; set; } = [];
     public bool CustomOrigin { get; set; }
+
+    /// <summary>Walking speed of the species (subrace), 0 = not recorded (30 is used).</summary>
+    public int Speed { get; set; }
 }
 
 /// <summary>One level taken. Choice keys: subclass, asi, fightingStyle, expertise, invocations, metamagic,

@@ -170,6 +170,8 @@ public sealed class ClassDataSource(
                 return await ListOfTypeAsync(EntityType.Background, ed, ct);
             case ChoiceListKind.Invocation:
                 return await InvocationsAsync(ed, ct);
+            case ChoiceListKind.FeatCategory:
+                return await FeatsOfCategoryAsync(className, ed, ct);
             default:
                 return await NamedOptionsAsync(kind, edition, ct);
         }
@@ -199,6 +201,29 @@ public sealed class ClassDataSource(
             var found = hits
                 .Where(h => string.Equals(h.Edition, edition, StringComparison.OrdinalIgnoreCase)
                     && HasCategory(h.Fields, ClassSpecificOptions.InvocationCategory))
+                .ToList();
+            var grew = found.Count > matches.Count;
+            matches = found;
+            if (hits.Count < topK || !grew) break;
+        }
+        return [.. matches
+            .OrderBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(h => h.SourceBook, StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(h => new CitedOption(h.Id, h.Name, h.SourceBook))];
+    }
+
+    // Feat entities whose fields.category is the code ("O" = origin). Same growing-TopK approach as the invocations;
+    // a corpus whose feats carry no category yields an empty list (the form then takes a typed pick).
+    private async Task<IReadOnlyList<CitedOption>> FeatsOfCategoryAsync(string category, string edition, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(category)) return [];
+        List<EntityDiagnosticResult> matches = [];
+        for (var topK = InvocationTopK; topK <= InvocationMaxTopK; topK *= 2)
+        {
+            var hits = await retrieval.SearchDiagnosticAsync(Query("feat", EntityType.Feat, edition, topK), ct);
+            var found = hits
+                .Where(h => string.Equals(h.Edition, edition, StringComparison.OrdinalIgnoreCase) && HasCategory(h.Fields, category))
                 .ToList();
             var grew = found.Count > matches.Count;
             matches = found;

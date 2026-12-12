@@ -585,41 +585,54 @@ else
         _moveTargets = [];
         _tab = "Sheet";
 
-        var found = await HeroRepo.GetForUserAsync(HeroId, _userId);
+        // After every await a hop to another hero means this load is stale: its results are dropped.
+        var heroId = HeroId;
+        var found = await HeroRepo.GetForUserAsync(heroId, _userId);
+        if (_loadedHeroId != heroId) return;
         if (found is null)
         {
             _notFound = true;
             return;
         }
-        _hero = found.Value.Hero;
-        _edition = found.Value.Edition;
+        var hero = found.Value.Hero;
+        var edition = found.Value.Edition;
 
-        if (_hero.CampaignId is long heroCampaignId)
+        string campaignName = _campaignName;
+        List<CampaignSummary> targets = [];
+        if (hero.CampaignId is long heroCampaignId)
         {
             var campaign = await CampaignRepo.GetByIdAsync(heroCampaignId, _userId);
+            if (_loadedHeroId != heroId) return;
             if (campaign is null)
             {
                 Nav.NavigateTo("/campaigns");
                 return;
             }
-            _campaignName = campaign.Name;
+            campaignName = campaign.Name;
         }
         else
         {
-            await LoadMoveTargetsAsync();
+            targets = await MoveTargetsAsync(edition);
+            if (_loadedHeroId != heroId) return;
         }
 
-        _snapshots = await HeroRepo.GetSnapshotsAsync(HeroId);
+        var snapshots = await HeroRepo.GetSnapshotsAsync(heroId);
+        if (_loadedHeroId != heroId) return;
+        _hero = hero;
+        _edition = edition;
+        _campaignName = campaignName;
+        _moveTargets = targets;
+        _snapshots = snapshots;
     }
 
     // Campaigns of the same edition the practice hero can move into.
-    private async Task LoadMoveTargetsAsync()
+    private async Task<List<CampaignSummary>> MoveTargetsAsync(DndMcpAICsharpFun.Domain.DndVersion edition)
     {
         var targets = new List<CampaignSummary>();
         foreach (var summary in await CampaignRepo.GetAllAsync(_userId))
-            if ((await CampaignRepo.GetByIdAsync(summary.Id, _userId))?.Edition == _edition)
+            if ((await CampaignRepo.GetByIdAsync(summary.Id, _userId))?.Edition == edition)
                 targets.Add(summary);
-        _moveTargets = targets;
+        return targets;
     }
 
     private async Task MoveAsync()

@@ -62,7 +62,9 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
                 ? new SpeciesInfo(name, new Dictionary<string, int> { ["CHA"] = 2 }, [1, 1], ["STR", "DEX", "CON", "INT", "WIS"],
                     ["Common"], [], ["Darkvision"])
                 : new SpeciesInfo(name, new Dictionary<string, int>(), [], [], ["Common"], [], ["Darkvision"],
-                    [new OpenGrant("Language", 1, "")]));
+                    [new OpenGrant("Language", 1, ""), new OpenGrant("Skill", 1, "", RetrievalOriginData.AllSkills),
+                        new OpenGrant("Feat", 1, "category O", null, "O")],
+                    name == "Wood Elf" ? 35 : null));
 
         public Task<IReadOnlyList<string>> SubraceNamesAsync(string species, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<string>>([]);
@@ -231,6 +233,59 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
         good.Error.Should().BeNull();
         (await _heroes.GetForUserAsync(good.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet.Languages.Should().Contain("Elvish");
         bad.HeroId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Create_OpenSkillAndFeatPicks_LandOnTheSheet_FeatLabelledOriginFeat()
+    {
+        var input = Input() with { ExtraGrants = new() { ["Skill"] = "History", ["Feat"] = "Alert" } };
+
+        var result = await Service().CreateAsync(1, input, Ct);
+
+        result.Error.Should().BeNull();
+        var sheet = (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
+        sheet.SkillProficiencies.Should().Contain("History");
+        sheet.Features.Should().Contain(f => f.Name == "Alert" && f.Description == "Origin feat");
+    }
+
+    [Theory]
+    [InlineData("Athletics")]    // already granted by the background
+    [InlineData("Basket Weaving")] // not one of the 18 skills
+    public async Task Create_OpenSkillPick_MustBeNewAndOnTheList(string skill)
+    {
+        var result = await Service().CreateAsync(1, Input() with { ExtraGrants = new() { ["Skill"] = skill } }, Ct);
+
+        result.HeroId.Should().BeNull();
+        result.Error.Should().NotBeNullOrEmpty();
+        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_ClassSkillAlreadyGrantedByBackground_Refused()
+    {
+        var input = Input() with
+        {
+            Level1Choices = new Dictionary<string, string> { ["skills"] = "Athletics,Perception", ["fightingStyle"] = "Defense" },
+        };
+
+        var result = await Service().CreateAsync(1, input, Ct);
+
+        result.HeroId.Should().BeNull();
+        result.Error.Should().Contain("Athletics");
+        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_SetsSpeedInitiativeAndUnarmoredAc()
+    {
+        var plain = await Service().CreateAsync(1, Input(), Ct);
+        var woodElf = await Service().CreateAsync(1, Input() with { Species = "Wood Elf" }, Ct);
+
+        var sheet = (await _heroes.GetForUserAsync(plain.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
+        sheet.Speed.Should().Be(30);
+        sheet.Initiative.Should().Be(1);   // DEX 13
+        sheet.ArmorClass.Should().Be(11);
+        (await _heroes.GetForUserAsync(woodElf.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet.Speed.Should().Be(35);
     }
 
     [Fact]

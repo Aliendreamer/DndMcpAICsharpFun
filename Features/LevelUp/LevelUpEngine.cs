@@ -103,8 +103,12 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         // Skills: only the hero's very first level.
         var (skillCount, skillFrom) = sheet.Level == 0 ? SkillChoose(cd) : (0, []);
         if (skillCount > 0)
+        {
+            var taken = sheet.SkillProficiencies.Concat(sheet.Origin?.Skills ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             Add(Make("skills", OpenChoiceKind.ClassSpecific, $"Choose {skillCount} class skills", skillCount,
-                [.. skillFrom.Select(s => new CitedOption(s.ToLowerInvariant(), TitleCase(s), $"{cd.Name} class skills"))]));
+                [.. skillFrom.Select(s => new CitedOption(s.ToLowerInvariant(), TitleCase(s), $"{cd.Name} class skills"))])
+                with { Taken = taken });
+        }
 
         var epicBoon = edition == DndVersion.Edition2024
             && (classLevel == 19 || delta.FeaturesGained.Any(f => f.Name.Contains("Epic Boon", StringComparison.OrdinalIgnoreCase)));
@@ -267,6 +271,11 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 throw new ArgumentException($"Choice '{c.Key}' needs {c.Count} pick(s), got {given}.", nameof(step));
         }
 
+        foreach (var c in plan.Choices.Where(c => c.Taken is { Count: > 0 }))
+            foreach (var given in Split(step.Choices[c.Key]))
+                if (c.Taken!.Contains(given, StringComparer.OrdinalIgnoreCase))
+                    throw new ArgumentException($"{given} is already granted by your background or species; pick another.", nameof(step));
+
         var next = Clone(sheet);
         next.LevelHistory.Add(new LevelStep
         {
@@ -428,7 +437,35 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         w.MaxHitPoints = hp;
 
         ApplySpellStats(w, edition);
+        if (!isBaseline && w.Origin is not null) ApplyBasics(sheet, w);
         return new ReplayResult(w, dropped, pending, warnings);
+    }
+
+    // Speed, initiative and unarmored AC of a practice hero. A value the player set by hand (it differs from what the
+    // engine last derived) is kept; a campaign hero's baseline sheet is never touched (this is not called for it).
+    private static void ApplyBasics(CharacterSheet before, CharacterSheet w)
+    {
+        if (w.Speed == 0) w.Speed = w.Origin!.Speed > 0 ? w.Origin.Speed : 30;
+        if (before.Initiative == 0 || before.Initiative == CharacterSheet.Modifier(before.Dexterity))
+            w.Initiative = CharacterSheet.Modifier(w.Dexterity);
+        var unarmored = string.IsNullOrEmpty(w.WornArmor?.ArmorName) || w.WornArmor!.ArmorName == "None";
+        if (unarmored && (before.ArmorClass == 0 || before.ArmorClass == UnarmoredClass(before)))
+            w.ArmorClass = UnarmoredClass(w);
+    }
+
+    /// <summary>AC with no armor: 10 + DEX; a Barbarian adds CON, a Monk adds WIS (the better one counts).</summary>
+    internal static int UnarmoredClass(CharacterSheet s)
+    {
+        var dex = CharacterSheet.Modifier(s.Dexterity);
+        var best = 10 + dex;
+        foreach (var c in s.Classes)
+        {
+            if (string.Equals(c.Class, "Barbarian", StringComparison.OrdinalIgnoreCase))
+                best = Math.Max(best, 10 + dex + CharacterSheet.Modifier(s.Constitution));
+            else if (string.Equals(c.Class, "Monk", StringComparison.OrdinalIgnoreCase))
+                best = Math.Max(best, 10 + dex + CharacterSheet.Modifier(s.Wisdom));
+        }
+        return best;
     }
 
     private async Task ApplyChoiceAsync(

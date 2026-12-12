@@ -5,8 +5,11 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 
 /// <summary>One decision a level asks for. <c>Key</c> is the <see cref="LevelStep.Choices"/> key; the answer is the
 /// chosen names joined by commas. FreeText means the UI also takes a typed pick.</summary>
+/// <param name="Taken">Option names the hero already has from elsewhere (skills a background or species grants): shown
+/// disabled, and the engine refuses them.</param>
 public sealed record StepChoice(
-    string Key, OpenChoiceKind Kind, string Label, int Count, IReadOnlyList<CitedOption> Options, bool FreeText);
+    string Key, OpenChoiceKind Kind, string Label, int Count, IReadOnlyList<CitedOption> Options, bool FreeText,
+    IReadOnlyList<string>? Taken = null);
 
 /// <summary>What the next level of a class gives and asks for.</summary>
 public sealed record StepPlan(

@@ -15,6 +15,8 @@ public sealed record ClassData(string Name, DndVersion Edition, ClassFields Fiel
 public enum ChoiceListKind
 {
     Subclass, Feat, EpicBoon, Spell, Cantrip, FightingStyle, Metamagic, Invocation, Maneuver, Species, Background,
+    /// <summary>Feats of one category ("O" = origin feats); the category code travels in the className argument.</summary>
+    FeatCategory,
 }
 
 /// <summary>Cached class data for the level-up engine: class, subclass and cited option lists, all from the corpus.</summary>
