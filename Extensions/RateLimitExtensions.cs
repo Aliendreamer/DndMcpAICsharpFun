@@ -54,7 +54,7 @@ internal static class RateLimitExtensions
 
             // Admin + MCP surface: key-gated already (AdminApiKeyMiddleware / McpAuthMiddleware), so
             // this is a generous secondary throttle against a leaked key driving runaway automated
-            // calls to expensive endpoints (extract-entities, ingest-blocks) — not a primary control.
+            // calls to expensive endpoints (ingestion, programmatic extraction) — not a primary control.
             var adminMcpPerMinute = config.GetValue("RateLimit:AdminMcpRequestsPerMinute", 120);
             options.AddPolicy("adminMcp", context => RateLimitPartition.GetFixedWindowLimiter(
                 PartitionKey(context),

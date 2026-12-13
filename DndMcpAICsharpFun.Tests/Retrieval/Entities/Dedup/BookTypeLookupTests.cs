@@ -32,7 +32,7 @@ public sealed class BookTypeLookupTests
     public void Winner_prefers_higher_authority_booktype_when_both_are_keyed_by_raw_display_name()
     {
         // Regression test: non-official entities carry the raw DisplayName (not a slug) in
-        // EntityEnvelope.SourceBook (see EntityExtractionOrchestrator merge logic). The map
+        // EntityEnvelope.SourceBook. The map
         // must be keyed by that same raw DisplayName for BookAuthority tier-1 comparisons to work.
         // Both books here are non-official (no FivetoolsSourceKey), so this exercises the exact
         // path the bug broke: before the fix, both resolve to BookType.Unknown and the winner

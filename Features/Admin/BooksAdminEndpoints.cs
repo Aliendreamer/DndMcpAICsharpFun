@@ -179,7 +179,6 @@ public static partial class BooksAdminEndpoints
             return Results.NotFound($"Book with id {id} not found");
 
         if (record.Status is IngestionStatus.Processing
-            or IngestionStatus.EntitiesExtracting
             or IngestionStatus.EntitiesIngesting)
             return Results.Conflict("Book is currently processing.");
 

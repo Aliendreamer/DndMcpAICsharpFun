@@ -123,16 +123,6 @@ public sealed class IngestionTracker(IDbContextFactory<AppDbContext> dbf, TimePr
                 .SetProperty(r => r.Error, (string?)null), ct);
     }
 
-    public async Task MarkEntitiesExtractingAsync(int bookId, CancellationToken ct = default)
-    {
-        await using var db = await dbf.CreateDbContextAsync(ct);
-        await db.IngestionRecords
-            .Where(r => r.Id == bookId)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(r => r.Status, IngestionStatus.EntitiesExtracting)
-                .SetProperty(r => r.Error, (string?)null), ct);
-    }
-
     public async Task MarkEntitiesExtractedAsync(int bookId, int entityCount, CancellationToken ct = default)
     {
         // Extraction-phase completion: canonical JSON has been written to disk.
