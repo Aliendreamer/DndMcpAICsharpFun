@@ -1,0 +1,249 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Bastions;
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Tests.Persistence;
+
+using Microsoft.Extensions.Time.Testing;
+
+using Xunit;
+
+namespace DndMcpAICsharpFun.Tests.Bastions;
+
+[Collection("postgres")]
+public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private sealed class FakeData(IReadOnlyList<FacilityData> facilities, BastionRules rules) : IBastionDataSource
+    {
+        public Task<IReadOnlyList<FacilityData>> GetFacilitiesAsync(CancellationToken ct) => Task.FromResult(facilities);
+        public Task<BastionRules> GetRulesAsync(CancellationToken ct) => Task.FromResult(rules);
+    }
+
+    private static readonly BastionRules Rules = new(
+        [new SlotRow(5, 2), new SlotRow(9, 4)],
+        new Dictionary<string, GpDays> { ["Cramped"] = new(500, 20), ["Roomy"] = new(1000, 45), ["Vast"] = new(3000, 125) },
+        [new EnlargeRow("Cramped", "Roomy", 500, 25), new EnlargeRow("Roomy", "Vast", 2000, 80)],
+        new Dictionary<string, GpDays>(), []);
+
+    private static FacilityData Special(string name, params Prerequisite[] pre) =>
+        new(name, "special", 5, pre, ["Roomy", "Vast"], 1, [], [], "", "XDMG", 1);
+
+    private static FacilityData Basic(string name) =>
+        new(name, "basic", 0, [], ["Cramped", "Roomy", "Vast"], 0, [], [], "", "XDMG", 1);
+
+    private static readonly IReadOnlyList<FacilityData> Facilities =
+    [
+        Special("Armory"), Special("Library"),
+        Special("Arcane Study", new Prerequisite("focus", ["arcane"], "")),
+        Basic("Bedroom"), Basic("Kitchen"), Basic("Storage"),
+    ];
+
+    private readonly FakeTimeProvider _clock = new(DateTimeOffset.Parse("2026-12-13T10:00:00Z"));
+
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private BastionService Svc() => new(
+        new BastionRepository(new TestDb(pg), _clock), new HeroRepository(new TestDb(pg), _clock),
+        new CampaignRepository(new TestDb(pg), _clock), new FakeData(Facilities, Rules), _clock);
+
+    private Task<long> Hero(long user, string cls, int level, DndVersion edition = DndVersion.Edition2024) =>
+        new HeroRepository(new TestDb(pg), _clock).CreatePracticeAsync(
+            user, $"{cls}{level}", edition, new CharacterSheet { Classes = [new ClassLevel { Class = cls, Level = level }] });
+
+    private async Task<BastionContext> NewAsync(long user = 1)
+    {
+        var svc = Svc();
+        var b = (await svc.CreateAsync(user, "Keep"))!;
+        return (await svc.LoadAsync(b.Id, user, Ct))!;
+    }
+
+    [Fact]
+    public async Task Create_StartsInFunModeAtLevel5_AndRefusesBlank()
+    {
+        var svc = Svc();
+        (await svc.CreateAsync(1, "  ")).Should().BeNull();
+
+        var ctx = await NewAsync();
+
+        ctx.FunMode.Should().BeTrue();
+        ctx.Saved.FunLevel.Should().Be(5);
+        ctx.Plan.Slots.Single().Total.Should().Be(2);
+        ctx.Draft.Layout.Basic.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Load_AndSave_AreScopedByOwner()
+    {
+        var ctx = await NewAsync(1);
+        var svc = Svc();
+
+        (await svc.LoadAsync(ctx.Saved.Id, 2, Ct)).Should().BeNull();
+        ctx.Draft.Name = "Hacked";
+        (await svc.SaveAsync(ctx, 2)).Should().Be("Bastion not found.");
+        (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!.Saved.Name.Should().Be("Keep");
+        (await svc.ListAsync(2, Ct)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AddSpecial_RefusedWhenNotQualified_OrDuplicate_OrOutOfSlots()
+    {
+        var ctx = await NewAsync();
+        var svc = Svc();
+
+        svc.AddSpecial(ctx, null, "Arcane Study", null).Should().Contain("spellcasting focus");
+        svc.AddSpecial(ctx, null, "Armory", null).Should().BeNull();
+        svc.AddSpecial(ctx, null, "Armory", null).Should().Be("Already in this Bastion");
+        svc.AddSpecial(ctx, null, "Library", null).Should().BeNull();
+        svc.AddSpecial(ctx, null, "Library", "Cramped").Should().NotBeNull();
+        ctx.Draft.Layout.Special.Should().HaveCount(2);
+        ctx.Plan.Slots.Single().Used.Should().Be(2);
+
+        // No slot left (level 5 gives 2).
+        var extra = svc.AddSpecial(ctx, null, "Arcane Study", null);
+        extra.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task SetFun_TickMakesFacilityQualify_AndLevelRaisesSlots()
+    {
+        var ctx = await NewAsync();
+        var svc = Svc();
+
+        svc.SetFun(ctx, 4, new FocusTicks()).Should().Contain("5");
+        svc.SetFun(ctx, 9, new FocusTicks(Arcane: true)).Should().BeNull();
+
+        ctx.Plan.Slots.Single().Total.Should().Be(4);
+        svc.AddSpecial(ctx, null, "Arcane Study", "Roomy").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AddBasic_FreeRule_Duplicates_AndEnlarge()
+    {
+        var ctx = await NewAsync();
+        var svc = Svc();
+
+        svc.AddBasic(ctx, "Bedroom", "Cramped", free: true).Should().BeNull();
+        svc.AddBasic(ctx, "Kitchen", "Cramped", free: true).Should().NotBeNull("two free basics must be one Cramped and one Roomy");
+        svc.AddBasic(ctx, "Kitchen", "Roomy", free: true).Should().BeNull();
+        svc.AddBasic(ctx, "Storage", "Roomy", free: true).Should().NotBeNull("only two basics are free");
+        svc.AddBasic(ctx, "Bedroom", "Roomy", free: false).Should().Be("Already in this Bastion");
+        svc.AddBasic(ctx, "Storage", "Cramped", free: false).Should().BeNull();
+
+        ctx.Plan.TotalGp.Should().Be(500);
+        svc.EnlargeBasic(ctx, "Storage").Should().BeNull();
+        ctx.Draft.Layout.Basic.Single(b => b.Facility == "Storage").Should().Be(new BasicPick("Storage", "Roomy", false, "Cramped"));
+        ctx.Plan.TotalGp.Should().Be(1000);
+        svc.EnlargeBasic(ctx, "Storage").Should().BeNull();
+        svc.EnlargeBasic(ctx, "Storage").Should().Contain("as large");
+        svc.RemoveBasic(ctx, "Storage").Should().BeNull();
+        svc.RemoveBasic(ctx, "Storage").Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Save_PersistsPicks_AndRecordsOneHistoryEntry()
+    {
+        var ctx = await NewAsync();
+        var svc = Svc();
+        svc.AddSpecial(ctx, null, "Armory", "Vast");
+        svc.AddBasic(ctx, "Bedroom", "Cramped", free: true);
+
+        (await svc.SaveAsync(ctx, 1)).Should().BeNull();
+        (await svc.SaveAsync(ctx, 1)).Should().BeNull();
+
+        var reloaded = (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!;
+        reloaded.Draft.Layout.Special.Should().ContainSingle().Which.Space.Should().Be("Vast");
+        reloaded.Draft.Layout.Basic.Should().ContainSingle();
+        var entry = reloaded.Draft.History.Should().ContainSingle().Subject;
+        entry.Summary.Should().Contain("Added Armory (Vast)").And.Contain("Added Bedroom (Cramped, free)");
+        entry.At.Should().Be(_clock.GetUtcNow().UtcDateTime);
+
+        svc.RemoveSpecial(reloaded, null, "Armory").Should().BeNull();
+        (await svc.SaveAsync(reloaded, 1)).Should().BeNull();
+        (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!.Draft.History.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task LinkAndUnlink_Hero_ChangesContributors_AndUnlinkDropsItsPicks()
+    {
+        var wizard = await Hero(1, "Wizard", 9);
+        var ctx = await NewAsync();
+        var svc = Svc();
+
+        (await svc.LinkHeroAsync(ctx, wizard, 1)).Should().BeNull();
+
+        ctx.FunMode.Should().BeFalse();
+        ctx.Heroes.Single().Level.Should().Be(9);
+        ctx.Plan.Slots.Single().Total.Should().Be(4);
+        svc.AddSpecial(ctx, wizard, "Arcane Study", null).Should().BeNull();
+        svc.AddSpecial(ctx, null, "Armory", null).Should().Be("That contributor is not part of this Bastion");
+
+        (await svc.SaveAsync(ctx, 1)).Should().BeNull();
+        (await svc.UnlinkHeroAsync(ctx, wizard, 1)).Should().BeNull();
+
+        ctx.FunMode.Should().BeTrue();
+        ctx.Draft.Layout.Special.Should().BeEmpty();
+        (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!.Draft.Layout.Special.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Link_RefusesLowLevel_2014_OtherUsers_AndOtherCampaignHeroes()
+    {
+        var low = await Hero(1, "Wizard", 4);
+        var old = await Hero(1, "Wizard", 9, DndVersion.Edition2014);
+        var theirs = await Hero(2, "Wizard", 9);
+        var ok = await Hero(1, "Wizard", 5);
+        var ctx = await NewAsync();
+        var svc = Svc();
+
+        (await svc.LinkHeroAsync(ctx, low, 1)).Should().NotBeNull();
+        (await svc.LinkHeroAsync(ctx, old, 1)).Should().NotBeNull();
+        (await svc.LinkHeroAsync(ctx, theirs, 1)).Should().NotBeNull();
+        (await svc.LinkableHeroesAsync(ctx, 1)).Select(h => h.Id).Should().Equal(ok);
+
+        // A campaign-bound Bastion only offers that campaign's heroes (a practice hero is outside it).
+        var campaign = await new CampaignRepository(new TestDb(pg), _clock).CreateAsync(1, "Camp", "", null, DndVersion.Edition2024);
+        (await svc.SetCampaignAsync(ctx, campaign, 1)).Should().BeNull();
+        (await svc.LinkableHeroesAsync(ctx, 1)).Should().BeEmpty();
+        (await svc.LinkHeroAsync(ctx, ok, 1)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Save_DropsPicksOfHeroesThatAreNoLongerLinked()
+    {
+        var wizard = await Hero(1, "Wizard", 9);
+        var ctx = await NewAsync();
+        var svc = Svc();
+        await svc.LinkHeroAsync(ctx, wizard, 1);
+        svc.AddSpecial(ctx, wizard, "Armory", null);
+        // Stale picks: a hero that is not linked, and a fun pick while heroes are linked (kept, flagged).
+        ctx.Draft.Layout.Special.Add(new SpecialPick("Library", 999, "Roomy"));
+        ctx.Draft.Layout.Special.Add(new SpecialPick("Arcane Study", null, "Roomy"));
+
+        (await svc.SaveAsync(ctx, 1)).Should().BeNull();
+
+        var saved = (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!;
+        saved.Draft.Layout.Special.Select(p => (p.Facility, p.HeroId)).Should()
+            .BeEquivalentTo(new[] { ("Armory", (long?)wizard), ("Arcane Study", (long?)null) });
+        saved.Plan.Picks.Single(p => p.Facility == "Arcane Study").Unqualified.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task List_ShowsHeroesCampaignAndSpecialCount()
+    {
+        var wizard = await Hero(1, "Wizard", 9);
+        var ctx = await NewAsync();
+        var svc = Svc();
+        await svc.LinkHeroAsync(ctx, wizard, 1);
+        svc.AddSpecial(ctx, wizard, "Armory", null);
+        await svc.SaveAsync(ctx, 1);
+
+        var row = (await svc.ListAsync(1, Ct)).Single();
+
+        row.HeroNames.Should().Equal("Wizard9");
+        (row.SpecialUsed, row.SpecialTotal).Should().Be((1, 4));
+    }
+}

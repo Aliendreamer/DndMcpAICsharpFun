@@ -1,0 +1,107 @@
+@page "/bastions"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using System.Security.Claims
+@using DndMcpAICsharpFun.Features.Bastions
+@attribute [Authorize]
+@inject BastionService Svc
+@inject NavigationManager Nav
+
+<PageTitle>Bastions</PageTitle>
+
+<div class="heroes-page">
+    <div class="heroes-head">
+        <h1>Bastions</h1>
+        @if (!_creating)
+        {
+            <button type="button" class="btn btn--primary" @onclick="() => _creating = true">New Bastion</button>
+        }
+    </div>
+
+    @if (_creating)
+    {
+        <div class="save-prompt">
+            <label>Name <input @bind="_name" @bind:event="oninput" placeholder="e.g. Keep on the Hill" maxlength="80" /></label>
+            <p class="muted">A new Bastion starts "for fun" at level 5. Link heroes later to follow their levels.</p>
+            @if (_error is not null) { <p class="error" role="alert">@_error</p> }
+            <div class="save-prompt-buttons">
+                <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="CreateAsync">Create</button>
+                <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="CancelCreate">Cancel</button>
+            </div>
+        </div>
+    }
+
+    @if (_rows is null)
+    {
+        <p>Loading...</p>
+    }
+    else if (_rows.Count == 0)
+    {
+        <p>No Bastions yet. Create one to plan its facilities.</p>
+    }
+    else
+    {
+        <div class="entity-grid">
+            @foreach (var b in _rows)
+            {
+                <a class="entity-card" href="/bastions/@b.Id">
+                    <span class="entity-card-name">@b.Name</span>
+                    <span class="entity-card-line">@(b.HeroNames.Count == 0 ? "For fun (no heroes linked)" : string.Join(", ", b.HeroNames))</span>
+                    <span class="entity-card-stats">Special @b.SpecialUsed / @b.SpecialTotal</span>
+                    <span class="entity-card-meta">@(b.CampaignName ?? "No campaign")</span>
+                </a>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<BastionSummary>? _rows;
+    private bool _creating;
+    private bool _busy;
+    private string _name = "";
+    private string? _error;
+    private long _userId;
+
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthState;
+        _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        _rows = await Svc.ListAsync(_userId);
+    }
+
+    private void CancelCreate()
+    {
+        _creating = false;
+        _name = "";
+        _error = null;
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var created = await Svc.CreateAsync(_userId, _name);
+            if (created is null)
+            {
+                _error = "Give the Bastion a name.";
+                return;
+            }
+            // Straight into edit mode: the two free basic facilities come first.
+            Nav.NavigateTo($"/bastions/{created.Id}?edit=True");
+        }
+        catch (Exception)
+        {
+            _error = "The Bastion couldn't be created. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

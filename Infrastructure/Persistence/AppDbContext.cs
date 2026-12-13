@@ -141,6 +141,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             JsonColumn(e.Property(b => b.FunTicks), () => new FocusTicks());
             JsonColumn(e.Property(b => b.Layout), () => new BastionLayout());
             JsonColumn(e.Property(b => b.Stores), () => []);
+            JsonColumn(e.Property(b => b.History), () => []);
         });
 
         modelBuilder.Entity<BastionHero>(e =>

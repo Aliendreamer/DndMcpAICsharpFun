@@ -61,6 +61,7 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
         row.Layout = bastion.Layout;
         row.Stores = bastion.Stores;
         row.StoreGold = bastion.StoreGold;
+        row.History = bastion.History;
         await db.SaveChangesAsync();
         return true;
     }

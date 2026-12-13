@@ -1,0 +1,614 @@
+@page "/bastions/{Id:long}"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using System.Security.Claims
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Bastions
+@attribute [Authorize]
+@inject BastionService Svc
+@inject NavigationManager Nav
+
+<PageTitle>@(_ctx?.Draft.Name ?? "Bastion")</PageTitle>
+
+@if (_notFound)
+{
+    <div class="hero-detail">
+        <Breadcrumbs Items="@([("Bastions", "/bastions"), ("Not found", null)])" />
+        <p>Bastion not found</p>
+    </div>
+}
+else if (_ctx is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    var ctx = _ctx;
+    var plan = ctx.Plan;
+    <div class="hero-detail">
+        <Breadcrumbs Items="Crumbs()" />
+
+        <div class="page-head">
+            <h1>@ctx.Saved.Name</h1>
+        </div>
+        <p class="muted hero-subline">@(ctx.FunMode ? $"For fun · level {ctx.Saved.FunLevel}" : $"{ctx.Heroes.Count} hero(es) linked") · @(ctx.CampaignName ?? "No campaign") · Special @ctx.Draft.Layout.Special.Count / @plan.Slots.Sum(s => s.Total)</p>
+
+        <div class="hero-toolbar">
+            @if (_editMode)
+            {
+                <label>Name <input @bind="ctx.Draft.Name" maxlength="80" /></label>
+                <button type="button" class="btn-primary" disabled="@_busy" @onclick="SaveAsync">Save Bastion</button>
+                <button type="button" disabled="@_busy" @onclick="CancelEdit">Cancel</button>
+            }
+            else
+            {
+                <button type="button" @onclick="OpenEdit">Edit</button>
+                @if (!_confirmDelete)
+                {
+                    <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="() => _confirmDelete = true">Delete Bastion</button>
+                }
+            }
+        </div>
+        @if (_error is not null)
+        {
+            <p class="error" role="alert">@_error</p>
+        }
+        @if (_confirmDelete)
+        {
+            <div class="hero-delete-confirm">
+                <p>Delete @ctx.Saved.Name with its facilities and turn log? Heroes and campaigns stay. This can't be undone.</p>
+                <div class="hero-detail-actions">
+                    <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="DeleteAsync">Delete</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="() => _confirmDelete = false">Cancel</button>
+                </div>
+            </div>
+        }
+
+        @if (!_editMode)
+        {
+            <PageTabs Tabs="Tabs" Active="@_tab" ActiveChanged="t => _tab = t" />
+        }
+
+        @if (_editMode || _tab == "Facilities")
+        {
+            <div class="sheet-columns sheet-columns--two">
+                <div class="sheet-col">
+                    @* Contributors *@
+                    <div class="sheet-section">
+                        <h3>Contributors</h3>
+                        @if (_editMode)
+                        {
+                            <p class="muted">Linking, unlinking and the campaign are saved straight away; the facility picks wait for Save.</p>
+                        }
+                        @if (ctx.FunMode)
+                        {
+                            var fun = plan.Slots.FirstOrDefault();
+                            <p><b>For fun</b> · level @ctx.Draft.FunLevel
+                                @if (fun is not null)
+                                {
+                                    <span> · @fun.Used / @fun.Total special<InfoTip Label="special facility slots" Text="@SlotText(fun)" /></span>
+                                }
+                            </p>
+                            @if (_editMode)
+                            {
+                                <div class="bastion-fun">
+                                    <label>Level
+                                        <select value="@ctx.Draft.FunLevel" @onchange="e => SetLevel(e.Value?.ToString())">
+                                            @for (var l = BastionService.MinFunLevel; l <= BastionService.MaxFunLevel; l++)
+                                            {
+                                                <option value="@l">@l</option>
+                                            }
+                                        </select>
+                                    </label>
+                                    @foreach (var (label, get, set) in Ticks())
+                                    {
+                                        <label class="checkbox-label">@label <input type="checkbox" checked="@get(ctx.Draft.FunTicks)" @onchange="e => SetTick(set, (bool)(e.Value ?? false))" /></label>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="muted">Ticked: @TickText(ctx.Draft.FunTicks)</p>
+                            }
+                        }
+                        @foreach (var h in ctx.Heroes)
+                        {
+                            var slot = plan.Slots.FirstOrDefault(s => s.HeroId == h.Id);
+                            <div class="bastion-row">
+                                <a href="@HeroHref(h)">@h.Name</a>
+                                <span class="muted">@h.ClassLine</span>
+                                @if (slot is not null)
+                                {
+                                    <span>@slot.Used / @slot.Total special<InfoTip Label="@($"{h.Name} special facility slots")" Text="@SlotText(slot)" /></span>
+                                }
+                                @if (_editMode)
+                                {
+                                    @if (_unlinkConfirm == h.Id)
+                                    {
+                                        <span class="muted">Unlink @h.Name and remove their special facilities?</span>
+                                        <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="() => UnlinkAsync(h.Id)">Unlink</button>
+                                        <button type="button" class="btn btn--ghost" @onclick="() => _unlinkConfirm = 0">Keep</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="btn btn--ghost" @onclick="() => _unlinkConfirm = h.Id">Unlink</button>
+                                    }
+                                }
+                            </div>
+                        }
+                        @if (_editMode)
+                        {
+                            <div class="bastion-row">
+                                <select aria-label="Hero to link" value="@_linkChoice" @onchange="e => _linkChoice = long.TryParse(e.Value?.ToString(), out var v) ? v : 0">
+                                    <option value="0">+ link hero…</option>
+                                    @foreach (var h in _linkable)
+                                    {
+                                        <option value="@h.Id">@h.Name — level @h.Level, @h.ClassLine</option>
+                                    }
+                                </select>
+                                <button type="button" class="btn btn--ghost" disabled="@(_busy || _linkChoice == 0)" @onclick="LinkAsync">Link hero</button>
+                            </div>
+                            @if (_linkable.Count == 0)
+                            {
+                                <p class="muted">No 2024 hero of level 5 or more@(ctx.Draft.CampaignId is null ? "" : " in this campaign") to link.</p>
+                            }
+                            <div class="bastion-row">
+                                <label>Campaign
+                                    <select value="@(ctx.Draft.CampaignId ?? 0)" disabled="@_busy" @onchange="e => SetCampaignAsync(e.Value?.ToString())">
+                                        <option value="0">None</option>
+                                        @foreach (var c in _campaignChoices)
+                                        {
+                                            <option value="@c.Id">@c.Name</option>
+                                        }
+                                    </select>
+                                </label>
+                            </div>
+                        }
+                    </div>
+
+                    @* Special facilities per contributor *@
+                    @foreach (var slot in plan.Slots)
+                    {
+                        var heroId = slot.HeroId;
+                        var picks = ctx.Draft.Layout.Special.Where(p => p.HeroId == heroId).ToList();
+                        <div class="sheet-section">
+                            <h3>Special facilities · @slot.Label <span class="muted">@slot.Used / @slot.Total</span></h3>
+                            @if (picks.Count == 0)
+                            {
+                                <p class="muted">None yet.</p>
+                            }
+                            @foreach (var p in picks)
+                            {
+                                var status = plan.Picks.FirstOrDefault(s => s.Special && s.HeroId == p.HeroId && s.Facility.Equals(p.Facility, StringComparison.OrdinalIgnoreCase));
+                                var data = ctx.Facility(p.Facility);
+                                <div class="bastion-row">
+                                    @if (_editMode)
+                                    {
+                                        <Chip Text="@p.Facility" OnOpen="() => Open(p.Facility)" OnRemove="() => Remove(() => Svc.RemoveSpecial(ctx, heroId, p.Facility))" />
+                                        @if (data is { Spaces.Count: > 1 })
+                                        {
+                                            <select aria-label="@($"Space of {p.Facility}")" value="@p.Space" @onchange="e => Apply(Svc.SetSpecialSpace(ctx, heroId, p.Facility, e.Value?.ToString() ?? p.Space))">
+                                                @foreach (var s in data.Spaces)
+                                                {
+                                                    <option value="@s">@s</option>
+                                                }
+                                            </select>
+                                        }
+                                        else
+                                        {
+                                            <span class="muted">@p.Space</span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <Chip Text="@($"{p.Facility} ({p.Space})")" OnOpen="() => Open(p.Facility)" />
+                                    }
+                                    @if (status is { Unqualified: true })
+                                    {
+                                        <span class="bastion-flag">@status.Reason</span>
+                                    }
+                                </div>
+                            }
+                            @if (_editMode)
+                            {
+                                <select @key="_nonce" aria-label="@($"Special facility for {slot.Label}")" @onchange="e => AddSpecial(heroId, e.Value?.ToString())">
+                                    <option value="">Add a special facility…</option>
+                                    @foreach (var o in plan.Options.Where(o => o.HeroId == heroId && !picks.Any(p => p.Facility.Equals(o.Facility, StringComparison.OrdinalIgnoreCase))))
+                                    {
+                                        <option value="@o.Facility" disabled="@(!o.Qualifies)">@(o.Qualifies ? o.Facility : $"{o.Facility} — {o.Reason}")</option>
+                                    }
+                                </select>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div class="sheet-col">
+                    @* Basic facilities *@
+                    <div class="sheet-section">
+                        <h3>Basic facilities</h3>
+                        @{
+                            var basics = ctx.Draft.Layout.Basic;
+                            var needCramped = !basics.Any(b => b.Free && (b.BuiltAs ?? b.Space).Equals("Cramped", StringComparison.OrdinalIgnoreCase));
+                            var needRoomy = !basics.Any(b => b.Free && (b.BuiltAs ?? b.Space).Equals("Roomy", StringComparison.OrdinalIgnoreCase));
+                            var basicFacilities = ctx.Facilities.Where(f => !f.Type.Equals("special", StringComparison.OrdinalIgnoreCase)).ToList();
+                        }
+                        @if (_editMode && (needCramped || needRoomy))
+                        {
+                            <p class="muted">Choose the two free basic facilities first: one Cramped, one Roomy.</p>
+                            @if (needCramped)
+                            {
+                                <select @key="@("c" + _nonce)" aria-label="Free Cramped basic facility" @onchange="e => AddFree(e.Value?.ToString(), CrampedSpace)">
+                                    <option value="">Free Cramped facility…</option>
+                                    @foreach (var f in basicFacilities.Where(f => f.Spaces.Contains("Cramped", StringComparer.OrdinalIgnoreCase)))
+                                    {
+                                        <option value="@f.Name" disabled="@Taken(f)">@f.Name</option>
+                                    }
+                                </select>
+                            }
+                            @if (needRoomy)
+                            {
+                                <select @key="@("r" + _nonce)" aria-label="Free Roomy basic facility" @onchange="e => AddFree(e.Value?.ToString(), RoomySpace)">
+                                    <option value="">Free Roomy facility…</option>
+                                    @foreach (var f in basicFacilities.Where(f => f.Spaces.Contains("Roomy", StringComparer.OrdinalIgnoreCase)))
+                                    {
+                                        <option value="@f.Name" disabled="@Taken(f)">@f.Name</option>
+                                    }
+                                </select>
+                            }
+                        }
+                        @if (basics.Count == 0)
+                        {
+                            <p class="muted">@(_editMode ? "None yet." : "No basic facilities yet. Edit the Bastion to choose the two free ones.")</p>
+                        }
+                        @foreach (var b in basics)
+                        {
+                            var data = ctx.Facility(b.Facility);
+                            var step = ctx.Rules.Enlarge.FirstOrDefault(e => e.From.Equals(b.Space, StringComparison.OrdinalIgnoreCase));
+                            <div class="bastion-row">
+                                @if (_editMode)
+                                {
+                                    <Chip Text="@($"{b.Facility} ({b.Space}){(b.Free ? " · free" : "")}")" OnOpen="() => Open(b.Facility)" OnRemove="() => Remove(() => Svc.RemoveBasic(ctx, b.Facility))" />
+                                    @if (step is not null)
+                                    {
+                                        <button type="button" class="btn btn--ghost" @onclick="() => Apply(Svc.EnlargeBasic(ctx, b.Facility))">Enlarge to @step.To (@BastionService.N(step.Gp) GP, @step.Days days)</button>
+                                    }
+                                }
+                                else
+                                {
+                                    <Chip Text="@($"{b.Facility} ({b.Space}){(b.Free ? " · free" : "")}")" OnOpen="() => Open(b.Facility)" />
+                                }
+                            </div>
+                        }
+                        @if (_editMode && !needCramped && !needRoomy)
+                        {
+                            <div class="bastion-row">
+                                <select aria-label="Basic facility to add" value="@_addBasic" @onchange="e => _addBasic = e.Value?.ToString() ?? string.Empty">
+                                    <option value="">Add a basic facility…</option>
+                                    @foreach (var f in basicFacilities)
+                                    {
+                                        <option value="@f.Name" disabled="@Taken(f)">@f.Name</option>
+                                    }
+                                </select>
+                                <select aria-label="Space" value="@_addSpace" @onchange="e => _addSpace = e.Value?.ToString() ?? _addSpace">
+                                    @foreach (var s in new[] { "Cramped", "Roomy", "Vast" })
+                                    {
+                                        <option value="@s">@s@(ctx.Rules.AddCost.TryGetValue(s, out var c) ? $" — {BastionService.N(c.Gp)} GP, {c.Days} days" : "")</option>
+                                    }
+                                </select>
+                                <button type="button" class="btn btn--ghost" disabled="@string.IsNullOrEmpty(_addBasic)" @onclick="AddPaidBasic">Add</button>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+        else if (_tab == "Summary")
+        {
+            <div class="tab-grid">
+                <div class="sheet-section history-section">
+                    <h3>Build cost</h3>
+                    <p><b>Total gold</b> @BastionService.N(plan.TotalGp) GP<InfoTip Label="total gold" Text="@plan.GpBreakdown" />
+                        · <b>Total time</b> @BastionService.N(plan.TotalDays) days<InfoTip Label="total days" Text="@plan.DaysBreakdown" /></p>
+                    @foreach (var w in plan.Warnings)
+                    {
+                        <p class="bastion-flag">@w</p>
+                    }
+                </div>
+                @foreach (var p in ctx.Draft.Layout.Special)
+                {
+                    var status = plan.Picks.FirstOrDefault(s => s.Special && s.HeroId == p.HeroId && s.Facility.Equals(p.Facility, StringComparison.OrdinalIgnoreCase));
+                    var owner = plan.Slots.FirstOrDefault(s => s.HeroId == p.HeroId)?.Label;
+                    <div class="sheet-section">
+                        @FacilityCard(p.Facility, p.Space, owner is null ? "Special" : $"Special · {owner}", status?.Reason)
+                    </div>
+                }
+                @foreach (var b in ctx.Draft.Layout.Basic)
+                {
+                    <div class="sheet-section">
+                        @FacilityCard(b.Facility, b.Space, b.Free ? "Basic · free" : "Basic", null)
+                    </div>
+                }
+                @if (ctx.Draft.Layout.Special.Count + ctx.Draft.Layout.Basic.Count == 0)
+                {
+                    <p class="muted">No facilities yet.</p>
+                }
+            </div>
+        }
+        else if (_tab == "History")
+        {
+            <div class="tab-grid">
+                <div class="sheet-section history-section">
+                    <h3>Plan changes</h3>
+                    @if (ctx.Draft.History.Count == 0)
+                    {
+                        <p class="muted">No saved changes yet.</p>
+                    }
+                    else
+                    {
+                        <ul>
+                            @foreach (var h in Enumerable.Reverse(ctx.Draft.History))
+                            {
+                                <li><b>@h.At.ToString("yyyy-MM-dd HH:mm")</b> · @h.Summary</li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (_popup is not null)
+        {
+            <FacilityPopup Facility="_popup" OnClose="() => _popup = null" />
+        }
+    </div>
+}
+
+@code {
+    private const string CrampedSpace = "Cramped";
+    private const string RoomySpace = "Roomy";
+    private static readonly string[] Tabs = ["Facilities", "Summary", "History"];
+
+    [Parameter] public long Id { get; set; }
+
+    // Edit mode lives in the URL (?edit=True) so the browser's Back button leaves it.
+    [SupplyParameterFromQuery(Name = "edit")] public bool Edit { get; set; }
+
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private BastionContext? _ctx;
+    private long _userId;
+    private long _loadedId = -1;
+    private bool _loadedEdit;
+    private bool _notFound;
+    private bool _editMode;
+    private bool _busy;
+    private bool _confirmDelete;
+    private string? _error;
+    private string _tab = "Facilities";
+    private long _unlinkConfirm;
+    private long _linkChoice;
+    private int _nonce;
+    private string _addBasic = "";
+    private string _addSpace = "Cramped";
+    private FacilityData? _popup;
+    private List<LinkableHero> _linkable = [];
+    private List<CampaignChoice> _campaignChoices = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthState;
+        _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+    }
+
+    // The same component instance serves /bastions/1 then /bastions/2; a change of id or of edit mode reloads through the
+    // ownership check, which also drops unsaved edits (Cancel and Back).
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedId == Id && _loadedEdit == Edit) return;
+        var idChanged = _loadedId != Id;
+        _loadedId = Id;
+        _loadedEdit = Edit;
+        _error = null;
+        _popup = null;
+        _unlinkConfirm = 0;
+        _confirmDelete = false;
+        if (idChanged)
+        {
+            _ctx = null;
+            _notFound = false;
+            _tab = "Facilities";
+        }
+        var id = Id;
+        var ctx = await Svc.LoadAsync(id, _userId);
+        if (id != Id) return;
+        if (ctx is null)
+        {
+            _notFound = true;
+            return;
+        }
+        _ctx = ctx;
+        _editMode = Edit;
+        if (_editMode)
+        {
+            _campaignChoices = await Svc.CampaignChoicesAsync(_userId);
+            _linkable = await Svc.LinkableHeroesAsync(ctx, _userId);
+        }
+    }
+
+    private List<(string Label, string? Href)> Crumbs()
+    {
+        var items = new List<(string Label, string? Href)> { ("Bastions", "/bastions"), (_ctx!.Saved.Name, BastionPath) };
+        if (_editMode) items.Add(("Edit", null));
+        return items;
+    }
+
+    private string BastionPath => Nav.GetUriWithQueryParameter("edit", (string?)null);
+    private void OpenEdit() => Nav.NavigateTo(Nav.GetUriWithQueryParameter("edit", true));
+    private void CancelEdit() => Nav.NavigateTo(BastionPath, replace: true);
+
+    private static string HeroHref(LinkedHero h) =>
+        h.CampaignId is long c ? $"/campaigns/{c}/heroes/{h.Id}" : $"/heroes/{h.Id}";
+
+    private static string SlotText(ContributorSlots s) =>
+        $"Level {s.Level} gives {s.Total} special facility slot(s) (Special Facility Acquisition table); {s.Used} used.";
+
+    private bool Taken(FacilityData f) =>
+        !f.AllowMultiple && _ctx!.Draft.Layout.Basic.Any(b => b.Facility.Equals(f.Name, StringComparison.OrdinalIgnoreCase));
+
+    private void Open(string facility) => _popup = _ctx!.Facility(facility);
+
+    // ----- working-copy edits ----------------------------------------------------------------------------------
+
+    private void Apply(string? error)
+    {
+        _error = error;
+        _nonce++;
+    }
+
+    private void Remove(Func<string?> action) => Apply(action());
+
+    private void AddSpecial(long? heroId, string? facility)
+    {
+        if (string.IsNullOrEmpty(facility)) return;
+        Apply(Svc.AddSpecial(_ctx!, heroId, facility, null));
+    }
+
+    private void AddFree(string? facility, string space)
+    {
+        if (string.IsNullOrEmpty(facility)) return;
+        Apply(Svc.AddBasic(_ctx!, facility, space, free: true));
+    }
+
+    private void AddPaidBasic()
+    {
+        if (string.IsNullOrEmpty(_addBasic)) return;
+        Apply(Svc.AddBasic(_ctx!, _addBasic, _addSpace, free: false));
+        if (_error is null) _addBasic = "";
+    }
+
+    private void SetLevel(string? value)
+    {
+        if (!int.TryParse(value, out var level)) return;
+        Apply(Svc.SetFun(_ctx!, level, _ctx!.Draft.FunTicks));
+    }
+
+    private static IEnumerable<(string Label, Func<FocusTicks, bool> Get, Func<FocusTicks, bool, FocusTicks> Set)> Ticks() =>
+    [
+        ("Arcane focus", t => t.Arcane, (t, v) => t with { Arcane = v }),
+        ("Holy focus", t => t.Holy, (t, v) => t with { Holy = v }),
+        ("Druid focus", t => t.Druid, (t, v) => t with { Druid = v }),
+        ("Tool focus", t => t.Tool, (t, v) => t with { Tool = v }),
+        ("Any focus", t => t.Any, (t, v) => t with { Any = v }),
+        ("Expertise", t => t.Expertise, (t, v) => t with { Expertise = v }),
+        ("Fighting Style", t => t.FightingStyle, (t, v) => t with { FightingStyle = v }),
+    ];
+
+    private void SetTick(Func<FocusTicks, bool, FocusTicks> set, bool value) =>
+        Apply(Svc.SetFun(_ctx!, _ctx!.Draft.FunLevel, set(_ctx.Draft.FunTicks, value)));
+
+    private static string TickText(FocusTicks t)
+    {
+        var on = Ticks().Where(x => x.Get(t)).Select(x => x.Label).ToList();
+        return on.Count == 0 ? "nothing" : string.Join(", ", on);
+    }
+
+    // ----- immediate changes (saved at once) -------------------------------------------------------------------
+
+    private async Task Guarded(Func<Task<string?>> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            _error = await action();
+            _linkable = await Svc.LinkableHeroesAsync(_ctx!, _userId);
+            _nonce++;
+        }
+        catch (Exception)
+        {
+            _error = "That didn't work. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task LinkAsync() => Guarded(async () =>
+    {
+        var error = await Svc.LinkHeroAsync(_ctx!, _linkChoice, _userId);
+        if (error is null) _linkChoice = 0;
+        return error;
+    });
+
+    private Task UnlinkAsync(long heroId) => Guarded(async () =>
+    {
+        _unlinkConfirm = 0;
+        return await Svc.UnlinkHeroAsync(_ctx!, heroId, _userId);
+    });
+
+    private Task SetCampaignAsync(string? value) => Guarded(() =>
+        Svc.SetCampaignAsync(_ctx!, long.TryParse(value, out var c) && c > 0 ? c : null, _userId));
+
+    private async Task SaveAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            _error = await Svc.SaveAsync(_ctx!, _userId);
+            if (_error is null) Nav.NavigateTo(BastionPath, replace: true);
+        }
+        catch (Exception)
+        {
+            _error = "The Bastion couldn't be saved. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            await Svc.DeleteAsync(Id, _userId);
+            Nav.NavigateTo("/bastions");
+        }
+        catch (Exception)
+        {
+            _error = "The Bastion couldn't be deleted. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    // One facility card of the Summary tab: space, hirelings, orders, and the book text on demand.
+    private RenderFragment FacilityCard(string name, string space, string kind, string? flag) => @<text>
+        @{
+            var data = _ctx!.Facility(name);
+        }
+        <h3>@name <span class="muted">(@space)</span></h3>
+        <p class="muted">@kind</p>
+        @if (flag is not null)
+        {
+            <p class="bastion-flag">@flag</p>
+        }
+        @if (data is null)
+        {
+            <p class="muted">Not found in the book data.</p>
+        }
+        else
+        {
+            <p><b>Hirelings</b> @data.Hirelings · <b>Orders</b> @(data.Orders.Count == 0 ? "none" : string.Join(", ", data.Orders))</p>
+            <button type="button" class="btn btn--ghost" @onclick="() => Open(name)">Book text</button>
+        }
+    </text>;
+}

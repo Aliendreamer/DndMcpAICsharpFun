@@ -21,6 +21,7 @@ internal static class BastionServiceCollectionExtensions
             sp.GetRequiredService<IEntityRetrievalService>(),
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
             sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName)));
+        services.AddScoped<BastionService>();
         services.AddHostedService(sp => new BastionDataWarmup(
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILogger<BastionDataWarmup>>()));
         return services;

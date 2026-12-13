@@ -1,0 +1,64 @@
+@using DndMcpAICsharpFun.Features.Bastions
+@* A Bastion facility's book entry in a modal (same frame as the spell popup): closes on x, Escape, or a backdrop click. *@
+<div class="spell-backdrop" @onclick="Close">
+    <div class="spell-dialog" role="dialog" aria-modal="true" aria-labelledby="facility-popup-title" tabindex="-1"
+         @onclick:stopPropagation="true" @onkeydown="OnKey">
+        <div class="spell-dialog-head">
+            <h3 id="facility-popup-title">@Facility.Name</h3>
+            <button type="button" class="spell-close" @ref="_close" aria-label="Close" @onclick="Close">×</button>
+        </div>
+        <p class="muted spell-kind">@(string.Equals(Facility.Type, "special", StringComparison.OrdinalIgnoreCase) ? $"Special facility, level {Facility.Level}" : "Basic facility")</p>
+        <dl class="spell-stats">
+            @if (Facility.Spaces.Count > 0)
+            {
+                <dt>Space</dt><dd>@string.Join(", ", Facility.Spaces)</dd>
+            }
+            @if (Facility.Prerequisites.Count > 0)
+            {
+                <dt>Prerequisite</dt><dd>@string.Join("; ", Facility.Prerequisites.Select(p => string.IsNullOrWhiteSpace(p.Label) ? p.Kind : p.Label))</dd>
+            }
+            @if (Facility.Hirelings > 0)
+            {
+                <dt>Hirelings</dt><dd>@Facility.Hirelings</dd>
+            }
+            @if (Facility.Orders.Count > 0)
+            {
+                <dt>Orders</dt><dd>@string.Join(", ", Facility.Orders)</dd>
+            }
+        </dl>
+        @foreach (var paragraph in Facility.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            <p>@paragraph</p>
+        }
+        @if (Facility.Options.Count > 0)
+        {
+            <h4>Order options</h4>
+            <ul>
+                @foreach (var o in Facility.Options)
+                {
+                    <li><b>@o.Order: @o.Name</b>@(o.MinLevel is { } l ? $" (level {l}+)" : "")@(o.CostGp is { } gp ? $" · {gp:N0} GP" : "")@(o.Days is { } d ? $" · {d} days" : "")@(o.CostFrom is { } from ? $" · cost from {from}" : "")</li>
+                }
+            </ul>
+        }
+        <p class="muted spell-source">@Facility.Source@(Facility.Page > 0 ? $", p. {Facility.Page}" : "")</p>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FacilityData Facility { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference _close;
+    private bool _focused;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focused) return;
+        _focused = true;
+        await _close.FocusAsync();
+    }
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private Task OnKey(KeyboardEventArgs e) => e.Key == "Escape" ? Close() : Task.CompletedTask;
+}

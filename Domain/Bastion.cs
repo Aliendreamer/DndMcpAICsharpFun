@@ -19,8 +19,12 @@ public sealed class Bastion
     public BastionLayout Layout { get; set; } = new();
     public List<StoreItem> Stores { get; set; } = [];
     public int StoreGold { get; set; }
+    public List<BastionChange> History { get; set; } = [];
     public DateTime CreatedAt { get; set; }
 }
+
+/// <summary>One saved change of the plan, shown on the History tab.</summary>
+public sealed record BastionChange(DateTime At, string Summary);
 
 public sealed class BastionLayout
 {
