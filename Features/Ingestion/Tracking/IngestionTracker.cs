@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Admin.Books;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -46,6 +47,19 @@ public sealed class IngestionTracker(IDbContextFactory<AppDbContext> dbf, TimePr
             .ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.Status, IngestionStatus.Failed)
                 .SetProperty(r => r.Error, error), ct);
+    }
+
+    public async Task RecordLastActionAsync(int id, BookAction action, bool ok, string message, CancellationToken ct = default)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        await db.IngestionRecords
+            .Where(r => r.Id == id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.LastAction, action)
+                .SetProperty(r => r.LastActionAt, now)
+                .SetProperty(r => r.LastActionOk, ok)
+                .SetProperty(r => r.LastActionMessage, message), ct);
     }
 
     public async Task ResetForReingestionAsync(int id, CancellationToken ct = default)

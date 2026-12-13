@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Threading.Channels;
 
+using DndMcpAICsharpFun.Features.Admin.Books;
+
 namespace DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 
 public interface IProgrammaticExtractionQueue
@@ -13,6 +15,7 @@ public interface IProgrammaticExtractionQueue
 /// <summary>Own channel and in-flight guard, deliberately separate from <see cref="IngestionQueueWorker"/> (runs take hours).</summary>
 public sealed partial class ProgrammaticExtractionQueue(
     IServiceScopeFactory scopeFactory,
+    BookJobTracker jobs,
     ILogger<ProgrammaticExtractionQueue> logger) : BackgroundService, IProgrammaticExtractionQueue
 {
     private readonly Channel<int> _channel =
@@ -39,6 +42,8 @@ public sealed partial class ProgrammaticExtractionQueue(
                 var runner = scope.ServiceProvider.GetRequiredService<IProgrammaticExtractionRunner>();
                 await runner.RunAsync(bookId, stoppingToken);
                 LogCompleted(logger, bookId, sw.ElapsedMilliseconds);
+                await jobs.CompleteAsync(bookId, BookAction.ExtractEntities,
+                    $"Finished in {sw.Elapsed.TotalSeconds:F1} s", stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -47,10 +52,12 @@ public sealed partial class ProgrammaticExtractionQueue(
             catch (PostSwapException ex)
             {
                 LogIngestPending(logger, ex, bookId, ex.Message);
+                await jobs.FailAsync(bookId, BookAction.ExtractEntities, ex.Message, stoppingToken);
             }
             catch (Exception ex)
             {
                 LogUnhandledError(logger, ex, bookId);
+                await jobs.FailAsync(bookId, BookAction.ExtractEntities, ex.Message, stoppingToken);
             }
             finally
             {

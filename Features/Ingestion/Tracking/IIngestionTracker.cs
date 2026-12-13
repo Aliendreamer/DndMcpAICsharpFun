@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Admin.Books;
 
 namespace DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
@@ -16,4 +17,5 @@ public interface IIngestionTracker
     Task<IngestionRecord?> GetByIdAsync(int id, CancellationToken ct = default);
     Task MarkDuplicateAsync(int id, CancellationToken ct = default);
     Task<bool> DeleteAsync(int id, CancellationToken ct = default);
+    Task RecordLastActionAsync(int id, BookAction action, bool ok, string message, CancellationToken ct = default);
 }

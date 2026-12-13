@@ -1,10 +1,13 @@
 using System.Diagnostics;
 using System.Threading.Channels;
 
+using DndMcpAICsharpFun.Features.Admin.Books;
+
 namespace DndMcpAICsharpFun.Features.Ingestion;
 
 public sealed partial class IngestionQueueWorker(
     IServiceScopeFactory scopeFactory,
+    BookJobTracker jobs,
     ILogger<IngestionQueueWorker> logger) : BackgroundService, IIngestionQueue
 {
     private readonly Channel<IngestionWorkItem> _channel =
@@ -51,6 +54,8 @@ public sealed partial class IngestionQueueWorker(
                 }
 
                 LogWorkItemCompleted(logger, item.Type, item.BookId, sw.ElapsedMilliseconds);
+                await jobs.CompleteAsync(item.BookId, BookActionMap.From(item.Type),
+                    $"Finished in {sw.Elapsed.TotalSeconds:F1} s", stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -59,6 +64,7 @@ public sealed partial class IngestionQueueWorker(
             catch (Exception ex)
             {
                 LogUnhandledError(logger, ex, item.Type, item.BookId);
+                await jobs.FailAsync(item.BookId, BookActionMap.From(item.Type), ex.Message, stoppingToken);
             }
             finally
             {

@@ -1,4 +1,4 @@
-using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Admin.Books;
 
 namespace DndMcpAICsharpFun.Domain;
 
@@ -31,4 +31,13 @@ public sealed class IngestionRecord
     public BookType BookType { get; set; } = BookType.Unknown;
 
     public string? FivetoolsSourceKey { get; set; }
+
+    /// <summary>The last admin action that ended on this book, and when/how it ended.</summary>
+    public BookAction? LastAction { get; set; }
+
+    public DateTime? LastActionAt { get; set; }
+
+    public bool? LastActionOk { get; set; }
+
+    public string? LastActionMessage { get; set; }
 }

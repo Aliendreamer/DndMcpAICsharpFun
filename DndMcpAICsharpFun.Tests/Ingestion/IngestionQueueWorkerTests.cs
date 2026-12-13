@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.Features.Admin.Books;
 using DndMcpAICsharpFun.Features.Ingestion;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +22,8 @@ public sealed class IngestionQueueWorkerTests
 
         var worker = new IngestionQueueWorker(
             sp.GetRequiredService<IServiceScopeFactory>(),
+            new BookJobTracker(sp.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
+                NullLogger<BookJobTracker>.Instance),
             NullLogger<IngestionQueueWorker>.Instance);
 
         using var cts = new CancellationTokenSource();
@@ -51,6 +54,8 @@ public sealed class IngestionQueueWorkerTests
 
         var worker = new IngestionQueueWorker(
             sp.GetRequiredService<IServiceScopeFactory>(),
+            new BookJobTracker(sp.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
+                NullLogger<BookJobTracker>.Instance),
             NullLogger<IngestionQueueWorker>.Instance);
 
         using var cts = new CancellationTokenSource();
@@ -84,6 +89,8 @@ public sealed class IngestionQueueWorkerTests
 
         var worker = new IngestionQueueWorker(
             sp.GetRequiredService<IServiceScopeFactory>(),
+            new BookJobTracker(sp.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
+                NullLogger<BookJobTracker>.Instance),
             NullLogger<IngestionQueueWorker>.Instance);
 
         using var cts = new CancellationTokenSource();
