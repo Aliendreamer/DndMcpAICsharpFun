@@ -76,7 +76,7 @@ else
 
         @if (!_editMode)
         {
-            <PageTabs Tabs="Tabs" Active="@_tab" ActiveChanged="t => _tab = t" />
+            <PageTabs Tabs="@(ctx.TurnsEnabled ? TabsWithTurns : Tabs)" Active="@_tab" ActiveChanged="t => _tab = t" />
         }
 
         @if (_editMode || _tab == "Facilities")
@@ -349,6 +349,10 @@ else
                 }
             </div>
         }
+        else if (_tab == "Turns" && ctx.TurnsEnabled)
+        {
+            <BastionTurnsTab Ctx="ctx" UserId="_userId" />
+        }
         else if (_tab == "History")
         {
             <div class="tab-grid">
@@ -382,6 +386,7 @@ else
     private const string CrampedSpace = "Cramped";
     private const string RoomySpace = "Roomy";
     private static readonly string[] Tabs = ["Facilities", "Summary", "History"];
+    private static readonly string[] TabsWithTurns = ["Facilities", "Summary", "Turns", "History"];
 
     [Parameter] public long Id { get; set; }
 

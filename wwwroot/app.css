@@ -2068,3 +2068,10 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .bastion-fun .checkbox-label { flex-direction: row; align-items: center; }
 .bastion-flag { color: var(--hp); font-size: var(--fs-xs); }
 .hero-subline .bastion-link { margin-right: var(--s3); white-space: nowrap; }
+.bastion-order { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.bastion-order label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); }
+.bastion-order select, .bastion-order input { max-width: 100%; }
+.bastion-qty { width: 5rem; }
+.bastion-turn { padding: var(--s2) 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.bastion-turn ul { margin: var(--s1) 0; padding-left: var(--s4); }
+.bastion-turn p { margin: var(--s1) 0; }

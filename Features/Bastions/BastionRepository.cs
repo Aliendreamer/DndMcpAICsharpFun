@@ -198,6 +198,38 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             .ToListAsync();
     }
 
+    /// <summary>Takes one unit of a stored item out of the Bastion's Stores (an item left at 0 is removed). Reads the row's
+    /// current Stores, so a stale page can't take what is gone. Returns the Stores afterwards, or null when the Bastion is
+    /// not the user's or the item is not there.</summary>
+    public async Task<List<StoreItem>?> TakeFromStoresAsync(long id, string itemName, long userId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        var row = await db.Bastions.FirstOrDefaultAsync(b => b.Id == id && b.UserId == userId);
+        if (row is null) return null;
+        var stores = row.Stores.ToList();
+        var i = stores.FindIndex(s => s.Name.Equals(itemName, StringComparison.OrdinalIgnoreCase) && s.Quantity > 0);
+        if (i < 0) return null;
+        if (stores[i].Quantity <= 1) stores.RemoveAt(i);
+        else stores[i] = stores[i] with { Quantity = stores[i].Quantity - 1 };
+        row.Stores = stores;
+        await db.SaveChangesAsync();
+        return stores;
+    }
+
+    /// <summary>Puts one unit back into the Stores (used when a give-away could not be completed).</summary>
+    public async Task ReturnToStoresAsync(long id, string itemName, long userId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        var row = await db.Bastions.FirstOrDefaultAsync(b => b.Id == id && b.UserId == userId);
+        if (row is null) return;
+        var stores = row.Stores.ToList();
+        var i = stores.FindIndex(s => s.Name.Equals(itemName, StringComparison.OrdinalIgnoreCase));
+        if (i < 0) stores.Add(new StoreItem(itemName, 1));
+        else stores[i] = stores[i] with { Quantity = stores[i].Quantity + 1 };
+        row.Stores = stores;
+        await db.SaveChangesAsync();
+    }
+
     public async Task<List<Bastion>> ListForHeroAsync(long heroId, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();

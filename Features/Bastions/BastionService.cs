@@ -412,6 +412,39 @@ public sealed class BastionService(
         return null;
     }
 
+    /// <summary>The turn log, newest first.</summary>
+    public async Task<List<BastionTurn>> TurnsAsync(BastionContext ctx, long userId) =>
+        await bastions.ListTurnsAsync(ctx.Saved.Id, userId);
+
+    /// <summary>Moves ONE unit of a stored item into a linked hero's Equipment (a new snapshot of the hero) and takes it
+    /// out of the Stores. Refused (error string, nothing changed) when the hero is not linked to this Bastion or not the
+    /// user's, or the item is not in the Stores.</summary>
+    public async Task<string?> GiveToHeroAsync(BastionContext ctx, string itemName, long heroId, long userId)
+    {
+        if (ctx.Heroes.All(h => h.Id != heroId))
+            return "That hero is not linked to this Bastion.";
+        var hero = await heroes.GetForUserAsync(heroId, userId);
+        if (hero is null) return "Hero not found.";
+        if (hero.Value.Hero.LatestSnapshot is not { } latest) return "That hero has no character sheet yet.";
+
+        var stores = await bastions.TakeFromStoresAsync(ctx.Saved.Id, itemName, userId);
+        if (stores is null) return $"{itemName} is not in the Stores.";
+        try
+        {
+            var sheet = latest.Sheet;
+            sheet.Equipment = [.. sheet.Equipment, itemName];
+            await heroes.SaveSnapshotAsync(userId, heroId, latest.SessionNumber, $"Bastion: received {itemName}", sheet);
+        }
+        catch
+        {
+            await bastions.ReturnToStoresAsync(ctx.Saved.Id, itemName, userId);
+            throw;
+        }
+        ctx.Saved.Stores = [.. stores];
+        ctx.Draft.Stores = [.. stores];
+        return null;
+    }
+
     public Task DeleteAsync(long id, long userId) => bastions.DeleteAsync(id, userId);
 
     /// <summary>What differs between two versions of a Bastion, in the words History shows.</summary>
