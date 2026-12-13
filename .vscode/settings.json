@@ -1,3 +1,4 @@
 {
-    "vscode-graphql-execution.showExecCodelens": false
+    "vscode-graphql-execution.showExecCodelens": false,
+    "python.terminal.useEnvFile": true
 }
