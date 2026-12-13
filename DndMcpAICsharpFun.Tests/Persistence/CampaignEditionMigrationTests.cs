@@ -84,7 +84,12 @@ public sealed class CampaignEditionMigrationTests(PostgresFixture pg) : IAsyncLi
         }
 
         await using var verify = NewContext();
-        var campaign = await verify.Campaigns.SingleAsync(c => c.Name == name, TestContext.Current.CancellationToken);
+        // Project only the columns this migration owns: the database stops at MigrationUnderTest, so columns
+        // added by later migrations (e.g. UsesBastions) don't exist yet and a full entity load would fail.
+        var campaign = await verify.Campaigns
+            .Where(c => c.Name == name)
+            .Select(c => new { c.Edition, c.AllowedBookKeys })
+            .SingleAsync(TestContext.Current.CancellationToken);
 
         campaign.Edition.Should().Be(DndVersion.Edition2014,
             "the migration seeds Edition2014 for rows that predate the Edition column");
@@ -113,7 +118,12 @@ public sealed class CampaignEditionMigrationTests(PostgresFixture pg) : IAsyncLi
         }
 
         await using var verify = NewContext();
-        var campaign = await verify.Campaigns.SingleAsync(c => c.Name == name, TestContext.Current.CancellationToken);
+        // Project only the columns this migration owns: the database stops at MigrationUnderTest, so columns
+        // added by later migrations (e.g. UsesBastions) don't exist yet and a full entity load would fail.
+        var campaign = await verify.Campaigns
+            .Where(c => c.Name == name)
+            .Select(c => new { c.Edition, c.AllowedBookKeys })
+            .SingleAsync(TestContext.Current.CancellationToken);
 
         // Discriminating check: CampaignScopeResolver.CoreBooksFor(Edition2014) is the exact three-book
         // set ["PHB","DMG","MM"] that a NEW campaign gets by default. If someone later "simplifies" the
