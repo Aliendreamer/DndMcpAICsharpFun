@@ -14,7 +14,7 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 public sealed record NewHeroInput(
     string Name, DndVersion Edition, string Species, string Background, string Class, string ScoreMethod,
     AbilityScores Scores, Dictionary<string, int> Increases, bool CustomOrigin, Dictionary<string, string> Level1Choices,
-    string? Subrace = null, Dictionary<string, string>? ExtraGrants = null);
+    string? Subrace = null, Dictionary<string, string>? ExtraGrants = null, string Alignment = "");
 
 public sealed record CreateResult(long? HeroId, string? Error);
 
@@ -32,6 +32,7 @@ public sealed class HeroCreationService(
         if (string.IsNullOrWhiteSpace(input.Class)) return Fail("Pick a class");
         if (string.IsNullOrWhiteSpace(input.Species)) return Fail("Pick a species");
         if (string.IsNullOrWhiteSpace(input.Background)) return Fail("Pick a background");
+        if (Alignments.Normalize(input.Alignment) is not { } alignment) return Fail("Pick an alignment");
 
         if (AbilityScoreRules.Validate(input.ScoreMethod, input.Scores) is { } scoreError) return Fail(scoreError);
 
@@ -88,6 +89,7 @@ public sealed class HeroCreationService(
         {
             Race = species,
             Background = origin.Background,
+            Alignment = alignment,
             BaseScores = input.Scores,
             Origin = origin,
         };

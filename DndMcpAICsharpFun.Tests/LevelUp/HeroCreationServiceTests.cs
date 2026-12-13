@@ -96,7 +96,34 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
                 {
                     ["skills"] = "Acrobatics,Perception", ["fightingStyle"] = "Defense", ["weaponMastery"] = "Greatsword",
                 }
-                : new Dictionary<string, string> { ["skills"] = "Acrobatics,Perception", ["fightingStyle"] = "Defense" });
+                : new Dictionary<string, string> { ["skills"] = "Acrobatics,Perception", ["fightingStyle"] = "Defense" },
+            Alignment: "Lawful Good");
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("Lawful Awesome")]
+    public async Task Create_WithoutValidAlignment_ReturnsErrorAndSavesNothing(string alignment)
+    {
+        var result = await Service().CreateAsync(1, Input() with { Alignment = alignment }, Ct);
+
+        result.HeroId.Should().BeNull();
+        result.Error.Should().Be("Pick an alignment");
+        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("lawful good", "Lawful Good")]
+    [InlineData("True Neutral", "Neutral")]
+    [InlineData("Chaotic Evil", "Chaotic Evil")]
+    public async Task Create_SavesCanonicalAlignment(string typed, string saved)
+    {
+        var result = await Service().CreateAsync(1, Input() with { Alignment = typed }, Ct);
+
+        result.Error.Should().BeNull();
+        var hero = (await _heroes.GetAllByUserAsync(1)).Single();
+        hero.Hero.LatestSnapshot!.Sheet.Alignment.Should().Be(saved);
+    }
 
     [Fact]
     public async Task Create_PointBuyOverBudget_ReturnsErrorAndSavesNothing()

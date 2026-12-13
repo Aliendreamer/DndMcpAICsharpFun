@@ -188,7 +188,19 @@ else
                         </div>
                         }
                         <label>Background <input @bind="_editSheet.Background" /></label>
-                        <label>Alignment <input @bind="_editSheet.Alignment" /></label>
+                        <label>Alignment
+                            <select @bind="_editSheet.Alignment">
+                                <option value="">Choose…</option>
+                                @if (_editSheet.Alignment.Length > 0 && DndMcpAICsharpFun.Domain.Alignments.Normalize(_editSheet.Alignment) is null)
+                                {
+                                    <option value="@_editSheet.Alignment">@_editSheet.Alignment</option>
+                                }
+                                @foreach (var a in DndMcpAICsharpFun.Domain.Alignments.All)
+                                {
+                                    <option value="@a">@a</option>
+                                }
+                            </select>
+                        </label>
                         <label>XP <input type="number" @bind="_editSheet.ExperiencePoints" /></label>
                     </div>
                 }
@@ -318,9 +330,11 @@ else
                                 <label>Lv @(lvl + 1) slots <input type="number" @bind="_editSheet.SpellSlots[lvl]" /></label>
                             }
                         </div>
-                        <label>Spells Known (one per line)
-                            <textarea rows="4" @bind="_spellsText"></textarea>
-                        </label>
+                        <div class="list-edit-grid">
+                            <label class="list-edit-wide">Spells known (one per line)
+                                <textarea rows="8" @bind="_spellsText"></textarea>
+                            </label>
+                        </div>
                     }
                 </div>
             }
@@ -338,11 +352,14 @@ else
                 }
                 else
                 {
-                    <label>Armor (one per line) <textarea rows="2" @bind="_armorProfText"></textarea></label>
-                    <label>Weapons (one per line) <textarea rows="2" @bind="_weaponProfText"></textarea></label>
-                    <label>Tools (one per line) <textarea rows="2" @bind="_toolProfText"></textarea></label>
-                    <label>Languages (one per line) <textarea rows="2" @bind="_languagesText"></textarea></label>
-                    <label>Skills (one per line) <textarea rows="3" @bind="_skillProfText"></textarea></label>
+                    <p class="muted list-edit-hint">One per line.</p>
+                    <div class="list-edit-grid">
+                        <label>Armor <textarea rows="4" @bind="_armorProfText"></textarea></label>
+                        <label>Weapons <textarea rows="4" @bind="_weaponProfText"></textarea></label>
+                        <label>Tools <textarea rows="4" @bind="_toolProfText"></textarea></label>
+                        <label>Languages <textarea rows="4" @bind="_languagesText"></textarea></label>
+                        <label>Skills <textarea rows="6" @bind="_skillProfText"></textarea></label>
+                    </div>
                 }
             </div>
 
@@ -394,7 +411,9 @@ else
                 }
                 else
                 {
-                    <label>Equipment (one per line) <textarea rows="12" @bind="_equipmentText"></textarea></label>
+                    <div class="list-edit-grid">
+                        <label class="list-edit-wide">Equipment (one per line) <textarea rows="16" @bind="_equipmentText"></textarea></label>
+                    </div>
                 }
             </div>
             </div>

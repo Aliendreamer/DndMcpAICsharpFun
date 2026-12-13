@@ -99,6 +99,16 @@
                 }
             </label>
 
+            <label>Alignment
+                <select value="@_alignment" disabled="@_busy" required @onchange="e => _alignment = e.Value?.ToString() ?? string.Empty">
+                    <option value="">Choose…</option>
+                    @foreach (var a in DndMcpAICsharpFun.Domain.Alignments.All)
+                    {
+                        <option value="@a">@a</option>
+                    }
+                </select>
+            </label>
+
             @if (_edition == DndVersion.Edition2014)
             {
                 <label class="checkbox-label hero-create-check">
@@ -234,7 +244,7 @@
                 <p class="error" role="alert">@_error</p>
             }
             <div class="hero-create-actions">
-                <button type="button" class="btn btn--primary" disabled="@(_busy || _planning || _listsLoading || _detailsLoading)" @onclick="CreateAsync">Create hero</button>
+                <button type="button" class="btn btn--primary" disabled="@(_busy || _planning || _listsLoading || _detailsLoading || _alignment.Length == 0)" @onclick="CreateAsync">Create hero</button>
                 <a class="btn btn--ghost" href="/heroes">Cancel</a>
             </div>
         </div>
@@ -275,6 +285,7 @@
     private string _speciesName = "";
     private string _subrace = "";
     private string _background = "";
+    private string _alignment = "";
     private bool _custom;
     private string _method = "array";
     private readonly int[] _scores = [15, 14, 13, 12, 10, 8];
@@ -702,7 +713,7 @@
             var input = new NewHeroInput(
                 _name, _edition, _speciesName, _background, _class, _method, CurrentScores(),
                 SentIncreases(), _custom, new Dictionary<string, string>(_choices),
-                string.IsNullOrWhiteSpace(_subrace) ? null : _subrace, extra);
+                string.IsNullOrWhiteSpace(_subrace) ? null : _subrace, extra, _alignment);
             var result = await Creation.CreateAsync(_userId, input, default);
             if (result.HeroId is long id)
             {
