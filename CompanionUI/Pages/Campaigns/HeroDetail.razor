@@ -32,7 +32,11 @@ else
     var sheet = _editMode ? _editSheet : (_viewingSnapshot?.Sheet ?? _hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
     var readOnly = !_editMode;
     <div class="hero-detail">
-        @if (_hero.CampaignId is long backCampaignId)
+        @if (_editMode)
+        {
+            <nav><a href="" @onclick="CancelEdit" @onclick:preventDefault>← Back to @_hero.Name</a></nav>
+        }
+        else if (_hero.CampaignId is long backCampaignId)
         {
             <nav><a href="/campaigns/@backCampaignId">← Campaign</a></nav>
         }
@@ -45,11 +49,13 @@ else
             <h1>@_hero.Name</h1>
             @if (!_editMode)
             {
-                <button type="button" disabled="@_enteringEdit" @onclick="EnterEdit">@(_enteringEdit ? "Loading…" : "Edit")</button>
-                @if (!_confirmDelete)
-                {
-                    <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="StartDelete">Delete hero</button>
-                }
+                <div class="page-head-actions">
+                    <button type="button" disabled="@_enteringEdit" @onclick="EnterEdit">@(_enteringEdit ? "Loading…" : "Edit")</button>
+                    @if (!_confirmDelete)
+                    {
+                        <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="StartDelete">Delete hero</button>
+                    }
+                </div>
             }
         </div>
         @if (_confirmDelete)
