@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -17,6 +18,10 @@ class JobRequest(BaseModel):
     pdfPath: str
     bookSlug: str
     types: list[str] | None = None
+
+
+class RenderRequest(BaseModel):
+    pdfPaths: list[str]
 
 
 class _Job:
@@ -34,6 +39,7 @@ def create_app(books_dir: Path | None = None, cache_dir: Path | None = None,
     cache = Path(cache_dir or os.environ.get("CACHE_DIR", "/cache"))
     n_threads = threads or int(os.environ.get("OCR_THREADS", "4"))
     n_procs = processes or int(os.environ.get("OCR_PROCESSES", "2"))
+    n_render = int(os.environ.get("RENDER_PROCESSES", "0")) or max(1, (os.cpu_count() or 3) - 2)
     app = FastAPI(title="BookExtractor")
     jobs: dict[str, _Job] = {}
     lock = threading.Lock()
@@ -57,6 +63,41 @@ def create_app(books_dir: Path | None = None, cache_dir: Path | None = None,
         except Exception as e:  # noqa: BLE001 - surfaced to the caller as the job error
             job.error = f"{type(e).__name__}: {e}"
             job.status = "failed"
+
+    render: dict = {"running": False, "booksDone": 0, "booksTotal": 0, "currentBook": None, "rendered": 0,
+                    "skipped": 0, "failed": 0, "errors": {}, "startedAt": None, "finishedAt": None}
+
+    def run_render(rels: list[str]) -> None:
+        for rel in rels:
+            render["currentBook"] = rel
+            try:
+                pdf = resolve_pdf(rel)
+                res = BookReader(pdf, cache).render_all_jpegs(n_render)
+                for k in ("rendered", "skipped", "failed"):
+                    render[k] += res[k]
+                if res["error"]:
+                    render["errors"][rel] = res["error"]
+            except HTTPException as e:
+                render["errors"][rel] = str(e.detail)
+            except Exception as e:  # noqa: BLE001 - reported per book, the job goes on
+                render["errors"][rel] = f"{type(e).__name__}: {e}"
+            render["booksDone"] += 1
+        render["currentBook"] = None
+        render["finishedAt"] = time.time()
+        render["running"] = False
+
+    @app.post("/render-pages", status_code=202)
+    def render_pages(req: RenderRequest) -> dict:
+        with lock:
+            if not render["running"]:
+                render.update(running=True, booksDone=0, booksTotal=len(req.pdfPaths), currentBook=None,
+                              rendered=0, skipped=0, failed=0, errors={}, startedAt=time.time(), finishedAt=None)
+                threading.Thread(target=run_render, args=(list(req.pdfPaths),), daemon=True).start()
+            return dict(render)
+
+    @app.get("/render-pages/status")
+    def render_pages_status() -> dict:
+        return dict(render)
 
     @app.get("/health")
     def health() -> dict:

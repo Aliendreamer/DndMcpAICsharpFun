@@ -89,6 +89,7 @@ services:
       - CACHE_DIR=/cache
       - OCR_THREADS=4
       - OCR_PROCESSES=2
+      - RENDER_PROCESSES=10
     volumes:
       - ./books:/books:ro
       - book_extractor_cache:/cache

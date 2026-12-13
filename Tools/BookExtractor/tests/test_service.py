@@ -165,3 +165,58 @@ def test_default_types_include_character_types():
 def test_default_types_include_equipment_and_hazard_types():
     for t in ("Weapon", "Armor", "Item", "VehicleMount", "Object", "Trap", "DiseasePoison", "Condition"):
         assert t in service.ALL_TYPES
+
+
+# --- /render-pages -----------------------------------------------------------------------------------
+
+def _render_client(tmp_path, monkeypatch, pages=3):
+    books = tmp_path / "rbooks"
+    books.mkdir()
+    doc = pymupdf.open()
+    for _ in range(pages):
+        doc.new_page(width=200, height=300)
+    doc.save(books / "r.pdf")
+    monkeypatch.setenv("RENDER_PROCESSES", "2")
+    return TestClient(service.create_app(books, tmp_path / "rcache")), tmp_path / "rcache"
+
+
+def _wait_render(c):
+    for _ in range(400):
+        s = c.get("/render-pages/status").json()
+        if not s["running"]:
+            return s
+        time.sleep(0.05)
+    raise AssertionError("render job did not finish")
+
+
+def test_render_pages_renders_missing_then_skips(tmp_path, monkeypatch):
+    c, cache = _render_client(tmp_path, monkeypatch)
+    assert c.post("/render-pages", json={"pdfPaths": ["r.pdf", "missing.pdf"]}).status_code == 202
+    s = _wait_render(c)
+    assert s["booksDone"] == 2 and s["booksTotal"] == 2
+    assert s["rendered"] == 4 and s["failed"] == 0  # 3 pages + the cover
+    assert "missing.pdf" in s["errors"] and "r.pdf" not in s["errors"]
+    assert len(list(cache.rglob("*-page.jpg"))) == 3 and len(list(cache.rglob("001-cover.jpg"))) == 1
+    c.post("/render-pages", json={"pdfPaths": ["r.pdf"]})
+    s = _wait_render(c)
+    assert s["rendered"] == 0 and s["skipped"] == 4 and s["finishedAt"] is not None
+
+
+def test_render_pages_second_start_returns_running_job(tmp_path, monkeypatch):
+    import threading
+    c, _ = _render_client(tmp_path, monkeypatch)
+    gate = threading.Event()
+
+    class Slow:
+        def __init__(self, *a, **k): pass
+
+        def render_all_jpegs(self, processes):
+            gate.wait(5)
+            return {"rendered": 1, "skipped": 0, "failed": 0, "error": None}
+
+    monkeypatch.setattr(service, "BookReader", Slow)
+    first = c.post("/render-pages", json={"pdfPaths": ["r.pdf"]}).json()
+    second = c.post("/render-pages", json={"pdfPaths": ["r.pdf", "r.pdf"]}).json()
+    assert first["running"] and second["running"] and second["booksTotal"] == 1
+    gate.set()
+    assert _wait_render(c)["rendered"] == 1

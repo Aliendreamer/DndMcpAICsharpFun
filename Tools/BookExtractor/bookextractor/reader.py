@@ -149,6 +149,39 @@ def _worker_run(index: int, out: str) -> int:
     return index
 
 
+def _render_jpeg_file(doc: pymupdf.Document, page: int, size: str, path: Path) -> bool:
+    """Render one page JPEG into the cache unless it is already there. True when it rendered."""
+    if path.exists():
+        return False
+    pg = doc[page - 1]
+    z = JPEG_WIDTHS[size] / pg.rect.width
+    _atomic_write(path, pg.get_pixmap(matrix=pymupdf.Matrix(z, z)).tobytes("jpeg", jpg_quality=JPEG_QUALITY))
+    return True
+
+
+def _render_init(pdf: str, root: str) -> None:
+    _worker["render_doc"] = pymupdf.open(pdf)
+    _worker["render_root"] = Path(root)
+
+
+def _render_run(pages: list[int]) -> dict:
+    """Render the missing reader-size JPEGs (and the cover for page 1) of the given 1-based pages."""
+    doc, root = _worker["render_doc"], _worker["render_root"]
+    out = {"rendered": 0, "skipped": 0, "failed": 0, "error": None}
+    for n in pages:
+        sizes = ["page", "cover"] if n == 1 else ["page"]
+        for size in sizes:
+            try:
+                if _render_jpeg_file(doc, n, size, root / "jpg" / f"{n:03d}-{size}.jpg"):
+                    out["rendered"] += 1
+                else:
+                    out["skipped"] += 1
+            except Exception as e:  # noqa: BLE001 - counted, first message kept
+                out["failed"] += 1
+                out["error"] = out["error"] or f"page {n}: {type(e).__name__}: {e}"
+    return out
+
+
 class BookReader:
     def __init__(self, pdf_path: Path, cache_dir: Path, threads: int = 4, processes: int = 2,
                  engine_factory: Callable[[], Callable] = default_engine_factory):
@@ -248,6 +281,24 @@ class BookReader:
             data = pg.get_pixmap(matrix=pymupdf.Matrix(z, z)).tobytes("jpeg", jpg_quality=JPEG_QUALITY)
         _atomic_write(path, data)
         return data
+
+    def render_all_jpegs(self, processes: int, on_chunk: Callable[[dict], None] | None = None) -> dict:
+        """Render every missing reader JPEG (and the cover) into the cache with a spawn process pool."""
+        total = self.page_count()
+        numbers = list(range(1, total + 1))
+        size = max(1, min(25, -(-total // (processes * 4))))
+        chunks = [numbers[i:i + size] for i in range(0, total, size)]
+        totals = {"rendered": 0, "skipped": 0, "failed": 0, "error": None}
+        with ProcessPoolExecutor(max_workers=max(1, processes), mp_context=multiprocessing.get_context("spawn"),
+                                 initializer=_render_init, initargs=(str(self.pdf_path), str(self.root))) as pool:
+            for fut in as_completed([pool.submit(_render_run, c) for c in chunks]):
+                r = fut.result()
+                for k in ("rendered", "skipped", "failed"):
+                    totals[k] += r[k]
+                totals["error"] = totals["error"] or r["error"]
+                if on_chunk:
+                    on_chunk(r)
+        return totals
 
     def page_count(self) -> int:
         with pymupdf.open(self.pdf_path) as doc:
