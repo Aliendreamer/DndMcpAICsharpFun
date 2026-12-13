@@ -396,6 +396,36 @@ public sealed class EntityFieldFillServiceTests : IDisposable
         Assert.Equal("extracted prose", f.GetProperty("entries")[0].GetString());
     }
 
+    [Theory]
+    [InlineData("Programmatic")]
+    [InlineData("")]
+    public async Task FillFields_MagicItem_AddsBonusFields_NeverOverwrites_LeavesEntriesAlone(string dataSource)
+    {
+        var f = await FillOriginAsync("items.json", """
+            { "item": [ { "name": "Robe of the Archmagi", "source": "PHB", "rarity": "legendary", "reqAttune": "by a wizard",
+                "bonusSpellAttack": "+2", "bonusSpellSaveDc": "+2", "bonusAc": "+1", "entries": [ "5etools prose" ] } ] }
+            """, "MagicItem", "Robe of the Archmagi", """{ "rarity": "legendary", "bonusAc": "+9", "entries": ["extracted prose"] }""",
+            dataSource == "" ? "" : DataSources.Programmatic);
+
+        Assert.Equal("+2", f.GetProperty("bonusSpellSaveDc").GetString());            // missing: filled
+        Assert.Equal("+2", f.GetProperty("bonusSpellAttack").GetString());
+        Assert.Equal("+9", f.GetProperty("bonusAc").GetString());                      // present: kept
+        Assert.Equal("extracted prose", f.GetProperty("entries")[0].GetString());      // prose untouched
+        Assert.False(f.TryGetProperty("reqAttune", out _));                            // not an allowlisted field
+    }
+
+    [Fact]
+    public void FieldFillAllowlist_MagicItem_CoversTheBonusFields_ForProgrammaticToo()
+    {
+        foreach (var name in new[] { "bonusAc", "bonusSpellAttack", "bonusSpellSaveDc", "bonusSavingThrow", "bonusAbilityCheck",
+                     "bonusProficiencyBonus", "bonusWeapon", "bonusWeaponAttack", "bonusWeaponDamage", "ability", "modifySpeed", "resist" })
+        {
+            Assert.Contains(name, FieldFillAllowlist.For(EntityType.MagicItem)!);
+            Assert.Contains(name, FieldFillAllowlist.ForProgrammatic(EntityType.MagicItem)!);
+        }
+        Assert.DoesNotContain("entries", FieldFillAllowlist.For(EntityType.MagicItem)!);
+    }
+
     [Fact]
     public async Task FillFields_Feat_AddsCategory_NeverOverwrites_LeavesProseAlone()
     {

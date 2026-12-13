@@ -34,7 +34,10 @@ public sealed class CharacterSheet : IJsonOnDeserialized
     public int Speed { get; set; }
     public int Initiative { get; set; }
     public static int ProficiencyBonusForLevel(int level) => 2 + (Math.Max(1, level) - 1) / 4;
-    [JsonIgnore] public int ProficiencyBonus => ProficiencyBonusForLevel(Level);
+
+    /// <summary>What attuned magic items add to the proficiency bonus (the level-up engine writes it on every replay).</summary>
+    public int ItemProficiencyBonus { get; set; }
+    [JsonIgnore] public int ProficiencyBonus => ProficiencyBonusForLevel(Level) + ItemProficiencyBonus;
 
     public string SpellcastingAbility { get; set; } = "";
     public int SpellSaveDC { get; set; }
@@ -58,6 +61,11 @@ public sealed class CharacterSheet : IJsonOnDeserialized
 
     public List<CharacterFeature> Features { get; set; } = [];
     public List<string> Equipment { get; set; } = [];
+
+    /// <summary>The names of the equipment items the hero is attuned to (at most <see cref="MaxAttunedItems"/>); a magic item
+    /// that needs attunement gives its bonuses only while it is listed here.</summary>
+    public List<string> AttunedItems { get; set; } = [];
+    public const int MaxAttunedItems = 3;
     public Dictionary<string, string> ResolvedChoices { get; set; } = new();
 
     public WornArmor WornArmor { get; set; } = new();

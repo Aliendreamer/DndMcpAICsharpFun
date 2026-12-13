@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using DndMcpAICsharpFun.Domain;
 
 namespace DndMcpAICsharpFun.Features.LevelUp;
@@ -28,21 +30,82 @@ internal static class ValueBreakdown
     /// <summary>"Save DC 13 = 8 + proficiency 4 + Intelligence +1", plus any hand edit.</summary>
     public static string SaveDc(CharacterSheet s)
     {
+        if (Recorded(s, "saveDc") is { } recorded && recorded.StartsWith($"Save DC {s.SpellSaveDC} =", StringComparison.Ordinal)) return recorded;
+        return SaveDcText(s, []) ?? Generic;
+    }
+
+    /// <summary>"Save DC 15 = 8 + proficiency 4 + Intelligence +1 + Robe of the Archmagi +2", plus any hand edit; null when the
+    /// parts do not add up to the sheet's value (only checked when items are given).</summary>
+    public static string? SaveDcText(CharacterSheet s, IReadOnlyList<(string Item, int Amount)> items)
+    {
         var name = FullName(s.SpellcastingAbility);
-        if (name is null) return Generic;
+        if (name is null) return items.Count == 0 ? Generic : null;
         var mod = CharacterSheet.Modifier(Score(s, name));
-        var text = $"Save DC {s.SpellSaveDC} = 8 + proficiency {s.ProficiencyBonus} + {name} {Signed(mod)}";
+        if (items.Count > 0 && 8 + s.ProficiencyBonus + mod + items.Sum(i => i.Amount) + s.SpellSaveDcAdjustment != s.SpellSaveDC) return null;
+        var text = $"Save DC {s.SpellSaveDC} = 8 + proficiency {s.ProficiencyBonus} + {name} {Signed(mod)}"
+            + string.Concat(items.Select(i => $" + {i.Item} {Signed(i.Amount)}"));
         return s.SpellSaveDcAdjustment == 0 ? text : $"{text}, {Signed(s.SpellSaveDcAdjustment)} hand edit";
     }
 
     /// <summary>"Attack bonus +5 = proficiency 4 + Intelligence +1", plus any hand edit.</summary>
     public static string SpellAttack(CharacterSheet s)
     {
+        if (Recorded(s, "spellAttack") is { } recorded && recorded.StartsWith($"Attack bonus {Signed(s.SpellAttackBonus)} =", StringComparison.Ordinal)) return recorded;
+        return SpellAttackText(s, []) ?? Generic;
+    }
+
+    /// <summary>"Attack bonus +7 = proficiency 4 + Intelligence +1 + Robe of the Archmagi +2", plus any hand edit; null when the
+    /// parts do not add up to the sheet's value (only checked when items are given).</summary>
+    public static string? SpellAttackText(CharacterSheet s, IReadOnlyList<(string Item, int Amount)> items)
+    {
         var name = FullName(s.SpellcastingAbility);
-        if (name is null) return Generic;
+        if (name is null) return items.Count == 0 ? Generic : null;
         var mod = CharacterSheet.Modifier(Score(s, name));
-        var text = $"Attack bonus {Signed(s.SpellAttackBonus)} = proficiency {s.ProficiencyBonus} + {name} {Signed(mod)}";
+        if (items.Count > 0 && s.ProficiencyBonus + mod + items.Sum(i => i.Amount) + s.SpellAttackAdjustment != s.SpellAttackBonus) return null;
+        var text = $"Attack bonus {Signed(s.SpellAttackBonus)} = proficiency {s.ProficiencyBonus} + {name} {Signed(mod)}"
+            + string.Concat(items.Select(i => $" + {i.Item} {Signed(i.Amount)}"));
         return s.SpellAttackAdjustment == 0 ? text : $"{text}, {Signed(s.SpellAttackAdjustment)} hand edit";
+    }
+
+    /// <summary>The ability score text with what carried items did to it: "Strength 19 = Gauntlets of Ogre Power (sets 19)", or
+    /// the plain text of the score before the items followed by each addition. Null when the parts do not add up.</summary>
+    public static string? AbilityTextWithItems(
+        string key, int before, int after, string? beforeText, IReadOnlyList<(string Item, int Amount)> adds, (string Item, int Value)? set)
+    {
+        if (!KeyNames.TryGetValue(key, out var name)) return null;
+        var afterAdds = before + adds.Sum(a => a.Amount);
+        if (set is { } s && after == s.Value && s.Value > afterAdds) return $"{name} {after} = {s.Item} (sets {s.Value})";
+        if (adds.Count == 0 || afterAdds != after || beforeText is null) return null;
+        var rest = beforeText[(beforeText.IndexOf(" = ", StringComparison.Ordinal) + 3)..];
+        return $"{name} {after} = {rest}{string.Concat(adds.Select(a => $" + {a.Item} {Signed(a.Amount)}"))}";
+    }
+
+    /// <summary>"Speed 60 ft = 30 × 2 Boots of Speed"; null when nothing changed or the parts do not add up.</summary>
+    public static string? SpeedTextWithItems(int baseSpeed, int total, IReadOnlyList<MagicItemBonuses> items)
+    {
+        var text = baseSpeed.ToString(CultureInfo.InvariantCulture);
+        var running = baseSpeed;
+        var changed = false;
+        foreach (var i in items.Where(i => i.WalkSet is not null))
+        {
+            if (i.WalkSet!.Value <= running) continue;
+            running = i.WalkSet.Value;
+            text = $"{i.Name} (sets {running})";
+            changed = true;
+        }
+        foreach (var i in items.Where(i => i.WalkAdd != 0))
+        {
+            running += i.WalkAdd;
+            text += $" {(i.WalkAdd > 0 ? "+" : "-")} {i.Name} {Math.Abs(i.WalkAdd)}";
+            changed = true;
+        }
+        foreach (var i in items.Where(i => i.WalkMultiply > 1))
+        {
+            running *= i.WalkMultiply;
+            text += $" × {i.WalkMultiply} {i.Name}";
+            changed = true;
+        }
+        return changed && running == total ? $"Speed {total} ft = {text}" : null;
     }
 
     /// <summary>The Max HP split into the Constitution part and the rest (hit dice, features such as Tough).</summary>
@@ -137,9 +200,13 @@ internal static class ValueBreakdown
     /// <summary>The species' walking speed; 30 when none is recorded.</summary>
     public static int SpeedFor(CharacterSheet s) => s.Origin is { Speed: > 0 } o ? o.Speed : 30;
 
-    public static string SpeedText(CharacterSheet s) => s.Origin is { Speed: > 0 } o
-        ? $"Speed {o.Speed} ft = the walking speed of {(string.IsNullOrWhiteSpace(o.Species) ? "the species" : o.Species)}"
-        : "Speed 30 ft = the standard walking speed (the species has none recorded)";
+    public static string SpeedText(CharacterSheet s)
+    {
+        if (Recorded(s, "speed") is { } recorded && recorded.StartsWith($"Speed {s.Speed} ft =", StringComparison.Ordinal)) return recorded;
+        return s.Origin is { Speed: > 0 } o
+            ? $"Speed {o.Speed} ft = the walking speed of {(string.IsNullOrWhiteSpace(o.Species) ? "the species" : o.Species)}"
+            : "Speed 30 ft = the standard walking speed (the species has none recorded)";
+    }
 
     public static string InitiativeText(CharacterSheet s) =>
         $"Initiative {Signed(CharacterSheet.Modifier(s.Dexterity))} = Dexterity {Signed(CharacterSheet.Modifier(s.Dexterity))}";
@@ -154,9 +221,28 @@ internal static class ValueBreakdown
     /// <summary>"AC 15 = Breastplate 14 + DEX +1 (max 2) + Shield 2".</summary>
     public static string ArmorClassText(CharacterSheet s)
     {
+        if (Recorded(s, "ac") is { } recorded && recorded.StartsWith($"AC {s.ArmorClass} =", StringComparison.Ordinal)) return recorded;
+        var (value, parts) = ArmorClassParts(s);
+        if (value is not { } ac) return parts;
+        // Items the last replay found add to what is worn now; their names are written again on the next save.
+        var item = s.Derived?.ItemArmorClass ?? 0;
+        return item == 0 ? $"AC {ac} = {parts}" : $"AC {ac + item} = {parts} + magic items {Signed(item)}";
+    }
+
+    /// <summary>"AC 16 = Breastplate 14 + DEX +1 (max 2) + Cloak of Protection +1"; null when the worn armour is not in the catalog.</summary>
+    public static string? ArmorClassTextWithItems(CharacterSheet s, IReadOnlyList<(string Item, int Amount)> items)
+    {
+        var (value, parts) = ArmorClassParts(s);
+        return value is not { } ac ? null
+            : $"AC {ac + items.Sum(i => i.Amount)} = {parts}{string.Concat(items.Select(i => $" + {i.Item} {Signed(i.Amount)}"))}";
+    }
+
+    // The armour class of the worn armour alone and the parts it adds up from (or, with no value, why there is none).
+    private static (int? Value, string Parts) ArmorClassParts(CharacterSheet s)
+    {
         var fact = Resolution.CharacterResolutionService.ResolveArmorClass(s);
-        if (fact.Confidence != "ok")
-            return $"{s.WornArmor?.ArmorName} is not in the armour catalog, so the armour class is kept as it was.";
+        if (fact.Confidence != "ok" || !int.TryParse(fact.Value, out var ac))
+            return (null, $"{s.WornArmor?.ArmorName} is not in the armour catalog, so the armour class is kept as it was.");
         var medium = Resolution.ArmorCatalog.Lookup(s.WornArmor?.ArmorName ?? "") is { Category: Resolution.ArmorCategory.Medium };
         var parts = new List<string>();
         foreach (var c in fact.Components)
@@ -169,7 +255,7 @@ internal static class ValueBreakdown
                 "armor" => c.Value,
                 _ => c.Value,
             });
-        return $"AC {fact.Value} = {string.Join(" + ", parts)}";
+        return (ac, string.Join(" + ", parts));
     }
 
     private static bool Has(IEnumerable<string> equipment, string name) =>

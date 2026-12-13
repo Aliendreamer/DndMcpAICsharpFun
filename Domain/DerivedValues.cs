@@ -27,4 +27,7 @@ public sealed class DerivedValues
 
     /// <summary>"How it is worked out" texts the replay wrote for the ability scores ("STR".."CHA") and "maxHp".</summary>
     public Dictionary<string, string> Breakdowns { get; set; } = new();
+
+    /// <summary>What the attuned or carried magic items add to the armour class (written by the replay).</summary>
+    public int ItemArmorClass { get; set; }
 }

@@ -56,6 +56,11 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         return result;
     }
 
+    /// <summary>A practice hero's edited sheet (its equipment or attunement changed) replayed, so every value the engine works
+    /// out, magic item bonuses included, is current. Hand edits the sheet carries are kept. Nothing is saved.</summary>
+    public async Task<CharacterSheet> RecomputeAsync(CharacterSheet edited, DndVersion edition, CancellationToken ct) =>
+        (await engine.ReplayAsync(await PrepareAsync(Copy(edited), edition, ct), edition, ct)).Sheet;
+
     /// <summary>The classes the hero may take its next level in, with the reason a closed one is closed.</summary>
     public async Task<IReadOnlyList<ClassOption>> ClassOptionsAsync(long heroId, long userId, CancellationToken ct)
     {

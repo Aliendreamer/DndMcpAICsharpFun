@@ -28,6 +28,9 @@ public static class FieldFillAllowlist
             // The 5etools optionalfeature record behind a Lore option (a fighting style): "featureType" says which
             // classes can take it ("FS:F", "FS:P"...). Filled from optionalfeatures.json, see EntityFieldFillService.
             [EntityType.Lore] = Set("featureType"),
+            // The bonuses a magic item gives its wearer, read by the level-up engine (attunement from reqAttune).
+            [EntityType.MagicItem] = Set("bonusAc", "bonusSpellAttack", "bonusSpellSaveDc", "bonusSavingThrow", "bonusAbilityCheck",
+                "bonusProficiencyBonus", "bonusWeapon", "bonusWeaponAttack", "bonusWeaponDamage", "ability", "modifySpeed", "resist"),
         }.ToFrozenDictionary();
 
     private static IReadOnlySet<string> RaceFields => Set(
@@ -50,11 +53,11 @@ public static class FieldFillAllowlist
 
     /// <summary>The allowlist for a programmatic entity of <paramref name="type"/>: the progression subset for
     /// Class/Subclass, the whole structured allowlist for the origin types (Race, Subrace, Background, Feat: their
-    /// extractor never reads these fields) and Lore (only <c>featureType</c>), otherwise null (skipped).</summary>
+    /// extractor never reads these fields) Lore (only <c>featureType</c>) and MagicItem (the bonus fields), otherwise null (skipped).</summary>
     public static IReadOnlySet<string>? ForProgrammatic(EntityType type) =>
         type is EntityType.Class or EntityType.Subclass && Map.TryGetValue(type, out var s)
             ? s.Where(ProgressionSubset.Contains).ToFrozenSet()
-            : type is EntityType.Race or EntityType.Subrace or EntityType.Background or EntityType.Feat or EntityType.Lore
+            : type is EntityType.Race or EntityType.Subrace or EntityType.Background or EntityType.Feat or EntityType.Lore or EntityType.MagicItem
                 ? For(type)
                 : null;
 

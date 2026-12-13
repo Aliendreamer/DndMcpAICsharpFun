@@ -89,6 +89,18 @@ public sealed class ClassDataSource(
         }, token: ct);
     }
 
+    public async Task<MagicItemBonuses?> GetMagicItemAsync(string name, DndVersion edition, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        return await cache.GetOrSetAsync<MagicItemBonuses?>(Key("magicitem", edition, name, 0), async (ctx, token) =>
+        {
+            // A hero's equipment is mostly mundane gear: an item that is not a magic item is a quick, cached miss.
+            var hit = await FindExactAsync(name, EntityType.MagicItem, edition, token, listWholeType: false);
+            if (hit is null) ctx.Options.Duration = _missingDuration;
+            return hit is null ? null : MagicItemBonuses.From(hit.Name, hit.Fields);
+        }, token: ct);
+    }
+
     public async Task<IReadOnlyDictionary<int, int>?> GetAdvancementAsync(DndVersion edition, CancellationToken ct) =>
         await cache.GetOrSetAsync<IReadOnlyDictionary<int, int>?>(Key("advancement", edition, "", 0), async (ctx, token) =>
         {
@@ -144,7 +156,8 @@ public sealed class ClassDataSource(
 
     // The entity of that exact name, type and edition by a payload filter (no embedding). A name typed in another case
     // ("sorcerer") is tried once more in title case. Of several books' entries the player's handbook wins.
-    private async Task<EntityEnvelope?> FindExactAsync(string name, EntityType type, DndVersion edition, CancellationToken ct)
+    private async Task<EntityEnvelope?> FindExactAsync(
+        string name, EntityType type, DndVersion edition, CancellationToken ct, bool listWholeType = true)
     {
         var edName = edition.ToString();
         var trimmed = name.Trim();
@@ -160,6 +173,8 @@ public sealed class ClassDataSource(
                 .FirstOrDefault();
             if (hit is not null) return hit;
         }
+        // A caller that looks up many names, most of them not entities of the type (a hero's equipment), skips the full listing.
+        if (!listWholeType) return null;
         // No payload field holds a lower-cased name, so a name in any other case ("way of the open hand") is found by
         // listing the type and edition and comparing ignoring case.
         var all = await retrieval.ListFullAsync(Query(trimmed, type, edName, 5), ct);

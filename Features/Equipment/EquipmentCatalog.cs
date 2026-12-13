@@ -16,7 +16,8 @@ namespace DndMcpAICsharpFun.Features.Equipment;
 /// <summary>One pickable item: its type group, rarity ("Mundane" when it has none) and book. <c>WeaponCategory</c> is the
 /// book's "simple" / "martial" value of a weapon; <c>Magic</c> is true for a magic item.</summary>
 public sealed record CatalogItem(
-    string Name, string Category, string Rarity, string Source, string? WeaponCategory = null, bool Magic = false);
+    string Name, string Category, string Rarity, string Source, string? WeaponCategory = null, bool Magic = false,
+    bool RequiresAttunement = false);
 
 /// <summary>Every item of an edition the hero editor can offer, read from the ingested books.</summary>
 public interface IEquipmentCatalog
@@ -95,10 +96,15 @@ public sealed class EquipmentCatalog(
             if (category is null) continue;
             if (!seen.Add((e.Name.Trim().ToLowerInvariant(), category.ToLowerInvariant()))) continue;
             result.Add(new CatalogItem(e.Name.Trim(), category, RarityOf(e.Fields), e.SourceBook,
-                String(e.Fields, "weaponCategory"), e.Type == EntityType.MagicItem));
+                String(e.Fields, "weaponCategory"), e.Type == EntityType.MagicItem, NeedsAttunement(e.Fields)));
         }
         return result;
     }
+
+    // reqAttune is true, or the text of who may attune ("by a wizard").
+    private static bool NeedsAttunement(JsonElement fields) =>
+        fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty("reqAttune", out var v)
+        && (v.ValueKind == JsonValueKind.True || v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString()));
 
     private static bool IsSrd(EntityEnvelope e) =>
         e.Id.StartsWith("system-reference-document.", StringComparison.OrdinalIgnoreCase)

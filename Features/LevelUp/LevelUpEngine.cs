@@ -520,6 +520,13 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         w.Strength = totals["STR"]; w.Dexterity = totals["DEX"]; w.Constitution = totals["CON"];
         w.Intelligence = totals["INT"]; w.Wisdom = totals["WIS"]; w.Charisma = totals["CHA"];
 
+        // Magic items the hero carries (attuned ones only when attuned) raise scores and the proficiency bonus; a campaign
+        // hero's baseline is never touched.
+        w.ItemProficiencyBonus = 0;
+        var items = isBaseline ? new List<MagicItemBonuses>() : await ResolveItemsAsync(w, edition, warnings, ct);
+        w.ItemProficiencyBonus = items.Sum(i => i.Proficiency);
+        var abilityEffects = ApplyItemAbilities(w, items);
+
         // Hit points from the final CON modifier, for every level.
         var conMod = CharacterSheet.Modifier(w.Constitution);
         var hp = isBaseline ? baselineHp + (conMod - CharacterSheet.Modifier(baselineCon)) * baselineLevel : 0;
@@ -536,10 +543,15 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             ? new Dictionary<string, int>()
             : w.Origin.Increases.GroupBy(kv => kv.Key.ToUpperInvariant()).ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value));
         foreach (var key in totals.Keys)
-            if (startScores.TryGetValue(key, out var start)
-                && ValueBreakdown.AbilityText(key, totals[key], start, originIncreases.GetValueOrDefault(key),
-                    [.. increases.Where(i => i.Inc.Key == key).Select(i => (i.Level, i.Inc.Source, i.Inc.Amount))]) is { } abilityText)
-                breakdowns[key] = abilityText;
+        {
+            var abilityText = startScores.TryGetValue(key, out var start)
+                ? ValueBreakdown.AbilityText(key, totals[key], start, originIncreases.GetValueOrDefault(key),
+                    [.. increases.Where(i => i.Inc.Key == key).Select(i => (i.Level, i.Inc.Source, i.Inc.Amount))])
+                : null;
+            if (abilityEffects.TryGetValue(key, out var effect))
+                abilityText = ValueBreakdown.AbilityTextWithItems(key, effect.Before, effect.After, abilityText, effect.Adds, effect.Set);
+            if (abilityText is not null) breakdowns[key] = abilityText;
+        }
         var hpText = ValueBreakdown.MaxHpText(
             w.MaxHitPoints, conMod, [.. hpLevels.Select((l, i) => (hpClasses[i], l.Faces, l.First, l.First ? l.Faces : l.Roll ?? l.Faces / 2 + 1))],
             isBaseline ? baselineHp + (conMod - CharacterSheet.Modifier(baselineCon)) * baselineLevel : 0,
@@ -553,10 +565,13 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
 
         HandEditSync.Apply(w);
         ApplySpellStats(w, edition);
+        ApplyItemSpellStats(w, items);
         HandEditSync.ApplySpellAdjustments(w);
-        if (!isBaseline && w.Origin is not null) ApplyBasics(w);
+        RecordItemTexts(w, items, breakdowns);
+        var itemAc = !isBaseline && w.Origin is not null ? ApplyBasics(w, items, breakdowns) : 0;
         w.Derived = HandEditSync.Snapshot(w);
         w.Derived.Breakdowns = breakdowns;
+        w.Derived.ItemArmorClass = itemAc;
         return new ReplayResult(w, dropped, pending, warnings);
     }
 
@@ -798,12 +813,20 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
 
     // Speed, initiative and armour class of a practice hero, always worked out; a campaign hero's baseline sheet is
     // never touched (this is not called for it).
-    private static void ApplyBasics(CharacterSheet w)
+    private static int ApplyBasics(CharacterSheet w, IReadOnlyList<MagicItemBonuses> items, Dictionary<string, string> breakdowns)
     {
-        w.Speed = ValueBreakdown.SpeedFor(w);
+        var baseSpeed = ValueBreakdown.SpeedFor(w);
+        w.Speed = ApplyItemSpeed(baseSpeed, items);
+        if (w.Speed != baseSpeed && ValueBreakdown.SpeedTextWithItems(baseSpeed, w.Speed, items) is { } speedText)
+            breakdowns["speed"] = speedText;
         w.Initiative = CharacterSheet.Modifier(w.Dexterity);
-        // Always worked out from the worn armour; armour the catalog lacks keeps the value it had.
-        if (ValueBreakdown.ArmorClassFor(w) is { } ac) w.ArmorClass = ac;
+        // Always worked out from the worn armour; armour the catalog lacks keeps the value it had. Armour and shields that
+        // are magic items are the worn armour's business (its magic bonus), so they add nothing here.
+        if (ValueBreakdown.ArmorClassFor(w) is not { } ac) return 0;
+        var acItems = Contributions(items.Where(i => !i.WornGear), i => i.Ac);
+        w.ArmorClass = ac + acItems.Sum(i => i.Amount);
+        if (acItems.Count > 0 && ValueBreakdown.ArmorClassTextWithItems(w, acItems) is { } acText) breakdowns["ac"] = acText;
+        return acItems.Sum(i => i.Amount);
     }
 
     /// <summary>AC with no armor: 10 + DEX; a Barbarian adds CON, a Monk adds WIS (the better one counts).</summary>

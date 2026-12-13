@@ -13,6 +13,7 @@
 @inject NavigationManager Nav
 @inject DndMcpAICsharpFun.Features.LevelUp.IClassDataSource ClassData
 @inject DndMcpAICsharpFun.Features.LevelUp.LevelUpEngine LevelEngine
+@inject DndMcpAICsharpFun.Features.LevelUp.HeroLevelUpService LevelSvc
 @inject DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog EquipmentCat
 @inject DndMcpAICsharpFun.Features.LevelUp.ISpellInfoService SpellSvc
 @inject DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService CritiqueSvc
@@ -469,7 +470,7 @@ else
             <div class="sheet-col">
             @* Equipment *@
             <div class="sheet-section">
-                <h3>Equipment</h3>
+                <h3>Equipment @if (AttunedCount(readOnly ? sheet : _editSheet) > 0 || !readOnly) { <span class="attune-count">Attuned @AttunedCount(readOnly ? sheet : _editSheet) / @CharacterSheet.MaxAttunedItems</span> }</h3>
                 @if (readOnly)
                 {
                     @if (sheet.Equipment.Count == 0)
@@ -478,12 +479,17 @@ else
                     }
                     else
                     {
-                        <ul>@foreach (var e in sheet.Equipment) { <li>@e</li> }</ul>
+                        <ul>@foreach (var e in sheet.Equipment) { <li>@e@if (IsAttuned(sheet, e)) { <span class="attuned-mark">attuned</span> }</li> }</ul>
                     }
                 }
                 else
                 {
-                    <EquipmentPicker Values="_editSheet.Equipment" Catalog="_catalog" />
+                    <EquipmentPicker Values="_editSheet.Equipment" Catalog="_catalog" AttunedItems="_editSheet.AttunedItems"
+                                     OnToggleAttune="ToggleAttuneAsync" />
+                    @if (_attuneError.Length > 0)
+                    {
+                        <p class="attune-error" role="alert">@_attuneError</p>
+                    }
                 }
             </div>
             </div>
@@ -966,7 +972,10 @@ else
     private bool BasicsManaged => Managed && _editSheet.Origin is not null;
 
     // The armour class the worn armour gives now; armour the catalog lacks keeps the stored value.
-    private int CurrentAc => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.ArmorClassFor(_editSheet) ?? _editSheet.ArmorClass;
+    // Magic items the last replay found add their armour class bonus on top; their names are written again on Save.
+    private int CurrentAc => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.ArmorClassFor(_editSheet) is { } worn
+        ? worn + (_editSheet.Derived?.ItemArmorClass ?? 0)
+        : _editSheet.ArmorClass;
 
     private bool Managed => DndMcpAICsharpFun.Features.LevelUp.HandEditSync.IsEngineManaged(_editSheet);
 
@@ -991,7 +1000,29 @@ else
         }
     }
 
-    private void LeaveEdit() { _editMode = false; _showSavePrompt = false; _saveError = ""; }
+    // Attunement: the engine says whether the hero may attune to an item; the change is saved (and every bonus worked out) on Save.
+    private string _attuneError = "";
+
+    private static bool IsAttuned(CharacterSheet s, string item) =>
+        s.AttunedItems.Any(a => string.Equals(a.Trim(), item.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private static int AttunedCount(CharacterSheet s) =>
+        s.AttunedItems.Count(a => s.Equipment.Any(e => string.Equals(e.Trim(), a.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    private async Task ToggleAttuneAsync(string item)
+    {
+        _attuneError = "";
+        if (IsAttuned(_editSheet, item))
+        {
+            _editSheet.AttunedItems.RemoveAll(a => string.Equals(a.Trim(), item.Trim(), StringComparison.OrdinalIgnoreCase));
+            return;
+        }
+        var error = await LevelEngine.AttuneErrorAsync(_editSheet, item, _edition, CancellationToken.None);
+        if (error is not null) _attuneError = error;
+        else _editSheet.AttunedItems.Add(item.Trim());
+    }
+
+    private void LeaveEdit() { _editMode = false; _showSavePrompt = false; _saveError = ""; _attuneError = ""; }
     // Back to the hero's page, replacing the edit entry so Back then goes where the player came from.
     private void CancelEdit() => Nav.NavigateTo(HeroPath, replace: true);
     private void ShowSavePrompt() => _showSavePrompt = true;
@@ -1010,6 +1041,9 @@ else
 
         try
         {
+            // A practice hero: equipment and attunement changed here, so every worked-out value (magic item bonuses
+            // included) is recomputed before the snapshot is saved.
+            if (BasicsManaged) _editSheet = await LevelSvc.RecomputeAsync(_editSheet, _edition, CancellationToken.None);
             await HeroRepo.SaveSnapshotAsync(_userId, HeroId, _sessionNumber, _sessionLabel.Trim(), _editSheet);
             _hero = (await HeroRepo.GetForUserAsync(HeroId, _userId))?.Hero ?? _hero;
             _snapshots = await HeroRepo.GetSnapshotsAsync(_userId, HeroId);

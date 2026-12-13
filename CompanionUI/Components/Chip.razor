@@ -9,6 +9,10 @@
     {
         <span class="chip-text">@Text</span>
     }
+    @if (OnToggle.HasDelegate)
+    {
+        <button type="button" class="chip-attune" aria-pressed="@(Pressed ? "true" : "false")" aria-label="@ToggleLabel @Text" @onclick="OnToggle">@ToggleLabel</button>
+    }
     @if (OnRemove.HasDelegate)
     {
         <button type="button" class="chip-x" aria-label="Remove @Text" @onclick="OnRemove">×</button>
@@ -19,4 +23,8 @@
     [Parameter, EditorRequired] public string Text { get; set; } = "";
     [Parameter] public EventCallback OnOpen { get; set; }
     [Parameter] public EventCallback OnRemove { get; set; }
+    /// <summary>A small on/off toggle inside the chip (attunement); <see cref="Pressed"/> is its state.</summary>
+    [Parameter] public EventCallback OnToggle { get; set; }
+    [Parameter] public bool Pressed { get; set; }
+    [Parameter] public string ToggleLabel { get; set; } = "Attuned";
 }

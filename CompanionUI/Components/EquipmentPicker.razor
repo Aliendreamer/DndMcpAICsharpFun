@@ -6,7 +6,15 @@
         @for (var i = 0; i < Values.Count; i++)
         {
             var idx = i;
-            <Chip Text="@Values[idx]" OnRemove="() => Values.RemoveAt(idx)" />
+            @if (OnToggleAttune.HasDelegate && NeedsAttunement(Values[idx]))
+            {
+                <Chip Text="@Values[idx]" OnRemove="() => Values.RemoveAt(idx)" OnToggle="() => OnToggleAttune.InvokeAsync(Values[idx])"
+                      Pressed="IsAttuned(Values[idx])" />
+            }
+            else
+            {
+                <Chip Text="@Values[idx]" OnRemove="() => Values.RemoveAt(idx)" />
+            }
         }
         @if (Values.Count == 0)
         {
@@ -42,6 +50,16 @@
 @code {
     [Parameter, EditorRequired] public List<string> Values { get; set; } = [];
     [Parameter] public IReadOnlyList<CatalogItem> Catalog { get; set; } = [];
+
+    /// <summary>The attuned item names, and the callback a chip's "Attuned" toggle calls with its item name; with no callback
+    /// no chip shows a toggle.</summary>
+    [Parameter] public IReadOnlyList<string> AttunedItems { get; set; } = [];
+    [Parameter] public EventCallback<string> OnToggleAttune { get; set; }
+
+    private bool NeedsAttunement(string name) =>
+        Catalog.Any(i => i.RequiresAttunement && string.Equals(i.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private bool IsAttuned(string name) => AttunedItems.Any(a => string.Equals(a.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private string _type = "";
     private string _rarity = "";
