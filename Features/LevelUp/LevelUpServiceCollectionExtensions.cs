@@ -25,6 +25,9 @@ public static class LevelUpServiceCollectionExtensions
             sp.GetRequiredService<IEntityRetrievalService>(),
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
             sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName)));
+        services.AddScoped<ISpellInfoService>(sp => new SpellInfoService(
+            sp.GetRequiredService<IEntityRetrievalService>(),
+            sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName)));
         services.AddScoped<LevelUpEngine>();
         services.AddScoped<IOriginData, RetrievalOriginData>();
         services.AddScoped<HeroCreationService>();

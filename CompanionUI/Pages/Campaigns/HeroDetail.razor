@@ -13,6 +13,7 @@
 @inject NavigationManager Nav
 @inject DndMcpAICsharpFun.Features.LevelUp.IClassDataSource ClassData
 @inject DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog EquipmentCat
+@inject DndMcpAICsharpFun.Features.LevelUp.ISpellInfoService SpellSvc
 @inject DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService CritiqueSvc
 
 <PageTitle>@(_hero?.Name ?? "Hero")</PageTitle>
@@ -303,7 +304,8 @@ else
                         </div>
                         @if (sheet.SpellsKnown.Count > 0)
                         {
-                            <p><b>Spells:</b> @string.Join(", ", sheet.SpellsKnown)</p>
+                            <p><b>Spells</b></p>
+                            <SpellChips Spells="sheet.SpellsKnown" ReadOnly="true" OnOpen="OpenSpellAsync" />
                         }
                     }
                     else
@@ -316,15 +318,19 @@ else
                         <div class="slot-grid">
                             @for (int i = 0; i < 9; i++)
                             {
-                                var lvl = i;
-                                <label>Lv @(lvl + 1) slots <input type="number" @bind="_editSheet.SpellSlots[lvl]" /></label>
+                                if (_editSheet.SpellSlots[i] > 0)
+                                {
+                                    <div class="slot-box"><span class="muted">Lv @(i + 1)</span><b class="data">@_editSheet.SpellSlots[i]</b></div>
+                                }
+                            }
+                            @if (_editSheet.SpellSlots.All(s => s <= 0))
+                            {
+                                <span class="muted">No spell slots.</span>
                             }
                         </div>
-                        <div class="list-edit-grid">
-                            <label class="list-edit-wide">Spells known (one per line)
-                                <textarea rows="8" @bind="_spellsText"></textarea>
-                            </label>
-                        </div>
+                        <p class="muted">Worked out from the class levels.</p>
+                        <p><b>Spells</b></p>
+                        <SpellChips Spells="_editSheet.SpellsKnown" Groups="_spellGroups" OnOpen="OpenSpellAsync" />
                     }
                 </div>
             }
@@ -516,6 +522,10 @@ else
             </div>
             </div>
         }
+        @if (_spellOpen is not null)
+        {
+            <SpellPopup Name="@_spellOpen" Info="_spellInfo" Loading="_spellLoading" OnClose="CloseSpell" />
+        }
     </div>
 }
 
@@ -557,7 +567,49 @@ else
     private string _sessionLabel = "";
     private string _saveError = "";
 
-    private string _spellsText = "";
+    // Spells the hero's classes can take (edit mode), and the spell whose book entry the popup shows.
+    private IReadOnlyList<DndMcpAICsharpFun.Features.LevelUp.SpellOptionGroup> _spellGroups = [];
+    private string? _spellOpen;
+    private DndMcpAICsharpFun.Features.LevelUp.SpellInfo? _spellInfo;
+    private bool _spellLoading;
+
+    private async Task OpenSpellAsync(string name)
+    {
+        _spellOpen = name;
+        _spellInfo = null;
+        _spellLoading = true;
+        try
+        {
+            _spellInfo = await SpellSvc.GetAsync(name, _edition, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            _spellInfo = null;
+        }
+        if (_spellOpen == name) _spellLoading = false;
+    }
+
+    private void CloseSpell() { _spellOpen = null; _spellInfo = null; _spellLoading = false; }
+
+    // Cantrips and each spell level the hero has a slot for, per class of the sheet; sorted by name.
+    private async Task<IReadOnlyList<DndMcpAICsharpFun.Features.LevelUp.SpellOptionGroup>> LoadSpellGroupsAsync(CharacterSheet sheet)
+    {
+        var classes = sheet.Classes.Select(c => c.Class).Where(c => !string.IsNullOrWhiteSpace(c))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var groups = new List<DndMcpAICsharpFun.Features.LevelUp.SpellOptionGroup>();
+        for (var level = 0; level <= 9; level++)
+        {
+            if (level > 0 && sheet.SpellSlots[level - 1] <= 0) continue;
+            var lists = await Task.WhenAll(classes.Select(c => ClassData.OptionsAsync(
+                level == 0 ? DndMcpAICsharpFun.Features.LevelUp.ChoiceListKind.Cantrip : DndMcpAICsharpFun.Features.LevelUp.ChoiceListKind.Spell,
+                c, level, _edition, CancellationToken.None)));
+            var names = lists.SelectMany(l => l).Select(o => o.Name).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.OrdinalIgnoreCase).ToList();
+            if (names.Count > 0)
+                groups.Add(new(level == 0 ? "Cantrips" : $"Level {level}", names));
+        }
+        return groups;
+    }
 
     // The proficiency card's tabs: one list each.
     private static readonly string[] _profTabs = ["Skills", "Armor", "Weapons", "Tools", "Languages"];
@@ -783,7 +835,14 @@ else
         var src = _hero!.LatestSnapshot?.Sheet ?? new CharacterSheet();
         _editSheet = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(src))!;
         _editSheet.WornArmor ??= new();
-        _spellsText = string.Join("\n", _editSheet.SpellsKnown);
+        try
+        {
+            _spellGroups = await LoadSpellGroupsAsync(_editSheet);
+        }
+        catch (Exception)
+        {
+            _spellGroups = [];
+        }
         try
         {
             _catalog = await EquipmentCat.GetAsync(_edition, CancellationToken.None);
@@ -819,7 +878,6 @@ else
     {
         // Classes, subclasses and levels of a hero with a level history are the history itself: kept as saved.
         DndMcpAICsharpFun.Features.LevelUp.HandEditSync.LockClasses(_editSheet, _hero?.LatestSnapshot?.Sheet);
-        _editSheet.SpellsKnown = Split(_spellsText);
 
         try
         {
@@ -846,9 +904,6 @@ else
         _viewingSnapshot = await HeroRepo.GetSnapshotForUserAsync(snapshotId, _userId);
         _tab = "Sheet";
     }
-
-    private static List<string> Split(string text) =>
-        text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
     // The wizard saved a level: reload the hero (through the ownership check) and its history, drop the stale critique.
     private async Task OnLevelTakenAsync()

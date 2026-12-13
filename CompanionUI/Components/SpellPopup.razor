@@ -1,0 +1,62 @@
+@using DndMcpAICsharpFun.Features.LevelUp
+@* A spell's book entry in a modal: closes on x, Escape, or a click on the backdrop. *@
+<div class="spell-backdrop" @onclick="Close">
+    <div class="spell-dialog" role="dialog" aria-modal="true" aria-labelledby="spell-popup-title" tabindex="-1"
+         @onclick:stopPropagation="true" @onkeydown="OnKey">
+        <div class="spell-dialog-head">
+            <h3 id="spell-popup-title">@Name</h3>
+            <button type="button" class="spell-close" @ref="_close" aria-label="Close" @onclick="Close">×</button>
+        </div>
+        @if (Loading)
+        {
+            <p class="muted">Loading…</p>
+        }
+        else if (Info is null)
+        {
+            <p class="muted">This spell isn't in the books on file.</p>
+        }
+        else
+        {
+            <p class="muted spell-kind">@Kind</p>
+            <dl class="spell-stats">
+                <dt>Casting time</dt><dd>@Info.CastingTime</dd>
+                <dt>Range</dt><dd>@Info.Range</dd>
+                <dt>Components</dt><dd>@Info.Components</dd>
+                <dt>Duration</dt><dd>@Info.Duration</dd>
+            </dl>
+            @foreach (var paragraph in Info.Text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries))
+            {
+                <p>@paragraph</p>
+            }
+            <p class="muted spell-source">@Info.Source</p>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public SpellInfo? Info { get; set; }
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference _close;
+    private bool _focused;
+
+    private string Kind => Info is null ? "" : Info.Level == 0
+        ? $"{Info.School} cantrip".Trim()
+        : $"Level {Info.Level} {Info.School}".Trim();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focused) return;
+        _focused = true;
+        await _close.FocusAsync();
+    }
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await OnClose.InvokeAsync();
+    }
+}

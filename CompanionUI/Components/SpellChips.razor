@@ -1,0 +1,61 @@
+@using DndMcpAICsharpFun.Features.LevelUp
+@* The spells of a hero as chips; a click on one asks the owner to open its info. Unless read-only, each chip has a
+   remove button and a dropdown (grouped by spell level) adds a spell the hero's classes can take. *@
+<div class="picker">
+    <div class="picker-chips">
+        @for (var i = 0; i < Spells.Count; i++)
+        {
+            var idx = i;
+            var name = Spells[idx];
+            if (ReadOnly)
+            {
+                <Chip Text="@name" OnOpen="() => OnOpen.InvokeAsync(name)" />
+            }
+            else
+            {
+                <Chip Text="@name" OnOpen="() => OnOpen.InvokeAsync(name)" OnRemove="() => Spells.RemoveAt(idx)" />
+            }
+        }
+        @if (Spells.Count == 0)
+        {
+            <span class="muted">None yet.</span>
+        }
+    </div>
+    @if (!ReadOnly)
+    {
+        <div class="picker-row">
+            <select aria-label="Spell to add" @bind="_choice">
+                <option value="">Choose a spell…</option>
+                @foreach (var group in Groups)
+                {
+                    var names = group.Names.Where(n => !Spells.Contains(n, StringComparer.OrdinalIgnoreCase)).ToList();
+                    if (names.Count == 0) continue;
+                    <optgroup label="@group.Heading">
+                        @foreach (var n in names)
+                        {
+                            <option value="@n">@n</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+            <button type="button" class="btn btn--ghost" disabled="@string.IsNullOrWhiteSpace(_choice)" @onclick="Add">Add</button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<string> Spells { get; set; } = [];
+    [Parameter] public IReadOnlyList<SpellOptionGroup> Groups { get; set; } = [];
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public EventCallback<string> OnOpen { get; set; }
+
+    private string _choice = "";
+
+    private void Add()
+    {
+        var value = _choice.Trim();
+        _choice = "";
+        if (value.Length == 0 || Spells.Contains(value, StringComparer.OrdinalIgnoreCase)) return;
+        Spells.Add(value);
+    }
+}
