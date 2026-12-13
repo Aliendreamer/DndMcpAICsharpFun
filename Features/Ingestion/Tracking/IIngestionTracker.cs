@@ -1,5 +1,4 @@
 using DndMcpAICsharpFun.Domain;
-using DndMcpAICsharpFun.Features.Admin.Books;
 
 namespace DndMcpAICsharpFun.Features.Ingestion.Tracking;
 

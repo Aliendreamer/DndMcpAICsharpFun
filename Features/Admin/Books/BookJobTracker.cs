@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
 namespace DndMcpAICsharpFun.Features.Admin.Books;
@@ -45,11 +46,11 @@ public sealed partial class BookJobTracker(
         RaiseChanged();
     }
 
-    /// <summary>Ends the held job successfully. Does nothing when no job is held (the action is unknown).</summary>
+    /// <summary>Ends the held job successfully. Logs a warning and does nothing when no job is held (the action is unknown).</summary>
     public Task CompleteAsync(int bookId, string summary, CancellationToken ct = default) =>
         EndHeldAsync(bookId, ok: true, summary, ct);
 
-    /// <summary>Ends the held job as failed. Does nothing when no job is held (the action is unknown).</summary>
+    /// <summary>Ends the held job as failed. Logs a warning and does nothing when no job is held (the action is unknown).</summary>
     public Task FailAsync(int bookId, string error, CancellationToken ct = default) =>
         EndHeldAsync(bookId, ok: false, error, ct);
 
@@ -74,7 +75,11 @@ public sealed partial class BookJobTracker(
         BookAction action;
         lock (_gate)
         {
-            if (!_running.TryGetValue(bookId, out var state)) return Task.CompletedTask;
+            if (!_running.TryGetValue(bookId, out var state))
+            {
+                LogNoJobHeld(logger, bookId);
+                return Task.CompletedTask;
+            }
             action = state.Action;
         }
         return EndAsync(bookId, action, ok, message, ct);
@@ -108,6 +113,9 @@ public sealed partial class BookJobTracker(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not persist the last outcome of {Action} for book {BookId}")]
     private static partial void LogPersistFailed(ILogger logger, Exception ex, int bookId, BookAction action);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Complete/Fail for book {BookId} without a held job: the outcome was not recorded (pass the action explicitly)")]
+    private static partial void LogNoJobHeld(ILogger logger, int bookId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A book job Changed subscriber threw")]
     private static partial void LogSubscriberFailed(ILogger logger, Exception ex);

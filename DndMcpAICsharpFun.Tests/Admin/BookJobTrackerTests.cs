@@ -143,6 +143,84 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Worker_swallowed_failure_recorded_by_orchestrator_reports_fail()
+    {
+        var id = await NewBookAsync();
+        var orchestrator = Substitute.For<IBlockIngestionOrchestrator>();
+        orchestrator.IngestBlocksAsync(id, Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            // What BlockIngestionOrchestrator does on failure: mark the record Failed and return normally.
+            await using var db = pg.NewContext();
+            await db.IngestionRecords.Where(r => r.Id == id).ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Status, IngestionStatus.Failed)
+                .SetProperty(r => r.Error, "No ingestable content"));
+        });
+        await using var sp = WorkerServices(orchestrator);
+        var jobs = NewTracker(sp);
+        var ended = new TaskCompletionSource();
+        jobs.Changed += () => ended.TrySetResult();
+        var worker = new IngestionQueueWorker(sp.GetRequiredService<IServiceScopeFactory>(), jobs,
+            NullLogger<IngestionQueueWorker>.Instance);
+
+        using var cts = new CancellationTokenSource();
+        worker.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestBlocks, id));
+        var run = worker.StartAsync(cts.Token);
+        await ended.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        cts.Cancel();
+        try { await run; } catch (OperationCanceledException) { }
+        await worker.StopAsync(CancellationToken.None);
+
+        var row = await LoadAsync(id);
+        row.LastActionOk.Should().BeFalse();
+        row.LastActionMessage.Should().Be("No ingestable content");
+    }
+
+    [Fact]
+    public async Task Worker_shutdown_cancellation_records_cancelled_outcome()
+    {
+        var id = await NewBookAsync();
+        var started = new TaskCompletionSource();
+        var orchestrator = Substitute.For<IBlockIngestionOrchestrator>();
+        orchestrator.IngestBlocksAsync(id, Arg.Any<CancellationToken>()).Returns(async ci =>
+        {
+            started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, ci.Arg<CancellationToken>());
+        });
+        await using var sp = WorkerServices(orchestrator);
+        var jobs = NewTracker(sp);
+        var ended = new TaskCompletionSource();
+        jobs.Changed += () => ended.TrySetResult();
+        var worker = new IngestionQueueWorker(sp.GetRequiredService<IServiceScopeFactory>(), jobs,
+            NullLogger<IngestionQueueWorker>.Instance);
+
+        using var cts = new CancellationTokenSource();
+        worker.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestBlocks, id));
+        var run = worker.StartAsync(cts.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        cts.Cancel();
+        await ended.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        try { await run; } catch (OperationCanceledException) { }
+        await worker.StopAsync(CancellationToken.None);
+
+        var row = await LoadAsync(id);
+        row.LastActionOk.Should().BeFalse();
+        row.LastActionMessage.Should().Be("Cancelled by shutdown");
+    }
+
+    private ServiceProvider WorkerServices(IBlockIngestionOrchestrator orchestrator)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IDbContextFactory<DndMcpAICsharpFun.Infrastructure.Persistence.AppDbContext>>(new TestDb(pg));
+        services.AddSingleton<TimeProvider>(_clock);
+        services.AddScoped<IIngestionTracker, IngestionTracker>();
+        services.AddScoped(_ => orchestrator);
+        return services.BuildServiceProvider();
+    }
+
+    private BookJobTracker NewTracker(ServiceProvider sp) =>
+        new(sp.GetRequiredService<IServiceScopeFactory>(), _clock, NullLogger<BookJobTracker>.Instance);
+
+    [Fact]
     public async Task Changed_fires_on_start_report_and_end()
     {
         var id = await NewBookAsync();

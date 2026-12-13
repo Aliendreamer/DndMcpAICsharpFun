@@ -1,5 +1,3 @@
-using DndMcpAICsharpFun.Features.Admin.Books;
-
 namespace DndMcpAICsharpFun.Domain;
 
 public sealed class IngestionRecord

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Threading.Channels;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Admin.Books;
 
 namespace DndMcpAICsharpFun.Features.Ingestion.Programmatic;
@@ -47,6 +48,7 @@ public sealed partial class ProgrammaticExtractionQueue(
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
+                await jobs.FailAsync(bookId, BookAction.ExtractEntities, "Cancelled by shutdown", CancellationToken.None);
                 throw;
             }
             catch (PostSwapException ex)

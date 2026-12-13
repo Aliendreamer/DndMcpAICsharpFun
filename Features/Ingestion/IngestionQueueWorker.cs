@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Threading.Channels;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Admin.Books;
+using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
 namespace DndMcpAICsharpFun.Features.Ingestion;
 
@@ -32,18 +34,35 @@ public sealed partial class IngestionQueueWorker(
     {
         await foreach (var item in _channel.Reader.ReadAllAsync(stoppingToken))
         {
+            BookAction? action = null;
+            try
+            {
+                action = BookActionMap.From(item.Type);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                LogUnmappedWorkType(logger, item.Type, item.BookId);
+            }
+
             try
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
 
                 LogWorkItemStarted(logger, item.Type, item.BookId);
                 var sw = Stopwatch.StartNew();
+                string? blockFailure = null;
 
                 switch (item.Type)
                 {
                     case IngestionWorkType.IngestBlocks:
                         var blockOrchestrator = scope.ServiceProvider.GetRequiredService<IBlockIngestionOrchestrator>();
                         await blockOrchestrator.IngestBlocksAsync(item.BookId, stoppingToken);
+                        // The block orchestrator records its own failures (MarkFailedAsync) and returns normally,
+                        // so the outcome is read back from the book's status rather than inferred from an exception.
+                        var ingestTracker = scope.ServiceProvider.GetRequiredService<IIngestionTracker>();
+                        var record = await ingestTracker.GetByIdAsync(item.BookId, stoppingToken);
+                        if (record?.Status == IngestionStatus.Failed)
+                            blockFailure = record.Error ?? "Failed";
                         break;
                     case IngestionWorkType.IngestEntities:
                         var entityOrchestrator = scope.ServiceProvider.GetRequiredService<Entities.IEntityIngestionOrchestrator>();
@@ -54,17 +73,27 @@ public sealed partial class IngestionQueueWorker(
                 }
 
                 LogWorkItemCompleted(logger, item.Type, item.BookId, sw.ElapsedMilliseconds);
-                await jobs.CompleteAsync(item.BookId, BookActionMap.From(item.Type),
-                    $"Finished in {sw.Elapsed.TotalSeconds:F1} s", stoppingToken);
+                if (action is { } done)
+                {
+                    if (blockFailure is not null)
+                        await jobs.FailAsync(item.BookId, done, blockFailure, CancellationToken.None);
+                    else
+                        await jobs.CompleteAsync(item.BookId, done,
+                            $"Finished in {sw.Elapsed.TotalSeconds:F1} s", CancellationToken.None);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                throw; // host is shutting down — propagate
+                // Host is shutting down: keep the last outcome honest, then propagate.
+                if (action is { } cancelled)
+                    await jobs.FailAsync(item.BookId, cancelled, "Cancelled by shutdown", CancellationToken.None);
+                throw;
             }
             catch (Exception ex)
             {
                 LogUnhandledError(logger, ex, item.Type, item.BookId);
-                await jobs.FailAsync(item.BookId, BookActionMap.From(item.Type), ex.Message, stoppingToken);
+                if (action is { } failed)
+                    await jobs.FailAsync(item.BookId, failed, ex.Message, CancellationToken.None);
             }
             finally
             {
@@ -74,6 +103,9 @@ public sealed partial class IngestionQueueWorker(
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "No book action is mapped for work type {Type} (book {BookId}); its outcome will not be recorded")]
+    private static partial void LogUnmappedWorkType(ILogger logger, IngestionWorkType type, int bookId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Starting {Type} for book {BookId}")]
     private static partial void LogWorkItemStarted(ILogger logger, IngestionWorkType type, int bookId);

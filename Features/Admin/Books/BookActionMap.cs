@@ -1,20 +1,7 @@
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Ingestion;
 
 namespace DndMcpAICsharpFun.Features.Admin.Books;
-
-/// <summary>A per-book administration action (Admin ▸ Books). Stored as a string on the book row.</summary>
-public enum BookAction
-{
-    IngestText,
-    ExtractEntities,
-    ApplyOverrides,
-    FillFields,
-    ReembedEntities,
-    SyncRelatedLore,
-    RebuildRuleTables,
-    RenderPages,
-    Delete,
-}
 
 public static class BookActionMap
 {
