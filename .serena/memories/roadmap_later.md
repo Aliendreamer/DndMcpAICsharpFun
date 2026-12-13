@@ -164,6 +164,10 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     split, hand-added JSON + fill-fields) and whether they are applied consistently across features (LevelUp,
     Bastions, CharacterAdvice, Encounters…). Refactor later only where it pays off. Not scoped — brainstorm first.
 
+0o. RUN SESSION PAGE + CAMPAIGN HANDLING REDESIGN (owner, 2026-12-13): owner wants to redesign the "▶ Run session" page
+(opened from a campaign) and how campaigns are handled overall; owner will explain what bothers them after 0l is done.
+Start with a full brainstorm (likely ties in with 0n campaign members).
+
 0n. CAMPAIGN MEMBERS — PLAYERS JOIN A DM'S CAMPAIGN (owner, 2026-12-13; its OWN openspec change): today every campaign,
 hero and Bastion belongs to one account and every page checks "is this yours?". Wanted: users connected to a campaign so
 the campaign's dropdowns (Party heroes, Bastions tab "Add Bastion") list the members' heroes and Bastions. Needs: owner
