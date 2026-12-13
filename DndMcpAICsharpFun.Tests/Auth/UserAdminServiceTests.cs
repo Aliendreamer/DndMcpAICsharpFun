@@ -208,13 +208,52 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         (await _svc.EnableAsync(active, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
         (await _svc.EnableAsync(deleted, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
-        (await _svc.DisableAsync(disabled, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
         (await _svc.DisableAsync(deleted, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
-        (await _svc.DeleteAsync(deleted, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
         (await _svc.RestoreAsync(active, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
 
         await _kc.DidNotReceiveWithAnyArgs().SetEnabledAsync(default!, default, Ct);
         (await _repo.GetStatusAsync(active, Ct)).Should().Be(UserStatus.Active);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Retry_after_partial_failure_completes_revoke(bool delete)
+    {
+        var id = await Seed("s1", "alice");
+        _kc.SetEnabledAsync("s1", false, Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new KeycloakAdminException("down")), Task.CompletedTask);
+
+        var first = delete ? await _svc.DeleteAsync(id, 999, Ct) : await _svc.DisableAsync(id, 999, Ct);
+        first.Outcome.Should().Be(UserAdminOutcome.BlockedKeycloakNotUpdated);
+        var afterFirst = await _repo.GetAsync(id, Ct);
+        _clock.Advance(TimeSpan.FromDays(3));
+
+        var second = delete ? await _svc.DeleteAsync(id, 999, Ct) : await _svc.DisableAsync(id, 999, Ct);
+
+        second.Outcome.Should().Be(UserAdminOutcome.Ok);
+        second.Succeeded.Should().BeTrue();
+        var afterSecond = await _repo.GetAsync(id, Ct);
+        afterSecond!.Status.Should().Be(delete ? UserStatus.Deleted : UserStatus.Disabled);
+        afterSecond.DeletedAt.Should().Be(afterFirst!.DeletedAt);
+        afterSecond.PurgeAfter.Should().Be(afterFirst.PurgeAfter);
+        await _kc.Received(2).SetEnabledAsync("s1", false, Arg.Any<CancellationToken>());
+        await _kc.Received(1).LogoutAsync("s1", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Delete_of_deleted_keeps_purge_date()
+    {
+        var id = await Seed("s1", "bob");
+        await _svc.DeleteAsync(id, 999, Ct);
+        var first = await _repo.GetAsync(id, Ct);
+        _clock.Advance(TimeSpan.FromDays(30));
+
+        (await _svc.DeleteAsync(id, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+
+        var second = await _repo.GetAsync(id, Ct);
+        second!.DeletedAt.Should().Be(first!.DeletedAt);
+        second.PurgeAfter.Should().Be(first.PurgeAfter);
     }
 
     [Fact]

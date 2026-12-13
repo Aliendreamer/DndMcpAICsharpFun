@@ -70,7 +70,7 @@ public sealed class UserAdminService(
     {
         if (id == actingUserId)
             return UserAdminResult.Refused("You cannot disable your own account.");
-        return await RevokeAsync(id, UserStatus.Disabled, null, null, [UserStatus.Active],
+        return await RevokeAsync(id, UserStatus.Disabled, null, null, [UserStatus.Active, UserStatus.Disabled],
             "Only an active account can be disabled.", ct);
     }
 
@@ -103,7 +103,8 @@ public sealed class UserAdminService(
             return UserAdminResult.Refused("You cannot delete your own account.");
         var now = clock.GetUtcNow();
         return await RevokeAsync(id, UserStatus.Deleted, now, now.AddMonths(PurgeAfterMonths),
-            [UserStatus.Active, UserStatus.Disabled], "Only an active or disabled account can be deleted.", ct);
+            [UserStatus.Active, UserStatus.Disabled, UserStatus.Deleted],
+            "Only an active, disabled or deleted account can be deleted.", ct);
     }
 
     public Task<UserAdminResult> RestoreAsync(long id, CancellationToken ct) =>
@@ -124,10 +125,13 @@ public sealed class UserAdminService(
         var user = await users.GetAsync(id, ct);
         if (Guard(user, allowedFrom, wrongStatusMessage) is { } refused)
             return refused;
-        await SetStatusAsync(id, newStatus, deletedAt, purgeAfter, ct);
+        // Already at the target status: this is a retry after a partial failure, so keep the status and dates
+        // (no purge-date reset) and only redo the Keycloak calls.
+        if (user!.Status != newStatus)
+            await SetStatusAsync(id, newStatus, deletedAt, purgeAfter, ct);
         try
         {
-            await keycloak.SetEnabledAsync(user!.KeycloakSubject!, false, ct);
+            await keycloak.SetEnabledAsync(user.KeycloakSubject!, false, ct);
             await keycloak.LogoutAsync(user.KeycloakSubject!, ct);
             return UserAdminResult.Ok();
         }
