@@ -24,6 +24,9 @@ public sealed record Campaign(
     /// unknown entry fails loud instead of matching nothing. Empty means no books are in scope.
     /// </summary>
     public IReadOnlyList<string> AllowedBookKeys { get; init; } = AllowedBookKeys ?? [];
+
+    /// <summary>The table plays with 2024 Bastions (only meaningful for a 2024 campaign).</summary>
+    public bool UsesBastions { get; init; }
 }
 
 public sealed record CampaignSummary(long Id, long UserId, string Name, string Description, DateTime CreatedAt, int HeroCount);

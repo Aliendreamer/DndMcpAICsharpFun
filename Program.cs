@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.BookPages;
+using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Mcp;
@@ -65,6 +66,7 @@ builder.Services.AddLevelUp();
 builder.Services.AddAntiforgery();
 builder.Services.AddDatabase(builder.Configuration);
 builder.Services.AddCombat();
+builder.Services.AddBastions();
 builder.Services.AddDndChat(builder.Configuration);
 builder.Services.AddDndAuthentication(builder.Configuration);
 builder.Services.AddDndRateLimiting(builder.Configuration);

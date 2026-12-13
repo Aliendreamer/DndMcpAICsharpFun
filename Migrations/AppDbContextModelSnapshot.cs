@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212141253_HeroOwnerAndPracticeEdition";
+    public override string LastMigrationId => "20261213140358_AddBastions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -27,6 +27,107 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.Bastion", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<long?>("CampaignId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("Day")
+                    .HasColumnType("integer");
+
+                b.Property<int>("FunLevel")
+                    .HasColumnType("integer");
+
+                b.Property<string>("FunTicks")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Layout")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("StoreGold")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Stores")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<int>("TurnDays")
+                    .HasColumnType("integer");
+
+                b.Property<long>("UserId")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CampaignId");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("Bastions");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.BastionHero", b =>
+            {
+                b.Property<long>("BastionId")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("HeroId")
+                    .HasColumnType("bigint");
+
+                b.HasKey("BastionId", "HeroId");
+
+                b.HasIndex("HeroId");
+
+                b.ToTable("BastionHeroes");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.BastionTurn", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<long>("BastionId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("Day")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Number")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Record")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.HasKey("Id");
+
+                b.HasIndex("BastionId", "Number")
+                    .IsUnique();
+
+                b.ToTable("BastionTurns");
+            });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.Bm25BookStat", b =>
             {
@@ -140,6 +241,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<long>("UserId")
                     .HasColumnType("bigint");
+
+                b.Property<bool>("UsesBastions")
+                    .HasColumnType("boolean");
 
                 b.HasKey("Id");
 
@@ -776,6 +880,38 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("CombatId");
 
                 b.ToTable("Combatants");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.Bastion", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
+                    .WithMany()
+                    .HasForeignKey("CampaignId")
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.BastionHero", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Bastion", null)
+                    .WithMany()
+                    .HasForeignKey("BastionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("DndMcpAICsharpFun.Domain.Hero", null)
+                    .WithMany()
+                    .HasForeignKey("HeroId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.BastionTurn", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Bastion", null)
+                    .WithMany()
+                    .HasForeignKey("BastionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.BookReadingPosition", b =>

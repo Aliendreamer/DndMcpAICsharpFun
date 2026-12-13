@@ -36,6 +36,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<BookReadingPosition> BookReadingPositions => Set<BookReadingPosition>();
     public DbSet<PopularBuild> PopularBuilds => Set<PopularBuild>();
     public DbSet<SeededBuildSlug> SeededBuildSlugs => Set<SeededBuildSlug>();
+    public DbSet<Bastion> Bastions => Set<Bastion>();
+    public DbSet<BastionHero> BastionHeroes => Set<BastionHero>();
+    public DbSet<BastionTurn> BastionTurns => Set<BastionTurn>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -127,6 +130,32 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                     (a, b) => a!.SequenceEqual(b!),
                     v => v.Aggregate(0, (acc, s) => HashCode.Combine(acc, s.GetHashCode())),
                     v => v.ToList()));
+        });
+
+        modelBuilder.Entity<Bastion>(e =>
+        {
+            e.HasIndex(b => b.UserId);
+            e.HasIndex(b => b.CampaignId);
+            e.Property(b => b.Name).IsRequired();
+            e.HasOne<Campaign>().WithMany().HasForeignKey(b => b.CampaignId).OnDelete(DeleteBehavior.SetNull);
+            JsonColumn(e.Property(b => b.FunTicks), () => new FocusTicks());
+            JsonColumn(e.Property(b => b.Layout), () => new BastionLayout());
+            JsonColumn(e.Property(b => b.Stores), () => []);
+        });
+
+        modelBuilder.Entity<BastionHero>(e =>
+        {
+            e.HasKey(l => new { l.BastionId, l.HeroId });
+            e.HasIndex(l => l.HeroId);
+            e.HasOne<Bastion>().WithMany().HasForeignKey(l => l.BastionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Hero>().WithMany().HasForeignKey(l => l.HeroId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BastionTurn>(e =>
+        {
+            e.HasIndex(t => new { t.BastionId, t.Number }).IsUnique();
+            e.HasOne<Bastion>().WithMany().HasForeignKey(t => t.BastionId).OnDelete(DeleteBehavior.Cascade);
+            JsonColumn(e.Property(t => t.Record), () => new BastionTurnRecord());
         });
 
         modelBuilder.Entity<Hero>(e =>
@@ -264,6 +293,32 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .HasForeignKey(x => x.CombatId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+    }
+
+    /// <summary>Maps a value to a jsonb column as whole-blob JSON; snapshot comparison goes through the JSON text.</summary>
+    private static void JsonColumn<T>(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<T> p, Func<T> empty) where T : class
+    {
+        p.HasColumnType("jsonb")
+            .HasConversion(
+                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                v => DeserializeJson(v, empty))
+            .Metadata.SetValueComparer(new ValueComparer<T>(
+                (a, b) => JsonSerializer.Serialize(a, (JsonSerializerOptions?)null) == JsonSerializer.Serialize(b, (JsonSerializerOptions?)null),
+                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null).GetHashCode(StringComparison.Ordinal),
+                v => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(v, (JsonSerializerOptions?)null), (JsonSerializerOptions?)null)!));
+    }
+
+    private static T DeserializeJson<T>(string v, Func<T> empty) where T : class
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<T>(v, (JsonSerializerOptions?)null) ?? empty();
+        }
+        catch (JsonException ex)
+        {
+            Serilog.Log.Warning(ex, "{Type} JSON column is malformed ('{Raw}') - treating as empty.", typeof(T).Name, v);
+            return empty();
+        }
     }
 
     /// <summary>Reads a popular build's progression JSON; malformed JSON or null rows yield an empty/clean list.</summary>

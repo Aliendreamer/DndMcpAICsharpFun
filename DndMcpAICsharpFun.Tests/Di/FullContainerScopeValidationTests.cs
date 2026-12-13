@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Extensions;
+using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Features.Retrieval;
@@ -169,6 +170,7 @@ public sealed class FullContainerScopeValidationTests
 
         services.AddDatabase(config);
         services.AddCombat();
+        services.AddBastions();
         services.AddDndChat(config);
         services.AddDndAuthentication(config);
         services.AddDndRateLimiting(config);
