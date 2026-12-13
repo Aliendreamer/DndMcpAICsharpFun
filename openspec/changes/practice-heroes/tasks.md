@@ -24,3 +24,4 @@
 ## 5. Verify
 
 - [ ] 5.1 Full test suite, rebuild, browser check at 1280 and 390 px
+- [ ] 11.1 Item bonuses: fill MagicItem bonus fields, attunement on the sheet, engine applies them, ⓘ names the item

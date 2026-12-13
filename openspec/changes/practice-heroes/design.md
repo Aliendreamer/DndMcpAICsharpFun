@@ -110,3 +110,18 @@ Storage:
   sheet, its current class levels); the tool appends levels on top. Class-mix and choice edits apply only to levels the
   tool added; the baseline is never rewritten. Practice heroes always have a full history from level 1.
 - The calls listed above were accepted by the owner as written.
+
+## Item bonuses (owner-approved 2026-12-13)
+
+Magic items in the hero's equipment add their bonuses to the computed values, from data, not code tables.
+
+- **Data:** the 5etools field-fill also fills MagicItem bonus fields (`bonusAc`, `bonusSpellAttack`,
+  `bonusSpellSaveDc`, `bonusSavingThrow`, `bonusAbilityCheck`, `bonusProficiencyBonus`, `bonusWeapon`,
+  `bonusWeaponAttack`, `bonusWeaponDamage`, `ability`, `modifySpeed`, `resist`), never overwriting.
+- **Attunement:** items whose record has `reqAttune` count only while attuned; the sheet keeps the attuned item
+  names (at most 3, refused above that). Items without `reqAttune` count while they are in Equipment.
+- **Applied by the engine:** AC, spell save DC, spell attack, ability scores (`static` = "becomes N" if higher,
+  plain = add), walking speed (`static`, `bonus`, `multiply`), proficiency bonus. Each ⓘ names the item
+  ("+2 Robe of the Archmagi"). Saving throws, weapon bonuses and resistances are stored data only for now (the
+  sheet has no field for them).
+- Only engine-managed heroes; hand-typed campaign heroes keep their typed values.
