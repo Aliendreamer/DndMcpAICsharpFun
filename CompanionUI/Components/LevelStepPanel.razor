@@ -7,6 +7,23 @@
 <div class="level-step">
     <h3>Level @Plan.Level · @Plan.Class @Plan.ClassLevel</h3>
     <p class="muted">+@Plan.HpGain hit points</p>
+    @if (AskHpRoll && Plan.Level > 1 && Plan.HitDie > 0)
+    {
+        var rolled = Answers.TryGetValue(HpRollKey, out var rollText) && rollText.Length > 0;
+        <div class="level-choice" @key="HpRollKey">
+            <span class="level-choice-label">HP this level</span>
+            <select aria-label="HP this level" value="@(rolled ? "rolled" : "fixed")" disabled="@Disabled" @onchange="e => SetHpMode(e.Value?.ToString())">
+                <option value="fixed">Fixed (@(Plan.HitDie / 2 + 1))</option>
+                <option value="rolled">Rolled</option>
+            </select>
+            @if (rolled)
+            {
+                <input type="number" min="1" max="@Plan.HitDie" aria-label="@($"Hit die roll, 1 to {Plan.HitDie}")" value="@rollText" disabled="@Disabled"
+                       @onchange="e => SetHpRoll(e.Value?.ToString())" />
+                <span class="muted level-prereq">d@(Plan.HitDie): 1 to @Plan.HitDie</span>
+            }
+        </div>
+    }
     @if (Plan.Features.Count > 0)
     {
         <p class="level-step-features"><b>Gains:</b> @string.Join(", ", Plan.Features.Select(f => f.Name))</p>
@@ -149,6 +166,25 @@
     [Parameter, EditorRequired] public Dictionary<string, string> Answers { get; set; } = default!;
     [Parameter] public EventCallback<string> OnChanged { get; set; }
     [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>Offers the hit die roll of this level (the answer is kept under <see cref="HpRollKey"/>); off where the
+    /// answers only fill choices a saved level still owes.</summary>
+    [Parameter] public bool AskHpRoll { get; set; }
+
+    public const string HpRollKey = "hpRoll";
+
+    private async Task SetHpMode(string? mode)
+    {
+        if (mode == "rolled") Answers[HpRollKey] = (Plan.HitDie / 2 + 1).ToString();
+        else Answers.Remove(HpRollKey);
+        await OnChanged.InvokeAsync(HpRollKey);
+    }
+
+    private async Task SetHpRoll(string? text)
+    {
+        Answers[HpRollKey] = text?.Trim() ?? "";
+        await OnChanged.InvokeAsync(HpRollKey);
+    }
 
     /// <summary>The hero's current ability totals ("STR".."CHA"); lets the ability picks refuse a score at its cap.</summary>
     [Parameter] public IReadOnlyDictionary<string, int>? Scores { get; set; }

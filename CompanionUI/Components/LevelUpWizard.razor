@@ -113,7 +113,7 @@
             </fieldset>
             @if (_plan is not null)
             {
-                <LevelStepPanel Plan="_plan" Answers="_choices" Scores="Scores()" Disabled="@Locked" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
+                <LevelStepPanel Plan="_plan" Answers="_choices" AskHpRoll="true" Scores="Scores()" Disabled="@Locked" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
                 @if (_action == FlowAction.ClassMissing)
                 {
                     <p class="error" role="alert">This class isn't in the books on file.</p>
@@ -167,6 +167,23 @@
                         </select>
                         <button type="button" class="btn btn--ghost" disabled="@(Locked || EditClass(step) == step.Class)"
                                 @onclick="() => ChangeClassAsync(step.Level)">Change class</button>
+                        @if (step.Level > 1 || _sheet.Baseline is not null)
+                        {
+                            @if (step.HpGain > 0)
+                            {
+                                <span class="muted">HP +@step.HpGain@(step.HpRoll is null ? "" : " rolled")</span>
+                            }
+                            <select aria-label="@($"HP of level {step.Level}")" value="@HpMode(step)" disabled="@Locked"
+                                    @onchange="e => ChangeHpModeAsync(step, e.Value?.ToString())">
+                                <option value="fixed">Fixed</option>
+                                <option value="rolled">Rolled</option>
+                            </select>
+                            @if (step.HpRoll is not null)
+                            {
+                                <input type="number" min="1" aria-label="@($"Hit die roll of level {step.Level}")" value="@step.HpRoll" disabled="@Locked"
+                                       @onchange="e => ChangeHpRollAsync(step, e.Value?.ToString())" />
+                            }
+                        }
                     </li>
                 }
             </ul>
@@ -473,6 +490,15 @@
         try
         {
             var step = new LevelStep { Class = _plan.Class, Choices = new Dictionary<string, string>(_choices) };
+            if (step.Choices.Remove(LevelStepPanel.HpRollKey, out var rollText) && rollText.Length > 0)
+            {
+                if (!int.TryParse(rollText, out var roll))
+                {
+                    _error = "The hit die roll must be a whole number.";
+                    return false;
+                }
+                step.HpRoll = roll;
+            }
             var result = await LevelUp.CommitStepAsync(HeroId, UserId, level - 1, step, default);
             _sheet = result.Sheet;
             _plan = null;
@@ -521,6 +547,34 @@
         var expected = _sheet.Level;
         await EditAsync(() => LevelUp.ChangeStepClassAsync(HeroId, UserId, level, newClass, expected, default),
             $"Changing the class of level {level} for hero {HeroId} failed");
+    }
+
+    private static string HpMode(LevelStep step) => step.HpRoll is null ? "fixed" : "rolled";
+
+    // Fixed -> rolled starts from the fixed value so the input has a legal number; rolled -> fixed clears the roll.
+    private async Task ChangeHpModeAsync(LevelStep step, string? mode)
+    {
+        if (Locked) return;
+        var roll = mode == "rolled" ? Math.Max(1, step.HpGain) : (int?)null;
+        await SetHpRollAsync(step.Level, roll);
+    }
+
+    private async Task ChangeHpRollAsync(LevelStep step, string? text)
+    {
+        if (Locked) return;
+        if (!int.TryParse(text, out var roll))
+        {
+            _error = "The hit die roll must be a whole number.";
+            return;
+        }
+        await SetHpRollAsync(step.Level, roll);
+    }
+
+    private async Task SetHpRollAsync(int level, int? roll)
+    {
+        var expected = _sheet.Level;
+        await EditAsync(() => LevelUp.SetHpRollAsync(HeroId, UserId, level, roll, expected, default),
+            $"Changing the HP roll of level {level} for hero {HeroId} failed");
     }
 
     private async Task StartRemove(string className)

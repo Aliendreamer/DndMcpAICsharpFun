@@ -14,7 +14,7 @@ public sealed record StepChoice(
 /// <summary>What the next level of a class gives and asks for.</summary>
 public sealed record StepPlan(
     int Level, string Class, int ClassLevel, int HpGain,
-    IReadOnlyList<FeatureGain> Features, IReadOnlyList<StepChoice> Choices, IReadOnlyList<string> Notes);
+    IReadOnlyList<FeatureGain> Features, IReadOnlyList<StepChoice> Choices, IReadOnlyList<string> Notes, int HitDie = 0);
 
 /// <summary>A recorded answer the replay could not apply.</summary>
 public sealed record DroppedChoice(int Level, string Key, string Value, string Reason);

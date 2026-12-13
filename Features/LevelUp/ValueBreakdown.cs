@@ -106,30 +106,28 @@ internal static class ValueBreakdown
     /// <summary>"Max HP 112 = Fighter d10: 10 at level 1 + 6 x 8 levels, + Constitution +4 x 9 levels, + Tough +2 x 9";
     /// null when the parts do not add up to the total.</summary>
     public static string? MaxHpText(
-        int total, int conMod, IReadOnlyList<(string Class, int Faces, bool First)> levels, int earlierLevels, int handEdit,
+        int total, int conMod, IReadOnlyList<(string Class, int Faces, bool First, int Gain)> levels, int earlierLevels, int handEdit,
         IReadOnlyList<(string Name, int Amount, int Times)> extras)
     {
-        var sum = earlierLevels + handEdit + conMod * levels.Count + extras.Sum(e => e.Amount * e.Times);
-        foreach (var l in levels) sum += l.First ? l.Faces : l.Faces / 2 + 1;
+        var sum = earlierLevels + handEdit + conMod * levels.Count + extras.Sum(e => e.Amount * e.Times) + levels.Sum(l => l.Gain);
         if (sum != total) return null;
 
         var parts = new List<string>();
         if (earlierLevels != 0) parts.Add($"earlier levels {earlierLevels}");
         foreach (var group in levels.GroupBy(l => l.Class, StringComparer.OrdinalIgnoreCase))
         {
-            var faces = group.First().Faces;
-            var text = $"{group.Key} d{faces}:";
-            var first = group.Any(l => l.First);
-            var rest = group.Count(l => !l.First);
+            var text = $"{group.Key} d{group.First().Faces}:";
+            var first = group.FirstOrDefault(l => l.First);
+            var rest = group.Where(l => !l.First).Select(l => l.Gain).ToList();
             var pieces = new List<string>();
-            if (first) pieces.Add($"{faces} at level 1");
-            if (rest > 0) pieces.Add($"{faces / 2 + 1} x {rest} level{(rest == 1 ? "" : "s")}");
+            if (group.Any(l => l.First)) pieces.Add($"{first.Gain} (level 1)");
+            if (rest.Count > 0) pieces.Add(string.Join(", ", rest));
             parts.Add($"{text} {string.Join(" + ", pieces)}");
         }
-        if (levels.Count > 0 && conMod != 0) parts.Add($"Constitution {Signed(conMod)} x {levels.Count} levels");
-        foreach (var (name, amount, times) in extras) parts.Add($"{name} {Signed(amount)} x {times}");
-        if (handEdit != 0) parts.Add($"{Signed(handEdit)} hand edit");
-        return $"Max HP {total} = {string.Join(", + ", parts)}";
+        if (levels.Count > 0 && conMod != 0) parts.Add($"Constitution {Signed(conMod)} × {levels.Count} levels");
+        foreach (var (name, amount, times) in extras) parts.Add($"{name} {Signed(amount)} × {times}");
+        if (handEdit != 0) parts.Add($"hand edit {Signed(handEdit)}");
+        return $"Max HP {total} = {string.Join(" + ", parts)}";
     }
 
     /// <summary>The engine's own breakdown for a value, when the last replay wrote one.</summary>

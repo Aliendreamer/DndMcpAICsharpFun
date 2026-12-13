@@ -248,7 +248,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 if (!gains.Any(g => string.Equals(g.Name, f.Name, StringComparison.OrdinalIgnoreCase)))
                     gains.Add(new FeatureGain(f.Name, gainName));
 
-        var plan = new StepPlan(totalLevel, className, classLevel, hp, gains, choices, notes);
+        var plan = new StepPlan(totalLevel, className, classLevel, hp, gains, choices, notes, faces);
         return new PlanContext(plan, cd, faces, informational);
 
         async Task AddClassSpecificAsync(string marker)
@@ -339,6 +339,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             Class = step.Class,
             ClassLevel = plan.ClassLevel,
             Choices = new Dictionary<string, string>(step.Choices),
+            HpRoll = step.HpRoll,
         });
         var result = await ReplayAsync(next, edition, ct);
         var bad = result.Dropped.Where(d => d.Level == plan.Level).ToList();
@@ -413,7 +414,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         }
 
         var increases = new List<(int Level, AbilityIncrease Inc)>();
-        var hpLevels = new List<(int Faces, bool First)>();
+        var hpLevels = new List<(int Faces, bool First, int? Roll)>();
         var hpClasses = new List<string>();
         // Feats the history gave the hero (and the origin feat): the ones whose books add hit points per level.
         var featsTaken = new List<string>();
@@ -463,8 +464,16 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 AddMulticlassProficiencies(w, gained);
 
             foreach (var n in plan.Notes.Where(n => ctx.Informational?.Contains(n) != true)) warnings.Add(n);
-            hpLevels.Add((ctx.Faces, level == 1 && !isBaseline));
+            var firstLevel = level == 1 && !isBaseline;
+            int? roll = firstLevel ? null : step.HpRoll;
+            if (roll is { } r && (r < 1 || r > ctx.Faces))
+            {
+                dropped.Add(new DroppedChoice(level, "hpRoll", r.ToString(), $"A d{ctx.Faces} roll is 1 to {ctx.Faces}"));
+                roll = null;
+            }
+            hpLevels.Add((ctx.Faces, firstLevel, roll));
             hpClasses.Add(cl.Class);
+            step.HpGain = firstLevel ? ctx.Faces : roll ?? ctx.Faces / 2 + 1;
             foreach (var f in plan.Features)
                 AddFeature(w, f.Name, string.IsNullOrEmpty(f.Source) ? $"{cl.Class} {cl.Level}" : $"{f.Source}, {cl.Class} {cl.Level}");
             if (level == 1 && !isBaseline) AddStartingProficiencies(w, ctx.Data);
@@ -515,8 +524,8 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         var conMod = CharacterSheet.Modifier(w.Constitution);
         var hp = isBaseline ? baselineHp + (conMod - CharacterSheet.Modifier(baselineCon)) * baselineLevel : 0;
         hp += sheet.MaxHpAdjustment;
-        foreach (var (faces, first) in hpLevels)
-            hp += first ? Math.Max(1, faces + conMod) : Math.Max(1, faces / 2 + 1 + conMod);
+        foreach (var (faces, first, rolled) in hpLevels)
+            hp += first ? Math.Max(1, faces + conMod) : Math.Max(1, (rolled ?? faces / 2 + 1) + conMod);
         var extraSources = new List<(string Name, int Amount, int Times)>();
         hp += await ExtraHitPointsAsync(w, featsTaken, edition, ct, extraSources);
         w.MaxHitPoints = hp;
@@ -532,7 +541,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                     [.. increases.Where(i => i.Inc.Key == key).Select(i => (i.Level, i.Inc.Source, i.Inc.Amount))]) is { } abilityText)
                 breakdowns[key] = abilityText;
         var hpText = ValueBreakdown.MaxHpText(
-            w.MaxHitPoints, conMod, [.. hpLevels.Select((l, i) => (hpClasses[i], l.Faces, l.First))],
+            w.MaxHitPoints, conMod, [.. hpLevels.Select((l, i) => (hpClasses[i], l.Faces, l.First, l.First ? l.Faces : l.Roll ?? l.Faces / 2 + 1))],
             isBaseline ? baselineHp + (conMod - CharacterSheet.Modifier(baselineCon)) * baselineLevel : 0,
             sheet.MaxHpAdjustment, extraSources);
         if (hpText is not null) breakdowns["maxHp"] = hpText;
@@ -589,6 +598,26 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         step.Class = target;
         var result = await ReplayAsync(w, edition, ct);
         return Forget(Relabel(result, new HashSet<int> { level }, old));
+    }
+
+    /// <summary>Sets (or clears, with null) the hit die roll of the step at <paramref name="level"/> and replays. A roll
+    /// outside 1 to the die size, or a roll for the hero's first level, is refused. Pure: returns a new sheet.</summary>
+    public async Task<ReplayResult> SetHpRollAsync(
+        CharacterSheet sheet, int level, int? roll, DndVersion edition, CancellationToken ct)
+    {
+        var w = Clone(sheet);
+        var step = w.LevelHistory.FirstOrDefault(s => s.Level == level)
+            ?? throw new ArgumentException($"Level {level} can't be edited: it is not a level taken in this app.", nameof(level));
+        if (roll is not null)
+        {
+            if (level == 1 && w.Baseline is null)
+                throw new ArgumentException("The first level always takes the full hit die.", nameof(roll));
+            var faces = (await data.GetClassAsync(step.Class, edition, ct))?.Fields.Hd?.Faces ?? 8;
+            if (roll < 1 || roll > faces)
+                throw new ArgumentException($"A d{faces} roll is 1 to {faces}.", nameof(roll));
+        }
+        step.HpRoll = roll;
+        return await ReplayAsync(w, edition, ct);
     }
 
     /// <summary>Gives every level taken in <paramref name="removed"/> to <paramref name="reassignTo"/> and replays. Choices

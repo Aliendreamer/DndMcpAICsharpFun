@@ -224,6 +224,75 @@ public sealed class LevelUpEngineTests
         a.Sheet.SkillProficiencies.Should().BeEquivalentTo(["Athletics", "Perception"]);
     }
 
+    private static async Task<CharacterSheet> Fighter2WithRollAsync(LevelUpEngine engine, int? level1Roll, int? level2Roll)
+    {
+        var first = Step("Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense"));
+        first.HpRoll = level1Roll;
+        var r = await engine.ApplyStepAsync(Practice(), first, DndVersion.Edition2014, Ct);
+        var second = Step("Fighter");
+        second.HpRoll = level2Roll;
+        return (await engine.ApplyStepAsync(r.Sheet, second, DndVersion.Edition2014, Ct)).Sheet;
+    }
+
+    [Fact]
+    public async Task HpRoll_InRange_ReplacesTheFixedValue()
+    {
+        var sheet = await Fighter2WithRollAsync(Engine(), null, 9);
+
+        sheet.MaxHitPoints.Should().Be(12 + 9 + 2);   // d10 + CON +2 at level 1, then the roll + CON
+        sheet.LevelHistory[1].HpGain.Should().Be(9);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(11)]
+    public async Task HpRoll_OutOfRange_IsRefused(int roll)
+    {
+        var engine = Engine();
+        var r = await engine.ApplyStepAsync(Practice(),
+            Step("Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense")), DndVersion.Edition2014, Ct);
+        var step = Step("Fighter");
+        step.HpRoll = roll;
+
+        await engine.Invoking(e => e.ApplyStepAsync(r.Sheet, step, DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
+    public async Task HpRoll_Null_KeepsTheFixedValue()
+    {
+        var sheet = await Fighter2WithRollAsync(Engine(), null, null);
+
+        sheet.MaxHitPoints.Should().Be(20);
+        sheet.LevelHistory[1].HpGain.Should().Be(6);
+    }
+
+    [Fact]
+    public async Task HpRoll_AtLevel1_IsIgnored()
+    {
+        var sheet = await Fighter2WithRollAsync(Engine(), 1, null);
+
+        sheet.MaxHitPoints.Should().Be(20);
+        sheet.LevelHistory[0].HpGain.Should().Be(10);
+    }
+
+    [Fact]
+    public async Task SetHpRoll_ReplaysAndKeepsTheBreakdownAddingUp()
+    {
+        var engine = Engine();
+        var sheet = await Fighter2Async(engine, Practice());
+
+        var rolled = (await engine.SetHpRollAsync(sheet, 2, 3, DndVersion.Edition2014, Ct)).Sheet;
+
+        rolled.MaxHitPoints.Should().Be(12 + 3 + 2);
+        rolled.Derived!.Breakdowns["maxHp"].Should().StartWith("Max HP 17 = Fighter d10: 10 (level 1) + 3");
+
+        var cleared = (await engine.SetHpRollAsync(rolled, 2, null, DndVersion.Edition2014, Ct)).Sheet;
+        cleared.MaxHitPoints.Should().Be(20);
+
+        await engine.Invoking(e => e.SetHpRollAsync(sheet, 2, 11, DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
+        await engine.Invoking(e => e.SetHpRollAsync(sheet, 1, 5, DndVersion.Edition2014, Ct)).Should().ThrowAsync<ArgumentException>();
+    }
+
     [Fact]
     public async Task Replay_DoesNotTouchCurrentHpOrEquipment()
     {

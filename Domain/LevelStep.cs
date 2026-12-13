@@ -34,4 +34,11 @@ public sealed class LevelStep
     public string Class { get; set; } = "";
     public int ClassLevel { get; set; }
     public Dictionary<string, string> Choices { get; set; } = new();
+
+    /// <summary>The hit die roll of this level (1 to the die size); null = the fixed average. Level 1 of a hero is
+    /// always the full die and ignores it.</summary>
+    public int? HpRoll { get; set; }
+
+    /// <summary>The hit die part this level gave (fixed value or roll, before Constitution); written by every replay.</summary>
+    public int HpGain { get; set; }
 }

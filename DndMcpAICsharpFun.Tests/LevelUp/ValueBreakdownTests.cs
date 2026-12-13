@@ -73,10 +73,13 @@ public sealed class ValueBreakdownTests
     public void MaxHpText_splits_classes_constitution_and_extras()
     {
         // Fighter d10: 10 + 6 x 8 = 58, Con +4 x 9 = 36, Tough 2 x 9 = 18 -> 112
-        var levels = new List<(string, int, bool)> { ("Fighter", 10, true) };
-        for (var i = 0; i < 8; i++) levels.Add(("Fighter", 10, false));
+        var levels = new List<(string, int, bool, int)> { ("Fighter", 10, true, 10) };
+        for (var i = 0; i < 8; i++) levels.Add(("Fighter", 10, false, 6));
         ValueBreakdown.MaxHpText(112, 4, levels, 0, 0, [("Tough", 2, 9)])
-            .Should().Be("Max HP 112 = Fighter d10: 10 at level 1 + 6 x 8 levels, + Constitution +4 x 9 levels, + Tough +2 x 9");
+            .Should().Be("Max HP 112 = Fighter d10: 10 (level 1) + 6, 6, 6, 6, 6, 6, 6, 6 + Constitution +4 × 9 levels + Tough +2 × 9");
+        levels[2] = ("Fighter", 10, false, 9);
+        ValueBreakdown.MaxHpText(115, 4, levels, 0, 0, [("Tough", 2, 9)])
+            .Should().Contain("6, 9, 6");
         ValueBreakdown.MaxHpText(113, 4, levels, 0, 0, [("Tough", 2, 9)]).Should().BeNull();
     }
 

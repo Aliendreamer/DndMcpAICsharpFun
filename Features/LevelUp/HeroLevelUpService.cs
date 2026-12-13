@@ -75,6 +75,18 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         return result;
     }
 
+    /// <summary>Sets the hit die roll of the step at <paramref name="level"/> (null = the fixed value), replays, and saves one
+    /// snapshot labelled "Edited HP roll". A roll the engine refuses throws <see cref="ArgumentException"/> and saves nothing.</summary>
+    public async Task<ReplayResult> SetHpRollAsync(
+        long heroId, long userId, int level, int? roll, int expectedLevel, CancellationToken ct)
+    {
+        var (sheet, edition) = await LoadAsync(heroId, userId);
+        EnsureCurrent(sheet, expectedLevel);
+        var result = await engine.SetHpRollAsync(await PrepareAsync(sheet, edition, ct), level, roll, edition, ct);
+        await SaveEditedAsync(heroId, userId, sheet, result, "Edited HP roll");
+        return result;
+    }
+
     /// <summary>Gives the levels of <paramref name="removed"/> to <paramref name="reassignTo"/>, replays, and saves one
     /// snapshot labelled "Edited classes".</summary>
     public async Task<ReplayResult> RemoveClassAsync(
