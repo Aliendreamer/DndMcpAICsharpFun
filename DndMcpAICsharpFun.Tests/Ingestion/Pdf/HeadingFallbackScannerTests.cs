@@ -10,21 +10,6 @@ namespace DndMcpAICsharpFun.Tests.Ingestion.Pdf;
 public sealed class HeadingFallbackScannerTests
 {
     [Fact]
-    public void HeadingDerivedToc_ProducesTypedCandidates_ForBookmarklessInput()
-    {
-        // Headings drive the category map (as in a bookmark-less PDF like the SRD).
-        var headings = new[] { new PdfStructureItem("section_header", "Barbarian", 1, 1) };
-        var tocMap = new TocCategoryMap(HeadingTocMapper.Map(headings));
-
-        // Content sits under the "Barbarian" section on page 1.
-        var inputs = new[] { new ScannerInput("Barbarian", 1, "The barbarian can enter a rage as a bonus action.") };
-
-        var candidates = new EntityCandidateScanner(NullLogger<EntityCandidateScanner>.Instance).Scan(inputs, tocMap).ToList();
-
-        candidates.Should().ContainSingle(c => c.Type == EntityType.Class);
-    }
-
-    [Fact]
     public void BookmarkDerivedToc_IsNonEmpty_SoFallbackBranchIsSkipped()
     {
         // Guards the orchestrator guard: with bookmarks present the TocCategoryMap is non-empty,

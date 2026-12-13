@@ -8,7 +8,6 @@ using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
-using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.Authority;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion.Providers;
 using DndMcpAICsharpFun.Features.Ingestion.Pdf;
@@ -307,62 +306,15 @@ internal static class ServiceCollectionExtensions
             .BindConfiguration("EntityExtraction")
             .ValidateDataAnnotations()
             .ValidateOnStart();
-        services.Configure<GroundingOptions>(configuration.GetSection("Grounding"));
-        services.AddScoped<ITier1Grounding, Tier1EmbeddingGrounding>();
-        // Extraction and grounding drive qwen3 through the keyed "ollama-ingest" OllamaApiClient (own breaker,
-        // infinite HttpClient timeout, no per-try timeout): a single extraction candidate can run for minutes.
-        // They take it EXPLICITLY (InstrumentedOllama), because the ambient IChatClient is the chat-UI
-        // transient (AddDndChat, registered later, so it wins). Nothing resolves the unkeyed singleton below
-        // (checked 2026-12-06); it is kept only as a fallback registration on the player-facing "ollama" client.
+        // Unkeyed fallback registration on the player-facing "ollama" client (nothing resolves it as of
+        // 2026-12-06; the ambient IChatClient is the chat-UI transient from AddDndChat, registered later).
         services.AddSingleton<IChatClient>(sp => sp.GetRequiredService<OllamaApiClient>());
-        services.AddSingleton<IEntityExtractionLlmClient>(sp =>
-            ActivatorUtilities.CreateInstance<OllamaEntityExtractionClient>(
-                sp, InstrumentedOllama(sp, configuration)));
-        services.AddScoped<IGroundingJudge>(sp =>
-            ActivatorUtilities.CreateInstance<QwenGroundingJudge>(
-                sp, InstrumentedOllama(sp, configuration)));
-        services.AddScoped<IGroundingCascade, GroundingCascade>();
-        services.AddSingleton(sp =>
-        {
-            var opts = sp.GetRequiredService<IOptions<EntityExtractionOptions>>().Value;
-            return new ExtractionPromptBuilder(ExtractionPromptBuilder.LoadExamples(opts.ExamplesDirectory));
-        });
-        services.AddSingleton<PartialJsonRecoverer>();
-        services.AddSingleton<SemanticChunker>();
-        services.AddSingleton<EntityFieldMerger>();
-        services.AddSingleton<EntityCandidateScanner>();
-        services.AddSingleton<StatBlockScanner>();
-        services.AddSingleton<CanonicalJsonWriter>();
-        services.AddSingleton<ExtractionErrorsFile>();
-        services.AddSingleton<ExtractionWarningsFile>();
-        services.AddSingleton<ExtractionDeclinedFile>();
-        services.AddSingleton<ExtractionRetryPolicy>();
         services.AddSingleton<EntitySchemaProvider>();
-        services.AddSingleton<ExtractionCheckpointStore>();
-        services.AddSingleton<CandidateExtractor>();
+        services.AddSingleton<CanonicalJsonWriter>();
         services.AddSingleton<EntityNameIndex>(_ =>
             new EntityNameIndex(
                 configuration["EntityExtraction:FivetoolsDataDirectory"] ?? "5etools"));
         services.AddSingleton<EntityNameMatcher>();
-        services.AddSingleton<EntityCandidateBuilder>();
-        // Tier-3 web authority referee (extraction-authority-ladder). OFF by default; the options
-        // bind from the "WebAuthorityReferee" section (or WebAuthorityReferee__* env overrides).
-        // Scoped so its by-name verdict cache lives for one extraction run — long enough to dedup a
-        // re-extract of the same book, short enough not to pin a typed HttpClient for the process
-        // lifetime. It flows into EntityExtractionRunner via that runner's optional ctor parameter.
-        services.AddOptions<WebAuthorityRefereeOptions>()
-            .BindConfiguration("WebAuthorityReferee")
-            .ValidateOnStart();
-        services.AddScoped<IWebAuthorityReferee, WebAuthorityReferee>();
-        // Scoped, not Singleton: EntityExtractionRunner now depends on IGroundingCascade, which is
-        // Scoped (it in turn depends on the Scoped ITier1Grounding/IGroundingJudge). A Singleton
-        // cannot consume a Scoped service without becoming a captive dependency. Its only consumer,
-        // IEntityExtractionOrchestrator, is already Scoped, so this is a safe lifetime change.
-        services.AddScoped<EntityExtractionRunner>();
-        // The post-loop decline-recovery phase (official books only) — rebinds a declined
-        // candidate to the Rule/Lore union via the same runner, gated by the same grounding
-        // cascade. Scoped because it depends on the Scoped EntityExtractionRunner.
-        services.AddScoped<DeclineRecovery>();
         services.AddSingleton<IReadOnlyDictionary<EntityType, EntityBackfillService>>(sp =>
         {
             var registry = sp.GetRequiredService<BookSourceRegistry>();
@@ -396,7 +348,6 @@ internal static class ServiceCollectionExtensions
         });
         // Startup guard (Task 6, surface c): warns per official book below 100% coverage; non-fatal.
         services.AddHostedService<FivetoolsCoverageHealthCheck>();
-        services.AddScoped<IEntityExtractionOrchestrator, EntityExtractionOrchestrator>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Admin.CanonicalValidationService>();
         services.AddScoped<DndMcpAICsharpFun.Features.Admin.NeedsReviewService>();
         services.AddScoped<DndMcpAICsharpFun.Features.Admin.Review.EntityReviewService>();
@@ -405,13 +356,6 @@ internal static class ServiceCollectionExtensions
         services.AddScoped<DndMcpAICsharpFun.Features.Admin.BookRegistrationService>();
         return services;
     }
-
-    // The long-timeout Ollama client wrapped with call telemetry, for the non-chat model consumers.
-    private static IChatClient InstrumentedOllama(IServiceProvider sp, IConfiguration configuration) =>
-        ((IChatClient)sp.GetRequiredKeyedService<OllamaApiClient>(OllamaClientKeys.Ingest)).AsBuilder()
-            .UseAiTelemetry(sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(),
-                configuration.GetSection("OpenTelemetry").Get<OpenTelemetryOptions>()?.AiSensitiveData ?? false)
-            .Build();
 
     internal static IServiceCollection AddObservability(this IServiceCollection services, IConfiguration configuration)
     {

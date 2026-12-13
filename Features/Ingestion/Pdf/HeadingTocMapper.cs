@@ -6,10 +6,9 @@ namespace DndMcpAICsharpFun.Features.Ingestion.Pdf;
 
 public static class HeadingTocMapper
 {
-    // Categories that EntityCandidateScanner.MapCategoryToEntityType maps to a concrete EntityType.
+    // The categories that map to a concrete EntityType.
     // Only these "confident" categories are emitted, so keyword-less sub-headings (which classify to
-    // Rule) are dropped and do not reset the surrounding page-range category. Keep in sync with
-    // EntityCandidateScanner.MapCategoryToEntityType.
+    // Rule) are dropped and do not reset the surrounding page-range category.
     private static readonly FrozenSet<ContentCategory> Confident = new HashSet<ContentCategory>
     {
         ContentCategory.Spell, ContentCategory.Monster, ContentCategory.Class, ContentCategory.Race,

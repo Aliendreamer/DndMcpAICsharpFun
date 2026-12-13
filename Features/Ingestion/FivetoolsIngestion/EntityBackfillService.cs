@@ -27,16 +27,6 @@ public sealed record EntityBackfillResult(
     bool SkippedProgrammatic = false);
 
 /// <summary>
-/// Result of the precision-flag operation: which canonical entities (from <see cref="EntityBackfillResult.ExtraUnknown"/>)
-/// had <c>NeedsReview</c> newly set true and the canonical rewritten.  Never deletes an entity and never
-/// touches <see cref="EntityBackfillResult.ExtraOtherSource"/> entities.
-/// </summary>
-public sealed record EntityFlagResult(
-    bool HasSourceKey,
-    string? CanonicalPath,
-    IReadOnlyList<string> Flagged);
-
-/// <summary>
 /// Diffs a book's canonical entities of a given <see cref="IFivetoolsBackfillProvider.Type"/> against the
 /// 5etools roster for that type and the book's source key. Its <see cref="ComputeAsync"/> is the recall
 /// check (report only); applying <see cref="EntityBackfillResult.ToAppend"/> is the gap-only, idempotent
@@ -173,47 +163,5 @@ public sealed class EntityBackfillService
         return new EntityBackfillResult(
             true, canonicalPath, toAppend, alreadyPresent, missing, extra, grounded, backfilled,
             extraOtherSource, extraUnknown);
-    }
-
-    /// <summary>
-    /// Precision-flag operation: computes <see cref="EntityBackfillResult.ExtraUnknown"/> and sets
-    /// <c>NeedsReview = true</c> on each matching canonical entity, rewriting the canonical via
-    /// <paramref name="writer"/> (the same write path as the backfill apply).  Gap-only: an entity whose
-    /// <c>NeedsReview</c> is already true is left alone (not re-flagged, not re-written unnecessarily).
-    /// Never deletes an entity and never touches <see cref="EntityBackfillResult.ExtraOtherSource"/> entities.
-    /// </summary>
-    public async Task<EntityFlagResult> FlagUnknownAsync(IngestionRecord record, CanonicalJsonWriter writer, CancellationToken ct)
-    {
-        var result = await ComputeAsync(record, ct);
-        if (!result.HasSourceKey)
-            return new EntityFlagResult(false, null, Array.Empty<string>());
-
-        if (result.CanonicalPath is null || !File.Exists(result.CanonicalPath))
-            return new EntityFlagResult(true, result.CanonicalPath, Array.Empty<string>());
-
-        var unknown = new HashSet<string>(result.ExtraUnknown, StringComparer.Ordinal);
-        if (unknown.Count == 0)
-            return new EntityFlagResult(true, result.CanonicalPath, Array.Empty<string>());
-
-        var file = await _loader.LoadAsync(result.CanonicalPath, ct);
-        var flagged = new List<string>();
-        var entities = new List<EntityEnvelope>(file.Entities.Count);
-        foreach (var e in file.Entities)
-        {
-            if (e.Type == _provider.Type && !e.NeedsReview && unknown.Contains(e.Name))
-            {
-                flagged.Add(e.Name);
-                entities.Add(e with { NeedsReview = true });
-            }
-            else
-            {
-                entities.Add(e);
-            }
-        }
-
-        if (flagged.Count > 0)
-            await writer.WriteAsync(result.CanonicalPath, file with { Entities = entities }, ct);
-
-        return new EntityFlagResult(true, result.CanonicalPath, flagged);
     }
 }

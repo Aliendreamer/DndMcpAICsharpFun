@@ -86,9 +86,6 @@ public sealed class ProgrammaticGuardTests : IDisposable
         result.SkippedProgrammatic.Should().BeTrue();
         result.ToAppend.Should().BeEmpty();
         result.ExtraUnknown.Should().BeEmpty();
-
-        var flag = await svc.FlagUnknownAsync(Record(), new CanonicalJsonWriter(), CancellationToken.None);
-        flag.Flagged.Should().BeEmpty();
     }
 
     [Fact]
