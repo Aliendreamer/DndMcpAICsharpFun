@@ -39,9 +39,9 @@ else
             <p class="error">No rulebooks for this edition are selected — rules answers will have nothing to draw on.</p>
         }
 
-        <PageTabs Tabs="_tabs" Active="@_tab" ActiveChanged="t => _tab = t" />
+        <PageTabs Tabs="Tabs" Active="@ActiveTab" ActiveChanged="t => _tab = t" />
 
-        @if (_tab == "Party")
+        @if (ActiveTab == PartyTab)
         {
             <div class="entity-grid party-grid">
                 @foreach (var hero in _heroes)
@@ -74,7 +74,72 @@ else
                 }
             </div>
         }
-        else if (_tab == "Notes")
+        else if (ActiveTab == BastionsTab)
+        {
+            <div class="campaign-tab">
+                <label class="checkbox-label">
+                    <input type="checkbox" checked="@_campaign.UsesBastions" @onchange="OnUsesBastionsChangedAsync" />
+                    This campaign uses Bastions
+                </label>
+                @if (!string.IsNullOrEmpty(_bastionError))
+                {
+                    <p class="error">@_bastionError</p>
+                }
+                @if (!_campaign.UsesBastions)
+                {
+                    <p class="muted">Turns are off — tick 'This campaign uses Bastions' above.</p>
+                }
+                <div class="entity-grid">
+                    @foreach (var b in _bastions)
+                    {
+                        <div class="entity-card @(_campaign.UsesBastions ? "" : "muted")">
+                            <a class="entity-card-name" href="/bastions/@b.Id">@b.Name</a>
+                            <span class="entity-card-line">@(b.HeroNames.Count == 0 ? "No heroes linked" : string.Join(", ", b.HeroNames))</span>
+                            <span class="entity-card-stats">
+                                Special @b.SpecialUsed / @b.SpecialTotal@(b.SpecialFlagged > 0 ? $" · {b.SpecialFlagged} flagged" : "")
+                                · Day @b.Day · Stores @b.StoreItems
+                            </span>
+                            @if (_removing == b.Id)
+                            {
+                                <span class="entity-card-meta">Remove @b.Name from this campaign? The Bastion, its heroes, facilities, Stores and turn log are kept; its Turns tab hides.</span>
+                                <span>
+                                    <button @onclick="() => DetachAsync(b)">Remove</button>
+                                    <button @onclick="() => _removing = null">Cancel</button>
+                                </span>
+                            }
+                            else
+                            {
+                                <button @onclick="() => _removing = b.Id">Remove from campaign</button>
+                            }
+                        </div>
+                    }
+                    <div class="entity-card add-card">
+                        <span class="entity-card-name">+ Add Bastion</span>
+                        @if (_attachable.Count == 0)
+                        {
+                            <span class="muted">No free Bastion to add.</span>
+                        }
+                        else
+                        {
+                            <select @bind="_attachId">
+                                <option value="0">Pick a Bastion</option>
+                                @foreach (var a in _attachable)
+                                {
+                                    <option value="@a.Id" disabled="@(a.Reason is not null)">@a.Name@(a.Reason is null ? "" : $" — {a.Reason}")</option>
+                                }
+                            </select>
+                            <button disabled="@(_attachId == 0)" @onclick="AttachAsync">Add</button>
+                        }
+                    </div>
+                    <div class="entity-card add-card">
+                        <span class="entity-card-name">New Bastion for this campaign</span>
+                        <input @bind="_newBastionName" placeholder="Bastion name" maxlength="@DndMcpAICsharpFun.Features.Bastions.BastionService.MaxNameLength" />
+                        <button @onclick="CreateBastionAsync">Create</button>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (ActiveTab == NotesTab)
         {
         <div class="campaign-tab">
         <div class="notes-list">
@@ -151,28 +216,6 @@ else
                 </select>
             </label>
 
-            @if (_edition == DndVersion.Edition2024 && _campaign.Edition == DndVersion.Edition2024)
-            {
-                <label class="checkbox-label">
-                    <input type="checkbox" checked="@_campaign.UsesBastions" @onchange="OnUsesBastionsChangedAsync" />
-                    This campaign uses Bastions
-                </label>
-                @if (_campaign.UsesBastions)
-                {
-                    <div class="sheet-section">
-                        <h3>Bastions</h3>
-                        @if (_bastions.Count == 0)
-                        {
-                            <p class="muted">No Bastion is tied to this campaign yet. Pick this campaign on a Bastion's edit page.</p>
-                        }
-                        @foreach (var b in _bastions)
-                        {
-                            <p><a href="/bastions/@b.Id">@b.Name</a></p>
-                        }
-                    </div>
-                }
-            }
-
             @if (!string.IsNullOrEmpty(_booksError))
             {
                 <p class="error">@_booksError</p>
@@ -215,8 +258,19 @@ else
 @code {
     [Parameter] public long Id { get; set; }
 
-    private static readonly string[] _tabs = ["Party", "Notes", "Settings & books"];
-    private string _tab = "Party";
+    private const string PartyTab = "Party";
+    private const string NotesTab = "Notes";
+    private const string BastionsTab = "Bastions";
+    private const string SettingsTab = "Settings & books";
+
+    private string _tab = PartyTab;
+
+    private bool BastionsAvailable => _campaign?.Edition == DndVersion.Edition2024;
+
+    // Bastions are 2024 rules: the tab disappears (and the page falls back to Party) when the edition is not 2024.
+    private string[] Tabs => BastionsAvailable ? [PartyTab, NotesTab, BastionsTab, SettingsTab] : [PartyTab, NotesTab, SettingsTab];
+
+    private string ActiveTab => _tab == BastionsTab && !BastionsAvailable ? PartyTab : _tab;
     private Campaign? _campaign;
     private List<Hero> _heroes = [];
     private long _userId;
@@ -227,7 +281,12 @@ else
     private string _newHeroName = "";
     private string _addHeroError = "";
 
-    private List<DndMcpAICsharpFun.Features.Bastions.BastionLink> _bastions = [];
+    private List<DndMcpAICsharpFun.Features.Bastions.BastionSummary> _bastions = [];
+    private List<DndMcpAICsharpFun.Features.Bastions.AttachableBastion> _attachable = [];
+    private string _bastionError = "";
+    private long? _removing;
+    private long _attachId;
+    private string _newBastionName = "";
 
     private List<Note> _notes = [];
     private bool _showAddNote;
@@ -259,16 +318,48 @@ else
         await LoadBastionsAsync();
     }
 
-    private async Task LoadBastionsAsync() =>
-        _bastions = _campaign is { UsesBastions: true }
-            ? await BastionSvc.ListForCampaignAsync(Id, _userId)
-            : [];
+    private async Task LoadBastionsAsync()
+    {
+        if (!BastionsAvailable)
+        {
+            _bastions = [];
+            _attachable = [];
+            return;
+        }
+        _bastions = await BastionSvc.ListForCampaignSummariesAsync(Id, _userId);
+        _attachable = await BastionSvc.ListAttachableAsync(Id, _userId);
+        _removing = null;
+        _attachId = 0;
+    }
 
     private async Task OnUsesBastionsChangedAsync(ChangeEventArgs e)
     {
         await CampaignRepo.SetUsesBastionsAsync(Id, _userId, e.Value is true);
         _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
         await LoadBastionsAsync();
+    }
+
+    private async Task DetachAsync(DndMcpAICsharpFun.Features.Bastions.BastionSummary b)
+    {
+        _bastionError = await BastionSvc.DetachFromCampaignAsync(b.Id, _userId, b.Version) ?? "";
+        await LoadBastionsAsync();
+    }
+
+    private async Task AttachAsync()
+    {
+        _bastionError = await BastionSvc.AttachToCampaignAsync(_attachId, Id, _userId) ?? "";
+        await LoadBastionsAsync();
+    }
+
+    private async Task CreateBastionAsync()
+    {
+        var (bastion, error) = await BastionSvc.CreateForCampaignAsync(_userId, _newBastionName, Id);
+        if (bastion is null)
+        {
+            _bastionError = error ?? "";
+            return;
+        }
+        Nav.NavigateTo($"/bastions/{bastion.Id}?edit=True");
     }
 
     private async Task OnSettingChangedAsync(ChangeEventArgs e)
@@ -311,6 +402,7 @@ else
             await CampaignRepo.SetBooksAsync(Id, _userId, _edition, _bookKeys.ToList());
             _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
             _booksError = "";
+            await LoadBastionsAsync();
         }
         catch (ArgumentException ex)
         {

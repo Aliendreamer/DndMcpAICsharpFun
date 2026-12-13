@@ -20,7 +20,10 @@ public sealed record BastionLink(long Id, string Name);
 /// <summary>One row of the Bastions list.</summary>
 public sealed record BastionSummary(
     long Id, string Name, IReadOnlyList<string> HeroNames, string? CampaignName, int SpecialUsed, int SpecialTotal,
-    int SpecialFlagged = 0);
+    int SpecialFlagged = 0, long? CampaignId = null, int Day = 0, int StoreItems = 0, uint Version = 0);
+
+/// <summary>A Bastion that could be attached to a campaign; <see cref="Reason"/> says why it cannot (null = it can).</summary>
+public sealed record AttachableBastion(long Id, string Name, string? Reason);
 
 /// <summary>A loaded Bastion with its working copy: pages edit <see cref="Draft"/> through <see cref="BastionService"/>
 /// and the plan follows; <see cref="Saved"/> is what the database holds.</summary>
@@ -108,9 +111,70 @@ public sealed class BastionService(
             rows.Add(new BastionSummary(
                 b.Id, b.Name, ctx.Heroes.Select(h => h.Name).ToList(), ctx.CampaignName,
                 ctx.Plan.Slots.Sum(s => s.Used), ctx.Plan.Slots.Sum(s => s.Total),
-                ctx.Plan.Picks.Count(p => p.Special && p.Unqualified)));
+                ctx.Plan.Picks.Count(p => p.Special && p.Unqualified),
+                b.CampaignId, b.Day, b.Stores.Sum(s => s.Quantity), b.Version));
         }
         return rows;
+    }
+
+    /// <summary>The list-page summaries of the user's Bastions tied to one campaign (empty when it is not the user's).</summary>
+    public async Task<List<BastionSummary>> ListForCampaignSummariesAsync(long campaignId, long userId, CancellationToken ct = default) =>
+        (await ListAsync(userId, ct)).Where(b => b.CampaignId == campaignId).ToList();
+
+    /// <summary>The user's Bastions that are tied to no campaign. One whose linked heroes are not all in the campaign
+    /// carries the reason it cannot be attached (the same rule <see cref="AttachToCampaignAsync"/> enforces).</summary>
+    public async Task<List<AttachableBastion>> ListAttachableAsync(long campaignId, long userId)
+    {
+        var campaign = await campaigns.GetByIdAsync(campaignId, userId);
+        if (campaign is null) return [];
+        var allHeroes = await heroes.GetAllByUserAsync(userId);
+        var result = new List<AttachableBastion>();
+        foreach (var b in (await bastions.ListAsync(userId)).Where(b => b.CampaignId is null))
+        {
+            var outside = (await bastions.ListHeroIdsAsync(b.Id, userId))
+                .Select(id => allHeroes.FirstOrDefault(h => h.Hero.Id == id)?.Hero)
+                .FirstOrDefault(h => h is not null && h.CampaignId != campaignId);
+            var reason = campaign.Edition != DndVersion.Edition2024 ? LinkMessage(LinkResult.WrongEdition)
+                : outside is not null ? $"{outside.Name} is not in this campaign" : null;
+            result.Add(new AttachableBastion(b.Id, b.Name, reason));
+        }
+        return result.OrderBy(b => b.Name).ToList();
+    }
+
+    /// <summary>Ties a free Bastion to one of the user's 2024 campaigns. The repository enforces ownership, edition and
+    /// that every linked hero is in the campaign.</summary>
+    public async Task<string?> AttachToCampaignAsync(long bastionId, long campaignId, long userId)
+    {
+        var row = await bastions.GetAsync(bastionId, userId);
+        if (row is null) return BastionRepository.NotFoundMessage;
+        if (row.CampaignId is not null && row.CampaignId != campaignId) return "That Bastion is already tied to another campaign.";
+        var result = await bastions.SetCampaignAsync(bastionId, campaignId, userId, row.Version);
+        return result == LinkResult.Ok ? null : LinkMessage(result);
+    }
+
+    /// <summary>Unties a Bastion from its campaign; heroes, Stores and turns are kept. <paramref name="expectedVersion"/>
+    /// is the version the page showed (stale pages are refused).</summary>
+    public async Task<string?> DetachFromCampaignAsync(long bastionId, long userId, uint? expectedVersion = null)
+    {
+        var result = await bastions.SetCampaignAsync(bastionId, null, userId, expectedVersion);
+        return result == LinkResult.Ok ? null : LinkMessage(result);
+    }
+
+    /// <summary>Creates a Bastion already tied to the user's 2024 campaign.</summary>
+    public async Task<(Bastion? Bastion, string? Error)> CreateForCampaignAsync(long userId, string name, long campaignId)
+    {
+        if (ValidateName(name) is { } invalid) return (null, invalid);
+        var campaign = await campaigns.GetByIdAsync(campaignId, userId);
+        if (campaign is null) return (null, LinkMessage(LinkResult.NotFound));
+        if (campaign.Edition != DndVersion.Edition2024) return (null, LinkMessage(LinkResult.WrongEdition));
+        var created = await bastions.CreateAsync(userId, name.Trim(), MinFunLevel);
+        var result = await bastions.SetCampaignAsync(created.Id, campaignId, userId);
+        if (result != LinkResult.Ok)
+        {
+            await bastions.DeleteAsync(created.Id, userId);
+            return (null, LinkMessage(result));
+        }
+        return (await bastions.GetAsync(created.Id, userId), null);
     }
 
     /// <summary>Creates a Bastion in fun mode at level 5 with nothing picked yet; null when the name is blank.</summary>
