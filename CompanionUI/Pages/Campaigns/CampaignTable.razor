@@ -18,7 +18,7 @@ else
 {
     <div class="campaign-table">
         <div class="table-head">
-            <a href="/campaigns/@Id">← @_campaign.Name</a>
+            <Breadcrumbs Items="@([("Campaigns", "/campaigns"), (_campaign.Name, $"/campaigns/{Id}"), ("Game table", null)])" />
             <h1>Game table</h1>
         </div>
 

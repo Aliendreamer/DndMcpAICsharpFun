@@ -20,7 +20,7 @@
 @if (_notFound)
 {
     <div class="hero-detail">
-        <nav><a href="/heroes">← Heroes</a></nav>
+        <Breadcrumbs Items="@([("Heroes", "/heroes"), ("Not found", null)])" />
         <p>Hero not found</p>
     </div>
 }
@@ -33,25 +33,14 @@ else
     var sheet = _editMode ? _editSheet : (_viewingSnapshot?.Sheet ?? _hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
     var readOnly = !_editMode;
     <div class="hero-detail">
-        @if (_editMode)
-        {
-            <nav><button type="button" class="back-link" @onclick="CancelEdit">← Back to @_hero.Name</button></nav>
-        }
-        else if (_hero.CampaignId is long backCampaignId)
-        {
-            <nav><a href="/campaigns/@backCampaignId">← Campaign</a></nav>
-        }
-        else
-        {
-            <nav><a href="/heroes">← Heroes</a></nav>
-        }
+        <Breadcrumbs Items="Crumbs()" />
 
         <div class="page-head">
             <h1>@_hero.Name</h1>
             @if (!_editMode)
             {
                 <div class="page-head-actions">
-                    <button type="button" disabled="@_enteringEdit" @onclick="EnterEdit">@(_enteringEdit ? "Loading…" : "Edit")</button>
+                    <button type="button" disabled="@_enteringEdit" @onclick="OpenEdit">@(_enteringEdit ? "Loading…" : "Edit")</button>
                     @if (!_confirmDelete)
                     {
                         <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="StartDelete">Delete hero</button>
@@ -592,7 +581,40 @@ else
 
     // The same component instance serves /heroes/1 then /heroes/2: everything is reset and the hero is loaded
     // through the ownership check before anything else (snapshot list, saves) can touch the new id.
+    // Edit mode lives in the URL (?edit=true) so the browser's Back button and the breadcrumbs return to the hero.
+    [SupplyParameterFromQuery(Name = "edit")] public bool Edit { get; set; }
+
+    // The hero's own page: this URL without the edit flag.
+    private string HeroPath => Nav.GetUriWithQueryParameter("edit", (string?)null);
+
     protected override async Task OnParametersSetAsync()
+    {
+        await LoadHeroAsync();
+        if (_hero is null || _notFound) return;
+        if (Edit && !_editMode) await EnterEdit();
+        else if (!Edit && _editMode) LeaveEdit();
+    }
+
+    private List<(string Label, string? Href)> Crumbs()
+    {
+        var items = new List<(string Label, string? Href)>();
+        if (_hero?.CampaignId is long campaignId)
+        {
+            items.Add(("Campaigns", "/campaigns"));
+            items.Add((_campaignName, $"/campaigns/{campaignId}"));
+        }
+        else
+        {
+            items.Add(("Heroes", "/heroes"));
+        }
+        items.Add((_hero?.Name ?? "Hero", HeroPath));
+        if (_editMode) items.Add(("Edit", null));
+        return items;
+    }
+
+    private void OpenEdit() => Nav.NavigateTo(Nav.GetUriWithQueryParameter("edit", true));
+
+    private async Task LoadHeroAsync()
     {
         if (_loadedHeroId == HeroId) return;
         _loadedHeroId = HeroId;
@@ -765,7 +787,9 @@ else
     private static string HandEditNote(int adjustment) =>
         adjustment == 0 ? "" : $" (includes {(adjustment > 0 ? "+" : "")}{adjustment} hand edit)";
 
-    private void CancelEdit() { _editMode = false; _showSavePrompt = false; _saveError = ""; }
+    private void LeaveEdit() { _editMode = false; _showSavePrompt = false; _saveError = ""; }
+    // Back to the hero's page, replacing the edit entry so Back then goes where the player came from.
+    private void CancelEdit() => Nav.NavigateTo(HeroPath, replace: true);
     private void ShowSavePrompt() => _showSavePrompt = true;
     private void HideSavePrompt() => _showSavePrompt = false;
     private void AddFeature() => _editSheet.Features.Add(new CharacterFeature());
@@ -792,6 +816,7 @@ else
             // the saved sheet is new, so an earlier critique no longer describes it
             _critique = null;
             _critiqueError = null;
+            Nav.NavigateTo(HeroPath, replace: true);
         }
         catch (Exception ex)
         {

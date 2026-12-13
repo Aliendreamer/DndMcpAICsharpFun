@@ -1,0 +1,22 @@
+@* The page's trail: every item but the last is a link; the last is the current page. *@
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+    <ol>
+        @for (var i = 0; i < Items.Count; i++)
+        {
+            var (label, href) = Items[i];
+            if (i == Items.Count - 1 || href is null)
+            {
+                <li aria-current="@(i == Items.Count - 1 ? "page" : null)">@label</li>
+            }
+            else
+            {
+                <li><a href="@href">@label</a></li>
+            }
+        }
+    </ol>
+</nav>
+
+@code {
+    /// <summary>(label, link) from the top level down; the last item is the current page and is not a link.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<(string Label, string? Href)> Items { get; set; } = [];
+}

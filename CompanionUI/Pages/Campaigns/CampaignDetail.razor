@@ -22,7 +22,7 @@
 else
 {
     <div class="campaign-detail">
-        <nav><a href="/campaigns">← Campaigns</a></nav>
+        <Breadcrumbs Items="@([("Campaigns", "/campaigns"), (_campaign.Name, null)])" />
         <div class="page-head">
             <h1>@_campaign.Name</h1>
             <p class="run-session"><a class="button" href="/campaigns/@Id/table">▶ Run session</a></p>

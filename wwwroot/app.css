@@ -712,9 +712,13 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
     .sheet-columns { display: flex; flex-direction: column; overflow-y: auto; }
     .sheet-col { overflow: visible; }
 }
-.hero-detail > nav a { color: var(--arcane); font-size: var(--fs-sm); }
-.hero-detail > nav .back-link { background: none; border: 0; padding: 0; color: var(--arcane); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
-.hero-detail > nav .back-link:hover { text-decoration: underline; }
+/* shared: breadcrumbs (Breadcrumbs.razor) */
+.breadcrumbs ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); font-size: var(--fs-sm); }
+.breadcrumbs li { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.breadcrumbs li + li::before { content: "›"; color: var(--muted); margin-right: var(--s2); }
+.breadcrumbs a { color: var(--arcane); text-decoration: none; }
+.breadcrumbs a:hover { text-decoration: underline; }
+.breadcrumbs li[aria-current="page"] { color: var(--text); }
 
 /* the flex gap already spaces the header, tabs and sections */
 .hero-detail .page-head { margin-bottom: 0; }
