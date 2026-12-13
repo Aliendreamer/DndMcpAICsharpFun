@@ -7,6 +7,8 @@ namespace DndMcpAICsharpFun.Features.Auth;
 
 public sealed class UserRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider clock)
 {
+    private static readonly TimeSpan SignInStampInterval = TimeSpan.FromMinutes(5);
+
     private readonly TimeProvider _clock = clock;
 
     /// <summary>Finds a local service user (e.g. <c>eval</c>): only rows with NO Keycloak subject match, so a Keycloak account sharing the name is never picked.</summary>
@@ -60,11 +62,18 @@ public sealed class UserRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
             }
         }
 
-        await db.Users.Where(u => u.Id == existing.Id)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(u => u.Username, username)
-                .SetProperty(u => u.Email, email)
-                .SetProperty(u => u.LastSignInAt, now), ct);
+        // Refused (non-Active) accounts are never stamped; active ones are written at most every SignInStampInterval
+        // unless the profile changed, so a busy MCP client does not cost one UPDATE per request.
+        var stale = existing.LastSignInAt is not { } last || now - last >= SignInStampInterval;
+        var profileChanged = existing.Username != username || existing.Email != email;
+        if (existing.Status == UserStatus.Active && (stale || profileChanged))
+        {
+            await db.Users.Where(u => u.Id == existing.Id)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.Username, username)
+                    .SetProperty(u => u.Email, email)
+                    .SetProperty(u => u.LastSignInAt, now), ct);
+        }
         return new UpsertResult(existing.Id, existing.Status);
     }
 

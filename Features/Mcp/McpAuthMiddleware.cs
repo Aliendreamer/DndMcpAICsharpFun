@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 
 using Microsoft.AspNetCore.Authentication;
@@ -12,7 +13,7 @@ using ModelContextProtocol.AspNetCore.Authentication;
 namespace DndMcpAICsharpFun.Features.Mcp;
 
 public sealed class McpAuthMiddleware(
-    RequestDelegate next, IOptions<McpOptions> options, McpApiKeyRepository keys, TimeProvider time)
+    RequestDelegate next, IOptions<McpOptions> options, McpApiKeyRepository keys, TimeProvider time, UserStatusCache status)
 {
     private const string HeaderName = "X-Mcp-Api-Key";
     private readonly string _apiKey = options.Value.ApiKey;
@@ -52,6 +53,12 @@ public sealed class McpAuthMiddleware(
             return;
         }
 
+        if (!await status.IsActiveAsync(personal.UserId, ctx.RequestAborted))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
         // A key whose LastUsedAt is under a minute old needs no UPDATE: one round trip for a fresh key.
         if (personal.LastUsedAt is not { } last || time.GetUtcNow() - last >= McpApiKeyRepository.TouchInterval)
             await keys.TouchAsync(personal.Id);
@@ -74,11 +81,17 @@ public sealed class McpAuthMiddleware(
         }
 
         var users = ctx.RequestServices.GetRequiredService<UserRepository>();
-        var userId = (await users.UpsertByKeycloakSubjectAsync(
+        var upsert = await users.UpsertByKeycloakSubjectAsync(
             sub,
             principal.FindFirstValue("preferred_username") ?? sub,
             principal.FindFirstValue("email"),
-            ctx.RequestAborted)).UserId;
+            ctx.RequestAborted);
+        if (upsert.Status != UserStatus.Active)
+        {
+            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+        var userId = upsert.UserId;
         ctx.Items[McpCaller.ItemKey] = new McpCallerInfo(McpCallerKind.User, userId);
         ctx.User = Principal($"mcp-user:{userId}");
         await next(ctx);

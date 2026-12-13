@@ -5,6 +5,7 @@ using System.Text.Json;
 
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Mcp;
@@ -127,6 +128,21 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
         user.Username.Should().Be(KeycloakFixture.AdminUser);
         (await res.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
             .Should().Be($"User:{user.Id}:mcp-user:{user.Id}");
+    }
+
+    [Theory]
+    [InlineData(UserStatus.Disabled)]
+    [InlineData(UserStatus.Deleted)]
+    public async Task ValidToken_OfInactiveUser_Is401(UserStatus status)
+    {
+        var token = await kc.GetAccessTokenAsync("dnd-test", KeycloakFixture.AdminUser, TestContext.Current.CancellationToken);
+        (await CallAsync(token)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var id = (await new UserRepository(new TestDb(pg), TimeProvider.System)
+            .FindBySubjectAsync(Subject(token), TestContext.Current.CancellationToken))!.Id;
+        await new UserRepository(new TestDb(pg), TimeProvider.System)
+            .SetStatusAsync(id, status, null, null, TestContext.Current.CancellationToken);
+
+        (await CallAsync(token)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]

@@ -1,5 +1,7 @@
 using System.Security.Claims;
 
+using DndMcpAICsharpFun.Domain;
+
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
@@ -22,6 +24,21 @@ public static class KeycloakSignIn
         await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     }
 
+    /// <summary>Cookie validation: the legacy-marker check first, then rejects (and signs out) a user who is no longer Active.</summary>
+    public static async Task ValidateCookieAsync(CookieValidatePrincipalContext context)
+    {
+        await RejectLegacyCookieAsync(context);
+        if (context.Principal is null) return;
+        if (!long.TryParse(context.Principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ||
+            !await context.HttpContext.RequestServices.GetRequiredService<UserStatusCache>()
+                .IsActiveAsync(id, context.HttpContext.RequestAborted))
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        }
+    }
+
+    /// <summary>Maps a Keycloak principal to the local one; throws <see cref="AccountInactiveException"/> when the account is Disabled or Deleted.</summary>
     public static async Task<ClaimsPrincipal> ToLocalPrincipalAsync(ClaimsPrincipal keycloak, UserRepository users, CancellationToken ct)
     {
         var sub = keycloak.FindFirstValue("sub") ?? keycloak.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -32,7 +49,10 @@ public static class KeycloakSignIn
         if (string.IsNullOrWhiteSpace(username)) username = sub;
         var email = keycloak.FindFirstValue("email");
 
-        var id = (await users.UpsertByKeycloakSubjectAsync(sub, username, email, ct)).UserId;
+        var upsert = await users.UpsertByKeycloakSubjectAsync(sub, username, email, ct);
+        if (upsert.Status != UserStatus.Active)
+            throw new AccountInactiveException(upsert.Status);
+        var id = upsert.UserId;
 
         var identity = new ClaimsIdentity(CookieAuthenticationDefaults.AuthenticationScheme, ClaimTypes.Name, ClaimTypes.Role);
         identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, id.ToString()));

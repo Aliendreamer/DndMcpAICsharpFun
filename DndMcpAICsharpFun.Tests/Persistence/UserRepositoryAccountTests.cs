@@ -104,4 +104,35 @@ public sealed class UserRepositoryAccountTests(PostgresFixture pg) : IAsyncLifet
         result.Status.Should().Be(UserStatus.Disabled);
         (await _repo.GetStatusAsync(id, Ct)).Should().Be(UserStatus.Disabled);
     }
+
+    [Fact]
+    public async Task Upsert_of_disabled_user_does_not_stamp_last_sign_in()
+    {
+        var id = await _repo.CreateLinkedAsync("s1", "carl", null, Ct);
+        await _repo.SetStatusAsync(id, UserStatus.Disabled, null, null, Ct);
+
+        await _repo.UpsertByKeycloakSubjectAsync("s1", "carl", null, Ct);
+
+        (await _repo.GetAsync(id, Ct))!.LastSignInAt.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Upsert_throttles_the_write_unless_profile_changed_or_stale()
+    {
+        var id = (await _repo.UpsertByKeycloakSubjectAsync("s1", "carl", "c@x", Ct)).UserId;
+        (await _repo.GetAsync(id, Ct))!.LastSignInAt.Should().Be(Now);
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await _repo.UpsertByKeycloakSubjectAsync("s1", "carl", "c@x", Ct);
+        (await _repo.GetAsync(id, Ct))!.LastSignInAt.Should().Be(Now, "unchanged profile within 5 minutes needs no write");
+
+        await _repo.UpsertByKeycloakSubjectAsync("s1", "carl", "new@x", Ct);
+        var changed = (await _repo.GetAsync(id, Ct))!;
+        changed.Email.Should().Be("new@x");
+        changed.LastSignInAt.Should().Be(Now.AddMinutes(1), "a changed profile is written at once");
+
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        await _repo.UpsertByKeycloakSubjectAsync("s1", "carl", "new@x", Ct);
+        (await _repo.GetAsync(id, Ct))!.LastSignInAt.Should().Be(Now.AddMinutes(6), "a stale stamp is refreshed");
+    }
 }

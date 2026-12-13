@@ -2,6 +2,7 @@ using System.Security.Claims;
 
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Auth;
@@ -149,7 +150,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
     public void SafeReturnUrl_AcceptsOnlyLocalPaths(string? input, string expected) =>
         AppExtensions.SafeReturnUrl(input).Should().Be(expected);
 
-    private static ServiceProvider AuthContainer(string? secret, string? backchannelUrl = null)
+    private ServiceProvider AuthContainer(string? secret, string? backchannelUrl = null)
     {
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -160,7 +161,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
             .Build();
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<UserRepository>(_ => null!);
+        services.AddSingleton(_repo);
         services.AddDndAuthentication(config);
         return services.BuildServiceProvider();
     }
@@ -243,7 +244,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         principal.FindFirstValue(KeycloakSignIn.SubjectMarkerClaim).Should().Be("s-marker");
     }
 
-    private static async Task<CookieValidatePrincipalContext> ValidateAsync(ClaimsPrincipal principal)
+    private async Task<CookieValidatePrincipalContext> ValidateAsync(ClaimsPrincipal principal)
     {
         using var sp = AuthContainer("test-secret");
         var cookie = sp.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
@@ -268,15 +269,73 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Cookie_WithKeycloakMarker_IsKept()
+    public async Task Cookie_WithKeycloakMarker_ActiveUser_IsKept()
     {
-        var current = new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, "1"), new Claim(KeycloakSignIn.SubjectMarkerClaim, "s1")], "Cookies"));
+        var id = await _repo.CreateLinkedAsync("s1", "alice", null, TestContext.Current.CancellationToken);
 
-        var context = await ValidateAsync(current);
+        var context = await ValidateAsync(CookieFor(id));
 
         context.Principal.Should().NotBeNull();
     }
+
+    [Theory]
+    [InlineData(UserStatus.Disabled)]
+    [InlineData(UserStatus.Deleted)]
+    public async Task Cookie_OfInactiveUser_IsRejected(UserStatus status)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var id = await _repo.CreateLinkedAsync("s1", "alice", null, ct);
+        await _repo.SetStatusAsync(id, status, null, null, ct);
+
+        var context = await ValidateAsync(CookieFor(id));
+
+        context.Principal.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Cookie_OfUnknownUser_IsRejected()
+    {
+        var context = await ValidateAsync(CookieFor(987654));
+
+        context.Principal.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(UserStatus.Disabled)]
+    [InlineData(UserStatus.Deleted)]
+    public async Task SignIn_OfInactiveUser_IsRefused(UserStatus status)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var id = await _repo.CreateLinkedAsync("s-off", "alice", null, ct);
+        await _repo.SetStatusAsync(id, status, null, null, ct);
+
+        var act = () => KeycloakSignIn.ToLocalPrincipalAsync(Keycloak("s-off", "alice", null), _repo, ct);
+
+        (await act.Should().ThrowAsync<AccountInactiveException>()).Which.Status.Should().Be(status);
+    }
+
+    [Fact]
+    public async Task RemoteFailure_OfInactiveAccount_Answers403_AndOtherFailuresPassThrough()
+    {
+        using var sp = AuthContainer("test-secret");
+        var oidc = sp.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OpenIdConnectDefaults.AuthenticationScheme);
+        var scheme = new AuthenticationScheme(OpenIdConnectDefaults.AuthenticationScheme, null, typeof(OpenIdConnectHandler));
+        var http = new DefaultHttpContext();
+        http.Response.Body = new MemoryStream();
+
+        var inactive = new RemoteFailureContext(http, scheme, oidc, new AccountInactiveException(UserStatus.Disabled));
+        await oidc.Events.OnRemoteFailure(inactive);
+        var other = new RemoteFailureContext(new DefaultHttpContext(), scheme, oidc, new InvalidOperationException());
+        await oidc.Events.OnRemoteFailure(other);
+
+        http.Response.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        inactive.Result?.Handled.Should().BeTrue();
+        inactive.Result.Should().NotBeNull();
+        other.Result.Should().BeNull();
+    }
+
+    private static ClaimsPrincipal CookieFor(long userId) => new(new ClaimsIdentity(
+        [new Claim(ClaimTypes.NameIdentifier, userId.ToString()), new Claim(KeycloakSignIn.SubjectMarkerClaim, "s1")], "Cookies"));
 
     [Fact]
     public async Task SignOutRedirect_SendsClientId()

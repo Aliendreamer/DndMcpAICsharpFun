@@ -26,6 +26,8 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
+using ZiggyCreatures.Caching.Fusion;
+
 namespace DndMcpAICsharpFun.Tests.Mcp;
 
 /// <summary>The six lookup tools, as registered on the real server, with trivial bodies.</summary>
@@ -142,6 +144,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
                 {
                     s.AddRouting();
                     s.AddSingleton(_keys);
+                    s.AddSingleton(new UserStatusCache(new UserRepository(new TestDb(pg), TimeProvider.System), new FusionCache(new FusionCacheOptions())));
                     s.AddSingleton(TimeProvider.System);
                     s.AddSingleton(_campaigns);
                     s.AddSingleton(_heroes);

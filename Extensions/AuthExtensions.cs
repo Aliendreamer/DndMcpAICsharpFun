@@ -12,6 +12,8 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore.Authentication;
 using ModelContextProtocol.Authentication;
 
+using ZiggyCreatures.Caching.Fusion;
+
 namespace DndMcpAICsharpFun.Extensions;
 
 internal static class AuthExtensions
@@ -46,7 +48,7 @@ internal static class AuthExtensions
                 // New name so cookies from the retired password login are never sent to this handler;
                 // OnValidatePrincipal additionally rejects any principal without the Keycloak marker claim.
                 o.Cookie.Name = ".Dnd.Auth.Kc";
-                o.Events.OnValidatePrincipal = KeycloakSignIn.RejectLegacyCookieAsync;
+                o.Events.OnValidatePrincipal = KeycloakSignIn.ValidateCookieAsync;
                 // Session cookie hardening: always Secure (TLS terminated at the reverse proxy —
                 // pair with UseForwardedHeaders so the framework treats requests as HTTPS), and an
                 // explicit SameSite to limit cross-site submission.
@@ -122,7 +124,26 @@ internal static class AuthExtensions
                 o.Events.OnTokenValidated = async ctx =>
                 {
                     var users = ctx.HttpContext.RequestServices.GetRequiredService<UserRepository>();
-                    ctx.Principal = await KeycloakSignIn.ToLocalPrincipalAsync(ctx.Principal!, users, ctx.HttpContext.RequestAborted);
+                    try
+                    {
+                        ctx.Principal = await KeycloakSignIn.ToLocalPrincipalAsync(ctx.Principal!, users, ctx.HttpContext.RequestAborted);
+                    }
+                    catch (AccountInactiveException ex)
+                    {
+                        // No cookie is issued. Every page needs sign-in, so redirecting would loop through Keycloak SSO;
+                        // OnRemoteFailure answers with a plain 403 page instead.
+                        ctx.Fail(ex);
+                    }
+                };
+                o.Events.OnRemoteFailure = async ctx =>
+                {
+                    if (ctx.Failure is not AccountInactiveException) return;
+                    ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    ctx.Response.ContentType = "text/html; charset=utf-8";
+                    await ctx.Response.WriteAsync(
+                        "<!doctype html><title>Account unavailable</title><h1>Account unavailable</h1>" +
+                        "<p>This account is disabled or deleted. Contact an administrator.</p>", ctx.HttpContext.RequestAborted);
+                    ctx.HandleResponse();
                 };
             });
 
@@ -141,6 +162,12 @@ internal static class AuthExtensions
                 ?? new HttpClientHandler())
             .AddDndResilience(TimeSpan.FromSeconds(15));
         services.AddSingleton<IKeycloakAdminClient, KeycloakAdminClient>();
+
+        // Per-request "is this user still Active?" answers (cookie, circuits, MCP) over a one-minute cache.
+        services.AddFusionCache(UserStatusCache.CacheName)
+            .WithDefaultEntryOptions(o => o.Duration = TimeSpan.FromMinutes(1));
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<UserStatusCache>(
+            sp, sp.GetRequiredService<IFusionCacheProvider>().GetCache(UserStatusCache.CacheName)));
 
         services.AddDndDataProtection(config);
         services.AddAuthorization(AddAdminPolicy);

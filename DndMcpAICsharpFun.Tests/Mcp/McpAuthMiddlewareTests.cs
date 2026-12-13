@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Tests.Persistence;
@@ -16,6 +17,8 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 using ModelContextProtocol.Authentication;
+
+using ZiggyCreatures.Caching.Fusion;
 
 namespace DndMcpAICsharpFun.Tests.Mcp;
 
@@ -60,6 +63,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
                     s.AddHttpContextAccessor();
                     s.AddScoped<IMcpCaller, McpCaller>();
                     s.AddSingleton(new UserRepository(new TestDb(pg), TimeProvider.System));
+                    s.AddSingleton(sp => new UserStatusCache(sp.GetRequiredService<UserRepository>(), new FusionCache(new FusionCacheOptions())));
                     // No bearer token is ever sent here, so the issuer is never contacted.
                     s.AddAuthentication()
                         .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, o =>
@@ -122,6 +126,25 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
         await _repo.RevokeAsync(key.Id, _user);
 
         (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
+    }
+
+    [Theory]
+    [InlineData(UserStatus.Disabled)]
+    [InlineData(UserStatus.Deleted)]
+    public async Task PersonalKey_OfInactiveUser_Is401(UserStatus status)
+    {
+        var (_, plaintext) = await _repo.CreateAsync(_user, "laptop");
+        await new UserRepository(new TestDb(pg), TimeProvider.System).SetStatusAsync(_user, status, null, null, TestContext.Current.CancellationToken);
+
+        (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task SharedKey_StillWorks_WhenUsersAreDisabled()
+    {
+        await new UserRepository(new TestDb(pg), TimeProvider.System).SetStatusAsync(_user, UserStatus.Disabled, null, null, TestContext.Current.CancellationToken);
+
+        (await CallAsync(Shared)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
     }
 
     [Fact]
