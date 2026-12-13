@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
+using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
 
@@ -35,6 +36,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         builder.Services.AddSingleton(tracker);
         builder.Services.AddSingleton(queue);
         builder.Services.AddSingleton(deletionService);
+        builder.Services.AddSingleton(Substitute.For<IBookExtractorClient>());
         builder.Services.AddSingleton(
             new BookSourceRegistry(TestPaths.RepoFile("5etools/books.json")));
         builder.Services.AddSingleton<ILogger<BookRegistrationService>>(

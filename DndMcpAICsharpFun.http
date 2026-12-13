@@ -140,6 +140,18 @@ X-Admin-Api-Key: {{adminKey}}
 POST {{baseUrl}}/admin/books/reconcile
 X-Admin-Api-Key: {{adminKey}}
 
+### Admin Books — Pre-render every missing Library page image (reader size + cover) of ALL registered books with a PDF into the extractor's cache. Idempotent: pages already cached are skipped. One job at a time (a second start returns the running job's status). Never runs on its own at start-up. 202 + status.
+POST {{baseUrl}}/admin/books/render-pages
+X-Admin-Api-Key: {{adminKey}}
+
+### Admin Books — Pre-render the missing Library page images of ONE book (also started automatically when a book is registered). 404 for an unknown book or one without a PDF on disk. 202 + status.
+POST {{baseUrl}}/admin/books/1/render-pages
+X-Admin-Api-Key: {{adminKey}}
+
+### Admin Books — Page render job status: { running, booksDone, booksTotal, currentBook, rendered, skipped, failed, errors: {book: message}, startedAt, finishedAt } (epoch seconds; keeps the last run's numbers).
+GET {{baseUrl}}/admin/books/render-pages/status
+X-Admin-Api-Key: {{adminKey}}
+
 ### Admin Books — Entity recall with an unsupported ?type (400 Problem response listing supported types)
 GET {{baseUrl}}/admin/books/1/entity-recall?type=Plane
 X-Admin-Api-Key: {{adminKey}}

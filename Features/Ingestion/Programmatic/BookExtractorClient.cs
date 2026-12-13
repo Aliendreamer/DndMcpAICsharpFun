@@ -24,6 +24,19 @@ public sealed record ExtractedEntity(
     public EntityProvenance Provenance { get; init; } = Provenance ?? new EntityProvenance([]);
 }
 
+/// <summary>Progress of the extractor's page pre-render job (one at a time; it keeps the last run's numbers).</summary>
+public sealed record RenderPagesStatus(
+    bool Running,
+    int BooksDone,
+    int BooksTotal,
+    string? CurrentBook,
+    int Rendered,
+    int Skipped,
+    int Failed,
+    IReadOnlyDictionary<string, string> Errors,
+    double? StartedAt,
+    double? FinishedAt);
+
 public sealed record ExtractorResult(IReadOnlyList<ExtractedEntity> Entities, JsonElement Report);
 
 public interface IBookExtractorClient
@@ -37,6 +50,11 @@ public interface IBookExtractorClient
     Task<byte[]> GetPageJpegAsync(string pdfPath, int page, string size, CancellationToken ct);
 
     Task<int> GetPageCountAsync(string pdfPath, CancellationToken ct);
+
+    /// <summary>Starts the render-every-page job for the given PDFs (relative to the books dir); returns the running job's status if one is already running.</summary>
+    Task<RenderPagesStatus> StartRenderPagesAsync(IReadOnlyList<string> pdfPaths, CancellationToken ct);
+
+    Task<RenderPagesStatus> GetRenderPagesStatusAsync(CancellationToken ct);
 }
 
 /// <summary>HTTP client for the Python book-extractor service (<c>Tools/BookExtractor</c>).</summary>
@@ -83,6 +101,17 @@ public sealed class BookExtractorClient(HttpClient http) : IBookExtractorClient
 
     public async Task<int> GetPageCountAsync(string pdfPath, CancellationToken ct) =>
         (await GetJsonAsync<PageCountResponse>($"/page-count?pdfPath={Uri.EscapeDataString(pdfPath)}", ct)).Pages;
+
+    public async Task<RenderPagesStatus> StartRenderPagesAsync(IReadOnlyList<string> pdfPaths, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("/render-pages", new { pdfPaths }, Json, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<RenderPagesStatus>(Json, ct)
+            ?? throw new InvalidOperationException("Extractor returned an empty body for /render-pages.");
+    }
+
+    public async Task<RenderPagesStatus> GetRenderPagesStatusAsync(CancellationToken ct) =>
+        await GetJsonAsync<RenderPagesStatus>("/render-pages/status", ct);
 
     private async Task<T> GetJsonAsync<T>(string url, CancellationToken ct)
     {

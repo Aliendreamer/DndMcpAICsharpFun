@@ -7,8 +7,10 @@ using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
+using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.Resolution;
+using DndMcpAICsharpFun.Infrastructure.Ingestion;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -40,7 +42,92 @@ public static partial class BooksAdminEndpoints
         group.MapPost("/books/{id:int}/project-structured", ProjectStructured).DisableAntiforgery();
         group.MapPost("/books/{id:int}/reground-entities", Reground).DisableAntiforgery();
         group.MapPost("/books/reconcile", Reconcile).DisableAntiforgery();
+        group.MapPost("/books/render-pages", RenderAllPages).DisableAntiforgery();
+        group.MapPost("/books/{id:int}/render-pages", RenderBookPages).DisableAntiforgery();
+        group.MapGet("/books/render-pages/status", RenderPagesStatus);
         return group;
+    }
+
+    /// <summary>The PDF path the extractor expects (relative to the books dir) for a record, or null when the record has no file on disk.</summary>
+    private static string? ExtractorPdfPath(IngestionRecord record, string booksPath) =>
+        !string.IsNullOrEmpty(record.FilePath) && File.Exists(record.FilePath)
+            ? Path.GetRelativePath(booksPath, record.FilePath)
+            : null;
+
+    private static async Task<IResult> RenderAllPages(
+        [FromServices] IIngestionTracker tracker,
+        [FromServices] IBookExtractorClient extractor,
+        [FromServices] IOptions<IngestionOptions> options,
+        CancellationToken ct)
+    {
+        var records = await tracker.GetAllAsync(int.MaxValue, 0, ct);
+        var paths = records
+            .Where(r => r.Status is not (IngestionStatus.Failed or IngestionStatus.Duplicate))
+            .Select(r => ExtractorPdfPath(r, options.Value.BooksPath))
+            .OfType<string>()
+            .Distinct()
+            .ToList();
+        return await StartRenderAsync(extractor, paths, ct);
+    }
+
+    private static async Task<IResult> RenderBookPages(
+        int id,
+        [FromServices] IIngestionTracker tracker,
+        [FromServices] IBookExtractorClient extractor,
+        [FromServices] IOptions<IngestionOptions> options,
+        CancellationToken ct)
+    {
+        var record = await tracker.GetByIdAsync(id, ct);
+        if (record is null)
+            return Results.NotFound($"Book with id {id} not found");
+        if (ExtractorPdfPath(record, options.Value.BooksPath) is not { } path)
+            return Results.NotFound($"Book {id} has no PDF file on disk");
+        return await StartRenderAsync(extractor, [path], ct);
+    }
+
+    private static async Task<IResult> StartRenderAsync(
+        IBookExtractorClient extractor, IReadOnlyList<string> paths, CancellationToken ct)
+    {
+        try
+        {
+            return Results.Accepted("/admin/books/render-pages/status", await extractor.StartRenderPagesAsync(paths, ct));
+        }
+        catch (HttpRequestException ex)
+        {
+            return Results.Problem($"Book extractor unavailable: {ex.Message}", statusCode: StatusCodes.Status502BadGateway);
+        }
+    }
+
+    private static async Task<IResult> RenderPagesStatus([FromServices] IBookExtractorClient extractor, CancellationToken ct)
+    {
+        try
+        {
+            return Results.Ok(await extractor.GetRenderPagesStatusAsync(ct));
+        }
+        catch (HttpRequestException ex)
+        {
+            return Results.Problem($"Book extractor unavailable: {ex.Message}", statusCode: StatusCodes.Status502BadGateway);
+        }
+    }
+
+    /// <summary>Fire-and-forget render of a freshly registered book; a failure is logged and never reaches the caller.</summary>
+    internal static Task StartRenderQuietlyAsync(
+        IBookExtractorClient extractor, ILogger logger, IngestionRecord record, string booksPath)
+    {
+        var path = ExtractorPdfPath(record, booksPath);
+        if (path is null)
+            return Task.CompletedTask;
+        return Task.Run(async () =>
+        {
+            try
+            {
+                await extractor.StartRenderPagesAsync([path], CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not start the page render for {Path}; pages will render on first view.", path);
+            }
+        });
     }
 
     private static Task<IResult> IngestBlocks(
@@ -507,10 +594,16 @@ public static partial class BooksAdminEndpoints
     private static async Task<IResult> RegisterBook(
         HttpContext httpContext,
         BookRegistrationService registration,
+        [FromServices] IBookExtractorClient extractor,
+        [FromServices] IOptions<IngestionOptions> options,
+        [FromServices] ILoggerFactory loggerFactory,
         CancellationToken ct)
     {
         var result = await registration.RegisterAsync(
             httpContext.Request.ContentType, httpContext.Request.Body, ct);
+        if (result is BookRegistrationResult.Success registered)
+            _ = StartRenderQuietlyAsync(extractor, loggerFactory.CreateLogger(nameof(BooksAdminEndpoints)),
+                registered.Record, options.Value.BooksPath);
         return result switch
         {
             BookRegistrationResult.Success s =>
