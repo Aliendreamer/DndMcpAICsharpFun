@@ -24,7 +24,8 @@ public sealed class MagicItemBonusTests
 
     private static readonly (string Name, string Fields)[] Library =
     [
-        ("Robe of the Archmagi", """{ "reqAttune": "by a sorcerer, warlock, or wizard", "bonusSpellAttack": "+2", "bonusSpellSaveDc": "+2", "type": "wondrous item" }"""),
+        ("Robe of the Archmagi", """{ "reqAttune": "by a sorcerer, warlock, or wizard", "bonusSpellAttack": "+2", "bonusSpellSaveDc": "+2", "type": "wondrous item", "reqAttuneTags": [ { "class": "sorcerer" }, { "class": "warlock" }, { "class": "wizard" } ] }"""),
+        ("Wand of the War Mage", """{ "reqAttune": "by a spellcaster", "bonusSpellAttack": "+1", "reqAttuneTags": [ { "spellcasting": true } ] }"""),
         ("Cloak of Protection", """{ "reqAttune": true, "bonusAc": "+1", "bonusSavingThrow": "+1" }"""),
         ("Gauntlets of Ogre Power", """{ "reqAttune": true, "ability": { "static": { "str": 19 } } }"""),
         ("Boots of Speed", """{ "reqAttune": true, "modifySpeed": { "multiply": { "walk": 2 } } }"""),
@@ -58,6 +59,55 @@ public sealed class MagicItemBonusTests
 
     private static async Task<CharacterSheet> ReplayAsync(CharacterSheet sheet, LevelUpEngine? engine = null) =>
         (await (engine ?? Engine()).ReplayAsync(sheet, Ed, Ct)).Sheet;
+
+    private static CharacterSheet Fighter(params string[] equipment)
+    {
+        var s = Wizard(16, equipment);
+        s.LevelHistory[0].Class = "Fighter";
+        return s;
+    }
+
+    [Fact]
+    public async Task RobeOfTheArchmagi_AFighterCannotAttuneIt()
+    {
+        var engine = Engine();
+        var sheet = await ReplayAsync(Fighter("Robe of the Archmagi"), engine);
+
+        (await engine.AttuneErrorAsync(sheet, "Robe of the Archmagi", Ed, Ct))
+            .Should().Be("Robe of the Archmagi can only be attuned by a sorcerer, warlock or wizard.");
+    }
+
+    [Fact]
+    public async Task RobeOfTheArchmagi_AttunedOnAFighterSheet_IsDroppedAndAddsNothing()
+    {
+        var engine = Engine();
+        var sheet = Fighter("Robe of the Archmagi");
+        sheet.AttunedItems = ["Robe of the Archmagi"];
+
+        var result = await engine.ReplayAsync(sheet, Ed, Ct);
+
+        result.Sheet.AttunedItems.Should().BeEmpty();
+        result.Sheet.SpellSaveDC.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task RobeOfTheArchmagi_AWizardCanAttuneIt()
+    {
+        var engine = Engine();
+        var sheet = await ReplayAsync(Wizard(10, "Robe of the Archmagi"), engine);
+
+        (await engine.AttuneErrorAsync(sheet, "Robe of the Archmagi", Ed, Ct)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SpellcasterOnlyItem_RefusesAHeroWithoutSpellcasting()
+    {
+        var engine = Engine();
+        var sheet = await ReplayAsync(Fighter("Wand of the War Mage"), engine);
+
+        (await engine.AttuneErrorAsync(sheet, "Wand of the War Mage", Ed, Ct))
+            .Should().Be("Wand of the War Mage can only be attuned by a spellcaster.");
+    }
 
     [Fact]
     public async Task RobeOfTheArchmagi_Attuned_AddsTwoToTheSaveDcAndTheSpellAttack()

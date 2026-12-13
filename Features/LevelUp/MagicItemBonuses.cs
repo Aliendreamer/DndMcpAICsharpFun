@@ -16,6 +16,31 @@ public sealed record MagicItemBonuses(
     IReadOnlyDictionary<string, int> AbilitySets, IReadOnlyDictionary<string, int> AbilityAdds, int AbilityMax,
     int? WalkSet, int WalkAdd, int WalkMultiply)
 {
+    /// <summary>The classes that may attune to the item (from <c>reqAttuneTags</c> <c>{"class": ...}</c>); empty = any class.</summary>
+    public IReadOnlyList<string> AttuneClasses { get; init; } = [];
+
+    /// <summary>True when only a spellcaster may attune (<c>reqAttuneTags</c> <c>{"spellcasting": true}</c>).</summary>
+    public bool AttuneNeedsSpellcasting { get; init; }
+
+    /// <summary>Why a hero with these classes cannot attune to the item; null when it can. Only the class and spellcasting
+    /// requirements are checked (alignment, species and the like are left to the table).</summary>
+    public string? AttuneRestriction(IEnumerable<string> heroClasses, bool isSpellcaster)
+    {
+        var classes = heroClasses.Select(c => c.Trim()).ToList();
+        if (AttuneClasses.Count > 0
+            && !AttuneClasses.Any(a => classes.Any(c => string.Equals(c, a, StringComparison.OrdinalIgnoreCase))))
+            return $"{Name} can only be attuned by a {JoinOr(AttuneClasses.Select(c => c.ToLowerInvariant()).ToList())}.";
+        if (AttuneNeedsSpellcasting && !isSpellcaster) return $"{Name} can only be attuned by a spellcaster.";
+        return null;
+    }
+
+    private static string JoinOr(IReadOnlyList<string> items) => items.Count switch
+    {
+        1 => items[0],
+        2 => $"{items[0]} or {items[1]}",
+        _ => $"{string.Join(", ", items.Take(items.Count - 1))} or {items[^1]}",
+    };
+
     private static readonly string[] AbilityKeys = ["str", "dex", "con", "int", "wis", "cha"];
 
     /// <summary>True when the item changes anything the engine works out.</summary>
@@ -56,8 +81,25 @@ public sealed record MagicItemBonuses(
             name.Trim(), RequiresAttune(fields), IsWornGear(fields),
             Signed(Prop(fields, "bonusAc")) ?? 0, Signed(Prop(fields, "bonusSpellAttack")) ?? 0,
             Signed(Prop(fields, "bonusSpellSaveDc")) ?? 0, Signed(Prop(fields, "bonusProficiencyBonus")) ?? 0,
-            sets, adds, max, walkSet, walkAdd, walkMultiply);
+            sets, adds, max, walkSet, walkAdd, walkMultiply)
+        {
+            AttuneClasses = AttuneTags(fields, "class"),
+            AttuneNeedsSpellcasting = Prop(fields, "reqAttuneTags") is { ValueKind: JsonValueKind.Array } tags
+                && tags.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.Object
+                    && t.TryGetProperty("spellcasting", out var s) && s.ValueKind == JsonValueKind.True),
+        };
     }
+
+    // The values of one key across the reqAttuneTags alternatives ([{"class":"sorcerer"},{"class":"wizard"}]), title-cased.
+    private static IReadOnlyList<string> AttuneTags(JsonElement fields, string key) =>
+        Prop(fields, "reqAttuneTags") is { ValueKind: JsonValueKind.Array } tags
+            ? [.. tags.EnumerateArray()
+                .Where(t => t.ValueKind == JsonValueKind.Object && t.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String)
+                .Select(t => t.GetProperty(key).GetString()!.Trim())
+                .Where(v => v.Length > 0)
+                .Select(v => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(v.ToLowerInvariant()))
+                .Distinct(StringComparer.OrdinalIgnoreCase)]
+            : [];
 
     private static JsonElement? Prop(JsonElement fields, string name) =>
         fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty(name, out var v) ? v : null;

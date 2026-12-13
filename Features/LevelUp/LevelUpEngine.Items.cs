@@ -15,6 +15,13 @@ public sealed partial class LevelUpEngine
 
     private static bool SameName(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 
+    // The level history names the classes even before a replay has rebuilt Classes; a hand-typed sheet has only Classes.
+    private static IEnumerable<string> HeroClasses(CharacterSheet w) =>
+        w.LevelHistory.Select(s => s.Class).Concat(w.Classes.Select(c => c.Class)).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    // A hero with a spellcasting ability casts spells (a full caster, or a third caster such as an Eldritch Knight).
+    private static bool IsSpellcaster(CharacterSheet w) => !string.IsNullOrWhiteSpace(w.SpellcastingAbility);
+
     // The item in this edition's books, else the other edition's (a 2014 hero may carry a 2024-only item, and the reverse).
     private async Task<MagicItemBonuses?> LookupItemAsync(string name, DndVersion edition, CancellationToken ct)
     {
@@ -40,6 +47,11 @@ public sealed partial class LevelUpEngine
             if (found.TryGetValue(owned, out var item) && !item.RequiresAttunement)
             {
                 warnings.Add($"{owned} does not need attunement.");
+                continue;
+            }
+            if (item?.AttuneRestriction(HeroClasses(w), IsSpellcaster(w)) is { } restriction)
+            {
+                warnings.Add($"{restriction} It is not attuned.");
                 continue;
             }
             if (attuned.Count >= CharacterSheet.MaxAttunedItems)
@@ -142,6 +154,7 @@ public sealed partial class LevelUpEngine
         var bonuses = await LookupItemAsync(owned.Trim(), edition, ct);
         if (bonuses is null) return $"{owned.Trim()} is not a magic item in the books on file.";
         if (!bonuses.RequiresAttunement) return $"{owned.Trim()} does not need attunement.";
+        if (bonuses.AttuneRestriction(HeroClasses(sheet), IsSpellcaster(sheet)) is { } restriction) return restriction;
         var standing = sheet.AttunedItems.Count(a => sheet.Equipment.Any(e => SameName(e, a)));
         return standing >= CharacterSheet.MaxAttunedItems
             ? $"The hero is already attuned to {CharacterSheet.MaxAttunedItems} items; end one attunement first."

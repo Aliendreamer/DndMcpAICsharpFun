@@ -30,7 +30,7 @@ public static class FieldFillAllowlist
             [EntityType.Lore] = Set("featureType"),
             // The bonuses a magic item gives its wearer, read by the level-up engine (attunement from reqAttune).
             [EntityType.MagicItem] = Set("bonusAc", "bonusSpellAttack", "bonusSpellSaveDc", "bonusSavingThrow", "bonusAbilityCheck",
-                "bonusProficiencyBonus", "bonusWeapon", "bonusWeaponAttack", "bonusWeaponDamage", "ability", "modifySpeed", "resist"),
+                "bonusProficiencyBonus", "bonusWeapon", "bonusWeaponAttack", "bonusWeaponDamage", "ability", "modifySpeed", "resist", "reqAttuneTags"),
         }.ToFrozenDictionary();
 
     private static IReadOnlySet<string> RaceFields => Set(
