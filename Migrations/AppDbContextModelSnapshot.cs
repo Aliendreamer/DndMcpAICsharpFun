@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213201055_RemoveUnreachableEntityStatuses";
+    public override string LastMigrationId => "20261213222356_UserAccountStatus";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -770,6 +770,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<DateTimeOffset?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<string>("Email")
                     .HasMaxLength(320)
                     .HasColumnType("character varying(320)");
@@ -777,6 +785,19 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("KeycloakSubject")
                     .HasMaxLength(64)
                     .HasColumnType("character varying(64)");
+
+                b.Property<DateTimeOffset?>("LastSignInAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("PurgeAfter")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("Active");
 
                 b.Property<string>("Username")
                     .IsRequired()
@@ -788,6 +809,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.HasIndex("Username");
+
+                b.HasIndex("Status", "PurgeAfter");
 
                 b.ToTable("Users");
             });

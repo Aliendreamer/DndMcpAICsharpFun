@@ -35,7 +35,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
     {
         await pg.ResetAsync();
         _repo = new McpApiKeyRepository(new TestDb(pg), _clock);
-        _user = await new UserRepository(new TestDb(pg)).CreateAsync("alice");
+        _user = await new UserRepository(new TestDb(pg), TimeProvider.System).CreateAsync("alice");
         _host = await BuildHostAsync(Shared);
         _client = _host.GetTestClient();
     }
@@ -59,7 +59,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
                     s.AddSingleton(Options.Create(new McpOptions { ApiKey = sharedKey }));
                     s.AddHttpContextAccessor();
                     s.AddScoped<IMcpCaller, McpCaller>();
-                    s.AddSingleton(new UserRepository(new TestDb(pg)));
+                    s.AddSingleton(new UserRepository(new TestDb(pg), TimeProvider.System));
                     // No bearer token is ever sent here, so the issuer is never contacted.
                     s.AddAuthentication()
                         .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, o =>

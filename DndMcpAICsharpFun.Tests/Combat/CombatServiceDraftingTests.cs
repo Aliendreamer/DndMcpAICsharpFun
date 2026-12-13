@@ -23,7 +23,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
     private readonly HeroRepository _heroes = new(new TestDb(pg), TimeProvider.System);
     private readonly CampaignLogRepository _log = new(new TestDb(pg), TimeProvider.System);
     private readonly CampaignRepository _campaigns = new(new TestDb(pg), TimeProvider.System);
-    private readonly UserRepository _users = new(new TestDb(pg));
+    private readonly UserRepository _users = new(new TestDb(pg), TimeProvider.System);
 
     private CombatService NewService() =>
         new(_combats, _heroes, _log, new DiceRoller(new MinRandomSource()));

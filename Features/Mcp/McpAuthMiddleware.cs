@@ -74,11 +74,11 @@ public sealed class McpAuthMiddleware(
         }
 
         var users = ctx.RequestServices.GetRequiredService<UserRepository>();
-        var userId = await users.UpsertByKeycloakSubjectAsync(
+        var userId = (await users.UpsertByKeycloakSubjectAsync(
             sub,
             principal.FindFirstValue("preferred_username") ?? sub,
             principal.FindFirstValue("email"),
-            ctx.RequestAborted);
+            ctx.RequestAborted)).UserId;
         ctx.Items[McpCaller.ItemKey] = new McpCallerInfo(McpCallerKind.User, userId);
         ctx.User = Principal($"mcp-user:{userId}");
         await next(ctx);

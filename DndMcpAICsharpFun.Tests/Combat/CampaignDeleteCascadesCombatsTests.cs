@@ -15,7 +15,7 @@ public sealed class CampaignDeleteCascadesCombatsTests(PostgresFixture pg) : IAs
 {
     private readonly CombatRepository _combats = new(new TestDb(pg), TimeProvider.System);
     private readonly CampaignRepository _campaigns = new(new TestDb(pg), TimeProvider.System);
-    private readonly UserRepository _users = new(new TestDb(pg));
+    private readonly UserRepository _users = new(new TestDb(pg), TimeProvider.System);
     private readonly TestDb _db = new(pg);
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();

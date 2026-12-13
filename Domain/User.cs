@@ -9,4 +9,9 @@ public sealed record User(long Id, string Username)
 {
     public string? KeycloakSubject { get; init; }
     public string? Email { get; init; }
+    public UserStatus Status { get; init; } = UserStatus.Active;
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? LastSignInAt { get; init; }
+    public DateTimeOffset? DeletedAt { get; init; }
+    public DateTimeOffset? PurgeAfter { get; init; }
 }

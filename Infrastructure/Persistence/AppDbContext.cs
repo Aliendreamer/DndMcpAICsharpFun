@@ -65,6 +65,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(u => u.Username).IsRequired();
             e.Property(u => u.KeycloakSubject).HasMaxLength(64);
             e.Property(u => u.Email).HasMaxLength(320);
+            e.Property(u => u.Status).HasConversion<string>().HasMaxLength(16).HasDefaultValue(UserStatus.Active);
+            e.Property(u => u.CreatedAt).HasDefaultValueSql("now()");
+            e.HasIndex(u => new { u.Status, u.PurgeAfter });
         });
 
         modelBuilder.Entity<McpApiKey>(e =>

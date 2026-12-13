@@ -8,7 +8,7 @@ namespace DndMcpAICsharpFun.Tests.Auth;
 [Collection("postgres")]
 public sealed class UserRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private readonly UserRepository _repo = new(new TestDb(pg));
+    private readonly UserRepository _repo = new(new TestDb(pg), TimeProvider.System);
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

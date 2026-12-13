@@ -24,7 +24,7 @@ namespace DndMcpAICsharpFun.Tests.Auth;
 [Collection("postgres")]
 public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private readonly UserRepository _repo = new(new TestDb(pg));
+    private readonly UserRepository _repo = new(new TestDb(pg), TimeProvider.System);
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -124,7 +124,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
     public async Task EvalSeedAndResolver_IgnoreKeycloakAccountNamedEval()
     {
         var ct = TestContext.Current.CancellationToken;
-        var keycloakEval = await _repo.UpsertByKeycloakSubjectAsync("s9", "eval", null, ct);
+        var keycloakEval = (await _repo.UpsertByKeycloakSubjectAsync("s9", "eval", null, ct)).UserId;
 
         var serviceId = await _repo.EnsureServiceUserAsync("eval", ct);
 

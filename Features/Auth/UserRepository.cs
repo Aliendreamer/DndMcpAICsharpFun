@@ -5,8 +5,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DndMcpAICsharpFun.Features.Auth;
 
-public sealed class UserRepository(IDbContextFactory<AppDbContext> dbf)
+public sealed class UserRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider clock)
 {
+    private readonly TimeProvider _clock = clock;
+
     /// <summary>Finds a local service user (e.g. <c>eval</c>): only rows with NO Keycloak subject match, so a Keycloak account sharing the name is never picked.</summary>
     public async Task<User?> FindServiceUserAsync(string username, CancellationToken ct)
     {
@@ -35,18 +37,19 @@ public sealed class UserRepository(IDbContextFactory<AppDbContext> dbf)
     /// Creates the local row for a Keycloak account on first sight and refreshes its username/email after.
     /// Matches by <paramref name="subject"/> only — a same-named local user (e.g. <c>eval</c>) is never taken over.
     /// </summary>
-    public async Task<long> UpsertByKeycloakSubjectAsync(string subject, string username, string? email, CancellationToken ct)
+    public async Task<UpsertResult> UpsertByKeycloakSubjectAsync(string subject, string username, string? email, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
+        var now = _clock.GetUtcNow();
         var existing = await db.Users.FirstOrDefaultAsync(u => u.KeycloakSubject == subject, ct);
         if (existing is null)
         {
-            var created = new User(0, username) { KeycloakSubject = subject, Email = email };
+            var created = new User(0, username) { KeycloakSubject = subject, Email = email, CreatedAt = now, LastSignInAt = now };
             db.Users.Add(created);
             try
             {
                 await db.SaveChangesAsync(ct);
-                return created.Id;
+                return new UpsertResult(created.Id, UserStatus.Active);
             }
             catch (DbUpdateException)
             {
@@ -57,11 +60,72 @@ public sealed class UserRepository(IDbContextFactory<AppDbContext> dbf)
             }
         }
 
-        if (existing.Username != username || existing.Email != email)
-        {
-            await db.Users.Where(u => u.Id == existing.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(u => u.Username, username).SetProperty(u => u.Email, email), ct);
-        }
-        return existing.Id;
+        await db.Users.Where(u => u.Id == existing.Id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.Username, username)
+                .SetProperty(u => u.Email, email)
+                .SetProperty(u => u.LastSignInAt, now), ct);
+        return new UpsertResult(existing.Id, existing.Status);
+    }
+
+    /// <summary>Every Keycloak-linked account (service users such as <c>eval</c> have no subject and are excluded), by username.</summary>
+    public async Task<IReadOnlyList<User>> ListAccountsAsync(CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.Users.AsNoTracking()
+            .Where(u => u.KeycloakSubject != null)
+            .OrderBy(u => u.Username).ThenBy(u => u.Id)
+            .ToListAsync(ct);
+    }
+
+    public async Task<User?> GetAsync(long id, CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct);
+    }
+
+    public async Task<User?> FindBySubjectAsync(string subject, CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.KeycloakSubject == subject, ct);
+    }
+
+    /// <summary>Creates the local row for a Keycloak account an admin just created (no sign-in yet).</summary>
+    public async Task<long> CreateLinkedAsync(string subject, string username, string? email, CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var user = new User(0, username) { KeycloakSubject = subject, Email = email, CreatedAt = _clock.GetUtcNow() };
+        db.Users.Add(user);
+        await db.SaveChangesAsync(ct);
+        return user.Id;
+    }
+
+    public async Task SetStatusAsync(long id, UserStatus status, DateTimeOffset? deletedAt, DateTimeOffset? purgeAfter, CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        await db.Users.Where(u => u.Id == id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.Status, status)
+                .SetProperty(u => u.DeletedAt, deletedAt)
+                .SetProperty(u => u.PurgeAfter, purgeAfter), ct);
+    }
+
+    public async Task<UserStatus?> GetStatusAsync(long id, CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => (UserStatus?)u.Status).FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>Soft-deleted accounts whose purge date has arrived.</summary>
+    public async Task<IReadOnlyList<User>> ListPurgeDueAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.Users.AsNoTracking()
+            .Where(u => u.Status == UserStatus.Deleted && u.PurgeAfter != null && u.PurgeAfter <= now)
+            .OrderBy(u => u.PurgeAfter)
+            .ToListAsync(ct);
     }
 }
+
+/// <summary>Outcome of a sign-in upsert: the local id and the account's current status (never changed by the upsert).</summary>
+public sealed record UpsertResult(long UserId, UserStatus Status);

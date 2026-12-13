@@ -32,7 +32,7 @@ public static class KeycloakSignIn
         if (string.IsNullOrWhiteSpace(username)) username = sub;
         var email = keycloak.FindFirstValue("email");
 
-        var id = await users.UpsertByKeycloakSubjectAsync(sub, username, email, ct);
+        var id = (await users.UpsertByKeycloakSubjectAsync(sub, username, email, ct)).UserId;
 
         var identity = new ClaimsIdentity(CookieAuthenticationDefaults.AuthenticationScheme, ClaimTypes.Name, ClaimTypes.Role);
         identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, id.ToString()));

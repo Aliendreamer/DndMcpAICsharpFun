@@ -77,7 +77,7 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
                     s.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme,
                         o => o.TokenValidationParameters.ClockSkew = TimeSpan.Zero);
                     s.AddSingleton(_keys);
-                    s.AddSingleton(new UserRepository(new TestDb(pg)));
+                    s.AddSingleton(new UserRepository(new TestDb(pg), TimeProvider.System));
                     s.AddSingleton(TimeProvider.System);
                     s.AddSingleton(Options.Create(new McpOptions { ApiKey = Shared }));
                     s.AddHttpContextAccessor();
@@ -176,7 +176,7 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
     [Fact]
     public async Task PersonalKey_And_ServiceKey_StillWork()
     {
-        var userId = await new UserRepository(new TestDb(pg)).CreateAsync("carol", TestContext.Current.CancellationToken);
+        var userId = await new UserRepository(new TestDb(pg), TimeProvider.System).CreateAsync("carol", TestContext.Current.CancellationToken);
         var (_, plaintext) = await _keys.CreateAsync(userId, "laptop");
 
         var personal = await CallAsync(null, plaintext);

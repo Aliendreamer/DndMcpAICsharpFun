@@ -15,7 +15,7 @@ public sealed class CampaignLogRepositoryTests(PostgresFixture pg) : IAsyncLifet
 {
     private readonly CampaignLogRepository _repo = new(new TestDb(pg), TimeProvider.System);
     private readonly CampaignRepository _campaigns = new(new TestDb(pg), TimeProvider.System);
-    private readonly UserRepository _users = new(new TestDb(pg));
+    private readonly UserRepository _users = new(new TestDb(pg), TimeProvider.System);
 
     private static readonly RollResult RollFixture = new(
         DiceExpression.Parse("2d6+3"),
