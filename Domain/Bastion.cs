@@ -1,3 +1,5 @@
+using DndMcpAICsharpFun.Features.Bastions;
+
 namespace DndMcpAICsharpFun.Domain;
 
 /// <summary>
@@ -21,6 +23,9 @@ public sealed class Bastion
     public int StoreGold { get; set; }
     public List<BastionChange> History { get; set; } = [];
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>The row's version (PostgreSQL xmin): changes on every write, so a page holding an older one is stale.</summary>
+    public uint Version { get; set; }
 }
 
 /// <summary>One saved change of the plan, shown on the History tab.</summary>
@@ -39,7 +44,7 @@ public sealed class BastionLayout
 public sealed record PendingWork(string Facility, string ProduceName, int Quantity, int ReadyDay);
 
 /// <summary>A special facility picked by a contributor (<see cref="HeroId"/> null in fun mode).</summary>
-public sealed record SpecialPick(string Facility, long? HeroId, string Space)
+public sealed record SpecialPick(string Facility, long? HeroId, FacilitySpace Space)
 {
     /// <summary>Day until which the facility is busy with an order; null when idle.</summary>
     public int? BusyUntilDay { get; init; }
@@ -47,7 +52,7 @@ public sealed record SpecialPick(string Facility, long? HeroId, string Space)
 
 /// <summary>A basic facility at its current <see cref="Space"/>; <see cref="BuiltAs"/> is the space it was first built at
 /// (null = never enlarged), so the price is the add cost plus the enlarge steps.</summary>
-public sealed record BasicPick(string Facility, string Space, bool Free, string? BuiltAs = null);
+public sealed record BasicPick(string Facility, FacilitySpace Space, bool Free, FacilitySpace? BuiltAs = null);
 
 public sealed record StoreItem(string Name, int Quantity);
 
@@ -85,10 +90,10 @@ public sealed class BastionTurnRecord
 
 /// <summary>One order taken on a turn. <see cref="ReadyDay"/> is the day the work finishes.</summary>
 public sealed record OrderResult(
-    string Facility, string Order, string Option, int Gp, int? Days, string? ProduceName, int ProduceQuantity,
+    string Facility, BastionOrder Order, string Option, int Gp, int? Days, string? ProduceName, int ProduceQuantity,
     int GoldIn, int ReadyDay);
 
 /// <summary>The Bastion event rolled on a Maintain turn.</summary>
 public sealed record EventResult(int Roll, string Name, string Text);
 
-public enum LinkResult { Ok, NotFound, WrongEdition, OtherCampaign }
+public enum LinkResult { Ok, NotFound, WrongEdition, OtherCampaign, Stale }

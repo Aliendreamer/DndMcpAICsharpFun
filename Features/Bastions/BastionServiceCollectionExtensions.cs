@@ -20,7 +20,8 @@ internal static class BastionServiceCollectionExtensions
         services.AddScoped<IBastionDataSource>(sp => new BastionDataSource(
             sp.GetRequiredService<IEntityRetrievalService>(),
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-            sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName)));
+            sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName),
+            log: sp.GetRequiredService<ILogger<BastionDataSource>>()));
         services.AddScoped<BastionService>();
         services.AddHostedService(sp => new BastionDataWarmup(
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILogger<BastionDataWarmup>>()));

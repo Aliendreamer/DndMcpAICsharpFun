@@ -7,15 +7,15 @@
             <h3 id="facility-popup-title">@Facility.Name</h3>
             <button type="button" class="spell-close" @ref="_close" aria-label="Close" @onclick="Close">×</button>
         </div>
-        <p class="muted spell-kind">@(string.Equals(Facility.Type, "special", StringComparison.OrdinalIgnoreCase) ? $"Special facility, level {Facility.Level}" : "Basic facility")</p>
+        <p class="muted spell-kind">@(Facility.Type == FacilityType.Special ? $"Special facility, level {Facility.Level}" : "Basic facility")</p>
         <dl class="spell-stats">
             @if (Facility.Spaces.Count > 0)
             {
-                <dt>Space</dt><dd>@string.Join(", ", Facility.Spaces)</dd>
+                <dt>Space</dt><dd>@string.Join(", ", Facility.Spaces.Select(s => s.Label()))</dd>
             }
             @if (Facility.Prerequisites.Count > 0)
             {
-                <dt>Prerequisite</dt><dd>@string.Join("; ", Facility.Prerequisites.Select(p => string.IsNullOrWhiteSpace(p.Label) ? p.Kind : p.Label))</dd>
+                <dt>Prerequisite</dt><dd>@string.Join("; ", Facility.Prerequisites.Select(p => string.IsNullOrWhiteSpace(p.Label) ? p.Kind.Label() : p.Label))</dd>
             }
             @if (Facility.Hirelings > 0)
             {
@@ -23,7 +23,7 @@
             }
             @if (Facility.Orders.Count > 0)
             {
-                <dt>Orders</dt><dd>@string.Join(", ", Facility.Orders)</dd>
+                <dt>Orders</dt><dd>@string.Join(", ", Facility.Orders.Select(o => o.Label()))</dd>
             }
         </dl>
         @foreach (var paragraph in Facility.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -36,7 +36,7 @@
             <ul>
                 @foreach (var o in Facility.Options)
                 {
-                    <li><b>@o.Order: @o.Name</b>@(o.MinLevel is { } l ? $" (level {l}+)" : "")@(o.CostGp is { } gp ? $" · {gp:N0} GP" : "")@(o.Days is { } d ? $" · {d} days" : "")@(o.CostFrom is { } from ? $" · cost from {from}" : "")</li>
+                    <li><b>@o.Order.Label(): @o.Name</b>@(o.MinLevel is { } l ? $" (level {l}+)" : "")@(o.CostGp is { } gp ? $" · {gp:N0} GP" : "")@(o.Days is { } d ? $" · {d} days" : "")@(o.CostFrom is { } from ? $" · cost from {from}" : "")</li>
                 }
             </ul>
         }

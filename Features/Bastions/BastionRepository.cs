@@ -5,6 +5,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DndMcpAICsharpFun.Features.Bastions;
 
+/// <summary>The Stores after one unit was taken (or an error: not found, stale, or the item is gone) and the row's new version.</summary>
+public sealed record StoreTake(List<StoreItem>? Stores, uint Version, string? Error);
+
+/// <summary>The Stores' gold, the History and the version after a spend, or an error.</summary>
+public sealed record GoldSpend(string? Error, int StoreGold, List<BastionChange> History, uint Version);
+
 /// <summary>Persists Bastions, their hero links and turn log; every read and write is scoped by the owning user.
 /// Another user's id behaves as not found.</summary>
 public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
@@ -46,25 +52,48 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             .Select(l => l.HeroId).OrderBy(h => h).ToListAsync();
     }
 
-    /// <summary>Saves the editable fields (name, fun level/ticks, turn length, day, layout, stores, gold). The campaign is
-    /// changed only through <see cref="SetCampaignAsync"/>. False when the Bastion is not the user's.</summary>
-    public async Task<bool> SaveAsync(Bastion bastion, long userId)
+    /// <summary>Saves the planner's fields (name, fun level/ticks, turn length, special and basic picks, history); play
+    /// state is never written here. The campaign changes only through <see cref="SetCampaignAsync"/>. Returns an error
+    /// string (not found, or <see cref="StaleMessage"/> when the row's version is not the bastion's) or null, and then
+    /// <c>bastion.Version</c> is the new version.</summary>
+    public async Task<string?> SaveAsync(Bastion bastion, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var row = await db.Bastions.FirstOrDefaultAsync(b => b.Id == bastion.Id && b.UserId == userId);
-        if (row is null) return false;
-        row.Name = bastion.Name;
-        row.FunLevel = bastion.FunLevel;
-        row.FunTicks = bastion.FunTicks;
-        row.TurnDays = bastion.TurnDays;
-        row.Day = bastion.Day;
-        row.Layout = bastion.Layout;
-        row.Stores = bastion.Stores;
-        row.StoreGold = bastion.StoreGold;
-        row.History = bastion.History;
-        await db.SaveChangesAsync();
-        return true;
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync<string?>(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var row = await LockAsync(db, bastion.Id, userId);
+            if (row is null) return NotFoundMessage;
+            if (row.Version != bastion.Version) return StaleMessage;
+            // Only the planner's fields are written; the play state (day, pending work, busy days, stores, gold) stays as
+            // the row has it.
+            row.Name = bastion.Name;
+            row.FunLevel = bastion.FunLevel;
+            row.FunTicks = bastion.FunTicks;
+            row.TurnDays = bastion.TurnDays;
+            var current = row.Layout.Special;
+            row.Layout = new BastionLayout
+            {
+                Special = bastion.Layout.Special
+                    .Select(p => p with
+                    {
+                        BusyUntilDay = current.FirstOrDefault(q =>
+                            q.HeroId == p.HeroId && q.Facility.Equals(p.Facility, StringComparison.OrdinalIgnoreCase))?.BusyUntilDay,
+                    }).ToList(),
+                Basic = bastion.Layout.Basic,
+                Pending = row.Layout.Pending,
+            };
+            row.History = bastion.History;
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            bastion.Version = row.Version;
+            return null;
+        });
     }
+
+    public const string NotFoundMessage = "Bastion not found.";
 
     /// <summary>Deletes the Bastion with its links and turns (FK cascade). Heroes and campaigns stay.</summary>
     public async Task DeleteAsync(long id, long userId)
@@ -73,64 +102,89 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
         await db.Bastions.Where(b => b.Id == id && b.UserId == userId).ExecuteDeleteAsync();
     }
 
-    public async Task<LinkResult> LinkHeroAsync(long id, long heroId, long userId)
+    public async Task<LinkResult> LinkHeroAsync(long id, long heroId, long userId, uint? expectedVersion = null)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var bastion = await db.Bastions.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id && b.UserId == userId);
-        if (bastion is null) return LinkResult.NotFound;
-        var row = await (from h in db.Heroes.AsNoTracking()
-                         join c in db.Campaigns.AsNoTracking() on h.CampaignId equals c.Id into cs
-                         from c in cs.DefaultIfEmpty()
-                         where h.Id == heroId && h.UserId == userId
-                         select new { h.CampaignId, CampaignEdition = (DndVersion?)c.Edition, h.PracticeEdition })
-            .FirstOrDefaultAsync();
-        if (row is null) return LinkResult.NotFound;
-        if ((row.CampaignEdition ?? row.PracticeEdition) != DndVersion.Edition2024) return LinkResult.WrongEdition;
-        if (bastion.CampaignId is not null && row.CampaignId != bastion.CampaignId) return LinkResult.OtherCampaign;
-        if (await db.BastionHeroes.AnyAsync(l => l.BastionId == id && l.HeroId == heroId)) return LinkResult.Ok;
-        db.BastionHeroes.Add(new BastionHero(id, heroId));
-        await db.SaveChangesAsync();
-        return LinkResult.Ok;
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var bastion = await LockAsync(db, id, userId);
+            if (bastion is null) return LinkResult.NotFound;
+            if (expectedVersion is { } v && bastion.Version != v) return LinkResult.Stale;
+            var row = await (from h in db.Heroes.AsNoTracking()
+                             join c in db.Campaigns.AsNoTracking() on h.CampaignId equals c.Id into cs
+                             from c in cs.DefaultIfEmpty()
+                             where h.Id == heroId && h.UserId == userId
+                             select new { h.CampaignId, CampaignEdition = (DndVersion?)c.Edition, h.PracticeEdition })
+                .FirstOrDefaultAsync();
+            if (row is null) return LinkResult.NotFound;
+            if ((row.CampaignEdition ?? row.PracticeEdition) != DndVersion.Edition2024) return LinkResult.WrongEdition;
+            if (bastion.CampaignId is not null && row.CampaignId != bastion.CampaignId) return LinkResult.OtherCampaign;
+            if (await db.BastionHeroes.AnyAsync(l => l.BastionId == id && l.HeroId == heroId)) return LinkResult.Ok;
+            db.BastionHeroes.Add(new BastionHero(id, heroId));
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return LinkResult.Ok;
+        });
     }
 
     /// <summary>Removes the link and that hero's special facility picks; the turn log is untouched.</summary>
-    public async Task UnlinkHeroAsync(long id, long heroId, long userId)
+    public async Task<LinkResult> UnlinkHeroAsync(long id, long heroId, long userId, uint? expectedVersion = null)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var bastion = await db.Bastions.FirstOrDefaultAsync(b => b.Id == id && b.UserId == userId);
-        if (bastion is null) return;
-        await db.BastionHeroes.Where(l => l.BastionId == id && l.HeroId == heroId).ExecuteDeleteAsync();
-        bastion.Layout = new BastionLayout
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            Special = bastion.Layout.Special.Where(p => p.HeroId != heroId).ToList(),
-            Basic = bastion.Layout.Basic,
-            Pending = bastion.Layout.Pending,
-        };
-        await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var bastion = await LockAsync(db, id, userId);
+            if (bastion is null) return LinkResult.NotFound;
+            if (expectedVersion is { } v && bastion.Version != v) return LinkResult.Stale;
+            await db.BastionHeroes.Where(l => l.BastionId == id && l.HeroId == heroId).ExecuteDeleteAsync();
+            bastion.Layout = new BastionLayout
+            {
+                Special = bastion.Layout.Special.Where(p => p.HeroId != heroId).ToList(),
+                Basic = bastion.Layout.Basic,
+                Pending = bastion.Layout.Pending,
+            };
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return LinkResult.Ok;
+        });
     }
 
     /// <summary>Sets or clears (null) the Bastion's campaign. The campaign must be the user's 2024 campaign and every
     /// linked hero must belong to it.</summary>
-    public async Task<LinkResult> SetCampaignAsync(long id, long? campaignId, long userId)
+    public async Task<LinkResult> SetCampaignAsync(long id, long? campaignId, long userId, uint? expectedVersion = null)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var bastion = await db.Bastions.FirstOrDefaultAsync(b => b.Id == id && b.UserId == userId);
-        if (bastion is null) return LinkResult.NotFound;
-        if (campaignId is not null)
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            var campaign = await db.Campaigns.AsNoTracking()
-                .FirstOrDefaultAsync(c => c.Id == campaignId && c.UserId == userId);
-            if (campaign is null) return LinkResult.NotFound;
-            if (campaign.Edition != DndVersion.Edition2024) return LinkResult.WrongEdition;
-            var foreign = await (from l in db.BastionHeroes.AsNoTracking()
-                                 join h in db.Heroes.AsNoTracking() on l.HeroId equals h.Id
-                                 where l.BastionId == id && h.CampaignId != campaignId
-                                 select l.HeroId).AnyAsync();
-            if (foreign) return LinkResult.OtherCampaign;
-        }
-        bastion.CampaignId = campaignId;
-        await db.SaveChangesAsync();
-        return LinkResult.Ok;
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var bastion = await LockAsync(db, id, userId);
+            if (bastion is null) return LinkResult.NotFound;
+            if (expectedVersion is { } v && bastion.Version != v) return LinkResult.Stale;
+            if (campaignId is not null)
+            {
+                var campaign = await db.Campaigns.AsNoTracking()
+                    .FirstOrDefaultAsync(c => c.Id == campaignId && c.UserId == userId);
+                if (campaign is null) return LinkResult.NotFound;
+                if (campaign.Edition != DndVersion.Edition2024) return LinkResult.WrongEdition;
+                var foreign = await (from l in db.BastionHeroes.AsNoTracking()
+                                     join h in db.Heroes.AsNoTracking() on l.HeroId equals h.Id
+                                     where l.BastionId == id && h.CampaignId != campaignId
+                                     select l.HeroId).AnyAsync();
+                if (foreign) return LinkResult.OtherCampaign;
+            }
+            bastion.CampaignId = campaignId;
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return LinkResult.Ok;
+        });
     }
 
     /// <summary>Appends a turn to the Bastion's log; null when the Bastion is not the user's.</summary>
@@ -160,8 +214,8 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync();
             var row = await LockAsync(db, bastion.Id, userId);
-            if (row is null) return "Bastion not found.";
-            if (row.Day != expectedDay) return StaleMessage;
+            if (row is null) return NotFoundMessage;
+            if (row.Version != bastion.Version || row.Day != expectedDay) return StaleMessage;
             row.Day = bastion.Day;
             row.Layout = bastion.Layout;
             row.Stores = bastion.Stores;
@@ -180,6 +234,7 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             {
                 return StaleMessage;
             }
+            bastion.Version = row.Version;
             return null;
         });
     }
@@ -208,25 +263,52 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
     /// <summary>Takes one unit of a stored item out of the Bastion's Stores (an item left at 0 is removed). Reads the row's
     /// current Stores, so a stale page can't take what is gone. Returns the Stores afterwards, or null when the Bastion is
     /// not the user's or the item is not there.</summary>
-    public async Task<List<StoreItem>?> TakeFromStoresAsync(long id, string itemName, long userId)
+    public async Task<StoreTake> TakeFromStoresAsync(long id, string itemName, long userId, uint? expectedVersion = null)
     {
         await using var db = await dbf.CreateDbContextAsync();
         var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync<List<StoreItem>?>(async () =>
+        return await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync();
             var row = await LockAsync(db, id, userId);
-            if (row is null) return null;
+            if (row is null) return new StoreTake(null, 0, NotFoundMessage);
+            if (expectedVersion is { } v && row.Version != v) return new StoreTake(null, row.Version, StaleMessage);
             var stores = row.Stores.ToList();
             var i = stores.FindIndex(s => s.Name.Equals(itemName, StringComparison.OrdinalIgnoreCase) && s.Quantity > 0);
-            if (i < 0) return null;
+            if (i < 0) return new StoreTake(null, row.Version, GoneMessage);
             if (stores[i].Quantity <= 1) stores.RemoveAt(i);
             else stores[i] = stores[i] with { Quantity = stores[i].Quantity - 1 };
             row.Stores = stores;
             await db.SaveChangesAsync();
             await tx.CommitAsync();
-            return stores;
+            return new StoreTake(stores, row.Version, null);
+        });
+    }
+
+    public const string GoneMessage = "Not in the Stores any more.";
+
+    /// <summary>Takes <paramref name="amount"/> GP out of the Stores' gold and adds one History entry; refused with an error
+    /// string for a stale version, a bad amount or too little gold. Returns the new gold, history and version.</summary>
+    public async Task<GoldSpend> SpendGoldAsync(long id, int amount, string note, long userId, uint? expectedVersion = null)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var row = await LockAsync(db, id, userId);
+            if (row is null) return new GoldSpend(NotFoundMessage, 0, [], 0);
+            if (expectedVersion is { } v && row.Version != v) return new GoldSpend(StaleMessage, row.StoreGold, row.History, row.Version);
+            if (amount < 1) return new GoldSpend("Enter a number of GP above 0.", row.StoreGold, row.History, row.Version);
+            if (amount > row.StoreGold)
+                return new GoldSpend($"The Stores only have {row.StoreGold} GP.", row.StoreGold, row.History, row.Version);
+            row.StoreGold -= amount;
+            row.History = [.. row.History, new BastionChange(time.GetUtcNow().UtcDateTime, note)];
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return new GoldSpend(null, row.StoreGold, row.History, row.Version);
         });
     }
 
@@ -234,7 +316,7 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
     /// Stores changes of the same Bastion run one after the other.</summary>
     private static async Task<Bastion?> LockAsync(AppDbContext db, long id, long userId) =>
         (await db.Bastions
-            .FromSql($"SELECT * FROM \"Bastions\" WHERE \"Id\" = {id} AND \"UserId\" = {userId} FOR UPDATE")
+            .FromSql($"SELECT *, xmin FROM \"Bastions\" WHERE \"Id\" = {id} AND \"UserId\" = {userId} FOR UPDATE")
             .ToListAsync()).FirstOrDefault();
 
     /// <summary>Puts one unit back into the Stores (used when a give-away could not be completed).</summary>

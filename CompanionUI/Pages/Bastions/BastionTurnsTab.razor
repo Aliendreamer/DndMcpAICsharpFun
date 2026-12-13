@@ -34,6 +34,7 @@
             }
             else
             {
+                var left = saved.StoreGold; // the Stores' gold still unspent by the orders above, as the turn pays them in order
                 @foreach (var pick in saved.Layout.Special)
                 {
                     var key = Key(pick);
@@ -45,6 +46,10 @@
                     var locked = busy || status is { Unqualified: true } || data is null;
                     var d = Draft(key);
                     var option = d.Choice >= 0 && data is not null && d.Choice < data.Options.Count ? data.Options[d.Choice] : null;
+                    var cost = option is null ? 0 : OrderCost(option, d);
+                    var heroesPay = option is not null && cost > left;
+                    var storesHad = left;
+                    if (option is not null && !heroesPay) left -= cost;
                     <div class="bastion-order">
                         <div class="bastion-row">
                             <b>@pick.Facility</b>
@@ -67,13 +72,17 @@
                                     {
                                         var o = data.Options[i];
                                         var tooLow = o.MinLevel is { } m && m > level;
-                                        <option value="@i" disabled="@tooLow">@o.Order: @o.Name@(tooLow ? $" (level {o.MinLevel}+)" : "")</option>
+                                        <option value="@i" disabled="@tooLow">@o.Order.Label(): @o.Name@(tooLow ? $" (level {o.MinLevel}+)" : "")</option>
                                     }
                                 }
                             </select>
                             @if (option is not null)
                             {
                                 <span class="muted">@CostText(option)</span>
+                                @if (heroesPay)
+                                {
+                                    <span class="bastion-flag">Stores has @BastionService.N(storesHad) GP — the rest is paid by the heroes</span>
+                                }
                                 @if (!string.IsNullOrWhiteSpace(option.Text))
                                 {
                                     <InfoTip Label="@option.Name" Text="@option.Text" />
@@ -88,9 +97,9 @@
                                     <label>Rarity
                                         <select value="@d.Rarity" disabled="@_busy" @onchange="e => d.Rarity = e.Value?.ToString() ?? string.Empty">
                                             <option value="">Choose…</option>
-                                            @foreach (var (rarity, cost) in Ctx.Rules.Crafting)
+                                            @foreach (var (rarity, price) in Ctx.Rules.Crafting.Where(r => option.Rarities is null || option.Rarities.Any(a => Rarity.Same(a, r.Key))))
                                             {
-                                                <option value="@rarity">@rarity — @BastionService.N(cost.Gp) GP, @cost.Days days</option>
+                                                <option value="@rarity">@rarity — @BastionService.N(price.Gp) GP, @price.Days days</option>
                                             }
                                         </select>
                                     </label>
@@ -104,7 +113,7 @@
                                     <label>Produces <input aria-label="Produces" disabled="@_busy" @bind="d.ProduceName" maxlength="80" /></label>
                                     <label>Qty <input type="number" min="1" class="bastion-qty" aria-label="Quantity" disabled="@_busy" @bind="d.Quantity" /></label>
                                 }
-                                @if (option.Order.Equals("Trade", StringComparison.OrdinalIgnoreCase))
+                                @if (option.Order == BastionOrder.Trade)
                                 {
                                     <label>Gold earned <input type="number" min="0" aria-label="Gold earned" disabled="@_busy" @bind="d.GoldIn" /></label>
                                 }
@@ -177,6 +186,11 @@
         <div class="sheet-section">
             <h3>Stores</h3>
             <p><b>Gold</b> @BastionService.N(saved.StoreGold) GP</p>
+            <div class="bastion-row">
+                <label>Spend from Stores (GP) <input type="number" min="1" aria-label="GP to spend from the Stores" disabled="@_busy" @bind="_spend" /></label>
+                <button type="button" disabled="@(_busy || _spend is null)" @onclick="SpendAsync">Spend</button>
+            </div>
+            <p class="muted">A hero's sheet has no gold, so spending takes the gold out of the Stores and notes it in History.</p>
             @if (saved.Stores.Count == 0)
             {
                 <p class="muted">Nothing in the Stores.</p>
@@ -204,6 +218,10 @@
             @if (_giveError is not null)
             {
                 <p class="error" role="alert">@_giveError</p>
+                @if (_giveError == BastionRepository.StaleMessage)
+                {
+                    <button type="button" @onclick="Reload">Reload</button>
+                }
             }
             else if (_giveOk is not null)
             {
@@ -244,7 +262,33 @@
     private string? _error;
     private string? _giveError;
     private string? _giveOk;
+    private int? _spend;
     private int _nonce;
+
+    private async Task SpendAsync()
+    {
+        if (_busy || _spend is not { } amount) return;
+        _busy = true;
+        _giveError = null;
+        _giveOk = null;
+        try
+        {
+            _giveError = await Svc.SpendFromStoresAsync(Ctx, amount, UserId);
+            if (_giveError is null)
+            {
+                _giveOk = $"Spent {BastionService.N(amount)} GP from the Stores.";
+                _spend = null;
+            }
+        }
+        catch (Exception)
+        {
+            _giveError = "That didn't work. Try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
 
     protected override async Task OnInitializedAsync() => await LoadTurnsAsync();
 
@@ -273,9 +317,13 @@
         d.Choice = int.TryParse(value, out var i) ? i : -1;
 
     private static bool MakesThings(OrderOption o) =>
-        o.Order.Equals("Craft", StringComparison.OrdinalIgnoreCase)
-        || o.Order.Equals("Harvest", StringComparison.OrdinalIgnoreCase)
-        || o.Order.Equals("Trade", StringComparison.OrdinalIgnoreCase);
+        o.Order is BastionOrder.Craft or BastionOrder.Harvest or BastionOrder.Trade;
+
+    // What the order would cost now: the book's price, the crafting table's for the chosen rarity, or the typed GP.
+    private int OrderCost(OrderOption o, OrderDraft d) =>
+        o.CostGp ?? (o.CostFrom is not null
+            ? Ctx.Rules.Crafting.FirstOrDefault(c => Rarity.Same(c.Key, d.Rarity)).Value?.Gp ?? 0
+            : d.Gp ?? 0);
 
     private string CostText(OrderOption o)
     {
@@ -316,7 +364,7 @@
                     Rarity: o.CostFrom is not null ? d.Rarity : null,
                     ProduceName: MakesThings(o) ? d.ProduceName : null,
                     ProduceQuantity: MakesThings(o) ? Math.Max(d.Quantity, 1) : 1,
-                    GoldIn: o.Order.Equals("Trade", StringComparison.OrdinalIgnoreCase) ? d.GoldIn : null,
+                    GoldIn: o.Order == BastionOrder.Trade ? d.GoldIn : null,
                     HeroId: pick.HeroId));
             }
         }

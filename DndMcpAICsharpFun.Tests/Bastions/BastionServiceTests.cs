@@ -25,20 +25,20 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
 
     private static readonly BastionRules Rules = new(
         [new SlotRow(5, 2), new SlotRow(9, 4)],
-        new Dictionary<string, GpDays> { ["Cramped"] = new(500, 20), ["Roomy"] = new(1000, 45), ["Vast"] = new(3000, 125) },
-        [new EnlargeRow("Cramped", "Roomy", 500, 25), new EnlargeRow("Roomy", "Vast", 2000, 80)],
+        new Dictionary<FacilitySpace, GpDays> { [FacilitySpace.Cramped] = new(500, 20), [FacilitySpace.Roomy] = new(1000, 45), [FacilitySpace.Vast] = new(3000, 125) },
+        [new EnlargeRow(FacilitySpace.Cramped, FacilitySpace.Roomy, 500, 25), new EnlargeRow(FacilitySpace.Roomy, FacilitySpace.Vast, 2000, 80)],
         new Dictionary<string, GpDays>(), []);
 
     private static FacilityData Special(string name, params Prerequisite[] pre) =>
-        new(name, "special", 5, pre, ["Roomy", "Vast"], 1, [], [], "", "XDMG", 1);
+        new(name, FacilityType.Special, 5, pre, [FacilitySpace.Roomy, FacilitySpace.Vast], 1, [], [], "", "XDMG", 1);
 
     private static FacilityData Basic(string name) =>
-        new(name, "basic", 0, [], ["Cramped", "Roomy", "Vast"], 0, [], [], "", "XDMG", 1);
+        new(name, FacilityType.Basic, 0, [], [FacilitySpace.Cramped, FacilitySpace.Roomy, FacilitySpace.Vast], 0, [], [], "", "XDMG", 1);
 
     private static readonly IReadOnlyList<FacilityData> Facilities =
     [
         Special("Armory"), Special("Library"),
-        Special("Arcane Study", new Prerequisite("focus", ["arcane"], "")),
+        Special("Arcane Study", new Prerequisite(PrerequisiteKind.Focus, [FocusKind.Arcane], false, "")),
         Basic("Bedroom"), Basic("Kitchen"), Basic("Storage"),
     ];
 
@@ -99,7 +99,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
         svc.AddSpecial(ctx, null, "Armory", null).Should().BeNull();
         svc.AddSpecial(ctx, null, "Armory", null).Should().Be("Already in this Bastion");
         svc.AddSpecial(ctx, null, "Library", null).Should().BeNull();
-        svc.AddSpecial(ctx, null, "Library", "Cramped").Should().NotBeNull();
+        svc.AddSpecial(ctx, null, "Library", FacilitySpace.Cramped).Should().NotBeNull();
         ctx.Draft.Layout.Special.Should().HaveCount(2);
         ctx.Plan.Slots.Single().Used.Should().Be(2);
 
@@ -118,7 +118,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
         svc.SetFun(ctx, 9, new FocusTicks(Arcane: true)).Should().BeNull();
 
         ctx.Plan.Slots.Single().Total.Should().Be(4);
-        svc.AddSpecial(ctx, null, "Arcane Study", "Roomy").Should().BeNull();
+        svc.AddSpecial(ctx, null, "Arcane Study", FacilitySpace.Roomy).Should().BeNull();
     }
 
     [Fact]
@@ -127,16 +127,16 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
         var ctx = await NewAsync();
         var svc = Svc();
 
-        svc.AddBasic(ctx, "Bedroom", "Cramped", free: true).Should().BeNull();
-        svc.AddBasic(ctx, "Kitchen", "Cramped", free: true).Should().NotBeNull("two free basics must be one Cramped and one Roomy");
-        svc.AddBasic(ctx, "Kitchen", "Roomy", free: true).Should().BeNull();
-        svc.AddBasic(ctx, "Storage", "Roomy", free: true).Should().NotBeNull("only two basics are free");
-        svc.AddBasic(ctx, "Bedroom", "Roomy", free: false).Should().Be("Already in this Bastion");
-        svc.AddBasic(ctx, "Storage", "Cramped", free: false).Should().BeNull();
+        svc.AddBasic(ctx, "Bedroom", FacilitySpace.Cramped, free: true).Should().BeNull();
+        svc.AddBasic(ctx, "Kitchen", FacilitySpace.Cramped, free: true).Should().NotBeNull("two free basics must be one Cramped and one Roomy");
+        svc.AddBasic(ctx, "Kitchen", FacilitySpace.Roomy, free: true).Should().BeNull();
+        svc.AddBasic(ctx, "Storage", FacilitySpace.Roomy, free: true).Should().NotBeNull("only two basics are free");
+        svc.AddBasic(ctx, "Bedroom", FacilitySpace.Roomy, free: false).Should().Be("Already in this Bastion");
+        svc.AddBasic(ctx, "Storage", FacilitySpace.Cramped, free: false).Should().BeNull();
 
         ctx.Plan.TotalGp.Should().Be(500);
         svc.EnlargeBasic(ctx, "Storage").Should().BeNull();
-        ctx.Draft.Layout.Basic.Single(b => b.Facility == "Storage").Should().Be(new BasicPick("Storage", "Roomy", false, "Cramped"));
+        ctx.Draft.Layout.Basic.Single(b => b.Facility == "Storage").Should().Be(new BasicPick("Storage", FacilitySpace.Roomy, false, FacilitySpace.Cramped));
         ctx.Plan.TotalGp.Should().Be(1000);
         svc.EnlargeBasic(ctx, "Storage").Should().BeNull();
         svc.EnlargeBasic(ctx, "Storage").Should().Contain("as large");
@@ -149,14 +149,14 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     {
         var ctx = await NewAsync();
         var svc = Svc();
-        svc.AddSpecial(ctx, null, "Armory", "Vast");
-        svc.AddBasic(ctx, "Bedroom", "Cramped", free: true);
+        svc.AddSpecial(ctx, null, "Armory", FacilitySpace.Vast);
+        svc.AddBasic(ctx, "Bedroom", FacilitySpace.Cramped, free: true);
 
         (await svc.SaveAsync(ctx, 1)).Should().BeNull();
         (await svc.SaveAsync(ctx, 1)).Should().BeNull();
 
         var reloaded = (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!;
-        reloaded.Draft.Layout.Special.Should().ContainSingle().Which.Space.Should().Be("Vast");
+        reloaded.Draft.Layout.Special.Should().ContainSingle().Which.Space.Should().Be(FacilitySpace.Vast);
         reloaded.Draft.Layout.Basic.Should().ContainSingle();
         var entry = reloaded.Draft.History.Should().ContainSingle().Subject;
         entry.Summary.Should().Contain("Added Armory (Vast)").And.Contain("Added Bedroom (Cramped, free)");
@@ -293,8 +293,8 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
         await svc.LinkHeroAsync(ctx, wizard, 1);
         svc.AddSpecial(ctx, wizard, "Armory", null);
         // Stale picks: a hero that is not linked, and a fun pick while heroes are linked (kept, flagged).
-        ctx.Draft.Layout.Special.Add(new SpecialPick("Library", 999, "Roomy"));
-        ctx.Draft.Layout.Special.Add(new SpecialPick("Arcane Study", null, "Roomy"));
+        ctx.Draft.Layout.Special.Add(new SpecialPick("Library", 999, FacilitySpace.Roomy));
+        ctx.Draft.Layout.Special.Add(new SpecialPick("Arcane Study", null, FacilitySpace.Roomy));
 
         (await svc.SaveAsync(ctx, 1)).Should().BeNull();
 
@@ -331,6 +331,11 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
         ctx.TurnsEnabled.Should().BeFalse("no campaign");
         (await svc.SetCampaignAsync(ctx, campaign, 1)).Should().BeNull();
         ctx.TurnsEnabled.Should().BeFalse("campaign not ticked");
+        ctx.TurnsHint.Should().Contain("uses Bastions");
+
+        var wizard = await Hero(1, "Wizard", 5);
+        (await new HeroRepository(new TestDb(pg), _clock).MoveToCampaignAsync(wizard, campaign, 1)).Should().Be(MoveResult.Moved);
+        (await svc.LinkHeroAsync(ctx, wizard, 1)).Should().BeNull();
 
         (await campaigns.SetUsesBastionsAsync(campaign, 1, true)).Should().BeTrue();
         (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!.TurnsEnabled.Should().BeTrue();

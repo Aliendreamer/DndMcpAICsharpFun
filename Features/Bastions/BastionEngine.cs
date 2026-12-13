@@ -40,12 +40,6 @@ public static class BastionEngine
         var byName = facilities.GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-        var slots = contributors
-            .Select(c => new ContributorSlots(
-                c.HeroId, c.Label, c.Level, SlotsFor(c.Level, rules),
-                layout.Special.Count(p => p.HeroId == c.HeroId)))
-            .ToList();
-
         var options = new List<FacilityOption>();
         foreach (var c in contributors)
         {
@@ -82,8 +76,8 @@ public static class BastionEngine
                 {
                     // Only picks that qualify use a slot, so an unqualified earlier pick never pushes a later one over.
                     counted[key] = counted.GetValueOrDefault(key) + 1;
-                    if (counted[key] > SlotsFor(contributor.Level, rules))
-                        reason = $"Over the {SlotsFor(contributor.Level, rules)} special facility slot(s) of {contributor.Label}";
+                    if (counted[key] > SlotsFor(contributor, rules))
+                        reason = $"Over the {SlotsFor(contributor, rules)} special facility slot(s) of {contributor.Label}";
                 }
             }
             picks.Add(new PickStatus(p.Facility, p.HeroId, true, reason is not null, reason));
@@ -91,6 +85,13 @@ public static class BastionEngine
 
         foreach (var b in layout.Basic)
             picks.Add(new PickStatus(b.Facility, null, false, false, null));
+
+        // Only qualifying picks use a slot; flagged ones are shown beside the count, never in it.
+        var slots = contributors
+            .Select(c => new ContributorSlots(
+                c.HeroId, c.Label, c.Level, SlotsFor(c, rules),
+                picks.Count(p => p.Special && !p.Unqualified && p.HeroId == c.HeroId)))
+            .ToList();
 
         var freeProblem = FreeBasicsProblem(layout.Basic);
         if (freeProblem is not null)
@@ -128,8 +129,9 @@ public static class BastionEngine
         var reason = Reason(contributor, data, [], quiet: true);
         if (reason is not null)
             return reason;
-        var total = SlotsFor(contributor.Level, rules);
-        var used = layout.Special.Count(p => p.HeroId == heroId);
+        var total = SlotsFor(contributor, rules);
+        var used = Plan(layout, contributors, facilities, rules).Picks
+            .Count(p => p.Special && !p.Unqualified && p.HeroId == heroId);
         return used >= total ? $"No free special facility slot for {contributor.Label} ({used} of {total} used)" : null;
     }
 
@@ -139,7 +141,7 @@ public static class BastionEngine
     /// AllowMultiple) and the free-starting-pair rule apply.
     /// </summary>
     public static string? CanAddBasic(
-        BastionLayout layout, IReadOnlyList<FacilityData> facilities, string facility, string space, bool free)
+        BastionLayout layout, IReadOnlyList<FacilityData> facilities, string facility, FacilitySpace space, bool free)
     {
         var data = facilities.FirstOrDefault(f => f.Name.Equals(facility, StringComparison.OrdinalIgnoreCase));
         if (data is null || IsSpecial(data))
@@ -159,8 +161,8 @@ public static class BastionEngine
             return null;
         if (free.Count > 2)
             return $"Only two basic facilities are free (one Cramped, one Roomy); {free.Count} are marked free.";
-        var cramped = free.Count(s => s.Equals("Cramped", StringComparison.OrdinalIgnoreCase));
-        var roomy = free.Count(s => s.Equals("Roomy", StringComparison.OrdinalIgnoreCase));
+        var cramped = free.Count(s => s == FacilitySpace.Cramped);
+        var roomy = free.Count(s => s == FacilitySpace.Roomy);
         return cramped > 1 || roomy > 1 || cramped + roomy < free.Count
             ? "The free basic facilities must be one Cramped and one Roomy."
             : null;
@@ -168,7 +170,7 @@ public static class BastionEngine
 
     private const string AlreadyIn = "Already in this Bastion";
 
-    private static bool IsSpecial(FacilityData f) => f.Type.Equals("special", StringComparison.OrdinalIgnoreCase);
+    private static bool IsSpecial(FacilityData f) => f.Type == FacilityType.Special;
 
     private static bool Taken(BastionLayout layout, IReadOnlyList<FacilityData> facilities, string name)
     {
@@ -177,6 +179,9 @@ public static class BastionEngine
             return false;
         return layout.Special.Any(p => p.Facility.Equals(name, StringComparison.OrdinalIgnoreCase));
     }
+
+    private static int SlotsFor(ContributorFacts c, BastionRules rules) =>
+        c.NotContributing is null ? SlotsFor(c.Level, rules) : 0;
 
     private static int SlotsFor(int level, BastionRules rules)
     {
@@ -187,31 +192,36 @@ public static class BastionEngine
     /// <summary>The first reason the contributor does not qualify (level, then prerequisites); null when it does.</summary>
     private static string? Reason(ContributorFacts c, FacilityData f, List<string> warnings, bool quiet)
     {
+        if (c.NotContributing is not null)
+            return c.NotContributing;
         if (c.Level < f.Level)
             return $"Needs character level {f.Level} ({c.Label} is level {c.Level})";
 
         foreach (var p in f.Prerequisites)
         {
-            switch (p.Kind.ToLowerInvariant())
+            switch (p.Kind)
             {
-                case "focus":
-                    var ok = p.Values.Any(v => v.Equals("any", StringComparison.OrdinalIgnoreCase))
-                        ? c.Foci.Count > 0
-                        : c.Foci.Contains("any") || p.Values.Any(c.Foci.Contains);
+                case PrerequisiteKind.Focus:
+                    var ok = p.AnyFocus
+                        ? c.HasAnyFocus
+                        : c.AnyFocus || p.Foci.Any(c.Foci.Contains);
                     if (!ok)
-                        return Wording(p, $"Needs a spellcasting focus ({string.Join(" or ", p.Values)})");
+                    {
+                        var accepted = p.AnyFocus ? [BastionKindText.AnyFocusLabel] : p.Foci.Select(x => x.Label()).ToList();
+                        return Wording(p, $"Needs a spellcasting focus ({string.Join(" or ", accepted)})");
+                    }
                     break;
-                case "expertise":
+                case PrerequisiteKind.Expertise:
                     if (!c.Expertise)
                         return Wording(p, "Needs Expertise in a skill");
                     break;
-                case "fightingstyle":
+                case PrerequisiteKind.FightingStyle:
                     if (!c.FightingStyle)
                         return Wording(p, "Needs a Fighting Style or Unarmored Defense feature");
                     break;
                 default:
                     if (!quiet)
-                        warnings.Add($"{f.Name}: prerequisite of unknown kind '{p.Kind}' is not checked.");
+                        warnings.Add($"{f.Name}: a prerequisite of a kind this page does not know is not checked.");
                     break;
             }
         }
@@ -249,9 +259,9 @@ public static class BastionEngine
             }
 
             var cur = builtAs;
-            for (var i = 0; i < 10 && !cur.Equals(b.Space, StringComparison.OrdinalIgnoreCase); i++)
+            for (var i = 0; i < 10 && cur != b.Space; i++)
             {
-                var step = rules.Enlarge.FirstOrDefault(e => e.From.Equals(cur, StringComparison.OrdinalIgnoreCase));
+                var step = rules.Enlarge.FirstOrDefault(e => e.From == cur);
                 if (step is null)
                 {
                     warnings.Add($"No enlarge price from {cur} in the data; {b.Facility} enlarge step is counted as 0.");

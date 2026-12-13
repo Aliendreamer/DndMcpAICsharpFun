@@ -6,7 +6,7 @@ using DndMcpAICsharpFun.Features.Campaigns;
 namespace DndMcpAICsharpFun.Features.Bastions;
 
 /// <summary>A hero linked to a Bastion, as the pages show it.</summary>
-public sealed record LinkedHero(long Id, string Name, int Level, string ClassLine, long? CampaignId);
+public sealed record LinkedHero(long Id, string Name, int Level, string ClassLine, long? CampaignId, string? Flag = null);
 
 /// <summary>A hero that can still be linked (2024, level 5 or more, in the Bastion's campaign when it has one).</summary>
 public sealed record LinkableHero(long Id, string Name, int Level, string ClassLine);
@@ -19,7 +19,8 @@ public sealed record BastionLink(long Id, string Name);
 
 /// <summary>One row of the Bastions list.</summary>
 public sealed record BastionSummary(
-    long Id, string Name, IReadOnlyList<string> HeroNames, string? CampaignName, int SpecialUsed, int SpecialTotal);
+    long Id, string Name, IReadOnlyList<string> HeroNames, string? CampaignName, int SpecialUsed, int SpecialTotal,
+    int SpecialFlagged = 0);
 
 /// <summary>A loaded Bastion with its working copy: pages edit <see cref="Draft"/> through <see cref="BastionService"/>
 /// and the plan follows; <see cref="Saved"/> is what the database holds.</summary>
@@ -40,8 +41,12 @@ public sealed class BastionContext
     public string? CampaignName { get; internal set; }
     public IReadOnlyList<LinkedHero> Heroes { get; internal set; } = [];
 
-    /// <summary>True only when the Bastion has a campaign that is ticked "uses Bastions" (the Turns tab needs it).</summary>
+    /// <summary>True only when the Bastion has a 2024 campaign ticked "uses Bastions" and at least one linked hero that
+    /// contributes (the Turns tab needs it).</summary>
     public bool TurnsEnabled { get; internal set; }
+
+    /// <summary>Why turns are not available (null when they are, or when the Bastion has no campaign).</summary>
+    public string? TurnsHint { get; internal set; }
     public IReadOnlyList<FacilityData> Facilities { get; }
     public BastionRules Rules { get; }
     public IReadOnlyList<ContributorFacts> Contributors { get; private set; } = [];
@@ -66,7 +71,7 @@ public sealed class BastionContext
     internal static Bastion Clone(Bastion b) => new()
     {
         Id = b.Id, UserId = b.UserId, Name = b.Name, CampaignId = b.CampaignId, FunLevel = b.FunLevel,
-        FunTicks = b.FunTicks, TurnDays = b.TurnDays, Day = b.Day, Layout = CloneLayout(b.Layout),
+        FunTicks = b.FunTicks, TurnDays = b.TurnDays, Version = b.Version, Day = b.Day, Layout = CloneLayout(b.Layout),
         Stores = [.. b.Stores], StoreGold = b.StoreGold, History = [.. b.History], CreatedAt = b.CreatedAt,
     };
 
@@ -95,14 +100,15 @@ public sealed class BastionService(
         var facilities = await data.GetFacilitiesAsync(ct);
         var rules = await data.GetRulesAsync(ct);
         var allHeroes = await heroes.GetAllByUserAsync(userId);
-        var campaignNames = (await campaigns.GetAllAsync(userId)).ToDictionary(c => c.Id, c => c.Name);
+        var campaignsById = await CampaignMapAsync(userId);
         var rows = new List<BastionSummary>();
         foreach (var b in list)
         {
-            var ctx = Build(b, await bastions.ListHeroIdsAsync(b.Id, userId), allHeroes, campaignNames, facilities, rules);
+            var ctx = Build(b, await bastions.ListHeroIdsAsync(b.Id, userId), allHeroes, campaignsById, facilities, rules);
             rows.Add(new BastionSummary(
                 b.Id, b.Name, ctx.Heroes.Select(h => h.Name).ToList(), ctx.CampaignName,
-                ctx.Plan.Slots.Sum(s => s.Used), ctx.Plan.Slots.Sum(s => s.Total)));
+                ctx.Plan.Slots.Sum(s => s.Used), ctx.Plan.Slots.Sum(s => s.Total),
+                ctx.Plan.Picks.Count(p => p.Special && p.Unqualified)));
         }
         return rows;
     }
@@ -128,29 +134,53 @@ public sealed class BastionService(
     {
         var bastion = await bastions.GetAsync(id, userId);
         if (bastion is null) return null;
+        return await BuildFreshAsync(bastion, userId, ct);
+    }
+
+    // Everything the context holds, read from the database now: the Bastion's links, the heroes' latest sheets, the
+    // campaign's edition and "uses Bastions" tick.
+    private async Task<BastionContext> BuildFreshAsync(Bastion bastion, long userId, CancellationToken ct)
+    {
         var facilities = await data.GetFacilitiesAsync(ct);
         var rules = await data.GetRulesAsync(ct);
         var allHeroes = await heroes.GetAllByUserAsync(userId);
-        var campaignNames = (await campaigns.GetAllAsync(userId)).ToDictionary(c => c.Id, c => c.Name);
-        var ctx = Build(bastion, await bastions.ListHeroIdsAsync(id, userId), allHeroes, campaignNames, facilities, rules);
-        ctx.TurnsEnabled = await UsesBastionsAsync(bastion.CampaignId, userId);
-        return ctx;
+        var campaignsById = await CampaignMapAsync(userId);
+        return Build(bastion, await bastions.ListHeroIdsAsync(bastion.Id, userId), allHeroes, campaignsById, facilities, rules);
     }
 
-    private async Task<bool> UsesBastionsAsync(long? campaignId, long userId) =>
-        campaignId is { } cid && (await campaigns.GetByIdAsync(cid, userId)) is { UsesBastions: true, Edition: DndVersion.Edition2024 };
+    // The user's campaigns with their edition and "uses Bastions" tick (the list query carries neither).
+    private async Task<Dictionary<long, Campaign>> CampaignMapAsync(long userId)
+    {
+        var map = new Dictionary<long, Campaign>();
+        foreach (var s in await campaigns.GetAllAsync(userId))
+            if (await campaigns.GetByIdAsync(s.Id, userId) is { } c) map[c.Id] = c;
+        return map;
+    }
 
     private static BastionContext Build(
         Bastion bastion, IReadOnlyList<long> linkedIds, IReadOnlyList<HeroWithCampaign> allHeroes,
-        IReadOnlyDictionary<long, string> campaignNames, IReadOnlyList<FacilityData> facilities, BastionRules rules)
+        IReadOnlyDictionary<long, Campaign> campaignsById, IReadOnlyList<FacilityData> facilities, BastionRules rules)
     {
-        var ctx = new BastionContext(
-            bastion, bastion.CampaignId is { } cid ? campaignNames.GetValueOrDefault(cid) : null, facilities, rules);
-        ApplyHeroes(ctx, linkedIds, allHeroes);
+        var campaign = bastion.CampaignId is { } cid ? campaignsById.GetValueOrDefault(cid) : null;
+        var ctx = new BastionContext(bastion, campaign?.Name, facilities, rules);
+        ApplyHeroes(ctx, linkedIds, allHeroes, campaignsById);
+        ApplyTurns(ctx, bastion.CampaignId is not null, campaign is { UsesBastions: true, Edition: DndVersion.Edition2024 });
         return ctx;
     }
 
-    private static void ApplyHeroes(BastionContext ctx, IReadOnlyList<long> linkedIds, IReadOnlyList<HeroWithCampaign> allHeroes)
+    /// <summary>Turns need a 2024 campaign ticked "uses Bastions" and at least one linked hero that contributes.</summary>
+    private static void ApplyTurns(BastionContext ctx, bool hasCampaign, bool campaignUses)
+    {
+        var contributing = ctx.Heroes.Any(h => h.Flag is null);
+        ctx.TurnsEnabled = campaignUses && contributing;
+        ctx.TurnsHint = !hasCampaign || ctx.TurnsEnabled ? null
+            : !campaignUses ? "Tick 'uses Bastions' on the campaign (a 2024 campaign) to take turns."
+            : "Link a hero to take turns.";
+    }
+
+    private static void ApplyHeroes(
+        BastionContext ctx, IReadOnlyList<long> linkedIds, IReadOnlyList<HeroWithCampaign> allHeroes,
+        IReadOnlyDictionary<long, Campaign> campaignsById)
     {
         var linked = new List<LinkedHero>();
         var facts = new List<ContributorFacts>();
@@ -159,14 +189,19 @@ public sealed class BastionService(
             var hero = allHeroes.FirstOrDefault(h => h.Hero.Id == id)?.Hero;
             if (hero is null) continue;
             var sheet = hero.LatestSnapshot?.Sheet ?? new CharacterSheet();
-            linked.Add(new LinkedHero(hero.Id, hero.Name, sheet.Level, HeroSummary.ClassLine(sheet), hero.CampaignId));
-            facts.Add(ContributorFacts.FromSheet(hero.Id, hero.Name, sheet));
+            var edition = hero.CampaignId is { } c && campaignsById.TryGetValue(c, out var camp) ? camp.Edition : hero.PracticeEdition;
+            var flag = edition == DndVersion.Edition2024 ? null : Old2014;
+            linked.Add(new LinkedHero(hero.Id, hero.Name, sheet.Level, HeroSummary.ClassLine(sheet), hero.CampaignId, flag));
+            var fact = ContributorFacts.FromSheet(hero.Id, hero.Name, sheet);
+            facts.Add(flag is null ? fact : fact.Excluded(flag));
         }
         ctx.Heroes = linked;
         ctx.HeroFacts = facts;
         Prune(ctx.Draft, linked.Select(h => h.Id).ToHashSet());
         ctx.Replan();
     }
+
+    private const string Old2014 = "2014 hero — Bastions are 2024 rules";
 
     /// <summary>Drops special picks of heroes that are not linked (null-hero fun picks stay; the engine flags them
     /// when heroes are linked).</summary>
@@ -205,7 +240,7 @@ public sealed class BastionService(
         if (!(await LinkableHeroesAsync(ctx, userId)).Any(h => h.Id == heroId))
             return "That hero can't be linked: it must be a 2024 hero of level 5 or more" +
                    (ctx.Draft.CampaignId is null ? "." : " in this Bastion's campaign.");
-        var result = await bastions.LinkHeroAsync(ctx.Draft.Id, heroId, userId);
+        var result = await bastions.LinkHeroAsync(ctx.Draft.Id, heroId, userId, ctx.Saved.Version);
         if (result != LinkResult.Ok) return LinkMessage(result);
         await RefreshAsync(ctx, userId);
         return null;
@@ -214,7 +249,8 @@ public sealed class BastionService(
     public async Task<string?> UnlinkHeroAsync(BastionContext ctx, long heroId, long userId)
     {
         if (ctx.Heroes.All(h => h.Id != heroId)) return "That hero is not linked to this Bastion.";
-        await bastions.UnlinkHeroAsync(ctx.Draft.Id, heroId, userId);
+        var result = await bastions.UnlinkHeroAsync(ctx.Draft.Id, heroId, userId, ctx.Saved.Version);
+        if (result != LinkResult.Ok) return LinkMessage(result);
         await RefreshAsync(ctx, userId);
         return null;
     }
@@ -222,7 +258,7 @@ public sealed class BastionService(
     /// <summary>Ties the Bastion to one of the user's 2024 campaigns, or to none (null).</summary>
     public async Task<string?> SetCampaignAsync(BastionContext ctx, long? campaignId, long userId)
     {
-        var result = await bastions.SetCampaignAsync(ctx.Draft.Id, campaignId, userId);
+        var result = await bastions.SetCampaignAsync(ctx.Draft.Id, campaignId, userId, ctx.Saved.Version);
         if (result != LinkResult.Ok) return LinkMessage(result);
         await RefreshAsync(ctx, userId);
         return null;
@@ -245,6 +281,7 @@ public sealed class BastionService(
         LinkResult.NotFound => "Not found.",
         LinkResult.WrongEdition => "Bastions are 2024 only.",
         LinkResult.OtherCampaign => "That hero is in another campaign than this Bastion.",
+        LinkResult.Stale => BastionRepository.StaleMessage,
         _ => "",
     };
 
@@ -255,16 +292,18 @@ public sealed class BastionService(
         if (fresh is null) return;
         ctx.Saved = fresh;
         ctx.Draft.CampaignId = fresh.CampaignId;
-        var campaignNames = (await campaigns.GetAllAsync(userId)).ToDictionary(c => c.Id, c => c.Name);
-        ctx.CampaignName = fresh.CampaignId is { } cid ? campaignNames.GetValueOrDefault(cid) : null;
-        ctx.TurnsEnabled = await UsesBastionsAsync(fresh.CampaignId, userId);
-        ApplyHeroes(ctx, await bastions.ListHeroIdsAsync(ctx.Draft.Id, userId), await heroes.GetAllByUserAsync(userId));
+        ctx.Draft.Version = fresh.Version;
+        var campaignsById = await CampaignMapAsync(userId);
+        var campaign = fresh.CampaignId is { } cid ? campaignsById.GetValueOrDefault(cid) : null;
+        ctx.CampaignName = campaign?.Name;
+        ApplyHeroes(ctx, await bastions.ListHeroIdsAsync(ctx.Draft.Id, userId), await heroes.GetAllByUserAsync(userId), campaignsById);
+        ApplyTurns(ctx, fresh.CampaignId is not null, campaign is { UsesBastions: true, Edition: DndVersion.Edition2024 });
     }
 
     // ----- working-copy edits (nothing is saved until SaveAsync) -----------------------------------------------
 
     /// <summary>Adds a special facility for a contributor (null hero = fun mode). Refused with the engine's reason.</summary>
-    public string? AddSpecial(BastionContext ctx, long? heroId, string facility, string? space)
+    public string? AddSpecial(BastionContext ctx, long? heroId, string facility, FacilitySpace? space)
     {
         var reason = BastionEngine.CanAdd(ctx.Draft.Layout, ctx.Contributors, ctx.Facilities, ctx.Rules, heroId, facility);
         if (reason is not null) return reason;
@@ -304,7 +343,7 @@ public sealed class BastionService(
         return null;
     }
 
-    public string? SetSpecialSpace(BastionContext ctx, long? heroId, string facility, string space)
+    public string? SetSpecialSpace(BastionContext ctx, long? heroId, string facility, FacilitySpace space)
     {
         var i = ctx.Draft.Layout.Special.FindIndex(p => p.HeroId == heroId && p.Facility.Equals(facility, StringComparison.OrdinalIgnoreCase));
         if (i < 0) return "That facility is not in this Bastion.";
@@ -318,7 +357,7 @@ public sealed class BastionService(
     }
 
     /// <summary>Adds a basic facility; <paramref name="free"/> marks it as one of the two free starting ones.</summary>
-    public string? AddBasic(BastionContext ctx, string facility, string space, bool free)
+    public string? AddBasic(BastionContext ctx, string facility, FacilitySpace space, bool free)
     {
         var reason = BastionEngine.CanAddBasic(ctx.Draft.Layout, ctx.Facilities, facility, space, free);
         if (reason is not null) return reason;
@@ -345,7 +384,7 @@ public sealed class BastionService(
         var i = ctx.Draft.Layout.Basic.FindIndex(b => b.Facility.Equals(facility, StringComparison.OrdinalIgnoreCase));
         if (i < 0) return "That facility is not in this Bastion.";
         var pick = ctx.Draft.Layout.Basic[i];
-        var step = ctx.Rules.Enlarge.FirstOrDefault(e => e.From.Equals(pick.Space, StringComparison.OrdinalIgnoreCase));
+        var step = ctx.Rules.Enlarge.FirstOrDefault(e => e.From == pick.Space);
         if (step is null) return $"{pick.Facility} is already as large as it gets.";
         ctx.Draft.Layout.Basic[i] = pick with { Space = step.To, BuiltAs = pick.BuiltAs ?? pick.Space };
         ctx.Replan();
@@ -363,18 +402,14 @@ public sealed class BastionService(
         return null;
     }
 
-    private static string PickSpace(FacilityData data, string? space, out string? error)
+    private static FacilitySpace PickSpace(FacilityData data, FacilitySpace? space, out string? error)
     {
         error = null;
-        if (string.IsNullOrWhiteSpace(space))
-            return data.Spaces.FirstOrDefault() ?? "Cramped";
-        var match = data.Spaces.FirstOrDefault(s => s.Equals(space, StringComparison.OrdinalIgnoreCase));
-        if (match is null)
-        {
-            error = $"{data.Name} comes in {string.Join(", ", data.Spaces)}, not {space}.";
-            return space;
-        }
-        return match;
+        if (space is not { } wanted)
+            return data.Spaces.Count > 0 ? data.Spaces[0] : FacilitySpace.Cramped;
+        if (!data.Spaces.Contains(wanted))
+            error = $"{data.Name} comes in {string.Join(", ", data.Spaces.Select(s => s.Label()))}, not {wanted.Label()}.";
+        return wanted;
     }
 
     // ----- saving ----------------------------------------------------------------------------------------------
@@ -385,16 +420,27 @@ public sealed class BastionService(
     {
         var draft = ctx.Draft;
         if (ValidateName(draft.Name) is { } nameError) return nameError;
+        if (draft.TurnDays is < MinTurnDays or > MaxTurnDays) return $"Turn length must be {MinTurnDays} to {MaxTurnDays} days.";
         draft.Name = draft.Name.Trim();
         Prune(draft, ctx.Heroes.Select(h => h.Id).ToHashSet());
+        draft.Version = ctx.Saved.Version;
         var changes = Describe(ctx.Saved, draft, ctx.Facilities);
+        var before = draft.History;
         if (changes.Count > 0)
             draft.History = [.. draft.History, new BastionChange(time.GetUtcNow().UtcDateTime, string.Join("; ", changes))];
-        if (!await bastions.SaveAsync(draft, userId)) return "Bastion not found.";
+        var error = await bastions.SaveAsync(draft, userId);
+        if (error is not null)
+        {
+            draft.History = before;
+            return error;
+        }
         ctx.Saved = BastionContext.Clone(draft);
         ctx.Replan();
         return null;
     }
+
+    public const int MinTurnDays = 1;
+    public const int MaxTurnDays = 28;
 
     // ----- turns -----------------------------------------------------------------------------------------------
 
@@ -403,11 +449,8 @@ public sealed class BastionService(
     /// an order. On success the turn and the new state (day, busy facilities, stores, gold) are saved together.</summary>
     public async Task<string?> TakeTurnAsync(BastionContext ctx, BastionTurnRequest request, long userId)
     {
-        if (!ctx.TurnsEnabled)
-            return "Turns need a campaign that uses Bastions.";
         if (ctx.Dirty)
             return "Save your changes to the Bastion before taking a turn.";
-
         if (!request.Maintain)
             foreach (var o in request.Orders)
             {
@@ -415,10 +458,19 @@ public sealed class BastionService(
                 if (o.ProduceQuantity < 1) return "Quantity must be at least 1.";
             }
 
-        var plan = BastionEngine.Plan(ctx.Saved.Layout, ctx.Contributors, ctx.Facilities, ctx.Rules);
-        var last = await bastions.LastTurnNumberAsync(ctx.Saved.Id, userId);
+        // Everything the turn depends on is read again now: the Bastion row, the campaign's tick and edition, the linked
+        // heroes' latest sheets. The page's copy may be old.
+        var row = await bastions.GetAsync(ctx.Saved.Id, userId);
+        if (row is null) return BastionRepository.NotFoundMessage;
+        if (row.Version != ctx.Saved.Version) return BastionRepository.StaleMessage;
+        var fresh = await BuildFreshAsync(row, userId, CancellationToken.None);
+        if (!fresh.TurnsEnabled)
+            return fresh.TurnsHint ?? "Turns need a campaign that uses Bastions.";
+
+        var plan = BastionEngine.Plan(fresh.Saved.Layout, fresh.Contributors, fresh.Facilities, fresh.Rules);
+        var last = await bastions.LastTurnNumberAsync(row.Id, userId);
         var result = BastionTurns.Resolve(
-            ctx.Saved, plan, request, ctx.Rules, ctx.Facilities, max => Random.Shared.Next(1, max + 1), last + 1);
+            row, plan, request, fresh.Rules, fresh.Facilities, max => Random.Shared.Next(1, max + 1), last + 1);
         if (result.Error is not null) return result.Error;
 
         var record = result.Record!;
@@ -426,11 +478,12 @@ public sealed class BastionService(
         updated.History = [.. updated.History, new BastionChange(
             time.GetUtcNow().UtcDateTime, $"Turn {record.Number}: " + (record.Lines.Count > 0 ? string.Join("; ", record.Lines) : "nothing ordered"))];
         var turn = new BastionTurn { Number = record.Number, Day = record.Day, Record = record };
-        var error = await bastions.SaveTurnAsync(updated, turn, userId, ctx.Saved.Day);
+        var error = await bastions.SaveTurnAsync(updated, turn, userId, row.Day);
         if (error is not null) return error;
 
         ctx.Saved = BastionContext.Clone(updated);
         ctx.Draft.Day = updated.Day;
+        ctx.Draft.Version = updated.Version;
         ctx.Draft.Layout = BastionContext.CloneLayout(updated.Layout);
         ctx.Draft.Stores = [.. updated.Stores];
         ctx.Draft.StoreGold = updated.StoreGold;
@@ -455,8 +508,8 @@ public sealed class BastionService(
         if (hero is null) return "Hero not found.";
         if (hero.Value.Hero.LatestSnapshot is not { } latest) return "That hero has no character sheet yet.";
 
-        var stores = await bastions.TakeFromStoresAsync(ctx.Saved.Id, itemName, userId);
-        if (stores is null) return "Not in the Stores any more.";
+        var take = await bastions.TakeFromStoresAsync(ctx.Saved.Id, itemName, userId, ctx.Saved.Version);
+        if (take.Error is not null) return take.Error;
         try
         {
             var sheet = latest.Sheet;
@@ -477,8 +530,26 @@ public sealed class BastionService(
             }
             throw;
         }
-        ctx.Saved.Stores = [.. stores];
-        ctx.Draft.Stores = [.. stores];
+        ctx.Saved.Stores = [.. take.Stores!];
+        ctx.Draft.Stores = [.. take.Stores!];
+        ctx.Saved.Version = take.Version;
+        ctx.Draft.Version = take.Version;
+        return null;
+    }
+
+    /// <summary>Takes <paramref name="amount"/> GP out of the Stores (a hero's sheet has no gold to move it to), recorded
+    /// in History. Refused for a stale page, an amount below 1 or more than the Stores hold.</summary>
+    public async Task<string?> SpendFromStoresAsync(BastionContext ctx, int amount, long userId)
+    {
+        var spend = await bastions.SpendGoldAsync(
+            ctx.Saved.Id, amount, $"Spent {N(amount)} GP from the Stores", userId, ctx.Saved.Version);
+        if (spend.Error is not null) return spend.Error;
+        ctx.Saved.StoreGold = spend.StoreGold;
+        ctx.Draft.StoreGold = spend.StoreGold;
+        ctx.Saved.History = [.. spend.History];
+        ctx.Draft.History = [.. spend.History];
+        ctx.Saved.Version = spend.Version;
+        ctx.Draft.Version = spend.Version;
         return null;
     }
 
@@ -497,6 +568,8 @@ public sealed class BastionService(
             lines.Add($"Level {before.FunLevel} to {after.FunLevel}");
         if (before.FunTicks != after.FunTicks)
             lines.Add("Focus ticks changed");
+        if (before.TurnDays != after.TurnDays)
+            lines.Add($"Turn length {before.TurnDays} to {after.TurnDays} days");
 
         foreach (var p in after.Layout.Special.Where(p => before.Layout.Special.All(q => !Same(q, p))))
             lines.Add($"Added {p.Facility} ({p.Space})");
@@ -505,7 +578,7 @@ public sealed class BastionService(
         foreach (var p in after.Layout.Special)
         {
             var old = before.Layout.Special.FirstOrDefault(q => Same(q, p));
-            if (old is not null && !old.Space.Equals(p.Space, StringComparison.OrdinalIgnoreCase))
+            if (old is not null && old.Space != p.Space)
                 lines.Add($"{p.Facility} {old.Space} to {p.Space}");
         }
 
@@ -516,7 +589,7 @@ public sealed class BastionService(
         foreach (var b in after.Layout.Basic)
         {
             var old = before.Layout.Basic.FirstOrDefault(q => q.Facility.Equals(b.Facility, StringComparison.OrdinalIgnoreCase));
-            if (old is not null && !old.Space.Equals(b.Space, StringComparison.OrdinalIgnoreCase))
+            if (old is not null && old.Space != b.Space)
                 lines.Add($"Enlarged {b.Facility} {old.Space} to {b.Space}");
         }
 

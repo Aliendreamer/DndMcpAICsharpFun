@@ -11,33 +11,33 @@ public sealed class BastionEngineTests
 {
     private static readonly BastionRules Rules = new(
         [new SlotRow(5, 2), new SlotRow(9, 4), new SlotRow(13, 5), new SlotRow(17, 6)],
-        new Dictionary<string, GpDays>
+        new Dictionary<FacilitySpace, GpDays>
         {
-            ["Cramped"] = new(500, 20), ["Roomy"] = new(1000, 45), ["Vast"] = new(3000, 125),
+            [FacilitySpace.Cramped] = new(500, 20), [FacilitySpace.Roomy] = new(1000, 45), [FacilitySpace.Vast] = new(3000, 125),
         },
-        [new EnlargeRow("Cramped", "Roomy", 500, 25), new EnlargeRow("Roomy", "Vast", 2000, 80)],
+        [new EnlargeRow(FacilitySpace.Cramped, FacilitySpace.Roomy, 500, 25), new EnlargeRow(FacilitySpace.Roomy, FacilitySpace.Vast, 2000, 80)],
         new Dictionary<string, GpDays>(), []);
 
     private static FacilityData Special(string name, params Prerequisite[] pre) =>
-        new(name, "special", 5, pre, ["Roomy"], 1, [], [], "", "XDMG", 1);
+        new(name, FacilityType.Special, 5, pre, [FacilitySpace.Roomy], 1, [], [], "", "XDMG", 1);
 
     private static FacilityData Basic(string name, bool multiple = false) =>
-        new(name, "basic", 0, [], ["Cramped", "Roomy", "Vast"], 0, [], [], "", "XDMG", 1, multiple);
+        new(name, FacilityType.Basic, 0, [], [FacilitySpace.Cramped, FacilitySpace.Roomy, FacilitySpace.Vast], 0, [], [], "", "XDMG", 1, multiple);
 
     private static readonly FacilityData ArcaneStudy = Special(
-        "Arcane Study", new Prerequisite("focus", ["arcane", "tool"], "Spellcasting focus"));
+        "Arcane Study", new Prerequisite(PrerequisiteKind.Focus, [FocusKind.Arcane, FocusKind.Tool], false, "Spellcasting focus"));
     private static readonly FacilityData Armory = Special("Armory");
-    private static readonly FacilityData Gym = Special("Gym", new Prerequisite("fightingStyle", [], ""));
-    private static readonly FacilityData Lab = Special("Laboratory", new Prerequisite("expertise", [], ""));
-    private static readonly FacilityData Garden = Special("Garden", new Prerequisite("focus", ["druid"], ""));
-    private static readonly FacilityData Pub = Special("Pub", new Prerequisite("focus", ["any"], ""));
-    private static readonly FacilityData Oddity = Special("Oddity", new Prerequisite("other", [], "weird"));
+    private static readonly FacilityData Gym = Special("Gym", new Prerequisite(PrerequisiteKind.FightingStyle, [], false, ""));
+    private static readonly FacilityData Lab = Special("Laboratory", new Prerequisite(PrerequisiteKind.Expertise, [], false, ""));
+    private static readonly FacilityData Garden = Special("Garden", new Prerequisite(PrerequisiteKind.Focus, [FocusKind.Druid], false, ""));
+    private static readonly FacilityData Pub = Special("Pub", new Prerequisite(PrerequisiteKind.Focus, [], true, ""));
+    private static readonly FacilityData Oddity = Special("Oddity", new Prerequisite(PrerequisiteKind.Other, [], false, "weird"));
 
     private static readonly IReadOnlyList<FacilityData> All =
         [ArcaneStudy, Armory, Gym, Lab, Garden, Pub, Oddity, Basic("Bedroom"), Basic("Storage"), Basic("Kitchen")];
 
-    private static ContributorFacts Hero(int level, params string[] foci) =>
-        new(1, "Hero", level, new HashSet<string>(foci), false, false);
+    private static ContributorFacts Hero(int level, params FocusKind[] foci) =>
+        new(1, "Hero", level, new HashSet<FocusKind>(foci), false, false);
 
     private static BastionLayout Layout(IEnumerable<SpecialPick>? special = null, IEnumerable<BasicPick>? basic = null) =>
         new() { Special = [.. special ?? []], Basic = [.. basic ?? []] };
@@ -79,9 +79,9 @@ public sealed class BastionEngineTests
     {
         static ContributorFacts Of(string cls) => ContributorFacts.FromSheet(
             1, "h", new CharacterSheet { Classes = [new ClassLevel { Class = cls, Level = 5 }] });
-        Of("Cleric").Foci.Should().BeEquivalentTo(["holy"]);
-        Of("Ranger").Foci.Should().BeEquivalentTo(["druid"]);
-        Of("Artificer").Foci.Should().BeEquivalentTo(["tool"]);
+        Of("Cleric").Foci.Should().BeEquivalentTo([FocusKind.Holy]);
+        Of("Ranger").Foci.Should().BeEquivalentTo([FocusKind.Druid]);
+        Of("Artificer").Foci.Should().BeEquivalentTo([FocusKind.Tool]);
         Of("Fighter").Foci.Should().BeEmpty();
     }
 
@@ -109,8 +109,8 @@ public sealed class BastionEngineTests
     [Fact]
     public void Same_facility_twice_is_refused()
     {
-        var layout = Layout([new SpecialPick("Armory", 1, "Roomy")]);
-        var two = new[] { Hero(5), new ContributorFacts(2, "Second", 5, new HashSet<string>(), false, false) };
+        var layout = Layout([new SpecialPick("Armory", 1, FacilitySpace.Roomy)]);
+        var two = new[] { Hero(5), new ContributorFacts(2, "Second", 5, new HashSet<FocusKind>(), false, false) };
         BastionEngine.CanAdd(layout, two, All, Rules, 2, "Armory").Should().Be("Already in this Bastion");
         BastionEngine.CanAdd(layout, two, All, Rules, 2, "Garden").Should().Contain("spellcasting focus");
         BastionEngine.CanAdd(Layout(), two, All, Rules, 2, "Armory").Should().BeNull();
@@ -119,26 +119,43 @@ public sealed class BastionEngineTests
     [Fact]
     public void Add_refused_when_no_slot_left()
     {
-        var layout = Layout([new SpecialPick("Armory", 1, "Roomy"), new SpecialPick("Pub", 1, "Roomy")]);
-        BastionEngine.CanAdd(layout, [Hero(5, "arcane")], All, Rules, 1, "Arcane Study").Should().Contain("slot");
+        var layout = Layout([new SpecialPick("Armory", 1, FacilitySpace.Roomy), new SpecialPick("Pub", 1, FacilitySpace.Roomy)]);
+        BastionEngine.CanAdd(layout, [Hero(5, FocusKind.Arcane)], All, Rules, 1, "Arcane Study").Should().Contain("slot");
     }
 
     [Fact]
     public void Hero_now_level_5_with_four_picks_flags_two()
     {
         var layout = Layout([
-            new SpecialPick("Armory", 1, "Roomy"), new SpecialPick("Pub", 1, "Roomy"),
-            new SpecialPick("Gym", 1, "Roomy"), new SpecialPick("Laboratory", 1, "Roomy")]);
-        var plan = PlanFor(layout, new ContributorFacts(1, "Hero", 5, new HashSet<string> { "arcane" }, true, true));
+            new SpecialPick("Armory", 1, FacilitySpace.Roomy), new SpecialPick("Pub", 1, FacilitySpace.Roomy),
+            new SpecialPick("Gym", 1, FacilitySpace.Roomy), new SpecialPick("Laboratory", 1, FacilitySpace.Roomy)]);
+        var plan = PlanFor(layout, new ContributorFacts(1, "Hero", 5, new HashSet<FocusKind> { FocusKind.Arcane }, true, true));
         plan.Picks.Count(p => p.Unqualified).Should().Be(2);
         plan.Picks.Where(p => p.Unqualified).Select(p => p.Facility).Should().BeEquivalentTo(["Gym", "Laboratory"]);
-        plan.Slots.Single().Used.Should().Be(4);
+        plan.Slots.Single().Used.Should().Be(2, "only qualifying picks use a slot");
+    }
+
+    [Fact]
+    public void Flagged_picks_do_not_use_slots_so_a_free_slot_still_allows_adding()
+    {
+        // Level 9: 4 slots. Two qualifying picks, two flagged ones (no Fighting Style, no Expertise).
+        var layout = Layout([
+            new SpecialPick("Armory", 1, FacilitySpace.Roomy), new SpecialPick("Pub", 1, FacilitySpace.Roomy),
+            new SpecialPick("Gym", 1, FacilitySpace.Roomy), new SpecialPick("Laboratory", 1, FacilitySpace.Roomy)]);
+        var hero = new ContributorFacts(1, "Hero", 9, new HashSet<FocusKind> { FocusKind.Druid }, false, false);
+
+        var plan = PlanFor(layout, hero);
+        plan.Slots.Single().Used.Should().Be(2);
+        plan.Slots.Single().Total.Should().Be(4);
+        plan.Picks.Count(p => p is { Special: true, Unqualified: true }).Should().Be(2);
+
+        BastionEngine.CanAdd(layout, [hero], All, Rules, 1, "Garden").Should().BeNull();
     }
 
     [Fact]
     public void Pick_failing_prerequisite_is_flagged_and_unlinked_contributor_too()
     {
-        var layout = Layout([new SpecialPick("Garden", 1, "Roomy"), new SpecialPick("Armory", 9, "Roomy")]);
+        var layout = Layout([new SpecialPick("Garden", 1, FacilitySpace.Roomy), new SpecialPick("Armory", 9, FacilitySpace.Roomy)]);
         var plan = PlanFor(layout, Hero(5));
         plan.Picks.Should().OnlyContain(p => p.Unqualified);
     }
@@ -146,7 +163,7 @@ public sealed class BastionEngineTests
     [Fact]
     public void Fun_mode_picks_belong_to_the_null_contributor()
     {
-        var layout = Layout([new SpecialPick("Armory", null, "Roomy")]);
+        var layout = Layout([new SpecialPick("Armory", null, FacilitySpace.Roomy)]);
         var plan = PlanFor(layout, ContributorFacts.FromTicks(5, new FocusTicks()));
         plan.Picks.Single().Unqualified.Should().BeFalse();
         plan.Slots.Single().Used.Should().Be(1);
@@ -155,7 +172,7 @@ public sealed class BastionEngineTests
     [Fact]
     public void Two_free_basics_cost_nothing()
     {
-        var plan = PlanFor(Layout(basic: [new BasicPick("Bedroom", "Cramped", true), new BasicPick("Kitchen", "Roomy", true)]), Hero(5));
+        var plan = PlanFor(Layout(basic: [new BasicPick("Bedroom", FacilitySpace.Cramped, true), new BasicPick("Kitchen", FacilitySpace.Roomy, true)]), Hero(5));
         plan.TotalGp.Should().Be(0);
         plan.TotalDays.Should().Be(0);
         plan.GpBreakdown.Should().Be("Free: Bedroom (Cramped), Kitchen (Roomy)");
@@ -164,7 +181,7 @@ public sealed class BastionEngineTests
     [Fact]
     public void Roomy_storage_added_costs_1000_gp_and_45_days()
     {
-        var plan = PlanFor(Layout(basic: [new BasicPick("Storage", "Roomy", false)]), Hero(5));
+        var plan = PlanFor(Layout(basic: [new BasicPick("Storage", FacilitySpace.Roomy, false)]), Hero(5));
         plan.TotalGp.Should().Be(1000);
         plan.TotalDays.Should().Be(45);
         plan.GpBreakdown.Should().Be("1,000 GP = Storage (Roomy) 1,000");
@@ -175,7 +192,7 @@ public sealed class BastionEngineTests
     public void Enlarging_cramped_to_roomy_adds_500_gp_and_25_days_and_breakdown_lists_each_item()
     {
         var plan = PlanFor(Layout(basic: [
-            new BasicPick("Storage", "Roomy", false), new BasicPick("Bedroom", "Roomy", true, "Cramped")]), Hero(5));
+            new BasicPick("Storage", FacilitySpace.Roomy, false), new BasicPick("Bedroom", FacilitySpace.Roomy, true, FacilitySpace.Cramped)]), Hero(5));
         plan.TotalGp.Should().Be(1500);
         plan.TotalDays.Should().Be(70);
         plan.GpBreakdown.Should().Be("1,500 GP = Storage (Roomy) 1,000 + Bedroom enlarged Cramped→Roomy 500; free: Bedroom (Cramped)");
@@ -185,7 +202,7 @@ public sealed class BastionEngineTests
     [Fact]
     public void Paid_basic_enlarged_adds_both_prices()
     {
-        var plan = PlanFor(Layout(basic: [new BasicPick("Storage", "Vast", false, "Cramped")]), Hero(5));
+        var plan = PlanFor(Layout(basic: [new BasicPick("Storage", FacilitySpace.Vast, false, FacilitySpace.Cramped)]), Hero(5));
         plan.TotalGp.Should().Be(500 + 500 + 2000);
         plan.TotalDays.Should().Be(20 + 25 + 80);
     }
@@ -193,7 +210,7 @@ public sealed class BastionEngineTests
     [Fact]
     public void Missing_tables_warn_instead_of_throwing()
     {
-        var layout = Layout([new SpecialPick("Armory", 1, "Roomy")], [new BasicPick("Storage", "Roomy", false)]);
+        var layout = Layout([new SpecialPick("Armory", 1, FacilitySpace.Roomy)], [new BasicPick("Storage", FacilitySpace.Roomy, false)]);
         var plan = BastionEngine.Plan(layout, [Hero(5)], All, BastionRules.Empty);
         plan.Slots.Single().Total.Should().Be(0);
         plan.TotalGp.Should().Be(0);
@@ -204,33 +221,33 @@ public sealed class BastionEngineTests
     public void Three_free_basics_warn()
     {
         var plan = PlanFor(Layout(basic: [
-            new BasicPick("Bedroom", "Cramped", true), new BasicPick("Kitchen", "Roomy", true), new BasicPick("Storage", "Roomy", true)]), Hero(5));
+            new BasicPick("Bedroom", FacilitySpace.Cramped, true), new BasicPick("Kitchen", FacilitySpace.Roomy, true), new BasicPick("Storage", FacilitySpace.Roomy, true)]), Hero(5));
         plan.Warnings.Should().Contain(w => w.Contains("Only two basic facilities are free"));
     }
 
     [Fact]
     public void Two_free_cramped_warn_and_cramped_plus_roomy_does_not()
     {
-        PlanFor(Layout(basic: [new BasicPick("Bedroom", "Cramped", true), new BasicPick("Kitchen", "Cramped", true)]), Hero(5))
+        PlanFor(Layout(basic: [new BasicPick("Bedroom", FacilitySpace.Cramped, true), new BasicPick("Kitchen", FacilitySpace.Cramped, true)]), Hero(5))
             .Warnings.Should().Contain(w => w.Contains("one Cramped and one Roomy"));
-        PlanFor(Layout(basic: [new BasicPick("Bedroom", "Cramped", true), new BasicPick("Kitchen", "Roomy", true)]), Hero(5))
+        PlanFor(Layout(basic: [new BasicPick("Bedroom", FacilitySpace.Cramped, true), new BasicPick("Kitchen", FacilitySpace.Roomy, true)]), Hero(5))
             .Warnings.Should().BeEmpty();
     }
 
     [Fact]
     public void CanAddBasic_refuses_a_free_one_that_breaks_the_rule()
     {
-        var layout = Layout(basic: [new BasicPick("Bedroom", "Cramped", true)]);
-        BastionEngine.CanAddBasic(layout, All, "Kitchen", "Cramped", true).Should().NotBeNull();
-        BastionEngine.CanAddBasic(layout, All, "Kitchen", "Roomy", true).Should().BeNull();
-        BastionEngine.CanAddBasic(layout, All, "Kitchen", "Cramped", false).Should().BeNull();
-        BastionEngine.CanAddBasic(layout, All, "Bedroom", "Roomy", false).Should().Be("Already in this Bastion");
+        var layout = Layout(basic: [new BasicPick("Bedroom", FacilitySpace.Cramped, true)]);
+        BastionEngine.CanAddBasic(layout, All, "Kitchen", FacilitySpace.Cramped, true).Should().NotBeNull();
+        BastionEngine.CanAddBasic(layout, All, "Kitchen", FacilitySpace.Roomy, true).Should().BeNull();
+        BastionEngine.CanAddBasic(layout, All, "Kitchen", FacilitySpace.Cramped, false).Should().BeNull();
+        BastionEngine.CanAddBasic(layout, All, "Bedroom", FacilitySpace.Roomy, false).Should().Be("Already in this Bastion");
     }
 
     [Fact]
     public void Duplicate_special_pick_is_flagged_on_the_second()
     {
-        var layout = Layout([new SpecialPick("Armory", 1, "Roomy"), new SpecialPick("Armory", 1, "Roomy")]);
+        var layout = Layout([new SpecialPick("Armory", 1, FacilitySpace.Roomy), new SpecialPick("Armory", 1, FacilitySpace.Roomy)]);
         var picks = PlanFor(layout, Hero(9)).Picks;
         picks[0].Unqualified.Should().BeFalse();
         picks[1].Unqualified.Should().BeTrue();
@@ -241,8 +258,8 @@ public sealed class BastionEngineTests
     public void Unqualified_earlier_pick_does_not_use_a_slot()
     {
         var layout = Layout([
-            new SpecialPick("Garden", 1, "Roomy"), new SpecialPick("Armory", 1, "Roomy"), new SpecialPick("Pub", 1, "Roomy")]);
-        var picks = PlanFor(layout, Hero(5, "arcane")).Picks;
+            new SpecialPick("Garden", 1, FacilitySpace.Roomy), new SpecialPick("Armory", 1, FacilitySpace.Roomy), new SpecialPick("Pub", 1, FacilitySpace.Roomy)]);
+        var picks = PlanFor(layout, Hero(5, FocusKind.Arcane)).Picks;
         picks.Select(p => p.Unqualified).Should().Equal(true, false, false);
     }
 
@@ -250,7 +267,7 @@ public sealed class BastionEngineTests
     public void Breakdown_lists_free_basics_beside_paid_ones()
     {
         var plan = PlanFor(Layout(basic: [
-            new BasicPick("Bedroom", "Cramped", true), new BasicPick("Kitchen", "Roomy", true), new BasicPick("Storage", "Roomy", false)]), Hero(5));
+            new BasicPick("Bedroom", FacilitySpace.Cramped, true), new BasicPick("Kitchen", FacilitySpace.Roomy, true), new BasicPick("Storage", FacilitySpace.Roomy, false)]), Hero(5));
         plan.GpBreakdown.Should().Be("1,000 GP = Storage (Roomy) 1,000; free: Bedroom (Cramped), Kitchen (Roomy)");
     }
 
@@ -265,9 +282,9 @@ public sealed class BastionEngineTests
     public void Basic_allow_multiple_can_be_added_twice()
     {
         var multi = new[] { Basic("Workshop", multiple: true) };
-        var layout = Layout(basic: [new BasicPick("Workshop", "Cramped", false)]);
+        var layout = Layout(basic: [new BasicPick("Workshop", FacilitySpace.Cramped, false)]);
         BastionEngine.CanAdd(layout, [Hero(5)], multi, Rules, null, "Workshop").Should().BeNull();
-        BastionEngine.CanAddBasic(layout, multi, "Workshop", "Cramped", false).Should().BeNull();
+        BastionEngine.CanAddBasic(layout, multi, "Workshop", FacilitySpace.Cramped, false).Should().BeNull();
     }
 
     [Fact]
@@ -279,8 +296,8 @@ public sealed class BastionEngineTests
     [Fact]
     public void Unknown_prerequisite_kind_is_allowed_with_a_warning()
     {
-        var plan = PlanFor(Layout([new SpecialPick("Oddity", 1, "Roomy")]), Hero(5));
+        var plan = PlanFor(Layout([new SpecialPick("Oddity", 1, FacilitySpace.Roomy)]), Hero(5));
         plan.Picks.Single().Unqualified.Should().BeFalse();
-        plan.Warnings.Should().ContainSingle(w => w.Contains("unknown kind"));
+        plan.Warnings.Should().ContainSingle(w => w.Contains("kind this page does not know"));
     }
 }

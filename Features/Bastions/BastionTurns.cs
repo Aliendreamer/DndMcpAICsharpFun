@@ -10,7 +10,7 @@ namespace DndMcpAICsharpFun.Features.Bastions;
 /// is done; <c>GoldIn</c> is typed income of an order that earns money; <c>HeroId</c> tells apart facilities of the same
 /// name picked by different contributors.</summary>
 public sealed record FacilityOrder(
-    string Facility, string Order, string Option, int? TypedGp = null, string? Rarity = null,
+    string Facility, BastionOrder Order, string Option, int? TypedGp = null, string? Rarity = null,
     string? ProduceName = null, int ProduceQuantity = 1, int? GoldIn = null, long? HeroId = null);
 
 /// <summary>A turn the user asks for: orders, or Maintain (which ignores the orders and rolls a Bastion event;
@@ -81,9 +81,15 @@ public static class BastionTurns
                 special[i] = special[i] with { BusyUntilDay = null };
         }
 
+        // Each order is paid from the Stores' gold while it lasts, in the order given; the heroes pay what the Stores
+        // can't cover (the log line says so).
+        var gold = bastion.StoreGold;
         foreach (var (index, r) in accepted)
         {
             var done = r.ReadyDay <= newDay;
+            var paidBy = "";
+            if (gold >= r.Gp) gold -= r.Gp;
+            else paidBy = $" - paid by the heroes (Stores had {N(gold)} GP)";
             special[index] = special[index] with { BusyUntilDay = done ? newDay : r.ReadyDay };
             if (r.ProduceName is not null)
             {
@@ -102,11 +108,9 @@ public static class BastionTurns
             record.GoldIn += r.GoldIn;
             record.Lines.Add(
                 $"{r.Facility}: {r.Option} ({N(r.Gp)} GP, " +
-                (done ? "done this turn" : $"ready on day {r.ReadyDay}") + ")");
+                (done ? "done this turn" : $"ready on day {r.ReadyDay}") + ")" + paidBy);
         }
 
-        var gold = bastion.StoreGold;
-        if (gold >= record.GoldOut) gold -= record.GoldOut;
         gold += record.GoldIn;
 
         var updated = BastionContext.Clone(bastion);
@@ -143,8 +147,7 @@ public static class BastionTurns
         if (data is null)
             return Err($"{pick.Facility} is not in the book data.");
         var option = data.Options.FirstOrDefault(x =>
-            x.Name.Equals(o.Option, StringComparison.OrdinalIgnoreCase)
-            && (string.IsNullOrWhiteSpace(o.Order) || x.Order.Equals(o.Order, StringComparison.OrdinalIgnoreCase)));
+            x.Name.Equals(o.Option, StringComparison.OrdinalIgnoreCase) && x.Order == o.Order);
         if (option is null)
             return Err($"{o.Option} is not an option of {pick.Facility}.");
 
@@ -158,9 +161,11 @@ public static class BastionTurns
         {
             if (string.IsNullOrWhiteSpace(o.Rarity))
                 return Err($"{option.Name} needs a rarity (the Magic Item Crafting table sets its price).");
-            var crafting = rules.Crafting.FirstOrDefault(c => c.Key.Equals(o.Rarity.Trim(), StringComparison.OrdinalIgnoreCase));
+            var crafting = rules.Crafting.FirstOrDefault(c => Rarity.Same(c.Key, o.Rarity));
             if (crafting.Key is null)
                 return Err($"No crafting price for rarity {o.Rarity} in the data.");
+            if (option.Rarities is { Count: > 0 } allowed && !allowed.Any(a => Rarity.Same(a, crafting.Key)))
+                return Err($"{pick.Facility} can only craft {JoinOr(allowed)} items");
             gp = crafting.Value.Gp;
             days = crafting.Value.Days;
         }
@@ -189,6 +194,10 @@ public static class BastionTurns
         if (i < 0) stores.Add(new StoreItem(name, quantity));
         else stores[i] = stores[i] with { Quantity = stores[i].Quantity + quantity };
     }
+
+    /// <summary>"Common", "Common or Uncommon", "A, B or C".</summary>
+    public static string JoinOr(IReadOnlyList<string> items) =>
+        items.Count <= 1 ? string.Concat(items) : string.Join(", ", items.Take(items.Count - 1)) + " or " + items[^1];
 
     private static string N(int value) => value.ToString("N0", CultureInfo.InvariantCulture);
 }

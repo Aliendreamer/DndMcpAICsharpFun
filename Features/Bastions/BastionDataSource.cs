@@ -14,19 +14,21 @@ namespace DndMcpAICsharpFun.Features.Bastions;
 
 /// <summary>
 /// Reads the Bastion facilities (<c>BastionFacility</c> entities of the 2024 edition) and the book's Bastion tables
-/// (structured tables of the 2024 DMG, <c>dmg24.table.*</c>). Cached six hours (keys <c>bastion:facilities:2024</c> and
+/// (structured tables of the 2024 DMG, <c>dmg24.table.*</c>). Cached six hours (keys <c>bastion:facilities:2024:v3</c> and
 /// <c>bastion:rules:2024</c>); an empty answer is kept thirty seconds. A missing table gives empty rules, not an error.
 /// </summary>
 public sealed class BastionDataSource(
     IEntityRetrievalService retrieval,
     IDbContextFactory<AppDbContext> dbf,
     IFusionCache cache,
-    TimeSpan? emptyDuration = null) : IBastionDataSource
+    TimeSpan? emptyDuration = null,
+    ILogger<BastionDataSource>? log = null) : IBastionDataSource
 {
     public static readonly TimeSpan CacheDuration = TimeSpan.FromHours(6);
     public static readonly TimeSpan EmptyDuration = TimeSpan.FromSeconds(30);
 
-    public const string FacilitiesKey = "bastion:facilities:2024";
+    // ":v3": the records now hold typed orders, spaces and prerequisites, so a cache filled by an earlier shape is not read.
+    public const string FacilitiesKey = "bastion:facilities:2024:v3";
     public const string RulesKey = "bastion:rules:2024";
 
     private const int FacilityCap = 200;
@@ -59,41 +61,69 @@ public sealed class BastionDataSource(
         var query = new EntitySearchQuery(
             "Bastion facility", EntityType.BastionFacility, null, edition, null, null, null, null, null, null, null, FacilityCap);
         var rows = await retrieval.ListFullAsync(query, ct);
+        // The data is cached, so each problem is reported once per load.
+        var seen = new HashSet<string>();
+        void warn(string message)
+        {
+            if (seen.Add(message)) log?.LogWarning("Bastion data: {Message}; it is skipped", message);
+        }
         return [.. rows
             .Where(r => r.Type == EntityType.BastionFacility
                 && string.Equals(r.Edition, edition, StringComparison.OrdinalIgnoreCase))
-            .Select(Parse)
+            .Select(r => Parse(r, warn))
             .DistinctBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(f => f.Type == "basic" ? 0 : 1)
+            .OrderBy(f => f.Type)
             .ThenBy(f => f.Level)
             .ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
-    internal static FacilityData Parse(EntityEnvelope e)
+    internal static FacilityData Parse(EntityEnvelope e, Action<string>? warn = null)
     {
         var f = e.Fields;
         var type = Str(f, "facilityType");
         return new FacilityData(
             e.Name,
-            string.Equals(type, "basic", StringComparison.OrdinalIgnoreCase) ? "basic" : "special",
+            string.Equals(type, "basic", StringComparison.OrdinalIgnoreCase) ? FacilityType.Basic : FacilityType.Special,
             Int(f, "level") ?? 0,
             [.. Array(f, "prerequisites").Select(ParsePrerequisite)],
-            Strings(f, "spaces"),
+            [.. Strings(f, "spaces").Select(s => ParseOrNull<FacilitySpace>(s, warn, $"{e.Name}: unknown space '{s}'"))
+                .OfType<FacilitySpace>()],
             Int(f, "hirelingCount") ?? 0,
-            Strings(f, "orders"),
-            [.. Array(f, "orderOptions").Select(ParseOption)],
+            [.. Strings(f, "orders").Select(s => ParseOrNull<BastionOrder>(s, warn, $"{e.Name}: unknown order '{s}'"))
+                .OfType<BastionOrder>()],
+            [.. Array(f, "orderOptions").Select(o => ParseOption(o, e.Name, warn)).OfType<OrderOption>()],
             FlattenText(f, "entries"),
             e.SourceBook,
             e.Page ?? 0,
             Bool(f, "allowMultiple"));
     }
 
-    private static Prerequisite ParsePrerequisite(JsonElement p) =>
-        new(Str(p, "kind") is { Length: > 0 } k ? k : "other", Strings(p, "values"), Str(p, "label"));
+    private static T? ParseOrNull<T>(string text, Action<string>? warn, string message) where T : struct, Enum
+    {
+        if (Enum.TryParse<T>(text?.Trim(), true, out var value) && Enum.IsDefined(value)) return value;
+        warn?.Invoke(message);
+        return null;
+    }
 
-    private static OrderOption ParseOption(JsonElement o) =>
-        new(Str(o, "order"), Str(o, "option"), Int(o, "minLevel"), Int(o, "costGp"), Int(o, "days"), Str(o, "text"),
-            Str(o, "costFrom") is { Length: > 0 } cf ? cf : null);
+    private static Prerequisite ParsePrerequisite(JsonElement p)
+    {
+        var kind = BastionKindText.ParseKind(Str(p, "kind"));
+        var values = Strings(p, "values");
+        var any = kind == PrerequisiteKind.Focus && values.Any(v => v.Equals(BastionKindText.AnyFocusLabel, StringComparison.OrdinalIgnoreCase));
+        var foci = values.Where(v => BastionKindText.TryParse(v, out FocusKind _))
+            .Select(v => { BastionKindText.TryParse(v, out FocusKind k); return k; }).Distinct().ToList();
+        return new Prerequisite(kind, foci, any, Str(p, "label"));
+    }
+
+    // An option whose order is not one of the known ones is left out (and reported by the caller's warn).
+    private static OrderOption? ParseOption(JsonElement o, string facility, Action<string>? warn)
+    {
+        var order = ParseOrNull<BastionOrder>(Str(o, "order"), warn, $"{facility}: unknown order '{Str(o, "order")}' on option '{Str(o, "option")}'");
+        if (order is not { } known) return null;
+        return new OrderOption(known, Str(o, "option"), Int(o, "minLevel"), Int(o, "costGp"), Int(o, "days"), Str(o, "text"),
+            Str(o, "costFrom") is { Length: > 0 } cf ? cf : null,
+            Strings(o, "rarities") is { Count: > 0 } rarities ? rarities : null);
+    }
 
     /// <summary>Strings stay as they are; a named block becomes "Name. text"; blocks and lists nest.</summary>
     private static string FlattenText(JsonElement fields, string name)
@@ -137,14 +167,16 @@ public sealed class BastionDataSource(
             .Select(r => new SlotRow(r.Level!.Value, r.Count!.Value))
             .OrderBy(r => r.Level).ToList();
 
-        var add = new Dictionary<string, GpDays>(StringComparer.OrdinalIgnoreCase);
+        var add = new Dictionary<FacilitySpace, GpDays>();
         foreach (var r in await TableAsync(db, "basic-facility-costs", ct))
-            if (r.GetValueOrDefault("space") is { Length: > 0 } space && ToInt(r, "gp") is { } gp && ToInt(r, "days") is { } days)
+            if (BastionKindText.TryParse(r.GetValueOrDefault("space"), out FacilitySpace space)
+                && ToInt(r, "gp") is { } gp && ToInt(r, "days") is { } days)
                 add[space] = new GpDays(gp, days);
 
         var enlarge = new List<EnlargeRow>();
         foreach (var r in await TableAsync(db, "basic-facility-enlarging", ct))
-            if (r.GetValueOrDefault("from") is { Length: > 0 } from && r.GetValueOrDefault("to") is { Length: > 0 } to
+            if (BastionKindText.TryParse(r.GetValueOrDefault("from"), out FacilitySpace from)
+                && BastionKindText.TryParse(r.GetValueOrDefault("to"), out FacilitySpace to)
                 && ToInt(r, "gp") is { } gp && ToInt(r, "days") is { } days)
                 enlarge.Add(new EnlargeRow(from, to, gp, days));
 

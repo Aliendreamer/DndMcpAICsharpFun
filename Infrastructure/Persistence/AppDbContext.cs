@@ -137,6 +137,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(b => b.UserId);
             e.HasIndex(b => b.CampaignId);
             e.Property(b => b.Name).IsRequired();
+            e.Property(b => b.Version).IsRowVersion();
             e.HasOne<Campaign>().WithMany().HasForeignKey(b => b.CampaignId).OnDelete(DeleteBehavior.SetNull);
             JsonColumn(e.Property(b => b.FunTicks), () => new FocusTicks());
             JsonColumn(e.Property(b => b.Layout), () => new BastionLayout());

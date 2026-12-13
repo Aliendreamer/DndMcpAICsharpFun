@@ -43,25 +43,56 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         b.Name = "Citadel";
         b.FunLevel = 9;
         b.FunTicks = new FocusTicks(Arcane: true, Expertise: true);
+        b.TurnDays = 10;
+        b.Layout = new BastionLayout
+        {
+            Special = [new SpecialPick("Library", null, FacilitySpace.Cramped)],
+            Basic = [new BasicPick("Bedroom", FacilitySpace.Cramped, true)],
+        };
+        // Play state a stale page might still carry: the planner save must not write it.
         b.Day = 14;
         b.StoreGold = 120;
         b.Stores = [new StoreItem("Healing Potion", 2)];
-        b.Layout = new BastionLayout
-        {
-            Special = [new SpecialPick("Library", null, "Cramped") { BusyUntilDay = 21 }],
-            Basic = [new BasicPick("Bedroom", "Cramped", true)],
-        };
 
-        (await _bastions.SaveAsync(b, 2)).Should().BeFalse();
-        (await _bastions.SaveAsync(b, 1)).Should().BeTrue();
+        (await _bastions.SaveAsync(b, 2)).Should().Be(BastionRepository.NotFoundMessage);
+        (await _bastions.SaveAsync(b, 1)).Should().BeNull();
 
         var got = (await _bastions.GetAsync(b.Id, 1))!;
         got.Name.Should().Be("Citadel");
+        got.TurnDays.Should().Be(10);
         got.FunTicks.Should().Be(new FocusTicks(Arcane: true, Expertise: true));
-        got.Stores.Should().ContainSingle().Which.Should().Be(new StoreItem("Healing Potion", 2));
-        got.Layout.Special.Should().ContainSingle().Which.BusyUntilDay.Should().Be(21);
+        got.Layout.Special.Should().ContainSingle().Which.Facility.Should().Be("Library");
         got.Layout.Basic.Should().ContainSingle().Which.Free.Should().BeTrue();
-        got.StoreGold.Should().Be(120);
+        got.Day.Should().Be(0);
+        got.StoreGold.Should().Be(0);
+        got.Stores.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task OldLayoutJson_WithSpaceText_Loads_AndSavesAsText()
+    {
+        var b = await _bastions.CreateAsync(1, "Keep");
+        await using (var conn = new Npgsql.NpgsqlConnection(pg.Container.GetConnectionString()))
+        {
+            await conn.OpenAsync(TestContext.Current.CancellationToken);
+            await using var cmd = new Npgsql.NpgsqlCommand(
+                "UPDATE \"Bastions\" SET \"Layout\" = '{\"Special\":[{\"Facility\":\"Armory\",\"HeroId\":null,\"Space\":\"Roomy\",\"BusyUntilDay\":12}],"
+                + "\"Basic\":[{\"Facility\":\"Bedroom\",\"Space\":\"Roomy\",\"Free\":true,\"BuiltAs\":\"Cramped\"}],\"Pending\":[]}' "
+                + $"WHERE \"Id\" = {b.Id}", conn);
+            await cmd.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        var got = (await _bastions.GetAsync(b.Id, 1))!;
+
+        got.Layout.Special.Single().Space.Should().Be(FacilitySpace.Roomy);
+        got.Layout.Special.Single().BusyUntilDay.Should().Be(12);
+        got.Layout.Basic.Single().BuiltAs.Should().Be(FacilitySpace.Cramped);
+
+        (await _bastions.SaveAsync(got, 1)).Should().BeNull();
+        await using var conn2 = new Npgsql.NpgsqlConnection(pg.Container.GetConnectionString());
+        await conn2.OpenAsync(TestContext.Current.CancellationToken);
+        await using var read = new Npgsql.NpgsqlCommand($"SELECT \"Layout\"::text FROM \"Bastions\" WHERE \"Id\" = {b.Id}", conn2);
+        ((string)(await read.ExecuteScalarAsync(TestContext.Current.CancellationToken))!).Should().Contain("\"Roomy\"").And.Contain("\"Cramped\"");
     }
 
     [Fact]
@@ -123,8 +154,8 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         await _bastions.LinkHeroAsync(b.Id, h2, 1);
         b.Layout = new BastionLayout
         {
-            Special = [new SpecialPick("Library", h1, "Cramped"), new SpecialPick("Armory", h2, "Cramped")],
-            Basic = [new BasicPick("Bedroom", "Cramped", true)],
+            Special = [new SpecialPick("Library", h1, FacilitySpace.Cramped), new SpecialPick("Armory", h2, FacilitySpace.Cramped)],
+            Basic = [new BasicPick("Bedroom", FacilitySpace.Cramped, true)],
         };
         await _bastions.SaveAsync(b, 1);
         await _bastions.AddTurnAsync(b.Id, new BastionTurn { Number = 1, Day = 7, Record = new BastionTurnRecord { GoldIn = 5 } }, 1);
@@ -176,7 +207,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var b = await _bastions.CreateAsync(1, "Keep");
         var h = await Practice(1, DndVersion.Edition2024);
         await _bastions.LinkHeroAsync(b.Id, h, 1);
-        b.Layout = new BastionLayout { Special = [new SpecialPick("Library", h, "Cramped")] };
+        b.Layout = new BastionLayout { Special = [new SpecialPick("Library", h, FacilitySpace.Cramped)] };
         await _bastions.SaveAsync(b, 1);
 
         await _heroes.DeleteAsync(h, 1);

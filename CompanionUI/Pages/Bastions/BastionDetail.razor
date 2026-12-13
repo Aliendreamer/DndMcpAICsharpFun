@@ -129,7 +129,11 @@ else
                                 <span class="muted">@h.ClassLine</span>
                                 @if (slot is not null)
                                 {
-                                    <span>@slot.Used / @slot.Total special<InfoTip Label="@($"{h.Name} special facility slots")" Text="@SlotText(slot)" /></span>
+                                    <span>@slot.Used / @slot.Total special@FlaggedText(plan, h.Id)<InfoTip Label="@($"{h.Name} special facility slots")" Text="@SlotText(slot)" /></span>
+                                }
+                                @if (h.Flag is not null)
+                                {
+                                    <span class="bastion-flag">@h.Flag</span>
                                 }
                                 @if (_editMode)
                                 {
@@ -174,9 +178,15 @@ else
                                 </label>
                             </div>
                         }
+                        @if (_editMode)
+                        {
+                            <div class="bastion-row">
+                                <label>Turn length (days) <input type="number" min="@BastionService.MinTurnDays" max="@BastionService.MaxTurnDays" aria-label="Turn length in days" @bind="ctx.Draft.TurnDays" /></label>
+                            </div>
+                        }
                         @if (ctx.Draft.CampaignId is not null)
                         {
-                            <p class="muted">@(ctx.TurnsEnabled ? "Turns available." : "Tick 'uses Bastions' on the campaign to take turns.")</p>
+                            <p class="muted">@(ctx.TurnsEnabled ? "Turns available." : ctx.TurnsHint)</p>
                         }
                     </div>
 
@@ -186,7 +196,7 @@ else
                         var heroId = slot.HeroId;
                         var picks = ctx.Draft.Layout.Special.Where(p => p.HeroId == heroId).ToList();
                         <div class="sheet-section">
-                            <h3>Special facilities · @slot.Label <span class="muted">@slot.Used / @slot.Total</span></h3>
+                            <h3>Special facilities · @slot.Label <span class="muted">@slot.Used / @slot.Total@FlaggedText(plan, heroId)</span></h3>
                             @if (picks.Count == 0)
                             {
                                 <p class="muted">None yet.</p>
@@ -201,10 +211,10 @@ else
                                         <Chip Text="@p.Facility" OnOpen="() => Open(p.Facility)" OnRemove="() => Remove(() => Svc.RemoveSpecial(ctx, heroId, p.Facility))" />
                                         @if (data is { Spaces.Count: > 1 })
                                         {
-                                            <select aria-label="@($"Space of {p.Facility}")" value="@p.Space" @onchange="e => Apply(Svc.SetSpecialSpace(ctx, heroId, p.Facility, e.Value?.ToString() ?? p.Space))">
+                                            <select aria-label="@($"Space of {p.Facility}")" value="@p.Space" @onchange="e => Apply(Svc.SetSpecialSpace(ctx, heroId, p.Facility, ParseSpace(e.Value?.ToString(), p.Space)))">
                                                 @foreach (var s in data.Spaces)
                                                 {
-                                                    <option value="@s">@s</option>
+                                                    <option value="@s">@s.Label()</option>
                                                 }
                                             </select>
                                         }
@@ -279,18 +289,18 @@ else
                         <h3>Basic facilities</h3>
                         @{
                             var basics = ctx.Draft.Layout.Basic;
-                            var needCramped = !basics.Any(b => b.Free && (b.BuiltAs ?? b.Space).Equals("Cramped", StringComparison.OrdinalIgnoreCase));
-                            var needRoomy = !basics.Any(b => b.Free && (b.BuiltAs ?? b.Space).Equals("Roomy", StringComparison.OrdinalIgnoreCase));
-                            var basicFacilities = ctx.Facilities.Where(f => !f.Type.Equals("special", StringComparison.OrdinalIgnoreCase)).ToList();
+                            var needCramped = !basics.Any(b => b.Free && (b.BuiltAs ?? b.Space) == FacilitySpace.Cramped);
+                            var needRoomy = !basics.Any(b => b.Free && (b.BuiltAs ?? b.Space) == FacilitySpace.Roomy);
+                            var basicFacilities = ctx.Facilities.Where(f => f.Type == FacilityType.Basic).ToList();
                         }
                         @if (_editMode && (needCramped || needRoomy))
                         {
                             <p class="muted">Choose the two free basic facilities first: one Cramped, one Roomy.</p>
                             @if (needCramped)
                             {
-                                <select @key="@("c" + _nonce)" aria-label="Free Cramped basic facility" @onchange="e => AddFree(e.Value?.ToString(), CrampedSpace)">
+                                <select @key="@("c" + _nonce)" aria-label="Free Cramped basic facility" @onchange="e => AddFree(e.Value?.ToString(), FacilitySpace.Cramped)">
                                     <option value="">Free Cramped facility…</option>
-                                    @foreach (var f in basicFacilities.Where(f => f.Spaces.Contains("Cramped", StringComparer.OrdinalIgnoreCase)))
+                                    @foreach (var f in basicFacilities.Where(f => f.Spaces.Contains(FacilitySpace.Cramped)))
                                     {
                                         <option value="@f.Name" disabled="@Taken(f)">@f.Name</option>
                                     }
@@ -298,9 +308,9 @@ else
                             }
                             @if (needRoomy)
                             {
-                                <select @key="@("r" + _nonce)" aria-label="Free Roomy basic facility" @onchange="e => AddFree(e.Value?.ToString(), RoomySpace)">
+                                <select @key="@("r" + _nonce)" aria-label="Free Roomy basic facility" @onchange="e => AddFree(e.Value?.ToString(), FacilitySpace.Roomy)">
                                     <option value="">Free Roomy facility…</option>
-                                    @foreach (var f in basicFacilities.Where(f => f.Spaces.Contains("Roomy", StringComparer.OrdinalIgnoreCase)))
+                                    @foreach (var f in basicFacilities.Where(f => f.Spaces.Contains(FacilitySpace.Roomy)))
                                     {
                                         <option value="@f.Name" disabled="@Taken(f)">@f.Name</option>
                                     }
@@ -314,7 +324,7 @@ else
                         @foreach (var b in basics)
                         {
                             var data = ctx.Facility(b.Facility);
-                            var step = ctx.Rules.Enlarge.FirstOrDefault(e => e.From.Equals(b.Space, StringComparison.OrdinalIgnoreCase));
+                            var step = ctx.Rules.Enlarge.FirstOrDefault(e => e.From == b.Space);
                             <div class="bastion-row">
                                 @if (_editMode)
                                 {
@@ -340,10 +350,10 @@ else
                                         <option value="@f.Name" disabled="@Taken(f)">@f.Name</option>
                                     }
                                 </select>
-                                <select aria-label="Space" value="@_addSpace" @onchange="e => _addSpace = e.Value?.ToString() ?? _addSpace">
-                                    @foreach (var s in new[] { "Cramped", "Roomy", "Vast" })
+                                <select aria-label="Space" value="@_addSpace" @onchange="e => _addSpace = ParseSpace(e.Value?.ToString(), _addSpace)">
+                                    @foreach (var s in Enum.GetValues<FacilitySpace>())
                                     {
-                                        <option value="@s">@s@(ctx.Rules.AddCost.TryGetValue(s, out var c) ? $" — {BastionService.N(c.Gp)} GP, {c.Days} days" : "")</option>
+                                        <option value="@s">@s.Label()@(ctx.Rules.AddCost.TryGetValue(s, out var c) ? $" — {BastionService.N(c.Gp)} GP, {c.Days} days" : "")</option>
                                     }
                                 </select>
                                 <button type="button" class="btn btn--ghost" disabled="@string.IsNullOrEmpty(_addBasic)" @onclick="AddPaidBasic">Add</button>
@@ -370,13 +380,13 @@ else
                     var status = plan.Picks.FirstOrDefault(s => s.Special && s.HeroId == p.HeroId && s.Facility.Equals(p.Facility, StringComparison.OrdinalIgnoreCase));
                     var owner = plan.Slots.FirstOrDefault(s => s.HeroId == p.HeroId)?.Label;
                     <div class="sheet-section">
-                        @FacilityCard(p.Facility, p.Space, owner is null ? "Special" : $"Special · {owner}", status?.Reason)
+                        @FacilityCard(p.Facility, p.Space, owner is null ? FacilityType.Special.Label() : $"{FacilityType.Special.Label()} · {owner}", status?.Reason)
                     </div>
                 }
                 @foreach (var b in ctx.Draft.Layout.Basic)
                 {
                     <div class="sheet-section">
-                        @FacilityCard(b.Facility, b.Space, b.Free ? "Basic · free" : "Basic", null)
+                        @FacilityCard(b.Facility, b.Space, b.Free ? $"{FacilityType.Basic.Label()} · free" : FacilityType.Basic.Label(), null)
                     </div>
                 }
                 @if (ctx.Draft.Layout.Special.Count + ctx.Draft.Layout.Basic.Count == 0)
@@ -419,8 +429,6 @@ else
 }
 
 @code {
-    private const string CrampedSpace = "Cramped";
-    private const string RoomySpace = "Roomy";
     private static readonly string[] Tabs = ["Facilities", "Summary", "History"];
     private static readonly string[] TabsWithTurns = ["Facilities", "Summary", "Turns", "History"];
 
@@ -446,7 +454,7 @@ else
     private long _linkChoice;
     private int _nonce;
     private string _addBasic = "";
-    private string _addSpace = "Cramped";
+    private FacilitySpace _addSpace = FacilitySpace.Cramped;
     private FacilityData? _popup;
     private List<LinkableHero> _linkable = [];
     private List<CampaignChoice> _campaignChoices = [];
@@ -543,13 +551,22 @@ else
 
     private static int FlaggedCount(BastionPlan plan) => plan.Picks.Count(s => s.Special && s.Unqualified);
 
+    private static string FlaggedText(BastionPlan plan, long? heroId)
+    {
+        var n = plan.Picks.Count(s => s.Special && s.Unqualified && s.HeroId == heroId);
+        return n > 0 ? $" · {n} flagged" : "";
+    }
+
     private void Reassign(SpecialPick pick, string? heroValue)
     {
         if (!long.TryParse(heroValue, out var heroId)) return;
         Apply(Svc.ReassignSpecial(_ctx!, pick.HeroId, pick.Facility, heroId));
     }
 
-    private void AddFree(string? facility, string space)
+    private static FacilitySpace ParseSpace(string? text, FacilitySpace fallback) =>
+        BastionKindText.TryParse(text, out FacilitySpace s) ? s : fallback;
+
+    private void AddFree(string? facility, FacilitySpace space)
     {
         if (string.IsNullOrEmpty(facility)) return;
         Apply(Svc.AddBasic(_ctx!, facility, space, free: true));
@@ -666,7 +683,7 @@ else
     }
 
     // One facility card of the Summary tab: space, hirelings, orders, and the book text on demand.
-    private RenderFragment FacilityCard(string name, string space, string kind, string? flag) => @<text>
+    private RenderFragment FacilityCard(string name, FacilitySpace space, string kind, string? flag) => @<text>
         @{
             var data = _ctx!.Facility(name);
         }
@@ -682,7 +699,7 @@ else
         }
         else
         {
-            <p><b>Hirelings</b> @data.Hirelings · <b>Orders</b> @(data.Orders.Count == 0 ? "none" : string.Join(", ", data.Orders))</p>
+            <p><b>Hirelings</b> @data.Hirelings · <b>Orders</b> @(data.Orders.Count == 0 ? "none" : string.Join(", ", data.Orders.Select(o => o.Label())))</p>
             <button type="button" class="btn btn--ghost" @onclick="() => Open(name)">Book text</button>
         }
     </text>;

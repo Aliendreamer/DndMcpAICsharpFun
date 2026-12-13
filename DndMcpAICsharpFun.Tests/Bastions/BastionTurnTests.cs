@@ -11,23 +11,23 @@ public sealed class BastionTurnTests
 {
     private static readonly BastionRules Rules = new(
         [new SlotRow(5, 2), new SlotRow(9, 4)],
-        new Dictionary<string, GpDays>(), [],
+        new Dictionary<FacilitySpace, GpDays>(), [],
         new Dictionary<string, GpDays> { ["Uncommon"] = new(200, 10), ["Rare"] = new(2000, 50) },
         [new BastionEvent(1, 50, "All is well", "Nothing happens."), new BastionEvent(51, 100, "Guest", "A guest arrives.")]);
 
     private static readonly FacilityData Workshop = new(
-        "Workshop", "special", 5, [], ["Roomy"], 1, ["Craft", "Trade"],
+        "Workshop", FacilityType.Special, 5, [], [FacilitySpace.Roomy], 1, [BastionOrder.Craft, BastionOrder.Trade],
         [
-            new OrderOption("Craft", "Craft Magic Item", null, null, null, "", "Magic Item Crafting"),
-            new OrderOption("Craft", "Craft Fine Armor", 9, 500, 14, ""),
-            new OrderOption("Craft", "Brew Potion", null, 100, null, ""),
-            new OrderOption("Trade", "Sell Goods", null, null, null, ""),
+            new OrderOption(BastionOrder.Craft, "Craft Magic Item", null, null, null, "", "Magic Item Crafting", ["Common", "Uncommon"]),
+            new OrderOption(BastionOrder.Craft, "Craft Fine Armor", 9, 500, 14, ""),
+            new OrderOption(BastionOrder.Craft, "Brew Potion", null, 100, null, ""),
+            new OrderOption(BastionOrder.Trade, "Sell Goods", null, null, null, ""),
         ],
         "", "XDMG", 1);
 
     private static readonly FacilityData Library = new(
-        "Library", "special", 5, [new Prerequisite("expertise", [], "")], ["Roomy"], 1, ["Research"],
-        [new OrderOption("Research", "Look Up", null, null, null, "")], "", "XDMG", 1);
+        "Library", FacilityType.Special, 5, [new Prerequisite(PrerequisiteKind.Expertise, [], false, "")], [FacilitySpace.Roomy], 1, [BastionOrder.Research],
+        [new OrderOption(BastionOrder.Research, "Look Up", null, null, null, "")], "", "XDMG", 1);
 
     private static readonly IReadOnlyList<FacilityData> Facilities = [Workshop, Library];
 
@@ -38,14 +38,14 @@ public sealed class BastionTurnTests
     };
 
     private static BastionPlan PlanOf(Bastion b, int level = 5) =>
-        BastionEngine.Plan(b.Layout, [new ContributorFacts(null, "Bastion", level, new HashSet<string>(), false, false)], Facilities, Rules);
+        BastionEngine.Plan(b.Layout, [new ContributorFacts(null, "Bastion", level, new HashSet<FocusKind>(), false, false)], Facilities, Rules);
 
     private static TurnResult Take(Bastion b, BastionTurnRequest r, int level = 5, int rolled = 10, int number = 1) =>
         BastionTurns.Resolve(b, PlanOf(b, level), r, Rules, Facilities, _ => rolled, number);
 
     private static BastionTurnRequest Orders(params FacilityOrder[] o) => new(o, false, null);
 
-    private static SpecialPick WorkshopPick(int? busy = null) => new SpecialPick("Workshop", null, "Roomy") { BusyUntilDay = busy };
+    private static SpecialPick WorkshopPick(int? busy = null) => new SpecialPick("Workshop", null, FacilitySpace.Roomy) { BusyUntilDay = busy };
 
     [Fact]
     public void Day_AdvancesByTurnDays()
@@ -67,7 +67,7 @@ public sealed class BastionTurnTests
     {
         var b = Keep(5, 7, WorkshopPick(busy: 14));
 
-        var r = Take(b, Orders(new FacilityOrder("Workshop", "Craft", "Brew Potion")));
+        var r = Take(b, Orders(new FacilityOrder("Workshop", BastionOrder.Craft, "Brew Potion")));
 
         r.Error.Should().Contain("busy until day 14");
         r.Record.Should().BeNull();
@@ -78,15 +78,15 @@ public sealed class BastionTurnTests
     {
         var b = Keep(5, 14, WorkshopPick(busy: 14));
 
-        Take(b, Orders(new FacilityOrder("Workshop", "Craft", "Brew Potion"))).Error.Should().BeNull();
+        Take(b, Orders(new FacilityOrder("Workshop", BastionOrder.Craft, "Brew Potion"))).Error.Should().BeNull();
     }
 
     [Fact]
     public void Order_OnUnqualifiedFacility_IsRefused()
     {
-        var b = Keep(5, 0, new SpecialPick("Library", null, "Roomy"));
+        var b = Keep(5, 0, new SpecialPick("Library", null, FacilitySpace.Roomy));
 
-        var r = Take(b, Orders(new FacilityOrder("Library", "Research", "Look Up")));
+        var r = Take(b, Orders(new FacilityOrder("Library", BastionOrder.Research, "Look Up")));
 
         r.Error.Should().Contain("cannot take orders");
     }
@@ -96,7 +96,7 @@ public sealed class BastionTurnTests
     {
         var b = Keep(5, 0, WorkshopPick());
 
-        var r = Take(b, Orders(new FacilityOrder("Workshop", "Craft", "Craft Fine Armor")));
+        var r = Take(b, Orders(new FacilityOrder("Workshop", BastionOrder.Craft, "Craft Fine Armor")));
 
         r.Error.Should().Be("Craft Fine Armor needs level 9.");
     }
@@ -106,7 +106,7 @@ public sealed class BastionTurnTests
     {
         var b = Keep(5, 0, WorkshopPick());
 
-        Take(b, Orders(new FacilityOrder("Workshop", "Research", "Look Up"))).Error.Should().Contain("not an option");
+        Take(b, Orders(new FacilityOrder("Workshop", BastionOrder.Research, "Look Up"))).Error.Should().Contain("not an option");
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed class BastionTurnTests
     {
         var b = Keep(5, 0, WorkshopPick());
         b.StoreGold = 500;
-        var craft = new FacilityOrder("Workshop", "Craft", "Craft Magic Item", Rarity: "uncommon", ProduceName: "Potion of Healing", ProduceQuantity: 2);
+        var craft = new FacilityOrder("Workshop", BastionOrder.Craft, "Craft Magic Item", Rarity: "uncommon", ProduceName: "Potion of Healing", ProduceQuantity: 2);
 
         var first = Take(b, Orders(craft));
 
@@ -141,7 +141,7 @@ public sealed class BastionTurnTests
     {
         var b = Keep(5, 0, WorkshopPick());
 
-        var r = Take(b, Orders(new FacilityOrder("Workshop", "Craft", "Craft Magic Item")));
+        var r = Take(b, Orders(new FacilityOrder("Workshop", BastionOrder.Craft, "Craft Magic Item")));
 
         r.Error.Should().Contain("needs a rarity");
     }
@@ -153,12 +153,12 @@ public sealed class BastionTurnTests
         b.StoreGold = 50;
 
         var r = Take(b, Orders(
-            new FacilityOrder("Workshop", "Craft", "Brew Potion", ProduceName: "Antitoxin"),
-            new FacilityOrder("Workshop", "Trade", "Sell Goods", GoldIn: 80)));
+            new FacilityOrder("Workshop", BastionOrder.Craft, "Brew Potion", ProduceName: "Antitoxin"),
+            new FacilityOrder("Workshop", BastionOrder.Trade, "Sell Goods", GoldIn: 80)));
 
         r.Error.Should().Contain("more than one order", "the same facility can't take two orders");
 
-        var single = Take(b, Orders(new FacilityOrder("Workshop", "Trade", "Sell Goods", TypedGp: 20, GoldIn: 80, ProduceName: "Silk")));
+        var single = Take(b, Orders(new FacilityOrder("Workshop", BastionOrder.Trade, "Sell Goods", TypedGp: 20, GoldIn: 80, ProduceName: "Silk")));
         single.Updated!.StoreGold.Should().Be(110, "50 - 20 spent + 80 earned");
         single.Updated.Stores.Should().Equal(new StoreItem("Silk", 1));
         single.Record!.GoldIn.Should().Be(80);
@@ -172,11 +172,24 @@ public sealed class BastionTurnTests
         var b = Keep(5, 0, WorkshopPick());
         b.StoreGold = 10;
 
-        var r = Take(b, Orders(new FacilityOrder("Workshop", "Craft", "Brew Potion")));
+        var r = Take(b, Orders(new FacilityOrder("Workshop", BastionOrder.Craft, "Brew Potion")));
 
         r.Error.Should().BeNull();
         r.Record!.GoldOut.Should().Be(100);
         r.Updated!.StoreGold.Should().Be(10, "the hero paid, the store gold is untouched");
+        r.Record.Lines.Should().ContainSingle(l => l.Contains("paid by the heroes (Stores had 10 GP)"));
+    }
+
+    [Fact]
+    public void Craft_OfARarityTheOptionDoesNotAllow_IsRefused()
+    {
+        var b = Keep(5, 0, WorkshopPick());
+
+        var r = Take(b, Orders(new FacilityOrder("Workshop", BastionOrder.Craft, "Craft Magic Item", Rarity: "Rare")));
+
+        r.Error.Should().Be("Workshop can only craft Common or Uncommon items");
+        BastionTurns.JoinOr(["A"]).Should().Be("A");
+        BastionTurns.JoinOr(["A", "B", "C"]).Should().Be("A, B or C");
     }
 
     [Fact]
@@ -184,7 +197,7 @@ public sealed class BastionTurnTests
     {
         var b = Keep(5, 0, WorkshopPick());
 
-        var r = Take(b, new BastionTurnRequest([new FacilityOrder("Workshop", "Craft", "Brew Potion")], true, 47));
+        var r = Take(b, new BastionTurnRequest([new FacilityOrder("Workshop", BastionOrder.Craft, "Brew Potion")], true, 47));
 
         r.Record!.Event.Should().Be(new EventResult(47, "All is well", "Nothing happens."));
         r.Record.Orders.Should().BeEmpty();
@@ -226,9 +239,9 @@ public sealed class BastionTurnTests
     [Fact]
     public void Order_ForAFacilityPickedTwice_WithoutHero_AsksWhose()
     {
-        var b = Keep(5, 0, new SpecialPick("Workshop", 1, "Roomy"), new SpecialPick("Workshop", 2, "Roomy"));
+        var b = Keep(5, 0, new SpecialPick("Workshop", 1, FacilitySpace.Roomy), new SpecialPick("Workshop", 2, FacilitySpace.Roomy));
 
-        var r = Take(b, Orders(new FacilityOrder("Workshop", "Craft", "Brew Potion")));
+        var r = Take(b, Orders(new FacilityOrder("Workshop", BastionOrder.Craft, "Brew Potion")));
 
         r.Error.Should().Be("Choose whose Workshop this order is for.");
     }

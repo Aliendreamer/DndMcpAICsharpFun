@@ -45,8 +45,7 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
         var b = (await svc.CreateAsync(1, "Keep"))!;
         var ctx = (await svc.LoadAsync(b.Id, 1, Ct))!;
         if (linkedHero != 0) (await svc.LinkHeroAsync(ctx, linkedHero, 1)).Should().BeNull();
-        ctx.Draft.Stores = [.. stores];
-        (await svc.SaveAsync(ctx, 1)).Should().BeNull();
+        await BastionSeed.PlayStateAsync(pg, b.Id, stores);
         _clock.Advance(TimeSpan.FromMinutes(1)); // a new snapshot must sort after the hero's first one
         return (await svc.LoadAsync(b.Id, 1, Ct))!;
     }
@@ -98,7 +97,7 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task TwoGivesOfTheLastUnit_OneSucceeds_TheOtherIsToldItIsGone()
+    public async Task TwoGivesOfTheLastUnit_FromTwoTabs_OneSucceeds_TheOtherIsStale()
     {
         var hero = await Hero(1);
         var ctx = await SetUpAsync(hero, new StoreItem("Potion", 1));
@@ -108,7 +107,7 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
             Svc().GiveToHeroAsync(ctx, "Potion", hero, 1), Svc().GiveToHeroAsync(ctx2, "Potion", hero, 1));
 
         results.Count(r => r is null).Should().Be(1);
-        results.Single(r => r is not null).Should().Be("Not in the Stores any more.");
+        results.Single(r => r is not null).Should().Be(BastionRepository.StaleMessage);
         (await EquipmentOf(hero, 1)).Count(e => e == "Potion").Should().Be(1);
         (await Repo().GetAsync(ctx.Saved.Id, 1))!.Stores.Should().BeEmpty();
     }
