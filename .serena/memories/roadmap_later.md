@@ -159,6 +159,11 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     (basic/special) not filled; 8 FRHoF + 10 EFA facilities missing because those books aren't in the corpus (see 0d).
     Fix path when this starts: fill facilityType + add the 6 basic facilities from 5etools (owner rule: JSON is base).
 
+0m. LATER — DESIGN-PATTERN REVIEW (owner, 2026-12-13): check which design patterns the codebase actually uses (data
+    sources + FusionCache, pure engines over cached data, repositories via IDbContextFactory, Blazor page/component
+    split, hand-added JSON + fill-fields) and whether they are applied consistently across features (LevelUp,
+    Bastions, CharacterAdvice, Encounters…). Refactor later only where it pays off. Not scoped — brainstorm first.
+
 0l. LIBRARY PAGES — RENDER ONCE, REUSE FOREVER (owner, 2026-12-13): the reader draws each page image from the PDF on first
 open (~0.5–1 s a page; the extractor's /page-image runs them one after another, so a 4-page spread of unseen pages takes
 ~2 s) and caches the JPEG in the named volume `book_extractor_cache` (/cache, survives rebuilds; only 105 of ~5000 pages
