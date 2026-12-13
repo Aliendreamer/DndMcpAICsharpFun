@@ -60,6 +60,7 @@
                         </ul>
                     }
                 </section>
+                @Review
             </div>
             <div class="sheet-col">
                 <section class="sheet-section">
@@ -88,6 +89,8 @@
     [Parameter] public DndVersion Edition { get; set; }
     [Parameter] public long SnapshotId { get; set; }
     [Parameter] public string HeroName { get; set; } = "";
+    /// <summary>The page's build-review card, shown under Strengths and Weak spots.</summary>
+    [Parameter] public RenderFragment? Review { get; set; }
 
     private HeroSummary? _summary;
     private bool _failed;

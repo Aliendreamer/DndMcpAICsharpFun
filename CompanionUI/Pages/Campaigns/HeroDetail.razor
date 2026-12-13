@@ -454,14 +454,11 @@ else
         else if (_tab == "Summary" && _hero.LatestSnapshot is not null)
         {
             <HeroSummaryPanel Sheet="_hero.LatestSnapshot.Sheet" Edition="_edition"
-                              SnapshotId="_hero.LatestSnapshot.Id" HeroName="@_hero.Name" />
-        }
-        else if (_tab == "Build review" && _hero.LatestSnapshot is not null)
-        {
-            <div class="tab-grid">
-                <section class="sheet-section critique-section">
-                    <h3>Build review</h3>
-                    <p class="muted">Checks the build for choices that don't fit together, with book sources.</p>
+                              SnapshotId="_hero.LatestSnapshot.Id" HeroName="@_hero.Name">
+                <Review>
+                    <section class="sheet-section critique-section">
+                        <h3>Build review</h3>
+                        <p class="muted">Checks the build for choices that don't fit together, with book sources.</p>
                     <button class="btn btn--primary" disabled="@_reviewing" @onclick="ReviewBuildAsync">Review this build</button>
                     @if (_reviewing)
                     {
@@ -482,13 +479,11 @@ else
                             Ask the assistant to critique →
                         </a>
                     }
-                </section>
-                @if (_critique is not null)
-                {
-                    @foreach (var group in _critique.Findings.GroupBy(f => f.Kind))
-                    {
-                        <section class="sheet-section critique-group">
-                            <h3>@CritiqueKindLabel(group.Key)</h3>
+                        @if (_critique is not null)
+                        {
+                            @foreach (var group in _critique.Findings.GroupBy(f => f.Kind))
+                            {
+                                <h4 class="critique-group-title">@CritiqueKindLabel(group.Key)</h4>
                             @foreach (var finding in group)
                             {
                                 <div class="chip critique-finding">
@@ -499,10 +494,11 @@ else
                                     }
                                 </div>
                             }
-                        </section>
-                    }
-                }
-            </div>
+                            }
+                        }
+                    </section>
+                </Review>
+            </HeroSummaryPanel>
         }
         else
         {
@@ -556,7 +552,7 @@ else
     private long _moveTarget;
     private string? _moveError;
 
-    private static readonly string[] _fullTabs = ["Sheet", "Summary", "Level up", "Build review", "History"];
+    private static readonly string[] _fullTabs = ["Sheet", "Summary", "Level up", "History"];
     private static readonly string[] _noSheetTabs = ["Sheet", "History"];
     private string[] Tabs => _hero?.LatestSnapshot is null ? _noSheetTabs : _fullTabs;
     private string _tab = "Sheet";

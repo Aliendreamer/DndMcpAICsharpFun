@@ -870,10 +870,11 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 .sheet-section > .btn { align-self: flex-start; }
 .sheet-section > .btn:disabled { opacity: .5; cursor: default; }
 .levelup-candidate, .critique-group { display: flex; flex-direction: column; gap: var(--s2); }
-.levelup-candidate .chip, .critique-group .chip {
+.levelup-candidate .chip, .critique-group .chip, .critique-section .chip {
     display: block; border-radius: var(--r-sm); padding: var(--s2) var(--s3);
     font-size: var(--fs-sm); overflow-wrap: anywhere;
 }
+.critique-group-title { font-family: var(--font-display); color: var(--ember); margin: var(--s2) 0 0; }
 
 /* Progression history */
 .history-notice {
