@@ -12,6 +12,7 @@
 @inject CampaignRepository CampaignRepo
 @inject NavigationManager Nav
 @inject DndMcpAICsharpFun.Features.LevelUp.IClassDataSource ClassData
+@inject DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog EquipmentCat
 @inject DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService CritiqueSvc
 
 <PageTitle>@(_hero?.Name ?? "Hero")</PageTitle>
@@ -352,13 +353,12 @@ else
                 }
                 else
                 {
-                    <p class="muted list-edit-hint">One per line.</p>
                     <div class="list-edit-grid">
-                        <label>Armor <textarea rows="4" @bind="_armorProfText"></textarea></label>
-                        <label>Weapons <textarea rows="4" @bind="_weaponProfText"></textarea></label>
-                        <label>Tools <textarea rows="4" @bind="_toolProfText"></textarea></label>
-                        <label>Languages <textarea rows="4" @bind="_languagesText"></textarea></label>
-                        <label>Skills <textarea rows="6" @bind="_skillProfText"></textarea></label>
+                        <ListPicker Label="Armor" Values="_editSheet.ArmorProficiencies" Options="_armorOptions" />
+                        <ListPicker Label="Weapons" Values="_editSheet.WeaponProficiencies" Options="_weaponOptions" />
+                        <ListPicker Label="Tools" Values="_editSheet.ToolProficiencies" Options="_toolOptions" />
+                        <ListPicker Label="Languages" Values="_editSheet.Languages" />
+                        <ListPicker Label="Skills" Values="_editSheet.SkillProficiencies" Options="_skillOptions" />
                     </div>
                 }
             </div>
@@ -411,9 +411,7 @@ else
                 }
                 else
                 {
-                    <div class="list-edit-grid">
-                        <label class="list-edit-wide">Equipment (one per line) <textarea rows="16" @bind="_equipmentText"></textarea></label>
-                    </div>
+                    <EquipmentPicker Values="_editSheet.Equipment" Catalog="_catalog" />
                 }
             </div>
             </div>
@@ -571,12 +569,13 @@ else
     private string _saveError = "";
 
     private string _spellsText = "";
-    private string _armorProfText = "";
-    private string _weaponProfText = "";
-    private string _toolProfText = "";
-    private string _languagesText = "";
-    private string _skillProfText = "";
-    private string _equipmentText = "";
+
+    // The items of the edition for the equipment picker, and the proficiency choices derived from them.
+    private IReadOnlyList<DndMcpAICsharpFun.Features.Equipment.CatalogItem> _catalog = [];
+    private IReadOnlyList<string> _armorOptions = [];
+    private IReadOnlyList<string> _weaponOptions = [];
+    private IReadOnlyList<string> _toolOptions = [];
+    private readonly IReadOnlyList<string> _skillOptions = DndMcpAICsharpFun.Features.LevelUp.RetrievalOriginData.AllSkills;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -741,12 +740,17 @@ else
         _editSheet = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(src))!;
         _editSheet.WornArmor ??= new();
         _spellsText = string.Join("\n", _editSheet.SpellsKnown);
-        _armorProfText = string.Join("\n", _editSheet.ArmorProficiencies);
-        _weaponProfText = string.Join("\n", _editSheet.WeaponProficiencies);
-        _toolProfText = string.Join("\n", _editSheet.ToolProficiencies);
-        _languagesText = string.Join("\n", _editSheet.Languages);
-        _skillProfText = string.Join("\n", _editSheet.SkillProficiencies);
-        _equipmentText = string.Join("\n", _editSheet.Equipment);
+        try
+        {
+            _catalog = await EquipmentCat.GetAsync(_edition, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            _catalog = [];
+        }
+        _armorOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Armor(_catalog);
+        _weaponOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Weapons(_catalog);
+        _toolOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Tools(_catalog);
         _editMode = true;
         _viewingSnapshot = null;
         _tab = "Sheet";
@@ -770,12 +774,6 @@ else
         // Classes, subclasses and levels of a hero with a level history are the history itself: kept as saved.
         DndMcpAICsharpFun.Features.LevelUp.HandEditSync.LockClasses(_editSheet, _hero?.LatestSnapshot?.Sheet);
         _editSheet.SpellsKnown = Split(_spellsText);
-        _editSheet.ArmorProficiencies = Split(_armorProfText);
-        _editSheet.WeaponProficiencies = Split(_weaponProfText);
-        _editSheet.ToolProficiencies = Split(_toolProfText);
-        _editSheet.Languages = Split(_languagesText);
-        _editSheet.SkillProficiencies = Split(_skillProfText);
-        _editSheet.Equipment = Split(_equipmentText);
 
         try
         {

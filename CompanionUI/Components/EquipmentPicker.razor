@@ -1,0 +1,94 @@
+@using DndMcpAICsharpFun.Features.Equipment
+@* Equipment as chips with remove buttons, then Type, Rarity and Item dropdowns (each narrows the next) and Add.
+   Duplicates are allowed (two daggers). Items typed by hand earlier still show as chips and can be removed. *@
+<div class="picker">
+    <div class="picker-chips">
+        @for (var i = 0; i < Values.Count; i++)
+        {
+            var idx = i;
+            <span class="chip">@Values[idx]<button type="button" class="picker-x" aria-label="Remove @Values[idx]"
+                                                  @onclick="() => Values.RemoveAt(idx)">×</button></span>
+        }
+        @if (Values.Count == 0)
+        {
+            <span class="muted">Nothing yet.</span>
+        }
+    </div>
+    <div class="picker-row picker-row--stack">
+        <select aria-label="Type" value="@_type" @onchange="e => PickType(e.Value?.ToString())">
+            <option value="">Type…</option>
+            @foreach (var t in Types)
+            {
+                <option value="@t">@t</option>
+            }
+        </select>
+        <select aria-label="Rarity" value="@_rarity" disabled="@(_type.Length == 0)" @onchange="e => PickRarity(e.Value?.ToString())">
+            <option value="">Rarity…</option>
+            @foreach (var r in Rarities)
+            {
+                <option value="@r">@r</option>
+            }
+        </select>
+        <select aria-label="Item" value="@_item" disabled="@(_rarity.Length == 0)" @onchange="e => PickItem(e.Value?.ToString())">
+            <option value="">Item…</option>
+            @foreach (var n in Names)
+            {
+                <option value="@n">@n</option>
+            }
+        </select>
+        <button type="button" class="btn btn--ghost" disabled="@(_item.Length == 0)" @onclick="Add">Add</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<string> Values { get; set; } = [];
+    [Parameter] public IReadOnlyList<CatalogItem> Catalog { get; set; } = [];
+
+    private string _type = "";
+    private string _rarity = "";
+    private string _item = "";
+
+    private static readonly string[] RarityOrder =
+        ["Mundane", "Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact", "Varies"];
+
+    private IEnumerable<string> Types =>
+        Catalog.Select(i => i.Category).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
+
+    private IEnumerable<string> Rarities =>
+        Catalog.Where(i => string.Equals(i.Category, _type, StringComparison.OrdinalIgnoreCase))
+            .Select(i => i.Rarity).Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(r => RankOf(r)).ThenBy(r => r, StringComparer.OrdinalIgnoreCase);
+
+    private IEnumerable<string> Names =>
+        Catalog.Where(i => string.Equals(i.Category, _type, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(i.Rarity, _rarity, StringComparison.OrdinalIgnoreCase))
+            .Select(i => i.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
+
+    private static int RankOf(string rarity)
+    {
+        var at = Array.FindIndex(RarityOrder, r => string.Equals(r, rarity, StringComparison.OrdinalIgnoreCase));
+        return at < 0 ? RarityOrder.Length : at;
+    }
+
+    private void PickType(string? type)
+    {
+        _type = type ?? "";
+        _rarity = "";
+        _item = "";
+    }
+
+    private void PickRarity(string? rarity)
+    {
+        _rarity = rarity ?? "";
+        _item = "";
+    }
+
+    private void PickItem(string? item) => _item = item ?? "";
+
+    private void Add()
+    {
+        if (_item.Length == 0) return;
+        Values.Add(_item);
+        _item = "";
+    }
+}

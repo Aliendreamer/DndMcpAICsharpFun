@@ -689,6 +689,15 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 .list-edit-grid label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
 .list-edit-grid textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 0; font-size: var(--fs-sm); }
 .list-edit-grid .list-edit-wide { grid-column: 1 / -1; }
+/* Pick-and-add lists (ListPicker, EquipmentPicker): chips, then dropdowns and Add. */
+.picker { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.picker-label { font-size: var(--fs-sm); color: var(--muted); }
+.picker-chips { display: flex; flex-wrap: wrap; gap: 4px; max-height: 9rem; overflow-y: auto; }
+.picker-x { background: transparent; border: 0; color: var(--hp); cursor: pointer; font-size: var(--fs-sm); line-height: 1; padding: 0 0 0 4px; }
+.picker-row { display: flex; gap: var(--s2); align-items: center; min-width: 0; }
+.picker-row select, .picker-row input { flex: 1 1 0; min-width: 0; }
+.picker-row--stack { flex-wrap: wrap; }
+.picker-row--stack select { flex: 1 1 30%; }
 @media (max-width: 820px) {
     .sheet-columns { display: flex; flex-direction: column; overflow-y: auto; }
     .sheet-col { overflow: visible; }

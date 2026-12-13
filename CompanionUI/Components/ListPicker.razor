@@ -1,0 +1,50 @@
+@* A list of values as chips with remove buttons, and a dropdown (or a text box when no options exist) plus Add.
+   The list is edited in place: the owner's own list instance is the value. *@
+<div class="picker">
+    <span class="picker-label">@Label</span>
+    <div class="picker-chips">
+        @for (var i = 0; i < Values.Count; i++)
+        {
+            var idx = i;
+            <span class="chip">@Values[idx]<button type="button" class="picker-x" aria-label="Remove @Values[idx]"
+                                                  @onclick="() => Values.RemoveAt(idx)">×</button></span>
+        }
+    </div>
+    <div class="picker-row">
+        @if (Options.Count > 0)
+        {
+            <select @bind="_choice">
+                <option value="">Choose…</option>
+                @foreach (var o in Available)
+                {
+                    <option value="@o">@o</option>
+                }
+            </select>
+        }
+        else
+        {
+            <input type="text" placeholder="Type a value" @bind="_choice" @bind:event="oninput" />
+        }
+        <button type="button" class="btn btn--ghost" disabled="@string.IsNullOrWhiteSpace(_choice)" @onclick="Add">Add</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public List<string> Values { get; set; } = [];
+    /// <summary>The choices; empty means the field takes typed text.</summary>
+    [Parameter] public IReadOnlyList<string> Options { get; set; } = [];
+
+    private string _choice = "";
+
+    private IEnumerable<string> Available =>
+        Options.Where(o => !Values.Contains(o, StringComparer.OrdinalIgnoreCase));
+
+    private void Add()
+    {
+        var value = _choice.Trim();
+        _choice = "";
+        if (value.Length == 0 || Values.Contains(value, StringComparer.OrdinalIgnoreCase)) return;
+        Values.Add(value);
+    }
+}
