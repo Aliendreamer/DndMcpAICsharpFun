@@ -102,14 +102,14 @@ else
                             @if (_removing == b.Id)
                             {
                                 <span class="entity-card-meta">Remove @b.Name from this campaign? The Bastion, its heroes, facilities, Stores and turn log are kept; its Turns tab hides.</span>
-                                <span>
-                                    <button @onclick="() => DetachAsync(b)">Remove</button>
-                                    <button @onclick="() => _removing = null">Cancel</button>
+                                <span class="card-actions">
+                                    <button type="button" class="btn btn--danger" @onclick="() => DetachAsync(b)">Remove</button>
+                                    <button type="button" class="btn btn--ghost" @onclick="() => _removing = null">Cancel</button>
                                 </span>
                             }
                             else
                             {
-                                <button @onclick="() => _removing = b.Id">Remove from campaign</button>
+                                <span class="card-actions"><button type="button" class="btn btn--danger" @onclick="() => _removing = b.Id">Remove from campaign</button></span>
                             }
                         </div>
                     }
@@ -128,13 +128,13 @@ else
                                     <option value="@a.Id" disabled="@(a.Reason is not null)">@a.Name@(a.Reason is null ? "" : $" — {a.Reason}")</option>
                                 }
                             </select>
-                            <button disabled="@(_attachId == 0)" @onclick="AttachAsync">Add</button>
+                            <span class="card-actions"><button type="button" class="btn btn--primary" disabled="@(_attachId == 0)" @onclick="AttachAsync">Add</button></span>
                         }
                     </div>
                     <div class="entity-card add-card">
                         <span class="entity-card-name">New Bastion for this campaign</span>
                         <input @bind="_newBastionName" placeholder="Bastion name" maxlength="@DndMcpAICsharpFun.Features.Bastions.BastionService.MaxNameLength" />
-                        <button @onclick="CreateBastionAsync">Create</button>
+                        <span class="card-actions"><button type="button" class="btn btn--primary" @onclick="CreateBastionAsync">Create</button></span>
                     </div>
                 </div>
             </div>

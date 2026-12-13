@@ -1225,6 +1225,9 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 }
 
 .add-card:hover { color: var(--text); }
+/* Button row inside an entity card (campaign Bastions tab). */
+.card-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.entity-card .card-actions .btn { padding: 4px 12px; font-size: var(--fs-sm, .85rem); }
 .add-hero-form.party-add { max-width: none; margin: 0; }
 
 @media (max-width: 820px) {
