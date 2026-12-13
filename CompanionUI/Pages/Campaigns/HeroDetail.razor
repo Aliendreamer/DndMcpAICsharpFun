@@ -386,7 +386,7 @@ else
                         <div class="feature-edit">
                             <input placeholder="Feature name" @bind="_editSheet.Features[idx].Name" />
                             <input placeholder="Description" @bind="_editSheet.Features[idx].Description" />
-                            <button type="button" @onclick="() => _editSheet.Features.RemoveAt(idx)">Remove</button>
+                            <button type="button" class="feature-remove" title="Remove @_editSheet.Features[idx].Name" aria-label="Remove @_editSheet.Features[idx].Name" @onclick="() => _editSheet.Features.RemoveAt(idx)">×</button>
                         </div>
                     }
                     <button type="button" @onclick="AddFeature">+ Add Feature</button>
