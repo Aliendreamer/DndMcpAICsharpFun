@@ -332,24 +332,19 @@ else
             @* Proficiencies *@
             <div class="sheet-section">
                 <h3>Proficiencies & Languages</h3>
-                @if (readOnly)
-                {
-                    @if (sheet.ArmorProficiencies.Count > 0) { <p><b>Armor:</b> @string.Join(", ", sheet.ArmorProficiencies)</p> }
-                    @if (sheet.WeaponProficiencies.Count > 0) { <p><b>Weapons:</b> @string.Join(", ", sheet.WeaponProficiencies)</p> }
-                    @if (sheet.ToolProficiencies.Count > 0) { <p><b>Tools:</b> @string.Join(", ", sheet.ToolProficiencies)</p> }
-                    @if (sheet.Languages.Count > 0) { <p><b>Languages:</b> @string.Join(", ", sheet.Languages)</p> }
-                    @if (sheet.SkillProficiencies.Count > 0) { <p><b>Skills:</b> @string.Join(", ", sheet.SkillProficiencies)</p> }
-                }
-                else
-                {
-                    <div class="list-edit-grid">
-                        <ListPicker Label="Armor" Values="_editSheet.ArmorProficiencies" Options="_armorOptions" />
-                        <ListPicker Label="Weapons" Values="_editSheet.WeaponProficiencies" Options="_weaponOptions" />
-                        <ListPicker Label="Tools" Values="_editSheet.ToolProficiencies" Options="_toolOptions" />
-                        <ListPicker Label="Languages" Values="_editSheet.Languages" />
-                        <ListPicker Label="Skills" Values="_editSheet.SkillProficiencies" Options="_skillOptions" />
-                    </div>
-                }
+                <div class="prof-tabs" role="tablist" aria-label="Proficiencies and languages">
+                    @foreach (var tabName in _profTabs)
+                    {
+                        var name = tabName;
+                        var on = name == _profTab;
+                        <button type="button" role="tab" class="page-tab @(on ? "active" : "")" aria-selected="@(on ? "true" : "false")"
+                                @onclick="() => _profTab = name">@name<span class="prof-count">@ProfList(sheet, name).Count</span></button>
+                    }
+                </div>
+                <div class="prof-panel" role="tabpanel">
+                    <ListPicker @key="_profTab" Label="@_profTab" Values="ProfList(sheet, _profTab)" Options="ProfOptions(_profTab)"
+                                ReadOnly="readOnly" />
+                </div>
             </div>
 
             </div>
@@ -563,6 +558,28 @@ else
     private string _saveError = "";
 
     private string _spellsText = "";
+
+    // The proficiency card's tabs: one list each.
+    private static readonly string[] _profTabs = ["Skills", "Armor", "Weapons", "Tools", "Languages"];
+    private string _profTab = "Skills";
+
+    private static List<string> ProfList(CharacterSheet s, string tab) => tab switch
+    {
+        "Armor" => s.ArmorProficiencies,
+        "Weapons" => s.WeaponProficiencies,
+        "Tools" => s.ToolProficiencies,
+        "Languages" => s.Languages,
+        _ => s.SkillProficiencies,
+    };
+
+    private IReadOnlyList<string> ProfOptions(string tab) => tab switch
+    {
+        "Armor" => _armorOptions,
+        "Weapons" => _weaponOptions,
+        "Tools" => _toolOptions,
+        "Languages" => [],
+        _ => _skillOptions,
+    };
 
     // The items of the edition for the equipment picker, and the proficiency choices derived from them.
     private IReadOnlyList<DndMcpAICsharpFun.Features.Equipment.CatalogItem> _catalog = [];

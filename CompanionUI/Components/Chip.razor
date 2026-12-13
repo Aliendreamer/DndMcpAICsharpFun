@@ -1,0 +1,22 @@
+@* The one compact chip of the hero sheet: text, optionally a button that opens something (OnOpen), optionally a small
+   round remove button inside the chip (OnRemove). *@
+<span class="chip chip--item">
+    @if (OnOpen.HasDelegate)
+    {
+        <button type="button" class="chip-text chip-text--button" @onclick="OnOpen">@Text</button>
+    }
+    else
+    {
+        <span class="chip-text">@Text</span>
+    }
+    @if (OnRemove.HasDelegate)
+    {
+        <button type="button" class="chip-x" aria-label="Remove @Text" @onclick="OnRemove">×</button>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public EventCallback OnOpen { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+}

@@ -6,8 +6,7 @@
         @for (var i = 0; i < Values.Count; i++)
         {
             var idx = i;
-            <span class="chip">@Values[idx]<button type="button" class="picker-x" aria-label="Remove @Values[idx]"
-                                                  @onclick="() => Values.RemoveAt(idx)">×</button></span>
+            <Chip Text="@Values[idx]" OnRemove="() => Values.RemoveAt(idx)" />
         }
         @if (Values.Count == 0)
         {
