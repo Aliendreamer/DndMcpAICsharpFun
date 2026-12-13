@@ -320,7 +320,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         using var sp = AuthContainer("test-secret");
         var oidc = sp.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OpenIdConnectDefaults.AuthenticationScheme);
         var scheme = new AuthenticationScheme(OpenIdConnectDefaults.AuthenticationScheme, null, typeof(OpenIdConnectHandler));
-        var http = new DefaultHttpContext();
+        var http = new DefaultHttpContext { RequestServices = sp };
         http.Response.Body = new MemoryStream();
 
         var inactive = new RemoteFailureContext(http, scheme, oidc, new AccountInactiveException(UserStatus.Disabled));
@@ -329,6 +329,10 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         await oidc.Events.OnRemoteFailure(other);
 
         http.Response.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        http.Response.Body.Position = 0;
+        var body = await new StreamReader(http.Response.Body).ReadToEndAsync(TestContext.Current.CancellationToken);
+        body.Should().Contain("This account is unavailable. Contact an administrator.")
+            .And.NotContain("disabled").And.NotContain("deleted").And.NotContain("Disabled");
         inactive.Result?.Handled.Should().BeTrue();
         inactive.Result.Should().NotBeNull();
         other.Result.Should().BeNull();

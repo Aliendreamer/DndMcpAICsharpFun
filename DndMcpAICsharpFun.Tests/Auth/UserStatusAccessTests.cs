@@ -4,6 +4,7 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.CompanionUI.Auth;
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -86,15 +87,25 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
             [new Claim(ClaimTypes.NameIdentifier, "not-a-number")], "Cookies"))), Ct)).Should().BeFalse();
     }
 
-    private ExposedProvider Provider()
+    [Fact]
+    public void AddDndBlazor_RegistersRevalidatingProvider_WithOneMinuteInterval()
     {
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddSingleton(_cache);
-        return new ExposedProvider(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>());
+        services.AddDndBlazor();
+        using var sp = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var scope = sp.CreateScope();
+
+        scope.ServiceProvider.GetRequiredService<AuthenticationStateProvider>()
+            .Should().BeOfType<UserStatusRevalidatingStateProvider>();
+        UserStatusRevalidatingStateProvider.Interval.Should().Be(TimeSpan.FromMinutes(1));
     }
 
-    private sealed class ExposedProvider(IServiceScopeFactory scopes)
-        : UserStatusRevalidatingStateProvider(NullLoggerFactory.Instance, scopes)
+    private ExposedProvider Provider() => new(_cache);
+
+    private sealed class ExposedProvider(UserStatusCache status)
+        : UserStatusRevalidatingStateProvider(NullLoggerFactory.Instance, status)
     {
         public Task<bool> Validate(AuthenticationState state, CancellationToken ct) => ValidateAuthenticationStateAsync(state, ct);
     }

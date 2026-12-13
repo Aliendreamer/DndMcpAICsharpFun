@@ -8,10 +8,12 @@ using Microsoft.AspNetCore.Components.Server;
 namespace DndMcpAICsharpFun.CompanionUI.Auth;
 
 /// <summary>Re-checks every minute that an open circuit's user is still Active; a Disabled/Deleted user's circuit is signed out.</summary>
-public class UserStatusRevalidatingStateProvider(ILoggerFactory loggerFactory, IServiceScopeFactory scopes)
+public class UserStatusRevalidatingStateProvider(ILoggerFactory loggerFactory, UserStatusCache status)
     : RevalidatingServerAuthenticationStateProvider(loggerFactory)
 {
-    protected override TimeSpan RevalidationInterval => TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
+
+    protected override TimeSpan RevalidationInterval => Interval;
 
     protected override async Task<bool> ValidateAuthenticationStateAsync(AuthenticationState authenticationState, CancellationToken cancellationToken)
     {
@@ -19,7 +21,6 @@ public class UserStatusRevalidatingStateProvider(ILoggerFactory loggerFactory, I
         if (user.Identity?.IsAuthenticated != true) return true;
         if (!long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id)) return false;
 
-        await using var scope = scopes.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<UserStatusCache>().IsActiveAsync(id, cancellationToken);
+        return await status.IsActiveAsync(id, cancellationToken);
     }
 }

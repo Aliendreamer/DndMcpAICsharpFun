@@ -137,12 +137,15 @@ internal static class AuthExtensions
                 };
                 o.Events.OnRemoteFailure = async ctx =>
                 {
-                    if (ctx.Failure is not AccountInactiveException) return;
+                    if (ctx.Failure is not AccountInactiveException inactive) return;
+                    // The page never says why; the status stays in the log.
+                    ctx.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("DndMcpAICsharpFun.Auth")
+                        .LogWarning("OIDC sign-in refused: account status {Status}", inactive.Status);
                     ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                     ctx.Response.ContentType = "text/html; charset=utf-8";
                     await ctx.Response.WriteAsync(
                         "<!doctype html><title>Account unavailable</title><h1>Account unavailable</h1>" +
-                        "<p>This account is disabled or deleted. Contact an administrator.</p>", ctx.HttpContext.RequestAborted);
+                        "<p>This account is unavailable. Contact an administrator.</p>", ctx.HttpContext.RequestAborted);
                     ctx.HandleResponse();
                 };
             });
