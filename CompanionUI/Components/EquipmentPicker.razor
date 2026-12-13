@@ -8,12 +8,12 @@
             var idx = i;
             @if (OnToggleAttune.HasDelegate && NeedsAttunement(Values[idx]))
             {
-                <Chip Text="@Values[idx]" OnRemove="() => Values.RemoveAt(idx)" OnToggle="() => OnToggleAttune.InvokeAsync(Values[idx])"
+                <Chip Text="@Values[idx]" OnRemove="() => Remove(idx)" OnToggle="() => OnToggleAttune.InvokeAsync(Values[idx])"
                       Pressed="IsAttuned(Values[idx])" />
             }
             else
             {
-                <Chip Text="@Values[idx]" OnRemove="() => Values.RemoveAt(idx)" />
+                <Chip Text="@Values[idx]" OnRemove="() => Remove(idx)" />
             }
         }
         @if (Values.Count == 0)
@@ -65,6 +65,8 @@
     /// no chip shows a toggle.</summary>
     [Parameter] public IReadOnlyList<string> AttunedItems { get; set; } = [];
     [Parameter] public EventCallback<string> OnToggleAttune { get; set; }
+    /// <summary>Raised after an item is added or removed, so the page can refresh what depends on the list (worn armour).</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
 
     private bool NeedsAttunement(string name) =>
         Catalog.Any(i => i.RequiresAttunement && string.Equals(i.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -129,11 +131,18 @@
     /// <summary>The equipment entry for the chosen item and magic bonus ("Plate Armor +1").</summary>
     internal static string EntryName(string item, int magic) => MagicVariantName.Compose(item, magic);
 
-    private void Add()
+    private async Task Add()
     {
         if (_item.Length == 0) return;
         Values.Add(EntryName(_item, MagicChoices.Contains(_magic) ? _magic : 0));
         _item = "";
         _magic = 0;
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task Remove(int index)
+    {
+        Values.RemoveAt(index);
+        await OnChanged.InvokeAsync();
     }
 }

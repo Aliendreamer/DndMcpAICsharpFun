@@ -2057,3 +2057,5 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .hero-create-check { align-self: flex-start; }
 .level-other { margin-top: var(--s1); }
 .level-step-features { overflow-wrap: anywhere; }
+/* A word value in a stat box (the casting ability): body font, never split inside the word. */
+.slot-box .slot-word { font-family: var(--font-body); font-size: var(--fs-lg, 1.15rem); font-weight: 700; overflow-wrap: normal; word-break: normal; hyphens: none; }

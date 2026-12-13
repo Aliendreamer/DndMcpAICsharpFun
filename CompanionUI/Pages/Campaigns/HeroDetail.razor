@@ -402,7 +402,7 @@ else
                         @if (Managed)
                         {
                             <div class="slot-grid">
-                                <div class="slot-box"><span class="muted">Casting ability<InfoTip Label="casting ability" Text="Set by the class that casts the spells." /></span><b class="data">@_editSheet.SpellcastingAbility</b></div>
+                                <div class="slot-box"><span class="muted">Casting ability<InfoTip Label="casting ability" Text="Set by the class that casts the spells." /></span><b class="slot-word">@_editSheet.SpellcastingAbility</b></div>
                                 <div class="slot-box"><span class="muted">Save DC<InfoTip Label="@($"Save DC {_editSheet.SpellSaveDC}")" Text="@Breakdown.SaveDc(_editSheet)" /></span><b class="data">@_editSheet.SpellSaveDC</b></div>
                                 <div class="slot-box"><span class="muted">Attack bonus<InfoTip Label="@($"attack bonus +{_editSheet.SpellAttackBonus}")" Text="@Breakdown.SpellAttack(_editSheet)" /></span><b class="data">+@_editSheet.SpellAttackBonus</b></div>
                             </div>
@@ -513,7 +513,7 @@ else
                 else
                 {
                     <EquipmentPicker Values="_editSheet.Equipment" Catalog="_catalog" AttunedItems="_editSheet.AttunedItems"
-                                     OnToggleAttune="ToggleAttuneAsync" />
+                                     OnToggleAttune="ToggleAttuneAsync" OnChanged="StateHasChanged" />
                     @if (_attuneError.Length > 0)
                     {
                         <p class="attune-error" role="alert">@_attuneError</p>
