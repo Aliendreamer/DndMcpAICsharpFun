@@ -19,6 +19,9 @@ internal static class HandEditSync
 
     private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>A hero with a level history is managed by the level-up engine: the values it computes are read-only.</summary>
+    public static bool IsEngineManaged(CharacterSheet? sheet) => sheet is { LevelHistory.Count: > 0 };
+
     /// <summary>The engine-owned values of a freshly rebuilt sheet.</summary>
     public static DerivedValues Snapshot(CharacterSheet w) => new()
     {

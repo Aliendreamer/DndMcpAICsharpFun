@@ -192,7 +192,14 @@ else
                                 }
                             </select>
                         </label>
-                        <label>XP <input type="number" @bind="_editSheet.ExperiencePoints" /></label>
+                        @if (Managed)
+                        {
+                            <div class="slot-box"><span class="muted">XP<InfoTip Label="XP" Text="@Breakdown.Xp(_editSheet)" /></span><b class="data">@_editSheet.ExperiencePoints</b></div>
+                        }
+                        else
+                        {
+                            <label>XP <input type="number" @bind="_editSheet.ExperiencePoints" /></label>
+                        }
                     </div>
                 }
             </div>
@@ -237,6 +244,17 @@ else
                 }
                 else
                 {
+                    @if (Managed)
+                    {
+                        <div class="slot-grid">
+                            @foreach (var (ab, val) in new[] { ("STR", _editSheet.Strength), ("DEX", _editSheet.Dexterity), ("CON", _editSheet.Constitution), ("INT", _editSheet.Intelligence), ("WIS", _editSheet.Wisdom), ("CHA", _editSheet.Charisma) })
+                            {
+                                <div class="slot-box"><span class="muted">@ab<InfoTip Label="@($"{ab} {val}")" Text="@Breakdown.AbilityScore(_editSheet, ab)" /></span><b class="data">@val</b></div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
                     <div class="ability-grid">
                         <label>STR <input type="number" @bind="_editSheet.Strength" /></label>
                         <label>DEX <input type="number" @bind="_editSheet.Dexterity" /></label>
@@ -245,6 +263,7 @@ else
                         <label>WIS <input type="number" @bind="_editSheet.Wisdom" /></label>
                         <label>CHA <input type="number" @bind="_editSheet.Charisma" /></label>
                     </div>
+                    }
                 }
             </div>
 
@@ -264,7 +283,14 @@ else
                 else
                 {
                     <div class="edit-grid">
-                        <label>Max HP <input type="number" @bind="_editSheet.MaxHitPoints" /></label>
+                        @if (Managed)
+                        {
+                            <div class="slot-box"><span class="muted">Max HP<InfoTip Label="@($"Max HP {_editSheet.MaxHitPoints}")" Text="@Breakdown.MaxHp(_editSheet)" /></span><b class="data">@_editSheet.MaxHitPoints</b></div>
+                        }
+                        else
+                        {
+                            <label>Max HP <input type="number" @bind="_editSheet.MaxHitPoints" /></label>
+                        }
                         <label>Current HP <input type="number" @bind="_editSheet.CurrentHitPoints" /></label>
                         <label>AC <input type="number" @bind="_editSheet.ArmorClass" /></label>
                         <label>Armor
@@ -310,11 +336,22 @@ else
                     }
                     else
                     {
+                        @if (Managed)
+                        {
+                            <div class="slot-grid">
+                                <div class="slot-box"><span class="muted">Casting ability<InfoTip Label="casting ability" Text="Set by the class that casts the spells." /></span><b class="data">@_editSheet.SpellcastingAbility</b></div>
+                                <div class="slot-box"><span class="muted">Save DC<InfoTip Label="@($"Save DC {_editSheet.SpellSaveDC}")" Text="@Breakdown.SaveDc(_editSheet)" /></span><b class="data">@_editSheet.SpellSaveDC</b></div>
+                                <div class="slot-box"><span class="muted">Attack bonus<InfoTip Label="@($"attack bonus +{_editSheet.SpellAttackBonus}")" Text="@Breakdown.SpellAttack(_editSheet)" /></span><b class="data">+@_editSheet.SpellAttackBonus</b></div>
+                            </div>
+                        }
+                        else
+                        {
                         <div class="edit-grid">
                             <label>Casting Ability <input @bind="_editSheet.SpellcastingAbility" /></label>
                             <label>Save DC <input type="number" @bind="_editSheet.SpellSaveDC" /></label>
                             <label>Attack Bonus <input type="number" @bind="_editSheet.SpellAttackBonus" /></label>
                         </div>
+                        }
                         <div class="slot-grid">
                             @for (int i = 0; i < 9; i++)
                             {
@@ -328,7 +365,7 @@ else
                                 <span class="muted">No spell slots.</span>
                             }
                         </div>
-                        <p class="muted">Worked out from the class levels.</p>
+                        <p class="muted">Spell slots<InfoTip Label="spell slots" Text="@Breakdown.SpellSlots(_editSheet)" /></p>
                         <p><b>Spells</b></p>
                         <SpellChips Spells="_editSheet.SpellsKnown" Groups="_spellGroups" OnOpen="OpenSpellAsync" />
                     }
@@ -367,6 +404,17 @@ else
                             @if (!string.IsNullOrEmpty(f.Description)) { <p>@f.Description</p> }
                         </div>
                     }
+                }
+                else if (Managed)
+                {
+                    @foreach (var f in _editSheet.Features)
+                    {
+                        <div class="feature-item">
+                            <b>@f.Name</b>
+                            @if (!string.IsNullOrEmpty(f.Description)) { <p>@f.Description</p> }
+                        </div>
+                    }
+                    <p class="muted">Features<InfoTip Label="features" Text="@DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.Generic" /></p>
                 }
                 else
                 {
@@ -862,6 +910,19 @@ else
     // " (includes +N hand edit)" for a value the player typed on top of what the level-up engine computes.
     private static string HandEditNote(int adjustment) =>
         adjustment == 0 ? "" : $" (includes {(adjustment > 0 ? "+" : "")}{adjustment} hand edit)";
+
+    // The level-up engine manages this hero (it has a level history): what it computes is read-only while editing.
+    private static class Breakdown
+    {
+        public static string AbilityScore(CharacterSheet s, string a) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.AbilityScore(s, a);
+        public static string Xp(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.Xp(s);
+        public static string MaxHp(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.MaxHp(s);
+        public static string SaveDc(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.SaveDc(s);
+        public static string SpellAttack(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.SpellAttack(s);
+        public static string SpellSlots(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.SpellSlots(s);
+    }
+
+    private bool Managed => DndMcpAICsharpFun.Features.LevelUp.HandEditSync.IsEngineManaged(_editSheet);
 
     private void LeaveEdit() { _editMode = false; _showSavePrompt = false; _saveError = ""; }
     // Back to the hero's page, replacing the edit entry so Back then goes where the player came from.

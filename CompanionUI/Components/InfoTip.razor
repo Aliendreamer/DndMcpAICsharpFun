@@ -1,0 +1,13 @@
+@* A small "i" button; hovering or focusing it shows how a computed value is worked out (CSS only, no JS). *@
+<span class="info-tip">
+    <button type="button" class="info-tip-btn" aria-label="How @Label is worked out" aria-describedby="@_id">i</button>
+    <span role="tooltip" id="@_id" class="info-tip-text">@Text</span>
+</span>
+
+@code {
+    private static int _next;
+    private readonly string _id = $"info-tip-{Interlocked.Increment(ref _next)}";
+
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+}
