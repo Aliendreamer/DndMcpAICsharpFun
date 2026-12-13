@@ -1,0 +1,320 @@
+@page "/admin/users"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using DndMcpAICsharpFun.Features.Auth
+@using DndMcpAICsharpFun.Features.Auth.Admin
+@attribute [Authorize(Policy = AuthPolicies.Admin)]
+@inject UserAdminService Users
+@inject ILogger<AdminUsers> Log
+
+<PageTitle>Admin - Users</PageTitle>
+
+<div class="admin-page">
+    <AdminTabs />
+
+    <div class="admin-toolbar">
+        <h1>Users</h1>
+        <button type="button" class="btn btn--primary" @onclick="OpenCreate" disabled="@(_busy || _loadError is not null)">New user</button>
+    </div>
+
+    @if (_toast is not null)
+    {
+        <div class="toast @ToastClass" role="@(_toastKind == ToastKind.Error ? "alert" : "status")">@_toast</div>
+    }
+
+    <div class="admin-body">
+        @if (_loading)
+        {
+            <p class="muted"><span class="spinner"></span> Loading users...</p>
+        }
+        else if (_loadError is not null)
+        {
+            <div class="card" role="alert">
+                <p>@_loadError</p>
+                <button type="button" class="btn btn--ghost" @onclick="ReloadAsync">Try again</button>
+            </div>
+        }
+        else if (_users.Count == 0)
+        {
+            <p class="muted">No users yet.</p>
+        }
+        else
+        {
+            <table class="builds-table admin-table">
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Admin</th>
+                        <th>Status</th>
+                        <th>Last sign-in</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var u in _users)
+                    {
+                        <tr>
+                            <td>@u.Username@(u.Id == _actingUserId ? " (you)" : "")</td>
+                            <td>@(u.Email ?? "")</td>
+                            <td>@(u.IsAdmin ? "Yes" : "")</td>
+                            <td>@UsersTabModel.StatusText(u)</td>
+                            <td>@UsersTabModel.LastSignInText(u.LastSignInAt)</td>
+                            <td>
+                                @if (_confirmDeleteId == u.Id)
+                                {
+                                    <div class="clear-confirm" role="alert">
+                                        <span>Delete @u.Username? They are blocked now and purged after six months.</span>
+                                        <div class="clear-confirm-actions">
+                                            <button type="button" class="btn-danger" disabled="@_busy" @onclick="() => DeleteAsync(u)">Delete</button>
+                                            <button type="button" class="btn-cancel" @onclick="() => _confirmDeleteId = null">Cancel</button>
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="builds-actions">
+                                        @foreach (var a in UsersTabModel.ActionsFor(u, _actingUserId, _retryId == u.Id ? _retryAction : null))
+                                        {
+                                            <button type="button" class="btn @(a is UserRowAction.Delete ? "btn--danger" : "btn--ghost")"
+                                                    disabled="@_busy" @onclick="() => RunAsync(u, a)">@Label(a)</button>
+                                        }
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+@if (_showCreate)
+{
+    <div class="spell-backdrop" @onclick="() => _showCreate = false">
+        <div class="spell-dialog" role="dialog" aria-modal="true" aria-label="New user" @onclick:stopPropagation="true">
+            <div class="spell-dialog-head">
+                <h3>New user</h3>
+                <button type="button" class="spell-close" aria-label="Close" @onclick="() => _showCreate = false">&times;</button>
+            </div>
+            <div class="admin-form">
+                <label>Username <input type="text" @bind="_newUsername" @bind:event="oninput" autocomplete="off" /></label>
+                <label>Email <input type="text" @bind="_newEmail" @bind:event="oninput" autocomplete="off" /></label>
+                <p class="muted">Keycloak emails them a link to set their password.</p>
+                <div class="builds-actions">
+                    <button type="button" class="btn btn--primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_newUsername) || string.IsNullOrWhiteSpace(_newEmail))" @onclick="CreateAsync">Create</button>
+                    <button type="button" class="btn btn--ghost" @onclick="() => _showCreate = false">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_passwordFor is not null)
+{
+    <div class="spell-backdrop" @onclick="ClosePassword">
+        <div class="spell-dialog" role="dialog" aria-modal="true" aria-label="Set temporary password" @onclick:stopPropagation="true">
+            <div class="spell-dialog-head">
+                <h3>Temporary password for @_passwordFor.Username</h3>
+                <button type="button" class="spell-close" aria-label="Close" @onclick="ClosePassword">&times;</button>
+            </div>
+            <div class="admin-form">
+                <label>Password <input type="text" @bind="_password" @bind:event="oninput" autocomplete="off" spellcheck="false" /></label>
+                <p class="muted">Shown only here. Keycloak makes them change it at the next sign-in.</p>
+                <div class="builds-actions">
+                    <button type="button" class="btn btn--primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_password))" @onclick="SetPasswordAsync">Set password</button>
+                    <button type="button" class="btn btn--ghost" @onclick="() => _password = UsersTabModel.GeneratePassword()">Generate another</button>
+                    <button type="button" class="btn btn--ghost" @onclick="ClosePassword">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private IReadOnlyList<UserAccountView> _users = [];
+    private long _actingUserId;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _loadError;
+
+    private long? _confirmDeleteId;
+    private long? _retryId;
+    private UserRowAction? _retryAction;
+
+    private bool _showCreate;
+    private string _newUsername = "";
+    private string _newEmail = "";
+
+    private UserAccountView? _passwordFor;
+    private string _password = "";
+
+    private string? _toast;
+    private ToastKind _toastKind;
+    private CancellationTokenSource? _toastCts;
+
+    private string ToastClass => _toastKind == ToastKind.Error ? "toast--error" : "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthState;
+        var id = state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        _actingUserId = long.TryParse(id, out var parsed) ? parsed : 0;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        _loadError = null;
+        try
+        {
+            _users = await Users.ListAsync(CancellationToken.None);
+        }
+        catch (KeycloakAdminException ex)
+        {
+            Log.LogWarning(ex, "Listing users failed");
+            _loadError = "Keycloak could not be reached, so the user list is unavailable. Try again in a moment.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static string Label(UserRowAction a) => a switch
+    {
+        UserRowAction.Disable => "Disable",
+        UserRowAction.Enable => "Enable",
+        UserRowAction.Delete => "Delete",
+        UserRowAction.Restore => "Restore",
+        UserRowAction.SendReset => "Send reset email",
+        UserRowAction.SetPassword => "Set temporary password",
+        UserRowAction.MakeAdmin => "Make admin",
+        UserRowAction.RemoveAdmin => "Remove admin",
+        _ => a.ToString(),
+    };
+
+    private async Task RunAsync(UserAccountView u, UserRowAction a)
+    {
+        switch (a)
+        {
+            case UserRowAction.Delete:
+                _confirmDeleteId = u.Id;
+                return;
+            case UserRowAction.SetPassword:
+                _passwordFor = u;
+                _password = UsersTabModel.GeneratePassword();
+                return;
+        }
+
+        var (result, ok) = a switch
+        {
+            UserRowAction.Disable => (await Guard(() => Users.DisableAsync(u.Id, _actingUserId, default)), $"{u.Username} disabled."),
+            UserRowAction.Enable => (await Guard(() => Users.EnableAsync(u.Id, default)), $"{u.Username} enabled."),
+            UserRowAction.Restore => (await Guard(() => Users.RestoreAsync(u.Id, default)), $"{u.Username} restored."),
+            UserRowAction.SendReset => (await Guard(() => Users.SendPasswordResetAsync(u.Id, default)), $"Reset email sent to {u.Username}."),
+            UserRowAction.MakeAdmin => (await Guard(() => Users.SetAdminAsync(u.Id, true, _actingUserId, default)), $"{u.Username} is now an admin."),
+            UserRowAction.RemoveAdmin => (await Guard(() => Users.SetAdminAsync(u.Id, false, _actingUserId, default)), $"{u.Username} is no longer an admin."),
+            _ => (UserAdminResult.Failed("Unknown action."), ""),
+        };
+        await FinishAsync(u.Id, a, result, ok);
+    }
+
+    private async Task DeleteAsync(UserAccountView u)
+    {
+        _confirmDeleteId = null;
+        var result = await Guard(() => Users.DeleteAsync(u.Id, _actingUserId, default));
+        await FinishAsync(u.Id, UserRowAction.Delete, result, $"{u.Username} deleted. Purged after six months.");
+    }
+
+    private async Task CreateAsync()
+    {
+        var result = await Guard(() => Users.CreateAsync(_newUsername.Trim(), _newEmail.Trim(), default));
+        if (result.Succeeded)
+        {
+            _showCreate = false;
+            _newUsername = "";
+            _newEmail = "";
+        }
+        await FinishAsync(null, null, result, "User created. Keycloak emailed them a link.");
+    }
+
+    private async Task SetPasswordAsync()
+    {
+        var target = _passwordFor!;
+        var pwd = _password;
+        var result = await Guard(() => Users.SetTemporaryPasswordAsync(target.Id, pwd, default));
+        if (result.Succeeded) ClosePassword();
+        await FinishAsync(null, null, result, $"Temporary password set for {target.Username}.");
+    }
+
+    private void ClosePassword()
+    {
+        _passwordFor = null;
+        _password = "";
+    }
+
+    // Runs one service call with the page locked, turning an unreachable Keycloak into a failed result.
+    private async Task<UserAdminResult> Guard(Func<Task<UserAdminResult>> call)
+    {
+        _busy = true;
+        try
+        {
+            return await call();
+        }
+        catch (KeycloakAdminException ex)
+        {
+            Log.LogWarning(ex, "User administration call failed");
+            return UserAdminResult.Failed("Keycloak could not be reached. Nothing was changed; try again.");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task FinishAsync(long? rowId, UserRowAction? action, UserAdminResult result, string successText)
+    {
+        ShowToast(UsersTabModel.ToastText(result, successText), UsersTabModel.ToastKindFor(result.Outcome));
+
+        if (result.Outcome == UserAdminOutcome.BlockedKeycloakNotUpdated && rowId is not null)
+        {
+            _retryId = rowId;
+            _retryAction = action;
+        }
+        else
+        {
+            _retryId = null;
+            _retryAction = null;
+        }
+
+        if (result.Succeeded || result.Outcome == UserAdminOutcome.BlockedKeycloakNotUpdated)
+            await ReloadAsync();
+    }
+
+    private void OpenCreate()
+    {
+        _newUsername = "";
+        _newEmail = "";
+        _showCreate = true;
+    }
+
+    private void ShowToast(string text, ToastKind kind)
+    {
+        _toast = text;
+        _toastKind = kind;
+        _toastCts?.Cancel();
+        var cts = _toastCts = new CancellationTokenSource();
+        _ = Task.Delay(kind == ToastKind.Success ? 3000 : 8000, cts.Token).ContinueWith(t =>
+        {
+            if (t.IsCanceled) return;
+            _toast = null;
+            _ = InvokeAsync(StateHasChanged);
+        }, TaskScheduler.Default);
+    }
+}

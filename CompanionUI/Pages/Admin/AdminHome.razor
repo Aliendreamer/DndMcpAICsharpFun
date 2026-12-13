@@ -1,0 +1,9 @@
+@page "/admin"
+@using Microsoft.AspNetCore.Authorization
+@using DndMcpAICsharpFun.Features.Auth
+@attribute [Authorize(Policy = AuthPolicies.Admin)]
+@inject NavigationManager Nav
+
+@code {
+    protected override void OnInitialized() => Nav.NavigateTo("/admin/users", replace: true);
+}

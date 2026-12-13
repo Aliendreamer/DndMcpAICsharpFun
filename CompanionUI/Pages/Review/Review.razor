@@ -1,8 +1,9 @@
-@page "/review"
+@page "/admin/review"
 @* No prerender: it ran OnInitializedAsync twice (prerender + interactive), loading the list,
    the first entry and its page image twice. *@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @using System.Text.Json
+@using DndMcpAICsharpFun.CompanionUI.Pages.Admin
 @using Microsoft.AspNetCore.Authorization
 @using DndMcpAICsharpFun.Domain.Entities
 @using DndMcpAICsharpFun.Features.Admin.Review
@@ -15,6 +16,7 @@
 <PageTitle>Review</PageTitle>
 
 <div class="review-page">
+    <AdminTabs />
     <h1>Entity review</h1>
     @if (_toast is not null)
     {

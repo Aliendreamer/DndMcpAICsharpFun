@@ -2078,3 +2078,16 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .bastion-turn { padding: var(--s2) 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .bastion-turn ul { margin: var(--s1) 0; padding-left: var(--s4); }
 .bastion-turn p { margin: var(--s1) 0; }
+
+/* admin area: shared tab row + Users tab. The table area is the one element that scrolls. */
+a.page-tab { text-decoration: none; display: inline-block; }
+.admin-page { padding: var(--s5) var(--s6); flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.admin-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s3); }
+.admin-toolbar h1 { font-family: var(--font-display); color: var(--ember); font-size: var(--fs-2xl); letter-spacing: .3px; margin: 0; }
+.admin-body { flex: 1; min-height: 0; overflow: auto; }
+.admin-table { table-layout: auto; }
+.admin-table th:nth-child(n) { width: auto; }
+.admin-table td .btn { padding: 4px 10px; font-size: var(--fs-xs); }
+.admin-form { display: flex; flex-direction: column; gap: var(--s3); margin-top: var(--s3); }
+.admin-form label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); }
+@media (max-width: 900px) { .admin-page { padding: var(--s4); } }

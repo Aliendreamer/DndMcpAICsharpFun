@@ -47,11 +47,23 @@ internal static class WebApplicationExtensions
         // Guard both the admin surface and the Prometheus /metrics endpoint with the admin key,
         // so metrics are never reachable by anonymous internet clients (SEC-09).
         app.UseWhen(
-            static ctx => ctx.Request.Path.StartsWithSegments("/admin")
+            static ctx => (ctx.Request.Path.StartsWithSegments("/admin") && !IsAdminUiPage(ctx.Request))
                 || ctx.Request.Path.StartsWithSegments("/metrics"),
             static adminApp => adminApp.UseMiddleware<AdminApiKeyMiddleware>()
         );
     }
+
+    private static readonly string[] AdminUiPaths = ["/admin", "/admin/users", "/admin/review"];
+
+    /// <summary>
+    /// A browser navigation to one of the Blazor admin pages. Those are guarded by the
+    /// <c>dnd-admin</c> role policy, not the API key; every other <c>/admin</c> request still needs the key.
+    /// </summary>
+    internal static bool IsAdminUiPage(HttpRequest request) =>
+        HttpMethods.IsGet(request.Method)
+        && request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase)
+        && AdminUiPaths.Any(p => request.Path.Equals(p, StringComparison.OrdinalIgnoreCase)
+            || request.Path.Equals(p + "/", StringComparison.OrdinalIgnoreCase));
 
     internal static void MapObservabilityEndpoints(this WebApplication app)
     {

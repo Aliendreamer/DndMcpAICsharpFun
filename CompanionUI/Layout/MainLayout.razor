@@ -20,7 +20,7 @@
             <NavLink href="/mcp-access" ActiveClass="active" title="MCP access"><Icon Name="key" /><span class="nav-label">MCP access</span></NavLink>
             @if (_isAdmin)
             {
-                <NavLink href="/review" ActiveClass="active" title="Review"><Icon Name="review" /><span class="nav-label">Review</span></NavLink>
+                <NavLink href="/admin" Match="NavLinkMatch.Prefix" ActiveClass="active" title="Admin"><Icon Name="review" /><span class="nav-label">Admin</span></NavLink>
             }
         </div>
 
