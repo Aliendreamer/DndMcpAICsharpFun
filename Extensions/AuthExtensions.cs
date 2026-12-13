@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Auth.Admin;
 using DndMcpAICsharpFun.Infrastructure.Http;
 
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -132,6 +133,14 @@ internal static class AuthExtensions
                 ?? new HttpClientHandler())
             .AddDndResilience(KeycloakDiscoveryCheck.Timeout);
         services.AddHostedService<KeycloakDiscoveryCheck>();
+
+        // Admin REST calls with the dnd-web service account (user administration, purge job).
+        services.AddHttpClient(KeycloakAdminClient.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(sp =>
+                KeycloakBackchannelHandler.CreateOrNull(sp.GetRequiredService<IOptions<KeycloakOptions>>().Value)
+                ?? new HttpClientHandler())
+            .AddDndResilience(TimeSpan.FromSeconds(15));
+        services.AddSingleton<IKeycloakAdminClient, KeycloakAdminClient>();
 
         services.AddDndDataProtection(config);
         services.AddAuthorization(AddAdminPolicy);

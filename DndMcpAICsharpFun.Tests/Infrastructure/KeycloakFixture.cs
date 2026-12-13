@@ -18,6 +18,8 @@ public sealed class KeycloakFixture : IAsyncLifetime
     public const string McpAudience = "http://localhost:5101/mcp";
     public const string AdminUser = "alice";
     public const string PlainUser = "bob";
+    public const string WebClientId = "dnd-web";
+    public const string WebClientSecret = "test-secret";
 
     private static readonly string FixtureDir = Path.Combine(AppContext.BaseDirectory, "Fixtures", "keycloak");
 
@@ -50,7 +52,63 @@ public sealed class KeycloakFixture : IAsyncLifetime
     public Task<string> GetFrontRealmAccessTokenAsync(CancellationToken ct) =>
         RequestTokenAsync(FrontRealmAuthority, "dnd-test", AdminUser, ct);
 
-    public async ValueTask InitializeAsync() => await Container.StartAsync();
+    public async ValueTask InitializeAsync()
+    {
+        await Container.StartAsync();
+        await EnableWebServiceAccountAsync();
+    }
+
+    /// <summary>
+    /// Turns on the <c>dnd-web</c> service account and grants it the user-management admin roles. Done through the
+    /// admin API after startup: importing <c>serviceAccountsEnabled</c> in the realm file crashes Keycloak 26.0's import
+    /// ("Session not bound to a realm").
+    /// </summary>
+    private async Task EnableWebServiceAccountAsync()
+    {
+        var admin = $"{BaseAddress}/admin/realms/Dnd";
+        using var tokenResponse = await _http.PostAsync(
+            $"{BaseAddress}/realms/master/protocol/openid-connect/token",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "password",
+                ["client_id"] = "admin-cli",
+                ["username"] = "admin",
+                ["password"] = "admin",
+            }));
+        tokenResponse.EnsureSuccessStatusCode();
+        var token = (await tokenResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+
+        async Task<JsonElement> SendAsync(HttpMethod method, string url, object? body = null)
+        {
+            using var request = new HttpRequestMessage(method, $"{admin}{url}");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            if (body is not null)
+            {
+                request.Content = JsonContent.Create(body);
+            }
+
+            using var response = await _http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            var text = await response.Content.ReadAsStringAsync();
+            return text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
+        }
+
+        var web = (await SendAsync(HttpMethod.Get, $"/clients?clientId={WebClientId}"))[0];
+        var webId = web.GetProperty("id").GetString()!;
+        var webBody = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(web.GetRawText())!;
+        webBody["serviceAccountsEnabled"] = JsonSerializer.SerializeToElement(true);
+        await SendAsync(HttpMethod.Put, $"/clients/{webId}", webBody);
+
+        var serviceUserId = (await SendAsync(HttpMethod.Get, $"/clients/{webId}/service-account-user")).GetProperty("id").GetString()!;
+        var managementId = (await SendAsync(HttpMethod.Get, "/clients?clientId=realm-management"))[0].GetProperty("id").GetString()!;
+        var roles = new List<JsonElement>();
+        foreach (var role in new[] { "manage-users", "view-users", "query-users", "view-realm" })
+        {
+            roles.Add(await SendAsync(HttpMethod.Get, $"/clients/{managementId}/roles/{role}"));
+        }
+
+        await SendAsync(HttpMethod.Post, $"/users/{serviceUserId}/role-mappings/clients/{managementId}", roles);
+    }
 
     /// <summary>Password-grant access token for <paramref name="username"/> (password equals the username).</summary>
     public Task<string> GetAccessTokenAsync(string clientId, string username, CancellationToken ct) =>
