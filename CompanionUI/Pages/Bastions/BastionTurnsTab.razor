@@ -48,7 +48,7 @@
                     <div class="bastion-order">
                         <div class="bastion-row">
                             <b>@pick.Facility</b>
-                            <span class="muted">@(slot?.Label ?? "")</span>
+                            <span class="muted">@(slot?.Label ?? "Unassigned")</span>
                             @if (busy)
                             {
                                 <span class="muted">Busy until day @pick.BusyUntilDay</span>
@@ -86,7 +86,7 @@
                                 @if (option.CostFrom is not null)
                                 {
                                     <label>Rarity
-                                        <select value="@d.Rarity" @onchange="e => d.Rarity = e.Value?.ToString() ?? string.Empty">
+                                        <select value="@d.Rarity" disabled="@_busy" @onchange="e => d.Rarity = e.Value?.ToString() ?? string.Empty">
                                             <option value="">Choose…</option>
                                             @foreach (var (rarity, cost) in Ctx.Rules.Crafting)
                                             {
@@ -97,16 +97,16 @@
                                 }
                                 else if (option.CostGp is null)
                                 {
-                                    <label>GP <input type="number" min="0" aria-label="Gold to spend" @bind="d.Gp" /></label>
+                                    <label>GP <input type="number" min="0" aria-label="Gold to spend" disabled="@_busy" @bind="d.Gp" /></label>
                                 }
                                 @if (MakesThings(option))
                                 {
-                                    <label>Produces <input aria-label="Produces" @bind="d.ProduceName" maxlength="80" /></label>
-                                    <label>Qty <input type="number" min="1" class="bastion-qty" aria-label="Quantity" @bind="d.Quantity" /></label>
+                                    <label>Produces <input aria-label="Produces" disabled="@_busy" @bind="d.ProduceName" maxlength="80" /></label>
+                                    <label>Qty <input type="number" min="1" class="bastion-qty" aria-label="Quantity" disabled="@_busy" @bind="d.Quantity" /></label>
                                 }
                                 @if (option.Order.Equals("Trade", StringComparison.OrdinalIgnoreCase))
                                 {
-                                    <label>Gold earned <input type="number" min="0" aria-label="Gold earned" @bind="d.GoldIn" /></label>
+                                    <label>Gold earned <input type="number" min="0" aria-label="Gold earned" disabled="@_busy" @bind="d.GoldIn" /></label>
                                 }
                             </div>
                         }
@@ -205,6 +205,10 @@
             {
                 <p class="error" role="alert">@_giveError</p>
             }
+            else if (_giveOk is not null)
+            {
+                <p class="muted" role="status">@_giveOk</p>
+            }
             @if (saved.Layout.Pending.Count > 0)
             {
                 <h3>Coming</h3>
@@ -239,6 +243,7 @@
     private bool _busy;
     private string? _error;
     private string? _giveError;
+    private string? _giveOk;
     private int _nonce;
 
     protected override async Task OnInitializedAsync() => await LoadTurnsAsync();
@@ -342,9 +347,12 @@
         if (_busy || !long.TryParse(heroValue, out var heroId)) return;
         _busy = true;
         _giveError = null;
+        _giveOk = null;
         try
         {
             _giveError = await Svc.GiveToHeroAsync(Ctx, item, heroId, UserId);
+            if (_giveError is null)
+                _giveOk = $"Gave 1 × {item} to {Ctx.Heroes.FirstOrDefault(h => h.Id == heroId)?.Name ?? "the hero"}.";
         }
         catch (Exception)
         {

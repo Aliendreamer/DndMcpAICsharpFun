@@ -148,6 +148,18 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Turn_IsRefused_ForNegativeGoldOrQuantityBelowOne()
+    {
+        var ctx = await SetUpAsync(ticked: true);
+        var svc = Svc();
+
+        (await svc.TakeTurnAsync(ctx, new BastionTurnRequest([Craft with { TypedGp = -5 }], false, null), 1)).Should().Contain("negative");
+        (await svc.TakeTurnAsync(ctx, new BastionTurnRequest([Craft with { GoldIn = -1 }], false, null), 1)).Should().Contain("negative");
+        (await svc.TakeTurnAsync(ctx, new BastionTurnRequest([Craft with { ProduceQuantity = 0 }], false, null), 1)).Should().Contain("Quantity");
+        (await Repo().ListTurnsAsync(ctx.Saved.Id, 1)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Turn_IsRefused_WhenTheWorkingCopyHasUnsavedEdits()
     {
         var ctx = await SetUpAsync(ticked: true);

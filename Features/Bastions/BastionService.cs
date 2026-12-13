@@ -81,7 +81,8 @@ public sealed class BastionService(
     HeroRepository heroes,
     CampaignRepository campaigns,
     IBastionDataSource data,
-    TimeProvider time)
+    TimeProvider time,
+    ILogger<BastionService>? log = null)
 {
     public const int MinFunLevel = 5;
     public const int MaxFunLevel = 20;
@@ -284,6 +285,25 @@ public sealed class BastionService(
         return null;
     }
 
+    /// <summary>Gives a special pick to a linked hero (for a pick whose contributor is gone): refused with the engine's reason
+    /// when that hero does not qualify or has no free slot. The space and busy day of the pick are kept.</summary>
+    public string? ReassignSpecial(BastionContext ctx, long? fromHeroId, string facility, long toHeroId)
+    {
+        var list = ctx.Draft.Layout.Special;
+        var i = list.FindIndex(p => p.HeroId == fromHeroId && p.Facility.Equals(facility, StringComparison.OrdinalIgnoreCase));
+        if (i < 0) return "That facility is not in this Bastion.";
+        var pick = list[i];
+        var without = new BastionLayout
+        {
+            Special = list.Where((_, k) => k != i).ToList(), Basic = ctx.Draft.Layout.Basic, Pending = ctx.Draft.Layout.Pending,
+        };
+        var reason = BastionEngine.CanAdd(without, ctx.Contributors, ctx.Facilities, ctx.Rules, toHeroId, facility);
+        if (reason is not null) return reason;
+        list[i] = pick with { HeroId = toHeroId };
+        ctx.Replan();
+        return null;
+    }
+
     public string? SetSpecialSpace(BastionContext ctx, long? heroId, string facility, string space)
     {
         var i = ctx.Draft.Layout.Special.FindIndex(p => p.HeroId == heroId && p.Facility.Equals(facility, StringComparison.OrdinalIgnoreCase));
@@ -388,6 +408,13 @@ public sealed class BastionService(
         if (ctx.Dirty)
             return "Save your changes to the Bastion before taking a turn.";
 
+        if (!request.Maintain)
+            foreach (var o in request.Orders)
+            {
+                if (o.TypedGp < 0 || o.GoldIn < 0) return "Gold can't be negative.";
+                if (o.ProduceQuantity < 1) return "Quantity must be at least 1.";
+            }
+
         var plan = BastionEngine.Plan(ctx.Saved.Layout, ctx.Contributors, ctx.Facilities, ctx.Rules);
         var last = await bastions.LastTurnNumberAsync(ctx.Saved.Id, userId);
         var result = BastionTurns.Resolve(
@@ -421,29 +448,42 @@ public sealed class BastionService(
     /// user's, or the item is not in the Stores.</summary>
     public async Task<string?> GiveToHeroAsync(BastionContext ctx, string itemName, long heroId, long userId)
     {
-        if (ctx.Heroes.All(h => h.Id != heroId))
+        // The link is checked in the database, not on the page's copy, which may be stale.
+        if (!(await bastions.ListHeroIdsAsync(ctx.Saved.Id, userId)).Contains(heroId))
             return "That hero is not linked to this Bastion.";
         var hero = await heroes.GetForUserAsync(heroId, userId);
         if (hero is null) return "Hero not found.";
         if (hero.Value.Hero.LatestSnapshot is not { } latest) return "That hero has no character sheet yet.";
 
         var stores = await bastions.TakeFromStoresAsync(ctx.Saved.Id, itemName, userId);
-        if (stores is null) return $"{itemName} is not in the Stores.";
+        if (stores is null) return "Not in the Stores any more.";
         try
         {
             var sheet = latest.Sheet;
             sheet.Equipment = [.. sheet.Equipment, itemName];
-            await heroes.SaveSnapshotAsync(userId, heroId, latest.SessionNumber, $"Bastion: received {itemName}", sheet);
+            var label = $"Bastion: received {itemName}";
+            if (SaveSnapshot is { } save) await save(userId, heroId, latest.SessionNumber, label, sheet);
+            else await heroes.SaveSnapshotAsync(userId, heroId, latest.SessionNumber, label, sheet);
         }
         catch
         {
-            await bastions.ReturnToStoresAsync(ctx.Saved.Id, itemName, userId);
+            try
+            {
+                await bastions.ReturnToStoresAsync(ctx.Saved.Id, itemName, userId);
+            }
+            catch (Exception undo)
+            {
+                log?.LogError(undo, "Could not put {Item} back into the Stores of Bastion {Bastion} after a failed give", itemName, ctx.Saved.Id);
+            }
             throw;
         }
         ctx.Saved.Stores = [.. stores];
         ctx.Draft.Stores = [.. stores];
         return null;
     }
+
+    /// <summary>Test seam: replaces the hero snapshot save of <see cref="GiveToHeroAsync"/>.</summary>
+    internal Func<long, long, int, string, CharacterSheet, Task>? SaveSnapshot { get; set; }
 
     public Task DeleteAsync(long id, long userId) => bastions.DeleteAsync(id, userId);
 

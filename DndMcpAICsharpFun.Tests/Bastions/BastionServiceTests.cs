@@ -200,6 +200,52 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FunPick_AfterLinkingAHero_IsFlagged_CanBeRemoved_OrGivenToTheHero()
+    {
+        var wizard = await Hero(1, "Wizard", 9);
+        var ctx = await NewAsync();
+        var svc = Svc();
+        svc.AddSpecial(ctx, null, "Armory", null).Should().BeNull();
+        svc.AddSpecial(ctx, null, "Library", null).Should().BeNull();
+        (await svc.SaveAsync(ctx, 1)).Should().BeNull();
+
+        (await svc.LinkHeroAsync(ctx, wizard, 1)).Should().BeNull();
+
+        // Both picks stay in the layout, flagged, and still block re-adding.
+        ctx.Draft.Layout.Special.Should().HaveCount(2);
+        ctx.Plan.Picks.Where(p => p.Special).Should().OnlyContain(p => p.Unqualified && p.Reason!.Contains("no longer linked"));
+        svc.AddSpecial(ctx, wizard, "Armory", null).Should().Be("Already in this Bastion");
+
+        // Remove one; give the other to the wizard (level 9: 4 slots).
+        svc.RemoveSpecial(ctx, null, "Library").Should().BeNull();
+        svc.ReassignSpecial(ctx, null, "Armory", wizard).Should().BeNull();
+
+        ctx.Draft.Layout.Special.Should().ContainSingle().Which.HeroId.Should().Be(wizard);
+        ctx.Plan.Picks.Where(p => p.Special).Should().OnlyContain(p => !p.Unqualified);
+        svc.ReassignSpecial(ctx, null, "Armory", wizard).Should().Be("That facility is not in this Bastion.");
+    }
+
+    [Fact]
+    public async Task Reassign_IsRefused_WhenTheHeroHasNoFreeSlot()
+    {
+        var wizard = await Hero(1, "Wizard", 5); // 2 slots
+        var ctx = await NewAsync();
+        var svc = Svc();
+        svc.AddSpecial(ctx, null, "Armory", null).Should().BeNull();
+        svc.AddSpecial(ctx, null, "Library", null).Should().BeNull();
+        (await svc.SaveAsync(ctx, 1)).Should().BeNull();
+        (await svc.LinkHeroAsync(ctx, wizard, 1)).Should().BeNull();
+        svc.AddSpecial(ctx, wizard, "Arcane Study", null).Should().BeNull();
+        svc.AddSpecial(ctx, wizard, "Armory", null).Should().NotBeNull(); // already in the Bastion
+
+        svc.RemoveSpecial(ctx, null, "Armory").Should().BeNull();
+        svc.AddSpecial(ctx, wizard, "Armory", null).Should().BeNull(); // wizard now has 2 of 2
+
+        svc.ReassignSpecial(ctx, null, "Library", wizard).Should().Contain("No free special facility slot");
+        ctx.Draft.Layout.Special.Should().Contain(p => p.HeroId == null && p.Facility == "Library");
+    }
+
+    [Fact]
     public async Task Name_IsValidatedInTheService()
     {
         var svc = Svc();

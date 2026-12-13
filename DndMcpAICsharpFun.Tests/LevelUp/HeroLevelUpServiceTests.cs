@@ -281,6 +281,23 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ItemGivenFromABastion_SurvivesTheNextLevel_ForCampaignAndPracticeHeroes()
+    {
+        // The Bastion "Give to hero" path appends the item to the latest sheet and saves a new snapshot.
+        var campaign = await CampaignHeroAsync(CampaignFighter(5));
+        var practice = await PracticeHeroAsync();
+        foreach (var id in new[] { campaign, practice })
+            await EditByHandAsync(id, s => s.Equipment = [.. s.Equipment, "Plate Armor +1"]);
+        var service = Service();
+
+        await service.CommitStepAsync(campaign, 1, 5, Fighter(("asi", "STR+2")), Ct);
+        await service.CommitStepAsync(practice, 1, 1, Fighter(), Ct);
+
+        (await LatestAsync(campaign)).Equipment.Should().Contain("Plate Armor +1");
+        (await LatestAsync(practice)).Equipment.Should().Contain("Plate Armor +1");
+    }
+
+    [Fact]
     public async Task CampaignHero_TypedSpellDcAttackAndSlots_SurviveTheNextLevel()
     {
         var id = await CampaignHeroAsync(CampaignFighter(5));

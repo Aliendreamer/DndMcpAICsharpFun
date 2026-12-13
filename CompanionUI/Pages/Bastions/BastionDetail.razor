@@ -41,7 +41,7 @@ else
         <div class="page-head">
             <h1>@ctx.Saved.Name</h1>
         </div>
-        <p class="muted hero-subline">@(ctx.FunMode ? $"For fun · level {ctx.Saved.FunLevel}" : $"{ctx.Heroes.Count} hero(es) linked") · @(ctx.CampaignName ?? "No campaign") · Special @ctx.Draft.Layout.Special.Count / @plan.Slots.Sum(s => s.Total)</p>
+        <p class="muted hero-subline">@(ctx.FunMode ? $"For fun · level {ctx.Saved.FunLevel}" : $"{ctx.Heroes.Count} hero(es) linked") · @(ctx.CampaignName ?? "No campaign") · Special @plan.Picks.Count(s => s.Special && !s.Unqualified) / @plan.Slots.Sum(s => s.Total)@(FlaggedCount(plan) > 0 ? $" · {FlaggedCount(plan)} flagged" : "")</p>
 
         <div class="hero-toolbar">
             @if (_editMode)
@@ -232,6 +232,42 @@ else
                                         <option value="@o.Facility" disabled="@(!o.Qualifies)">@(o.Qualifies ? o.Facility : $"{o.Facility} — {o.Reason}")</option>
                                     }
                                 </select>
+                            }
+                        </div>
+                    }
+
+                    @* Picks whose contributor is not part of the Bastion (for example made in fun mode before a hero was linked) *@
+                    @{
+                        var orphans = ctx.Draft.Layout.Special.Where(p => plan.Slots.All(s => s.HeroId != p.HeroId)).ToList();
+                    }
+                    @if (orphans.Count > 0)
+                    {
+                        <div class="sheet-section">
+                            <h3>Unassigned / flagged <span class="muted">@orphans.Count</span></h3>
+                            @foreach (var p in orphans)
+                            {
+                                var status = plan.Picks.FirstOrDefault(s => s.Special && s.HeroId == p.HeroId && s.Facility.Equals(p.Facility, StringComparison.OrdinalIgnoreCase));
+                                <div class="bastion-row">
+                                    @if (_editMode)
+                                    {
+                                        <Chip Text="@p.Facility" OnOpen="() => Open(p.Facility)" OnRemove="() => Remove(() => Svc.RemoveSpecial(ctx, p.HeroId, p.Facility))" />
+                                        @if (ctx.Heroes.Count > 0)
+                                        {
+                                            <select @key="@(p.Facility + _nonce)" aria-label="@($"Give {p.Facility} to")" @onchange="e => Reassign(p, e.Value?.ToString())">
+                                                <option value="">Give to…</option>
+                                                @foreach (var h in ctx.Heroes)
+                                                {
+                                                    <option value="@h.Id">@h.Name</option>
+                                                }
+                                            </select>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <Chip Text="@($"{p.Facility} ({p.Space})")" OnOpen="() => Open(p.Facility)" />
+                                    }
+                                    <span class="bastion-flag">@(status?.Reason ?? "Not assigned to a hero")</span>
+                                </div>
                             }
                         </div>
                     }
@@ -503,6 +539,14 @@ else
     {
         if (string.IsNullOrEmpty(facility)) return;
         Apply(Svc.AddSpecial(_ctx!, heroId, facility, null));
+    }
+
+    private static int FlaggedCount(BastionPlan plan) => plan.Picks.Count(s => s.Special && s.Unqualified);
+
+    private void Reassign(SpecialPick pick, string? heroValue)
+    {
+        if (!long.TryParse(heroValue, out var heroId)) return;
+        Apply(Svc.ReassignSpecial(_ctx!, pick.HeroId, pick.Facility, heroId));
     }
 
     private void AddFree(string? facility, string space)

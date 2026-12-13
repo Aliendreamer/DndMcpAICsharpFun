@@ -98,12 +98,54 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TwoGivesOfTheLastUnit_OneSucceeds_TheOtherIsToldItIsGone()
+    {
+        var hero = await Hero(1);
+        var ctx = await SetUpAsync(hero, new StoreItem("Potion", 1));
+        var ctx2 = (await Svc().LoadAsync(ctx.Saved.Id, 1, Ct))!;
+
+        var results = await Task.WhenAll(
+            Svc().GiveToHeroAsync(ctx, "Potion", hero, 1), Svc().GiveToHeroAsync(ctx2, "Potion", hero, 1));
+
+        results.Count(r => r is null).Should().Be(1);
+        results.Single(r => r is not null).Should().Be("Not in the Stores any more.");
+        (await EquipmentOf(hero, 1)).Count(e => e == "Potion").Should().Be(1);
+        (await Repo().GetAsync(ctx.Saved.Id, 1))!.Stores.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Give_ChecksTheLinkInTheDatabase_NotThePagesCopy()
+    {
+        var hero = await Hero(1);
+        var ctx = await SetUpAsync(hero, new StoreItem("Potion", 1));
+        await Repo().UnlinkHeroAsync(ctx.Saved.Id, hero, 1); // another tab unlinks; ctx still lists the hero
+
+        (await Svc().GiveToHeroAsync(ctx, "Potion", hero, 1)).Should().Contain("not linked");
+        (await Repo().GetAsync(ctx.Saved.Id, 1))!.Stores.Should().Equal(new StoreItem("Potion", 1));
+    }
+
+    [Fact]
+    public async Task Give_WhenTheHeroSaveFails_PutsTheUnitBack_AndRethrowsTheOriginalException()
+    {
+        var hero = await Hero(1);
+        var ctx = await SetUpAsync(hero, new StoreItem("Potion", 1));
+        var svc = Svc();
+        svc.SaveSnapshot = (_, _, _, _, _) => throw new InvalidOperationException("snapshot failed");
+
+        var act = () => svc.GiveToHeroAsync(ctx, "Potion", hero, 1);
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("snapshot failed");
+        (await Repo().GetAsync(ctx.Saved.Id, 1))!.Stores.Should().Equal(new StoreItem("Potion", 1));
+        (await EquipmentOf(hero, 1)).Should().Equal("Dagger");
+    }
+
+    [Fact]
     public async Task Give_RefusesAnItemNotInStores()
     {
         var hero = await Hero(1);
         var ctx = await SetUpAsync(hero, new StoreItem("Potion", 1));
 
-        (await Svc().GiveToHeroAsync(ctx, "Sword", hero, 1)).Should().Contain("not in the Stores");
+        (await Svc().GiveToHeroAsync(ctx, "Sword", hero, 1)).Should().Contain("Not in the Stores");
         (await EquipmentOf(hero, 1)).Should().Equal("Dagger");
     }
 }

@@ -152,29 +152,36 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
     public async Task<string?> SaveTurnAsync(Bastion bastion, BastionTurn turn, long userId, int expectedDay)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        await using var tx = await db.Database.BeginTransactionAsync();
-        var row = await db.Bastions.FirstOrDefaultAsync(b => b.Id == bastion.Id && b.UserId == userId);
-        if (row is null) return "Bastion not found.";
-        if (row.Day != expectedDay) return StaleMessage;
-        row.Day = bastion.Day;
-        row.Layout = bastion.Layout;
-        row.Stores = bastion.Stores;
-        row.StoreGold = bastion.StoreGold;
-        row.History = bastion.History;
-        turn.Id = 0;
-        turn.BastionId = bastion.Id;
-        turn.CreatedAt = time.GetUtcNow().UtcDateTime;
-        db.BastionTurns.Add(turn);
-        try
+        // The production context retries on failure, which forbids a bare user transaction: run it in the strategy and
+        // read everything inside, so a retry starts clean.
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync<string?>(async () =>
         {
-            await db.SaveChangesAsync();
-            await tx.CommitAsync();
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
-        {
-            return StaleMessage;
-        }
-        return null;
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var row = await LockAsync(db, bastion.Id, userId);
+            if (row is null) return "Bastion not found.";
+            if (row.Day != expectedDay) return StaleMessage;
+            row.Day = bastion.Day;
+            row.Layout = bastion.Layout;
+            row.Stores = bastion.Stores;
+            row.StoreGold = bastion.StoreGold;
+            row.History = bastion.History;
+            turn.Id = 0;
+            turn.BastionId = bastion.Id;
+            turn.CreatedAt = time.GetUtcNow().UtcDateTime;
+            db.BastionTurns.Add(turn);
+            try
+            {
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+            {
+                return StaleMessage;
+            }
+            return null;
+        });
     }
 
     public const string StaleMessage = "This Bastion changed in another tab. Reload and try again.";
@@ -204,30 +211,51 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
     public async Task<List<StoreItem>?> TakeFromStoresAsync(long id, string itemName, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var row = await db.Bastions.FirstOrDefaultAsync(b => b.Id == id && b.UserId == userId);
-        if (row is null) return null;
-        var stores = row.Stores.ToList();
-        var i = stores.FindIndex(s => s.Name.Equals(itemName, StringComparison.OrdinalIgnoreCase) && s.Quantity > 0);
-        if (i < 0) return null;
-        if (stores[i].Quantity <= 1) stores.RemoveAt(i);
-        else stores[i] = stores[i] with { Quantity = stores[i].Quantity - 1 };
-        row.Stores = stores;
-        await db.SaveChangesAsync();
-        return stores;
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync<List<StoreItem>?>(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var row = await LockAsync(db, id, userId);
+            if (row is null) return null;
+            var stores = row.Stores.ToList();
+            var i = stores.FindIndex(s => s.Name.Equals(itemName, StringComparison.OrdinalIgnoreCase) && s.Quantity > 0);
+            if (i < 0) return null;
+            if (stores[i].Quantity <= 1) stores.RemoveAt(i);
+            else stores[i] = stores[i] with { Quantity = stores[i].Quantity - 1 };
+            row.Stores = stores;
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return stores;
+        });
     }
+
+    /// <summary>Reads the Bastion row with a row lock (SELECT ... FOR UPDATE) inside the caller's transaction, so turns and
+    /// Stores changes of the same Bastion run one after the other.</summary>
+    private static async Task<Bastion?> LockAsync(AppDbContext db, long id, long userId) =>
+        (await db.Bastions
+            .FromSql($"SELECT * FROM \"Bastions\" WHERE \"Id\" = {id} AND \"UserId\" = {userId} FOR UPDATE")
+            .ToListAsync()).FirstOrDefault();
 
     /// <summary>Puts one unit back into the Stores (used when a give-away could not be completed).</summary>
     public async Task ReturnToStoresAsync(long id, string itemName, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var row = await db.Bastions.FirstOrDefaultAsync(b => b.Id == id && b.UserId == userId);
-        if (row is null) return;
-        var stores = row.Stores.ToList();
-        var i = stores.FindIndex(s => s.Name.Equals(itemName, StringComparison.OrdinalIgnoreCase));
-        if (i < 0) stores.Add(new StoreItem(itemName, 1));
-        else stores[i] = stores[i] with { Quantity = stores[i].Quantity + 1 };
-        row.Stores = stores;
-        await db.SaveChangesAsync();
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var row = await LockAsync(db, id, userId);
+            if (row is null) return;
+            var stores = row.Stores.ToList();
+            var i = stores.FindIndex(s => s.Name.Equals(itemName, StringComparison.OrdinalIgnoreCase));
+            if (i < 0) stores.Add(new StoreItem(itemName, 1));
+            else stores[i] = stores[i] with { Quantity = stores[i].Quantity + 1 };
+            row.Stores = stores;
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+        });
     }
 
     public async Task<List<Bastion>> ListForHeroAsync(long heroId, long userId)
