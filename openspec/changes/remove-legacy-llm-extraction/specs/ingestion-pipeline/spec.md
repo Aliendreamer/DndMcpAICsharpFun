@@ -4,28 +4,30 @@
 **Reason**: The ExtractEntities work item is removed; the rule is restated without it.
 **Migration**: See the ADDED requirement "The ingestion queue worker SHALL dispatch entity-ingestion work items".
 
-## MODIFIED Requirements
-
 ### Requirement: Ingestion record status SHALL track entity-extraction and entity-ingestion progress
+**Reason**: The LLM extraction statuses (`EntitiesExtracting`, `EntitiesExtracted`, `EntitiesFailed`) were only ever set by the deleted LLM orchestrator; programmatic extraction never changes the status.
+**Migration**: See the ADDED requirement "Ingestion record status SHALL track entity-ingestion progress".
 
-The system SHALL keep `IngestionStatus` values that distinguish entity-extraction and entity-ingestion phases from block-ingestion phases: `EntitiesExtracted`, `EntitiesIngesting`, `EntitiesIngested` and `EntitiesFailed`. The `EntitiesExtracting` value SHALL NOT exist. A database migration SHALL move any record still stored with status `EntitiesExtracting` to a non-transient status before the value is dropped. Block-ingestion statuses SHALL remain unchanged.
+## ADDED Requirements
 
-#### Scenario: Successful extraction transitions to EntitiesExtracted
+### Requirement: Ingestion record status SHALL track entity-ingestion progress
 
-- **WHEN** a programmatic entity extraction job completes successfully
-- **THEN** the record's status becomes `EntitiesExtracted`
+The system SHALL keep `IngestionStatus` values that distinguish entity-ingestion from block-ingestion phases: `EntitiesIngesting` and `EntitiesIngested`. The values `EntitiesExtracting`, `EntitiesExtracted` and `EntitiesFailed` SHALL NOT exist, because programmatic extraction never changes a record's status. A database migration SHALL move any record still stored with a removed status to `JsonIngested` before the values are dropped. Block-ingestion statuses SHALL remain unchanged.
 
-#### Scenario: Failed extraction transitions to EntitiesFailed
+#### Scenario: Entity ingestion advances the status
 
-- **WHEN** an entity extraction job fails
-- **THEN** the record's status becomes `EntitiesFailed` and an error message is persisted on the record
+- **WHEN** an entity-ingestion job for a book completes successfully
+- **THEN** the record's status becomes `EntitiesIngested` and its entity count is stored
+
+#### Scenario: Programmatic extraction leaves the status alone
+
+- **WHEN** a programmatic extraction run completes or fails
+- **THEN** the record's status is unchanged
 
 #### Scenario: A stuck legacy status is migrated
 
-- **WHEN** the migration runs against a record stored as `EntitiesExtracting`
-- **THEN** the record is moved to a non-transient status and the book loads without a status-parse error
-
-## ADDED Requirements
+- **WHEN** the migrations run against a record stored as `EntitiesExtracting`, `EntitiesExtracted` or `EntitiesFailed`
+- **THEN** the record is moved to `JsonIngested` and the book loads without a status-parse error
 
 ### Requirement: The ingestion queue worker SHALL dispatch entity-ingestion work items
 

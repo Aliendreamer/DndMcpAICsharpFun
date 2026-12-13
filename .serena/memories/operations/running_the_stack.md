@@ -11,7 +11,7 @@ All infrastructure (Postgres, Qdrant, Ollama, MinerU, SearXNG) is the EXTERNAL s
 | --- | --- | --- |
 | Postgres | `personalcommandcenter-postgres-1` | superuser `pcc`; app role **`dnd`** + database **`dnd`** |
 | Qdrant | `personalcommandcenter-qdrant-1` | **not published to host** (internal network only) |
-| Ollama | `personalcommandcenter-ollama-1` | needs `mxbai-embed-large` + `qwen3:8b` |
+| Ollama | `personalcommandcenter-ollama-1` | needs `mxbai-embed-large` + the chat model (qwen3:8b is only an alternative; the LLM extraction that once needed it was removed 2026-12-13) |
 | MinerU | `personalcommandcenter-mineru-1` | PDF→structure, reached as `mineru:8000` |
 | SearXNG | `personalcommandcenter-searxng-1` | web search |
 
@@ -59,7 +59,7 @@ docker compose -f docker-compose.yml up -d --build app
   or from the decrypted working copy outside the sandbox; do NOT invent one.
 - All `docker`/`curl localhost:5101` commands need the agent sandbox DISABLED (docker socket + network).
 
-## GOTCHA — non-root container + bind-mount ownership (broke extraction 2026-07-03)
+## GOTCHA — non-root container + bind-mount ownership (broke canonical writes 2026-07-03; `extract-entities` below is the removed LLM route, the ownership lesson still holds for canonical writers)
 
 The container runs **non-root as `app` (uid 1654)** (COR-12 hardening). The `./books` and `./data`
 bind-mounts keep their HOST ownership at runtime (the Dockerfile's `chown /books` is overlaid by the
@@ -79,8 +79,9 @@ to Postgres/Qdrant, not files); only file-writing paths (extract-entities, canon
 
 ## Verify ingestion + retrieval
 
-`ingest-blocks` is FAST (cached MinerU conversion + GPU embed, ~minutes); `extract-entities` is the
-slow (~hours) LLM path. For BM25/retrieval checks, use blocks.
+`ingest-blocks` is FAST (cached MinerU conversion + GPU embed, ~minutes). The old `extract-entities`
+LLM path (~hours) was removed 2026-12-13; entities now come from programmatic extraction. For BM25/retrieval
+checks, use blocks.
 
 ```bash
 AK=<generated ADMIN_API_KEY>
