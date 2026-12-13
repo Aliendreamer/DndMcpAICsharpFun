@@ -61,6 +61,12 @@ public sealed class MulticlassEngineTests
             DndMcpAICsharpFun.Domain.Entities.EntityType type, string name, DndVersion edition, CancellationToken ct) =>
             Task.FromResult(HpBonuses.GetValueOrDefault((type, name)));
 
+        /// <summary>The advancement table per edition; an edition without an entry has no table on file.</summary>
+        public Dictionary<DndVersion, IReadOnlyDictionary<int, int>> Advancement { get; } = [];
+
+        public Task<IReadOnlyDictionary<int, int>?> GetAdvancementAsync(DndVersion edition, CancellationToken ct) =>
+            Task.FromResult(Advancement.GetValueOrDefault(edition));
+
         public Task<IReadOnlyList<CitedOption>> OptionsAsync(
             ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct)
         {

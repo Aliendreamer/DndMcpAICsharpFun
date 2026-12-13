@@ -515,6 +515,11 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         hp += await ExtraHitPointsAsync(w, featsTaken, edition, ct);
         w.MaxHitPoints = hp;
 
+        // Experience follows the level: at least the book's amount for it; a higher typed amount is never lowered.
+        if (w.Level > 0 && await data.GetAdvancementAsync(edition, ct) is { } advancement
+            && advancement.TryGetValue(w.Level, out var levelXp))
+            w.ExperiencePoints = Math.Max(w.ExperiencePoints, levelXp);
+
         HandEditSync.Apply(w);
         ApplySpellStats(w, edition);
         HandEditSync.ApplySpellAdjustments(w);

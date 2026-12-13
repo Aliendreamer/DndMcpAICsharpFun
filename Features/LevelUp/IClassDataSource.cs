@@ -53,4 +53,9 @@ public interface IClassDataSource
     Task<HpPerLevel?> GetHpPerLevelAsync(
         DndMcpAICsharpFun.Domain.Entities.EntityType type, string name, DndVersion edition, CancellationToken ct) =>
         Task.FromResult<HpPerLevel?>(null);
+
+    /// <summary>The experience points a hero needs for each level (1..20) in the edition's advancement table, read from
+    /// the books; null when the table is not on file. Sources without the data need not override this.</summary>
+    Task<IReadOnlyDictionary<int, int>?> GetAdvancementAsync(DndVersion edition, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<int, int>?>(null);
 }

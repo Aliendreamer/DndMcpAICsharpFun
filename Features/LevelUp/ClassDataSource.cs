@@ -89,6 +89,30 @@ public sealed class ClassDataSource(
         }, token: ct);
     }
 
+    public async Task<IReadOnlyDictionary<int, int>?> GetAdvancementAsync(DndVersion edition, CancellationToken ct) =>
+        await cache.GetOrSetAsync<IReadOnlyDictionary<int, int>?>(Key("advancement", edition, "", 0), async (ctx, token) =>
+        {
+            var name = edition == DndVersion.Edition2024 ? "Level Advancement" : "Beyond 1st Level";
+            var hit = await FindExactAsync(name, EntityType.Lore, edition, token);
+            var map = ParseAdvancement(hit?.Fields);
+            if (map is null) ctx.Options.Duration = _missingDuration;
+            return map;
+        }, token: ct);
+
+    /// <summary>The <c>advancement</c> array of <c>{level, xp}</c> rows as a level to XP map; null when absent or empty.</summary>
+    internal static IReadOnlyDictionary<int, int>? ParseAdvancement(JsonElement? fields)
+    {
+        if (fields is not { ValueKind: JsonValueKind.Object } f
+            || !f.TryGetProperty("advancement", out var rows) || rows.ValueKind != JsonValueKind.Array) return null;
+        var map = new Dictionary<int, int>();
+        foreach (var row in rows.EnumerateArray())
+            if (row.ValueKind == JsonValueKind.Object
+                && row.TryGetProperty("level", out var l) && l.ValueKind == JsonValueKind.Number && l.TryGetInt32(out var level)
+                && row.TryGetProperty("xp", out var x) && x.ValueKind == JsonValueKind.Number && x.TryGetInt32(out var xp))
+                map[level] = xp;
+        return map.Count == 0 ? null : map;
+    }
+
     public async Task<IReadOnlyList<CitedOption>> OptionsAsync(
         ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct)
     {
