@@ -173,6 +173,21 @@ admin like register/ingest/render-pages/fill-fields/project-structured exists on
 page is the only admin-ish screen). Decide the admin area's scope: users (above), books (register, ingest, re-embed,
 render pages, status), eval runs, etc. Brainstorm this together with user administration.
 
+STATUS 2026-12-13: split into 3 changes. (1) remove-legacy-llm-extraction — DONE, archived. (2) admin-area-and-users —
+brainstorming (Users / Books / Review / Maintenance tabs; soft delete + purge after 6 months; Keycloak service account on
+dnd-web; Mailpit in the PCC stack now, Resend later). (3) eval tab — score history + start a run; still open: admins only
+or public.
+
+0q. "VIEW AS USER" (owner, 2026-12-13): admin sees the app exactly as a chosen user does, LOOK-ONLY (no writes), with a
+banner "Viewing as <user> — Exit" and every use logged. Own change, AFTER 0n campaign members (little to view before
+that). Acting as the user (writes) was explicitly not chosen.
+
+0r. HERO FROM A BUILD + DRIFT REMINDERS (owner, 2026-12-13): create a hero directly from a popular/recommended build
+(Builds page → "Create hero from this build"), the hero remembers its build; when the hero levels up in a way that
+starts to differ from the build's plan (class/subclass/feat/ASI/spell choices), show a reminder ("your build planned X
+at level N"). Owner said "forcing reminders" — clarify in the brainstorm how pushy (banner, level-up dialog warning,
+or blocking). Own change; brainstorm first.
+
 0o. RUN SESSION PAGE + CAMPAIGN HANDLING REDESIGN (owner, 2026-12-13): owner wants to redesign the "▶ Run session" page
 (opened from a campaign) and how campaigns are handled overall; owner will explain what bothers them after 0l is done.
 Start with a full brainstorm (likely ties in with 0n campaign members).
