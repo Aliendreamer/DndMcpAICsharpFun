@@ -1844,6 +1844,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     background: var(--surface-2); color: var(--heal); border: 1px solid var(--heal); border-radius: var(--r-md);
     box-shadow: var(--shadow); font-size: var(--fs-sm); font-weight: 600; }
 .toast--error { color: var(--hp); border-color: var(--hp); }
+.toast--warn { color: var(--ember); border-color: var(--ember); }
 /* review: busy state — an overlay on the fields while saving/approving, inline while a page image loads */
 .review-entity { position: relative; }
 .review-entity.is-busy > :not(.review-busy) { opacity: .45; pointer-events: none; }

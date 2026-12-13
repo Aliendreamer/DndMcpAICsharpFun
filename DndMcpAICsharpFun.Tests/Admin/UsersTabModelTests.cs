@@ -123,6 +123,11 @@ public sealed class UsersTabModelTests
     [InlineData("/admin/users", null, "GET", false)]
     [InlineData("/admin/users", "text/html", "POST", false)]
     [InlineData("/admin/books/abc/ingest", "text/html", "GET", false)]
+    [InlineData("/admin/users", "text/html", "HEAD", false)]
+    [InlineData("/admin/users/", "text/html", "GET", true)]
+    [InlineData("/Admin/USERS", "text/html", "GET", true)]
+    [InlineData("/admin/users/x", "text/html", "GET", false)]
+    [InlineData("/admin/users", "*/*", "GET", false)]
     public void IsAdminUiPage_OnlyBrowserNavigationsToThePages(string path, string? accept, string method, bool expected)
     {
         var ctx = new DefaultHttpContext();

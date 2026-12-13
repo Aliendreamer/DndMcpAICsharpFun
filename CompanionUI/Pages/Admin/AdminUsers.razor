@@ -6,6 +6,7 @@
 @using DndMcpAICsharpFun.Features.Auth.Admin
 @attribute [Authorize(Policy = AuthPolicies.Admin)]
 @inject UserAdminService Users
+@implements IDisposable
 @inject ILogger<AdminUsers> Log
 
 <PageTitle>Admin - Users</PageTitle>
@@ -32,7 +33,10 @@
         {
             <div class="card" role="alert">
                 <p>@_loadError</p>
-                <button type="button" class="btn btn--ghost" @onclick="ReloadAsync">Try again</button>
+                @if (!_noRetry)
+                {
+                    <button type="button" class="btn btn--ghost" @onclick="ReloadAsync">Try again</button>
+                }
             </div>
         }
         else if (_users.Count == 0)
@@ -140,6 +144,8 @@
     private long _actingUserId;
     private bool _loading = true;
     private bool _busy;
+    private bool _loaded;
+    private bool _noRetry;
     private string? _loadError;
 
     private long? _confirmDeleteId;
@@ -157,23 +163,44 @@
     private ToastKind _toastKind;
     private CancellationTokenSource? _toastCts;
 
-    private string ToastClass => _toastKind == ToastKind.Error ? "toast--error" : "";
+    private string ToastClass => _toastKind switch
+    {
+        ToastKind.Error => "toast--error",
+        ToastKind.Warning => "toast--warn",
+        _ => "",
+    };
+
+    public void Dispose()
+    {
+        _toastCts?.Cancel();
+        _toastCts?.Dispose();
+    }
 
     protected override async Task OnInitializedAsync()
     {
         var state = await AuthState;
         var id = state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        _actingUserId = long.TryParse(id, out var parsed) ? parsed : 0;
+        if (!long.TryParse(id, out var parsed))
+        {
+            _loading = false;
+            _loadError = "Could not identify the signed-in admin.";
+            _noRetry = true;
+            return;
+        }
+
+        _actingUserId = parsed;
         await ReloadAsync();
     }
 
     private async Task ReloadAsync()
     {
-        _loading = true;
+        // A refresh after an action keeps the table on screen; only the first load shows the spinner.
+        _loading = !_loaded;
         _loadError = null;
         try
         {
             _users = await Users.ListAsync(CancellationToken.None);
+            _loaded = true;
         }
         catch (KeycloakAdminException ex)
         {
