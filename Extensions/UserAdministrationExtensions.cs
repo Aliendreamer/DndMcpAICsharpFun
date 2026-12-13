@@ -8,6 +8,8 @@ internal static class UserAdministrationExtensions
     public static IServiceCollection AddUserAdministration(this IServiceCollection services)
     {
         services.AddScoped<UserAdminService>();
+        services.AddSingleton<UserPurgeService>();
+        services.AddHostedService(sp => ActivatorUtilities.CreateInstance<UserPurgeWorker>(sp));
         return services;
     }
 }
