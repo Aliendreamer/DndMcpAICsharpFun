@@ -273,4 +273,24 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
         row.HeroNames.Should().Equal("Wizard9");
         (row.SpecialUsed, row.SpecialTotal).Should().Be((1, 4));
     }
+
+    [Fact]
+    public async Task TurnsEnabled_OnlyWhenTheCampaignIsTicked()
+    {
+        var campaigns = new CampaignRepository(new TestDb(pg), _clock);
+        var campaign = await campaigns.CreateAsync(1, "Camp", "", null, DndVersion.Edition2024);
+        var ctx = await NewAsync();
+        var svc = Svc();
+
+        ctx.TurnsEnabled.Should().BeFalse("no campaign");
+        (await svc.SetCampaignAsync(ctx, campaign, 1)).Should().BeNull();
+        ctx.TurnsEnabled.Should().BeFalse("campaign not ticked");
+
+        (await campaigns.SetUsesBastionsAsync(campaign, 1, true)).Should().BeTrue();
+        (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!.TurnsEnabled.Should().BeTrue();
+        (await svc.ListForCampaignAsync(campaign, 1)).Should().ContainSingle(b => b.Name == "Keep");
+
+        (await campaigns.SetUsesBastionsAsync(campaign, 1, false)).Should().BeTrue();
+        (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!.TurnsEnabled.Should().BeFalse();
+    }
 }

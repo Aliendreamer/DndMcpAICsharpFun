@@ -14,6 +14,9 @@ public sealed record LinkableHero(long Id, string Name, int Level, string ClassL
 /// <summary>A 2024 campaign a Bastion can be tied to.</summary>
 public sealed record CampaignChoice(long Id, string Name);
 
+/// <summary>A Bastion as a link on a campaign or hero page.</summary>
+public sealed record BastionLink(long Id, string Name);
+
 /// <summary>One row of the Bastions list.</summary>
 public sealed record BastionSummary(
     long Id, string Name, IReadOnlyList<string> HeroNames, string? CampaignName, int SpecialUsed, int SpecialTotal);
@@ -36,6 +39,9 @@ public sealed class BastionContext
     public Bastion Draft { get; }
     public string? CampaignName { get; internal set; }
     public IReadOnlyList<LinkedHero> Heroes { get; internal set; } = [];
+
+    /// <summary>True only when the Bastion has a campaign that is ticked "uses Bastions" (the Turns tab needs it).</summary>
+    public bool TurnsEnabled { get; internal set; }
     public IReadOnlyList<FacilityData> Facilities { get; }
     public BastionRules Rules { get; }
     public IReadOnlyList<ContributorFacts> Contributors { get; private set; } = [];
@@ -125,8 +131,13 @@ public sealed class BastionService(
         var rules = await data.GetRulesAsync(ct);
         var allHeroes = await heroes.GetAllByUserAsync(userId);
         var campaignNames = (await campaigns.GetAllAsync(userId)).ToDictionary(c => c.Id, c => c.Name);
-        return Build(bastion, await bastions.ListHeroIdsAsync(id, userId), allHeroes, campaignNames, facilities, rules);
+        var ctx = Build(bastion, await bastions.ListHeroIdsAsync(id, userId), allHeroes, campaignNames, facilities, rules);
+        ctx.TurnsEnabled = await UsesBastionsAsync(bastion.CampaignId, userId);
+        return ctx;
     }
+
+    private async Task<bool> UsesBastionsAsync(long? campaignId, long userId) =>
+        campaignId is { } cid && (await campaigns.GetByIdAsync(cid, userId)) is { UsesBastions: true, Edition: DndVersion.Edition2024 };
 
     private static BastionContext Build(
         Bastion bastion, IReadOnlyList<long> linkedIds, IReadOnlyList<HeroWithCampaign> allHeroes,
@@ -219,6 +230,14 @@ public sealed class BastionService(
         (await campaigns.GetByEditionAsync(userId, DndVersion.Edition2024))
             .Select(c => new CampaignChoice(c.Id, c.Name)).OrderBy(c => c.Name).ToList();
 
+    /// <summary>The user's Bastions tied to a campaign, for the campaign page's card.</summary>
+    public async Task<List<BastionLink>> ListForCampaignAsync(long campaignId, long userId) =>
+        (await bastions.ListForCampaignAsync(campaignId, userId)).Select(b => new BastionLink(b.Id, b.Name)).ToList();
+
+    /// <summary>The user's Bastions a hero is linked to, for the hero page's links.</summary>
+    public async Task<List<BastionLink>> ListForHeroAsync(long heroId, long userId) =>
+        (await bastions.ListForHeroAsync(heroId, userId)).Select(b => new BastionLink(b.Id, b.Name)).ToList();
+
     private static string LinkMessage(LinkResult r) => r switch
     {
         LinkResult.NotFound => "Not found.",
@@ -236,6 +255,7 @@ public sealed class BastionService(
         ctx.Draft.CampaignId = fresh.CampaignId;
         var campaignNames = (await campaigns.GetAllAsync(userId)).ToDictionary(c => c.Id, c => c.Name);
         ctx.CampaignName = fresh.CampaignId is { } cid ? campaignNames.GetValueOrDefault(cid) : null;
+        ctx.TurnsEnabled = await UsesBastionsAsync(fresh.CampaignId, userId);
         ApplyHeroes(ctx, await bastions.ListHeroIdsAsync(ctx.Draft.Id, userId), await heroes.GetAllByUserAsync(userId));
     }
 

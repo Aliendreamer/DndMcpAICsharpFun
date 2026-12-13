@@ -95,4 +95,24 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _chat.GetHistoryAsync(1, keptCampaignId)).Should().ContainSingle(t => t.Content == "stays");
         (await _chat.GetHistoryAsync(1, null)).Should().ContainSingle(t => t.Content == "general chat, no campaign");
     }
+
+    [Fact]
+    public async Task SetUsesBastions_Own2024Ok_2014AndOtherUserRefused()
+    {
+        var c2024 = await _repo.CreateAsync(1, "New", "", null, DndVersion.Edition2024);
+        var c2014 = await _repo.CreateAsync(1, "Old", "", null, DndVersion.Edition2014);
+
+        (await _repo.SetUsesBastionsAsync(c2024, 1, true)).Should().BeTrue();
+        (await _repo.GetByIdAsync(c2024, 1))!.UsesBastions.Should().BeTrue();
+
+        (await _repo.SetUsesBastionsAsync(c2014, 1, true)).Should().BeFalse();
+        (await _repo.GetByIdAsync(c2014, 1))!.UsesBastions.Should().BeFalse();
+
+        (await _repo.SetUsesBastionsAsync(c2024, 2, false)).Should().BeFalse();
+        (await _repo.GetByIdAsync(c2024, 1))!.UsesBastions.Should().BeTrue();
+
+        // Moving the campaign to 2014 clears the tick.
+        await _repo.SetBooksAsync(c2024, 1, DndVersion.Edition2014, []);
+        (await _repo.GetByIdAsync(c2024, 1))!.UsesBastions.Should().BeFalse();
+    }
 }

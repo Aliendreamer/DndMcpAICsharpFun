@@ -10,6 +10,7 @@
 @attribute [Authorize]
 @inject HeroRepository HeroRepo
 @inject CampaignRepository CampaignRepo
+@inject DndMcpAICsharpFun.Features.Bastions.BastionService BastionSvc
 @inject NavigationManager Nav
 @inject DndMcpAICsharpFun.Features.LevelUp.IClassDataSource ClassData
 @inject DndMcpAICsharpFun.Features.LevelUp.LevelUpEngine LevelEngine
@@ -42,6 +43,15 @@ else
             <h1>@_hero.Name</h1>
         </div>
         <p class="muted hero-subline">@HeroSummary.ClassLine(_hero.LatestSnapshot?.Sheet) · @(_hero.CampaignId is null ? $"Practice · {(_edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014")}" : _campaignName)</p>
+        @if (_bastionLinks.Count > 0)
+        {
+            <p class="muted hero-subline">
+                @foreach (var b in _bastionLinks)
+                {
+                    <a href="/bastions/@b.Id" class="bastion-link">Bastion: @b.Name →</a>
+                }
+            </p>
+        }
 
         @* One toolbar row above the tabs: Edit / Delete and the move control, or Save / Cancel while editing. *@
         <div class="hero-toolbar">
@@ -733,6 +743,8 @@ else
     private IReadOnlyList<string> _toolOptions = [];
     private readonly IReadOnlyList<string> _skillOptions = DndMcpAICsharpFun.Features.LevelUp.RetrievalOriginData.AllSkills;
 
+    private List<DndMcpAICsharpFun.Features.Bastions.BastionLink> _bastionLinks = [];
+
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     protected override async Task OnInitializedAsync()
@@ -828,6 +840,20 @@ else
 
         var snapshots = await HeroRepo.GetSnapshotsAsync(_userId, heroId);
         if (_loadedHeroId != heroId) return;
+        List<DndMcpAICsharpFun.Features.Bastions.BastionLink> bastionLinks = [];
+        if (edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024)
+        {
+            try
+            {
+                bastionLinks = await BastionSvc.ListForHeroAsync(heroId, _userId);
+            }
+            catch (Exception)
+            {
+                // The links are a convenience; the hero page works without them.
+            }
+            if (_loadedHeroId != heroId) return;
+        }
+        _bastionLinks = bastionLinks;
         _hero = hero;
         _edition = edition;
         _campaignName = campaignName;

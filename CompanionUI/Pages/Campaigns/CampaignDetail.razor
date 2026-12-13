@@ -10,6 +10,7 @@
 @inject CampaignRepository CampaignRepo
 @inject HeroRepository HeroRepo
 @inject NoteRepository NoteRepo
+@inject DndMcpAICsharpFun.Features.Bastions.BastionService BastionSvc
 @inject TimeProvider Time
 @inject NavigationManager Nav
 
@@ -150,6 +151,28 @@ else
                 </select>
             </label>
 
+            @if (_edition == DndVersion.Edition2024 && _campaign.Edition == DndVersion.Edition2024)
+            {
+                <label class="checkbox-label">
+                    <input type="checkbox" checked="@_campaign.UsesBastions" @onchange="OnUsesBastionsChangedAsync" />
+                    This campaign uses Bastions
+                </label>
+                @if (_campaign.UsesBastions)
+                {
+                    <div class="sheet-section">
+                        <h3>Bastions</h3>
+                        @if (_bastions.Count == 0)
+                        {
+                            <p class="muted">No Bastion is tied to this campaign yet. Pick this campaign on a Bastion's edit page.</p>
+                        }
+                        @foreach (var b in _bastions)
+                        {
+                            <p><a href="/bastions/@b.Id">@b.Name</a></p>
+                        }
+                    </div>
+                }
+            }
+
             @if (!string.IsNullOrEmpty(_booksError))
             {
                 <p class="error">@_booksError</p>
@@ -204,6 +227,8 @@ else
     private string _newHeroName = "";
     private string _addHeroError = "";
 
+    private List<DndMcpAICsharpFun.Features.Bastions.BastionLink> _bastions = [];
+
     private List<Note> _notes = [];
     private bool _showAddNote;
     private string _noteTitle = "";
@@ -231,6 +256,19 @@ else
         _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
         _heroes = await HeroRepo.GetByCampaignAsync(Id);
         _notes = await NoteRepo.GetByCampaignAsync(Id);
+        await LoadBastionsAsync();
+    }
+
+    private async Task LoadBastionsAsync() =>
+        _bastions = _campaign is { UsesBastions: true }
+            ? await BastionSvc.ListForCampaignAsync(Id, _userId)
+            : [];
+
+    private async Task OnUsesBastionsChangedAsync(ChangeEventArgs e)
+    {
+        await CampaignRepo.SetUsesBastionsAsync(Id, _userId, e.Value is true);
+        _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
+        await LoadBastionsAsync();
     }
 
     private async Task OnSettingChangedAsync(ChangeEventArgs e)

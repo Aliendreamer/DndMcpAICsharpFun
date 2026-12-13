@@ -73,6 +73,7 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
         await db.Campaigns.Where(c => c.Id == id && c.UserId == userId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(c => c.Edition, edition)
+                .SetProperty(c => c.UsesBastions, c => edition == DndVersion.Edition2024 && c.UsesBastions)
                 .SetProperty(c => c.AllowedBookKeys, allowedBookKeys));
     }
 
@@ -109,6 +110,17 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
         await using var db = await dbf.CreateDbContextAsync();
         await db.Campaigns.Where(c => c.Id == id && c.UserId == userId)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.Setting, setting));
+    }
+
+    /// <summary>Ticks or clears "this campaign uses Bastions". Only the user's own 2024 campaign can be changed; false
+    /// (nothing written) for a 2014 campaign, another user's campaign or an unknown id.</summary>
+    public async Task<bool> SetUsesBastionsAsync(long id, long userId, bool uses)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        var changed = await db.Campaigns
+            .Where(c => c.Id == id && c.UserId == userId && c.Edition == DndVersion.Edition2024)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsesBastions, uses));
+        return changed > 0;
     }
 
     public async Task DeleteAsync(long id, long userId)
