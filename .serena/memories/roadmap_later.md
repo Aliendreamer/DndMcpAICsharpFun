@@ -168,6 +168,10 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 create, disable and delete users (today accounts are created in Keycloak's admin console, not in the app). Likely via
 the Keycloak admin REST API with a service account; also decide what happens to a deleted user's campaigns/heroes/
 Bastions/keys. Ties in with 0n campaign members. Own openspec change; start with a brainstorm.
+ALSO (owner, same day): figure out WHAT ADMINS CAN DO in the app overall — there is no admin area in the UI today (book
+admin like register/ingest/render-pages/fill-fields/project-structured exists only as /admin HTTP endpoints, the Review
+page is the only admin-ish screen). Decide the admin area's scope: users (above), books (register, ingest, re-embed,
+render pages, status), eval runs, etc. Brainstorm this together with user administration.
 
 0o. RUN SESSION PAGE + CAMPAIGN HANDLING REDESIGN (owner, 2026-12-13): owner wants to redesign the "▶ Run session" page
 (opened from a campaign) and how campaigns are handled overall; owner will explain what bothers them after 0l is done.
