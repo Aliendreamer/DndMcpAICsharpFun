@@ -1,0 +1,234 @@
+using System.Globalization;
+
+using DndMcpAICsharpFun.Domain;
+
+namespace DndMcpAICsharpFun.Features.Bastions;
+
+/// <summary>Special facility slots of one contributor.</summary>
+public sealed record ContributorSlots(long? HeroId, string Label, int Level, int Total, int Used);
+
+/// <summary>Whether one contributor may take one special facility, and why not.</summary>
+public sealed record FacilityOption(long? HeroId, string Facility, bool Qualifies, string? Reason);
+
+/// <summary>State of one pick in the layout; an unqualified pick is kept and flagged.</summary>
+public sealed record PickStatus(string Facility, long? HeroId, bool Special, bool Unqualified, string? Reason);
+
+/// <summary>The engine's answer for a layout: slots, options, pick flags, build totals and how they add up.</summary>
+public sealed record BastionPlan(
+    IReadOnlyList<ContributorSlots> Slots,
+    IReadOnlyList<FacilityOption> Options,
+    IReadOnlyList<PickStatus> Picks,
+    int TotalGp,
+    int TotalDays,
+    string GpBreakdown,
+    string DaysBreakdown,
+    IReadOnlyList<string> Warnings);
+
+/// <summary>Pure planning for a Bastion: slots, qualification and build prices, all from the book data passed in.</summary>
+public static class BastionEngine
+{
+    public static BastionPlan Plan(
+        BastionLayout layout,
+        IReadOnlyList<ContributorFacts> contributors,
+        IReadOnlyList<FacilityData> facilities,
+        BastionRules rules)
+    {
+        var warnings = new List<string>();
+        if (rules.SlotsByLevel.Count == 0)
+            warnings.Add("The Special Facility Acquisition table is missing; no special facility slots are known.");
+
+        var byName = facilities.GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var slots = contributors
+            .Select(c => new ContributorSlots(
+                c.HeroId, c.Label, c.Level, SlotsFor(c.Level, rules),
+                layout.Special.Count(p => p.HeroId == c.HeroId)))
+            .ToList();
+
+        var options = new List<FacilityOption>();
+        foreach (var c in contributors)
+        {
+            foreach (var f in facilities.Where(f => IsSpecial(f)))
+            {
+                var reason = Reason(c, f, warnings, quiet: true);
+                if (reason is null && Taken(layout, facilities, f.Name))
+                    reason = AlreadyIn;
+                options.Add(new FacilityOption(c.HeroId, f.Name, reason is null, reason));
+            }
+        }
+
+        var picks = new List<PickStatus>();
+        var seen = new Dictionary<long, int>();
+        var unknownIdx = -1;
+        foreach (var p in layout.Special)
+        {
+            var key = p.HeroId ?? unknownIdx;
+            seen[key] = seen.GetValueOrDefault(key) + 1;
+            var contributor = contributors.FirstOrDefault(c => c.HeroId == p.HeroId);
+            string? reason = null;
+            if (contributor is null)
+                reason = "Its contributor is no longer linked to this Bastion";
+            else if (!byName.TryGetValue(p.Facility, out var data))
+                reason = "Facility not found in the book data";
+            else
+            {
+                reason = Reason(contributor, data, warnings, quiet: false);
+                if (reason is null && seen[key] > SlotsFor(contributor.Level, rules))
+                    reason = $"Over the {SlotsFor(contributor.Level, rules)} special facility slot(s) of {contributor.Label}";
+            }
+            picks.Add(new PickStatus(p.Facility, p.HeroId, true, reason is not null, reason));
+        }
+
+        foreach (var b in layout.Basic)
+            picks.Add(new PickStatus(b.Facility, null, false, false, null));
+
+        var (gp, days, gpText, daysText) = Price(layout, rules, warnings);
+        return new BastionPlan(slots, options, picks, gp, days, gpText, daysText, warnings.Distinct().ToList());
+    }
+
+    /// <summary>Why <paramref name="facility"/> cannot be added for the contributor, or null when it can.</summary>
+    public static string? CanAdd(
+        BastionLayout layout,
+        IReadOnlyList<ContributorFacts> contributors,
+        IReadOnlyList<FacilityData> facilities,
+        BastionRules rules,
+        long? heroId,
+        string facility)
+    {
+        var data = facilities.FirstOrDefault(f => f.Name.Equals(facility, StringComparison.OrdinalIgnoreCase));
+        if (data is null)
+            return "Facility not found in the book data";
+
+        if (!IsSpecial(data))
+        {
+            if (!data.AllowMultiple && layout.Basic.Any(b => b.Facility.Equals(data.Name, StringComparison.OrdinalIgnoreCase)))
+                return AlreadyIn;
+            return null;
+        }
+
+        var contributor = contributors.FirstOrDefault(c => c.HeroId == heroId);
+        if (contributor is null)
+            return "That contributor is not part of this Bastion";
+        if (!data.AllowMultiple && Taken(layout, facilities, data.Name))
+            return AlreadyIn;
+        var reason = Reason(contributor, data, [], quiet: true);
+        if (reason is not null)
+            return reason;
+        var total = SlotsFor(contributor.Level, rules);
+        var used = layout.Special.Count(p => p.HeroId == heroId);
+        return used >= total ? $"No free special facility slot for {contributor.Label} ({used} of {total} used)" : null;
+    }
+
+    private const string AlreadyIn = "Already in this Bastion";
+
+    private static bool IsSpecial(FacilityData f) => f.Type.Equals("special", StringComparison.OrdinalIgnoreCase);
+
+    private static bool Taken(BastionLayout layout, IReadOnlyList<FacilityData> facilities, string name)
+    {
+        var data = facilities.FirstOrDefault(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (data is { AllowMultiple: true })
+            return false;
+        return layout.Special.Any(p => p.Facility.Equals(name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static int SlotsFor(int level, BastionRules rules)
+    {
+        var row = rules.SlotsByLevel.Where(r => r.Level <= level).OrderBy(r => r.Level).LastOrDefault();
+        return row?.Count ?? 0;
+    }
+
+    /// <summary>The first reason the contributor does not qualify (level, then prerequisites); null when it does.</summary>
+    private static string? Reason(ContributorFacts c, FacilityData f, List<string> warnings, bool quiet)
+    {
+        if (c.Level < f.Level)
+            return $"Needs character level {f.Level} ({c.Label} is level {c.Level})";
+
+        foreach (var p in f.Prerequisites)
+        {
+            switch (p.Kind.ToLowerInvariant())
+            {
+                case "focus":
+                    var ok = p.Values.Any(v => v.Equals("any", StringComparison.OrdinalIgnoreCase))
+                        ? c.Foci.Count > 0
+                        : c.Foci.Contains("any") || p.Values.Any(c.Foci.Contains);
+                    if (!ok)
+                        return Wording(p, $"Needs a spellcasting focus ({string.Join(" or ", p.Values)})");
+                    break;
+                case "expertise":
+                    if (!c.Expertise)
+                        return Wording(p, "Needs Expertise in a skill");
+                    break;
+                case "fightingstyle":
+                    if (!c.FightingStyle)
+                        return Wording(p, "Needs a Fighting Style or Unarmored Defense feature");
+                    break;
+                default:
+                    if (!quiet)
+                        warnings.Add($"{f.Name}: prerequisite of unknown kind '{p.Kind}' is not checked.");
+                    break;
+            }
+        }
+
+        return null;
+    }
+
+    private static string Wording(Prerequisite p, string fallback) =>
+        string.IsNullOrWhiteSpace(p.Label) ? fallback : $"{fallback}: {p.Label}";
+
+    private static (int Gp, int Days, string GpText, string DaysText) Price(
+        BastionLayout layout, BastionRules rules, List<string> warnings)
+    {
+        var gpItems = new List<string>();
+        var dayItems = new List<string>();
+        var gp = 0;
+        var days = 0;
+
+        foreach (var b in layout.Basic)
+        {
+            var builtAs = b.BuiltAs ?? b.Space;
+            if (!b.Free)
+            {
+                if (rules.AddCost.TryGetValue(builtAs, out var add))
+                {
+                    gp += add.Gp;
+                    days += add.Days;
+                    gpItems.Add($"{b.Facility} ({builtAs}) {N(add.Gp)}");
+                    dayItems.Add($"{b.Facility} ({builtAs}) {N(add.Days)}");
+                }
+                else
+                {
+                    warnings.Add($"No add price for a {builtAs} basic facility in the data; {b.Facility} is counted as 0.");
+                }
+            }
+
+            var cur = builtAs;
+            for (var i = 0; i < 10 && !cur.Equals(b.Space, StringComparison.OrdinalIgnoreCase); i++)
+            {
+                var step = rules.Enlarge.FirstOrDefault(e => e.From.Equals(cur, StringComparison.OrdinalIgnoreCase));
+                if (step is null)
+                {
+                    warnings.Add($"No enlarge price from {cur} in the data; {b.Facility} enlarge step is counted as 0.");
+                    break;
+                }
+
+                gp += step.Gp;
+                days += step.Days;
+                gpItems.Add($"{b.Facility} enlarged {step.From}→{step.To} {N(step.Gp)}");
+                dayItems.Add($"{b.Facility} enlarged {step.From}→{step.To} {N(step.Days)}");
+                cur = step.To;
+            }
+        }
+
+        string Text(int total, string unit, List<string> items) =>
+            items.Count > 0
+                ? $"{N(total)} {unit} = {string.Join(" + ", items)}"
+                : layout.Basic.Count > 0
+                    ? "Free: " + string.Join(", ", layout.Basic.Select(b => $"{b.Facility} ({b.Space})"))
+                    : $"0 {unit}: no basic facilities";
+
+        return (gp, days, Text(gp, "GP", gpItems), Text(days, "days", dayItems));
+    }
+
+    private static string N(int value) => value.ToString("N0", CultureInfo.InvariantCulture);
+}

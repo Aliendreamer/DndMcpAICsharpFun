@@ -35,7 +35,9 @@ public sealed record SpecialPick(string Facility, long? HeroId, string Space)
     public int? BusyUntilDay { get; init; }
 }
 
-public sealed record BasicPick(string Facility, string Space, bool Free);
+/// <summary>A basic facility at its current <see cref="Space"/>; <see cref="BuiltAs"/> is the space it was first built at
+/// (null = never enlarged), so the price is the add cost plus the enlarge steps.</summary>
+public sealed record BasicPick(string Facility, string Space, bool Free, string? BuiltAs = null);
 
 public sealed record StoreItem(string Name, int Quantity);
 
