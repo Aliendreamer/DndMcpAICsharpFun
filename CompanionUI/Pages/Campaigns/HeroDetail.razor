@@ -109,6 +109,8 @@ else
                 </p>
             }
 
+            <div class="sheet-columns">
+            <div class="sheet-col">
             @* Identity *@
             <div class="sheet-section identity-section">
                 @if (readOnly)
@@ -338,6 +340,8 @@ else
                 }
             </div>
 
+            </div>
+            <div class="sheet-col">
             @* Features *@
             <div class="sheet-section">
                 <h3>Features & Traits</h3>
@@ -366,17 +370,28 @@ else
                 }
             </div>
 
+            </div>
+            <div class="sheet-col">
             @* Equipment *@
             <div class="sheet-section">
                 <h3>Equipment</h3>
                 @if (readOnly)
                 {
-                    <ul>@foreach (var e in sheet.Equipment) { <li>@e</li> }</ul>
+                    @if (sheet.Equipment.Count == 0)
+                    {
+                        <p class="muted">No equipment yet. Press Edit to add items.</p>
+                    }
+                    else
+                    {
+                        <ul>@foreach (var e in sheet.Equipment) { <li>@e</li> }</ul>
+                    }
                 }
                 else
                 {
-                    <label>Equipment (one per line) <textarea rows="4" @bind="_equipmentText"></textarea></label>
+                    <label>Equipment (one per line) <textarea rows="12" @bind="_equipmentText"></textarea></label>
                 }
+            </div>
+            </div>
             </div>
 
             @* Edit actions *@
