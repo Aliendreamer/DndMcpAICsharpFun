@@ -1,0 +1,107 @@
+# practice-heroes Specification
+
+## Purpose
+TBD - created by archiving change practice-heroes. Update Purpose after archive.
+
+## Requirements
+
+### Requirement: Heroes without a campaign
+
+The system SHALL let a signed-in user create a hero that belongs to no campaign (a practice hero), list it in a
+"Practice" group on the Heroes page, and move it into one of the user's campaigns whose edition equals the hero's.
+
+#### Scenario: Create and list a practice hero
+
+- **WHEN** a user creates a hero without choosing a campaign
+- **THEN** the hero is saved with no campaign and appears under "Practice" on the Heroes page, visible only to its owner
+
+#### Scenario: Delete a hero
+
+- **WHEN** the user deletes a practice or campaign hero and confirms
+- **THEN** the hero and its snapshots are removed, its campaign is unchanged, and another user's hero can never be
+  deleted
+
+#### Scenario: Move to a campaign
+
+- **WHEN** the user moves a 2014 practice hero to a campaign
+- **THEN** only the user's 2014 campaigns are offered, and after the move the hero appears under that campaign
+
+### Requirement: Level-1 creation
+
+The system SHALL create a level-1 hero from name, edition ("2014" or "2024"), species, background, first class and
+ability scores entered by standard array, point buy (27 points, scores 8–15) or manual entry, applying species (2014,
+or Tasha's +2/+1 option) or background (2024) increases, and storing base scores separately from totals.
+
+#### Scenario: Point buy over budget is refused
+
+- **WHEN** the user's point-buy scores cost more than 27 points
+- **THEN** the hero is not created and the form says how many points are over
+
+#### Scenario: 2024 background increases
+
+- **WHEN** a 2024 hero picks a background and a +2/+1 split among that background's three abilities
+- **THEN** the totals include the increases and the base scores are unchanged
+
+### Requirement: Deterministic level-up engine
+
+The system SHALL compute each level step without a language model: the choices due at that class level (subclass,
+ability increase or feat, fighting style, expertise, invocations, metamagic, learned spells and cantrips, Epic Boon),
+each offering only options found in the corpus for the hero's edition with their source, and SHALL derive HP (class
+hit die, average after level 1, Constitution changes recomputed), proficiency bonus, spell slots (multiclass table
+for two or more casters), features at each class's own level, multiclass proficiencies, ability totals and spell
+save DC/attack. It SHALL NOT change current HP, used slots, equipment, worn armour or notes.
+
+#### Scenario: Fighter 4 offers an ability increase or feat
+
+- **WHEN** a Fighter 3 takes level 4 in Fighter
+- **THEN** the step offers +2 to one score, +1 to two scores, or a feat from the corpus, each feat with its source
+
+#### Scenario: Nothing to choose
+
+- **WHEN** a step has no due choices
+- **THEN** it is applied without asking and the derived fields update
+
+#### Scenario: Same input, same sheet
+
+- **WHEN** the same base and level history are replayed twice
+- **THEN** both sheets are identical
+
+### Requirement: Step-by-step level-up to a target level
+
+The system SHALL let the user set a target level (up to 20) and walk one level at a time, asking only where choices are
+due, saving each finished level as a snapshot; campaign heroes without a level history SHALL start from a frozen
+baseline of their current sheet, and the tool SHALL only append levels to it.
+
+#### Scenario: Campaign hero baseline
+
+- **WHEN** an existing campaign hero at Fighter 5 opens the level-up
+- **THEN** the next step is level 6 and the levels 1–5 cannot be edited by the tool
+
+### Requirement: Multiclass levels and class-mix edits
+
+The system SHALL ask which class gets each new level (default: the class levelled last), offer a new class only when
+its multiclass ability prerequisites are met, base each step's choices on that class's level, and let the user change
+the class of any tool-added level, add a class, or remove a class (its levels go to a class the user picks); after an
+edit it SHALL replay the history, keep every choice that still fits, list each dropped choice, and save a new snapshot.
+
+#### Scenario: Prerequisite not met
+
+- **WHEN** a hero with Charisma 12 levels up
+- **THEN** Sorcerer is not offered, with the reason "needs Charisma 13"
+
+#### Scenario: Remove a class
+
+- **WHEN** the user removes Sorcerer from a Paladin 6 / Sorcerer 2 and gives its levels to Paladin
+- **THEN** the hero is Paladin 8, Sorcerer spell choices are listed as dropped, and the Paladin choices are kept
+
+### Requirement: Hero summary
+
+The system SHALL show, for a hero's current sheet, headline facts (attacks per turn, highest slots, aura bonus and range,
+Sneak Attack dice and similar), strengths and weak spots derived by fixed rules from the sheet, the matching popular
+build's "how it works" with a link when the hero's classes and subclasses match one, and an "Ask the companion" action
+that sends the sheet to the chat for a play guide.
+
+#### Scenario: Matching popular build
+
+- **WHEN** a 2014 hero is Paladin with a Hexblade Warlock dip
+- **THEN** the summary shows the Hexadin build's "how it works" and links to it on the builds page
