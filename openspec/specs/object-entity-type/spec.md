@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change object-entity-type-and-decline-leak. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Object entity type for AC/HP-bearing non-creatures
 
 The system SHALL provide an `Object` entity type representing D&D objects that have combat statistics but are not creatures (siege weapons, suspended cauldrons, animated doors/statues). `EntityType.Object` SHALL exist in the domain enum, and an `ObjectFields` schema SHALL define the object's structured fields.
@@ -39,13 +41,3 @@ The system SHALL render an `Object` entity to `canonicalText` including its Armo
 
 - **WHEN** an `Object` entity is rendered to canonical text
 - **THEN** the text states its Armor Class and Hit Points and lists its attack actions
-
-### Requirement: Object type is not 5etools-gated
-
-The `Object` type SHALL NOT be a 5etools-gated type. `Object` candidates SHALL be extracted by the LLM and SHALL NOT be declined for lack of a match in the 5etools monster index. No 5etools grounding or backfill is applied to `Object` entities.
-
-#### Scenario: Object candidate is not declined for missing monster match
-
-- **WHEN** a siege-weapon candidate has no entry in the 5etools monster index
-- **THEN** it is still extracted as an `Object` and is NOT written to `declined.json` as a no-5etools-match decline
-

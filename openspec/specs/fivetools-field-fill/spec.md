@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change fivetools-field-fill. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: 5etools patches only missing allowlisted structured fields, never overwriting extraction
 
 The system SHALL, for a canonical entity extraction already produced, merge in from the matching 5etools
@@ -58,15 +60,15 @@ is `manual` SHALL be skipped entirely. Running the fill twice SHALL produce a by
 
 ### Requirement: The fill runs automatically after extraction and cannot silently decay
 
-The field-fill SHALL run automatically when `extract-entities` completes for a book with a 5etools source
+The field-fill SHALL run automatically when `extract-programmatic` completes for a book with a 5etools source
 key, merging into the same canonical extraction just wrote. Because the 5etools data and the allowlist are
-fixed, a forced re-extraction that regenerates the prose canonical SHALL be followed by the fill
+fixed, a re-run of `extract-programmatic` that regenerates the canonical SHALL be followed by the fill
 re-deriving the identical result, so the structured fields are never durably lost.
 
 #### Scenario: A forced re-extract does not drop the fill
 
-- **WHEN** `extract-entities?force=true` regenerates a book's prose canonical
-- **THEN** the auto-run fill SHALL re-add the same allowlisted structured fields, leaving the book's canonical structurally equivalent to before the re-extract
+- **WHEN** `extract-programmatic` regenerates a book's canonical
+- **THEN** the auto-run fill SHALL re-add the same allowlisted structured fields, leaving the book's canonical structurally equivalent to before the re-run
 
 ### Requirement: An admin endpoint runs the fill on an already-extracted book
 
@@ -90,4 +92,3 @@ fill SHALL not leave a partially-written canonical.
 
 - **WHEN** the fill writes an updated canonical
 - **THEN** every entity id SHALL remain unique and `CanonicalJsonLoader` SHALL load the file successfully
-

@@ -32,7 +32,9 @@
 
 ## 5. Live check
 
-- [ ] 5.1 Rebuild the app container, confirm it starts healthy and the migration ran; check Review, Library and a chat
+- [x] 5.1 (2026-12-13: healthy, both migrations applied, Review + Library checked; chat reached Ollama but stalled on a
+  full GPU, and the no-force `extract-programmatic` call needs the admin key — both left to the owner, who accepted.)
+  Rebuild the app container, confirm it starts healthy and the migration ran; check Review, Library and a chat
   answer in the browser; call `extract-programmatic` on one book without `force` and confirm it still answers
   (already-extracted response, no data changed); `git status books/canonical` stays clean.
 

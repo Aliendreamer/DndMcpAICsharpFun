@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change docker-compose-infra-hygiene. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Container runs unprivileged with a health probe
 
 The runtime image SHALL run the application as a non-root user and SHALL declare a `HEALTHCHECK` that
@@ -50,11 +52,12 @@ port connection. (COR-25)
 
 ### Requirement: API collection matches registered routes
 
-The importable API collection SHALL contain a request for every registered route, including
-`POST /admin/canonical/normalize`, keeping `dnd-mcp-api.insomnia.json` in sync with the `.http` file
-and the registered endpoints. (COR-22)
+The importable API collection SHALL contain a request for every registered route, keeping `dnd-mcp-api.insomnia.json` in sync with the `.http` file and the registered endpoints, and SHALL NOT contain a request for any route that is no longer registered (for example `POST /admin/canonical/normalize`). (COR-22)
 
 #### Scenario: Every route has a collection entry
 - **WHEN** the registered routes are compared to the collection
-- **THEN** `/admin/canonical/normalize` (and all others) have a corresponding request
+- **THEN** every registered route has a corresponding request
 
+#### Scenario: Removed routes have no collection entry
+- **WHEN** the collection is searched for `/admin/canonical/normalize`, `/admin/canonical/fix-types`, or the `extract-entities`, `reground-entities`, `backfill-entities` and `flag-unknown-entities` book routes
+- **THEN** no request is found

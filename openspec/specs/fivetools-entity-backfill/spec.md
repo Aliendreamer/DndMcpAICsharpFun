@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change dmg-generic-backfill. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Type-parameterized 5etools recall check
 
 The system SHALL provide `GET /admin/books/{id}/entity-recall?type={type}` that, for a book with a
@@ -20,40 +22,45 @@ source-filtered 5etools roster for that type, and reports `present`, `missing`, 
 
 #### Scenario: Unsupported type is rejected
 
-- **WHEN** a recall/backfill/flag request is made with `type=Plane` (or any type outside the supported set)
+- **WHEN** a recall request is made with `type=Plane` (or any type outside the supported set)
 - **THEN** the endpoint returns HTTP 400 and performs no work
 
 #### Scenario: Homebrew book is a no-op
 
 - **WHEN** the book has no `FivetoolsSourceKey`
-- **THEN** the recall check reports nothing and the backfill appends nothing
+- **THEN** the recall check reports nothing
 
 ### Requirement: Type-generic gap-only backfill via per-type providers
 
-The system SHALL provide `POST /admin/books/{id}/backfill-entities?type={type}` that appends any entity
-present in the book's authoritative 5etools roster for the requested type but missing (by normalized name)
-from its canonical. Each appended entity MUST have its `fields` projected to the canonical `*Fields` shape
-for its type (Monster/Spell preserving the existing services' projection; MagicItem→`MagicItemFields`,
-God→`GodFields`) and be marked `dataSource: "5etools-backfill"`. The
-operation MUST be gap-only (never overwrite or duplicate an existing canonical entity) and idempotent (a
-second run with no new gaps changes nothing). A previously extracted (grounded) entity that also exists in
-the roster MUST NOT be replaced by a 5etools-sourced one.
+The system SHALL provide per-type 5etools backfill providers that expose a book's authoritative 5etools roster
+for a type (Monster, Spell, MagicItem, God and the other supported types) and project each roster entry to the
+canonical `*Fields` shape for its type (Monster/Spell preserving the existing projection; MagicItem to
+`MagicItemFields`, God to `GodFields`), marked `dataSource: "5etools-backfill"`. These providers SHALL be used
+as a service by the recall check, the coverage report, the `FivetoolsCoverage` health check and canonical
+validation. No HTTP route SHALL append provider output to a canonical file (`POST /admin/books/{id}/backfill-entities`
+is removed). Any materialization of provider output MUST be gap-only (never overwrite or duplicate an existing
+canonical entity) and a previously extracted entity that also exists in the roster MUST NOT be replaced by a
+5etools-sourced one.
 
 #### Scenario: Missing roster entity is backfilled
 
 - **WHEN** the DMG canonical is missing a MagicItem that exists in the 5etools `DMG` roster
-- **THEN** the endpoint appends that MagicItem to `dmg14.json` marked `dataSource:"5etools-backfill"`,
-  with its fields projected to `MagicItemFields`
+- **THEN** the MagicItem provider projects it as a `MagicItemFields` entity marked `dataSource:"5etools-backfill"`, and the recall check reports it under `missing`
 
 #### Scenario: Backfill is gap-only and idempotent
 
-- **WHEN** `backfill-entities?type=Spell` runs and every roster spell is already present in the canonical
-- **THEN** the canonical is unchanged and no duplicates are created
+- **WHEN** every roster spell is already present in the canonical
+- **THEN** the Spell provider contributes no gaps and no duplicates are created
 
 #### Scenario: Grounded entity is preserved
 
-- **WHEN** an entity was already extracted from the PDF (grounded) and also exists in the roster
-- **THEN** backfill does not replace the grounded entity with a 5etools-sourced one
+- **WHEN** an entity was already extracted from the PDF and also exists in the roster
+- **THEN** it is never replaced by a 5etools-sourced one
+
+#### Scenario: The backfill route is gone
+
+- **WHEN** `POST /admin/books/{id}/backfill-entities` is requested, with or without `type`
+- **THEN** the application returns HTTP 404
 
 ### Requirement: MagicItem roster is magic items only
 
@@ -80,19 +87,6 @@ positives.
   under a different source, plus one that matches no 5etools entity at all
 - **THEN** the first is reported under `extraOtherSource` and the second under `extraUnknown`
 
-### Requirement: Flag unknown extra entities for review
-
-The system SHALL provide `POST /admin/books/{id}/flag-unknown-entities?type={type}` that marks each
-`extraUnknown` entity of the requested type in the book's canonical `NeedsReview = true`, rewriting the
-canonical with the flag set. It MUST be gap-only (an entity already `NeedsReview` is left unchanged), MUST
-NOT delete any entity, and MUST NOT flag `extraOtherSource` entities.
-
-#### Scenario: Unknown-extra entities are flagged, not deleted
-
-- **WHEN** the flag operation runs for a book with `extraUnknown` entities of the requested type
-- **THEN** each `extraUnknown` entity has `NeedsReview` set true, no entity is removed, and
-  `extraOtherSource` entities are untouched
-
 ### Requirement: MagicItem and God Description is richly flattened from 5etools entries
 
 The MagicItem and God field projections SHALL render `Description` by recursively flattening the 5etools
@@ -114,31 +108,18 @@ variants generated from `magicvariants.json`: for each `magicvariant`, the base 
 predicates (and not its `excludes`) produce a synthetic magic item named `namePrefix + baseName + nameSuffix`,
 carrying the variant's `inherits` source, rarity, attunement, and `entries` with `{=placeholder}` tokens
 substituted from the inherited scalar fields. Each synthetic item MUST carry `source` = its `inherits.source`
-so the recall check filters and categorizes it like any other roster item. Backfilled variants MUST be marked
-`dataSource:"5etools-backfill"` and be gap-only/idempotent like every other backfill.
+so the recall check filters and categorizes it like any other roster item. Projected variants MUST be marked
+`dataSource:"5etools-backfill"`.
 
 #### Scenario: A missing +N weapon is matched and backfilled
 
 - **WHEN** the DMG canonical is missing "+1 Longsword" and the `+1 Weapon` variant (source DMG) applies to the
   Longsword base item
-- **THEN** the recall check counts "+1 Longsword" in the DMG roster, and backfill appends it as a MagicItem
+- **THEN** the recall check counts "+1 Longsword" in the DMG roster, and the MagicItem provider projects it as a MagicItem
   (rarity uncommon, `{=bonusWeapon}` rendered as "+1" in its Description) marked `dataSource:"5etools-backfill"`
 
 #### Scenario: An extracted +N item is categorized as known, not unknown
 
 - **WHEN** the extraction produced a "+2 Shield" entity and a matching variant exists in 5etools (under any source)
 - **THEN** the recall check reports it under `extraOtherSource` (or present, if the book's own source), never
-  `extraUnknown`, so it is not falsely flagged for review
-
-### Requirement: DMG is re-extracted fresh and brought to recall parity
-
-The Dungeon Master's Guide canonical SHALL be regenerated by the current extraction pipeline
-(`extract-entities?force=true`, applying the allowlist gate, stat-line strip, and recall matcher), then
-have recall + backfill + flag-unknown applied for Monster, Spell, MagicItem, and God. After the run, the
-corpus validation MUST report zero FAIL-class issues for `dmg14`.
-
-#### Scenario: DMG passes corpus validation after backfill
-
-- **WHEN** DMG is re-extracted, backfilled across the four types, and `POST /admin/canonical/validate` runs
-- **THEN** validation reports zero FAIL-class issues attributable to `dmg14.json`
-
+  `extraUnknown`

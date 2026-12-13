@@ -3,7 +3,9 @@
 ## Purpose
 
 Defines the requirements for registering D&D source PDFs, ingesting them into the Qdrant vector store via the no-LLM block path, and deleting them. Ingestion is a single stage: register → ingest-blocks → done. The legacy LLM-driven extract → JSON → embed pipeline has been removed (see `archive/2026-05-03-remove-llm-ingestion-path/`).
+
 ## Requirements
+
 ### Requirement: A PDF book can be registered via the admin API
 The system SHALL accept a PDF upload at `POST /admin/books/register` with form fields `version`, `displayName`, and an optional `bookType` (one of `Core`, `Supplement`, `Adventure`, `Setting`, `Unknown` — case-insensitive; missing or unparseable values default to `Unknown` without HTTP 400). The handler SHALL persist an ingestion record carrying these fields, stream the multipart body directly to disk (no double-buffering), and store the file under a server-generated GUID name; the user-supplied filename is retained only as a sanitised display value.
 
@@ -112,39 +114,6 @@ The system SHALL dispatch every queued `IngestionWorkItem` to `IBlockIngestionOr
 - **WHEN** an `IngestionWorkItem(IngestBlocks, BookId: 5)` is dequeued
 - **THEN** the worker invokes `IBlockIngestionOrchestrator.IngestBlocksAsync(5, ...)`
 
-### Requirement: The ingestion queue worker SHALL dispatch entity-extraction and entity-ingestion work items
-
-The system SHALL extend `IngestionWorkItem` with two new types: `ExtractEntities` and `IngestEntities`. The `IngestionQueueWorker` SHALL dispatch each type to its respective orchestrator: `IEntityExtractionOrchestrator.ExtractEntitiesAsync` and `IEntityIngestionOrchestrator.IngestEntitiesAsync`. The existing `IngestBlocks` dispatch behaviour SHALL be unchanged.
-
-#### Scenario: ExtractEntities item is dispatched to the entity extractor
-
-- **WHEN** an `IngestionWorkItem(ExtractEntities, BookId: 5)` is dequeued
-- **THEN** the worker invokes `IEntityExtractionOrchestrator.ExtractEntitiesAsync(5, ...)` and does not invoke any block-related orchestrator
-
-#### Scenario: IngestEntities item is dispatched to the entity ingestor
-
-- **WHEN** an `IngestionWorkItem(IngestEntities, BookId: 5)` is dequeued
-- **THEN** the worker invokes `IEntityIngestionOrchestrator.IngestEntitiesAsync(5, ...)` and does not invoke any block-related orchestrator
-
-#### Scenario: Existing IngestBlocks dispatch is unchanged
-
-- **WHEN** an `IngestionWorkItem(IngestBlocks, BookId: 5)` is dequeued after this change
-- **THEN** the worker still invokes `IBlockIngestionOrchestrator.IngestBlocksAsync(5, ...)`
-
-### Requirement: Ingestion record status SHALL track entity-extraction and entity-ingestion progress
-
-The system SHALL extend `IngestionStatus` (or add a parallel status track on `IngestionRecord`) with values that distinguish entity-extraction and entity-ingestion phases from block-ingestion phases (e.g. `EntitiesExtracting`, `EntitiesExtracted`, `EntitiesIngesting`, `EntitiesIngested`, `EntitiesFailed`). Block-ingestion statuses SHALL remain unchanged.
-
-#### Scenario: Successful extraction transitions to EntitiesExtracted
-
-- **WHEN** an entity extraction job completes successfully
-- **THEN** the record's status (or its entity-extraction sub-status) becomes `EntitiesExtracted` and the canonical JSON path is recorded on the record
-
-#### Scenario: Failed extraction transitions to EntitiesFailed
-
-- **WHEN** an entity extraction job fails
-- **THEN** the record's status becomes `EntitiesFailed` and an error message is persisted on the record
-
 ### Requirement: Embedding inputs are pre-truncated to fit the model context
 The system SHALL pre-truncate every text passed to the embedding model to at most 1500 characters before issuing the embed request, to protect against the embedding model's context-length limit. Inputs that are truncated SHALL be logged at Warning level.
 
@@ -219,3 +188,35 @@ When ingesting entities from canonical JSON into `dnd_entities`, if the source b
 - **WHEN** ingesting a canonical entity whose book has `FivetoolsSourceKey=null`
 - **THEN** the Qdrant entity point uses the existing `sourceBook` value (display name or empty)
 
+### Requirement: Ingestion record status SHALL track entity-ingestion progress
+
+The system SHALL keep `IngestionStatus` values that distinguish entity-ingestion from block-ingestion phases: `EntitiesIngesting` and `EntitiesIngested`. The values `EntitiesExtracting`, `EntitiesExtracted` and `EntitiesFailed` SHALL NOT exist, because programmatic extraction never changes a record's status. A database migration SHALL move any record still stored with a removed status to `JsonIngested` before the values are dropped. Block-ingestion statuses SHALL remain unchanged.
+
+#### Scenario: Entity ingestion advances the status
+
+- **WHEN** an entity-ingestion job for a book completes successfully
+- **THEN** the record's status becomes `EntitiesIngested` and its entity count is stored
+
+#### Scenario: Programmatic extraction leaves the status alone
+
+- **WHEN** a programmatic extraction run completes or fails
+- **THEN** the record's status is unchanged
+
+#### Scenario: A stuck legacy status is migrated
+
+- **WHEN** the migrations run against a record stored as `EntitiesExtracting`, `EntitiesExtracted` or `EntitiesFailed`
+- **THEN** the record is moved to `JsonIngested` and the book loads without a status-parse error
+
+### Requirement: The ingestion queue worker SHALL dispatch entity-ingestion work items
+
+The `IngestionQueueWorker` SHALL dispatch `IngestEntities` work items to `IEntityIngestionOrchestrator.IngestEntitiesAsync`, in addition to the existing `IngestBlocks` dispatch. There SHALL be no `ExtractEntities` work item type; programmatic extraction runs on its own queue lane, not on this worker.
+
+#### Scenario: IngestEntities item is dispatched to the entity ingestor
+
+- **WHEN** an `IngestionWorkItem(IngestEntities, BookId: 5)` is dequeued
+- **THEN** the worker invokes `IEntityIngestionOrchestrator.IngestEntitiesAsync(5, ...)` and does not invoke any block-related orchestrator
+
+#### Scenario: Existing IngestBlocks dispatch is unchanged
+
+- **WHEN** an `IngestionWorkItem(IngestBlocks, BookId: 5)` is dequeued
+- **THEN** the worker still invokes `IBlockIngestionOrchestrator.IngestBlocksAsync(5, ...)`

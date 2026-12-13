@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change code-simplification-and-structure-cleanup. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Shared logic has a single source of truth
 
 Logic currently duplicated across slices SHALL be consolidated into one shared definition and
@@ -30,16 +32,6 @@ abstraction, and stray blank-line/comment residue. (SIM-01, SIM-03, SIM-04, SIM-
 - **WHEN** `find_referencing_symbols` is run on the removed members
 - **THEN** they no longer exist and nothing referenced them
 
-### Requirement: The extraction orchestrator is decomposed
-
-`EntityExtractionOrchestrator` SHALL be split so that candidate scanning/dedup, the shared
-per-candidate extraction loop (full and errors-only as a strategy/flag), and top-level orchestration
-are separate units, each independently constructible/testable. Behaviour SHALL be unchanged. (STR-09)
-
-#### Scenario: Extraction still produces identical output
-- **WHEN** a book is extracted before and after the split
-- **THEN** the canonical/errors/warnings output is identical
-
 ### Requirement: Layering conventions are consistent
 
 Domain types SHALL NOT carry EF mapping attributes (mapping moves to Fluent config); feature
@@ -62,4 +54,3 @@ STR-06, STR-12, STR-13, STR-16)
 - **WHEN** the Admin endpoint files are compared
 - **THEN** they all map via the `RouteGroupBuilder("/admin")` pattern, with multipart parsing extracted
   from the handler
-
