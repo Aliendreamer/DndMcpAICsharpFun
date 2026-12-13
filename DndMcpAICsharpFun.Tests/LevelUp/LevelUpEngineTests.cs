@@ -231,14 +231,14 @@ public sealed class LevelUpEngineTests
         var sheet = await Fighter2Async(engine, Practice());
         sheet.CurrentHitPoints = 5;
         sheet.Equipment = ["Rope"];
-        sheet.ArmorClass = 17;
+        sheet.WornArmor = new WornArmor { ArmorName = "Chain Mail" };
         var before = JsonSerializer.Serialize(sheet);
 
         var replay = await engine.ReplayAsync(sheet, DndVersion.Edition2014, Ct);
 
         replay.Sheet.CurrentHitPoints.Should().Be(5);
         replay.Sheet.Equipment.Should().Equal("Rope");
-        replay.Sheet.ArmorClass.Should().Be(17);
+        replay.Sheet.ArmorClass.Should().Be(16, "armour class is worked out from the worn armour");
         JsonSerializer.Serialize(sheet).Should().Be(before, "replay never mutates its input");
     }
 
@@ -334,7 +334,7 @@ public sealed class LevelUpEngineTests
     }
 
     [Fact]
-    public async Task Replay_PracticeHero_FillsSpeedInitiativeAc_ButKeepsHandSetValues()
+    public async Task Replay_PracticeHero_AlwaysWorksOutSpeedInitiativeAc()
     {
         var engine = Engine();
         var origin = Practice();
@@ -346,7 +346,8 @@ public sealed class LevelUpEngineTests
         first.Initiative.Should().Be(0);   // DEX 10
         first.ArmorClass.Should().Be(10);
 
-        first.ArmorClass = 18;             // the player wore armor and edited the sheet
+        first.ArmorClass = 3;              // a typed value is replaced by the worked-out one
+        first.WornArmor = new WornArmor { ArmorName = "Plate" };
         var second = (await engine.ApplyStepAsync(first, Step("Fighter"), DndVersion.Edition2014, Ct)).Sheet;
 
         second.ArmorClass.Should().Be(18);

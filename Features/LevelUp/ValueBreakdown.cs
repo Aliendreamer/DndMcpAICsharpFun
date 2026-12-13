@@ -48,6 +48,7 @@ internal static class ValueBreakdown
     /// <summary>The Max HP split into the Constitution part and the rest (hit dice, features such as Tough).</summary>
     public static string MaxHp(CharacterSheet s)
     {
+        if (Recorded(s, "maxHp") is { } recorded && recorded.StartsWith($"Max HP {s.MaxHitPoints} =", StringComparison.Ordinal)) return recorded;
         var level = s.Level;
         if (level <= 0) return Generic;
         var conMod = CharacterSheet.Modifier(s.Constitution);
@@ -63,6 +64,7 @@ internal static class ValueBreakdown
         var name = FullName(ability);
         if (name is null) return Generic;
         var now = Score(s, name);
+        if (Recorded(s, ability.Trim().ToUpperInvariant()) is { } recorded && recorded.StartsWith($"{name} {now} =", StringComparison.Ordinal)) return recorded;
         if (s.BaseScores is not { } b) return Generic;
         var baseScore = name switch
         {
@@ -82,4 +84,107 @@ internal static class ValueBreakdown
     }
 
     public static string Xp(CharacterSheet s) => $"XP follows the level (level {s.Level}).";
+
+    private static readonly Dictionary<string, string> KeyNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["STR"] = "Strength", ["DEX"] = "Dexterity", ["CON"] = "Constitution",
+        ["INT"] = "Intelligence", ["WIS"] = "Wisdom", ["CHA"] = "Charisma",
+    };
+
+    /// <summary>"Strength 18 = base 15 + background +1 + level 4 ASI +2"; null when the parts do not add up to the total
+    /// (a score capped at 20, say).</summary>
+    public static string? AbilityText(string key, int total, int start, int origin, IReadOnlyList<(int Level, string Source, int Amount)> levelUps)
+    {
+        if (!KeyNames.TryGetValue(key, out var name)) return null;
+        if (start + origin + levelUps.Sum(l => l.Amount) != total) return null;
+        var text = $"{name} {total} = base {start}";
+        if (origin != 0) text += $" + background and species {Signed(origin)}";
+        foreach (var (level, source, amount) in levelUps) text += $" + level {level} {source} {Signed(amount)}";
+        return text;
+    }
+
+    /// <summary>"Max HP 112 = Fighter d10: 10 at level 1 + 6 x 8 levels, + Constitution +4 x 9 levels, + Tough +2 x 9";
+    /// null when the parts do not add up to the total.</summary>
+    public static string? MaxHpText(
+        int total, int conMod, IReadOnlyList<(string Class, int Faces, bool First)> levels, int earlierLevels, int handEdit,
+        IReadOnlyList<(string Name, int Amount, int Times)> extras)
+    {
+        var sum = earlierLevels + handEdit + conMod * levels.Count + extras.Sum(e => e.Amount * e.Times);
+        foreach (var l in levels) sum += l.First ? l.Faces : l.Faces / 2 + 1;
+        if (sum != total) return null;
+
+        var parts = new List<string>();
+        if (earlierLevels != 0) parts.Add($"earlier levels {earlierLevels}");
+        foreach (var group in levels.GroupBy(l => l.Class, StringComparer.OrdinalIgnoreCase))
+        {
+            var faces = group.First().Faces;
+            var text = $"{group.Key} d{faces}:";
+            var first = group.Any(l => l.First);
+            var rest = group.Count(l => !l.First);
+            var pieces = new List<string>();
+            if (first) pieces.Add($"{faces} at level 1");
+            if (rest > 0) pieces.Add($"{faces / 2 + 1} x {rest} level{(rest == 1 ? "" : "s")}");
+            parts.Add($"{text} {string.Join(" + ", pieces)}");
+        }
+        if (levels.Count > 0 && conMod != 0) parts.Add($"Constitution {Signed(conMod)} x {levels.Count} levels");
+        foreach (var (name, amount, times) in extras) parts.Add($"{name} {Signed(amount)} x {times}");
+        if (handEdit != 0) parts.Add($"{Signed(handEdit)} hand edit");
+        return $"Max HP {total} = {string.Join(", + ", parts)}";
+    }
+
+    /// <summary>The engine's own breakdown for a value, when the last replay wrote one.</summary>
+    public static string? Recorded(CharacterSheet s, string key) =>
+        s.Derived?.Breakdowns.GetValueOrDefault(key);
+
+    /// <summary>The species' walking speed; 30 when none is recorded.</summary>
+    public static int SpeedFor(CharacterSheet s) => s.Origin is { Speed: > 0 } o ? o.Speed : 30;
+
+    public static string SpeedText(CharacterSheet s) => s.Origin is { Speed: > 0 } o
+        ? $"Speed {o.Speed} ft = the walking speed of {(string.IsNullOrWhiteSpace(o.Species) ? "the species" : o.Species)}"
+        : "Speed 30 ft = the standard walking speed (the species has none recorded)";
+
+    public static string InitiativeText(CharacterSheet s) =>
+        $"Initiative {Signed(CharacterSheet.Modifier(s.Dexterity))} = Dexterity {Signed(CharacterSheet.Modifier(s.Dexterity))}";
+
+    /// <summary>The armour class of the worn armour, or null when the armour is not in the catalog.</summary>
+    public static int? ArmorClassFor(CharacterSheet s)
+    {
+        var fact = Resolution.CharacterResolutionService.ResolveArmorClass(s);
+        return fact.Confidence == "ok" && int.TryParse(fact.Value, out var ac) ? ac : null;
+    }
+
+    /// <summary>"AC 15 = Breastplate 14 + DEX +1 (max 2) + Shield 2".</summary>
+    public static string ArmorClassText(CharacterSheet s)
+    {
+        var fact = Resolution.CharacterResolutionService.ResolveArmorClass(s);
+        if (fact.Confidence != "ok")
+            return $"{s.WornArmor?.ArmorName} is not in the armour catalog, so the armour class is kept as it was.";
+        var medium = Resolution.ArmorCatalog.Lookup(s.WornArmor?.ArmorName ?? "") is { Category: Resolution.ArmorCategory.Medium };
+        var parts = new List<string>();
+        foreach (var c in fact.Components)
+            parts.Add(c.Label switch
+            {
+                "dex" => $"DEX {c.Value}{(medium ? " (max 2)" : "")}",
+                "shield" => $"Shield {c.Value.TrimStart('+')}",
+                "unarmored defense" => $"Unarmored Defense {c.Value}",
+                "magic" => $"magic {c.Value}",
+                "armor" => c.Value,
+                _ => c.Value,
+            });
+        return $"AC {fact.Value} = {string.Join(" + ", parts)}";
+    }
+
+    private static bool Has(IEnumerable<string> equipment, string name) =>
+        equipment.Any(e => e.Equals(name, StringComparison.OrdinalIgnoreCase)
+            || e.StartsWith(name + " ", StringComparison.OrdinalIgnoreCase) || e.StartsWith(name + ",", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The armour the hero carries (it is in the equipment list), plus the one worn now so it is never lost.</summary>
+    public static IReadOnlyList<string> ArmorOptions(IEnumerable<string> equipment, string? worn)
+    {
+        var list = equipment.ToList();
+        return [.. Resolution.ArmorCatalog.Names.Where(n =>
+            Has(list, n) || string.Equals(n, worn, StringComparison.OrdinalIgnoreCase))];
+    }
+
+    public static bool HasShield(IEnumerable<string> equipment) => Has(equipment, "Shield");
 }

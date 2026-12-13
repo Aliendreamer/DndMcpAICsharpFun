@@ -24,4 +24,7 @@ public sealed class DerivedValues
     public List<string> Tools { get; set; } = [];
     public List<string> Skills { get; set; } = [];
     public List<string> Languages { get; set; } = [];
+
+    /// <summary>"How it is worked out" texts the replay wrote for the ability scores ("STR".."CHA") and "maxHp".</summary>
+    public Dictionary<string, string> Breakdowns { get; set; } = new();
 }

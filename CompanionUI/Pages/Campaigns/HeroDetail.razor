@@ -12,6 +12,7 @@
 @inject CampaignRepository CampaignRepo
 @inject NavigationManager Nav
 @inject DndMcpAICsharpFun.Features.LevelUp.IClassDataSource ClassData
+@inject DndMcpAICsharpFun.Features.LevelUp.LevelUpEngine LevelEngine
 @inject DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog EquipmentCat
 @inject DndMcpAICsharpFun.Features.LevelUp.ISpellInfoService SpellSvc
 @inject DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService CritiqueSvc
@@ -127,7 +128,14 @@ else
                 else
                 {
                     <div class="edit-grid">
-                        <label>Race <input @bind="_editSheet.Race" /></label>
+                        @if (Managed)
+                        {
+                            <div class="slot-box"><span class="muted">Race</span><b class="data">@_editSheet.Race</b></div>
+                        }
+                        else
+                        {
+                            <label>Race <input @bind="_editSheet.Race" /></label>
+                        }
                         @if (_editSheet.LevelHistory.Count > 0)
                         {
                             <div class="class-rows">
@@ -178,7 +186,14 @@ else
                             </span>
                         </div>
                         }
-                        <label>Background <input @bind="_editSheet.Background" /></label>
+                        @if (Managed)
+                        {
+                            <div class="slot-box"><span class="muted">Background</span><b class="data">@_editSheet.Background</b></div>
+                        }
+                        else
+                        {
+                            <label>Background <input @bind="_editSheet.Background" /></label>
+                        }
                         <label>Alignment
                             <select @bind="_editSheet.Alignment">
                                 <option value="">Choose…</option>
@@ -246,10 +261,14 @@ else
                 {
                     @if (Managed)
                     {
-                        <div class="slot-grid">
+                        <div class="ability-grid">
                             @foreach (var (ab, val) in new[] { ("STR", _editSheet.Strength), ("DEX", _editSheet.Dexterity), ("CON", _editSheet.Constitution), ("INT", _editSheet.Intelligence), ("WIS", _editSheet.Wisdom), ("CHA", _editSheet.Charisma) })
                             {
-                                <div class="slot-box"><span class="muted">@ab<InfoTip Label="@($"{ab} {val}")" Text="@Breakdown.AbilityScore(_editSheet, ab)" /></span><b class="data">@val</b></div>
+                                <div class="ability-block">
+                                    <span class="ability-label">@ab<InfoTip Label="@($"{ab} {val}")" Text="@Breakdown.AbilityScore(_editSheet, ab)" /></span>
+                                    <span class="ability-score">@val</span>
+                                    <span class="ability-mod">@CharacterSheet.ModifierStr(val)</span>
+                                </div>
                             }
                         </div>
                     }
@@ -292,20 +311,35 @@ else
                             <label>Max HP <input type="number" @bind="_editSheet.MaxHitPoints" /></label>
                         }
                         <label>Current HP <input type="number" @bind="_editSheet.CurrentHitPoints" /></label>
-                        <label>AC <input type="number" @bind="_editSheet.ArmorClass" /></label>
+                        @if (BasicsManaged)
+                        {
+                            <div class="slot-box"><span class="muted">AC<InfoTip Label="@($"AC {CurrentAc}")" Text="@Breakdown.ArmorClassText(_editSheet)" /></span><b class="data">@CurrentAc</b></div>
+                        }
+                        else
+                        {
+                            <label>AC <input type="number" @bind="_editSheet.ArmorClass" /></label>
+                        }
                         <label>Armor
                             <select @bind="_editSheet.WornArmor.ArmorName">
                                 <option value="">None</option>
-                                @foreach (var name in ArmorCatalog.Names)
+                                @foreach (var name in BasicsManaged ? Breakdown.ArmorOptions(_editSheet.Equipment, _editSheet.WornArmor.ArmorName) : ArmorCatalog.Names)
                                 {
                                     <option value="@name">@name</option>
                                 }
                             </select>
                         </label>
-                        <label class="checkbox-label">Shield <input type="checkbox" @bind="_editSheet.WornArmor.Shield" /></label>
+                        <label class="checkbox-label">Shield <input type="checkbox" disabled="@(BasicsManaged && !_editSheet.WornArmor.Shield && !Breakdown.HasShield(_editSheet.Equipment))" @bind="_editSheet.WornArmor.Shield" /></label>
                         <label>Armor Magic Bonus <input type="number" @bind="_editSheet.WornArmor.MagicBonus" /></label>
-                        <label>Speed <input type="number" @bind="_editSheet.Speed" /></label>
-                        <label>Initiative <input type="number" @bind="_editSheet.Initiative" /></label>
+                        @if (BasicsManaged)
+                        {
+                            <div class="slot-box"><span class="muted">Speed<InfoTip Label="@($"speed {_editSheet.Speed} ft")" Text="@Breakdown.SpeedText(_editSheet)" /></span><b class="data">@_editSheet.Speed ft</b></div>
+                            <div class="slot-box"><span class="muted">Initiative<InfoTip Label="@($"initiative {CharacterSheet.ModifierStr(_editSheet.Dexterity)}")" Text="@Breakdown.InitiativeText(_editSheet)" /></span><b class="data">@CharacterSheet.ModifierStr(_editSheet.Dexterity)</b></div>
+                        }
+                        else
+                        {
+                            <label>Speed <input type="number" @bind="_editSheet.Speed" /></label>
+                            <label>Initiative <input type="number" @bind="_editSheet.Initiative" /></label>
+                        }
                         <span class="prof-bonus-readout"><b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(_editSheet.Level) (auto, from level)</span>
                     </div>
                 }
@@ -883,6 +917,7 @@ else
         var src = _hero!.LatestSnapshot?.Sheet ?? new CharacterSheet();
         _editSheet = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(src))!;
         _editSheet.WornArmor ??= new();
+        await FillBreakdownsAsync();
         try
         {
             _spellGroups = await LoadSpellGroupsAsync(_editSheet);
@@ -920,9 +955,41 @@ else
         public static string SaveDc(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.SaveDc(s);
         public static string SpellAttack(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.SpellAttack(s);
         public static string SpellSlots(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.SpellSlots(s);
+        public static string ArmorClassText(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.ArmorClassText(s);
+        public static string SpeedText(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.SpeedText(s);
+        public static string InitiativeText(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.InitiativeText(s);
+        public static IReadOnlyList<string> ArmorOptions(IEnumerable<string> e, string? worn) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.ArmorOptions(e, worn);
+        public static bool HasShield(IEnumerable<string> e) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.HasShield(e);
     }
 
+    // A practice hero the engine built (it has an origin): speed, initiative and armour class are worked out too.
+    private bool BasicsManaged => Managed && _editSheet.Origin is not null;
+
+    // The armour class the worn armour gives now; armour the catalog lacks keeps the stored value.
+    private int CurrentAc => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.ArmorClassFor(_editSheet) ?? _editSheet.ArmorClass;
+
     private bool Managed => DndMcpAICsharpFun.Features.LevelUp.HandEditSync.IsEngineManaged(_editSheet);
+
+    // A hero saved before the engine wrote its breakdown texts: replay a copy (nothing is saved) and take the texts only
+    // when the replay gives the very same numbers.
+    private async Task FillBreakdownsAsync()
+    {
+        if (!Managed || _editSheet.Derived?.Breakdowns is { Count: > 0 }) return;
+        try
+        {
+            var replayed = (await LevelEngine.ReplayAsync(_editSheet, _edition, CancellationToken.None)).Sheet;
+            if (replayed.MaxHitPoints != _editSheet.MaxHitPoints || replayed.Strength != _editSheet.Strength
+                || replayed.Dexterity != _editSheet.Dexterity || replayed.Constitution != _editSheet.Constitution
+                || replayed.Intelligence != _editSheet.Intelligence || replayed.Wisdom != _editSheet.Wisdom
+                || replayed.Charisma != _editSheet.Charisma || replayed.Derived is null) return;
+            _editSheet.Derived ??= new();
+            _editSheet.Derived.Breakdowns = replayed.Derived.Breakdowns;
+        }
+        catch (Exception)
+        {
+            // no breakdown texts: the short lines show instead
+        }
+    }
 
     private void LeaveEdit() { _editMode = false; _showSavePrompt = false; _saveError = ""; }
     // Back to the hero's page, replacing the edit entry so Back then goes where the player came from.
@@ -939,6 +1006,7 @@ else
     {
         // Classes, subclasses and levels of a hero with a level history are the history itself: kept as saved.
         DndMcpAICsharpFun.Features.LevelUp.HandEditSync.LockClasses(_editSheet, _hero?.LatestSnapshot?.Sheet);
+        if (BasicsManaged) _editSheet.ArmorClass = CurrentAc;
 
         try
         {

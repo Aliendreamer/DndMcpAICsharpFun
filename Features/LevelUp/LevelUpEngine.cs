@@ -29,7 +29,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
     /// <param name="Informational">Plan notes that only explain a count; replay does not repeat them as warnings.</param>
     private sealed record PlanContext(StepPlan Plan, ClassData? Data, int Faces, IReadOnlySet<string>? Informational = null);
 
-    private sealed record AbilityIncrease(string Key, int Amount, bool Epic);
+    private sealed record AbilityIncrease(string Key, int Amount, bool Epic, string Source = "");
 
     // ---------------------------------------------------------------- planning
 
@@ -364,6 +364,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             return new ReplayResult(w, dropped, pending, ["The hero has no origin or level history to replay."]);
 
         var totals = new Dictionary<string, int>();
+        var startScores = new Dictionary<string, int>();
         var baselineHp = 0; var baselineLevel = 0; var baselineCon = 10;
         if (isBaseline)
         {
@@ -373,6 +374,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             CopyEngineOwned(b, w);
             w.Baseline = b;
             SetTotals(totals, b);
+            startScores = new Dictionary<string, int>(totals);
             baselineHp = b.MaxHitPoints; baselineLevel = b.Level; baselineCon = b.Constitution;
         }
         else
@@ -393,6 +395,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 totals["INT"] = scores.Int; totals["WIS"] = scores.Wis; totals["CHA"] = scores.Cha;
             }
             else SetTotals(totals, w);
+            startScores = new Dictionary<string, int>(totals);
             if (w.Origin is not null)
             {
                 foreach (var (key, amount) in w.Origin.Increases)
@@ -411,6 +414,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
 
         var increases = new List<(int Level, AbilityIncrease Inc)>();
         var hpLevels = new List<(int Faces, bool First)>();
+        var hpClasses = new List<string>();
         // Feats the history gave the hero (and the origin feat): the ones whose books add hit points per level.
         var featsTaken = new List<string>();
         if (!isBaseline && !string.IsNullOrWhiteSpace(w.Origin?.OriginFeat)) featsTaken.Add(w.Origin!.OriginFeat!);
@@ -460,6 +464,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
 
             foreach (var n in plan.Notes.Where(n => ctx.Informational?.Contains(n) != true)) warnings.Add(n);
             hpLevels.Add((ctx.Faces, level == 1 && !isBaseline));
+            hpClasses.Add(cl.Class);
             foreach (var f in plan.Features)
                 AddFeature(w, f.Name, string.IsNullOrEmpty(f.Source) ? $"{cl.Class} {cl.Level}" : $"{f.Source}, {cl.Class} {cl.Level}");
             if (level == 1 && !isBaseline) AddStartingProficiencies(w, ctx.Data);
@@ -512,8 +517,25 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         hp += sheet.MaxHpAdjustment;
         foreach (var (faces, first) in hpLevels)
             hp += first ? Math.Max(1, faces + conMod) : Math.Max(1, faces / 2 + 1 + conMod);
-        hp += await ExtraHitPointsAsync(w, featsTaken, edition, ct);
+        var extraSources = new List<(string Name, int Amount, int Times)>();
+        hp += await ExtraHitPointsAsync(w, featsTaken, edition, ct, extraSources);
         w.MaxHitPoints = hp;
+
+        // How each shown value is worked out, from the same numbers (a text is kept only when its parts add up).
+        var breakdowns = new Dictionary<string, string>();
+        var originIncreases = isBaseline || w.Origin is null
+            ? new Dictionary<string, int>()
+            : w.Origin.Increases.GroupBy(kv => kv.Key.ToUpperInvariant()).ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value));
+        foreach (var key in totals.Keys)
+            if (startScores.TryGetValue(key, out var start)
+                && ValueBreakdown.AbilityText(key, totals[key], start, originIncreases.GetValueOrDefault(key),
+                    [.. increases.Where(i => i.Inc.Key == key).Select(i => (i.Level, i.Inc.Source, i.Inc.Amount))]) is { } abilityText)
+                breakdowns[key] = abilityText;
+        var hpText = ValueBreakdown.MaxHpText(
+            w.MaxHitPoints, conMod, [.. hpLevels.Select((l, i) => (hpClasses[i], l.Faces, l.First))],
+            isBaseline ? baselineHp + (conMod - CharacterSheet.Modifier(baselineCon)) * baselineLevel : 0,
+            sheet.MaxHpAdjustment, extraSources);
+        if (hpText is not null) breakdowns["maxHp"] = hpText;
 
         // Experience follows the level: at least the book's amount for it; a higher typed amount is never lowered.
         if (w.Level > 0 && await data.GetAdvancementAsync(edition, ct) is { } advancement
@@ -523,8 +545,9 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         HandEditSync.Apply(w);
         ApplySpellStats(w, edition);
         HandEditSync.ApplySpellAdjustments(w);
-        if (!isBaseline && w.Origin is not null) ApplyBasics(sheet, w);
+        if (!isBaseline && w.Origin is not null) ApplyBasics(w);
         w.Derived = HandEditSync.Snapshot(w);
+        w.Derived.Breakdowns = breakdowns;
         return new ReplayResult(w, dropped, pending, warnings);
     }
 
@@ -744,16 +767,14 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
         static string Cap(string s) => char.ToUpperInvariant(s[0]) + s[1..];
     }
 
-    // Speed, initiative and unarmored AC of a practice hero. A value the player set by hand (it differs from what the
-    // engine last derived) is kept; a campaign hero's baseline sheet is never touched (this is not called for it).
-    private static void ApplyBasics(CharacterSheet before, CharacterSheet w)
+    // Speed, initiative and armour class of a practice hero, always worked out; a campaign hero's baseline sheet is
+    // never touched (this is not called for it).
+    private static void ApplyBasics(CharacterSheet w)
     {
-        if (w.Speed == 0) w.Speed = w.Origin!.Speed > 0 ? w.Origin.Speed : 30;
-        if (before.Initiative == 0 || before.Initiative == CharacterSheet.Modifier(before.Dexterity))
-            w.Initiative = CharacterSheet.Modifier(w.Dexterity);
-        var unarmored = string.IsNullOrEmpty(w.WornArmor?.ArmorName) || w.WornArmor!.ArmorName == "None";
-        if (unarmored && (before.ArmorClass == 0 || before.ArmorClass == UnarmoredClass(before)))
-            w.ArmorClass = UnarmoredClass(w);
+        w.Speed = ValueBreakdown.SpeedFor(w);
+        w.Initiative = CharacterSheet.Modifier(w.Dexterity);
+        // Always worked out from the worn armour; armour the catalog lacks keeps the value it had.
+        if (ValueBreakdown.ArmorClassFor(w) is { } ac) w.ArmorClass = ac;
     }
 
     /// <summary>AC with no armor: 10 + DEX; a Barbarian adds CON, a Monk adds WIS (the better one counts).</summary>
@@ -824,7 +845,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                     AddFeature(w, feat, $"{(epic ? "Epic Boon" : "Feat")}, {source}");
                     featsTaken.Add(feat);
                 }
-                foreach (var (key, amount) in incs) increases.Add((level, new AbilityIncrease(key, amount, epic)));
+                foreach (var (key, amount) in incs) increases.Add((level, new AbilityIncrease(key, amount, epic, feat is null ? "ASI" : $"{feat} feat")));
                 break;
 
             case "skills":
@@ -971,7 +992,9 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
     /// species and subrace (Dwarven Toughness), counted for every character level, even those before it was gained; and
     /// the subclass (Draconic Bloodline), counted for every level in its own class. Rebuilt on every replay from the
     /// recorded choices, so it never stacks on a saved maximum; the hand-edit difference is taken against the same value.</summary>
-    private async Task<int> ExtraHitPointsAsync(CharacterSheet w, IEnumerable<string> feats, DndVersion edition, CancellationToken ct)
+    private async Task<int> ExtraHitPointsAsync(
+        CharacterSheet w, IEnumerable<string> feats, DndVersion edition, CancellationToken ct,
+        List<(string Name, int Amount, int Times)>? sources = null)
     {
         // A baseline hero's hit points already hold what its imported levels earned: only the levels the history added count.
         var baselineClasses = w.Baseline?.Classes ?? [];
@@ -983,7 +1006,9 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             if (string.IsNullOrWhiteSpace(name)) return 0;
             var found = await data.GetHpPerLevelAsync(type, name.Trim(), edition, ct);
             if (found is null || found.Amount == 0) return 0;
-            return found.Amount * (string.Equals(found.Per, "class", StringComparison.OrdinalIgnoreCase) ? levels : total);
+            var times = string.Equals(found.Per, "class", StringComparison.OrdinalIgnoreCase) ? levels : total;
+            sources?.Add((name.Trim(), found.Amount, times));
+            return found.Amount * times;
         }
 
         var extra = 0;

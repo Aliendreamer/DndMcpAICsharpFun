@@ -62,6 +62,57 @@ public sealed class ValueBreakdownTests
     }
 
     [Fact]
+    public void AbilityText_lists_each_source_and_refuses_a_sum_that_does_not_match()
+    {
+        ValueBreakdown.AbilityText("STR", 18, 15, 1, [(4, "ASI", 2)])
+            .Should().Be("Strength 18 = base 15 + background and species +1 + level 4 ASI +2");
+        ValueBreakdown.AbilityText("STR", 19, 15, 1, [(4, "ASI", 2), (8, "ASI", 2)]).Should().BeNull();
+    }
+
+    [Fact]
+    public void MaxHpText_splits_classes_constitution_and_extras()
+    {
+        // Fighter d10: 10 + 6 x 8 = 58, Con +4 x 9 = 36, Tough 2 x 9 = 18 -> 112
+        var levels = new List<(string, int, bool)> { ("Fighter", 10, true) };
+        for (var i = 0; i < 8; i++) levels.Add(("Fighter", 10, false));
+        ValueBreakdown.MaxHpText(112, 4, levels, 0, 0, [("Tough", 2, 9)])
+            .Should().Be("Max HP 112 = Fighter d10: 10 at level 1 + 6 x 8 levels, + Constitution +4 x 9 levels, + Tough +2 x 9");
+        ValueBreakdown.MaxHpText(113, 4, levels, 0, 0, [("Tough", 2, 9)]).Should().BeNull();
+    }
+
+    [Fact]
+    public void ArmorClassText_names_the_armour_dex_cap_and_shield()
+    {
+        var s = new CharacterSheet { Dexterity = 14 };
+        s.WornArmor = new WornArmor { ArmorName = "Breastplate", Shield = true };
+        ValueBreakdown.ArmorClassFor(s).Should().Be(18);
+        ValueBreakdown.ArmorClassText(s).Should().Be("AC 18 = Breastplate 14 + DEX +2 (max 2) + Shield 2");
+        s.WornArmor = new WornArmor { ArmorName = "Plate" };
+        ValueBreakdown.ArmorClassText(s).Should().Be("AC 18 = Plate 18");
+        s.WornArmor = new WornArmor();
+        ValueBreakdown.ArmorClassText(s).Should().Be("AC 12 = 10 + DEX +2");
+        s.WornArmor = new WornArmor { ArmorName = "Mithral Plate" };
+        ValueBreakdown.ArmorClassFor(s).Should().BeNull();
+    }
+
+    [Fact]
+    public void ArmorOptions_come_from_the_equipment_and_the_worn_armour()
+    {
+        ValueBreakdown.ArmorOptions(["Plate Armor", "Shield", "Rope"], "Leather").Should().Equal("Leather", "Plate");
+        ValueBreakdown.HasShield(["Plate Armor"]).Should().BeFalse();
+        ValueBreakdown.HasShield(["Shield"]).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Speed_and_initiative_texts()
+    {
+        var s = new CharacterSheet { Dexterity = 14, Origin = new HeroOrigin { Species = "Elf", Speed = 35 } };
+        ValueBreakdown.SpeedFor(s).Should().Be(35);
+        ValueBreakdown.SpeedText(s).Should().Be("Speed 35 ft = the walking speed of Elf");
+        ValueBreakdown.InitiativeText(s).Should().Be("Initiative +2 = Dexterity +2");
+    }
+
+    [Fact]
     public void AbilityScore_without_base_scores_is_generic()
     {
         var s = Wizard();
