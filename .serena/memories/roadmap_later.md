@@ -164,6 +164,13 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     split, hand-added JSON + fill-fields) and whether they are applied consistently across features (LevelUp,
     Bastions, CharacterAdvice, Encounters…). Refactor later only where it pays off. Not scoped — brainstorm first.
 
+0n. CAMPAIGN MEMBERS — PLAYERS JOIN A DM'S CAMPAIGN (owner, 2026-12-13; its OWN openspec change): today every campaign,
+hero and Bastion belongs to one account and every page checks "is this yours?". Wanted: users connected to a campaign so
+the campaign's dropdowns (Party heroes, Bastions tab "Add Bastion") list the members' heroes and Bastions. Needs: owner
+(DM) + player members, invite/add (Keycloak username or invite link), access rules per page (what a player sees and may
+change: party, notes, shared Bastion turns), players link their own hero/Bastion into the DM's campaign. The campaign
+Bastions tab (built 2026-12-13, owner-only dropdowns) is designed to extend to members. Start with a full brainstorm.
+
 0l. LIBRARY PAGES — RENDER ONCE, REUSE FOREVER (owner, 2026-12-13): the reader draws each page image from the PDF on first
 open (~0.5–1 s a page; the extractor's /page-image runs them one after another, so a 4-page spread of unseen pages takes
 ~2 s) and caches the JPEG in the named volume `book_extractor_cache` (/cache, survives rebuilds; only 105 of ~5000 pages
