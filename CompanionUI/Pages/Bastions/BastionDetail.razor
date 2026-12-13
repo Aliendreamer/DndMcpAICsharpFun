@@ -129,7 +129,7 @@ else
                                 <span class="muted">@h.ClassLine</span>
                                 @if (slot is not null)
                                 {
-                                    <span>@slot.Used / @slot.Total special@FlaggedText(plan, h.Id)<InfoTip Label="@($"{h.Name} special facility slots")" Text="@SlotText(slot)" /></span>
+                                    <span>@slot.Used / @slot.Total special@(FlaggedText(plan, h.Id))<InfoTip Label="@($"{h.Name} special facility slots")" Text="@SlotText(slot)" /></span>
                                 }
                                 @if (h.Flag is not null)
                                 {
@@ -196,7 +196,7 @@ else
                         var heroId = slot.HeroId;
                         var picks = ctx.Draft.Layout.Special.Where(p => p.HeroId == heroId).ToList();
                         <div class="sheet-section">
-                            <h3>Special facilities · @slot.Label <span class="muted">@slot.Used / @slot.Total@FlaggedText(plan, heroId)</span></h3>
+                            <h3>Special facilities · @slot.Label <span class="muted">@slot.Used / @slot.Total@(FlaggedText(plan, heroId))</span></h3>
                             @if (picks.Count == 0)
                             {
                                 <p class="muted">None yet.</p>
