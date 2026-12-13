@@ -6,6 +6,8 @@ using System.Text.Json.Nodes;
 
 using Microsoft.Extensions.Options;
 
+using Polly.Timeout;
+
 namespace DndMcpAICsharpFun.Features.Auth.Admin;
 
 /// <summary>
@@ -22,8 +24,9 @@ public sealed class KeycloakAdminClient(
     private const int RoleMemberPageSize = 100;
 
     private readonly SemaphoreSlim _tokenLock = new(1, 1);
-    private string? _token;
-    private DateTimeOffset _tokenExpiresAt;
+    private sealed record TokenState(string Value, DateTimeOffset ExpiresAt);
+
+    private volatile TokenState? _token;
 
     private KeycloakOptions Opts => options.Value;
 
@@ -57,13 +60,15 @@ public sealed class KeycloakAdminClient(
         using var response = await SendAsync(HttpMethod.Get,
             $"/users?username={Uri.EscapeDataString(username)}&exact=true", null, ct);
         await EnsureSuccessAsync(response, "find user", ct);
-        var users = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-        foreach (var u in users.EnumerateArray())
+        return await ParseAsync(response, users =>
         {
-            if (string.Equals(u.GetProperty("username").GetString(), username, StringComparison.OrdinalIgnoreCase))
-                return u.GetProperty("id").GetString();
-        }
-        return null;
+            foreach (var u in users.EnumerateArray())
+            {
+                if (string.Equals(u.GetProperty("username").GetString(), username, StringComparison.OrdinalIgnoreCase))
+                    return u.GetProperty("id").GetString();
+            }
+            return null;
+        }, "find user", ct);
     }
 
     public async Task SetEnabledAsync(string userId, bool enabled, CancellationToken ct) =>
@@ -96,13 +101,16 @@ public sealed class KeycloakAdminClient(
             using var response = await SendAsync(HttpMethod.Get,
                 $"/roles/{Uri.EscapeDataString(role)}/users?first={first}&max={RoleMemberPageSize}", null, ct);
             await EnsureSuccessAsync(response, "list role members", ct);
-            var page = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-            var count = 0;
-            foreach (var u in page.EnumerateArray())
+            var count = await ParseAsync(response, page =>
             {
-                count++;
-                ids.Add(u.GetProperty("id").GetString()!);
-            }
+                var n = 0;
+                foreach (var u in page.EnumerateArray())
+                {
+                    n++;
+                    ids.Add(u.GetProperty("id").GetString()!);
+                }
+                return n;
+            }, "list role members", ct);
             if (count == 0)
                 return ids;
         }
@@ -135,45 +143,54 @@ public sealed class KeycloakAdminClient(
     {
         try
         {
-            var response = await SendOnceAsync(method, path, body, ct);
+            var token = await GetTokenAsync(ct);
+            var response = await SendOnceAsync(token, method, path, body, ct);
             if (response.StatusCode != HttpStatusCode.Unauthorized)
                 return response;
 
             // The cached token may have been revoked; fetch a fresh one once.
             response.Dispose();
-            InvalidateToken();
-            return await SendOnceAsync(method, path, body, ct);
+            InvalidateToken(token);
+            return await SendOnceAsync(await GetTokenAsync(ct), method, path, body, ct);
         }
         catch (HttpRequestException ex)
         {
             throw new KeycloakAdminException($"Keycloak is unreachable: {ex.Message}", ex);
         }
+        catch (TimeoutRejectedException ex)
+        {
+            throw new KeycloakAdminException("Keycloak did not answer in time.", ex);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            // Not the caller's cancellation: an HttpClient or resilience timeout.
+            throw new KeycloakAdminException("Keycloak did not answer in time.", ex);
+        }
     }
 
-    private async Task<HttpResponseMessage> SendOnceAsync(HttpMethod method, string path, object? body, CancellationToken ct)
+    private async Task<HttpResponseMessage> SendOnceAsync(
+        TokenState token, HttpMethod method, string path, object? body, CancellationToken ct)
     {
-        var token = await GetTokenAsync(ct);
         using var request = new HttpRequestMessage(method, AdminBase + path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Value);
         if (body is not null)
             request.Content = JsonContent.Create(body, body.GetType());
         return await httpClientFactory.CreateClient(ClientName).SendAsync(request, ct);
     }
 
-    private void InvalidateToken()
-    {
-        _token = null;
-    }
+    /// <summary>Drops the cached token only if it is still the one that was rejected.</summary>
+    private void InvalidateToken(TokenState rejected) =>
+        Interlocked.CompareExchange(ref _token, null, rejected);
 
-    private async Task<string> GetTokenAsync(CancellationToken ct)
+    private async Task<TokenState> GetTokenAsync(CancellationToken ct)
     {
-        if (_token is { } cached && time.GetUtcNow() < _tokenExpiresAt)
+        if (_token is { } cached && time.GetUtcNow() < cached.ExpiresAt)
             return cached;
 
         await _tokenLock.WaitAsync(ct);
         try
         {
-            if (_token is { } again && time.GetUtcNow() < _tokenExpiresAt)
+            if (_token is { } again && time.GetUtcNow() < again.ExpiresAt)
                 return again;
 
             using var response = await httpClientFactory.CreateClient(ClientName).PostAsync(
@@ -189,15 +206,30 @@ public sealed class KeycloakAdminClient(
                 throw new KeycloakAdminException(
                     $"Keycloak refused the service-account token ({(int)response.StatusCode}). Check the dnd-web client secret and service account.");
 
-            var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-            var expiresIn = json.GetProperty("expires_in").GetInt32();
-            _tokenExpiresAt = time.GetUtcNow().AddSeconds(expiresIn) - TokenSafetyMargin;
-            _token = json.GetProperty("access_token").GetString()!;
-            return _token;
+            var state = await ParseAsync(response, json => new TokenState(
+                json.GetProperty("access_token").GetString()!,
+                time.GetUtcNow().AddSeconds(json.GetProperty("expires_in").GetInt32()) - TokenSafetyMargin),
+                "read the service-account token", ct);
+            _token = state;
+            return state;
         }
         finally
         {
             _tokenLock.Release();
+        }
+    }
+
+    /// <summary>Reads a JSON body; a malformed or unexpected shape becomes a readable <see cref="KeycloakAdminException"/>.</summary>
+    private static async Task<T> ParseAsync<T>(HttpResponseMessage response, Func<JsonElement, T> read, string action, CancellationToken ct)
+    {
+        try
+        {
+            var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+            return read(json);
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or NullReferenceException)
+        {
+            throw new KeycloakAdminException($"Keycloak sent a response that could not be understood while trying to {action}.", ex);
         }
     }
 
