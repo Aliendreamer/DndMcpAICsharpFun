@@ -8,6 +8,9 @@ public enum UserAdminOutcome
     Conflict,
     Refused,
     Failed,
+
+    /// <summary>The local block is in place but Keycloak could not be updated; retrying completes it.</summary>
+    BlockedKeycloakNotUpdated,
 }
 
 /// <summary>What an administration action did; <see cref="Message"/> is readable enough for a toast.</summary>
@@ -21,4 +24,5 @@ public sealed record UserAdminResult(UserAdminOutcome Outcome, string? Message =
     public static UserAdminResult Conflict(string message) => new(UserAdminOutcome.Conflict, message);
     public static UserAdminResult Refused(string message) => new(UserAdminOutcome.Refused, message);
     public static UserAdminResult Failed(string message) => new(UserAdminOutcome.Failed, message);
+    public static UserAdminResult BlockedKeycloakNotUpdated(string message) => new(UserAdminOutcome.BlockedKeycloakNotUpdated, message);
 }
