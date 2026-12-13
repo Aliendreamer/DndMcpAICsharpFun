@@ -118,15 +118,42 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
         var ctx = await SetUpAsync(ticked: true);
         var repo = Repo();
         var first = new BastionTurn { Number = 1, Day = 7, Record = new BastionTurnRecord { Number = 1 } };
-        (await repo.SaveTurnAsync(ctx.Saved, first, 1)).Should().BeNull();
+        (await repo.SaveTurnAsync(ctx.Saved, first, 1, ctx.Saved.Day)).Should().BeNull();
 
         var changed = BastionContext.Clone(ctx.Saved);
         changed.Day = 99;
         var clash = new BastionTurn { Number = 1, Day = 99, Record = new BastionTurnRecord { Number = 1 } };
-        var error = await repo.SaveTurnAsync(changed, clash, 1);
+        var error = await repo.SaveTurnAsync(changed, clash, 1, ctx.Saved.Day);
 
-        error.Should().Contain("already taken");
+        error.Should().Be(BastionRepository.StaleMessage);
         (await repo.GetAsync(ctx.Saved.Id, 1))!.Day.Should().Be(ctx.Saved.Day);
         (await repo.ListTurnsAsync(ctx.Saved.Id, 1)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task SecondTab_WithStaleDay_IsRefused_AndTheFirstTurnsStateSurvives()
+    {
+        var tab1 = await SetUpAsync(ticked: true);
+        var svc = Svc();
+        var tab2 = (await svc.LoadAsync(tab1.Saved.Id, 1, Ct))!;
+
+        (await svc.TakeTurnAsync(tab1, new BastionTurnRequest([Craft], false, null), 1)).Should().BeNull();
+        var error = await svc.TakeTurnAsync(tab2, new BastionTurnRequest([], false, null), 1);
+
+        error.Should().Be(BastionRepository.StaleMessage);
+        var saved = (await Repo().GetAsync(tab1.Saved.Id, 1))!;
+        saved.Day.Should().Be(7);
+        saved.Layout.Pending.Should().ContainSingle();
+        (await Repo().ListTurnsAsync(tab1.Saved.Id, 1)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Turn_IsRefused_WhenTheWorkingCopyHasUnsavedEdits()
+    {
+        var ctx = await SetUpAsync(ticked: true);
+        ctx.Draft.Name = "Renamed";
+
+        (await Svc().TakeTurnAsync(ctx, new BastionTurnRequest([], false, null), 1)).Should().Contain("Save your changes");
+        (await Repo().ListTurnsAsync(ctx.Saved.Id, 1)).Should().BeEmpty();
     }
 }

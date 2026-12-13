@@ -199,6 +199,54 @@ public sealed class BastionTurnTests
         Take(b, new BastionTurnRequest([], true, null), rolled: 77).Record!.Event!.Name.Should().Be("Guest");
     }
 
+    [Fact]
+    public void Maintain_RollWithNoMatchingRow_RecordsNoEvent()
+    {
+        var b = Keep(5, 0, WorkshopPick());
+        var gap = Rules with { Events = [new BastionEvent(1, 10, "Rare", "x")] };
+
+        var r = BastionTurns.Resolve(b, PlanOf(b), new BastionTurnRequest([], true, 55), gap, Facilities, _ => 1);
+
+        r.Record!.Event.Should().Be(new EventResult(55, "No event", ""));
+    }
+
+    [Fact]
+    public void Maintain_StillReleasesReadyPendingWork()
+    {
+        var b = Keep(5, 0, WorkshopPick(busy: 5));
+        b.Layout.Pending.Add(new PendingWork("Workshop", "Sword", 1, 5));
+
+        var r = Take(b, new BastionTurnRequest([], true, 10));
+
+        r.Record!.Produced.Should().Equal(new StoreItem("Sword", 1));
+        r.Updated!.Stores.Should().Equal(new StoreItem("Sword", 1));
+        r.Updated.Layout.Pending.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Order_ForAFacilityPickedTwice_WithoutHero_AsksWhose()
+    {
+        var b = Keep(5, 0, new SpecialPick("Workshop", 1, "Roomy"), new SpecialPick("Workshop", 2, "Roomy"));
+
+        var r = Take(b, Orders(new FacilityOrder("Workshop", "Craft", "Brew Potion")));
+
+        r.Error.Should().Be("Choose whose Workshop this order is for.");
+    }
+
+    [Fact]
+    public void OldJson_WithoutTheNewMembers_DeserialisesWithDefaults()
+    {
+        var record = System.Text.Json.JsonSerializer.Deserialize<BastionTurnRecord>("""{"GoldIn":5,"GoldOut":1,"Lines":["x"]}""")!;
+        var layout = System.Text.Json.JsonSerializer.Deserialize<BastionLayout>("""{"Special":[{"Facility":"A","HeroId":null,"Space":"Roomy"}],"Basic":[]}""")!;
+
+        record.GoldIn.Should().Be(5);
+        record.Orders.Should().BeEmpty();
+        record.Event.Should().BeNull();
+        record.Produced.Should().BeEmpty();
+        layout.Pending.Should().BeEmpty();
+        layout.Special.Single().BusyUntilDay.Should().BeNull();
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(101)]

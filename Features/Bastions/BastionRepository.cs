@@ -149,11 +149,13 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
     /// <summary>Saves a finished turn and the Bastion's new state (day, layout, stores, gold, history) in one
     /// transaction. Returns an error string (null on success); a turn number that is already taken, because another
     /// turn was saved meanwhile, comes back as an error and nothing is changed.</summary>
-    public async Task<string?> SaveTurnAsync(Bastion bastion, BastionTurn turn, long userId)
+    public async Task<string?> SaveTurnAsync(Bastion bastion, BastionTurn turn, long userId, int expectedDay)
     {
         await using var db = await dbf.CreateDbContextAsync();
+        await using var tx = await db.Database.BeginTransactionAsync();
         var row = await db.Bastions.FirstOrDefaultAsync(b => b.Id == bastion.Id && b.UserId == userId);
         if (row is null) return "Bastion not found.";
+        if (row.Day != expectedDay) return StaleMessage;
         row.Day = bastion.Day;
         row.Layout = bastion.Layout;
         row.Stores = bastion.Stores;
@@ -166,12 +168,24 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
         try
         {
             await db.SaveChangesAsync();
+            await tx.CommitAsync();
         }
         catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
         {
-            return $"Turn {turn.Number} was already taken, so nothing was saved. Reload the Bastion and try again.";
+            return StaleMessage;
         }
         return null;
+    }
+
+    public const string StaleMessage = "This Bastion changed in another tab. Reload and try again.";
+
+    /// <summary>The highest turn number of the Bastion's log (0 when none or not the user's); reads one number, not the turns.</summary>
+    public async Task<int> LastTurnNumberAsync(long id, long userId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.BastionTurns.AsNoTracking()
+            .Where(t => t.BastionId == id && db.Bastions.Any(b => b.Id == id && b.UserId == userId))
+            .MaxAsync(t => (int?)t.Number) ?? 0;
     }
 
     /// <summary>The turn log, newest turn first; empty for another user's Bastion.</summary>

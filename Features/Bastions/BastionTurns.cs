@@ -123,6 +123,9 @@ public static class BastionTurns
         Bastion bastion, BastionPlan plan, FacilityOrder o, BastionRules rules,
         IReadOnlyList<FacilityData> facilities, int newDay)
     {
+        if (o.HeroId is null
+            && bastion.Layout.Special.Count(p => p.Facility.Equals(o.Facility, StringComparison.OrdinalIgnoreCase)) > 1)
+            return Err($"Choose whose {o.Facility} this order is for.");
         var index = bastion.Layout.Special.FindIndex(p =>
             p.Facility.Equals(o.Facility, StringComparison.OrdinalIgnoreCase) && (o.HeroId is null || p.HeroId == o.HeroId));
         if (index < 0)

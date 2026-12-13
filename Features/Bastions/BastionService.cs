@@ -389,7 +389,7 @@ public sealed class BastionService(
             return "Save your changes to the Bastion before taking a turn.";
 
         var plan = BastionEngine.Plan(ctx.Saved.Layout, ctx.Contributors, ctx.Facilities, ctx.Rules);
-        var last = (await bastions.ListTurnsAsync(ctx.Saved.Id, userId)).FirstOrDefault()?.Number ?? 0;
+        var last = await bastions.LastTurnNumberAsync(ctx.Saved.Id, userId);
         var result = BastionTurns.Resolve(
             ctx.Saved, plan, request, ctx.Rules, ctx.Facilities, max => Random.Shared.Next(1, max + 1), last + 1);
         if (result.Error is not null) return result.Error;
@@ -399,7 +399,7 @@ public sealed class BastionService(
         updated.History = [.. updated.History, new BastionChange(
             time.GetUtcNow().UtcDateTime, $"Turn {record.Number}: " + (record.Lines.Count > 0 ? string.Join("; ", record.Lines) : "nothing ordered"))];
         var turn = new BastionTurn { Number = record.Number, Day = record.Day, Record = record };
-        var error = await bastions.SaveTurnAsync(updated, turn, userId);
+        var error = await bastions.SaveTurnAsync(updated, turn, userId, ctx.Saved.Day);
         if (error is not null) return error;
 
         ctx.Saved = BastionContext.Clone(updated);
