@@ -34,7 +34,7 @@ public static class BastionEngine
         BastionRules rules)
     {
         var warnings = new List<string>();
-        if (rules.SlotsByLevel.Count == 0)
+        if (rules.SlotsByLevel.Count == 0 && contributors.Count > 0)
             warnings.Add("The Special Facility Acquisition table is missing; no special facility slots are known.");
 
         var byName = facilities.GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
@@ -59,12 +59,14 @@ public static class BastionEngine
         }
 
         var picks = new List<PickStatus>();
-        var seen = new Dictionary<long, int>();
+        var counted = new Dictionary<long, int>();
         var unknownIdx = -1;
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var p in layout.Special)
         {
             var key = p.HeroId ?? unknownIdx;
-            seen[key] = seen.GetValueOrDefault(key) + 1;
+            var duplicate = !names.Add(p.Facility)
+                && !(byName.TryGetValue(p.Facility, out var dup) && dup.AllowMultiple);
             var contributor = contributors.FirstOrDefault(c => c.HeroId == p.HeroId);
             string? reason = null;
             if (contributor is null)
@@ -74,14 +76,25 @@ public static class BastionEngine
             else
             {
                 reason = Reason(contributor, data, warnings, quiet: false);
-                if (reason is null && seen[key] > SlotsFor(contributor.Level, rules))
-                    reason = $"Over the {SlotsFor(contributor.Level, rules)} special facility slot(s) of {contributor.Label}";
+                if (reason is null && duplicate)
+                    reason = AlreadyIn;
+                if (reason is null)
+                {
+                    // Only picks that qualify use a slot, so an unqualified earlier pick never pushes a later one over.
+                    counted[key] = counted.GetValueOrDefault(key) + 1;
+                    if (counted[key] > SlotsFor(contributor.Level, rules))
+                        reason = $"Over the {SlotsFor(contributor.Level, rules)} special facility slot(s) of {contributor.Label}";
+                }
             }
             picks.Add(new PickStatus(p.Facility, p.HeroId, true, reason is not null, reason));
         }
 
         foreach (var b in layout.Basic)
             picks.Add(new PickStatus(b.Facility, null, false, false, null));
+
+        var freeProblem = FreeBasicsProblem(layout.Basic);
+        if (freeProblem is not null)
+            warnings.Add(freeProblem);
 
         var (gp, days, gpText, daysText) = Price(layout, rules, warnings);
         return new BastionPlan(slots, options, picks, gp, days, gpText, daysText, warnings.Distinct().ToList());
@@ -118,6 +131,39 @@ public static class BastionEngine
         var total = SlotsFor(contributor.Level, rules);
         var used = layout.Special.Count(p => p.HeroId == heroId);
         return used >= total ? $"No free special facility slot for {contributor.Label} ({used} of {total} used)" : null;
+    }
+
+    /// <summary>
+    /// Why a basic facility cannot be added at <paramref name="space"/> (with <paramref name="free"/> marking it as one of
+    /// the two free starting ones), or null when it can. Basic facilities have no slots; only duplicates (unless
+    /// AllowMultiple) and the free-starting-pair rule apply.
+    /// </summary>
+    public static string? CanAddBasic(
+        BastionLayout layout, IReadOnlyList<FacilityData> facilities, string facility, string space, bool free)
+    {
+        var data = facilities.FirstOrDefault(f => f.Name.Equals(facility, StringComparison.OrdinalIgnoreCase));
+        if (data is null || IsSpecial(data))
+            return "Basic facility not found in the book data";
+        if (!data.AllowMultiple && layout.Basic.Any(b => b.Facility.Equals(data.Name, StringComparison.OrdinalIgnoreCase)))
+            return AlreadyIn;
+        if (!free)
+            return null;
+        return FreeBasicsProblem([.. layout.Basic, new BasicPick(data.Name, space, true)]);
+    }
+
+    /// <summary>The two free basics must be exactly one Cramped and one Roomy (by the space they were built at).</summary>
+    private static string? FreeBasicsProblem(IReadOnlyList<BasicPick> basics)
+    {
+        var free = basics.Where(b => b.Free).Select(b => b.BuiltAs ?? b.Space).ToList();
+        if (free.Count == 0)
+            return null;
+        if (free.Count > 2)
+            return $"Only two basic facilities are free (one Cramped, one Roomy); {free.Count} are marked free.";
+        var cramped = free.Count(s => s.Equals("Cramped", StringComparison.OrdinalIgnoreCase));
+        var roomy = free.Count(s => s.Equals("Roomy", StringComparison.OrdinalIgnoreCase));
+        return cramped > 1 || roomy > 1 || cramped + roomy < free.Count
+            ? "The free basic facilities must be one Cramped and one Roomy."
+            : null;
     }
 
     private const string AlreadyIn = "Already in this Bastion";
@@ -223,6 +269,9 @@ public static class BastionEngine
         string Text(int total, string unit, List<string> items) =>
             items.Count > 0
                 ? $"{N(total)} {unit} = {string.Join(" + ", items)}"
+                    + (layout.Basic.Any(b => b.Free)
+                        ? "; free: " + string.Join(", ", layout.Basic.Where(b => b.Free).Select(b => $"{b.Facility} ({b.BuiltAs ?? b.Space})"))
+                        : "")
                 : layout.Basic.Count > 0
                     ? "Free: " + string.Join(", ", layout.Basic.Select(b => $"{b.Facility} ({b.Space})"))
                     : $"0 {unit}: no basic facilities";

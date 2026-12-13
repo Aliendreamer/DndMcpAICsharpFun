@@ -178,7 +178,7 @@ public sealed class BastionEngineTests
             new BasicPick("Storage", "Roomy", false), new BasicPick("Bedroom", "Roomy", true, "Cramped")]), Hero(5));
         plan.TotalGp.Should().Be(1500);
         plan.TotalDays.Should().Be(70);
-        plan.GpBreakdown.Should().Be("1,500 GP = Storage (Roomy) 1,000 + Bedroom enlarged Cramped→Roomy 500");
+        plan.GpBreakdown.Should().Be("1,500 GP = Storage (Roomy) 1,000 + Bedroom enlarged Cramped→Roomy 500; free: Bedroom (Cramped)");
         plan.DaysBreakdown.Should().Contain("Bedroom enlarged Cramped→Roomy 25");
     }
 
@@ -198,6 +198,82 @@ public sealed class BastionEngineTests
         plan.Slots.Single().Total.Should().Be(0);
         plan.TotalGp.Should().Be(0);
         plan.Warnings.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void Three_free_basics_warn()
+    {
+        var plan = PlanFor(Layout(basic: [
+            new BasicPick("Bedroom", "Cramped", true), new BasicPick("Kitchen", "Roomy", true), new BasicPick("Storage", "Roomy", true)]), Hero(5));
+        plan.Warnings.Should().Contain(w => w.Contains("Only two basic facilities are free"));
+    }
+
+    [Fact]
+    public void Two_free_cramped_warn_and_cramped_plus_roomy_does_not()
+    {
+        PlanFor(Layout(basic: [new BasicPick("Bedroom", "Cramped", true), new BasicPick("Kitchen", "Cramped", true)]), Hero(5))
+            .Warnings.Should().Contain(w => w.Contains("one Cramped and one Roomy"));
+        PlanFor(Layout(basic: [new BasicPick("Bedroom", "Cramped", true), new BasicPick("Kitchen", "Roomy", true)]), Hero(5))
+            .Warnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void CanAddBasic_refuses_a_free_one_that_breaks_the_rule()
+    {
+        var layout = Layout(basic: [new BasicPick("Bedroom", "Cramped", true)]);
+        BastionEngine.CanAddBasic(layout, All, "Kitchen", "Cramped", true).Should().NotBeNull();
+        BastionEngine.CanAddBasic(layout, All, "Kitchen", "Roomy", true).Should().BeNull();
+        BastionEngine.CanAddBasic(layout, All, "Kitchen", "Cramped", false).Should().BeNull();
+        BastionEngine.CanAddBasic(layout, All, "Bedroom", "Roomy", false).Should().Be("Already in this Bastion");
+    }
+
+    [Fact]
+    public void Duplicate_special_pick_is_flagged_on_the_second()
+    {
+        var layout = Layout([new SpecialPick("Armory", 1, "Roomy"), new SpecialPick("Armory", 1, "Roomy")]);
+        var picks = PlanFor(layout, Hero(9)).Picks;
+        picks[0].Unqualified.Should().BeFalse();
+        picks[1].Unqualified.Should().BeTrue();
+        picks[1].Reason.Should().Be("Already in this Bastion");
+    }
+
+    [Fact]
+    public void Unqualified_earlier_pick_does_not_use_a_slot()
+    {
+        var layout = Layout([
+            new SpecialPick("Garden", 1, "Roomy"), new SpecialPick("Armory", 1, "Roomy"), new SpecialPick("Pub", 1, "Roomy")]);
+        var picks = PlanFor(layout, Hero(5, "arcane")).Picks;
+        picks.Select(p => p.Unqualified).Should().Equal(true, false, false);
+    }
+
+    [Fact]
+    public void Breakdown_lists_free_basics_beside_paid_ones()
+    {
+        var plan = PlanFor(Layout(basic: [
+            new BasicPick("Bedroom", "Cramped", true), new BasicPick("Kitchen", "Roomy", true), new BasicPick("Storage", "Roomy", false)]), Hero(5));
+        plan.GpBreakdown.Should().Be("1,000 GP = Storage (Roomy) 1,000; free: Bedroom (Cramped), Kitchen (Roomy)");
+    }
+
+    [Fact]
+    public void CanAdd_refuses_below_level_and_unknown_contributor()
+    {
+        BastionEngine.CanAdd(Layout(), [Hero(4)], All, Rules, 1, "Armory").Should().Contain("level 5");
+        BastionEngine.CanAdd(Layout(), [Hero(5)], All, Rules, 99, "Armory").Should().Contain("not part");
+    }
+
+    [Fact]
+    public void Basic_allow_multiple_can_be_added_twice()
+    {
+        var multi = new[] { Basic("Workshop", multiple: true) };
+        var layout = Layout(basic: [new BasicPick("Workshop", "Cramped", false)]);
+        BastionEngine.CanAdd(layout, [Hero(5)], multi, Rules, null, "Workshop").Should().BeNull();
+        BastionEngine.CanAddBasic(layout, multi, "Workshop", "Cramped", false).Should().BeNull();
+    }
+
+    [Fact]
+    public void No_slot_table_warning_without_contributors()
+    {
+        BastionEngine.Plan(Layout(), [], All, BastionRules.Empty).Warnings.Should().BeEmpty();
     }
 
     [Fact]
