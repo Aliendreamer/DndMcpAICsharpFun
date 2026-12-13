@@ -378,26 +378,6 @@
       "authentication": {}
     },
     {
-      "_id": "req_books_extract_entities",
-      "_type": "request",
-      "parentId": "fld_admin_books",
-      "name": "Extract entities (LLM — initial run)",
-      "description": "409 if the book is already queued/processing, including a duplicate enqueue race.",
-      "method": "POST",
-      "url": "{{ _.baseUrl }}/admin/books/1/extract-entities",
-      "headers": [
-        {
-          "name": "X-Admin-Api-Key",
-          "value": "{{ _.adminKey }}"
-        }
-      ],
-      "body": {
-        "mimeType": ""
-      },
-      "parameters": [],
-      "authentication": {}
-    },
-    {
       "_id": "req_books_extract_programmatic",
       "_type": "request",
       "parentId": "fld_admin_books",
@@ -498,54 +478,6 @@
       "authentication": {}
     },
     {
-      "_id": "req_books_extract_entities_force",
-      "_type": "request",
-      "parentId": "fld_admin_books",
-      "name": "Re-extract entities (force overwrite)",
-      "method": "POST",
-      "url": "{{ _.baseUrl }}/admin/books/1/extract-entities",
-      "headers": [
-        {
-          "name": "X-Admin-Api-Key",
-          "value": "{{ _.adminKey }}"
-        }
-      ],
-      "body": {
-        "mimeType": ""
-      },
-      "parameters": [
-        {
-          "name": "force",
-          "value": "true"
-        }
-      ],
-      "authentication": {}
-    },
-    {
-      "_id": "req_books_extract_entities_errors_only",
-      "_type": "request",
-      "parentId": "fld_admin_books",
-      "name": "Re-extract failed entities only (errorsOnly)",
-      "method": "POST",
-      "url": "{{ _.baseUrl }}/admin/books/1/extract-entities",
-      "headers": [
-        {
-          "name": "X-Admin-Api-Key",
-          "value": "{{ _.adminKey }}"
-        }
-      ],
-      "body": {
-        "mimeType": ""
-      },
-      "parameters": [
-        {
-          "name": "errorsOnly",
-          "value": "true"
-        }
-      ],
-      "authentication": {}
-    },
-    {
       "_id": "req_books_entity_recall",
       "_type": "request",
       "parentId": "fld_admin_books",
@@ -585,46 +517,6 @@
       "authentication": {}
     },
     {
-      "_id": "req_books_backfill_entities",
-      "_type": "request",
-      "parentId": "fld_admin_books",
-      "name": "Backfill missing entities from 5etools (official books only; ?type=Monster|Spell|MagicItem|God)",
-      "description": "Response: { \"backfilled\": [\"Name\", ...], \"alreadyPresent\": N, \"skippedProgrammatic\": bool } — programmatic books are skipped, never backfilled. Fills parser gaps, appending dataSource:\"5etools-backfill\" entities. For MagicItem the roster also includes templated +N variants expanded from magicvariants.json (e.g. \"+1 Longsword\"), and Descriptions are richly flattened from 5etools entries (nested lists/tables/sub-entries, inline tags reduced to display text).",
-      "method": "POST",
-      "url": "{{ _.baseUrl }}/admin/books/1/backfill-entities?type=MagicItem",
-      "headers": [
-        {
-          "name": "X-Admin-Api-Key",
-          "value": "{{ _.adminKey }}"
-        }
-      ],
-      "body": {
-        "mimeType": ""
-      },
-      "parameters": [],
-      "authentication": {}
-    },
-    {
-      "_id": "req_books_backfill_entities_all",
-      "_type": "request",
-      "parentId": "fld_admin_books",
-      "name": "Batch backfill ALL registered types in one call (?type=all)",
-      "description": "Diffs every registered provider against a single canonical snapshot and writes ONCE, instead of one load-append-write per type — avoids a lost-update race from N rapid-fire per-type calls each doing their own load-append-write of the whole canonical. Response: { \"backfilled\": { \"Feat\": [\"Alert\"], \"Condition\": [\"Prone\"], ... }, \"alreadyPresent\": N, \"skippedProgrammatic\": false }. A book containing dataSource:\"programmatic\" entities is never backfilled (skippedProgrammatic: true).",
-      "method": "POST",
-      "url": "{{ _.baseUrl }}/admin/books/1/backfill-entities?type=all",
-      "headers": [
-        {
-          "name": "X-Admin-Api-Key",
-          "value": "{{ _.adminKey }}"
-        }
-      ],
-      "body": {
-        "mimeType": ""
-      },
-      "parameters": [],
-      "authentication": {}
-    },
-    {
       "_id": "req_books_fill_fields",
       "_type": "request",
       "parentId": "fld_admin_books",
@@ -642,68 +534,6 @@
         "mimeType": ""
       },
       "parameters": [],
-      "authentication": {}
-    },
-    {
-      "_id": "req_books_flag_unknown_entities",
-      "_type": "request",
-      "parentId": "fld_admin_books",
-      "name": "Flag unknown extra entities for review (official books only; ?type=Monster|Spell|MagicItem|God; needsReview:true on extraUnknown, never deletes)",
-      "method": "POST",
-      "url": "{{ _.baseUrl }}/admin/books/1/flag-unknown-entities?type=Monster",
-      "headers": [
-        {
-          "name": "X-Admin-Api-Key",
-          "value": "{{ _.adminKey }}"
-        }
-      ],
-      "body": {
-        "mimeType": ""
-      },
-      "parameters": [],
-      "authentication": {}
-    },
-    {
-      "_id": "req_books_reground_entities",
-      "_type": "request",
-      "parentId": "fld_admin_books",
-      "name": "Re-ground NeedsReview entities (Tier 0/1 only; fast, no LLM judge)",
-      "method": "POST",
-      "url": "{{ _.baseUrl }}/admin/books/1/reground-entities",
-      "headers": [
-        {
-          "name": "X-Admin-Api-Key",
-          "value": "{{ _.adminKey }}"
-        }
-      ],
-      "body": {
-        "mimeType": ""
-      },
-      "parameters": [],
-      "authentication": {}
-    },
-    {
-      "_id": "req_books_reground_entities_judge",
-      "_type": "request",
-      "parentId": "fld_admin_books",
-      "name": "Re-ground with the Tier 2 qwen3 judge (slow; promotes grounded, flags fabrications)",
-      "method": "POST",
-      "url": "{{ _.baseUrl }}/admin/books/1/reground-entities",
-      "headers": [
-        {
-          "name": "X-Admin-Api-Key",
-          "value": "{{ _.adminKey }}"
-        }
-      ],
-      "body": {
-        "mimeType": ""
-      },
-      "parameters": [
-        {
-          "name": "judge",
-          "value": "true"
-        }
-      ],
       "authentication": {}
     },
     {
@@ -819,54 +649,6 @@
         "mimeType": ""
       },
       "parameters": [],
-      "authentication": {}
-    },
-    {
-      "_id": "req_canonical_normalize",
-      "_type": "request",
-      "parentId": "fld_admin_books",
-      "name": "Normalize canonical corpus",
-      "method": "POST",
-      "url": "{{ _.baseUrl }}/admin/canonical/normalize",
-      "headers": [
-        {
-          "name": "X-Admin-Api-Key",
-          "value": "{{ _.adminKey }}"
-        }
-      ],
-      "body": {
-        "mimeType": ""
-      },
-      "parameters": [
-        {
-          "name": "dryRun",
-          "value": "true"
-        }
-      ],
-      "authentication": {}
-    },
-    {
-      "_id": "req_canonical_fix_types",
-      "_type": "request",
-      "parentId": "fld_admin_books",
-      "name": "Fix canonical entity types (5etools reference)",
-      "method": "POST",
-      "url": "{{ _.baseUrl }}/admin/canonical/fix-types",
-      "headers": [
-        {
-          "name": "X-Admin-Api-Key",
-          "value": "{{ _.adminKey }}"
-        }
-      ],
-      "body": {
-        "mimeType": ""
-      },
-      "parameters": [
-        {
-          "name": "book",
-          "value": "tce"
-        }
-      ],
       "authentication": {}
     },
     {

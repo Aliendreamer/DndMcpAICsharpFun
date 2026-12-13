@@ -177,7 +177,7 @@ public sealed class EmbeddingCacheTests
         foreach (var bulk in new[]
         {
             typeof(BlockIngestionOrchestrator), typeof(EntityIngestionOrchestrator), typeof(FivetoolsIngestionService),
-            typeof(RegroundService), typeof(Tier1EmbeddingGrounding),
+            typeof(Tier1EmbeddingGrounding),
         })
             KeyOf(bulk).Should().BeNull(bulk.Name);
     }

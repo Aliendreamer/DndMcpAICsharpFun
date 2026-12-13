@@ -138,8 +138,6 @@ admin.MapEvalAdmin();
 // Retrieval endpoints — anonymous but rate-limited per client (SEC-10).
 app.MapRetrievalEndpoints();
 app.MapEntityRetrievalEndpoints();
-app.MapCanonicalTypeFixerEndpoints();
-app.MapCanonicalNameNormalizerEndpoints();
 app.MapMcp("/mcp").RequireRateLimiting("adminMcp");
 
 // Static web assets (app.css, app.js, _framework/blazor.web.js) served from the publish

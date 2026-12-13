@@ -30,17 +30,13 @@ public static partial class BooksAdminEndpoints
         group.MapDelete("/books/{id:int}", DeleteBook);
         group.MapPost("/books/{id:int}/ingest-blocks", IngestBlocks).DisableAntiforgery();
         group.MapPost("/books/{id:int}/ingest-entities", IngestEntities).DisableAntiforgery();
-        group.MapPost("/books/{id:int}/extract-entities", ExtractEntities).DisableAntiforgery();
         group.MapPost("/books/{id:int}/extract-programmatic", ExtractProgrammatic).DisableAntiforgery();
         group.MapPost("/books/{id:int}/apply-overrides", ApplyOverrides).DisableAntiforgery();
         group.MapPost("/books/{id:int}/sync-related-lore", SyncRelatedLore).DisableAntiforgery();
         group.MapGet("/books/{id:int}/entity-recall", EntityRecall);
         group.MapGet("/books/{id:int}/coverage", GetCoverage);
-        group.MapPost("/books/{id:int}/backfill-entities", BackfillEntities).DisableAntiforgery();
         group.MapPost("/books/{id:int}/fill-fields", FillFields).DisableAntiforgery();
-        group.MapPost("/books/{id:int}/flag-unknown-entities", FlagUnknownEntities).DisableAntiforgery();
         group.MapPost("/books/{id:int}/project-structured", ProjectStructured).DisableAntiforgery();
-        group.MapPost("/books/{id:int}/reground-entities", Reground).DisableAntiforgery();
         group.MapPost("/books/reconcile", Reconcile).DisableAntiforgery();
         group.MapPost("/books/render-pages", RenderAllPages).DisableAntiforgery();
         group.MapPost("/books/{id:int}/render-pages", RenderBookPages).DisableAntiforgery();
@@ -284,61 +280,6 @@ public static partial class BooksAdminEndpoints
         return Results.Ok(new { updated });
     }
 
-    private static async Task<IResult> ExtractEntities(
-        int id,
-        bool? force,
-        bool? errorsOnly,
-        IIngestionTracker tracker,
-        IIngestionQueue queue,
-        IOptions<EntityExtractionOptions> opts,
-        CancellationToken ct)
-    {
-        var record = await tracker.GetByIdAsync(id, ct);
-        if (record is null)
-            return Results.NotFound($"Book with id {id} not found");
-
-        var forceFlag = force ?? false;
-        var errorsOnlyFlag = errorsOnly ?? false;
-
-        // A stuck EntitiesExtracting/EntitiesIngesting status left by an interrupted run can be
-        // overridden with ?force=true; an in-flight block ingestion (Processing) is never overridden.
-        var stuckEntityStatus = record.Status is IngestionStatus.EntitiesExtracting
-            or IngestionStatus.EntitiesIngesting;
-        if (record.Status == IngestionStatus.Processing || (stuckEntityStatus && !forceFlag))
-            return Results.Conflict("Book is currently processing.");
-
-        if (forceFlag && errorsOnlyFlag)
-            return Results.Problem(
-                "?force and ?errorsOnly are mutually exclusive.",
-                statusCode: StatusCodes.Status400BadRequest);
-
-        if (errorsOnlyFlag)
-        {
-            var bookSlug = CanonicalSlugFor(record);
-            var canonicalPath = Path.Combine(opts.Value.CanonicalDirectory, $"{bookSlug}.json");
-            if (!File.Exists(canonicalPath))
-                return Results.Conflict($"No canonical file found for {bookSlug}; run full extraction first.");
-        }
-
-        if (!errorsOnlyFlag)
-        {
-            var bookSlug = CanonicalSlugFor(record);
-            var canonicalPath = Path.Combine(opts.Value.CanonicalDirectory, $"{bookSlug}.json");
-            if (File.Exists(canonicalPath) && !forceFlag)
-                return Results.Conflict($"Canonical file already exists at {canonicalPath}. Use ?force=true to overwrite.");
-        }
-
-        if (!queue.TryEnqueue(new IngestionWorkItem(
-                IngestionWorkType.ExtractEntities, id,
-                Force: forceFlag, ErrorsOnly: errorsOnlyFlag)))
-            return Results.Conflict("Book is already queued for processing.");
-
-        return Results.Accepted($"/admin/books/{id}");
-    }
-
-    private static async Task<IResult> Reground(int id, RegroundService svc, CancellationToken ct, bool judge = false) =>
-        Results.Ok(await svc.RegroundAsync(id, judge, ct));
-
     private static async Task<IResult> Reconcile(RegistryReconcileService svc, CancellationToken ct) =>
         Results.Ok(new { created = await svc.ReconcileAsync(ct) });
 
@@ -417,126 +358,6 @@ public static partial class BooksAdminEndpoints
         return Results.Ok(result);
     }
 
-    private static async Task<IResult> BackfillEntities(
-        int id,
-        [FromQuery] string type,
-        [FromServices] IIngestionTracker tracker,
-        [FromServices] IReadOnlyDictionary<EntityType, EntityBackfillService> services,
-        [FromServices] CanonicalJsonLoader loader,
-        [FromServices] CanonicalJsonWriter writer,
-        CancellationToken ct)
-    {
-        if (string.Equals(type, "all", StringComparison.OrdinalIgnoreCase))
-            return await BackfillAllTypes(id, tracker, services, loader, writer, ct);
-
-        if (!TryResolveService(type, services, out var svc))
-            return UnsupportedType(type, services);
-
-        var record = await tracker.GetByIdAsync(id, ct);
-        if (record is null)
-            return Results.NotFound($"Book with id {id} not found");
-
-        var result = await svc.ComputeAsync(record, ct);
-
-        if (!result.HasSourceKey)
-            return Results.Problem(
-                $"Book has no fivetoolsSourceKey; {type} backfill requires an official 5etools source.",
-                statusCode: StatusCodes.Status400BadRequest);
-
-        if (result.CanonicalPath is null || !File.Exists(result.CanonicalPath))
-            return Results.Conflict($"No canonical file found for book {id}; run extraction first.");
-
-        if (result.ToAppend.Count > 0)
-        {
-            var file = await loader.LoadAsync(result.CanonicalPath, ct);
-            var merged = file.Entities.Concat(result.ToAppend).ToList();
-            await writer.WriteAsync(result.CanonicalPath, file with { Entities = merged }, ct);
-        }
-
-        return Results.Ok(new
-        {
-            backfilled = result.ToAppend.Select(e => e.Name).ToList(),
-            alreadyPresent = result.AlreadyPresent,
-            skippedProgrammatic = result.SkippedProgrammatic,
-        });
-    }
-
-    /// <summary>
-    /// Batch mode for <c>?type=all</c>: diffs EVERY registered <see cref="EntityBackfillService"/>
-    /// against a SINGLE canonical snapshot (each provider's <see cref="EntityBackfillService.ComputeAsync"/>
-    /// only reads; none of them write) and appends all gaps in ONE write. This exists to fix a
-    /// lost-update race: calling <c>backfill-entities?type=&lt;T&gt;</c> once per type (13x per book) does
-    /// a load→append→write of the WHOLE canonical each time, and rapid-fire writes on the WSL2 bind
-    /// mount (plus a read cache) can make a later request's load miss an earlier request's write —
-    /// silently dropping that type's appended entities. One write per book eliminates the race.
-    /// </summary>
-    private static async Task<IResult> BackfillAllTypes(
-        int id,
-        IIngestionTracker tracker,
-        IReadOnlyDictionary<EntityType, EntityBackfillService> services,
-        CanonicalJsonLoader loader,
-        CanonicalJsonWriter writer,
-        CancellationToken ct)
-    {
-        var record = await tracker.GetByIdAsync(id, ct);
-        if (record is null)
-            return Results.NotFound($"Book with id {id} not found");
-
-        var results = new List<EntityBackfillResult>();
-        foreach (var svc in services.Values)
-        {
-            var result = await svc.ComputeAsync(record, ct);
-
-            if (!result.HasSourceKey)
-                return Results.Problem(
-                    "Book has no fivetoolsSourceKey; all backfill requires an official 5etools source.",
-                    statusCode: StatusCodes.Status400BadRequest);
-
-            results.Add(result);
-        }
-
-        var canonicalPath = results.Count > 0 ? results[0].CanonicalPath : null;
-        if (canonicalPath is null || !File.Exists(canonicalPath))
-            return Results.Conflict($"No canonical file found for book {id}; run extraction first.");
-
-        var toAppend = results.SelectMany(r => r.ToAppend).ToList();
-        var alreadyPresent = results.Sum(r => r.AlreadyPresent);
-        var backfilledByType = results
-            .Where(r => r.ToAppend.Count > 0)
-            .ToDictionary(
-                r => r.ToAppend[0].Type.ToString(),
-                r => r.ToAppend.Select(e => e.Name).ToList());
-
-        if (toAppend.Count > 0)
-        {
-            var file = await loader.LoadAsync(canonicalPath, ct);
-            var merged = file.Entities.Concat(toAppend).ToList();
-
-            // Defensive dedup guard: providers are keyed by distinct EntityType so a cross-provider
-            // id collision shouldn't occur, but this protects the canonical from ever being written
-            // with a duplicate id (CanonicalJsonLoader would throw on load anyway).
-            var duplicateIds = merged
-                .GroupBy(e => e.Id, StringComparer.Ordinal)
-                .Where(g => g.Count() > 1)
-                .Select(g => g.Key)
-                .ToList();
-            if (duplicateIds.Count > 0)
-                return Results.Problem(
-                    $"Batch backfill would introduce duplicate entity ids: {string.Join(", ", duplicateIds)}.",
-                    statusCode: StatusCodes.Status409Conflict);
-
-            await writer.WriteAsync(canonicalPath, file with { Entities = merged }, ct);
-        }
-
-        return Results.Ok(new
-        {
-            backfilled = backfilledByType,
-            alreadyPresent,
-            skippedProgrammatic = results.Any(r => r.SkippedProgrammatic),
-        });
-    }
-
-
     private static async Task<IResult> FillFields(
         int id,
         [FromServices] IIngestionTracker tracker,
@@ -556,38 +377,6 @@ public static partial class BooksAdminEndpoints
             hasSourceKey = result.HasSourceKey,
             entitiesTouched = result.EntitiesTouched,
             filledByType = result.FilledByType.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
-        });
-    }
-
-    private static async Task<IResult> FlagUnknownEntities(
-        int id,
-        [FromQuery] string type,
-        [FromServices] IIngestionTracker tracker,
-        [FromServices] IReadOnlyDictionary<EntityType, EntityBackfillService> services,
-        [FromServices] CanonicalJsonWriter writer,
-        CancellationToken ct)
-    {
-        if (!TryResolveService(type, services, out var svc))
-            return UnsupportedType(type, services);
-
-        var record = await tracker.GetByIdAsync(id, ct);
-        if (record is null)
-            return Results.NotFound($"Book with id {id} not found");
-
-        var result = await svc.FlagUnknownAsync(record, writer, ct);
-
-        if (!result.HasSourceKey)
-            return Results.Problem(
-                $"Book has no fivetoolsSourceKey; {type} flagging requires an official 5etools source.",
-                statusCode: StatusCodes.Status400BadRequest);
-
-        if (result.CanonicalPath is null || !File.Exists(result.CanonicalPath))
-            return Results.Conflict($"No canonical file found for book {id}; run extraction first.");
-
-        return Results.Ok(new
-        {
-            flagged = result.Flagged,
-            flaggedCount = result.Flagged.Count,
         });
     }
 

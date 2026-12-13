@@ -69,10 +69,6 @@ X-Admin-Api-Key: {{adminKey}}
 POST {{baseUrl}}/admin/books/1/project-structured
 X-Admin-Api-Key: {{adminKey}}
 
-### Admin Books — Extract entities (LLM-driven; writes books/canonical/<book>.json). Initial run only. The background run FAILS (book marked failed) for a book whose canonical contains programmatic entities, even with force=true: use extract-programmatic. 409 if the book is already queued/processing, incl. a duplicate enqueue race.
-POST {{baseUrl}}/admin/books/1/extract-entities
-X-Admin-Api-Key: {{adminKey}}
-
 ### Admin Books — Extract entities PROGRAMMATICALLY (no LLM; drives the Python book-extractor service, replaces books/canonical/<slug>.json + its LLM sidecars, re-applies <slug>.overrides.json, then ingests into dnd_entities). Allow-list: only books the extractor is validated on (slugs phb14, mm14, dmg14, mpmm, mtf, ftd, bgg, vrgr, egw, erlw, ggr, scc, xge, tce, scag, elemental-evil-player-s-companion; 400 otherwise). Also purges prior 5etools-import points (file_hash 5etools:<KEY>) for the book. 202 {bookId}; 400 book not in the allow-list; 404 unknown book; 409 the book already has a canonical file (extraction is one-time per book; pass ?force=true to re-extract deliberately) or is already queued/running. If ingestion fails after the files were replaced, the new canonical file stays and the error log says so: retry with POST /admin/books/{id}/ingest-entities.
 POST {{baseUrl}}/admin/books/1/extract-programmatic
 X-Admin-Api-Key: {{adminKey}}
@@ -93,14 +89,6 @@ X-Admin-Api-Key: {{adminKey}}
 POST {{baseUrl}}/admin/books/1/sync-related-lore
 X-Admin-Api-Key: {{adminKey}}
 
-### Admin Books — Re-extract entities (force overwrite of existing canonical JSON)
-POST {{baseUrl}}/admin/books/1/extract-entities?force=true
-X-Admin-Api-Key: {{adminKey}}
-
-### Admin Books — Re-extract only failed entities (requires existing canonical JSON)
-POST {{baseUrl}}/admin/books/1/extract-entities?errorsOnly=true
-X-Admin-Api-Key: {{adminKey}}
-
 ### Admin Books — Entity recall check (official books only; ?type=Monster|Spell|MagicItem|God; report-only diff of canonical entities vs the 5etools roster — present/grounded/backfilled/missing/extra (split into extraOtherSource/extraUnknown), no write)
 GET {{baseUrl}}/admin/books/1/entity-recall?type=Monster
 X-Admin-Api-Key: {{adminKey}}
@@ -112,28 +100,8 @@ X-Admin-Api-Key: {{adminKey}}
 GET {{baseUrl}}/admin/books/1/coverage
 X-Admin-Api-Key: {{adminKey}}
 
-### Admin Books — Backfill missing entities from 5etools (single-type response: { "backfilled": ["Name", ...], "alreadyPresent": N, "skippedProgrammatic": bool }; programmatic books are skipped, never backfilled; official books only; ?type=Monster|Spell|MagicItem|God; fills parser gaps, appends dataSource:"5etools-backfill" entities). For MagicItem the roster also includes templated +N variants expanded from magicvariants.json (e.g. "+1 Longsword"), and Descriptions are richly flattened from 5etools entries (nested lists/tables/sub-entries, inline tags reduced to display text).
-POST {{baseUrl}}/admin/books/1/backfill-entities?type=MagicItem
-X-Admin-Api-Key: {{adminKey}}
-
-### Admin Books — Batch backfill ALL registered types in one call (?type=all; diffs every registered provider against a single canonical snapshot and writes ONCE, instead of one load-append-write per type — avoids a lost-update race from N rapid-fire per-type calls each doing their own load-append-write of the whole canonical). Response: { "backfilled": { "Feat": ["Alert"], "Condition": ["Prone"], ... }, "alreadyPresent": N, "skippedProgrammatic": false }. A book whose canonical contains dataSource:"programmatic" entities is never backfilled (skippedProgrammatic: true, nothing appended).
-POST {{baseUrl}}/admin/books/1/backfill-entities?type=all
-X-Admin-Api-Key: {{adminKey}}
-
 ### Admin Books — Fill missing structured fields on existing canonical entities from 5etools (official books only; fill-missing-only merge via the allowlist, never overwrites an extraction/human field, skips dataSource:"manual" entities; 409 if no canonical file exists yet)
 POST {{baseUrl}}/admin/books/1/fill-fields
-X-Admin-Api-Key: {{adminKey}}
-
-### Admin Books — Flag unknown extra entities for review (official books only; ?type=Monster|Spell|MagicItem|God; sets needsReview:true on canonical entities whose name matches no 5etools entity under any source — extraUnknown; never deletes, never touches extraOtherSource)
-POST {{baseUrl}}/admin/books/1/flag-unknown-entities?type=Monster
-X-Admin-Api-Key: {{adminKey}}
-
-### Admin Books — Re-ground NeedsReview entities (Tier 0/1 only; fast, no LLM judge)
-POST {{baseUrl}}/admin/books/1/reground-entities
-X-Admin-Api-Key: {{adminKey}}
-
-### Admin Books — Re-ground with the Tier 2 qwen3 judge (slow; promotes grounded, flags fabrications)
-POST {{baseUrl}}/admin/books/1/reground-entities?judge=true
 X-Admin-Api-Key: {{adminKey}}
 
 ### Admin Books — Metadata-only registry reconcile: for every BookCatalog entry with blocks already in dnd_blocks (Qdrant) but no IngestionRecord (e.g. after a DB reset that lost tracking rows), creates a best-effort record from the existing block count alone. No re-ingest, no re-embed, never touches an existing record. Returns the DisplayNames it created (empty on a no-op re-run).
@@ -233,19 +201,6 @@ Content-Type: application/json
 # needsReview: entities flagged for human review (name quality). Not errors — returns 200.
 # coverage: 5etools coverage below 100% per book (report + warn only — NEVER causes a 422; see GET /admin/books/{id}/coverage for the full per-type breakdown).
 POST {{baseUrl}}/admin/canonical/validate
-X-Admin-Api-Key: {{adminKey}}
-
-### Admin — Normalize entity names in canonical JSONs (title-case ALL-CAPS, flag OCR artifacts)
-# Response: { filesScanned, totalEntities, dryRun, changes: [{ file, titleCased, flagged, unchanged }] }
-POST {{baseUrl}}/admin/canonical/normalize
-X-Admin-Api-Key: {{adminKey}}
-
-### Admin — Normalize (dry-run — shows counts without writing files)
-POST {{baseUrl}}/admin/canonical/normalize?dryRun=true
-X-Admin-Api-Key: {{adminKey}}
-
-### Admin — Fix canonical entity types for a book using 5etools reference
-POST {{baseUrl}}/admin/canonical/fix-types?book=tce
 X-Admin-Api-Key: {{adminKey}}
 
 ### Admin — Rebuild global BM25 corpus statistics from the current ingested corpus (COR-15)
