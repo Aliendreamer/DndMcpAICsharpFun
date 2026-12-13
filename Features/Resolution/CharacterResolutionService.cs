@@ -741,14 +741,18 @@ public sealed class CharacterResolutionService(
                 _ => 0, // Heavy
             };
             baseAc = b + dexPart;
-            components.Add(new ResolvedComponent("armor", $"{armor.ArmorName} {b}", null));
+            components.Add(new ResolvedComponent("armor", $"{Equipment.MagicVariantName.Split(armor.ArmorName).Base} {b}", null));
             if (cat != ArmorCategory.Heavy)
                 components.Add(new ResolvedComponent("dex", Signed(dexPart), null));
         }
 
         var total = baseAc;
         if (armor.Shield) { total += 2; components.Add(new ResolvedComponent("shield", "+2", null)); }
-        if (armor.MagicBonus != 0) { total += armor.MagicBonus; components.Add(new ResolvedComponent("magic", Signed(armor.MagicBonus), null)); }
+        // Magic: the +N of the worn armour's name, the +N of a ticked shield found in the equipment, and the typed bonus
+        // of a hand-typed hero (an engine-managed hero keeps that field at 0: its bonus comes from the items).
+        var magic = ArmorCatalog.MagicBonusOf(armor.ArmorName ?? "")
+            + (armor.Shield ? Equipment.MagicVariantName.ShieldBonus(sheet.Equipment) : 0) + armor.MagicBonus;
+        if (magic != 0) { total += magic; components.Add(new ResolvedComponent("magic", Signed(magic), null)); }
 
         return new ResolvedFact("armor class", total.ToString(), components, "ok");
     }

@@ -40,17 +40,70 @@ else
 
         <div class="page-head">
             <h1>@_hero.Name</h1>
-            @if (!_editMode)
+        </div>
+        <p class="muted hero-subline">@HeroSummary.ClassLine(_hero.LatestSnapshot?.Sheet) · @(_hero.CampaignId is null ? $"Practice · {(_edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014")}" : _campaignName)</p>
+
+        @* One toolbar row above the tabs: Edit / Delete and the move control, or Save / Cancel while editing. *@
+        <div class="hero-toolbar">
+            @if (_editMode)
             {
-                <div class="page-head-actions">
-                    <button type="button" disabled="@_enteringEdit" @onclick="OpenEdit">@(_enteringEdit ? "Loading…" : "Edit")</button>
-                    @if (!_confirmDelete)
-                    {
-                        <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="StartDelete">Delete hero</button>
-                    }
-                </div>
+                @if (!_showSavePrompt)
+                {
+                    <button type="button" class="btn-primary" @onclick="ShowSavePrompt">Save Character</button>
+                    <button type="button" @onclick="CancelEdit">Cancel</button>
+                }
+            }
+            else
+            {
+                <button type="button" disabled="@_enteringEdit" @onclick="OpenEdit">@(_enteringEdit ? "Loading…" : "Edit")</button>
+                @if (!_confirmDelete)
+                {
+                    <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="StartDelete">Delete hero</button>
+                }
+                @if (_hero.CampaignId is null)
+                {
+                    <div class="hero-move">
+                        @if (_moveTargets.Count == 0)
+                        {
+                            <span class="muted">No @(_edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014") campaign to move this hero into yet.</span>
+                        }
+                        else
+                        {
+                            <label>Move to campaign
+                                <select value="@_moveTarget" disabled="@_busy" @onchange="e => _moveTarget = long.TryParse(e.Value?.ToString(), out var t) ? t : 0">
+                                    <option value="0">Choose…</option>
+                                    @foreach (var c in _moveTargets)
+                                    {
+                                        <option value="@c.Id">@c.Name</option>
+                                    }
+                                </select>
+                            </label>
+                            <button type="button" class="btn btn--ghost" disabled="@(_busy || _moveTarget == 0)" @onclick="MoveAsync">Move to campaign</button>
+                        }
+                        @if (_moveError is not null)
+                        {
+                            <p class="error" role="alert">@_moveError</p>
+                        }
+                    </div>
+                }
             }
         </div>
+        @if (_editMode && _showSavePrompt)
+        {
+            <div class="save-prompt">
+                <label>Session # <input type="number" @bind="_sessionNumber" /></label>
+                <label>Label <input @bind="_sessionLabel" placeholder="e.g. After Session 3" /></label>
+                @if (!string.IsNullOrEmpty(_saveError)) { <p class="error">@_saveError</p> }
+                <div class="save-prompt-buttons">
+                    <button type="button" @onclick="ConfirmSaveAsync">Save Snapshot</button>
+                    <button type="button" @onclick="HideSavePrompt">Cancel</button>
+                </div>
+            </div>
+        }
+        @if (_editMode && !_showSavePrompt && !string.IsNullOrEmpty(_saveError))
+        {
+            <p class="error" role="alert">@_saveError</p>
+        }
         @if (_confirmDelete)
         {
             <div class="hero-delete-confirm">
@@ -63,34 +116,6 @@ else
                     <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="DeleteAsync">Delete</button>
                     <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="CancelDelete">Cancel</button>
                 </div>
-            </div>
-        }
-        <p class="muted hero-subline">@HeroSummary.ClassLine(_hero.LatestSnapshot?.Sheet) · @(_hero.CampaignId is null ? $"Practice · {(_edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014")}" : _campaignName)</p>
-
-        @if (_hero.CampaignId is null && !_editMode)
-        {
-            <div class="hero-move">
-                @if (_moveTargets.Count == 0)
-                {
-                    <span class="muted">No @(_edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014") campaign to move this hero into yet.</span>
-                }
-                else
-                {
-                    <label>Move to campaign
-                        <select value="@_moveTarget" disabled="@_busy" @onchange="e => _moveTarget = long.TryParse(e.Value?.ToString(), out var t) ? t : 0">
-                            <option value="0">Choose…</option>
-                            @foreach (var c in _moveTargets)
-                            {
-                                <option value="@c.Id">@c.Name</option>
-                            }
-                        </select>
-                    </label>
-                    <button type="button" class="btn btn--ghost" disabled="@(_busy || _moveTarget == 0)" @onclick="MoveAsync">Move to campaign</button>
-                }
-                @if (_moveError is not null)
-                {
-                    <p class="error" role="alert">@_moveError</p>
-                }
             </div>
         }
 
@@ -330,7 +355,10 @@ else
                             </select>
                         </label>
                         <label class="checkbox-label">Shield <input type="checkbox" disabled="@(BasicsManaged && !_editSheet.WornArmor.Shield && !Breakdown.HasShield(_editSheet.Equipment))" @bind="_editSheet.WornArmor.Shield" /></label>
-                        <label>Armor Magic Bonus <input type="number" @bind="_editSheet.WornArmor.MagicBonus" /></label>
+                        @if (!BasicsManaged)
+                        {
+                            <label>Armor Magic Bonus <input type="number" @bind="_editSheet.WornArmor.MagicBonus" /></label>
+                        }
                         @if (BasicsManaged)
                         {
                             <div class="slot-box"><span class="muted">Speed<InfoTip Label="@($"speed {_editSheet.Speed} ft")" Text="@Breakdown.SpeedText(_editSheet)" /></span><b class="data">@_editSheet.Speed ft</b></div>
@@ -495,29 +523,6 @@ else
             </div>
             </div>
 
-            @* Edit actions *@
-            @if (_editMode)
-            {
-                <div class="edit-actions">
-                    @if (_showSavePrompt)
-                    {
-                        <div class="save-prompt">
-                            <label>Session # <input type="number" @bind="_sessionNumber" /></label>
-                            <label>Label <input @bind="_sessionLabel" placeholder="e.g. After Session 3" /></label>
-                            @if (!string.IsNullOrEmpty(_saveError)) { <p class="error">@_saveError</p> }
-                            <div class="save-prompt-buttons">
-                                <button type="button" @onclick="ConfirmSaveAsync">Save Snapshot</button>
-                                <button type="button" @onclick="HideSavePrompt">Cancel</button>
-                            </div>
-                        </div>
-                    }
-                    else
-                    {
-                        <button type="button" class="btn-primary" @onclick="ShowSavePrompt">Save Character</button>
-                        <button type="button" @onclick="CancelEdit">Cancel</button>
-                    }
-                </div>
-            }
         }
         else if (_tab == "Level up" && _hero.LatestSnapshot is not null)
         {
@@ -923,6 +928,7 @@ else
         var src = _hero!.LatestSnapshot?.Sheet ?? new CharacterSheet();
         _editSheet = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(src))!;
         _editSheet.WornArmor ??= new();
+        if (BasicsManaged) _editSheet.WornArmor.MagicBonus = 0; // read from the +N items instead
         await FillBreakdownsAsync();
         try
         {
@@ -1037,7 +1043,8 @@ else
     {
         // Classes, subclasses and levels of a hero with a level history are the history itself: kept as saved.
         DndMcpAICsharpFun.Features.LevelUp.HandEditSync.LockClasses(_editSheet, _hero?.LatestSnapshot?.Sheet);
-        if (BasicsManaged) _editSheet.ArmorClass = CurrentAc;
+        // An engine-managed hero's magic bonus comes from the +N items, never from the typed field.
+        if (BasicsManaged) { _editSheet.WornArmor.MagicBonus = 0; _editSheet.ArmorClass = CurrentAc; }
 
         try
         {

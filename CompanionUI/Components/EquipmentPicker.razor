@@ -43,6 +43,16 @@
                 <option value="@n">@n</option>
             }
         </select>
+        @if (MagicChoices.Count > 0)
+        {
+            <select aria-label="Magic" value="@_magic" @onchange="e => _magic = int.TryParse(e.Value?.ToString(), out var m) ? m : 0">
+                <option value="0">Magic: None</option>
+                @foreach (var b in MagicChoices)
+                {
+                    <option value="@b">+@b</option>
+                }
+            </select>
+        }
         <button type="button" class="btn btn--ghost" disabled="@(_item.Length == 0)" @onclick="Add">Add</button>
     </div>
 </div>
@@ -100,12 +110,30 @@
         _item = "";
     }
 
-    private void PickItem(string? item) => _item = item ?? "";
+    private void PickItem(string? item)
+    {
+        _item = item ?? "";
+        _magic = 0;
+    }
+
+    private int _magic;
+
+    /// <summary>The +N bonuses the books offer for the chosen item when it is a mundane armour, shield or weapon.</summary>
+    private IReadOnlyList<int> MagicChoices =>
+        _item.Length > 0
+        && Catalog.FirstOrDefault(i => string.Equals(i.Name, _item, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(i.Category, _type, StringComparison.OrdinalIgnoreCase))?.PlusKind is { } kind
+            ? EquipmentCatalog.BonusesFor(Catalog, kind)
+            : [];
+
+    /// <summary>The equipment entry for the chosen item and magic bonus ("Plate Armor +1").</summary>
+    internal static string EntryName(string item, int magic) => MagicVariantName.Compose(item, magic);
 
     private void Add()
     {
         if (_item.Length == 0) return;
-        Values.Add(_item);
+        Values.Add(EntryName(_item, MagicChoices.Contains(_magic) ? _magic : 0));
         _item = "";
+        _magic = 0;
     }
 }

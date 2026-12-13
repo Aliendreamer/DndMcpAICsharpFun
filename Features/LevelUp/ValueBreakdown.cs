@@ -262,12 +262,21 @@ internal static class ValueBreakdown
         equipment.Any(e => e.Equals(name, StringComparison.OrdinalIgnoreCase)
             || e.StartsWith(name + " ", StringComparison.OrdinalIgnoreCase) || e.StartsWith(name + ",", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The armour the hero carries (it is in the equipment list), plus the one worn now so it is never lost.</summary>
+    /// <summary>The armour the hero carries (it is in the equipment list), plus the one worn now so it is never lost.
+    /// A magic one keeps its bonus: equipment "Plate Armor +2" gives the option "Plate +2".</summary>
     public static IReadOnlyList<string> ArmorOptions(IEnumerable<string> equipment, string? worn)
     {
         var list = equipment.ToList();
-        return [.. Resolution.ArmorCatalog.Names.Where(n =>
-            Has(list, n) || string.Equals(n, worn, StringComparison.OrdinalIgnoreCase))];
+        var options = new List<string>();
+        foreach (var n in Resolution.ArmorCatalog.Names)
+        {
+            foreach (var e in list.Where(e => Has([e], n)).Select(e => Equipment.MagicVariantName.Split(e).Bonus).Distinct().Order())
+                options.Add(Equipment.MagicVariantName.Compose(n, e));
+            if (worn is not null && Equipment.MagicVariantName.Split(worn).Base.Equals(n, StringComparison.OrdinalIgnoreCase)
+                && !options.Contains(worn, StringComparer.OrdinalIgnoreCase))
+                options.Add(worn);
+        }
+        return options;
     }
 
     public static bool HasShield(IEnumerable<string> equipment) => Has(equipment, "Shield");

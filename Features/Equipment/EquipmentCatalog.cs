@@ -17,7 +17,17 @@ namespace DndMcpAICsharpFun.Features.Equipment;
 /// book's "simple" / "martial" value of a weapon; <c>Magic</c> is true for a magic item.</summary>
 public sealed record CatalogItem(
     string Name, string Category, string Rarity, string Source, string? WeaponCategory = null, bool Magic = false,
-    bool RequiresAttunement = false);
+    bool RequiresAttunement = false, IReadOnlyList<int>? Bonuses = null)
+{
+    /// <summary>The kind ("Armor", "Shield" or "Weapon") of a mundane armour, shield or weapon the picker may add a +N to;
+    /// null for anything else (magic items, tools, gear).</summary>
+    public string? PlusKind =>
+        Magic || !string.Equals(Rarity, "Mundane", StringComparison.OrdinalIgnoreCase) ? null
+        : Category.Contains("Shield", StringComparison.OrdinalIgnoreCase) ? "Shield"
+        : Category.Contains("Armor", StringComparison.OrdinalIgnoreCase) ? "Armor"
+        : Category.Contains("Weapon", StringComparison.OrdinalIgnoreCase) ? "Weapon"
+        : null;
+}
 
 /// <summary>Every item of an edition the hero editor can offer, read from the ingested books.</summary>
 public interface IEquipmentCatalog
@@ -96,10 +106,28 @@ public sealed class EquipmentCatalog(
             if (category is null) continue;
             if (!seen.Add((e.Name.Trim().ToLowerInvariant(), category.ToLowerInvariant()))) continue;
             result.Add(new CatalogItem(e.Name.Trim(), category, RarityOf(e.Fields), e.SourceBook,
-                String(e.Fields, "weaponCategory"), e.Type == EntityType.MagicItem, NeedsAttunement(e.Fields)));
+                String(e.Fields, "weaponCategory"), e.Type == EntityType.MagicItem, NeedsAttunement(e.Fields),
+                e.Type == EntityType.MagicItem ? VariantBonuses(e.Fields) : null));
         }
         return result;
     }
+
+    // The +N bonuses a generic item ("Armor, +1, +2, or +3") lists in fields.variants, ascending; null when it lists none.
+    private static IReadOnlyList<int>? VariantBonuses(JsonElement fields)
+    {
+        if (fields.ValueKind != JsonValueKind.Object || !fields.TryGetProperty("variants", out var v)
+            || v.ValueKind != JsonValueKind.Array) return null;
+        var bonuses = v.EnumerateArray()
+            .Where(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("bonus", out var b) && b.ValueKind == JsonValueKind.Number)
+            .Select(x => x.GetProperty("bonus").GetInt32()).Where(b => b > 0).Distinct().Order().ToList();
+        return bonuses.Count == 0 ? null : bonuses;
+    }
+
+    /// <summary>The +N bonuses the books offer for a kind of item ("Armor", "Shield" or "Weapon"), read from the generic
+    /// "Armor, +1, +2, or +3" magic items; empty when the catalog has none.</summary>
+    public static IReadOnlyList<int> BonusesFor(IEnumerable<CatalogItem> catalog, string kind) =>
+        catalog.Where(i => i.Magic && i.Bonuses is not null && i.Name.StartsWith(kind + ",", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(i => i.Bonuses!).Distinct().Order().ToList();
 
     // reqAttune is true, or the text of who may attune ("by a wizard").
     private static bool NeedsAttunement(JsonElement fields) =>

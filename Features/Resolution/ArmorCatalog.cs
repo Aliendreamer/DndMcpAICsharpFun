@@ -33,6 +33,10 @@ public static class ArmorCatalog
         "Ring Mail", "Chain Mail", "Splint", "Plate",
     ];
 
+    /// <summary>The armour of a name; a "+N" suffix ("Plate +2") is ignored here (see <see cref="MagicBonusOf"/>).</summary>
     public static (int BaseAc, ArmorCategory Category)? Lookup(string name) =>
-        Map.TryGetValue(name, out var v) ? v : null;
+        Map.TryGetValue(Equipment.MagicVariantName.Split(name).Base, out var v) ? v : null;
+
+    /// <summary>The magic bonus a worn armour name carries ("Plate +2" gives 2); 0 for a plain name or an unknown bonus.</summary>
+    public static int MagicBonusOf(string name) => Equipment.MagicVariantName.Split(name).Bonus;
 }
