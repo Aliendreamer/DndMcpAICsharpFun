@@ -2,6 +2,7 @@
 
 - Status: Accepted (with a known consistency caveat)
 - Date: 2026-07-02
+- Update 2026-12-13: the LLM extraction phase was removed (change remove-legacy-llm-extraction); only the programmatic extractor remains.
 - Audit reference: STR-05
 
 ## Context

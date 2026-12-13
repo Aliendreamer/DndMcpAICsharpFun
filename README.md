@@ -15,7 +15,7 @@ The ingestion pipeline uses [Marker](https://github.com/VikParuchuri/marker) (ru
 
 What exists today is **flat retrieval over book content**. Reaching the companion-agent goal needs additional layers:
 
-- **Tier-3 structured extraction** — per-content-type entity records with full progression data (Class.featuresByLevel, Subclass progression, Spell scaling, Monster CR/type/keywords, Background skill profs, Race traits, Feats with prereqs, Magic Item rarity tiers). Likely a one-time LLM extraction pass per book producing a checked-in canonical JSON artifact.
+- **Tier-3 structured extraction** — per-content-type entity records with full progression data (Class.featuresByLevel, Subclass progression, Spell scaling, Monster CR/type/keywords, Background skill profs, Race traits, Feats with prereqs, Magic Item rarity tiers). Produced per book by the programmatic extractor into a checked-in canonical JSON artifact.
 - **Rule procedures** — encounter XP budgets, multiclass prerequisites, spell-slot tables, ability score generation. Some as code (deterministic math), some as curated reference text the agent reasons over.
 - **Setting / source tagging** — tag entities by setting (Eberron, Forgotten Realms, etc.) so queries like "Eberron gods" filter correctly.
 - **MCP server** — expose retrieval, structured queries, and rule procedures as MCP tools an agent can call. HTTP transport for mobile-app and bot consumers.
@@ -182,7 +182,7 @@ Sign-in is the Keycloak realm `Dnd` in the PersonalCommandCenter stack:
 
 ### Ollama chat model (qwen3:8b)
 
-Entity extraction uses a local Ollama model (`qwen3:8b`). The `ollama-pull` service in docker-compose pulls it automatically on first start. To pull manually:
+The chat uses a local Ollama model (`qwen3:8b`). The `ollama-pull` service in docker-compose pulls it automatically on first start. To pull manually:
 
 ```bash
 docker compose run --rm ollama-pull
