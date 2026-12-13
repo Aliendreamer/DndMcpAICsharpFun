@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 
 using Xunit;
@@ -186,7 +187,33 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         ctx.FunMode.Should().BeTrue();
         ctx.Draft.Layout.Special.Should().BeEmpty();
+
+        // The stored row itself no longer holds the picks (not merely hidden on read).
+        await using (var db = pg.NewContext())
+            (await db.Bastions.AsNoTracking().SingleAsync(b => b.Id == ctx.Saved.Id, Ct)).Layout.Special.Should().BeEmpty();
+
+        // Relinking does not bring them back; the list count follows.
+        (await svc.LinkHeroAsync(ctx, wizard, 1)).Should().BeNull();
+        ctx.Draft.Layout.Special.Should().BeEmpty();
         (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!.Draft.Layout.Special.Should().BeEmpty();
+        (await svc.ListAsync(1, Ct)).Single().SpecialUsed.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Name_IsValidatedInTheService()
+    {
+        var svc = Svc();
+        var tooLong = new string('x', 81);
+
+        (await svc.CreateAsync(1, tooLong)).Should().BeNull();
+        (await svc.CreateAsync(1, new string('x', 80))).Should().NotBeNull();
+
+        var ctx = await NewAsync();
+        ctx.Draft.Name = tooLong;
+        (await svc.SaveAsync(ctx, 1)).Should().Contain("80");
+        ctx.Draft.Name = " ";
+        (await svc.SaveAsync(ctx, 1)).Should().Contain("name");
+        (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!.Saved.Name.Should().Be("Keep");
     }
 
     [Fact]

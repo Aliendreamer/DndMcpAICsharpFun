@@ -89,7 +89,7 @@
             var created = await Svc.CreateAsync(_userId, _name);
             if (created is null)
             {
-                _error = "Give the Bastion a name.";
+                _error = BastionService.ValidateName(_name);
                 return;
             }
             // Straight into edit mode: the two free basic facilities come first.

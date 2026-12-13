@@ -9,10 +9,10 @@ namespace DndMcpAICsharpFun.Features.Bastions;
 /// Another user's id behaves as not found.</summary>
 public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
 {
-    public async Task<Bastion> CreateAsync(long userId, string name)
+    public async Task<Bastion> CreateAsync(long userId, string name, int funLevel = 0)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var bastion = new Bastion { UserId = userId, Name = name, CreatedAt = time.GetUtcNow().UtcDateTime };
+        var bastion = new Bastion { UserId = userId, Name = name, FunLevel = funLevel, CreatedAt = time.GetUtcNow().UtcDateTime };
         db.Bastions.Add(bastion);
         await db.SaveChangesAsync();
         return bastion;

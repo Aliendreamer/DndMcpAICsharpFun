@@ -95,7 +95,7 @@ public sealed class BastionService(
             var ctx = Build(b, await bastions.ListHeroIdsAsync(b.Id, userId), allHeroes, campaignNames, facilities, rules);
             rows.Add(new BastionSummary(
                 b.Id, b.Name, ctx.Heroes.Select(h => h.Name).ToList(), ctx.CampaignName,
-                b.Layout.Special.Count, ctx.Plan.Slots.Sum(s => s.Total)));
+                ctx.Plan.Slots.Sum(s => s.Used), ctx.Plan.Slots.Sum(s => s.Total)));
         }
         return rows;
     }
@@ -103,11 +103,17 @@ public sealed class BastionService(
     /// <summary>Creates a Bastion in fun mode at level 5 with nothing picked yet; null when the name is blank.</summary>
     public async Task<Bastion?> CreateAsync(long userId, string name)
     {
-        if (string.IsNullOrWhiteSpace(name)) return null;
-        var created = await bastions.CreateAsync(userId, name.Trim());
-        created.FunLevel = MinFunLevel;
-        await bastions.SaveAsync(created, userId);
-        return created;
+        if (ValidateName(name) is not null) return null;
+        return await bastions.CreateAsync(userId, name.Trim(), MinFunLevel);
+    }
+
+    public const int MaxNameLength = 80;
+
+    /// <summary>Why a Bastion name is refused (blank or over 80 characters), or null when it is fine.</summary>
+    public static string? ValidateName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "The Bastion needs a name.";
+        return name.Trim().Length > MaxNameLength ? $"The name can be at most {MaxNameLength} characters." : null;
     }
 
     /// <summary>The Bastion with its heroes, book data and plan; null when it is not the user's.</summary>
@@ -337,7 +343,7 @@ public sealed class BastionService(
     public async Task<string?> SaveAsync(BastionContext ctx, long userId)
     {
         var draft = ctx.Draft;
-        if (string.IsNullOrWhiteSpace(draft.Name)) return "The Bastion needs a name.";
+        if (ValidateName(draft.Name) is { } nameError) return nameError;
         draft.Name = draft.Name.Trim();
         Prune(draft, ctx.Heroes.Select(h => h.Id).ToHashSet());
         var changes = Describe(ctx.Saved, draft, ctx.Facilities);

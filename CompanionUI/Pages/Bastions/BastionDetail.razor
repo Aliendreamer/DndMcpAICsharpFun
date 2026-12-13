@@ -19,7 +19,17 @@
 }
 else if (_ctx is null)
 {
-    <p>Loading...</p>
+    @if (_loadFailed)
+    {
+        <div class="hero-detail">
+            <Breadcrumbs Items="@([("Bastions", "/bastions"), ("Error", null)])" />
+            <p class="error" role="alert">The Bastion couldn't be loaded. Reload the page to try again.</p>
+        </div>
+    }
+    else
+    {
+        <p>Loading...</p>
+    }
 }
 else
 {
@@ -381,6 +391,7 @@ else
     private long _loadedId = -1;
     private bool _loadedEdit;
     private bool _notFound;
+    private bool _loadFailed;
     private bool _editMode;
     private bool _busy;
     private bool _confirmDelete;
@@ -410,6 +421,7 @@ else
         _loadedId = Id;
         _loadedEdit = Edit;
         _error = null;
+        _loadFailed = false;
         _popup = null;
         _unlinkConfirm = 0;
         _confirmDelete = false;
@@ -420,19 +432,29 @@ else
             _tab = "Facilities";
         }
         var id = Id;
-        var ctx = await Svc.LoadAsync(id, _userId);
-        if (id != Id) return;
-        if (ctx is null)
+        try
         {
-            _notFound = true;
-            return;
+            var ctx = await Svc.LoadAsync(id, _userId);
+            if (id != Id) return;
+            if (ctx is null)
+            {
+                _notFound = true;
+                return;
+            }
+            _ctx = ctx;
+            _editMode = Edit;
+            if (_editMode)
+            {
+                _campaignChoices = await Svc.CampaignChoicesAsync(_userId);
+                _linkable = await Svc.LinkableHeroesAsync(ctx, _userId);
+            }
         }
-        _ctx = ctx;
-        _editMode = Edit;
-        if (_editMode)
+        catch (Exception)
         {
-            _campaignChoices = await Svc.CampaignChoicesAsync(_userId);
-            _linkable = await Svc.LinkableHeroesAsync(ctx, _userId);
+            // Let the next parameter set retry the load.
+            _loadedId = -1;
+            _loadedEdit = false;
+            _loadFailed = true;
         }
     }
 
