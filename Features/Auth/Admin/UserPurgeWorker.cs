@@ -11,6 +11,11 @@ public sealed class UserPurgeWorker(
     private static readonly TimeSpan DefaultStartDelay = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan Interval = TimeSpan.FromHours(24);
 
+    private int _passes;
+
+    /// <summary>How many passes have completed (a signal for tests).</summary>
+    public int Passes => Volatile.Read(ref _passes);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -20,6 +25,7 @@ public sealed class UserPurgeWorker(
             do
             {
                 await RunOnceAsync(stoppingToken);
+                Interlocked.Increment(ref _passes);
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }

@@ -8,6 +8,7 @@ using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
@@ -23,6 +24,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero));
     private readonly IKeycloakAdminClient _kc = Substitute.For<IKeycloakAdminClient>();
+    private readonly CapturingLogger<UserPurgeService> _log = new();
     private UserRepository _repo = null!;
     private UserPurgeService _svc = null!;
 
@@ -32,7 +34,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         var dbf = new TestDb(pg);
         _repo = new UserRepository(dbf, _clock);
         var status = new UserStatusCache(_repo, new FusionCache(new FusionCacheOptions()));
-        _svc = new UserPurgeService(dbf, _kc, status, NullLogger<UserPurgeService>.Instance);
+        _svc = new UserPurgeService(dbf, _kc, status, _clock, _log);
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -110,6 +112,10 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = pg.NewContext();
         var bBefore = await Counts(db, b);
         bBefore.Should().OnlyContain(c => c > 0, "every kind of row is seeded for B");
+        var aBefore = await Counts(db, a);
+        aBefore.Should().OnlyContain(c => c > 0, "every kind of row is seeded for A");
+        (aBefore.Length + 1).Should().Be(UserPurgeService.CoveredEntityTypes.Count,
+            "Counts covers every covered type except the user row itself");
 
         var purged = await _svc.PurgeAsync(a, Ct);
 
@@ -134,14 +140,53 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Keycloak_failure_after_commit_is_logged_and_the_rows_stay_gone()
+    public async Task Purge_skips_user_restored_before_purge()
     {
         var a = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
-        _kc.DeleteUserAsync("kc-a", Arg.Any<CancellationToken>()).ThrowsAsync(new KeycloakAdminException("down"));
+        await SeedRows(a);
+        await using var db = pg.NewContext();
+        await db.Users.Where(u => u.Id == a).ExecuteUpdateAsync(s => s.SetProperty(u => u.Status, UserStatus.Active), Ct);
+        var before = await Counts(db, a);
 
-        (await _svc.PurgeAsync(a, Ct)).Should().BeTrue();
+        (await _svc.PurgeAsync(a, Ct)).Should().BeFalse();
 
-        (await _repo.GetAsync(a, Ct)).Should().BeNull();
+        (await Counts(db, a)).Should().Equal(before);
+        before.Should().OnlyContain(c => c > 0);
+        await _kc.DidNotReceiveWithAnyArgs().DeleteUserAsync(default!, Ct);
+    }
+
+    [Fact]
+    public async Task Purge_skips_user_whose_purge_date_is_in_the_future()
+    {
+        var a = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(1));
+        await SeedRows(a);
+        await using var db = pg.NewContext();
+        var before = await Counts(db, a);
+
+        (await _svc.PurgeAsync(a, Ct)).Should().BeFalse();
+
+        (await Counts(db, a)).Should().Equal(before);
+        (await _repo.GetAsync(a, Ct)).Should().NotBeNull();
+        await _kc.DidNotReceiveWithAnyArgs().DeleteUserAsync(default!, Ct);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Keycloak_failure_keeps_all_local_rows_and_user_stays_deleted(bool adminException)
+    {
+        var a = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        await SeedRows(a);
+        await using var db = pg.NewContext();
+        var before = await Counts(db, a);
+        Exception failure = adminException ? new KeycloakAdminException("down") : new InvalidOperationException("boom");
+        _kc.DeleteUserAsync("kc-a", Arg.Any<CancellationToken>()).ThrowsAsync(failure);
+
+        (await _svc.PurgeAsync(a, Ct)).Should().BeFalse();
+
+        (await Counts(db, a)).Should().Equal(before);
+        (await _repo.GetAsync(a, Ct))!.Status.Should().Be(UserStatus.Deleted);
+        _log.Messages.Should().Contain(m => m.Contains("kc-a") && m.Contains(a.ToString()));
     }
 
     [Fact]
@@ -149,6 +194,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var db = pg.NewContext();
 
+        var all = db.Model.GetEntityTypes().Select(t => t.ClrType).ToList();
         var withUserId = db.Model.GetEntityTypes()
             .Where(t => t.FindProperty("UserId") is not null)
             .Select(t => t.ClrType)
@@ -157,6 +203,10 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         withUserId.Should().NotBeEmpty();
         withUserId.Should().OnlyContain(t => UserPurgeService.CoveredEntityTypes.Contains(t),
             "a per-user table missing from the purge would leak data after the account is deleted");
+        all.Should().OnlyContain(
+            t => UserPurgeService.CoveredEntityTypes.Contains(t) || UserPurgeService.GlobalEntityTypes.Contains(t),
+            "every entity must be classified as purged (CoveredEntityTypes) or holding no user data (GlobalEntityTypes)");
+        UserPurgeService.CoveredEntityTypes.Overlaps(UserPurgeService.GlobalEntityTypes).Should().BeFalse();
     }
 
     [Fact]
@@ -181,7 +231,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
     {
         var worker = new UserPurgeWorker(_repo, _svc, _clock, NullLogger<UserPurgeWorker>.Instance, TimeSpan.Zero);
         await worker.StartAsync(Ct);
-        await Task.Delay(300, Ct);
+        await WaitUntil(() => Task.FromResult(worker.Passes >= 1));
         var next = await SeedDeletedUser("kc-next", _clock.GetUtcNow().AddHours(1));
 
         _clock.Advance(TimeSpan.FromHours(24));
@@ -201,9 +251,29 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         await worker.RunOnceAsync(Ct);
 
-        (await _repo.GetAsync(first, Ct)).Should().BeNull("its rows were committed before Keycloak threw");
+        (await _repo.GetAsync(first, Ct))!.Status.Should().Be(UserStatus.Deleted, "Keycloak failed, so it is retried next run");
         (await _repo.GetAsync(second, Ct)).Should().BeNull();
         await _kc.Received(1).DeleteUserAsync("kc-2", Arg.Any<CancellationToken>());
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        private readonly List<string> _messages = [];
+
+        public IReadOnlyList<string> Messages
+        {
+            get { lock (_messages) return [.. _messages]; }
+        }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            lock (_messages) _messages.Add(formatter(state, exception));
+        }
     }
 
     private static async Task WaitUntil(Func<Task<bool>> condition)
