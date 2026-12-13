@@ -1,0 +1,237 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Auth.Admin;
+using DndMcpAICsharpFun.Tests.Persistence;
+
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+
+using ZiggyCreatures.Caching.Fusion;
+
+namespace DndMcpAICsharpFun.Tests.Auth;
+
+[Collection("postgres")]
+public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero));
+    private readonly IKeycloakAdminClient _kc = Substitute.For<IKeycloakAdminClient>();
+    private UserRepository _repo = null!;
+    private UserStatusCache _status = null!;
+    private UserAdminService _svc = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        await pg.ResetAsync();
+        _repo = new UserRepository(new TestDb(pg), _clock);
+        _status = new UserStatusCache(_repo, new FusionCache(new FusionCacheOptions()));
+        _svc = new UserAdminService(_repo, _kc, _status, _clock, NullLogger<UserAdminService>.Instance);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private Task<long> Seed(string subject, string name) => _repo.CreateLinkedAsync(subject, name, null, Ct);
+
+    [Fact]
+    public async Task List_flags_admins_from_one_role_call_and_hides_service_users()
+    {
+        var a = await Seed("s1", "alice");
+        await Seed("s2", "bob");
+        await _repo.CreateAsync("eval", Ct);
+        _kc.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Ct).Returns(new HashSet<string> { "s1" });
+
+        var list = await _svc.ListAsync(Ct);
+
+        list.Select(x => x.Username).Should().Equal("alice", "bob");
+        list.Single(x => x.Id == a).IsAdmin.Should().BeTrue();
+        list.Single(x => x.Username == "bob").IsAdmin.Should().BeFalse();
+        await _kc.Received(1).GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Ct);
+    }
+
+    [Fact]
+    public async Task Create_makes_keycloak_and_local_rows_and_sends_email()
+    {
+        _kc.CreateUserAsync("alice", "a@x.test", Ct).Returns("kc-1");
+
+        var r = await _svc.CreateAsync("alice", "a@x.test", Ct);
+
+        r.Outcome.Should().Be(UserAdminOutcome.Created);
+        var u = await _repo.FindBySubjectAsync("kc-1", Ct);
+        u!.Username.Should().Be("alice");
+        u.Status.Should().Be(UserStatus.Active);
+        await _kc.Received(1).SendUpdatePasswordEmailAsync("kc-1", Ct);
+    }
+
+    [Fact]
+    public async Task Create_email_failure_still_creates()
+    {
+        _kc.CreateUserAsync("alice", "a@x.test", Ct).Returns("kc-1");
+        _kc.SendUpdatePasswordEmailAsync("kc-1", Ct).ThrowsAsync(new KeycloakAdminException("smtp down"));
+
+        var r = await _svc.CreateAsync("alice", "a@x.test", Ct);
+
+        r.Outcome.Should().Be(UserAdminOutcome.CreatedEmailFailed);
+        (await _repo.FindBySubjectAsync("kc-1", Ct)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Create_conflict_is_reported_and_nothing_is_linked()
+    {
+        _kc.CreateUserAsync("alice", "a@x.test", Ct).ThrowsAsync(new KeycloakConflictException("exists"));
+        _kc.FindUserIdByUsernameAsync("alice", Ct).Returns("kc-9");
+
+        var r = await _svc.CreateAsync("alice", "a@x.test", Ct);
+
+        r.Outcome.Should().Be(UserAdminOutcome.Conflict);
+        (await _repo.ListAccountsAsync(Ct)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_keycloak_failure_returns_failed_and_creates_nothing()
+    {
+        _kc.CreateUserAsync("alice", "a@x.test", Ct).ThrowsAsync(new KeycloakAdminException("unreachable"));
+
+        var r = await _svc.CreateAsync("alice", "a@x.test", Ct);
+
+        r.Outcome.Should().Be(UserAdminOutcome.Failed);
+        r.Message.Should().Contain("unreachable");
+        (await _repo.ListAccountsAsync(Ct)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Disable_then_enable_round_trips_and_evicts_cache()
+    {
+        var id = await Seed("s1", "alice");
+        (await _status.IsActiveAsync(id, Ct)).Should().BeTrue();
+
+        var r = await _svc.DisableAsync(id, actingUserId: 999, Ct);
+
+        r.Outcome.Should().Be(UserAdminOutcome.Ok);
+        (await _repo.GetStatusAsync(id, Ct)).Should().Be(UserStatus.Disabled);
+        (await _status.IsActiveAsync(id, Ct)).Should().BeFalse();
+        Received.InOrder(() =>
+        {
+            _kc.SetEnabledAsync("s1", false, Arg.Any<CancellationToken>());
+            _kc.LogoutAsync("s1", Arg.Any<CancellationToken>());
+        });
+
+        (await _svc.EnableAsync(id, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+        (await _repo.GetStatusAsync(id, Ct)).Should().Be(UserStatus.Active);
+        (await _status.IsActiveAsync(id, Ct)).Should().BeTrue();
+        await _kc.Received(1).SetEnabledAsync("s1", true, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Admin_cannot_disable_self()
+    {
+        var id = await Seed("s1", "alice");
+
+        var r = await _svc.DisableAsync(id, actingUserId: id, Ct);
+
+        r.Outcome.Should().Be(UserAdminOutcome.Refused);
+        (await _repo.GetStatusAsync(id, Ct)).Should().Be(UserStatus.Active);
+        await _kc.DidNotReceiveWithAnyArgs().SetEnabledAsync(default!, default, Ct);
+    }
+
+    [Fact]
+    public async Task Admin_cannot_delete_self_or_remove_own_admin()
+    {
+        var id = await Seed("s1", "alice");
+
+        (await _svc.DeleteAsync(id, id, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
+        (await _svc.SetAdminAsync(id, false, id, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
+        (await _repo.GetStatusAsync(id, Ct)).Should().Be(UserStatus.Active);
+        await _kc.DidNotReceiveWithAnyArgs().RemoveRealmRoleAsync(default!, default!, Ct);
+    }
+
+    [Fact]
+    public async Task Keycloak_failure_leaves_status_unchanged()
+    {
+        var id = await Seed("s1", "alice");
+        _kc.SetEnabledAsync("s1", false, Arg.Any<CancellationToken>()).ThrowsAsync(new KeycloakAdminException("down"));
+
+        var r = await _svc.DisableAsync(id, 999, Ct);
+
+        r.Outcome.Should().Be(UserAdminOutcome.Failed);
+        r.Message.Should().Contain("down");
+        (await _repo.GetStatusAsync(id, Ct)).Should().Be(UserStatus.Active);
+    }
+
+    [Fact]
+    public async Task Delete_sets_purge_date_six_months_later()
+    {
+        var id = await Seed("s1", "bob");
+
+        var r = await _svc.DeleteAsync(id, 999, Ct);
+
+        r.Outcome.Should().Be(UserAdminOutcome.Ok);
+        var u = await _repo.GetAsync(id, Ct);
+        u!.Status.Should().Be(UserStatus.Deleted);
+        u.DeletedAt.Should().Be(_clock.GetUtcNow());
+        u.PurgeAfter.Should().Be(new DateTimeOffset(2027, 6, 14, 9, 0, 0, TimeSpan.Zero));
+        await _kc.Received(1).LogoutAsync("s1", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Restore_returns_deleted_to_active_and_clears_dates()
+    {
+        var id = await Seed("s1", "bob");
+        await _svc.DeleteAsync(id, 999, Ct);
+
+        var r = await _svc.RestoreAsync(id, Ct);
+
+        r.Outcome.Should().Be(UserAdminOutcome.Ok);
+        var u = await _repo.GetAsync(id, Ct);
+        u!.Status.Should().Be(UserStatus.Active);
+        u.DeletedAt.Should().BeNull();
+        u.PurgeAfter.Should().BeNull();
+        await _kc.Received(1).SetEnabledAsync("s1", true, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Restore_of_non_deleted_is_refused()
+    {
+        var id = await Seed("s1", "bob");
+
+        (await _svc.RestoreAsync(id, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
+    }
+
+    [Fact]
+    public async Task Row_without_subject_is_refused()
+    {
+        var id = await _repo.CreateAsync("eval", Ct);
+
+        (await _svc.DisableAsync(id, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
+        (await _svc.SendPasswordResetAsync(id, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
+    }
+
+    [Fact]
+    public async Task Password_reset_and_temporary_password_call_keycloak()
+    {
+        var id = await Seed("s1", "alice");
+
+        (await _svc.SendPasswordResetAsync(id, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+        (await _svc.SetTemporaryPasswordAsync(id, "Tmp-pass-1", Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+
+        await _kc.Received(1).SendUpdatePasswordEmailAsync("s1", Arg.Any<CancellationToken>());
+        await _kc.Received(1).SetTemporaryPasswordAsync("s1", "Tmp-pass-1", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetAdmin_adds_and_removes_the_realm_role()
+    {
+        var id = await Seed("s1", "alice");
+
+        (await _svc.SetAdminAsync(id, true, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+        (await _svc.SetAdminAsync(id, false, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+
+        await _kc.Received(1).AddRealmRoleAsync("s1", KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>());
+        await _kc.Received(1).RemoveRealmRoleAsync("s1", KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>());
+    }
+}
