@@ -751,13 +751,13 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 .hero-subline { margin-top: calc(var(--s2) * -1); overflow-wrap: anywhere; }
 
 /* secondary look for every un-classed button on the sheet; .btn, .btn-primary, .btn-danger, tabs and history rows opt out */
-.hero-detail button:not(.btn):not(.btn-primary):not(.btn-danger):not(.page-tab):not(.history-item):not(.back-link):not(.chip-x):not(.chip-text--button):not(.spell-close) {
+.hero-detail button:not(.btn):not(.btn-primary):not(.btn-danger):not(.page-tab):not(.history-item):not(.back-link):not(.chip-x):not(.chip-text--button):not(.spell-close):not(.info-tip-btn) {
     display: inline-flex; align-items: center; gap: var(--s2);
     border: 1px solid var(--border); border-radius: var(--r-md);
     padding: 8px 14px; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
     background: var(--surface-2); color: var(--text); transition: filter .12s ease;
 }
-.hero-detail button:not(.btn):not(.btn-primary):not(.btn-danger):not(.page-tab):not(.history-item):not(.back-link):not(.chip-x):not(.chip-text--button):not(.spell-close):hover { filter: brightness(1.12); }
+.hero-detail button:not(.btn):not(.btn-primary):not(.btn-danger):not(.page-tab):not(.history-item):not(.back-link):not(.chip-x):not(.chip-text--button):not(.spell-close):not(.info-tip-btn):hover { filter: brightness(1.12); }
 
 .sheet-section {
     background: var(--surface);
@@ -867,17 +867,25 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 }
 .slot-box b { font-size: var(--fs-lg, 1.1rem); color: var(--text); }
 /* info tip (InfoTip.razor): an "i" button that shows how a computed value is worked out */
-.info-tip { position: relative; display: inline-block; margin-left: var(--s1); }
+.info-tip { position: relative; display: inline-flex; align-items: center; vertical-align: middle; margin-left: 6px; }
 .info-tip-btn {
-    width: 1.1rem; height: 1.1rem; padding: 0; line-height: 1; border-radius: 50%; cursor: help;
-    font-size: var(--fs-xs); font-style: italic; font-family: var(--font-data);
-    background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+    box-sizing: border-box; flex: none; width: 16px; height: 16px; min-width: 0; padding: 0; margin: 0;
+    display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
+    border: 1px solid var(--muted); background: transparent; color: var(--muted); cursor: help;
+    font-family: var(--font-body); font-size: 10px; font-weight: 700; font-style: normal; line-height: 1;
+    text-transform: none; letter-spacing: 0;
 }
+.info-tip-btn:hover, .info-tip-btn:focus-visible { border-color: var(--arcane); color: var(--arcane); outline: none; }
 .info-tip-text {
-    display: none; position: absolute; z-index: 60; left: 0; top: 100%; margin-top: var(--s1);
-    width: max-content; max-width: 16rem; padding: var(--s2) var(--s3); box-sizing: border-box;
-    background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md);
-    box-shadow: var(--shadow); font-size: var(--fs-xs); font-style: normal; font-weight: 400; text-align: left;
+    display: none; position: absolute; z-index: 60; left: -10px; top: calc(100% + 8px);
+    width: max-content; max-width: 20rem; padding: var(--s2) var(--s3); box-sizing: border-box;
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md);
+    box-shadow: var(--shadow); font-family: var(--font-body); font-size: var(--fs-xs); font-style: normal;
+    font-weight: 400; line-height: 1.45; text-align: left; text-transform: none; letter-spacing: 0; white-space: normal;
+}
+.info-tip-text::after {
+    content: ""; position: absolute; bottom: 100%; left: 12px;
+    border: 6px solid transparent; border-bottom-color: var(--border);
 }
 .info-tip:hover .info-tip-text, .info-tip-btn:focus-visible + .info-tip-text { display: block; }
 /* spell info popup (SpellPopup.razor) */
