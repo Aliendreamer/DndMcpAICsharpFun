@@ -30,7 +30,13 @@ public sealed class BastionLayout
 {
     public List<SpecialPick> Special { get; set; } = [];
     public List<BasicPick> Basic { get; set; } = [];
+
+    /// <summary>Multi-turn work whose product reaches the Stores on <see cref="PendingWork.ReadyDay"/>.</summary>
+    public List<PendingWork> Pending { get; set; } = [];
 }
+
+/// <summary>Work in progress at a facility: the item lands in Stores on the turn whose day reaches <see cref="ReadyDay"/>.</summary>
+public sealed record PendingWork(string Facility, string ProduceName, int Quantity, int ReadyDay);
 
 /// <summary>A special facility picked by a contributor (<see cref="HeroId"/> null in fun mode).</summary>
 public sealed record SpecialPick(string Facility, long? HeroId, string Space)
@@ -62,12 +68,27 @@ public sealed class BastionTurn
     public DateTime CreatedAt { get; set; }
 }
 
-/// <summary>What happened on one turn. The turn engine fills and extends this.</summary>
+/// <summary>What happened on one turn. Members added after the first version are optional in saved JSON.</summary>
 public sealed class BastionTurnRecord
 {
+    public int Number { get; set; }
+    public int Day { get; set; }
+    public List<OrderResult> Orders { get; set; } = [];
+    public EventResult? Event { get; set; }
     public int GoldIn { get; set; }
     public int GoldOut { get; set; }
+
+    /// <summary>Items that reached the Stores this turn (finished orders and released pending work).</summary>
+    public List<StoreItem> Produced { get; set; } = [];
     public List<string> Lines { get; set; } = [];
 }
+
+/// <summary>One order taken on a turn. <see cref="ReadyDay"/> is the day the work finishes.</summary>
+public sealed record OrderResult(
+    string Facility, string Order, string Option, int Gp, int? Days, string? ProduceName, int ProduceQuantity,
+    int GoldIn, int ReadyDay);
+
+/// <summary>The Bastion event rolled on a Maintain turn.</summary>
+public sealed record EventResult(int Roll, string Name, string Text);
 
 public enum LinkResult { Ok, NotFound, WrongEdition, OtherCampaign }

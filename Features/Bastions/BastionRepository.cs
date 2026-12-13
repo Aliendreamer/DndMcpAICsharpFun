@@ -104,6 +104,7 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
         {
             Special = bastion.Layout.Special.Where(p => p.HeroId != heroId).ToList(),
             Basic = bastion.Layout.Basic,
+            Pending = bastion.Layout.Pending,
         };
         await db.SaveChangesAsync();
     }
@@ -143,6 +144,34 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
         db.BastionTurns.Add(turn);
         await db.SaveChangesAsync();
         return turn;
+    }
+
+    /// <summary>Saves a finished turn and the Bastion's new state (day, layout, stores, gold, history) in one
+    /// transaction. Returns an error string (null on success); a turn number that is already taken, because another
+    /// turn was saved meanwhile, comes back as an error and nothing is changed.</summary>
+    public async Task<string?> SaveTurnAsync(Bastion bastion, BastionTurn turn, long userId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        var row = await db.Bastions.FirstOrDefaultAsync(b => b.Id == bastion.Id && b.UserId == userId);
+        if (row is null) return "Bastion not found.";
+        row.Day = bastion.Day;
+        row.Layout = bastion.Layout;
+        row.Stores = bastion.Stores;
+        row.StoreGold = bastion.StoreGold;
+        row.History = bastion.History;
+        turn.Id = 0;
+        turn.BastionId = bastion.Id;
+        turn.CreatedAt = time.GetUtcNow().UtcDateTime;
+        db.BastionTurns.Add(turn);
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+        {
+            return $"Turn {turn.Number} was already taken, so nothing was saved. Reload the Bastion and try again.";
+        }
+        return null;
     }
 
     /// <summary>The turn log, newest turn first; empty for another user's Bastion.</summary>
@@ -192,6 +221,7 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             {
                 Special = b.Layout.Special.Where(p => p.HeroId is null || links.Contains((b.Id, p.HeroId.Value))).ToList(),
                 Basic = b.Layout.Basic,
+                Pending = b.Layout.Pending,
             };
         }
     }

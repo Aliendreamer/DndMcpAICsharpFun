@@ -71,7 +71,7 @@ public sealed class BastionContext
     };
 
     internal static BastionLayout CloneLayout(BastionLayout l) =>
-        new() { Special = [.. l.Special], Basic = [.. l.Basic] };
+        new() { Special = [.. l.Special], Basic = [.. l.Basic], Pending = [.. l.Pending] };
 }
 
 /// <summary>The one thing the Bastion pages call: loads a Bastion with its linked heroes and the book data, edits a
@@ -174,6 +174,7 @@ public sealed class BastionService(
         {
             Special = b.Layout.Special.Where(p => p.HeroId is null || linkedIds.Contains(p.HeroId.Value)).ToList(),
             Basic = b.Layout.Basic,
+            Pending = b.Layout.Pending,
         };
 
     // ----- linking ---------------------------------------------------------------------------------------------
@@ -371,6 +372,42 @@ public sealed class BastionService(
             draft.History = [.. draft.History, new BastionChange(time.GetUtcNow().UtcDateTime, string.Join("; ", changes))];
         if (!await bastions.SaveAsync(draft, userId)) return "Bastion not found.";
         ctx.Saved = BastionContext.Clone(draft);
+        ctx.Replan();
+        return null;
+    }
+
+    // ----- turns -----------------------------------------------------------------------------------------------
+
+    /// <summary>Takes one turn on the saved Bastion: refused (error string, nothing saved) when the Bastion has no
+    /// campaign or the campaign is not ticked "uses Bastions", when there are unsaved edits, or when the engine refuses
+    /// an order. On success the turn and the new state (day, busy facilities, stores, gold) are saved together.</summary>
+    public async Task<string?> TakeTurnAsync(BastionContext ctx, BastionTurnRequest request, long userId)
+    {
+        if (!ctx.TurnsEnabled)
+            return "Turns need a campaign that uses Bastions.";
+        if (ctx.Dirty)
+            return "Save your changes to the Bastion before taking a turn.";
+
+        var plan = BastionEngine.Plan(ctx.Saved.Layout, ctx.Contributors, ctx.Facilities, ctx.Rules);
+        var last = (await bastions.ListTurnsAsync(ctx.Saved.Id, userId)).FirstOrDefault()?.Number ?? 0;
+        var result = BastionTurns.Resolve(
+            ctx.Saved, plan, request, ctx.Rules, ctx.Facilities, max => Random.Shared.Next(1, max + 1), last + 1);
+        if (result.Error is not null) return result.Error;
+
+        var record = result.Record!;
+        var updated = result.Updated!;
+        updated.History = [.. updated.History, new BastionChange(
+            time.GetUtcNow().UtcDateTime, $"Turn {record.Number}: " + (record.Lines.Count > 0 ? string.Join("; ", record.Lines) : "nothing ordered"))];
+        var turn = new BastionTurn { Number = record.Number, Day = record.Day, Record = record };
+        var error = await bastions.SaveTurnAsync(updated, turn, userId);
+        if (error is not null) return error;
+
+        ctx.Saved = BastionContext.Clone(updated);
+        ctx.Draft.Day = updated.Day;
+        ctx.Draft.Layout = BastionContext.CloneLayout(updated.Layout);
+        ctx.Draft.Stores = [.. updated.Stores];
+        ctx.Draft.StoreGold = updated.StoreGold;
+        ctx.Draft.History = [.. updated.History];
         ctx.Replan();
         return null;
     }
