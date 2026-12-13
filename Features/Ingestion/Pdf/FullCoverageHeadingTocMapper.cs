@@ -9,8 +9,7 @@ namespace DndMcpAICsharpFun.Features.Ingestion.Pdf;
 /// assembled into a TocCategoryMap — every page from 1 onward resolves to a section (no
 /// block is dropped).
 ///
-/// Deliberately distinct from <see cref="HeadingTocMapper"/>, which is sparse/confident-only
-/// for entity extraction (dropped headings there are correct; here they would lose content).
+/// Full coverage is deliberate: dropping a heading here would lose content.
 /// A heading "anchors" the carry-forward category when the classifier gives any typed result
 /// (i.e. not the <see cref="ContentCategory.Rule"/> fallback); unlike the extraction path this
 /// keeps the broader block-useful categories (Combat, Lore, Adventuring, Encounter, Trait).

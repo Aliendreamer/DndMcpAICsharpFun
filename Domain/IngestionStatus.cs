@@ -7,8 +7,6 @@ public enum IngestionStatus
     Failed,
     Duplicate,
     JsonIngested,
-    EntitiesExtracted,
     EntitiesIngesting,
     EntitiesIngested,
-    EntitiesFailed,
 }

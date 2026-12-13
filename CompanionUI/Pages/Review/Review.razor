@@ -282,13 +282,11 @@
         }
     }
 
-    // "confidence" is injected into the schemas for the LLM extractor only; it is not a book field.
     internal static IEnumerable<string> MissingSchemaFields(JsonElement fields, JsonElement schema)
     {
         if (!schema.TryGetProperty("properties", out var props) || props.ValueKind != JsonValueKind.Object) yield break;
         foreach (var p in props.EnumerateObject())
         {
-            if (p.Name == "confidence") continue;
             if (fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty(p.Name, out _)) continue;
             yield return p.Name;
         }
@@ -367,7 +365,7 @@
             && schema.TryGetProperty("properties", out var props) && props.ValueKind == JsonValueKind.Object)
         {
             foreach (var p in props.EnumerateObject())
-                if (p.Name != "confidence") _hints["fields." + p.Name] = FieldHints.Describe(p.Value);
+                _hints["fields." + p.Name] = FieldHints.Describe(p.Value);
         }
         if (schema.ValueKind == JsonValueKind.Object)
         {

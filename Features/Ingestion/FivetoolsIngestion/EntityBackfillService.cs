@@ -30,8 +30,8 @@ public sealed record EntityBackfillResult(
 /// Diffs a book's canonical entities of a given <see cref="IFivetoolsBackfillProvider.Type"/> against the
 /// 5etools roster for that type and the book's source key. Its <see cref="ComputeAsync"/> is the recall
 /// check (report only); applying <see cref="EntityBackfillResult.ToAppend"/> is the gap-only, idempotent
-/// backfill. Generalises the per-type <c>MonsterBackfillService</c>/<c>SpellBackfillService</c> via the
-/// <see cref="IFivetoolsBackfillProvider"/> seam so one engine serves every backfillable entity type.
+/// backfill. The <see cref="IFivetoolsBackfillProvider"/> seam lets one engine serve every backfillable
+/// entity type.
 /// </summary>
 public sealed class EntityBackfillService
 {

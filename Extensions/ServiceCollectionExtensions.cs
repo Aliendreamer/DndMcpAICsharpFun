@@ -314,7 +314,6 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<EntityNameIndex>(_ =>
             new EntityNameIndex(
                 configuration["EntityExtraction:FivetoolsDataDirectory"] ?? "5etools"));
-        services.AddSingleton<EntityNameMatcher>();
         services.AddSingleton<IReadOnlyDictionary<EntityType, EntityBackfillService>>(sp =>
         {
             var registry = sp.GetRequiredService<BookSourceRegistry>();

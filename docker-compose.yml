@@ -4,7 +4,7 @@
 # those services are reachable by the aliases `postgres`, `qdrant`, `ollama`, `searxng`.
 # Bring the shared stack up first; this compose only builds and runs the app.
 #
-# Shared-infra prerequisites (one-time): the shared Ollama needs `mxbai-embed-large`, `qwen3:8b` (entity extraction)
+# Shared-infra prerequisites (one-time): the shared Ollama needs `mxbai-embed-large`, `qwen3:8b` (an alternative chat model)
 # and the chat model `ministral-3-text:8b` (chat + conversation notes, see below), and the shared Postgres needs a `dnd` role + `dnd` database (owner dnd).
 #
 # PDF conversions are served from books/conversion-cache/; on a cache miss the app POSTs the PDF
@@ -73,7 +73,7 @@ services:
       retries: 5
       start_period: 30s
     # Docker's default 10s SIGKILL grace period undercuts the app's own graceful-shutdown path
-    # (extraction cancellation + checkpoint) during a multi-hour extraction run — give it room.
+    # (in-flight request draining) — give it room.
     stop_grace_period: 90s
     networks:
       - shared

@@ -7,8 +7,7 @@ using Microsoft.Extensions.Options;
 namespace DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 
 /// <summary>
-/// Loads per-entity-type JSON schemas from disk and injects the synthetic
-/// <c>confidence</c> field that the LLM is asked to populate.
+/// Loads per-entity-type JSON schemas from disk.
 /// </summary>
 public sealed class EntitySchemaProvider(
     IOptions<EntityExtractionOptions> options,
@@ -26,7 +25,7 @@ public sealed class EntitySchemaProvider(
             {
                 using var stream = File.OpenRead(path);
                 using var doc = JsonDocument.Parse(stream);
-                dict[type] = InjectConfidenceField(doc.RootElement.Clone());
+                dict[type] = doc.RootElement.Clone();
             }
             catch (FileNotFoundException)
             {
@@ -42,33 +41,5 @@ public sealed class EntitySchemaProvider(
             }
         }
         return dict;
-    }
-
-    internal static JsonElement InjectConfidenceField(JsonElement schema)
-    {
-        using var ms = new MemoryStream();
-        using var writer = new Utf8JsonWriter(ms);
-        writer.WriteStartObject();
-        foreach (var prop in schema.EnumerateObject())
-        {
-            if (prop.Name == "properties")
-            {
-                writer.WritePropertyName("properties");
-                writer.WriteStartObject();
-                foreach (var p in prop.Value.EnumerateObject())
-                    p.WriteTo(writer);
-                writer.WritePropertyName("confidence");
-                writer.WriteRawValue("{\"type\":\"string\",\"enum\":[\"low\",\"medium\",\"high\"]}");
-                writer.WriteEndObject();
-            }
-            else
-            {
-                prop.WriteTo(writer);
-            }
-        }
-        writer.WriteEndObject();
-        writer.Flush();
-        using var doc = JsonDocument.Parse(ms.ToArray());
-        return doc.RootElement.Clone();
     }
 }

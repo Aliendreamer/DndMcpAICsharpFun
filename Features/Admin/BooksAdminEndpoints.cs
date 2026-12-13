@@ -426,8 +426,6 @@ public static partial class BooksAdminEndpoints
         };
     }
 
-    private static string CanonicalSlugFor(IngestionRecord record) =>
-        EntityIdSlug.BookSlug(record);
 }
 
 [ExcludeFromCodeCoverage]

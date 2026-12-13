@@ -71,10 +71,10 @@ public sealed class ReviewPageNavigationTests
 
 
     [Fact]
-    public void MissingSchemaFields_ListsAllowedFieldsTheEntityLacks_ButNotConfidence()
+    public void MissingSchemaFields_ListsAllowedFieldsTheEntityLacks()
     {
         var schema = System.Text.Json.JsonDocument.Parse(
-            """{"properties":{"type":{},"value":{},"weight":{},"entries":{},"confidence":{}}}""").RootElement;
+            """{"properties":{"type":{},"value":{},"weight":{},"entries":{}}}""").RootElement;
         var fields = System.Text.Json.JsonDocument.Parse("""{"type":"TAH","entries":[]}""").RootElement;
         var empty = System.Text.Json.JsonDocument.Parse("{}").RootElement;
 

@@ -167,7 +167,7 @@ public sealed class EntityIngestionOrchestrator(
 
         // entity-grounding-cascade Fix I-1(c): a judge-confirmed fabrication must never be
         // (re-)indexed into dnd_entities, even via the accept/edit/bulk-accept reindex path — the
-        // reground pass leaves NeedsReview=true on Ungrounded entities so they stay in the review
+        // grounding gate leaves NeedsReview=true on Ungrounded entities so they stay in the review
         // queue, and an admin accepting/bulk-accepting one clears NeedsReview without changing the
         // Disposition. Delete instead of upsert so the invariant holds regardless of caller.
         if (envelope.Disposition == EntityDisposition.Ungrounded)

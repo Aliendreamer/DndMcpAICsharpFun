@@ -24,6 +24,17 @@ public sealed class EntityNameMatcherTests
         Matcher.Match("MAGEARMOR").Should().Be(("Mage Armor", EntityType.Spell));
 
     [Fact]
+    public void Matcher_grounds_a_concatenated_magic_item_heading()
+    {
+        // "Sun Blade" is a real 5etools magic item. Raw, the concatenated heading normalises to a key
+        // that exists in no index; stripped, it must resolve to the real entry.
+        Matcher.Match("Sun Blade Weapon (longsword), rare (requires attunement)")
+            .Should().NotBeNull()
+            .And.Subject.As<(string Canonical, EntityType Type)?>()!.Value
+            .Canonical.Should().Be("Sun Blade");
+    }
+
+    [Fact]
     public void Match_actions_heading_returns_null() =>
         Matcher.Match("ACTIONS").Should().BeNull();
 

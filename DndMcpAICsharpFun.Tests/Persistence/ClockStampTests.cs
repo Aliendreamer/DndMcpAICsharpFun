@@ -155,10 +155,6 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     public async Task IngestionRecord_MarkEntitiesIngested_StampedFromClock() =>
         await IngestedAt_StampedAsync((t, id) => t.MarkEntitiesIngestedAsync(id, 3, TestContext.Current.CancellationToken));
 
-    [Fact]
-    public async Task IngestionRecord_MarkEntitiesExtracted_StampedFromClock() =>
-        await IngestedAt_StampedAsync((t, id) => t.MarkEntitiesExtractedAsync(id, 3, TestContext.Current.CancellationToken));
-
     private async Task IngestedAt_StampedAsync(Func<IIngestionTracker, int, Task> mark)
     {
         var tracker = new IngestionTracker(_db, _time);
