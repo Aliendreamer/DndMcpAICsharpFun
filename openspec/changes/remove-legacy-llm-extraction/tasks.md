@@ -2,7 +2,7 @@
 
 ## 1. Routes and their handlers
 
-- [ ] 1.1 Remove the `extract-entities`, `reground-entities`, `backfill-entities` (all types and one type),
+- [x] 1.1 Remove the `extract-entities`, `reground-entities`, `backfill-entities` (all types and one type),
   `flag-unknown-entities`, `canonical/fix-types` and `canonical/normalize` routes and handlers, `RegroundService`,
   `CanonicalTypeFixerService` and `CanonicalNameNormalizerService` with their endpoint tests; remove the matching
   requests from `DndMcpAICsharpFun.http` and `dnd-mcp-api.insomnia.json`. Verify: build is clean and a test asserts the
@@ -10,7 +10,7 @@
 
 ## 2. LLM pipeline
 
-- [ ] 2.1 Remove the `ExtractEntities` ingestion work item and worker case, `EntityExtractionOrchestrator` and
+- [x] 2.1 Remove the `ExtractEntities` ingestion work item and worker case, `EntityExtractionOrchestrator` and
   everything it alone reaches (runner, decline recovery, candidate extraction, prompts, chunking, retries, checkpoints,
   sidecar writers, grounding cascade, Qwen judge, web authority referee), their DI registrations (incl. the
   `InstrumentedOllama` helper), option classes and tests; keep every type kept code still references. Update
@@ -19,13 +19,13 @@
 
 ## 3. Status and config
 
-- [ ] 3.1 Add the EF migration that rewrites `EntitiesExtracting` to `JsonIngested`, then remove the enum value and
+- [x] 3.1 Add the EF migration that rewrites `EntitiesExtracting` to `JsonIngested`, then remove the enum value and
   `MarkEntitiesExtractingAsync`; remove dead `EntityExtractionOptions` fields. Verify: a migration test shows a record
   in `EntitiesExtracting` ends up `JsonIngested`; full `dotnet test` green.
 
 ## 4. Docs and skills
 
-- [ ] 4.1 Update README (qwen3 is the chat model, not an extractor), `.claude/skills/book-ingestion`, `dev-flow` and
+- [x] 4.1 Update README (qwen3 is the chat model, not an extractor), `.claude/skills/book-ingestion`, `dev-flow` and
   `model-eval` so no live instruction mentions the removed routes, sidecar writing or LLM extraction runs. Verify:
   `grep -rn "extract-entities\|reground" README.md docs/ .claude/skills` finds only historical notes, and
   `pnpm lint:md` reports 0 errors.
