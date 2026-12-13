@@ -210,9 +210,12 @@ def test_render_pages_second_start_returns_running_job(tmp_path, monkeypatch):
     class Slow:
         def __init__(self, *a, **k): pass
 
-        def render_all_jpegs(self, processes):
+        def render_all_jpegs(self, processes, on_chunk=None):
             gate.wait(5)
-            return {"rendered": 1, "skipped": 0, "failed": 0, "error": None}
+            r = {"rendered": 1, "skipped": 0, "failed": 0, "error": None}
+            if on_chunk:
+                on_chunk(r)
+            return r
 
     monkeypatch.setattr(service, "BookReader", Slow)
     first = c.post("/render-pages", json={"pdfPaths": ["r.pdf"]}).json()

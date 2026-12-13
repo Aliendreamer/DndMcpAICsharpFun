@@ -67,24 +67,29 @@ def create_app(books_dir: Path | None = None, cache_dir: Path | None = None,
     render: dict = {"running": False, "booksDone": 0, "booksTotal": 0, "currentBook": None, "rendered": 0,
                     "skipped": 0, "failed": 0, "errors": {}, "startedAt": None, "finishedAt": None}
 
+    def add_counts(r: dict) -> None:
+        # Called per finished chunk, so the status shows live page counts while a big book renders.
+        for k in ("rendered", "skipped", "failed"):
+            render[k] += r[k]
+
     def run_render(rels: list[str]) -> None:
-        for rel in rels:
-            render["currentBook"] = rel
-            try:
-                pdf = resolve_pdf(rel)
-                res = BookReader(pdf, cache).render_all_jpegs(n_render)
-                for k in ("rendered", "skipped", "failed"):
-                    render[k] += res[k]
-                if res["error"]:
-                    render["errors"][rel] = res["error"]
-            except HTTPException as e:
-                render["errors"][rel] = str(e.detail)
-            except Exception as e:  # noqa: BLE001 - reported per book, the job goes on
-                render["errors"][rel] = f"{type(e).__name__}: {e}"
-            render["booksDone"] += 1
-        render["currentBook"] = None
-        render["finishedAt"] = time.time()
-        render["running"] = False
+        try:
+            for rel in rels:
+                render["currentBook"] = rel
+                try:
+                    pdf = resolve_pdf(rel)
+                    res = BookReader(pdf, cache).render_all_jpegs(n_render, on_chunk=add_counts)
+                    if res["error"]:
+                        render["errors"][rel] = res["error"]
+                except HTTPException as e:
+                    render["errors"][rel] = str(e.detail)
+                except Exception as e:  # noqa: BLE001 - reported per book, the job goes on
+                    render["errors"][rel] = f"{type(e).__name__}: {e}"
+                render["booksDone"] += 1
+        finally:
+            render["currentBook"] = None
+            render["finishedAt"] = time.time()
+            render["running"] = False
 
     @app.post("/render-pages", status_code=202)
     def render_pages(req: RenderRequest) -> dict:
