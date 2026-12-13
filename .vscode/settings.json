@@ -1,4 +1,8 @@
 {
     "vscode-graphql-execution.showExecCodelens": false,
-    "python.terminal.useEnvFile": true
+    "python.terminal.useEnvFile": true,
+    "files.exclude": {
+        ".claude/loop.md": true,
+        ".claude/output-styles": true
+    }
 }
