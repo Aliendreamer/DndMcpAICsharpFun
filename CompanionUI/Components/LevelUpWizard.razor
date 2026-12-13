@@ -167,6 +167,7 @@
                         </select>
                         <button type="button" class="btn btn--ghost" disabled="@(Locked || EditClass(step) == step.Class)"
                                 @onclick="() => ChangeClassAsync(step.Level)">Change class</button>
+                        <span class="levelup-hp">
                         @if (step.Level > 1 || _sheet.Baseline is not null)
                         {
                             @if (step.HpGain > 0)
@@ -184,6 +185,11 @@
                                        @onchange="e => ChangeHpRollAsync(step, e.Value?.ToString())" />
                             }
                         }
+                        else
+                        {
+                            <span class="muted">HP: full hit die</span>
+                        }
+                        </span>
                     </li>
                 }
             </ul>
