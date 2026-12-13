@@ -7,7 +7,7 @@ Maintenance tabs.
 
 ### Requirement: Admin section is admin-only
 
-The app SHALL serve the admin section at `/admin/users`, `/admin/books`, `/admin/review` and `/admin/maintenance`, each
+The app SHALL serve the admin section at `/admin/users`, `/admin/library`, `/admin/review` and `/admin/maintenance`, each
 behind the admin policy (realm role `dnd-admin`). `/admin` SHALL open the Users tab. A signed-in user without the role
 SHALL be denied; an anonymous user SHALL be sent to sign in.
 
@@ -27,7 +27,7 @@ Each admin tab SHALL be its own route so a tab can be linked, reloaded and reach
 
 #### Scenario: Reload keeps the tab
 
-- **WHEN** an admin reloads `/admin/books`
+- **WHEN** an admin reloads `/admin/library`
 - **THEN** the Books tab is shown
 
 ### Requirement: Admin pages fit one screen

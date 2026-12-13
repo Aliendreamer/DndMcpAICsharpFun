@@ -233,7 +233,7 @@ route still persists its outcome). Tests `DndMcpAICsharpFun.Tests/Admin/BookJobT
 live/last state; `RunAsync(int bookId, BookAction action)`; `RegisterAsync(Stream pdf, string fileName, string
 displayName, string? sourceKey)`; `DeleteAsync(int bookId)`; `RenderAllAsync()`; `CoverageAsync(int bookId)`),
 `AddBookAdministration()` (Program + FullContainerScopeValidationTests), `CompanionUI/Pages/Admin/AdminBooks.razor`
-(`/admin/books`), `BooksTabModel.cs` (helpers: allowed actions per row — ExtractEntities only for programmatic slugs —,
+(`/admin/library` — not `/admin/books`, which is an API route), `BooksTabModel.cs` (helpers: allowed actions per row — ExtractEntities only for programmatic slugs —,
 delete-confirm match, state text); tests `DndMcpAICsharpFun.Tests/Admin/BookAdminServiceTests.cs`,
 `BooksTabModelTests.cs`.
 
@@ -245,7 +245,7 @@ route; RebuildRuleTables → `StructuredFactProjector` via the route's logic; Re
 poll status every 2 s into `Report`; Delete → `IBookDeletionService`. Register → `BookRegistrationService` (then the same
 quiet render start). Use `InputFile` for the PDF (raise the size limit to the existing registration limit).
 
-- [ ] Failing service/model tests; implement; PASS; full suite; rebuild + screenshot `/admin/books`, run Render pages on
+- [ ] Failing service/model tests; implement; PASS; full suite; rebuild + screenshot `/admin/library`, run Render pages on
   one small book and watch progress; commit `feat(admin): Books tab`.
 
 ### Task 10: Maintenance tab

@@ -9,7 +9,7 @@ from the app — today every account is made in Keycloak's admin console. Admins
 ## What Changes
 
 - An **Admin** section in the sidebar, visible only to `dnd-admin` users, with four tabs at `/admin/users`,
-  `/admin/books`, `/admin/review` and `/admin/maintenance`.
+  `/admin/library`, `/admin/review` and `/admin/maintenance`.
 - **Users tab:** list (username, email, admin, status, last sign-in), create a user (Keycloak emails a set-password
   link), disable / enable, send a password-reset email, set a temporary password (fallback when mail is down), grant /
   remove admin, soft delete, restore. The `eval` service user is hidden; admins cannot disable, delete or un-admin

@@ -97,7 +97,7 @@ Owner picked **A**.
 
 ### Admin pages
 
-- Routes `/admin` (→ `/admin/users`), `/admin/users`, `/admin/books`, `/admin/review`, `/admin/maintenance`, each
+- Routes `/admin` (→ `/admin/users`), `/admin/users`, `/admin/library`, `/admin/review`, `/admin/maintenance`, each
   `[Authorize(Policy = AuthPolicies.Admin)]`, interactive server render mode. A shared `AdminTabs` component renders
   `NavLink`s styled `.page-tabs` / `.page-tab` (each tab is a route, unlike `PageTabs` which uses callbacks).
 - `Review.razor` moves to `@page "/admin/review"` inside the admin tabs; a tiny `/review` page redirects.
