@@ -8,7 +8,10 @@
    walks on to the target level. Each new level is taken in a class the player picks (closed classes show why).
    Levels taken here can change class or be removed with their class; answers that no longer fit are listed once,
    and steps that owe answers are walked first. Levels that ask nothing are taken automatically (LevelUpFlow decides). *@
-<div class="levelup-wizard">
+<div class="levelup-wizard sheet-columns">
+    <div class="sheet-col">
+    <section class="sheet-section levelup-next">
+    <h3>Next level</h3>
     @if (_sheet.Classes.Count == 0 && _sheet.Origin is null && _sheet.BaseScores is null)
     {
         <p class="muted" role="status">This hero has no class yet. Set its class on the Sheet tab, then level up here.</p>
@@ -128,10 +131,21 @@
         }
     }
 
-    @if (_sheet.LevelHistory.Count > 0 || BaselineText() is not null)
+    @Footer
+    </section>
+    </div>
+    <div class="sheet-col">
+    @if (_sheet.LevelHistory.Count == 0 && BaselineText() is null)
     {
-        <div class="levelup-taken">
-            <b>Levels taken</b>
+        <section class="sheet-section levelup-taken">
+            <h3>Levels taken</h3>
+            <p class="muted">No levels taken yet.</p>
+        </section>
+    }
+    else
+    {
+        <section class="sheet-section levelup-taken">
+            <h3>Levels taken</h3>
             @if (BaselineText() is { } baseline)
             {
                 <p class="muted level-prereq">Levels the hero had before it came here (@baseline) can't be edited.</p>
@@ -156,9 +170,9 @@
                     </li>
                 }
             </ul>
-        </div>
-        <div class="levelup-classes">
-            <b>Classes</b>
+        </section>
+        <section class="sheet-section levelup-classes">
+            <h3>Classes</h3>
             <ul>
                 @foreach (var c in _sheet.Classes)
                 {
@@ -188,8 +202,9 @@
                     <button type="button" class="btn btn--ghost" disabled="@Locked" @onclick="() => _removing = null">Cancel</button>
                 </div>
             }
-        </div>
+        </section>
     }
+    </div>
 </div>
 
 @code {
@@ -197,6 +212,8 @@
     [Parameter, EditorRequired] public long UserId { get; set; }
     [Parameter, EditorRequired] public CharacterSheet Sheet { get; set; } = default!;
     [Parameter] public DndVersion Edition { get; set; }
+    /// <summary>Shown at the bottom of the "Next level" card (the page's "ask the assistant" link).</summary>
+    [Parameter] public RenderFragment? Footer { get; set; }
 
     /// <summary>The latest snapshot and the hero's name, for the summary shown once the target level is reached.</summary>
     [Parameter] public long SnapshotId { get; set; }

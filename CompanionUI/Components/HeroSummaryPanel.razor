@@ -7,68 +7,79 @@
 <div class="hero-summary">
     @if (_failed)
     {
-        <p class="muted" role="status">The summary can't be worked out right now.</p>
+        <div class="sheet-section"><p class="muted" role="status">The summary can't be worked out right now.</p></div>
     }
     else if (_summary is null)
     {
-        <p class="muted" role="status">Working out the summary…</p>
+        <div class="sheet-section"><p class="muted" role="status">Working out the summary…</p></div>
     }
     else
     {
-        <div class="hero-summary-cols">
-            <section>
-                <h4>Key facts</h4>
-                <ul>
-                    @foreach (var f in _summary.Facts)
+        <div class="sheet-columns">
+            <div class="sheet-col">
+                <section class="sheet-section">
+                    <h3>Key facts</h3>
+                    <ul class="summary-list">
+                        @foreach (var f in _summary.Facts)
+                        {
+                            <li>@f</li>
+                        }
+                    </ul>
+                </section>
+            </div>
+            <div class="sheet-col">
+                <section class="sheet-section">
+                    <h3>Strengths</h3>
+                    @if (_summary.Strengths.Count == 0)
                     {
-                        <li>@f</li>
+                        <p class="muted">Nothing stands out yet.</p>
                     }
-                </ul>
-            </section>
-            <section>
-                <h4>Strengths</h4>
-                @if (_summary.Strengths.Count == 0)
-                {
-                    <p class="muted">Nothing stands out yet.</p>
-                }
-                else
-                {
-                    <ul>
-                        @foreach (var s in _summary.Strengths)
-                        {
-                            <li>@s</li>
-                        }
-                    </ul>
-                }
-            </section>
-            <section>
-                <h4>Weak spots</h4>
-                @if (_summary.WeakSpots.Count == 0)
-                {
-                    <p class="muted">None found.</p>
-                }
-                else
-                {
-                    <ul>
-                        @foreach (var w in _summary.WeakSpots)
-                        {
-                            <li>@w</li>
-                        }
-                    </ul>
-                }
-            </section>
+                    else
+                    {
+                        <ul class="summary-list">
+                            @foreach (var s in _summary.Strengths)
+                            {
+                                <li>@s</li>
+                            }
+                        </ul>
+                    }
+                </section>
+                <section class="sheet-section">
+                    <h3>Weak spots</h3>
+                    @if (_summary.WeakSpots.Count == 0)
+                    {
+                        <p class="muted">None found.</p>
+                    }
+                    else
+                    {
+                        <ul class="summary-list">
+                            @foreach (var w in _summary.WeakSpots)
+                            {
+                                <li>@w</li>
+                            }
+                        </ul>
+                    }
+                </section>
+            </div>
+            <div class="sheet-col">
+                <section class="sheet-section">
+                    <h3>Popular build</h3>
+                    @if (_summary.MatchingBuild is { } b)
+                    {
+                        <p>Matches <a href="@($"/builds?slug={Uri.EscapeDataString(b.Slug)}")">@b.Name</a></p>
+                        <MarkdownText Text="@b.HowItWorks" />
+                    }
+                    else
+                    {
+                        <p class="muted">No popular build matches this hero yet.</p>
+                    }
+                    <a class="btn btn--ghost"
+                       href="@($"/?prompt={Uri.EscapeDataString(HeroSummaryService.AskPrompt(SnapshotId, HeroName))}")">
+                        Ask the companion →
+                    </a>
+                </section>
+            </div>
         </div>
-        @if (_summary.MatchingBuild is { } b)
-        {
-            <section class="hero-summary-build">
-                <h4>Matches a popular build: <a href="@($"/builds?slug={Uri.EscapeDataString(b.Slug)}")">@b.Name</a></h4>
-                <MarkdownText Text="@b.HowItWorks" />
-            </section>
-        }
-        <a class="btn btn--ghost"
-           href="@($"/?prompt={Uri.EscapeDataString(HeroSummaryService.AskPrompt(SnapshotId, HeroName))}")">
-            Ask the companion →
-        </a>
     }
 </div>
 

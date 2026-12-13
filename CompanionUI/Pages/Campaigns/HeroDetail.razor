@@ -35,7 +35,7 @@ else
     <div class="hero-detail">
         @if (_editMode)
         {
-            <nav><a href="" @onclick="CancelEdit" @onclick:preventDefault>← Back to @_hero.Name</a></nav>
+            <nav><button type="button" class="back-link" @onclick="CancelEdit">← Back to @_hero.Name</button></nav>
         }
         else if (_hero.CampaignId is long backCampaignId)
         {
@@ -443,88 +443,97 @@ else
         }
         else if (_tab == "Level up" && _hero.LatestSnapshot is not null)
         {
-            <div class="sheet-section levelup-section">
-                <h3>Level up</h3>
-                <LevelUpWizard HeroId="HeroId" UserId="_userId" Sheet="_hero.LatestSnapshot.Sheet" Edition="_edition"
+            <LevelUpWizard HeroId="HeroId" UserId="_userId" Sheet="_hero.LatestSnapshot.Sheet" Edition="_edition"
                                SnapshotId="_hero.LatestSnapshot.Id" HeroName="@_hero.Name"
-                               OnLevelTaken="OnLevelTakenAsync" />
-                <a class="btn btn--ghost"
-                   href="@($"/?prompt={Uri.EscapeDataString($"Plan my level-up for hero snapshot {_hero!.LatestSnapshot!.Id} ({_hero.Name}). Recommend a pick and explain why.")}")">
-                    Ask the assistant to recommend →
-                </a>
-            </div>
+                               OnLevelTaken="OnLevelTakenAsync">
+                <Footer>
+                    <a class="btn btn--ghost" href="@($"/?prompt={Uri.EscapeDataString($"Plan my level-up for hero snapshot {_hero!.LatestSnapshot!.Id} ({_hero.Name}). Recommend a pick and explain why.")}")">Ask the assistant to recommend →</a>
+                </Footer>
+            </LevelUpWizard>
         }
         else if (_tab == "Summary" && _hero.LatestSnapshot is not null)
         {
-            <div class="sheet-section">
-                <h3>Summary</h3>
-                <HeroSummaryPanel Sheet="_hero.LatestSnapshot.Sheet" Edition="_edition"
-                                  SnapshotId="_hero.LatestSnapshot.Id" HeroName="@_hero.Name" />
-            </div>
+            <HeroSummaryPanel Sheet="_hero.LatestSnapshot.Sheet" Edition="_edition"
+                              SnapshotId="_hero.LatestSnapshot.Id" HeroName="@_hero.Name" />
         }
         else if (_tab == "Build review" && _hero.LatestSnapshot is not null)
         {
-            <div class="sheet-section critique-section">
-                <h3>Build Critique</h3>
-                <button class="btn btn--primary" disabled="@_reviewing" @onclick="ReviewBuildAsync">Review this build</button>
-                @if (_reviewing)
-                {
-                    <p class="muted" role="status">Working… this can take a minute or two.</p>
-                }
-                @if (_critiqueError is not null)
-                {
-                    <p class="error">@_critiqueError</p>
-                }
-                @if (_critique is not null)
-                {
-                    @if (_critique.Findings.Count == 0)
+            <div class="tab-grid">
+                <section class="sheet-section critique-section">
+                    <h3>Build review</h3>
+                    <p class="muted">Checks the build for choices that don't fit together, with book sources.</p>
+                    <button class="btn btn--primary" disabled="@_reviewing" @onclick="ReviewBuildAsync">Review this build</button>
+                    @if (_reviewing)
+                    {
+                        <p class="muted" role="status">Working… this can take a minute or two.</p>
+                    }
+                    @if (_critiqueError is not null)
+                    {
+                        <p class="error">@_critiqueError</p>
+                    }
+                    @if (_critique is not null && _critique.Findings.Count == 0)
                     {
                         <p>No issues found — your build looks consistent.</p>
                     }
-                    else
+                    @if (_critique is not null)
                     {
-                        @foreach (var group in _critique.Findings.GroupBy(f => f.Kind))
-                        {
-                            <div class="card critique-group">
-                                <h4>@CritiqueKindLabel(group.Key)</h4>
-                                @foreach (var finding in group)
-                                {
-                                    <div class="chip critique-finding">
-                                        <p>@finding.Observation</p>
-                                        @if (finding.Cite is not null)
-                                        {
-                                            <span>@finding.Cite.Name (@finding.Cite.Source)</span>
-                                        }
-                                    </div>
-                                }
-                            </div>
-                        }
+                        <a class="btn btn--ghost"
+                           href="@($"/?prompt={Uri.EscapeDataString($"Critique my build for hero snapshot {_hero!.LatestSnapshot!.Id} ({_hero.Name}).")}")">
+                            Ask the assistant to critique →
+                        </a>
                     }
-                    <a class="btn btn--ghost"
-                       href="@($"/?prompt={Uri.EscapeDataString($"Critique my build for hero snapshot {_hero!.LatestSnapshot!.Id} ({_hero.Name}).")}")">
-                        Ask the assistant to critique →
-                    </a>
+                </section>
+                @if (_critique is not null)
+                {
+                    @foreach (var group in _critique.Findings.GroupBy(f => f.Kind))
+                    {
+                        <section class="sheet-section critique-group">
+                            <h3>@CritiqueKindLabel(group.Key)</h3>
+                            @foreach (var finding in group)
+                            {
+                                <div class="chip critique-finding">
+                                    <p>@finding.Observation</p>
+                                    @if (finding.Cite is not null)
+                                    {
+                                        <span>@finding.Cite.Name (@finding.Cite.Source)</span>
+                                    }
+                                </div>
+                            }
+                        </section>
+                    }
                 }
             </div>
         }
         else
         {
             @* Progression History *@
+            <div class="tab-grid">
             <div class="sheet-section history-section">
-                <h3>Progression History</h3>
+                <h3>Progression history</h3>
+                <p class="muted">Every saved level and session. Pick one to view the sheet as it was.</p>
+                <div class="history-list">
                 @foreach (var snap in _snapshots)
                 {
                     <button type="button" class="history-item @(_viewingSnapshot?.Id == snap.Id ? "active" : "")"
                             @onclick="() => ViewSnapshotAsync(snap.Id)">
-                        <b>Session @snap.SessionNumber</b>
-                        @if (!string.IsNullOrEmpty(snap.SessionLabel)) { <span>— @snap.SessionLabel</span> }
+                        @if (snap.SessionNumber > 0)
+                        {
+                            <b>Session @snap.SessionNumber</b>
+                            @if (!string.IsNullOrEmpty(snap.SessionLabel)) { <span>— @snap.SessionLabel</span> }
+                        }
+                        else
+                        {
+                            <b>@(string.IsNullOrEmpty(snap.SessionLabel) ? $"Level {snap.Level}" : snap.SessionLabel)</b>
+                        }
                         <small>Level @snap.Level · @snap.CreatedAt.ToString("yyyy-MM-dd")</small>
                     </button>
                 }
+                </div>
                 @if (_snapshots.Count == 0)
                 {
                     <p class="muted">No snapshots yet.</p>
                 }
+            </div>
             </div>
         }
     </div>
