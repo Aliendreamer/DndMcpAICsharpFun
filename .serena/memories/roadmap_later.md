@@ -188,6 +188,13 @@ starts to differ from the build's plan (class/subclass/feat/ASI/spell choices), 
 at level N"). Owner said "forcing reminders" — clarify in the brainstorm how pushy (banner, level-up dialog warning,
 or blocking). Own change; brainstorm first.
 
+0s. USER PROFILE POLICY + KEYCLOAK THEME (owner, 2026-12-14): own spec. Trigger: app-created users hit Keycloak
+VERIFY_PROFILE (first/last name required) after setting their password. Decide what profile data we want, what is
+required vs optional, what users may edit themselves (name, email, password, display name?) and where (app vs Keycloak
+account console), what admins set at creation; then the Keycloak realm user-profile config to match; plus a custom
+Keycloak login/account THEME matching the app's look (sign-in, set-password, reset, verify-profile, emails). Realm
+changes live in PersonalCommandCenter (Dnd-realm.json + apply script). Brainstorm first.
+
 0o. RUN SESSION PAGE + CAMPAIGN HANDLING REDESIGN (owner, 2026-12-13): owner wants to redesign the "▶ Run session" page
 (opened from a campaign) and how campaigns are handled overall; owner will explain what bothers them after 0l is done.
 Start with a full brainstorm (likely ties in with 0n campaign members).
