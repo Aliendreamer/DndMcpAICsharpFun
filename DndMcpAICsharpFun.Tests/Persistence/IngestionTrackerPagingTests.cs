@@ -3,7 +3,12 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+
 using Xunit;
+
+using ZiggyCreatures.Caching.Fusion;
 
 namespace DndMcpAICsharpFun.Tests.Persistence;
 
@@ -59,6 +64,33 @@ public sealed class IngestionTrackerPagingTests(PostgresFixture pg) : IAsyncLife
         Names(await _tracker.GetPageAsync(new BookListQuery("mm", null, 1, 50), Ct)).Should().Equal("Monster Manual");
         Names(await _tracker.GetPageAsync(new BookListQuery("%", null, 1, 50), Ct)).Should().Equal("100% Fun");
         (await _tracker.GetPageAsync(new BookListQuery("  ", null, 1, 50), Ct)).Total.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task Creating_or_deleting_through_the_tracker_drops_the_cached_list()
+    {
+        var jobs = new DndMcpAICsharpFun.Features.Admin.Books.BookJobTracker(
+            new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+            TimeProvider.System, NullLogger<DndMcpAICsharpFun.Features.Admin.Books.BookJobTracker>.Instance);
+        var listCache = new DndMcpAICsharpFun.Features.Admin.Books.BookListCache(
+            new FusionCache(new FusionCacheOptions()), jobs);
+        var tracker = new IngestionTracker(new TestDb(pg), TimeProvider.System, listCache);
+        var query = new BookListQuery(null, null, 1, 50);
+        Task<BookRecordPage> List() => listCache.GetOrAddAsync(query, token => tracker.GetPageAsync(query, token), Ct);
+
+        (await List()).Total.Should().Be(0);
+        var created = await tracker.CreateAsync(new IngestionRecord
+        {
+            DisplayName = "x",
+            FileName = "x.pdf",
+            FilePath = "/tmp/x.pdf",
+            FileHash = "x",
+            Version = nameof(DndVersion.Edition2014),
+        }, Ct);
+        (await List()).Total.Should().Be(1);
+
+        (await tracker.DeleteAsync(created.Id, Ct)).Should().BeTrue();
+        (await List()).Total.Should().Be(0);
     }
 
     [Fact]

@@ -38,4 +38,10 @@ public static class BookEditionFilter
         edition is { } v ? new string(v.ToString().Where(char.IsDigit).ToArray()) : "";
 }
 
+/// <summary>Told by the tracker when book records are added or removed, so cached book lists are dropped.</summary>
+public interface IBookListInvalidator
+{
+    void Invalidate();
+}
+
 public sealed record BookRecordPage(IReadOnlyList<IngestionRecord> Items, int Total);

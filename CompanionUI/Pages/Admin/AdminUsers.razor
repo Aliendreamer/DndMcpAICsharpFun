@@ -255,7 +255,7 @@
         await ReloadAsync();
     }
 
-    private void NavigateTo(string? search, UserStatusFilter status, bool adminsOnly, int page)
+    private async Task NavigateTo(string? search, UserStatusFilter status, bool adminsOnly, int page)
     {
         var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
         {
@@ -264,26 +264,36 @@
             ["admins"] = adminsOnly ? true : null,
             ["page"] = page > 1 ? page : null,
         });
-        if (uri == Nav.Uri)
-            _ = ReloadAsync();
-        else
+        if (uri != Nav.Uri)
+        {
             Nav.NavigateTo(uri);
+            return;
+        }
+
+        // Same address: no location change will reload, so do it here and show the result.
+        try
+        {
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Reloading users failed");
+            ShowToast("The user list could not be reloaded.", ToastKind.Error);
+        }
+        StateHasChanged();
     }
 
-    private void ApplySearch() => NavigateTo(_searchInput, _status, _adminsOnly, 1);
+    private Task ApplySearch() => NavigateTo(_searchInput, _status, _adminsOnly, 1);
 
-    private void OnSearchKey(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter") ApplySearch();
-    }
+    private Task OnSearchKey(KeyboardEventArgs e) => e.Key == "Enter" ? ApplySearch() : Task.CompletedTask;
 
-    private void OnStatusChanged(ChangeEventArgs e) =>
+    private Task OnStatusChanged(ChangeEventArgs e) =>
         NavigateTo(_search, Enum.Parse<UserStatusFilter>(e.Value?.ToString() ?? "", ignoreCase: true), _adminsOnly, 1);
 
-    private void OnAdminsChanged(ChangeEventArgs e) =>
+    private Task OnAdminsChanged(ChangeEventArgs e) =>
         NavigateTo(_search, _status, e.Value is true, 1);
 
-    private void GoToPage(int page) => NavigateTo(_search, _status, _adminsOnly, Math.Max(1, page));
+    private Task GoToPage(int page) => NavigateTo(_search, _status, _adminsOnly, Math.Max(1, page));
 
     private async Task ReloadAsync()
     {

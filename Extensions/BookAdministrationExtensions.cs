@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Features.Admin.Books;
 using DndMcpAICsharpFun.Features.Admin.Maintenance;
+using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
 using ZiggyCreatures.Caching.Fusion;
 
@@ -18,6 +19,7 @@ internal static class BookAdministrationExtensions
         services.AddSingleton<BookListCache>(sp => new BookListCache(
             sp.GetRequiredService<IFusionCacheProvider>().GetCache(BookAdminService.CacheName),
             sp.GetRequiredService<BookJobTracker>()));
+        services.AddSingleton<IBookListInvalidator>(sp => sp.GetRequiredService<BookListCache>());
         services.AddScoped<BookAdminService>(sp => ActivatorUtilities.CreateInstance<BookAdminService>(
             sp, sp.GetRequiredService<IFusionCacheProvider>().GetCache(BookAdminService.CacheName)));
         return services;

@@ -9,7 +9,7 @@ namespace DndMcpAICsharpFun.Features.Admin.Books;
 /// dropped when a book job ends (its outcome changed a record) or <see cref="Invalidate"/> is called (a book was
 /// registered). Live job state is not cached here.
 /// </summary>
-public sealed class BookListCache
+public sealed class BookListCache : IBookListInvalidator
 {
     private const string ListTag = "bookadmin:list";
     private static readonly FusionCacheEntryOptions PageOptions = new(TimeSpan.FromMinutes(1));

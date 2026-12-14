@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
-public sealed class IngestionTracker(IDbContextFactory<AppDbContext> dbf, TimeProvider time) : IIngestionTracker
+public sealed class IngestionTracker(
+    IDbContextFactory<AppDbContext> dbf, TimeProvider time, IBookListInvalidator? listInvalidator = null) : IIngestionTracker
 {
     public async Task<IngestionRecord?> GetByHashAsync(string hash, CancellationToken ct = default)
     {
@@ -25,6 +26,7 @@ public sealed class IngestionTracker(IDbContextFactory<AppDbContext> dbf, TimePr
         record.CreatedAt = time.GetUtcNow().UtcDateTime;
         db.IngestionRecords.Add(record);
         await db.SaveChangesAsync(ct);
+        listInvalidator?.Invalidate();
         return record;
     }
 
@@ -98,6 +100,7 @@ public sealed class IngestionTracker(IDbContextFactory<AppDbContext> dbf, TimePr
         var books = db.IngestionRecords.AsNoTracking();
         if (query.Edition is { } edition)
         {
+            // Version stores the DndVersion enum name (e.g. "Edition2014"), as written at registration and reconcile.
             var stored = edition.ToString();
             books = books.Where(r => r.Version == stored);
         }
@@ -132,6 +135,7 @@ public sealed class IngestionTracker(IDbContextFactory<AppDbContext> dbf, TimePr
         var deleted = await db.IngestionRecords
             .Where(r => r.Id == id && r.Status != IngestionStatus.Processing)
             .ExecuteDeleteAsync(ct);
+        if (deleted > 0) listInvalidator?.Invalidate();
         return deleted > 0;
     }
 

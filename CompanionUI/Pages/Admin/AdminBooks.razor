@@ -297,7 +297,7 @@
         await ReloadAsync();
     }
 
-    private void NavigateTo(string? search, DndVersion? edition, int page)
+    private async Task NavigateTo(string? search, DndVersion? edition, int page)
     {
         var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
         {
@@ -305,23 +305,33 @@
             ["edition"] = edition is null ? null : BookEditionFilter.ToQueryValue(edition),
             ["page"] = page > 1 ? page : null,
         });
-        if (uri == Nav.Uri)
-            _ = ReloadAsync();
-        else
+        if (uri != Nav.Uri)
+        {
             Nav.NavigateTo(uri);
+            return;
+        }
+
+        // Same address: no location change will reload, so do it here and show the result.
+        try
+        {
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Reloading books failed");
+            ShowToast("The book list could not be reloaded.", ToastKind.Error);
+        }
+        StateHasChanged();
     }
 
-    private void ApplySearch() => NavigateTo(_searchInput, _edition, 1);
+    private Task ApplySearch() => NavigateTo(_searchInput, _edition, 1);
 
-    private void OnSearchKey(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter") ApplySearch();
-    }
+    private Task OnSearchKey(KeyboardEventArgs e) => e.Key == "Enter" ? ApplySearch() : Task.CompletedTask;
 
-    private void OnEditionChanged(ChangeEventArgs e) =>
+    private Task OnEditionChanged(ChangeEventArgs e) =>
         NavigateTo(_search, BookEditionFilter.TryParse(e.Value?.ToString(), out var edition) ? edition : null, 1);
 
-    private void GoToPage(int page) => NavigateTo(_search, _edition, Math.Max(1, page));
+    private Task GoToPage(int page) => NavigateTo(_search, _edition, Math.Max(1, page));
 
     // Raised on the worker's thread; hop to the circuit and refresh, coalescing bursts into one reload.
     private void OnJobsChanged()
