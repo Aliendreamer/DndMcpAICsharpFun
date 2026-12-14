@@ -15,7 +15,7 @@ using CombatEntity = DndMcpAICsharpFun.Features.Combat.Combat;
 
 namespace DndMcpAICsharpFun.Tests.Persistence;
 
-public enum MatrixViewer { Owner, CoDm, Player, ViewerMember, PublicWatcher, Stranger, Admin }
+public enum MatrixViewer { Owner, CoDm, Player, ViewerMember, PublicWatcher, Stranger, Admin, ViewerMemberOfPublic }
 
 /// <summary>
 /// Every role x table x action x archived against the live row-level security policies, compared with the
@@ -56,7 +56,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         MatrixViewer.Owner => new(CampaignRole.Owner, false),
         MatrixViewer.CoDm => new(CampaignRole.CoDm, false),
         MatrixViewer.Player => new(CampaignRole.Player, false),
-        MatrixViewer.ViewerMember or MatrixViewer.PublicWatcher => new(CampaignRole.Viewer, false),
+        MatrixViewer.ViewerMember or MatrixViewer.PublicWatcher or MatrixViewer.ViewerMemberOfPublic => new(CampaignRole.Viewer, false),
         MatrixViewer.Stranger => new(null, false),
         _ => new(null, true),
     };
@@ -66,12 +66,13 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         MatrixViewer.Owner => OwnerId,
         MatrixViewer.CoDm => CoDmId,
         MatrixViewer.Player => PlayerId,
-        MatrixViewer.ViewerMember => ViewerId,
+        MatrixViewer.ViewerMember or MatrixViewer.ViewerMemberOfPublic => ViewerId,
         MatrixViewer.PublicWatcher or MatrixViewer.Stranger => StrangerId,
         _ => AdminId,
     };
 
-    private static bool IsMember(MatrixViewer w) => w <= MatrixViewer.ViewerMember;
+    private static bool IsMember(MatrixViewer w) =>
+        w is <= MatrixViewer.ViewerMember or MatrixViewer.ViewerMemberOfPublic;
 
     private static long Target(MatrixViewer w, RowOwner r) => r switch
     {
@@ -80,7 +81,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         _ => w == MatrixViewer.Player ? CoDmId : PlayerId,
     };
 
-    private long CampaignOf(MatrixViewer w, bool archived) => _world!.Campaigns[(w == MatrixViewer.PublicWatcher, archived)];
+    private long CampaignOf(MatrixViewer w, bool archived) => _world!.Campaigns[(w is MatrixViewer.PublicWatcher or MatrixViewer.ViewerMemberOfPublic, archived)];
 
     // A row coordinate that cannot exist for this viewer (no own row for a non-member; the Owner's own row is Self).
     private static bool Possible(MatrixViewer w, RowOwner r) => r switch
@@ -364,6 +365,146 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         (await RunAsync(who, run)).Should().Be(expected, $"{who} {action} {kind} hidden={hidden} by {author}, archived={archived}");
     }
 
+    // ---- moves (WITH CHECK paths), reassignment and session rows ----
+
+    private World W => _world!;
+
+    // System-mode counterpart of RunAsync: same rolled-back transaction, no user.
+    private async Task<bool> RunSystemAsync(Func<AppDbContext, Task<int>> action)
+    {
+        using var _ = pg.Session.EnterSystemMode("test");
+        await using var db = new TestDb(pg).CreateDbContext();
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(Ct);
+            try
+            {
+                return await action(db) > 0;
+            }
+            finally
+            {
+                await tx.RollbackAsync(Ct);
+            }
+        });
+    }
+
+    public static TheoryData<string, MatrixViewer, bool> MoveCases() => new()
+    {
+        { "Player hero out of an archived campaign", MatrixViewer.Player, false },
+        { "Player bastion out of an archived campaign", MatrixViewer.Player, false },
+        { "Player hero into a campaign where they are a Viewer", MatrixViewer.Player, false },
+        { "Player hero into an archived campaign", MatrixViewer.Player, false },
+        { "Player hero into a campaign where they play", MatrixViewer.Player, true },
+        { "Player bastion into a campaign where they are a Viewer", MatrixViewer.Player, false },
+        { "Player bastion into a campaign where they play", MatrixViewer.Player, true },
+        { "Player note into a campaign where they are a Viewer", MatrixViewer.Player, false },
+        { "Player note into an archived campaign", MatrixViewer.Player, false },
+        { "Player note into a campaign where they play", MatrixViewer.Player, true },
+        { "Co-DM takes the Owner's hero by setting UserId", MatrixViewer.CoDm, false },
+        { "Owner reassigns a Player's bastion to themselves", MatrixViewer.Owner, false },
+        { "Owner reassigns their own hero to the Player", MatrixViewer.Owner, false },
+        { "Player reassigns their own hero to the Co-DM", MatrixViewer.Player, false },
+        { "Player reassigns their own bastion to the Co-DM", MatrixViewer.Player, false },
+    };
+
+    [Theory]
+    [MemberData(nameof(MoveCases))]
+    public async Task Move_and_reassign_cells(string what, MatrixViewer who, bool allowed)
+    {
+        var w = W;
+        long p = w.Campaigns[(false, false)], pa = w.Campaigns[(false, true)], q = w.Campaigns[(true, false)], v = w.ViewerCampaign;
+        long heroPA = w.Heroes[(pa, PlayerId)], bastionPA = w.Bastions[(pa, PlayerId)];
+        long heroP = w.Heroes[(p, PlayerId)], bastionP = w.Bastions[(p, PlayerId)], ownerHeroP = w.Heroes[(p, OwnerId)];
+        long noteP = w.Notes[(p, PlayerId, NoteVisibility.Everyone)];
+
+        Func<AppDbContext, Task<int>> run = what switch
+        {
+            "Player hero out of an archived campaign" => db => db.Heroes.Where(x => x.Id == heroPA)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CampaignId, (long?)p), Ct),
+            "Player bastion out of an archived campaign" => db => db.Bastions.Where(x => x.Id == bastionPA)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CampaignId, (long?)p), Ct),
+            "Player hero into a campaign where they are a Viewer" => db => db.Heroes.Where(x => x.Id == heroP)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CampaignId, (long?)v), Ct),
+            "Player hero into an archived campaign" => db => db.Heroes.Where(x => x.Id == heroP)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CampaignId, (long?)pa), Ct),
+            "Player hero into a campaign where they play" => db => db.Heroes.Where(x => x.Id == heroP)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CampaignId, (long?)q), Ct),
+            "Player bastion into a campaign where they are a Viewer" => db => db.Bastions.Where(x => x.Id == bastionP)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CampaignId, (long?)v), Ct),
+            "Player bastion into a campaign where they play" => db => db.Bastions.Where(x => x.Id == bastionP)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CampaignId, (long?)q), Ct),
+            "Player note into a campaign where they are a Viewer" => db => db.Notes.Where(x => x.Id == noteP)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CampaignId, v), Ct),
+            "Player note into an archived campaign" => db => db.Notes.Where(x => x.Id == noteP)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CampaignId, pa), Ct),
+            "Player note into a campaign where they play" => db => db.Notes.Where(x => x.Id == noteP)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CampaignId, q), Ct),
+            "Co-DM takes the Owner's hero by setting UserId" => db => db.Heroes.Where(x => x.Id == ownerHeroP)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, CoDmId), Ct),
+            "Owner reassigns a Player's bastion to themselves" => db => db.Bastions.Where(x => x.Id == bastionP)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, OwnerId), Ct),
+            "Owner reassigns their own hero to the Player" => db => db.Heroes.Where(x => x.Id == ownerHeroP)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, PlayerId), Ct),
+            "Player reassigns their own hero to the Co-DM" => db => db.Heroes.Where(x => x.Id == heroP)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, CoDmId), Ct),
+            _ => db => db.Bastions.Where(x => x.Id == bastionP)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, CoDmId), Ct),
+        };
+
+        (await RunAsync(who, run)).Should().Be(allowed, what);
+    }
+
+    [Fact]
+    public async Task System_mode_may_reassign_user_ids()
+    {
+        var w = W;
+        long p = w.Campaigns[(false, false)];
+        long hero = w.Heroes[(p, OwnerId)], bastion = w.Bastions[(p, PlayerId)];
+
+        (await RunSystemAsync(db => db.Heroes.Where(x => x.Id == hero)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, CoDmId), Ct))).Should().BeTrue();
+        (await RunSystemAsync(db => db.Bastions.Where(x => x.Id == bastion)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, OwnerId), Ct))).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Unscoped_session_sees_and_writes_nothing()
+    {
+        var w = W;
+        long p = w.Campaigns[(false, false)];
+        long hero = w.Heroes[(p, OwnerId)];
+        await using var db = new TestDb(pg).CreateDbContext();
+
+        (await db.Campaigns.CountAsync(Ct)).Should().Be(0);
+        (await db.Heroes.CountAsync(Ct)).Should().Be(0);
+        (await db.Notes.CountAsync(Ct)).Should().Be(0);
+        (await db.Heroes.ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "x"), Ct)).Should().Be(0);
+        (await db.Heroes.Where(x => x.Id == hero).ExecuteDeleteAsync(Ct)).Should().Be(0);
+        db.Heroes.Add(new Hero(0, p, "Ghost", Now) { UserId = OwnerId });
+        var insert = () => db.SaveChangesAsync(Ct);
+        await insert.Should().ThrowAsync<DbUpdateException>();
+    }
+
+    [Fact]
+    public async Task System_mode_reads_and_writes_everything()
+    {
+        var w = W;
+        long p = w.Campaigns[(false, false)];
+        var campaigns = 0;
+        var notes = 0;
+        await RunSystemAsync(async d =>
+        {
+            campaigns = await d.Campaigns.CountAsync(Ct);
+            notes = await d.Notes.CountAsync(Ct);
+            return 0;
+        });
+
+        campaigns.Should().Be(5);
+        notes.Should().Be(4 * 4 * 3);
+        (await RunSystemAsync(d => d.Heroes.Where(x => x.CampaignId == p)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "x"), Ct))).Should().BeTrue();
+    }
+
     // ---- the seeded world ----
 
     private sealed class World
@@ -375,6 +516,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         public Dictionary<(long Campaign, long User, NoteVisibility Visibility), long> Notes { get; } = [];
         public Dictionary<(long Campaign, bool Hidden), long> Logs { get; } = [];
         public Dictionary<long, long> Combats { get; } = [];
+        public long ViewerCampaign { get; set; }
     }
 
     private static async Task<World> SeedAsync(PostgresFixture pg)
@@ -444,6 +586,10 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                 await db.SaveChangesAsync(Ct);
                 world.Combats[c] = combat.Id;
             }
+
+        // Campaign V: the Player is only a Viewer here (a move target the Player may not write to).
+        world.ViewerCampaign = await pg.CampaignAsync(OwnerId, "V");
+        await pg.MemberAsync(world.ViewerCampaign, PlayerId, CampaignRole.Viewer);
 
         return world;
     }

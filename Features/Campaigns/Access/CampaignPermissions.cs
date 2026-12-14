@@ -65,12 +65,13 @@ public static class CampaignPermissions
                     CampaignAction.Create => live && mine && plays,
                     // Owner and Co-DM update any Bastion; a Player only their own (a Viewer cannot keep one in the campaign).
                     CampaignAction.Change => live && (dm || (mine && role == CampaignRole.Player)),
-                    _ => live && mine,
+                    // A Viewer cannot remove their own Bastion while it is in the campaign.
+                    _ => live && mine && plays,
                 };
 
             case CampaignTable.BastionTurns:
                 if (read) return member || v.IsAdmin || mine;
-                return live && (mine || dm);
+                return live && ((mine && plays) || dm);
 
             case CampaignTable.Combats:
                 return read ? dm || v.IsAdmin : dm && live;
@@ -100,7 +101,10 @@ public static class CampaignPermissions
         return mine && !archived && v.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
     }
 
-    /// <summary>Hidden entries are readable only by Owner, Co-DM and admin.</summary>
+    /// <summary>
+    /// Hidden entries are readable only by Owner, Co-DM and admin. Every other role, Viewer members and public watchers
+    /// included, reads the non-hidden entries: the owner's ruling, kept on purpose.
+    /// </summary>
     public static bool CanReadLogEntry(CampaignViewer v, bool hidden) =>
         v.IsAdmin || v.Role is CampaignRole.Owner or CampaignRole.CoDm || (v.Role is not null && !hidden);
 
