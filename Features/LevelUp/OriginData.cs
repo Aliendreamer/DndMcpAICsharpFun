@@ -51,14 +51,17 @@ public sealed record BackgroundInfo(
 /// <summary>Species, subrace and background details for hero creation, all from the corpus.</summary>
 public interface IOriginData
 {
-    Task<SpeciesInfo?> GetSpeciesAsync(string name, DndVersion edition, CancellationToken ct);
+    /// <param name="source">The book the player picked the entry from (as the pick list shows it); null takes the first
+    /// entry of that name.</param>
+    Task<SpeciesInfo?> GetSpeciesAsync(string name, DndVersion edition, CancellationToken ct, string? source = null);
 
     /// <summary>Names of the 2014 subraces of a species; empty when the corpus has none.</summary>
     Task<IReadOnlyList<string>> SubraceNamesAsync(string species, CancellationToken ct);
 
     Task<SpeciesInfo?> GetSubraceAsync(string name, string species, CancellationToken ct);
 
-    Task<BackgroundInfo?> GetBackgroundAsync(string name, DndVersion edition, CancellationToken ct);
+    /// <param name="source">As for <see cref="GetSpeciesAsync"/>.</param>
+    Task<BackgroundInfo?> GetBackgroundAsync(string name, DndVersion edition, CancellationToken ct, string? source = null);
 }
 
 public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOriginData
@@ -73,18 +76,22 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
     private static EntitySearchQuery Query(string text, EntityType type, string edition, int topK) =>
         new(text, type, null, edition, null, null, null, null, null, null, null, topK);
 
-    private async Task<EntityDiagnosticResult?> FindAsync(string name, EntityType type, DndVersion edition, CancellationToken ct)
+    // Same-named entries exist in several books (a book's own Aarakocra): with a source the hit of that book is the
+    // one, and none else; without a source the first hit of the name is taken.
+    private async Task<EntityDiagnosticResult?> FindAsync(
+        string name, EntityType type, DndVersion edition, string? source, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
         var ed = edition.ToString();
         var hits = await retrieval.SearchDiagnosticAsync(Query(name, type, ed, LookupTopK), ct);
         return hits.FirstOrDefault(h => string.Equals(h.Name, name, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(h.Edition, ed, StringComparison.OrdinalIgnoreCase));
+            && string.Equals(h.Edition, ed, StringComparison.OrdinalIgnoreCase)
+            && (string.IsNullOrWhiteSpace(source) || string.Equals(h.SourceBook, source.Trim(), StringComparison.OrdinalIgnoreCase)));
     }
 
-    public async Task<SpeciesInfo?> GetSpeciesAsync(string name, DndVersion edition, CancellationToken ct)
+    public async Task<SpeciesInfo?> GetSpeciesAsync(string name, DndVersion edition, CancellationToken ct, string? source = null)
     {
-        var hit = await FindAsync(name, EntityType.Race, edition, ct);
+        var hit = await FindAsync(name, EntityType.Race, edition, source, ct);
         return hit is null ? null : ParseSpecies(hit.Name, hit.Fields);
     }
 
@@ -117,9 +124,9 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
         return hit is null ? null : ParseSpecies(hit.Name, hit.Fields);
     }
 
-    public async Task<BackgroundInfo?> GetBackgroundAsync(string name, DndVersion edition, CancellationToken ct)
+    public async Task<BackgroundInfo?> GetBackgroundAsync(string name, DndVersion edition, CancellationToken ct, string? source = null)
     {
-        var hit = await FindAsync(name, EntityType.Background, edition, ct);
+        var hit = await FindAsync(name, EntityType.Background, edition, source, ct);
         return hit is null ? null : ParseBackground(hit.Name, hit.Fields);
     }
 

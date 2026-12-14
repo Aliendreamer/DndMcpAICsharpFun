@@ -3,6 +3,7 @@ using System.Text.Json;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace DndMcpAICsharpFun.Features.LevelUp;
@@ -23,10 +24,16 @@ public sealed class LanguageCatalog : ILanguageCatalog
 {
     private readonly Lazy<IReadOnlyDictionary<DndVersion, IReadOnlyList<string>>> _lists;
 
-    public LanguageCatalog(IOptions<EntityIngestionOptions> options) : this(options.Value.FivetoolsDirectory) { }
+    private readonly ILogger<LanguageCatalog> _log;
 
-    public LanguageCatalog(string fivetoolsDirectory) =>
+    public LanguageCatalog(IOptions<EntityIngestionOptions> options, ILogger<LanguageCatalog> log)
+        : this(options.Value.FivetoolsDirectory, log) { }
+
+    public LanguageCatalog(string fivetoolsDirectory, ILogger<LanguageCatalog>? log = null)
+    {
+        _log = log ?? NullLogger<LanguageCatalog>.Instance;
         _lists = new(() => Load(Path.Combine(fivetoolsDirectory, "languages.json")));
+    }
 
     public IReadOnlyList<string> Names(DndVersion edition) => _lists.Value[edition];
 
@@ -36,22 +43,36 @@ public sealed class LanguageCatalog : ILanguageCatalog
         return Names(edition).FirstOrDefault(n => string.Equals(n, wanted, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static IReadOnlyDictionary<DndVersion, IReadOnlyList<string>> Load(string path)
+    // A missing, empty or unreadable file gives empty lists (logged once); the failure is never cached as an exception.
+    private IReadOnlyDictionary<DndVersion, IReadOnlyList<string>> Load(string path)
     {
         var old = new List<string>();
         var current = new List<string>();
-        if (File.Exists(path))
+        try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            if (doc.RootElement.TryGetProperty("language", out var arr) && arr.ValueKind == JsonValueKind.Array)
-                foreach (var el in arr.EnumerateArray())
-                {
-                    if (!el.TryGetProperty("name", out var n) || n.ValueKind != JsonValueKind.String) continue;
-                    var name = n.GetString()!.Trim();
-                    var source = el.TryGetProperty("source", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : "";
-                    if (!string.Equals(source, "XPHB", StringComparison.OrdinalIgnoreCase)) old.Add(name);
-                    if (!string.Equals(source, "PHB", StringComparison.OrdinalIgnoreCase)) current.Add(name);
-                }
+            if (!File.Exists(path))
+                _log.LogWarning("Language list not found at {Path}; the Languages tab will offer no choices", path);
+            else
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                if (doc.RootElement.TryGetProperty("language", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                    foreach (var el in arr.EnumerateArray())
+                    {
+                        if (!el.TryGetProperty("name", out var n) || n.ValueKind != JsonValueKind.String) continue;
+                        var name = n.GetString()!.Trim();
+                        var source = el.TryGetProperty("source", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : "";
+                        if (!string.Equals(source, "XPHB", StringComparison.OrdinalIgnoreCase)) old.Add(name);
+                        if (!string.Equals(source, "PHB", StringComparison.OrdinalIgnoreCase)) current.Add(name);
+                    }
+                if (old.Count == 0 && current.Count == 0)
+                    _log.LogWarning("Language list at {Path} has no languages; the Languages tab will offer no choices", path);
+            }
+        }
+        catch (Exception ex)
+        {
+            old.Clear();
+            current.Clear();
+            _log.LogError(ex, "Language list at {Path} can't be read; the Languages tab will offer no choices", path);
         }
         return new Dictionary<DndVersion, IReadOnlyList<string>>
         {

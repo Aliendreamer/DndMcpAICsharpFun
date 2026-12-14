@@ -32,11 +32,18 @@
                     }
                 </select>
             }
+            else if (PickOnly)
+            {
+                <span class="muted">@UnavailableText</span>
+            }
             else
             {
                 <input type="text" aria-label="@Label" placeholder="Type a value" @bind="_choice" @bind:event="oninput" />
             }
-            <button type="button" class="btn btn--ghost" disabled="@string.IsNullOrWhiteSpace(_choice)" @onclick="Add">Add</button>
+            @if (Options.Count > 0 || !PickOnly)
+            {
+                <button type="button" class="btn btn--ghost" disabled="@string.IsNullOrWhiteSpace(_choice)" @onclick="Add">Add</button>
+            }
         </div>
     }
 </div>
@@ -47,6 +54,9 @@
     [Parameter, EditorRequired] public List<string> Values { get; set; } = [];
     /// <summary>The choices; empty means the field takes typed text.</summary>
     [Parameter] public IReadOnlyList<string> Options { get; set; } = [];
+    /// <summary>Choices only: when <see cref="Options"/> is empty show <see cref="UnavailableText"/> instead of a text box.</summary>
+    [Parameter] public bool PickOnly { get; set; }
+    [Parameter] public string UnavailableText { get; set; } = "";
     /// <summary>Chips only: no remove buttons, no dropdown.</summary>
     [Parameter] public bool ReadOnly { get; set; }
 

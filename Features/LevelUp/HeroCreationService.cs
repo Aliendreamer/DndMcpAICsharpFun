@@ -12,10 +12,13 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 /// <param name="Subrace">A 2014 subrace of <paramref name="Species"/>; null when none.</param>
 /// <param name="ExtraGrants">Typed picks for grants the books leave open, keyed "Language", "Tool" or "Skill"
 /// (comma-separated names).</param>
+/// <param name="SpeciesSource">The book of the species the player picked (same-named entries exist); null takes the first.</param>
+/// <param name="BackgroundSource">The same for the background.</param>
 public sealed record NewHeroInput(
     string Name, DndVersion Edition, string Species, string Background, string Class, string ScoreMethod,
     AbilityScores Scores, Dictionary<string, int> Increases, bool CustomOrigin, Dictionary<string, string> Level1Choices,
-    string? Subrace = null, Dictionary<string, string>? ExtraGrants = null, string Alignment = "", int? BuildId = null);
+    string? Subrace = null, Dictionary<string, string>? ExtraGrants = null, string Alignment = "", int? BuildId = null,
+    string? SpeciesSource = null, string? BackgroundSource = null);
 
 public sealed record CreateResult(long? HeroId, string? Error);
 
@@ -58,7 +61,7 @@ public sealed class HeroCreationService(
             return Fail($"{input.Class} is not in the {label} books on file");
 
         var parts = new List<SpeciesInfo>();
-        if (await origins.GetSpeciesAsync(input.Species.Trim(), input.Edition, ct) is not { } race)
+        if (await origins.GetSpeciesAsync(input.Species.Trim(), input.Edition, ct, input.SpeciesSource) is not { } race)
             return Fail($"{input.Species.Trim()} is not a {label} species in the books on file");
         parts.Add(race);
         if (input.Edition == DndVersion.Edition2014 && !string.IsNullOrWhiteSpace(input.Subrace))
@@ -67,7 +70,7 @@ public sealed class HeroCreationService(
                 return Fail($"{input.Subrace.Trim()} is not a {input.Species.Trim()} subrace in the books on file");
             parts.Add(sub);
         }
-        var bg = await origins.GetBackgroundAsync(input.Background.Trim(), input.Edition, ct);
+        var bg = await origins.GetBackgroundAsync(input.Background.Trim(), input.Edition, ct, input.BackgroundSource);
         if (bg is null) return Fail($"{input.Background.Trim()} is not a {label} background in the books on file");
 
         var increases = sent;

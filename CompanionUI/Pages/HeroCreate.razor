@@ -76,11 +76,11 @@
                 }
                 else if (_species.Count > 0)
                 {
-                    <select value="@_speciesName" disabled="@_busy" @onchange="OnSpeciesChangedAsync">
+                    <select value="@PickValue(_speciesName, _speciesSource)" disabled="@_busy" @onchange="OnSpeciesChangedAsync">
                         <option value="">Choose…</option>
                         @foreach (var o in _species)
                         {
-                            <option value="@o.Name">@o.Name (@o.Source)</option>
+                            <option value="@PickValue(o.Name, o.Source)">@o.Name (@o.Source)</option>
                         }
                     </select>
                 }
@@ -110,11 +110,11 @@
                 }
                 else if (_backgrounds.Count > 0)
                 {
-                    <select value="@_background" disabled="@_busy" @onchange="OnBackgroundChangedAsync">
+                    <select value="@PickValue(_background, _backgroundSource)" disabled="@_busy" @onchange="OnBackgroundChangedAsync">
                         <option value="">Choose…</option>
                         @foreach (var o in _backgrounds)
                         {
-                            <option value="@o.Name">@o.Name (@o.Source)</option>
+                            <option value="@PickValue(o.Name, o.Source)">@o.Name (@o.Source)</option>
                         }
                     </select>
                 }
@@ -322,6 +322,21 @@
     private DndVersion _edition = DndVersion.Edition2024;
     private string _class = "";
     private string _speciesName = "";
+    // The book of the picked species / background: same-named entries exist in several books, so the pick list's value
+    // is "Name|Source" and the source travels to the lookups and to creation. Null when the name was typed.
+    private string? _speciesSource;
+    private string? _backgroundSource;
+
+    private static string PickValue(string name, string? source) => source is null ? name : $"{name}|{source}";
+
+    private static (string Name, string? Source) SplitPick(string? value)
+    {
+        var text = value?.Trim() ?? "";
+        var bar = text.LastIndexOf('|');
+        if (bar < 0) return (text, null);
+        var source = text[(bar + 1)..].Trim();
+        return (text[..bar].Trim(), source.Length > 0 ? source : null);
+    }
     private string _subrace = "";
     private string _background = "";
     private string _alignment = "";
@@ -476,6 +491,7 @@
         _edition = _editionText == "2014" ? DndVersion.Edition2014 : DndVersion.Edition2024;
         if (!MulticlassRules.KnownClassesFor(_edition).Contains(_class)) _class = MulticlassRules.KnownClassesFor(_edition)[0];
         _speciesName = _subrace = _background = "";
+        _speciesSource = _backgroundSource = null;
         _custom = false;
         _race = _sub = null;
         _subraceNames = [];
@@ -507,7 +523,7 @@
 
     private async Task OnSpeciesChangedAsync(ChangeEventArgs e)
     {
-        _speciesName = e.Value?.ToString()?.Trim() ?? "";
+        (_speciesName, _speciesSource) = SplitPick(e.Value?.ToString());
         _subrace = "";
         _sub = null;
         _race = null;
@@ -521,7 +537,7 @@
         {
             if (_speciesName.Length > 0)
             {
-                race = await Origins.GetSpeciesAsync(_speciesName, _edition, default);
+                race = await Origins.GetSpeciesAsync(_speciesName, _edition, default, _speciesSource);
                 if (_edition == DndVersion.Edition2014) subraces = await Origins.SubraceNamesAsync(_speciesName, default);
             }
         }
@@ -567,7 +583,7 @@
 
     private async Task OnBackgroundChangedAsync(ChangeEventArgs e)
     {
-        _background = e.Value?.ToString()?.Trim() ?? "";
+        (_background, _backgroundSource) = SplitPick(e.Value?.ToString());
         _inc1 = _inc2 = "";
         _allOnes = false;
         _bgInfo = null;
@@ -577,7 +593,7 @@
         BackgroundInfo? info = null;
         try
         {
-            if (_background.Length > 0) info = await Origins.GetBackgroundAsync(_background, _edition, default);
+            if (_background.Length > 0) info = await Origins.GetBackgroundAsync(_background, _edition, default, _backgroundSource);
         }
         catch (Exception ex)
         {
@@ -922,7 +938,8 @@
             var input = new NewHeroInput(
                 _name, _edition, _speciesName, _background, _class, _method, CurrentScores(),
                 SentIncreases(), _custom, new Dictionary<string, string>(_choices),
-                string.IsNullOrWhiteSpace(_subrace) ? null : _subrace, extra, _alignment, _build?.Id);
+                string.IsNullOrWhiteSpace(_subrace) ? null : _subrace, extra, _alignment, _build?.Id,
+                _speciesSource, _backgroundSource);
             var result = await Creation.CreateAsync(_userId, input, default);
             if (result.HeroId is long id)
             {

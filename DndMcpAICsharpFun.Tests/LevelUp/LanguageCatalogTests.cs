@@ -3,6 +3,8 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.LevelUp;
 
+using Microsoft.Extensions.Logging;
+
 namespace DndMcpAICsharpFun.Tests.LevelUp;
 
 public sealed class LanguageCatalogTests : IDisposable
@@ -49,6 +51,53 @@ public sealed class LanguageCatalogTests : IDisposable
         c.Canonical(DndVersion.Edition2014, "auran").Should().Be("Auran");
         c.Canonical(DndVersion.Edition2014, " COMMON ").Should().Be("Common");
         c.Canonical(DndVersion.Edition2014, "other").Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("[1,2]")]
+    [InlineData("""{"language":[]}""")]
+    public void MalformedOrEmptyFile_GivesEmptyLists_NeverThrows_NotEvenTheSecondTime(string json)
+    {
+        var c = Catalog(json);
+
+        c.Names(DndVersion.Edition2014).Should().BeEmpty();
+        c.Names(DndVersion.Edition2024).Should().BeEmpty();
+        c.Canonical(DndVersion.Edition2014, "Common").Should().BeNull();
+    }
+
+    [Fact]
+    public void MalformedFile_LogsAnError_MissingFileAWarning()
+    {
+        var log = new ListLogger();
+        File.WriteAllText(Path.Combine(_dir, "languages.json"), "{ not json");
+        _ = new LanguageCatalog(_dir, log).Names(DndVersion.Edition2014);
+        var missing = new ListLogger();
+        _ = new LanguageCatalog(Path.Combine(_dir, "none"), missing).Names(DndVersion.Edition2014);
+
+        log.Levels.Should().Equal(LogLevel.Error);
+        missing.Levels.Should().Equal(LogLevel.Warning);
+    }
+
+    private sealed class ListLogger : ILogger<LanguageCatalog>
+    {
+        public List<LogLevel> Levels { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Levels.Add(logLevel);
+    }
+
+    [Fact]
+    public void LanguageEdits_OnlyNewlyAddedValuesMustBeBookLanguages()
+    {
+        var c = Catalog();
+        var ed = DndVersion.Edition2014;
+
+        LanguageEdits.FirstRefused(c, ed, ["Thieves' Cant"], ["Thieves' Cant", "common", "AURAN"]).Should().BeNull();
+        LanguageEdits.FirstRefused(c, ed, ["Common"], ["Common", "Klingon"]).Should().Be("Klingon");
+        LanguageEdits.FirstRefused(c, ed, null, ["Elvish"]).Should().Be("Elvish");
+        LanguageEdits.FirstRefused(c, ed, ["Common"], []).Should().BeNull();
     }
 
     [Fact]

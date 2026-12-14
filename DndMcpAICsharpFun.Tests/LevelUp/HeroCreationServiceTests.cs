@@ -3,6 +3,7 @@ using System.Text.Json;
 using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
@@ -62,7 +63,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
 
     private sealed class FakeOrigins : IOriginData
     {
-        public Task<SpeciesInfo?> GetSpeciesAsync(string name, DndVersion edition, CancellationToken ct) =>
+        public Task<SpeciesInfo?> GetSpeciesAsync(string name, DndVersion edition, CancellationToken ct, string? source = null) =>
             Task.FromResult<SpeciesInfo?>(name == "Aarakocra"
                 ? new SpeciesInfo(name, new Dictionary<string, int>(), [], [], ["common", "auran", "Other"], [], [],
                     [new OpenGrant("Language", 1, "")])
@@ -80,7 +81,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
         public Task<SpeciesInfo?> GetSubraceAsync(string name, string species, CancellationToken ct) =>
             Task.FromResult<SpeciesInfo?>(null);
 
-        public Task<BackgroundInfo?> GetBackgroundAsync(string name, DndVersion edition, CancellationToken ct) =>
+        public Task<BackgroundInfo?> GetBackgroundAsync(string name, DndVersion edition, CancellationToken ct, string? source = null) =>
             Task.FromResult<BackgroundInfo?>(name == "Nowhere" ? null
                 : edition == DndVersion.Edition2024
                     ? RetrievalOriginData.ParseBackground(name, JsonDocument.Parse(
@@ -88,11 +89,11 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
                     : new BackgroundInfo(name, ["Athletics", "Intimidation"], ["Gaming Set"], [], "Military Rank"));
     }
 
-    private HeroCreationService Service()
+    private HeroCreationService Service(IOriginData? origins = null)
     {
         var data = new FakeClassData();
         return new HeroCreationService(
-            new LevelUpEngine(data, new LevelUpPlanner()), data, new FakeOrigins(), _heroes, new PopularBuildRepository(new TestDb(pg)),
+            new LevelUpEngine(data, new LevelUpPlanner()), data, origins ?? new FakeOrigins(), _heroes, new PopularBuildRepository(new TestDb(pg)),
             new BuildRequirementService(data), Languages());
     }
 
@@ -106,6 +107,37 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
                          {"name":"Elvish","source":"PHB"},{"name":"Dwarvish","source":"PHB"}]}
             """);
         return new LanguageCatalog(LanguageDir);
+    }
+
+    [Fact]
+    public async Task Create_PickedFromTheSecondBook_GetsThatEntrysLanguages()
+    {
+        // The MPMM-like entry (first in the store) has no languages; the DMG-like one the player picked has them.
+        var store = new FakeLevelUpRetrieval();
+        store.Add(EntityType.Race, "Aarakocra", "Edition2014", "{}", "MPMM");
+        store.Add(EntityType.Race, "Aarakocra", "Edition2014", """{"languageProficiencies":[{"common":true,"auran":true}]}""", "DMG");
+        store.Add(EntityType.Background, "Hermit", "Edition2014", "{}", "PHB");
+        var origins = new RetrievalOriginData(store);
+
+        var result = await Service(origins).CreateAsync(
+            1, Input() with { Species = "Aarakocra", Background = "Hermit", SpeciesSource = "DMG", BackgroundSource = "PHB" }, Ct);
+
+        result.Error.Should().BeNull();
+        var sheet = (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
+        sheet.Languages.Should().Equal("Common", "Auran");
+    }
+
+    [Fact]
+    public async Task Create_SourceMatchesNoEntry_Refused()
+    {
+        var store = new FakeLevelUpRetrieval();
+        store.Add(EntityType.Race, "Aarakocra", "Edition2014", "{}", "MPMM");
+
+        var result = await Service(new RetrievalOriginData(store)).CreateAsync(
+            1, Input() with { Species = "Aarakocra", SpeciesSource = "DMG" }, Ct);
+
+        result.HeroId.Should().BeNull();
+        result.Error.Should().Contain("Aarakocra");
     }
 
     [Fact]

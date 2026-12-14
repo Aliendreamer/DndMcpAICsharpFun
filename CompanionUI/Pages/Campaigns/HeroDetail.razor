@@ -486,7 +486,8 @@ else
                 </div>
                 <div class="prof-panel" role="tabpanel">
                     <ListPicker @key="_profTab" Label="@_profTab" Values="ProfList(sheet, _profTab)" Options="ProfOptions(_profTab)"
-                                ReadOnly="readOnly" />
+                                ReadOnly="readOnly" PickOnly="@(_profTab == "Languages")"
+                                UnavailableText="The language list isn't available right now." />
                 </div>
             </div>
 
@@ -1102,6 +1103,13 @@ else
 
     private async Task ConfirmSaveAsync()
     {
+        // Languages are the book's: one added in this edit must be on the edition's list.
+        if (DndMcpAICsharpFun.Features.LevelUp.LanguageEdits.FirstRefused(
+                LanguageCat, _edition, _hero?.LatestSnapshot?.Sheet.Languages, _editSheet.Languages) is { } notBook)
+        {
+            _saveError = $"{notBook} is not a book language; pick languages from the list.";
+            return;
+        }
         // Classes, subclasses and levels of a hero with a level history are the history itself: kept as saved.
         DndMcpAICsharpFun.Features.LevelUp.HandEditSync.LockClasses(_editSheet, _hero?.LatestSnapshot?.Sheet);
         // An engine-managed hero's magic bonus comes from the +N items, never from the typed field.
