@@ -39,6 +39,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Bastion> Bastions => Set<Bastion>();
     public DbSet<BastionHero> BastionHeroes => Set<BastionHero>();
     public DbSet<BastionTurn> BastionTurns => Set<BastionTurn>();
+    public DbSet<DndMcpAICsharpFun.Features.Eval.EvalRun> EvalRuns => Set<DndMcpAICsharpFun.Features.Eval.EvalRun>();
+    public DbSet<DndMcpAICsharpFun.Features.Eval.EvalCaseResult> EvalCaseResults => Set<DndMcpAICsharpFun.Features.Eval.EvalCaseResult>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -205,6 +207,31 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                     (a, b) => a == null ? b == null : b != null && a.SequenceEqual(b),
                     v => v == null ? 0 : v.Aggregate(0, (acc, s) => HashCode.Combine(acc, s)),
                     v => v == null ? null : v.ToList()));
+        });
+
+        modelBuilder.Entity<DndMcpAICsharpFun.Features.Eval.EvalRun>(e =>
+        {
+            e.Property(r => r.Set).HasConversion<string>().HasMaxLength(16);
+            e.Property(r => r.Source).HasConversion<string>().HasMaxLength(16);
+            e.Property(r => r.Status).HasConversion<string>().HasMaxLength(16);
+            e.HasIndex(r => new { r.Set, r.StartedAt });
+            e.HasIndex(r => r.ReportFileName).IsUnique();
+            e.HasMany(r => r.Cases).WithOne().HasForeignKey(c => c.RunId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DndMcpAICsharpFun.Features.Eval.EvalCaseResult>(e =>
+        {
+            e.HasIndex(c => c.RunId);
+            e.Property(c => c.Detail).HasColumnType("jsonb");
+            e.Property(c => c.Outcomes)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                    v => JsonSerializer.Deserialize<List<string>>(v, (JsonSerializerOptions?)null) ?? new List<string>())
+                .Metadata.SetValueComparer(new ValueComparer<List<string>>(
+                    (a, b) => a != null && b != null && a.SequenceEqual(b),
+                    v => v.Aggregate(0, (acc, s) => HashCode.Combine(acc, s)),
+                    v => v.ToList()));
         });
 
         modelBuilder.Entity<ChatNotes>(e =>

@@ -56,6 +56,8 @@ public sealed class UserPurgeService(
         typeof(Bm25BookStat), // retrieval per-book statistics
         typeof(PopularBuild), // shared build catalog
         typeof(SeededBuildSlug), // shared build catalog bookkeeping
+        typeof(Eval.EvalRun), // admin eval history (StartedByUserId is only an audit pointer, no personal data)
+        typeof(Eval.EvalCaseResult), // rows of an eval run
     };
 
     /// <summary>

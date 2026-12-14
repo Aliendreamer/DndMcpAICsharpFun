@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213233648_BookLastAction";
+    public override string LastMigrationId => "20261214060702_AddEvalRuns";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -928,6 +928,110 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Combatants");
             });
 
+        modelBuilder.Entity("DndMcpAICsharpFun.Features.Eval.EvalCaseResult", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("CaseId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Detail")
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Outcomes")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<bool>("Passed")
+                    .HasColumnType("boolean");
+
+                b.Property<long>("RunId")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("Tag")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("RunId");
+
+                b.ToTable("EvalCaseResults");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Features.Eval.EvalRun", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("CaseSetHash")
+                    .HasColumnType("text");
+
+                b.Property<string>("Error")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("FinishedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("InfraErrors")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Model")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("Passed")
+                    .HasColumnType("integer");
+
+                b.Property<string>("ReportFileName")
+                    .HasColumnType("text");
+
+                b.Property<string>("Set")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long?>("StartedByUserId")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<int>("Total")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ReportFileName")
+                    .IsUnique();
+
+                b.HasIndex("Set", "StartedAt");
+
+                b.ToTable("EvalRuns");
+            });
+
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.Bastion", b =>
             {
                 b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
@@ -985,6 +1089,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("CombatId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Features.Eval.EvalCaseResult", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Features.Eval.EvalRun", null)
+                    .WithMany("Cases")
+                    .HasForeignKey("RunId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Features.Eval.EvalRun", b =>
+            {
+                b.Navigation("Cases");
             });
 #pragma warning restore 612, 618
     }
