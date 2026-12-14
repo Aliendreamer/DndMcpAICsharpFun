@@ -2,31 +2,31 @@
 
 ## 1. Data model
 
-- [ ] 1.1 `ProgressionStep` gains optional `Subclasses` and `Feats` lists; `Hero` gains nullable `BuildId` (FK, set
+- [x] 1.1 `ProgressionStep` gains optional `Subclasses` and `Feats` lists; `Hero` gains nullable `BuildId` (FK, set
   null on delete); `SeededBuildSlug` gains nullable `PicksSeededAt`; one EF migration — verified by persistence tests
   (round-trip of the lists, delete build → hero unlinked)
 
 ## 2. Build picks and drift
 
-- [ ] 2.1 Drift/match service: on-build rule per level (class, subclass, ASI/feat incl. split ability matching, gaps,
+- [x] 2.1 Drift/match service: on-build rule per level (class, subclass, ASI/feat incl. split ability matching, gaps,
   unknown choices, edition mismatch) and "off build since" — verified by unit tests for every rule in design.md
-- [ ] 2.2 Admin validation of allowed lists against the edition's option lists; refuse edition change while heroes
+- [x] 2.2 Admin validation of allowed lists against the edition's option lists; refuse edition change while heroes
   follow — verified by service tests
-- [ ] 2.3 Draft `subclasses`/`feats` for the 19 builds in `Data/popular-builds.json` (only values that validate) and
+- [x] 2.3 Draft `subclasses`/`feats` for the 19 builds in `Data/popular-builds.json` (only values that validate) and
   the seeder's once-only backfill — verified by seeder tests and a validation pass over the file
 
 ## 3. UI
 
-- [ ] 3.1 Builds page: two per-row inputs in the admin form, shown in the detail view, and "Make a hero from this
+- [x] 3.1 Builds page: two per-row inputs in the admin form, shown in the detail view, and "Make a hero from this
   build" — verified live
-- [ ] 3.2 `/heroes/new`: build picker / `?build=<slug>`, edition lock, level-1 pre-fill — verified by tests and live
-- [ ] 3.3 Level-up wizard: build hint, pre-fill, no-guidance note, off-build confirm dialog — verified by tests and live
-- [ ] 3.4 Hero list and hero page: marker, Link (with compare) and Unlink, other-edition state — verified live
+- [x] 3.2 `/heroes/new`: build picker / `?build=<slug>`, edition lock, level-1 pre-fill — verified by tests and live
+- [x] 3.3 Level-up wizard: build hint, pre-fill, no-guidance note, off-build confirm dialog — verified by tests and live
+- [x] 3.4 Hero list and hero page: marker, Link (with compare) and Unlink, other-edition state — verified live
 
 ## 4. Docs and checks
 
-- [ ] 4.1 README/skills mention build-following heroes; markdown lint clean
-- [ ] 4.2 Full test suite green, app rebuilt, live walk-through: create a Sorlock hero, level to 6 with pre-fill, take
+- [x] 4.1 README/skills mention build-following heroes; markdown lint clean
+- [x] 4.2 Full test suite green, app rebuilt, live walk-through: create a Sorlock hero, level to 6 with pre-fill, take
   an off-build pick and confirm, see the marker, unlink
 
 ## Workflow follow-up
