@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
@@ -19,7 +20,7 @@ public sealed class CampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private CampaignAccess Gate() => new(new TestDb(pg), pg.Session);
+    private CampaignAccess Gate() => new(new TestDb(pg), pg.Session, NullLogger<CampaignAccess>.Instance);
 
     [Theory]
     [MemberData(nameof(Coordinates), MemberType = typeof(CampaignAccessWorld))]
@@ -127,7 +128,61 @@ public sealed class CampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
         (await Gate().CanUseHeroSnapshotAsync(ownerSnapshot, PlayerId, Ct)).Should().BeFalse();
     }
 
-    private async Task<long> SeedSnapshotAsync(long campaignId, long userId)
+    [Fact]
+    public async Task Admin_session_asking_about_another_user_gets_not_found()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var _ = pg.Session.RunAsUser(AdminId, isAdmin: true);
+        (await Gate().ForAsync(c, PlayerId, Ct)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task User_session_asking_about_another_user_gets_not_found_or_false()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var snapshot = await SeedSnapshotAsync(c, PlayerId);
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        (await Gate().ForAsync(c, PlayerId, Ct)).Should().BeNull();
+        (await Gate().CanUseHeroSnapshotAsync(snapshot, PlayerId, Ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task No_session_scope_gets_not_found()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var snapshot = await SeedSnapshotAsync(c, PlayerId);
+        (await Gate().ForAsync(c, OwnerId, Ct)).Should().BeNull();
+        (await Gate().CanUseHeroSnapshotAsync(snapshot, PlayerId, Ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Practice_hero_snapshot_is_usable_only_by_its_owner()
+    {
+        var snapshot = await SeedSnapshotAsync(null, PlayerId);
+        using (pg.Session.RunAsUser(PlayerId))
+            (await Gate().CanUseHeroSnapshotAsync(snapshot, PlayerId, Ct)).Should().BeTrue();
+        using (pg.Session.RunAsUser(OwnerId))
+            (await Gate().CanUseHeroSnapshotAsync(snapshot, OwnerId, Ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Missing_snapshot_is_false()
+    {
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        (await Gate().CanUseHeroSnapshotAsync(99999, OwnerId, Ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Admin_who_is_a_member_gets_the_member_role()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var _ = pg.Session.RunAsUser(PlayerId, isAdmin: true);
+        var info = await Gate().ForAsync(c, PlayerId, Ct);
+        info!.Role.Should().Be(CampaignRole.Player);
+        info.IsAdmin.Should().BeTrue();
+    }
+
+    private async Task<long> SeedSnapshotAsync(long? campaignId, long userId)
     {
         var now = TimeProvider.System.GetUtcNow().UtcDateTime;
         await using var db = pg.NewContext();

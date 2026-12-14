@@ -29,11 +29,38 @@ public sealed record CampaignAccessInfo(
 /// The gate pages, repositories, chat and MCP ask "what may this user do in this campaign?". The role is read on every
 /// call (no cache), so a removed member loses access at once.
 /// </summary>
-public sealed class CampaignAccess(IDbContextFactory<AppDbContext> dbf, DbSessionContext session)
+public sealed partial class CampaignAccess(
+    IDbContextFactory<AppDbContext> dbf, DbSessionContext session, ILogger<CampaignAccess> log)
 {
+    /// <summary>
+    /// The gate answers only for the session's own user: row-level security and the admin flag come from the ambient
+    /// session, so asking about anyone else (or with no session scope, where the database shows nothing) would mix identities.
+    /// </summary>
+    private bool IsSessionUser(long userId)
+    {
+        var current = session.Current;
+        // No scope: the database would hide every campaign anyway; refuse here so the answer is explicit.
+        if (current is null)
+        {
+            LogNoSession(log, userId);
+            return false;
+        }
+
+        if (current.UserId == userId) return true;
+        LogOtherUser(log, current.UserId, userId);
+        return false;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Campaign access asked about user {AskedUserId} with no database session scope")]
+    private static partial void LogNoSession(ILogger logger, long askedUserId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Campaign access asked about user {AskedUserId} but the session user is {SessionUserId}")]
+    private static partial void LogOtherUser(ILogger logger, long? sessionUserId, long askedUserId);
+
     /// <summary>Null when the campaign does not exist or is hidden from the caller (row-level security reads as not found).</summary>
     public async Task<CampaignAccessInfo?> ForAsync(long campaignId, long userId, CancellationToken ct = default)
     {
+        if (!IsSessionUser(userId)) return null;
         await using var db = await dbf.CreateDbContextAsync(ct);
         var row = await db.Campaigns.AsNoTracking()
             .Where(c => c.Id == campaignId)
@@ -62,6 +89,7 @@ public sealed class CampaignAccess(IDbContextFactory<AppDbContext> dbf, DbSessio
     /// <summary>The snapshot's hero is the caller's own, or the caller is Owner or Co-DM of the hero's campaign.</summary>
     public async Task<bool> CanUseHeroSnapshotAsync(long snapshotId, long userId, CancellationToken ct = default)
     {
+        if (!IsSessionUser(userId)) return false;
         await using var db = await dbf.CreateDbContextAsync(ct);
         var hero = await db.HeroSnapshots.AsNoTracking()
             .Where(s => s.Id == snapshotId)

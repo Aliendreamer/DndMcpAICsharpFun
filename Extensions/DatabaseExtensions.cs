@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Infrastructure.Postgres;
@@ -18,7 +19,7 @@ internal static class DatabaseExtensions
         // resolve the factory and create short-lived contexts per operation (Blazor-safe).
         services.AddSingleton<UserRepository>();
         services.AddSingleton<CampaignRepository>();
-        services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess>();
+        services.AddSingleton<CampaignAccess>();
         services.AddSingleton<HeroRepository>();
         services.AddSingleton<McpApiKeyRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Eval.EvalRunRepository>();
