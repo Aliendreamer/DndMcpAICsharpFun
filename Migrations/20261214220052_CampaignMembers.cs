@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace DndMcpAICsharpFun.Migrations;
 
 /// <inheritdoc />
-public partial class _20261214214049_CampaignMembers : Migration
+public partial class _20261214220052_CampaignMembers : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -17,7 +17,7 @@ public partial class _20261214214049_CampaignMembers : Migration
             type: "character varying(16)",
             maxLength: 16,
             nullable: false,
-            defaultValue: "Dms");
+            defaultValue: "Dms"); // existing notes become DMs notes; the model itself has no default
 
         migrationBuilder.AddColumn<DateTime>(
             name: "ArchivedAt",
@@ -59,8 +59,7 @@ public partial class _20261214214049_CampaignMembers : Migration
             table: "CampaignMembers",
             column: "UserId");
 
-        // Every existing campaign gets exactly one accepted Owner row (the creator). Existing notes keep the
-        // DMs visibility the column default gave them.
+        // Every existing campaign gets exactly one accepted Owner row (the creator).
         migrationBuilder.Sql("""
             INSERT INTO "CampaignMembers" ("CampaignId","UserId","Role","Status","InvitedAt","RespondedAt")
             SELECT "Id","UserId",'Owner','Accepted',"CreatedAt","CreatedAt" FROM "Campaigns"

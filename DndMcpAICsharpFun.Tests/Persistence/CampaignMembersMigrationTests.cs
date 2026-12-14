@@ -135,6 +135,27 @@ public sealed class CampaignMembersMigrationTests(PostgresFixture pg) : IAsyncLi
         columns.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(NoteVisibility.Private)]
+    [InlineData(NoteVisibility.Dms)]
+    [InlineData(NoteVisibility.Everyone)]
+    public async Task A_saved_note_keeps_the_visibility_it_was_given(NoteVisibility visibility)
+    {
+        await pg.ResetAsync();
+        long id;
+        await using (var db = pg.NewContext())
+        {
+            var note = new Note { UserId = 1, CampaignId = 1, Title = "t", Content = "c", Visibility = visibility, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+            db.Notes.Add(note);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            id = note.Id;
+        }
+
+        await using var verify = pg.NewContext();
+        (await verify.Notes.AsNoTracking().SingleAsync(n => n.Id == id, TestContext.Current.CancellationToken))
+            .Visibility.Should().Be(visibility);
+    }
+
     [Fact]
     public async Task dnd_app_can_insert_campaign_members()
     {

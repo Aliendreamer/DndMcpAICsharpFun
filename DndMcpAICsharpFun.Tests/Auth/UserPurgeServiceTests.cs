@@ -132,6 +132,31 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Purge_removes_memberships_in_other_users_campaigns_and_keeps_those_campaigns()
+    {
+        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
+        var now = DateTime.UtcNow;
+        long campaignId;
+        await using (var seed = pg.NewContext())
+        {
+            var campaign = seed.Campaigns.Add(new global::DndMcpAICsharpFun.Domain.Campaign(0, owner, "Theirs", "", now)).Entity;
+            await seed.SaveChangesAsync(Ct);
+            campaignId = campaign.Id;
+            seed.CampaignMembers.Add(new CampaignMember { CampaignId = campaignId, UserId = owner, Role = CampaignRole.Owner, Status = MembershipStatus.Accepted, InvitedAt = now, RespondedAt = now });
+            seed.CampaignMembers.Add(new CampaignMember { CampaignId = campaignId, UserId = purged, Role = CampaignRole.Player, Status = MembershipStatus.Accepted, InvitedAt = now, RespondedAt = now });
+            await seed.SaveChangesAsync(Ct);
+        }
+
+        (await _svc.PurgeAsync(purged, Ct)).Should().BeTrue();
+
+        await using var db = pg.NewContext();
+        (await db.CampaignMembers.Where(m => m.UserId == purged).CountAsync(Ct)).Should().Be(0);
+        (await db.Campaigns.AnyAsync(c => c.Id == campaignId, Ct)).Should().BeTrue();
+        (await db.CampaignMembers.SingleAsync(m => m.CampaignId == campaignId, Ct)).UserId.Should().Be(owner);
+    }
+
+    [Fact]
     public async Task Purge_refuses_a_user_that_is_not_deleted()
     {
         var active = await _repo.CreateLinkedAsync("kc-x", "xena", null, Ct);

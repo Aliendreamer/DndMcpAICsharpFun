@@ -247,8 +247,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<Note>(e =>
         {
             e.HasIndex(n => n.CampaignId);
-            e.Property(n => n.Visibility).HasConversion<string>().HasMaxLength(16)
-                .HasDefaultValue(NoteVisibility.Dms);
+            // No model default: Private is the enum's zero value, so EF would omit it from INSERTs and let a
+            // column default turn a private note into a DMs note. The Dms default lives only in the migration.
+            e.Property(n => n.Visibility).HasConversion<string>().HasMaxLength(16);
         });
 
         modelBuilder.Entity<CampaignMember>(e =>

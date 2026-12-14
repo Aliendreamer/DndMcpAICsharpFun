@@ -33,7 +33,7 @@ public sealed class UserPurgeService(
         typeof(Bastion),
         typeof(Hero),
         typeof(Campaign),
-        typeof(CampaignMember), // real purge logic arrives with the membership service
+        typeof(CampaignMember),
         typeof(User),
         // Removed through the FK cascade from the user row.
         typeof(McpApiKey),
@@ -112,6 +112,8 @@ public sealed class UserPurgeService(
             await db.HeroSnapshots.Where(s => db.Heroes.Any(h => h.Id == s.HeroId && h.UserId == userId))
                 .ExecuteDeleteAsync(ct);
             await db.Heroes.Where(h => h.UserId == userId).ExecuteDeleteAsync(ct);
+            // The user's memberships in other people's campaigns (their own campaigns' rows cascade below).
+            await db.CampaignMembers.Where(m => m.UserId == userId).ExecuteDeleteAsync(ct);
             await db.Campaigns.Where(c => c.UserId == userId).ExecuteDeleteAsync(ct);
             // MCP keys and reading positions cascade from the user row.
             var removed = await db.Users.Where(u => u.Id == userId).ExecuteDeleteAsync(ct);

@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace DndMcpAICsharpFun.Migrations;
 
 [DbContext(typeof(AppDbContext))]
-[Migration("20261214214049_CampaignMembers")]
-partial class _20261214214049_CampaignMembers
+[Migration("20261214220052_CampaignMembers")]
+partial class _20261214220052_CampaignMembers
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -674,10 +674,8 @@ partial class _20261214214049_CampaignMembers
 
                 b.Property<string>("Visibility")
                     .IsRequired()
-                    .ValueGeneratedOnAdd()
                     .HasMaxLength(16)
-                    .HasColumnType("character varying(16)")
-                    .HasDefaultValue("Dms");
+                    .HasColumnType("character varying(16)");
 
                 b.HasKey("Id");
 
