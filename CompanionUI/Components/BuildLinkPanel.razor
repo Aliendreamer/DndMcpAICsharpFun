@@ -80,28 +80,37 @@
         _busy = true;
         try
         {
-            _compare = await BuildFollow.CompareAsync(HeroId, UserId, _choice);
+            var choice = _choice;
+            var compare = await BuildFollow.CompareAsync(HeroId, UserId, choice);
+            string text = "";
+            IReadOnlyList<string> missing = [];
+            if (compare is not null && _builds?.FirstOrDefault(b => b.Id == choice) is { } build)
+                (text, missing) = await LoadNeedsAsync(build);
+            if (choice != _choice) return; // a newer pick owns the panel
+            _compare = compare;
             if (_compare is null) _error = "The build couldn't be compared. Try again.";
-            else if (_builds?.FirstOrDefault(b => b.Id == _choice) is { } build)
-                await LoadNeedsAsync(build);
+            _needsText = text;
+            _missing = missing;
         }
         finally { _busy = false; }
     }
 
     // The build's minimum scores, and where the hero's current scores miss them. Informational: linking is allowed.
-    private async Task LoadNeedsAsync(PopularBuild build)
+    private async Task<(string Text, IReadOnlyList<string> Missing)> LoadNeedsAsync(PopularBuild build)
     {
         try
         {
             var needs = await BuildNeeds.NeedsAsync(build);
-            _needsText = BuildRequirements.Text(needs);
+            IReadOnlyList<string> missing = [];
             if (needs.Count > 0 && await Heroes.GetForUserAsync(HeroId, UserId) is { } found
                 && found.Hero.LatestSnapshot?.Sheet is { } sheet)
-                _missing = BuildRequirements.Missing(build, needs, sheet);
+                missing = BuildRequirements.Missing(build, needs, sheet);
+            return (BuildRequirements.Text(needs), missing);
         }
         catch (Exception ex)
         {
             Log.LogError(ex, "Loading the needs of build {BuildId} failed", build.Id);
+            return ("", []);
         }
     }
 

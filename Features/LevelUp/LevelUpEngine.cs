@@ -399,11 +399,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             startScores = new Dictionary<string, int>(totals);
             if (w.Origin is not null)
             {
-                foreach (var (key, amount) in w.Origin.Increases)
-                {
-                    var k = key.ToUpperInvariant();
-                    if (totals.ContainsKey(k)) totals[k] = Math.Min(20, totals[k] + amount);
-                }
+                AbilityScoreRules.ApplyIncreases(totals, w.Origin.Increases);
                 if (!string.IsNullOrWhiteSpace(w.Origin.OriginFeat))
                     w.Features.Add(new CharacterFeature { Name = w.Origin.OriginFeat!, Description = "Origin feat" });
                 foreach (var s in w.Origin.Skills) AddUnique(w.SkillProficiencies, s);

@@ -371,10 +371,11 @@
     private IReadOnlyList<string> UnmetNeeds()
     {
         if (_build is null || _needs.Count == 0) return [];
+        var t = AbilityScoreRules.LevelOneTotals(CurrentScores(), BuildIncreases());
         var sheet = new CharacterSheet
         {
-            BaseScores = CurrentScores(),
-            Origin = new HeroOrigin { Increases = BuildIncreases() },
+            Strength = t["STR"], Dexterity = t["DEX"], Constitution = t["CON"],
+            Intelligence = t["INT"], Wisdom = t["WIS"], Charisma = t["CHA"],
         };
         return BuildRequirements.Missing(_build, _needs, sheet);
     }

@@ -116,6 +116,52 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Create_OriginIncreaseLiftsCharismaToNeed_Allowed()
+    {
+        var buildId = await AddMulticlassBuildAsync();
+
+        var result = await Service().CreateAsync(
+            1, Input(method: "manual", scores: new AbilityScores(15, 13, 14, 8, 12, 11),
+                increases: new Dictionary<string, int> { ["STR"] = 1, ["DEX"] = 1 })
+                with { Species = "Half-Elf", BuildId = buildId }, Ct);
+
+        result.Error.Should().BeNull();
+        var sheet = (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
+        sheet.Charisma.Should().Be(13);
+    }
+
+    [Fact]
+    public async Task LevelOneTotals_MatchEngineSheet_FixedSpeciesAndCustomOrigin()
+    {
+        var scores = new AbilityScores(15, 13, 14, 8, 12, 11);
+        var fixedPicks = new Dictionary<string, int> { ["STR"] = 1, ["DEX"] = 1 };
+        var fixedResult = await Service().CreateAsync(
+            1, Input(method: "manual", scores: scores, increases: fixedPicks) with { Species = "Half-Elf" }, Ct);
+        var custom = new Dictionary<string, int> { ["CHA"] = 2, ["STR"] = 1 };
+        var customResult = await Service().CreateAsync(
+            1, Input(method: "manual", scores: scores, increases: custom) with { CustomOrigin = true }, Ct);
+
+        foreach (var (result, increases) in new[]
+        {
+            (fixedResult, new Dictionary<string, int> { ["CHA"] = 2, ["STR"] = 1, ["DEX"] = 1 }), (customResult, custom),
+        })
+        {
+            result.Error.Should().BeNull();
+            var sheet = (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
+            var t = AbilityScoreRules.LevelOneTotals(scores, increases);
+            new[] { sheet.Strength, sheet.Dexterity, sheet.Constitution, sheet.Intelligence, sheet.Wisdom, sheet.Charisma }
+                .Should().Equal(t["STR"], t["DEX"], t["CON"], t["INT"], t["WIS"], t["CHA"]);
+        }
+    }
+
+    [Fact]
+    public void LevelOneTotals_ClampsAtTwenty()
+    {
+        AbilityScoreRules.LevelOneTotals(new AbilityScores(19, 8, 8, 8, 8, 8), new Dictionary<string, int> { ["str"] = 2 })["STR"]
+            .Should().Be(20);
+    }
+
+    [Fact]
     public async Task Create_BuildNeedsCharismaHeroHas_Allowed()
     {
         var buildId = await AddMulticlassBuildAsync();
