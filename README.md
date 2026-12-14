@@ -177,7 +177,7 @@ This decrypts `Config/appsettings.Production.json` (which contains the admin API
 Sign-in is the Keycloak realm `Dnd` in the PersonalCommandCenter stack:
 
 1. Bring up the PersonalCommandCenter stack. The realm imports from `harness/keycloak/Dnd-realm.json`; the `Dnd` realm's public address is `http://localhost:8180/realms/Dnd` (admin console at `http://keycloak.pcc.localhost`); in Docker the app reaches it through `Keycloak__BackchannelUrl`.
-2. In the Keycloak admin console, create your account in realm `Dnd` and give it the realm role `dnd-admin` if it should be an admin.
+2. Create the first admin account in the Keycloak admin console (realm `Dnd`, realm role `dnd-admin`); after that, create and manage accounts in the app under **Admin ▸ Users**. On a realm imported before the app's user administration existed, run `harness/keycloak/apply-dnd-admin.sh` in PersonalCommandCenter once (it enables the `dnd-web` service account and points the realm's mail at Mailpit).
 3. Set `DND_KEYCLOAK_CLIENT_SECRET` in `.env` and set the same value as the secret of the `dnd-web` client in the realm.
 
 ### Ollama chat model (qwen3:8b)
@@ -231,6 +231,15 @@ All endpoints are on `http://localhost:5101`.
 | --- | --- | --- |
 | `GET` | `/health` | Liveness (process only) |
 | `GET` | `/ready` | Readiness (Postgres + Qdrant + Ollama; JSON) |
+
+### Admin area
+
+Admins (realm role `dnd-admin`) get an **Admin** link in the sidebar with four tabs. The pages use your Keycloak sign-in, not the admin API key; the `/admin/...` HTTP routes below stay for scripts.
+
+- **Users** (`/admin/users`) — create accounts (Keycloak emails a set-password link; in dev the mail lands in Mailpit at `http://mailpit.pcc.localhost`), disable/enable, send a reset email or set a temporary password, grant or remove admin, delete (soft: blocked at once, data kept, purged 6 months later) and restore.
+- **Books** (`/admin/library`) — every registered book with live state and last outcome; per-book ingest, extract, apply overrides, fill fields, re-embed, sync related lore, rebuild rule tables, render pages, coverage and delete (type the name to confirm); register a PDF; render all pages.
+- **Review** (`/admin/review`) — the entity review queue (`/review` redirects here).
+- **Maintenance** (`/admin/maintenance`) — one-off whole-index actions (BM25 stats, duplicates, source-key backfill, canonical validation, 5etools import, registry reconcile), one at a time.
 
 ### Admin — Book Management
 
