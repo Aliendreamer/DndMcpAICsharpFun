@@ -2088,6 +2088,7 @@ a.page-tab { text-decoration: none; display: inline-block; }
 .admin-body { flex: 1; min-height: 0; overflow: auto; }
 .admin-table { table-layout: auto; }
 .admin-table th:nth-child(n) { width: auto; }
+.admin-table td.admin-state { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-table td .btn { padding: 4px 10px; font-size: var(--fs-xs); }
 .admin-form { display: flex; flex-direction: column; gap: var(--s3); margin-top: var(--s3); }
 .admin-form label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); }

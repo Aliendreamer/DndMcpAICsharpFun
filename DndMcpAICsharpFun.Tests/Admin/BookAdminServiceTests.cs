@@ -364,6 +364,57 @@ public sealed class BookAdminServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cancelled_delete_ends_the_job_as_failed()
+    {
+        Book();
+        _deletion.DeleteBookAsync(1, Arg.Any<CancellationToken>()).Returns<DeleteBookResult>(_ => throw new TaskCanceledException("timeout"));
+
+        var result = await Build().DeleteAsync(1, Ct);
+
+        result.Ok.Should().BeFalse();
+        result.Message.Should().Be("Cancelled.");
+        _jobs.Snapshot().Should().BeEmpty();
+        await _tracker.Received(1).RecordLastActionAsync(1, BookAction.Delete, false, "Cancelled.", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RenderStatus_is_null_when_the_extractor_times_out()
+    {
+        _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>()).Returns<RenderPagesStatus>(_ => throw new TaskCanceledException("timeout"));
+        (await Build().RenderStatusAsync(Ct)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_failed_page_count_lookup_is_remembered_briefly()
+    {
+        var phb = Book(1);
+        _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([phb]);
+        _extractor.GetPageCountAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns<int>(_ => throw new HttpRequestException("down"));
+        var service = Build();
+
+        await service.ListAsync(Ct);
+        var again = await service.ListAsync(Ct);
+
+        again[0].Pages.Should().BeNull();
+        await _extractor.Received(1).GetPageCountAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Maintenance_operations_report_the_path_when_there_is_no_canonical_file()
+    {
+        var record = Book();
+        var sync = await BookMaintenanceOperations.SyncRelatedLoreAsync(
+            record, _dir, new CanonicalJsonLoader(), Substitute.For<IEntityVectorStore>(), new CanonicalBookLocks(), Ct);
+        sync.Value.Should().BeNull();
+        sync.Path.Should().StartWith(_dir).And.EndWith(".json");
+
+        var projected = await BookMaintenanceOperations.ProjectStructuredAsync(
+            record, _dir, new CanonicalJsonLoader(),
+            new StructuredFactProjector(Substitute.For<IDbContextFactory<AppDbContext>>()), Ct);
+        projected.Value.Should().BeNull();
+    }
+
+    [Fact]
     public async Task A_missing_extractor_leaves_the_page_count_empty()
     {
         var phb = Book(1);

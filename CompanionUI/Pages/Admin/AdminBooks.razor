@@ -71,7 +71,7 @@
                             <td>@(row.SourceKey ?? "")</td>
                             <td>@(row.Pages?.ToString() ?? "-")</td>
                             <td>@(row.Entities?.ToString() ?? "-")</td>
-                            <td>@BooksTabModel.StateText(row)</td>
+                            <td class="admin-state" title="@BooksTabModel.StateText(row)">@BooksTabModel.StateText(row)</td>
                             <td>
                                 @if (_confirmDeleteId == row.Id)
                                 {
@@ -336,7 +336,16 @@
     {
         if (!BooksTabModel.DeleteConfirmMatches(_deleteTyped, row.DisplayName)) return;
         CancelDelete();
-        var result = await Books.DeleteAsync(row.Id);
+        BookActionResult result;
+        try
+        {
+            result = await Books.DeleteAsync(row.Id);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Deleting book {BookId} failed", row.Id);
+            result = new BookActionResult(false, "The delete failed unexpectedly.");
+        }
         ShowToast(result.Ok ? $"{row.DisplayName} deleted." : $"{row.DisplayName}: {result.Message}",
             result.Ok ? ToastKind.Success : ToastKind.Error);
         await ReloadAsync();
@@ -411,10 +420,12 @@
                     break;
             }
         }
-        catch (IOException ex)
+        catch (Exception ex)
         {
             Log.LogWarning(ex, "Book upload failed");
-            _regError = "The upload failed or the file is too large (limit 500 MB).";
+            _regError = ex is IOException
+                ? "The upload failed or the file is too large (limit 500 MB)."
+                : "Registering the book failed unexpectedly.";
         }
         finally
         {
@@ -424,13 +435,14 @@
 
     private async Task RenderAllAsync()
     {
-        var result = await Books.RenderAllAsync();
-        ShowToast(result.Message, result.Ok ? ToastKind.Success : ToastKind.Error);
-        if (!result.Ok) return;
-
-        _renderAllRunning = true;
+        if (_renderAllRunning) return;
+        _renderAllRunning = true; // before the first await, so a double click cannot start two runs
         try
         {
+            var result = await Books.RenderAllAsync();
+            ShowToast(result.Message, result.Ok ? ToastKind.Success : ToastKind.Error);
+            if (!result.Ok) return;
+
             while (!_disposed)
             {
                 var status = await Books.RenderStatusAsync();
@@ -440,6 +452,11 @@
                 StateHasChanged();
                 await Task.Delay(TimeSpan.FromSeconds(2));
             }
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Rendering all pages failed");
+            ShowToast("Rendering pages failed unexpectedly.", ToastKind.Error);
         }
         finally
         {

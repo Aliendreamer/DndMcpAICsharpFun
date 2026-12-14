@@ -66,6 +66,8 @@ public sealed class BookAdminService(
 {
     private static readonly TimeSpan RenderPollInterval = TimeSpan.FromSeconds(2);
     public const string CacheName = "book-admin";
+    private static readonly TimeSpan FailedLookupMemory = TimeSpan.FromSeconds(30);
+    private const int UnknownPageCount = -1;
     private const string PageCountKeyPrefix = "bookadmin:pages:";
 
     public async Task<IReadOnlyList<BookRow>> ListAsync(CancellationToken ct = default)
@@ -92,7 +94,8 @@ public sealed class BookAdminService(
         var key = PageCountKeyPrefix + path;
         try
         {
-            if (await cache.TryGetAsync<int>(key, token: ct) is { HasValue: true } hit) return hit.Value;
+            if (await cache.TryGetAsync<int>(key, token: ct) is { HasValue: true } hit)
+                return hit.Value == UnknownPageCount ? null : hit.Value;
             var count = await extractor.GetPageCountAsync(path, ct);
             if (count < 1) return null;
             await cache.SetAsync(key, count, token: ct);
@@ -101,6 +104,8 @@ public sealed class BookAdminService(
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException
                                        && !ct.IsCancellationRequested)
         {
+            // An unreachable extractor must not slow every reload: remember the failure briefly.
+            await cache.SetAsync(key, UnknownPageCount, new FusionCacheEntryOptions(FailedLookupMemory), token: ct);
             return null;
         }
     }
@@ -210,31 +215,20 @@ public sealed class BookAdminService(
 
     private async Task<BookActionResult> SyncRelatedLoreAsync(IngestionRecord record, CancellationToken ct)
     {
-        var slug = EntityIdSlug.BookSlug(record);
-        var path = Path.Combine(entityIngestionOptions.Value.CanonicalDirectory, slug + ".json");
-        if (!File.Exists(path))
-            return new BookActionResult(false, $"No canonical file found at {path}.");
-
-        // The same per-book lock apply-overrides holds: a sync of an old file must not land after its newer links.
-        using var held = await locks.AcquireAsync(slug, ct);
-        var file = await loader.LoadAsync(path, ct);
-        var byId = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        foreach (var e in file.Entities.Where(e => e.Type != EntityType.Lore))
-            byId[e.Id] = e.RelatedLore ?? [];
-
-        var updated = await entityStore.SetRelatedLoreAsync(byId, ct);
-        return new BookActionResult(true, $"Updated related lore on {updated} entities.");
+        var outcome = await BookMaintenanceOperations.SyncRelatedLoreAsync(
+            record, entityIngestionOptions.Value.CanonicalDirectory, loader, entityStore, locks, ct);
+        return outcome.Value is { } updated
+            ? new BookActionResult(true, $"Updated related lore on {updated} entities.")
+            : new BookActionResult(false, $"No canonical file found at {outcome.Path}.");
     }
 
     private async Task<BookActionResult> RebuildRuleTablesAsync(IngestionRecord record, CancellationToken ct)
     {
-        var path = Path.Combine(extractionOptions.Value.CanonicalDirectory, EntityIdSlug.BookSlug(record) + ".json");
-        if (!File.Exists(path))
-            return new BookActionResult(false, $"No canonical file found at {path}.");
-
-        var file = await loader.LoadAsync(path, ct);
-        var (tables, rows, choiceSets) = await projector.ProjectAsync(file, ct);
-        return new BookActionResult(true, $"Rebuilt {tables} tables, {rows} rows, {choiceSets} choice sets.");
+        var outcome = await BookMaintenanceOperations.ProjectStructuredAsync(
+            record, extractionOptions.Value.CanonicalDirectory, loader, projector, ct);
+        return outcome.Value is { } c
+            ? new BookActionResult(true, $"Rebuilt {c.Tables} tables, {c.Rows} rows, {c.ChoiceSets} choice sets.")
+            : new BookActionResult(false, $"No canonical file found at {outcome.Path}.");
     }
 
     private async Task<BookActionResult> RenderPagesAsync(IngestionRecord record, CancellationToken ct)
@@ -242,6 +236,8 @@ public sealed class BookAdminService(
         var path = BooksAdminEndpoints.ExtractorPdfPath(record, ingestionOptions.Value.BooksPath)!;
         try
         {
+            // The poll intentionally outlives the page: job state is global (BookJobTracker), so closing the
+            // Books tab must not strand the book as "running"; the loop ends when the extractor finishes.
             var status = await extractor.StartRenderPagesAsync([path], ct);
             while (true)
             {
@@ -289,7 +285,7 @@ public sealed class BookAdminService(
         {
             return await extractor.GetRenderPagesStatusAsync(ct);
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             return null;
         }
@@ -311,7 +307,12 @@ public sealed class BookAdminService(
                 _ => new BookActionResult(false, "Delete failed."),
             };
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            // Always end the held job, or the book stays "running" forever.
+            result = new BookActionResult(false, "Cancelled.");
+        }
+        catch (Exception ex)
         {
             logger.LogWarning(ex, "Deleting book {BookId} failed", bookId);
             result = new BookActionResult(false, ex.Message);

@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Admin.Books;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
@@ -152,15 +153,12 @@ public static partial class BooksAdminEndpoints
         if (record is null)
             return Results.NotFound($"Book with id {id} not found");
 
-        var slug = EntityIdSlug.BookSlug(record);
-        var path = Path.Combine(opts.Value.CanonicalDirectory, slug + ".json");
+        var outcome = await BookMaintenanceOperations.ProjectStructuredAsync(
+            record, opts.Value.CanonicalDirectory, loader, projector, ct);
+        if (outcome.Value is not { } counts)
+            return Results.NotFound($"No canonical file found at {outcome.Path}");
 
-        if (!File.Exists(path))
-            return Results.NotFound($"No canonical file found at {path}");
-
-        var file = await loader.LoadAsync(path, ct);
-        var (t, r, c) = await projector.ProjectAsync(file, ct);
-        return Results.Ok(new { tables = t, rows = r, choiceSets = c });
+        return Results.Ok(new { tables = counts.Tables, rows = counts.Rows, choiceSets = counts.ChoiceSets });
     }
 
     /// <summary>
@@ -263,20 +261,11 @@ public static partial class BooksAdminEndpoints
         if (record is null)
             return Results.NotFound($"Book with id {id} not found");
 
-        var slug = EntityIdSlug.BookSlug(record);
-        var path = Path.Combine(entityOptions.Value.CanonicalDirectory, slug + ".json");
-        if (!File.Exists(path))
-            return Results.Conflict($"No canonical file found at {path}");
-
-        // The same per-book lock apply-overrides holds: a sync of an old file must not land after its newer links.
-        using var held = await locks.AcquireAsync(slug, ct);
-        var file = await loader.LoadAsync(path, ct);
-        var byId = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        foreach (var e in file.Entities.Where(e => e.Type != EntityType.Lore))
-            byId[e.Id] = e.RelatedLore ?? [];
-
-        var updated = await store.SetRelatedLoreAsync(byId, ct);
-        return Results.Ok(new { updated });
+        var outcome = await BookMaintenanceOperations.SyncRelatedLoreAsync(
+            record, entityOptions.Value.CanonicalDirectory, loader, store, locks, ct);
+        return outcome.Value is { } updated
+            ? Results.Ok(new { updated })
+            : Results.Conflict($"No canonical file found at {outcome.Path}");
     }
 
     private static async Task<IResult> Reconcile(RegistryReconcileService svc, CancellationToken ct) =>
