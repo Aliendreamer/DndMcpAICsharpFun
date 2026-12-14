@@ -122,7 +122,7 @@ public sealed class OriginDataParsingTests
         info.ChooseAmounts.Should().Equal(1, 1);
         info.ChooseFrom.Should().Equal("STR", "DEX", "CON", "INT", "WIS");
         info.Languages.Should().Equal("Common");
-        info.OpenGrants.Should().ContainSingle().Which.Should().Be(new OpenGrant("Language", 1, ""));
+        info.OpenGrants.Should().ContainSingle().Which.Should().Be(new OpenGrant("Language", 1, "", null, null, OpenGrantPool.StandardLanguage));
         info.Traits.Should().Equal("Darkvision");
     }
 

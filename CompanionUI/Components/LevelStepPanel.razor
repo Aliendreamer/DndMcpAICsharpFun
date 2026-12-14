@@ -116,6 +116,10 @@
                     }
                 }
             }
+            else if (choice.Options.Count == 0 && choice.Key == ChoiceKeys.WeaponMastery)
+            {
+                <span class="muted">The list isn't available right now.</span>
+            }
             else if (choice.Options.Count == 0)
             {
                 <span class="muted">Not in the books on file: type your pick@(choice.Count > 1 ? " (separate with commas)" : "")</span>

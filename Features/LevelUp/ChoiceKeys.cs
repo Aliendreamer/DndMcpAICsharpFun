@@ -7,6 +7,7 @@ public static class ChoiceKeys
 {
     public const string Subclass = "subclass";
     public const string Asi = "asi";
+    public const string WeaponMastery = "weaponMastery";
 }
 
 /// <summary>Mode (abilities2, abilities11 or feat) and the fields of one ability increase or feat pick.</summary>

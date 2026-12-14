@@ -12,7 +12,11 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 /// from when the books or the rules fix one (a "choose" block, the 18 skills); null means the form takes free text.
 /// <c>Category</c> is a feat category code ("O" = origin) for Feat grants; null means any feat.</summary>
 public sealed record OpenGrant(
-    string Kind, int Count, string Hint, IReadOnlyList<string>? From = null, string? Category = null);
+    string Kind, int Count, string Hint, IReadOnlyList<string>? From = null, string? Category = null,
+    OpenGrantPool? Pool = null);
+
+/// <summary>Which book list an open Tool or Language grant is picked from, read once from the data's "any*" key.</summary>
+public enum OpenGrantPool { AnyTool, ArtisansTool, GamingSet, MusicalInstrument, StandardLanguage, AnyLanguage }
 
 /// <summary>A species (or subrace) as the corpus has it: fixed ability bonuses, a "choose" block, and grants.
 /// <c>ChooseAmounts</c> holds the bonus of each pick (1,1 for "+1 to two others"; 2,1 for a weighted block).</summary>
@@ -295,6 +299,20 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
     }
 
     /// <summary>Picks the book leaves open: {"anyStandard": 2}, {"anyMusicalInstrument": 1} or a "choose" block.</summary>
+    internal static OpenGrantPool? PoolOf(string kind, string key) => kind switch
+    {
+        "Tool" => key.ToLowerInvariant() switch
+        {
+            "anyartisanstool" => OpenGrantPool.ArtisansTool,
+            "anygamingset" => OpenGrantPool.GamingSet,
+            "anymusicalinstrument" => OpenGrantPool.MusicalInstrument,
+            _ => OpenGrantPool.AnyTool,
+        },
+        "Language" => string.Equals(key, "anyStandard", StringComparison.OrdinalIgnoreCase)
+            ? OpenGrantPool.StandardLanguage : OpenGrantPool.AnyLanguage,
+        _ => null,
+    };
+
     internal static IReadOnlyList<OpenGrant> OpenGrants(JsonElement fields, string property, string kind)
     {
         var result = new List<OpenGrant>();
@@ -306,7 +324,7 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
             foreach (var p in el.EnumerateObject())
             {
                 if (p.Name.StartsWith("any", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.Number)
-                    result.Add(new OpenGrant(kind, p.Value.GetInt32(), "", kind == "Skill" ? AllSkills : null));
+                    result.Add(new OpenGrant(kind, p.Value.GetInt32(), "", kind == "Skill" ? AllSkills : null, null, PoolOf(kind, p.Name)));
                 else if (p.Name == "choose" && p.Value.ValueKind == JsonValueKind.Object)
                 {
                     var count = p.Value.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 1;

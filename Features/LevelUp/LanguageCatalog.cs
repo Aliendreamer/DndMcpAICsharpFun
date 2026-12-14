@@ -14,6 +14,9 @@ public interface ILanguageCatalog
     /// <summary>The distinct language names of the edition, sorted; empty when the file is missing.</summary>
     IReadOnlyList<string> Names(DndVersion edition);
 
+    /// <summary>The names the file marks as standard languages (type "standard"); empty when none is marked.</summary>
+    IReadOnlyList<string> StandardNames(DndVersion edition);
+
     /// <summary>The list's display name for a granted name (any case), or null when it is not a book language.</summary>
     string? Canonical(DndVersion edition, string name);
 }
@@ -23,6 +26,7 @@ public interface ILanguageCatalog
 public sealed class LanguageCatalog : ILanguageCatalog
 {
     private readonly Lazy<IReadOnlyDictionary<DndVersion, IReadOnlyList<string>>> _lists;
+    private readonly Lazy<IReadOnlyDictionary<DndVersion, IReadOnlyList<string>>> _standard;
 
     private readonly ILogger<LanguageCatalog> _log;
 
@@ -32,10 +36,14 @@ public sealed class LanguageCatalog : ILanguageCatalog
     public LanguageCatalog(string fivetoolsDirectory, ILogger<LanguageCatalog>? log = null)
     {
         _log = log ?? NullLogger<LanguageCatalog>.Instance;
-        _lists = new(() => Load(Path.Combine(fivetoolsDirectory, "languages.json")));
+        var path = Path.Combine(fivetoolsDirectory, "languages.json");
+        _lists = new(() => Load(path, false));
+        _standard = new(() => Load(path, true, quiet: true));
     }
 
     public IReadOnlyList<string> Names(DndVersion edition) => _lists.Value[edition];
+
+    public IReadOnlyList<string> StandardNames(DndVersion edition) => _standard.Value[edition];
 
     public string? Canonical(DndVersion edition, string name)
     {
@@ -44,14 +52,16 @@ public sealed class LanguageCatalog : ILanguageCatalog
     }
 
     // A missing, empty or unreadable file gives empty lists (logged once); the failure is never cached as an exception.
-    private IReadOnlyDictionary<DndVersion, IReadOnlyList<string>> Load(string path)
+    private IReadOnlyDictionary<DndVersion, IReadOnlyList<string>> Load(string path, bool standardOnly, bool quiet = false)
     {
         var old = new List<string>();
         var current = new List<string>();
         try
         {
             if (!File.Exists(path))
-                _log.LogWarning("Language list not found at {Path}; the Languages tab will offer no choices", path);
+            {
+                if (!quiet) _log.LogWarning("Language list not found at {Path}; the Languages tab will offer no choices", path);
+            }
             else
             {
                 using var doc = JsonDocument.Parse(File.ReadAllText(path));
@@ -60,11 +70,13 @@ public sealed class LanguageCatalog : ILanguageCatalog
                     {
                         if (!el.TryGetProperty("name", out var n) || n.ValueKind != JsonValueKind.String) continue;
                         var name = n.GetString()!.Trim();
+                        if (standardOnly && !(el.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String
+                            && string.Equals(t.GetString(), "standard", StringComparison.OrdinalIgnoreCase))) continue;
                         var source = el.TryGetProperty("source", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : "";
                         if (!string.Equals(source, "XPHB", StringComparison.OrdinalIgnoreCase)) old.Add(name);
                         if (!string.Equals(source, "PHB", StringComparison.OrdinalIgnoreCase)) current.Add(name);
                     }
-                if (old.Count == 0 && current.Count == 0)
+                if (!quiet && old.Count == 0 && current.Count == 0)
                     _log.LogWarning("Language list at {Path} has no languages; the Languages tab will offer no choices", path);
             }
         }
@@ -72,7 +84,7 @@ public sealed class LanguageCatalog : ILanguageCatalog
         {
             old.Clear();
             current.Clear();
-            _log.LogError(ex, "Language list at {Path} can't be read; the Languages tab will offer no choices", path);
+            if (!quiet) _log.LogError(ex, "Language list at {Path} can't be read; the Languages tab will offer no choices", path);
         }
         return new Dictionary<DndVersion, IReadOnlyList<string>>
         {

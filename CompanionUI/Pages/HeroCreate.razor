@@ -14,6 +14,8 @@
 @inject LevelUpEngine Engine
 @inject IClassDataSource ClassData
 @inject IOriginData Origins
+@inject DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog EquipmentCat
+@inject ILanguageCatalog LanguageCat
 @inject NavigationManager Nav
 @inject ILogger<HeroCreate> Log
 
@@ -240,8 +242,7 @@
                             <span class="level-choice-label">Your @og.Source also lets you choose: @g.Count @kindText@(g.Count > 1 ? "s" : "")@(g.Kind != "Feat" && g.Hint.Length > 0 ? $" ({g.Hint})" : "")</span>
                             @if (pool is null)
                             {
-                                <span class="muted">Not in the books on file: type your pick@(g.Count > 1 ? " (separate with commas)" : "")</span>
-                                <input type="text" value="@SlotText(key, 0)" @onchange="e => SetSlot(og, 0, e.Value?.ToString())" />
+                                <span class="muted">The list isn't available right now.</span>
                             }
                             else
                             {
@@ -253,8 +254,8 @@
                                         <option value="">Choose…</option>
                                         @foreach (var o in pool)
                                         {
-                                            var blocked = g.Kind == "Skill" && !string.Equals(o.Name, current, StringComparison.OrdinalIgnoreCase)
-                                                && SkillTaken(o.Name);
+                                            var blocked = !string.Equals(o.Name, current, StringComparison.OrdinalIgnoreCase)
+                                                && PickTaken(g, o.Name);
                                             <option value="@o.Name" disabled="@blocked">@o.Name@(o.Source.Length > 0 ? $" ({o.Source})" : "")@(blocked ? " (already granted)" : "")</option>
                                         }
                                     </select>
@@ -367,6 +368,7 @@
     private bool _detailsLoading => _speciesLoading || _bgLoading;
     private readonly Dictionary<string, string[]> _extra = new();
     private readonly Dictionary<string, IReadOnlyList<CitedOption>> _featOptions = new();
+    private readonly Dictionary<OpenGrantPool, IReadOnlyList<string>> _grantPools = new();
 
     private StepPlan? _plan;
     private int _planVersion;
@@ -504,6 +506,7 @@
         _plan = null;
         _extra.Clear();
         _featOptions.Clear();
+        _grantPools.Clear();
         _speciesToken++;
         _bgToken++;
         _speciesLoading = _bgLoading = false;
@@ -675,6 +678,8 @@
             var feats = _featOptions.GetValueOrDefault(g.Category ?? "");
             return feats is { Count: > 0 } ? feats : null;
         }
+        if (g.Pool is { } pool)
+            return _grantPools.GetValueOrDefault(pool) is { Count: > 0 } names ? [.. names.Select(n => new CitedOption(n, n, ""))] : null;
         return g.From is null ? null : [.. g.From.Select(n => new CitedOption(n, n, ""))];
     }
 
@@ -691,6 +696,19 @@
 
     private bool SkillTaken(string name) => TakenSkills().Contains(name);
 
+    // A tool or language already granted by the species, subrace or background, or picked in another open slot of the same kind.
+    private bool PickTaken(OpenGrant g, string name)
+    {
+        if (g.Kind == "Skill") return SkillTaken(name);
+        if (g.Kind is not ("Tool" or "Language")) return false;
+        var fixedNames = g.Kind == "Tool"
+            ? (_bgInfo?.Tools ?? [])
+            : [.. new[] { _race, _sub }.SelectMany(s => s?.Languages ?? []), .. _bgInfo?.Languages ?? []];
+        if (fixedNames.Contains(name, StringComparer.OrdinalIgnoreCase)) return true;
+        return OpenGrants().Where(o => o.Grant.Kind == g.Kind)
+            .Any(o => _extra.TryGetValue(o.Key, out var slots) && slots.Contains(name, StringComparer.OrdinalIgnoreCase));
+    }
+
     private async Task SetSlot(OwnedGrant og, int slot, string? value)
     {
         var count = PoolFor(og.Grant) is null ? 1 : og.Grant.Count;
@@ -703,6 +721,20 @@
 
     private async Task LoadFeatOptionsAsync()
     {
+        foreach (var pool in OpenGrants().Select(o => o.Grant.Pool).OfType<OpenGrantPool>().Distinct().Where(p => !_grantPools.ContainsKey(p)))
+        {
+            try
+            {
+                _grantPools[pool] = pool is OpenGrantPool.StandardLanguage or OpenGrantPool.AnyLanguage
+                    ? OpenGrantPools.Languages(pool, LanguageCat.Names(_edition), LanguageCat.StandardNames(_edition))
+                    : OpenGrantPools.Tools(pool, await EquipmentCat.GetAsync(_edition, default));
+            }
+            catch (Exception ex)
+            {
+                Log.LogError(ex, "Loading the {Pool} list failed", pool);
+                _grantPools[pool] = [];
+            }
+        }
         foreach (var g in OpenGrants().Select(o => o.Grant).Where(g => g.Kind == "Feat"))
         {
             var code = g.Category ?? "";

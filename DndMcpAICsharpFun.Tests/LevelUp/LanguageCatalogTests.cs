@@ -33,6 +33,13 @@ public sealed class LanguageCatalogTests : IDisposable
         """;
 
     [Fact]
+    public void StandardNames_AreTheOnesTheFileMarksStandard()
+    {
+        Catalog().StandardNames(DndVersion.Edition2014).Should().Equal("Abanasinian", "Common");
+        Catalog().StandardNames(DndVersion.Edition2024).Should().Equal("Abanasinian", "Common");
+    }
+
+    [Fact]
     public void Names2014_LeaveOutTheNewCoreBook_DistinctAndSorted()
     {
         Catalog().Names(DndVersion.Edition2014).Should().Equal("Aarakocra", "Abanasinian", "Auran", "Common");

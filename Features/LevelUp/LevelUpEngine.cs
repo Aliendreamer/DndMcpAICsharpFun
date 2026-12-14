@@ -12,7 +12,8 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 /// history into a sheet. No language model; every option comes from <see cref="IClassDataSource"/>. Replay is pure:
 /// it returns a new sheet and never touches the input or any store.
 /// </summary>
-public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner planner)
+public sealed partial class LevelUpEngine(
+    IClassDataSource data, LevelUpPlanner planner, DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog? equipment = null)
 {
     public const int MaxLevel = 20;
 
@@ -181,8 +182,11 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
             var masteryFeature = delta.FeaturesGained.Any(f => f.Name.Contains("Weapon Mastery", StringComparison.OrdinalIgnoreCase));
             var hasColumn = cd.Table.Any(r => r.WeaponMastery is not null);
             if (masteryDiff > 0 || (masteryFeature && !hasColumn))
-                Add(Make("weaponMastery", OpenChoiceKind.ClassSpecific,
-                    "Weapon Mastery", Math.Max(1, masteryDiff), []));
+            {
+                var weapons = await MasteryOptionsAsync(sheet, cd, edition, ct);
+                Add(Make(ChoiceKeys.WeaponMastery, OpenChoiceKind.ClassSpecific,
+                    "Weapon Mastery", Math.Max(1, masteryDiff), weapons) with { FreeText = weapons.Count == 0 }); // a catalog that is down must not block the level
+            }
         }
 
         var thirdCaster = MulticlassSpellcasting.Classify(casterClass) == CasterType.Third;
@@ -932,7 +936,7 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
                 break;
 
             case "weaponMastery":
-                foreach (var s in Split(value)) AddFeature(w, $"Weapon Mastery: {s}", source);
+                foreach (var s in Split(value)) AddFeature(w, $"{WeaponMasteryPrefix}{s}", source);
                 break;
 
             default: // fightingStyle, maneuvers, metamagic, invocations
@@ -948,6 +952,27 @@ public sealed partial class LevelUpEngine(IClassDataSource data, LevelUpPlanner 
     {
         if (!list.Contains(value, StringComparer.OrdinalIgnoreCase)) list.Add(value);
     }
+
+    // The weapons of the edition's catalog that have a mastery property and that the class is proficient with, less the
+    // masteries the hero already has. The data has no per-class mastery list (the Barbarian's melee-only and the Rogue's
+    // finesse/light limits are prose), so those limits are not applied. An unavailable catalog gives an empty list.
+    private async Task<IReadOnlyList<CitedOption>> MasteryOptionsAsync(CharacterSheet sheet, ClassData cd, DndVersion edition, CancellationToken ct)
+    {
+        if (equipment is null) return [];
+        try
+        {
+            var known = sheet.Features.Where(f => f.Name.StartsWith(WeaponMasteryPrefix, StringComparison.OrdinalIgnoreCase))
+                .Select(f => f.Name[WeaponMasteryPrefix.Length..].Trim());
+            var items = await equipment.GetAsync(edition, ct);
+            return [.. WeaponMasteryOptions.For(items, cd.Fields.StartingProficiencies, known).Select(n => new CitedOption(n, n, ""))];
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
+    internal const string WeaponMasteryPrefix = "Weapon Mastery: ";
 
     private static void AddFeature(CharacterSheet w, string name, string description)
     {

@@ -17,7 +17,7 @@ namespace DndMcpAICsharpFun.Features.Equipment;
 /// book's "simple" / "martial" value of a weapon; <c>Magic</c> is true for a magic item.</summary>
 public sealed record CatalogItem(
     string Name, string Category, string Rarity, string Source, string? WeaponCategory = null, bool Magic = false,
-    bool RequiresAttunement = false, IReadOnlyList<int>? Bonuses = null)
+    bool RequiresAttunement = false, IReadOnlyList<int>? Bonuses = null, bool HasMastery = false)
 {
     /// <summary>The kind ("Armor", "Shield" or "Weapon") of a mundane armour, shield or weapon the picker may add a +N to;
     /// null for anything else (magic items, tools, gear).</summary>
@@ -107,10 +107,15 @@ public sealed class EquipmentCatalog(
             if (!seen.Add((e.Name.Trim().ToLowerInvariant(), category.ToLowerInvariant()))) continue;
             result.Add(new CatalogItem(e.Name.Trim(), category, RarityOf(e.Fields), e.SourceBook,
                 String(e.Fields, "weaponCategory"), e.Type == EntityType.MagicItem, NeedsAttunement(e.Fields),
-                e.Type == EntityType.MagicItem ? VariantBonuses(e.Fields) : null));
+                e.Type == EntityType.MagicItem ? VariantBonuses(e.Fields) : null, HasMasteryProperty(e.Fields)));
         }
         return result;
     }
+
+    // A weapon the 2024 books give a mastery property ("mastery": ["Topple"]).
+    private static bool HasMasteryProperty(JsonElement fields) =>
+        fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty("mastery", out var m)
+        && m.ValueKind == JsonValueKind.Array && m.GetArrayLength() > 0;
 
     // The +N bonuses a generic item ("Armor, +1, +2, or +3") lists in fields.variants, ascending; null when it lists none.
     private static IReadOnlyList<int>? VariantBonuses(JsonElement fields)
