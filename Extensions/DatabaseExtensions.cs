@@ -18,6 +18,7 @@ internal static class DatabaseExtensions
         // resolve the factory and create short-lived contexts per operation (Blazor-safe).
         services.AddSingleton<UserRepository>();
         services.AddSingleton<CampaignRepository>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess>();
         services.AddSingleton<HeroRepository>();
         services.AddSingleton<McpApiKeyRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Eval.EvalRunRepository>();
