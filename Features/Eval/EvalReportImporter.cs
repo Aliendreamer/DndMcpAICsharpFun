@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using DndMcpAICsharpFun.Features.Eval.Runner;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace DndMcpAICsharpFun.Features.Eval;
@@ -37,23 +38,40 @@ internal sealed partial class EvalReportImporter(
                 continue;
             }
 
-            await runs.AddImportedRunAsync(run, ct);
-            imported++;
+            try
+            {
+                await runs.AddImportedRunAsync(run, ct);
+                imported++;
+            }
+            catch (DbUpdateException ex)
+            {
+                LogUnreadable(key, ex.InnerException?.Message ?? ex.Message);
+                unreadable++;
+            }
         }
 
+        LogSummary(imported, skipped, unreadable);
         return new EvalImportResult(imported, skipped, unreadable);
     }
 
-    private static IEnumerable<(EvalSet Set, string Key, string Path)> Candidates(string root)
+    private IEnumerable<(EvalSet Set, string Key, string Path)> Candidates(string root)
     {
         foreach (var set in Enum.GetValues<EvalSet>())
         {
             var folder = EvalSetInfo.ReportFolder(set);
             var dir = folder is null ? root : Path.Combine(root, folder);
-            if (!Directory.Exists(dir))
+            string[] files;
+            try
+            {
+                files = Directory.Exists(dir) ? Directory.GetFiles(dir, "*.json") : [];
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                LogDirectoryUnreadable(dir, ex.Message);
                 continue;
+            }
 
-            foreach (var file in Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
+            foreach (var file in files.OrderBy(f => f, StringComparer.Ordinal))
             {
                 var name = Path.GetFileName(file);
                 yield return (set, folder is null ? name : $"{folder}/{name}", file);
@@ -74,9 +92,16 @@ internal sealed partial class EvalReportImporter(
             return null;
         }
 
-        if (report is null || report.Mode != FullMode || report.Cases is null)
+        if (report is null || report.Mode != FullMode)
         {
             LogUnreadable(key, "not a full report");
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(report.Model) || report.UtcTimestamp == default
+            || report.Cases is null || report.Cases.Any(c => c is null || string.IsNullOrEmpty(c.Id) || c.Outcomes is null))
+        {
+            LogUnreadable(key, "missing required members (model, timestamp, or a case id/outcomes)");
             return null;
         }
 
@@ -108,4 +133,10 @@ internal sealed partial class EvalReportImporter(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Eval report {Key} skipped as unreadable: {Reason}")]
     private partial void LogUnreadable(string key, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Eval reports directory {Dir} could not be read: {Reason}")]
+    private partial void LogDirectoryUnreadable(string dir, string reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Eval report import: {Imported} imported, {Skipped} skipped, {Unreadable} unreadable")]
+    private partial void LogSummary(int imported, int skipped, int unreadable);
 }

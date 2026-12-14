@@ -130,6 +130,22 @@ public sealed class EvalReportImporterTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_full_report_with_a_case_missing_outcomes_is_unreadable_and_the_valid_file_still_imports()
+    {
+        Write("reference/a-bad-full.json", ReportJson("m1", "2026-11-25T13:51:04Z",
+            """{"id":"x","category":"rules","tag":"manual","passes":0,"runs":3,"passed":false}"""));
+        Write("reference/b-nomodel-full.json", ReportJson("m1", "2026-11-25T13:51:04Z", CaseJson("a", true))
+            .Replace("\"model\":\"m1\",", ""));
+        Write("reference/c-notime-full.json", ReportJson("m1", "2026-11-25T13:51:04Z", CaseJson("a", true))
+            .Replace("\"utcTimestamp\":\"2026-11-25T13:51:04Z\",", ""));
+        Write("reference/d-good-full.json", ReportJson("m1", "2026-11-25T13:51:04Z", CaseJson("a", true)));
+
+        var result = await _importer.ImportAsync(Ct);
+
+        result.Should().Be(new EvalImportResult(1, 0, 3));
+    }
+
+    [Fact]
     public async Task Missing_reports_dir_returns_zeros()
     {
         var importer = Build(Path.Combine(_dir, "does-not-exist"));
