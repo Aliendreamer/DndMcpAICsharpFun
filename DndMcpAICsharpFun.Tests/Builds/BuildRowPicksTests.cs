@@ -13,6 +13,15 @@ public sealed class BuildRowPicksTests
     }
 
     [Fact]
+    public void ParsePicks_keeps_a_split_asi_entry_whole_and_round_trips()
+    {
+        var picks = BuildRowPicks.ParsePicks("feat:Alert, CHA+1|CON+1");
+
+        picks.Should().Equal("feat:Alert", "CHA+1|CON+1");
+        BuildRowPicks.ParsePicks(BuildRowPicks.FormatPicks(picks)).Should().Equal(picks);
+    }
+
+    [Fact]
     public void ParsePicks_drops_blanks()
     {
         BuildRowPicks.ParsePicks(" a ,, b , ").Should().Equal("a", "b");

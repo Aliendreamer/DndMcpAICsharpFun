@@ -98,6 +98,32 @@ public sealed class BuildPrefillTests
     }
 
     [Fact]
+    public void AsiMatch_StoredCommaSplit_MatchesTheBuildPipeSplit()
+    {
+        BuildDrift.Differences(Row(feats: ["CHA+1|CON+1"]), "Sorcerer", null, "CHA+1,CON+1")
+            .Should().BeEmpty();
+    }
+
+    [Fact]
+    public void CanApply_NoFixableDifference_IsFalse()
+    {
+        var plan = Plan(Choice(ChoiceKeys.Subclass, "Wild Magic"));
+        var diffs = new[] { new PickDifference(PickKind.Subclass, ["Shadow Magic"], "Wild Magic") };
+
+        BuildPrefill.CanApply(plan, diffs).Should().BeFalse();
+        BuildPrefill.CanApply(null, diffs).Should().BeFalse();
+    }
+
+    [Fact]
+    public void CanApply_FixableSubclassOrClassDifference_IsTrue()
+    {
+        var plan = Plan(Choice(ChoiceKeys.Subclass, "Wild Magic", "Shadow Magic"));
+
+        BuildPrefill.CanApply(plan, [new PickDifference(PickKind.Subclass, ["Shadow Magic"], "Wild Magic")]).Should().BeTrue();
+        BuildPrefill.CanApply(null, [new PickDifference(PickKind.Class, ["Warlock"], "Sorcerer")]).Should().BeTrue();
+    }
+
+    [Fact]
     public void FirstAllowedOption_NoneAmongOptions_ReturnsNull()
     {
         BuildPrefill.FirstAllowedOption(Choice(ChoiceKeys.Subclass, "Wild Magic"), ["Shadow Magic"]).Should().BeNull();

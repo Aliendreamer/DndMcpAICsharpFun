@@ -247,7 +247,7 @@ Every signed-in user can open **Quality** (`/quality`): tiles with the latest fu
 
 ### Heroes that follow a build
 
-A hero can follow one curated build of its edition: pick it on **New practice hero** (or **Make a hero from this build** on `/builds`), or **Link a build** on the hero page after a compare step. Each build row may list allowed subclasses and ASI/feat entries (`feat:War Caster`, `CHA+2`; first = default), validated against the edition's options; the level-up wizard pre-fills them, shows the row's text, and asks to confirm an off-build class, subclass or ASI/feat. Hero cards and the hero page show **On build** or **Off build since level N**, always computed from the build's current version (`BuildDrift`, `BuildFollowService` in `Features/PopularBuilds`). The seeder fills the curated builds' picks once per build (`SeededBuildSlugs.PicksSeededAt`); admin edits are never overwritten.
+A hero can follow one curated build of its edition: pick it on **New practice hero** (or **Make a hero from this build** on `/builds`), or **Link a build** on the hero page after a compare step. Each build row may list allowed subclasses and ASI/feat entries (`feat:War Caster`, `CHA+2`, or a split written with a bar, `CHA+1|CON+1`; first = default), validated against the edition's options; the level-up wizard pre-fills them, shows the row's text, and asks to confirm an off-build class, subclass or ASI/feat. Hero cards and the hero page show **On build** or **Off build since level N**, always computed from the build's current version (`BuildDrift`, `BuildFollowService` in `Features/PopularBuilds`). The seeder fills the curated builds' picks once per build (`SeededBuildSlugs.PicksSeededAt`); admin edits are never overwritten.
 
 ### Admin — Book Management
 

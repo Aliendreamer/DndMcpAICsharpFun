@@ -68,6 +68,18 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     }
 
     [Fact]
+    public async Task GetBySlugAsync_FindsTheBuild_AndReturnsNullForUnknown()
+    {
+        var id = await _repo.AddAsync(Build(), TestContext.Current.CancellationToken);
+
+        var found = await _repo.GetBySlugAsync("sorlock", TestContext.Current.CancellationToken);
+
+        found.Should().NotBeNull();
+        found!.Id.Should().Be(id);
+        (await _repo.GetBySlugAsync("nope", TestContext.Current.CancellationToken)).Should().BeNull();
+    }
+
+    [Fact]
     public async Task ListAsync_OrdersByName_AndSlugsAndExistsWork()
     {
         var b = await _repo.AddAsync(Build("b-build", "Bravo"), TestContext.Current.CancellationToken);

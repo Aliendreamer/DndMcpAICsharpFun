@@ -9,6 +9,7 @@
 @using DndMcpAICsharpFun.Features.Resolution
 @using DndMcpAICsharpFun.Features.CharacterAdvice
 @attribute [Authorize]
+@inject ILogger<HeroDetail> Log
 @inject HeroRepository HeroRepo
 @inject CampaignRepository CampaignRepo
 @inject DndMcpAICsharpFun.Features.Bastions.BastionService BastionSvc
@@ -61,6 +62,10 @@ else
                 else
                 {
                     <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="() => _linkingBuild = true">Link a build</button>
+                }
+                @if (_buildLinkError is not null)
+                {
+                    <span class="error" role="alert">@_buildLinkError</span>
                 }
             </div>
         }
@@ -666,6 +671,7 @@ else
     private bool _busy;
     private bool _confirmDelete;
     private string? _deleteError;
+    private string? _buildLinkError;
     private List<CampaignSummary> _moveTargets = [];
     private long _moveTarget;
     private DndMcpAICsharpFun.Features.PopularBuilds.HeroBuildStatus? _buildStatus;
@@ -1164,10 +1170,16 @@ else
     {
         if (_busy) return;
         _busy = true;
+        _buildLinkError = null;
         try
         {
             await BuildFollow.UnlinkAsync(HeroId, _userId);
             await ReloadBuildStatusAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Unlinking the build of hero {HeroId} failed", HeroId);
+            _buildLinkError = "The build link couldn't be changed. Try again.";
         }
         finally { _busy = false; }
     }

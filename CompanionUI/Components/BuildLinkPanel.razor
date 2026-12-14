@@ -1,5 +1,6 @@
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.PopularBuilds
+@inject ILogger<BuildLinkPanel> Log
 @inject PopularBuildRepository BuildRepo
 @inject BuildFollowService BuildFollow
 
@@ -81,6 +82,11 @@
             var error = await BuildFollow.LinkAsync(HeroId, UserId, _choice);
             if (error is not null) { _error = error; return; }
             await OnLinked.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Linking build {BuildId} to hero {HeroId} failed", _choice, HeroId);
+            _error = "The build link couldn't be changed. Try again.";
         }
         finally { _busy = false; }
     }

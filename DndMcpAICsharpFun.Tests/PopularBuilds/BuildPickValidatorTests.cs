@@ -96,6 +96,7 @@ public sealed class BuildPickValidatorTests
     [Theory]
     [InlineData("CHA+2")]
     [InlineData("STR+1,CON+1")]
+    [InlineData("CHA+1|CON+1")]
     public async Task Validate_AbilityEntries_Accepted(string entry)
     {
         var errors = await Validator().ValidateAsync(
@@ -109,6 +110,7 @@ public sealed class BuildPickValidatorTests
     [InlineData("XYZ+2")]
     [InlineData("CHA+1,CON+1,DEX+1")]
     [InlineData("CHA+0")]
+    [InlineData("CHA+1")]
     public async Task Validate_BadAbilityEntries_Refused(string entry)
     {
         var errors = await Validator().ValidateAsync(

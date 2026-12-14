@@ -52,7 +52,7 @@ public sealed class BuildPickValidator(IClassDataSource data)
                     }
                     else if (!IsAbilityEntry(entry))
                     {
-                        errors.Add($"Unknown pick \"{entry}\" at level {step.Level}: use feat:Name or abilities like STR+1,CON+1.");
+                        errors.Add($"Unknown pick \"{entry}\" at level {step.Level}: use feat:Name, CHA+2, or a split like CHA+1|CON+1 (each ability entry adds up to 2).");
                     }
                 }
             }
@@ -63,7 +63,7 @@ public sealed class BuildPickValidator(IClassDataSource data)
     private async Task<HashSet<string>> NamesAsync(ChoiceListKind kind, string className, DndVersion edition, CancellationToken ct) =>
         (await data.OptionsAsync(kind, className, 0, edition, ct)).Select(o => o.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Six abilities only, every token an increase, total 1-2.</summary>
+    /// <summary>Six abilities only, every token an increase, total exactly 2 (CHA+2 or CHA+1|CON+1).</summary>
     private static bool IsAbilityEntry(string entry)
     {
         var tokens = entry.Split([',', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -75,6 +75,6 @@ public sealed class BuildPickValidator(IClassDataSource data)
             if (increases is not { Count: 1 }) return false;
             total += increases.Values.Single();
         }
-        return total is >= 1 and <= MaxAbilityPoints;
+        return total == MaxAbilityPoints;
     }
 }

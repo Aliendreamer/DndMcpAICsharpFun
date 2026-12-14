@@ -289,7 +289,8 @@
 
 @if (_confirmDiffs is not null)
 {
-    <BuildConfirmDialog Differences="_confirmDiffs" OnKeep="KeepMyChoiceAsync" OnUseBuild="UseBuildPickAsync" />
+    <BuildConfirmDialog Differences="_confirmDiffs" CanUseBuild="BuildPrefill.CanApply(_plan, _confirmDiffs)" Disabled="@_busy"
+                        OnKeep="KeepMyChoiceAsync" OnUseBuild="UseBuildPickAsync" />
 }
 
 @code {
@@ -807,6 +808,7 @@
 
     private async Task KeepMyChoiceAsync()
     {
+        if (_busy) return;
         _confirmDiffs = null;
         await CreateAsync(skipConfirm: true);
     }
@@ -814,6 +816,7 @@
     // Takes the build's pick for every difference and stays on the page.
     private async Task UseBuildPickAsync()
     {
+        if (_busy) return;
         var diffs = _confirmDiffs ?? [];
         _confirmDiffs = null;
         if (diffs.FirstOrDefault(d => d.Kind == PickKind.Class) is { } classDiff

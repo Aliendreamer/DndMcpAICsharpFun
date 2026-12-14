@@ -37,6 +37,17 @@ public static class BuildPrefill
         return null;
     }
 
+    /// <summary>True when "Use the build's pick" would change something: a class difference (the caller restarts
+    /// with the build's class) or a subclass/ASI difference the plan's choice really offers.</summary>
+    public static bool CanApply(StepPlan? plan, IEnumerable<PickDifference> differences) =>
+        differences.Any(d =>
+        {
+            if (d.Kind == PickKind.Class) return true;
+            var key = d.Kind == PickKind.Subclass ? ChoiceKeys.Subclass : ChoiceKeys.Asi;
+            var choice = plan?.Choices.FirstOrDefault(c => c.Key == key);
+            return choice is not null && FirstAllowedOption(choice, d.Allowed) is not null;
+        });
+
     private static string? SubclassAnswer(StepChoice choice, string entry)
     {
         var name = entry.Trim();
