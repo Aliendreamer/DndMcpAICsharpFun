@@ -1,5 +1,6 @@
 @page "/admin/users"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+<SignedOutGuard />
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Authorization
 @using DndMcpAICsharpFun.Features.Auth
@@ -242,9 +243,9 @@
         var (result, ok) = a switch
         {
             UserRowAction.Disable => (await Guard(() => Users.DisableAsync(u.Id, _actingUserId, default)), $"{u.Username} disabled."),
-            UserRowAction.Enable => (await Guard(() => Users.EnableAsync(u.Id, default)), $"{u.Username} enabled."),
-            UserRowAction.Restore => (await Guard(() => Users.RestoreAsync(u.Id, default)), $"{u.Username} restored."),
-            UserRowAction.SendReset => (await Guard(() => Users.SendPasswordResetAsync(u.Id, default)), $"Reset email sent to {u.Username}."),
+            UserRowAction.Enable => (await Guard(() => Users.EnableAsync(u.Id, _actingUserId, default)), $"{u.Username} enabled."),
+            UserRowAction.Restore => (await Guard(() => Users.RestoreAsync(u.Id, _actingUserId, default)), $"{u.Username} restored."),
+            UserRowAction.SendReset => (await Guard(() => Users.SendPasswordResetAsync(u.Id, _actingUserId, default)), $"Reset email sent to {u.Username}."),
             UserRowAction.MakeAdmin => (await Guard(() => Users.SetAdminAsync(u.Id, true, _actingUserId, default)), $"{u.Username} is now an admin."),
             UserRowAction.RemoveAdmin => (await Guard(() => Users.SetAdminAsync(u.Id, false, _actingUserId, default)), $"{u.Username} is no longer an admin."),
             _ => (UserAdminResult.Failed("Unknown action."), ""),
@@ -261,7 +262,7 @@
 
     private async Task CreateAsync()
     {
-        var result = await Guard(() => Users.CreateAsync(_newUsername.Trim(), _newEmail.Trim(), default));
+        var result = await Guard(() => Users.CreateAsync(_newUsername.Trim(), _newEmail.Trim(), _actingUserId, default));
         if (result.Succeeded)
         {
             _showCreate = false;
@@ -275,7 +276,7 @@
     {
         var target = _passwordFor!;
         var pwd = _password;
-        var result = await Guard(() => Users.SetTemporaryPasswordAsync(target.Id, pwd, default));
+        var result = await Guard(() => Users.SetTemporaryPasswordAsync(target.Id, pwd, _actingUserId, default));
         if (result.Succeeded) ClosePassword();
         await FinishAsync(null, null, result, $"Temporary password set for {target.Username}.");
     }

@@ -1,0 +1,20 @@
+@implements IDisposable
+@inject AuthenticationStateProvider AuthProvider
+@inject NavigationManager Nav
+@code {
+    // Each page is its own interactive island, so nothing else in the circuit reacts when
+    // UserStatusRevalidatingStateProvider signs a Disabled/Deleted user out. This guard does.
+    protected override void OnInitialized() => AuthProvider.AuthenticationStateChanged += OnChanged;
+
+    private void OnChanged(Task<AuthenticationState> task) => _ = HandleAsync(task);
+
+    private async Task HandleAsync(Task<AuthenticationState> task)
+    {
+        var state = await task;
+        if (!SignedOutGuardLogic.ShouldRedirect(state))
+            return;
+        await InvokeAsync(() => Nav.NavigateTo(SignedOutGuardLogic.LoginPath, forceLoad: true));
+    }
+
+    public void Dispose() => AuthProvider.AuthenticationStateChanged -= OnChanged;
+}

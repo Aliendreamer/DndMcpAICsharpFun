@@ -1,5 +1,6 @@
 @page "/news"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+<SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
 @using DndMcpAICsharpFun.Features.News
 @attribute [Authorize]

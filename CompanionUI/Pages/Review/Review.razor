@@ -2,6 +2,7 @@
 @* No prerender: it ran OnInitializedAsync twice (prerender + interactive), loading the list,
    the first entry and its page image twice. *@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+<SignedOutGuard />
 @using System.Text.Json
 @using DndMcpAICsharpFun.CompanionUI.Pages.Admin
 @using Microsoft.AspNetCore.Authorization

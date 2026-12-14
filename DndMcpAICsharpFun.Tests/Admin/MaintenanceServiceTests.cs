@@ -19,7 +19,29 @@ public sealed class MaintenanceServiceTests
     {
         var gate = new MaintenanceGate(_clock);
         var scopes = new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
-        return (gate, new MaintenanceService(gate, scopes, NullLogger<MaintenanceService>.Instance));
+        return (gate, new MaintenanceService(gate, scopes, new FakeUserStatus(), NullLogger<MaintenanceService>.Instance));
+    }
+
+    [Fact]
+    public async Task Inactive_acting_admin_is_refused_without_taking_the_gate()
+    {
+        var gate = new MaintenanceGate(_clock);
+        var status = new FakeUserStatus();
+        status.Inactive.Add(7);
+        var svc = new MaintenanceService(gate, new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+            status, NullLogger<MaintenanceService>.Instance);
+        var ran = false;
+
+        var result = await svc.RunAsync(MaintenanceAction.RebuildBm25, 7, (_, _) =>
+        {
+            ran = true;
+            return Task.FromResult(new MaintenanceResult(true, "x"));
+        });
+
+        result.Ok.Should().BeFalse();
+        ran.Should().BeFalse();
+        gate.IsBusy.Should().BeFalse();
+        gate.LastResult.Should().BeNull();
     }
 
     [Fact]
@@ -29,7 +51,7 @@ public sealed class MaintenanceServiceTests
         var release = new TaskCompletionSource();
         var started = new TaskCompletionSource();
 
-        var first = svc.RunAsync(MaintenanceAction.RebuildBm25, async (_, _) =>
+        var first = svc.RunAsync(MaintenanceAction.RebuildBm25, 1, async (_, _) =>
         {
             started.SetResult();
             await release.Task;
@@ -40,7 +62,7 @@ public sealed class MaintenanceServiceTests
         gate.IsBusy.Should().BeTrue();
         gate.Current.Should().Be(MaintenanceAction.RebuildBm25);
 
-        var second = await svc.RunAsync(MaintenanceAction.ValidateCanonical, (_, _) => Task.FromResult(new MaintenanceResult(true, "x", null)));
+        var second = await svc.RunAsync(MaintenanceAction.ValidateCanonical, 1, (_, _) => Task.FromResult(new MaintenanceResult(true, "x", null)));
         second.IsBusy.Should().BeTrue();
         second.Ok.Should().BeFalse();
 
@@ -54,7 +76,7 @@ public sealed class MaintenanceServiceTests
     {
         var (gate, svc) = Create();
 
-        var result = await svc.RunAsync(MaintenanceAction.ImportFivetools, (_, _) => throw new InvalidOperationException("boom"));
+        var result = await svc.RunAsync(MaintenanceAction.ImportFivetools, 1, (_, _) => throw new InvalidOperationException("boom"));
 
         result.Ok.Should().BeFalse();
         result.IsBusy.Should().BeFalse();
@@ -67,11 +89,11 @@ public sealed class MaintenanceServiceTests
     {
         var (gate, svc) = Create();
 
-        var result = await svc.RunAsync(MaintenanceAction.RebuildBm25, (_, _) => throw new OperationCanceledException());
+        var result = await svc.RunAsync(MaintenanceAction.RebuildBm25, 1, (_, _) => throw new OperationCanceledException());
 
         result.Ok.Should().BeFalse();
         gate.IsBusy.Should().BeFalse();
-        (await svc.RunAsync(MaintenanceAction.RebuildBm25, (_, _) => Task.FromResult(new MaintenanceResult(true, "again")))).Ok
+        (await svc.RunAsync(MaintenanceAction.RebuildBm25, 1, (_, _) => Task.FromResult(new MaintenanceResult(true, "again")))).Ok
             .Should().BeTrue();
     }
 
@@ -81,7 +103,7 @@ public sealed class MaintenanceServiceTests
         var (gate, svc) = Create();
         gate.LastResult.Should().BeNull();
 
-        await svc.RunAsync(MaintenanceAction.ReconcileRegistry, (_, _) => Task.FromResult(new MaintenanceResult(true, "ok!")));
+        await svc.RunAsync(MaintenanceAction.ReconcileRegistry, 1, (_, _) => Task.FromResult(new MaintenanceResult(true, "ok!")));
 
         gate.LastAction.Should().Be(MaintenanceAction.ReconcileRegistry);
         gate.LastResult!.Summary.Should().Be("ok!");
@@ -94,7 +116,7 @@ public sealed class MaintenanceServiceTests
         var (gate, svc) = Create();
         gate.Changed += () => throw new InvalidOperationException("dead circuit");
 
-        var result = await svc.RunAsync(MaintenanceAction.RebuildBm25, (_, _) => Task.FromResult(new MaintenanceResult(true, "fine")));
+        var result = await svc.RunAsync(MaintenanceAction.RebuildBm25, 1, (_, _) => Task.FromResult(new MaintenanceResult(true, "fine")));
 
         result.Ok.Should().BeTrue();
         gate.IsBusy.Should().BeFalse();
@@ -107,10 +129,10 @@ public sealed class MaintenanceServiceTests
         services.AddScoped<ScopedProbe>();
         var gate = new MaintenanceGate(_clock);
         var svc = new MaintenanceService(gate, services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<MaintenanceService>.Instance);
+            new FakeUserStatus(), NullLogger<MaintenanceService>.Instance);
         ScopedProbe? seen = null;
 
-        await svc.RunAsync(MaintenanceAction.RebuildBm25, (sp, _) =>
+        await svc.RunAsync(MaintenanceAction.RebuildBm25, 1, (sp, _) =>
         {
             seen = sp.GetRequiredService<ScopedProbe>();
             return Task.FromResult(new MaintenanceResult(true, "x"));

@@ -1,5 +1,6 @@
 @page "/builds"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+<SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.PopularBuilds

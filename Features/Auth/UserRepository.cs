@@ -109,10 +109,11 @@ public sealed class UserRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         return user.Id;
     }
 
-    public async Task SetStatusAsync(long id, UserStatus status, DateTimeOffset? deletedAt, DateTimeOffset? purgeAfter, CancellationToken ct)
+    /// <summary>Returns the number of rows updated (0 when the user no longer exists).</summary>
+    public async Task<int> SetStatusAsync(long id, UserStatus status, DateTimeOffset? deletedAt, DateTimeOffset? purgeAfter, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
-        await db.Users.Where(u => u.Id == id)
+        return await db.Users.Where(u => u.Id == id)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(u => u.Status, status)
                 .SetProperty(u => u.DeletedAt, deletedAt)

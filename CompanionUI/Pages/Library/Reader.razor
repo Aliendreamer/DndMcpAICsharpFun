@@ -1,6 +1,7 @@
 @page "/library/{Key}"
 @* No prerender: the position and the page images are only wanted once the circuit is up. *@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+<SignedOutGuard />
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Authorization
 @using DndMcpAICsharpFun.Features.Library

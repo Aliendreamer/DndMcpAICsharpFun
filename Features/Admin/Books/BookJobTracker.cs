@@ -100,7 +100,12 @@ public sealed partial class BookJobTracker(
         }
         finally
         {
-            lock (_gate) { _running.Remove(bookId); }
+            // Only release the job this outcome belongs to; a different action may hold the book now.
+            lock (_gate)
+            {
+                if (_running.TryGetValue(bookId, out var held) && held.Action == action)
+                    _running.Remove(bookId);
+            }
             RaiseChanged();
         }
     }

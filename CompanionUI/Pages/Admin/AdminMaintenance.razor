@@ -1,5 +1,7 @@
 @page "/admin/maintenance"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+<SignedOutGuard />
+@using System.Security.Claims
 @using Microsoft.AspNetCore.Authorization
 @using DndMcpAICsharpFun.Features.Admin.Maintenance
 @using DndMcpAICsharpFun.Features.Auth
@@ -133,24 +135,28 @@
 
         // Task.Run keeps the circuit responsive. The action runs in its own scope and the gate keeps its
         // result, so it survives the admin navigating away or the circuit ending.
-        var result = await Task.Run(() => Invoke(action));
+        var state = await AuthState;
+        long.TryParse(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var actingUserId);
+        var result = await Task.Run(() => Invoke(action, actingUserId));
 
         _runningHere = null;
         if (_disposed) return;
-        // A busy refusal never reaches the gate's last result, so show it here as the last outcome would be stale.
-        _busyNotice = result.IsBusy ? result.Summary : null;
+        // A refusal (busy, or the admin no longer active) never reaches the gate's last result, so show it here.
+        _busyNotice = ReferenceEquals(result, Gate.LastResult) ? null : result.Summary;
         await InvokeAsync(StateHasChanged);
     }
 
-    private Task<MaintenanceResult> Invoke(MaintenanceAction action) => action switch
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private Task<MaintenanceResult> Invoke(MaintenanceAction action, long actingUserId) => action switch
     {
-        MaintenanceAction.RebuildBm25 => Maintenance.RebuildBm25Async(),
-        MaintenanceAction.FindDuplicates => Maintenance.FindDuplicatesAsync(),
-        MaintenanceAction.CompactDuplicates => Maintenance.CompactDuplicatesAsync(),
-        MaintenanceAction.BackfillSourceKeys => Maintenance.BackfillSourceKeysAsync(),
-        MaintenanceAction.ValidateCanonical => Maintenance.ValidateCanonicalAsync(),
-        MaintenanceAction.ImportFivetools => Maintenance.ImportFivetoolsAsync(),
-        MaintenanceAction.ReconcileRegistry => Maintenance.ReconcileRegistryAsync(),
+        MaintenanceAction.RebuildBm25 => Maintenance.RebuildBm25Async(actingUserId),
+        MaintenanceAction.FindDuplicates => Maintenance.FindDuplicatesAsync(actingUserId),
+        MaintenanceAction.CompactDuplicates => Maintenance.CompactDuplicatesAsync(actingUserId),
+        MaintenanceAction.BackfillSourceKeys => Maintenance.BackfillSourceKeysAsync(actingUserId),
+        MaintenanceAction.ValidateCanonical => Maintenance.ValidateCanonicalAsync(actingUserId),
+        MaintenanceAction.ImportFivetools => Maintenance.ImportFivetoolsAsync(actingUserId),
+        MaintenanceAction.ReconcileRegistry => Maintenance.ReconcileRegistryAsync(actingUserId),
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };
 }

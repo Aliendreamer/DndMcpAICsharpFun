@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
@@ -62,8 +63,16 @@ public sealed class BookAdminService(
     IOptions<EntityExtractionOptions> extractionOptions,
     IFusionCache cache,
     TimeProvider time,
+    UserStatusCache status,
     ILogger<BookAdminService> logger)
 {
+    private static readonly BookActionResult InactiveActor =
+        new(false, "Your account is no longer active; nothing was run.");
+
+    // Defence in depth: the page's circuit may outlive the admin's access.
+    private async Task<bool> ActorActiveAsync(long actingUserId, CancellationToken ct) =>
+        await status.IsActiveAsync(actingUserId, ct);
+
     private static readonly TimeSpan RenderPollInterval = TimeSpan.FromSeconds(2);
     public const string CacheName = "book-admin";
     private static readonly TimeSpan FailedLookupMemory = TimeSpan.FromSeconds(30);
@@ -110,9 +119,10 @@ public sealed class BookAdminService(
         }
     }
 
-    public async Task<BookActionResult> RunAsync(int bookId, BookAction action, CancellationToken ct = default)
+    public async Task<BookActionResult> RunAsync(int bookId, BookAction action, long actingUserId, CancellationToken ct = default)
     {
-        if (action == BookAction.Delete) return await DeleteAsync(bookId, ct);
+        if (!await ActorActiveAsync(actingUserId, ct)) return InactiveActor;
+        if (action == BookAction.Delete) return await DeleteAsync(bookId, actingUserId, ct);
 
         var record = await tracker.GetByIdAsync(bookId, ct);
         if (record is null) return new BookActionResult(false, "Book not found.");
@@ -257,8 +267,9 @@ public sealed class BookAdminService(
     }
 
     /// <summary>Starts the page render for every book with a PDF (the extractor runs it in the background).</summary>
-    public async Task<BookActionResult> RenderAllAsync(CancellationToken ct = default)
+    public async Task<BookActionResult> RenderAllAsync(long actingUserId, CancellationToken ct = default)
     {
+        if (!await ActorActiveAsync(actingUserId, ct)) return InactiveActor;
         var records = await tracker.GetAllAsync(int.MaxValue, 0, ct);
         var paths = records
             .Where(r => r.Status is not (IngestionStatus.Failed or IngestionStatus.Duplicate))
@@ -291,8 +302,9 @@ public sealed class BookAdminService(
         }
     }
 
-    public async Task<BookActionResult> DeleteAsync(int bookId, CancellationToken ct = default)
+    public async Task<BookActionResult> DeleteAsync(int bookId, long actingUserId, CancellationToken ct = default)
     {
+        if (!await ActorActiveAsync(actingUserId, ct)) return InactiveActor;
         if (!jobs.TryStart(bookId, BookAction.Delete))
             return new BookActionResult(false, "Another action is already running for this book.");
 
@@ -335,8 +347,10 @@ public sealed class BookAdminService(
     /// </summary>
     public async Task<BookRegistrationResult> RegisterAsync(
         Stream pdf, string fileName, string displayName, string? version, string? bookType, string? sourceKey,
-        CancellationToken ct = default)
+        long actingUserId, CancellationToken ct = default)
     {
+        if (!await ActorActiveAsync(actingUserId, ct))
+            return new BookRegistrationResult.BadRequest(InactiveActor.Message);
         var result = await registration.RegisterFileAsync(
             pdf, fileName, displayName.Trim(), version, bookType, string.IsNullOrWhiteSpace(sourceKey) ? null : sourceKey.Trim(), ct);
         if (result is BookRegistrationResult.Success registered)

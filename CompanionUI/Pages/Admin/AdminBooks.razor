@@ -1,5 +1,7 @@
 @page "/admin/library"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+<SignedOutGuard />
+@using System.Security.Claims
 @using Microsoft.AspNetCore.Authorization
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Admin
@@ -312,9 +314,28 @@
         return ExecuteAsync(row, BookAction.ExtractEntities);
     }
 
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    // 0 (no such user) when the claim is missing, which the service refuses as an inactive actor.
+    private async Task<long> ActingUserIdAsync()
+    {
+        var state = await AuthState;
+        long.TryParse(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id);
+        return id;
+    }
+
     private async Task ExecuteAsync(BookRow row, BookAction action)
     {
-        var result = await Books.RunAsync(row.Id, action);
+        BookActionResult result;
+        try
+        {
+            result = await Books.RunAsync(row.Id, action, await ActingUserIdAsync());
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Book action {Action} failed for book {BookId}", action, row.Id);
+            result = new BookActionResult(false, "The action failed unexpectedly.");
+        }
         ShowToast($"{row.DisplayName}: {BooksTabModel.Label(action)} - {result.Message}",
             result.Ok ? ToastKind.Success : ToastKind.Error);
         await ReloadAsync();
@@ -339,7 +360,7 @@
         BookActionResult result;
         try
         {
-            result = await Books.DeleteAsync(row.Id);
+            result = await Books.DeleteAsync(row.Id, await ActingUserIdAsync());
         }
         catch (Exception ex)
         {
@@ -404,7 +425,7 @@
         {
             await using var stream = _regFile.OpenReadStream(BooksTabModel.MaxPdfBytes);
             var result = await Books.RegisterAsync(
-                stream, _regFile.Name, _regName, _regVersion, null, _regKey);
+                stream, _regFile.Name, _regName, _regVersion, null, _regKey, await ActingUserIdAsync());
             switch (result)
             {
                 case BookRegistrationResult.Success s:
@@ -439,7 +460,7 @@
         _renderAllRunning = true; // before the first await, so a double click cannot start two runs
         try
         {
-            var result = await Books.RenderAllAsync();
+            var result = await Books.RenderAllAsync(await ActingUserIdAsync());
             ShowToast(result.Message, result.Ok ? ToastKind.Success : ToastKind.Error);
             if (!result.Ok) return;
 

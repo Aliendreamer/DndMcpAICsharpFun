@@ -7,10 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace DndMcpAICsharpFun.Features.Auth.Admin;
 
 /// <summary>
-/// Removes everything a soft-deleted user owns, then their Keycloak account. The database part is one
-/// transaction under the retrying execution strategy; the Keycloak delete happens only after it commits, and a
-/// Keycloak failure is logged (with the subject, for manual cleanup) and not retried, because the user row is gone
-/// and the next run will not find them again.
+/// Removes everything a soft-deleted user owns, and their Keycloak account. The database part is one
+/// row-locked transaction under the retrying execution strategy. Keycloak is deleted first, inside that
+/// transaction; any failure rolls the local deletes back and the account is retried on the next daily pass.
 /// </summary>
 public sealed class UserPurgeService(
     IDbContextFactory<AppDbContext> dbf,

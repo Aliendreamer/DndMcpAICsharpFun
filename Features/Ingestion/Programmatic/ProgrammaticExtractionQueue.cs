@@ -44,7 +44,7 @@ public sealed partial class ProgrammaticExtractionQueue(
                 await runner.RunAsync(bookId, stoppingToken);
                 LogCompleted(logger, bookId, sw.ElapsedMilliseconds);
                 await jobs.CompleteAsync(bookId, BookAction.ExtractEntities,
-                    $"Finished in {sw.Elapsed.TotalSeconds:F1} s", stoppingToken);
+                    $"Finished in {sw.Elapsed.TotalSeconds:F1} s", CancellationToken.None);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -54,12 +54,12 @@ public sealed partial class ProgrammaticExtractionQueue(
             catch (PostSwapException ex)
             {
                 LogIngestPending(logger, ex, bookId, ex.Message);
-                await jobs.FailAsync(bookId, BookAction.ExtractEntities, ex.Message, stoppingToken);
+                await jobs.FailAsync(bookId, BookAction.ExtractEntities, ex.Message, CancellationToken.None);
             }
             catch (Exception ex)
             {
                 LogUnhandledError(logger, ex, bookId);
-                await jobs.FailAsync(bookId, BookAction.ExtractEntities, ex.Message, stoppingToken);
+                await jobs.FailAsync(bookId, BookAction.ExtractEntities, ex.Message, CancellationToken.None);
             }
             finally
             {

@@ -4,7 +4,9 @@ namespace DndMcpAICsharpFun.Features.Auth.Admin;
 
 /// <summary>
 /// Orchestrates account administration across Keycloak (account store), the local Users table and the status cache.
-/// Keycloak is called first; if it fails the local row is left unchanged and a failed result is returned.
+/// Revoking actions (disable, delete) block locally first and then update Keycloak; enable and restore update
+/// Keycloak first and leave the local row unchanged if it fails. Every change first re-checks that the acting admin
+/// is still Active.
 /// </summary>
 public sealed class UserAdminService(
     UserRepository users,
@@ -26,17 +28,20 @@ public sealed class UserAdminService(
             .ToList();
     }
 
-    public async Task<UserAdminResult> CreateAsync(string username, string email, CancellationToken ct)
+    public async Task<UserAdminResult> CreateAsync(string username, string email, long actingUserId, CancellationToken ct)
     {
+        if (await ActorInactiveAsync(actingUserId, ct) is { } inactive)
+            return inactive;
         string subject;
         try
         {
             subject = await keycloak.CreateUserAsync(username, email, ct);
         }
-        catch (KeycloakConflictException ex)
+        catch (KeycloakConflictException)
         {
             // Keycloak already holds it; never auto-link an existing account.
-            logger.LogInformation("Create user {Username} refused by Keycloak: {Message}", username, ex.Message);
+            // The exception message carries the email; keep it out of the log.
+            logger.LogInformation("Create user {Username} refused by Keycloak: already exists", username);
             return UserAdminResult.Conflict("That username or email is already taken.");
         }
         catch (KeycloakAdminException ex)
@@ -70,29 +75,29 @@ public sealed class UserAdminService(
     {
         if (id == actingUserId)
             return UserAdminResult.Refused("You cannot disable your own account.");
-        return await RevokeAsync(id, UserStatus.Disabled, null, null, [UserStatus.Active, UserStatus.Disabled],
+        return await RevokeAsync(id, actingUserId, UserStatus.Disabled, null, null, [UserStatus.Active, UserStatus.Disabled],
             "Only an active account can be disabled.", ct);
     }
 
-    public Task<UserAdminResult> EnableAsync(long id, CancellationToken ct) =>
-        WithAccountAsync(id, ct, async u =>
+    public Task<UserAdminResult> EnableAsync(long id, long actingUserId, CancellationToken ct) =>
+        WithAccountAsync(id, actingUserId, ct, async u =>
         {
             await keycloak.SetEnabledAsync(u.KeycloakSubject!, true, ct);
             await SetStatusAsync(id, UserStatus.Active, null, null, ct);
         }, [UserStatus.Disabled], "Only a disabled account can be enabled.");
 
-    public Task<UserAdminResult> SendPasswordResetAsync(long id, CancellationToken ct) =>
-        WithAccountAsync(id, ct, u => keycloak.SendUpdatePasswordEmailAsync(u.KeycloakSubject!, ct));
+    public Task<UserAdminResult> SendPasswordResetAsync(long id, long actingUserId, CancellationToken ct) =>
+        WithAccountAsync(id, actingUserId, ct, u => keycloak.SendUpdatePasswordEmailAsync(u.KeycloakSubject!, ct));
 
     /// <summary>Sets a temporary password Keycloak makes the user change at next sign-in. The password is never logged or stored.</summary>
-    public Task<UserAdminResult> SetTemporaryPasswordAsync(long id, string password, CancellationToken ct) =>
-        WithAccountAsync(id, ct, u => keycloak.SetTemporaryPasswordAsync(u.KeycloakSubject!, password, ct));
+    public Task<UserAdminResult> SetTemporaryPasswordAsync(long id, string password, long actingUserId, CancellationToken ct) =>
+        WithAccountAsync(id, actingUserId, ct, u => keycloak.SetTemporaryPasswordAsync(u.KeycloakSubject!, password, ct));
 
     public async Task<UserAdminResult> SetAdminAsync(long id, bool isAdmin, long actingUserId, CancellationToken ct)
     {
         if (!isAdmin && id == actingUserId)
             return UserAdminResult.Refused("You cannot remove your own admin role.");
-        return await WithAccountAsync(id, ct, u => isAdmin
+        return await WithAccountAsync(id, actingUserId, ct, u => isAdmin
             ? keycloak.AddRealmRoleAsync(u.KeycloakSubject!, KeycloakSignIn.AdminRole, ct)
             : keycloak.RemoveRealmRoleAsync(u.KeycloakSubject!, KeycloakSignIn.AdminRole, ct));
     }
@@ -102,33 +107,57 @@ public sealed class UserAdminService(
         if (id == actingUserId)
             return UserAdminResult.Refused("You cannot delete your own account.");
         var now = clock.GetUtcNow();
-        return await RevokeAsync(id, UserStatus.Deleted, now, now.AddMonths(PurgeAfterMonths),
+        return await RevokeAsync(id, actingUserId, UserStatus.Deleted, now, now.AddMonths(PurgeAfterMonths),
             [UserStatus.Active, UserStatus.Disabled, UserStatus.Deleted],
             "Only an active, disabled or deleted account can be deleted.", ct);
     }
 
-    public Task<UserAdminResult> RestoreAsync(long id, CancellationToken ct) =>
-        WithAccountAsync(id, ct, async u =>
+    public async Task<UserAdminResult> RestoreAsync(long id, long actingUserId, CancellationToken ct)
+    {
+        if (await ActorInactiveAsync(actingUserId, ct) is { } inactive)
+            return inactive;
+        var user = await users.GetAsync(id, ct);
+        if (user is { Status: UserStatus.Deleted } && user.PurgeAfter <= clock.GetUtcNow())
+            return UserAdminResult.Refused("That account is past its purge date and cannot be restored.");
+        return await WithAccountAsync(id, actingUserId, ct, async u =>
         {
             await keycloak.SetEnabledAsync(u.KeycloakSubject!, true, ct);
             await SetStatusAsync(id, UserStatus.Active, null, null, ct);
         }, [UserStatus.Deleted], "Only a deleted account can be restored.");
+    }
+
+    private async Task<UserAdminResult?> ActorInactiveAsync(long actingUserId, CancellationToken ct) =>
+        await status.IsActiveAsync(actingUserId, ct)
+            ? null
+            : UserAdminResult.Refused("Your account is no longer active; the change was not made.");
+
+    /// <summary>Raised when the target row vanished between the read and the update (e.g. the daily purge).</summary>
+    private sealed class AccountGoneException : Exception;
 
     /// <summary>
     /// Revoking action: the local status is the authoritative block, so it is written (and evicted) first;
     /// Keycloak is then disabled and its sessions ended. A Keycloak failure keeps the block and reports a partial outcome.
     /// </summary>
     private async Task<UserAdminResult> RevokeAsync(
-        long id, UserStatus newStatus, DateTimeOffset? deletedAt, DateTimeOffset? purgeAfter,
+        long id, long actingUserId, UserStatus newStatus, DateTimeOffset? deletedAt, DateTimeOffset? purgeAfter,
         UserStatus[] allowedFrom, string wrongStatusMessage, CancellationToken ct)
     {
+        if (await ActorInactiveAsync(actingUserId, ct) is { } inactive)
+            return inactive;
         var user = await users.GetAsync(id, ct);
         if (Guard(user, allowedFrom, wrongStatusMessage) is { } refused)
             return refused;
         // Already at the target status: this is a retry after a partial failure, so keep the status and dates
         // (no purge-date reset) and only redo the Keycloak calls.
-        if (user!.Status != newStatus)
-            await SetStatusAsync(id, newStatus, deletedAt, purgeAfter, ct);
+        try
+        {
+            if (user!.Status != newStatus)
+                await SetStatusAsync(id, newStatus, deletedAt, purgeAfter, ct);
+        }
+        catch (AccountGoneException)
+        {
+            return UserAdminResult.Failed("The account no longer exists.");
+        }
         try
         {
             await keycloak.SetEnabledAsync(user.KeycloakSubject!, false, ct);
@@ -156,14 +185,18 @@ public sealed class UserAdminService(
 
     private async Task SetStatusAsync(long id, UserStatus newStatus, DateTimeOffset? deletedAt, DateTimeOffset? purgeAfter, CancellationToken ct)
     {
-        await users.SetStatusAsync(id, newStatus, deletedAt, purgeAfter, ct);
+        var rows = await users.SetStatusAsync(id, newStatus, deletedAt, purgeAfter, ct);
         status.Evict(id);
+        if (rows == 0)
+            throw new AccountGoneException();
     }
 
     private async Task<UserAdminResult> WithAccountAsync(
-        long id, CancellationToken ct, Func<User, Task> action,
+        long id, long actingUserId, CancellationToken ct, Func<User, Task> action,
         UserStatus[]? allowedFrom = null, string? wrongStatusMessage = null)
     {
+        if (await ActorInactiveAsync(actingUserId, ct) is { } inactive)
+            return inactive;
         var user = await users.GetAsync(id, ct);
         if (Guard(user, allowedFrom, wrongStatusMessage) is { } refused)
             return refused;
@@ -171,6 +204,10 @@ public sealed class UserAdminService(
         {
             await action(user!);
             return UserAdminResult.Ok();
+        }
+        catch (AccountGoneException)
+        {
+            return UserAdminResult.Failed("The account no longer exists.");
         }
         catch (KeycloakAdminException ex)
         {

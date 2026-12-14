@@ -130,7 +130,14 @@ public sealed class KeycloakAdminClient(
     {
         using var response = await SendAsync(HttpMethod.Get, $"/roles/{Uri.EscapeDataString(role)}", null, ct);
         await EnsureSuccessAsync(response, $"look up role '{role}'", ct);
-        return JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
+        try
+        {
+            return JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
+        }
+        catch (Exception ex) when (IsTransport(ex, ct))
+        {
+            throw Unreachable(ex);
+        }
     }
 
     private async Task SendCheckedAsync(HttpMethod method, string path, object? body, string action, CancellationToken ct)
@@ -231,14 +238,35 @@ public sealed class KeycloakAdminClient(
         {
             throw new KeycloakAdminException($"Keycloak sent a response that could not be understood while trying to {action}.", ex);
         }
+        catch (Exception ex) when (IsTransport(ex, ct))
+        {
+            throw Unreachable(ex);
+        }
     }
+
+    // A body read can fail like the send did: connection reset, resilience timeout, client timeout.
+    private static bool IsTransport(Exception ex, CancellationToken ct) =>
+        ex is HttpRequestException or TimeoutRejectedException
+        || (ex is OperationCanceledException && !ct.IsCancellationRequested);
+
+    private static KeycloakAdminException Unreachable(Exception ex) => ex is HttpRequestException
+        ? new KeycloakAdminException($"Keycloak is unreachable: {ex.Message}", ex)
+        : new KeycloakAdminException("Keycloak did not answer in time.", ex);
 
     private static async Task EnsureSuccessAsync(HttpResponseMessage response, string action, CancellationToken ct)
     {
         if (response.IsSuccessStatusCode)
             return;
 
-        var detail = await response.Content.ReadAsStringAsync(ct);
+        string detail;
+        try
+        {
+            detail = await response.Content.ReadAsStringAsync(ct);
+        }
+        catch (Exception ex) when (IsTransport(ex, ct))
+        {
+            throw Unreachable(ex);
+        }
         if (detail.Length > 300)
             detail = detail[..300];
         throw new KeycloakAdminException(

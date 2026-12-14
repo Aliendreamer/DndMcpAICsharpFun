@@ -57,6 +57,22 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Outcome_of_another_action_does_not_release_the_held_job()
+    {
+        var id = await NewBookAsync();
+        _jobs.TryStart(id, BookAction.IngestText).Should().BeTrue();
+
+        await _jobs.CompleteAsync(id, BookAction.FillFields, "done", TestContext.Current.CancellationToken);
+
+        _jobs.Snapshot().Should().ContainKey(id);
+        _jobs.Snapshot()[id].Action.Should().Be(BookAction.IngestText);
+        (await LoadAsync(id)).LastAction.Should().Be(BookAction.FillFields);
+
+        await _jobs.CompleteAsync(id, BookAction.IngestText, "done", TestContext.Current.CancellationToken);
+        _jobs.Snapshot().Should().NotContainKey(id);
+    }
+
+    [Fact]
     public void Second_start_for_same_book_is_refused()
     {
         _jobs.TryStart(1, BookAction.IngestText).Should().BeTrue();

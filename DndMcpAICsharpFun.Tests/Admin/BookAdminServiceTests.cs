@@ -35,6 +35,7 @@ public sealed class BookAdminServiceTests : IDisposable
     private readonly IOverridesApplier _applier = Substitute.For<IOverridesApplier>();
     private readonly IBookExtractorClient _extractor = Substitute.For<IBookExtractorClient>();
     private readonly IBookDeletionService _deletion = Substitute.For<IBookDeletionService>();
+    private readonly FakeUserStatus _status = new();
     private readonly ServiceProvider _sp;
     private readonly BookJobTracker _jobs;
 
@@ -70,7 +71,7 @@ public sealed class BookAdminServiceTests : IDisposable
             Options.Create(new IngestionOptions { BooksPath = _dir }),
             Options.Create(new EntityIngestionOptions { CanonicalDirectory = canonical }),
             Options.Create(new EntityExtractionOptions { CanonicalDirectory = canonical }),
-            new FusionCache(new FusionCacheOptions()), _clock, NullLogger<BookAdminService>.Instance);
+            new FusionCache(new FusionCacheOptions()), _clock, _status, NullLogger<BookAdminService>.Instance);
     }
 
     private IngestionRecord Book(int id = 1, string? sourceKey = "PHB", IngestionStatus status = IngestionStatus.EntitiesIngested,
@@ -80,8 +81,13 @@ public sealed class BookAdminServiceTests : IDisposable
         if (withFile) File.WriteAllText(path, "%PDF");
         var record = new IngestionRecord
         {
-            Id = id, DisplayName = $"Book {id}", FileName = $"b{id}.pdf", FilePath = path, Version = "2014",
-            FivetoolsSourceKey = sourceKey, Status = status,
+            Id = id,
+            DisplayName = $"Book {id}",
+            FileName = $"b{id}.pdf",
+            FilePath = path,
+            Version = "2014",
+            FivetoolsSourceKey = sourceKey,
+            Status = status,
         };
         _tracker.GetByIdAsync(id, Arg.Any<CancellationToken>()).Returns(record);
         return record;
@@ -91,9 +97,28 @@ public sealed class BookAdminServiceTests : IDisposable
         new(running, 0, 1, "b1.pdf", rendered, skipped, failed, new Dictionary<string, string>(), 1, null);
 
     [Fact]
+    public async Task Inactive_acting_admin_is_refused_for_every_mutation()
+    {
+        Book();
+        _status.Inactive.Add(5);
+        var svc = Build();
+
+        (await svc.RunAsync(1, BookAction.IngestText, 5, Ct)).Ok.Should().BeFalse();
+        (await svc.RunAsync(1, BookAction.Delete, 5, Ct)).Ok.Should().BeFalse();
+        (await svc.DeleteAsync(1, 5, Ct)).Ok.Should().BeFalse();
+        (await svc.RenderAllAsync(5, Ct)).Ok.Should().BeFalse();
+        (await svc.RegisterAsync(new MemoryStream([1]), "a.pdf", "A", "Edition2014", null, null, 5, Ct))
+            .Should().BeOfType<BookRegistrationResult.BadRequest>();
+
+        _queue.DidNotReceiveWithAnyArgs().TryEnqueue(default!);
+        await _deletion.DidNotReceiveWithAnyArgs().DeleteBookAsync(0, Ct);
+        _jobs.Snapshot().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Unknown_book_is_refused_without_starting_a_job()
     {
-        var result = await Build().RunAsync(9, BookAction.IngestText, Ct);
+        var result = await Build().RunAsync(9, BookAction.IngestText, 1, Ct);
         result.Ok.Should().BeFalse();
         _jobs.Snapshot().Should().BeEmpty();
     }
@@ -104,7 +129,7 @@ public sealed class BookAdminServiceTests : IDisposable
         Book();
         _queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(true);
 
-        var result = await Build().RunAsync(1, BookAction.IngestText, Ct);
+        var result = await Build().RunAsync(1, BookAction.IngestText, 1, Ct);
 
         result.Ok.Should().BeTrue();
         _queue.Received(1).TryEnqueue(Arg.Is<IngestionWorkItem>(i => i.Type == IngestionWorkType.IngestBlocks && i.BookId == 1));
@@ -117,7 +142,7 @@ public sealed class BookAdminServiceTests : IDisposable
         Book();
         _queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(true);
 
-        await Build().RunAsync(1, BookAction.ReembedEntities, Ct);
+        await Build().RunAsync(1, BookAction.ReembedEntities, 1, Ct);
 
         _queue.Received(1).TryEnqueue(Arg.Is<IngestionWorkItem>(i => i.Type == IngestionWorkType.IngestEntities));
     }
@@ -128,7 +153,7 @@ public sealed class BookAdminServiceTests : IDisposable
         Book();
         _queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(false);
 
-        var result = await Build().RunAsync(1, BookAction.IngestText, Ct);
+        var result = await Build().RunAsync(1, BookAction.IngestText, 1, Ct);
 
         result.Ok.Should().BeFalse();
         _jobs.Snapshot().Should().BeEmpty();
@@ -141,7 +166,7 @@ public sealed class BookAdminServiceTests : IDisposable
         Book();
         _extractQueue.TryEnqueue(1).Returns(_ => throw new InvalidOperationException("queue closed"));
 
-        var result = await Build().RunAsync(1, BookAction.ExtractEntities, Ct);
+        var result = await Build().RunAsync(1, BookAction.ExtractEntities, 1, Ct);
 
         result.Ok.Should().BeFalse();
         _jobs.Snapshot().Should().BeEmpty();
@@ -152,7 +177,7 @@ public sealed class BookAdminServiceTests : IDisposable
     public async Task Books_being_processed_are_refused_for_queue_actions()
     {
         Book(status: IngestionStatus.Processing);
-        var result = await Build().RunAsync(1, BookAction.IngestText, Ct);
+        var result = await Build().RunAsync(1, BookAction.IngestText, 1, Ct);
         result.Ok.Should().BeFalse();
         _queue.DidNotReceiveWithAnyArgs().TryEnqueue(default!);
         _jobs.Snapshot().Should().BeEmpty();
@@ -162,7 +187,7 @@ public sealed class BookAdminServiceTests : IDisposable
     public async Task ExtractEntities_is_refused_for_a_non_programmatic_slug()
     {
         Book(sourceKey: "NOPE");
-        var result = await Build().RunAsync(1, BookAction.ExtractEntities, Ct);
+        var result = await Build().RunAsync(1, BookAction.ExtractEntities, 1, Ct);
         result.Ok.Should().BeFalse();
         _extractQueue.DidNotReceiveWithAnyArgs().TryEnqueue(default);
     }
@@ -174,7 +199,7 @@ public sealed class BookAdminServiceTests : IDisposable
         _extractQueue.TryEnqueue(1).Returns(true);
         Directory.CreateDirectory(Path.Combine(_dir, "canonical"));
 
-        var result = await Build().RunAsync(1, BookAction.ExtractEntities, Ct);
+        var result = await Build().RunAsync(1, BookAction.ExtractEntities, 1, Ct);
 
         result.Ok.Should().BeTrue(because: result.Message);
         _extractQueue.Received(1).TryEnqueue(1);
@@ -186,9 +211,9 @@ public sealed class BookAdminServiceTests : IDisposable
         Book();
         _queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(true);
         var service = Build();
-        await service.RunAsync(1, BookAction.IngestText, Ct);
+        await service.RunAsync(1, BookAction.IngestText, 1, Ct);
 
-        var second = await service.RunAsync(1, BookAction.ApplyOverrides, Ct);
+        var second = await service.RunAsync(1, BookAction.ApplyOverrides, 1, Ct);
 
         second.Ok.Should().BeFalse();
         await _applier.DidNotReceiveWithAnyArgs().ApplyAsync(default, Ct, default);
@@ -200,7 +225,7 @@ public sealed class BookAdminServiceTests : IDisposable
         Book();
         _applier.ApplyAsync(1, Arg.Any<CancellationToken>(), true).Returns(new ApplyOverridesResult(3, 2, 1));
 
-        var result = await Build().RunAsync(1, BookAction.ApplyOverrides, Ct);
+        var result = await Build().RunAsync(1, BookAction.ApplyOverrides, 1, Ct);
 
         result.Ok.Should().BeTrue();
         _jobs.Snapshot().Should().BeEmpty();
@@ -213,7 +238,7 @@ public sealed class BookAdminServiceTests : IDisposable
         Book();
         _applier.ApplyAsync(1, Arg.Any<CancellationToken>(), true).Returns<ApplyOverridesResult?>(_ => throw new NoProgrammaticFileException("no file"));
 
-        var result = await Build().RunAsync(1, BookAction.ApplyOverrides, Ct);
+        var result = await Build().RunAsync(1, BookAction.ApplyOverrides, 1, Ct);
 
         result.Ok.Should().BeFalse();
         result.Message.Should().Be("no file");
@@ -225,7 +250,7 @@ public sealed class BookAdminServiceTests : IDisposable
     public async Task FillFields_without_a_canonical_file_fails_the_job()
     {
         Book();
-        var result = await Build().RunAsync(1, BookAction.FillFields, Ct);
+        var result = await Build().RunAsync(1, BookAction.FillFields, 1, Ct);
         result.Ok.Should().BeFalse();
         _jobs.Snapshot().Should().BeEmpty();
     }
@@ -234,7 +259,7 @@ public sealed class BookAdminServiceTests : IDisposable
     public async Task SyncRelatedLore_without_a_canonical_file_fails_the_job()
     {
         Book();
-        var result = await Build().RunAsync(1, BookAction.SyncRelatedLore, Ct);
+        var result = await Build().RunAsync(1, BookAction.SyncRelatedLore, 1, Ct);
         result.Ok.Should().BeFalse();
         _jobs.Snapshot().Should().BeEmpty();
     }
@@ -243,7 +268,7 @@ public sealed class BookAdminServiceTests : IDisposable
     public async Task RebuildRuleTables_without_a_canonical_file_fails_the_job()
     {
         Book();
-        var result = await Build().RunAsync(1, BookAction.RebuildRuleTables, Ct);
+        var result = await Build().RunAsync(1, BookAction.RebuildRuleTables, 1, Ct);
         result.Ok.Should().BeFalse();
         _jobs.Snapshot().Should().BeEmpty();
     }
@@ -256,7 +281,7 @@ public sealed class BookAdminServiceTests : IDisposable
         _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>())
             .Returns(Render(true, rendered: 2), Render(false, rendered: 5, skipped: 1));
 
-        var task = Build().RunAsync(1, BookAction.RenderPages, Ct);
+        var task = Build().RunAsync(1, BookAction.RenderPages, 1, Ct);
         while (!task.IsCompleted)
         {
             _clock.Advance(TimeSpan.FromSeconds(2));
@@ -276,7 +301,7 @@ public sealed class BookAdminServiceTests : IDisposable
         _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(false, failed: 2));
         _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>()).Returns(Render(false, failed: 2));
 
-        var result = await Build().RunAsync(1, BookAction.RenderPages, Ct);
+        var result = await Build().RunAsync(1, BookAction.RenderPages, 1, Ct);
 
         result.Ok.Should().BeFalse();
         await _tracker.Received(1).RecordLastActionAsync(1, BookAction.RenderPages, false, Arg.Any<string>(), Arg.Any<CancellationToken>());
@@ -289,7 +314,7 @@ public sealed class BookAdminServiceTests : IDisposable
         _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Returns<RenderPagesStatus>(_ => throw new HttpRequestException("down"));
 
-        var result = await Build().RunAsync(1, BookAction.RenderPages, Ct);
+        var result = await Build().RunAsync(1, BookAction.RenderPages, 1, Ct);
 
         result.Ok.Should().BeFalse();
         _jobs.Snapshot().Should().BeEmpty();
@@ -299,7 +324,7 @@ public sealed class BookAdminServiceTests : IDisposable
     public async Task RenderPages_without_a_pdf_is_refused()
     {
         Book(withFile: false);
-        var result = await Build().RunAsync(1, BookAction.RenderPages, Ct);
+        var result = await Build().RunAsync(1, BookAction.RenderPages, 1, Ct);
         result.Ok.Should().BeFalse();
         await _extractor.DidNotReceiveWithAnyArgs().StartRenderPagesAsync(default!, Ct);
     }
@@ -312,7 +337,7 @@ public sealed class BookAdminServiceTests : IDisposable
         _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([a, b]);
         _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(true));
 
-        var result = await Build().RenderAllAsync(Ct);
+        var result = await Build().RenderAllAsync(1, Ct);
 
         result.Ok.Should().BeTrue();
         await _extractor.Received(1).StartRenderPagesAsync(Arg.Is<IReadOnlyList<string>>(p => p.Count == 2), Arg.Any<CancellationToken>());
@@ -324,7 +349,7 @@ public sealed class BookAdminServiceTests : IDisposable
         Book();
         _deletion.DeleteBookAsync(1, Arg.Any<CancellationToken>()).Returns(DeleteBookResult.Deleted);
 
-        var result = await Build().DeleteAsync(1, Ct);
+        var result = await Build().DeleteAsync(1, 1, Ct);
 
         result.Ok.Should().BeTrue();
         _jobs.Snapshot().Should().BeEmpty();
@@ -336,7 +361,7 @@ public sealed class BookAdminServiceTests : IDisposable
         Book();
         _deletion.DeleteBookAsync(1, Arg.Any<CancellationToken>()).Returns(DeleteBookResult.Conflict);
 
-        var result = await Build().DeleteAsync(1, Ct);
+        var result = await Build().DeleteAsync(1, 1, Ct);
 
         result.Ok.Should().BeFalse();
         _jobs.Snapshot().Should().BeEmpty();
@@ -369,7 +394,7 @@ public sealed class BookAdminServiceTests : IDisposable
         Book();
         _deletion.DeleteBookAsync(1, Arg.Any<CancellationToken>()).Returns<DeleteBookResult>(_ => throw new TaskCanceledException("timeout"));
 
-        var result = await Build().DeleteAsync(1, Ct);
+        var result = await Build().DeleteAsync(1, 1, Ct);
 
         result.Ok.Should().BeFalse();
         result.Message.Should().Be("Cancelled.");
@@ -435,7 +460,7 @@ public sealed class BookAdminServiceTests : IDisposable
     [Fact]
     public async Task Register_rejects_a_non_pdf_and_creates_nothing()
     {
-        var result = await Build().RegisterAsync(new MemoryStream([1]), "notes.txt", "Notes", "Edition2014", null, null, Ct);
+        var result = await Build().RegisterAsync(new MemoryStream([1]), "notes.txt", "Notes", "Edition2014", null, null, 1, Ct);
         result.Should().BeOfType<BookRegistrationResult.BadRequest>();
         await _tracker.DidNotReceiveWithAnyArgs().CreateAsync(default!, Ct);
     }
@@ -446,7 +471,7 @@ public sealed class BookAdminServiceTests : IDisposable
         _tracker.CreateAsync(Arg.Any<IngestionRecord>(), Arg.Any<CancellationToken>()).Returns(ci => { var r = ci.Arg<IngestionRecord>(); r.Id = 7; return r; });
         _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(true));
 
-        var result = await Build().RegisterAsync(new MemoryStream([1, 2]), "my book.pdf", "My Book", "Edition2014", null, null, Ct);
+        var result = await Build().RegisterAsync(new MemoryStream([1, 2]), "my book.pdf", "My Book", "Edition2014", null, null, 1, Ct);
 
         result.Should().BeOfType<BookRegistrationResult.Success>();
         await Task.Delay(200, Ct);

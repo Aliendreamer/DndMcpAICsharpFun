@@ -1,5 +1,6 @@
 using System.Text;
 
+using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Retrieval;
@@ -95,6 +96,7 @@ public sealed class MaintenanceGate(TimeProvider time)
 public sealed class MaintenanceService(
     MaintenanceGate gate,
     IServiceScopeFactory scopes,
+    UserStatusCache status,
     ILogger<MaintenanceService> logger)
 {
     internal const int MaxDetailLines = 200;
@@ -111,41 +113,44 @@ public sealed class MaintenanceService(
         _ => action.ToString(),
     };
 
-    public Task<MaintenanceResult> RebuildBm25Async() =>
-        RunAsync(MaintenanceAction.RebuildBm25, async (sp, ct) =>
+    public Task<MaintenanceResult> RebuildBm25Async(long actingUserId) =>
+        RunAsync(MaintenanceAction.RebuildBm25, actingUserId, async (sp, ct) =>
         {
             await sp.GetRequiredService<IBm25CorpusStats>().RebuildAsync(ct);
             return new MaintenanceResult(true, "BM25 statistics rebuilt.");
         });
 
-    public Task<MaintenanceResult> FindDuplicatesAsync() =>
-        RunAsync(MaintenanceAction.FindDuplicates, async (sp, ct) =>
+    public Task<MaintenanceResult> FindDuplicatesAsync(long actingUserId) =>
+        RunAsync(MaintenanceAction.FindDuplicates, actingUserId, async (sp, ct) =>
             DescribeDuplicates(await sp.GetRequiredService<EntityDuplicateService>().FindDuplicatesAsync(ct), applied: false));
 
-    public Task<MaintenanceResult> CompactDuplicatesAsync() =>
-        RunAsync(MaintenanceAction.CompactDuplicates, async (sp, ct) =>
+    public Task<MaintenanceResult> CompactDuplicatesAsync(long actingUserId) =>
+        RunAsync(MaintenanceAction.CompactDuplicates, actingUserId, async (sp, ct) =>
             DescribeDuplicates(await sp.GetRequiredService<EntityDuplicateService>().CompactAsync(true, ct), applied: true));
 
-    public Task<MaintenanceResult> BackfillSourceKeysAsync() =>
-        RunAsync(MaintenanceAction.BackfillSourceKeys, async (sp, ct) =>
+    public Task<MaintenanceResult> BackfillSourceKeysAsync(long actingUserId) =>
+        RunAsync(MaintenanceAction.BackfillSourceKeys, actingUserId, async (sp, ct) =>
             DescribeBackfill(await sp.GetRequiredService<RetrievalBackfillService>().BackfillAsync(ct)));
 
-    public Task<MaintenanceResult> ValidateCanonicalAsync() =>
-        RunAsync(MaintenanceAction.ValidateCanonical, async (sp, ct) =>
+    public Task<MaintenanceResult> ValidateCanonicalAsync(long actingUserId) =>
+        RunAsync(MaintenanceAction.ValidateCanonical, actingUserId, async (sp, ct) =>
             DescribeValidation(await sp.GetRequiredService<CanonicalValidationService>().ValidateAsync(ct)));
 
-    public Task<MaintenanceResult> ImportFivetoolsAsync() =>
-        RunAsync(MaintenanceAction.ImportFivetools, async (sp, ct) =>
+    public Task<MaintenanceResult> ImportFivetoolsAsync(long actingUserId) =>
+        RunAsync(MaintenanceAction.ImportFivetools, actingUserId, async (sp, ct) =>
             DescribeImport(await sp.GetRequiredService<FivetoolsIngestionService>().ImportAllAsync(ct)));
 
-    public Task<MaintenanceResult> ReconcileRegistryAsync() =>
-        RunAsync(MaintenanceAction.ReconcileRegistry, async (sp, ct) =>
+    public Task<MaintenanceResult> ReconcileRegistryAsync(long actingUserId) =>
+        RunAsync(MaintenanceAction.ReconcileRegistry, actingUserId, async (sp, ct) =>
             DescribeReconcile(await sp.GetRequiredService<RegistryReconcileService>().ReconcileAsync(ct)));
 
     /// <summary>Takes the gate, runs the body in a fresh scope, turns an exception into an error result, always releases the gate.</summary>
     internal async Task<MaintenanceResult> RunAsync(
-        MaintenanceAction action, Func<IServiceProvider, CancellationToken, Task<MaintenanceResult>> body)
+        MaintenanceAction action, long actingUserId, Func<IServiceProvider, CancellationToken, Task<MaintenanceResult>> body)
     {
+        // Defence in depth: the page's circuit may outlive the admin's access.
+        if (!await status.IsActiveAsync(actingUserId, CancellationToken.None))
+            return new MaintenanceResult(false, "Your account is no longer active; nothing was run.");
         if (!gate.TryEnter(action, out var running))
             return MaintenanceResult.Busy(running);
 
@@ -153,7 +158,7 @@ public sealed class MaintenanceService(
         try
         {
             // The scope belongs to the run, not to the circuit; an admin navigating away must not cancel it.
-            using var scope = scopes.CreateScope();
+            await using var scope = scopes.CreateAsyncScope();
             result = await body(scope.ServiceProvider, CancellationToken.None);
         }
         catch (Exception ex)

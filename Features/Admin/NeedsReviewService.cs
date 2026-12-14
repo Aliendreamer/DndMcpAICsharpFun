@@ -34,12 +34,12 @@ public sealed record BulkAcceptRequest(
     string? Reason = null);
 
 /// <param name="Cleared">Entities accepted.</param>
-/// <param name="Skipped">Programmatic entities left untouched — they are reviewed only on the /review page.</param>
+/// <param name="Skipped">Programmatic entities left untouched — they are reviewed only on the /admin/review page.</param>
 public sealed record BulkAcceptResponse(int Cleared, int Skipped = 0);
 
-/// <summary>Raised when the legacy HTTP triage is pointed at a programmatic entity (reviewed only via /review).</summary>
+/// <summary>Raised when the legacy HTTP triage is pointed at a programmatic entity (reviewed only via /admin/review).</summary>
 public sealed class ProgrammaticEntityReviewException(string entityId) : InvalidOperationException(
-    $"Entity '{entityId}' is a programmatic extraction; review it on the /review page.");
+    $"Entity '{entityId}' is a programmatic extraction; review it on the /admin/review page.");
 
 // ── Service ───────────────────────────────────────────────────────────────────
 
@@ -204,7 +204,7 @@ public sealed class NeedsReviewService(
             try { file = await loader.LoadAsync(path, ct); }
             catch { continue; }
 
-            // Programmatic entities are reviewed only on /review: never bulk-approved here.
+            // Programmatic entities are reviewed only on /admin/review: never bulk-approved here.
             skipped += file.Entities.Count(e => e.NeedsReview && e.DataSource == DataSources.Programmatic);
 
             var toAccept = file.Entities
