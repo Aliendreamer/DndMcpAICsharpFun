@@ -120,6 +120,7 @@ public sealed class UsersTabModelTests
     [InlineData("/admin", "text/html", "GET", true)]
     [InlineData("/admin/review", "text/html", "GET", true)]
     [InlineData("/admin/library", "text/html", "GET", true)]
+    [InlineData("/admin/maintenance", "text/html", "GET", true)]
     [InlineData("/admin/library", "application/json", "GET", false)]
     [InlineData("/admin/books", "text/html", "GET", false)]
     [InlineData("/admin/users", "application/json", "GET", false)]

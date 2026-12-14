@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Features.Admin.Books;
+using DndMcpAICsharpFun.Features.Admin.Maintenance;
 
 using ZiggyCreatures.Caching.Fusion;
 
@@ -10,6 +11,8 @@ internal static class BookAdministrationExtensions
     public static IServiceCollection AddBookAdministration(this IServiceCollection services)
     {
         services.AddSingleton<BookJobTracker>();
+        services.AddSingleton<MaintenanceGate>();
+        services.AddScoped<MaintenanceService>();
         services.AddFusionCache(BookAdminService.CacheName)
             .WithDefaultEntryOptions(o => o.Duration = TimeSpan.FromHours(1));
         services.AddScoped<BookAdminService>(sp => ActivatorUtilities.CreateInstance<BookAdminService>(

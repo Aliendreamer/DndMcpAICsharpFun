@@ -1,0 +1,147 @@
+@page "/admin/maintenance"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Microsoft.AspNetCore.Authorization
+@using DndMcpAICsharpFun.Features.Admin.Maintenance
+@using DndMcpAICsharpFun.Features.Auth
+@attribute [Authorize(Policy = AuthPolicies.Admin)]
+@inject MaintenanceService Maintenance
+@inject MaintenanceGate Gate
+@implements IDisposable
+
+<PageTitle>Admin - Maintenance</PageTitle>
+
+<div class="admin-page">
+    <AdminTabs />
+
+    <div class="admin-toolbar">
+        <h1>Maintenance</h1>
+    </div>
+
+    @if (Gate.Current is { } running)
+    {
+        <p class="muted" role="status"><span class="spinner"></span> An action is running: @MaintenanceService.Label(running)</p>
+    }
+
+    <div class="admin-body">
+        @if (_result is not null)
+        {
+            <div class="card @(_result.Ok ? "" : "toast--error")" role="@(_result.Ok ? "status" : "alert")" data-testid="maint-result">
+                <strong>@MaintenanceService.Label(_resultAction)</strong>
+                <p>@_result.Summary</p>
+                @if (!string.IsNullOrEmpty(_result.Detail))
+                {
+                    <details>
+                        <summary>Details</summary>
+                        <pre>@_result.Detail</pre>
+                    </details>
+                }
+            </div>
+        }
+
+        <table class="builds-table admin-table">
+            <thead>
+                <tr><th>Action</th><th>What it does</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Rows)
+                {
+                    <tr>
+                        <td>@MaintenanceService.Label(row.Action)</td>
+                        <td>@row.Help</td>
+                        <td>
+                            @if (_confirm == row.Action)
+                            {
+                                <div class="clear-confirm" role="alert">
+                                    <span>@row.Confirm</span>
+                                    <div class="clear-confirm-actions">
+                                        <button type="button" class="btn-danger" disabled="@Busy" @onclick="() => RunAsync(row.Action)">Run</button>
+                                        <button type="button" class="btn-cancel" @onclick="() => _confirm = null">Cancel</button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn--ghost" disabled="@Busy" @onclick="() => _confirm = row.Action">
+                                    @if (_runningHere == row.Action)
+                                    {
+                                        <span class="spinner"></span>
+                                    }
+                                    @row.Button
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private sealed record Row(MaintenanceAction Action, string Button, string Help, string Confirm);
+
+    private static readonly Row[] Rows =
+    [
+        new(MaintenanceAction.RebuildBm25, "Rebuild", "Recomputes the BM25 corpus statistics from the stored per-book rows.", "Rebuild the BM25 statistics now?"),
+        new(MaintenanceAction.FindDuplicates, "Find duplicates", "Lists duplicate entity records in the index. Read-only.", "Scan the entity index for duplicates?"),
+        new(MaintenanceAction.CompactDuplicates, "Compact", "Deletes the losing record of every duplicate group (run Find duplicates first).", "Delete the duplicate entity records now? This cannot be undone."),
+        new(MaintenanceAction.BackfillSourceKeys, "Backfill", "Writes the missing source key onto indexed blocks.", "Backfill source keys on all blocks?"),
+        new(MaintenanceAction.ValidateCanonical, "Validate", "Checks every canonical file against its schema and references. Read-only.", "Validate all canonical files?"),
+        new(MaintenanceAction.ImportFivetools, "Import", "Imports 5etools entities into the index. Can take minutes.", "Import 5etools data now? This can take several minutes."),
+        new(MaintenanceAction.ReconcileRegistry, "Reconcile", "Creates registry records for books that have indexed blocks but no record.", "Reconcile the book registry with the index?"),
+    ];
+
+    private MaintenanceAction? _confirm;
+    private MaintenanceAction? _runningHere;
+    private MaintenanceAction _resultAction;
+    private MaintenanceResult? _result;
+    private bool _disposed;
+
+    private bool Busy => Gate.IsBusy;
+
+    protected override void OnInitialized() => Gate.Changed += OnGateChanged;
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Gate.Changed -= OnGateChanged;
+    }
+
+    private void OnGateChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (!_disposed) StateHasChanged();
+        });
+    }
+
+    private async Task RunAsync(MaintenanceAction action)
+    {
+        _confirm = null;
+        _runningHere = action;
+        StateHasChanged();
+
+        // Task.Run keeps the circuit responsive; the action keeps running if the admin navigates away.
+        var result = await Task.Run(() => Invoke(action));
+
+        _runningHere = null;
+        if (_disposed) return;
+        _resultAction = action;
+        _result = result;
+        // A busy refusal means someone else's action holds the gate; its own page shows that result.
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private Task<MaintenanceResult> Invoke(MaintenanceAction action) => action switch
+    {
+        MaintenanceAction.RebuildBm25 => Maintenance.RebuildBm25Async(),
+        MaintenanceAction.FindDuplicates => Maintenance.FindDuplicatesAsync(),
+        MaintenanceAction.CompactDuplicates => Maintenance.CompactDuplicatesAsync(),
+        MaintenanceAction.BackfillSourceKeys => Maintenance.BackfillSourceKeysAsync(),
+        MaintenanceAction.ValidateCanonical => Maintenance.ValidateCanonicalAsync(),
+        MaintenanceAction.ImportFivetools => Maintenance.ImportFivetoolsAsync(),
+        MaintenanceAction.ReconcileRegistry => Maintenance.ReconcileRegistryAsync(),
+        _ => throw new ArgumentOutOfRangeException(nameof(action)),
+    };
+}
