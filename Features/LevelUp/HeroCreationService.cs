@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.PopularBuilds;
 
 namespace DndMcpAICsharpFun.Features.LevelUp;
 
@@ -14,14 +15,14 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 public sealed record NewHeroInput(
     string Name, DndVersion Edition, string Species, string Background, string Class, string ScoreMethod,
     AbilityScores Scores, Dictionary<string, int> Increases, bool CustomOrigin, Dictionary<string, string> Level1Choices,
-    string? Subrace = null, Dictionary<string, string>? ExtraGrants = null, string Alignment = "");
+    string? Subrace = null, Dictionary<string, string>? ExtraGrants = null, string Alignment = "", int? BuildId = null);
 
 public sealed record CreateResult(long? HeroId, string? Error);
 
 /// <summary>Builds a practice hero: validates the origin, applies level 1 through the engine, saves hero and snapshot.
 /// Nothing is saved unless every check and the engine step pass.</summary>
 public sealed class HeroCreationService(
-    LevelUpEngine engine, IClassDataSource classes, IOriginData origins, HeroRepository heroes)
+    LevelUpEngine engine, IClassDataSource classes, IOriginData origins, HeroRepository heroes, PopularBuildRepository builds)
 {
     private static readonly string[] GrantKinds = ["Language", "Tool", "Skill", "Feat"];
 
@@ -33,6 +34,12 @@ public sealed class HeroCreationService(
         if (string.IsNullOrWhiteSpace(input.Species)) return Fail("Pick a species");
         if (string.IsNullOrWhiteSpace(input.Background)) return Fail("Pick a background");
         if (Alignments.Normalize(input.Alignment) is not { } alignment) return Fail("Pick an alignment");
+
+        if (input.BuildId is { } buildId)
+        {
+            if (await builds.GetAsync(buildId, ct) is not { } build) return Fail("That build no longer exists");
+            if (!BuildEdition.Matches(build, input.Edition)) return Fail($"That build is for {build.Edition}");
+        }
 
         if (AbilityScoreRules.Validate(input.ScoreMethod, input.Scores) is { } scoreError) return Fail(scoreError);
 
@@ -114,7 +121,7 @@ public sealed class HeroCreationService(
         var created = result.Sheet;
         created.CurrentHitPoints = created.MaxHitPoints;
         var className = created.Classes.FirstOrDefault()?.Class ?? input.Class;
-        var id = await heroes.CreatePracticeAsync(userId, name, input.Edition, created, $"Level 1 ({className} 1)");
+        var id = await heroes.CreatePracticeAsync(userId, name, input.Edition, created, $"Level 1 ({className} 1)", input.BuildId);
         return new CreateResult(id, null);
     }
 

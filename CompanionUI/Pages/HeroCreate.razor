@@ -5,9 +5,11 @@
 @using System.Security.Claims
 @using DndMcpAICsharpFun.Features.CharacterAdvice
 @using DndMcpAICsharpFun.Features.LevelUp
+@using DndMcpAICsharpFun.Features.PopularBuilds
 @using DndMcpAICsharpFun.Features.Resolution
 @attribute [Authorize]
 @inject HeroCreationService Creation
+@inject PopularBuildRepository BuildRepo
 @inject LevelUpEngine Engine
 @inject IClassDataSource ClassData
 @inject IOriginData Origins
@@ -29,11 +31,29 @@
                 <input type="text" @bind="_name" @bind:event="oninput" maxlength="80" disabled="@_busy" />
             </label>
             <label>Edition
-                <select value="@_editionText" disabled="@_busy" @onchange="OnEditionChangedAsync">
-                    <option value="2024">2024</option>
-                    <option value="2014">2014</option>
+                <select value="@_editionText" disabled="@(_busy || _build is not null)" @onchange="OnEditionChangedAsync">
+                    <option value="@BuildEdition.Text2024">@BuildEdition.Text2024</option>
+                    <option value="@BuildEdition.Text2014">@BuildEdition.Text2014</option>
                 </select>
             </label>
+
+            <label>Follow a build
+                <select value="@(_build?.Slug ?? "")" disabled="@_busy" @onchange="OnBuildPickedAsync">
+                    <option value="">No build</option>
+                    @foreach (var b in _allBuilds.Where(b => BuildEdition.Matches(b, _edition)))
+                    {
+                        <option value="@b.Slug">@b.Name</option>
+                    }
+                </select>
+                @if (_build is not null)
+                {
+                    <span class="muted">The edition follows the build. Clear it to change the edition.</span>
+                }
+            </label>
+            @if (_buildNotice is not null)
+            {
+                <p class="muted" role="status">@_buildNotice</p>
+            }
 
             <label>Class
                 <select value="@_class" disabled="@_busy" @onchange="OnClassChangedAsync">
@@ -245,7 +265,7 @@
                 <p class="error" role="alert">@_error</p>
             }
             <div class="hero-create-actions">
-                <button type="button" class="btn btn--primary" disabled="@(_busy || _planning || _listsLoading || _detailsLoading || _alignment.Length == 0)" @onclick="CreateAsync">Create hero</button>
+                <button type="button" class="btn btn--primary" disabled="@(_busy || _planning || _listsLoading || _detailsLoading || _alignment.Length == 0)" @onclick="CreateClickAsync">Create hero</button>
                 <a class="btn btn--ghost" href="/heroes">Cancel</a>
             </div>
         </div>
@@ -266,6 +286,11 @@
         </div>
     </div>
 </div>
+
+@if (_confirmDiffs is not null)
+{
+    <BuildConfirmDialog Differences="_confirmDiffs" OnKeep="KeepMyChoiceAsync" OnUseBuild="UseBuildPickAsync" />
+}
 
 @code {
     private static readonly string[] Abilities = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
@@ -320,6 +345,14 @@
     private int _planToken;
     private readonly Dictionary<string, string> _choices = new();
 
+    [SupplyParameterFromQuery(Name = "build")] public string? BuildSlug { get; set; }
+
+    private IReadOnlyList<PopularBuild> _allBuilds = [];
+    private PopularBuild? _build;
+    private string? _buildNotice;
+    private bool _prefillPending;
+    private IReadOnlyList<PickDifference>? _confirmDiffs;
+
     private bool UsesPickedIncreases => _edition == DndVersion.Edition2024 || _custom;
 
     private IReadOnlyList<string> BackgroundAbilities =>
@@ -332,6 +365,35 @@
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         _class = MulticlassRules.KnownClassesFor(_edition)[0];
+        try
+        {
+            _allBuilds = await BuildRepo.ListAsync();
+            if (!string.IsNullOrWhiteSpace(BuildSlug))
+            {
+                var build = await BuildRepo.GetBySlugAsync(BuildSlug);
+                if (build is not null && BuildEdition.TryParse(build.Edition, out var edition))
+                {
+                    _build = build;
+                    _edition = edition;
+                    _editionText = BuildEdition.Text(edition);
+                    _prefillPending = true;
+                    if (BuildDrift.RowFor(build, 1) is { } row
+                        && MulticlassRules.KnownClassesFor(_edition).FirstOrDefault(c => string.Equals(c, row.Class, StringComparison.OrdinalIgnoreCase)) is { } known)
+                        _class = known;
+                    else
+                        _class = MulticlassRules.KnownClassesFor(_edition)[0];
+                }
+                else
+                {
+                    _buildNotice = "That build no longer exists";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Loading builds failed");
+            _buildNotice = "The builds can't be loaded right now.";
+        }
         await Task.WhenAll(LoadListsAsync(), ReplanAsync());
     }
 
@@ -389,6 +451,7 @@
     {
         _class = e.Value?.ToString() ?? _class;
         _choices.Clear();
+        _prefillPending = _build is not null;
         _plan = null; // the old class' level must not stay on screen while the new one loads
         _planVersion++;
         await ReplanAsync();
@@ -647,6 +710,7 @@
     {
         _planError = null;
         if (string.IsNullOrWhiteSpace(_class)) return;
+        var replanForSubclass = false;
         var token = ++_planToken;
         _planning = true;
         try
@@ -675,6 +739,7 @@
                 stale.Add(c.Key);
             }
             if (stale.Count > 0) _planVersion++; // the panel keeps its own picks: rebuild it so it matches the answers
+            replanForSubclass = ApplyBuildPrefill(plan);
         }
         catch (Exception ex)
         {
@@ -687,9 +752,103 @@
         {
             if (token == _planToken) _planning = false;
         }
+        if (replanForSubclass) await ReplanAsync(); // a subclass pre-pick can bring more choices
     }
 
-    private async Task CreateAsync()
+    // Like a level-up: when level 1 asks for a subclass or ability pick and the build's level-1 row lists allowed
+    // values, the first one is pre-selected. Once per class or build change, and never over a pick already made.
+    // True when a subclass was set, because the plan then needs another pass.
+    private bool ApplyBuildPrefill(StepPlan plan)
+    {
+        if (!_prefillPending || _build is null) return false;
+        _prefillPending = false;
+        if (BuildDrift.RowFor(_build, 1) is not { } row || !string.Equals(row.Class, _class, StringComparison.OrdinalIgnoreCase))
+            return false;
+        var subclassSet = false;
+        var anySet = false;
+        foreach (var c in plan.Choices.Where(c => !_choices.ContainsKey(c.Key)))
+        {
+            var allowed = c.Key == ChoiceKeys.Subclass ? row.Subclasses : c.Key == ChoiceKeys.Asi ? row.Feats : null;
+            if (allowed is not { Count: > 0 }) continue;
+            var pick = c.Options.Count == 0
+                ? allowed[0]
+                : allowed.Select(a => c.Options.FirstOrDefault(o => string.Equals(o.Name, a, StringComparison.OrdinalIgnoreCase))?.Name)
+                    .FirstOrDefault(n => n is not null);
+            if (pick is null) continue;
+            _choices[c.Key] = pick;
+            anySet = true;
+            subclassSet |= c.Key == ChoiceKeys.Subclass;
+        }
+        if (anySet) _planVersion++;
+        return subclassSet;
+    }
+
+    // Picks a build (or none). A build locks the edition and starts the hero on its level-1 class.
+    private async Task SelectBuildAsync(PopularBuild? build)
+    {
+        _build = build;
+        _buildNotice = null;
+        _choices.Clear();
+        _plan = null;
+        _planVersion++;
+        _prefillPending = build is not null;
+        await SetBuildClassAndReplanAsync(); // the picker lists only builds of the current edition, so it never changes
+    }
+
+    private async Task SetBuildClassAndReplanAsync()
+    {
+        if (_build is not null && BuildDrift.RowFor(_build, 1) is { } row
+            && MulticlassRules.KnownClassesFor(_edition).FirstOrDefault(c => string.Equals(c, row.Class, StringComparison.OrdinalIgnoreCase)) is { } known)
+            _class = known;
+        else if (!MulticlassRules.KnownClassesFor(_edition).Contains(_class))
+            _class = MulticlassRules.KnownClassesFor(_edition)[0];
+        await ReplanAsync();
+    }
+
+    private async Task OnBuildPickedAsync(ChangeEventArgs e)
+    {
+        var slug = e.Value?.ToString() ?? "";
+        await SelectBuildAsync(_allBuilds.FirstOrDefault(b => b.Slug == slug));
+    }
+
+    // Where the chosen class, subclass and ability pick part from the build's level-1 row.
+    private IReadOnlyList<PickDifference> BuildDifferences()
+    {
+        if (_build is null || BuildDrift.RowFor(_build, 1) is not { } row) return [];
+        return BuildDrift.Differences(row, _class, _choices.GetValueOrDefault(ChoiceKeys.Subclass), _choices.GetValueOrDefault(ChoiceKeys.Asi));
+    }
+
+    private async Task KeepMyChoiceAsync()
+    {
+        _confirmDiffs = null;
+        await CreateAsync(skipConfirm: true);
+    }
+
+    // Takes the build's pick for every difference and stays on the page.
+    private async Task UseBuildPickAsync()
+    {
+        var diffs = _confirmDiffs ?? [];
+        _confirmDiffs = null;
+        if (diffs.FirstOrDefault(d => d.Kind == PickKind.Class) is { } classDiff
+            && MulticlassRules.KnownClassesFor(_edition).FirstOrDefault(c => string.Equals(c, classDiff.Allowed[0], StringComparison.OrdinalIgnoreCase)) is { } known)
+        {
+            _class = known;
+            _choices.Clear();
+            _prefillPending = true; // the new class' level 1 takes the build's subclass again
+        }
+        else
+        {
+            foreach (var d in diffs.Where(d => d.Kind != PickKind.Class))
+                _choices[d.Kind == PickKind.Subclass ? ChoiceKeys.Subclass : ChoiceKeys.Asi] = d.Allowed[0];
+        }
+        _plan = null;
+        _planVersion++;
+        await ReplanAsync();
+    }
+
+    private Task CreateClickAsync() => CreateAsync(skipConfirm: false);
+
+    private async Task CreateAsync(bool skipConfirm)
     {
         if (_busy) return;
         _error = null;
@@ -697,6 +856,11 @@
             && (_picks.Any(p => p.Length == 0) || _picks.Distinct().Count() != _picks.Length))
         {
             _error = $"Choose {_chooseCount} different abilities for the species increases";
+            return;
+        }
+        if (!skipConfirm && BuildDifferences() is { Count: > 0 } diffs)
+        {
+            _confirmDiffs = diffs;
             return;
         }
         _busy = true;
@@ -714,7 +878,7 @@
             var input = new NewHeroInput(
                 _name, _edition, _speciesName, _background, _class, _method, CurrentScores(),
                 SentIncreases(), _custom, new Dictionary<string, string>(_choices),
-                string.IsNullOrWhiteSpace(_subrace) ? null : _subrace, extra, _alignment);
+                string.IsNullOrWhiteSpace(_subrace) ? null : _subrace, extra, _alignment, _build?.Id);
             var result = await Creation.CreateAsync(_userId, input, default);
             if (result.HeroId is long id)
             {

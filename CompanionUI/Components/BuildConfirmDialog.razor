@@ -1,0 +1,34 @@
+@using DndMcpAICsharpFun.Features.PopularBuilds
+
+@* Tells the player where their pick differs from the build they follow, and lets them keep it or take the build's.
+   Generic: the caller decides what "keep" and "use the build's pick" do. *@
+<div class="spell-backdrop">
+    <div class="spell-dialog" role="alertdialog" aria-modal="true" aria-label="Different from the build">
+        <div class="spell-dialog-head">
+            <h3>Different from the build</h3>
+        </div>
+        <ul class="build-confirm-list">
+            @foreach (var d in Differences)
+            {
+                <li><span class="muted">@KindText(d.Kind)</span> Build: @string.Join(" / ", d.Allowed) - you chose: @d.Chosen</li>
+            }
+        </ul>
+        <div class="builds-actions">
+            <button type="button" class="btn btn--ghost" @onclick="OnKeep">Keep my choice</button>
+            <button type="button" class="btn btn--primary" @onclick="OnUseBuild">Use the build's pick</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<PickDifference> Differences { get; set; } = [];
+    [Parameter] public EventCallback OnKeep { get; set; }
+    [Parameter] public EventCallback OnUseBuild { get; set; }
+
+    private static string KindText(PickKind kind) => kind switch
+    {
+        PickKind.Class => "Class",
+        PickKind.Subclass => "Subclass",
+        _ => "Ability increase or feat",
+    };
+}

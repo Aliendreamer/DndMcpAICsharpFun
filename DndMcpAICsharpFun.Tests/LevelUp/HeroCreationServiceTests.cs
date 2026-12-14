@@ -7,6 +7,7 @@ using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Features.PopularBuilds;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 using Xunit;
@@ -83,7 +84,57 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     private HeroCreationService Service()
     {
         var data = new FakeClassData();
-        return new HeroCreationService(new LevelUpEngine(data, new LevelUpPlanner()), data, new FakeOrigins(), _heroes);
+        return new HeroCreationService(
+            new LevelUpEngine(data, new LevelUpPlanner()), data, new FakeOrigins(), _heroes, new PopularBuildRepository(new TestDb(pg)));
+    }
+
+    private async Task<int> AddBuildAsync(string slug, string edition) => await new PopularBuildRepository(new TestDb(pg)).AddAsync(
+        new PopularBuild
+        {
+            Slug = slug, Name = slug, Edition = edition, Classes = ["Fighter"], Summary = "s", HowItWorks = "h",
+            SourceTitle = "t", SourceUrl = "https://example.com/x", Progression = [new(1, "Fighter", 1, "g")],
+        }, Ct);
+
+    [Fact]
+    public async Task Create_WithSameEditionBuild_LinksHero()
+    {
+        var buildId = await AddBuildAsync("same", BuildEdition.Text(DndVersion.Edition2014));
+
+        var result = await Service().CreateAsync(1, Input() with { BuildId = buildId }, Ct);
+
+        result.Error.Should().BeNull();
+        (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.BuildId.Should().Be(buildId);
+    }
+
+    [Fact]
+    public async Task Create_WithOtherEditionBuild_RefusedNothingSaved()
+    {
+        var buildId = await AddBuildAsync("other", BuildEdition.Text(DndVersion.Edition2024));
+
+        var result = await Service().CreateAsync(1, Input(DndVersion.Edition2014) with { BuildId = buildId }, Ct);
+
+        result.HeroId.Should().BeNull();
+        result.Error.Should().Be($"That build is for {BuildEdition.Text(DndVersion.Edition2024)}");
+        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_WithMissingBuild_RefusedNothingSaved()
+    {
+        var result = await Service().CreateAsync(1, Input() with { BuildId = 9999 }, Ct);
+
+        result.HeroId.Should().BeNull();
+        result.Error.Should().Be("That build no longer exists");
+        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_WithoutBuild_BuildIdNull()
+    {
+        var result = await Service().CreateAsync(1, Input(), Ct);
+
+        result.Error.Should().BeNull();
+        (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.BuildId.Should().BeNull();
     }
 
     private static NewHeroInput Input(

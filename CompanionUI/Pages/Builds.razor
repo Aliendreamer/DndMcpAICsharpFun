@@ -177,7 +177,7 @@
                 {
                     <h2>@selected.Name</h2>
                     <div class="builds-actions">
-                        <a class="btn btn--primary" href="/heroes/new?build=@selected.Slug">Make a hero from this build</a>
+                        <a class="btn btn--primary" href="/heroes/new?build=@Uri.EscapeDataString(selected.Slug)">Make a hero from this build</a>
                     </div>
                     @if (_isAdmin)
                     {
