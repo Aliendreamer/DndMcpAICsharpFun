@@ -192,6 +192,13 @@ starts to differ from the build's plan (class/subclass/feat/ASI/spell choices), 
 at level N"). Owner said "forcing reminders" — clarify in the brainstorm how pushy (banner, level-up dialog warning,
 or blocking). Own change; brainstorm first.
 
+0t. REAL-TIME INFO VIA SIGNALR (owner, 2026-12-14): the app needs live updates, not reload-to-see. Use SignalR
+(a hub on the single host) for: campaign invites/role changes/removals reaching the invitee at once; campaign changes
+(party, notes, log, Bastion turns) appearing for every member on open pages; the part-2 live Game table (initiative,
+HP, dice); admin job progress (book actions, eval runs) without polling. Blazor Server already rides SignalR, so this is
+an app-level event hub + per-campaign groups; access to a group goes through CampaignAccess (members only, public
+campaigns read-only). Depends on campaign-members. Brainstorm first; likely folds into or precedes the part-2 live table.
+
 0s. USER PROFILE POLICY + KEYCLOAK THEME (owner, 2026-12-14): own spec. Trigger: app-created users hit Keycloak
 VERIFY_PROFILE (first/last name required) after setting their password. Decide what profile data we want, what is
 required vs optional, what users may edit themselves (name, email, password, display name?) and where (app vs Keycloak
