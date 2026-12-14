@@ -35,6 +35,9 @@ public sealed record BookRow(
     string? LastActionMessage,
     BookJobState? Running);
 
+/// <summary>One page of the Books tab: its rows, the total matching the filters, and the 1-based page shown.</summary>
+public sealed record BookRowPage(IReadOnlyList<BookRow> Items, int Total, int Page);
+
 /// <summary>The outcome of an admin action as the UI shows it: a flag and a one-line message.</summary>
 public sealed record BookActionResult(bool Ok, string Message);
 
@@ -62,6 +65,7 @@ public sealed class BookAdminService(
     IOptions<EntityIngestionOptions> entityIngestionOptions,
     IOptions<EntityExtractionOptions> extractionOptions,
     IFusionCache cache,
+    BookListCache listCache,
     TimeProvider time,
     UserStatusCache status,
     ILogger<BookAdminService> logger)
@@ -79,9 +83,29 @@ public sealed class BookAdminService(
     private const int UnknownPageCount = -1;
     private const string PageCountKeyPrefix = "bookadmin:pages:";
 
-    public async Task<IReadOnlyList<BookRow>> ListAsync(CancellationToken ct = default)
+    /// <summary>Rows per page of the Books tab.</summary>
+    public const int PageSize = 50;
+
+    /// <summary>
+    /// One page of books (<see cref="PageSize"/> rows, by name). The records come from a one-minute cache that is
+    /// dropped when a job ends or a book is registered; the live job state is always read fresh. A page past the
+    /// end falls back to the last page; the returned <see cref="BookRowPage.Page"/> is the one actually shown.
+    /// </summary>
+    public async Task<BookRowPage> ListPageAsync(string? search, DndVersion? edition, int page, CancellationToken ct = default)
     {
-        var records = await tracker.GetAllAsync(int.MaxValue, 0, ct);
+        var query = new BookListQuery(search, edition, Math.Max(1, page), PageSize);
+        var result = await listCache.GetOrAddAsync(query, token => tracker.GetPageAsync(query, token), ct);
+        var lastPage = Math.Max(1, (result.Total + PageSize - 1) / PageSize);
+        if (query.Page > lastPage)
+        {
+            query = query with { Page = lastPage };
+            result = await listCache.GetOrAddAsync(query, token => tracker.GetPageAsync(query, token), ct);
+        }
+        return new BookRowPage(await BuildRowsAsync(result.Items, ct), result.Total, query.Page);
+    }
+
+    private async Task<IReadOnlyList<BookRow>> BuildRowsAsync(IReadOnlyList<IngestionRecord> records, CancellationToken ct)
+    {
         var running = jobs.Snapshot();
         var pages = await Task.WhenAll(records.Select(r => PageCountAsync(r, ct)));
         return records.Select((r, i) =>
@@ -354,7 +378,10 @@ public sealed class BookAdminService(
         var result = await registration.RegisterFileAsync(
             pdf, fileName, displayName.Trim(), version, bookType, string.IsNullOrWhiteSpace(sourceKey) ? null : sourceKey.Trim(), ct);
         if (result is BookRegistrationResult.Success registered)
+        {
+            listCache.Invalidate();
             _ = BooksAdminEndpoints.StartRenderQuietlyAsync(extractor, logger, registered.Record, ingestionOptions.Value.BooksPath);
+        }
         return result;
     }
 }

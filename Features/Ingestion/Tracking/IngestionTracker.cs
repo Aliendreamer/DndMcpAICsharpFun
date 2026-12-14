@@ -92,6 +92,32 @@ public sealed class IngestionTracker(IDbContextFactory<AppDbContext> dbf, TimePr
             .ToListAsync(ct);
     }
 
+    public async Task<BookRecordPage> GetPageAsync(BookListQuery query, CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var books = db.IngestionRecords.AsNoTracking();
+        if (query.Edition is { } edition)
+        {
+            var stored = edition.ToString();
+            books = books.Where(r => r.Version == stored);
+        }
+        if (query.Search?.Trim() is { Length: > 0 } search)
+        {
+            var pattern = LikePattern.Contains(search);
+            books = books.Where(r =>
+                EF.Functions.ILike(r.DisplayName, pattern, LikePattern.Escape)
+                || (r.FivetoolsSourceKey != null && EF.Functions.ILike(r.FivetoolsSourceKey, pattern, LikePattern.Escape)));
+        }
+
+        var total = await books.CountAsync(ct);
+        var items = await books
+            .OrderBy(r => r.DisplayName).ThenBy(r => r.Id)
+            .Skip(query.Skip)
+            .Take(Math.Max(1, query.PageSize))
+            .ToListAsync(ct);
+        return new BookRecordPage(items, total);
+    }
+
     public async Task MarkDuplicateAsync(int id, CancellationToken ct = default)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);

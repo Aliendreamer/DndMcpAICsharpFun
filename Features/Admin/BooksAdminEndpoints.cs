@@ -391,14 +391,53 @@ public static partial class BooksAdminEndpoints
     }
 
     private static async Task<IResult> GetAllBooks(
+        HttpContext http,
         IIngestionTracker tracker,
-        int limit = 100,
+        string? search = null,
+        string? edition = null,
+        int limit = DefaultBooksLimit,
         int offset = 0,
         CancellationToken ct = default)
     {
-        var records = await tracker.GetAllAsync(limit, offset, ct);
-        return Results.Ok(records);
+        if (!BookEditionFilter.TryParse(edition, out var parsedEdition))
+            return Results.BadRequest($"Invalid edition '{edition}'. Use 2014 or 2024.");
+        limit = Math.Clamp(limit, 1, MaxBooksLimit);
+        offset = Math.Max(0, offset);
+
+        var page = await tracker.GetPageAsync(new BookListQuery(search, parsedEdition, 1, limit, offset), ct);
+
+        var etag = BooksEtag(page, search, parsedEdition, limit, offset);
+        http.Response.Headers.CacheControl = "private, max-age=30";
+        http.Response.Headers.ETag = etag;
+        if (EtagMatches(http.Request.Headers.IfNoneMatch.ToString(), etag))
+            return Results.StatusCode(StatusCodes.Status304NotModified);
+        return Results.Ok(page.Items);
     }
+
+    private const int DefaultBooksLimit = 50;
+    private const int MaxBooksLimit = 200;
+
+    /// <summary>A weak validator over what the response says: the records' state, the total and the query.</summary>
+    private static string BooksEtag(BookRecordPage page, string? search, DndVersion? edition, int limit, int offset)
+    {
+        var text = new System.Text.StringBuilder()
+            .Append(page.Total).Append('|').Append(search?.Trim()).Append('|').Append(edition).Append('|')
+            .Append(limit).Append('|').Append(offset);
+        foreach (var r in page.Items)
+        {
+            text.Append('\n').Append(r.Id).Append('|').Append(r.DisplayName).Append('|').Append(r.Version).Append('|')
+                .Append(r.Status).Append('|').Append(r.ChunkCount).Append('|').Append(r.EntityCount).Append('|')
+                .Append(r.IngestedAt?.Ticks).Append('|').Append(r.LastAction).Append('|').Append(r.LastActionAt?.Ticks).Append('|')
+                .Append(r.LastActionOk).Append('|').Append(r.FivetoolsSourceKey).Append('|').Append(r.BookType).Append('|')
+                .Append(r.Error);
+        }
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text.ToString()));
+        return $"W/\"{Convert.ToHexString(hash, 0, 12).ToLowerInvariant()}\"";
+    }
+
+    private static bool EtagMatches(string ifNoneMatch, string etag) =>
+        ifNoneMatch.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Any(candidate => candidate == "*" || candidate == etag);
 
     private static async Task<IResult> DeleteBook(
         int id,

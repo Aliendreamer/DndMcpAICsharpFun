@@ -24,6 +24,9 @@ public sealed partial class BookJobTracker(
     /// <summary>Raised after a job starts, reports progress or ends. Handlers run on the caller's thread.</summary>
     public event Action? Changed;
 
+    /// <summary>Raised after a job's outcome was persisted (Complete/Fail), i.e. after a book record changed.</summary>
+    public event Action? Ended;
+
     /// <summary>Starts a job; false when one is already running for that book.</summary>
     public bool TryStart(int bookId, BookAction action)
     {
@@ -106,8 +109,15 @@ public sealed partial class BookJobTracker(
                 if (_running.TryGetValue(bookId, out var held) && held.Action == action)
                     _running.Remove(bookId);
             }
+            RaiseEnded();
             RaiseChanged();
         }
+    }
+
+    private void RaiseEnded()
+    {
+        try { Ended?.Invoke(); }
+        catch (Exception ex) { LogSubscriberFailed(logger, ex); }
     }
 
     private void RaiseChanged()

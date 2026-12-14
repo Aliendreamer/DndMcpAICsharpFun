@@ -77,14 +77,43 @@ public sealed class UserRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         return new UpsertResult(existing.Id, existing.Status);
     }
 
-    /// <summary>Every Keycloak-linked account (service users such as <c>eval</c> have no subject and are excluded), by username.</summary>
-    public async Task<IReadOnlyList<User>> ListAccountsAsync(CancellationToken ct)
+    /// <summary>
+    /// One page of the Keycloak-linked accounts (service users such as <c>eval</c> have no subject and are excluded),
+    /// by username, with the total that match the filters. Paging and filtering run in SQL.
+    /// </summary>
+    public async Task<UserAccountPage> ListAccountsPageAsync(UserListQuery query, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
-        return await db.Users.AsNoTracking()
-            .Where(u => u.KeycloakSubject != null)
+        var accounts = db.Users.AsNoTracking().Where(u => u.KeycloakSubject != null);
+        accounts = query.Status switch
+        {
+            UserStatusFilter.ActiveAndDisabled => accounts.Where(u => u.Status != UserStatus.Deleted),
+            UserStatusFilter.Active => accounts.Where(u => u.Status == UserStatus.Active),
+            UserStatusFilter.Disabled => accounts.Where(u => u.Status == UserStatus.Disabled),
+            UserStatusFilter.Deleted => accounts.Where(u => u.Status == UserStatus.Deleted),
+            _ => accounts,
+        };
+        if (query.Search?.Trim() is { Length: > 0 } search)
+        {
+            var pattern = LikePattern.Contains(search);
+            accounts = accounts.Where(u =>
+                EF.Functions.ILike(u.Username, pattern, LikePattern.Escape)
+                || (u.Email != null && EF.Functions.ILike(u.Email, pattern, LikePattern.Escape)));
+        }
+        if (query.OnlySubjects is { } subjects)
+        {
+            var list = subjects.ToList();
+            accounts = accounts.Where(u => list.Contains(u.KeycloakSubject!));
+        }
+
+        var total = await accounts.CountAsync(ct);
+        var pageSize = Math.Max(1, query.PageSize);
+        var items = await accounts
             .OrderBy(u => u.Username).ThenBy(u => u.Id)
+            .Skip((Math.Max(1, query.Page) - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(ct);
+        return new UserAccountPage(items, total);
     }
 
     public async Task<User?> GetAsync(long id, CancellationToken ct)

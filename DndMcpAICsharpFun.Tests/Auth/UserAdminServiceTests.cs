@@ -29,7 +29,7 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
         await pg.ResetAsync();
         _repo = new UserRepository(new TestDb(pg), _clock);
         _status = new FakeActorStatus(_repo);
-        _svc = new UserAdminService(_repo, _kc, _status, _clock, NullLogger<UserAdminService>.Instance);
+        _svc = new UserAdminService(_repo, _kc, _status, new FusionCache(new FusionCacheOptions()), _clock, NullLogger<UserAdminService>.Instance);
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -57,14 +57,48 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
         var a = await Seed("s1", "alice");
         await Seed("s2", "bob");
         await _repo.CreateAsync("eval", Ct);
-        _kc.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Ct).Returns(new HashSet<string> { "s1" });
+        _kc.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>()).Returns(new HashSet<string> { "s1" });
 
-        var list = await _svc.ListAsync(Ct);
+        var page = await _svc.ListPageAsync(null, UserStatusFilter.ActiveAndDisabled, false, 1, Ct);
+        var list = page.Items;
 
         list.Select(x => x.Username).Should().Equal("alice", "bob");
         list.Single(x => x.Id == a).IsAdmin.Should().BeTrue();
         list.Single(x => x.Username == "bob").IsAdmin.Should().BeFalse();
-        await _kc.Received(1).GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Ct);
+        page.Total.Should().Be(2);
+        await _kc.Received(1).GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task The_admin_set_is_fetched_once_across_pages_and_evicted_by_SetAdmin()
+    {
+        var a = await Seed("s1", "alice");
+        await Seed("s2", "bob");
+        _kc.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>()).Returns(new HashSet<string> { "s1" });
+
+        await _svc.ListPageAsync(null, UserStatusFilter.ActiveAndDisabled, false, 1, Ct);
+        await _svc.ListPageAsync("bob", UserStatusFilter.All, false, 1, Ct);
+        await _kc.Received(1).GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>());
+
+        (await _svc.SetAdminAsync(a, false, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+        await _svc.ListPageAsync(null, UserStatusFilter.ActiveAndDisabled, false, 1, Ct);
+
+        await _kc.Received(2).GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Admins_only_lists_just_the_role_members_and_a_page_past_the_end_falls_back()
+    {
+        await Seed("s1", "alice");
+        await Seed("s2", "bob");
+        _kc.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>()).Returns(new HashSet<string> { "s2" });
+
+        var page = await _svc.ListPageAsync(null, UserStatusFilter.ActiveAndDisabled, true, 7, Ct);
+
+        page.Items.Select(x => x.Username).Should().Equal("bob");
+        page.Items[0].IsAdmin.Should().BeTrue();
+        page.Total.Should().Be(1);
+        page.Page.Should().Be(1);
     }
 
     [Fact]
@@ -101,7 +135,7 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
         var r = await _svc.CreateAsync("alice", "a@x.test", 999, Ct);
 
         r.Outcome.Should().Be(UserAdminOutcome.Conflict);
-        (await _repo.ListAccountsAsync(Ct)).Should().BeEmpty();
+        (await _repo.ListAccountsPageAsync(new UserListQuery(null, UserStatusFilter.All, null, 1, 100), Ct)).Items.Should().BeEmpty();
     }
 
     [Fact]
@@ -113,7 +147,7 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         r.Outcome.Should().Be(UserAdminOutcome.Failed);
         r.Message.Should().Contain("unreachable");
-        (await _repo.ListAccountsAsync(Ct)).Should().BeEmpty();
+        (await _repo.ListAccountsPageAsync(new UserListQuery(null, UserStatusFilter.All, null, 1, 100), Ct)).Items.Should().BeEmpty();
     }
 
     [Fact]

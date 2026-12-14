@@ -52,9 +52,18 @@ Content-Disposition: form-data; name="fivetoolsSourceKey"
 PHB
 ------Boundary--
 
-### Admin Books — List all books
+### Admin Books — List books, ordered by name. Query: limit (default 50, max 200), offset, search (case-insensitive, name or 5etools source key), edition (2014 or 2024; 400 otherwise). Response: JSON array of records; headers Cache-Control: private, max-age=30 and a weak ETag; send If-None-Match with it to get 304 with an empty body while nothing changed.
 GET {{baseUrl}}/admin/books
 X-Admin-Api-Key: {{adminKey}}
+
+### Admin Books — List books, filtered and paged (second page of 2024 books matching "monster")
+GET {{baseUrl}}/admin/books?search=monster&edition=2024&limit=50&offset=50
+X-Admin-Api-Key: {{adminKey}}
+
+### Admin Books — Conditional list (replace the ETag with the one from the previous response; 304 when unchanged)
+GET {{baseUrl}}/admin/books
+X-Admin-Api-Key: {{adminKey}}
+If-None-Match: W/"0123456789abcdef01234567"
 
 # Block extraction is performed by the MinerU service (layout-aware, multi-column-correct).
 ### Admin Books — Ingest blocks (layout-aware PDF extraction via MinerU + bookmark metadata, embed direct to dnd_blocks; 409 if the book is already queued/processing, incl. a duplicate enqueue race)

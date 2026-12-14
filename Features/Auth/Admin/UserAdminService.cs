@@ -1,5 +1,7 @@
 using DndMcpAICsharpFun.Domain;
 
+using ZiggyCreatures.Caching.Fusion;
+
 namespace DndMcpAICsharpFun.Features.Auth.Admin;
 
 /// <summary>
@@ -12,21 +14,47 @@ public sealed class UserAdminService(
     UserRepository users,
     IKeycloakAdminClient keycloak,
     UserStatusCache status,
+    IFusionCache adminCache,
     TimeProvider clock,
     ILogger<UserAdminService> logger)
 {
-    private const int PurgeAfterMonths = 6;
+    public const string CacheName = "user-admin";
 
-    /// <summary>Throws <see cref="KeycloakAdminException"/> when Keycloak is unreachable (the admin flags come from it); the Users page catches it.</summary>
-    public async Task<IReadOnlyList<UserAccountView>> ListAsync(CancellationToken ct)
+    /// <summary>Rows per page of the Users tab.</summary>
+    public const int PageSize = 15;
+
+    private const int PurgeAfterMonths = 6;
+    private const string AdminSetKey = "user-admin:role-members";
+    private static readonly FusionCacheEntryOptions AdminSetOptions = new(TimeSpan.FromMinutes(1));
+
+    /// <summary>
+    /// One page of accounts (<see cref="PageSize"/> rows). A page past the end falls back to the last page; the
+    /// returned <see cref="UserAccountViewPage.Page"/> is the one actually shown. Throws
+    /// <see cref="KeycloakAdminException"/> when Keycloak is unreachable (the admin flags come from it); the Users page catches it.
+    /// </summary>
+    public async Task<UserAccountViewPage> ListPageAsync(
+        string? search, UserStatusFilter statusFilter, bool adminsOnly, int page, CancellationToken ct)
     {
-        var accounts = await users.ListAccountsAsync(ct);
-        var admins = await keycloak.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, ct);
-        return accounts
+        var admins = await AdminSubjectsAsync(ct);
+        var query = new UserListQuery(search, statusFilter, adminsOnly ? admins : null, Math.Max(1, page), PageSize);
+        var result = await users.ListAccountsPageAsync(query, ct);
+        var lastPage = Math.Max(1, (result.Total + PageSize - 1) / PageSize);
+        if (query.Page > lastPage)
+        {
+            query = query with { Page = lastPage };
+            result = await users.ListAccountsPageAsync(query, ct);
+        }
+        var items = result.Items
             .Select(u => new UserAccountView(u.Id, u.Username, u.Email,
                 u.KeycloakSubject is { } s && admins.Contains(s), u.Status, u.LastSignInAt, u.PurgeAfter))
             .ToList();
+        return new UserAccountViewPage(items, result.Total, query.Page);
     }
+
+    private async Task<IReadOnlySet<string>> AdminSubjectsAsync(CancellationToken ct) =>
+        await adminCache.GetOrSetAsync<IReadOnlySet<string>>(AdminSetKey,
+            async (_, token) => await keycloak.GetRealmRoleMemberIdsAsync(KeycloakSignIn.AdminRole, token),
+            AdminSetOptions, token: ct);
 
     public async Task<UserAdminResult> CreateAsync(string username, string email, long actingUserId, CancellationToken ct)
     {
@@ -97,9 +125,20 @@ public sealed class UserAdminService(
     {
         if (!isAdmin && id == actingUserId)
             return UserAdminResult.Refused("You cannot remove your own admin role.");
-        return await WithAccountAsync(id, actingUserId, ct, u => isAdmin
-            ? keycloak.AddRealmRoleAsync(u.KeycloakSubject!, KeycloakSignIn.AdminRole, ct)
-            : keycloak.RemoveRealmRoleAsync(u.KeycloakSubject!, KeycloakSignIn.AdminRole, ct));
+        return await WithAccountAsync(id, actingUserId, ct, async u =>
+        {
+            try
+            {
+                await (isAdmin
+                    ? keycloak.AddRealmRoleAsync(u.KeycloakSubject!, KeycloakSignIn.AdminRole, ct)
+                    : keycloak.RemoveRealmRoleAsync(u.KeycloakSubject!, KeycloakSignIn.AdminRole, ct));
+            }
+            finally
+            {
+                // Evict even on failure: the role may have changed before the call threw.
+                await adminCache.RemoveAsync(AdminSetKey, token: CancellationToken.None);
+            }
+        });
     }
 
     public async Task<UserAdminResult> DeleteAsync(long id, long actingUserId, CancellationToken ct)

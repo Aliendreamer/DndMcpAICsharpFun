@@ -71,7 +71,7 @@ public sealed class BookAdminServiceTests : IDisposable
             Options.Create(new IngestionOptions { BooksPath = _dir }),
             Options.Create(new EntityIngestionOptions { CanonicalDirectory = canonical }),
             Options.Create(new EntityExtractionOptions { CanonicalDirectory = canonical }),
-            new FusionCache(new FusionCacheOptions()), _clock, _status, NullLogger<BookAdminService>.Instance);
+            new FusionCache(new FusionCacheOptions()), new BookListCache(new FusionCache(new FusionCacheOptions()), _jobs), _clock, _status, NullLogger<BookAdminService>.Instance);
     }
 
     private IngestionRecord Book(int id = 1, string? sourceKey = "PHB", IngestionStatus status = IngestionStatus.EntitiesIngested,
@@ -92,6 +92,10 @@ public sealed class BookAdminServiceTests : IDisposable
         _tracker.GetByIdAsync(id, Arg.Any<CancellationToken>()).Returns(record);
         return record;
     }
+
+    private void SetPage(params IngestionRecord[] records) =>
+        _tracker.GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new BookRecordPage(records, records.Length));
 
     private static RenderPagesStatus Render(bool running, int rendered = 0, int skipped = 0, int failed = 0) =>
         new(running, 0, 1, "b1.pdf", rendered, skipped, failed, new Dictionary<string, string>(), 1, null);
@@ -374,11 +378,11 @@ public sealed class BookAdminServiceTests : IDisposable
         phb.LastAction = BookAction.RenderPages;
         phb.LastActionOk = true;
         var other = Book(2, sourceKey: "ZZZ");
-        _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([phb, other]);
+        SetPage(phb, other);
         _extractor.GetPageCountAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(320);
         _jobs.TryStart(2, BookAction.IngestText).Should().BeTrue();
 
-        var rows = await Build().ListAsync(Ct);
+        var rows = (await Build().ListPageAsync(null, null, 1, Ct)).Items;
 
         rows.Should().HaveCount(2);
         rows[0].CanExtract.Should().BeTrue();
@@ -386,6 +390,84 @@ public sealed class BookAdminServiceTests : IDisposable
         rows[0].LastAction.Should().Be(BookAction.RenderPages);
         rows[1].CanExtract.Should().BeFalse();
         rows[1].Running!.Action.Should().Be(BookAction.IngestText);
+    }
+
+    [Fact]
+    public async Task The_page_of_records_is_cached_but_the_live_job_state_is_not()
+    {
+        var phb = Book(1);
+        SetPage(phb);
+        var service = Build();
+
+        var first = await service.ListPageAsync("ph", DndVersion.Edition2014, 1, Ct);
+        _jobs.TryStart(1, BookAction.IngestText).Should().BeTrue();
+        var second = await service.ListPageAsync("ph", DndVersion.Edition2014, 1, Ct);
+
+        first.Items[0].Running.Should().BeNull();
+        second.Items[0].Running.Should().NotBeNull();
+        second.Total.Should().Be(1);
+        await _tracker.Received(1).GetPageAsync(
+            Arg.Is<BookListQuery>(q => q.Search == "ph" && q.Edition == DndVersion.Edition2014 && q.Page == 1 && q.PageSize == BookAdminService.PageSize),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task A_finished_job_invalidates_the_cached_pages()
+    {
+        var phb = Book(1);
+        SetPage(phb);
+        var service = Build();
+        await service.ListPageAsync(null, null, 1, Ct);
+        _jobs.TryStart(1, BookAction.FillFields).Should().BeTrue();
+
+        await _jobs.CompleteAsync(1, "done", Ct);
+        await service.ListPageAsync(null, null, 1, Ct);
+
+        await _tracker.Received(2).GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Delete_invalidates_the_cached_pages()
+    {
+        var phb = Book(1);
+        SetPage(phb);
+        _deletion.DeleteBookAsync(1, Arg.Any<CancellationToken>()).Returns(DeleteBookResult.Deleted);
+        var service = Build();
+        await service.ListPageAsync(null, null, 1, Ct);
+
+        await service.DeleteAsync(1, 1, Ct);
+        await service.ListPageAsync(null, null, 1, Ct);
+
+        await _tracker.Received(2).GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Register_invalidates_the_cached_pages()
+    {
+        var phb = Book(1);
+        SetPage(phb);
+        _tracker.CreateAsync(Arg.Any<IngestionRecord>(), Arg.Any<CancellationToken>()).Returns(ci => ci.Arg<IngestionRecord>());
+        var service = Build();
+        await service.ListPageAsync(null, null, 1, Ct);
+
+        var result = await service.RegisterAsync(new MemoryStream([0x25, 0x50, 0x44, 0x46]), "n.pdf", "New", "Edition2014", null, null, 1, Ct);
+        result.Should().BeOfType<BookRegistrationResult.Success>();
+        await service.ListPageAsync(null, null, 1, Ct);
+
+        await _tracker.Received(2).GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task A_page_past_the_end_falls_back_to_the_last_page()
+    {
+        var phb = Book(1);
+        _tracker.GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>()).Returns(ci =>
+            ci.Arg<BookListQuery>().Page > 1 ? new BookRecordPage([], 51) : new BookRecordPage([phb], 51));
+        // 51 books at 50 a page = 2 pages; page 9 maps to page 2 (empty here), page 2 stays 2.
+        var page = await Build().ListPageAsync(null, null, 9, Ct);
+
+        page.Page.Should().Be(2);
+        page.Total.Should().Be(51);
     }
 
     [Fact]
@@ -413,12 +495,12 @@ public sealed class BookAdminServiceTests : IDisposable
     public async Task A_failed_page_count_lookup_is_remembered_briefly()
     {
         var phb = Book(1);
-        _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([phb]);
+        SetPage(phb);
         _extractor.GetPageCountAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns<int>(_ => throw new HttpRequestException("down"));
         var service = Build();
 
-        await service.ListAsync(Ct);
-        var again = await service.ListAsync(Ct);
+        await service.ListPageAsync(null, null, 1, Ct);
+        var again = (await service.ListPageAsync(null, null, 1, Ct)).Items;
 
         again[0].Pages.Should().BeNull();
         await _extractor.Received(1).GetPageCountAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
@@ -443,10 +525,10 @@ public sealed class BookAdminServiceTests : IDisposable
     public async Task A_missing_extractor_leaves_the_page_count_empty()
     {
         var phb = Book(1);
-        _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([phb]);
+        SetPage(phb);
         _extractor.GetPageCountAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns<int>(_ => throw new HttpRequestException("down"));
 
-        var rows = await Build().ListAsync(Ct);
+        var rows = (await Build().ListPageAsync(null, null, 1, Ct)).Items;
 
         rows[0].Pages.Should().BeNull();
     }

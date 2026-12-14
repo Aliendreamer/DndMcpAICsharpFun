@@ -7,6 +7,7 @@
 @using DndMcpAICsharpFun.Features.Auth.Admin
 @attribute [Authorize(Policy = AuthPolicies.Admin)]
 @inject UserAdminService Users
+@inject NavigationManager Nav
 @implements IDisposable
 @inject ILogger<AdminUsers> Log
 
@@ -18,6 +19,22 @@
     <div class="admin-toolbar">
         <h1>Users</h1>
         <button type="button" class="btn btn--primary" @onclick="OpenCreate" disabled="@(_busy || _loadError is not null)">New user</button>
+    </div>
+
+    <div class="admin-filters">
+        <input type="text" class="admin-filter-search" placeholder="Search username or email" aria-label="Search users"
+               @bind="_searchInput" @bind:event="oninput" @onkeydown="OnSearchKey" autocomplete="off" />
+        <button type="button" class="btn btn--ghost" @onclick="ApplySearch">Search</button>
+        <label>Status
+            <select value="@_status" @onchange="OnStatusChanged" aria-label="Status filter">
+                <option value="@UserStatusFilter.ActiveAndDisabled">Active and disabled</option>
+                <option value="@UserStatusFilter.All">All</option>
+                <option value="@UserStatusFilter.Active">Active</option>
+                <option value="@UserStatusFilter.Disabled">Disabled</option>
+                <option value="@UserStatusFilter.Deleted">Deleted</option>
+            </select>
+        </label>
+        <label class="admin-filter-check"><input type="checkbox" checked="@_adminsOnly" @onchange="OnAdminsChanged" /> Admins only</label>
     </div>
 
     @if (_toast is not null)
@@ -42,7 +59,7 @@
         }
         else if (_users.Count == 0)
         {
-            <p class="muted">No users yet.</p>
+            <p class="muted">No users match these filters.</p>
         }
         else
         {
@@ -94,6 +111,15 @@
             </table>
         }
     </div>
+
+    @if (_loaded && _loadError is null && _total > 0)
+    {
+        <div class="admin-pager">
+            <button type="button" class="btn btn--ghost" disabled="@(_page <= 1)" @onclick="() => GoToPage(_page - 1)">Prev</button>
+            <span class="muted">@PagerText</span>
+            <button type="button" class="btn btn--ghost" disabled="@(_page * UserAdminService.PageSize >= _total)" @onclick="() => GoToPage(_page + 1)">Next</button>
+        </div>
+    }
 </div>
 
 @if (_showCreate)
@@ -140,6 +166,29 @@
 
 @code {
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    // The filters and page live in the URL (?q=&status=&admins=&page=) so back and refresh keep them.
+    [SupplyParameterFromQuery(Name = "q")] public string? SearchParam { get; set; }
+    [SupplyParameterFromQuery(Name = "status")] public string? StatusParam { get; set; }
+    [SupplyParameterFromQuery(Name = "admins")] public bool AdminsParam { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public int PageParam { get; set; }
+
+    private string? _search;
+    private string _searchInput = "";
+    private UserStatusFilter _status;
+    private bool _adminsOnly;
+    private int _page = 1;
+    private int _total;
+
+    private string PagerText
+    {
+        get
+        {
+            var first = (_page - 1) * UserAdminService.PageSize + 1;
+            var last = Math.Min(_total, first + _users.Count - 1);
+            return $"{first}–{last} of {_total}";
+        }
+    }
 
     private IReadOnlyList<UserAccountView> _users = [];
     private long _actingUserId;
@@ -190,8 +239,51 @@
         }
 
         _actingUserId = parsed;
+    }
+
+    // Runs after OnInitializedAsync and whenever the query string changes.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_actingUserId == 0) return;
+        _search = string.IsNullOrWhiteSpace(SearchParam) ? null : SearchParam.Trim();
+        _searchInput = _search ?? "";
+        _status = Enum.TryParse<UserStatusFilter>(StatusParam, ignoreCase: true, out var s) && Enum.IsDefined(s)
+            ? s
+            : UserStatusFilter.ActiveAndDisabled;
+        _adminsOnly = AdminsParam;
+        _page = Math.Max(1, PageParam);
         await ReloadAsync();
     }
+
+    private void NavigateTo(string? search, UserStatusFilter status, bool adminsOnly, int page)
+    {
+        var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["q"] = string.IsNullOrWhiteSpace(search) ? null : search.Trim(),
+            ["status"] = status == UserStatusFilter.ActiveAndDisabled ? null : status.ToString(),
+            ["admins"] = adminsOnly ? true : null,
+            ["page"] = page > 1 ? page : null,
+        });
+        if (uri == Nav.Uri)
+            _ = ReloadAsync();
+        else
+            Nav.NavigateTo(uri);
+    }
+
+    private void ApplySearch() => NavigateTo(_searchInput, _status, _adminsOnly, 1);
+
+    private void OnSearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") ApplySearch();
+    }
+
+    private void OnStatusChanged(ChangeEventArgs e) =>
+        NavigateTo(_search, Enum.Parse<UserStatusFilter>(e.Value?.ToString() ?? "", ignoreCase: true), _adminsOnly, 1);
+
+    private void OnAdminsChanged(ChangeEventArgs e) =>
+        NavigateTo(_search, _status, e.Value is true, 1);
+
+    private void GoToPage(int page) => NavigateTo(_search, _status, _adminsOnly, Math.Max(1, page));
 
     private async Task ReloadAsync()
     {
@@ -200,7 +292,10 @@
         _loadError = null;
         try
         {
-            _users = await Users.ListAsync(CancellationToken.None);
+            var result = await Users.ListPageAsync(_search, _status, _adminsOnly, _page, CancellationToken.None);
+            _users = result.Items;
+            _total = result.Total;
+            _page = result.Page;
             _loaded = true;
         }
         catch (KeycloakAdminException ex)

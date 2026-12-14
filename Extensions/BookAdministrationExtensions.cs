@@ -15,6 +15,9 @@ internal static class BookAdministrationExtensions
         services.AddSingleton<MaintenanceService>();
         services.AddFusionCache(BookAdminService.CacheName)
             .WithDefaultEntryOptions(o => o.Duration = TimeSpan.FromHours(1));
+        services.AddSingleton<BookListCache>(sp => new BookListCache(
+            sp.GetRequiredService<IFusionCacheProvider>().GetCache(BookAdminService.CacheName),
+            sp.GetRequiredService<BookJobTracker>()));
         services.AddScoped<BookAdminService>(sp => ActivatorUtilities.CreateInstance<BookAdminService>(
             sp, sp.GetRequiredService<IFusionCacheProvider>().GetCache(BookAdminService.CacheName)));
         return services;

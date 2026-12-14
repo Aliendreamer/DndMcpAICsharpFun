@@ -11,6 +11,8 @@
 @attribute [Authorize(Policy = AuthPolicies.Admin)]
 @inject BookAdminService Books
 @inject BookJobTracker Jobs
+@inject NavigationManager Nav
+@using DndMcpAICsharpFun.Features.Ingestion.Tracking
 @implements IDisposable
 @inject ILogger<AdminBooks> Log
 
@@ -25,6 +27,19 @@
             <button type="button" class="btn btn--ghost" disabled="@(_renderAllRunning || _loadError is not null)" @onclick="RenderAllAsync">Render all pages</button>
             <button type="button" class="btn btn--primary" disabled="@(_loadError is not null)" @onclick="OpenRegister">Register book</button>
         </div>
+    </div>
+
+    <div class="admin-filters">
+        <input type="text" class="admin-filter-search" placeholder="Search name or source key" aria-label="Search books"
+               @bind="_searchInput" @bind:event="oninput" @onkeydown="OnSearchKey" autocomplete="off" />
+        <button type="button" class="btn btn--ghost" @onclick="ApplySearch">Search</button>
+        <label>Edition
+            <select value="@BookEditionFilter.ToQueryValue(_edition)" @onchange="OnEditionChanged" aria-label="Edition filter">
+                <option value="">All</option>
+                <option value="@BookEditionFilter.ToQueryValue(DndVersion.Edition2014)">2014</option>
+                <option value="@BookEditionFilter.ToQueryValue(DndVersion.Edition2024)">2024</option>
+            </select>
+        </label>
     </div>
 
     @if (_toast is not null)
@@ -50,7 +65,7 @@
         }
         else if (_rows.Count == 0)
         {
-            <p class="muted">No books registered yet.</p>
+            <p class="muted">@(_search is null && _edition is null ? "No books registered yet." : "No books match these filters.")</p>
         }
         else
         {
@@ -117,6 +132,15 @@
             </table>
         }
     </div>
+
+    @if (_loaded && _loadError is null && _total > 0)
+    {
+        <div class="admin-pager">
+            <button type="button" class="btn btn--ghost" disabled="@(_page <= 1)" @onclick="() => GoToPage(_page - 1)">Prev</button>
+            <span class="muted">@PagerText</span>
+            <button type="button" class="btn btn--ghost" disabled="@(_page * BookAdminService.PageSize >= _total)" @onclick="() => GoToPage(_page + 1)">Next</button>
+        </div>
+    }
 </div>
 
 @if (_showRegister)
@@ -195,6 +219,27 @@
 }
 
 @code {
+    // The filters and page live in the URL (?q=&edition=&page=) so back and refresh keep them.
+    [SupplyParameterFromQuery(Name = "q")] public string? SearchParam { get; set; }
+    [SupplyParameterFromQuery(Name = "edition")] public string? EditionParam { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public int PageParam { get; set; }
+
+    private string? _search;
+    private string _searchInput = "";
+    private DndVersion? _edition;
+    private int _page = 1;
+    private int _total;
+
+    private string PagerText
+    {
+        get
+        {
+            var first = (_page - 1) * BookAdminService.PageSize + 1;
+            var last = Math.Min(_total, first + _rows.Count - 1);
+            return $"{first}–{last} of {_total}";
+        }
+    }
+
     private IReadOnlyList<BookRow> _rows = [];
     private bool _loading = true;
     private bool _loaded;
@@ -240,11 +285,43 @@
         _toastCts?.Dispose();
     }
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized() => Jobs.Changed += OnJobsChanged;
+
+    // Runs after initialisation and whenever the query string changes.
+    protected override async Task OnParametersSetAsync()
     {
-        Jobs.Changed += OnJobsChanged;
+        _search = string.IsNullOrWhiteSpace(SearchParam) ? null : SearchParam.Trim();
+        _searchInput = _search ?? "";
+        _edition = BookEditionFilter.TryParse(EditionParam, out var edition) ? edition : null;
+        _page = Math.Max(1, PageParam);
         await ReloadAsync();
     }
+
+    private void NavigateTo(string? search, DndVersion? edition, int page)
+    {
+        var uri = Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["q"] = string.IsNullOrWhiteSpace(search) ? null : search.Trim(),
+            ["edition"] = edition is null ? null : BookEditionFilter.ToQueryValue(edition),
+            ["page"] = page > 1 ? page : null,
+        });
+        if (uri == Nav.Uri)
+            _ = ReloadAsync();
+        else
+            Nav.NavigateTo(uri);
+    }
+
+    private void ApplySearch() => NavigateTo(_searchInput, _edition, 1);
+
+    private void OnSearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") ApplySearch();
+    }
+
+    private void OnEditionChanged(ChangeEventArgs e) =>
+        NavigateTo(_search, BookEditionFilter.TryParse(e.Value?.ToString(), out var edition) ? edition : null, 1);
+
+    private void GoToPage(int page) => NavigateTo(_search, _edition, Math.Max(1, page));
 
     // Raised on the worker's thread; hop to the circuit and refresh, coalescing bursts into one reload.
     private void OnJobsChanged()
@@ -277,7 +354,10 @@
                 _loadError = null;
                 try
                 {
-                    _rows = await Books.ListAsync(CancellationToken.None);
+                    var result = await Books.ListPageAsync(_search, _edition, _page, CancellationToken.None);
+                    _rows = result.Items;
+                    _total = result.Total;
+                    _page = result.Page;
                     _loaded = true;
                 }
                 catch (Exception ex)

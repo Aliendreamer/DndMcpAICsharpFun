@@ -303,13 +303,55 @@
       "_id": "req_books_list",
       "_type": "request",
       "parentId": "fld_admin_books",
-      "name": "List all books",
+      "name": "List books (default 50, max 200; ETag + Cache-Control)",
       "method": "GET",
       "url": "{{ _.baseUrl }}/admin/books",
       "headers": [
         {
           "name": "X-Admin-Api-Key",
           "value": "{{ _.adminKey }}"
+        }
+      ],
+      "body": {
+        "mimeType": ""
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
+      "_id": "req_books_list_filtered",
+      "_type": "request",
+      "parentId": "fld_admin_books",
+      "name": "List books (search, edition, paging)",
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/admin/books?search=monster&edition=2024&limit=50&offset=50",
+      "headers": [
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        }
+      ],
+      "body": {
+        "mimeType": ""
+      },
+      "parameters": [],
+      "authentication": {}
+    },
+    {
+      "_id": "req_books_list_conditional",
+      "_type": "request",
+      "parentId": "fld_admin_books",
+      "name": "List books (If-None-Match, 304 when unchanged)",
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/admin/books",
+      "headers": [
+        {
+          "name": "X-Admin-Api-Key",
+          "value": "{{ _.adminKey }}"
+        },
+        {
+          "name": "If-None-Match",
+          "value": "W/\"0123456789abcdef01234567\""
         }
       ],
       "body": {

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Ingestion;
@@ -190,11 +192,86 @@ public sealed class BooksAdminEndpointsTests : IDisposable
     public async Task GetAllBooks_Returns200WithList()
     {
         var (client, tracker, _, _) = await BuildClientAsync();
-        tracker.GetAllAsync(ct: TestContext.Current.CancellationToken).Returns(Task.FromResult(new List<IngestionRecord> { MakeRecord() }));
+        tracker.GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new BookRecordPage([MakeRecord()], 1));
 
         var response = await client.GetAsync("/admin/books", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetAllBooks_defaults_to_50_and_caps_at_200()
+    {
+        var (client, tracker, _, _) = await BuildClientAsync();
+        tracker.GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>()).Returns(new BookRecordPage([], 0));
+        var ct = TestContext.Current.CancellationToken;
+
+        await client.GetAsync("/admin/books", ct);
+        await client.GetAsync("/admin/books?limit=5000&offset=7", ct);
+
+        await tracker.Received(1).GetPageAsync(
+            Arg.Is<BookListQuery>(q => q.PageSize == 50 && q.Skip == 0), Arg.Any<CancellationToken>());
+        await tracker.Received(1).GetPageAsync(
+            Arg.Is<BookListQuery>(q => q.PageSize == 200 && q.Skip == 7), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetAllBooks_passes_search_and_edition_and_rejects_a_bad_edition()
+    {
+        var (client, tracker, _, _) = await BuildClientAsync();
+        tracker.GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>()).Returns(new BookRecordPage([], 0));
+        var ct = TestContext.Current.CancellationToken;
+
+        (await client.GetAsync("/admin/books?search=phb&edition=2024", ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.GetAsync("/admin/books?edition=1999", ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        await tracker.Received(1).GetPageAsync(
+            Arg.Is<BookListQuery>(q => q.Search == "phb" && q.Edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetAllBooks_sends_cache_headers_and_answers_a_matching_ETag_with_304()
+    {
+        var (client, tracker, _, _) = await BuildClientAsync();
+        tracker.GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new BookRecordPage([MakeRecord()], 1));
+        var ct = TestContext.Current.CancellationToken;
+
+        var first = await client.GetAsync("/admin/books", ct);
+        var etag = first.Headers.ETag;
+
+        etag.Should().NotBeNull();
+        etag!.IsWeak.Should().BeTrue();
+        first.Headers.CacheControl!.ToString().Should().Be("max-age=30, private");
+
+        using var again = new HttpRequestMessage(HttpMethod.Get, "/admin/books");
+        again.Headers.IfNoneMatch.Add(etag);
+        var second = await client.SendAsync(again, ct);
+
+        second.StatusCode.Should().Be(HttpStatusCode.NotModified);
+        (await second.Content.ReadAsStringAsync(ct)).Should().BeEmpty();
+        second.Headers.ETag.Should().Be(etag);
+    }
+
+    [Fact]
+    public async Task GetAllBooks_a_changed_record_gives_a_new_ETag_and_a_full_response()
+    {
+        var (client, tracker, _, _) = await BuildClientAsync();
+        var record = MakeRecord();
+        tracker.GetPageAsync(Arg.Any<BookListQuery>(), Arg.Any<CancellationToken>()).Returns(_ => new BookRecordPage([record], 1));
+        var ct = TestContext.Current.CancellationToken;
+        var etag = (await client.GetAsync("/admin/books", ct)).Headers.ETag!;
+
+        record.Status = IngestionStatus.EntitiesIngested;
+        record.LastActionAt = new DateTime(2026, 12, 14, 9, 0, 0, DateTimeKind.Utc);
+        using var again = new HttpRequestMessage(HttpMethod.Get, "/admin/books");
+        again.Headers.IfNoneMatch.Add(etag);
+        var second = await client.SendAsync(again, ct);
+
+        second.StatusCode.Should().Be(HttpStatusCode.OK);
+        second.Headers.ETag.Should().NotBe(etag);
     }
 
     // DELETE /admin/books/{id}
