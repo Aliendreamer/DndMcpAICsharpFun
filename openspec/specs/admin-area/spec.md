@@ -8,14 +8,14 @@ Maintenance tabs.
 
 ### Requirement: Admin section is admin-only
 
-The app SHALL serve the admin section at `/admin/users`, `/admin/library`, `/admin/review` and `/admin/maintenance`, each
-behind the admin policy (realm role `dnd-admin`). `/admin` SHALL open the Users tab. A signed-in user without the role
-SHALL be denied; an anonymous user SHALL be sent to sign in.
+The app SHALL serve the admin section at `/admin/users`, `/admin/library`, `/admin/review`, `/admin/maintenance` and
+`/admin/eval`, each behind the admin policy (realm role `dnd-admin`). `/admin` SHALL open the Users tab. A signed-in
+user without the role SHALL be denied; an anonymous user SHALL be sent to sign in.
 
 #### Scenario: Admin opens the section
 
 - **WHEN** a signed-in admin opens `/admin`
-- **THEN** the Users tab is shown with tab links to Books, Review and Maintenance, the active tab highlighted
+- **THEN** the Users tab is shown with tab links to Books, Review, Maintenance and Eval, the active tab highlighted
 
 #### Scenario: Non-admin is denied
 
