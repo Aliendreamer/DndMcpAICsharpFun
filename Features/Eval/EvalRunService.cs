@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Threading.Channels;
 
 using DndMcpAICsharpFun.Features.Auth;
@@ -49,8 +50,25 @@ internal sealed partial class EvalRunService(
         var path = CasesPath(set);
         if (!File.Exists(path))
             return new EvalStartPreview(0, TimeSpan.Zero, $"cases file not found: {path}");
-        var count = ManualCases.Load(path).Count;
+        var loaded = TryLoadCases(path, out var problem);
+        if (loaded is null)
+            return new EvalStartPreview(0, TimeSpan.Zero, problem);
+        var count = loaded.Count;
         return new EvalStartPreview(count, TimeSpan.FromSeconds(count * EvalStartPreview.SecondsPerCase), null);
+    }
+
+    private static IReadOnlyList<EvalCase>? TryLoadCases(string path, out string? problem)
+    {
+        try
+        {
+            problem = null;
+            return ManualCases.Load(path);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
+        {
+            problem = $"cases file is not valid: {ex.Message}";
+            return null;
+        }
     }
 
     public async Task<EvalStartResult> StartAsync(EvalSet set, long actingUserId, CancellationToken ct)
@@ -62,7 +80,10 @@ internal sealed partial class EvalRunService(
         if (!File.Exists(path))
             return EvalStartResult.Refused($"cases file not found: {path}");
 
-        var total = ManualCases.Load(path).Count;
+        var loaded = TryLoadCases(path, out var problem);
+        if (loaded is null)
+            return EvalStartResult.Refused(problem!);
+        var total = loaded.Count;
 
         lock (_gate)
         {
@@ -72,10 +93,12 @@ internal sealed partial class EvalRunService(
         }
 
         CancellationTokenSource? cts = null;
+        long? createdRunId = null;
         try
         {
             var startedAt = time.GetUtcNow();
             var runId = await runs.CreateRunAsync(set, EvalRunSource.App, ollama.Value.ChatModel, actingUserId, startedAt, ct);
+            createdRunId = runId;
             cts = new CancellationTokenSource();
             if (!_requests.Writer.TryWrite(new EvalRunRequest(runId, set, path, cts.Token)))
                 throw new InvalidOperationException("The eval worker queue is full.");
@@ -87,11 +110,26 @@ internal sealed partial class EvalRunService(
             RaiseChanged();
             return new EvalStartResult(true, runId, null);
         }
-        catch
+        catch (Exception ex)
         {
             cts?.Dispose();
             lock (_gate) { _taken = false; _current = null; _cts = null; }
+            if (createdRunId is { } orphan)
+                await MarkFailedAsync(orphan, ex);
             throw;
+        }
+    }
+
+    private async Task MarkFailedAsync(long runId, Exception cause)
+    {
+        try
+        {
+            await runs.FinishRunAsync(
+                runId, EvalRunStatus.Failed, 0, 0, 0, null, cause.Message, time.GetUtcNow(), CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogMarkFailedFailed(log, runId, ex);
         }
     }
 
@@ -156,6 +194,9 @@ internal sealed partial class EvalRunService(
             catch (Exception ex) { LogSubscriberFailed(log, ex); }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Could not mark eval run {RunId} Failed after its start failed")]
+    private static partial void LogMarkFailedFailed(ILogger logger, long runId, Exception ex);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "An eval run Changed subscriber threw")]
     private static partial void LogSubscriberFailed(ILogger logger, Exception ex);

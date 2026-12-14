@@ -1,0 +1,277 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Features.Eval;
+using DndMcpAICsharpFun.Features.Eval.Runner;
+using DndMcpAICsharpFun.Infrastructure.Ollama;
+using DndMcpAICsharpFun.Tests.Admin;
+using DndMcpAICsharpFun.Tests.Persistence;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+
+namespace DndMcpAICsharpFun.Tests.Eval;
+
+[Collection("postgres")]
+public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private string _dir = null!;
+    private readonly FakeUserStatus _status = new();
+    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 14, 10, 0, 0, TimeSpan.Zero));
+    private EvalRunRepository _repo = null!;
+    private EvalRunService _svc = null!;
+    private EvalRunWorker _worker = null!;
+    private FakeClient _client = null!;
+    private ServiceProvider _provider = null!;
+
+    private sealed class FakeClient : IEvalTurnClient
+    {
+        public Func<string, int, CancellationToken, Task<TurnDto>> OnTurn { get; set; } = (_, _, _) => Task.FromResult(Pass());
+        public int Calls;
+
+        public Task<TurnDto> RunAsync(string prompt, CancellationToken ct, IReadOnlyList<(string Role, string Text)>? history = null) =>
+            OnTurn(prompt, Interlocked.Increment(ref Calls), ct);
+    }
+
+    private static TurnDto Pass() => new("m", "x", ["get_entity"], [new ToolCallDto("get_entity", "{}", "r", null)], 5);
+
+    private static TurnDto Fail() => new("m", "nope", ["get_entity"], [new ToolCallDto("get_entity", "{}", "r", null)], 5);
+
+    public async ValueTask InitializeAsync()
+    {
+        await pg.ResetAsync();
+        _dir = Path.Combine(Path.GetTempPath(), "eval-worker-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_dir);
+        _client = new FakeClient();
+        _repo = new EvalRunRepository(new TestDb(pg));
+        var options = Options.Create(new EvalOptions { CasesDir = _dir, ReportsDir = _dir });
+        var importer = new EvalReportImporter(_repo, options, NullLogger<EvalReportImporter>.Instance);
+        _svc = new EvalRunService(
+            _repo, importer, _status, options,
+            Options.Create(new OllamaOptions { ChatModel = "test-model" }), _clock, NullLogger<EvalRunService>.Instance);
+        var services = new ServiceCollection();
+        services.AddSingleton<IEvalTurnClient>(_client);
+        _provider = services.BuildServiceProvider();
+        _worker = new EvalRunWorker(
+            _svc, _repo, importer, _provider.GetRequiredService<IServiceScopeFactory>(), _clock, NullLogger<EvalRunWorker>.Instance);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _provider.DisposeAsync();
+        if (Directory.Exists(_dir))
+            Directory.Delete(_dir, true);
+    }
+
+    private void WriteCases(int count)
+    {
+        var cases = Enumerable.Range(0, count).Select(i =>
+            $$"""{"id":"c{{i}}","category":"rules","prompt":"p{{i}}","expectedTools":["get_entity"],"answerFacts":[{"variants":["x"]}]}""");
+        File.WriteAllText(Path.Combine(_dir, "reference.json"), "[" + string.Join(",", cases) + "]");
+    }
+
+    private async Task<EvalRunRequest> StartAsync()
+    {
+        var r = await _svc.StartAsync(EvalSet.Reference, 1, Ct);
+        r.Started.Should().BeTrue(r.Message);
+        _svc.Requests.TryRead(out var req).Should().BeTrue();
+        return req!;
+    }
+
+    private async Task<int> CaseRowCount()
+    {
+        await using var db = new TestDb(pg).CreateDbContext();
+        return await db.EvalCaseResults.CountAsync(Ct);
+    }
+
+    private async Task<EvalRun> OnlyRun()
+    {
+        await using var db = new TestDb(pg).CreateDbContext();
+        return await db.EvalRuns.AsNoTracking().Include(r => r.Cases).SingleAsync(Ct);
+    }
+
+    private static string ReportJson() =>
+        """{"mode":"full","model":"m1","utcTimestamp":"2026-11-25T13:51:04Z","seed":1,"books":[],"caseSetHash":"abc","cases":[{"id":"a","category":"rules","tag":"manual","passes":1,"runs":1,"passed":true,"outcomes":["pass"]}],"passedByCategory":{},"totalByCategory":{},"infraErrors":0}""";
+
+    [Fact]
+    public async Task Completed_run_stores_passed_total_and_one_case_row_per_question()
+    {
+        WriteCases(3);
+        _client.OnTurn = (prompt, _, _) => Task.FromResult(prompt == "p1" ? Fail() : Pass());
+        var req = await StartAsync();
+
+        await _worker.ExecuteRunAsync(req, Ct);
+
+        var run = await OnlyRun();
+        run.Status.Should().Be(EvalRunStatus.Completed);
+        run.Passed.Should().Be(2);
+        run.Total.Should().Be(3);
+        run.InfraErrors.Should().Be(0);
+        run.CaseSetHash.Should().NotBeNullOrEmpty();
+        run.FinishedAt.Should().Be(_clock.GetUtcNow());
+        run.Cases.Should().HaveCount(3);
+        var failed = run.Cases.Single(c => !c.Passed);
+        failed.CaseId.Should().Be("c1");
+        failed.Outcomes.Should().Equal("wrong-answer");
+        failed.Detail.Should().NotBeNullOrEmpty();
+        _svc.IsRunning.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Each_case_is_persisted_as_it_finishes()
+    {
+        WriteCases(3);
+        var seen = new List<int>();
+        _client.OnTurn = async (_, n, _) =>
+        {
+            seen.Add(await CaseRowCount());
+            return Pass();
+        };
+        var req = await StartAsync();
+
+        await _worker.ExecuteRunAsync(req, Ct);
+
+        // Turn 1 is case 0 (the pre-flight), turn 2 is case 1, turn 3 is case 2.
+        seen.Should().Equal(0, 1, 2);
+        (await CaseRowCount()).Should().Be(3);
+    }
+
+    [Fact]
+    public async Task Cancel_after_two_of_five_stores_Cancelled_with_two_case_rows()
+    {
+        WriteCases(5);
+        _client.OnTurn = async (_, n, ct) =>
+        {
+            if (n == 3)
+            {
+                await _svc.CancelAsync(1);
+                ct.ThrowIfCancellationRequested();
+            }
+            return Pass();
+        };
+        var req = await StartAsync();
+
+        await _worker.ExecuteRunAsync(req, Ct);
+
+        var run = await OnlyRun();
+        run.Status.Should().Be(EvalRunStatus.Cancelled);
+        run.Cases.Should().HaveCount(2);
+        run.Passed.Should().Be(2);
+        run.Total.Should().Be(2);
+        _svc.IsRunning.Should().BeFalse();
+        _svc.Last!.Value.Status.Should().Be(EvalRunStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task Host_shutdown_stores_Interrupted()
+    {
+        WriteCases(3);
+        using var stopping = new CancellationTokenSource();
+        _client.OnTurn = (_, n, ct) =>
+        {
+            if (n == 2)
+            {
+                stopping.Cancel();
+                ct.ThrowIfCancellationRequested();
+            }
+            return Task.FromResult(Pass());
+        };
+        var req = await StartAsync();
+
+        await _worker.ExecuteRunAsync(req, stopping.Token);
+
+        var run = await OnlyRun();
+        run.Status.Should().Be(EvalRunStatus.Interrupted);
+        run.Cases.Should().HaveCount(1);
+        _svc.IsRunning.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Infra_exception_on_preflight_stores_Failed_with_the_message()
+    {
+        WriteCases(2);
+        _client.OnTurn = (_, _, _) => throw new InvalidOperationException("ollama is down");
+        var req = await StartAsync();
+
+        await _worker.ExecuteRunAsync(req, Ct);
+
+        var run = await OnlyRun();
+        run.Status.Should().Be(EvalRunStatus.Failed);
+        run.Error.Should().Contain("Pre-flight failed: ollama is down");
+        run.Cases.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Startup_marks_leftover_Running_rows_Interrupted()
+    {
+        var id = await _repo.CreateRunAsync(EvalSet.Core, EvalRunSource.App, "m", 1, _clock.GetUtcNow(), Ct);
+
+        await _worker.StartupAsync(Ct);
+
+        var run = await OnlyRun();
+        run.Id.Should().Be(id);
+        run.Status.Should().Be(EvalRunStatus.Interrupted);
+        run.FinishedAt.Should().Be(_clock.GetUtcNow());
+    }
+
+    [Fact]
+    public async Task Startup_imports_reports_only_when_there_are_no_runs()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "reference"));
+        File.WriteAllText(Path.Combine(_dir, "reference", "r1-full.json"), ReportJson());
+
+        await _worker.StartupAsync(Ct);
+        await using (var db = new TestDb(pg).CreateDbContext())
+            (await db.EvalRuns.CountAsync(Ct)).Should().Be(1);
+
+        await pg.ResetAsync();
+        var id = await _repo.CreateRunAsync(EvalSet.Core, EvalRunSource.App, "m", 1, _clock.GetUtcNow(), Ct);
+        await _repo.FinishRunAsync(id, EvalRunStatus.Completed, 0, 0, 0, null, null, _clock.GetUtcNow(), Ct);
+
+        await _worker.StartupAsync(Ct);
+
+        await using var db2 = new TestDb(pg).CreateDbContext();
+        (await db2.EvalRuns.CountAsync(Ct)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Progress_snapshot_counts_done_and_passed_and_clears_after_completion()
+    {
+        WriteCases(3);
+        var snapshots = new List<EvalProgressSnapshot?>();
+        _client.OnTurn = (prompt, _, _) =>
+        {
+            snapshots.Add(_svc.Current);
+            return Task.FromResult(prompt == "p0" ? Pass() : Fail());
+        };
+        var req = await StartAsync();
+
+        await _worker.ExecuteRunAsync(req, Ct);
+
+        snapshots[1]!.Done.Should().Be(1);
+        snapshots[1]!.Passed.Should().Be(1);
+        snapshots[2]!.Done.Should().Be(2);
+        snapshots[2]!.Passed.Should().Be(1);
+        _svc.Current.Should().BeNull();
+        _svc.Last!.Value.Status.Should().Be(EvalRunStatus.Completed);
+        _svc.Last.Value.Passed.Should().Be(1);
+        _svc.Last.Value.Total.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task Gate_is_released_after_failure_so_the_next_start_is_accepted()
+    {
+        WriteCases(2);
+        _client.OnTurn = (_, _, _) => throw new InvalidOperationException("down");
+        var req = await StartAsync();
+
+        await _worker.ExecuteRunAsync(req, Ct);
+
+        _svc.IsRunning.Should().BeFalse();
+        var next = await _svc.StartAsync(EvalSet.Reference, 1, Ct);
+        next.Started.Should().BeTrue();
+    }
+}

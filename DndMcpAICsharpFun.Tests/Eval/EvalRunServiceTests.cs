@@ -191,4 +191,39 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         _svc.Requests.TryRead(out _);
         (await _svc.StartAsync(EvalSet.Reference, 1, Ct)).Started.Should().BeTrue();
     }
+
+    [Fact]
+    public async Task Failure_after_the_row_is_created_marks_that_row_Failed_and_releases_the_gate()
+    {
+        WriteCases("reference.json", 1);
+        var first = await _svc.StartAsync(EvalSet.Reference, 1, Ct);
+        // Release the gate without draining the queue, so the next queue write fails after its row exists.
+        await _svc.CompleteAsync(first.RunId!.Value, EvalRunStatus.Completed, null);
+
+        var act = () => _svc.StartAsync(EvalSet.Reference, 1, Ct);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        var rows = await Rows();
+        rows.Should().HaveCount(2);
+        var orphan = rows.Single(r => r.Id != first.RunId);
+        orphan.Status.Should().Be(EvalRunStatus.Failed);
+        orphan.Error.Should().Contain("queue is full");
+        orphan.FinishedAt.Should().Be(_clock.GetUtcNow());
+        _svc.IsRunning.Should().BeFalse();
+        _svc.Current.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Malformed_cases_file_is_refused_with_a_readable_message_and_creates_no_row()
+    {
+        File.WriteAllText(Path.Combine(_dir, "reference.json"), "[{\"id\":\"a\"");
+
+        var r = await _svc.StartAsync(EvalSet.Reference, 1, Ct);
+
+        r.Started.Should().BeFalse();
+        r.Message.Should().StartWith("cases file is not valid:");
+        (await Rows()).Should().BeEmpty();
+        _svc.IsRunning.Should().BeFalse();
+        _svc.Preview(EvalSet.Reference).Error.Should().StartWith("cases file is not valid:");
+    }
 }

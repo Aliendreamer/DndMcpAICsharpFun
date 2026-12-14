@@ -12,6 +12,7 @@ internal static class EvalExtensions
         services.AddSingleton<EvalReportImporter>();
         services.AddScoped<IEvalTurnClient, InProcessEvalTurnClient>();
         services.AddSingleton<EvalRunService>();
+        services.AddHostedService(sp => ActivatorUtilities.CreateInstance<EvalRunWorker>(sp));
         return services;
     }
 }
