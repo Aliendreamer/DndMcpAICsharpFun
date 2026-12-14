@@ -1,0 +1,86 @@
+## ADDED Requirements
+
+### Requirement: Campaigns have members with roles
+
+A campaign SHALL have exactly one Owner (its creator) and any number of members, each with one role: Co-DM, Player or
+Viewer. Only the Owner SHALL invite, change roles, remove members, change settings, books or visibility, and delete the
+campaign. A member MAY leave; the Owner SHALL NOT leave.
+
+#### Scenario: Owner invites a player by email
+- **WHEN** the Owner enters the exact email of an active account and the role Player
+- **THEN** that user sees the invite on their Campaigns page and sees nothing else of the campaign until they accept
+
+#### Scenario: No user list
+- **WHEN** the Owner enters an email that matches no active account
+- **THEN** no invite is made and no other account is revealed
+
+### Requirement: Roles decide what a member sees and changes
+
+The app and the database SHALL apply the permission matrix in design.md: Co-DM sees everything and changes party,
+notes, Bastion turns and the table but not settings or members; a Player sees the party and shared notes and changes
+only their own hero, Bastion, notes and dice rolls; a Viewer only reads. The database SHALL enforce the same rules with
+row-level security, so a query bug cannot return another user's rows.
+
+#### Scenario: A player cannot change another player's hero
+- **WHEN** a Player tries to save a change to another member's hero, through a page, chat, MCP or a direct query
+- **THEN** nothing changes and the hero is treated as not found
+
+#### Scenario: The database refuses what the app would refuse
+- **WHEN** a repository query for a campaign the user is not a member of runs on the app's database role
+- **THEN** Postgres returns no rows for that campaign
+
+### Requirement: Public campaigns can be watched by anyone signed in
+
+A campaign SHALL be private by default. When the Owner makes it public, every signed-in user SHALL be able to find it in
+a "Public campaigns" list and read its party, heroes, Bastions and Everyone notes, but not its members or other notes.
+Players SHALL be warned before accepting an invite to a public campaign and SHALL see a notice when a campaign they are
+in becomes public.
+
+#### Scenario: A stranger opens a public campaign
+- **WHEN** a signed-in user who is not a member opens a public campaign
+- **THEN** they see it read-only and see no member list, DMs notes or Private notes
+
+#### Scenario: A private campaign stays hidden
+- **WHEN** a non-member opens a private campaign's address
+- **THEN** it is shown as not found
+
+### Requirement: Notes have a visibility
+
+Each note SHALL be Private (author only), DMs (author, Owner and Co-DM) or Everyone. Anyone MAY set any visibility on
+their own notes. The default SHALL be DMs for Owner and Co-DM and Private for a Player. The Owner SHALL NOT see a
+Co-DM's Private notes.
+
+#### Scenario: A player's private note
+- **WHEN** a Player writes a Private note
+- **THEN** only that player sees it, not the Owner or Co-DM
+
+### Requirement: Players bring their own heroes and Bastions
+
+A Player, Co-DM or Owner SHALL be able to move their own practice hero, or their own Bastion in a campaign that uses
+Bastions, into a campaign of the same edition. It SHALL stay owned by them. When they leave, are removed or become a
+Viewer, their heroes and Bastions SHALL return to them, leave any running combat, and lose links from other members'
+Bastions.
+
+#### Scenario: A removed player keeps their hero
+- **WHEN** the Owner removes a Player whose hero is in the campaign
+- **THEN** the hero becomes that player's practice hero again
+
+### Requirement: An orphaned campaign freezes
+
+When the Owner's account is hard-deleted, each campaign they own SHALL become archived: nothing in it, including the
+members' heroes and Bastions, can be changed or taken out, and it shows an archived banner. Members MAY leave it. Only an
+admin MAY delete an archived campaign, and only after it has been archived for more than a year. An archived campaign
+with no members left SHALL be removed by the daily purge.
+
+#### Scenario: A frozen hero
+- **WHEN** a Player tries to move their hero out of an archived campaign
+- **THEN** the move is refused
+
+### Requirement: Admins can read every campaign
+
+A user with the `dnd-admin` role SHALL be able to read every campaign, including private ones, and SHALL NOT be able to
+change any campaign data through that role.
+
+#### Scenario: Admin opens a private campaign
+- **WHEN** an admin who is not a member opens a private campaign
+- **THEN** it is shown read-only
