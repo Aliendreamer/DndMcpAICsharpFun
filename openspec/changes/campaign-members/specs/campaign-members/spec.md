@@ -59,11 +59,17 @@ Co-DM's Private notes.
 A Player, Co-DM or Owner SHALL be able to move their own practice hero, or their own Bastion in a campaign that uses
 Bastions, into a campaign of the same edition. It SHALL stay owned by them. When they leave, are removed or become a
 Viewer, their heroes and Bastions SHALL return to them, leave any running combat, and lose links from other members'
-Bastions.
+Bastions. When the Owner deletes the campaign, every other member's heroes and Bastions SHALL return to
+them the same way.
 
 #### Scenario: A removed player keeps their hero
 - **WHEN** the Owner removes a Player whose hero is in the campaign
 - **THEN** the hero becomes that player's practice hero again
+
+#### Scenario: Deleting a campaign returns the members' heroes
+- **WHEN** the Owner deletes a campaign in which a Player has a hero and a Bastion
+- **THEN** the Player's hero becomes their practice hero again and their Bastion becomes unassigned, while the Owner's
+  own heroes are deleted with the campaign
 
 ### Requirement: An orphaned campaign freezes
 
