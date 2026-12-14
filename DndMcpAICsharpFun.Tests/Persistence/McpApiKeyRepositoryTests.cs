@@ -30,6 +30,7 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task CreateAsync_ReturnsPlaintext_StoresOnlyHash()
     {
+        using var asA = pg.Session.RunAsUser(_userA);
         var (key, plaintext) = await _repo.CreateAsync(_userA, "laptop");
 
         plaintext.Should().StartWith("dndmcp_");
@@ -48,6 +49,7 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task FindActiveByPlaintextAsync_FindsKey_ThenNullAfterRevoke()
     {
+        using var asA = pg.Session.RunAsUser(_userA);
         var (key, plaintext) = await _repo.CreateAsync(_userA, "k");
 
         (await _repo.FindActiveByPlaintextAsync(plaintext))!.Id.Should().Be(key.Id);
@@ -60,9 +62,11 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task RevokeAsync_OtherUser_ReturnsFalse_KeyStaysActive()
     {
+        using var asA = pg.Session.RunAsUser(_userA);
         var (key, plaintext) = await _repo.CreateAsync(_userA, "k");
 
-        (await _repo.RevokeAsync(key.Id, _userB)).Should().BeFalse();
+        using (pg.Session.RunAsUser(_userB))
+            (await _repo.RevokeAsync(key.Id, _userB)).Should().BeFalse();
 
         (await _repo.FindActiveByPlaintextAsync(plaintext)).Should().NotBeNull();
     }
@@ -70,8 +74,10 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task ListAsync_OnlyOwnKeys_NewestFirst_IncludesRevoked()
     {
+        using var asA = pg.Session.RunAsUser(_userA);
         var (first, _) = await _repo.CreateAsync(_userA, "first");
-        await _repo.CreateAsync(_userB, "other");
+        using (pg.Session.RunAsUser(_userB))
+            await _repo.CreateAsync(_userB, "other");
         var (second, _) = await _repo.CreateAsync(_userA, "second");
         await _repo.RevokeAsync(first.Id, _userA);
 
@@ -85,6 +91,7 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task TouchAsync_TwiceWithinAMinute_WritesOnce()
     {
+        using var asA = pg.Session.RunAsUser(_userA);
         var (key, _) = await _repo.CreateAsync(_userA, "k");
 
         await _repo.TouchAsync(key.Id);
@@ -101,6 +108,7 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task TouchAsync_WhenOlderThanAMinute_Updates()
     {
+        using var asA = pg.Session.RunAsUser(_userA);
         var (key, _) = await _repo.CreateAsync(_userA, "k");
         await using (var db = pg.NewContext())
         {
@@ -117,6 +125,7 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Touch_WithinInterval_DoesNotRewrite()
     {
+        using var asA = pg.Session.RunAsUser(_userA);
         var (key, _) = await _repo.CreateAsync(_userA, "k");
         await _repo.TouchAsync(key.Id);
         var first = _clock.GetUtcNow();
@@ -130,6 +139,7 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Touch_AtExactlyInterval_Rewrites()
     {
+        using var asA = pg.Session.RunAsUser(_userA);
         var (key, _) = await _repo.CreateAsync(_userA, "k");
         await _repo.TouchAsync(key.Id);
 
@@ -142,6 +152,7 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task CreateKey_CreatedAtIsClockNow()
     {
+        using var asA = pg.Session.RunAsUser(_userA);
         var (key, _) = await _repo.CreateAsync(_userA, "k");
 
         key.CreatedAt.Should().Be(_clock.GetUtcNow());
@@ -151,6 +162,7 @@ public sealed class McpApiKeyRepositoryTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task RevokeKey_RevokedAtIsClockNow()
     {
+        using var asA = pg.Session.RunAsUser(_userA);
         var (key, _) = await _repo.CreateAsync(_userA, "k");
         _clock.Advance(TimeSpan.FromHours(2));
 

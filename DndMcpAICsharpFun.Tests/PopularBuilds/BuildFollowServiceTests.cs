@@ -27,8 +27,14 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
 
     private static PopularBuild Build(string slug, string edition = "2014", params ProgressionStep[] rows) => new()
     {
-        Slug = slug, Name = slug, Edition = edition, Classes = ["Fighter", "Rogue"], Summary = "s", HowItWorks = "h",
-        SourceTitle = "t", SourceUrl = "https://example.com/x",
+        Slug = slug,
+        Name = slug,
+        Edition = edition,
+        Classes = ["Fighter", "Rogue"],
+        Summary = "s",
+        HowItWorks = "h",
+        SourceTitle = "t",
+        SourceUrl = "https://example.com/x",
         Progression = rows.Length > 0 ? [.. rows]
             : [new(1, "Fighter", 1, "g"), new(2, "Fighter", 2, "g"), new(3, "Fighter", 3, "g")],
     };
@@ -46,6 +52,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Link_SameEdition_StoresLink_AndStatusIsOnBuild()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await AddBuildAsync(Build("a"));
         var h = await HeroAsync(Sheet((1, "Fighter"), (2, "Fighter")));
 
@@ -60,6 +67,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Link_ThenUnlink_Owner_ClearsLink()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await AddBuildAsync(Build("a"));
         var h = await HeroAsync(Sheet((1, "Fighter")));
         await Service().LinkAsync(h, Owner, b, Ct);
@@ -73,6 +81,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Link_OtherEdition_Refused_NothingStored()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await AddBuildAsync(Build("a", "2024"));
         var h = await HeroAsync(Sheet((1, "Fighter")));
 
@@ -85,6 +94,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Link_UnknownBuild_ReturnsErrorNotThrow()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var h = await HeroAsync(Sheet((1, "Fighter")));
 
         var error = await Service().LinkAsync(h, Owner, 99999, Ct);
@@ -96,6 +106,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Link_OtherUsersHero_Refused()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await AddBuildAsync(Build("a"));
         var h = await HeroAsync(Sheet((1, "Fighter")), user: Owner);
 
@@ -108,6 +119,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Unlink_OtherUsersHero_ChangesNothing()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await AddBuildAsync(Build("a"));
         var h = await HeroAsync(Sheet((1, "Fighter")));
         await Service().LinkAsync(h, Owner, b, Ct);
@@ -120,6 +132,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Link_NeverChangesHeroLevels()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await AddBuildAsync(Build("a"));
         var h = await HeroAsync(Sheet((1, "Fighter"), (2, "Rogue")));
         var before = (await _heroes.GetForUserAsync(h, Owner))!.Value.Hero.LatestSnapshot!;
@@ -136,6 +149,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Compare_LevelFourHeroLeftBuildAtThree_ReportsOffSince3_AndLinksNothing()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await AddBuildAsync(Build("a", "2014",
             new(1, "Fighter", 1, "g"), new(2, "Fighter", 2, "g"), new(3, "Fighter", 3, "g"), new(4, "Fighter", 4, "g")));
         var h = await HeroAsync(Sheet((1, "Fighter"), (2, "Fighter"), (3, "Rogue"), (4, "Rogue")));
@@ -150,6 +164,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Compare_MatchingHero_OffSinceNull()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await AddBuildAsync(Build("a"));
         var h = await HeroAsync(Sheet((1, "Fighter"), (2, "Fighter")));
 
@@ -161,6 +176,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Status_BuildEditedAfterLevelSaved_ReportsOffSinceFive_LevelsUnchanged()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var rows = Enumerable.Range(1, 5).Select(l => new ProgressionStep(l, "Fighter", l, "g")).ToArray();
         var build = Build("a", "2014", rows);
         var b = await AddBuildAsync(build);
@@ -181,6 +197,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Status_HeroMovedToOtherEditionCampaign_IsOtherEdition_AndGuidanceIsNull()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await AddBuildAsync(Build("a", "2014"));
         var h = await HeroAsync(Sheet((1, "Fighter")), DndVersion.Edition2014);
         await Service().LinkAsync(h, Owner, b, Ct);
@@ -198,6 +215,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Guidance_LevelWithoutRow_ReturnsBuildWithNullRow()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await AddBuildAsync(Build("a"));
         var h = await HeroAsync(Sheet((1, "Fighter")));
         await Service().LinkAsync(h, Owner, b, Ct);
@@ -212,6 +230,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Guidance_NotLinked_ReturnsNull()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var h = await HeroAsync(Sheet((1, "Fighter")));
         (await Service().GuidanceAsync(h, Owner, 1, Ct)).Should().BeNull();
     }
@@ -219,6 +238,7 @@ public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Guidance_BuildDeleted_ReturnsNull()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await AddBuildAsync(Build("a"));
         var h = await HeroAsync(Sheet((1, "Fighter")));
         await Service().LinkAsync(h, Owner, b, Ct);

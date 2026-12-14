@@ -36,5 +36,15 @@ public static class DbRoleGuard
             throw new InvalidOperationException(
                 $"Postgres__AppUser '{options.AppUser}' is a superuser or has BYPASSRLS; row-level security would not apply. " +
                 "Use a plain role (NOSUPERUSER NOBYPASSRLS).");
+        await reader.CloseAsync();
+
+        // A member of the table-owner role can SET ROLE to it and step out of row-level security.
+        await using var member = new NpgsqlCommand(
+            "SELECT t.tableowner FROM pg_tables t WHERE t.schemaname = 'public' AND t.tablename = 'Campaigns' " +
+            "AND pg_has_role(current_user, t.tableowner, 'USAGE')", conn);
+        if (await member.ExecuteScalarAsync(ct) is string ownerRole)
+            throw new InvalidOperationException(
+                $"Postgres__AppUser '{options.AppUser}' is a member of the table-owner role '{ownerRole}'; " +
+                "it could switch to the owner and bypass row-level security. Revoke that membership.");
     }
 }

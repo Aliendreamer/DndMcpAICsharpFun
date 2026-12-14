@@ -22,9 +22,11 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CreateAndGetAll_ReturnsOnlyUserCampaigns()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.CreateAsync(1, "Campaign A", "desc");
         await _repo.CreateAsync(1, "Campaign B", "");
-        await _repo.CreateAsync(2, "Other User", "");
+        using (pg.Session.RunAsUser(2))
+            await _repo.CreateAsync(2, "Other User", "");
 
         var campaigns = await _repo.GetAllAsync(1);
 
@@ -35,6 +37,7 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CreateAsync_adds_the_owner_membership()
     {
+        using var _ = pg.Session.RunAsUser(5);
         var id = await _repo.CreateAsync(5, "Owned", "");
 
         await using var db = pg.NewContext();
@@ -52,6 +55,7 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task GetById_ReturnsNull_ForWrongUser()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(1, "Secret", "");
 
         var result = await _repo.GetByIdAsync(id, 2);
@@ -62,6 +66,7 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task GetById_ReturnsCorrectFields()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(1, "My Campaign", "D&D adventure");
 
         var result = await _repo.GetByIdAsync(id, 1);
@@ -74,6 +79,7 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Delete_RemovesCampaignAndHeroes()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(1, "ToDelete", "");
         await _heroes.CreateAsync(id, "Hero");
 
@@ -86,6 +92,7 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task GetAll_IncludesHeroCount()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(1, "Party", "");
         await _heroes.CreateAsync(id, "A");
         await _heroes.CreateAsync(id, "B");
@@ -101,6 +108,7 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Delete_RemovesOnlyItsOwnChatTurns()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var deletedCampaignId = await _repo.CreateAsync(1, "ToDelete", "");
         var keptCampaignId = await _repo.CreateAsync(1, "Kept", "");
 
@@ -118,6 +126,7 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task SetUsesBastions_Own2024Ok_2014AndOtherUserRefused()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var c2024 = await _repo.CreateAsync(1, "New", "", null, DndVersion.Edition2024);
         var c2014 = await _repo.CreateAsync(1, "Old", "", null, DndVersion.Edition2014);
 

@@ -50,6 +50,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task ClassFeatures_2024_reads_phb24_table_not_ambiguous()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await SeedBookTablesAsync("PHB", "Edition2014", "phb14.table.wizard");
         await SeedBookTablesAsync("XPHB", "Edition2024", "phb24.table.wizard");
         var (id, svc) = await HeroAsync(DndVersion.Edition2024, Wizard(5));
@@ -65,6 +66,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task ClassFeatures_2014_still_reads_phb14_table_when_phb24_present()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await SeedBookTablesAsync("PHB", "Edition2014", "phb14.table.wizard");
         await SeedBookTablesAsync("XPHB", "Edition2024", "phb24.table.wizard");
         var (id, svc) = await HeroAsync(DndVersion.Edition2014, Wizard(5));
@@ -79,6 +81,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task ClassFeatures_2024_without_phb24_table_is_not_found_even_if_2014_exists()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await SeedBookTablesAsync("PHB", "Edition2014", "phb14.table.wizard");
         var (id, svc) = await HeroAsync(DndVersion.Edition2024, Wizard(5));
 
@@ -91,6 +94,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task SpellSlots_2024_reads_the_2024_table()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await new MulticlassSlotTableSeeder(new TestDb(pg)).SeedAsync(TestContext.Current.CancellationToken);
         // 2024 Paladin L2 has slots (Spellcasting from L1); 2014 Paladin L1 has none -> proves the 2024 half-caster table.
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Paladin", Level = 2 }] };
@@ -107,6 +111,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task SpellCount_2024_reads_cantrips_and_prepared_spells_from_the_phb24_row()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await SeedBookTablesAsync("XPHB", "Edition2024", "phb24.table.wizard");
         var sheet = new CharacterSheet
         {
@@ -125,6 +130,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task ClassResources_2024_do_not_list_cantrips_or_prepared_spells()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await SeedBookTablesAsync("XPHB", "Edition2024", "phb24.table.bard");
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Bard", Level = 5 }] };
         var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);
@@ -145,6 +151,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
     [InlineData(17, "4d10")]
     public async Task BreathWeapon_2024_dice_by_level_and_dc(int level, string dice)
     {
+        using var _ = pg.Session.RunAsUser(1);
         var sheet = new CharacterSheet
         {
             Classes = [new ClassLevel { Class = "Fighter", Level = level }],
@@ -174,6 +181,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
     [InlineData("Brass", "Fire")]
     public async Task BreathWeapon_2024_damage_type_from_ancestry(string ancestry, string type)
     {
+        using var _ = pg.Session.RunAsUser(1);
         var sheet = new CharacterSheet
         {
             Classes = [new ClassLevel { Class = "Fighter", Level = 3 }],
@@ -192,6 +200,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
     [InlineData("phb24.choiceset.draconic-ancestry:Silver Dragon", "Cold")]
     public async Task BreathWeapon_2024_parses_suffix_and_choiceset_key_forms(string ancestry, string type)
     {
+        using var _ = pg.Session.RunAsUser(1);
         var sheet = new CharacterSheet
         {
             Classes = [new ClassLevel { Class = "Fighter", Level = 3 }],
@@ -208,6 +217,7 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task SubclassSpells_2024_hero_with_a_2014_only_subclass_is_not_found()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await SeedBookTablesAsync("PHB", "Edition2014", "phb14.table.life-domain-spells");
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Cleric", Level = 5, Subclass = "Life Domain" }] };
         var (id, svc) = await HeroAsync(DndVersion.Edition2024, sheet);

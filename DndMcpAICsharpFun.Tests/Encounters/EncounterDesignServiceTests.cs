@@ -62,6 +62,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
 
     private async Task<long> SeedCampaignWithHeroLevelAsync(long userId, int level)
     {
+        using var asOwner = pg.Session.RunAsUser(userId);
         var campaignId = await _campaigns.CreateAsync(userId, "Campaign", "desc");
         var heroId = await _heroes.CreateAsync(campaignId, "Hero");
         var sheet = new CharacterSheet();
@@ -73,6 +74,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task BuildForUserAsync_resolves_the_party_from_the_owned_campaigns_hero_levels()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var source = new CapturingMonsterSource();
         var service = BuildService(source: source);
         var campaignId = await SeedCampaignWithHeroLevelAsync(userId: 1, level: 8);
@@ -93,6 +95,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task PartyLevels_override_wins_over_the_campaigns_heroes()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var source = new CapturingMonsterSource();
         var service = BuildService(source: source);
         var campaignId = await SeedCampaignWithHeroLevelAsync(userId: 1, level: 8);
@@ -109,6 +112,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task BuildForUserAsync_forwards_an_explicit_crLte_and_crGte_overriding_the_default_derivation()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var source = new CapturingMonsterSource();
         var service = BuildService(source: source);
         var campaignId = await SeedCampaignWithHeroLevelAsync(userId: 1, level: 8);
@@ -128,6 +132,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task BuildForUserAsync_throws_when_the_campaign_is_owned_by_a_different_user()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var source = new CapturingMonsterSource();
         var service = BuildService(source: source);
         var campaignId = await SeedCampaignWithHeroLevelAsync(userId: 2, level: 20); // decoy owner
@@ -145,6 +150,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task BuildForUserAsync_throws_when_the_campaign_does_not_exist()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var service = BuildService();
 
         var act = () => service.BuildForUserAsync(
@@ -157,6 +163,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task RateForUserAsync_throws_when_the_campaign_is_owned_by_a_different_user()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var service = BuildService();
         var campaignId = await SeedCampaignWithHeroLevelAsync(userId: 2, level: 20);
 
@@ -169,6 +176,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task RateForUserAsync_throws_when_the_campaign_does_not_exist()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var service = BuildService();
 
         var act = () => service.RateForUserAsync(
@@ -180,6 +188,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task Neither_campaignId_nor_partyLevels_throws_ArgumentException()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var service = BuildService();
 
         var rateAct = () => service.RateForUserAsync(
@@ -195,6 +204,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task Empty_partyLevels_falls_back_to_campaignId_rather_than_treating_it_as_an_override()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var source = new CapturingMonsterSource();
         var service = BuildService(source: source);
         var campaignId = await SeedCampaignWithHeroLevelAsync(userId: 1, level: 8);
@@ -209,6 +219,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task Owned_campaign_with_zero_heroes_throws_ArgumentException_instead_of_a_confident_wrong_rating()
     {
+        using var _ = pg.Session.RunAsUser(1);
         // Regression for the empty-party bug: PartyBudget([]) is all-zero and Classify's >=
         // comparisons then rate EVERY encounter as Deadly/2014 (or Hard/2024) — a silently wrong,
         // confidently-reported rating instead of the "missing party" error this should be.
@@ -228,6 +239,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task BuildForUserAsync_clamps_a_2024_Deadly_target_down_to_Hard_the_top_2024_band()
     {
+        using var _ = pg.Session.RunAsUser(1);
         // 2024 has no Deadly band (EncounterMath.Classify never returns Deadly for Edition2024),
         // so an unclamped Deadly target would loop until MaxMonsters/candidates ran out and report
         // a misleading "only N candidates" scarcity note. With the clamp, the build targets Hard
@@ -263,6 +275,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task RateForUserAsync_resolves_a_monster_by_id_and_reflects_its_xp()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var search = Substitute.For<IEntityRetrievalService>();
         search.GetByIdAsync("mm.monster.ogre", Arg.Any<CancellationToken>())
             .Returns(FullResultWithCr("mm.monster.ogre", "Ogre", "3"));
@@ -278,6 +291,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task RateForUserAsync_throws_ArgumentException_when_the_monster_is_unresolvable()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var search = Substitute.For<IEntityRetrievalService>();
         search.GetByIdAsync("nonexistent", Arg.Any<CancellationToken>()).Returns((EntityFullResult?)null);
         search.SearchDiagnosticAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>())
@@ -293,6 +307,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task RateForUserAsync_throws_ArgumentException_not_ArgumentOutOfRangeException_for_an_off_table_cr()
     {
+        using var _ = pg.Session.RunAsUser(1);
         // CR 3.5 parses fine via MonsterCr.TryRead/double.TryParse but is not one of the discrete
         // CrToXp table entries (0, 1/8, 1/4, 1/2, 1..30) — EncounterMath.CrToXp throws
         // ArgumentOutOfRangeException for it, which ResolveMonsterAsync must translate into the
@@ -312,6 +327,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task RateForUserAsync_expands_a_quantity_pair_into_repeated_refs_with_one_lookup()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var search = Substitute.For<IEntityRetrievalService>();
         search.GetByIdAsync("mm.monster.goblin", Arg.Any<CancellationToken>())
             .Returns(FullResultWithCr("mm.monster.goblin", "Goblin", "1/4"));
@@ -330,6 +346,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task RateForUserAsync_treats_a_non_positive_quantity_as_one()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var search = Substitute.For<IEntityRetrievalService>();
         search.GetByIdAsync("mm.monster.ogre", Arg.Any<CancellationToken>())
             .Returns(FullResultWithCr("mm.monster.ogre", "Ogre", "3"));
@@ -345,6 +362,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task RateForUserAsync_clamps_an_excessive_quantity_to_the_safety_maximum()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var search = Substitute.For<IEntityRetrievalService>();
         search.GetByIdAsync("mm.monster.rat", Arg.Any<CancellationToken>())
             .Returns(FullResultWithCr("mm.monster.rat", "Rat", "0"));

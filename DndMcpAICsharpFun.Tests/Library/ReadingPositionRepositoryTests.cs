@@ -32,6 +32,7 @@ public sealed class ReadingPositionRepositoryTests(PostgresFixture pg) : IAsyncL
     public async Task Get_is_null_before_any_save()
     {
         var user = await NewUserAsync();
+        using var _ = pg.Session.RunAsUser(user);
 
         (await Repo().GetAsync(user, "phb14", TestContext.Current.CancellationToken)).Should().BeNull();
     }
@@ -40,6 +41,7 @@ public sealed class ReadingPositionRepositoryTests(PostgresFixture pg) : IAsyncL
     public async Task Save_then_get()
     {
         var user = await NewUserAsync();
+        using var _ = pg.Session.RunAsUser(user);
         var repo = Repo();
 
         await repo.SaveAsync(user, "phb14", 42, TestContext.Current.CancellationToken);
@@ -51,6 +53,7 @@ public sealed class ReadingPositionRepositoryTests(PostgresFixture pg) : IAsyncL
     public async Task Saving_again_replaces()
     {
         var user = await NewUserAsync();
+        using var _ = pg.Session.RunAsUser(user);
         var repo = Repo();
         await repo.SaveAsync(user, "phb14", 42, TestContext.Current.CancellationToken);
         _time.Advance(TimeSpan.FromMinutes(5));
@@ -71,17 +74,22 @@ public sealed class ReadingPositionRepositoryTests(PostgresFixture pg) : IAsyncL
         var b = await NewUserAsync();
         var repo = Repo();
 
-        await repo.SaveAsync(a, "phb14", 10, TestContext.Current.CancellationToken);
-        await repo.SaveAsync(b, "phb14", 20, TestContext.Current.CancellationToken);
+        using (pg.Session.RunAsUser(a))
+            await repo.SaveAsync(a, "phb14", 10, TestContext.Current.CancellationToken);
+        using (pg.Session.RunAsUser(b))
+            await repo.SaveAsync(b, "phb14", 20, TestContext.Current.CancellationToken);
 
-        (await repo.GetAsync(a, "phb14", TestContext.Current.CancellationToken)).Should().Be(10);
-        (await repo.GetAsync(b, "phb14", TestContext.Current.CancellationToken)).Should().Be(20);
+        using (pg.Session.RunAsUser(a))
+            (await repo.GetAsync(a, "phb14", TestContext.Current.CancellationToken)).Should().Be(10);
+        using (pg.Session.RunAsUser(b))
+            (await repo.GetAsync(b, "phb14", TestContext.Current.CancellationToken)).Should().Be(20);
     }
 
     [Fact]
     public async Task Two_saves_at_once_leave_one_row()
     {
         var user = await NewUserAsync();
+        using var _ = pg.Session.RunAsUser(user);
         var ct = TestContext.Current.CancellationToken;
 
         await Task.WhenAll(Repo().SaveAsync(user, "phb14", 5, ct), Repo().SaveAsync(user, "phb14", 6, ct));

@@ -53,6 +53,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     [Fact]
     public async Task LoadHistory_restores_sources()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "q", CreatedAt = DateTime.UtcNow.AddMinutes(-2) });
         await _repo.AddAsync(new ChatTurn
         {
@@ -73,6 +74,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     [Fact]
     public async Task LoadHistory_restores_cards()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "q", CreatedAt = DateTime.UtcNow.AddMinutes(-2) });
         await _repo.AddAsync(new ChatTurn
         {
@@ -93,6 +95,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     [Fact]
     public async Task Notes_survive_a_reload()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await PersistTurnsAsync(12);
         await _repo.SaveNotesAsync(1, "Sera has Charisma 16", 8);
         var svc = NewService();
@@ -109,6 +112,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     [Fact]
     public async Task A_reload_past_the_load_cap_keeps_the_window_in_range()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await PersistTurnsAsync(60);
         await _repo.SaveNotesAsync(1, "Sera has Charisma 16", 50);
         var svc = NewService();
@@ -128,6 +132,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     [Fact]
     public async Task Clear_deletes_the_notes()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await PersistTurnsAsync(12);
         await _repo.SaveNotesAsync(1, "Sera has Charisma 16", 8);
         var svc = NewService();
@@ -144,6 +149,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     [Fact]
     public async Task Clear_while_notes_are_written_stores_no_notes()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var gated = new DndChatServiceTests.GatedChatClient("Pip is level 7");
         var svc = _factory.CreateService(
             _client,
@@ -165,6 +171,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     [Fact]
     public async Task ChatTurn_ChatService_StampedFromClock()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var repo = new ChatRepository(new TestDb(pg), new FakeTimeProvider(Stamp));
         var svc = _factory.CreateService(
             _client,
@@ -181,6 +188,7 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     [Fact]
     public async Task ChatNotes_SaveNotes_StampedFromClock()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var repo = new ChatRepository(new TestDb(pg), new FakeTimeProvider(Stamp));
 
         await repo.SaveNotesAsync(1, "first", 2);

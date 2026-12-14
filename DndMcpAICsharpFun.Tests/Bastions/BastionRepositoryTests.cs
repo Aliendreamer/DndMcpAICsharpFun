@@ -27,6 +27,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CreateListGet_AreScopedByUser()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await _bastions.CreateAsync(1, "Keep");
 
         b.TurnDays.Should().Be(7);
@@ -39,6 +40,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Save_RoundTripsJsonColumns_AndRefusesOtherUser()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await _bastions.CreateAsync(1, "Keep");
         b.Name = "Citadel";
         b.FunLevel = 9;
@@ -71,6 +73,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task OldLayoutJson_WithSpaceText_Loads_AndSavesAsText()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await _bastions.CreateAsync(1, "Keep");
         await using (var conn = new Npgsql.NpgsqlConnection(pg.Container.GetConnectionString()))
         {
@@ -98,14 +101,18 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Link_Refuses2014Hero_OtherUsersHero_AndOtherCampaignHero()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await _bastions.CreateAsync(1, "Keep");
         var old = await Practice(1, DndVersion.Edition2014);
-        var theirs = await Practice(2, DndVersion.Edition2024);
+        long theirs;
+        using (pg.Session.RunAsUser(2))
+            theirs = await Practice(2, DndVersion.Edition2024);
         var mine = await Practice(1, DndVersion.Edition2024);
 
         (await _bastions.LinkHeroAsync(b.Id, old, 1)).Should().Be(LinkResult.WrongEdition);
         (await _bastions.LinkHeroAsync(b.Id, theirs, 1)).Should().Be(LinkResult.NotFound);
-        (await _bastions.LinkHeroAsync(b.Id, mine, 2)).Should().Be(LinkResult.NotFound);
+        using (pg.Session.RunAsUser(2))
+            (await _bastions.LinkHeroAsync(b.Id, mine, 2)).Should().Be(LinkResult.NotFound);
         (await _bastions.LinkHeroAsync(b.Id, mine, 1)).Should().Be(LinkResult.Ok);
         (await _bastions.LinkHeroAsync(b.Id, mine, 1)).Should().Be(LinkResult.Ok);
         (await _bastions.ListHeroIdsAsync(b.Id, 1)).Should().Equal(mine);
@@ -125,16 +132,20 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task SetCampaign_Refuses2014Campaign_OtherUsers_AndForeignLinkedHeroes()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await _bastions.CreateAsync(1, "Keep");
         var c2014 = await _campaigns.CreateAsync(1, "Old", "", edition: DndVersion.Edition2014);
-        var theirs = await _campaigns.CreateAsync(2, "Theirs", "", edition: DndVersion.Edition2024);
+        long theirs;
+        using (pg.Session.RunAsUser(2))
+            theirs = await _campaigns.CreateAsync(2, "Theirs", "", edition: DndVersion.Edition2024);
         var c2024 = await _campaigns.CreateAsync(1, "New", "", edition: DndVersion.Edition2024);
         var practice = await Practice(1, DndVersion.Edition2024);
         await _bastions.LinkHeroAsync(b.Id, practice, 1);
 
         (await _bastions.SetCampaignAsync(b.Id, c2014, 1)).Should().Be(LinkResult.WrongEdition);
         (await _bastions.SetCampaignAsync(b.Id, theirs, 1)).Should().Be(LinkResult.NotFound);
-        (await _bastions.SetCampaignAsync(b.Id, c2024, 2)).Should().Be(LinkResult.NotFound);
+        using (pg.Session.RunAsUser(2))
+            (await _bastions.SetCampaignAsync(b.Id, c2024, 2)).Should().Be(LinkResult.NotFound);
         (await _bastions.SetCampaignAsync(b.Id, c2024, 1)).Should().Be(LinkResult.OtherCampaign);
 
         await _bastions.UnlinkHeroAsync(b.Id, practice, 1);
@@ -147,6 +158,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Unlink_RemovesOnlyThatHerosPicks_AndKeepsTurns()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await _bastions.CreateAsync(1, "Keep");
         var h1 = await Practice(1, DndVersion.Edition2024);
         var h2 = await Practice(1, DndVersion.Edition2024);
@@ -174,6 +186,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Turns_AreScopedByUser_AndOrderedNewestFirst()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await _bastions.CreateAsync(1, "Keep");
 
         (await _bastions.AddTurnAsync(b.Id, new BastionTurn { Number = 1, Day = 7 }, 2)).Should().BeNull();
@@ -187,6 +200,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Delete_IsScopedByUser_AndRemovesTurnsAndLinks()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await _bastions.CreateAsync(1, "Keep");
         var h = await Practice(1, DndVersion.Edition2024);
         await _bastions.LinkHeroAsync(b.Id, h, 1);
@@ -204,6 +218,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task DeletingHero_DropsLink_AndHidesItsPicks_KeepsBastion()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await _bastions.CreateAsync(1, "Keep");
         var h = await Practice(1, DndVersion.Edition2024);
         await _bastions.LinkHeroAsync(b.Id, h, 1);
@@ -220,6 +235,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task DeletingCampaign_LeavesBastionWithNullCampaign()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var c = await _campaigns.CreateAsync(1, "C", "", edition: DndVersion.Edition2024);
         var b = await _bastions.CreateAsync(1, "Keep");
         await _bastions.SetCampaignAsync(b.Id, c, 1);

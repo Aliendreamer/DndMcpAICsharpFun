@@ -16,6 +16,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     {
         await pg.ResetAsync();
         var campRepo = new CampaignRepository(new TestDb(pg), TimeProvider.System);
+        using var _ = pg.Session.RunAsUser(1);
         _campaignId = await campRepo.CreateAsync(1, "Test Campaign", "");
     }
 
@@ -24,6 +25,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CreateAsync_InsertsHeroWithBlankSnapshot()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(_campaignId, "Gandalf");
 
         var hero = await _repo.GetByIdAsync(id);
@@ -37,6 +39,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task SaveSnapshotAsync_AddsNewSnapshot()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(_campaignId, "Frodo");
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Rogue", Level = 3 }] };
 
@@ -52,6 +55,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task SnapshotsOfAnotherUsersHero_AreNeitherSavedNorListed()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(_campaignId, "Boromir");
 
         var save = () => _repo.SaveSnapshotAsync(2, id, 1, "Sneaky", new CharacterSheet());
@@ -64,10 +68,12 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CampaignsByEdition_ListsOnlyTheUsersCampaignsOfThatEdition()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaigns = new CampaignRepository(new TestDb(pg), TimeProvider.System);
         var older = await campaigns.CreateAsync(1, "Old rules", "", edition: DndVersion.Edition2014);
         await campaigns.CreateAsync(1, "New rules", "", edition: DndVersion.Edition2024);
-        await campaigns.CreateAsync(2, "Someone else", "", edition: DndVersion.Edition2014);
+        using (pg.Session.RunAsUser(2))
+            await campaigns.CreateAsync(2, "Someone else", "", edition: DndVersion.Edition2014);
 
         var found = await campaigns.GetByEditionAsync(1, DndVersion.Edition2014);
 
@@ -79,6 +85,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task GetSnapshotsAsync_ReturnsAllInDescendingOrder()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(_campaignId, "Aragorn");
         await _repo.SaveSnapshotAsync(1, id, 1, "Session 1", new CharacterSheet { Classes = [new ClassLevel { Level = 1 }] });
         await _repo.SaveSnapshotAsync(1, id, 2, "Session 2", new CharacterSheet { Classes = [new ClassLevel { Level = 2 }] });
@@ -94,6 +101,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task GetSnapshotAsync_ReturnsFullSheet()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(_campaignId, "Legolas");
         var sheet = new CharacterSheet { Race = "Elf", Classes = [new ClassLevel { Class = "Ranger", Level = 7 }] };
         await _repo.SaveSnapshotAsync(1, id, 3, "Helm's Deep", sheet);
@@ -109,6 +117,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task GetByCampaignAsync_ReturnsAllHeroesWithLatestSnapshot()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.CreateAsync(_campaignId, "Hero A");
         await _repo.CreateAsync(_campaignId, "Hero B");
 
@@ -121,6 +130,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task DeleteAsync_RemovesHeroAndSnapshots()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(_campaignId, "Boromir");
         await _repo.SaveSnapshotAsync(1, id, 1, "S1", new CharacterSheet());
 
@@ -139,6 +149,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task DeleteAsync_ForAnotherUser_IsNoOp()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(_campaignId, "Samwise");
 
         await _repo.DeleteAsync(id, userId: 999);
@@ -150,6 +161,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task GetSnapshotWithEdition_returns_campaign_edition()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaignId = await new CampaignRepository(new TestDb(pg), TimeProvider.System)
             .CreateAsync(1, "2024 Campaign", "", edition: DndVersion.Edition2024);
         var heroId = await _repo.CreateAsync(campaignId, "Edda");
@@ -165,6 +177,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task GetSnapshotWithEdition_null_for_other_user()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var heroId = await _repo.CreateAsync(_campaignId, "Edda");
         var snapshotId = (await _repo.GetSnapshotsAsync(1, heroId))[0].Id;
 
@@ -174,6 +187,7 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task SetBuild_OtherUsersHero_ReturnsFalseAndChangesNothing()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var heroId = await _repo.CreatePracticeAsync(1, "Mine", DndVersion.Edition2024, new CharacterSheet());
 
         (await _repo.SetBuildAsync(heroId, 999, 5)).Should().BeFalse();

@@ -56,6 +56,7 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Give_MovesOneUnit_IntoTheHerosEquipment_AndDecrementsStores()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var hero = await Hero(1);
         var ctx = await SetUpAsync(hero, new StoreItem("Plate Armor +1", 2));
 
@@ -69,6 +70,7 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Give_LastUnit_RemovesTheItemFromStores()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var hero = await Hero(1);
         var ctx = await SetUpAsync(hero, new StoreItem("Potion", 1));
 
@@ -82,9 +84,12 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Give_RefusesAnUnlinkedHero_AndAnotherUsersHero()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var linked = await Hero(1);
         var unlinked = await Hero(1);
-        var theirs = await Hero(2);
+        long theirs;
+        using (pg.Session.RunAsUser(2))
+            theirs = await Hero(2);
         var ctx = await SetUpAsync(linked, new StoreItem("Potion", 1));
         var svc = Svc();
 
@@ -93,12 +98,14 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
 
         (await Repo().GetAsync(ctx.Saved.Id, 1))!.Stores.Should().Equal(new StoreItem("Potion", 1));
         (await EquipmentOf(unlinked, 1)).Should().Equal("Dagger");
-        (await EquipmentOf(theirs, 2)).Should().Equal("Dagger");
+        using (pg.Session.RunAsUser(2))
+            (await EquipmentOf(theirs, 2)).Should().Equal("Dagger");
     }
 
     [Fact]
     public async Task TwoGivesOfTheLastUnit_FromTwoTabs_OneSucceeds_TheOtherIsStale()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var hero = await Hero(1);
         var ctx = await SetUpAsync(hero, new StoreItem("Potion", 1));
         var ctx2 = (await Svc().LoadAsync(ctx.Saved.Id, 1, Ct))!;
@@ -115,6 +122,7 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Give_ChecksTheLinkInTheDatabase_NotThePagesCopy()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var hero = await Hero(1);
         var ctx = await SetUpAsync(hero, new StoreItem("Potion", 1));
         await Repo().UnlinkHeroAsync(ctx.Saved.Id, hero, 1); // another tab unlinks; ctx still lists the hero
@@ -126,6 +134,7 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Give_WhenTheHeroSaveFails_PutsTheUnitBack_AndRethrowsTheOriginalException()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var hero = await Hero(1);
         var ctx = await SetUpAsync(hero, new StoreItem("Potion", 1));
         var svc = Svc();
@@ -141,6 +150,7 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Give_RefusesAnItemNotInStores()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var hero = await Hero(1);
         var ctx = await SetUpAsync(hero, new StoreItem("Potion", 1));
 

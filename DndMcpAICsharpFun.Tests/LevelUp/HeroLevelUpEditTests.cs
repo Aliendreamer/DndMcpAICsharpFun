@@ -55,6 +55,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task ClassOptions_ListsTheEditionsClassesWithReasons()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await FighterRogueAsync();
 
         var options = await Service().ClassOptionsAsync(id, Owner, Ct);
@@ -70,6 +71,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task ChangeStepClass_SavesOneEditedClassesSnapshot()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await FighterRogueAsync();
         var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
@@ -85,6 +87,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task HandEdits_SurviveAnEditedClassesReplay()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var plain = await FighterRogueAsync();
         var edited = await FighterRogueAsync();
         var sheet = System.Text.Json.JsonSerializer.Deserialize<CharacterSheet>(System.Text.Json.JsonSerializer.Serialize(await LatestAsync(edited)))!;
@@ -108,6 +111,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task RemoveClass_GivesItsLevelsToAnotherClassAndSavesOneSnapshot()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await FighterRogueAsync();
         var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
@@ -122,6 +126,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task SavedEdit_ForgetsDroppedAnswers_SoTheNextLevelReportsNone()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await FighterRogueAsync();
 
         var edit = await Service().RemoveClassAsync(id, Owner, "Rogue", "Fighter", 2, Ct);
@@ -139,6 +144,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task RefusedEdit_SavesNothing()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await FighterRogueAsync();
         var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
@@ -169,6 +175,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task OwedChoices_AreListed_AnsweredWithOneSnapshot_AndThenGone()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await OwingAsync();
         (await Service().PendingAsync(id, Owner, Ct)).Should().Contain(new PendingChoice(2, "multiclassSkills"));
         var plan = await Service().PlanPendingAsync(id, Owner, 2, Ct);
@@ -187,6 +194,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task AnswerStep_MissingRefusedOrUnlistedAnswers_SaveNothing()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await OwingAsync();
         var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
@@ -206,6 +214,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task StaleExpectedLevel_IsRefused_ForAnswerChangeAndRemove()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await OwingAsync();
         var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
@@ -222,6 +231,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task ChangeOrRemove_ToAClassWhosePrerequisitesFail_IsRefusedAndSavesNothing()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await FighterRogueAsync();
         var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
@@ -239,6 +249,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task AfterRemovingAClass_TheNewLevelOwesItsChoice()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var engine = new LevelUpEngine(_data, new LevelUpPlanner());
         var start = new CharacterSheet { BaseScores = new AbilityScores(15, 10, 14, 10, 10, 13), Origin = new HeroOrigin { Species = "Human", Background = "Soldier" } };
         static LevelStep S(int level, string cls, params (string, string)[] choices)
@@ -265,6 +276,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task AnotherUsersHero_OwedChoicesBehaveAsNotFound()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await OwingAsync();
         var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 
@@ -283,6 +295,7 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task AnotherUsersHero_BehavesAsNotFound_AndIsNeverWritten()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await FighterRogueAsync();
         var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
 

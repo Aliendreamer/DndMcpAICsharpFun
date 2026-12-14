@@ -91,6 +91,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Turn_IsRefused_WithoutACampaign_AndNothingIsSaved()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: false);
 
         var error = await Svc().TakeTurnAsync(ctx, new BastionTurnRequest([Craft], false, null), 1);
@@ -103,6 +104,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Turn_IsRefused_WhenTheCampaignIsNotTicked()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: true);
         var campaigns = new CampaignRepository(new TestDb(pg), _clock);
         await campaigns.SetUsesBastionsAsync(ctx.Saved.CampaignId!.Value, 1, false);
@@ -116,6 +118,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Turn_SavesRowAndBastion_AndLaterTurnReleasesPendingWork()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: true);
         var svc = Svc();
 
@@ -139,6 +142,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task DuplicateTurnNumber_ComesBackAsAnError_AndSavesNothing()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: true);
         var repo = Repo();
         var first = new BastionTurn { Number = 1, Day = 7, Record = new BastionTurnRecord { Number = 1 } };
@@ -157,6 +161,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task SecondTab_WithStaleDay_IsRefused_AndTheFirstTurnsStateSurvives()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var tab1 = await SetUpAsync(ticked: true);
         var svc = Svc();
         var tab2 = (await svc.LoadAsync(tab1.Saved.Id, 1, Ct))!;
@@ -174,6 +179,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Turn_IsRefused_ForNegativeGoldOrQuantityBelowOne()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: true);
         var svc = Svc();
 
@@ -188,6 +194,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task PlannerSave_AfterATurnInAnotherTab_IsStale_AndTheTurnStateIsIntact()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var tab1 = await SetUpAsync(ticked: true);
         var svc = Svc();
         var tab2 = (await svc.LoadAsync(tab1.Saved.Id, 1, Ct))!;
@@ -206,6 +213,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Turn_AfterAGiveInAnotherTab_IsStale_AndTheStoresAreIntact()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var first = await SetUpAsync(ticked: true);
         await BastionSeed.PlayStateAsync(pg, first.Saved.Id, [new StoreItem("Potion", 1)]);
         var svc = Svc();
@@ -225,6 +233,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Unlink_FromAStaleTab_IsRefused_AndTheLinkStays()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var tab1 = await SetUpAsync(ticked: true);
         var svc = Svc();
         var tab2 = (await svc.LoadAsync(tab1.Saved.Id, 1, Ct))!;
@@ -239,6 +248,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Turn_FromAPageLoadedBeforeTheCampaignWasUnticked_IsRefused()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: true);
         ctx.TurnsEnabled.Should().BeTrue();
         await new CampaignRepository(new TestDb(pg), _clock).SetUsesBastionsAsync(ctx.Saved.CampaignId!.Value, 1, false);
@@ -250,6 +260,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Turns_NeedALinkedHero()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: true, linkHero: false);
 
         ctx.TurnsEnabled.Should().BeFalse();
@@ -260,6 +271,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CampaignMovedTo2014_StopsTurns_AndFlagsItsHeroes_WithoutDetaching()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: true);
         var campaign = ctx.Saved.CampaignId!.Value;
         await new CampaignRepository(new TestDb(pg), _clock).SetBooksAsync(campaign, 1, DndVersion.Edition2014, []);
@@ -279,6 +291,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task TurnLength_IsSavedWithThePlan_AndMustBeOneToTwentyEight()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: true);
         var svc = Svc();
 
@@ -299,6 +312,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task SpendFromStores_TakesGold_RecordsHistory_AndRefusesTooMuchOrStale()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var first = await SetUpAsync(ticked: true);
         await BastionSeed.PlayStateAsync(pg, first.Saved.Id, gold: 100);
         var svc = Svc();
@@ -320,6 +334,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Turn_WhenTheStoresCannotPay_SaysTheHeroesPaid_AndKeepsTheStoresGold()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var first = await SetUpAsync(ticked: true);
         await BastionSeed.PlayStateAsync(pg, first.Saved.Id, gold: 50);
         var svc = Svc();
@@ -335,6 +350,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Turn_IsRefused_WhenTheWorkingCopyHasUnsavedEdits()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: true);
         ctx.Draft.Name = "Renamed";
 

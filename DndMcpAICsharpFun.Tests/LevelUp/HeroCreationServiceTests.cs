@@ -112,6 +112,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_PickedFromTheSecondBook_GetsThatEntrysLanguages()
     {
+        using var _ = pg.Session.RunAsUser(1);
         // The MPMM-like entry (first in the store) has no languages; the DMG-like one the player picked has them.
         var store = new FakeLevelUpRetrieval();
         store.Add(EntityType.Race, "Aarakocra", "Edition2014", "{}", "MPMM");
@@ -130,6 +131,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_SourceMatchesNoEntry_Refused()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var store = new FakeLevelUpRetrieval();
         store.Add(EntityType.Race, "Aarakocra", "Edition2014", "{}", "MPMM");
 
@@ -143,6 +145,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_GrantedLanguages_AddedByBookName_OpenGrantsNotFilled()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var result = await Service().CreateAsync(1, Input() with { Species = "Aarakocra" }, Ct);
 
         result.Error.Should().BeNull();
@@ -153,15 +156,21 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     private async Task<int> AddMulticlassBuildAsync() => await new PopularBuildRepository(new TestDb(pg)).AddAsync(
         new PopularBuild
         {
-            Slug = "fighter-lock", Name = "Fighter Lock", Edition = BuildEdition.Text(DndVersion.Edition2014),
-            Classes = ["Fighter", "Warlock"], Summary = "s", HowItWorks = "h",
-            SourceTitle = "t", SourceUrl = "https://example.com/x",
+            Slug = "fighter-lock",
+            Name = "Fighter Lock",
+            Edition = BuildEdition.Text(DndVersion.Edition2014),
+            Classes = ["Fighter", "Warlock"],
+            Summary = "s",
+            HowItWorks = "h",
+            SourceTitle = "t",
+            SourceUrl = "https://example.com/x",
             Progression = [new(1, "Fighter", 1, "g"), new(2, "Warlock", 1, "g")],
         }, Ct);
 
     [Fact]
     public async Task Create_BuildNeedsCharismaHeroLacks_RefusedNothingSaved()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var buildId = await AddMulticlassBuildAsync();
 
         var result = await Service().CreateAsync(
@@ -175,12 +184,14 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_OriginIncreaseLiftsCharismaToNeed_Allowed()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var buildId = await AddMulticlassBuildAsync();
 
         var result = await Service().CreateAsync(
             1, Input(method: "manual", scores: new AbilityScores(15, 13, 14, 8, 12, 11),
                 increases: new Dictionary<string, int> { ["STR"] = 1, ["DEX"] = 1 })
-                with { Species = "Half-Elf", BuildId = buildId }, Ct);
+                with
+            { Species = "Half-Elf", BuildId = buildId }, Ct);
 
         result.Error.Should().BeNull();
         var sheet = (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
@@ -190,6 +201,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task LevelOneTotals_MatchEngineSheet_FixedSpeciesAndCustomOrigin()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var scores = new AbilityScores(15, 13, 14, 8, 12, 11);
         var fixedPicks = new Dictionary<string, int> { ["STR"] = 1, ["DEX"] = 1 };
         var fixedResult = await Service().CreateAsync(
@@ -214,6 +226,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public void LevelOneTotals_ClampsAtTwenty()
     {
+        using var _ = pg.Session.RunAsUser(1);
         AbilityScoreRules.LevelOneTotals(new AbilityScores(19, 8, 8, 8, 8, 8), new Dictionary<string, int> { ["str"] = 2 })["STR"]
             .Should().Be(20);
     }
@@ -221,6 +234,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_BuildNeedsCharismaHeroHas_Allowed()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var buildId = await AddMulticlassBuildAsync();
 
         var result = await Service().CreateAsync(
@@ -233,13 +247,21 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     private async Task<int> AddBuildAsync(string slug, string edition) => await new PopularBuildRepository(new TestDb(pg)).AddAsync(
         new PopularBuild
         {
-            Slug = slug, Name = slug, Edition = edition, Classes = ["Fighter"], Summary = "s", HowItWorks = "h",
-            SourceTitle = "t", SourceUrl = "https://example.com/x", Progression = [new(1, "Fighter", 1, "g")],
+            Slug = slug,
+            Name = slug,
+            Edition = edition,
+            Classes = ["Fighter"],
+            Summary = "s",
+            HowItWorks = "h",
+            SourceTitle = "t",
+            SourceUrl = "https://example.com/x",
+            Progression = [new(1, "Fighter", 1, "g")],
         }, Ct);
 
     [Fact]
     public async Task Create_WithSameEditionBuild_LinksHero()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var buildId = await AddBuildAsync("same", BuildEdition.Text(DndVersion.Edition2014));
 
         var result = await Service().CreateAsync(1, Input() with { BuildId = buildId }, Ct);
@@ -251,6 +273,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_WithOtherEditionBuild_RefusedNothingSaved()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var buildId = await AddBuildAsync("other", BuildEdition.Text(DndVersion.Edition2024));
 
         var result = await Service().CreateAsync(1, Input(DndVersion.Edition2014) with { BuildId = buildId }, Ct);
@@ -263,6 +286,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_WithMissingBuild_RefusedNothingSaved()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var result = await Service().CreateAsync(1, Input() with { BuildId = 9999 }, Ct);
 
         result.HeroId.Should().BeNull();
@@ -273,6 +297,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_WithoutBuild_BuildIdNull()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var result = await Service().CreateAsync(1, Input(), Ct);
 
         result.Error.Should().BeNull();
@@ -287,7 +312,9 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
             edition == DndVersion.Edition2024
                 ? new Dictionary<string, string>
                 {
-                    ["skills"] = "Acrobatics,Perception", ["fightingStyle"] = "Defense", ["weaponMastery"] = "Greatsword",
+                    ["skills"] = "Acrobatics,Perception",
+                    ["fightingStyle"] = "Defense",
+                    ["weaponMastery"] = "Greatsword",
                 }
                 : new Dictionary<string, string> { ["skills"] = "Acrobatics,Perception", ["fightingStyle"] = "Defense" },
             Alignment: "Lawful Good");
@@ -298,6 +325,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [InlineData("Lawful Awesome")]
     public async Task Create_WithoutValidAlignment_ReturnsErrorAndSavesNothing(string alignment)
     {
+        using var _ = pg.Session.RunAsUser(1);
         var result = await Service().CreateAsync(1, Input() with { Alignment = alignment }, Ct);
 
         result.HeroId.Should().BeNull();
@@ -311,6 +339,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [InlineData("Chaotic Evil", "Chaotic Evil")]
     public async Task Create_SavesCanonicalAlignment(string typed, string saved)
     {
+        using var _ = pg.Session.RunAsUser(1);
         var result = await Service().CreateAsync(1, Input() with { Alignment = typed }, Ct);
 
         result.Error.Should().BeNull();
@@ -321,6 +350,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_PointBuyOverBudget_ReturnsErrorAndSavesNothing()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var result = await Service().CreateAsync(1, Input(method: "pointbuy", scores: new AbilityScores(15, 15, 15, 15, 8, 8)), Ct);
 
         result.HeroId.Should().BeNull();
@@ -331,6 +361,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_2024Background_AppliesIncreases_KeepsBaseScores()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var scores = new AbilityScores(15, 13, 14, 8, 12, 10);
         var input = Input(DndVersion.Edition2024, background: "Soldier", scores: scores,
             increases: new() { ["str"] = 2, ["dex"] = 1 });
@@ -351,6 +382,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_UnknownBackground_ReturnsError()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var result = await Service().CreateAsync(1, Input(background: "Nowhere"), Ct);
 
         result.HeroId.Should().BeNull();
@@ -360,6 +392,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_Fighter_SavesLevel1WithHp()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var result = await Service().CreateAsync(1, Input(), Ct);
 
         result.Error.Should().BeNull();
@@ -378,6 +411,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_MissingName_Error()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var result = await Service().CreateAsync(1, Input(name: "  "), Ct);
 
         result.HeroId.Should().BeNull();
@@ -388,6 +422,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_EngineRefusesStep_ErrorAndNothingSaved()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var input = Input() with { Level1Choices = new Dictionary<string, string> { ["skills"] = "Acrobatics,Perception" } };
 
         var result = await Service().CreateAsync(1, input, Ct);
@@ -400,6 +435,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_2014CustomOrigin_KeepsSpeciesAndBackgroundGrants()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var input = Input() with { CustomOrigin = true, Increases = new() { ["STR"] = 2, ["CON"] = 1 } };
 
         var result = await Service().CreateAsync(1, input, Ct);
@@ -416,6 +452,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_2014FixedIncreasesComeFromCorpus_ClientBonusRefused()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var result = await Service().CreateAsync(1, Input() with { Increases = new() { ["str"] = 9 } }, Ct);
 
         result.HeroId.Should().BeNull();
@@ -426,6 +463,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_2014HalfElf_FixedPlusValidatedChoosePicks()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ok = Input() with { Species = "Half-Elf", Increases = new() { ["dex"] = 1, ["con"] = 1 } };
 
         var result = await Service().CreateAsync(1, ok, Ct);
@@ -443,6 +481,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [InlineData("dex", "")]      // only one pick
     public async Task Create_2014HalfElf_BadChoosePicks_Refused(string first, string second)
     {
+        using var _ = pg.Session.RunAsUser(1);
         var picks = new Dictionary<string, int> { [first] = 1 };
         if (second.Length > 0 && second != first) picks[second] = 1;
         if (second == first) picks[first] = 2;
@@ -457,6 +496,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_OpenGrantPicks_StoredButNotBeyondWhatBooksAllow()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ok = Input() with { ExtraGrants = new() { ["Language"] = "Elvish" } };
         var tooMany = Input() with { ExtraGrants = new() { ["Language"] = "Elvish, Dwarvish" } };
 
@@ -471,6 +511,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_OpenSkillAndFeatPicks_LandOnTheSheet_FeatLabelledOriginFeat()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var input = Input() with { ExtraGrants = new() { ["Skill"] = "History", ["Feat"] = "Alert" } };
 
         var result = await Service().CreateAsync(1, input, Ct);
@@ -486,6 +527,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [InlineData("Basket Weaving")] // not one of the 18 skills
     public async Task Create_OpenSkillPick_MustBeNewAndOnTheList(string skill)
     {
+        using var _ = pg.Session.RunAsUser(1);
         var result = await Service().CreateAsync(1, Input() with { ExtraGrants = new() { ["Skill"] = skill } }, Ct);
 
         result.HeroId.Should().BeNull();
@@ -496,6 +538,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_ClassSkillAlreadyGrantedByBackground_Refused()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var input = Input() with
         {
             Level1Choices = new Dictionary<string, string> { ["skills"] = "Athletics,Perception", ["fightingStyle"] = "Defense" },
@@ -511,6 +554,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_SetsSpeedInitiativeAndUnarmoredAc()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var plain = await Service().CreateAsync(1, Input(), Ct);
         var woodElf = await Service().CreateAsync(1, Input() with { Species = "Wood Elf" }, Ct);
 
@@ -524,6 +568,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task Create_ClassNotInCorpus_ErrorAndNothingSaved()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var input = Input() with { Class = "Blood Hunter" };
 
         var result = await Service().CreateAsync(1, input, Ct);

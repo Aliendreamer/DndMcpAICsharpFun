@@ -21,6 +21,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     private async Task<(long userId, long campaignId, long combatId)> SeedCombatAsync()
     {
         var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
+        using var _ = pg.Session.RunAsUser(userId);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var combatId = (await _repo.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
         return (userId, campaignId, combatId);
@@ -33,6 +34,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Add_update_and_read_combatant_persists_hp_and_conditions()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var id = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("Goblin", 12));
 
         await _repo.UpdateCombatantAsync(id, combatId, campaignId, userId,
@@ -50,6 +52,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Advance_turn_moves_to_next_in_order_and_wraps_incrementing_round()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
         var idB = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 10));
 
@@ -68,6 +71,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Removing_a_combatant_before_the_current_one_does_not_drift_the_turn()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
         var idB = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 15));
         var idC = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("C", 10));
@@ -88,6 +92,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Remove_combatant_deletes_only_that_row()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var a = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
         await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 10));
 
@@ -100,6 +105,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Deleting_a_combat_removes_its_combatants()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
 
         await _repo.DeleteAsync(combatId, campaignId, userId);
@@ -112,6 +118,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Another_users_combat_cannot_be_mutated()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var combatantId = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
         var intruder = await _users.CreateAsync("intruder", TestContext.Current.CancellationToken);
 
@@ -136,6 +143,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task SetMaxHp_on_a_freshly_drafted_combatant_sets_current_to_full()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         // A drafted monster starts at 0/0 (MonsterRef carries no HP).
         var id = await _repo.AddCombatantAsync(combatId, campaignId, userId,
             new Combatant { Name = "Goblin", IsPlayer = false, MaxHp = 0, CurrentHp = 0 });
@@ -151,6 +159,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task SetMaxHp_lower_than_current_clamps_current()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var id = await _repo.AddCombatantAsync(combatId, campaignId, userId,
             new Combatant { Name = "Ogre", IsPlayer = false, MaxHp = 20, CurrentHp = 20 });
 
@@ -165,6 +174,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task SetMaxHp_on_another_users_combat_is_a_no_op()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var id = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("Goblin", 12));
         var intruder = await _users.CreateAsync("intruder", TestContext.Current.CancellationToken);
 
@@ -179,6 +189,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Removing_the_current_combatant_moves_the_turn_to_the_next_in_order()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
         var idB = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 15));
         var idC = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("C", 10));
@@ -198,6 +209,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Removing_the_current_last_combatant_wraps_to_the_first()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
         var idB = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 10));
         await _repo.AdvanceTurnAsync(combatId, campaignId, userId); // A -> B (last)
@@ -211,6 +223,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Removing_the_only_combatant_clears_the_current_turn()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
         await _repo.AdvanceTurnAsync(combatId, campaignId, userId); // 1 combatant: wraps, still A current
 
@@ -223,6 +236,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Removing_a_non_current_combatant_leaves_the_turn_untouched()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
         var idB = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 10));
         await _repo.AdvanceTurnAsync(combatId, campaignId, userId); // current = B
@@ -245,6 +259,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Round_rollover_ticks_and_expires_timed_conditions_for_all_combatants()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
         var idB = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 10));
         await SetConditionsAsync(idA, combatId, campaignId, userId,
@@ -267,6 +282,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Advancing_within_a_round_does_not_tick_conditions()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 20));
         await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 10));
         await SetConditionsAsync(idA, combatId, campaignId, userId, new ConditionTimer(Condition.Poisoned, 3));
@@ -282,6 +298,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Move_up_swaps_two_tied_combatants()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 15));
         var idB = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 15)); // tie: same roll/mod/side
         // Initial order (tie broken by AddedOrder): A then B.
@@ -298,6 +315,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Reorder_still_works_after_a_remove_then_add()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 15));
         var idB = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 15));
         await _repo.RemoveCombatantAsync(idB, combatId, campaignId, userId);
@@ -315,6 +333,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Move_against_a_non_tied_neighbor_is_a_no_op()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idHi = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("Hi", 20));
         var idLo = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("Lo", 10));
 
@@ -328,6 +347,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Move_on_a_foreign_users_combat_is_a_no_op()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 15));
         var idB = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 15));
         var intruder = await _users.CreateAsync("intruder", TestContext.Current.CancellationToken);
@@ -342,6 +362,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Reordering_does_not_change_the_current_turn()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 15));
         var idB = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 15));
         await _repo.AdvanceTurnAsync(combatId, campaignId, userId); // current = B (top A → next B)
@@ -357,6 +378,7 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     public async Task Move_at_the_edge_is_a_no_op()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var idA = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("A", 15));
         var idB = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("B", 15)); // tie; order A,B
 

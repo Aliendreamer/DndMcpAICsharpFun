@@ -24,6 +24,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task CreatePractice_ListsWithNullCampaignName()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _heroes.CreatePracticeAsync(1, "Practice", DndVersion.Edition2024, new CharacterSheet());
 
         var all = await _heroes.GetAllByUserAsync(1);
@@ -37,6 +38,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task GetForUser_OtherUsersHero_ReturnsNull()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _heroes.CreatePracticeAsync(1, "Mine", DndVersion.Edition2014, new CharacterSheet());
 
         (await _heroes.GetForUserAsync(id, 2)).Should().BeNull();
@@ -48,6 +50,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task MoveToCampaign_SameEdition_Moves()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaignId = await _campaigns.CreateAsync(1, "C", "d", edition: DndVersion.Edition2024);
         var id = await _heroes.CreatePracticeAsync(1, "Mover", DndVersion.Edition2024, new CharacterSheet());
 
@@ -62,6 +65,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task MoveToCampaign_OtherEdition_ReturnsEditionMismatch()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaignId = await _campaigns.CreateAsync(1, "C", "d", edition: DndVersion.Edition2014);
         var id = await _heroes.CreatePracticeAsync(1, "Mover", DndVersion.Edition2024, new CharacterSheet());
 
@@ -72,6 +76,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task SnapshotWithEdition_PracticeHero_UsesPracticeEdition()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _heroes.CreatePracticeAsync(1, "P", DndVersion.Edition2024, new CharacterSheet());
         var snapshotId = (await _heroes.GetSnapshotsAsync(1, id)).Single().Id;
 
@@ -85,6 +90,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task CreateAsync_CampaignHero_TakesOwnerFromCampaign()
     {
+        using var _ = pg.Session.RunAsUser(7);
         var campaignId = await _campaigns.CreateAsync(7, "C", "d");
         var id = await _heroes.CreateAsync(campaignId, "H");
 
@@ -94,6 +100,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task DeleteCampaign_LeavesPracticeHeroes()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaignId = await _campaigns.CreateAsync(1, "C", "d");
         await _heroes.CreateAsync(campaignId, "In Campaign");
         var practiceId = await _heroes.CreatePracticeAsync(1, "Practice", DndVersion.Edition2014, new CharacterSheet());
@@ -107,6 +114,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task Delete_RemovesHeroAndSnapshots_LeavesCampaign()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaignId = await _campaigns.CreateAsync(1, "C", "d");
         var inCampaign = await _heroes.CreateAsync(campaignId, "Campaign Hero");
         var practice = await _heroes.CreatePracticeAsync(1, "Practice", DndVersion.Edition2014, new CharacterSheet());
@@ -124,6 +132,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task Delete_OtherUsersHero_NoOp()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _heroes.CreatePracticeAsync(1, "Mine", DndVersion.Edition2014, new CharacterSheet());
 
         await _heroes.DeleteAsync(id, 2);
@@ -135,10 +144,12 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task GetAllByUser_ExcludesOtherUsersPracticeHero_AndMixesCampaignAndPractice()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaignId = await _campaigns.CreateAsync(1, "C", "d");
         await _heroes.CreateAsync(campaignId, "Campaign Hero");
         await _heroes.CreatePracticeAsync(1, "Mine", DndVersion.Edition2014, new CharacterSheet());
-        await _heroes.CreatePracticeAsync(2, "Theirs", DndVersion.Edition2014, new CharacterSheet());
+        using (pg.Session.RunAsUser(2))
+            await _heroes.CreatePracticeAsync(2, "Theirs", DndVersion.Edition2014, new CharacterSheet());
 
         var all = await _heroes.GetAllByUserAsync(1);
 
@@ -148,6 +159,7 @@ public sealed class PracticeHeroRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task ExistingCampaignHero_UserIdBackfilledFromCampaign()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var dbName = $"hero_owner_migration_{Guid.NewGuid():N}";
         await using (var admin = new NpgsqlConnection(pg.Container.GetConnectionString()))
         {

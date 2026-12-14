@@ -34,7 +34,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         var dbf = new TestDb(pg);
         _repo = new UserRepository(dbf, _clock);
         var status = new UserStatusCache(_repo, new FusionCache(new FusionCacheOptions()));
-        _svc = new UserPurgeService(dbf, _kc, status, _clock, _log);
+        _svc = new UserPurgeService(dbf, _kc, status, _clock, pg.Session, _log);
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

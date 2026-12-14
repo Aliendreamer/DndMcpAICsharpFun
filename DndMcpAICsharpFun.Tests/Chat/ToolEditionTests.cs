@@ -24,6 +24,7 @@ public sealed class ToolEditionTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task AskRules_UsesChatEdition()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var rag = Substitute.For<IRagRetrievalService>();
         rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>()).Returns([]);
         using var tests = new DndChatServiceTests();
@@ -39,6 +40,7 @@ public sealed class ToolEditionTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CampaignTools_UseCampaignEdition()
     {
+        using var _ = pg.Session.RunAsUser(42);
         var id = await _campaigns.CreateAsync(42, "Revised", "d", edition: DndVersion.Edition2024);
 
         (await CompanionToolset.ToolEditionAsync(_campaigns, 42, id, DndVersion.Edition2014))
@@ -48,6 +50,7 @@ public sealed class ToolEditionTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task NoCampaign_UsesChatEdition()
     {
+        using var _ = pg.Session.RunAsUser(42);
         (await CompanionToolset.ToolEditionAsync(_campaigns, 42, null, DndVersion.Edition2024))
             .Should().Be(DndVersion.Edition2024);
         (await CompanionToolset.ToolEditionAsync(null, 42, 5, DndVersion.Edition2024))
@@ -57,7 +60,10 @@ public sealed class ToolEditionTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CampaignNotOwned_UsesChatEdition()
     {
-        var id = await _campaigns.CreateAsync(7, "Theirs", "d", edition: DndVersion.Edition2024);
+        long id;
+        using (pg.Session.RunAsUser(7))
+            id = await _campaigns.CreateAsync(7, "Theirs", "d", edition: DndVersion.Edition2024);
+        using var _ = pg.Session.RunAsUser(42);
 
         (await CompanionToolset.ToolEditionAsync(_campaigns, 42, id, DndVersion.Edition2014))
             .Should().Be(DndVersion.Edition2014);

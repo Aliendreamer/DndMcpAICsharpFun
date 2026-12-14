@@ -59,6 +59,7 @@ public sealed class LevelUpToolHeroFallbackTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task ForeignHeroId_withClassAndLevel_returnsHerolessPlan_withNote()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var (foreignId, _) = await SeedHeroAsync();
         var tool = await ToolAsync(userId: 999_999);
 
@@ -75,6 +76,7 @@ public sealed class LevelUpToolHeroFallbackTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task UnknownHeroId_alone_returnsGuidanceMessage_withoutThrowing()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var tool = await ToolAsync(userId: 999_999);
 
         var result = (JsonElement)(await tool.InvokeAsync(
@@ -87,6 +89,7 @@ public sealed class LevelUpToolHeroFallbackTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task NoHero_targetClassWithoutClassName_isTakenAsTheClass()
     {
+        using var _ = pg.Session.RunAsUser(1);
         // The 8B model passes the class it was told as targetClass ("level 2 rogue" → targetClass "Rogue");
         // without a hero that is the class being levelled, so it plans instead of refusing.
         var tool = await ToolAsync(userId: 999_999);
@@ -103,6 +106,7 @@ public sealed class LevelUpToolHeroFallbackTests(PostgresFixture pg) : IAsyncLif
     public async Task OwnedHeroId_stillTakesTheHeroPath()
     {
         var (snapshotId, ownerId) = await SeedHeroAsync();
+        using var _ = pg.Session.RunAsUser(ownerId);
         var tool = await ToolAsync(ownerId);
 
         var result = (JsonElement)(await tool.InvokeAsync(

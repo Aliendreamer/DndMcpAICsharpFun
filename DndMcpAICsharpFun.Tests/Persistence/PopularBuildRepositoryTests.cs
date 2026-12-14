@@ -45,6 +45,7 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task AddAsync_RoundTrips_ClassesTagsAndProgression()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.AddAsync(Build(), TestContext.Current.CancellationToken);
 
         var got = await _repo.GetAsync(id, TestContext.Current.CancellationToken);
@@ -60,6 +61,7 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task AddAsync_DuplicateSlug_Throws()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.AddAsync(Build(), TestContext.Current.CancellationToken);
 
         var act = () => _repo.AddAsync(Build(name: "Other"), TestContext.Current.CancellationToken);
@@ -70,6 +72,7 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task GetBySlugAsync_FindsTheBuild_AndReturnsNullForUnknown()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.AddAsync(Build(), TestContext.Current.CancellationToken);
 
         var found = await _repo.GetBySlugAsync("sorlock", TestContext.Current.CancellationToken);
@@ -82,6 +85,7 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task ListAsync_OrdersByName_AndSlugsAndExistsWork()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var b = await _repo.AddAsync(Build("b-build", "Bravo"), TestContext.Current.CancellationToken);
         await _repo.AddAsync(Build("a-build", "Alpha"), TestContext.Current.CancellationToken);
 
@@ -95,6 +99,7 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task UpdateAsync_PersistsChanges_AndDeleteAsync_Removes()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.AddAsync(Build(), TestContext.Current.CancellationToken);
         var got = (await _repo.GetAsync(id, TestContext.Current.CancellationToken))!;
         got.Name = "Renamed";
@@ -112,6 +117,7 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task MalformedProgressionJson_ReadsAsEmptyList()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.AddAsync(Build(), TestContext.Current.CancellationToken);
         await using (var db = pg.NewContext())
         {
@@ -125,6 +131,7 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task Progression_PicksLists_RoundTripThroughJson()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var build = Build();
         build.Progression =
         [
@@ -144,6 +151,7 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task CountFollowers_CountsOnlyHeroesFollowingThatBuild()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ct = TestContext.Current.CancellationToken;
         var buildId = await _repo.AddAsync(Build(), ct);
         var heroes = new HeroRepository(new TestDb(pg), TimeProvider.System);
@@ -158,6 +166,7 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     [Fact]
     public async Task DeleteBuild_UnlinksFollowingHeroes_KeepsSnapshots()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ct = TestContext.Current.CancellationToken;
         var buildId = await _repo.AddAsync(Build(), ct);
         var heroes = new HeroRepository(new TestDb(pg), TimeProvider.System);

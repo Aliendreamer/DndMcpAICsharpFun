@@ -17,6 +17,7 @@ public sealed class CampaignSettingTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Create_with_setting_round_trips()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(1, "Eberron Game", "desc", setting: "Eberron");
         (await _repo.GetByIdAsync(id, 1))!.Setting.Should().Be("Eberron");
     }
@@ -24,6 +25,7 @@ public sealed class CampaignSettingTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Create_without_setting_defaults_null()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(1, "Generic", "desc");
         (await _repo.GetByIdAsync(id, 1))!.Setting.Should().BeNull();
     }
@@ -31,6 +33,7 @@ public sealed class CampaignSettingTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task SetSettingAsync_updates_owned_campaign_and_ignores_foreign()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(1, "C", "d");
         await _repo.SetSettingAsync(id, 1, "Eberron");
         (await _repo.GetByIdAsync(id, 1))!.Setting.Should().Be("Eberron");

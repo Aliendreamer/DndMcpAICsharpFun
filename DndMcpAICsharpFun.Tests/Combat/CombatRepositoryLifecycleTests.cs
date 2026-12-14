@@ -23,6 +23,7 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
     private async Task<(long userId, long campaignId)> SeedAsync()
     {
         var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
+        using var _ = pg.Session.RunAsUser(userId);
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         return (userId, campaignId);
     }
@@ -31,6 +32,7 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
     public async Task Start_creates_active_combat_at_round_one()
     {
         var (userId, campaignId) = await SeedAsync();
+        using var _ = pg.Session.RunAsUser(userId);
 
         var id = await _repo.StartAsync(userId, campaignId, "Goblins", DndVersion.Edition2014);
 
@@ -47,6 +49,7 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
     public async Task Start_rejects_a_second_active_combat()
     {
         var (userId, campaignId) = await SeedAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         await _repo.StartAsync(userId, campaignId, "First", DndVersion.Edition2014);
 
         var second = await _repo.StartAsync(userId, campaignId, "Second", DndVersion.Edition2014);
@@ -59,6 +62,7 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
     public async Task End_moves_combat_to_history_and_clears_active()
     {
         var (userId, campaignId) = await SeedAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var id = await _repo.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014);
 
         await _repo.EndAsync(id!.Value, campaignId, userId);
@@ -72,6 +76,7 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
     public async Task Start_allows_a_new_combat_after_the_previous_one_ended()
     {
         var (userId, campaignId) = await SeedAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         var first = await _repo.StartAsync(userId, campaignId, "First", DndVersion.Edition2014);
         await _repo.EndAsync(first!.Value, campaignId, userId);
 
@@ -85,6 +90,7 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
     public async Task Database_rejects_a_second_active_combat_for_the_same_campaign()
     {
         var (userId, campaignId) = await SeedAsync();
+        using var _ = pg.Session.RunAsUser(userId);
         await _repo.StartAsync(userId, campaignId, "First", DndVersion.Edition2014);
 
         // Bypass StartAsync's pre-check and insert a second Active combat directly:

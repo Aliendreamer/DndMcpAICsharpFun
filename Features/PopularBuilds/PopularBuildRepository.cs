@@ -34,11 +34,14 @@ public sealed class PopularBuildRepository(IDbContextFactory<AppDbContext> dbf)
         return await db.PopularBuilds.AsNoTracking().FirstOrDefaultAsync(b => b.Slug == slug, ct);
     }
 
-    /// <summary>How many heroes follow the build.</summary>
+    /// <summary>
+    /// How many heroes follow the build, across every user. Row-level security hides other users' heroes, so the
+    /// count comes from a SECURITY DEFINER function that returns the number and nothing else.
+    /// </summary>
     public async Task<int> CountFollowersAsync(int buildId, CancellationToken ct = default)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
-        return await db.Heroes.CountAsync(h => h.BuildId == buildId, ct);
+        return await db.Database.SqlQuery<int>($"SELECT app_build_follower_count({buildId}) AS \"Value\"").SingleAsync(ct);
     }
 
     public async Task<bool> SlugExistsAsync(string slug, int? exceptId, CancellationToken ct = default)
@@ -85,7 +88,10 @@ public sealed class PopularBuildRepository(IDbContextFactory<AppDbContext> dbf)
         db.PopularBuilds.Add(build);
         db.SeededBuildSlugs.Add(new SeededBuildSlug
         {
-            Slug = build.Slug, SeededAt = now, PicksSeededAt = picksSeededAt, AbilityOrderSeededAt = abilityOrderSeededAt,
+            Slug = build.Slug,
+            SeededAt = now,
+            PicksSeededAt = picksSeededAt,
+            AbilityOrderSeededAt = abilityOrderSeededAt,
         });
         await db.SaveChangesAsync(ct);
     }

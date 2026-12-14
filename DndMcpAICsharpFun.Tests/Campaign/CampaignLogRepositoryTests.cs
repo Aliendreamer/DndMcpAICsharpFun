@@ -40,9 +40,12 @@ public sealed class CampaignLogRepositoryTests(PostgresFixture pg) : IAsyncLifet
     private async Task<(long user1, long campaign1, long user2)> SeedAsync()
     {
         var user1 = await _users.CreateAsync("owner");
-        var campaign1 = await _campaigns.CreateAsync(user1, "Owner's Campaign", "");
+        long campaign1;
+        using (pg.Session.RunAsUser(user1))
+            campaign1 = await _campaigns.CreateAsync(user1, "Owner's Campaign", "");
         var user2 = await _users.CreateAsync("intruder", TestContext.Current.CancellationToken);
-        await _campaigns.CreateAsync(user2, "Intruder's Campaign", "");
+        using (pg.Session.RunAsUser(user2))
+            await _campaigns.CreateAsync(user2, "Intruder's Campaign", "");
         return (user1, campaign1, user2);
     }
 
@@ -50,6 +53,7 @@ public sealed class CampaignLogRepositoryTests(PostgresFixture pg) : IAsyncLifet
     public async Task AddRoll_and_AddEncounter_are_returned_newest_first_with_payload_round_trip()
     {
         var (user1, campaign1, _) = await SeedAsync();
+        using var asOwner = pg.Session.RunAsUser(user1);
 
         var rollId = await _repo.AddRollAsync(user1, campaign1, RollFixture, "Deception");
         var encId = await _repo.AddEncounterAsync(user1, campaign1, EncounterFixture, "Boss fight", hidden: true);
@@ -84,20 +88,25 @@ public sealed class CampaignLogRepositoryTests(PostgresFixture pg) : IAsyncLifet
     public async Task Foreign_user_cannot_see_or_modify_another_users_campaign_log()
     {
         var (user1, campaign1, user2) = await SeedAsync();
+        using var asOwner = pg.Session.RunAsUser(user1);
 
         var rollId = await _repo.AddRollAsync(user1, campaign1, RollFixture, "Deception");
         var encId = await _repo.AddEncounterAsync(user1, campaign1, EncounterFixture, "Boss fight", hidden: true);
 
-        // Foreign user sees nothing.
-        (await _repo.GetByCampaignAsync(campaign1, user2)).Should().BeEmpty();
+        using (pg.Session.RunAsUser(user2))
+        {
+            // Foreign user sees nothing.
+            (await _repo.GetByCampaignAsync(campaign1, user2)).Should().BeEmpty();
 
-        // Foreign user cannot reveal.
-        await _repo.RevealAsync(encId, campaign1, user2);
+            // Foreign user cannot reveal.
+            await _repo.RevealAsync(encId, campaign1, user2);
+        }
         var stillHidden = (await _repo.GetByCampaignAsync(campaign1, user1)).Single(e => e.Id == encId);
         stillHidden.Hidden.Should().BeTrue();
 
         // Foreign user cannot delete.
-        await _repo.DeleteAsync(rollId, campaign1, user2);
+        using (pg.Session.RunAsUser(user2))
+            await _repo.DeleteAsync(rollId, campaign1, user2);
         (await _repo.GetByCampaignAsync(campaign1, user1)).Should().Contain(e => e.Id == rollId);
 
         // The owner can do both.
@@ -113,6 +122,7 @@ public sealed class CampaignLogRepositoryTests(PostgresFixture pg) : IAsyncLifet
     public async Task Deleting_campaign_cascades_campaign_log_entries()
     {
         var (user1, campaign1, _) = await SeedAsync();
+        using var asOwner = pg.Session.RunAsUser(user1);
         await _repo.AddRollAsync(user1, campaign1, RollFixture, "Deception");
 
         await _campaigns.DeleteAsync(campaign1, user1);

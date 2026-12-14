@@ -16,9 +16,11 @@ public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Create_then_GetByCampaign_returns_the_note()
     {
-        var id = await _repo.CreateAsync(userId: 1, campaignId: 10, "Session 1", "Party met the innkeeper.");
+        using var _ = pg.Session.RunAsUser(1);
+        var c = await pg.CampaignAsync(1);
+        var id = await _repo.CreateAsync(userId: 1, campaignId: c, "Session 1", "Party met the innkeeper.");
 
-        var notes = await _repo.GetByCampaignAsync(10);
+        var notes = await _repo.GetByCampaignAsync(c);
 
         notes.Should().ContainSingle();
         notes[0].Id.Should().Be(id);
@@ -29,11 +31,14 @@ public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task GetByCampaign_is_scoped_and_newest_first()
     {
-        await _repo.CreateAsync(1, 10, "A", "first");
-        await _repo.CreateAsync(1, 10, "B", "second");
-        await _repo.CreateAsync(1, 99, "other", "other campaign");
+        using var _ = pg.Session.RunAsUser(1);
+        var c = await pg.CampaignAsync(1);
+        var c2 = await pg.CampaignAsync(1);
+        await _repo.CreateAsync(1, c, "A", "first");
+        await _repo.CreateAsync(1, c, "B", "second");
+        await _repo.CreateAsync(1, c2, "other", "other campaign");
 
-        var notes = await _repo.GetByCampaignAsync(10);
+        var notes = await _repo.GetByCampaignAsync(c);
 
         notes.Should().HaveCount(2);
         notes[0].Title.Should().Be("B"); // most recent first
@@ -42,11 +47,13 @@ public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Update_changes_title_and_content()
     {
-        var id = await _repo.CreateAsync(1, 10, "t", "c");
+        using var _ = pg.Session.RunAsUser(1);
+        var c = await pg.CampaignAsync(1);
+        var id = await _repo.CreateAsync(1, c, "t", "c");
 
-        await _repo.UpdateAsync(id, 10, "t2", "c2");
+        await _repo.UpdateAsync(id, c, "t2", "c2");
 
-        var note = (await _repo.GetByCampaignAsync(10)).Single();
+        var note = (await _repo.GetByCampaignAsync(c)).Single();
         note.Title.Should().Be("t2");
         note.Content.Should().Be("c2");
     }
@@ -54,16 +61,19 @@ public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Delete_removes_the_note()
     {
-        var id = await _repo.CreateAsync(1, 10, "t", "c");
+        using var _ = pg.Session.RunAsUser(1);
+        var c = await pg.CampaignAsync(1);
+        var id = await _repo.CreateAsync(1, c, "t", "c");
 
-        await _repo.DeleteAsync(id, 10);
+        await _repo.DeleteAsync(id, c);
 
-        (await _repo.GetByCampaignAsync(10)).Should().BeEmpty();
+        (await _repo.GetByCampaignAsync(c)).Should().BeEmpty();
     }
 
     [Fact]
     public async Task Deleting_the_campaign_removes_its_notes()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaigns = new CampaignRepository(new TestDb(pg), TimeProvider.System);
         var campaignId = await campaigns.CreateAsync(userId: 1, "C", "");
         await _repo.CreateAsync(1, campaignId, "n", "note");

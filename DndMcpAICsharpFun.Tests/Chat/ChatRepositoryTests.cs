@@ -17,6 +17,7 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Saves_and_replays_turns_in_chronological_order()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "What is fireball?", CreatedAt = DateTime.UtcNow });
         await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "assistant", Content = "A 3rd-level evocation.", CreatedAt = DateTime.UtcNow.AddSeconds(1) });
 
@@ -31,6 +32,7 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Sources_round_trip()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.AddAsync(new ChatTurn
         {
             UserId = 1,
@@ -49,6 +51,7 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Old_turn_has_null_sources()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "assistant", Content = "a", CreatedAt = DateTime.UtcNow });
 
         (await _repo.GetHistoryAsync(1)).Should().ContainSingle().Which.Sources.Should().BeNull();
@@ -57,6 +60,7 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Cards_round_trip()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.AddAsync(new ChatTurn
         {
             UserId = 1,
@@ -72,6 +76,7 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Old_turn_has_null_cards()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "assistant", Content = "a", CreatedAt = DateTime.UtcNow });
 
         (await _repo.GetHistoryAsync(1)).Should().ContainSingle().Which.Cards.Should().BeNull();
@@ -80,30 +85,38 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task GetHistory_scopes_to_the_user()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "mine", CreatedAt = DateTime.UtcNow });
-        await _repo.AddAsync(new ChatTurn { UserId = 2, Role = "user", Content = "theirs", CreatedAt = DateTime.UtcNow });
+        using (pg.Session.RunAsUser(2))
+        {
+            await _repo.AddAsync(new ChatTurn { UserId = 2, Role = "user", Content = "theirs", CreatedAt = DateTime.UtcNow });
 
-        (await _repo.GetHistoryAsync(2)).Should().ContainSingle(t => t.Content == "theirs");
+            (await _repo.GetHistoryAsync(2)).Should().ContainSingle(t => t.Content == "theirs");
+        }
     }
 
     [Fact]
     public async Task DeleteConversation_removes_only_the_users_scoped_turns()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "a", CreatedAt = DateTime.UtcNow });
         await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "assistant", Content = "b", CreatedAt = DateTime.UtcNow.AddSeconds(1) });
-        await _repo.AddAsync(new ChatTurn { UserId = 2, Role = "user", Content = "theirs", CreatedAt = DateTime.UtcNow });
+        using (pg.Session.RunAsUser(2))
+            await _repo.AddAsync(new ChatTurn { UserId = 2, Role = "user", Content = "theirs", CreatedAt = DateTime.UtcNow });
         await _repo.AddAsync(new ChatTurn { UserId = 1, CampaignId = 5, Role = "user", Content = "scoped", CreatedAt = DateTime.UtcNow });
 
         await _repo.DeleteConversationAsync(1);
 
         (await _repo.GetHistoryAsync(1)).Should().BeEmpty();
-        (await _repo.GetHistoryAsync(2)).Should().ContainSingle(t => t.Content == "theirs");
+        using (pg.Session.RunAsUser(2))
+            (await _repo.GetHistoryAsync(2)).Should().ContainSingle(t => t.Content == "theirs");
         (await _repo.GetHistoryAsync(1, campaignId: 5)).Should().ContainSingle(t => t.Content == "scoped");
     }
 
     [Fact]
     public async Task Saving_notes_twice_keeps_one_row_with_the_newest_text()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.SaveNotesAsync(1, "a", 10);
         await _repo.SaveNotesAsync(1, "b", 20);
 
@@ -119,19 +132,24 @@ public sealed class ChatRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Notes_are_scoped_to_the_conversation()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.SaveNotesAsync(1, "plain", 5);
         await _repo.SaveNotesAsync(1, "campaign", 6, campaignId: 7);
-        await _repo.SaveNotesAsync(2, "other user", 7);
+        using (pg.Session.RunAsUser(2))
+            await _repo.SaveNotesAsync(2, "other user", 7);
 
         (await _repo.GetNotesAsync(1))!.Notes.Should().Be("plain");
         (await _repo.GetNotesAsync(1, 7))!.Notes.Should().Be("campaign");
-        (await _repo.GetNotesAsync(2))!.Notes.Should().Be("other user");
-        (await _repo.GetNotesAsync(3)).Should().BeNull();
+        using (pg.Session.RunAsUser(2))
+            (await _repo.GetNotesAsync(2))!.Notes.Should().Be("other user");
+        using (pg.Session.RunAsUser(3))
+            (await _repo.GetNotesAsync(3)).Should().BeNull();
     }
 
     [Fact]
     public async Task Deleting_a_conversation_deletes_its_notes_only()
     {
+        using var _ = pg.Session.RunAsUser(1);
         await _repo.SaveNotesAsync(1, "plain", 5);
         await _repo.SaveNotesAsync(1, "campaign", 6, campaignId: 7);
 

@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -16,6 +17,7 @@ public sealed class UserPurgeService(
     IKeycloakAdminClient keycloak,
     UserStatusCache status,
     TimeProvider clock,
+    DbSessionContext session,
     ILogger<UserPurgeService> log)
 {
     /// <summary>
@@ -67,6 +69,8 @@ public sealed class UserPurgeService(
     /// </summary>
     public async Task<bool> PurgeAsync(long userId, CancellationToken ct)
     {
+        // Background work with no signed-in user: row-level security lets only system mode reach every user's rows.
+        using var system = session.EnterSystemMode("user-purge");
         await using var db = await dbf.CreateDbContextAsync(ct);
         var strategy = db.Database.CreateExecutionStrategy();
         var purged = await strategy.ExecuteAsync(async () =>

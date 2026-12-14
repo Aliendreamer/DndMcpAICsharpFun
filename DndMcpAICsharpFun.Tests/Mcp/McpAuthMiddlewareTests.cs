@@ -109,6 +109,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task ActivePersonalKey_IsUserCaller_AndTouchesLastUsed()
     {
+        using var asUser = pg.Session.RunAsUser(_user);
         var (_, plaintext) = await _repo.CreateAsync(_user, "laptop");
 
         var res = await CallAsync(plaintext);
@@ -122,6 +123,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task RevokedPersonalKey_Is401()
     {
+        using var asUser = pg.Session.RunAsUser(_user);
         var (key, plaintext) = await _repo.CreateAsync(_user, "k");
         await _repo.RevokeAsync(key.Id, _user);
 
@@ -133,6 +135,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
     [InlineData(UserStatus.Deleted)]
     public async Task PersonalKey_OfInactiveUser_Is401(UserStatus status)
     {
+        using var asUser = pg.Session.RunAsUser(_user);
         var (_, plaintext) = await _repo.CreateAsync(_user, "laptop");
         await new UserRepository(new TestDb(pg), TimeProvider.System).SetStatusAsync(_user, status, null, null, TestContext.Current.CancellationToken);
 
@@ -168,6 +171,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task KeyRevokedBetweenRequests_SecondIs401()
     {
+        using var asUser = pg.Session.RunAsUser(_user);
         var (key, plaintext) = await _repo.CreateAsync(_user, "k");
 
         (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
@@ -183,6 +187,7 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
         _host.Dispose();
         _host = await BuildHostAsync("");
         _client = _host.GetTestClient();
+        using var asUser = pg.Session.RunAsUser(_user);
         var (_, plaintext) = await _repo.CreateAsync(_user, "k");
 
         (await CallAsync("anything")).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);

@@ -44,6 +44,7 @@ public sealed class BastionCampaignTabTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Attach_Works_AndTheCardsShowIt()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaign = await Campaign(1);
         var id = await BastionAsync();
 
@@ -57,6 +58,7 @@ public sealed class BastionCampaignTabTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Attach_IsRefused_WhenALinkedHeroIsInAnotherCampaign_AndTheReasonIsListed()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaign = await Campaign(1);
         var other = await Campaign(1);
         var hero = await Heroes().CreateAsync(other, "Mira");
@@ -73,12 +75,16 @@ public sealed class BastionCampaignTabTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Attach_IsRefused_ForAnotherUsersCampaign_OrAnotherUsersBastion()
     {
-        var theirs = await Campaign(2);
+        using var _ = pg.Session.RunAsUser(1);
+        long theirs;
+        using (pg.Session.RunAsUser(2))
+            theirs = await Campaign(2);
         var mine = await Campaign(1);
         var id = await BastionAsync(1);
 
         (await Svc().AttachToCampaignAsync(id, theirs, 1)).Should().NotBeNull();
-        (await Svc().AttachToCampaignAsync(id, mine, 2)).Should().Be(BastionRepository.NotFoundMessage);
+        using (pg.Session.RunAsUser(2))
+            (await Svc().AttachToCampaignAsync(id, mine, 2)).Should().Be(BastionRepository.NotFoundMessage);
         (await Svc().ListAttachableAsync(theirs, 1)).Should().BeEmpty();
         (await Repo().GetAsync(id, 1))!.CampaignId.Should().BeNull();
     }
@@ -86,6 +92,7 @@ public sealed class BastionCampaignTabTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Attach_IsRefused_ForA2014Campaign()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaign = await Campaign(1, DndVersion.Edition2014);
         var id = await BastionAsync();
 
@@ -96,6 +103,7 @@ public sealed class BastionCampaignTabTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Detach_KeepsHeroesStoresAndTurns_AndIsRefusedWhenStale()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaign = await Campaign(1);
         var hero = await Heroes().CreateAsync(campaign, "Mira");
         var id = await BastionAsync();
@@ -123,6 +131,7 @@ public sealed class BastionCampaignTabTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CreateForCampaign_SetsTheCampaign_AndValidatesTheName()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaign = await Campaign(1);
 
         var (bastion, error) = await Svc().CreateForCampaignAsync(1, " Hill Keep ", campaign);

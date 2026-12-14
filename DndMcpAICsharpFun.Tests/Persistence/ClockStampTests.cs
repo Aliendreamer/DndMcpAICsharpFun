@@ -32,6 +32,7 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     private async Task<(long user, long campaign)> SeedCampaignAsync()
     {
         var user = await new UserRepository(_db, TimeProvider.System).CreateAsync("dm", TestContext.Current.CancellationToken);
+        using var _ = pg.Session.RunAsUser(user);
         var campaign = await new CampaignRepository(_db, TimeProvider.System).CreateAsync(user, "Camp", "");
         return (user, campaign);
     }
@@ -40,6 +41,7 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     public async Task Campaign_Create_StampedFromClock()
     {
         var user = await new UserRepository(_db, TimeProvider.System).CreateAsync("dm", TestContext.Current.CancellationToken);
+        using var _ = pg.Session.RunAsUser(user);
         var repo = new CampaignRepository(_db, _time);
 
         var id = await repo.CreateAsync(user, "Camp", "");
@@ -51,6 +53,7 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     public async Task Hero_Create_StampedFromClock()
     {
         var (user, campaign) = await SeedCampaignAsync();
+        using var _ = pg.Session.RunAsUser(user);
         var repo = new HeroRepository(_db, _time);
 
         var id = await repo.CreateAsync(campaign, "Sera");
@@ -65,6 +68,7 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     public async Task HeroSnapshot_Save_StampedFromClock()
     {
         var (user, campaign) = await SeedCampaignAsync();
+        using var _ = pg.Session.RunAsUser(user);
         var repo = new HeroRepository(_db, _time);
         var id = await repo.CreateAsync(campaign, "Sera");
 
@@ -79,6 +83,7 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     public async Task CampaignLogEntry_AddRoll_StampedFromClock()
     {
         var (user, campaign) = await SeedCampaignAsync();
+        using var _ = pg.Session.RunAsUser(user);
         var repo = new CampaignLogRepository(_db, _time);
         var roll = new RollResult(DiceExpression.Parse("2d6+3"), new[] { 4, 5 }, new[] { 4, 5 }, 3, 12, "2d6+3 = 12");
 
@@ -92,11 +97,13 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Note_Create_StampedFromClock()
     {
+        using var _ = pg.Session.RunAsUser(1);
+        var c = await pg.CampaignAsync(1);
         var repo = new NoteRepository(_db, _time);
 
-        await repo.CreateAsync(1, 10, "Session 1", "text");
+        await repo.CreateAsync(1, c, "Session 1", "text");
 
-        var note = (await repo.GetByCampaignAsync(10)).Single();
+        var note = (await repo.GetByCampaignAsync(c)).Single();
         IsStamp(note.CreatedAt);
         IsStamp(note.UpdatedAt);
     }
@@ -104,12 +111,14 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Note_Update_StampedFromClock()
     {
-        var id = await new NoteRepository(_db, TimeProvider.System).CreateAsync(1, 10, "A", "b");
+        using var _ = pg.Session.RunAsUser(1);
+        var c = await pg.CampaignAsync(1);
+        var id = await new NoteRepository(_db, TimeProvider.System).CreateAsync(1, c, "A", "b");
         var repo = new NoteRepository(_db, _time);
 
-        await repo.UpdateAsync(id, 10, "A2", "b2");
+        await repo.UpdateAsync(id, c, "A2", "b2");
 
-        var note = (await repo.GetByCampaignAsync(10)).Single();
+        var note = (await repo.GetByCampaignAsync(c)).Single();
         IsStamp(note.UpdatedAt);
         note.CreatedAt.Should().NotBe(Stamp.UtcDateTime);
     }
@@ -118,6 +127,7 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     public async Task Combat_Start_StampedFromClock()
     {
         var (user, campaign) = await SeedCampaignAsync();
+        using var _ = pg.Session.RunAsUser(user);
         var repo = new CombatRepository(_db, _time);
 
         var id = await repo.StartAsync(user, campaign, "Goblins", DndVersion.Edition2014);
@@ -129,6 +139,7 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     public async Task Combat_End_StampedFromClock()
     {
         var (user, campaign) = await SeedCampaignAsync();
+        using var _ = pg.Session.RunAsUser(user);
         var repo = new CombatRepository(_db, _time);
         var id = await repo.StartAsync(user, campaign, "Goblins", DndVersion.Edition2014);
 

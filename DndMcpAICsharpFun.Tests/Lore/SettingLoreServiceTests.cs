@@ -35,6 +35,7 @@ public sealed class SettingLoreServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Scopes_retrieval_to_the_campaigns_setting_books()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var rag = Substitute.For<IRagRetrievalService>();
         rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
             .Returns([CannedResult()]);
@@ -52,6 +53,7 @@ public sealed class SettingLoreServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Generic_campaign_scopes_to_nothing_unscoped()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var rag = Substitute.For<IRagRetrievalService>();
         rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
             .Returns([CannedResult()]);
@@ -68,8 +70,11 @@ public sealed class SettingLoreServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Foreign_campaign_throws_and_does_not_query()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var rag = Substitute.For<IRagRetrievalService>();
-        var id = await _campaigns.CreateAsync(2, "Other", "d", setting: "Eberron"); // owned by user 2
+        long id;
+        using (pg.Session.RunAsUser(2))
+            id = await _campaigns.CreateAsync(2, "Other", "d", setting: "Eberron"); // owned by user 2
         var svc = new SettingLoreService(_campaigns, rag);
 
         var act = () => svc.AskForUserAsync(1, id, "q", version: null, CancellationToken.None);
@@ -81,6 +86,7 @@ public sealed class SettingLoreServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Empty_retrieval_returns_an_explicit_empty_result()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var rag = Substitute.For<IRagRetrievalService>();
         rag.SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>())
             .Returns([]);

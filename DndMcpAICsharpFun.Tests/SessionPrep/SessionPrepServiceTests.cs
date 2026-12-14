@@ -51,6 +51,7 @@ public sealed class SessionPrepServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Prep_composes_encounter_npc_and_hooks_for_an_owned_campaign()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var (svc, rag) = Build();
         var campaignId = await SeedCampaignWithHeroLevelAsync(userId: 1, level: 5); // reuse EncounterDesignServiceTests helper
 
@@ -75,6 +76,7 @@ public sealed class SessionPrepServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Foreign_campaign_throws_before_any_prep()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var (svc, _) = Build();
         var campaignId = await SeedCampaignWithHeroLevelAsync(userId: 2, level: 5); // owned by user 2
 
@@ -87,6 +89,7 @@ public sealed class SessionPrepServiceTests(PostgresFixture pg) : IAsyncLifetime
     // Copied verbatim from EncounterDesignServiceTests.
     private async Task<long> SeedCampaignWithHeroLevelAsync(long userId, int level)
     {
+        using var asOwner = pg.Session.RunAsUser(userId);
         var campaignId = await _campaigns.CreateAsync(userId, "Campaign", "desc");
         var heroId = await _heroes.CreateAsync(campaignId, "Hero");
         var sheet = new CharacterSheet();

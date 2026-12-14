@@ -20,6 +20,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task New_2014_campaign_defaults_to_the_2014_core_only()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(1, "Classic", "d");
         var c = (await _repo.GetByIdAsync(id, 1))!;
 
@@ -31,6 +32,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task New_2024_campaign_defaults_to_the_revised_core_only()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(1, "Revised", "d", edition: DndVersion.Edition2024);
         var c = (await _repo.GetByIdAsync(id, 1))!;
 
@@ -42,6 +44,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task An_explicit_mixed_canon_allowlist_round_trips_verbatim()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(
             1, "Eberron 2024", "d",
             edition: DndVersion.Edition2024,
@@ -59,6 +62,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task An_explicitly_empty_allowlist_is_preserved_not_replaced_by_the_default()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(1, "Empty", "d", allowedBookKeys: []);
         (await _repo.GetByIdAsync(id, 1))!.AllowedBookKeys.Should().BeEmpty();
     }
@@ -66,6 +70,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task An_unknown_key_is_rejected_on_create()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var act = () => _repo.CreateAsync(1, "Bad", "d", allowedBookKeys: ["PHB", "NOT_A_BOOK"]);
 
         await act.Should().ThrowAsync<ArgumentException>().WithMessage("*NOT_A_BOOK*");
@@ -74,6 +79,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task An_unknown_key_is_rejected_on_update()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(1, "C", "d");
 
         var act = () => _repo.SetBooksAsync(id, 1, DndVersion.Edition2014, ["ALSO_NOT_A_BOOK"]);
@@ -86,6 +92,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task An_out_of_range_edition_is_rejected_on_create()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var act = () => _repo.CreateAsync(1, "Bad Edition", "d", edition: (DndVersion)99, allowedBookKeys: ["PHB"]);
 
         await act.Should().ThrowAsync<ArgumentException>().WithMessage("*99*");
@@ -94,6 +101,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task An_out_of_range_edition_is_rejected_on_update()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(1, "C", "d");
 
         var act = () => _repo.SetBooksAsync(id, 1, (DndVersion)99, ["PHB"]);
@@ -107,6 +115,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task Malformed_AllowedBookKeys_JSON_deserializes_to_an_empty_list_not_a_throw()
     {
+        using var _ = pg.Session.RunAsUser(1);
         const string name = "Malformed row";
         await using (var db = pg.NewContext())
         {
@@ -128,6 +137,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task A_null_element_in_AllowedBookKeys_JSON_is_filtered_not_thrown()
     {
+        using var _ = pg.Session.RunAsUser(1);
         const string name = "Null-element row";
         await using (var db = pg.NewContext())
         {
@@ -148,6 +158,7 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task SetBooksAsync_updates_owned_campaign_and_ignores_foreign()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await _repo.CreateAsync(1, "C", "d");
 
         await _repo.SetBooksAsync(id, 1, DndVersion.Edition2024, ["XPHB", "ERLW"]);

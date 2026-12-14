@@ -65,6 +65,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Create_StartsInFunModeAtLevel5_AndRefusesBlank()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var svc = Svc();
         (await svc.CreateAsync(1, "  ")).Should().BeNull();
 
@@ -79,6 +80,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Load_AndSave_AreScopedByOwner()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await NewAsync(1);
         var svc = Svc();
 
@@ -92,6 +94,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task AddSpecial_RefusedWhenNotQualified_OrDuplicate_OrOutOfSlots()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await NewAsync();
         var svc = Svc();
 
@@ -111,6 +114,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task SetFun_TickMakesFacilityQualify_AndLevelRaisesSlots()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await NewAsync();
         var svc = Svc();
 
@@ -124,6 +128,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task AddBasic_FreeRule_Duplicates_AndEnlarge()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await NewAsync();
         var svc = Svc();
 
@@ -147,6 +152,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Save_PersistsPicks_AndRecordsOneHistoryEntry()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var ctx = await NewAsync();
         var svc = Svc();
         svc.AddSpecial(ctx, null, "Armory", FacilitySpace.Vast);
@@ -170,6 +176,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task LinkAndUnlink_Hero_ChangesContributors_AndUnlinkDropsItsPicks()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var wizard = await Hero(1, "Wizard", 9);
         var ctx = await NewAsync();
         var svc = Svc();
@@ -202,6 +209,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task FunPick_AfterLinkingAHero_IsFlagged_CanBeRemoved_OrGivenToTheHero()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var wizard = await Hero(1, "Wizard", 9);
         var ctx = await NewAsync();
         var svc = Svc();
@@ -228,6 +236,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Reassign_IsRefused_WhenTheHeroHasNoFreeSlot()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var wizard = await Hero(1, "Wizard", 5); // 2 slots
         var ctx = await NewAsync();
         var svc = Svc();
@@ -248,6 +257,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Name_IsValidatedInTheService()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var svc = Svc();
         var tooLong = new string('x', 81);
 
@@ -265,9 +275,12 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Link_RefusesLowLevel_2014_OtherUsers_AndOtherCampaignHeroes()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var low = await Hero(1, "Wizard", 4);
         var old = await Hero(1, "Wizard", 9, DndVersion.Edition2014);
-        var theirs = await Hero(2, "Wizard", 9);
+        long theirs;
+        using (pg.Session.RunAsUser(2))
+            theirs = await Hero(2, "Wizard", 9);
         var ok = await Hero(1, "Wizard", 5);
         var ctx = await NewAsync();
         var svc = Svc();
@@ -287,6 +300,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Save_DropsPicksOfHeroesThatAreNoLongerLinked()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var wizard = await Hero(1, "Wizard", 9);
         var ctx = await NewAsync();
         var svc = Svc();
@@ -307,6 +321,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task List_ShowsHeroesCampaignAndSpecialCount()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var wizard = await Hero(1, "Wizard", 9);
         var ctx = await NewAsync();
         var svc = Svc();
@@ -323,6 +338,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task TurnsEnabled_OnlyWhenTheCampaignIsTicked()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var campaigns = new CampaignRepository(new TestDb(pg), _clock);
         var campaign = await campaigns.CreateAsync(1, "Camp", "", null, DndVersion.Edition2024);
         var ctx = await NewAsync();

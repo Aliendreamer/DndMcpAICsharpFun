@@ -108,7 +108,8 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
         var users = new UserRepository(db, TimeProvider.System);
         _alice = await users.CreateAsync("alice");
         _bob = await users.CreateAsync("bob");
-        _alicePlain = (await _keys.CreateAsync(_alice, "laptop")).Plaintext;
+        using (pg.Session.RunAsUser(_alice))
+            _alicePlain = (await _keys.CreateAsync(_alice, "laptop")).Plaintext;
 
         _chatCompanion = await ChatCompanionFunctionsAsync();
         _companion = new RecordingCompanionTools(_chatCompanion);
@@ -144,6 +145,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
                 {
                     s.AddRouting();
                     s.AddSingleton(_keys);
+                    s.AddSingleton(pg.Session);
                     s.AddSingleton(new UserStatusCache(new UserRepository(new TestDb(pg), TimeProvider.System), new FusionCache(new FusionCacheOptions())));
                     s.AddSingleton(TimeProvider.System);
                     s.AddSingleton(_campaigns);
@@ -159,6 +161,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
                 .Configure(app =>
                 {
                     app.UseMiddleware<McpAuthMiddleware>();
+                    app.UseMiddleware<DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.DbSessionMiddleware>();
                     app.UseRouting();
                     app.UseEndpoints(e => e.MapMcp("/mcp"));
                 }))
@@ -329,6 +332,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task BuildEncounter_OwnCampaign_NoEdition_UsesCampaignsEdition()
     {
+        using var asAlice = pg.Session.RunAsUser(_alice);
         var campaign = await _campaigns.CreateAsync(_alice, "Mine", "", edition: DndVersion.Edition2024);
         await using var client = await ConnectAsync(_alicePlain);
 
@@ -341,6 +345,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task BuildEncounter_AnotherUsersCampaign_NoEdition_IsTheRequiredError()
     {
+        using var asBob = pg.Session.RunAsUser(_bob);
         var bobs = await _campaigns.CreateAsync(_bob, "Bobs", "", edition: DndVersion.Edition2024);
         await using var client = await ConnectAsync(_alicePlain);
 
@@ -354,9 +359,13 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CritiqueBuild_AnotherUsersSnapshot_NoEdition_DoesNotLeakTheirCampaignEdition()
     {
-        var campaign = await _campaigns.CreateAsync(_bob, "Bobs", "", edition: DndVersion.Edition2024);
-        var hero = await _heroes.CreateAsync(campaign, "Edda");
-        var snapshot = (await _heroes.GetSnapshotsAsync(_bob, hero))[0].Id;
+        long snapshot;
+        using (pg.Session.RunAsUser(_bob))
+        {
+            var campaign = await _campaigns.CreateAsync(_bob, "Bobs", "", edition: DndVersion.Edition2024);
+            var hero = await _heroes.CreateAsync(campaign, "Edda");
+            snapshot = (await _heroes.GetSnapshotsAsync(_bob, hero))[0].Id;
+        }
         await using var client = await ConnectAsync(_alicePlain);
 
         var r = await CallAsync(client, "critique_build", new() { ["heroSnapshotId"] = snapshot });
@@ -369,9 +378,14 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CritiqueBuild_OwnSnapshot_NoEdition_UsesItsCampaignsEdition()
     {
-        var campaign = await _campaigns.CreateAsync(_alice, "Mine", "", edition: DndVersion.Edition2024);
-        var hero = await _heroes.CreateAsync(campaign, "Edda");
-        var snapshot = (await _heroes.GetSnapshotsAsync(_alice, hero))[0].Id;
+        long snapshot;
+        using (pg.Session.RunAsUser(_alice))
+        {
+            using var asAlice = pg.Session.RunAsUser(_alice);
+            var campaign = await _campaigns.CreateAsync(_alice, "Mine", "", edition: DndVersion.Edition2024);
+            var hero = await _heroes.CreateAsync(campaign, "Edda");
+            snapshot = (await _heroes.GetSnapshotsAsync(_alice, hero))[0].Id;
+        }
         await using var client = await ConnectAsync(_alicePlain);
 
         var r = await CallAsync(client, "critique_build", new() { ["heroSnapshotId"] = snapshot });
@@ -466,6 +480,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task StatelessRequests_ReadTheCurrentRequestsCaller_AndRevocationIs401OnTheNextRequest()
     {
+        using var asAlice = pg.Session.RunAsUser(_alice);
         var key = (await _keys.ListAsync(_alice)).Single();
 
         var init = await RawPostAsync(_alicePlain, InitBody);
@@ -507,7 +522,9 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task EachRequest_RunsAsTheCallerOfItsOwnKey_NeverAnEarlierRequestsCaller()
     {
-        var bobPlain = (await _keys.CreateAsync(_bob, "bob laptop")).Plaintext;
+        string bobPlain;
+        using (pg.Session.RunAsUser(_bob))
+            bobPlain = (await _keys.CreateAsync(_bob, "bob laptop")).Plaintext;
 
         (await RawPostAsync(_alicePlain, AskRulesBody)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await RawPostAsync(bobPlain, AskRulesBody)).StatusCode.Should().Be(HttpStatusCode.OK);
@@ -527,6 +544,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task BuildEncounter_ExplicitEdition_WinsOverTheOwnedCampaignsEdition()
     {
+        using var asAlice = pg.Session.RunAsUser(_alice);
         var campaign = await _campaigns.CreateAsync(_alice, "Mine", "", edition: DndVersion.Edition2014);
         await using var client = await ConnectAsync(_alicePlain);
 
@@ -541,6 +559,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task BuildEncounter_NoEdition_CampaignFillsIt_AndIsNotMarkedExplicit()
     {
+        using var asAlice = pg.Session.RunAsUser(_alice);
         var campaign = await _campaigns.CreateAsync(_alice, "Mine", "", edition: DndVersion.Edition2024);
         await using var client = await ConnectAsync(_alicePlain);
 

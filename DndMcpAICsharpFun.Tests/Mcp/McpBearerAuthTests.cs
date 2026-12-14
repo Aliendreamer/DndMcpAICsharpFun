@@ -193,6 +193,7 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
     public async Task PersonalKey_And_ServiceKey_StillWork()
     {
         var userId = await new UserRepository(new TestDb(pg), TimeProvider.System).CreateAsync("carol", TestContext.Current.CancellationToken);
+        using var asUser = pg.Session.RunAsUser(userId);
         var (_, plaintext) = await _keys.CreateAsync(userId, "laptop");
 
         var personal = await CallAsync(null, plaintext);

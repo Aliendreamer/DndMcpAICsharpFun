@@ -97,7 +97,9 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         };
         var step = new LevelStep
         {
-            Level = 1, Class = "Fighter", ClassLevel = 1,
+            Level = 1,
+            Class = "Fighter",
+            ClassLevel = 1,
             Choices = new() { ["skills"] = "Acrobatics,Perception", ["fightingStyle"] = "Defense" },
         };
         var engine = new LevelUpEngine(_data, new LevelUpPlanner());
@@ -122,6 +124,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_SavesOneSnapshotPerLevel()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         var service = Service();
 
@@ -144,6 +147,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_EngineThrows_NothingSaved()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         _data.Down = true;
 
@@ -156,6 +160,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_RefusedPick_NothingSaved()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
 
         var act = () => Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "STR+3")), Ct);
@@ -167,6 +172,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_FeatMissingFromTheFeatList_IsRefusedAndNothingSaved()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
 
         // Level 4 is an ASI level; "Made Up Feat" is not on the list the data source offers.
@@ -179,6 +185,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_FeatPickWithAnEmptyFeatList_IsRefusedAndNothingSaved()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
         _data.NoFeats = true;
 
@@ -191,6 +198,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_ClassNotInTheBooks_RefusedAndNothingSaved()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
 
         var act = () => Service().CommitStepAsync(id, 1, 3, new LevelStep { Class = "Artificer" }, Ct);
@@ -202,6 +210,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_ExpectedLevelMismatch_RefusedAndNothingSaved()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(5));
         var service = Service();
         await service.CommitStepAsync(id, 1, 5, Fighter(("asi", "STR+2")), Ct); // the first tab takes level 6
@@ -216,6 +225,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Next_AtLevel20_ReturnsNull()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(20));
 
         (await Service().NextAsync(id, 1, Ct)).Should().BeNull();
@@ -224,6 +234,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CampaignHero_FirstUse_CreatesBaselineFromCurrentSheet()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(5));
         var service = Service();
 
@@ -247,6 +258,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CampaignHero_HandEditedStrengthBetweenLevels_IsKept()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(5));
         var service = Service();
         await service.CommitStepAsync(id, 1, 5, Fighter(("asi", "STR+2")), Ct); // level 6: STR 17
@@ -263,6 +275,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CampaignHero_HandEditedMaxHitPointsBetweenLevels_IsKept()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(5));
         var service = Service();
         await service.CommitStepAsync(id, 1, 5, Fighter(("asi", "STR+2")), Ct); // level 6: 52 hit points
@@ -276,6 +289,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task ItemGivenFromABastion_SurvivesTheNextLevel_ForCampaignAndPracticeHeroes()
     {
+        using var _ = pg.Session.RunAsUser(1);
         // The Bastion "Give to hero" path appends the item to the latest sheet and saves a new snapshot.
         var campaign = await CampaignHeroAsync(CampaignFighter(5));
         var practice = await PracticeHeroAsync();
@@ -293,6 +307,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CampaignHero_TypedSpellDcAttackAndSlots_SurviveTheNextLevel()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(5));
         var service = Service();
         await service.CommitStepAsync(id, 1, 5, Fighter(("asi", "STR+2")), Ct); // level 6
@@ -316,6 +331,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task ClassRows_OfAHeroWithALevelHistory_AreLockedToTheSavedOnes()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         var stored = await LatestAsync(id);
         var edited = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(stored))!;
@@ -340,6 +356,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task PracticeHero_SheetWithoutRecordedSpellValues_AssumesNoSpellHandEdit()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         await EditByHandAsync(id, s =>
         {
@@ -355,6 +372,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task PracticeHero_HandEditedScoresAndHitPoints_AreKept()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         var service = Service();
         await service.CommitStepAsync(id, 1, 1, Fighter(), Ct); // level 2
@@ -373,6 +391,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CampaignHero_HandAddedFeatureSpellAndLanguage_SurviveALevel()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(5));
         var service = Service();
         await service.CommitStepAsync(id, 1, 5, Fighter(("asi", "STR+2")), Ct); // level 6
@@ -396,6 +415,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task PracticeHero_HandRemovedEngineFeature_StaysRemoved_AndAddedOnesStay()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         var service = Service();
         await service.CommitStepAsync(id, 1, 1, Fighter(), Ct); // level 2
@@ -431,6 +451,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task DataChange_FeatureTheReplayNowGrants_IsNotRecordedAsRemoved_AndAppearsNextLevel()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         var service = Service();
         await service.CommitStepAsync(id, 1, 1, Fighter(), Ct); // level 2
@@ -447,6 +468,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task OlderSaveWithoutDerived_RecordsNoHandEdits()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         var service = Service();
         await service.CommitStepAsync(id, 1, 1, Fighter(), Ct); // level 2
@@ -463,6 +485,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task HandEditAfterACommit_StillSurvives_WhileADataChangeAlsoAppears()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         var service = Service();
         await service.CommitStepAsync(id, 1, 1, Fighter(), Ct);
@@ -479,6 +502,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task HandEdits_ReAddingARemovedItem_ClearsTheRemoval()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         var service = Service();
         await service.CommitStepAsync(id, 1, 1, Fighter(), Ct);
@@ -495,6 +519,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_Asi_FeatWithAbilityBump_IsRecorded()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
 
         await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Tough|CON+1")), Ct);
@@ -507,6 +532,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_Feat_FixedAbilityIncrease_IsAppliedAutomatically()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
 
         await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Great Weapon Master")), Ct);
@@ -519,6 +545,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_Feat_ChooseAbility_NeedsAListedPick()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
         var service = Service();
 
@@ -537,6 +564,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_Feat_ChooseAmountTwo_AddsTwoToThePick()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
 
         await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Amount Two|WIS+2")), Ct);
@@ -547,6 +575,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_Feat_ChooseAmountTwo_WrongAmountIsRefused()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
 
         await ((Func<Task>)(() => Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Amount Two|WIS+1")), Ct)))
@@ -556,6 +585,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_Feat_ChooseCountTwo_NeedsTwoDifferentPicks_AndAppliesFixedToo()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
         var service = Service();
 
@@ -571,6 +601,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_Feat_WithAlternatives_NeedsAChoice_AndAppliesTheChosenOne()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
         var service = Service();
 
@@ -590,6 +621,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_Feat_FirstAlternativeFixed_NeedsNoPick()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
 
         await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Either Or|#1:")), Ct);
@@ -600,6 +632,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task PracticeHero_AtFullHealth_StaysAtFullHealthAfterTheLevel()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         var before = await LatestAsync(id);
         before.CurrentHitPoints = before.MaxHitPoints;
@@ -615,6 +648,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task PracticeHero_Hurt_KeepsCurrentHitPoints()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync();
         await EditByHandAsync(id, s => s.CurrentHitPoints = s.MaxHitPoints - 3);
         var hurt = (await LatestAsync(id)).CurrentHitPoints;
@@ -627,6 +661,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task CampaignHero_CurrentHitPoints_AreNeverTouched()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var sheet = CampaignFighter(3);
         sheet.CurrentHitPoints = sheet.MaxHitPoints;
         var id = await CampaignHeroAsync(sheet);
@@ -641,6 +676,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_Asi_OnePointInTwoAbilities()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
 
         await Service().CommitStepAsync(id, 1, 3, Fighter(("asi", "STR+1,DEX+1")), Ct);
@@ -653,6 +689,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_Asi_CapsAbilityTotalAt20_AndWarns()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var sheet = CampaignFighter(3);
         sheet.Strength = 19;
         var id = await CampaignHeroAsync(sheet);
@@ -666,6 +703,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Commit_Feat_AlreadyTakenAndNotRepeatable_IsRefused_RepeatableIsAllowed()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await CampaignHeroAsync(CampaignFighter(3));
         var service = Service();
         await service.CommitStepAsync(id, 1, 3, Fighter(("asi", "feat:Tough")), Ct); // level 4
@@ -687,6 +725,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task OtherUser_Unauthorized()
     {
+        using var _ = pg.Session.RunAsUser(1);
         var id = await PracticeHeroAsync(userId: 1);
         var service = Service();
 
