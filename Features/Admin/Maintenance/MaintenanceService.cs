@@ -18,24 +18,36 @@ public enum MaintenanceAction
     ReconcileRegistry,
 }
 
-/// <summary>Outcome of one maintenance action. <see cref="IsBusy"/> means another action held the gate and nothing ran.</summary>
-public sealed record MaintenanceResult(bool Ok, string Summary, string? Detail = null, bool IsBusy = false)
+/// <summary>
+/// Outcome of one maintenance action. <see cref="IsBusy"/> means another action held the gate and nothing ran;
+/// <see cref="Notice"/> marks a successful run with findings worth a look (shown as a warning, not an error).
+/// </summary>
+public sealed record MaintenanceResult(bool Ok, string Summary, string? Detail = null, bool IsBusy = false, bool Notice = false)
 {
     public static MaintenanceResult Busy(MaintenanceAction running) =>
         new(false, $"Another maintenance action is running: {MaintenanceService.Label(running)}.", null, true);
 }
 
-/// <summary>Singleton: only one maintenance action runs at a time across all admins.</summary>
-public sealed class MaintenanceGate
+/// <summary>Singleton: only one maintenance action runs at a time across all admins; remembers the last outcome.</summary>
+public sealed class MaintenanceGate(TimeProvider time)
 {
     private readonly Lock _lock = new();
     private MaintenanceAction? _current;
+    private MaintenanceAction? _lastAction;
+    private MaintenanceResult? _lastResult;
+    private DateTimeOffset? _lastFinishedAt;
 
     public event Action? Changed;
 
     public bool IsBusy { get { lock (_lock) return _current is not null; } }
 
     public MaintenanceAction? Current { get { lock (_lock) return _current; } }
+
+    public MaintenanceAction? LastAction { get { lock (_lock) return _lastAction; } }
+
+    public MaintenanceResult? LastResult { get { lock (_lock) return _lastResult; } }
+
+    public DateTimeOffset? LastFinishedAt { get { lock (_lock) return _lastFinishedAt; } }
 
     public bool TryEnter(MaintenanceAction action, out MaintenanceAction running)
     {
@@ -49,28 +61,44 @@ public sealed class MaintenanceGate
             _current = action;
             running = action;
         }
-        Changed?.Invoke();
+        RaiseChanged();
         return true;
     }
 
-    public void Exit()
+    public void Exit(MaintenanceAction action, MaintenanceResult result)
     {
-        lock (_lock) _current = null;
-        Changed?.Invoke();
+        lock (_lock)
+        {
+            _current = null;
+            _lastAction = action;
+            _lastResult = result;
+            _lastFinishedAt = time.GetUtcNow();
+        }
+        RaiseChanged();
+    }
+
+    // A throwing subscriber (a disposed circuit) must never escape into the action's finally block.
+    private void RaiseChanged()
+    {
+        foreach (var handler in (Changed?.GetInvocationList() ?? []).Cast<Action>())
+        {
+            try { handler(); }
+            catch { /* subscriber's problem */ }
+        }
     }
 }
 
-/// <summary>Runs the whole-index one-off actions behind the same services the <c>/admin</c> routes use.</summary>
+/// <summary>
+/// Runs the whole-index one-off actions behind the same services the <c>/admin</c> routes use. Each action runs
+/// in its own DI scope so a circuit teardown cannot dispose the services mid-run.
+/// </summary>
 public sealed class MaintenanceService(
     MaintenanceGate gate,
-    IBm25CorpusStats bm25,
-    EntityDuplicateService duplicates,
-    RetrievalBackfillService backfill,
-    CanonicalValidationService validation,
-    FivetoolsIngestionService fivetools,
-    RegistryReconcileService reconcile,
+    IServiceScopeFactory scopes,
     ILogger<MaintenanceService> logger)
 {
+    internal const int MaxDetailLines = 200;
+
     public static string Label(MaintenanceAction action) => action switch
     {
         MaintenanceAction.RebuildBm25 => "Rebuild BM25 statistics",
@@ -84,55 +112,69 @@ public sealed class MaintenanceService(
     };
 
     public Task<MaintenanceResult> RebuildBm25Async() =>
-        RunAsync(MaintenanceAction.RebuildBm25, async ct =>
+        RunAsync(MaintenanceAction.RebuildBm25, async (sp, ct) =>
         {
-            await bm25.RebuildAsync(ct);
+            await sp.GetRequiredService<IBm25CorpusStats>().RebuildAsync(ct);
             return new MaintenanceResult(true, "BM25 statistics rebuilt.");
         });
 
     public Task<MaintenanceResult> FindDuplicatesAsync() =>
-        RunAsync(MaintenanceAction.FindDuplicates, async ct =>
-            DescribeDuplicates(await duplicates.FindDuplicatesAsync(ct), applied: false));
+        RunAsync(MaintenanceAction.FindDuplicates, async (sp, ct) =>
+            DescribeDuplicates(await sp.GetRequiredService<EntityDuplicateService>().FindDuplicatesAsync(ct), applied: false));
 
     public Task<MaintenanceResult> CompactDuplicatesAsync() =>
-        RunAsync(MaintenanceAction.CompactDuplicates, async ct =>
-            DescribeDuplicates(await duplicates.CompactAsync(true, ct), applied: true));
+        RunAsync(MaintenanceAction.CompactDuplicates, async (sp, ct) =>
+            DescribeDuplicates(await sp.GetRequiredService<EntityDuplicateService>().CompactAsync(true, ct), applied: true));
 
     public Task<MaintenanceResult> BackfillSourceKeysAsync() =>
-        RunAsync(MaintenanceAction.BackfillSourceKeys, async ct =>
-            DescribeBackfill(await backfill.BackfillAsync(ct)));
+        RunAsync(MaintenanceAction.BackfillSourceKeys, async (sp, ct) =>
+            DescribeBackfill(await sp.GetRequiredService<RetrievalBackfillService>().BackfillAsync(ct)));
 
     public Task<MaintenanceResult> ValidateCanonicalAsync() =>
-        RunAsync(MaintenanceAction.ValidateCanonical, async ct =>
-            DescribeValidation(await validation.ValidateAsync(ct)));
+        RunAsync(MaintenanceAction.ValidateCanonical, async (sp, ct) =>
+            DescribeValidation(await sp.GetRequiredService<CanonicalValidationService>().ValidateAsync(ct)));
 
     public Task<MaintenanceResult> ImportFivetoolsAsync() =>
-        RunAsync(MaintenanceAction.ImportFivetools, async ct =>
-            DescribeImport(await fivetools.ImportAllAsync(ct)));
+        RunAsync(MaintenanceAction.ImportFivetools, async (sp, ct) =>
+            DescribeImport(await sp.GetRequiredService<FivetoolsIngestionService>().ImportAllAsync(ct)));
 
     public Task<MaintenanceResult> ReconcileRegistryAsync() =>
-        RunAsync(MaintenanceAction.ReconcileRegistry, async ct =>
-            DescribeReconcile(await reconcile.ReconcileAsync(ct)));
+        RunAsync(MaintenanceAction.ReconcileRegistry, async (sp, ct) =>
+            DescribeReconcile(await sp.GetRequiredService<RegistryReconcileService>().ReconcileAsync(ct)));
 
-    /// <summary>Takes the gate, runs the body, turns an exception into an error result, always releases the gate.</summary>
-    internal async Task<MaintenanceResult> RunAsync(MaintenanceAction action, Func<CancellationToken, Task<MaintenanceResult>> body)
+    /// <summary>Takes the gate, runs the body in a fresh scope, turns an exception into an error result, always releases the gate.</summary>
+    internal async Task<MaintenanceResult> RunAsync(
+        MaintenanceAction action, Func<IServiceProvider, CancellationToken, Task<MaintenanceResult>> body)
     {
         if (!gate.TryEnter(action, out var running))
             return MaintenanceResult.Busy(running);
+
+        MaintenanceResult result;
         try
         {
-            // An admin navigating away must not cancel a whole-index action half way.
-            return await body(CancellationToken.None);
+            // The scope belongs to the run, not to the circuit; an admin navigating away must not cancel it.
+            using var scope = scopes.CreateScope();
+            result = await body(scope.ServiceProvider, CancellationToken.None);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Maintenance action {Action} failed", action);
-            return new MaintenanceResult(false, $"{Label(action)} failed: {ex.Message}");
+            result = new MaintenanceResult(false, $"{Label(action)} failed: {ex.Message}");
         }
-        finally
-        {
-            gate.Exit();
-        }
+        gate.Exit(action, result);
+        return result;
+    }
+
+    /// <summary>Joins at most <see cref="MaxDetailLines"/> lines, noting how many were left out.</summary>
+    internal static string? CapDetail(IReadOnlyList<string> lines)
+    {
+        if (lines.Count == 0) return null;
+        var sb = new StringBuilder();
+        foreach (var line in lines.Take(MaxDetailLines))
+            sb.AppendLine(line);
+        if (lines.Count > MaxDetailLines)
+            sb.AppendLine($"... {lines.Count - MaxDetailLines} more not shown");
+        return sb.ToString();
     }
 
     internal static MaintenanceResult DescribeDuplicates(DuplicateReport report, bool applied)
@@ -143,36 +185,31 @@ public sealed class MaintenanceService(
         var summary = applied
             ? $"Compacted {report.GroupCount} duplicate group(s), removing {report.LoserCount} losers."
             : $"Found {report.GroupCount} duplicate group(s) with {report.LoserCount} losers.";
-        var sb = new StringBuilder();
-        foreach (var g in report.Groups)
-            sb.AppendLine($"{g.Key}: keep {g.WinnerId}, drop {string.Join(", ", g.LoserIds)}");
-        return new MaintenanceResult(true, summary, sb.Length == 0 ? null : sb.ToString());
+        var lines = report.Groups
+            .Select(g => $"{g.Key}: keep {g.WinnerId}, drop {string.Join(", ", g.LoserIds)}")
+            .ToList();
+        return new MaintenanceResult(true, summary, CapDetail(lines));
     }
 
     internal static MaintenanceResult DescribeBackfill(IReadOnlyDictionary<string, long> perBook)
     {
         var total = perBook.Values.Sum();
-        var detail = perBook.Count == 0
-            ? null
-            : string.Join(Environment.NewLine, perBook.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}: {kv.Value}"));
-        return new MaintenanceResult(true, $"Backfilled source keys on {total} blocks across {perBook.Count} book(s).", detail);
+        var lines = perBook.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}: {kv.Value}").ToList();
+        return new MaintenanceResult(true, $"Backfilled source keys on {total} blocks across {perBook.Count} book(s).", CapDetail(lines));
     }
 
     internal static MaintenanceResult DescribeValidation(CanonicalValidationReport report)
     {
-        var ok = report.Failures.Count == 0 && report.NeedsReview.Count == 0;
+        var ok = report.Failures.Count == 0;
+        var notice = ok && (report.NeedsReview.Count > 0 || report.Warnings.Count > 0);
         var summary = $"Scanned {report.FilesScanned} file(s), {report.TotalEntities} entities: "
             + $"{report.Failures.Count} failure(s), {report.Warnings.Count} warning(s), {report.NeedsReview.Count} needing review.";
-        var sb = new StringBuilder();
-        foreach (var f in report.Failures)
-            sb.AppendLine($"FAIL {f.File} [{f.Kind}] {f.Detail}");
-        foreach (var w in report.Warnings)
-            sb.AppendLine($"WARN {w.File} {w.SourceEntityId} {w.FieldPath} -> missing {w.MissingTargetId}");
-        foreach (var n in report.NeedsReview)
-            sb.AppendLine($"REVIEW {n.File}: {n.Count}");
-        foreach (var c in report.Coverage)
-            sb.AppendLine($"COVERAGE {c.File} ({c.SourceKey}): {c.CoveragePct:0.#}%, {c.TotalMissing} missing");
-        return new MaintenanceResult(ok, summary, sb.Length == 0 ? null : sb.ToString());
+        var lines = new List<string>();
+        lines.AddRange(report.Failures.Select(f => $"FAIL {f.File} [{f.Kind}] {f.Detail}"));
+        lines.AddRange(report.Warnings.Select(w => $"WARN {w.File} {w.SourceEntityId} {w.FieldPath} -> missing {w.MissingTargetId}"));
+        lines.AddRange(report.NeedsReview.Select(n => $"REVIEW {n.File}: {n.Count}"));
+        lines.AddRange(report.Coverage.Select(c => $"COVERAGE {c.File} ({c.SourceKey}): {c.CoveragePct:0.#}%, {c.TotalMissing} missing"));
+        return new MaintenanceResult(ok, summary, CapDetail(lines), Notice: notice);
     }
 
     internal static MaintenanceResult DescribeImport(FivetoolsImportResult r)
@@ -186,5 +223,5 @@ public sealed class MaintenanceService(
     internal static MaintenanceResult DescribeReconcile(IReadOnlyList<string> created) =>
         created.Count == 0
             ? new MaintenanceResult(true, "Nothing to reconcile; the registry matches the index.")
-            : new MaintenanceResult(true, $"Created {created.Count} registry record(s).", string.Join(Environment.NewLine, created));
+            : new MaintenanceResult(true, $"Created {created.Count} registry record(s).", CapDetail(created));
 }

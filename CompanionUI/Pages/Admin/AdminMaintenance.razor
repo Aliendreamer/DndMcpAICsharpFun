@@ -23,16 +23,24 @@
     }
 
     <div class="admin-body">
-        @if (_result is not null)
+        @if (_busyNotice is not null)
         {
-            <div class="card @(_result.Ok ? "" : "toast--error")" role="@(_result.Ok ? "status" : "alert")" data-testid="maint-result">
-                <strong>@MaintenanceService.Label(_resultAction)</strong>
-                <p>@_result.Summary</p>
-                @if (!string.IsNullOrEmpty(_result.Detail))
+            <div class="toast toast--warn" role="status">@_busyNotice</div>
+        }
+        @if (Gate.LastResult is { } last && Gate.LastAction is { } lastAction)
+        {
+            <div class="card @ResultClass(last)" role="@(last.Ok ? "status" : "alert")" data-testid="maint-result">
+                <strong>@MaintenanceService.Label(lastAction)</strong>
+                @if (Gate.LastFinishedAt is { } at)
+                {
+                    <span class="muted"> finished @at.ToLocalTime().ToString("HH:mm:ss")</span>
+                }
+                <p>@last.Summary</p>
+                @if (!string.IsNullOrEmpty(last.Detail))
                 {
                     <details>
                         <summary>Details</summary>
-                        <pre>@_result.Detail</pre>
+                        <pre>@last.Detail</pre>
                     </details>
                 }
             </div>
@@ -84,7 +92,7 @@
     [
         new(MaintenanceAction.RebuildBm25, "Rebuild", "Recomputes the BM25 corpus statistics from the stored per-book rows.", "Rebuild the BM25 statistics now?"),
         new(MaintenanceAction.FindDuplicates, "Find duplicates", "Lists duplicate entity records in the index. Read-only.", "Scan the entity index for duplicates?"),
-        new(MaintenanceAction.CompactDuplicates, "Compact", "Deletes the losing record of every duplicate group (run Find duplicates first).", "Delete the duplicate entity records now? This cannot be undone."),
+        new(MaintenanceAction.CompactDuplicates, "Compact", "Recomputes the duplicate groups and deletes the losing record of each.", "Delete the duplicate entity records now? This cannot be undone."),
         new(MaintenanceAction.BackfillSourceKeys, "Backfill", "Writes the missing source key onto indexed blocks.", "Backfill source keys on all blocks?"),
         new(MaintenanceAction.ValidateCanonical, "Validate", "Checks every canonical file against its schema and references. Read-only.", "Validate all canonical files?"),
         new(MaintenanceAction.ImportFivetools, "Import", "Imports 5etools entities into the index. Can take minutes.", "Import 5etools data now? This can take several minutes."),
@@ -93,11 +101,12 @@
 
     private MaintenanceAction? _confirm;
     private MaintenanceAction? _runningHere;
-    private MaintenanceAction _resultAction;
-    private MaintenanceResult? _result;
     private bool _disposed;
+    private string? _busyNotice;
 
     private bool Busy => Gate.IsBusy;
+
+    private static string ResultClass(MaintenanceResult r) => r.Ok ? (r.Notice ? "toast--warn" : "") : "toast--error";
 
     protected override void OnInitialized() => Gate.Changed += OnGateChanged;
 
@@ -122,14 +131,14 @@
         _runningHere = action;
         StateHasChanged();
 
-        // Task.Run keeps the circuit responsive; the action keeps running if the admin navigates away.
+        // Task.Run keeps the circuit responsive. The action runs in its own scope and the gate keeps its
+        // result, so it survives the admin navigating away or the circuit ending.
         var result = await Task.Run(() => Invoke(action));
 
         _runningHere = null;
         if (_disposed) return;
-        _resultAction = action;
-        _result = result;
-        // A busy refusal means someone else's action holds the gate; its own page shows that result.
+        // A busy refusal never reaches the gate's last result, so show it here as the last outcome would be stale.
+        _busyNotice = result.IsBusy ? result.Summary : null;
         await InvokeAsync(StateHasChanged);
     }
 

@@ -12,7 +12,7 @@ internal static class BookAdministrationExtensions
     {
         services.AddSingleton<BookJobTracker>();
         services.AddSingleton<MaintenanceGate>();
-        services.AddScoped<MaintenanceService>();
+        services.AddSingleton<MaintenanceService>();
         services.AddFusionCache(BookAdminService.CacheName)
             .WithDefaultEntryOptions(o => o.Duration = TimeSpan.FromHours(1));
         services.AddScoped<BookAdminService>(sp => ActivatorUtilities.CreateInstance<BookAdminService>(
