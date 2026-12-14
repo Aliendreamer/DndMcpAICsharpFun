@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Features.Eval;
+using DndMcpAICsharpFun.Features.Eval.Runner;
 
 namespace DndMcpAICsharpFun.Extensions;
 
@@ -9,6 +10,8 @@ internal static class EvalExtensions
     {
         services.AddOptions<EvalOptions>().BindConfiguration(EvalOptions.Section);
         services.AddSingleton<EvalReportImporter>();
+        services.AddScoped<IEvalTurnClient, InProcessEvalTurnClient>();
+        services.AddSingleton<EvalRunService>();
         return services;
     }
 }

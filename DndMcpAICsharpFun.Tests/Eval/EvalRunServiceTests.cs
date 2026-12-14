@@ -1,0 +1,194 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Features.Eval;
+using DndMcpAICsharpFun.Infrastructure.Ollama;
+using DndMcpAICsharpFun.Tests.Admin;
+using DndMcpAICsharpFun.Tests.Persistence;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+
+namespace DndMcpAICsharpFun.Tests.Eval;
+
+[Collection("postgres")]
+public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private string _dir = null!;
+    private readonly FakeUserStatus _status = new();
+    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 14, 10, 0, 0, TimeSpan.Zero));
+    private EvalRunService _svc = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        await pg.ResetAsync();
+        _dir = Path.Combine(Path.GetTempPath(), "eval-svc-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_dir);
+        _svc = Build();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        if (Directory.Exists(_dir))
+            Directory.Delete(_dir, true);
+        return ValueTask.CompletedTask;
+    }
+
+    private EvalRunService Build()
+    {
+        var repo = new EvalRunRepository(new TestDb(pg));
+        var options = Options.Create(new EvalOptions { CasesDir = _dir, ReportsDir = _dir });
+        return new EvalRunService(
+            repo, new EvalReportImporter(repo, options, NullLogger<EvalReportImporter>.Instance), _status, options,
+            Options.Create(new OllamaOptions { ChatModel = "test-model" }), _clock, NullLogger<EvalRunService>.Instance);
+    }
+
+    private void WriteCases(string file, int count)
+    {
+        var cases = Enumerable.Range(0, count).Select(i =>
+            $$"""{"id":"c{{i}}","category":"rules","prompt":"p{{i}}","expectedTools":["get_entity"],"answerFacts":[{"variants":["x"]}]}""");
+        File.WriteAllText(Path.Combine(_dir, file), "[" + string.Join(",", cases) + "]");
+    }
+
+    private async Task<List<EvalRun>> Rows()
+    {
+        await using var db = new TestDb(pg).CreateDbContext();
+        return await db.EvalRuns.AsNoTracking().ToListAsync(Ct);
+    }
+
+    [Fact]
+    public async Task Inactive_acting_user_is_refused_and_creates_no_row()
+    {
+        WriteCases("reference.json", 2);
+        _status.Inactive.Add(5);
+
+        var r = await _svc.StartAsync(EvalSet.Reference, 5, Ct);
+
+        r.Started.Should().BeFalse();
+        r.Message.Should().Be("Your account is no longer active; nothing was started.");
+        (await Rows()).Should().BeEmpty();
+        _svc.IsRunning.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Missing_cases_file_is_refused_naming_the_path()
+    {
+        var r = await _svc.StartAsync(EvalSet.Reference, 1, Ct);
+
+        r.Started.Should().BeFalse();
+        r.Message.Should().Be($"cases file not found: {Path.Combine(_dir, "reference.json")}");
+        (await Rows()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Start_creates_a_Running_row_queues_a_request_and_exposes_progress()
+    {
+        WriteCases("reference.json", 3);
+
+        var r = await _svc.StartAsync(EvalSet.Reference, 1, Ct);
+
+        r.Started.Should().BeTrue();
+        var row = (await Rows()).Should().ContainSingle().Subject;
+        row.Id.Should().Be(r.RunId);
+        row.Status.Should().Be(EvalRunStatus.Running);
+        row.Model.Should().Be("test-model");
+        row.Source.Should().Be(EvalRunSource.App);
+        row.StartedByUserId.Should().Be(1);
+        _svc.IsRunning.Should().BeTrue();
+        _svc.Current.Should().NotBeNull();
+        _svc.Current!.Done.Should().Be(0);
+        _svc.Current.Total.Should().Be(3);
+        _svc.Requests.TryRead(out var req).Should().BeTrue();
+        req!.RunId.Should().Be(r.RunId);
+        req.Set.Should().Be(EvalSet.Reference);
+        req.CasesPath.Should().Be(Path.Combine(_dir, "reference.json"));
+    }
+
+    [Fact]
+    public async Task Second_start_is_refused_while_a_run_is_active_and_creates_no_second_row()
+    {
+        WriteCases("reference.json", 1);
+        WriteCases("crosscheck.json", 1);
+        await _svc.StartAsync(EvalSet.Reference, 1, Ct);
+
+        var second = await _svc.StartAsync(EvalSet.Crosscheck, 1, Ct);
+
+        second.Started.Should().BeFalse();
+        second.Message.Should().Be("A run is already in progress.");
+        (await Rows()).Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task Cancel_cancels_the_request_token()
+    {
+        WriteCases("reference.json", 1);
+        await _svc.StartAsync(EvalSet.Reference, 1, Ct);
+        _svc.Requests.TryRead(out var req);
+
+        var cancelled = await _svc.CancelAsync(1);
+
+        cancelled.Should().BeTrue();
+        req!.Token.IsCancellationRequested.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Cancel_by_an_inactive_user_does_nothing()
+    {
+        WriteCases("reference.json", 1);
+        await _svc.StartAsync(EvalSet.Reference, 1, Ct);
+        _svc.Requests.TryRead(out var req);
+        _status.Inactive.Add(2);
+
+        var cancelled = await _svc.CancelAsync(2);
+
+        cancelled.Should().BeFalse();
+        req!.Token.IsCancellationRequested.Should().BeFalse();
+        (await _svc.CancelAsync(1)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Cancel_with_nothing_running_returns_false()
+    {
+        (await _svc.CancelAsync(1)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Preview_estimates_cases_times_18_seconds()
+    {
+        WriteCases("reference.json", 4);
+
+        var p = _svc.Preview(EvalSet.Reference);
+
+        p.CaseCount.Should().Be(4);
+        p.Estimate.Should().Be(TimeSpan.FromSeconds(72));
+        p.Error.Should().BeNull();
+        _svc.Preview(EvalSet.Crosscheck).Error.Should().Be($"cases file not found: {Path.Combine(_dir, "crosscheck.json")}");
+    }
+
+    [Fact]
+    public async Task Changed_fires_on_start_progress_and_completion_and_a_throwing_subscriber_is_ignored()
+    {
+        WriteCases("reference.json", 2);
+        var fired = 0;
+        _svc.Changed += () => throw new InvalidOperationException("boom");
+        _svc.Changed += () => fired++;
+
+        var r = await _svc.StartAsync(EvalSet.Reference, 1, Ct);
+        _svc.ReportCase(1, 2, true);
+        _svc.Current!.Done.Should().Be(1);
+        _svc.Current.Passed.Should().Be(1);
+        await _svc.CompleteAsync(r.RunId!.Value, EvalRunStatus.Completed, null);
+
+        fired.Should().Be(3);
+        _svc.IsRunning.Should().BeFalse();
+        _svc.Current.Should().BeNull();
+        _svc.Last.Should().NotBeNull();
+        _svc.Last!.Value.Status.Should().Be(EvalRunStatus.Completed);
+        _svc.Last.Value.Passed.Should().Be(1);
+        _svc.Last.Value.FinishedAt.Should().Be(_clock.GetUtcNow());
+        _svc.Requests.TryRead(out _);
+        (await _svc.StartAsync(EvalSet.Reference, 1, Ct)).Started.Should().BeTrue();
+    }
+}
