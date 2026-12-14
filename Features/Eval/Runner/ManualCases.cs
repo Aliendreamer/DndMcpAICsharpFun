@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace DndMcpAICsharpFun.Tools.ModelEval.Full;
+namespace DndMcpAICsharpFun.Features.Eval.Runner;
 
 internal static class ManualCases
 {

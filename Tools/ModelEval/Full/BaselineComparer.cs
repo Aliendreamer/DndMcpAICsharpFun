@@ -1,3 +1,5 @@
+using DndMcpAICsharpFun.Features.Eval.Runner;
+
 namespace DndMcpAICsharpFun.Tools.ModelEval.Full;
 
 internal sealed record Comparison(

@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace DndMcpAICsharpFun.Tools.ModelEval.Full;
+namespace DndMcpAICsharpFun.Features.Eval.Runner;
 
 internal static partial class FactMatcher
 {

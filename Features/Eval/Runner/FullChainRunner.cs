@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace DndMcpAICsharpFun.Tools.ModelEval.Full;
+namespace DndMcpAICsharpFun.Features.Eval.Runner;
 
 internal sealed record CaseResult(EvalCase Case, IReadOnlyList<RunScore> Runs)
 {
@@ -10,7 +10,8 @@ internal sealed record CaseResult(EvalCase Case, IReadOnlyList<RunScore> Runs)
 internal static class FullChainRunner
 {
     public static async Task<(string Model, IReadOnlyList<CaseResult> Results)> RunAsync(
-        IReadOnlyList<EvalCase> cases, int runs, IEvalTurnClient client, CancellationToken ct)
+        IReadOnlyList<EvalCase> cases, int runs, IEvalTurnClient client, CancellationToken ct,
+        Func<int, int, CaseResult, Task>? onCaseDone = null)
     {
         var model = "unknown";
         var results = new List<CaseResult>();
@@ -35,6 +36,7 @@ internal static class FullChainRunner
 
         for (var ci = 0; ci < cases.Count; ci++)
         {
+            ct.ThrowIfCancellationRequested();
             var c = cases[ci];
             var scores = new List<RunScore>();
             for (var r = 0; r < runs; r++)
@@ -61,7 +63,9 @@ internal static class FullChainRunner
                     scores.Add(new RunScore(RunOutcome.InfraError, ex.Message, sw.ElapsedMilliseconds, RunDetail.Infra(ex.Message)));
                 }
             }
-            results.Add(new CaseResult(c, scores));
+            var result = new CaseResult(c, scores);
+            results.Add(result);
+            if (onCaseDone is not null) await onCaseDone(ci, cases.Count, result);
         }
 
         return (model, results);

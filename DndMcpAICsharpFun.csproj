@@ -12,6 +12,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <InternalsVisibleTo Include="DndMcpAICsharpFun.Tests" />
+    <InternalsVisibleTo Include="ModelEval" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace DndMcpAICsharpFun.Tools.ModelEval.Full;
+namespace DndMcpAICsharpFun.Features.Eval.Runner;
 
 /// <param name="Outcomes">Per-run labels: pass, wrong-tool:not-offered, wrong-tool:not-chosen, bind-error,
 /// wrong-tool-data, wrong-answer, infra-error.</param>

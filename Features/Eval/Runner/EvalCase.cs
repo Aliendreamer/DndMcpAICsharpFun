@@ -1,4 +1,4 @@
-namespace DndMcpAICsharpFun.Tools.ModelEval.Full;
+namespace DndMcpAICsharpFun.Features.Eval.Runner;
 
 /// <summary>A fact matches when ANY of its variants is contained in the (normalized) haystack.</summary>
 internal sealed record Fact(IReadOnlyList<string> Variants);

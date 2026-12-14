@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Features.Eval.Runner;
 using DndMcpAICsharpFun.Tools.ModelEval.Full;
 using DndMcpAICsharpFun.Tools.ModelEval.Trend;
 

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Features.Crafting;
+using DndMcpAICsharpFun.Features.Eval.Runner;
 
 namespace DndMcpAICsharpFun.Tools.ModelEval.Full;
 
@@ -95,12 +96,7 @@ internal static class CaseGenerator
     }
 
     public static string CaseSetHash(IEnumerable<EvalCase> cases, IReadOnlyList<string> books)
-    {
-        var lines = cases.Select(c => $"{c.Id}|{c.Prompt}").OrderBy(s => s, StringComparer.Ordinal)
-            .Concat(books.OrderBy(b => b, StringComparer.Ordinal));
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", lines)));
-        return Convert.ToHexString(bytes).ToLowerInvariant();
-    }
+        => CaseSetHasher.Hash(cases, books);
 
     private static IEnumerable<EvalCase> Sample(List<Candidate> candidates, GenOptions o)
     {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DndMcpAICsharpFun.Features.Eval.Runner;
 
 namespace DndMcpAICsharpFun.Tools.ModelEval.Full;
 

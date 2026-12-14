@@ -2,8 +2,8 @@ using System.Net;
 
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Features.Eval.Runner;
 using DndMcpAICsharpFun.Tools.ModelEval;
-using DndMcpAICsharpFun.Tools.ModelEval.Full;
 
 namespace DndMcpAICsharpFun.Tests.ModelEval;
 
@@ -86,6 +86,41 @@ public class FullChainRunnerTests
 
     private static TurnDto Good() => new("qwen", "ok", new() { "t" }, new() { new ToolCallDto("t", "{}", "r", null) }, 10);
     private static TurnDto Bad() => new("qwen", "nope", new() { "t" }, new() { new ToolCallDto("t", "{}", "r", null) }, 10);
+
+    [Fact]
+    public async Task OnCaseDone_is_called_once_per_case_in_order_with_index_and_total()
+    {
+        var client = new FakeClient(_ => Good());
+        var seen = new List<(int Index, int Total, string Id)>();
+
+        await FullChainRunner.RunAsync(new[] { Case("c1"), Case("c2") }, 1, client, CancellationToken.None,
+            (i, n, r) =>
+            {
+                seen.Add((i, n, r.Case.Id));
+                return Task.CompletedTask;
+            });
+
+        seen.Should().Equal([(0, 2, "c1"), (1, 2, "c2")]);
+    }
+
+    [Fact]
+    public async Task Cancellation_after_a_case_keeps_earlier_callbacks_and_throws()
+    {
+        using var cts = new CancellationTokenSource();
+        var client = new FakeClient(_ => Good());
+        var seen = new List<string>();
+
+        var act = () => FullChainRunner.RunAsync(new[] { Case("c1"), Case("c2") }, 1, client, cts.Token,
+            (_, _, r) =>
+            {
+                seen.Add(r.Case.Id);
+                cts.Cancel();
+                return Task.CompletedTask;
+            });
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        seen.Should().Equal("c1");
+    }
 
     [Fact]
     public async Task Report_RecordsRunDetail()
