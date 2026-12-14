@@ -8,7 +8,7 @@ namespace DndMcpAICsharpFun.Migrations;
 
 /// <summary>
 /// Row-level security for campaign and user-private tables. Every policy is <c>app_is_system() OR app_is_definer() OR (...)</c>:
-/// system mode is the only deliberate bypass, and <c>app_is_definer()</c> lets the SECURITY DEFINER helpers (which run as
+/// system mode is the only deliberate bypass, and <c>app_is_definer()</c> (current role is the Campaigns table owner, reached through a definer function) lets the SECURITY DEFINER helpers (which run as
 /// the table owner, who FORCE ROW LEVEL SECURITY still binds) read the tables they look roles up in.
 /// A data-changing migration written after this one must set <c>app.mode = 'system'</c> first.
 /// </summary>
@@ -44,6 +44,18 @@ public partial class _20261214220833_CampaignRowSecurity : Migration
         foreach (var sql in HelperFunctions())
             migrationBuilder.Sql(sql);
 
+        // Defence in depth against temp-table shadowing (the helpers already qualify every table). Skipped quietly when
+        // the migrating login does not own the database.
+        migrationBuilder.Sql("""
+            DO $$
+            BEGIN
+                EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC, dnd_app', current_database());
+            EXCEPTION WHEN insufficient_privilege THEN
+                RAISE NOTICE 'Could not revoke TEMPORARY on the database; the helpers stay safe through schema-qualified names';
+            END
+            $$;
+            """);
+
         foreach (var table in Tables)
         {
             migrationBuilder.Sql($"ALTER TABLE \"{table}\" ENABLE ROW LEVEL SECURITY;");
@@ -55,7 +67,8 @@ public partial class _20261214220833_CampaignRowSecurity : Migration
             select: $"{Sys} OR \"UserId\" = {Me} OR {Role("\"Id\"")} IS NOT NULL OR app_is_admin()",
             insert: $"{Sys} OR \"UserId\" = {Me}",
             update: $"{Sys} OR (\"UserId\" = {Me} AND \"ArchivedAt\" IS NULL)",
-            updateCheck: $"{Sys} OR \"UserId\" = {Me}",
+            // Archiving (and unarchiving) is system mode only: the row an owner leaves behind must still be live.
+            updateCheck: $"{Sys} OR (\"UserId\" = {Me} AND \"ArchivedAt\" IS NULL)",
             delete: $"{Sys} OR (\"UserId\" = {Me} AND \"ArchivedAt\" IS NULL)");
 
         var cm = "\"CampaignId\"";
@@ -98,14 +111,14 @@ public partial class _20261214220833_CampaignRowSecurity : Migration
         // Notes: an author reads their own; DMs notes go to Owner/Co-DM; Everyone notes to every role (public watchers too).
         var noteWrite = $"{Sys} OR (\"UserId\" = {Me} AND {InRoles(cm, "'Owner','CoDm','Player'")} AND {Live(cm)})";
         Policies(migrationBuilder, "Notes",
-            select: $"{Sys} OR app_is_admin() OR (\"UserId\" = {Me} AND {Role(cm)} IS NOT NULL) " +
+            select: $"{Sys} OR (app_is_admin() AND \"Visibility\" <> 'Private') OR (\"UserId\" = {Me} AND {Role(cm)} IS NOT NULL) " +
                     $"OR (\"Visibility\" = 'Dms' AND {Dm(cm)}) OR (\"Visibility\" = 'Everyone' AND {Role(cm)} IS NOT NULL)",
             insert: noteWrite, update: noteWrite, updateCheck: noteWrite, delete: noteWrite);
 
         var logWrite = $"{Sys} OR ({Live(cm)} AND {Dm(cm)})";
         Policies(migrationBuilder, "CampaignLogEntries",
             select: $"{Sys} OR app_is_admin() OR {Dm(cm)} OR ({Role(cm)} IS NOT NULL AND NOT \"Hidden\")",
-            insert: $"{Sys} OR ({Live(cm)} AND ({Dm(cm)} OR ({Role(cm)} = 'Player' AND \"UserId\" = {Me} " +
+            insert: $"{Sys} OR ({Live(cm)} AND \"UserId\" = {Me} AND ({Dm(cm)} OR ({Role(cm)} = 'Player' " +
                     "AND \"Kind\" = 'Roll' AND NOT \"Hidden\")))",
             update: logWrite, updateCheck: logWrite, delete: logWrite);
 
@@ -130,6 +143,16 @@ public partial class _20261214220833_CampaignRowSecurity : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.Sql("""
+            DO $$
+            BEGIN
+                EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO PUBLIC', current_database());
+            EXCEPTION WHEN insufficient_privilege THEN
+                RAISE NOTICE 'Could not restore TEMPORARY on the database';
+            END
+            $$;
+            """);
+
         foreach (var table in Tables)
         {
             migrationBuilder.Sql($"ALTER TABLE \"{table}\" NO FORCE ROW LEVEL SECURITY;");
@@ -159,17 +182,23 @@ public partial class _20261214220833_CampaignRowSecurity : Migration
             ("app_is_system()", "boolean", "SELECT COALESCE(current_setting('app.mode', true) = 'system', false)", true),
             ("app_is_admin()", "boolean", "SELECT COALESCE(current_setting('app.is_admin', true) = 'true', false)", true),
             // Invoker rights on purpose: inside a SECURITY DEFINER helper current_user is the owner, not the session login.
-            ("app_is_definer()", "boolean", "SELECT current_user <> session_user", false),
+            // True only inside a SECURITY DEFINER function owned by the table owner: the current role IS the owner of
+            // public."Campaigns" while the session login is someone else. A SET ROLE to any other role grants nothing.
+            ("app_is_definer()", "boolean", """
+                SELECT current_user <> session_user
+                   AND (SELECT c.relowner FROM pg_catalog.pg_class c WHERE c.oid = 'public."Campaigns"'::pg_catalog.regclass)
+                     = (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = current_user)
+                """, false),
             ("app_campaign_role(cid bigint)", "text", """
                 SELECT COALESCE(
-                    (SELECT m."Role" FROM "CampaignMembers" m
+                    (SELECT m."Role" FROM public."CampaignMembers" m
                       WHERE m."CampaignId" = cid AND m."UserId" = app_user_id() AND m."Status" = 'Accepted'),
-                    (SELECT 'Viewer' FROM "Campaigns" c
+                    (SELECT 'Viewer' FROM public."Campaigns" c
                       WHERE c."Id" = cid AND c."IsPublic" AND app_user_id() IS NOT NULL))
                 """, true),
             ("app_campaign_archived(cid bigint)", "boolean",
-                "SELECT COALESCE((SELECT c.\"ArchivedAt\" IS NOT NULL FROM \"Campaigns\" c WHERE c.\"Id\" = cid), false)", true),
-            ("app_campaign_owner(cid bigint)", "bigint", "SELECT c.\"UserId\" FROM \"Campaigns\" c WHERE c.\"Id\" = cid", true),
+                "SELECT COALESCE((SELECT c.\"ArchivedAt\" IS NOT NULL FROM public.\"Campaigns\" c WHERE c.\"Id\" = cid), false)", true),
+            ("app_campaign_owner(cid bigint)", "bigint", "SELECT c.\"UserId\" FROM public.\"Campaigns\" c WHERE c.\"Id\" = cid", true),
             // A hero is writable by its owner (as Owner/Co-DM/Player) or, for the Owner's heroes, by a Co-DM; practice heroes by their owner.
             ("app_hero_writable(hero_user bigint, cid bigint)", "boolean", """
                 SELECT COALESCE(CASE WHEN cid IS NULL THEN hero_user = app_user_id()
@@ -178,7 +207,7 @@ public partial class _20261214220833_CampaignRowSecurity : Migration
                         OR (app_campaign_role(cid) = 'CoDm' AND hero_user = app_campaign_owner(cid))) END, false)
                 """, true),
             ("app_can_write_hero(hid bigint)", "boolean",
-                "SELECT COALESCE((SELECT app_hero_writable(h.\"UserId\", h.\"CampaignId\") FROM \"Heroes\" h WHERE h.\"Id\" = hid), false)", true),
+                "SELECT COALESCE((SELECT app_hero_writable(h.\"UserId\", h.\"CampaignId\") FROM public.\"Heroes\" h WHERE h.\"Id\" = hid), false)", true),
             // A Bastion row is updatable by its owner, or by Owner/Co-DM while the campaign is live (turns).
             ("app_bastion_writable(b_user bigint, cid bigint)", "boolean", """
                 SELECT COALESCE(CASE WHEN cid IS NULL THEN b_user = app_user_id()
@@ -193,22 +222,31 @@ public partial class _20261214220833_CampaignRowSecurity : Migration
                         OR (b_user = app_user_id() AND app_campaign_role(cid) = 'Player')) END, false)
                 """, true),
             ("app_can_write_bastion(bid bigint)", "boolean",
-                "SELECT COALESCE((SELECT app_bastion_writable(b.\"UserId\", b.\"CampaignId\") FROM \"Bastions\" b WHERE b.\"Id\" = bid), false)", true),
+                "SELECT COALESCE((SELECT app_bastion_writable(b.\"UserId\", b.\"CampaignId\") FROM public.\"Bastions\" b WHERE b.\"Id\" = bid), false)", true),
             // The admin build editor counts every hero that follows a build; a count only, never a row.
-            ("app_build_follower_count(build_id integer)", "integer",
-                "SELECT count(*)::integer FROM \"Heroes\" h WHERE h.\"BuildId\" = build_id", true),
+            // Anyone but an admin or system mode gets an error (not a silent 0, which would read as "no followers").
+            ("app_build_follower_count(build_id integer)", "integer", """
+                BEGIN
+                    IF NOT (app_is_admin() OR app_is_system()) THEN
+                        RAISE EXCEPTION 'app_build_follower_count is for admins' USING ERRCODE = '42501';
+                    END IF;
+                    RETURN (SELECT count(*)::integer FROM public."Heroes" h WHERE h."BuildId" = build_id);
+                END
+                """, true),
             ("app_can_write_combat(cbid bigint)", "boolean", """
                 SELECT COALESCE((SELECT app_campaign_role(c."CampaignId") IN ('Owner','CoDm') AND NOT app_campaign_archived(c."CampaignId")
-                    FROM "Combats" c WHERE c."Id" = cbid), false)
+                    FROM public."Combats" c WHERE c."Id" = cbid), false)
                 """, true),
         ];
 
         foreach (var (sig, returns, body, definer) in defs)
         {
             var sb = new StringBuilder();
-            sb.Append($"CREATE FUNCTION {sig} RETURNS {returns} LANGUAGE sql STABLE ");
+            var language = body.StartsWith("BEGIN", StringComparison.Ordinal) ? "plpgsql" : "sql";
+            sb.Append($"CREATE FUNCTION {sig} RETURNS {returns} LANGUAGE {language} STABLE ");
             if (definer) sb.Append("SECURITY DEFINER ");
-            sb.Append($"SET search_path = public AS $fn${body}$fn$;");
+            // pg_temp last (and every table schema-qualified): a session cannot shadow a table with a temp one.
+            sb.Append($"SET search_path = public, pg_temp AS $fn${body}$fn$;");
             yield return sb.ToString();
 
             var argTypes = ArgTypes(sig);

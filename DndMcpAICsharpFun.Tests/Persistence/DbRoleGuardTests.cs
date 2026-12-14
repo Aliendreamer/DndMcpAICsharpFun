@@ -101,6 +101,73 @@ public sealed class DbRoleGuardTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task Refuses_a_NOINHERIT_member_of_the_owner_role()
+    {
+        const string member = "noinherit_app";
+        await RunAdminAsync($"""
+            CREATE ROLE {member} LOGIN PASSWORD '{member}' NOSUPERUSER NOBYPASSRLS NOINHERIT;
+            GRANT postgres TO {member};
+            """, connect: member);
+        try
+        {
+            var act = () => DbRoleGuard.EnsureSafeAsync(pg.OptionsFor(member, member), Ct);
+
+            (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("table-owner role");
+        }
+        finally
+        {
+            await RunAdminAsync($"DROP ROLE IF EXISTS {member}", revokeConnectFrom: member);
+        }
+    }
+
+    [Fact]
+    public async Task Refuses_a_member_of_any_non_default_role()
+    {
+        const string member = "member_of_other";
+        await RunAdminAsync($"""
+            CREATE ROLE some_group NOLOGIN;
+            CREATE ROLE {member} LOGIN PASSWORD '{member}' NOSUPERUSER NOBYPASSRLS;
+            GRANT some_group TO {member};
+            """, connect: member);
+        try
+        {
+            var act = () => DbRoleGuard.EnsureSafeAsync(pg.OptionsFor(member, member), Ct);
+
+            (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("some_group");
+        }
+        finally
+        {
+            await RunAdminAsync($"DROP ROLE IF EXISTS some_group; DROP ROLE IF EXISTS {member}", revokeConnectFrom: member);
+        }
+    }
+
+    private async Task RunAdminAsync(string sql, string? connect = null, string? revokeConnectFrom = null)
+    {
+        await using var admin = new Npgsql.NpgsqlConnection(pg.Container.GetConnectionString());
+        await admin.OpenAsync(Ct);
+        if (revokeConnectFrom is not null)
+        {
+            await using var revoke = admin.CreateCommand();
+            revoke.CommandText = $"REVOKE CONNECT ON DATABASE \"{admin.Database}\" FROM {revokeConnectFrom}";
+            await revoke.ExecuteNonQueryAsync(Ct);
+        }
+
+        foreach (var statement in sql.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            await using var cmd = admin.CreateCommand();
+            cmd.CommandText = statement;
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+
+        if (connect is not null)
+        {
+            await using var grant = admin.CreateCommand();
+            grant.CommandText = $"GRANT CONNECT ON DATABASE \"{admin.Database}\" TO {connect}";
+            await grant.ExecuteNonQueryAsync(Ct);
+        }
+    }
+
+    [Fact]
     public async Task Accepts_dnd_app()
     {
         var act = () => DbRoleGuard.EnsureSafeAsync(pg.OptionsFor(PostgresFixture.AppRole, PostgresFixture.AppRole), Ct);

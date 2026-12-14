@@ -88,10 +88,7 @@ public sealed class PopularBuildRepository(IDbContextFactory<AppDbContext> dbf)
         db.PopularBuilds.Add(build);
         db.SeededBuildSlugs.Add(new SeededBuildSlug
         {
-            Slug = build.Slug,
-            SeededAt = now,
-            PicksSeededAt = picksSeededAt,
-            AbilityOrderSeededAt = abilityOrderSeededAt,
+            Slug = build.Slug, SeededAt = now, PicksSeededAt = picksSeededAt, AbilityOrderSeededAt = abilityOrderSeededAt,
         });
         await db.SaveChangesAsync(ct);
     }

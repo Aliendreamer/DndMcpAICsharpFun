@@ -180,6 +180,7 @@ public sealed class PopularBuildServiceSaveTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task Save_EditionChangeWithFollowers_Refused_NamingCount()
     {
+        using var asAdmin = pg.Session.RunAsUser(1, isAdmin: true);
         var stored = await StoredAsync();
         await FollowAsync(stored.Id, 3);
         stored.Edition = "2014";
@@ -194,6 +195,7 @@ public sealed class PopularBuildServiceSaveTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task Save_EditionChangeWithOneFollower_UsesSingular()
     {
+        using var asAdmin = pg.Session.RunAsUser(1, isAdmin: true);
         var stored = await StoredAsync();
         await FollowAsync(stored.Id, 1);
         stored.Edition = "2014";
@@ -206,6 +208,7 @@ public sealed class PopularBuildServiceSaveTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task Save_EditionChangeWithoutFollowers_Saved()
     {
+        using var asAdmin = pg.Session.RunAsUser(1, isAdmin: true);
         var stored = await StoredAsync();
         stored.Edition = "2014";
 
@@ -218,6 +221,7 @@ public sealed class PopularBuildServiceSaveTests(PostgresFixture pg) : IAsyncLif
     [Fact]
     public async Task Save_UnrelatedEditWithFollowers_Saved()
     {
+        using var asAdmin = pg.Session.RunAsUser(1, isAdmin: true);
         var stored = await StoredAsync();
         await FollowAsync(stored.Id, 3);
         stored.Name = "Renamed";

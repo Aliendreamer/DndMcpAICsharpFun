@@ -38,13 +38,23 @@ public static class DbRoleGuard
                 "Use a plain role (NOSUPERUSER NOBYPASSRLS).");
         await reader.CloseAsync();
 
-        // A member of the table-owner role can SET ROLE to it and step out of row-level security.
+        // A member of the table-owner role can SET ROLE to it and step out of row-level security. MEMBER also catches
+        // a NOINHERIT membership, which USAGE (privilege inheritance) misses.
         await using var member = new NpgsqlCommand(
             "SELECT t.tableowner FROM pg_tables t WHERE t.schemaname = 'public' AND t.tablename = 'Campaigns' " +
-            "AND pg_has_role(current_user, t.tableowner, 'USAGE')", conn);
+            "AND pg_has_role(current_user, t.tableowner, 'MEMBER')", conn);
         if (await member.ExecuteScalarAsync(ct) is string ownerRole)
             throw new InvalidOperationException(
                 $"Postgres__AppUser '{options.AppUser}' is a member of the table-owner role '{ownerRole}'; " +
                 "it could switch to the owner and bypass row-level security. Revoke that membership.");
+
+        // Any other (non-built-in) role membership is a SET ROLE route the policies were not written for.
+        await using var groups = new NpgsqlCommand(
+            "SELECT r.rolname FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid " +
+            "WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = current_user) AND r.rolname NOT LIKE 'pg\\_%' " +
+            "ORDER BY r.rolname LIMIT 1", conn);
+        if (await groups.ExecuteScalarAsync(ct) is string groupRole)
+            throw new InvalidOperationException(
+                $"Postgres__AppUser '{options.AppUser}' is a member of the role '{groupRole}'; the runtime login must belong to no role.");
     }
 }
