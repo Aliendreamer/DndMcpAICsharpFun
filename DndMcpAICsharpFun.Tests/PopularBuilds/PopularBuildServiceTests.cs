@@ -4,6 +4,7 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Extensions;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.PopularBuilds;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -156,7 +157,86 @@ public sealed class PopularBuildServiceSaveTests(PostgresFixture pg) : IAsyncLif
         services.AddLogging();
         services.AddAuthorization(AuthExtensions.AddAdminPolicy);
         var sp = services.BuildServiceProvider();
-        _svc = new PopularBuildService(_repo, sp.GetRequiredService<IAuthorizationService>(), _clock);
+        _svc = new PopularBuildService(
+            _repo, sp.GetRequiredService<IAuthorizationService>(), _clock,
+            new BuildPickValidator(new PickListData(feats: ["Alert"])));
+    }
+
+    private async Task<PopularBuild> StoredAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        (await _svc.SaveAsync(User("dnd-admin"), Valid(), ct)).Saved.Should().BeTrue();
+        return (await _repo.ListAsync(ct)).Single();
+    }
+
+    private async Task FollowAsync(int buildId, int heroes)
+    {
+        var repo = new HeroRepository(new TestDb(pg), TimeProvider.System);
+        for (var i = 0; i < heroes; i++)
+            await repo.CreatePracticeAsync(1, $"F{i}", DndVersion.Edition2024, new CharacterSheet(), buildId: buildId);
+    }
+
+    [Fact]
+    public async Task Save_EditionChangeWithFollowers_Refused_NamingCount()
+    {
+        var stored = await StoredAsync();
+        await FollowAsync(stored.Id, 3);
+        stored.Edition = "2014";
+
+        var r = await _svc.SaveAsync(User("dnd-admin"), stored, TestContext.Current.CancellationToken);
+
+        r.Saved.Should().BeFalse();
+        r.Errors.Should().Equal("3 heroes follow this build; its edition can't change.");
+        (await _repo.GetAsync(stored.Id, TestContext.Current.CancellationToken))!.Edition.Should().Be("2024");
+    }
+
+    [Fact]
+    public async Task Save_EditionChangeWithOneFollower_UsesSingular()
+    {
+        var stored = await StoredAsync();
+        await FollowAsync(stored.Id, 1);
+        stored.Edition = "2014";
+
+        var r = await _svc.SaveAsync(User("dnd-admin"), stored, TestContext.Current.CancellationToken);
+
+        r.Errors.Should().Equal("1 hero follows this build; its edition can't change.");
+    }
+
+    [Fact]
+    public async Task Save_EditionChangeWithoutFollowers_Saved()
+    {
+        var stored = await StoredAsync();
+        stored.Edition = "2014";
+
+        var r = await _svc.SaveAsync(User("dnd-admin"), stored, TestContext.Current.CancellationToken);
+
+        r.Saved.Should().BeTrue();
+        (await _repo.GetAsync(stored.Id, TestContext.Current.CancellationToken))!.Edition.Should().Be("2014");
+    }
+
+    [Fact]
+    public async Task Save_UnrelatedEditWithFollowers_Saved()
+    {
+        var stored = await StoredAsync();
+        await FollowAsync(stored.Id, 3);
+        stored.Name = "Renamed";
+
+        var r = await _svc.SaveAsync(User("dnd-admin"), stored, TestContext.Current.CancellationToken);
+
+        r.Saved.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Save_UnknownFeatInPicks_Refused_NothingStored()
+    {
+        var b = Valid();
+        b.Progression = [new(4, "Sorcerer", 4, "x", null, ["feat:Nope"])];
+
+        var r = await _svc.SaveAsync(User("dnd-admin"), b, TestContext.Current.CancellationToken);
+
+        r.Saved.Should().BeFalse();
+        r.Errors.Should().Equal("Unknown feat \"Nope\" at level 4.");
+        (await _repo.ListAsync(TestContext.Current.CancellationToken)).Should().BeEmpty();
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

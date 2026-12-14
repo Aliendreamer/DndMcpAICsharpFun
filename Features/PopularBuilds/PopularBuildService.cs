@@ -12,7 +12,7 @@ public sealed record SaveResult(bool Saved, IReadOnlyList<string> Errors);
 
 /// <summary>Validation, admin-gated writes and filtering for popular builds.</summary>
 public sealed partial class PopularBuildService(
-    PopularBuildRepository repo, IAuthorizationService authz, TimeProvider time)
+    PopularBuildRepository repo, IAuthorizationService authz, TimeProvider time, BuildPickValidator picks)
 {
     private const string AdminOnly = "Only admins can change builds.";
 
@@ -61,8 +61,24 @@ public sealed partial class PopularBuildService(
         if (errors.Count > 0)
             return new SaveResult(false, errors);
 
+        var pickErrors = await picks.ValidateAsync(build, ct);
+        if (pickErrors.Count > 0)
+            return new SaveResult(false, [.. pickErrors]);
+
         if (await repo.SlugExistsAsync(build.Slug, build.Id == 0 ? null : build.Id, ct))
             return new SaveResult(false, ["A build with this short name already exists."]);
+
+        if (build.Id != 0)
+        {
+            var stored = await repo.GetAsync(build.Id, ct);
+            if (stored is not null && stored.Edition != build.Edition)
+            {
+                var followers = await repo.CountFollowersAsync(build.Id, ct);
+                if (followers > 0)
+                    return new SaveResult(false,
+                        [$"{followers} {(followers == 1 ? "hero follows" : "heroes follow")} this build; its edition can't change."]);
+            }
+        }
 
         var now = time.GetUtcNow();
         build.UpdatedAt = now;

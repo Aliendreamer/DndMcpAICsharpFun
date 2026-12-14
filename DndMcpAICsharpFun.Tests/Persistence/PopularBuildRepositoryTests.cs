@@ -130,6 +130,20 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     }
 
     [Fact]
+    public async Task CountFollowers_CountsOnlyHeroesFollowingThatBuild()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var buildId = await _repo.AddAsync(Build(), ct);
+        var heroes = new HeroRepository(new TestDb(pg), TimeProvider.System);
+        await heroes.CreatePracticeAsync(1, "A", DndVersion.Edition2024, new CharacterSheet(), buildId: buildId);
+        await heroes.CreatePracticeAsync(1, "B", DndVersion.Edition2024, new CharacterSheet(), buildId: buildId);
+        await heroes.CreatePracticeAsync(1, "C", DndVersion.Edition2024, new CharacterSheet());
+
+        (await _repo.CountFollowersAsync(buildId, ct)).Should().Be(2);
+        (await _repo.CountFollowersAsync(buildId + 99, ct)).Should().Be(0);
+    }
+
+    [Fact]
     public async Task DeleteBuild_UnlinksFollowingHeroes_KeepsSnapshots()
     {
         var ct = TestContext.Current.CancellationToken;
