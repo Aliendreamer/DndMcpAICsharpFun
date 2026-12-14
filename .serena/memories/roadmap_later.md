@@ -176,8 +176,11 @@ render pages, status), eval runs, etc. Brainstorm this together with user admini
 STATUS 2026-12-13: split into 3 changes. (1) remove-legacy-llm-extraction — DONE, archived. (2) admin-area-and-users —
 DONE, archived 2026-12-14 (Users / Books=/admin/library / Review / Maintenance tabs; soft delete + purge after 6 months;
 Keycloak service account on dnd-web; Mailpit in the PCC stack now, Resend later; paged lists Users 15 / Books 50 + ETag
-on GET /admin/books). Follow-up = 0s profile policy + Keycloak theme. (3) eval tab — score history + start a run; still open: admins only
-or public.
+on GET /admin/books). Follow-up = 0s profile policy + Keycloak theme. (3) eval-tab — DONE, archived 2026-12-14: public /quality page (tiles, run-order
+chart vs 90% goal, paged run table, failed questions) + Admin ▸ Eval (start/cancel one run at a time, import JSON reports);
+runs in Postgres EvalRuns/EvalCaseResults; runner core shared in Features/Eval/Runner. Live check: core run 3/3 then
+cancelled, stored Cancelled. Parked minors: two weak tests (case-file independence, unique-violation catch); an imported
+run with infra errors can set the imported "full" size. ALL 3 ADMIN-SPLIT CHANGES DONE.
 
 0q. "VIEW AS USER" (owner, 2026-12-13): admin sees the app exactly as a chosen user does, LOOK-ONLY (no writes), with a
 banner "Viewing as <user> — Exit" and every use logged. Own change, AFTER 0n campaign members (little to view before
