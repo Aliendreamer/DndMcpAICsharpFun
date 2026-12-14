@@ -64,13 +64,14 @@ internal sealed partial class EvalRunWorker(
         {
             using var scope = scopes.CreateScope();
             var client = scope.ServiceProvider.GetRequiredService<IEvalTurnClient>();
-            var cases = ManualCases.Load(request.CasesPath);
+            var cases = request.Cases;
             total = cases.Count;
             hash = CaseSetHasher.Hash(cases, []);
 
             await FullChainRunner.RunAsync(cases, 1, client, linked.Token, async (_, count, result) =>
             {
                 var outcomes = result.Runs.Select(EvalReport.Label).ToList();
+                var infraRuns = result.Runs.Count(s => s.Outcome == RunOutcome.InfraError);
                 await runs.AddCaseResultAsync(request.RunId, new EvalCaseResult
                 {
                     CaseId = result.Case.Id,
@@ -83,7 +84,7 @@ internal sealed partial class EvalRunWorker(
                 done++;
                 if (result.Passed)
                     passed++;
-                infra += outcomes.Count(o => o == "infra-error");
+                infra += infraRuns;
                 service.ReportCase(done, count, result.Passed);
             });
         }

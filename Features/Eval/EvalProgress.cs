@@ -12,4 +12,4 @@ internal sealed record EvalStartPreview(int CaseCount, TimeSpan Estimate, string
     public const int SecondsPerCase = 18;
 }
 
-internal sealed record EvalRunRequest(long RunId, EvalSet Set, string CasesPath, CancellationToken Token);
+internal sealed record EvalRunRequest(long RunId, EvalSet Set, string CasesPath, IReadOnlyList<Runner.EvalCase> Cases, CancellationToken Token);

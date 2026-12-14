@@ -121,6 +121,34 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Worker_runs_the_cases_carried_by_the_request_without_reading_the_file_again()
+    {
+        WriteCases(2);
+        var req = await StartAsync();
+        File.Delete(Path.Combine(_dir, "reference.json"));
+
+        await _worker.ExecuteRunAsync(req, Ct);
+
+        var run = await OnlyRun();
+        run.Status.Should().Be(EvalRunStatus.Completed);
+        run.Total.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Infra_errors_are_counted_from_the_run_outcomes()
+    {
+        WriteCases(3);
+        _client.OnTurn = (prompt, n, _) => n == 1 || prompt != "p2" ? Task.FromResult(Pass()) : throw new InvalidOperationException("flaky");
+        var req = await StartAsync();
+
+        await _worker.ExecuteRunAsync(req, Ct);
+
+        var run = await OnlyRun();
+        run.Status.Should().Be(EvalRunStatus.Completed);
+        run.InfraErrors.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Each_case_is_persisted_as_it_finishes()
     {
         WriteCases(3);

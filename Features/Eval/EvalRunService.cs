@@ -100,7 +100,7 @@ internal sealed partial class EvalRunService(
             var runId = await runs.CreateRunAsync(set, EvalRunSource.App, ollama.Value.ChatModel, actingUserId, startedAt, ct);
             createdRunId = runId;
             cts = new CancellationTokenSource();
-            if (!_requests.Writer.TryWrite(new EvalRunRequest(runId, set, path, cts.Token)))
+            if (!_requests.Writer.TryWrite(new EvalRunRequest(runId, set, path, loaded, cts.Token)))
                 throw new InvalidOperationException("The eval worker queue is full.");
             lock (_gate)
             {

@@ -32,7 +32,7 @@ internal sealed record EvalReport(
         return new EvalReport("full", model, utcNow, seed, books, caseSetHash, cases,
             cases.GroupBy(c => c.Category).ToDictionary(g => g.Key, g => g.Count(c => c.Passed)),
             cases.GroupBy(c => c.Category).ToDictionary(g => g.Key, g => g.Count()),
-            cases.SelectMany(c => c.Outcomes).Count(o => o == "infra-error"));
+            results.Sum(r => r.Runs.Count(s => s.Outcome == RunOutcome.InfraError)));
     }
 
     public static string Label(RunScore s) => s.Outcome switch
