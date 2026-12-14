@@ -108,9 +108,9 @@ public sealed class PopularBuildSeeder(
         return false;
     }
 
-    private static Dictionary<int, (IReadOnlyList<string>? Subclasses, IReadOnlyList<string>? Feats)> PicksByLevel(PopularBuild build) =>
+    private static Dictionary<int, (string Class, IReadOnlyList<string>? Subclasses, IReadOnlyList<string>? Feats)> PicksByLevel(PopularBuild build) =>
         build.Progression
             .Where(s => s.Subclasses is { Count: > 0 } || s.Feats is { Count: > 0 })
             .GroupBy(s => s.Level)
-            .ToDictionary(g => g.Key, g => (g.First().Subclasses, g.First().Feats));
+            .ToDictionary(g => g.Key, g => (g.First().Class, g.First().Subclasses, g.First().Feats));
 }

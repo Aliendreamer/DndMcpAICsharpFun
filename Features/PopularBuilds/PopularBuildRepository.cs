@@ -90,7 +90,8 @@ public sealed class PopularBuildRepository(IDbContextFactory<AppDbContext> dbf)
     public async Task MarkSeededAsync(string slug, DateTimeOffset now, CancellationToken ct = default)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
-        db.SeededBuildSlugs.Add(new SeededBuildSlug { Slug = slug, SeededAt = now });
+        // A hand-made build is never filled: its picks count as handled from the start.
+        db.SeededBuildSlugs.Add(new SeededBuildSlug { Slug = slug, SeededAt = now, PicksSeededAt = now });
         await db.SaveChangesAsync(ct);
     }
 
@@ -105,7 +106,7 @@ public sealed class PopularBuildRepository(IDbContextFactory<AppDbContext> dbf)
     /// field, and stamps <c>PicksSeededAt</c> — all in one save. A row with a filled list is left as it is.</summary>
     public async Task BackfillPicksAsync(
         string slug,
-        IReadOnlyDictionary<int, (IReadOnlyList<string>? Subclasses, IReadOnlyList<string>? Feats)> picksByLevel,
+        IReadOnlyDictionary<int, (string Class, IReadOnlyList<string>? Subclasses, IReadOnlyList<string>? Feats)> picksByLevel,
         DateTimeOffset now, CancellationToken ct = default)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
@@ -118,6 +119,7 @@ public sealed class PopularBuildRepository(IDbContextFactory<AppDbContext> dbf)
 
             build.Progression = [.. build.Progression.Select(step =>
                 picksByLevel.TryGetValue(step.Level, out var picks)
+                    && string.Equals(picks.Class, step.Class, StringComparison.OrdinalIgnoreCase)
                     ? step with { Subclasses = Fill(step.Subclasses, picks.Subclasses), Feats = Fill(step.Feats, picks.Feats) }
                     : step)];
         }

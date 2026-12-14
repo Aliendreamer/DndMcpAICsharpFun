@@ -269,6 +269,41 @@ public sealed class PopularBuildSeederTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Seed_FileSlugAlreadyAHandMadeBuild_WithPicksInFile_IsNeverFilled()
+    {
+        var hand = new PopularBuild
+        {
+            Slug = "a", Name = "Hand", Edition = "2014", Classes = ["Sorcerer"], Tags = [],
+            SourceUrl = "https://example.com/x",
+            Progression = [new ProgressionStep(1, "Sorcerer", 1, "x"), new ProgressionStep(6, "Sorcerer", 2, "x")],
+        };
+        await _repo.AddAsync(hand, TestContext.Current.CancellationToken);
+        var path = Write(Entry("a", extraRows: Picks));
+
+        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
+        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
+
+        var row = Row6(await OneAsync());
+        row.Subclasses.Should().BeNull();
+        row.Feats.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Seed_AdminChangedClassAtLevel_PicksNotWrittenIntoThatRow()
+    {
+        await SeedWithoutPicksThenEditAsync();
+        var build = await OneAsync();
+        build.Progression = [.. build.Progression.Select(s => s.Level == 6 ? s with { Class = "Warlock" } : s)];
+        await _repo.UpdateAsync(build, TestContext.Current.CancellationToken);
+
+        await _seeder.SeedAsync(Write(Entry("a", extraRows: Picks)), TestContext.Current.CancellationToken);
+
+        var row = Row6(await OneAsync());
+        row.Subclasses.Should().BeNull();
+        row.Feats.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Seed_AdminDeletedBuild_NotReAdded()
     {
         var path = Write(Entry("a", extraRows: Picks));
