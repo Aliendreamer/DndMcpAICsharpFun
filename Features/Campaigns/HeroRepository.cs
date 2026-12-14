@@ -101,16 +101,27 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
 
     /// <summary>Creates a hero with no campaign, owned by <paramref name="userId"/>, plus its first snapshot.</summary>
     public async Task<long> CreatePracticeAsync(
-        long userId, string name, DndVersion edition, CharacterSheet sheet, string snapshotLabel = "Created")
+        long userId, string name, DndVersion edition, CharacterSheet sheet, string snapshotLabel = "Created", int? buildId = null)
     {
         await using var db = await dbf.CreateDbContextAsync();
         var now = time.GetUtcNow().UtcDateTime;
-        var hero = new Hero(0, null, name, now) { UserId = userId, PracticeEdition = edition };
+        var hero = new Hero(0, null, name, now) { UserId = userId, PracticeEdition = edition, BuildId = buildId };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync();
         db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, snapshotLabel, sheet.Level, now, sheet));
         await db.SaveChangesAsync();
         return hero.Id;
+    }
+
+    /// <summary>Links (or, with null, unlinks) the hero's followed build; false when the hero is not owned by
+    /// <paramref name="userId"/>.</summary>
+    public async Task<bool> SetBuildAsync(long heroId, long userId, int? buildId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        var rows = await db.Heroes
+            .Where(h => h.Id == heroId && h.UserId == userId)
+            .ExecuteUpdateAsync(u => u.SetProperty(h => h.BuildId, buildId));
+        return rows == 1;
     }
 
     /// <summary>The hero plus its effective edition (campaign's, else the practice edition), only if owned by

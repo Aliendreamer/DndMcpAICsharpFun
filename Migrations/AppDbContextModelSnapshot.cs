@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214060702_AddEvalRuns";
+    public override string LastMigrationId => "20261214142111_HeroFollowsBuild";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -416,6 +416,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
+                b.Property<int?>("BuildId")
+                    .HasColumnType("integer");
+
                 b.Property<long?>("CampaignId")
                     .HasColumnType("bigint");
 
@@ -433,6 +436,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint");
 
                 b.HasKey("Id");
+
+                b.HasIndex("BuildId");
 
                 b.HasIndex("CampaignId");
 
@@ -708,6 +713,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Slug")
                     .HasMaxLength(60)
                     .HasColumnType("character varying(60)");
+
+                b.Property<DateTimeOffset?>("PicksSeededAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<DateTimeOffset>("SeededAt")
                     .HasColumnType("timestamp with time zone");
@@ -1071,6 +1079,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.Hero", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.PopularBuild", null)
+                    .WithMany()
+                    .HasForeignKey("BuildId")
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.McpApiKey", b =>

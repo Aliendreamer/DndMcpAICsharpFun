@@ -19,4 +19,5 @@ public sealed class PopularBuild
 }
 
 /// <summary>One row of a build's progression: at character <paramref name="Level"/> take <paramref name="Class"/> level <paramref name="ClassLevel"/>.</summary>
-public sealed record ProgressionStep(int Level, string Class, int ClassLevel, string Gains);
+public sealed record ProgressionStep(int Level, string Class, int ClassLevel, string Gains,
+    IReadOnlyList<string>? Subclasses = null, IReadOnlyList<string>? Feats = null);

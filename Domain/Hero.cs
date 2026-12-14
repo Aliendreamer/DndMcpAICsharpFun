@@ -8,6 +8,9 @@ public sealed record Hero(long Id, long? CampaignId, string Name, DateTime Creat
     /// <summary>Edition of a practice hero (no campaign); null while the hero belongs to a campaign.</summary>
     public DndVersion? PracticeEdition { get; init; }
 
+    /// <summary>The curated build this hero follows; null when none (cleared if the build is deleted).</summary>
+    public int? BuildId { get; init; }
+
     /// <summary>Latest snapshot, populated by the repository as a projection (not a mapped column).</summary>
     public HeroSnapshot? LatestSnapshot { get; set; }
 }

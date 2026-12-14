@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.PopularBuilds;
 
 using Microsoft.EntityFrameworkCore;
@@ -107,5 +108,41 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
         }
 
         (await _repo.GetAsync(id, TestContext.Current.CancellationToken))!.Progression.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Progression_PicksLists_RoundTripThroughJson()
+    {
+        var build = Build();
+        build.Progression =
+        [
+            new(1, "Sorcerer", 1, "Spellcasting", ["Draconic Bloodline"], ["feat:War Caster", "CHA+2"]),
+            new(2, "Warlock", 1, "Pact Magic"),
+        ];
+        var id = await _repo.AddAsync(build, TestContext.Current.CancellationToken);
+
+        var got = await _repo.GetAsync(id, TestContext.Current.CancellationToken);
+
+        got!.Progression[0].Subclasses.Should().Equal("Draconic Bloodline");
+        got.Progression[0].Feats.Should().Equal("feat:War Caster", "CHA+2");
+        got.Progression[1].Subclasses.Should().BeNull();
+        got.Progression[1].Feats.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task DeleteBuild_UnlinksFollowingHeroes_KeepsSnapshots()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var buildId = await _repo.AddAsync(Build(), ct);
+        var heroes = new HeroRepository(new TestDb(pg), TimeProvider.System);
+        var heroId = await heroes.CreatePracticeAsync(1, "Follower", DndVersion.Edition2024, new CharacterSheet(), buildId: buildId);
+        (await heroes.GetByIdAsync(heroId))!.BuildId.Should().Be(buildId);
+
+        (await _repo.DeleteAsync(buildId, ct)).Should().BeTrue();
+
+        var hero = await heroes.GetByIdAsync(heroId);
+        hero.Should().NotBeNull();
+        hero!.BuildId.Should().BeNull();
+        hero.LatestSnapshot.Should().NotBeNull();
     }
 }

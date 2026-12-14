@@ -5,4 +5,7 @@ public sealed class SeededBuildSlug
 {
     public string Slug { get; set; } = "";
     public DateTimeOffset SeededAt { get; set; }
+
+    /// <summary>When the seeder filled this build's per-level picks; null until it has.</summary>
+    public DateTimeOffset? PicksSeededAt { get; set; }
 }

@@ -170,4 +170,13 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         (await _repo.GetSnapshotWithEditionForUserAsync(snapshotId, 999)).Should().BeNull();
     }
+
+    [Fact]
+    public async Task SetBuild_OtherUsersHero_ReturnsFalseAndChangesNothing()
+    {
+        var heroId = await _repo.CreatePracticeAsync(1, "Mine", DndVersion.Edition2024, new CharacterSheet());
+
+        (await _repo.SetBuildAsync(heroId, 999, 5)).Should().BeFalse();
+        (await _repo.GetByIdAsync(heroId))!.BuildId.Should().BeNull();
+    }
 }
