@@ -110,12 +110,16 @@ internal sealed class EvalRunRepository(IDbContextFactory<AppDbContext> dbs)
     {
         await using var db = await dbs.CreateDbContextAsync(ct);
         var rows = await db.EvalRuns.AsNoTracking()
-            .Where(r => r.Status == EvalRunStatus.Completed)
-            .OrderByDescending(r => r.StartedAt).ThenByDescending(r => r.Id)
+            .Where(r => r.Status == EvalRunStatus.Completed
+                && r.Id == db.EvalRuns
+                    .Where(o => o.Status == EvalRunStatus.Completed && o.Set == r.Set)
+                    .OrderByDescending(o => o.StartedAt).ThenByDescending(o => o.Id)
+                    .Select(o => o.Id)
+                    .First())
             .Select(r => new EvalRunSummary(
                 r.Id, r.Set, r.Source, r.Status, r.Model, r.StartedAt, r.Passed, r.Total, r.InfraErrors))
             .ToListAsync(ct);
-        return rows.GroupBy(r => r.Set).ToDictionary(g => g.Key, g => g.First());
+        return rows.ToDictionary(r => r.Set);
     }
 
     public async Task<IReadOnlyList<EvalSeriesPoint>> GetSeriesAsync(CancellationToken ct)
@@ -139,6 +143,7 @@ internal sealed class EvalRunRepository(IDbContextFactory<AppDbContext> dbs)
         var rows = await db.EvalCaseResults.AsNoTracking()
             .Where(c => c.RunId == runId && !c.Passed)
             .OrderBy(c => c.Id)
+            .Select(c => new { c.CaseId, c.Category, c.Outcomes })
             .ToListAsync(ct);
         return rows.Select(c => new EvalFailedCase(c.CaseId, c.Category, c.Outcomes)).ToList();
     }

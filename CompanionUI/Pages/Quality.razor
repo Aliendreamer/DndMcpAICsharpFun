@@ -1,0 +1,221 @@
+@page "/quality"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+<SignedOutGuard />
+@using Microsoft.AspNetCore.Authorization
+@using DndMcpAICsharpFun.Features.Eval
+@attribute [Authorize]
+@inject EvalRunRepository Runs
+@inject ILogger<Quality> Log
+
+<PageTitle>Quality</PageTitle>
+
+<div class="quality-page">
+    <div class="quality-head">
+        <h1>Quality</h1>
+        <p class="muted">Chat answer quality over time. The chart and tiles use completed runs; the table lists every run.</p>
+    </div>
+
+    @if (_loadFailed)
+    {
+        <p class="error" role="alert">Could not load the eval history.</p>
+    }
+    else if (_page is null || _chart is null)
+    {
+        <p class="muted">Loading…</p>
+    }
+    else
+    {
+        <div class="quality-tiles">
+            @foreach (var set in Enum.GetValues<EvalSet>())
+            {
+                <div class="quality-tile card" data-testid="quality-tile-@set">
+                    <span class="quality-tile-label"><span class="quality-swatch quality-set--@(set.ToString().ToLowerInvariant())" aria-hidden="true"></span>@EvalSetInfo.Label(set)</span>
+                    @if (_latest!.TryGetValue(set, out var run))
+                    {
+                        <span class="quality-tile-value data">@run.Percent.ToString("0")%</span>
+                        <span class="muted data">@run.Passed/@run.Total · @run.StartedAt.ToLocalTime().ToString("yyyy-MM-dd")</span>
+                    }
+                    else
+                    {
+                        <span class="quality-tile-value muted">No runs yet</span>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="quality-main">
+            <div class="quality-left">
+                <div class="quality-chart card">
+                    @if (_chart.Series.Count == 0)
+                    {
+                        <p class="muted">No completed runs yet.</p>
+                    }
+                    else
+                    {
+                        <svg viewBox="0 0 @Num(_chart.Width) @Num(_chart.Height)" role="img" aria-labelledby="quality-title quality-desc" class="quality-svg">
+                            <title id="quality-title">Eval pass rate over time</title>
+                            <desc id="quality-desc">@_chart.Description</desc>
+                            @foreach (var (y, label) in _chart.YTicks)
+                            {
+                                <g>
+                                    <line class="quality-grid" x1="@Num(_chart.PlotLeft)" x2="@Num(_chart.PlotRight)" y1="@Num(y)" y2="@Num(y)" />
+                                    <text class="quality-axis" x="@Num(_chart.PlotLeft - 6)" y="@Num(y + 4)" text-anchor="end">@label</text>
+                                </g>
+                            }
+                            @foreach (var (x, label) in _chart.XTicks)
+                            {
+                                <g><text class="quality-axis" x="@Num(x)" y="@Num(_chart.Height - 8)" text-anchor="middle">@label</text></g>
+                            }
+                            <line class="quality-goal" x1="@Num(_chart.PlotLeft)" x2="@Num(_chart.PlotRight)" y1="@Num(_chart.GoalY)" y2="@Num(_chart.GoalY)" stroke-dasharray="6 4" />
+                            <text class="quality-axis" x="@Num(_chart.PlotRight)" y="@Num(_chart.GoalY - 4)" text-anchor="end">goal 90%</text>
+                            @foreach (var s in _chart.Series)
+                            {
+                                var cls = "quality-set--" + s.Set.ToString().ToLowerInvariant();
+                                @if (s.Polyline.Length > 0)
+                                {
+                                    <polyline class="quality-line @cls" points="@s.Polyline" fill="none" />
+                                }
+                                @foreach (var p in s.Points)
+                                {
+                                    <circle class="quality-dot @cls" cx="@Num(p.X)" cy="@Num(p.Y)" r="4"><title>@EvalSetInfo.Label(s.Set) @p.Percent.ToString("0")% on @p.At.ToString("yyyy-MM-dd")</title></circle>
+                                }
+                            }
+                        </svg>
+                        <div class="quality-legend">
+                            @foreach (var s in _chart.Series)
+                            {
+                                <span><span class="quality-swatch quality-set--@(s.Set.ToString().ToLowerInvariant())" aria-hidden="true"></span>@EvalSetInfo.Label(s.Set)</span>
+                            }
+                            <span><span class="quality-swatch quality-swatch--goal" aria-hidden="true"></span>Goal 90%</span>
+                        </div>
+                    }
+                </div>
+
+                <div class="quality-table-wrap card">
+                    <div class="quality-table-scroll">
+                        <table class="quality-table">
+                            <thead>
+                                <tr><th>Date</th><th>Set</th><th>Model</th><th>Passed</th><th>%</th><th>Source</th><th>Status</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in _page.Items)
+                                {
+                                    <tr class="@(r.Id == _selectedId ? "selected" : "")" @onclick="() => SelectAsync(r.Id)" tabindex="0"
+                                        @onkeydown="e => OnRowKey(e, r.Id)" aria-selected="@(r.Id == _selectedId)">
+                                        <td class="data">@r.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                                        <td>@EvalSetInfo.Label(r.Set)</td>
+                                        <td>@r.Model</td>
+                                        <td class="data">@r.Passed/@r.Total</td>
+                                        <td class="data">@r.Percent.ToString("0")%</td>
+                                        <td>@r.Source</td>
+                                        <td>@r.Status</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="admin-pager">
+                        <button type="button" class="btn btn--ghost" disabled="@(_pageIndex == 0)" @onclick="PrevAsync">Previous</button>
+                        <span class="muted">Page @(_pageIndex + 1) of @PageCount</span>
+                        <button type="button" class="btn btn--ghost" disabled="@(_pageIndex + 1 >= PageCount)" @onclick="NextAsync">Next</button>
+                    </div>
+                </div>
+            </div>
+
+            <aside class="quality-side card" aria-label="Failed questions">
+                @if (_selectedId is null)
+                {
+                    <p class="muted">Select a run to see its failed questions.</p>
+                }
+                else if (_failed is null)
+                {
+                    <p class="muted">Loading…</p>
+                }
+                else if (_failed.Count == 0)
+                {
+                    <p class="muted">No failed questions in this run.</p>
+                }
+                else
+                {
+                    <h2>Failed questions (@_failed.Count)</h2>
+                    <ul class="quality-failed">
+                        @foreach (var f in _failed)
+                        {
+                            <li>
+                                <span class="data">@f.CaseId</span>
+                                <span class="badge">@f.Category</span>
+                                <span class="muted">@string.Join(", ", f.Outcomes)</span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </aside>
+        </div>
+    }
+</div>
+
+@code {
+    private const int PageSize = 20;
+
+    private EvalRunPage? _page;
+    private QualityChartModel? _chart;
+    private IReadOnlyDictionary<EvalSet, EvalRunSummary>? _latest;
+    private IReadOnlyList<EvalFailedCase>? _failed;
+    private long? _selectedId;
+    private int _pageIndex;
+    private bool _loadFailed;
+
+    private int PageCount => Math.Max(1, (int)Math.Ceiling((_page?.Total ?? 0) / (double)PageSize));
+
+    private static string Num(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _chart = QualityChartModel.Build(await Runs.GetSeriesAsync(CancellationToken.None));
+            _latest = await Runs.GetLatestPerSetAsync(CancellationToken.None);
+            _page = await Runs.GetPageAsync(0, PageSize, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Could not load eval history");
+            _loadFailed = true;
+        }
+    }
+
+    private async Task GoToAsync(int index)
+    {
+        try
+        {
+            _page = await Runs.GetPageAsync(index, PageSize, CancellationToken.None);
+            _pageIndex = index;
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Could not load eval page {Page}", index);
+        }
+    }
+
+    private Task PrevAsync() => GoToAsync(Math.Max(0, _pageIndex - 1));
+
+    private Task NextAsync() => GoToAsync(_pageIndex + 1);
+
+    private Task OnRowKey(KeyboardEventArgs e, long id)
+        => e.Key is "Enter" or " " ? SelectAsync(id) : Task.CompletedTask;
+
+    private async Task SelectAsync(long id)
+    {
+        _selectedId = id;
+        _failed = null;
+        try
+        {
+            _failed = await Runs.GetFailedCasesAsync(id, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Could not load failed cases for run {RunId}", id);
+            _failed = [];
+        }
+    }
+}
