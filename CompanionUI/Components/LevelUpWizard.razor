@@ -437,7 +437,9 @@
         while (true)
         {
             if (!await PlanAsync(subclass: null)) return;
-            if (_plan is not null) await LoadGuidanceAsync(_plan.Level);
+            // Another handler may have cleared the plan meanwhile; only a hero at the last level has no plan on purpose.
+            if (_plan is null && _sheet.Level < LevelUpEngine.MaxLevel) return;
+            MoveGuidanceTo(_plan?.Level);
             _action = LevelUpFlow.Decide(_plan, _target);
             switch (_action)
             {
@@ -716,6 +718,10 @@
             var options = await LevelUp.ClassOptionsAsync(HeroId, UserId, default);
             if (token != _loadToken) return;
             _options = [.. options];
+            var guidance = await ReadGuidanceAsync(_sheet.Level + 1);
+            if (token != _loadToken) return;
+            _guidance = guidance;
+            SelectBuildClass();
         }
         catch (Exception ex)
         {
@@ -726,23 +732,30 @@
         {
             if (token == _loadToken) _loading = false;
         }
-        await LoadGuidanceAsync(_sheet.Level + 1);
-        SelectBuildClass();
     }
 
     // ---------------------------------------------------------------- the build the hero follows
 
-    private async Task LoadGuidanceAsync(int level)
+    /// <summary>Reads the build guidance of the next level (the only read: it runs when the wizard opens and after each
+    /// saved change, while the wizard is locked). Null for a hero that follows no build or when the read fails.</summary>
+    private async Task<BuildGuidance?> ReadGuidanceAsync(int level)
     {
         try
         {
-            _guidance = await BuildFollow.GuidanceAsync(HeroId, UserId, level);
+            return await BuildFollow.GuidanceAsync(HeroId, UserId, level);
         }
         catch (Exception ex)
         {
             Log.LogError(ex, "Reading the build guidance of level {Level} for hero {HeroId} failed", level, HeroId);
-            _guidance = null; // no guidance: the wizard behaves as for a hero that follows no build
+            return null; // the wizard then behaves as for a hero that follows no build
         }
+    }
+
+    // Inside a multi-level run the build is already loaded: only its row changes, so there is nothing to await.
+    private void MoveGuidanceTo(int? level)
+    {
+        if (_guidance is null || level is null) return;
+        _guidance = new BuildGuidance(_guidance.Build, BuildDrift.RowFor(_guidance.Build, level.Value));
     }
 
     private string BuildLine() => _guidance is null ? "" : _guidance.Row is { } row
@@ -779,8 +792,16 @@
         if (!BuildPrefill.Apply(_plan, row, _choices)) return;
         _planVersion++;
         if (hadSubclass || !_choices.ContainsKey(ChoiceKeys.Subclass)) return;
-        await ReplanAsync(); // a subclass can bring more choices
-        if (_plan is not null && BuildPrefill.Apply(_plan, row, _choices)) _planVersion++;
+        _busy = true; // no Next or class change while the plan is read again
+        try
+        {
+            await ReplanAsync(); // a subclass can bring more choices
+            if (_plan is not null && BuildPrefill.Apply(_plan, row, _choices)) _planVersion++;
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private async Task KeepMyChoiceAsync()
@@ -813,7 +834,10 @@
             subclassChanged |= d.Kind == PickKind.Subclass;
         }
         _planVersion++;
-        if (subclassChanged) await ReplanAsync();
+        if (!subclassChanged) return;
+        _busy = true;
+        try { await ReplanAsync(); }
+        finally { _busy = false; }
     }
 
     /// <summary>Reads the choices the saved steps still owe (nothing is saved).</summary>

@@ -38,24 +38,24 @@
         var choice = c;
         <div class="level-choice" @key="choice.Key">
             <span class="level-choice-label">@choice.Label@(choice.Count > 1 ? $" (pick {choice.Count})" : "")</span>
-            @if (choice.Key is "asi" or "epicBoon")
+            @if (choice.Key is ChoiceKeys.Asi or "epicBoon")
             {
                 var asi = AsiFor(choice);
-                @if (choice.Key == "asi")
+                @if (choice.Key == ChoiceKeys.Asi)
                 {
                     <select value="@asi.Mode" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Mode), e.Value?.ToString())">
-                        <option value="abilities2">+2 to one ability</option>
-                        <option value="abilities11">+1 to two abilities</option>
-                        <option value="feat">A feat</option>
+                        <option value="@AsiValue.ModeAbilities2">+2 to one ability</option>
+                        <option value="@AsiValue.ModeAbilities11">+1 to two abilities</option>
+                        <option value="@AsiValue.ModeFeat">A feat</option>
                     </select>
                 }
-                @if (choice.Key == "asi" && asi.Mode != "feat")
+                @if (choice.Key == ChoiceKeys.Asi && asi.Mode != AsiValue.ModeFeat)
                 {
                     <select value="@asi.First" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.First), e.Value?.ToString())">
                         <option value="">Ability…</option>
-                        @foreach (var ab in Abilities) { <option value="@ab" disabled="@Capped(ab, asi.Mode == "abilities2" ? 2 : 1, 20)">@ab@(Capped(ab, asi.Mode == "abilities2" ? 2 : 1, 20) ? " (at the cap)" : "")</option> }
+                        @foreach (var ab in Abilities) { <option value="@ab" disabled="@Capped(ab, asi.Mode == AsiValue.ModeAbilities2 ? 2 : 1, 20)">@ab@(Capped(ab, asi.Mode == AsiValue.ModeAbilities2 ? 2 : 1, 20) ? " (at the cap)" : "")</option> }
                     </select>
-                    @if (asi.Mode == "abilities11")
+                    @if (asi.Mode == AsiValue.ModeAbilities11)
                     {
                         <select value="@asi.Second" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Second), e.Value?.ToString())">
                             <option value="">Ability…</option>
@@ -149,7 +149,7 @@
                 </div>
             }
 
-            @if (choice.FreeText && choice.Options.Count > 0 && choice.Key is not ("asi" or "epicBoon"))
+            @if (choice.FreeText && choice.Options.Count > 0 && choice.Key is not (ChoiceKeys.Asi or "epicBoon"))
             {
                 <label class="level-other">Other: type your pick
                     <input type="text" value="@Other(choice.Key)" disabled="@Disabled" @onchange="e => SetOther(choice, e.Value?.ToString())" />
@@ -197,7 +197,7 @@
 
     private sealed class AsiState
     {
-        public string Mode { get; set; } = "abilities2";
+        public string Mode { get; set; } = AsiValue.ModeAbilities2;
         public string First { get; set; } = "";
         public string Second { get; set; } = "";
         public string Feat { get; set; } = "";
@@ -239,7 +239,7 @@
     {
         if (_asi.TryGetValue(c.Key, out var a)) return a;
         a = new AsiState();
-        if (c.Key == "asi" && Answers.TryGetValue(c.Key, out var kept) && kept.Length > 0)
+        if (c.Key == ChoiceKeys.Asi && Answers.TryGetValue(c.Key, out var kept) && kept.Length > 0)
         {
             var pick = AsiValue.ToState(kept);
             a.Mode = pick.Mode;
@@ -287,7 +287,7 @@
         var v = text ?? "";
         switch (field)
         {
-            case nameof(AsiState.Mode): a.Mode = v.Length == 0 ? "abilities2" : v; break;
+            case nameof(AsiState.Mode): a.Mode = v.Length == 0 ? AsiValue.ModeAbilities2 : v; break;
             case nameof(AsiState.First): a.First = v; break;
             case nameof(AsiState.Second): a.Second = v; break;
             case nameof(AsiState.Feat): a.Feat = v; a.FeatAbility = ""; a.FeatAlt = 1; a.Picks.Clear(); break;
@@ -299,11 +299,11 @@
                 break;
         }
         string? value = null;
-        if (c.Key == "asi" && a.Mode == "abilities2" && a.First.Length > 0)
+        if (c.Key == ChoiceKeys.Asi && a.Mode == AsiValue.ModeAbilities2 && a.First.Length > 0)
             value = $"{a.First}+2";
-        else if (c.Key == "asi" && a.Mode == "abilities11" && a.First.Length > 0 && a.Second.Length > 0 && a.First != a.Second)
+        else if (c.Key == ChoiceKeys.Asi && a.Mode == AsiValue.ModeAbilities11 && a.First.Length > 0 && a.Second.Length > 0 && a.First != a.Second)
             value = $"{a.First}+1,{a.Second}+1";
-        else if ((c.Key == "epicBoon" || a.Mode == "feat") && a.Feat.Trim().Length > 0)
+        else if ((c.Key == "epicBoon" || a.Mode == AsiValue.ModeFeat) && a.Feat.Trim().Length > 0)
         {
             var known = c.Options.FirstOrDefault(o => string.Equals(o.Name, a.Feat.Trim(), StringComparison.OrdinalIgnoreCase));
             var name = a.Feat.Trim();
