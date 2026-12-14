@@ -1,0 +1,404 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Admin;
+using DndMcpAICsharpFun.Features.Admin.Books;
+using DndMcpAICsharpFun.Features.Entities;
+using DndMcpAICsharpFun.Features.Ingestion;
+using DndMcpAICsharpFun.Features.Ingestion.Entities;
+using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
+using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
+using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
+using DndMcpAICsharpFun.Features.Ingestion.Tracking;
+using DndMcpAICsharpFun.Features.Resolution;
+using DndMcpAICsharpFun.Features.VectorStore.Entities;
+using DndMcpAICsharpFun.Infrastructure.Ingestion;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+
+using ZiggyCreatures.Caching.Fusion;
+
+namespace DndMcpAICsharpFun.Tests.Admin;
+
+public sealed class BookAdminServiceTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("book-admin-").FullName;
+    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero));
+    private readonly IIngestionTracker _tracker = Substitute.For<IIngestionTracker>();
+    private readonly IIngestionQueue _queue = Substitute.For<IIngestionQueue>();
+    private readonly IProgrammaticExtractionQueue _extractQueue = Substitute.For<IProgrammaticExtractionQueue>();
+    private readonly IOverridesApplier _applier = Substitute.For<IOverridesApplier>();
+    private readonly IBookExtractorClient _extractor = Substitute.For<IBookExtractorClient>();
+    private readonly IBookDeletionService _deletion = Substitute.For<IBookDeletionService>();
+    private readonly ServiceProvider _sp;
+    private readonly BookJobTracker _jobs;
+
+    public BookAdminServiceTests()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(_tracker);
+        _sp = services.BuildServiceProvider();
+        _jobs = new BookJobTracker(_sp.GetRequiredService<IServiceScopeFactory>(), _clock,
+            NullLogger<BookJobTracker>.Instance);
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose()
+    {
+        _sp.Dispose();
+        Directory.Delete(_dir, recursive: true);
+    }
+
+    private BookAdminService Build()
+    {
+        var loader = new CanonicalJsonLoader();
+        var canonical = Path.Combine(_dir, "canonical");
+        var coverage = new FivetoolsCoverageService(new Dictionary<DndMcpAICsharpFun.Domain.Entities.EntityType, EntityBackfillService>(), _dir);
+        var fill = new EntityFieldFillService(loader, new CanonicalJsonWriter(), canonical, _dir);
+        var registration = new BookRegistrationService(_tracker, new BookSourceRegistry(Path.Combine(_dir, "none.json")),
+            Options.Create(new IngestionOptions { BooksPath = _dir }), NullLogger<BookRegistrationService>.Instance);
+        return new BookAdminService(
+            _tracker, _jobs, _queue, _extractQueue, _applier, fill, loader,
+            Substitute.For<IEntityVectorStore>(), new StructuredFactProjector(Substitute.For<IDbContextFactory<AppDbContext>>()),
+            new CanonicalBookLocks(), _extractor, _deletion, coverage, registration,
+            Options.Create(new IngestionOptions { BooksPath = _dir }),
+            Options.Create(new EntityIngestionOptions { CanonicalDirectory = canonical }),
+            Options.Create(new EntityExtractionOptions { CanonicalDirectory = canonical }),
+            new FusionCache(new FusionCacheOptions()), _clock, NullLogger<BookAdminService>.Instance);
+    }
+
+    private IngestionRecord Book(int id = 1, string? sourceKey = "PHB", IngestionStatus status = IngestionStatus.EntitiesIngested,
+        bool withFile = true)
+    {
+        var path = Path.Combine(_dir, $"b{id}.pdf");
+        if (withFile) File.WriteAllText(path, "%PDF");
+        var record = new IngestionRecord
+        {
+            Id = id, DisplayName = $"Book {id}", FileName = $"b{id}.pdf", FilePath = path, Version = "2014",
+            FivetoolsSourceKey = sourceKey, Status = status,
+        };
+        _tracker.GetByIdAsync(id, Arg.Any<CancellationToken>()).Returns(record);
+        return record;
+    }
+
+    private static RenderPagesStatus Render(bool running, int rendered = 0, int skipped = 0, int failed = 0) =>
+        new(running, 0, 1, "b1.pdf", rendered, skipped, failed, new Dictionary<string, string>(), 1, null);
+
+    [Fact]
+    public async Task Unknown_book_is_refused_without_starting_a_job()
+    {
+        var result = await Build().RunAsync(9, BookAction.IngestText, Ct);
+        result.Ok.Should().BeFalse();
+        _jobs.Snapshot().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task IngestText_enqueues_and_leaves_the_job_held_for_the_worker()
+    {
+        Book();
+        _queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(true);
+
+        var result = await Build().RunAsync(1, BookAction.IngestText, Ct);
+
+        result.Ok.Should().BeTrue();
+        _queue.Received(1).TryEnqueue(Arg.Is<IngestionWorkItem>(i => i.Type == IngestionWorkType.IngestBlocks && i.BookId == 1));
+        _jobs.Snapshot().Should().ContainKey(1);
+    }
+
+    [Fact]
+    public async Task ReembedEntities_enqueues_IngestEntities()
+    {
+        Book();
+        _queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(true);
+
+        await Build().RunAsync(1, BookAction.ReembedEntities, Ct);
+
+        _queue.Received(1).TryEnqueue(Arg.Is<IngestionWorkItem>(i => i.Type == IngestionWorkType.IngestEntities));
+    }
+
+    [Fact]
+    public async Task A_refused_enqueue_ends_the_held_job_as_failed()
+    {
+        Book();
+        _queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(false);
+
+        var result = await Build().RunAsync(1, BookAction.IngestText, Ct);
+
+        result.Ok.Should().BeFalse();
+        _jobs.Snapshot().Should().BeEmpty();
+        await _tracker.Received(1).RecordLastActionAsync(1, BookAction.IngestText, false, Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task An_enqueue_that_throws_ends_the_held_job_as_failed()
+    {
+        Book();
+        _extractQueue.TryEnqueue(1).Returns(_ => throw new InvalidOperationException("queue closed"));
+
+        var result = await Build().RunAsync(1, BookAction.ExtractEntities, Ct);
+
+        result.Ok.Should().BeFalse();
+        _jobs.Snapshot().Should().BeEmpty();
+        await _tracker.Received(1).RecordLastActionAsync(1, BookAction.ExtractEntities, false, "queue closed", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Books_being_processed_are_refused_for_queue_actions()
+    {
+        Book(status: IngestionStatus.Processing);
+        var result = await Build().RunAsync(1, BookAction.IngestText, Ct);
+        result.Ok.Should().BeFalse();
+        _queue.DidNotReceiveWithAnyArgs().TryEnqueue(default!);
+        _jobs.Snapshot().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ExtractEntities_is_refused_for_a_non_programmatic_slug()
+    {
+        Book(sourceKey: "NOPE");
+        var result = await Build().RunAsync(1, BookAction.ExtractEntities, Ct);
+        result.Ok.Should().BeFalse();
+        _extractQueue.DidNotReceiveWithAnyArgs().TryEnqueue(default);
+    }
+
+    [Fact]
+    public async Task ExtractEntities_enqueues_even_when_a_canonical_file_exists()
+    {
+        Book(); // slug of source key PHB resolves via EntityIdSlug.BookSlug
+        _extractQueue.TryEnqueue(1).Returns(true);
+        Directory.CreateDirectory(Path.Combine(_dir, "canonical"));
+
+        var result = await Build().RunAsync(1, BookAction.ExtractEntities, Ct);
+
+        result.Ok.Should().BeTrue(because: result.Message);
+        _extractQueue.Received(1).TryEnqueue(1);
+    }
+
+    [Fact]
+    public async Task A_second_action_on_a_running_book_is_refused()
+    {
+        Book();
+        _queue.TryEnqueue(Arg.Any<IngestionWorkItem>()).Returns(true);
+        var service = Build();
+        await service.RunAsync(1, BookAction.IngestText, Ct);
+
+        var second = await service.RunAsync(1, BookAction.ApplyOverrides, Ct);
+
+        second.Ok.Should().BeFalse();
+        await _applier.DidNotReceiveWithAnyArgs().ApplyAsync(default, Ct, default);
+    }
+
+    [Fact]
+    public async Task ApplyOverrides_completes_with_a_summary()
+    {
+        Book();
+        _applier.ApplyAsync(1, Arg.Any<CancellationToken>(), true).Returns(new ApplyOverridesResult(3, 2, 1));
+
+        var result = await Build().RunAsync(1, BookAction.ApplyOverrides, Ct);
+
+        result.Ok.Should().BeTrue();
+        _jobs.Snapshot().Should().BeEmpty();
+        await _tracker.Received(1).RecordLastActionAsync(1, BookAction.ApplyOverrides, true, Arg.Is<string>(m => m.Contains('3')), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ApplyOverrides_without_a_programmatic_file_fails_the_job()
+    {
+        Book();
+        _applier.ApplyAsync(1, Arg.Any<CancellationToken>(), true).Returns<ApplyOverridesResult?>(_ => throw new NoProgrammaticFileException("no file"));
+
+        var result = await Build().RunAsync(1, BookAction.ApplyOverrides, Ct);
+
+        result.Ok.Should().BeFalse();
+        result.Message.Should().Be("no file");
+        _jobs.Snapshot().Should().BeEmpty();
+        await _tracker.Received(1).RecordLastActionAsync(1, BookAction.ApplyOverrides, false, "no file", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task FillFields_without_a_canonical_file_fails_the_job()
+    {
+        Book();
+        var result = await Build().RunAsync(1, BookAction.FillFields, Ct);
+        result.Ok.Should().BeFalse();
+        _jobs.Snapshot().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SyncRelatedLore_without_a_canonical_file_fails_the_job()
+    {
+        Book();
+        var result = await Build().RunAsync(1, BookAction.SyncRelatedLore, Ct);
+        result.Ok.Should().BeFalse();
+        _jobs.Snapshot().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task RebuildRuleTables_without_a_canonical_file_fails_the_job()
+    {
+        Book();
+        var result = await Build().RunAsync(1, BookAction.RebuildRuleTables, Ct);
+        result.Ok.Should().BeFalse();
+        _jobs.Snapshot().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task RenderPages_polls_until_the_extractor_finishes_and_completes()
+    {
+        Book();
+        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(true));
+        _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>())
+            .Returns(Render(true, rendered: 2), Render(false, rendered: 5, skipped: 1));
+
+        var task = Build().RunAsync(1, BookAction.RenderPages, Ct);
+        while (!task.IsCompleted)
+        {
+            _clock.Advance(TimeSpan.FromSeconds(2));
+            await Task.Delay(10, Ct);
+        }
+        var result = await task;
+
+        result.Ok.Should().BeTrue();
+        _jobs.Snapshot().Should().BeEmpty();
+        await _tracker.Received(1).RecordLastActionAsync(1, BookAction.RenderPages, true, Arg.Is<string>(m => m.Contains('5')), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RenderPages_with_failed_pages_fails_the_job()
+    {
+        Book();
+        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(false, failed: 2));
+        _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>()).Returns(Render(false, failed: 2));
+
+        var result = await Build().RunAsync(1, BookAction.RenderPages, Ct);
+
+        result.Ok.Should().BeFalse();
+        await _tracker.Received(1).RecordLastActionAsync(1, BookAction.RenderPages, false, Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RenderPages_with_an_unreachable_extractor_fails_the_job()
+    {
+        Book();
+        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns<RenderPagesStatus>(_ => throw new HttpRequestException("down"));
+
+        var result = await Build().RunAsync(1, BookAction.RenderPages, Ct);
+
+        result.Ok.Should().BeFalse();
+        _jobs.Snapshot().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task RenderPages_without_a_pdf_is_refused()
+    {
+        Book(withFile: false);
+        var result = await Build().RunAsync(1, BookAction.RenderPages, Ct);
+        result.Ok.Should().BeFalse();
+        await _extractor.DidNotReceiveWithAnyArgs().StartRenderPagesAsync(default!, Ct);
+    }
+
+    [Fact]
+    public async Task RenderAll_starts_one_job_for_every_book_with_a_pdf()
+    {
+        var a = Book(1);
+        var b = Book(2);
+        _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([a, b]);
+        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(true));
+
+        var result = await Build().RenderAllAsync(Ct);
+
+        result.Ok.Should().BeTrue();
+        await _extractor.Received(1).StartRenderPagesAsync(Arg.Is<IReadOnlyList<string>>(p => p.Count == 2), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Delete_removes_the_book_and_ends_the_job()
+    {
+        Book();
+        _deletion.DeleteBookAsync(1, Arg.Any<CancellationToken>()).Returns(DeleteBookResult.Deleted);
+
+        var result = await Build().DeleteAsync(1, Ct);
+
+        result.Ok.Should().BeTrue();
+        _jobs.Snapshot().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Delete_of_a_book_being_ingested_is_a_conflict_failure()
+    {
+        Book();
+        _deletion.DeleteBookAsync(1, Arg.Any<CancellationToken>()).Returns(DeleteBookResult.Conflict);
+
+        var result = await Build().DeleteAsync(1, Ct);
+
+        result.Ok.Should().BeFalse();
+        _jobs.Snapshot().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task List_merges_live_state_and_the_slug_flags()
+    {
+        var phb = Book(1);
+        phb.LastAction = BookAction.RenderPages;
+        phb.LastActionOk = true;
+        var other = Book(2, sourceKey: "ZZZ");
+        _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([phb, other]);
+        _extractor.GetPageCountAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(320);
+        _jobs.TryStart(2, BookAction.IngestText).Should().BeTrue();
+
+        var rows = await Build().ListAsync(Ct);
+
+        rows.Should().HaveCount(2);
+        rows[0].CanExtract.Should().BeTrue();
+        rows[0].Pages.Should().Be(320);
+        rows[0].LastAction.Should().Be(BookAction.RenderPages);
+        rows[1].CanExtract.Should().BeFalse();
+        rows[1].Running!.Action.Should().Be(BookAction.IngestText);
+    }
+
+    [Fact]
+    public async Task A_missing_extractor_leaves_the_page_count_empty()
+    {
+        var phb = Book(1);
+        _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([phb]);
+        _extractor.GetPageCountAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns<int>(_ => throw new HttpRequestException("down"));
+
+        var rows = await Build().ListAsync(Ct);
+
+        rows[0].Pages.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Coverage_of_an_unknown_book_is_null()
+    {
+        (await Build().CoverageAsync(9, Ct)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Register_rejects_a_non_pdf_and_creates_nothing()
+    {
+        var result = await Build().RegisterAsync(new MemoryStream([1]), "notes.txt", "Notes", "Edition2014", null, null, Ct);
+        result.Should().BeOfType<BookRegistrationResult.BadRequest>();
+        await _tracker.DidNotReceiveWithAnyArgs().CreateAsync(default!, Ct);
+    }
+
+    [Fact]
+    public async Task Register_creates_the_record_and_quietly_starts_the_render()
+    {
+        _tracker.CreateAsync(Arg.Any<IngestionRecord>(), Arg.Any<CancellationToken>()).Returns(ci => { var r = ci.Arg<IngestionRecord>(); r.Id = 7; return r; });
+        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(true));
+
+        var result = await Build().RegisterAsync(new MemoryStream([1, 2]), "my book.pdf", "My Book", "Edition2014", null, null, Ct);
+
+        result.Should().BeOfType<BookRegistrationResult.Success>();
+        await Task.Delay(200, Ct);
+        await _extractor.Received(1).StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+    }
+}

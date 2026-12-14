@@ -45,7 +45,7 @@ public static partial class BooksAdminEndpoints
     }
 
     /// <summary>The PDF path the extractor expects (relative to the books dir) for a record, or null when the record has no file on disk.</summary>
-    private static string? ExtractorPdfPath(IngestionRecord record, string booksPath) =>
+    internal static string? ExtractorPdfPath(IngestionRecord record, string booksPath) =>
         !string.IsNullOrEmpty(record.FilePath) && File.Exists(record.FilePath)
             ? Path.GetRelativePath(booksPath, record.FilePath)
             : null;

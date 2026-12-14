@@ -82,47 +82,90 @@ public sealed partial class BookRegistrationService(
                 section = await reader.ReadNextSectionAsync(ct);
             }
 
-            if (filePath is null || originalFileName is null)
-                return new BookRegistrationResult.BadRequest("file is required.");
-            if (string.IsNullOrEmpty(displayName))
-                return new BookRegistrationResult.BadRequest("displayName is required.");
-            if (!Enum.TryParse<DndVersion>(version, ignoreCase: true, out var parsedVersion))
-                return new BookRegistrationResult.BadRequest(
-                    $"Invalid version '{version}'. Valid values: {string.Join(", ", Enum.GetNames<DndVersion>())}");
-
-            var bookType = Enum.TryParse<BookType>(bookTypeRaw, ignoreCase: true, out var parsedType)
-                ? parsedType
-                : BookType.Unknown;
-
-            if (fivetoolsSourceKey is not null && registry.TryGetBook(fivetoolsSourceKey) is null)
-                return new BookRegistrationResult.Unprocessable(
-                    $"Unknown fivetoolsSourceKey '{fivetoolsSourceKey}'. Call GET /admin/5etools/sources for valid values.");
-
-            var record = new IngestionRecord
-            {
-                FilePath = filePath,
-                FileName = originalFileName,
-                FileHash = string.Empty,
-                Version = parsedVersion.ToString(),
-                DisplayName = displayName,
-                Status = IngestionStatus.Pending,
-                BookType = bookType,
-                FivetoolsSourceKey = fivetoolsSourceKey,
-            };
-
-            var created = await tracker.CreateAsync(record, ct);
-            LogBookRegistered(logger, created.DisplayName, created.Id, originalFileName);
-            filePath = null;
-            var suggestions = fivetoolsSourceKey is null
-                ? registry.SuggestByName(displayName ?? "")
-                : (IReadOnlyList<string>)Array.Empty<string>();
-            return new BookRegistrationResult.Success(created, suggestions);
+            var result = await CreateRecordAsync(
+                filePath, originalFileName, displayName, version, bookTypeRaw, fivetoolsSourceKey, ct);
+            if (result is BookRegistrationResult.Success)
+                filePath = null;
+            return result;
         }
         finally
         {
             if (filePath is not null && File.Exists(filePath))
                 File.Delete(filePath);
         }
+    }
+
+    /// <summary>
+    /// Registers an already-open PDF stream (the Blazor admin upload) with the same file-name sanitising, validation
+    /// and record creation as the multipart route.
+    /// </summary>
+    public async Task<BookRegistrationResult> RegisterFileAsync(
+        Stream pdf, string fileName, string? displayName, string? version, string? bookTypeRaw,
+        string? fivetoolsSourceKey, CancellationToken ct)
+    {
+        var originalFileName = SanitizeDisplayFileName(fileName);
+        if (!originalFileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            return new BookRegistrationResult.BadRequest("Only PDF files are accepted.");
+
+        var booksPath = ingestionOptions.Value.BooksPath;
+        Directory.CreateDirectory(booksPath);
+        string? filePath = Path.Combine(booksPath, $"{Guid.NewGuid():N}.pdf");
+        try
+        {
+            await using (var dest = File.Create(filePath))
+                await pdf.CopyToAsync(dest, ct);
+
+            var result = await CreateRecordAsync(
+                filePath, originalFileName, displayName, version, bookTypeRaw, fivetoolsSourceKey, ct);
+            if (result is BookRegistrationResult.Success)
+                filePath = null;
+            return result;
+        }
+        finally
+        {
+            if (filePath is not null && File.Exists(filePath))
+                File.Delete(filePath);
+        }
+    }
+
+    private async Task<BookRegistrationResult> CreateRecordAsync(
+        string? filePath, string? originalFileName, string? displayName, string? version, string? bookTypeRaw,
+        string? fivetoolsSourceKey, CancellationToken ct)
+    {
+        if (filePath is null || originalFileName is null)
+            return new BookRegistrationResult.BadRequest("file is required.");
+        if (string.IsNullOrEmpty(displayName))
+            return new BookRegistrationResult.BadRequest("displayName is required.");
+        if (!Enum.TryParse<DndVersion>(version, ignoreCase: true, out var parsedVersion))
+            return new BookRegistrationResult.BadRequest(
+                $"Invalid version '{version}'. Valid values: {string.Join(", ", Enum.GetNames<DndVersion>())}");
+
+        var bookType = Enum.TryParse<BookType>(bookTypeRaw, ignoreCase: true, out var parsedType)
+            ? parsedType
+            : BookType.Unknown;
+
+        if (fivetoolsSourceKey is not null && registry.TryGetBook(fivetoolsSourceKey) is null)
+            return new BookRegistrationResult.Unprocessable(
+                $"Unknown fivetoolsSourceKey '{fivetoolsSourceKey}'. Call GET /admin/5etools/sources for valid values.");
+
+        var record = new IngestionRecord
+        {
+            FilePath = filePath,
+            FileName = originalFileName,
+            FileHash = string.Empty,
+            Version = parsedVersion.ToString(),
+            DisplayName = displayName,
+            Status = IngestionStatus.Pending,
+            BookType = bookType,
+            FivetoolsSourceKey = fivetoolsSourceKey,
+        };
+
+        var created = await tracker.CreateAsync(record, ct);
+        LogBookRegistered(logger, created.DisplayName, created.Id, originalFileName);
+        var suggestions = fivetoolsSourceKey is null
+            ? registry.SuggestByName(displayName)
+            : (IReadOnlyList<string>)Array.Empty<string>();
+        return new BookRegistrationResult.Success(created, suggestions);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Registered book {DisplayName} (id={Id}, file={File})")]

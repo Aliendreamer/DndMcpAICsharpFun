@@ -1,0 +1,67 @@
+using System.Globalization;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Admin.Books;
+
+namespace DndMcpAICsharpFun.CompanionUI.Pages.Admin;
+
+/// <summary>The decisions of the Books tab, kept out of the markup so they can be unit-tested.</summary>
+public static class BooksTabModel
+{
+    /// <summary>The upload limit: the same 500 MB the host allows for the register route (Kestrel MaxRequestBodySize).</summary>
+    public const long MaxPdfBytes = 500L * 1024 * 1024;
+
+    /// <summary>The actions a row offers (Delete has its own button). A running row offers none.</summary>
+    public static IReadOnlyList<BookAction> ActionsFor(BookRow row)
+    {
+        if (row.Running is not null) return [];
+
+        var actions = new List<BookAction>();
+        if (row.HasFile) actions.Add(BookAction.IngestText);
+        if (row.CanExtract) actions.Add(BookAction.ExtractEntities);
+        actions.Add(BookAction.ApplyOverrides);
+        actions.Add(BookAction.FillFields);
+        actions.Add(BookAction.ReembedEntities);
+        actions.Add(BookAction.SyncRelatedLore);
+        actions.Add(BookAction.RebuildRuleTables);
+        if (row.HasFile) actions.Add(BookAction.RenderPages);
+        return actions;
+    }
+
+    /// <summary>The delete confirmation: the typed text, trimmed, must equal the display name exactly (case-sensitive).</summary>
+    public static bool DeleteConfirmMatches(string? typed, string displayName) =>
+        string.Equals(typed?.Trim(), displayName.Trim(), StringComparison.Ordinal);
+
+    public static string Label(BookAction action) => action switch
+    {
+        BookAction.IngestText => "Ingest text",
+        BookAction.ExtractEntities => "Extract entities",
+        BookAction.ApplyOverrides => "Apply overrides",
+        BookAction.FillFields => "Fill fields",
+        BookAction.ReembedEntities => "Re-embed entities",
+        BookAction.SyncRelatedLore => "Sync related lore",
+        BookAction.RebuildRuleTables => "Rebuild rule tables",
+        BookAction.RenderPages => "Render pages",
+        BookAction.Delete => "Delete",
+        _ => action.ToString(),
+    };
+
+    /// <summary>Live progress while a job runs, otherwise the last outcome, otherwise a dash.</summary>
+    public static string StateText(BookRow row)
+    {
+        if (row.Running is { } job)
+        {
+            var progress = job.Total > 0 ? $"{job.Done}/{job.Total}" : job.Done.ToString(CultureInfo.InvariantCulture);
+            var note = string.IsNullOrWhiteSpace(job.Note) ? "" : $" - {job.Note}";
+            return $"Running: {Label(job.Action)} ({progress}){note}";
+        }
+
+        if (row.LastAction is not { } last) return "-";
+        var outcome = row.LastActionOk == true ? "ok" : "failed";
+        var when = row.LastActionAt is { } at
+            ? " " + at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+            : "";
+        var message = string.IsNullOrWhiteSpace(row.LastActionMessage) ? "" : $" - {row.LastActionMessage}";
+        return $"{Label(last)} {outcome}{when}{message}";
+    }
+}

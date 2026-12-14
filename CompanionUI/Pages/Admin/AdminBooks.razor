@@ -1,0 +1,464 @@
+@page "/admin/library"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Microsoft.AspNetCore.Authorization
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Admin
+@using DndMcpAICsharpFun.Features.Admin.Books
+@using DndMcpAICsharpFun.Features.Auth
+@using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion
+@attribute [Authorize(Policy = AuthPolicies.Admin)]
+@inject BookAdminService Books
+@inject BookJobTracker Jobs
+@implements IDisposable
+@inject ILogger<AdminBooks> Log
+
+<PageTitle>Admin - Books</PageTitle>
+
+<div class="admin-page">
+    <AdminTabs />
+
+    <div class="admin-toolbar">
+        <h1>Books</h1>
+        <div class="builds-actions">
+            <button type="button" class="btn btn--ghost" disabled="@(_renderAllRunning || _loadError is not null)" @onclick="RenderAllAsync">Render all pages</button>
+            <button type="button" class="btn btn--primary" disabled="@(_loadError is not null)" @onclick="OpenRegister">Register book</button>
+        </div>
+    </div>
+
+    @if (_toast is not null)
+    {
+        <div class="toast @ToastClass" role="@(_toastKind == ToastKind.Error ? "alert" : "status")">@_toast</div>
+    }
+    @if (_renderStatus is not null)
+    {
+        <p class="muted"><span class="spinner"></span> @_renderStatus</p>
+    }
+
+    <div class="admin-body">
+        @if (_loading)
+        {
+            <p class="muted"><span class="spinner"></span> Loading books...</p>
+        }
+        else if (_loadError is not null)
+        {
+            <div class="card" role="alert">
+                <p>@_loadError</p>
+                <button type="button" class="btn btn--ghost" @onclick="ReloadAsync">Try again</button>
+            </div>
+        }
+        else if (_rows.Count == 0)
+        {
+            <p class="muted">No books registered yet.</p>
+        }
+        else
+        {
+            <table class="builds-table admin-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Key</th>
+                        <th>Pages</th>
+                        <th>Entities</th>
+                        <th>State</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in _rows)
+                    {
+                        <tr>
+                            <td>@row.DisplayName</td>
+                            <td>@(row.SourceKey ?? "")</td>
+                            <td>@(row.Pages?.ToString() ?? "-")</td>
+                            <td>@(row.Entities?.ToString() ?? "-")</td>
+                            <td>@BooksTabModel.StateText(row)</td>
+                            <td>
+                                @if (_confirmDeleteId == row.Id)
+                                {
+                                    <div class="clear-confirm" role="alert">
+                                        <span>Type the book name to delete it and all its data: <strong>@row.DisplayName</strong></span>
+                                        <input type="text" @bind="_deleteTyped" @bind:event="oninput" autocomplete="off" />
+                                        <div class="clear-confirm-actions">
+                                            <button type="button" class="btn-danger" disabled="@(!BooksTabModel.DeleteConfirmMatches(_deleteTyped, row.DisplayName))" @onclick="() => DeleteAsync(row)">Delete</button>
+                                            <button type="button" class="btn-cancel" @onclick="CancelDelete">Cancel</button>
+                                        </div>
+                                    </div>
+                                }
+                                else if (_confirmExtractId == row.Id)
+                                {
+                                    <div class="clear-confirm" role="alert">
+                                        <span>Re-extract replaces the canonical file.</span>
+                                        <div class="clear-confirm-actions">
+                                            <button type="button" class="btn-danger" @onclick="() => ConfirmExtractAsync(row)">Re-extract</button>
+                                            <button type="button" class="btn-cancel" @onclick="() => _confirmExtractId = null">Cancel</button>
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="builds-actions">
+                                        @foreach (var a in BooksTabModel.ActionsFor(row))
+                                        {
+                                            <button type="button" class="btn btn--ghost" @onclick="() => RunAsync(row, a)">@BooksTabModel.Label(a)</button>
+                                        }
+                                        @if (row.Running is null)
+                                        {
+                                            <button type="button" class="btn btn--ghost" @onclick="() => OpenCoverageAsync(row)">Coverage</button>
+                                            <button type="button" class="btn btn--danger" @onclick="() => StartDelete(row)">Delete</button>
+                                        }
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+@if (_showRegister)
+{
+    <div class="spell-backdrop" @onclick="CloseRegister">
+        <div class="spell-dialog" role="dialog" aria-modal="true" aria-label="Register book" @onclick:stopPropagation="true">
+            <div class="spell-dialog-head">
+                <h3>Register book</h3>
+                <button type="button" class="spell-close" aria-label="Close" @onclick="CloseRegister">&times;</button>
+            </div>
+            <div class="admin-form">
+                <label>PDF <InputFile OnChange="OnFileChosen" accept=".pdf" /></label>
+                <label>Display name <input type="text" @bind="_regName" @bind:event="oninput" autocomplete="off" /></label>
+                <label>Edition
+                    <select @bind="_regVersion">
+                        <option value="@nameof(DndVersion.Edition2014)">2014</option>
+                        <option value="@nameof(DndVersion.Edition2024)">2024</option>
+                    </select>
+                </label>
+                <label>5etools source key (optional) <input type="text" @bind="_regKey" @bind:event="oninput" autocomplete="off" /></label>
+                @if (_regError is not null)
+                {
+                    <p class="toast toast--error" role="alert">@_regError</p>
+                }
+                <div class="builds-actions">
+                    <button type="button" class="btn btn--primary" disabled="@(_registering || _regFile is null || string.IsNullOrWhiteSpace(_regName))" @onclick="RegisterAsync">
+                        @(_registering ? "Uploading..." : "Register")
+                    </button>
+                    <button type="button" class="btn btn--ghost" disabled="@_registering" @onclick="CloseRegister">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_coverageFor is not null)
+{
+    <div class="spell-backdrop" @onclick="CloseCoverage">
+        <div class="spell-dialog" role="dialog" aria-modal="true" aria-label="Coverage" @onclick:stopPropagation="true">
+            <div class="spell-dialog-head">
+                <h3>Coverage: @_coverageFor.DisplayName</h3>
+                <button type="button" class="spell-close" aria-label="Close" @onclick="CloseCoverage">&times;</button>
+            </div>
+            @if (_coverage is null)
+            {
+                <p class="muted"><span class="spinner"></span> Computing coverage...</p>
+            }
+            else if (string.IsNullOrEmpty(_coverage.SourceKey))
+            {
+                <p class="muted">This book has no 5etools source key, so there is nothing to compare against.</p>
+            }
+            else
+            {
+                <p>@_coverage.SourceKey: @_coverage.TotalPresent of @_coverage.TotalRoster present (@_coverage.CoveragePct.ToString("0.#")%)</p>
+                <table class="builds-table admin-table">
+                    <thead><tr><th>Type</th><th>Roster</th><th>Present</th><th>Missing</th></tr></thead>
+                    <tbody>
+                        @foreach (var t in _coverage.PerType)
+                        {
+                            <tr>
+                                <td>@t.Type</td>
+                                <td>@t.RosterCount</td>
+                                <td>@t.Present</td>
+                                <td>@t.MissingCount@(t.MissingNames.Count > 0 ? ": " + string.Join(", ", t.MissingNames) : "")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (_coverage.Unmodeled.Count > 0)
+                {
+                    <p class="muted">Not modeled yet: @string.Join(", ", _coverage.Unmodeled)</p>
+                }
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<BookRow> _rows = [];
+    private bool _loading = true;
+    private bool _loaded;
+    private bool _disposed;
+    private bool _reloadRunning;
+    private bool _reloadAgain;
+    private string? _loadError;
+
+    private int? _confirmDeleteId;
+    private string _deleteTyped = "";
+    private int? _confirmExtractId;
+
+    private bool _showRegister;
+    private bool _registering;
+    private Microsoft.AspNetCore.Components.Forms.IBrowserFile? _regFile;
+    private string _regName = "";
+    private string _regVersion = nameof(DndVersion.Edition2014);
+    private string _regKey = "";
+    private string? _regError;
+
+    private BookRow? _coverageFor;
+    private BookCoverage? _coverage;
+
+    private bool _renderAllRunning;
+    private string? _renderStatus;
+
+    private string? _toast;
+    private ToastKind _toastKind;
+    private CancellationTokenSource? _toastCts;
+
+    private string ToastClass => _toastKind switch
+    {
+        ToastKind.Error => "toast--error",
+        ToastKind.Warning => "toast--warn",
+        _ => "",
+    };
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Jobs.Changed -= OnJobsChanged;
+        _toastCts?.Cancel();
+        _toastCts?.Dispose();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Jobs.Changed += OnJobsChanged;
+        await ReloadAsync();
+    }
+
+    // Raised on the worker's thread; hop to the circuit and refresh, coalescing bursts into one reload.
+    private void OnJobsChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed) return;
+            await ReloadAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (_reloadRunning)
+        {
+            _reloadAgain = true;
+            return;
+        }
+
+        _reloadRunning = true;
+        try
+        {
+            do
+            {
+                _reloadAgain = false;
+                // A refresh keeps the table on screen; only the first load shows the spinner.
+                _loading = !_loaded;
+                _loadError = null;
+                try
+                {
+                    _rows = await Books.ListAsync(CancellationToken.None);
+                    _loaded = true;
+                }
+                catch (Exception ex)
+                {
+                    Log.LogWarning(ex, "Listing books failed");
+                    _loadError = "The book list could not be loaded. Try again in a moment.";
+                }
+                finally
+                {
+                    _loading = false;
+                }
+            } while (_reloadAgain && !_disposed);
+        }
+        finally
+        {
+            _reloadRunning = false;
+        }
+    }
+
+    private async Task RunAsync(BookRow row, BookAction action)
+    {
+        if (action == BookAction.ExtractEntities)
+        {
+            _confirmExtractId = row.Id;
+            return;
+        }
+
+        await ExecuteAsync(row, action);
+    }
+
+    private Task ConfirmExtractAsync(BookRow row)
+    {
+        _confirmExtractId = null;
+        return ExecuteAsync(row, BookAction.ExtractEntities);
+    }
+
+    private async Task ExecuteAsync(BookRow row, BookAction action)
+    {
+        var result = await Books.RunAsync(row.Id, action);
+        ShowToast($"{row.DisplayName}: {BooksTabModel.Label(action)} - {result.Message}",
+            result.Ok ? ToastKind.Success : ToastKind.Error);
+        await ReloadAsync();
+    }
+
+    private void StartDelete(BookRow row)
+    {
+        _confirmDeleteId = row.Id;
+        _deleteTyped = "";
+    }
+
+    private void CancelDelete()
+    {
+        _confirmDeleteId = null;
+        _deleteTyped = "";
+    }
+
+    private async Task DeleteAsync(BookRow row)
+    {
+        if (!BooksTabModel.DeleteConfirmMatches(_deleteTyped, row.DisplayName)) return;
+        CancelDelete();
+        var result = await Books.DeleteAsync(row.Id);
+        ShowToast(result.Ok ? $"{row.DisplayName} deleted." : $"{row.DisplayName}: {result.Message}",
+            result.Ok ? ToastKind.Success : ToastKind.Error);
+        await ReloadAsync();
+    }
+
+    private async Task OpenCoverageAsync(BookRow row)
+    {
+        _coverageFor = row;
+        _coverage = null;
+        try
+        {
+            _coverage = await Books.CoverageAsync(row.Id) ?? BookCoverage.Empty;
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Coverage for book {BookId} failed", row.Id);
+            _coverageFor = null;
+            ShowToast("Coverage could not be computed.", ToastKind.Error);
+        }
+    }
+
+    private void CloseCoverage()
+    {
+        _coverageFor = null;
+        _coverage = null;
+    }
+
+    private void OpenRegister()
+    {
+        _regFile = null;
+        _regName = "";
+        _regVersion = nameof(DndVersion.Edition2014);
+        _regKey = "";
+        _regError = null;
+        _showRegister = true;
+    }
+
+    private void CloseRegister()
+    {
+        if (!_registering) _showRegister = false;
+    }
+
+    private void OnFileChosen(Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e)
+    {
+        _regFile = e.File;
+        if (string.IsNullOrWhiteSpace(_regName))
+            _regName = Path.GetFileNameWithoutExtension(e.File.Name);
+    }
+
+    private async Task RegisterAsync()
+    {
+        if (_regFile is null) return;
+        _registering = true;
+        _regError = null;
+        try
+        {
+            await using var stream = _regFile.OpenReadStream(BooksTabModel.MaxPdfBytes);
+            var result = await Books.RegisterAsync(
+                stream, _regFile.Name, _regName, _regVersion, null, _regKey);
+            switch (result)
+            {
+                case BookRegistrationResult.Success s:
+                    _showRegister = false;
+                    ShowToast($"Registered {s.Record.DisplayName}. Page rendering has started.", ToastKind.Success);
+                    await ReloadAsync();
+                    break;
+                case BookRegistrationResult.Unprocessable u:
+                    _regError = u.Message;
+                    break;
+                case BookRegistrationResult.BadRequest b:
+                    _regError = b.Message;
+                    break;
+            }
+        }
+        catch (IOException ex)
+        {
+            Log.LogWarning(ex, "Book upload failed");
+            _regError = "The upload failed or the file is too large (limit 500 MB).";
+        }
+        finally
+        {
+            _registering = false;
+        }
+    }
+
+    private async Task RenderAllAsync()
+    {
+        var result = await Books.RenderAllAsync();
+        ShowToast(result.Message, result.Ok ? ToastKind.Success : ToastKind.Error);
+        if (!result.Ok) return;
+
+        _renderAllRunning = true;
+        try
+        {
+            while (!_disposed)
+            {
+                var status = await Books.RenderStatusAsync();
+                if (status is null || !status.Running) break;
+                _renderStatus = $"Rendering pages: book {status.BooksDone} of {status.BooksTotal}" +
+                                (status.CurrentBook is null ? "" : $" ({status.CurrentBook})");
+                StateHasChanged();
+                await Task.Delay(TimeSpan.FromSeconds(2));
+            }
+        }
+        finally
+        {
+            _renderStatus = null;
+            _renderAllRunning = false;
+        }
+    }
+
+    private void ShowToast(string text, ToastKind kind)
+    {
+        _toast = text;
+        _toastKind = kind;
+        _toastCts?.Cancel();
+        var cts = _toastCts = new CancellationTokenSource();
+        _ = Task.Delay(kind == ToastKind.Success ? 3000 : 8000, cts.Token).ContinueWith(t =>
+        {
+            if (t.IsCanceled || _disposed) return;
+            _toast = null;
+            _ = InvokeAsync(StateHasChanged);
+        }, TaskScheduler.Default);
+    }
+}

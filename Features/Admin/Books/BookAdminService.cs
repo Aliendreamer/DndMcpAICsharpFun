@@ -1,0 +1,345 @@
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Entities;
+using DndMcpAICsharpFun.Features.Ingestion;
+using DndMcpAICsharpFun.Features.Ingestion.Entities;
+using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
+using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
+using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
+using DndMcpAICsharpFun.Features.Ingestion.Tracking;
+using DndMcpAICsharpFun.Features.Resolution;
+using DndMcpAICsharpFun.Features.VectorStore.Entities;
+using DndMcpAICsharpFun.Infrastructure.Ingestion;
+
+using Microsoft.Extensions.Options;
+
+using ZiggyCreatures.Caching.Fusion;
+
+namespace DndMcpAICsharpFun.Features.Admin.Books;
+
+/// <summary>One line of the Books tab: the book, its counts, its live job and its last outcome.</summary>
+public sealed record BookRow(
+    int Id,
+    string DisplayName,
+    string Slug,
+    string? SourceKey,
+    int? Pages,
+    int? Entities,
+    IngestionStatus Status,
+    bool HasFile,
+    bool CanExtract,
+    BookAction? LastAction,
+    DateTime? LastActionAt,
+    bool? LastActionOk,
+    string? LastActionMessage,
+    BookJobState? Running);
+
+/// <summary>The outcome of an admin action as the UI shows it: a flag and a one-line message.</summary>
+public sealed record BookActionResult(bool Ok, string Message);
+
+/// <summary>
+/// The Books tab's actions, calling the same services as the <c>/admin/books</c> routes. Every action holds a job in
+/// <see cref="BookJobTracker"/>: inline actions end it themselves, queued ones are ended by their queue worker (and by
+/// this service when the enqueue is refused or throws).
+/// </summary>
+public sealed class BookAdminService(
+    IIngestionTracker tracker,
+    BookJobTracker jobs,
+    IIngestionQueue queue,
+    IProgrammaticExtractionQueue extractQueue,
+    IOverridesApplier overridesApplier,
+    EntityFieldFillService fieldFill,
+    CanonicalJsonLoader loader,
+    IEntityVectorStore entityStore,
+    StructuredFactProjector projector,
+    CanonicalBookLocks locks,
+    IBookExtractorClient extractor,
+    IBookDeletionService deletion,
+    FivetoolsCoverageService coverage,
+    BookRegistrationService registration,
+    IOptions<IngestionOptions> ingestionOptions,
+    IOptions<EntityIngestionOptions> entityIngestionOptions,
+    IOptions<EntityExtractionOptions> extractionOptions,
+    IFusionCache cache,
+    TimeProvider time,
+    ILogger<BookAdminService> logger)
+{
+    private static readonly TimeSpan RenderPollInterval = TimeSpan.FromSeconds(2);
+    public const string CacheName = "book-admin";
+    private const string PageCountKeyPrefix = "bookadmin:pages:";
+
+    public async Task<IReadOnlyList<BookRow>> ListAsync(CancellationToken ct = default)
+    {
+        var records = await tracker.GetAllAsync(int.MaxValue, 0, ct);
+        var running = jobs.Snapshot();
+        var pages = await Task.WhenAll(records.Select(r => PageCountAsync(r, ct)));
+        return records.Select((r, i) =>
+        {
+            var slug = EntityIdSlug.BookSlug(r);
+            return new BookRow(
+                r.Id, r.DisplayName, slug, r.FivetoolsSourceKey, pages[i], r.EntityCount, r.Status,
+                BooksAdminEndpoints.ExtractorPdfPath(r, ingestionOptions.Value.BooksPath) is not null,
+                BooksAdminEndpoints.ProgrammaticBooks.Contains(slug),
+                r.LastAction, r.LastActionAt, r.LastActionOk, r.LastActionMessage,
+                running.GetValueOrDefault(r.Id));
+        }).ToList();
+    }
+
+    private async Task<int?> PageCountAsync(IngestionRecord record, CancellationToken ct)
+    {
+        var path = BooksAdminEndpoints.ExtractorPdfPath(record, ingestionOptions.Value.BooksPath);
+        if (path is null) return null;
+        var key = PageCountKeyPrefix + path;
+        try
+        {
+            if (await cache.TryGetAsync<int>(key, token: ct) is { HasValue: true } hit) return hit.Value;
+            var count = await extractor.GetPageCountAsync(path, ct);
+            if (count < 1) return null;
+            await cache.SetAsync(key, count, token: ct);
+            return count;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException
+                                       && !ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    public async Task<BookActionResult> RunAsync(int bookId, BookAction action, CancellationToken ct = default)
+    {
+        if (action == BookAction.Delete) return await DeleteAsync(bookId, ct);
+
+        var record = await tracker.GetByIdAsync(bookId, ct);
+        if (record is null) return new BookActionResult(false, "Book not found.");
+
+        var queued = action is BookAction.IngestText or BookAction.ReembedEntities or BookAction.ExtractEntities;
+        if (queued && record.Status is IngestionStatus.Processing or IngestionStatus.EntitiesIngesting)
+            return new BookActionResult(false, "Book is currently processing.");
+        if (action == BookAction.ExtractEntities && !BooksAdminEndpoints.ProgrammaticBooks.Contains(EntityIdSlug.BookSlug(record)))
+            return new BookActionResult(false, "Programmatic extraction is not enabled for this book.");
+        if (action == BookAction.RenderPages && BooksAdminEndpoints.ExtractorPdfPath(record, ingestionOptions.Value.BooksPath) is null)
+            return new BookActionResult(false, "The book has no PDF file on disk.");
+
+        if (!jobs.TryStart(bookId, action))
+            return new BookActionResult(false, "Another action is already running for this book.");
+
+        if (queued) return await EnqueueAsync(bookId, action);
+
+        BookActionResult result;
+        try
+        {
+            result = action switch
+            {
+                BookAction.ApplyOverrides => await ApplyOverridesAsync(bookId, ct),
+                BookAction.FillFields => await FillFieldsAsync(record, ct),
+                BookAction.SyncRelatedLore => await SyncRelatedLoreAsync(record, ct),
+                BookAction.RebuildRuleTables => await RebuildRuleTablesAsync(record, ct),
+                BookAction.RenderPages => await RenderPagesAsync(record, ct),
+                _ => new BookActionResult(false, $"{action} is not a runnable action."),
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            result = new BookActionResult(false, "Cancelled.");
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Book action {Action} failed for book {BookId}", action, bookId);
+            result = new BookActionResult(false, ex.Message);
+        }
+
+        await EndAsync(bookId, action, result);
+        return result;
+    }
+
+    // Queue actions: the worker ends the held job when the item ends; only a refused/thrown enqueue ends it here.
+    private async Task<BookActionResult> EnqueueAsync(int bookId, BookAction action)
+    {
+        try
+        {
+            var accepted = action switch
+            {
+                BookAction.IngestText => queue.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestBlocks, bookId)),
+                BookAction.ReembedEntities => queue.TryEnqueue(new IngestionWorkItem(IngestionWorkType.IngestEntities, bookId)),
+                // From the UI a re-extract always replaces the canonical file (the admin confirmed it).
+                _ => extractQueue.TryEnqueue(bookId),
+            };
+            if (accepted) return new BookActionResult(true, "Queued.");
+
+            const string refused = "Book is already queued for processing.";
+            await jobs.FailAsync(bookId, action, refused, CancellationToken.None);
+            return new BookActionResult(false, refused);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not enqueue {Action} for book {BookId}", action, bookId);
+            await jobs.FailAsync(bookId, action, ex.Message, CancellationToken.None);
+            return new BookActionResult(false, ex.Message);
+        }
+    }
+
+    private Task EndAsync(int bookId, BookAction action, BookActionResult result) =>
+        result.Ok
+            ? jobs.CompleteAsync(bookId, action, result.Message, CancellationToken.None)
+            : jobs.FailAsync(bookId, action, result.Message, CancellationToken.None);
+
+    private async Task<BookActionResult> ApplyOverridesAsync(int bookId, CancellationToken ct)
+    {
+        try
+        {
+            var r = await overridesApplier.ApplyAsync(bookId, ct, reingest: true);
+            return r is null
+                ? new BookActionResult(false, "Book not found.")
+                : new BookActionResult(true, $"Applied {r.Applied}, accepted {r.Accepted}, needs review {r.NeedsReview}.");
+        }
+        catch (NoProgrammaticFileException ex)
+        {
+            return new BookActionResult(false, ex.Message);
+        }
+    }
+
+    private async Task<BookActionResult> FillFieldsAsync(IngestionRecord record, CancellationToken ct)
+    {
+        var result = await fieldFill.FillAsync(record, ct);
+        if (!result.HasSourceKey)
+            return new BookActionResult(true, "No 5etools source key; nothing to fill.");
+        if (result.CanonicalPath is not null && !File.Exists(result.CanonicalPath))
+            return new BookActionResult(false, "No canonical file for this book; run extraction first.");
+        return new BookActionResult(true, $"Filled fields on {result.EntitiesTouched} entities.");
+    }
+
+    private async Task<BookActionResult> SyncRelatedLoreAsync(IngestionRecord record, CancellationToken ct)
+    {
+        var slug = EntityIdSlug.BookSlug(record);
+        var path = Path.Combine(entityIngestionOptions.Value.CanonicalDirectory, slug + ".json");
+        if (!File.Exists(path))
+            return new BookActionResult(false, $"No canonical file found at {path}.");
+
+        // The same per-book lock apply-overrides holds: a sync of an old file must not land after its newer links.
+        using var held = await locks.AcquireAsync(slug, ct);
+        var file = await loader.LoadAsync(path, ct);
+        var byId = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var e in file.Entities.Where(e => e.Type != EntityType.Lore))
+            byId[e.Id] = e.RelatedLore ?? [];
+
+        var updated = await entityStore.SetRelatedLoreAsync(byId, ct);
+        return new BookActionResult(true, $"Updated related lore on {updated} entities.");
+    }
+
+    private async Task<BookActionResult> RebuildRuleTablesAsync(IngestionRecord record, CancellationToken ct)
+    {
+        var path = Path.Combine(extractionOptions.Value.CanonicalDirectory, EntityIdSlug.BookSlug(record) + ".json");
+        if (!File.Exists(path))
+            return new BookActionResult(false, $"No canonical file found at {path}.");
+
+        var file = await loader.LoadAsync(path, ct);
+        var (tables, rows, choiceSets) = await projector.ProjectAsync(file, ct);
+        return new BookActionResult(true, $"Rebuilt {tables} tables, {rows} rows, {choiceSets} choice sets.");
+    }
+
+    private async Task<BookActionResult> RenderPagesAsync(IngestionRecord record, CancellationToken ct)
+    {
+        var path = BooksAdminEndpoints.ExtractorPdfPath(record, ingestionOptions.Value.BooksPath)!;
+        try
+        {
+            var status = await extractor.StartRenderPagesAsync([path], ct);
+            while (true)
+            {
+                jobs.Report(record.Id, status.Rendered + status.Skipped + status.Failed, 0, status.CurrentBook);
+                if (!status.Running) break;
+                await Task.Delay(RenderPollInterval, time, ct);
+                status = await extractor.GetRenderPagesStatusAsync(ct);
+            }
+
+            var summary = $"Rendered {status.Rendered}, skipped {status.Skipped}, failed {status.Failed}.";
+            return new BookActionResult(status.Failed == 0, summary);
+        }
+        catch (HttpRequestException ex)
+        {
+            return new BookActionResult(false, $"Book extractor unavailable: {ex.Message}");
+        }
+    }
+
+    /// <summary>Starts the page render for every book with a PDF (the extractor runs it in the background).</summary>
+    public async Task<BookActionResult> RenderAllAsync(CancellationToken ct = default)
+    {
+        var records = await tracker.GetAllAsync(int.MaxValue, 0, ct);
+        var paths = records
+            .Where(r => r.Status is not (IngestionStatus.Failed or IngestionStatus.Duplicate))
+            .Select(r => BooksAdminEndpoints.ExtractorPdfPath(r, ingestionOptions.Value.BooksPath))
+            .OfType<string>()
+            .Distinct()
+            .ToList();
+        if (paths.Count == 0) return new BookActionResult(false, "No book has a PDF on disk.");
+        try
+        {
+            await extractor.StartRenderPagesAsync(paths, ct);
+            return new BookActionResult(true, $"Rendering pages for {paths.Count} books.");
+        }
+        catch (HttpRequestException ex)
+        {
+            return new BookActionResult(false, $"Book extractor unavailable: {ex.Message}");
+        }
+    }
+
+    /// <summary>The extractor's render progress, or null when it cannot be reached.</summary>
+    public async Task<RenderPagesStatus?> RenderStatusAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await extractor.GetRenderPagesStatusAsync(ct);
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<BookActionResult> DeleteAsync(int bookId, CancellationToken ct = default)
+    {
+        if (!jobs.TryStart(bookId, BookAction.Delete))
+            return new BookActionResult(false, "Another action is already running for this book.");
+
+        BookActionResult result;
+        try
+        {
+            result = await deletion.DeleteBookAsync(bookId, ct) switch
+            {
+                DeleteBookResult.Deleted => new BookActionResult(true, "Deleted."),
+                DeleteBookResult.NotFound => new BookActionResult(false, "Book not found."),
+                DeleteBookResult.Conflict => new BookActionResult(false, "Book is currently being ingested. Wait for it to finish before deleting."),
+                _ => new BookActionResult(false, "Delete failed."),
+            };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Deleting book {BookId} failed", bookId);
+            result = new BookActionResult(false, ex.Message);
+        }
+
+        await EndAsync(bookId, BookAction.Delete, result);
+        return result;
+    }
+
+    /// <summary>The 5etools coverage report, or null when the book is unknown.</summary>
+    public async Task<BookCoverage?> CoverageAsync(int bookId, CancellationToken ct = default)
+    {
+        var record = await tracker.GetByIdAsync(bookId, ct);
+        return record is null ? null : await coverage.ComputeAsync(record, ct);
+    }
+
+    /// <summary>
+    /// Registers an uploaded PDF (same validation as the register route) and, like the route, quietly starts rendering
+    /// its pages. <paramref name="version"/> is a <see cref="DndVersion"/> name.
+    /// </summary>
+    public async Task<BookRegistrationResult> RegisterAsync(
+        Stream pdf, string fileName, string displayName, string? version, string? bookType, string? sourceKey,
+        CancellationToken ct = default)
+    {
+        var result = await registration.RegisterFileAsync(
+            pdf, fileName, displayName.Trim(), version, bookType, string.IsNullOrWhiteSpace(sourceKey) ? null : sourceKey.Trim(), ct);
+        if (result is BookRegistrationResult.Success registered)
+            _ = BooksAdminEndpoints.StartRenderQuietlyAsync(extractor, logger, registered.Record, ingestionOptions.Value.BooksPath);
+        return result;
+    }
+}
