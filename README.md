@@ -241,6 +241,10 @@ Admins (realm role `dnd-admin`) get an **Admin** link in the sidebar with four t
 - **Review** (`/admin/review`) — the entity review queue (`/review` redirects here).
 - **Maintenance** (`/admin/maintenance`) — one-off whole-index actions (BM25 stats, duplicates, source-key backfill, canonical validation, 5etools import, registry reconcile), one at a time.
 
+### Quality and eval runs
+
+Every signed-in user can open **Quality** (`/quality`): tiles with the latest full-size completed run per set, a chart by run order with a 90% goal line and per-set markers, a run table (20 per page, partial runs badged) and the failed questions of the selected run. Admins also get **Admin ▸ Eval** (`/admin/eval`): start a reference, crosscheck or core run after a GPU warning (one at a time, with live progress and Cancel) and **Import reports**. App runs use 1 run per question and the app's configured chat model. Runs are stored in Postgres (`EvalRuns`, `EvalCaseResults`); the old JSON reports are imported once at startup when no runs exist (idempotent by file name). Imported core reports include generated questions, so they do not show on the chart. The runner lives in `Features/Eval/Runner` and is shared with the unchanged console tool `Tools/ModelEval`; compose mounts `./Tools/ModelEval:/app/eval:ro`, and the `Eval` config section sets `CasesDir` and `ReportsDir`.
+
 ### Admin — Book Management
 
 Requires header `X-Admin-Api-Key: <admin key>`.
