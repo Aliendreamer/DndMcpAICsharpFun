@@ -23,5 +23,5 @@
 ## 5. Docs and live check
 
 - [x] 5.1 README, CLAUDE.md, `model-eval` skill; markdown lint clean.
-- [ ] 5.2 Rebuild; import reports; Quality page shows the history; start a core run and cancel it after a few questions
+- [x] 5.2 Rebuild; import reports; Quality page shows the history; start a core run and cancel it after a few questions
   (owner warned first about GPU use); the run is stored as cancelled.
