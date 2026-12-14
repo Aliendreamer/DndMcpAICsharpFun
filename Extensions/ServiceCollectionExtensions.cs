@@ -21,6 +21,7 @@ using DndMcpAICsharpFun.Infrastructure.Http;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
 using DndMcpAICsharpFun.Infrastructure.Ollama;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Infrastructure.Postgres;
 using DndMcpAICsharpFun.Infrastructure.Qdrant;
 
@@ -92,8 +93,11 @@ internal static class ServiceCollectionExtensions
         services.AddDbContextFactory<AppDbContext>(static (sp, options) =>
         {
             var pg = sp.GetRequiredService<IOptions<PostgresOptions>>().Value;
-            options.UseNpgsql(pg.ConnectionString(), o => o.EnableRetryOnFailure());
+            // Runtime login (row-level security applies); the owner login is used only for migrations.
+            options.UseNpgsql(pg.AppConnectionString(), o => o.EnableRetryOnFailure())
+                .AddInterceptors(new DbSessionInterceptor(sp.GetRequiredService<DbSessionContext>()));
         });
+        services.AddSingleton<DbSessionContext>();
         // Scoped AppDbContext (for the ingestion tracker + startup migration) delegates to the factory.
         services.AddScoped<AppDbContext>(sp =>
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext());

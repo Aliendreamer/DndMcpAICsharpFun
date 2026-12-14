@@ -3,13 +3,14 @@ using System.Text;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.EntityFrameworkCore;
 
 namespace DndMcpAICsharpFun.Features.Mcp;
 
 /// <summary>Stores personal MCP API keys; the plaintext is returned once at creation and never persisted.</summary>
-public sealed class McpApiKeyRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
+public sealed class McpApiKeyRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, DbSessionContext session)
 {
     public const string KeyPrefix = "dndmcp_";
     private const int PrefixLength = 12;
@@ -57,6 +58,8 @@ public sealed class McpApiKeyRepository(IDbContextFactory<AppDbContext> dbf, Tim
     public async Task<McpApiKey?> FindActiveByPlaintextAsync(string plaintext)
     {
         var hash = Hash(plaintext);
+        // The caller is not known until the key is found, so the lookup reads across users.
+        using var system = session.EnterSystemMode("mcp-key-lookup");
         await using var db = await dbf.CreateDbContextAsync();
         return await db.McpApiKeys.AsNoTracking()
             .FirstOrDefaultAsync(k => k.KeyHash == hash && k.RevokedAt == null);
@@ -64,6 +67,7 @@ public sealed class McpApiKeyRepository(IDbContextFactory<AppDbContext> dbf, Tim
 
     public async Task TouchAsync(long keyId)
     {
+        using var system = session.EnterSystemMode("mcp-key-lookup");
         await using var db = await dbf.CreateDbContextAsync();
         var now = time.GetUtcNow();
         var threshold = now - TouchInterval;

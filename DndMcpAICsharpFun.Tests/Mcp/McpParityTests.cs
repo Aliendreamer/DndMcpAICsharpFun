@@ -102,7 +102,7 @@ public sealed class McpParityTests(PostgresFixture pg) : IAsyncLifetime
     {
         await pg.ResetAsync();
         var db = new TestDb(pg);
-        _keys = new McpApiKeyRepository(db, TimeProvider.System);
+        _keys = new McpApiKeyRepository(db, TimeProvider.System, pg.Session);
         _campaigns = new CampaignRepository(db, TimeProvider.System);
         _heroes = new HeroRepository(db, TimeProvider.System);
         var users = new UserRepository(db, TimeProvider.System);

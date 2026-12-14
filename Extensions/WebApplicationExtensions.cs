@@ -5,6 +5,8 @@ using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Infrastructure;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
+using DndMcpAICsharpFun.Infrastructure.Postgres;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -17,8 +19,12 @@ internal static class WebApplicationExtensions
     internal static async Task MigrateDatabaseAsync(this WebApplication app)
     {
         using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.Database.MigrateAsync();
+        var pg = scope.ServiceProvider.GetRequiredService<IOptions<PostgresOptions>>().Value;
+        // Migrations run as the owner login; everything else runs as the runtime login (dnd_app).
+        await using (var owner = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(pg.ConnectionString()).Options))
+            await owner.Database.MigrateAsync();
+        await DbRoleGuard.EnsureSafeAsync(pg, CancellationToken.None);
 
         var seeder = scope.ServiceProvider
             .GetRequiredService<DndMcpAICsharpFun.Features.Resolution.MulticlassSlotTableSeeder>();

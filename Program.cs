@@ -122,6 +122,8 @@ app.UseDndMiddleware();
 app.UseWhen(
     ctx => ctx.Request.Path.StartsWithSegments("/mcp"),
     branch => branch.UseMiddleware<McpAuthMiddleware>());
+// After auth: every request below runs its database work as the caller (personal MCP key or signed-in user).
+app.UseMiddleware<DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.DbSessionMiddleware>();
 
 app.MapAdminMiddleware();
 app.MapObservabilityEndpoints();

@@ -43,7 +43,7 @@ public sealed class McpBearerAuthTests(PostgresFixture pg, KeycloakFixture kc) :
     public async ValueTask InitializeAsync()
     {
         await pg.ResetAsync();
-        _keys = new McpApiKeyRepository(new TestDb(pg), TimeProvider.System);
+        _keys = new McpApiKeyRepository(new TestDb(pg), TimeProvider.System, pg.Session);
         _host = await BuildHostAsync();
         _client = _host.GetTestClient();
     }

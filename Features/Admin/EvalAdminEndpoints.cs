@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Chat;
 
 using DndMcpAICsharpFun.Infrastructure.Ollama;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -39,9 +40,10 @@ public interface IEvalTurnRunner
         string name, IReadOnlyDictionary<string, object?> arguments, long userId, CancellationToken ct);
 }
 
-public sealed class DndChatEvalTurnRunner(DndChatService chat) : IEvalTurnRunner
+public sealed class DndChatEvalTurnRunner(DndChatService chat, DbSessionContext session) : IEvalTurnRunner
 {
-    public Task<ChatTurnResult> RunAsync(
+    // Eval turns (HTTP endpoints and the run worker) act as the resolved user, not in system mode.
+    public async Task<ChatTurnResult> RunAsync(
         string prompt, long userId, bool allowWebSearch, CancellationToken ct,
         IReadOnlyList<EvalMessage>? history = null)
     {
@@ -49,7 +51,8 @@ public sealed class DndChatEvalTurnRunner(DndChatService chat) : IEvalTurnRunner
         foreach (var m in history ?? [])
             messages.Add(new ChatMessage(ToRole(m.Role) ?? ChatRole.User, m.Text));
         messages.Add(new ChatMessage(ChatRole.User, prompt));
-        return chat.RunTurnAsync(messages, userId, allowWebSearch, ct);
+        using var scope = session.RunAsUser(userId);
+        return await chat.RunTurnAsync(messages, userId, allowWebSearch, ct);
     }
 
     /// <summary>"user"/"assistant" (case-insensitive) to a chat role; null for anything else.</summary>
@@ -58,9 +61,12 @@ public sealed class DndChatEvalTurnRunner(DndChatService chat) : IEvalTurnRunner
         : string.Equals(role, "assistant", StringComparison.OrdinalIgnoreCase) ? ChatRole.Assistant
         : null;
 
-    public Task<ToolCallTrace?> RunToolAsync(
-        string name, IReadOnlyDictionary<string, object?> arguments, long userId, CancellationToken ct) =>
-        chat.RunToolAsync(name, arguments, userId, ct);
+    public async Task<ToolCallTrace?> RunToolAsync(
+        string name, IReadOnlyDictionary<string, object?> arguments, long userId, CancellationToken ct)
+    {
+        using var scope = session.RunAsUser(userId);
+        return await chat.RunToolAsync(name, arguments, userId, ct);
+    }
 }
 
 /// <summary>Resolves the seeded <c>eval</c> user's id (null when absent).</summary>
