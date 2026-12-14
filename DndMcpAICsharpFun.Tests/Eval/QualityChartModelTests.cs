@@ -27,12 +27,43 @@ public sealed class QualityChartModelTests
     }
 
     [Fact]
-    public void X_is_linear_between_first_and_last_time()
+    public void X_is_spaced_by_run_order_not_by_time()
     {
-        var m = QualityChartModel.Build([P(EvalSet.Reference, 0, 50), P(EvalSet.Reference, 10, 60)]);
-        m.XFor(T0).Should().BeApproximately(40, 1e-9);
-        m.XFor(T0.AddDays(10)).Should().BeApproximately(584, 1e-9);
-        m.XFor(T0.AddDays(5)).Should().BeApproximately(312, 1e-9);
+        var m = QualityChartModel.Build([
+            P(EvalSet.Reference, 0, 50), P(EvalSet.Reference, 1, 55), P(EvalSet.Reference, 40, 60)]);
+        var xs = m.Series[0].Points.Select(p => p.X).ToList();
+        xs[0].Should().BeApproximately(40, 1e-9);
+        xs[1].Should().BeApproximately(312, 1e-9);
+        xs[2].Should().BeApproximately(584, 1e-9);
+    }
+
+    [Fact]
+    public void Many_runs_get_at_most_five_ordered_non_duplicate_date_ticks()
+    {
+        var pts = Enumerable.Range(0, 30).Select(i => P(EvalSet.Reference, i, 50)).ToList();
+        var m = QualityChartModel.Build(pts);
+        m.XTicks.Should().HaveCount(5);
+        m.XTicks.Select(t => t.X).Should().BeInAscendingOrder();
+        m.XTicks.Select(t => t.Label).Distinct().Should().HaveCount(5);
+        m.XTicks[0].X.Should().BeApproximately(40, 1e-9);
+        m.XTicks[^1].X.Should().BeApproximately(584, 1e-9);
+    }
+
+    [Fact]
+    public void FullCounts_prefers_the_case_file_and_falls_back_to_the_largest_total()
+    {
+        var pts = new[]
+        {
+            new EvalSeriesPoint(EvalSet.Reference, T0, 90, 14, 16),
+            new EvalSeriesPoint(EvalSet.Reference, T0, 90, 64, 71),
+            new EvalSeriesPoint(EvalSet.Crosscheck, T0, 90, 9, 10),
+        };
+        var full = EvalFullRuns.FullCounts(pts, set => set == EvalSet.Crosscheck ? 53 : null);
+        full[EvalSet.Reference].Should().Be(71);
+        full[EvalSet.Crosscheck].Should().Be(53);
+        full.Should().NotContainKey(EvalSet.Core);
+        EvalFullRuns.IsFull(EvalSet.Reference, 16, full).Should().BeFalse();
+        EvalFullRuns.IsFull(EvalSet.Reference, 71, full).Should().BeTrue();
     }
 
     [Fact]
@@ -76,6 +107,27 @@ public sealed class QualityChartModelTests
         m.YTicks[0].Y.Should().BeApproximately(212, 1e-9);
         m.XTicks.Select(t => t.Label).Should().Equal("2026-01-01", "2026-01-11");
         m.XTicks[1].X.Should().BeApproximately(584, 1e-9);
+    }
+
+    [Fact]
+    public void First_tick_anchors_start_and_last_anchors_end()
+    {
+        var m = QualityChartModel.Build([P(EvalSet.Reference, 0, 50), P(EvalSet.Reference, 10, 60)]);
+        m.XTicks.Select(t => t.Anchor).Should().Equal("start", "end");
+    }
+
+    [Fact]
+    public void Same_day_points_give_a_single_x_tick()
+    {
+        var m = QualityChartModel.Build([
+            new EvalSeriesPoint(EvalSet.Reference, T0, 50), new EvalSeriesPoint(EvalSet.Reference, T0.AddHours(3), 60)]);
+        m.XTicks.Should().ContainSingle().Which.Label.Should().Be("2026-01-01");
+    }
+
+    [Fact]
+    public void Each_set_has_a_distinct_marker()
+    {
+        Enum.GetValues<EvalSet>().Select(QualityChartModel.MarkerFor).Distinct().Should().HaveCount(3);
     }
 
     [Fact]

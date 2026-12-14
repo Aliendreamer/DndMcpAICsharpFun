@@ -6,6 +6,7 @@
 @attribute [Authorize]
 @inject EvalRunRepository Runs
 @inject ILogger<Quality> Log
+@inject Microsoft.Extensions.Options.IOptions<EvalOptions> EvalOpts
 
 <PageTitle>Quality</PageTitle>
 
@@ -33,7 +34,7 @@
                     @if (_latest!.TryGetValue(set, out var run))
                     {
                         <span class="quality-tile-value data">@run.Percent.ToString("0")%</span>
-                        <span class="muted data">@run.Passed/@run.Total · @run.StartedAt.ToLocalTime().ToString("yyyy-MM-dd")</span>
+                        <span class="muted data">@run.Passed/@run.Total · @run.At.ToLocalTime().ToString("yyyy-MM-dd")</span>
                     }
                     else
                     {
@@ -62,12 +63,12 @@
                                     <text class="quality-axis" x="@Num(_chart.PlotLeft - 6)" y="@Num(y + 4)" text-anchor="end">@label</text>
                                 </g>
                             }
-                            @foreach (var (x, label) in _chart.XTicks)
+                            @foreach (var tick in _chart.XTicks)
                             {
-                                <g><text class="quality-axis" x="@Num(x)" y="@Num(_chart.Height - 8)" text-anchor="middle">@label</text></g>
+                                <g><text class="quality-axis" x="@Num(tick.X)" y="@Num(_chart.Height - 8)" text-anchor="@tick.Anchor">@tick.Label</text></g>
                             }
                             <line class="quality-goal" x1="@Num(_chart.PlotLeft)" x2="@Num(_chart.PlotRight)" y1="@Num(_chart.GoalY)" y2="@Num(_chart.GoalY)" stroke-dasharray="6 4" />
-                            <text class="quality-axis" x="@Num(_chart.PlotRight)" y="@Num(_chart.GoalY - 4)" text-anchor="end">goal 90%</text>
+                            <text class="quality-axis" x="@Num(_chart.PlotLeft + 4)" y="@Num(_chart.GoalY - 5)" text-anchor="start">goal 90%</text>
                             @foreach (var s in _chart.Series)
                             {
                                 var cls = "quality-set--" + s.Set.ToString().ToLowerInvariant();
@@ -77,14 +78,14 @@
                                 }
                                 @foreach (var p in s.Points)
                                 {
-                                    <circle class="quality-dot @cls" cx="@Num(p.X)" cy="@Num(p.Y)" r="4"><title>@EvalSetInfo.Label(s.Set) @p.Percent.ToString("0")% on @p.At.ToString("yyyy-MM-dd")</title></circle>
+                                    @Marker(s.Set, p.X, p.Y, 4.5, $"{EvalSetInfo.Label(s.Set)} {p.Percent:0}% on {p.At:yyyy-MM-dd}")
                                 }
                             }
                         </svg>
                         <div class="quality-legend">
                             @foreach (var s in _chart.Series)
                             {
-                                <span><span class="quality-swatch quality-set--@(s.Set.ToString().ToLowerInvariant())" aria-hidden="true"></span>@EvalSetInfo.Label(s.Set)</span>
+                                <span><svg class="quality-legend-mark" viewBox="0 0 12 12" aria-hidden="true">@Marker(s.Set, 6, 6, 4.5, null)</svg>@EvalSetInfo.Label(s.Set)</span>
                             }
                             <span><span class="quality-swatch quality-swatch--goal" aria-hidden="true"></span>Goal 90%</span>
                         </div>
@@ -101,14 +102,14 @@
                                 @foreach (var r in _page.Items)
                                 {
                                     <tr class="@(r.Id == _selectedId ? "selected" : "")" @onclick="() => SelectAsync(r.Id)" tabindex="0"
-                                        @onkeydown="e => OnRowKey(e, r.Id)" aria-selected="@(r.Id == _selectedId)">
+                                        @onkeydown="e => OnRowKey(e, r.Id)" aria-current="@(r.Id == _selectedId ? "true" : null)">
                                         <td class="data">@r.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
                                         <td>@EvalSetInfo.Label(r.Set)</td>
                                         <td>@r.Model</td>
                                         <td class="data">@r.Passed/@r.Total</td>
                                         <td class="data">@r.Percent.ToString("0")%</td>
                                         <td>@r.Source</td>
-                                        <td>@r.Status</td>
+                                        <td>@r.Status@if (r.Total > 0 && !EvalFullRuns.IsFull(r.Set, r.Total, _full)) { <span class="badge quality-partial" title="Ran fewer cases than the full set; not plotted">partial</span> }</td>
                                     </tr>
                                 }
                             </tbody>
@@ -156,10 +157,13 @@
 
 @code {
     private const int PageSize = 20;
+    private const double ChartWidth = 1200;
+    private const double ChartHeight = 200;
 
     private EvalRunPage? _page;
     private QualityChartModel? _chart;
-    private IReadOnlyDictionary<EvalSet, EvalRunSummary>? _latest;
+    private IReadOnlyDictionary<EvalSet, EvalSeriesPoint>? _latest;
+    private IReadOnlyDictionary<EvalSet, int> _full = new Dictionary<EvalSet, int>();
     private IReadOnlyList<EvalFailedCase>? _failed;
     private long? _selectedId;
     private int _pageIndex;
@@ -173,8 +177,11 @@
     {
         try
         {
-            _chart = QualityChartModel.Build(await Runs.GetSeriesAsync(CancellationToken.None));
-            _latest = await Runs.GetLatestPerSetAsync(CancellationToken.None);
+            var series = await Runs.GetSeriesAsync(CancellationToken.None);
+            _full = EvalFullRuns.FullCounts(series, set => EvalFullRuns.CountCases(EvalOpts.Value, set));
+            var fullRuns = series.Where(p => EvalFullRuns.IsFull(p.Set, p.Total, _full)).ToList();
+            _chart = QualityChartModel.Build(fullRuns, ChartWidth, ChartHeight);
+            _latest = fullRuns.GroupBy(p => p.Set).ToDictionary(g => g.Key, g => g.OrderBy(p => p.At).Last());
             _page = await Runs.GetPageAsync(0, PageSize, CancellationToken.None);
         }
         catch (Exception ex)
@@ -208,14 +215,55 @@
     {
         _selectedId = id;
         _failed = null;
+        IReadOnlyList<EvalFailedCase> loaded;
         try
         {
-            _failed = await Runs.GetFailedCasesAsync(id, CancellationToken.None);
+            loaded = await Runs.GetFailedCasesAsync(id, CancellationToken.None);
         }
         catch (Exception ex)
         {
             Log.LogWarning(ex, "Could not load failed cases for run {RunId}", id);
-            _failed = [];
+            loaded = [];
         }
+
+        if (_selectedId == id) _failed = loaded;
     }
+
+    private static RenderFragment Marker(EvalSet set, double x, double y, double r, string? tip) => builder =>
+    {
+        var cls = "quality-dot quality-set--" + set.ToString().ToLowerInvariant();
+        var n = 0;
+        switch (QualityChartModel.MarkerFor(set))
+        {
+            case ChartMarker.Square:
+                builder.OpenElement(n++, "rect");
+                builder.AddAttribute(n++, "x", Num(x - r));
+                builder.AddAttribute(n++, "y", Num(y - r));
+                builder.AddAttribute(n++, "width", Num(2 * r));
+                builder.AddAttribute(n++, "height", Num(2 * r));
+                break;
+            case ChartMarker.Diamond:
+                builder.OpenElement(n++, "polygon");
+                builder.AddAttribute(n++, "points", string.Join(' ',
+                    $"{Num(x)},{Num(y - r * 1.3)}", $"{Num(x + r * 1.3)},{Num(y)}",
+                    $"{Num(x)},{Num(y + r * 1.3)}", $"{Num(x - r * 1.3)},{Num(y)}"));
+                break;
+            default:
+                builder.OpenElement(n++, "circle");
+                builder.AddAttribute(n++, "cx", Num(x));
+                builder.AddAttribute(n++, "cy", Num(y));
+                builder.AddAttribute(n++, "r", Num(r));
+                break;
+        }
+
+        builder.AddAttribute(n++, "class", cls);
+        if (tip is not null)
+        {
+            builder.OpenElement(n++, "title");
+            builder.AddContent(n++, tip);
+            builder.CloseElement();
+        }
+
+        builder.CloseElement();
+    };
 }

@@ -15,7 +15,7 @@ internal sealed record EvalRunPage(IReadOnlyList<EvalRunSummary> Items, int Tota
 
 internal sealed record EvalFailedCase(string CaseId, string Category, IReadOnlyList<string> Outcomes);
 
-internal sealed record EvalSeriesPoint(EvalSet Set, DateTimeOffset At, double Percent);
+internal sealed record EvalSeriesPoint(EvalSet Set, DateTimeOffset At, double Percent, int Passed = 0, int Total = 0);
 
 internal sealed class EvalRunRepository(IDbContextFactory<AppDbContext> dbs)
 {
@@ -133,7 +133,7 @@ internal sealed class EvalRunRepository(IDbContextFactory<AppDbContext> dbs)
             .ToListAsync(ct);
         return rows
             .OrderBy(r => r.StartedAt)
-            .Select(r => new EvalSeriesPoint(r.Set, r.StartedAt, r.Total == 0 ? 0 : 100.0 * r.Passed / r.Total))
+            .Select(r => new EvalSeriesPoint(r.Set, r.StartedAt, r.Total == 0 ? 0 : 100.0 * r.Passed / r.Total, r.Passed, r.Total))
             .ToList();
     }
 
