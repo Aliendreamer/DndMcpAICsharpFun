@@ -80,17 +80,21 @@ Owner picked **A**.
 
 - `UserAdminService` (scoped) orchestrates Keycloak + DB + cache: `ListAsync` (local accounts + admin flag from the
   `dnd-admin` role members), `CreateAsync`, `DisableAsync`, `EnableAsync`, `SendPasswordResetAsync`,
-  `SetTemporaryPasswordAsync`, `SetAdminAsync`, `DeleteAsync`, `RestoreAsync`. Order: Keycloak first, then the local
-  row; if Keycloak fails the local row is unchanged. `CreateAsync`: Keycloak create → local linked row → actions email;
+  `SetTemporaryPasswordAsync`, `SetAdminAsync`, `DeleteAsync`, `RestoreAsync`. Order: revoking actions (disable,
+  delete) write the local status and evict the cache first, then call Keycloak; a Keycloak failure leaves the account
+  blocked in the app and returns "Keycloak not updated, try again" (re-running is idempotent). Granting actions
+  (enable, restore) call Keycloak first; if Keycloak fails the local row is unchanged. Every mutating call re-checks
+  that the acting admin is still Active. `CreateAsync`: Keycloak create → local linked row → actions email;
   an email failure returns a "created, email not sent" result instead of throwing.
 - Purge date = `DeletedAt + 6 months` (calendar months, `AddMonths(6)`).
 
 ### Purge
 
-- `UserPurgeService.PurgeAsync(userId)`: inside the execution strategy + one transaction, delete by user id: chat
-  turns, chat notes, notes, campaign log entries, combatants via combats, combats, Bastions (turns/heroes cascade),
-  hero snapshots, heroes, campaigns, then the user row (keys and reading positions cascade); then
-  `IKeycloakAdminClient.DeleteUserAsync`. A test enumerates every entity type with a `UserId` property in the EF model
+- `UserPurgeService.PurgeAsync(userId)`: inside the execution strategy + one transaction, lock the user row
+  (`SELECT ... FOR UPDATE`) and re-check Deleted with `PurgeAfter <= now`; delete the Keycloak account first (404 =
+  already gone); then delete by user id: chat turns, chat notes, notes, campaign log entries, combatants via combats,
+  combats, Bastions (turns/heroes cascade), hero snapshots, heroes, campaigns, then the user row (keys and reading
+  positions cascade). Any failure rolls the local deletes back; the next daily pass retries. A test enumerates every entity type with a `UserId` property in the EF model
   and fails if the purge does not cover it, so a future per-user table cannot be forgotten.
 - `UserPurgeWorker` (`BackgroundService`, `PeriodicTimer(24 h, TimeProvider)`, first run after a startup delay) purges
   every `ListPurgeDueAsync(now)` user; one failure is logged and the loop continues.
@@ -140,8 +144,11 @@ Owner picked **A**.
 
 ## Risks / Trade-offs
 
-- [A Keycloak call succeeds and the DB write fails] → order Keycloak-first; re-running the action converges (enable /
-  disable / role calls are idempotent; create detects the existing Keycloak user by username and links it).
+- [A Keycloak call and the DB write disagree] → revoking actions go local-first so a Keycloak outage can never leave
+  a blocked user with access; re-running converges (enable / disable / role calls are idempotent). Create refuses a
+  username that already exists in Keycloak with a conflict message; it never auto-links.
+- [An open page of a disabled user] → a guard on every interactive page signs the user out when the one-minute
+  revalidation flips the auth state, and the admin services re-check the acting user before any change.
 - [Unexpired MCP access tokens of disabled users] → the per-request status check, not Keycloak, is the gate.
 - [Purge misses a future per-user table] → the EF-model enumeration test.
 - [The cache makes a disabled user's access last up to a minute on another instance] → single host; same-instance

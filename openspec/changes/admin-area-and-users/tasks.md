@@ -2,7 +2,7 @@
 
 ## 1. Infrastructure (PersonalCommandCenter repo)
 
-- [ ] 1.1 Add Mailpit to the PCC compose + Traefik route `mailpit.pcc.localhost`; extend `Dnd-realm.json` (dnd-web
+- [x] 1.1 Add Mailpit to the PCC compose + Traefik route `mailpit.pcc.localhost`; extend `Dnd-realm.json` (dnd-web
   service account with `manage-users`, `view-users`, `query-users`; `smtpServer` → mailpit; `resetPasswordAllowed`);
   add the idempotent `apply-dnd-admin.sh` and run it on the live realm. Verify: the inbox opens at
   `http://mailpit.pcc.localhost`, a client-credentials token for `dnd-web` lists `/admin/realms/Dnd/users`, and a
@@ -10,42 +10,42 @@
 
 ## 2. Accounts
 
-- [ ] 2.1 User status model + migration + repository methods (list, get, create linked, set status, purge-due,
+- [x] 2.1 User status model + migration + repository methods (list, get, create linked, set status, purge-due,
   last sign-in). Verify: repository tests against Postgres; migration replay leaves existing users Active.
-- [ ] 2.2 Keycloak admin client + test realm service account. Verify: integration tests against the Keycloak
+- [x] 2.2 Keycloak admin client + test realm service account. Verify: integration tests against the Keycloak
   Testcontainer create, disable, role-grant, reset-password and delete a user.
-- [ ] 2.3 Access enforcement (sign-in refusal, cookie validation, circuit revalidation, MCP key and bearer) with the
+- [x] 2.3 Access enforcement (sign-in refusal, cookie validation, circuit revalidation, MCP key and bearer) with the
   status cache. Verify: tests show a disabled user's cookie, key and bearer are refused and an active user's are not.
-- [ ] 2.4 `UserAdminService` (create, disable/enable, reset email, temporary password, admin role, soft delete,
+- [x] 2.4 `UserAdminService` (create, disable/enable, reset email, temporary password, admin role, soft delete,
   restore, self-protection). Verify: unit tests with a fake Keycloak client and real Postgres.
-- [ ] 2.5 Purge service + daily worker + EF-model coverage test. Verify: a due user's data and Keycloak account are
+- [x] 2.5 Purge service + daily worker + EF-model coverage test. Verify: a due user's data and Keycloak account are
   gone, a not-due user is untouched, and every entity with `UserId` is covered.
 
 ## 3. Admin area UI
 
-- [ ] 3.1 Admin shell (`/admin/*` routes, tabs, sidebar Admin link, Review moved + `/review` redirect) and the Users
+- [x] 3.1 Admin shell (`/admin/*` routes, tabs, sidebar Admin link, Review moved + `/review` redirect) and the Users
   tab. Verify: unit tests of the row-action/guard helpers; live screenshots of the Users tab.
 
 ## 4. Books
 
-- [ ] 4.1 Book job tracker + last-outcome columns + migration + queue workers reporting. Verify: tracker tests
+- [x] 4.1 Book job tracker + last-outcome columns + migration + queue workers reporting. Verify: tracker tests
   (one job per book, complete/fail persisted, worker reports).
-- [ ] 4.2 `BookAdminService` + Books tab (list, per-book actions, register upload, delete confirmation, coverage panel,
+- [x] 4.2 `BookAdminService` + Books tab (list, per-book actions, register upload, delete confirmation, coverage panel,
   render all with progress). Verify: service tests; live screenshots of the Books tab and a render-pages progress run.
 
 ## 5. Maintenance
 
-- [ ] 5.1 `MaintenanceService` + Maintenance tab (one action at a time, confirmations, results). Verify: service tests
+- [x] 5.1 `MaintenanceService` + Maintenance tab (one action at a time, confirmations, results). Verify: service tests
   (gate, results, errors); live screenshot.
 
 ## 6. Docs
 
-- [ ] 6.1 CLAUDE.md (Sign-in: accounts are created in the app; Mailpit), README, the dev-flow and book-ingestion
+- [x] 6.1 CLAUDE.md (Sign-in: accounts are created in the app; Mailpit), README, the dev-flow and book-ingestion
   skills (admin UI as the normal way to run book actions). Verify: `pnpm lint:md` 0 errors.
 
 ## 7. Live check
 
-- [ ] 7.1 Rebuild; as `test`: create a user, the email lands in Mailpit, set the password through its link, sign in
+- [x] 7.1 Rebuild; as `test`: create a user, the email lands in Mailpit, set the password through its link, sign in
   as that user in a second browser context; disable → the second context is signed out and MCP with their key is 401;
   enable; delete + restore; run one book action and one maintenance action from the UI.
 

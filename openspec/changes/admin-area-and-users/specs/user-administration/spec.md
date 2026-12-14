@@ -116,4 +116,10 @@ backchannel address when set. A Keycloak error SHALL surface in the tab as a rea
 #### Scenario: Keycloak unreachable
 
 - **WHEN** Keycloak is down and an admin clicks Disable
+- **THEN** the account is blocked in the app at once (local status Disabled) and the tab shows that Keycloak was not
+  updated and the action should be retried
+
+#### Scenario: Keycloak unreachable on enable
+
+- **WHEN** Keycloak is down and an admin clicks Enable or Restore
 - **THEN** the tab shows that Keycloak could not be reached and the local status is unchanged

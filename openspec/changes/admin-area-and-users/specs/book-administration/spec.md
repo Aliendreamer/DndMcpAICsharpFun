@@ -45,8 +45,8 @@ deletion does.
 
 ### Requirement: Register a book
 
-The tab SHALL register a new book from an uploaded PDF with a display name and an optional 5etools source key chosen
-from the suggestions the registration service returns. Registration SHALL start page rendering for the book, as the
+The tab SHALL register a new book from an uploaded PDF with a display name and an optional 5etools source key, which
+the registration service validates against the 5etools registry (an unknown key is refused with a readable message). Registration SHALL start page rendering for the book, as the
 `/admin/books/register` route does.
 
 #### Scenario: Register
