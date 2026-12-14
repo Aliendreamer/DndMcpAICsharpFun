@@ -18,26 +18,24 @@
         <h1>Eval</h1>
     </div>
 
-    <div class="admin-body">
+    <div class="admin-body admin-body--eval">
         @if (_notice is not null)
         {
             <div class="toast @_noticeClass" role="status">@_notice</div>
         }
 
-        @if (Eval.Current is { } current)
-        {
-            <div class="card" role="status" data-testid="eval-progress">
-                <strong>Running: @EvalSetInfo.Label(current.Set)</strong>
-                <p>@EvalAdminViewModel.ProgressText(current)</p>
-                <progress max="100" value="@EvalAdminViewModel.ProgressPercent(current)" aria-label="Eval progress"></progress>
-                <div class="builds-actions">
+        <div class="eval-controls">
+            @if (Eval.Current is { } current)
+            {
+                <div class="eval-running" role="status" data-testid="eval-progress">
+                    <strong>Running: @EvalSetInfo.Label(current.Set)</strong>
+                    <span class="muted">@EvalAdminViewModel.ProgressText(current)</span>
+                    <progress max="100" value="@EvalAdminViewModel.ProgressPercent(current)" aria-label="Eval progress"></progress>
                     <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="CancelAsync">Cancel run</button>
                 </div>
-            </div>
-        }
-        else
-        {
-            <div class="builds-actions">
+            }
+            else
+            {
                 <label>Set
                     <select @bind="SelectedSet" disabled="@_busy">
                         @foreach (var set in Enum.GetValues<EvalSet>())
@@ -47,29 +45,28 @@
                     </select>
                 </label>
                 <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="OpenConfirm">Start run</button>
-            </div>
-        }
+            }
 
-        @if (Eval.Last is { } last)
-        {
-            <div class="card @(last.Status == EvalRunStatus.Completed ? "" : "toast--warn")" data-testid="eval-last">
-                <strong>@EvalSetInfo.Label(last.Set): @last.Status</strong>
-                <span class="muted"> finished @last.FinishedAt.ToLocalTime().ToString("HH:mm:ss")</span>
-                <p>@last.Passed of @last.Total passed</p>
-                @if (!string.IsNullOrEmpty(last.Error))
-                {
-                    <p>@last.Error</p>
-                }
-            </div>
-        }
-
-        <div class="builds-actions">
             <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="ImportAsync">Import reports</button>
             @if (_importText is not null)
             {
                 <span class="muted" role="status">@_importText</span>
             }
+
+            @if (Eval.Last is { } last)
+            {
+                <span class="eval-last @(last.Status == EvalRunStatus.Completed ? "" : "toast--warn")" data-testid="eval-last">
+                    <strong>Last: @EvalSetInfo.Label(last.Set) @last.Status</strong>
+                    <span class="muted">@last.FinishedAt.ToLocalTime().ToString("HH:mm:ss") · @last.Passed of @last.Total passed</span>
+                    @if (!string.IsNullOrEmpty(last.Error))
+                    {
+                        <span>@last.Error</span>
+                    }
+                </span>
+            }
         </div>
+
+        <EvalHistoryPanel @ref="_history" />
     </div>
 </div>
 
@@ -99,6 +96,8 @@
     private string? _importText;
     private bool _busy;
     private bool _disposed;
+    private bool _wasRunning;
+    private EvalHistoryPanel? _history;
 
     private EvalSet SelectedSet
     {
@@ -106,7 +105,11 @@
         set => _set = value;
     }
 
-    protected override void OnInitialized() => Eval.Changed += OnChanged;
+    protected override void OnInitialized()
+    {
+        _wasRunning = Eval.Current is not null;
+        Eval.Changed += OnChanged;
+    }
 
     public void Dispose()
     {
@@ -117,9 +120,14 @@
     private void OnChanged()
     {
         if (_disposed) return;
-        _ = InvokeAsync(() =>
+        _ = InvokeAsync(async () =>
         {
-            if (!_disposed) StateHasChanged();
+            if (_disposed) return;
+            var running = Eval.Current is not null;
+            var finished = _wasRunning && !running;
+            _wasRunning = running;
+            StateHasChanged();
+            if (finished && _history is not null) await _history.ReloadAsync();
         });
     }
 

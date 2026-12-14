@@ -31,7 +31,7 @@ Keycloak is the only sign-in: realm `Dnd` in the PersonalCommandCenter stack, pu
 
 ### Chat-quality eval in the app
 
-The **Quality** page (`/quality`, all signed-in users) charts chat-eval history; admins start and cancel eval runs under **Admin ▸ Eval** (`/admin/eval`). Runs live in Postgres (`EvalRuns`/`EvalCaseResults`), the runner core is `Features/Eval/Runner` (shared with `Tools/ModelEval`), and compose mounts `./Tools/ModelEval:/app/eval:ro` with `Eval__CasesDir`/`Eval__ReportsDir`. App runs use 1 run per question and the configured chat model, one at a time; old JSON reports are imported once (and on demand from Admin ▸ Eval).
+Chat-eval history (tiles, run-order chart, run table, failed questions) and the eval run controls share one admin-only page, **Admin ▸ Eval** (`/admin/eval`), where admins start and cancel runs; players see no eval scores. `/quality` only redirects admins there. Runs live in Postgres (`EvalRuns`/`EvalCaseResults`), the runner core is `Features/Eval/Runner` (shared with `Tools/ModelEval`), and compose mounts `./Tools/ModelEval:/app/eval:ro` with `Eval__CasesDir`/`Eval__ReportsDir`. App runs use 1 run per question and the configured chat model, one at a time; old JSON reports are imported once (and on demand from Admin ▸ Eval).
 
 ### MCP access and personal keys
 

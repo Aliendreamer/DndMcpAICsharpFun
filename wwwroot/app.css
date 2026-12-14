@@ -2101,6 +2101,11 @@ a.page-tab { text-decoration: none; display: inline-block; }
 .admin-form { display: flex; flex-direction: column; gap: var(--s3); margin-top: var(--s3); }
 .admin-form label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); }
 @media (max-width: 900px) { .admin-page { padding: var(--s4); } }
+.admin-body--eval { display: flex; flex-direction: column; gap: var(--s3); overflow: hidden; }
+.admin-body--eval .quality-page { padding: 0; }
+.eval-controls { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.eval-controls label { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); }
+.eval-running, .eval-last { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); font-size: var(--fs-sm); }
 
 /* surface: quality (Quality.razor) — tiles, hand-rolled SVG chart, run table + failed-question panel; only inner lists scroll */
 .quality-page { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s5) var(--s6); }
