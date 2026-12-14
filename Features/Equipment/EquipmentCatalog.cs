@@ -17,8 +17,12 @@ namespace DndMcpAICsharpFun.Features.Equipment;
 /// book's "simple" / "martial" value of a weapon; <c>Magic</c> is true for a magic item.</summary>
 public sealed record CatalogItem(
     string Name, string Category, string Rarity, string Source, string? WeaponCategory = null, bool Magic = false,
-    bool RequiresAttunement = false, IReadOnlyList<int>? Bonuses = null, bool HasMastery = false)
+    bool RequiresAttunement = false, IReadOnlyList<int>? Bonuses = null, bool HasMastery = false,
+    IReadOnlyList<string>? Properties = null)
 {
+    /// <summary>A melee weapon (the books' "Melee Weapon" item group).</summary>
+    public bool IsMelee => Category.Contains("Melee", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The kind ("Armor", "Shield" or "Weapon") of a mundane armour, shield or weapon the picker may add a +N to;
     /// null for anything else (magic items, tools, gear).</summary>
     public string? PlusKind =>
@@ -107,9 +111,19 @@ public sealed class EquipmentCatalog(
             if (!seen.Add((e.Name.Trim().ToLowerInvariant(), category.ToLowerInvariant()))) continue;
             result.Add(new CatalogItem(e.Name.Trim(), category, RarityOf(e.Fields), e.SourceBook,
                 String(e.Fields, "weaponCategory"), e.Type == EntityType.MagicItem, NeedsAttunement(e.Fields),
-                e.Type == EntityType.MagicItem ? VariantBonuses(e.Fields) : null, HasMasteryProperty(e.Fields)));
+                e.Type == EntityType.MagicItem ? VariantBonuses(e.Fields) : null, HasMasteryProperty(e.Fields), PropertyCodes(e.Fields)));
         }
         return result;
+    }
+
+    // The weapon property codes of an item ("F", "L", "H", "2H"), without any "|SOURCE" suffix; null when it has none.
+    private static IReadOnlyList<string>? PropertyCodes(JsonElement fields)
+    {
+        if (fields.ValueKind != JsonValueKind.Object || !fields.TryGetProperty("property", out var p) || p.ValueKind != JsonValueKind.Array)
+            return null;
+        var codes = p.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String)
+            .Select(x => x.GetString()!.Split('|')[0].Trim()).Where(c => c.Length > 0).ToList();
+        return codes.Count == 0 ? null : codes;
     }
 
     // A weapon the 2024 books give a mastery property ("mastery": ["Topple"]).

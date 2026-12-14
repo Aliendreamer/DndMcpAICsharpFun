@@ -13,7 +13,8 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 /// it returns a new sheet and never touches the input or any store.
 /// </summary>
 public sealed partial class LevelUpEngine(
-    IClassDataSource data, LevelUpPlanner planner, DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog? equipment = null)
+    IClassDataSource data, LevelUpPlanner planner, DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog? equipment = null,
+    ILogger<LevelUpEngine>? log = null)
 {
     public const int MaxLevel = 20;
 
@@ -964,10 +965,12 @@ public sealed partial class LevelUpEngine(
             var known = sheet.Features.Where(f => f.Name.StartsWith(WeaponMasteryPrefix, StringComparison.OrdinalIgnoreCase))
                 .Select(f => f.Name[WeaponMasteryPrefix.Length..].Trim());
             var items = await equipment.GetAsync(edition, ct);
-            return [.. WeaponMasteryOptions.For(items, cd.Fields.StartingProficiencies, known).Select(n => new CitedOption(n, n, ""))];
+            return [.. WeaponMasteryOptions.For(
+                items, cd.Fields.StartingProficiencies, WeaponMasteryOptions.FeatureText(cd.Fields.Entries, "Weapon Mastery"), known).Select(n => new CitedOption(n, n, ""))];
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            log?.LogError(ex, "Loading the weapon mastery list for {Class} failed", cd.Name);
             return [];
         }
     }

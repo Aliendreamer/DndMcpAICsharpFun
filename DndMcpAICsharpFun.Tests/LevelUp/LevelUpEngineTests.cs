@@ -364,6 +364,31 @@ public sealed class LevelUpEngineTests
         mastery.Options.Should().BeEmpty();
     }
 
+    private sealed class FakeEquipment(IReadOnlyList<DndMcpAICsharpFun.Features.Equipment.CatalogItem> items)
+        : DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog
+    {
+        public Task<IReadOnlyList<DndMcpAICsharpFun.Features.Equipment.CatalogItem>> GetAsync(DndVersion edition, CancellationToken ct) =>
+            Task.FromResult(items);
+    }
+
+    [Fact]
+    public async Task Edition2024_FighterWeaponMastery_OptionsComeFromTheCatalog()
+    {
+        var catalog = new FakeEquipment(
+        [
+            new("Greatsword", "Melee Weapon", "Mundane", "XPHB", "martial", HasMastery: true),
+            new("Longbow", "Ranged Weapon", "Mundane", "XPHB", "martial", HasMastery: true),
+            new("Net", "Ranged Weapon", "Mundane", "XPHB", "martial"),
+        ]);
+        var engine = new LevelUpEngine(new FakeClassData(), new LevelUpPlanner(), catalog);
+
+        var plan = await engine.PlanStepAsync(Practice(), "Fighter", DndVersion.Edition2024, Ct);
+
+        var mastery = plan.Choices.Should().ContainSingle(c => c.Key == "weaponMastery").Subject;
+        mastery.Options.Select(o => o.Name).Should().Equal("Greatsword", "Longbow");
+        mastery.FreeText.Should().BeFalse();
+    }
+
     [Fact]
     public async Task Edition2024_FighterLevel4_AsksOnlyForTheNewMastery()
     {
