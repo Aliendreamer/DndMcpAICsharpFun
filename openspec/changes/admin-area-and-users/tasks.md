@@ -49,6 +49,13 @@
   as that user in a second browser context; disable → the second context is signed out and MCP with their key is 401;
   enable; delete + restore; run one book action and one maintenance action from the UI.
 
+## 8. Paged lists (owner follow-up 2026-12-14)
+
+- [ ] 8.1 Users: database paging (15), search, status and admins-only filters in the URL; admin-member list cached 1 min.
+- [ ] 8.2 Books: database paging (50), search and edition filter in the URL; page cache invalidated on register, delete
+  and job end; `GET /admin/books` default 50 (max 200), search/edition params, `Cache-Control` + `ETag` / 304;
+  `.http` and Insomnia updated.
+
 ## Workflow follow-up
 
 - On "commit": `openspec archive admin-area-and-users -y`, then the `skill-optimizer` tune-up.

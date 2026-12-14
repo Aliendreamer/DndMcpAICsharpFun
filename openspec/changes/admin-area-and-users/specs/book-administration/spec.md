@@ -21,6 +21,28 @@ its error), and SHALL update without a reload.
 - **WHEN** an action on a book fails and the app restarts
 - **THEN** the book's row still shows the failure and its error
 
+### Requirement: Books list is searched, filtered, paged and cached
+
+The Books tab SHALL page the book list in the database, 50 books per page, ordered by title, with a search on title or
+5etools key and an edition filter (All, 2014, 2024); the filter and page SHALL live in the page address. The page result
+SHALL be cached and invalidated when a book is registered, deleted or finishes an action; live job state is never
+cached.
+
+#### Scenario: Search a page
+
+- **WHEN** the admin searches "guide" with edition 2014
+- **THEN** only 2014 books whose title or key contains "guide" are listed, at most 50 per page, with the total count
+
+### Requirement: Book list API is paged and cacheable
+
+`GET /admin/books` SHALL default to 50 records (at most 200), accept the search and edition filters, and send
+`Cache-Control: private, max-age=30` and an `ETag`; a matching `If-None-Match` SHALL get `304 Not Modified`.
+
+#### Scenario: Unchanged list
+
+- **WHEN** a script repeats `GET /admin/books` with the `ETag` it received and nothing changed
+- **THEN** the response is `304 Not Modified` with no body
+
 ### Requirement: Per-book actions
 
 Each book SHALL offer: ingest text, extract entities (programmatic books only), apply overrides, fill fields from

@@ -21,6 +21,23 @@ SHALL appear immediately, before their first sign-in.
 - **WHEN** an admin creates `alice`
 - **THEN** `alice` is listed as Active with no last sign-in
 
+### Requirement: Users list is searched, filtered and paged
+
+The Users tab SHALL never load every account at once. It SHALL page the list in the database, 15 accounts per page,
+ordered by username, with a search on username or email (case-insensitive), a status filter (Active and Disabled by
+default; All, Active, Disabled, Deleted) and an "admins only" filter. The filter and page SHALL live in the page address.
+The `dnd-admin` member list SHALL be cached for one minute and refreshed when an admin is granted or removed.
+
+#### Scenario: Search and page
+
+- **WHEN** there are 40 accounts and the admin searches "ali"
+- **THEN** only accounts whose username or email contains "ali" are shown, at most 15 per page, with the total count
+
+#### Scenario: Deleted accounts are hidden by default
+
+- **WHEN** the admin opens the Users tab without filters
+- **THEN** deleted accounts are not listed until the Deleted or All filter is chosen
+
 ### Requirement: Admin creates a user
 
 Creating a user SHALL take a username and an email, create the Keycloak account (enabled, email set) and the local
