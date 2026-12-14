@@ -174,8 +174,9 @@ page is the only admin-ish screen). Decide the admin area's scope: users (above)
 render pages, status), eval runs, etc. Brainstorm this together with user administration.
 
 STATUS 2026-12-13: split into 3 changes. (1) remove-legacy-llm-extraction — DONE, archived. (2) admin-area-and-users —
-brainstorming (Users / Books / Review / Maintenance tabs; soft delete + purge after 6 months; Keycloak service account on
-dnd-web; Mailpit in the PCC stack now, Resend later). (3) eval tab — score history + start a run; still open: admins only
+DONE, archived 2026-12-14 (Users / Books=/admin/library / Review / Maintenance tabs; soft delete + purge after 6 months;
+Keycloak service account on dnd-web; Mailpit in the PCC stack now, Resend later; paged lists Users 15 / Books 50 + ETag
+on GET /admin/books). Follow-up = 0s profile policy + Keycloak theme. (3) eval tab — score history + start a run; still open: admins only
 or public.
 
 0q. "VIEW AS USER" (owner, 2026-12-13): admin sees the app exactly as a chosen user does, LOOK-ONLY (no writes), with a
