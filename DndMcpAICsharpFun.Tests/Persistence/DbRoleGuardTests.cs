@@ -32,6 +32,32 @@ public sealed class DbRoleGuardTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task Refuses_superuser_role_that_is_not_the_owner()
+    {
+        var act = () => DbRoleGuard.EnsureSafeAsync(pg.OptionsFor(PostgresFixture.SuperAppRole, PostgresFixture.SuperAppRole), Ct);
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("superuser");
+    }
+
+    [Fact]
+    public void Settings_check_needs_no_database()
+    {
+        var empty = new DndMcpAICsharpFun.Infrastructure.Postgres.PostgresOptions { AppPassword = "" };
+        var same = new DndMcpAICsharpFun.Infrastructure.Postgres.PostgresOptions { AppUser = "dnd", AppPassword = "x" };
+
+        ((Action)(() => DbRoleGuard.EnsureSettings(empty))).Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("Postgres__AppPassword");
+        ((Action)(() => DbRoleGuard.EnsureSettings(same))).Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("Postgres__AppUser");
+    }
+
+    [Fact]
+    public void Connection_strings_survive_special_characters()
+    {
+        var o = new DndMcpAICsharpFun.Infrastructure.Postgres.PostgresOptions { AppPassword = "a;b=c" };
+
+        new Npgsql.NpgsqlConnectionStringBuilder(o.AppConnectionString()).Password.Should().Be("a;b=c");
+    }
+
+    [Fact]
     public async Task Refuses_empty_app_password()
     {
         var act = () => DbRoleGuard.EnsureSafeAsync(pg.OptionsFor(PostgresFixture.AppRole, ""), Ct);

@@ -67,7 +67,7 @@ public sealed class McpApiKeyRepository(IDbContextFactory<AppDbContext> dbf, Tim
 
     public async Task TouchAsync(long keyId)
     {
-        using var system = session.EnterSystemMode("mcp-key-lookup");
+        using var system = session.EnterSystemMode("mcp-key-touch", quiet: true);
         await using var db = await dbf.CreateDbContextAsync();
         var now = time.GetUtcNow();
         var threshold = now - TouchInterval;

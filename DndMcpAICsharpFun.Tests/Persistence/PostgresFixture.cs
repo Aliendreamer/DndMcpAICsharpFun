@@ -28,7 +28,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     private Respawner _respawner = null!;
 
     /// <summary>Test-only passwords for the runtime login and the deliberately unsafe login.</summary>
-    public const string AppRole = "dnd_app", BadAppRole = "bad_app";
+    public const string AppRole = "dnd_app", BadAppRole = "bad_app", SuperAppRole = "super_app";
 
     /// <summary>The ambient database identity shared by every <see cref="TestDb"/> in the collection.</summary>
     public DbSessionContext Session { get; } = new(NullLogger<DbSessionContext>.Instance);
@@ -81,6 +81,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             GRANT CONNECT ON DATABASE "{database}" TO {AppRole};
             CREATE ROLE {BadAppRole} LOGIN PASSWORD '{BadAppRole}' NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE;
             GRANT CONNECT ON DATABASE "{database}" TO {BadAppRole};
+            CREATE ROLE {SuperAppRole} LOGIN PASSWORD '{SuperAppRole}' SUPERUSER;
             """;
         await using var cmd = new NpgsqlCommand(sql, conn);
         await cmd.ExecuteNonQueryAsync();

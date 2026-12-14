@@ -7,7 +7,8 @@ namespace DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 /// <summary>Startup check: the runtime login must be a plain role, or row-level security would not apply to it.</summary>
 public static class DbRoleGuard
 {
-    public static async Task EnsureSafeAsync(PostgresOptions options, CancellationToken ct)
+    /// <summary>The settings checks that need no database; run them before migrating so bad settings fail clearly.</summary>
+    public static void EnsureSettings(PostgresOptions options)
     {
         if (string.IsNullOrWhiteSpace(options.AppPassword))
             throw new InvalidOperationException(
@@ -16,6 +17,12 @@ public static class DbRoleGuard
             throw new InvalidOperationException(
                 $"Postgres__AppUser '{options.AppUser}' is the owner login; table owners bypass row-level security. " +
                 "Set Postgres__AppUser to the runtime role (dnd_app).");
+    }
+
+    /// <summary>Settings checks plus the <c>pg_roles</c> checks; run after migrating.</summary>
+    public static async Task EnsureSafeAsync(PostgresOptions options, CancellationToken ct)
+    {
+        EnsureSettings(options);
 
         await using var conn = new NpgsqlConnection(options.AppConnectionString());
         await conn.OpenAsync(ct);

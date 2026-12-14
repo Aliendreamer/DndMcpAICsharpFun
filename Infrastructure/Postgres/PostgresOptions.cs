@@ -1,3 +1,5 @@
+using Npgsql;
+
 namespace DndMcpAICsharpFun.Infrastructure.Postgres;
 
 /// <summary>PostgreSQL connection settings, bound from the "Postgres" configuration section.</summary>
@@ -15,9 +17,14 @@ public sealed class PostgresOptions
     public string AppUser { get; set; } = "dnd_app";
     public string AppPassword { get; set; } = "";
 
-    public string ConnectionString() =>
-        $"Host={Host};Port={Port};Database={Database};Username={Username};Password={Password}";
+    public string ConnectionString() => Build(Username, Password);
 
-    public string AppConnectionString() =>
-        $"Host={Host};Port={Port};Database={Database};Username={AppUser};Password={AppPassword}";
+    public string AppConnectionString() => Build(AppUser, AppPassword);
+
+    // The builder quotes values, so a password containing ';' or '=' cannot break the string.
+    private string Build(string user, string password) =>
+        new NpgsqlConnectionStringBuilder
+        {
+            Host = Host, Port = Port, Database = Database, Username = user, Password = password,
+        }.ConnectionString;
 }
