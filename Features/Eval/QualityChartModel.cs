@@ -116,40 +116,33 @@ internal sealed class QualityChartModel
     private static string Date(DateTimeOffset at) => at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }
 
-/// <summary>Decides which runs count as full runs: those that ran every case of the set.</summary>
+/// <summary>
+/// Decides which runs count as full runs, without reading case files: an app run that completed is full by
+/// construction; an imported run is full when it matches the largest imported total of its set.
+/// </summary>
 internal static class EvalFullRuns
 {
-    /// <summary>Case-file count per set when known, else the largest Total seen for that set.</summary>
-    public static IReadOnlyDictionary<EvalSet, int> FullCounts(
-        IReadOnlyList<EvalSeriesPoint> points, Func<EvalSet, int?> fileCount)
-    {
-        var result = new Dictionary<EvalSet, int>();
-        foreach (var set in Enum.GetValues<EvalSet>())
-        {
-            var fromFile = fileCount(set);
-            var count = fromFile is > 0
-                ? fromFile.Value
-                : points.Where(p => p.Set == set).Select(p => p.Total).DefaultIfEmpty(0).Max();
-            if (count > 0) result[set] = count;
-        }
+    /// <summary>Largest Total among Imported runs, per set; sets without imported runs are absent.</summary>
+    public static IReadOnlyDictionary<EvalSet, int> ImportedFullTotals(IEnumerable<EvalSeriesPoint> points)
+        => points.Where(p => p.Source == EvalRunSource.Imported)
+            .GroupBy(p => p.Set)
+            .Select(g => (Set: g.Key, Max: g.Max(p => p.Total)))
+            .Where(t => t.Max > 0)
+            .ToDictionary(t => t.Set, t => t.Max);
 
-        return result;
+    /// <summary>Completed full runs without infrastructure errors: what the chart and tiles show.</summary>
+    public static List<EvalSeriesPoint> Plottable(IReadOnlyList<EvalSeriesPoint> series)
+    {
+        var importedFull = ImportedFullTotals(series);
+        return series
+            .Where(p => p.InfraErrors == 0
+                && IsFull(p.Source, EvalRunStatus.Completed, p.Set, p.Total, importedFull))
+            .ToList();
     }
 
-    public static bool IsFull(EvalSet set, int total, IReadOnlyDictionary<EvalSet, int> full)
-        => full.TryGetValue(set, out var n) && total == n;
-
-    /// <summary>Counts cases in the set's case file; null when the file is missing or unreadable.</summary>
-    public static int? CountCases(EvalOptions options, EvalSet set)
-    {
-        var path = Path.Combine(options.CasesDir, EvalSetInfo.CasesFile(set));
-        try
-        {
-            return File.Exists(path) ? Runner.ManualCases.Load(path).Count : null;
-        }
-        catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
+    public static bool IsFull(
+        EvalRunSource source, EvalRunStatus status, EvalSet set, int total, IReadOnlyDictionary<EvalSet, int> importedFull)
+        => status == EvalRunStatus.Completed
+            && (source == EvalRunSource.App
+                || (importedFull.TryGetValue(set, out var n) && total == n));
 }

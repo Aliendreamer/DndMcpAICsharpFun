@@ -100,13 +100,13 @@ internal sealed partial class EvalRunService(
             var runId = await runs.CreateRunAsync(set, EvalRunSource.App, ollama.Value.ChatModel, actingUserId, startedAt, ct);
             createdRunId = runId;
             cts = new CancellationTokenSource();
-            if (!_requests.Writer.TryWrite(new EvalRunRequest(runId, set, path, loaded, cts.Token)))
-                throw new InvalidOperationException("The eval worker queue is full.");
             lock (_gate)
             {
                 _cts = cts;
                 _current = new EvalProgressSnapshot(runId, set, 0, total, 0, startedAt);
             }
+            if (!_requests.Writer.TryWrite(new EvalRunRequest(runId, set, loaded, cts.Token)))
+                throw new InvalidOperationException("The eval worker queue is full.");
             RaiseChanged();
             return new EvalStartResult(true, runId, null);
         }
@@ -133,16 +133,16 @@ internal sealed partial class EvalRunService(
         }
     }
 
-    public async Task<bool> CancelAsync(long actingUserId)
+    public async Task<EvalCancelResult> CancelAsync(long actingUserId)
     {
         if (!await status.IsActiveAsync(actingUserId, CancellationToken.None))
-            return false;
+            return EvalCancelResult.UserInactive;
         lock (_gate)
         {
             if (!_taken || _cts is null)
-                return false;
+                return EvalCancelResult.NothingRunning;
             _cts.Cancel();
-            return true;
+            return EvalCancelResult.Cancelled;
         }
     }
 

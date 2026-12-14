@@ -91,6 +91,20 @@ public sealed class EvalReportImporterTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Concurrent_imports_import_each_report_once_and_report_none_unreadable()
+    {
+        for (var i = 0; i < 6; i++)
+            Write($"reference/r{i}-full.json", ReportJson("m1", $"2026-11-{10 + i}T13:51:04Z", CaseJson("a", true)));
+
+        var results = await Task.WhenAll(_importer.ImportAsync(Ct), _importer.ImportAsync(Ct));
+
+        results.Sum(r => r.Imported).Should().Be(6);
+        results.Sum(r => r.Unreadable).Should().Be(0);
+        await using var db = pg.NewContext();
+        (await db.EvalRuns.CountAsync(Ct)).Should().Be(6);
+    }
+
+    [Fact]
     public async Task A_corrupt_file_is_counted_unreadable_and_does_not_stop_the_rest()
     {
         Write("reference/a-bad-full.json", "{ not json");

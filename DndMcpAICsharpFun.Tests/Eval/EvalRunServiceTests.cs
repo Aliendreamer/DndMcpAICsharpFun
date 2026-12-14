@@ -103,7 +103,6 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
         _svc.Requests.TryRead(out var req).Should().BeTrue();
         req!.RunId.Should().Be(r.RunId);
         req.Set.Should().Be(EvalSet.Reference);
-        req.CasesPath.Should().Be(Path.Combine(_dir, "reference.json"));
     }
 
     [Fact]
@@ -129,7 +128,7 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         var cancelled = await _svc.CancelAsync(1);
 
-        cancelled.Should().BeTrue();
+        cancelled.Should().Be(EvalCancelResult.Cancelled);
         req!.Token.IsCancellationRequested.Should().BeTrue();
     }
 
@@ -143,15 +142,15 @@ public sealed class EvalRunServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         var cancelled = await _svc.CancelAsync(2);
 
-        cancelled.Should().BeFalse();
+        cancelled.Should().Be(EvalCancelResult.UserInactive);
         req!.Token.IsCancellationRequested.Should().BeFalse();
-        (await _svc.CancelAsync(1)).Should().BeTrue();
+        (await _svc.CancelAsync(1)).Should().Be(EvalCancelResult.Cancelled);
     }
 
     [Fact]
-    public async Task Cancel_with_nothing_running_returns_false()
+    public async Task Cancel_with_nothing_running_reports_nothing_running()
     {
-        (await _svc.CancelAsync(1)).Should().BeFalse();
+        (await _svc.CancelAsync(1)).Should().Be(EvalCancelResult.NothingRunning);
     }
 
     [Fact]

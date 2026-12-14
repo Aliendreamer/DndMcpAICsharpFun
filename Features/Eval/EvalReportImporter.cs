@@ -15,7 +15,23 @@ internal sealed partial class EvalReportImporter(
 {
     private const string FullMode = "full";
 
+    private readonly SemaphoreSlim _importLock = new(1, 1);
+
+    /// <summary>Imports one pass at a time, so the startup import and the admin button cannot race.</summary>
     public async Task<EvalImportResult> ImportAsync(CancellationToken ct)
+    {
+        await _importLock.WaitAsync(ct);
+        try
+        {
+            return await ImportCoreAsync(ct);
+        }
+        finally
+        {
+            _importLock.Release();
+        }
+    }
+
+    private async Task<EvalImportResult> ImportCoreAsync(CancellationToken ct)
     {
         var root = options.Value.ReportsDir;
         if (!Directory.Exists(root))
@@ -42,6 +58,10 @@ internal sealed partial class EvalReportImporter(
             {
                 await runs.AddImportedRunAsync(run, ct);
                 imported++;
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+            {
+                skipped++;
             }
             catch (DbUpdateException ex)
             {

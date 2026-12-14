@@ -50,20 +50,46 @@ public sealed class QualityChartModelTests
     }
 
     [Fact]
-    public void FullCounts_prefers_the_case_file_and_falls_back_to_the_largest_total()
+    public void Plottable_treats_app_runs_as_full_and_imported_runs_full_only_at_the_largest_imported_total()
     {
+        var app = new EvalSeriesPoint(EvalSet.Reference, T0.AddDays(3), 90, 9, 10, EvalRunSource.App);
+        var small = new EvalSeriesPoint(EvalSet.Reference, T0, 90, 14, 16, EvalRunSource.Imported);
+        var big = new EvalSeriesPoint(EvalSet.Reference, T0.AddDays(1), 90, 64, 71, EvalRunSource.Imported);
+        var otherSet = new EvalSeriesPoint(EvalSet.Crosscheck, T0, 90, 9, 10, EvalRunSource.Imported);
+
+        var plotted = EvalFullRuns.Plottable([small, big, app, otherSet]);
+
+        plotted.Should().BeEquivalentTo([big, app, otherSet]);
+        EvalFullRuns.ImportedFullTotals([small, big, app, otherSet])[EvalSet.Reference].Should().Be(71);
+    }
+
+    [Fact]
+    public void Plottable_does_not_depend_on_any_case_file_size()
+    {
+        // The same history yields the same plotted runs whatever the current case file holds.
         var pts = new[]
         {
-            new EvalSeriesPoint(EvalSet.Reference, T0, 90, 14, 16),
-            new EvalSeriesPoint(EvalSet.Reference, T0, 90, 64, 71),
-            new EvalSeriesPoint(EvalSet.Crosscheck, T0, 90, 9, 10),
+            new EvalSeriesPoint(EvalSet.Reference, T0, 90, 64, 71, EvalRunSource.Imported),
+            new EvalSeriesPoint(EvalSet.Reference, T0.AddDays(1), 90, 10, 11, EvalRunSource.App),
         };
-        var full = EvalFullRuns.FullCounts(pts, set => set == EvalSet.Crosscheck ? 53 : null);
-        full[EvalSet.Reference].Should().Be(71);
-        full[EvalSet.Crosscheck].Should().Be(53);
-        full.Should().NotContainKey(EvalSet.Core);
-        EvalFullRuns.IsFull(EvalSet.Reference, 16, full).Should().BeFalse();
-        EvalFullRuns.IsFull(EvalSet.Reference, 71, full).Should().BeTrue();
+
+        EvalFullRuns.Plottable(pts).Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Plottable_excludes_runs_with_infra_errors()
+    {
+        var clean = new EvalSeriesPoint(EvalSet.Core, T0, 90, 9, 10, EvalRunSource.App, 0);
+        var dirty = new EvalSeriesPoint(EvalSet.Core, T0.AddDays(1), 90, 9, 10, EvalRunSource.App, 2);
+
+        EvalFullRuns.Plottable([clean, dirty]).Should().BeEquivalentTo([clean]);
+    }
+
+    [Fact]
+    public void IsFull_is_false_for_a_run_that_did_not_complete()
+    {
+        EvalFullRuns.IsFull(EvalRunSource.App, EvalRunStatus.Cancelled, EvalSet.Core, 5, new Dictionary<EvalSet, int>())
+            .Should().BeFalse();
     }
 
     [Fact]

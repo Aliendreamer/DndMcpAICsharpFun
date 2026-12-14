@@ -35,7 +35,12 @@ public sealed class EvalRunRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var id = await _repo.CreateRunAsync(EvalSet.Reference, EvalRunSource.App, "qwen", null, T0, Ct);
         await _repo.AddCaseResultAsync(id, new EvalCaseResult
         {
-            CaseId = "c1", Category = "spell", Tag = "t", Passed = false, Outcomes = ["Fail", "Pass"], Detail = "[]",
+            CaseId = "c1",
+            Category = "spell",
+            Tag = "t",
+            Passed = false,
+            Outcomes = ["Fail", "Pass"],
+            Detail = "[]",
         }, Ct);
         await _repo.FinishRunAsync(id, EvalRunStatus.Completed, 0, 1, 0, "hash", new string('e', 900), T0.AddMinutes(2), Ct);
 
@@ -86,23 +91,6 @@ public sealed class EvalRunRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetLatestPerSet_returns_latest_completed_per_set_and_skips_cancelled()
-    {
-        await Completed(EvalSet.Reference, T0);
-        var latest = await Completed(EvalSet.Reference, T0.AddHours(1));
-        var cancelled = await _repo.CreateRunAsync(EvalSet.Reference, EvalRunSource.App, "m", null, T0.AddHours(2), Ct);
-        await _repo.FinishRunAsync(cancelled, EvalRunStatus.Cancelled, 1, 2, 0, null, null, T0.AddHours(3), Ct);
-        var core = await Completed(EvalSet.Core, T0);
-
-        var map = await _repo.GetLatestPerSetAsync(Ct);
-
-        map.Should().HaveCount(2);
-        map[EvalSet.Reference].Id.Should().Be(latest);
-        map[EvalSet.Core].Id.Should().Be(core);
-        map[EvalSet.Reference].Percent.Should().Be(80);
-    }
-
-    [Fact]
     public async Task GetSeries_is_oldest_first_completed_only()
     {
         await Completed(EvalSet.Reference, T0.AddHours(2), 5, 10);
@@ -116,6 +104,17 @@ public sealed class EvalRunRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         s[0].Set.Should().Be(EvalSet.Crosscheck);
         s[0].Percent.Should().Be(100);
         s[1].Percent.Should().Be(50);
+    }
+
+    [Fact]
+    public async Task GetSeries_carries_source_and_infra_errors()
+    {
+        var id = await _repo.CreateRunAsync(EvalSet.Core, EvalRunSource.App, "m", null, T0, Ct);
+        await _repo.FinishRunAsync(id, EvalRunStatus.Completed, 8, 10, 3, "h", null, T0.AddMinutes(1), Ct);
+
+        var s = await _repo.GetSeriesAsync(Ct);
+
+        s.Should().ContainSingle().Which.Should().Match<EvalSeriesPoint>(p => p.Source == EvalRunSource.App && p.InfraErrors == 3);
     }
 
     [Fact]
@@ -137,8 +136,12 @@ public sealed class EvalRunRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     {
         static EvalRun Imp() => new()
         {
-            Set = EvalSet.Reference, Source = EvalRunSource.Imported, Status = EvalRunStatus.Completed,
-            Model = "m", StartedAt = T0, ReportFileName = "reference/r1.json",
+            Set = EvalSet.Reference,
+            Source = EvalRunSource.Imported,
+            Status = EvalRunStatus.Completed,
+            Model = "m",
+            StartedAt = T0,
+            ReportFileName = "reference/r1.json",
         };
 
         (await _repo.ReportImportedAsync("reference/r1.json", Ct)).Should().BeFalse();

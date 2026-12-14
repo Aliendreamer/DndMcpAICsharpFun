@@ -184,8 +184,15 @@
         _notice = null;
         try
         {
-            if (!await Eval.CancelAsync(await ActingUserAsync()))
-                Notify("There is no run to cancel.", error: false);
+            switch (await Eval.CancelAsync(await ActingUserAsync()))
+            {
+                case EvalCancelResult.NothingRunning:
+                    Notify("There is no run to cancel.", error: false);
+                    break;
+                case EvalCancelResult.UserInactive:
+                    Notify("Your account is no longer active; nothing was cancelled.", error: true);
+                    break;
+            }
         }
         catch (Exception ex)
         {
