@@ -91,3 +91,36 @@ edition, with Unlink, and SHALL get no pre-fill or checks.
 
 - **WHEN** an admin changes a build so that a hero's saved level 5 is now off build
 - **THEN** the hero shows "Off build since level 5" and its levels are unchanged
+
+### Requirement: A build states the minimum ability scores it needs
+
+The app SHALL work out, for every build, the minimum ability scores a hero needs to take every class in the build's
+progression, from the edition's multiclass rules for those classes. A build with one class SHALL need none. The Builds
+page, the new-hero form and the Link a build panel SHALL show them as "Needs ..." text.
+
+#### Scenario: Sorlock needs Charisma
+- **WHEN** a user opens the Sorlock (Sorcerer then Warlock)
+- **THEN** the page shows it needs Charisma 13
+
+#### Scenario: A one-class build
+- **WHEN** a build's progression has only Fighter levels
+- **THEN** it shows no minimum scores
+
+#### Scenario: An either-or requirement
+- **WHEN** a build adds Fighter levels to another class
+- **THEN** the text reads "Strength 13 or Dexterity 13" for Fighter
+
+### Requirement: A hero is not made from a build it can't follow
+
+Creating a hero from a build SHALL be refused while the hero's level-1 scores, origin increases included, miss any of
+the build's minimum scores. The form SHALL name each missing score with the class that needs it and the hero's current
+value. Linking an existing hero SHALL show the minimum scores but SHALL NOT be refused for them.
+
+#### Scenario: Charisma too low for a Sorlock
+- **WHEN** a player makes a Sorlock with Charisma 10
+- **THEN** Create is refused with "Sorlock takes Warlock at level 4, which needs Charisma 13; you have 10"
+
+#### Scenario: The build's ability order places the standard array
+- **WHEN** a player picks the Sorlock and keeps the standard array
+- **THEN** the array is placed by the build's ability order with Charisma 15, and Create is allowed
+

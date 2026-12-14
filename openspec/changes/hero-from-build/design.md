@@ -143,3 +143,20 @@ For character level L of a linked hero, the build's row with `Level == L` is the
 - Exact component split for the confirm dialog and pickers (reuse `.spell-dialog`).
 - Where the drift computation lives (a small service over `PopularBuildRepository` + hero snapshot).
 - The value format for ASI entries, matching the wizard's stored value.
+
+## Addendum (owner, 2026-12-14): minimum ability scores
+
+Found in the live walk-through: a Sorlock made with the default standard array has Charisma 10 and can never take its
+Warlock levels. Owner decisions:
+
+- Every build shows the minimum ability scores it needs to reach level 20: the multiclass requirement of every class in
+  its progression, worked out from the class data the level-up wizard already uses (`MulticlassRules`), never typed by
+  hand. A single-class build needs none. "Or" requirements stay "or" ("Strength 13 or Dexterity 13").
+- Creating a hero from a build is **refused** while the level-1 scores (base scores plus origin increases) miss any of
+  them; the form names each missing score ("Sorlock takes Warlock at level 4, which needs Charisma 13; you have 10").
+- The Builds page detail, the new-hero form and the Link a build panel show the same "Needs ..." text. Linking an
+  existing hero only shows it (it is not refused).
+- Controller's call: each build gets an optional ability order (e.g. Sorlock: CHA, CON, DEX) that places the standard
+  array when the hero is made from the build, so the usual case passes at once. Admins edit it; the seeder fills it
+  once for the curated builds (same once-only rule as the picks). Point-buy and rolled scores are not changed.
+
