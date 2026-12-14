@@ -219,7 +219,7 @@ public static partial class MulticlassRules
         "Intelligence" => s.Intelligence, "Wisdom" => s.Wisdom, _ => s.Charisma,
     };
 
-    private static bool Met(MulticlassInfo info, CharacterSheet sheet) =>
+    public static bool Met(MulticlassInfo info, CharacterSheet sheet) =>
         info.Requirement.Count == 0 || info.Requirement.Any(group => group.All(r => Score(sheet, r.Ability) >= r.Minimum));
 
     public static string NotOnFile(string @class) => $"multiclass rules for {@class} aren't in the books on file";

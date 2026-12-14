@@ -326,14 +326,17 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (_selectedId == _needsFor) return;
-        _needsFor = _selectedId;
+        var wanted = _selectedId;
+        _needsFor = wanted;
         _needsText = string.Empty;
-        var build = _all?.FirstOrDefault(b => b.Id == _selectedId);
+        var build = _all?.FirstOrDefault(b => b.Id == wanted);
         if (build is not null)
         {
             try
             {
-                _needsText = BuildRequirements.Text(await Requirements.NeedsAsync(build, CancellationToken.None));
+                var text = BuildRequirements.Text(await Requirements.NeedsAsync(build, CancellationToken.None));
+                if (_selectedId != wanted) return;
+                _needsText = text;
             }
             catch (Exception ex)
             {

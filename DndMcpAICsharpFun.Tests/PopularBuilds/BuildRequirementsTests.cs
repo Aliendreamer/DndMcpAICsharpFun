@@ -47,10 +47,25 @@ public sealed class BuildRequirementsTests
 
         var messages = BuildRequirements.Missing(Sorlock(), needs, new CharacterSheet { Charisma = 10 });
 
-        // The starting class counts too: both Sorcerer and Warlock ask for Charisma 13.
-        messages.Should().HaveCount(2);
-        messages.Should().ContainSingle(m => m.Contains("Warlock at level 4") && m.Contains("Charisma 10"));
-        messages.Should().Contain("Sorlock takes Warlock at level 4, which needs Charisma 13; you have Charisma 10");
+        // Sorcerer and Warlock ask for the same thing: one message, anchored at the first multiclass step.
+        messages.Should().Equal("Sorlock takes Warlock at level 4, which needs Charisma 13; you have Charisma 10");
+    }
+
+    [Fact]
+    public void Missing_StartingClassNeedDiffers_OneMessageForItsLevels()
+    {
+        var build = Build("Paladin Lock", (1, "Paladin"), (2, "Paladin"), (3, "Warlock"));
+        var rules = Rules(new()
+        {
+            ["Paladin"] = Info([Req("Strength", 13), Req("Charisma", 13)]),
+            ["Warlock"] = Info([Req("Charisma", 13)]),
+        });
+        var needs = BuildRequirements.Needs(build, rules);
+
+        var messages = BuildRequirements.Missing(build, needs, new CharacterSheet { Strength = 10, Charisma = 15 });
+
+        var message = messages.Should().ContainSingle().Which;
+        message.Should().Contain("for its Paladin levels").And.Contain("Strength").And.Contain("Warlock at level 3");
     }
 
     [Fact]

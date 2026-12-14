@@ -39,13 +39,36 @@ public static class BuildRequirements
         return NeedsPrefix + string.Join("; ", parts);
     }
 
-    /// <summary>One message per unmet need, naming the class, its first level, the requirement and the hero's scores.</summary>
-    public static IReadOnlyList<string> Missing(PopularBuild build, IReadOnlyList<ScoreNeed> needs, CharacterSheet sheet) =>
-        [.. needs.Where(n => !Met(n, sheet)).Select(n =>
-            $"{build.Name} takes {n.Class} at level {n.FirstLevel}, which needs {Requirement(n.Groups)}; you have {Scores(n, sheet)}")];
+    /// <summary>One message per distinct unmet requirement, anchored at the build's first multiclass step (the first row
+    /// whose class differs from the level-1 class). A later class names itself; the starting class's need is reported
+    /// only when no identical requirement was already reported.</summary>
+    public static IReadOnlyList<string> Missing(PopularBuild build, IReadOnlyList<ScoreNeed> needs, CharacterSheet sheet)
+    {
+        var steps = build.Progression.OrderBy(s => s.Level).ToList();
+        if (steps.Count == 0) return [];
+        var start = steps[0].Class;
+        var first = steps.FirstOrDefault(s => !string.Equals(s.Class, start, StringComparison.OrdinalIgnoreCase));
+        if (first is null) return [];
+
+        var messages = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var need in needs.Where(n => !string.Equals(n.Class, start, StringComparison.OrdinalIgnoreCase)))
+        {
+            var requirement = Requirement(need.Groups);
+            if (Met(need, sheet) || !seen.Add(requirement)) continue;
+            messages.Add($"{build.Name} takes {need.Class} at level {need.FirstLevel}, which needs {requirement}; you have {Scores(need, sheet)}");
+        }
+        foreach (var need in needs.Where(n => string.Equals(n.Class, start, StringComparison.OrdinalIgnoreCase)))
+        {
+            var requirement = Requirement(need.Groups);
+            if (Met(need, sheet) || !seen.Add(requirement)) continue;
+            messages.Add($"{build.Name} takes {first.Class} at level {first.Level}, which needs {requirement} for its {need.Class} levels; you have {Scores(need, sheet)}");
+        }
+        return messages;
+    }
 
     private static bool Met(ScoreNeed need, CharacterSheet sheet) =>
-        need.Groups.Any(group => group.All(r => MulticlassRules.Score(sheet, r.Ability) >= r.Minimum));
+        MulticlassRules.Met(new MulticlassRules.MulticlassInfo(need.Groups, [], [], [], null, []), sheet);
 
     private static string Requirement(IReadOnlyList<IReadOnlyList<MulticlassRules.AbilityRequirement>> groups) =>
         string.Join(" or ", groups.Select(g => string.Join(" and ", g.Select(r => $"{r.Ability} {r.Minimum}"))));
