@@ -1386,6 +1386,9 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     padding: var(--s3) var(--s4);
 }
 .builds-row-gains { min-width: 0; }
+.builds-row-subclasses { grid-column: 1 / 4; }
+.builds-row-feats { grid-column: 4 / -1; }
+.builds-pick { display: block; font-size: var(--fs-sm); }
 .builds-item:hover { border-color: var(--arcane); }
 .builds-item.selected { border-color: var(--ember); }
 .builds-item-name { font-weight: 600; overflow-wrap: anywhere; }
@@ -1733,7 +1736,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     .builds-detail { flex: none; overflow-y: visible; }
     .builds-form { flex: 1 1 0; }
     .builds-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .builds-row-gains { grid-column: 1 / -1; }
+    .builds-row-gains, .builds-row-subclasses, .builds-row-feats { grid-column: 1 / -1; }
     .table-head h1, .scratch-head h1 { font-size: var(--fs-xl); }
 
     .table-layout { display: flex; flex-direction: column; gap: var(--s3); }

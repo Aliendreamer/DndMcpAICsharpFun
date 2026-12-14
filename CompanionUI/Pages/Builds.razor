@@ -119,6 +119,12 @@
                             <input type="text" @bind="row.Gains" @bind:event="oninput" />
                         </label>
                         <button type="button" class="btn btn--danger" @onclick="() => _form.Rows.Remove(row)">Remove</button>
+                        <label class="builds-row-subclasses">Allowed subclasses
+                            <input type="text" @bind="row.Subclasses" @bind:event="oninput" placeholder="comma-separated, first is the default" />
+                        </label>
+                        <label class="builds-row-feats">Allowed feats / ASI
+                            <input type="text" @bind="row.Feats" @bind:event="oninput" placeholder="comma-separated, first is the default" />
+                        </label>
                     </div>
                 }
 
@@ -170,6 +176,9 @@
                 else
                 {
                     <h2>@selected.Name</h2>
+                    <div class="builds-actions">
+                        <a class="btn btn--primary" href="/heroes/new?build=@selected.Slug">Make a hero from this build</a>
+                    </div>
                     @if (_isAdmin)
                     {
                         if (_confirmDeleteId == selected.Id)
@@ -225,7 +234,17 @@
                                         <tr>
                                             <td>@step.Level</td>
                                             <td>@step.Class @step.ClassLevel</td>
-                                            <td>@step.Gains</td>
+                                            <td>
+                                                @step.Gains
+                                                @if (step.Subclasses is { Count: > 0 })
+                                                {
+                                                    <small class="builds-pick muted">Subclass: @BuildRowPicks.FormatPicks(step.Subclasses)</small>
+                                                }
+                                                @if (step.Feats is { Count: > 0 })
+                                                {
+                                                    <small class="builds-pick muted">Feats / ASI: @BuildRowPicks.FormatPicks(step.Feats)</small>
+                                                }
+                                            </td>
                                         </tr>
                                     }
                                 </tbody>
@@ -413,6 +432,8 @@
         public string Class { get; set; } = "";
         public int ClassLevel { get; set; } = 1;
         public string Gains { get; set; } = "";
+        public string Subclasses { get; set; } = "";
+        public string Feats { get; set; } = "";
     }
 
     private sealed class BuildForm
@@ -445,7 +466,8 @@
             SourceUrl = b.SourceUrl,
             Rows = [.. b.Progression.Select(s => new BuildRow
             {
-                Level = s.Level, Class = s.Class, ClassLevel = s.ClassLevel, Gains = s.Gains
+                Level = s.Level, Class = s.Class, ClassLevel = s.ClassLevel, Gains = s.Gains,
+                Subclasses = BuildRowPicks.FormatPicks(s.Subclasses), Feats = BuildRowPicks.FormatPicks(s.Feats)
             })]
         };
 
@@ -462,7 +484,8 @@
             HowItWorks = HowItWorks.Trim(),
             SourceTitle = SourceTitle.Trim(),
             SourceUrl = SourceUrl.Trim(),
-            Progression = [.. Rows.Select(r => new ProgressionStep(r.Level, r.Class.Trim(), r.ClassLevel, r.Gains.Trim()))]
+            Progression = [.. Rows.Select(r => new ProgressionStep(r.Level, r.Class.Trim(), r.ClassLevel, r.Gains.Trim(),
+                BuildRowPicks.ParsePicks(r.Subclasses), BuildRowPicks.ParsePicks(r.Feats)))]
         };
 
         private static List<string> Split(string text) =>
