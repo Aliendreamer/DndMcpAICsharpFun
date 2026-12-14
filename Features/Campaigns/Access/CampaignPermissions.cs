@@ -1,0 +1,123 @@
+using DndMcpAICsharpFun.Domain;
+
+namespace DndMcpAICsharpFun.Features.Campaigns.Access;
+
+public enum CampaignTable { Campaign, Members, Heroes, Bastions, BastionTurns, Combats }
+
+public enum CampaignAction { Read, Create, Change, Remove }
+
+/// <summary>Whose row is acted on, relative to the viewer.</summary>
+public enum RowOwner { Self, CampaignOwner, OtherMember }
+
+/// <summary>
+/// Who is asking: a campaign role (<see cref="CampaignRole.Viewer"/> also stands for a public watcher; <c>null</c> for a
+/// non-member of a private campaign) and whether the account holds the admin role.
+/// </summary>
+public sealed record CampaignViewer(CampaignRole? Role, bool IsAdmin);
+
+/// <summary>
+/// The campaign permission matrix written as code, one answer per role x table x action. It mirrors the
+/// row-level security policies and is checked against the live database by <c>RlsPolicyMatrixTests</c>. Admin reads every
+/// campaign (never a private note) and writes nothing; an archived campaign allows no write except a member leaving.
+/// </summary>
+public static class CampaignPermissions
+{
+    public static bool Allows(CampaignViewer v, CampaignTable t, CampaignAction a, RowOwner row, bool archived)
+    {
+        var role = v.Role;
+        var member = role is not null;
+        var dm = role is CampaignRole.Owner or CampaignRole.CoDm;
+        var plays = role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
+        var mine = row == RowOwner.Self || (row == RowOwner.CampaignOwner && role == CampaignRole.Owner);
+        var live = !archived;
+        var read = a == CampaignAction.Read;
+
+        switch (t)
+        {
+            case CampaignTable.Campaign:
+                return a switch
+                {
+                    CampaignAction.Read => member || v.IsAdmin,
+                    // Creating a campaign of one's own needs no role.
+                    CampaignAction.Create => true,
+                    _ => role == CampaignRole.Owner && live,
+                };
+
+            case CampaignTable.Members:
+                return a switch
+                {
+                    CampaignAction.Read => dm || v.IsAdmin || (member && mine),
+                    CampaignAction.Create or CampaignAction.Change => role == CampaignRole.Owner && live,
+                    // The Owner removes others while live; any non-Owner member leaves their own row, archived or not.
+                    _ => (role == CampaignRole.Owner && live && row == RowOwner.OtherMember)
+                         || (member && mine && role != CampaignRole.Owner),
+                };
+
+            case CampaignTable.Heroes:
+                if (read) return member || v.IsAdmin || mine;
+                // Own heroes (as Owner, Co-DM, Player) and, for a Co-DM, the Owner's party heroes; never another player's.
+                return live && ((mine && plays) || (row == RowOwner.CampaignOwner && role == CampaignRole.CoDm));
+
+            case CampaignTable.Bastions:
+                return a switch
+                {
+                    CampaignAction.Read => member || v.IsAdmin || mine,
+                    CampaignAction.Create => live && mine && plays,
+                    // Owner and Co-DM update any Bastion; a Player only their own (a Viewer cannot keep one in the campaign).
+                    CampaignAction.Change => live && (dm || (mine && role == CampaignRole.Player)),
+                    _ => live && mine,
+                };
+
+            case CampaignTable.BastionTurns:
+                if (read) return member || v.IsAdmin || mine;
+                return live && (mine || dm);
+
+            case CampaignTable.Combats:
+                return read ? dm || v.IsAdmin : dm && live;
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(t), t, null);
+        }
+    }
+
+    /// <summary>An author reads their own note; Dms notes go to Owner/Co-DM; Everyone notes to every role; admin reads all but Private.</summary>
+    public static bool CanReadNote(CampaignViewer v, NoteVisibility vis, RowOwner author)
+    {
+        var role = v.Role;
+        var member = role is not null;
+        var dm = role is CampaignRole.Owner or CampaignRole.CoDm;
+        var mine = author == RowOwner.Self || (author == RowOwner.CampaignOwner && role == CampaignRole.Owner);
+        return (v.IsAdmin && vis != NoteVisibility.Private)
+               || (mine && member)
+               || (vis == NoteVisibility.Dms && dm)
+               || (vis == NoteVisibility.Everyone && member);
+    }
+
+    /// <summary>Notes are written only by their author, who must be Owner, Co-DM or Player, in a live campaign.</summary>
+    public static bool CanWriteNote(CampaignViewer v, RowOwner author, bool archived)
+    {
+        var mine = author == RowOwner.Self || (author == RowOwner.CampaignOwner && v.Role == CampaignRole.Owner);
+        return mine && !archived && v.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
+    }
+
+    /// <summary>Hidden entries are readable only by Owner, Co-DM and admin.</summary>
+    public static bool CanReadLogEntry(CampaignViewer v, bool hidden) =>
+        v.IsAdmin || v.Role is CampaignRole.Owner or CampaignRole.CoDm || (v.Role is not null && !hidden);
+
+    /// <summary>An entry is always inserted as oneself; a Player adds only a non-hidden Roll.</summary>
+    public static bool CanAddLogEntry(CampaignViewer v, CampaignLogKind kind, bool hidden, RowOwner author, bool archived)
+    {
+        var mine = author == RowOwner.Self || (author == RowOwner.CampaignOwner && v.Role == CampaignRole.Owner);
+        if (!mine || archived) return false;
+        return v.Role switch
+        {
+            CampaignRole.Owner or CampaignRole.CoDm => true,
+            CampaignRole.Player => kind == CampaignLogKind.Roll && !hidden,
+            _ => false,
+        };
+    }
+
+    /// <summary>Reveal and delete are for Owner and Co-DM of a live campaign.</summary>
+    public static bool CanChangeLogEntry(CampaignViewer v, bool archived) =>
+        !archived && v.Role is CampaignRole.Owner or CampaignRole.CoDm;
+}
