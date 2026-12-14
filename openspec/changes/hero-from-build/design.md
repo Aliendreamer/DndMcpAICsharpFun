@@ -153,7 +153,7 @@ Warlock levels. Owner decisions:
   its progression, worked out from the class data the level-up wizard already uses (`MulticlassRules`), never typed by
   hand. A single-class build needs none. "Or" requirements stay "or" ("Strength 13 or Dexterity 13").
 - Creating a hero from a build is **refused** while the level-1 scores (base scores plus origin increases) miss any of
-  them; the form names each missing score ("Sorlock takes Warlock at level 4, which needs Charisma 13; you have 10").
+  them; the form names each missing score ("Sorlock takes Warlock at level 4, which needs Charisma 13; you have Charisma 10").
 - The Builds page detail, the new-hero form and the Link a build panel show the same "Needs ..." text. Linking an
   existing hero only shows it (it is not refused).
 - Controller's call: each build gets an optional ability order (e.g. Sorlock: CHA, CON, DEX) that places the standard

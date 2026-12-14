@@ -118,7 +118,7 @@ value. Linking an existing hero SHALL show the minimum scores but SHALL NOT be r
 
 #### Scenario: Charisma too low for a Sorlock
 - **WHEN** a player makes a Sorlock with Charisma 10
-- **THEN** Create is refused with "Sorlock takes Warlock at level 4, which needs Charisma 13; you have 10"
+- **THEN** Create is refused with "Sorlock takes Warlock at level 4, which needs Charisma 13; you have Charisma 10"
 
 #### Scenario: The build's ability order places the standard array
 - **WHEN** a player picks the Sorlock and keeps the standard array
