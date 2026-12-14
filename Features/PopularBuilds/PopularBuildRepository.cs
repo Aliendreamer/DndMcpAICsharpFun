@@ -78,11 +78,15 @@ public sealed class PopularBuildRepository(IDbContextFactory<AppDbContext> dbf)
     /// <summary>Adds a seeded build and records its short name in one save; <paramref name="picksSeededAt"/> is set
     /// when the build went in with its picks filled.</summary>
     public async Task AddSeededAsync(
-        PopularBuild build, DateTimeOffset now, CancellationToken ct = default, DateTimeOffset? picksSeededAt = null)
+        PopularBuild build, DateTimeOffset now, CancellationToken ct = default, DateTimeOffset? picksSeededAt = null,
+        DateTimeOffset? abilityOrderSeededAt = null)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
         db.PopularBuilds.Add(build);
-        db.SeededBuildSlugs.Add(new SeededBuildSlug { Slug = build.Slug, SeededAt = now, PicksSeededAt = picksSeededAt });
+        db.SeededBuildSlugs.Add(new SeededBuildSlug
+        {
+            Slug = build.Slug, SeededAt = now, PicksSeededAt = picksSeededAt, AbilityOrderSeededAt = abilityOrderSeededAt,
+        });
         await db.SaveChangesAsync(ct);
     }
 
@@ -90,8 +94,28 @@ public sealed class PopularBuildRepository(IDbContextFactory<AppDbContext> dbf)
     public async Task MarkSeededAsync(string slug, DateTimeOffset now, CancellationToken ct = default)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
-        // A hand-made build is never filled: its picks count as handled from the start.
-        db.SeededBuildSlugs.Add(new SeededBuildSlug { Slug = slug, SeededAt = now, PicksSeededAt = now });
+        // A hand-made build is never filled: its picks and ability order count as handled from the start.
+        db.SeededBuildSlugs.Add(new SeededBuildSlug { Slug = slug, SeededAt = now, PicksSeededAt = now, AbilityOrderSeededAt = now });
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>When the seeder filled this short name's ability order; null when it has not (or the name is unknown).</summary>
+    public async Task<DateTimeOffset?> GetAbilityOrderSeededAtAsync(string slug, CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.SeededBuildSlugs.AsNoTracking().Where(s => s.Slug == slug).Select(s => s.AbilityOrderSeededAt).FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>Sets the build's ability order only when it has none, touches no other field, and stamps
+    /// <c>AbilityOrderSeededAt</c> in one save. A non-empty order is never overwritten.</summary>
+    public async Task BackfillAbilityOrderAsync(string slug, IReadOnlyList<string> order, DateTimeOffset now, CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var build = await db.PopularBuilds.FirstOrDefaultAsync(b => b.Slug == slug, ct);
+        if (build is not null && build.AbilityOrder is not { Count: > 0 })
+            build.AbilityOrder = [.. order];
+        var seeded = await db.SeededBuildSlugs.FirstOrDefaultAsync(s => s.Slug == slug, ct);
+        if (seeded is not null) seeded.AbilityOrderSeededAt = now;
         await db.SaveChangesAsync(ct);
     }
 

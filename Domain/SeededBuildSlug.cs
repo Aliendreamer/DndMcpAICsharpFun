@@ -8,4 +8,7 @@ public sealed class SeededBuildSlug
 
     /// <summary>When the seeder filled this build's per-level picks; null until it has.</summary>
     public DateTimeOffset? PicksSeededAt { get; set; }
+
+    /// <summary>When the seeder filled this build's ability order; null until it has.</summary>
+    public DateTimeOffset? AbilityOrderSeededAt { get; set; }
 }

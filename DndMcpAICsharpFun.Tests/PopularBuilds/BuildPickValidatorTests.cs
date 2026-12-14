@@ -49,6 +49,58 @@ public sealed class BuildPickValidatorTests
     };
 
     [Fact]
+    public void AbilityOrder_LowerCaseWithSpaces_AcceptedAndUpperCased()
+    {
+        BuildPickValidator.TryParseAbilityOrder("cha, con", out var order, out var error).Should().BeTrue();
+
+        error.Should().BeNull();
+        order.Should().Equal("CHA", "CON");
+    }
+
+    [Fact]
+    public void AbilityOrder_EmptyText_IsNoOrder()
+    {
+        BuildPickValidator.TryParseAbilityOrder("  ", out var order, out var error).Should().BeTrue();
+
+        order.Should().BeNull();
+        error.Should().BeNull();
+    }
+
+    [Fact]
+    public void AbilityOrder_UnknownAbility_RefusedNamingIt()
+    {
+        BuildPickValidator.TryParseAbilityOrder("CHR", out _, out var error).Should().BeFalse();
+
+        error.Should().Contain("\"CHR\"");
+    }
+
+    [Fact]
+    public void AbilityOrder_Duplicate_Refused()
+    {
+        BuildPickValidator.TryParseAbilityOrder("CHA, CHA", out _, out var error).Should().BeFalse();
+
+        error.Should().Contain("CHA");
+    }
+
+    [Fact]
+    public void AbilityOrder_MoreThanSix_Refused()
+    {
+        BuildPickValidator.TryParseAbilityOrder("STR DEX CON INT WIS CHA STR", out _, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void AbilityOrderErrors_StoredLowerCase_IsUpperCasedInPlace_AndBadValueRefused()
+    {
+        var build = Build();
+        build.AbilityOrder = ["cha", "con"];
+        BuildPickValidator.AbilityOrderErrors(build).Should().BeEmpty();
+        build.AbilityOrder.Should().Equal("CHA", "CON");
+
+        build.AbilityOrder = ["CHA", "CHR"];
+        BuildPickValidator.AbilityOrderErrors(build).Should().ContainSingle().Which.Should().Contain("\"CHR\"");
+    }
+
+    [Fact]
     public async Task Validate_UnknownFeat_NamesTheValue()
     {
         var errors = await Validator().ValidateAsync(

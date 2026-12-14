@@ -61,6 +61,10 @@ public sealed partial class PopularBuildService(
         if (errors.Count > 0)
             return new SaveResult(false, errors);
 
+        var orderErrors = BuildPickValidator.AbilityOrderErrors(build);
+        if (orderErrors.Count > 0)
+            return new SaveResult(false, [.. orderErrors]);
+
         var pickErrors = await picks.ValidateAsync(build, ct);
         if (pickErrors.Count > 0)
             return new SaveResult(false, [.. pickErrors]);

@@ -213,7 +213,7 @@ public static partial class MulticlassRules
 
     // ---------------------------------------------------------------- the rules
 
-    private static int Score(CharacterSheet s, string ability) => ability switch
+    public static int Score(CharacterSheet s, string ability) => ability switch
     {
         "Strength" => s.Strength, "Dexterity" => s.Dexterity, "Constitution" => s.Constitution,
         "Intelligence" => s.Intelligence, "Wisdom" => s.Wisdom, _ => s.Charisma,

@@ -50,8 +50,10 @@ public sealed class PopularBuildSeederTests(PostgresFixture pg) : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
-    private static string Entry(string slug, string edition = "2014", string url = "https://example.com/x", string extraRows = "") => $$"""
+    private static string Entry(string slug, string edition = "2014", string url = "https://example.com/x", string extraRows = "",
+        string order = "") => $$"""
         {"slug":"{{slug}}","name":"Name {{slug}}","edition":"{{edition}}","classes":["Sorcerer","Warlock"],"tags":["multiclass"],
+         {{(order.Length > 0 ? $"\"abilityOrder\":[{order}]," : "")}}
          "summary":"orig","howItWorks":"h","sourceTitle":"t","sourceUrl":"{{url}}",
          "progression":[{"level":1,"class":"Sorcerer","classLevel":1,"gains":"Spellcasting"}{{extraRows}}]}
         """;
@@ -301,6 +303,97 @@ public sealed class PopularBuildSeederTests(PostgresFixture pg) : IAsyncLifetime
         var row = Row6(await OneAsync());
         row.Subclasses.Should().BeNull();
         row.Feats.Should().BeNull();
+    }
+
+    private async Task SeedThenClearOrderStampAsync()
+    {
+        // The build exists from an earlier release: seeded, no ability order, AbilityOrderSeededAt null.
+        await _seeder.SeedAsync(Write(Entry("a")), TestContext.Current.CancellationToken);
+        await using var db = new TestDb(pg).CreateDbContext();
+        (await db.SeededBuildSlugs.SingleAsync(TestContext.Current.CancellationToken)).AbilityOrderSeededAt = null;
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Seed_NewBuildWithAbilityOrder_StoresIt_AndStamps()
+    {
+        await _seeder.SeedAsync(Write(Entry("a", order: "\"cha\",\"CON\"")), TestContext.Current.CancellationToken);
+
+        (await OneAsync()).AbilityOrder.Should().Equal("CHA", "CON");
+        (await _repo.GetAbilityOrderSeededAtAsync("a", TestContext.Current.CancellationToken)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Seed_ExistingBuildWithoutOrder_FillsOnce_OtherFieldsUntouched()
+    {
+        await SeedThenClearOrderStampAsync();
+        var existing = await OneAsync();
+        existing.Summary = "edited by admin";
+        await _repo.UpdateAsync(existing, TestContext.Current.CancellationToken);
+        var updatedAt = (await OneAsync()).UpdatedAt;
+
+        await _seeder.SeedAsync(Write(Entry("a", order: "\"CHA\",\"CON\",\"DEX\"")), TestContext.Current.CancellationToken);
+
+        var after = await OneAsync();
+        after.AbilityOrder.Should().Equal("CHA", "CON", "DEX");
+        after.Summary.Should().Be("edited by admin");
+        after.UpdatedAt.Should().Be(updatedAt);
+        (await _repo.GetAbilityOrderSeededAtAsync("a", TestContext.Current.CancellationToken)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Seed_AbilityOrderCleared_ByAdmin_NotRefilled()
+    {
+        var path = Write(Entry("a", order: "\"CHA\""));
+        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
+        var build = await OneAsync();
+        build.AbilityOrder = null;
+        await _repo.UpdateAsync(build, TestContext.Current.CancellationToken);
+
+        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
+
+        (await OneAsync()).AbilityOrder.Should().BeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task Seed_AbilityOrderAlreadySet_NeverOverwritten()
+    {
+        await SeedThenClearOrderStampAsync();
+        var build = await OneAsync();
+        build.AbilityOrder = ["WIS", "STR"];
+        await _repo.UpdateAsync(build, TestContext.Current.CancellationToken);
+
+        await _seeder.SeedAsync(Write(Entry("a", order: "\"CHA\",\"CON\"")), TestContext.Current.CancellationToken);
+
+        (await OneAsync()).AbilityOrder.Should().Equal("WIS", "STR");
+        (await _repo.GetAbilityOrderSeededAtAsync("a", TestContext.Current.CancellationToken)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Seed_HandMadeBuild_NeverGetsAnAbilityOrder()
+    {
+        var hand = new PopularBuild
+        {
+            Slug = "a", Name = "Hand", Edition = "2014", Classes = ["Sorcerer"], Tags = [],
+            SourceUrl = "https://example.com/x",
+            Progression = [new ProgressionStep(1, "Sorcerer", 1, "x")],
+        };
+        await _repo.AddAsync(hand, TestContext.Current.CancellationToken);
+        var path = Write(Entry("a", order: "\"CHA\""));
+
+        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
+        await _seeder.SeedAsync(path, TestContext.Current.CancellationToken);
+
+        (await OneAsync()).AbilityOrder.Should().BeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task Seed_BadAbilityOrderInFile_BuildStillSeeded_WithoutOrder()
+    {
+        (await _seeder.SeedAsync(Write(Entry("a", order: "\"CHR\"")), TestContext.Current.CancellationToken)).Should().Be(1);
+
+        (await OneAsync()).AbilityOrder.Should().BeNullOrEmpty();
+        (await _repo.GetAbilityOrderSeededAtAsync("a", TestContext.Current.CancellationToken)).Should().BeNull();
     }
 
     [Fact]

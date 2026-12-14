@@ -9,6 +9,10 @@ public sealed class PopularBuild
     public string Edition { get; set; } = "";
     public List<string> Classes { get; set; } = [];
     public List<string> Tags { get; set; } = [];
+
+    /// <summary>Ability abbreviations (STR, DEX, CON, INT, WIS, CHA), most important first, 1 to 6, no duplicates; the
+    /// standard array is placed by it when a hero is made from the build. Null or empty means no order.</summary>
+    public List<string>? AbilityOrder { get; set; }
     public string Summary { get; set; } = "";
     public string HowItWorks { get; set; } = "";
     public string SourceTitle { get; set; } = "";

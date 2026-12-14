@@ -8,6 +8,7 @@
 @attribute [Authorize]
 @inject PopularBuildRepository BuildRepo
 @inject PopularBuildService BuildService
+@inject BuildRequirementService Requirements
 @inject IAuthorizationService AuthZ
 @inject ILogger<Builds> Log
 
@@ -85,6 +86,9 @@
                 </label>
                 <label>Tags (comma-separated)
                     <input type="text" @bind="_form.Tags" @bind:event="oninput" placeholder="caster, bg3" />
+                </label>
+                <label>Ability order
+                    <input type="text" @bind="_form.AbilityOrder" @bind:event="oninput" placeholder="CHA, CON, DEX" />
                 </label>
                 <label>Summary
                     <input type="text" @bind="_form.Summary" @bind:event="oninput" />
@@ -217,6 +221,14 @@
                     </div>
                     <p class="muted">@string.Join(" / ", selected.Classes)</p>
                     <p class="builds-summary">@selected.Summary</p>
+                    @if (_needsText.Length > 0)
+                    {
+                        <p class="builds-needs">@_needsText</p>
+                    }
+                    @if (selected.AbilityOrder is { Count: > 0 })
+                    {
+                        <p class="builds-order muted">Ability order: @string.Join(", ", selected.AbilityOrder)</p>
+                    }
                     <p>
                         <a class="builds-source" href="@selected.SourceUrl" target="_blank" rel="noopener noreferrer">@selected.SourceTitle ↗</a>
                     </p>
@@ -307,6 +319,30 @@
         _selectedId = build.Id;
     }
 
+    private string _needsText = string.Empty;
+    private int _needsFor;
+
+    /// <summary>Works out the "Needs ..." line of the build on show once per selection.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_selectedId == _needsFor) return;
+        _needsFor = _selectedId;
+        _needsText = string.Empty;
+        var build = _all?.FirstOrDefault(b => b.Id == _selectedId);
+        if (build is not null)
+        {
+            try
+            {
+                _needsText = BuildRequirements.Text(await Requirements.NeedsAsync(build, CancellationToken.None));
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning(ex, "Working out the ability scores of build {Slug} failed", build.Slug);
+            }
+        }
+        StateHasChanged();
+    }
+
     private async Task LoadAsync()
     {
         _loadFailed = false;
@@ -391,6 +427,7 @@
             _edition = _class = _tag = string.Empty;
             _selectedId = _all?.FirstOrDefault(b => b.Slug == build.Slug)?.Id ?? 0;
             _form = null;
+            _needsFor = 0;
         }
         finally
         {
@@ -445,6 +482,7 @@
         public string Edition { get; set; } = "2024";
         public string Classes { get; set; } = "";
         public string Tags { get; set; } = "";
+        public string AbilityOrder { get; set; } = "";
         public string Summary { get; set; } = "";
         public string HowItWorks { get; set; } = "";
         public string SourceTitle { get; set; } = "";
@@ -460,6 +498,7 @@
             Edition = b.Edition,
             Classes = string.Join(", ", b.Classes),
             Tags = string.Join(", ", b.Tags),
+            AbilityOrder = string.Join(", ", b.AbilityOrder ?? []),
             Summary = b.Summary,
             HowItWorks = b.HowItWorks,
             SourceTitle = b.SourceTitle,
@@ -480,6 +519,7 @@
             Edition = Edition,
             Classes = Split(Classes),
             Tags = Split(Tags),
+            AbilityOrder = Split(AbilityOrder.Replace(' ', ',')) is { Count: > 0 } order ? order : null,
             Summary = Summary.Trim(),
             HowItWorks = HowItWorks.Trim(),
             SourceTitle = SourceTitle.Trim(),

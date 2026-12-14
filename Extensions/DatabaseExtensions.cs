@@ -24,6 +24,7 @@ internal static class DatabaseExtensions
         services.AddSingleton<DndMcpAICsharpFun.Features.PopularBuilds.PopularBuildRepository>();
         // Scoped: the pick validator reads the scoped IClassDataSource.
         services.AddScoped<DndMcpAICsharpFun.Features.PopularBuilds.BuildPickValidator>();
+        services.AddScoped<DndMcpAICsharpFun.Features.PopularBuilds.BuildRequirementService>();
         services.AddScoped<DndMcpAICsharpFun.Features.PopularBuilds.PopularBuildService>();
         services.AddSingleton<DndMcpAICsharpFun.Features.PopularBuilds.BuildFollowService>();
         services.AddSingleton<DndMcpAICsharpFun.Features.PopularBuilds.PopularBuildSeeder>();

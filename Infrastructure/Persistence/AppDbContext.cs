@@ -125,6 +125,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(b => b.Edition).IsRequired().HasMaxLength(4);
             e.Property(b => b.Classes).HasColumnType("text[]");
             e.Property(b => b.Tags).HasColumnType("text[]");
+            e.Property(b => b.AbilityOrder).HasColumnType("text[]");
 
             // Progression is a small value list owned by its build, never queried across builds: a JSON
             // string column (the AllowedBookKeys precedent); malformed JSON reads as an empty list.

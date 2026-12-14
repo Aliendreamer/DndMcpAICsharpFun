@@ -63,6 +63,13 @@ public sealed class PopularBuildSeeder(
                     continue; // seeded before, then deleted or renamed by an admin: stays gone
                 }
 
+                var orderErrors = BuildPickValidator.AbilityOrderErrors(build);
+                if (orderErrors.Count > 0)
+                {
+                    logger.LogWarning("Seed build '{Slug}': ability order not stored: {Errors}", build.Slug, string.Join(" ", orderErrors));
+                    build.AbilityOrder = null;
+                }
+                var hasOrder = build.AbilityOrder is { Count: > 0 };
                 var picksValid = await PicksAreValidAsync(validator, build, ct);
                 var picks = PicksByLevel(build);
                 var now = time.GetUtcNow();
@@ -73,12 +80,16 @@ public sealed class PopularBuildSeeder(
                         build.Progression = [.. build.Progression.Select(s => s with { Subclasses = null, Feats = null })];
                     build.Id = 0;
                     build.CreatedAt = build.UpdatedAt = now;
-                    await repo.AddSeededAsync(build, now, ct, picksSeededAt: picksValid ? now : null);
+                    await repo.AddSeededAsync(build, now, ct,
+                        picksSeededAt: picksValid ? now : null, abilityOrderSeededAt: hasOrder ? now : null);
                     added++;
                 }
-                else if (picksValid && await repo.GetPicksSeededAtAsync(build.Slug, ct) is null)
+                else
                 {
-                    await repo.BackfillPicksAsync(build.Slug, picks, now, ct);
+                    if (picksValid && await repo.GetPicksSeededAtAsync(build.Slug, ct) is null)
+                        await repo.BackfillPicksAsync(build.Slug, picks, now, ct);
+                    if (hasOrder && await repo.GetAbilityOrderSeededAtAsync(build.Slug, ct) is null)
+                        await repo.BackfillAbilityOrderAsync(build.Slug, build.AbilityOrder!, now, ct);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

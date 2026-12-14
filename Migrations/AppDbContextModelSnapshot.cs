@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214142111_HeroFollowsBuild";
+    public override string LastMigrationId => "20261214191139_BuildAbilityOrder";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -652,6 +652,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
+                b.Property<List<string>>("AbilityOrder")
+                    .HasColumnType("text[]");
+
                 b.Property<List<string>>("Classes")
                     .IsRequired()
                     .HasColumnType("text[]");
@@ -713,6 +716,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Slug")
                     .HasMaxLength(60)
                     .HasColumnType("character varying(60)");
+
+                b.Property<DateTimeOffset?>("AbilityOrderSeededAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<DateTimeOffset?>("PicksSeededAt")
                     .HasColumnType("timestamp with time zone");

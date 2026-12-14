@@ -60,6 +60,51 @@ public sealed class BuildPickValidator(IClassDataSource data)
         return errors;
     }
 
+    /// <summary>The six ability abbreviations a build's ability order may use.</summary>
+    public static readonly IReadOnlyList<string> AbilityAbbreviations = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+
+    /// <summary>Reads an ability order typed as text ("cha, con, dex"): upper-cased, 1 to 6 of the six abbreviations,
+    /// no duplicates. Empty text is no order (null, no error). An error names the value it refused.</summary>
+    public static bool TryParseAbilityOrder(string? text, out List<string>? order, out string? error)
+    {
+        order = null;
+        error = null;
+        var tokens = (text ?? "").Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length == 0) return true;
+        var parsed = new List<string>();
+        foreach (var token in tokens)
+        {
+            var abbreviation = token.ToUpperInvariant();
+            if (!AbilityAbbreviations.Contains(abbreviation))
+            {
+                error = $"Unknown ability \"{token}\" in the ability order: use {string.Join(", ", AbilityAbbreviations)}.";
+                return false;
+            }
+            if (parsed.Contains(abbreviation))
+            {
+                error = $"Ability \"{abbreviation}\" is listed twice in the ability order.";
+                return false;
+            }
+            parsed.Add(abbreviation);
+        }
+        order = parsed;
+        return true;
+    }
+
+    /// <summary>Errors for a build's stored ability order; upper-cases its entries in place when they are valid.</summary>
+    public static IReadOnlyList<string> AbilityOrderErrors(PopularBuild build)
+    {
+        if (build.AbilityOrder is not { Count: > 0 } stored)
+        {
+            build.AbilityOrder = null;
+            return [];
+        }
+        if (!TryParseAbilityOrder(string.Join(", ", stored), out var order, out var error))
+            return [error!];
+        build.AbilityOrder = order;
+        return [];
+    }
+
     private async Task<HashSet<string>> NamesAsync(ChoiceListKind kind, string className, DndVersion edition, CancellationToken ct) =>
         (await data.OptionsAsync(kind, className, 0, edition, ct)).Select(o => o.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 

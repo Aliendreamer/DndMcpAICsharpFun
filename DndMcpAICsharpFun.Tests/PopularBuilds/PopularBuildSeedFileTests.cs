@@ -48,6 +48,16 @@ public sealed class PopularBuildSeedFileTests
     }
 
     [Fact]
+    public void SeedFile_EveryBuildHasAValidAbilityOrder()
+    {
+        foreach (var b in Load())
+        {
+            b.AbilityOrder.Should().NotBeNullOrEmpty($"'{b.Slug}' needs an ability order");
+            BuildPickValidator.AbilityOrderErrors(b).Should().BeEmpty($"'{b.Slug}' ability order");
+        }
+    }
+
+    [Fact]
     public void SeedFile_AtLeastOneBuildHasPicks()
     {
         var steps = Load().SelectMany(b => b.Progression).ToList();
