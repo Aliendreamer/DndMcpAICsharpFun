@@ -53,7 +53,7 @@ internal static class WebApplicationExtensions
         );
     }
 
-    internal static readonly string[] AdminUiPaths = ["/admin", "/admin/users", "/admin/library", "/admin/review", "/admin/maintenance"];
+    internal static readonly string[] AdminUiPaths = ["/admin", "/admin/users", "/admin/library", "/admin/review", "/admin/maintenance", "/admin/eval"];
 
     /// <summary>
     /// A browser navigation to one of the Blazor admin pages. Those are guarded by the
