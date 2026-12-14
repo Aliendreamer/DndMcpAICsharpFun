@@ -1,7 +1,9 @@
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.LevelUp
+@using DndMcpAICsharpFun.Features.PopularBuilds
 @using DndMcpAICsharpFun.Features.Resolution
 @inject HeroLevelUpService LevelUp
+@inject BuildFollowService BuildFollow
 @inject ILogger<LevelUpWizard> Log
 
 @* Step-by-step level-up: plans one level at a time (LevelStepPanel), saves each finished level as a snapshot, and
@@ -89,6 +91,14 @@
         }
         else if (_sheet.Level < LevelUpEngine.MaxLevel)
         {
+            @if (_guidance is not null)
+            {
+                <p class="muted level-prereq" role="status" title="@BuildLine()">@BuildLine()</p>
+                @if (_classNote is not null)
+                {
+                    <p class="error level-prereq" role="status">@_classNote</p>
+                }
+            }
             <fieldset class="levelup-class" disabled="@Locked">
                 <legend>@(_target > _sheet.Level + 1 ? $"Take levels {_sheet.Level + 1}–{_target} in:" : $"Take level {_sheet.Level + 1} in:")</legend>
                 @if (_target > _sheet.Level + 1)
@@ -229,6 +239,10 @@
     }
     </div>
 </div>
+@if (_confirmDiffs is not null)
+{
+    <BuildConfirmDialog Differences="_confirmDiffs" OnKeep="KeepMyChoiceAsync" OnUseBuild="UseBuildPickAsync" />
+}
 
 @code {
     [Parameter, EditorRequired] public long HeroId { get; set; }
@@ -273,6 +287,11 @@
     private int _planVersion;
     private int _pendingVersion;
     private int _loadToken;
+
+    // The build the hero follows, for the level being planned (null: not linked, so nothing here changes).
+    private BuildGuidance? _guidance;
+    private string? _classNote;
+    private IReadOnlyList<PickDifference>? _confirmDiffs;
 
     private bool Locked => _planning || _loading || _busy;
     private bool TargetValid => LevelUpFlow.TargetValid(_sheet.Level, _target);
@@ -353,6 +372,9 @@
         _removing = null;
         _error = null;
         _notice = null;
+        _guidance = null;
+        _classNote = null;
+        _confirmDiffs = null;
         _planVersion++;
         _pendingVersion++;
         _className = _sheet.Classes.LastOrDefault()?.Class ?? KnownClasses().FirstOrDefault() ?? "";
@@ -368,6 +390,7 @@
     private void OnClassChosen(string className)
     {
         _className = className;
+        _classNote = null;
         _choices.Clear();
         _plan = null;
         _error = null;
@@ -386,6 +409,11 @@
     private async Task StartAsync()
     {
         if (Locked || !ValidateTarget()) return;
+        if (_guidance is not null && _className.Length == 0)
+        {
+            _error = "Choose the class for this level.";
+            return;
+        }
         await RunAsync();
     }
 
@@ -409,6 +437,7 @@
         while (true)
         {
             if (!await PlanAsync(subclass: null)) return;
+            if (_plan is not null) await LoadGuidanceAsync(_plan.Level);
             _action = LevelUpFlow.Decide(_plan, _target);
             switch (_action)
             {
@@ -420,8 +449,16 @@
                     _notice = _reachedNotice = $"The hero is at level {_sheet.Level}, the target.";
                     return;
                 case FlowAction.ClassMissing:
-                case FlowAction.NeedsInput:
                     return;
+                case FlowAction.NeedsInput:
+                    await PrefillAsync();
+                    return;
+            }
+            // A linked hero is never taken into an off-build class without asking.
+            if (BuildDiffs() is { Count: > 0 } offBuild)
+            {
+                _confirmDiffs = offBuild;
+                return;
             }
             if (!await CommitAsync()) return;
             if (_sheet.Level >= _target) { _notice = _reachedNotice = $"The hero reached level {_sheet.Level}."; return; }
@@ -468,11 +505,18 @@
         }
     }
 
-    private async Task NextAsync()
+    private Task NextAsync() => TakeLevelAsync(skipConfirm: false);
+
+    private async Task TakeLevelAsync(bool skipConfirm)
     {
         if (Locked || _plan is null || !ValidateTarget()) return;
         _error = null;
         _warnings.Clear();
+        if (!skipConfirm && BuildDiffs() is { Count: > 0 } diffs)
+        {
+            _confirmDiffs = diffs;
+            return;
+        }
         if (!await CommitAsync()) return;
         _choices.Clear();
         _planVersion++;
@@ -682,6 +726,94 @@
         {
             if (token == _loadToken) _loading = false;
         }
+        await LoadGuidanceAsync(_sheet.Level + 1);
+        SelectBuildClass();
+    }
+
+    // ---------------------------------------------------------------- the build the hero follows
+
+    private async Task LoadGuidanceAsync(int level)
+    {
+        try
+        {
+            _guidance = await BuildFollow.GuidanceAsync(HeroId, UserId, level);
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Reading the build guidance of level {Level} for hero {HeroId} failed", level, HeroId);
+            _guidance = null; // no guidance: the wizard behaves as for a hero that follows no build
+        }
+    }
+
+    private string BuildLine() => _guidance is null ? "" : _guidance.Row is { } row
+        ? $"Build: {_guidance.Build.Name} - {row.Class} - {row.Gains}"
+        : $"Build: {_guidance.Build.Name} - The build has no guidance for this level.";
+
+    // Pre-selects the build's class for the next level when it is open; otherwise says why not. Everything stays editable.
+    private void SelectBuildClass()
+    {
+        _classNote = null;
+        if (_guidance?.Row is not { } row || _plan is not null) return;
+        var option = ClassChoices().FirstOrDefault(o => string.Equals(o.Class, row.Class, StringComparison.OrdinalIgnoreCase));
+        if (option is { Allowed: true })
+        {
+            _className = option.Class;
+            return;
+        }
+        _classNote = $"The build's class ({row.Class}) can't be taken now: {(option is null ? "this hero can't take it" : option.Reason)}";
+        _className = "";
+    }
+
+    private IReadOnlyList<PickDifference> BuildDiffs()
+    {
+        if (_guidance?.Row is not { } row || _plan is null || row.Level != _plan.Level) return [];
+        return BuildDrift.Differences(row, _plan.Class, _choices.GetValueOrDefault(ChoiceKeys.Subclass), _choices.GetValueOrDefault(ChoiceKeys.Asi));
+    }
+
+    // Fills the subclass and ability-or-feat answers from the build's row when the plan is for the build's class.
+    private async Task PrefillAsync()
+    {
+        if (_guidance?.Row is not { } row || _plan is null
+            || !string.Equals(_plan.Class, row.Class, StringComparison.OrdinalIgnoreCase)) return;
+        var hadSubclass = _choices.ContainsKey(ChoiceKeys.Subclass);
+        if (!BuildPrefill.Apply(_plan, row, _choices)) return;
+        _planVersion++;
+        if (hadSubclass || !_choices.ContainsKey(ChoiceKeys.Subclass)) return;
+        await ReplanAsync(); // a subclass can bring more choices
+        if (_plan is not null && BuildPrefill.Apply(_plan, row, _choices)) _planVersion++;
+    }
+
+    private async Task KeepMyChoiceAsync()
+    {
+        _confirmDiffs = null;
+        await TakeLevelAsync(skipConfirm: true);
+    }
+
+    // Takes the build's pick for every difference and stays in the wizard; nothing is saved.
+    private async Task UseBuildPickAsync()
+    {
+        var diffs = _confirmDiffs ?? [];
+        _confirmDiffs = null;
+        if (diffs.Any(d => d.Kind == PickKind.Class))
+        {
+            // Another class means another plan: the player starts it again with the build's class selected.
+            _choices.Clear();
+            _plan = null;
+            _planVersion++;
+            SelectBuildClass();
+            return;
+        }
+        var subclassChanged = false;
+        foreach (var d in diffs)
+        {
+            var key = d.Kind == PickKind.Subclass ? ChoiceKeys.Subclass : ChoiceKeys.Asi;
+            var choice = _plan?.Choices.FirstOrDefault(c => c.Key == key);
+            if (choice is null || BuildPrefill.FirstAllowedOption(choice, d.Allowed) is not { } pick) continue;
+            _choices[key] = pick;
+            subclassChanged |= d.Kind == PickKind.Subclass;
+        }
+        _planVersion++;
+        if (subclassChanged) await ReplanAsync();
     }
 
     /// <summary>Reads the choices the saved steps still owe (nothing is saved).</summary>

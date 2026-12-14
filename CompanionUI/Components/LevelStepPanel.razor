@@ -234,7 +234,21 @@
     private string Other(string key) => _other.GetValueOrDefault(key, "");
     private List<string> OtherItems(string key) =>
         [.. Other(key).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
-    private AsiState AsiFor(StepChoice c) => _asi.TryGetValue(c.Key, out var a) ? a : _asi[c.Key] = new();
+    // A fresh state starts from an answer already in Answers (a build pre-fill), so the selects show it.
+    private AsiState AsiFor(StepChoice c)
+    {
+        if (_asi.TryGetValue(c.Key, out var a)) return a;
+        a = new AsiState();
+        if (c.Key == "asi" && Answers.TryGetValue(c.Key, out var kept) && kept.Length > 0)
+        {
+            var pick = AsiValue.ToState(kept);
+            a.Mode = pick.Mode;
+            a.First = pick.First;
+            a.Second = pick.Second;
+            a.Feat = pick.Feat;
+        }
+        return _asi[c.Key] = a;
+    }
 
     private async Task Commit(StepChoice c)
     {

@@ -764,23 +764,10 @@
         _prefillPending = false;
         if (BuildDrift.RowFor(_build, 1) is not { } row || !string.Equals(row.Class, _class, StringComparison.OrdinalIgnoreCase))
             return false;
-        var subclassSet = false;
-        var anySet = false;
-        foreach (var c in plan.Choices.Where(c => !_choices.ContainsKey(c.Key)))
-        {
-            var allowed = c.Key == ChoiceKeys.Subclass ? row.Subclasses : c.Key == ChoiceKeys.Asi ? row.Feats : null;
-            if (allowed is not { Count: > 0 }) continue;
-            var pick = c.Options.Count == 0
-                ? allowed[0]
-                : allowed.Select(a => c.Options.FirstOrDefault(o => string.Equals(o.Name, a, StringComparison.OrdinalIgnoreCase))?.Name)
-                    .FirstOrDefault(n => n is not null);
-            if (pick is null) continue;
-            _choices[c.Key] = pick;
-            anySet = true;
-            subclassSet |= c.Key == ChoiceKeys.Subclass;
-        }
-        if (anySet) _planVersion++;
-        return subclassSet;
+        var hadSubclass = _choices.ContainsKey(ChoiceKeys.Subclass);
+        if (!BuildPrefill.Apply(plan, row, _choices)) return false;
+        _planVersion++;
+        return !hadSubclass && _choices.ContainsKey(ChoiceKeys.Subclass);
     }
 
     // Picks a build (or none). A build locks the edition and starts the hero on its level-1 class.
@@ -838,8 +825,14 @@
         }
         else
         {
+            // Only a value the plan really offers is written; otherwise the pick stays as the player made it.
             foreach (var d in diffs.Where(d => d.Kind != PickKind.Class))
-                _choices[d.Kind == PickKind.Subclass ? ChoiceKeys.Subclass : ChoiceKeys.Asi] = d.Allowed[0];
+            {
+                var key = d.Kind == PickKind.Subclass ? ChoiceKeys.Subclass : ChoiceKeys.Asi;
+                var choice = _plan?.Choices.FirstOrDefault(c => c.Key == key);
+                if (choice is not null && BuildPrefill.FirstAllowedOption(choice, d.Allowed) is { } pick)
+                    _choices[key] = pick;
+            }
         }
         _plan = null;
         _planVersion++;

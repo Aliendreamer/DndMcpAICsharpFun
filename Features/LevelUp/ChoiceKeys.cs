@@ -9,6 +9,9 @@ public static class ChoiceKeys
     public const string Asi = "asi";
 }
 
+/// <summary>Mode (abilities2, abilities11 or feat) and the fields of one ability increase or feat pick.</summary>
+public sealed record AsiPick(string Mode, string First, string Second, string Feat);
+
 /// <summary>Reads the stored <c>asi</c> choice value: <c>feat:Name|picks</c> or ability increases like <c>CHA+1,CON+1</c>.</summary>
 public static partial class AsiValue
 {
@@ -25,6 +28,22 @@ public static partial class AsiValue
         if (!text.StartsWith(FeatPrefix, StringComparison.OrdinalIgnoreCase)) return false;
         name = text[FeatPrefix.Length..].Split('|', 2)[0].Trim();
         return name.Length > 0;
+    }
+
+    public const string ModeAbilities2 = "abilities2";
+    public const string ModeAbilities11 = "abilities11";
+    public const string ModeFeat = "feat";
+
+    /// <summary>The wizard's fields for a stored <c>asi</c> value, so an answer made earlier (a build pre-fill) shows in the panel.</summary>
+    public static AsiPick ToState(string value)
+    {
+        if (TryFeatName(value, out var feat)) return new AsiPick(ModeFeat, "", "", feat);
+        var increases = AbilityIncreases(value) ?? new Dictionary<string, int>();
+        var keys = increases.Keys.ToList();
+        if (keys.Count == 1 && increases[keys[0]] >= 2) return new AsiPick(ModeAbilities2, keys[0], "", "");
+        if (keys.Count >= 1)
+            return new AsiPick(ModeAbilities11, keys[0], keys.Count > 1 ? keys[1] : "", "");
+        return new AsiPick(ModeAbilities2, "", "", "");
     }
 
     /// <summary>The ability increases of a plain pick (tokens split on <c>,</c> and <c>|</c>, keys upper-cased);
