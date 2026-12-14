@@ -69,6 +69,7 @@ builder.Services.AddCombat();
 builder.Services.AddBastions();
 builder.Services.AddUserAdministration();
 builder.Services.AddBookAdministration();
+builder.Services.AddEvalRuns();
 builder.Services.AddDndChat(builder.Configuration);
 builder.Services.AddDndAuthentication(builder.Configuration);
 builder.Services.AddDndRateLimiting(builder.Configuration);

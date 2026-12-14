@@ -173,6 +173,7 @@ public sealed class FullContainerScopeValidationTests
         services.AddBastions();
         services.AddUserAdministration();
         services.AddBookAdministration();
+        services.AddEvalRuns();
         services.AddDndChat(config);
         services.AddDndAuthentication(config);
         services.AddDndRateLimiting(config);
