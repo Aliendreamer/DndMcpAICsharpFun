@@ -63,7 +63,10 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     private sealed class FakeOrigins : IOriginData
     {
         public Task<SpeciesInfo?> GetSpeciesAsync(string name, DndVersion edition, CancellationToken ct) =>
-            Task.FromResult<SpeciesInfo?>(name == "Half-Elf"
+            Task.FromResult<SpeciesInfo?>(name == "Aarakocra"
+                ? new SpeciesInfo(name, new Dictionary<string, int>(), [], [], ["common", "auran", "Other"], [], [],
+                    [new OpenGrant("Language", 1, "")])
+                : name == "Half-Elf"
                 ? new SpeciesInfo(name, new Dictionary<string, int> { ["CHA"] = 2 }, [1, 1], ["STR", "DEX", "CON", "INT", "WIS"],
                     ["Common"], [], ["Darkvision"])
                 : new SpeciesInfo(name, new Dictionary<string, int>(), [], [], ["Common"], [], ["Darkvision"],
@@ -90,7 +93,29 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
         var data = new FakeClassData();
         return new HeroCreationService(
             new LevelUpEngine(data, new LevelUpPlanner()), data, new FakeOrigins(), _heroes, new PopularBuildRepository(new TestDb(pg)),
-            new BuildRequirementService(data));
+            new BuildRequirementService(data), Languages());
+    }
+
+    private static readonly string LanguageDir = Directory.CreateTempSubdirectory("hero-lang-").FullName;
+
+    // A small book list: Common, Auran (2014), Elvish, Dwarvish.
+    private static LanguageCatalog Languages()
+    {
+        File.WriteAllText(Path.Combine(LanguageDir, "languages.json"), """
+            {"language":[{"name":"Common","source":"PHB"},{"name":"Auran","source":"MM"},
+                         {"name":"Elvish","source":"PHB"},{"name":"Dwarvish","source":"PHB"}]}
+            """);
+        return new LanguageCatalog(LanguageDir);
+    }
+
+    [Fact]
+    public async Task Create_GrantedLanguages_AddedByBookName_OpenGrantsNotFilled()
+    {
+        var result = await Service().CreateAsync(1, Input() with { Species = "Aarakocra" }, Ct);
+
+        result.Error.Should().BeNull();
+        var sheet = (await _heroes.GetForUserAsync(result.HeroId!.Value, 1))!.Value.Hero.LatestSnapshot!.Sheet;
+        sheet.Languages.Should().Equal("Common", "Auran");
     }
 
     private async Task<int> AddMulticlassBuildAsync() => await new PopularBuildRepository(new TestDb(pg)).AddAsync(

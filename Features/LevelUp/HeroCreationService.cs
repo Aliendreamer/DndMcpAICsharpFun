@@ -23,7 +23,7 @@ public sealed record CreateResult(long? HeroId, string? Error);
 /// Nothing is saved unless every check and the engine step pass.</summary>
 public sealed class HeroCreationService(
     LevelUpEngine engine, IClassDataSource classes, IOriginData origins, HeroRepository heroes, PopularBuildRepository builds,
-    BuildRequirementService requirements)
+    BuildRequirementService requirements, ILanguageCatalog languages)
 {
     private static readonly string[] GrantKinds = ["Language", "Tool", "Skill", "Feat"];
 
@@ -94,6 +94,7 @@ public sealed class HeroCreationService(
         // A custom origin only replaces the increases; the species and background still grant their proficiencies.
         origin.Speed = parts.LastOrDefault(p => p.Speed is > 0)?.Speed ?? 0;
         if (await FillGrantsAsync(origin, parts, bg, input.ExtraGrants, input.Edition, ct) is { } grantError) return Fail(grantError);
+        NormaliseLanguages(origin, input.Edition);
 
         var sheet = new CharacterSheet
         {
@@ -230,6 +231,16 @@ public sealed class HeroCreationService(
             }
         }
         return null;
+    }
+
+    // Granted names are written as the book list shows them; a name that is not a book language (the data's "other"
+    // for a pick of choice) is not a language. Without a list on file the names stay as granted.
+    private void NormaliseLanguages(HeroOrigin origin, DndVersion edition)
+    {
+        if (languages.Names(edition).Count == 0) return;
+        var named = new List<string>();
+        AddNew(named, origin.Languages.Select(l => languages.Canonical(edition, l)).OfType<string>());
+        origin.Languages = named;
     }
 
     private static void AddNew(List<string> list, IEnumerable<string> items)

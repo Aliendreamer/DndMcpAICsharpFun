@@ -20,6 +20,7 @@
 @inject DndMcpAICsharpFun.Features.LevelUp.HeroLevelUpService LevelSvc
 @inject DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog EquipmentCat
 @inject DndMcpAICsharpFun.Features.LevelUp.ISpellInfoService SpellSvc
+@inject DndMcpAICsharpFun.Features.LevelUp.ILanguageCatalog LanguageCat
 @inject DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService CritiqueSvc
 
 <PageTitle>@(_hero?.Name ?? "Hero")</PageTitle>
@@ -761,7 +762,7 @@ else
         "Armor" => _armorOptions,
         "Weapons" => _weaponOptions,
         "Tools" => _toolOptions,
-        "Languages" => [],
+        "Languages" => LanguageCat.Names(_edition),
         _ => _skillOptions,
     };
 
