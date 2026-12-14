@@ -63,4 +63,14 @@ public sealed class LevelUpFlowTests
 
         LevelUpFlow.WarningsForLevel(all, 6).Should().Equal("Level 6: STR is capped at 20.");
     }
+
+
+    [Theory]
+    [InlineData(3, 3, 4)]   // target reached: move on to the next level
+    [InlineData(4, 3, 5)]   // target behind the hero: move on
+    [InlineData(4, 6, 6)]   // a higher target the player set is kept
+    [InlineData(19, 19, 20)]
+    [InlineData(20, 20, 20)] // capped at the maximum level
+    public void NextTarget_MovesAReachedTargetToTheNextLevel(int level, int target, int expected) =>
+        LevelUpFlow.NextTarget(level, target).Should().Be(expected);
 }

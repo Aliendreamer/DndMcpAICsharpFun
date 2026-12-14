@@ -32,6 +32,12 @@ public static class LevelUpFlow
     public static bool TargetValid(int currentLevel, int targetLevel) =>
         targetLevel > currentLevel && targetLevel <= LevelUpEngine.MaxLevel;
 
+
+    /// <summary>The target to show after a level is saved: a target the hero reached or passed moves on to
+    /// the next level (capped at the maximum); a higher target the player set is kept.</summary>
+    public static int NextTarget(int currentLevel, int targetLevel) =>
+        Math.Max(targetLevel, Math.Min(currentLevel + 1, LevelUpEngine.MaxLevel));
+
     /// <summary>Warnings the engine raised for the level just taken ("Level 6: STR is capped at 20.").</summary>
     public static IReadOnlyList<string> WarningsForLevel(IEnumerable<string> warnings, int level) =>
         [.. warnings.Where(w => w.StartsWith($"Level {level}:", StringComparison.Ordinal))];

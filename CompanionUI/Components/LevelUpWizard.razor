@@ -450,6 +450,7 @@
                 case FlowAction.TargetReached:
                     _plan = null;
                     _notice = _reachedNotice = $"The hero is at level {_sheet.Level}, the target.";
+                    _target = LevelUpFlow.NextTarget(_sheet.Level, _target);
                     return;
                 case FlowAction.ClassMissing:
                     return;
@@ -464,7 +465,12 @@
                 return;
             }
             if (!await CommitAsync()) return;
-            if (_sheet.Level >= _target) { _notice = _reachedNotice = $"The hero reached level {_sheet.Level}."; return; }
+            if (_sheet.Level >= _target)
+            {
+                _notice = _reachedNotice = $"The hero reached level {_sheet.Level}.";
+                _target = LevelUpFlow.NextTarget(_sheet.Level, _target);
+                return;
+            }
         }
     }
 
@@ -527,6 +533,7 @@
         {
             _plan = null;
             _notice = _reachedNotice = $"The hero reached level {_sheet.Level}.";
+            _target = LevelUpFlow.NextTarget(_sheet.Level, _target);
             await RefreshOptionsAsync();
             return;
         }
@@ -691,7 +698,7 @@
             _planVersion++;
             _editClass.Clear();
             _removing = null;
-            _target = Math.Max(_target, Math.Min(_sheet.Level + 1, LevelUpEngine.MaxLevel));
+            _target = LevelUpFlow.NextTarget(_sheet.Level, _target);
             _className = _sheet.Classes.LastOrDefault()?.Class ?? _className;
             _levelOptions.Clear();
             _pending = [];
