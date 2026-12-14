@@ -8,6 +8,7 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.PopularBuilds;
 
 using Xunit;
 
@@ -38,15 +39,7 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
             [DndVersion.Edition2024] = Load("phb24", DndVersion.Edition2024),
         };
 
-        private static ClassData Load(string book, DndVersion edition)
-        {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "books", "canonical"))) dir = dir.Parent;
-            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "books", "canonical", $"{book}.json")));
-            var e = doc.RootElement.GetProperty("entities").EnumerateArray()
-                .First(x => x.GetProperty("type").GetString() == "Class" && x.GetProperty("name").GetString() == "Fighter");
-            return new ClassData("Fighter", edition, e.GetProperty("fields").Deserialize<ClassFields>()!, []);
-        }
+        private static ClassData Load(string book, DndVersion edition) => CanonicalBooks.LoadFighter(book, edition);
 
         public Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct)
         {

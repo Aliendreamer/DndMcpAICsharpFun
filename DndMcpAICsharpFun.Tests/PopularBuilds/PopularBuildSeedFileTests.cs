@@ -36,6 +36,27 @@ public sealed class PopularBuildSeedFileTests
     }
 
     [Fact]
+    public async Task SeedFile_EveryDraftedPick_PassesTheValidatorAgainstCanonicalBooks()
+    {
+        var validator = new BuildPickValidator(new CanonicalBooks.OptionData());
+
+        foreach (var b in Load())
+        {
+            var errors = await validator.ValidateAsync(b, TestContext.Current.CancellationToken);
+            errors.Should().BeEmpty($"'{b.Slug}' picks must be real option names");
+        }
+    }
+
+    [Fact]
+    public void SeedFile_AtLeastOneBuildHasPicks()
+    {
+        var steps = Load().SelectMany(b => b.Progression).ToList();
+
+        steps.Any(s => s.Subclasses is { Count: > 0 }).Should().BeTrue();
+        steps.Any(s => s.Feats is { Count: > 0 }).Should().BeTrue();
+    }
+
+    [Fact]
     public void SeedFile_EveryProgressionRunsToLevel20_WithConsistentClassSplit()
     {
         foreach (var b in Load())

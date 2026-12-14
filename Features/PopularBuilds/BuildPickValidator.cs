@@ -12,7 +12,8 @@ public sealed class BuildPickValidator(IClassDataSource data)
     /// (store outage) is one error and nothing is accepted blindly.</summary>
     public async Task<IReadOnlyList<string>> ValidateAsync(PopularBuild build, CancellationToken ct)
     {
-        if (build.Progression is null || !TryEdition(build.Edition, out var edition))
+        // An invalid edition returns no errors only because the static PopularBuildService.Validate always runs first.
+        if (build.Progression is null || !BuildEdition.TryParse(build.Edition, out var edition))
             return [];
 
         var errors = new List<string>();
@@ -75,16 +76,5 @@ public sealed class BuildPickValidator(IClassDataSource data)
             total += increases.Values.Single();
         }
         return total is >= 1 and <= MaxAbilityPoints;
-    }
-
-    private static bool TryEdition(string value, out DndVersion edition)
-    {
-        edition = default;
-        switch (value)
-        {
-            case "2014": edition = DndVersion.Edition2014; return true;
-            case "2024": edition = DndVersion.Edition2024; return true;
-            default: return false;
-        }
     }
 }

@@ -4,9 +4,11 @@ using DndMcpAICsharpFun.Domain;
 
 namespace DndMcpAICsharpFun.Features.PopularBuilds;
 
-/// <summary>Adds the starting list of popular builds from a JSON file; never overwrites an existing build.</summary>
+/// <summary>Adds the starting list of popular builds from a JSON file; never overwrites an existing build. Once per
+/// build it also fills the allowed subclass and feat lists of rows that have none.</summary>
+/// <remarks>The pick validator is scoped (it reads the scoped class data), so each run resolves it in its own scope.</remarks>
 public sealed class PopularBuildSeeder(
-    PopularBuildRepository repo, TimeProvider time, ILogger<PopularBuildSeeder> logger)
+    PopularBuildRepository repo, IServiceScopeFactory scopes, TimeProvider time, ILogger<PopularBuildSeeder> logger)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -34,6 +36,8 @@ public sealed class PopularBuildSeeder(
 
         var present = await repo.SlugsAsync(ct);
         var known = new HashSet<string>(await repo.SeededSlugsAsync(ct), StringComparer.Ordinal);
+        using var scope = scopes.CreateScope();
+        var validator = scope.ServiceProvider.GetRequiredService<BuildPickValidator>();
         var added = 0;
         for (var i = 0; i < builds.Count; i++)
         {
@@ -47,19 +51,35 @@ public sealed class PopularBuildSeeder(
                         i, build?.Slug, string.Join(" ", errors));
                     continue;
                 }
-                if (!known.Add(build!.Slug))
-                    continue;
 
-                if (present.Contains(build.Slug))
+                var isNew = known.Add(build!.Slug);
+                if (isNew && present.Contains(build.Slug))
                 {
                     await repo.MarkSeededAsync(build.Slug, time.GetUtcNow(), ct);
-                    continue;
+                    isNew = false;
+                }
+                else if (!isNew && !present.Contains(build.Slug))
+                {
+                    continue; // seeded before, then deleted or renamed by an admin: stays gone
                 }
 
-                build.Id = 0;
-                build.CreatedAt = build.UpdatedAt = time.GetUtcNow();
-                await repo.AddSeededAsync(build, build.CreatedAt, ct);
-                added++;
+                var picksValid = await PicksAreValidAsync(validator, build, ct);
+                var picks = PicksByLevel(build);
+                var now = time.GetUtcNow();
+
+                if (isNew)
+                {
+                    if (!picksValid)
+                        build.Progression = [.. build.Progression.Select(s => s with { Subclasses = null, Feats = null })];
+                    build.Id = 0;
+                    build.CreatedAt = build.UpdatedAt = now;
+                    await repo.AddSeededAsync(build, now, ct, picksSeededAt: picksValid ? now : null);
+                    added++;
+                }
+                else if (picksValid && await repo.GetPicksSeededAtAsync(build.Slug, ct) is null)
+                {
+                    await repo.BackfillPicksAsync(build.Slug, picks, now, ct);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -70,4 +90,27 @@ public sealed class PopularBuildSeeder(
             logger.LogInformation("Seeded {Count} popular builds", added);
         return added;
     }
+
+    /// <summary>True when every pick of the file entry is a real option. A failure (bad value, lists not loaded, store
+    /// error) is logged by slug and means nothing is stored or stamped now; the next run tries again.</summary>
+    private async Task<bool> PicksAreValidAsync(BuildPickValidator validator, PopularBuild build, CancellationToken ct)
+    {
+        try
+        {
+            var errors = await validator.ValidateAsync(build, ct);
+            if (errors.Count == 0) return true;
+            logger.LogWarning("Seed build '{Slug}': picks not stored this run: {Errors}", build.Slug, string.Join(" ", errors));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Seed build '{Slug}': picks not stored this run, option lists unavailable", build.Slug);
+        }
+        return false;
+    }
+
+    private static Dictionary<int, (IReadOnlyList<string>? Subclasses, IReadOnlyList<string>? Feats)> PicksByLevel(PopularBuild build) =>
+        build.Progression
+            .Where(s => s.Subclasses is { Count: > 0 } || s.Feats is { Count: > 0 })
+            .GroupBy(s => s.Level)
+            .ToDictionary(g => g.Key, g => (g.First().Subclasses, g.First().Feats));
 }

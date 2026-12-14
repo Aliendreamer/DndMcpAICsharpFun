@@ -22,7 +22,11 @@
         "level": 1,
         "class": "Sorcerer",
         "classLevel": 1,
-        "gains": "Spellcasting, Sorcerous Origin (Draconic Bloodline or Wild Magic)"
+        "gains": "Spellcasting, Sorcerous Origin (Draconic Bloodline or Wild Magic)",
+        "subclasses": [
+          "Draconic Bloodline",
+          "Wild Magic"
+        ]
       },
       {
         "level": 2,
@@ -70,7 +74,10 @@
         "level": 10,
         "class": "Sorcerer",
         "classLevel": 8,
-        "gains": "Ability Score Improvement: +2 Charisma"
+        "gains": "Ability Score Improvement: +2 Charisma",
+        "feats": [
+          "CHA+2"
+        ]
       },
       {
         "level": 11,
@@ -88,7 +95,10 @@
         "level": 14,
         "class": "Sorcerer",
         "classLevel": 12,
-        "gains": "Feat: War Caster"
+        "gains": "Feat: War Caster",
+        "feats": [
+          "feat:War Caster"
+        ]
       },
       {
         "level": 16,
@@ -106,7 +116,10 @@
         "level": 18,
         "class": "Sorcerer",
         "classLevel": 16,
-        "gains": "Ability Score Improvement: +2 Constitution"
+        "gains": "Ability Score Improvement: +2 Constitution",
+        "feats": [
+          "CON+2"
+        ]
       },
       {
         "level": 19,
@@ -210,7 +223,10 @@
         "level": 14,
         "class": "Sorcerer",
         "classLevel": 8,
-        "gains": "Ability Score Improvement: +2 Charisma"
+        "gains": "Ability Score Improvement: +2 Charisma",
+        "feats": [
+          "CHA+2"
+        ]
       },
       {
         "level": 15,
@@ -228,7 +244,10 @@
         "level": 18,
         "class": "Sorcerer",
         "classLevel": 12,
-        "gains": "Feat: Resilient (Constitution)"
+        "gains": "Feat: Resilient (Constitution)",
+        "feats": [
+          "feat:Resilient"
+        ]
       },
       {
         "level": 20,
@@ -261,7 +280,10 @@
         "level": 1,
         "class": "Warlock",
         "classLevel": 1,
-        "gains": "The Hexblade patron, Hexblade's Curse, Hex Warrior, Pact Magic"
+        "gains": "The Hexblade patron, Hexblade's Curse, Hex Warrior, Pact Magic",
+        "subclasses": [
+          "The Hexblade"
+        ]
       },
       {
         "level": 2,
@@ -327,7 +349,10 @@
         "level": 14,
         "class": "Paladin",
         "classLevel": 12,
-        "gains": "Ability Score Improvement: +2 Constitution"
+        "gains": "Ability Score Improvement: +2 Constitution",
+        "feats": [
+          "CON+2"
+        ]
       },
       {
         "level": 17,
@@ -339,7 +364,10 @@
         "level": 18,
         "class": "Paladin",
         "classLevel": 16,
-        "gains": "Feat: Resilient (Wisdom)"
+        "gains": "Feat: Resilient (Wisdom)",
+        "feats": [
+          "feat:Resilient"
+        ]
       },
       {
         "level": 19,
@@ -400,7 +428,10 @@
         "level": 5,
         "class": "Bard",
         "classLevel": 3,
-        "gains": "College of Lore, Expertise"
+        "gains": "College of Lore, Expertise",
+        "subclasses": [
+          "College of Lore"
+        ]
       },
       {
         "level": 6,
@@ -448,7 +479,10 @@
         "level": 15,
         "class": "Paladin",
         "classLevel": 12,
-        "gains": "Feat: Resilient (Wisdom)"
+        "gains": "Feat: Resilient (Wisdom)",
+        "feats": [
+          "feat:Resilient"
+        ]
       },
       {
         "level": 18,
@@ -460,7 +494,10 @@
         "level": 19,
         "class": "Paladin",
         "classLevel": 16,
-        "gains": "Feat: War Caster"
+        "gains": "Feat: War Caster",
+        "feats": [
+          "feat:War Caster"
+        ]
       },
       {
         "level": 20,
@@ -506,7 +543,10 @@
         "level": 3,
         "class": "Ranger",
         "classLevel": 3,
-        "gains": "Gloom Stalker: Dread Ambusher, Umbral Sight"
+        "gains": "Gloom Stalker: Dread Ambusher, Umbral Sight",
+        "subclasses": [
+          "Gloom Stalker"
+        ]
       },
       {
         "level": 4,
@@ -536,7 +576,10 @@
         "level": 8,
         "class": "Rogue",
         "classLevel": 3,
-        "gains": "Assassin: Assassinate"
+        "gains": "Assassin: Assassinate",
+        "subclasses": [
+          "Assassin"
+        ]
       },
       {
         "level": 9,
@@ -554,7 +597,10 @@
         "level": 13,
         "class": "Rogue",
         "classLevel": 8,
-        "gains": "Ability Score Improvement: +2 Dexterity"
+        "gains": "Ability Score Improvement: +2 Dexterity",
+        "feats": [
+          "DEX+2"
+        ]
       },
       {
         "level": 14,
@@ -566,7 +612,10 @@
         "level": 15,
         "class": "Rogue",
         "classLevel": 10,
-        "gains": "Feat: Alert"
+        "gains": "Feat: Alert",
+        "feats": [
+          "feat:Alert"
+        ]
       },
       {
         "level": 16,
@@ -578,7 +627,10 @@
         "level": 17,
         "class": "Rogue",
         "classLevel": 12,
-        "gains": "Ability Score Improvement: +2 Wisdom"
+        "gains": "Ability Score Improvement: +2 Wisdom",
+        "feats": [
+          "WIS+2"
+        ]
       },
       {
         "level": 18,
@@ -627,13 +679,19 @@
         "level": 3,
         "class": "Ranger",
         "classLevel": 3,
-        "gains": "Gloom Stalker: Dread Ambusher, Umbral Sight, Gloom Stalker Magic"
+        "gains": "Gloom Stalker: Dread Ambusher, Umbral Sight, Gloom Stalker Magic",
+        "subclasses": [
+          "Gloom Stalker"
+        ]
       },
       {
         "level": 4,
         "class": "Ranger",
         "classLevel": 4,
-        "gains": "Ability Score Improvement: Crossbow Expert"
+        "gains": "Ability Score Improvement: Crossbow Expert",
+        "feats": [
+          "feat:Crossbow Expert"
+        ]
       },
       {
         "level": 5,
@@ -657,7 +715,10 @@
         "level": 8,
         "class": "Fighter",
         "classLevel": 3,
-        "gains": "Martial Archetype: Battle Master, Combat Superiority, Maneuvers"
+        "gains": "Martial Archetype: Battle Master, Combat Superiority, Maneuvers",
+        "subclasses": [
+          "Battle Master"
+        ]
       },
       {
         "level": 9,
@@ -669,7 +730,10 @@
         "level": 11,
         "class": "Fighter",
         "classLevel": 6,
-        "gains": "Ability Score Improvement: +2 Dexterity"
+        "gains": "Ability Score Improvement: +2 Dexterity",
+        "feats": [
+          "DEX+2"
+        ]
       },
       {
         "level": 12,
@@ -681,7 +745,10 @@
         "level": 13,
         "class": "Fighter",
         "classLevel": 8,
-        "gains": "Ability Score Improvement: +2 Constitution"
+        "gains": "Ability Score Improvement: +2 Constitution",
+        "feats": [
+          "CON+2"
+        ]
       },
       {
         "level": 14,
@@ -705,13 +772,19 @@
         "level": 17,
         "class": "Fighter",
         "classLevel": 12,
-        "gains": "Feat: Alert"
+        "gains": "Feat: Alert",
+        "feats": [
+          "feat:Alert"
+        ]
       },
       {
         "level": 19,
         "class": "Fighter",
         "classLevel": 14,
-        "gains": "Feat: Resilient (Wisdom)"
+        "gains": "Feat: Resilient (Wisdom)",
+        "feats": [
+          "feat:Resilient"
+        ]
       },
       {
         "level": 20,
@@ -753,13 +826,20 @@
         "level": 3,
         "class": "Fighter",
         "classLevel": 3,
-        "gains": "Martial Archetype (Champion or Battle Master)"
+        "gains": "Martial Archetype (Champion or Battle Master)",
+        "subclasses": [
+          "Champion",
+          "Battle Master"
+        ]
       },
       {
         "level": 4,
         "class": "Fighter",
         "classLevel": 4,
-        "gains": "Polearm Master feat"
+        "gains": "Polearm Master feat",
+        "feats": [
+          "feat:Polearm Master"
+        ]
       },
       {
         "level": 5,
@@ -771,7 +851,10 @@
         "level": 6,
         "class": "Fighter",
         "classLevel": 6,
-        "gains": "Sentinel feat"
+        "gains": "Sentinel feat",
+        "feats": [
+          "feat:Sentinel"
+        ]
       },
       {
         "level": 7,
@@ -807,7 +890,10 @@
         "level": 14,
         "class": "Fighter",
         "classLevel": 14,
-        "gains": "Feat: Great Weapon Master"
+        "gains": "Feat: Great Weapon Master",
+        "feats": [
+          "feat:Great Weapon Master"
+        ]
       },
       {
         "level": 15,
@@ -819,7 +905,10 @@
         "level": 16,
         "class": "Fighter",
         "classLevel": 16,
-        "gains": "Ability Score Improvement: +2 Constitution"
+        "gains": "Ability Score Improvement: +2 Constitution",
+        "feats": [
+          "CON+2"
+        ]
       },
       {
         "level": 17,
@@ -837,7 +926,10 @@
         "level": 19,
         "class": "Fighter",
         "classLevel": 19,
-        "gains": "Feat: Tough"
+        "gains": "Feat: Tough",
+        "feats": [
+          "feat:Tough"
+        ]
       },
       {
         "level": 20,
@@ -867,7 +959,10 @@
         "level": 1,
         "class": "Cleric",
         "classLevel": 1,
-        "gains": "Life Domain: Disciple of Life, Heavy Armor proficiency"
+        "gains": "Life Domain: Disciple of Life, Heavy Armor proficiency",
+        "subclasses": [
+          "Life Domain"
+        ]
       },
       {
         "level": 2,
@@ -951,7 +1046,10 @@
         "level": 16,
         "class": "Cleric",
         "classLevel": 16,
-        "gains": "Ability Score Improvement: +2 Wisdom"
+        "gains": "Ability Score Improvement: +2 Wisdom",
+        "feats": [
+          "WIS+2"
+        ]
       },
       {
         "level": 17,
@@ -963,7 +1061,10 @@
         "level": 19,
         "class": "Cleric",
         "classLevel": 19,
-        "gains": "Feat: Resilient (Constitution)"
+        "gains": "Feat: Resilient (Constitution)",
+        "feats": [
+          "feat:Resilient"
+        ]
       },
       {
         "level": 20,
@@ -1000,7 +1101,10 @@
         "level": 3,
         "class": "Barbarian",
         "classLevel": 3,
-        "gains": "Path of the Totem Warrior: Bear spirit"
+        "gains": "Path of the Totem Warrior: Bear spirit",
+        "subclasses": [
+          "Path of the Totem Warrior"
+        ]
       },
       {
         "level": 4,
@@ -1012,7 +1116,10 @@
         "level": 5,
         "class": "Druid",
         "classLevel": 2,
-        "gains": "Druid 2: Wild Shape, Circle of the Moon: Combat Wild Shape, Circle Forms"
+        "gains": "Druid 2: Wild Shape, Circle of the Moon: Combat Wild Shape, Circle Forms",
+        "subclasses": [
+          "Circle of the Moon"
+        ]
       },
       {
         "level": 6,
@@ -1024,7 +1131,10 @@
         "level": 7,
         "class": "Druid",
         "classLevel": 4,
-        "gains": "Druid 4: Ability Score Improvement: +2 Wisdom, Wild Shape improvement"
+        "gains": "Druid 4: Ability Score Improvement: +2 Wisdom, Wild Shape improvement",
+        "feats": [
+          "WIS+2"
+        ]
       },
       {
         "level": 8,
@@ -1048,7 +1158,10 @@
         "level": 11,
         "class": "Druid",
         "classLevel": 8,
-        "gains": "Druid 8: Feat: Resilient (Constitution), Wild Shape improvement"
+        "gains": "Druid 8: Feat: Resilient (Constitution), Wild Shape improvement",
+        "feats": [
+          "feat:Resilient"
+        ]
       },
       {
         "level": 12,
@@ -1066,7 +1179,10 @@
         "level": 15,
         "class": "Druid",
         "classLevel": 12,
-        "gains": "Druid 12: Ability Score Improvement: +2 Constitution"
+        "gains": "Druid 12: Ability Score Improvement: +2 Constitution",
+        "feats": [
+          "CON+2"
+        ]
       },
       {
         "level": 16,
@@ -1090,7 +1206,10 @@
         "level": 19,
         "class": "Druid",
         "classLevel": 16,
-        "gains": "Druid 16: Ability Score Improvement: +2 Dexterity"
+        "gains": "Druid 16: Ability Score Improvement: +2 Dexterity",
+        "feats": [
+          "DEX+2"
+        ]
       },
       {
         "level": 20,
@@ -1132,7 +1251,10 @@
         "level": 3,
         "class": "Rogue",
         "classLevel": 3,
-        "gains": "Swashbuckler: Fancy Footwork, Rakish Audacity"
+        "gains": "Swashbuckler: Fancy Footwork, Rakish Audacity",
+        "subclasses": [
+          "Swashbuckler"
+        ]
       },
       {
         "level": 4,
@@ -1156,7 +1278,10 @@
         "level": 8,
         "class": "Rogue",
         "classLevel": 8,
-        "gains": "Ability Score Improvement: +2 Charisma"
+        "gains": "Ability Score Improvement: +2 Charisma",
+        "feats": [
+          "CHA+2"
+        ]
       },
       {
         "level": 9,
@@ -1180,7 +1305,10 @@
         "level": 12,
         "class": "Rogue",
         "classLevel": 12,
-        "gains": "Feat: Alert"
+        "gains": "Feat: Alert",
+        "feats": [
+          "feat:Alert"
+        ]
       },
       {
         "level": 13,
@@ -1198,7 +1326,10 @@
         "level": 16,
         "class": "Rogue",
         "classLevel": 16,
-        "gains": "Feat: Mobile"
+        "gains": "Feat: Mobile",
+        "feats": [
+          "feat:Mobile"
+        ]
       },
       {
         "level": 17,
@@ -1216,7 +1347,10 @@
         "level": 19,
         "class": "Rogue",
         "classLevel": 19,
-        "gains": "Ability Score Improvement: +2 Constitution"
+        "gains": "Ability Score Improvement: +2 Constitution",
+        "feats": [
+          "CON+2"
+        ]
       },
       {
         "level": 20,
@@ -1273,7 +1407,10 @@
         "level": 5,
         "class": "Bard",
         "classLevel": 3,
-        "gains": "College of Swords: Fighting Style, Blade Flourish, Expertise"
+        "gains": "College of Swords: Fighting Style, Blade Flourish, Expertise",
+        "subclasses": [
+          "College of Swords"
+        ]
       },
       {
         "level": 6,
@@ -1321,7 +1458,10 @@
         "level": 14,
         "class": "Bard",
         "classLevel": 12,
-        "gains": "Ability Score Improvement: +2 Constitution"
+        "gains": "Ability Score Improvement: +2 Constitution",
+        "feats": [
+          "CON+2"
+        ]
       },
       {
         "level": 16,
@@ -1333,7 +1473,10 @@
         "level": 18,
         "class": "Bard",
         "classLevel": 16,
-        "gains": "Feat: War Caster"
+        "gains": "Feat: War Caster",
+        "feats": [
+          "feat:War Caster"
+        ]
       },
       {
         "level": 19,
@@ -1384,13 +1527,19 @@
         "level": 3,
         "class": "Monk",
         "classLevel": 3,
-        "gains": "Way of the Open Hand: Open Hand Technique, Deflect Missiles"
+        "gains": "Way of the Open Hand: Open Hand Technique, Deflect Missiles",
+        "subclasses": [
+          "Way of the Open Hand"
+        ]
       },
       {
         "level": 4,
         "class": "Monk",
         "classLevel": 4,
-        "gains": "Tavern Brawler feat (Ability Score Improvement)"
+        "gains": "Tavern Brawler feat (Ability Score Improvement)",
+        "feats": [
+          "feat:Tavern Brawler"
+        ]
       },
       {
         "level": 5,
@@ -1420,7 +1569,10 @@
         "level": 9,
         "class": "Rogue",
         "classLevel": 3,
-        "gains": "Thief: Fast Hands, Second-Story Work"
+        "gains": "Thief: Fast Hands, Second-Story Work",
+        "subclasses": [
+          "Thief"
+        ]
       },
       {
         "level": 10,
@@ -1444,7 +1596,10 @@
         "level": 14,
         "class": "Rogue",
         "classLevel": 8,
-        "gains": "Ability Score Improvement: +2 Wisdom"
+        "gains": "Ability Score Improvement: +2 Wisdom",
+        "feats": [
+          "WIS+2"
+        ]
       },
       {
         "level": 15,
@@ -1456,7 +1611,10 @@
         "level": 16,
         "class": "Rogue",
         "classLevel": 10,
-        "gains": "Feat: Mobile"
+        "gains": "Feat: Mobile",
+        "feats": [
+          "feat:Mobile"
+        ]
       },
       {
         "level": 17,
@@ -1468,7 +1626,10 @@
         "level": 18,
         "class": "Rogue",
         "classLevel": 12,
-        "gains": "Ability Score Improvement: +2 Constitution"
+        "gains": "Ability Score Improvement: +2 Constitution",
+        "feats": [
+          "CON+2"
+        ]
       },
       {
         "level": 19,
@@ -1516,7 +1677,10 @@
         "level": 3,
         "class": "Wizard",
         "classLevel": 3,
-        "gains": "Evoker: Evocation Savant, Potent Cantrip"
+        "gains": "Evoker: Evocation Savant, Potent Cantrip",
+        "subclasses": [
+          "Evoker"
+        ]
       },
       {
         "level": 4,
@@ -1546,7 +1710,10 @@
         "level": 8,
         "class": "Wizard",
         "classLevel": 8,
-        "gains": "Ability Score Improvement: +2 Intelligence"
+        "gains": "Ability Score Improvement: +2 Intelligence",
+        "feats": [
+          "INT+2"
+        ]
       },
       {
         "level": 10,
@@ -1564,7 +1731,10 @@
         "level": 12,
         "class": "Wizard",
         "classLevel": 12,
-        "gains": "Feat: Resilient (Constitution)"
+        "gains": "Feat: Resilient (Constitution)",
+        "feats": [
+          "feat:Resilient"
+        ]
       },
       {
         "level": 14,
@@ -1576,7 +1746,10 @@
         "level": 16,
         "class": "Wizard",
         "classLevel": 16,
-        "gains": "Feat: War Caster"
+        "gains": "Feat: War Caster",
+        "feats": [
+          "feat:War Caster"
+        ]
       },
       {
         "level": 17,
@@ -1636,13 +1809,19 @@
         "level": 3,
         "class": "Monk",
         "classLevel": 3,
-        "gains": "Warrior of the Open Hand: Open Hand Technique"
+        "gains": "Warrior of the Open Hand: Open Hand Technique",
+        "subclasses": [
+          "Warrior of the Open Hand"
+        ]
       },
       {
         "level": 4,
         "class": "Monk",
         "classLevel": 4,
-        "gains": "Grappler feat"
+        "gains": "Grappler feat",
+        "feats": [
+          "feat:Grappler"
+        ]
       },
       {
         "level": 5,
@@ -1684,7 +1863,10 @@
         "level": 12,
         "class": "Monk",
         "classLevel": 12,
-        "gains": "Ability Score Improvement: +2 Wisdom"
+        "gains": "Ability Score Improvement: +2 Wisdom",
+        "feats": [
+          "WIS+2"
+        ]
       },
       {
         "level": 14,
@@ -1696,7 +1878,10 @@
         "level": 16,
         "class": "Monk",
         "classLevel": 16,
-        "gains": "Ability Score Improvement: +2 Constitution"
+        "gains": "Ability Score Improvement: +2 Constitution",
+        "feats": [
+          "CON+2"
+        ]
       },
       {
         "level": 17,
@@ -1750,7 +1935,10 @@
         "level": 3,
         "class": "Ranger",
         "classLevel": 3,
-        "gains": "Gloom Stalker: Dread Ambusher, Umbral Sight"
+        "gains": "Gloom Stalker: Dread Ambusher, Umbral Sight",
+        "subclasses": [
+          "Gloom Stalker"
+        ]
       },
       {
         "level": 4,
@@ -1774,7 +1962,10 @@
         "level": 8,
         "class": "Ranger",
         "classLevel": 8,
-        "gains": "Ability Score Improvement: +2 Dexterity"
+        "gains": "Ability Score Improvement: +2 Dexterity",
+        "feats": [
+          "DEX+2"
+        ]
       },
       {
         "level": 9,
@@ -1792,7 +1983,10 @@
         "level": 12,
         "class": "Ranger",
         "classLevel": 12,
-        "gains": "Ability Score Improvement: +2 Wisdom"
+        "gains": "Ability Score Improvement: +2 Wisdom",
+        "feats": [
+          "WIS+2"
+        ]
       },
       {
         "level": 13,
@@ -1810,7 +2004,10 @@
         "level": 16,
         "class": "Ranger",
         "classLevel": 16,
-        "gains": "Feat: Resilient (Constitution)"
+        "gains": "Feat: Resilient (Constitution)",
+        "feats": [
+          "feat:Resilient"
+        ]
       },
       {
         "level": 17,
@@ -1871,7 +2068,11 @@
         "level": 3,
         "class": "Cleric",
         "classLevel": 3,
-        "gains": "Subclass (Life Domain or War Domain)"
+        "gains": "Subclass (Life Domain or War Domain)",
+        "subclasses": [
+          "Life Domain",
+          "War Domain"
+        ]
       },
       {
         "level": 4,
@@ -1925,7 +2126,10 @@
         "level": 16,
         "class": "Cleric",
         "classLevel": 16,
-        "gains": "Ability Score Improvement: +2 Wisdom"
+        "gains": "Ability Score Improvement: +2 Wisdom",
+        "feats": [
+          "WIS+2"
+        ]
       },
       {
         "level": 17,
@@ -1979,7 +2183,10 @@
         "level": 3,
         "class": "Bard",
         "classLevel": 3,
-        "gains": "College of Lore: Bonus Proficiencies, Cutting Words"
+        "gains": "College of Lore: Bonus Proficiencies, Cutting Words",
+        "subclasses": [
+          "College of Lore"
+        ]
       },
       {
         "level": 4,
@@ -2009,7 +2216,10 @@
         "level": 8,
         "class": "Bard",
         "classLevel": 8,
-        "gains": "Ability Score Improvement: +2 Charisma"
+        "gains": "Ability Score Improvement: +2 Charisma",
+        "feats": [
+          "CHA+2"
+        ]
       },
       {
         "level": 9,
@@ -2039,7 +2249,10 @@
         "level": 16,
         "class": "Bard",
         "classLevel": 16,
-        "gains": "Feat: Inspiring Leader"
+        "gains": "Feat: Inspiring Leader",
+        "feats": [
+          "feat:Inspiring Leader"
+        ]
       },
       {
         "level": 18,
@@ -2095,7 +2308,11 @@
         "level": 3,
         "class": "Paladin",
         "classLevel": 3,
-        "gains": "Paladin subclass (Oath of Devotion or Glory)"
+        "gains": "Paladin subclass (Oath of Devotion or Glory)",
+        "subclasses": [
+          "Oath of Devotion",
+          "Oath of Glory"
+        ]
       },
       {
         "level": 4,
@@ -2131,7 +2348,11 @@
         "level": 9,
         "class": "Sorcerer",
         "classLevel": 3,
-        "gains": "Sorcerer subclass (Draconic Sorcery or Wild Magic Sorcery)"
+        "gains": "Sorcerer subclass (Draconic Sorcery or Wild Magic Sorcery)",
+        "subclasses": [
+          "Draconic Sorcery",
+          "Wild Magic Sorcery"
+        ]
       },
       {
         "level": 10,
@@ -2161,13 +2382,19 @@
         "level": 14,
         "class": "Sorcerer",
         "classLevel": 8,
-        "gains": "Ability Score Improvement: +2 Charisma"
+        "gains": "Ability Score Improvement: +2 Charisma",
+        "feats": [
+          "CHA+2"
+        ]
       },
       {
         "level": 18,
         "class": "Sorcerer",
         "classLevel": 12,
-        "gains": "Feat: Resilient (Constitution)"
+        "gains": "Feat: Resilient (Constitution)",
+        "feats": [
+          "feat:Resilient"
+        ]
       },
       {
         "level": 20,
@@ -2209,7 +2436,11 @@
         "level": 3,
         "class": "Fighter",
         "classLevel": 3,
-        "gains": "Subclass (Champion or Battle Master)"
+        "gains": "Subclass (Champion or Battle Master)",
+        "subclasses": [
+          "Champion",
+          "Battle Master"
+        ]
       },
       {
         "level": 4,
@@ -2239,7 +2470,10 @@
         "level": 8,
         "class": "Fighter",
         "classLevel": 8,
-        "gains": "Ability Score Improvement: +2 Strength"
+        "gains": "Ability Score Improvement: +2 Strength",
+        "feats": [
+          "STR+2"
+        ]
       },
       {
         "level": 9,
@@ -2263,13 +2497,19 @@
         "level": 12,
         "class": "Fighter",
         "classLevel": 12,
-        "gains": "Feat: Resilient (Constitution)"
+        "gains": "Feat: Resilient (Constitution)",
+        "feats": [
+          "feat:Resilient"
+        ]
       },
       {
         "level": 14,
         "class": "Fighter",
         "classLevel": 14,
-        "gains": "Feat: Great Weapon Master"
+        "gains": "Feat: Great Weapon Master",
+        "feats": [
+          "feat:Great Weapon Master"
+        ]
       },
       {
         "level": 15,
@@ -2281,7 +2521,10 @@
         "level": 16,
         "class": "Fighter",
         "classLevel": 16,
-        "gains": "Ability Score Improvement: +2 Constitution"
+        "gains": "Ability Score Improvement: +2 Constitution",
+        "feats": [
+          "CON+2"
+        ]
       },
       {
         "level": 17,

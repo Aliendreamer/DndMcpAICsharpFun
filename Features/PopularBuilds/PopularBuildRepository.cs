@@ -75,12 +75,14 @@ public sealed class PopularBuildRepository(IDbContextFactory<AppDbContext> dbf)
         return (await db.SeededBuildSlugs.AsNoTracking().Select(s => s.Slug).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
     }
 
-    /// <summary>Adds a seeded build and records its short name in one save.</summary>
-    public async Task AddSeededAsync(PopularBuild build, DateTimeOffset now, CancellationToken ct = default)
+    /// <summary>Adds a seeded build and records its short name in one save; <paramref name="picksSeededAt"/> is set
+    /// when the build went in with its picks filled.</summary>
+    public async Task AddSeededAsync(
+        PopularBuild build, DateTimeOffset now, CancellationToken ct = default, DateTimeOffset? picksSeededAt = null)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
         db.PopularBuilds.Add(build);
-        db.SeededBuildSlugs.Add(new SeededBuildSlug { Slug = build.Slug, SeededAt = now });
+        db.SeededBuildSlugs.Add(new SeededBuildSlug { Slug = build.Slug, SeededAt = now, PicksSeededAt = picksSeededAt });
         await db.SaveChangesAsync(ct);
     }
 
@@ -89,6 +91,38 @@ public sealed class PopularBuildRepository(IDbContextFactory<AppDbContext> dbf)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
         db.SeededBuildSlugs.Add(new SeededBuildSlug { Slug = slug, SeededAt = now });
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>When the seeder filled this short name's per-level picks; null when it has not (or the name is unknown).</summary>
+    public async Task<DateTimeOffset?> GetPicksSeededAtAsync(string slug, CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.SeededBuildSlugs.AsNoTracking().Where(s => s.Slug == slug).Select(s => s.PicksSeededAt).FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>Fills the picks of the build's rows (by character level) whose list is empty or missing, touches no other
+    /// field, and stamps <c>PicksSeededAt</c> — all in one save. A row with a filled list is left as it is.</summary>
+    public async Task BackfillPicksAsync(
+        string slug,
+        IReadOnlyDictionary<int, (IReadOnlyList<string>? Subclasses, IReadOnlyList<string>? Feats)> picksByLevel,
+        DateTimeOffset now, CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var build = await db.PopularBuilds.FirstOrDefaultAsync(b => b.Slug == slug, ct);
+        if (build is not null)
+        {
+            static bool Empty(IReadOnlyList<string>? list) => list is null || list.Count == 0;
+            static IReadOnlyList<string>? Fill(IReadOnlyList<string>? current, IReadOnlyList<string>? offered) =>
+                Empty(current) && !Empty(offered) ? offered : current;
+
+            build.Progression = [.. build.Progression.Select(step =>
+                picksByLevel.TryGetValue(step.Level, out var picks)
+                    ? step with { Subclasses = Fill(step.Subclasses, picks.Subclasses), Feats = Fill(step.Feats, picks.Feats) }
+                    : step)];
+        }
+        var seeded = await db.SeededBuildSlugs.FirstOrDefaultAsync(s => s.Slug == slug, ct);
+        if (seeded is not null) seeded.PicksSeededAt = now;
         await db.SaveChangesAsync(ct);
     }
 
