@@ -20,6 +20,27 @@ public sealed class PopularBuildRepository(IDbContextFactory<AppDbContext> dbf)
         return await db.PopularBuilds.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id, ct);
     }
 
+    public async Task<IReadOnlyDictionary<int, PopularBuild>> GetManyAsync(IEnumerable<int> ids, CancellationToken ct = default)
+    {
+        var wanted = ids.Distinct().ToList();
+        if (wanted.Count == 0) return new Dictionary<int, PopularBuild>();
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.PopularBuilds.AsNoTracking().Where(b => wanted.Contains(b.Id)).ToDictionaryAsync(b => b.Id, ct);
+    }
+
+    public async Task<PopularBuild?> GetBySlugAsync(string slug, CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.PopularBuilds.AsNoTracking().FirstOrDefaultAsync(b => b.Slug == slug, ct);
+    }
+
+    /// <summary>How many heroes follow the build.</summary>
+    public async Task<int> CountFollowersAsync(int buildId, CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.Heroes.CountAsync(h => h.BuildId == buildId, ct);
+    }
+
     public async Task<bool> SlugExistsAsync(string slug, int? exceptId, CancellationToken ct = default)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);

@@ -19,4 +19,4 @@ public sealed record HeroSnapshot(long Id, long HeroId, int SessionNumber, strin
 
 public sealed record HeroSnapshotMeta(long Id, long HeroId, int SessionNumber, string SessionLabel, int Level, DateTime CreatedAt);
 
-public sealed record HeroWithCampaign(Hero Hero, string? CampaignName);
+public sealed record HeroWithCampaign(Hero Hero, string? CampaignName, DndVersion? Edition = null);

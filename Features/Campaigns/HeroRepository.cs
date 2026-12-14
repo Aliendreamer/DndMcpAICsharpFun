@@ -26,10 +26,10 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
                           from c in cs.DefaultIfEmpty()
                           where h.UserId == userId
                           orderby c.Name, h.Name
-                          select new { Hero = h, CampaignName = c.Name }).ToListAsync();
+                          select new { Hero = h, CampaignName = c.Name, CampaignEdition = (DndVersion?)c.Edition }).ToListAsync();
         var heroes = rows.Select(r => r.Hero).ToList();
         await AttachLatestSnapshotsAsync(db, heroes);
-        return rows.Select(r => new HeroWithCampaign(r.Hero, r.CampaignName)).ToList();
+        return rows.Select(r => new HeroWithCampaign(r.Hero, r.CampaignName, r.CampaignEdition ?? r.Hero.PracticeEdition)).ToList();
     }
 
     public async Task<Hero?> GetByIdAsync(long id)
