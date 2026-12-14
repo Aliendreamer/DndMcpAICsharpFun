@@ -1989,6 +1989,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     padding: var(--s3) var(--s4); background: var(--surface); border: 1px solid var(--hp); border-radius: var(--r-lg);
 }
 .hero-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-start; gap: var(--s2) var(--s3); }
+.hero-build { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .hero-move { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3); }
 .hero-move label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
 

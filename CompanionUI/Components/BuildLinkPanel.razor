@@ -1,0 +1,87 @@
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.PopularBuilds
+@inject PopularBuildRepository BuildRepo
+@inject BuildFollowService BuildFollow
+
+<div class="hero-move build-link-panel">
+    @if (_builds is null)
+    {
+        <span class="muted">Loading builds...</span>
+    }
+    else if (_builds.Count == 0)
+    {
+        <span class="muted">No @BuildEdition.Text(Edition) builds to link yet.</span>
+        <button type="button" class="btn btn--ghost" @onclick="OnCancel">Cancel</button>
+    }
+    else
+    {
+        <label>Build
+            <select value="@_choice" disabled="@_busy" @onchange="OnChosenAsync">
+                <option value="0">Choose...</option>
+                @foreach (var b in _builds)
+                {
+                    <option value="@b.Id">@b.Name</option>
+                }
+            </select>
+        </label>
+        @if (_compare is not null)
+        {
+            <span class="muted">@(_compare.OffSince is { } lvl ? $"Off build since level {lvl}" : "Matches the build")</span>
+        }
+        <button type="button" class="btn btn--primary" disabled="@(_busy || _compare is null || !_compare.EditionMatches)" @onclick="LinkAsync">Link</button>
+        <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="OnCancel">Cancel</button>
+    }
+    @if (_error is not null)
+    {
+        <p class="error" role="alert">@_error</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public long HeroId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter, EditorRequired] public DndVersion Edition { get; set; }
+    [Parameter] public EventCallback OnLinked { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private List<PopularBuild>? _builds;
+    private int _choice;
+    private BuildCompare? _compare;
+    private bool _busy;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var all = await BuildRepo.ListAsync();
+        _builds = all.Where(b => BuildEdition.Matches(b, Edition)).ToList();
+    }
+
+    private async Task OnChosenAsync(ChangeEventArgs e)
+    {
+        _error = null;
+        _compare = null;
+        _choice = int.TryParse(e.Value?.ToString(), out var id) ? id : 0;
+        if (_choice == 0) return;
+        _busy = true;
+        try
+        {
+            _compare = await BuildFollow.CompareAsync(HeroId, UserId, _choice);
+            if (_compare is null) _error = "The build couldn't be compared. Try again.";
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task LinkAsync()
+    {
+        if (_busy || _choice == 0) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var error = await BuildFollow.LinkAsync(HeroId, UserId, _choice);
+            if (error is not null) { _error = error; return; }
+            await OnLinked.InvokeAsync();
+        }
+        finally { _busy = false; }
+    }
+}

@@ -5,7 +5,10 @@
 @using System.Security.Claims
 @using DndMcpAICsharpFun.Features.Campaigns
 @attribute [Authorize]
+@using DndMcpAICsharpFun.Features.PopularBuilds
 @inject HeroRepository HeroRepo
+@inject PopularBuildRepository BuildRepo
+@inject BuildFollowService BuildFollow
 
 <PageTitle>Heroes</PageTitle>
 
@@ -41,7 +44,11 @@
                         {
                             <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
                         }
-                        <span class="entity-card-meta">Practice · @(h.Hero.PracticeEdition is { } ed ? (ed == DndVersion.Edition2024 ? "2024" : "2014") : "")</span>
+                        <span class="entity-card-meta">Practice · @(h.Hero.PracticeEdition is { } ed ? BuildEdition.Text(ed) : "")</span>
+                        @if (MarkerFor(h) is { } marker)
+                        {
+                            <span class="entity-card-meta">@marker</span>
+                        }
                     </a>
                 }
             </div>
@@ -64,6 +71,10 @@
                             <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
                         }
                         <span class="entity-card-meta">@h.CampaignName</span>
+                        @if (MarkerFor(h) is { } marker)
+                        {
+                            <span class="entity-card-meta">@marker</span>
+                        }
                     </a>
                 }
             </div>
@@ -73,6 +84,7 @@
 
 @code {
     private List<HeroWithCampaign>? _heroes;
+    private Dictionary<int, PopularBuild> _builds = [];
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -80,6 +92,17 @@
     {
         var state = await AuthState;
         var userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-        _heroes = await HeroRepo.GetAllByUserAsync(userId);
+        var heroes = await HeroRepo.GetAllByUserAsync(userId);
+        var ids = heroes.Where(h => h.Hero.BuildId is not null).Select(h => h.Hero.BuildId!.Value).Distinct().ToList();
+        _builds = ids.Count == 0 ? new Dictionary<int, PopularBuild>() : new Dictionary<int, PopularBuild>(await BuildRepo.GetManyAsync(ids));
+        _heroes = heroes;
+    }
+
+    private string? MarkerFor(HeroWithCampaign h)
+    {
+        if (h.Hero.BuildId is not { } id || h.Edition is not { } edition) return null;
+        _builds.TryGetValue(id, out var build);
+        var status = BuildFollow.StatusFor(h.Hero, edition, build);
+        return status is null ? null : BuildMarker.Text(status);
     }
 }

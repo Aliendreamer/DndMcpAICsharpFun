@@ -13,6 +13,7 @@
 @inject CampaignRepository CampaignRepo
 @inject DndMcpAICsharpFun.Features.Bastions.BastionService BastionSvc
 @inject NavigationManager Nav
+@inject DndMcpAICsharpFun.Features.PopularBuilds.BuildFollowService BuildFollow
 @inject DndMcpAICsharpFun.Features.LevelUp.IClassDataSource ClassData
 @inject DndMcpAICsharpFun.Features.LevelUp.LevelUpEngine LevelEngine
 @inject DndMcpAICsharpFun.Features.LevelUp.HeroLevelUpService LevelSvc
@@ -44,6 +45,25 @@ else
             <h1>@_hero.Name</h1>
         </div>
         <p class="muted hero-subline">@HeroSummary.ClassLine(_hero.LatestSnapshot?.Sheet) · @(_hero.CampaignId is null ? $"Practice · {(_edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014")}" : _campaignName)</p>
+        @if (_buildStatus is not null || (_hero.LatestSnapshot?.Sheet.Classes.Sum(c => c.Level) ?? 0) > 0)
+        {
+            <div class="muted hero-subline hero-build">
+                @if (_buildStatus is { } bs)
+                {
+                    <span>@DndMcpAICsharpFun.Features.PopularBuilds.BuildMarker.Text(bs)</span>
+                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="UnlinkBuildAsync">Unlink</button>
+                }
+                else if (_linkingBuild)
+                {
+                    <BuildLinkPanel HeroId="HeroId" UserId="_userId" Edition="_edition"
+                                    OnLinked="OnBuildLinkedAsync" OnCancel="() => _linkingBuild = false" />
+                }
+                else
+                {
+                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="() => _linkingBuild = true">Link a build</button>
+                }
+            </div>
+        }
         @if (_bastionLinks.Count > 0)
         {
             <p class="muted hero-subline">
@@ -648,6 +668,8 @@ else
     private string? _deleteError;
     private List<CampaignSummary> _moveTargets = [];
     private long _moveTarget;
+    private DndMcpAICsharpFun.Features.PopularBuilds.HeroBuildStatus? _buildStatus;
+    private bool _linkingBuild;
     private string? _moveError;
 
     private static readonly string[] _fullTabs = ["Sheet", "Summary", "Level up", "History"];
@@ -806,6 +828,8 @@ else
         _moveError = null;
         _moveTarget = 0;
         _moveTargets = [];
+        _buildStatus = null;
+        _linkingBuild = false;
         _tab = "Sheet";
 
         // After every await a hop to another hero means this load is stale: its results are dropped.
@@ -854,6 +878,9 @@ else
             }
             if (_loadedHeroId != heroId) return;
         }
+        var buildStatus = await BuildFollow.StatusAsync(heroId, _userId);
+        if (_loadedHeroId != heroId) return;
+        _buildStatus = buildStatus;
         _bastionLinks = bastionLinks;
         _hero = hero;
         _edition = edition;
@@ -1108,11 +1135,41 @@ else
         var heroId = HeroId;
         var found = await HeroRepo.GetForUserAsync(heroId, _userId);
         var snapshots = await HeroRepo.GetSnapshotsAsync(_userId, heroId);
+        var buildStatus = await BuildFollow.StatusAsync(heroId, _userId);
         if (_loadedHeroId != heroId || found is null) return;
         _hero = found.Value.Hero;
         _snapshots = snapshots;
+        _buildStatus = buildStatus;
         _critique = null;
         _critiqueError = null;
+    }
+
+    private async Task ReloadBuildStatusAsync()
+    {
+        var heroId = HeroId;
+        var hero = (await HeroRepo.GetForUserAsync(heroId, _userId))?.Hero;
+        var status = await BuildFollow.StatusAsync(heroId, _userId);
+        if (_loadedHeroId != heroId) return;
+        if (hero is not null) _hero = hero;
+        _buildStatus = status;
+    }
+
+    private async Task OnBuildLinkedAsync()
+    {
+        _linkingBuild = false;
+        await ReloadBuildStatusAsync();
+    }
+
+    private async Task UnlinkBuildAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            await BuildFollow.UnlinkAsync(HeroId, _userId);
+            await ReloadBuildStatusAsync();
+        }
+        finally { _busy = false; }
     }
 
     private async Task ReviewBuildAsync()
