@@ -638,6 +638,12 @@ campaign the user cannot see shows the existing not-found state.
 
 ---
 
+**Owner addition (2026-12-14):** the Party tab's "+ Add hero" no longer creates a name-only empty hero. For every
+member who may bring heroes (Owner, Co-DM, Player) it lists the caller's own heroes of the campaign's edition that are
+not in another campaign (and their own Bastions on the Bastions tab), and picking one moves it in. A "Create a new hero"
+link opens `/heroes/new` with the campaign pre-selected, so a new hero lands in the campaign with a full sheet. The
+old name-only create path (`ShowAddHero` / name-only `HeroRepository.CreateAsync` in a campaign) is removed.
+
 ## Task 14: Lifecycle — purge, archived cleanup, admin delete, owner-edit guards
 
 **Files:**
