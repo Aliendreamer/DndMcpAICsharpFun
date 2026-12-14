@@ -3,6 +3,8 @@
 @inject ILogger<BuildLinkPanel> Log
 @inject PopularBuildRepository BuildRepo
 @inject BuildFollowService BuildFollow
+@inject BuildRequirementService BuildNeeds
+@inject DndMcpAICsharpFun.Features.Campaigns.HeroRepository Heroes
 
 <div class="hero-move build-link-panel">
     @if (_builds is null)
@@ -28,6 +30,14 @@
         @if (_compare is not null)
         {
             <span class="muted">@(_compare.OffSince is { } lvl ? $"Off build since level {lvl}" : "Matches the build")</span>
+            @if (_needsText.Length > 0)
+            {
+                <span class="muted">@_needsText</span>
+            }
+            @foreach (var message in _missing)
+            {
+                <span class="error" role="status">@message (linking is still allowed)</span>
+            }
         }
         <button type="button" class="btn btn--primary" disabled="@(_busy || _compare is null || !_compare.EditionMatches)" @onclick="LinkAsync">Link</button>
         <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="OnCancel">Cancel</button>
@@ -50,6 +60,8 @@
     private BuildCompare? _compare;
     private bool _busy;
     private string? _error;
+    private string _needsText = "";
+    private IReadOnlyList<string> _missing = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -61,6 +73,8 @@
     {
         _error = null;
         _compare = null;
+        _needsText = "";
+        _missing = [];
         _choice = int.TryParse(e.Value?.ToString(), out var id) ? id : 0;
         if (_choice == 0) return;
         _busy = true;
@@ -68,8 +82,27 @@
         {
             _compare = await BuildFollow.CompareAsync(HeroId, UserId, _choice);
             if (_compare is null) _error = "The build couldn't be compared. Try again.";
+            else if (_builds?.FirstOrDefault(b => b.Id == _choice) is { } build)
+                await LoadNeedsAsync(build);
         }
         finally { _busy = false; }
+    }
+
+    // The build's minimum scores, and where the hero's current scores miss them. Informational: linking is allowed.
+    private async Task LoadNeedsAsync(PopularBuild build)
+    {
+        try
+        {
+            var needs = await BuildNeeds.NeedsAsync(build);
+            _needsText = BuildRequirements.Text(needs);
+            if (needs.Count > 0 && await Heroes.GetForUserAsync(HeroId, UserId) is { } found
+                && found.Hero.LatestSnapshot?.Sheet is { } sheet)
+                _missing = BuildRequirements.Missing(build, needs, sheet);
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Loading the needs of build {BuildId} failed", build.Id);
+        }
     }
 
     private async Task LinkAsync()

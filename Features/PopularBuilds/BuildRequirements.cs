@@ -39,6 +39,23 @@ public static class BuildRequirements
         return NeedsPrefix + string.Join("; ", parts);
     }
 
+    private static readonly string[] AbilityKeys = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+
+    /// <summary>The standard array placed by a build's ability order: the highest value to the first ability, and so on.
+    /// Unknown or repeated entries are ignored; abilities not listed take the remaining values in STR..CHA order.</summary>
+    public static IReadOnlyDictionary<string, int> PlaceStandardArray(IReadOnlyList<string>? order)
+    {
+        var ranked = new List<string>();
+        foreach (var raw in order ?? [])
+            if (AbilityKeys.FirstOrDefault(k => string.Equals(k, raw?.Trim(), StringComparison.OrdinalIgnoreCase)) is { } key
+                && !ranked.Contains(key))
+                ranked.Add(key);
+        ranked.AddRange(AbilityKeys.Where(k => !ranked.Contains(k)));
+        var placed = new Dictionary<string, int>();
+        for (var i = 0; i < ranked.Count; i++) placed[ranked[i]] = AbilityScoreRules.StandardArray[i];
+        return placed;
+    }
+
     /// <summary>One message per distinct unmet requirement, anchored at the build's first multiclass step (the first row
     /// whose class differs from the level-1 class). A later class names itself; the starting class's need is reported
     /// only when no identical requirement was already reported.</summary>

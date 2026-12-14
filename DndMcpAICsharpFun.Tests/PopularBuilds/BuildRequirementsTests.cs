@@ -41,6 +41,40 @@ public sealed class BuildRequirementsTests
     }
 
     [Fact]
+    public void PlaceStandardArray_FullOrder_HighestToFirst()
+    {
+        var placed = BuildRequirements.PlaceStandardArray(["CHA", "CON", "DEX", "WIS", "INT", "STR"]);
+
+        placed["CHA"].Should().Be(15);
+        placed["CON"].Should().Be(14);
+        placed["DEX"].Should().Be(13);
+        placed["WIS"].Should().Be(12);
+        placed["INT"].Should().Be(10);
+        placed["STR"].Should().Be(8);
+    }
+
+    [Fact]
+    public void PlaceStandardArray_PartialOrder_RestFollowStrToChaOrder()
+    {
+        var placed = BuildRequirements.PlaceStandardArray(["cha", "con", "cha", "XYZ"]);
+
+        placed["CHA"].Should().Be(15);
+        placed["CON"].Should().Be(14);
+        placed["STR"].Should().Be(13);
+        placed["DEX"].Should().Be(12);
+        placed["INT"].Should().Be(10);
+        placed["WIS"].Should().Be(8);
+    }
+
+    [Fact]
+    public void PlaceStandardArray_NoOrder_StrToChaDescending()
+    {
+        var placed = BuildRequirements.PlaceStandardArray(null);
+
+        new[] { "STR", "DEX", "CON", "INT", "WIS", "CHA" }.Select(a => placed[a]).Should().Equal(15, 14, 13, 12, 10, 8);
+    }
+
+    [Fact]
     public void Missing_CharismaTooLow_NamesWarlockAtLevel4AndTheScore()
     {
         var needs = BuildRequirements.Needs(Sorlock(), Rules(Charisma));

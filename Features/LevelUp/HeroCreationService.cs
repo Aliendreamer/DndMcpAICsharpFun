@@ -22,7 +22,8 @@ public sealed record CreateResult(long? HeroId, string? Error);
 /// <summary>Builds a practice hero: validates the origin, applies level 1 through the engine, saves hero and snapshot.
 /// Nothing is saved unless every check and the engine step pass.</summary>
 public sealed class HeroCreationService(
-    LevelUpEngine engine, IClassDataSource classes, IOriginData origins, HeroRepository heroes, PopularBuildRepository builds)
+    LevelUpEngine engine, IClassDataSource classes, IOriginData origins, HeroRepository heroes, PopularBuildRepository builds,
+    BuildRequirementService requirements)
 {
     private static readonly string[] GrantKinds = ["Language", "Tool", "Skill", "Feat"];
 
@@ -35,10 +36,12 @@ public sealed class HeroCreationService(
         if (string.IsNullOrWhiteSpace(input.Background)) return Fail("Pick a background");
         if (Alignments.Normalize(input.Alignment) is not { } alignment) return Fail("Pick an alignment");
 
+        PopularBuild? chosenBuild = null;
         if (input.BuildId is { } buildId)
         {
             if (await builds.GetAsync(buildId, ct) is not { } build) return Fail("That build no longer exists");
             if (!BuildEdition.Matches(build, input.Edition)) return Fail($"That build is for {build.Edition}");
+            chosenBuild = build;
         }
 
         if (AbilityScoreRules.Validate(input.ScoreMethod, input.Scores) is { } scoreError) return Fail(scoreError);
@@ -119,6 +122,12 @@ public sealed class HeroCreationService(
         }
 
         var created = result.Sheet;
+        if (chosenBuild is not null)
+        {
+            // The level-1 sheet the hero is about to get: base scores plus the origin increases.
+            var needs = await requirements.NeedsAsync(chosenBuild, ct);
+            if (BuildRequirements.Missing(chosenBuild, needs, created).FirstOrDefault() is { } unmet) return Fail(unmet);
+        }
         created.CurrentHitPoints = created.MaxHitPoints;
         var className = created.Classes.FirstOrDefault()?.Class ?? input.Class;
         var id = await heroes.CreatePracticeAsync(userId, name, input.Edition, created, $"Level 1 ({className} 1)", input.BuildId);

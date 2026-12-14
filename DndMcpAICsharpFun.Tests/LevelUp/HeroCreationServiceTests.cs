@@ -43,8 +43,12 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
             return new ClassData("Fighter", edition, e.GetProperty("fields").Deserialize<ClassFields>()!, []);
         }
 
+        private readonly ClassData _warlock = new("Warlock", DndVersion.Edition2014,
+            JsonSerializer.Deserialize<ClassFields>("""{"multiclassing":{"requirements":{"cha":13}}}""")!, []);
+
         public Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct) =>
-            Task.FromResult(className == "Fighter" ? _fighters[edition] : null);
+            Task.FromResult(className == "Fighter" ? _fighters[edition]
+                : className == "Warlock" && edition == DndVersion.Edition2014 ? _warlock : null);
 
         public Task<SubclassFields?> GetSubclassAsync(string subclass, DndVersion edition, CancellationToken ct) =>
             Task.FromResult<SubclassFields?>(null);
@@ -85,7 +89,42 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
     {
         var data = new FakeClassData();
         return new HeroCreationService(
-            new LevelUpEngine(data, new LevelUpPlanner()), data, new FakeOrigins(), _heroes, new PopularBuildRepository(new TestDb(pg)));
+            new LevelUpEngine(data, new LevelUpPlanner()), data, new FakeOrigins(), _heroes, new PopularBuildRepository(new TestDb(pg)),
+            new BuildRequirementService(data));
+    }
+
+    private async Task<int> AddMulticlassBuildAsync() => await new PopularBuildRepository(new TestDb(pg)).AddAsync(
+        new PopularBuild
+        {
+            Slug = "fighter-lock", Name = "Fighter Lock", Edition = BuildEdition.Text(DndVersion.Edition2014),
+            Classes = ["Fighter", "Warlock"], Summary = "s", HowItWorks = "h",
+            SourceTitle = "t", SourceUrl = "https://example.com/x",
+            Progression = [new(1, "Fighter", 1, "g"), new(2, "Warlock", 1, "g")],
+        }, Ct);
+
+    [Fact]
+    public async Task Create_BuildNeedsCharismaHeroLacks_RefusedNothingSaved()
+    {
+        var buildId = await AddMulticlassBuildAsync();
+
+        var result = await Service().CreateAsync(
+            1, Input(method: "manual", scores: new AbilityScores(15, 13, 14, 8, 12, 10)) with { BuildId = buildId }, Ct);
+
+        result.HeroId.Should().BeNull();
+        result.Error.Should().Contain("Charisma 13");
+        (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_BuildNeedsCharismaHeroHas_Allowed()
+    {
+        var buildId = await AddMulticlassBuildAsync();
+
+        var result = await Service().CreateAsync(
+            1, Input(method: "manual", scores: new AbilityScores(15, 13, 14, 8, 12, 15)) with { BuildId = buildId }, Ct);
+
+        result.Error.Should().BeNull();
+        result.HeroId.Should().NotBeNull();
     }
 
     private async Task<int> AddBuildAsync(string slug, string edition) => await new PopularBuildRepository(new TestDb(pg)).AddAsync(

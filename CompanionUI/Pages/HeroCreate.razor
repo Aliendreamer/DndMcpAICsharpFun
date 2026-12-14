@@ -10,6 +10,7 @@
 @attribute [Authorize]
 @inject HeroCreationService Creation
 @inject PopularBuildRepository BuildRepo
+@inject BuildRequirementService BuildNeeds
 @inject LevelUpEngine Engine
 @inject IClassDataSource ClassData
 @inject IOriginData Origins
@@ -53,6 +54,10 @@
             @if (_buildNotice is not null)
             {
                 <p class="muted" role="status">@_buildNotice</p>
+            }
+            @if (_build is not null && BuildRequirements.Text(_needs) is { Length: > 0 } needsText)
+            {
+                <p class="muted">@needsText</p>
             }
 
             <label>Class
@@ -260,12 +265,19 @@
                 </fieldset>
             }
 
-            @if (_error is not null)
+            @{
+                var unmet = UnmetNeeds();
+            }
+            @foreach (var message in unmet)
+            {
+                <p class="error" role="alert">@message</p>
+            }
+            @if (_error is not null && !unmet.Contains(_error))
             {
                 <p class="error" role="alert">@_error</p>
             }
             <div class="hero-create-actions">
-                <button type="button" class="btn btn--primary" disabled="@(_busy || _planning || _listsLoading || _detailsLoading || _alignment.Length == 0)" @onclick="CreateClickAsync">Create hero</button>
+                <button type="button" class="btn btn--primary" disabled="@(_busy || _planning || _listsLoading || _detailsLoading || _alignment.Length == 0 || unmet.Count > 0)" @onclick="CreateClickAsync">Create hero</button>
                 <a class="btn btn--ghost" href="/heroes">Cancel</a>
             </div>
         </div>
@@ -353,6 +365,39 @@
     private string? _buildNotice;
     private bool _prefillPending;
     private IReadOnlyList<PickDifference>? _confirmDiffs;
+    private IReadOnlyList<ScoreNeed> _needs = [];
+
+    // The level-1 scores the sheet will have (base plus origin increases), checked against the build's needs.
+    private IReadOnlyList<string> UnmetNeeds()
+    {
+        if (_build is null || _needs.Count == 0) return [];
+        var sheet = new CharacterSheet
+        {
+            BaseScores = CurrentScores(),
+            Origin = new HeroOrigin { Increases = BuildIncreases() },
+        };
+        return BuildRequirements.Missing(_build, _needs, sheet);
+    }
+
+    // A chosen build brings its minimum scores and, on the standard array, its ability order.
+    private async Task OnBuildChosenAsync()
+    {
+        _needs = [];
+        if (_build is null) return;
+        try
+        {
+            _needs = await BuildNeeds.NeedsAsync(_build);
+        }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Loading the needs of build {Slug} failed", _build.Slug);
+        }
+        if (_method == "array" && _build.AbilityOrder is { Count: > 0 } order)
+        {
+            var placed = BuildRequirements.PlaceStandardArray(order);
+            for (var i = 0; i < Abilities.Length; i++) _scores[i] = placed[Abilities[i]];
+        }
+    }
 
     private bool UsesPickedIncreases => _edition == DndVersion.Edition2024 || _custom;
 
@@ -395,6 +440,7 @@
             Log.LogError(ex, "Loading builds failed");
             _buildNotice = "The builds can't be loaded right now.";
         }
+        await OnBuildChosenAsync();
         await Task.WhenAll(LoadListsAsync(), ReplanAsync());
     }
 
@@ -780,6 +826,7 @@
         _plan = null;
         _planVersion++;
         _prefillPending = build is not null;
+        await OnBuildChosenAsync();
         await SetBuildClassAndReplanAsync(); // the picker lists only builds of the current edition, so it never changes
     }
 
