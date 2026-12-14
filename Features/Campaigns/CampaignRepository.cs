@@ -58,9 +58,27 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
         ValidateBookKeys(books);
 
         await using var db = await dbf.CreateDbContextAsync();
-        var campaign = new Campaign(0, userId, name, description, time.GetUtcNow().UtcDateTime, setting, edition, books);
-        db.Campaigns.Add(campaign);
-        await db.SaveChangesAsync();
+        var now = time.GetUtcNow().UtcDateTime;
+        var campaign = new Campaign(0, userId, name, description, now, setting, edition, books);
+        // Campaign and its Owner membership land together; the retrying strategy forbids a bare transaction.
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            db.Campaigns.Add(campaign);
+            await db.SaveChangesAsync();
+            db.CampaignMembers.Add(new CampaignMember
+            {
+                CampaignId = campaign.Id,
+                UserId = userId,
+                Role = CampaignRole.Owner,
+                Status = MembershipStatus.Accepted,
+                InvitedAt = now,
+                RespondedAt = now,
+            });
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+        });
         return campaign.Id;
     }
 

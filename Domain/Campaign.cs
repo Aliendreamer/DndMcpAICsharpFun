@@ -27,6 +27,12 @@ public sealed record Campaign(
 
     /// <summary>The table plays with 2024 Bastions (only meaningful for a 2024 campaign).</summary>
     public bool UsesBastions { get; init; }
+
+    /// <summary>Anyone signed in may read the party, heroes, Bastions and Everyone notes without joining.</summary>
+    public bool IsPublic { get; init; }
+
+    /// <summary>Set when the Owner archives the campaign; an archived campaign is read-only.</summary>
+    public DateTime? ArchivedAt { get; init; }
 }
 
 public sealed record CampaignSummary(long Id, long UserId, string Name, string Description, DateTime CreatedAt, int HeroCount);

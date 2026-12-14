@@ -56,6 +56,8 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         var campaign = db.Campaigns.Add(new global::DndMcpAICsharpFun.Domain.Campaign(0, userId, "Camp", "d", now)).Entity;
         await db.SaveChangesAsync(Ct);
+        db.CampaignMembers.Add(new CampaignMember { CampaignId = campaign.Id, UserId = userId, Role = CampaignRole.Owner, Status = MembershipStatus.Accepted, InvitedAt = now, RespondedAt = now });
+        await db.SaveChangesAsync(Ct);
 
         var hero = db.Heroes.Add(new Hero(0, campaign.Id, "Hero", now) { UserId = userId }).Entity;
         var practice = db.Heroes.Add(new Hero(0, null, "Practice", now) { UserId = userId, PracticeEdition = DndVersion.Edition2024 }).Entity;
@@ -100,6 +102,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         await db.BastionHeroes.CountAsync(l => db.Bastions.Any(b => b.Id == l.BastionId && b.UserId == userId)),
         await db.McpApiKeys.CountAsync(x => x.UserId == userId),
         await db.BookReadingPositions.CountAsync(x => x.UserId == userId),
+        await db.CampaignMembers.CountAsync(x => x.UserId == userId),
     ];
 
     [Fact]

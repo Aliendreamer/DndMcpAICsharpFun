@@ -5,6 +5,8 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace DndMcpAICsharpFun.Tests.Campaign;
 
 [Collection("postgres")]
@@ -28,6 +30,23 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         campaigns.Should().HaveCount(2);
         campaigns.Select(c => c.Name).Should().BeEquivalentTo(["Campaign A", "Campaign B"]);
+    }
+
+    [Fact]
+    public async Task CreateAsync_adds_the_owner_membership()
+    {
+        var id = await _repo.CreateAsync(5, "Owned", "");
+
+        await using var db = pg.NewContext();
+        var members = await db.CampaignMembers.Where(m => m.CampaignId == id).ToListAsync(TestContext.Current.CancellationToken);
+        var member = members.Should().ContainSingle().Subject;
+        member.UserId.Should().Be(5);
+        member.Role.Should().Be(CampaignRole.Owner);
+        member.Status.Should().Be(MembershipStatus.Accepted);
+        member.RespondedAt.Should().NotBeNull();
+        var campaign = await db.Campaigns.SingleAsync(c => c.Id == id, TestContext.Current.CancellationToken);
+        campaign.IsPublic.Should().BeFalse();
+        campaign.ArchivedAt.Should().BeNull();
     }
 
     [Fact]

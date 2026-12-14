@@ -23,6 +23,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ChatTurn> ChatTurns => Set<ChatTurn>();
     public DbSet<ChatNotes> ChatNotes => Set<ChatNotes>();
     public DbSet<Note> Notes => Set<Note>();
+    public DbSet<CampaignMember> CampaignMembers => Set<CampaignMember>();
     public DbSet<StructuredTable> StructuredTables => Set<StructuredTable>();
     public DbSet<StructuredTableRow> StructuredTableRows => Set<StructuredTableRow>();
     public DbSet<ChoiceSetRow> ChoiceSetRows => Set<ChoiceSetRow>();
@@ -246,6 +247,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<Note>(e =>
         {
             e.HasIndex(n => n.CampaignId);
+            e.Property(n => n.Visibility).HasConversion<string>().HasMaxLength(16)
+                .HasDefaultValue(NoteVisibility.Dms);
+        });
+
+        modelBuilder.Entity<CampaignMember>(e =>
+        {
+            e.HasKey(m => new { m.CampaignId, m.UserId });
+            e.HasIndex(m => m.UserId);
+            e.Property(m => m.Role).HasConversion<string>().HasMaxLength(16);
+            e.Property(m => m.Status).HasConversion<string>().HasMaxLength(16);
+            e.HasOne<Campaign>().WithMany().HasForeignKey(m => m.CampaignId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // The *Json columns below are read/written only as whole blobs (deserialized in the app), never

@@ -33,6 +33,7 @@ public sealed class UserPurgeService(
         typeof(Bastion),
         typeof(Hero),
         typeof(Campaign),
+        typeof(CampaignMember), // real purge logic arrives with the membership service
         typeof(User),
         // Removed through the FK cascade from the user row.
         typeof(McpApiKey),

@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214211932_AppRoleGrants";
+    public override string LastMigrationId => "20261214214049_CampaignMembers";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -232,6 +232,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<DateTime?>("ArchivedAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -241,6 +244,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("Edition")
                     .HasColumnType("integer");
+
+                b.Property<bool>("IsPublic")
+                    .HasColumnType("boolean");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -298,6 +304,37 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("CampaignId", "UserId", "CreatedAt");
 
                 b.ToTable("CampaignLogEntries");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignMember", b =>
+            {
+                b.Property<long>("CampaignId")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("UserId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("InvitedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("RespondedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.HasKey("CampaignId", "UserId");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("CampaignMembers");
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.ChatNotes", b =>
@@ -636,6 +673,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<long>("UserId")
                     .HasColumnType("bigint");
+
+                b.Property<string>("Visibility")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("Dms");
 
                 b.HasKey("Id");
 
@@ -1083,6 +1127,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("DndMcpAICsharpFun.Domain.User", null)
                     .WithMany()
                     .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignMember", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
+                    .WithMany()
+                    .HasForeignKey("CampaignId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
