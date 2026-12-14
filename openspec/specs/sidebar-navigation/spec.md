@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change nav-active-highlight. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Sidebar highlights the active route
 The sidebar SHALL render navigation links for Chat, Campaigns, Heroes, and Scratchpad, and SHALL visually highlight the link corresponding to the current route.
 
@@ -32,3 +34,17 @@ The sidebar SHALL display the signed-in user's name.
 - **WHEN** an authenticated user views any page with the sidebar
 - **THEN** their display name is shown in the sidebar
 
+### Requirement: Admin link for admins
+
+The sidebar SHALL show an "Admin" link to `/admin` only to users holding `dnd-admin`, in place of the former "Review"
+link. It SHALL stay active on every `/admin/...` route.
+
+#### Scenario: Admin sees the link
+
+- **WHEN** an admin views any page
+- **THEN** the sidebar shows "Admin" and no separate "Review" link
+
+#### Scenario: Player does not
+
+- **WHEN** a user without `dnd-admin` views any page
+- **THEN** the sidebar shows no Admin link
