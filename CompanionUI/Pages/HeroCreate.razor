@@ -17,15 +17,25 @@
 @inject DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog EquipmentCat
 @inject ILanguageCatalog LanguageCat
 @inject NavigationManager Nav
+@inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess CampaignAccess
+@inject DndMcpAICsharpFun.Features.Campaigns.CampaignRepository CampaignRepo
+@inject DndMcpAICsharpFun.Features.Campaigns.HeroRepository HeroRepo
 @inject ILogger<HeroCreate> Log
 
-<PageTitle>New practice hero</PageTitle>
+<PageTitle>@(_campaignName is null ? "New practice hero" : "New hero")</PageTitle>
 
 <div class="hero-create">
     <div class="hero-create-head">
-        <Breadcrumbs Items="@([("Heroes", "/heroes"), ("New practice hero", null)])" />
-        <h1>New practice hero</h1>
-        <p class="muted">Build a level 1 hero outside any campaign. Move it into a campaign of the same edition later.</p>
+        <Breadcrumbs Items="@([("Heroes", "/heroes"), (_campaignName is null ? "New practice hero" : "New hero", null)])" />
+        <h1>@(_campaignName is null ? "New practice hero" : "New hero")</h1>
+        @if (_campaignName is null)
+        {
+            <p class="muted">Build a level 1 hero outside any campaign. Move it into a campaign of the same edition later.</p>
+        }
+        else
+        {
+            <p class="muted">Build a level 1 hero for @_campaignName. It joins the campaign when it is created.</p>
+        }
     </div>
 
     <div class="hero-create-layout">
@@ -34,7 +44,7 @@
                 <input type="text" @bind="_name" @bind:event="oninput" maxlength="80" disabled="@_busy" />
             </label>
             <label>Edition
-                <select value="@_editionText" disabled="@(_busy || _build is not null)" @onchange="OnEditionChangedAsync">
+                <select value="@_editionText" disabled="@(_busy || _build is not null || _campaignId is not null)" @onchange="OnEditionChangedAsync">
                     <option value="@BuildEdition.Text2024">@BuildEdition.Text2024</option>
                     <option value="@BuildEdition.Text2014">@BuildEdition.Text2014</option>
                 </select>
@@ -279,7 +289,7 @@
             }
             <div class="hero-create-actions">
                 <button type="button" class="btn btn--primary" disabled="@(_busy || _planning || _listsLoading || _detailsLoading || _alignment.Length == 0 || unmet.Count > 0)" @onclick="CreateClickAsync">Create hero</button>
-                <a class="btn btn--ghost" href="/heroes">Cancel</a>
+                <a class="btn btn--ghost" href="@(_campaignId is long cid ? $"/campaigns/{cid}" : "/heroes")">Cancel</a>
             </div>
         </div>
 
@@ -377,6 +387,12 @@
 
     [SupplyParameterFromQuery(Name = "build")] public string? BuildSlug { get; set; }
 
+    // A campaign the new hero joins when created; its edition is the hero's edition. Ignored when the user may not bring a hero there.
+    [SupplyParameterFromQuery(Name = "campaign")] public long? CampaignParam { get; set; }
+
+    private long? _campaignId;
+    private string? _campaignName;
+
     private IReadOnlyList<PopularBuild> _allBuilds = [];
     private PopularBuild? _build;
     private string? _buildNotice;
@@ -428,6 +444,7 @@
     {
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        await LoadCampaignAsync();
         _class = MulticlassRules.KnownClassesFor(_edition)[0];
         try
         {
@@ -435,7 +452,12 @@
             if (!string.IsNullOrWhiteSpace(BuildSlug))
             {
                 var build = await BuildRepo.GetBySlugAsync(BuildSlug);
-                if (build is not null && BuildEdition.TryParse(build.Edition, out var edition))
+                if (build is not null && BuildEdition.TryParse(build.Edition, out var edition)
+                    && _campaignId is not null && edition != _edition)
+                {
+                    _buildNotice = "That build is for a different edition than the campaign.";
+                }
+                else if (build is not null && BuildEdition.TryParse(build.Edition, out edition))
                 {
                     _build = build;
                     _edition = edition;
@@ -460,6 +482,27 @@
         }
         await OnBuildChosenAsync();
         await Task.WhenAll(LoadListsAsync(), ReplanAsync());
+    }
+
+    // The hero's edition follows the campaign's. A campaign the user cannot bring a hero to (not a member, a Viewer, archived) is ignored.
+    private async Task LoadCampaignAsync()
+    {
+        if (CampaignParam is not long id) return;
+        try
+        {
+            var access = await CampaignAccess.ForAsync(id, _userId);
+            if (access is not { CanUseInChat: true, IsArchived: false }) return;
+            var campaign = await CampaignRepo.GetByIdAsync(id, _userId);
+            if (campaign is null) return;
+            _campaignId = id;
+            _campaignName = campaign.Name;
+            _edition = access.Edition;
+            _editionText = BuildEdition.Text(_edition);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Loading campaign {CampaignId} for a new hero failed", id);
+        }
     }
 
     private AbilityScores CurrentScores() => new(_scores[0], _scores[1], _scores[2], _scores[3], _scores[4], _scores[5]);
@@ -940,6 +983,23 @@
 
     private Task CreateClickAsync() => CreateAsync(skipConfirm: false);
 
+    // With a campaign the new hero is moved in and opened there; if the move fails the hero stays a practice hero and opens as one.
+    private async Task<string> DestinationAsync(long heroId)
+    {
+        if (_campaignId is not long campaignId) return $"/heroes/{heroId}";
+        try
+        {
+            var moved = await HeroRepo.MoveToCampaignAsync(heroId, campaignId, _userId);
+            if (moved == DndMcpAICsharpFun.Features.Campaigns.MoveResult.Moved) return $"/campaigns/{campaignId}/heroes/{heroId}";
+            Log.LogWarning("Moving new hero {HeroId} into campaign {CampaignId} returned {Result}", heroId, campaignId, moved);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Moving new hero {HeroId} into campaign {CampaignId} failed", heroId, campaignId);
+        }
+        return $"/heroes/{heroId}";
+    }
+
     private async Task CreateAsync(bool skipConfirm)
     {
         if (_busy) return;
@@ -975,7 +1035,7 @@
             var result = await Creation.CreateAsync(_userId, input, default);
             if (result.HeroId is long id)
             {
-                Nav.NavigateTo($"/heroes/{id}");
+                Nav.NavigateTo(await DestinationAsync(id));
                 return;
             }
             _error = result.Error ?? "The hero couldn't be created.";

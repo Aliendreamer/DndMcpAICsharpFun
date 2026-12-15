@@ -12,13 +12,15 @@
 @inject HeroRepository HeroRepo
 @inject NoteRepository NoteRepo
 @inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
+@inject DndMcpAICsharpFun.Features.Campaigns.Members.CampaignMemberService MemberSvc
+@inject ILogger<CampaignDetail> Log
 @inject DndMcpAICsharpFun.Features.Bastions.BastionService BastionSvc
 @inject TimeProvider Time
 @inject NavigationManager Nav
 
 <PageTitle>@(_campaign?.Name ?? "Campaign")</PageTitle>
 
-@if (_campaign is null)
+@if (_campaign is null || _model is null)
 {
     <p>Loading...</p>
 }
@@ -28,8 +30,35 @@ else
         <Breadcrumbs Items="@([("Campaigns", "/campaigns"), (_campaign.Name, null)])" />
         <div class="page-head">
             <h1>@_campaign.Name</h1>
-            <p class="run-session"><a class="button" href="/campaigns/@Id/table">▶ Run session</a></p>
+            <p class="run-session">
+                @if (_model.CanOpenTable)
+                {
+                    <a class="button" href="/campaigns/@Id/table">▶ Run session</a>
+                }
+                @if (_model.CanLeave && !_model.LeaveConfirming)
+                {
+                    <button type="button" class="btn btn--danger" @onclick="_model.AskLeave">Leave campaign</button>
+                }
+                @if (_model.LeaveConfirming)
+                {
+                    <span class="muted">Leave this campaign? Your heroes and Bastions in it go back to you.</span>
+                    <button type="button" class="btn btn--danger" @onclick="LeaveAsync">Leave</button>
+                    <button type="button" class="btn btn--ghost" @onclick="_model.CancelLeave">Cancel</button>
+                }
+            </p>
         </div>
+        @if (_model.ShowArchivedBanner)
+        {
+            <p class="error archived-banner" role="status">@CampaignDetailModel.ArchivedBanner</p>
+        }
+        @if (_model.PublicNotice is { } publicNotice)
+        {
+            <p class="muted public-line">@publicNotice</p>
+        }
+        @if (_model.Notice is { } notice)
+        {
+            <p class="error" role="alert">@notice</p>
+        }
         @if (!string.IsNullOrEmpty(_campaign.Description))
         {
             <p class="campaign-desc">@_campaign.Description</p>
@@ -41,9 +70,9 @@ else
             <p class="error">No rulebooks for this edition are selected — rules answers will have nothing to draw on.</p>
         }
 
-        <PageTabs Tabs="Tabs" Active="@ActiveTab" ActiveChanged="t => _tab = t" />
+        <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="t => _tab = t" />
 
-        @if (ActiveTab == PartyTab)
+        @if (ActiveTab == CampaignDetailModel.PartyTab)
         {
             <div class="entity-grid party-grid">
                 @foreach (var hero in _heroes)
@@ -58,38 +87,55 @@ else
                         }
                     </a>
                 }
-                @if (_showAddHero)
+                @if (_model.CanAddHero)
                 {
-                    <div class="add-hero-form party-add">
-                        <input @bind="_newHeroName" placeholder="Hero name" />
-                        @if (!string.IsNullOrEmpty(_addHeroError))
-                        {
-                            <p class="error">@_addHeroError</p>
-                        }
-                        <button @onclick="AddHeroAsync">Add</button>
-                        <button @onclick="CancelAddHero">Cancel</button>
-                    </div>
-                }
-                else
-                {
-                    <button class="entity-card add-card" @onclick="ShowAddHero">+ Add hero</button>
+                    @if (_showAddHero)
+                    {
+                        <div class="entity-card add-card party-add">
+                            <span class="entity-card-name">+ Add hero</span>
+                            @if (_model.PracticeHeroes.Count == 0)
+                            {
+                                <span class="muted">No free hero of this edition.</span>
+                            }
+                            else
+                            {
+                                <select @bind="_addHeroId">
+                                    <option value="0">Pick one of your heroes</option>
+                                    @foreach (var h in _model.PracticeHeroes)
+                                    {
+                                        <option value="@h.Id">@h.Name</option>
+                                    }
+                                </select>
+                                <span class="card-actions"><button type="button" class="btn btn--primary" disabled="@(_addHeroId == 0)" @onclick="AddHeroAsync">Add</button></span>
+                            }
+                            <a class="btn btn--ghost" href="@_model.CreateHeroHref">Create a new hero</a>
+                            <span class="card-actions"><button type="button" class="btn btn--ghost" @onclick="CancelAddHero">Cancel</button></span>
+                        </div>
+                    }
+                    else
+                    {
+                        <button class="entity-card add-card" @onclick="ShowAddHeroAsync">+ Add hero</button>
+                    }
                 }
             </div>
         }
-        else if (ActiveTab == BastionsTab)
+        else if (ActiveTab == CampaignDetailModel.BastionsTab)
         {
             <div class="campaign-tab">
-                <label class="checkbox-label">
-                    <input type="checkbox" checked="@_campaign.UsesBastions" @onchange="OnUsesBastionsChangedAsync" />
-                    This campaign uses Bastions
-                </label>
+                @if (_model.CanEditSettings)
+                {
+                    <label class="checkbox-label">
+                        <input type="checkbox" checked="@_campaign.UsesBastions" @onchange="OnUsesBastionsChangedAsync" />
+                        This campaign uses Bastions
+                    </label>
+                }
                 @if (!string.IsNullOrEmpty(_bastionError))
                 {
                     <p class="error">@_bastionError</p>
                 }
                 @if (!_campaign.UsesBastions)
                 {
-                    <p class="muted">Turns are off — tick 'This campaign uses Bastions' above.</p>
+                    <p class="muted">Turns are off@(_model.CanEditSettings ? " — tick 'This campaign uses Bastions' above." : ".")</p>
                 }
                 <div class="entity-grid">
                     @foreach (var b in _bastions)
@@ -101,7 +147,10 @@ else
                                 Special @b.SpecialUsed / @b.SpecialTotal@(b.SpecialFlagged > 0 ? $" · {b.SpecialFlagged} flagged" : "")
                                 · Day @b.Day · Stores @b.StoreItems
                             </span>
-                            @if (_removing == b.Id)
+                            @if (!_model.CanAddBastion)
+                            {
+                            }
+                            else if (_removing == b.Id)
                             {
                                 <span class="entity-card-meta">Remove @b.Name from this campaign? The Bastion, its heroes, facilities, Stores and turn log are kept; its Turns tab hides.</span>
                                 <span class="card-actions">
@@ -115,6 +164,8 @@ else
                             }
                         </div>
                     }
+                    @if (_model.CanAddBastion)
+                    {
                     <div class="entity-card add-card">
                         <span class="entity-card-name">+ Add Bastion</span>
                         @if (_attachable.Count == 0)
@@ -138,10 +189,11 @@ else
                         <input @bind="_newBastionName" placeholder="Bastion name" maxlength="@DndMcpAICsharpFun.Features.Bastions.BastionService.MaxNameLength" />
                         <span class="card-actions"><button type="button" class="btn btn--primary" @onclick="CreateBastionAsync">Create</button></span>
                     </div>
+                    }
                 </div>
             </div>
         }
-        else if (ActiveTab == NotesTab)
+        else if (ActiveTab == CampaignDetailModel.NotesTab)
         {
         <div class="campaign-tab">
         <div class="notes-list">
@@ -152,6 +204,14 @@ else
                     {
                         <input @bind="_editTitle" placeholder="Title" />
                         <textarea @bind="_editContent" placeholder="Write a note..." rows="3"></textarea>
+                        <label>Visible to
+                            <select @bind="_editVisibility">
+                                @foreach (var v in CampaignDetailModel.NoteVisibilities)
+                                {
+                                    <option value="@v">@CampaignDetailModel.VisibilityLabel(v)</option>
+                                }
+                            </select>
+                        </label>
                         @if (!string.IsNullOrEmpty(_editNoteError))
                         {
                             <p class="error">@_editNoteError</p>
@@ -163,10 +223,14 @@ else
                     {
                         <div class="note-head">
                             <strong>@note.Title</strong>
-                            <span class="note-actions">
-                                <button class="note-edit" title="Edit" @onclick="() => BeginEditNote(note)">✎</button>
-                                <button class="note-del" title="Delete" @onclick="() => DeleteNoteAsync(note.Id)">✕</button>
-                            </span>
+                            <span class="chip">@CampaignDetailModel.VisibilityLabel(note.Visibility)</span>
+                            @if (_model.CanWriteNotes && note.UserId == _userId)
+                            {
+                                <span class="note-actions">
+                                    <button class="note-edit" title="Edit" @onclick="() => BeginEditNote(note)">✎</button>
+                                    <button class="note-del" title="Delete" @onclick="() => DeleteNoteAsync(note.Id)">✕</button>
+                                </span>
+                            }
                         </div>
                         <p class="note-body">@note.Content</p>
                         <span class="note-time">@note.UpdatedAt.ToString("yyyy-MM-dd HH:mm")</span>
@@ -184,6 +248,14 @@ else
             <div class="add-note-form">
                 <input @bind="_noteTitle" placeholder="Title" />
                 <textarea @bind="_noteContent" placeholder="Write a note..." rows="3"></textarea>
+                <label>Visible to
+                    <select @bind="_noteVisibility">
+                        @foreach (var v in CampaignDetailModel.NoteVisibilities)
+                        {
+                            <option value="@v">@CampaignDetailModel.VisibilityLabel(v)</option>
+                        }
+                    </select>
+                </label>
                 @if (!string.IsNullOrEmpty(_addNoteError))
                 {
                     <p class="error">@_addNoteError</p>
@@ -192,10 +264,63 @@ else
                 <button @onclick="CancelAddNote">Cancel</button>
             </div>
         }
-        else
+        else if (_model.CanWriteNotes)
         {
-            <button @onclick="() => _showAddNote = true">+ Add Note</button>
+            <button @onclick="BeginAddNote">+ Add Note</button>
         }
+        </div>
+        }
+        else if (ActiveTab == CampaignDetailModel.MembersTab)
+        {
+        <div class="campaign-tab members-tab">
+            @if (_model.CanManageMembers)
+            {
+                <div class="invite-form">
+                    <input type="email" @bind="_inviteEmail" placeholder="Email of an existing account" />
+                    <select @bind="_inviteRole">
+                        @foreach (var r in CampaignDetailModel.InviteRoles)
+                        {
+                            <option value="@r">@CampaignDetailModel.RoleLabel(r)</option>
+                        }
+                    </select>
+                    <button type="button" class="btn btn--primary" @onclick="InviteAsync">Invite</button>
+                </div>
+                @if (_model.IsPublic)
+                {
+                    <p class="muted">This campaign is public: everyone signed in can see its party and shared notes.</p>
+                }
+            }
+            <ul class="member-list">
+                @foreach (var m in _model.Members)
+                {
+                    <li class="member-row">
+                        <span class="member-name">@m.Username</span>
+                        <span class="chip role-chip">@CampaignDetailModel.RoleLabel(m.Role)</span>
+                        @if (m.Status == MembershipStatus.Invited)
+                        {
+                            <span class="muted">invited</span>
+                        }
+                        @if (_model.CanManageMembers && m.Role != CampaignRole.Owner)
+                        {
+                            <select value="@m.Role" @onchange="e => ChangeRoleAsync(m.UserId, e)">
+                                @foreach (var r in CampaignDetailModel.InviteRoles)
+                                {
+                                    <option value="@r">@CampaignDetailModel.RoleLabel(r)</option>
+                                }
+                            </select>
+                            @if (_model.RemoveConfirmId == m.UserId)
+                            {
+                                <button type="button" class="btn btn--danger" @onclick="() => RemoveAsync(m.UserId)">Confirm remove</button>
+                                <button type="button" class="btn btn--ghost" @onclick="_model.CancelRemove">Cancel</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn--danger" @onclick="() => _model.AskRemove(m.UserId)">Remove</button>
+                            }
+                        }
+                    </li>
+                }
+            </ul>
         </div>
         }
         else
@@ -251,6 +376,19 @@ else
                 </div>
             </div>
 
+            <label class="checkbox-label">
+                <input type="checkbox" checked="@_model.IsPublic" @onchange="OnPublicChangedAsync" />
+                Public campaign (everyone signed in can see its party and shared notes)
+            </label>
+            @if (_model.PublicConfirming)
+            {
+                <div class="confirm-box" role="alertdialog">
+                    <p>@CampaignDetailModel.PublicConfirmText</p>
+                    <button type="button" class="btn btn--primary" @onclick="ConfirmPublicAsync">Make public</button>
+                    <button type="button" class="btn btn--ghost" @onclick="CancelPublic">Cancel</button>
+                </div>
+            }
+
             <p class="muted">Rules from: @CampaignScopeDisplay.Mechanics(Scope) · Lore from: @CampaignScopeDisplay.Lore(Scope)</p>
         </div>
         }
@@ -260,28 +398,25 @@ else
 @code {
     [Parameter] public long Id { get; set; }
 
-    private const string PartyTab = "Party";
-    private const string NotesTab = "Notes";
-    private const string BastionsTab = "Bastions";
-    private const string SettingsTab = "Settings & books";
+    private string _tab = CampaignDetailModel.PartyTab;
 
-    private string _tab = PartyTab;
+    private bool BastionsAvailable => _model?.BastionsAvailable ?? false;
 
-    private bool BastionsAvailable => _campaign?.Edition == DndVersion.Edition2024;
-
-    // Bastions are 2024 rules: the tab disappears (and the page falls back to Party) when the edition is not 2024.
-    private string[] Tabs => BastionsAvailable ? [PartyTab, NotesTab, BastionsTab, SettingsTab] : [PartyTab, NotesTab, SettingsTab];
-
-    private string ActiveTab => _tab == BastionsTab && !BastionsAvailable ? PartyTab : _tab;
+    // A tab the role may not see (or Bastions on a non-2024 campaign) falls back to Party.
+    private string ActiveTab => _model is not null && _model.Tabs.Contains(_tab) ? _tab : CampaignDetailModel.PartyTab;
+    private CampaignDetailModel? _model;
     private Campaign? _campaign;
+    private long _addHeroId;
+    private string _inviteEmail = "";
+    private CampaignRole _inviteRole = CampaignRole.Player;
+    private NoteVisibility _noteVisibility;
+    private NoteVisibility _editVisibility;
     private List<Hero> _heroes = [];
     private long _userId;
     private DndVersion _edition;
     private HashSet<string> _bookKeys = [];
     private string _booksError = "";
     private bool _showAddHero;
-    private string _newHeroName = "";
-    private string _addHeroError = "";
 
     private List<DndMcpAICsharpFun.Features.Bastions.BastionSummary> _bastions = [];
     private List<DndMcpAICsharpFun.Features.Bastions.AttachableBastion> _attachable = [];
@@ -307,12 +442,16 @@ else
     {
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-        _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
-        if (_campaign is null)
+        var access = await Access.ForAsync(Id, _userId);
+        _campaign = access is { CanSee: true } ? await CampaignRepo.GetByIdAsync(Id, _userId) : null;
+        if (_campaign is null || access is null)
         {
             Nav.NavigateTo("/campaigns");
             return;
         }
+        _model = new CampaignDetailModel(access, new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc), _userId, Log);
+        _noteVisibility = _model.DefaultNoteVisibility;
+        await _model.LoadMembersAsync(CancellationToken.None);
         _edition = _campaign.Edition;
         _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
         _heroes = await HeroRepo.GetByCampaignAsync(Id, _userId);
@@ -423,18 +562,51 @@ else
     private CampaignScope Scope => CampaignScopeResolver.Resolve(
         new Campaign(0, _userId, "", "", Time.GetUtcNow().UtcDateTime, null, _edition, _bookKeys.ToList()));
 
-    private void ShowAddHero() => _showAddHero = true;
-    private void CancelAddHero() { _showAddHero = false; _addHeroError = ""; }
+    private async Task ShowAddHeroAsync()
+    {
+        _showAddHero = true;
+        _addHeroId = 0;
+        await _model!.LoadPracticeHeroesAsync(CancellationToken.None);
+    }
+
+    private void CancelAddHero() => _showAddHero = false;
 
     private async Task AddHeroAsync()
     {
-        if (string.IsNullOrWhiteSpace(_newHeroName))
-        {
-            _addHeroError = "Name is required.";
-            return;
-        }
-        var heroId = await HeroRepo.CreateAsync(Id, _newHeroName.Trim());
-        Nav.NavigateTo($"/campaigns/{Id}/heroes/{heroId}");
+        if (_addHeroId == 0) return;
+        if (await _model!.AddHeroAsync(_addHeroId, CancellationToken.None))
+            Nav.NavigateTo($"/campaigns/{Id}/heroes/{_addHeroId}");
+    }
+
+    private async Task LeaveAsync()
+    {
+        if (await _model!.LeaveAsync(CancellationToken.None)) Nav.NavigateTo("/campaigns");
+    }
+
+    private async Task InviteAsync()
+    {
+        await _model!.InviteAsync(_inviteEmail, _inviteRole, CancellationToken.None);
+        _inviteEmail = "";
+    }
+
+    private async Task ChangeRoleAsync(long memberId, ChangeEventArgs e)
+    {
+        if (Enum.TryParse<CampaignRole>(e.Value as string, out var role))
+            await _model!.ChangeRoleAsync(memberId, role, CancellationToken.None);
+    }
+
+    private Task RemoveAsync(long memberId) => _model!.RemoveAsync(memberId, CancellationToken.None);
+
+    private Task OnPublicChangedAsync(ChangeEventArgs e) => _model!.SetPublicRequestAsync(e.Value is true, CancellationToken.None);
+
+    private Task ConfirmPublicAsync() => _model!.ConfirmPublicAsync(CancellationToken.None);
+
+    private void CancelPublic() => _model!.CancelPublic();
+
+    private void BeginAddNote()
+    {
+        _noteVisibility = _model!.DefaultNoteVisibility;
+        _showAddNote = true;
     }
 
     private void CancelAddNote() { _showAddNote = false; _noteTitle = ""; _noteContent = ""; _addNoteError = ""; }
@@ -446,8 +618,7 @@ else
             _addNoteError = "Title is required.";
             return;
         }
-        var role = (await Access.ForAsync(Id, _userId))?.Role ?? CampaignRole.Player;
-        await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim(), NoteRepository.DefaultVisibilityFor(role));
+        await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim(), _noteVisibility);
         _notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
         CancelAddNote();
     }
@@ -463,6 +634,7 @@ else
         _editingNoteId = note.Id;
         _editTitle = note.Title;
         _editContent = note.Content;
+        _editVisibility = note.Visibility;
         _editNoteError = "";
     }
 
@@ -481,8 +653,7 @@ else
             _editNoteError = "Title is required.";
             return;
         }
-        var existing = _notes.FirstOrDefault(n => n.Id == noteId);
-        await NoteRepo.UpdateAsync(noteId, Id, _userId, _editTitle.Trim(), _editContent.Trim(), existing?.Visibility ?? NoteVisibility.Dms);
+        await NoteRepo.UpdateAsync(noteId, Id, _userId, _editTitle.Trim(), _editContent.Trim(), _editVisibility);
         _notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
         CancelEditNote();
     }

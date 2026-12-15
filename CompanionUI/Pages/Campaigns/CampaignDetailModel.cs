@@ -1,0 +1,381 @@
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Members;
+
+using TableKind = DndMcpAICsharpFun.Features.Campaigns.Access.CampaignTable;
+
+namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
+
+/// <summary>What the campaign page, the hero move-in list and the Add-hero picker read and change; the real one wraps the repositories and the member service.</summary>
+public interface ICampaignDetailSource
+{
+    Task<IReadOnlyList<MemberView>> MembersAsync(long campaignId, long userId, CancellationToken ct);
+    Task<InviteResult> InviteAsync(long campaignId, long ownerId, string email, CampaignRole role, CancellationToken ct);
+    Task<bool> ChangeRoleAsync(long campaignId, long ownerId, long memberId, CampaignRole role, CancellationToken ct);
+    Task<bool> RemoveAsync(long campaignId, long ownerId, long memberId, CancellationToken ct);
+    Task<bool> LeaveAsync(long campaignId, long userId, CancellationToken ct);
+    Task<IReadOnlyList<Hero>> PracticeHeroesAsync(long userId, DndVersion edition, CancellationToken ct);
+    Task<MoveResult> MoveHeroInAsync(long heroId, long campaignId, long userId, CancellationToken ct);
+    Task<bool> SetPublicAsync(long campaignId, long ownerId, bool isPublic, CancellationToken ct);
+    Task<IReadOnlyList<CampaignSummary>> MovableTargetsAsync(long userId, DndVersion edition, CancellationToken ct);
+}
+
+public sealed class CampaignDetailSource(
+    CampaignRepository campaigns, HeroRepository heroes, CampaignMemberService members) : ICampaignDetailSource
+{
+    public Task<IReadOnlyList<MemberView>> MembersAsync(long campaignId, long userId, CancellationToken ct) =>
+        members.ListAsync(campaignId, userId, ct);
+
+    public Task<InviteResult> InviteAsync(long campaignId, long ownerId, string email, CampaignRole role, CancellationToken ct) =>
+        members.InviteAsync(campaignId, ownerId, email, role, ct);
+
+    public Task<bool> ChangeRoleAsync(long campaignId, long ownerId, long memberId, CampaignRole role, CancellationToken ct) =>
+        members.ChangeRoleAsync(campaignId, ownerId, memberId, role, ct);
+
+    public Task<bool> RemoveAsync(long campaignId, long ownerId, long memberId, CancellationToken ct) =>
+        members.RemoveAsync(campaignId, ownerId, memberId, ct);
+
+    public Task<bool> LeaveAsync(long campaignId, long userId, CancellationToken ct) =>
+        members.LeaveAsync(campaignId, userId, ct);
+
+    public async Task<IReadOnlyList<Hero>> PracticeHeroesAsync(long userId, DndVersion edition, CancellationToken ct) =>
+        await heroes.GetPracticeHeroesAsync(userId, edition);
+
+    public Task<MoveResult> MoveHeroInAsync(long heroId, long campaignId, long userId, CancellationToken ct) =>
+        heroes.MoveToCampaignAsync(heroId, campaignId, userId);
+
+    public Task<bool> SetPublicAsync(long campaignId, long ownerId, bool isPublic, CancellationToken ct) =>
+        campaigns.SetPublicAsync(campaignId, ownerId, isPublic);
+
+    public async Task<IReadOnlyList<CampaignSummary>> MovableTargetsAsync(long userId, DndVersion edition, CancellationToken ct) =>
+        await campaigns.GetMovableTargetsAsync(userId, edition);
+}
+
+/// <summary>
+/// The decisions of the campaign page (tabs per role, which write controls show, archived and public lines, note
+/// visibility, members, leave, Add hero), kept out of the markup so they can be unit-tested.
+/// </summary>
+public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDetailSource source, long userId, ILogger? logger = null)
+{
+    public const string ArchivedBanner = "Archived — its DM's account was removed.";
+    public const string PublicLine = "This campaign is public.";
+    public const string PublicConfirmText = "Everyone signed in will be able to see this campaign's party and shared notes.";
+    public const string FailureNotice = "Something went wrong — try again.";
+
+    public const string PartyTab = "Party";
+    public const string NotesTab = "Notes";
+    public const string BastionsTab = "Bastions";
+    public const string MembersTab = "Members";
+    public const string SettingsTab = "Settings & books";
+
+    private CampaignAccessInfo _access = access;
+
+    public static readonly CampaignRole[] InviteRoles = [CampaignRole.CoDm, CampaignRole.Player, CampaignRole.Viewer];
+    public static readonly NoteVisibility[] NoteVisibilities = [NoteVisibility.Private, NoteVisibility.Dms, NoteVisibility.Everyone];
+
+    public IReadOnlyList<MemberView> Members { get; private set; } = [];
+    public IReadOnlyList<Hero> PracticeHeroes { get; private set; } = [];
+    public string? Notice { get; private set; }
+    public long? RemoveConfirmId { get; private set; }
+    public bool LeaveConfirming { get; private set; }
+    public bool PublicConfirming { get; private set; }
+
+    public CampaignRole? Role => _access.Role;
+    public bool IsArchived => _access.IsArchived;
+    public bool IsPublic => _access.IsPublic;
+    public DndVersion Edition => _access.Edition;
+
+    /// <summary>Swaps in a freshly read access answer (after the visibility switch, say).</summary>
+    public void Update(CampaignAccessInfo access) => _access = access;
+
+    public bool ShowArchivedBanner => _access.IsArchived;
+
+    /// <summary>The line members see while the campaign is public (R11); a public watcher is not a member and sees none.</summary>
+    public string? PublicNotice => _access.IsPublic && _access.Role is not null ? PublicLine : null;
+
+    public bool BastionsAvailable => _access.Edition == DndVersion.Edition2024;
+
+    public bool CanSeeMembers => _access.Role is CampaignRole.Owner or CampaignRole.CoDm || _access.IsAdmin;
+
+    /// <summary>Invite, change roles, remove: the Owner of a live campaign. A Co-DM reads the list only.</summary>
+    public bool CanManageMembers => _access.Role == CampaignRole.Owner && !_access.IsArchived;
+
+    /// <summary>Settings, books, edition and the visibility switch.</summary>
+    public bool CanEditSettings => _access.Role == CampaignRole.Owner && !_access.IsArchived;
+
+    public bool CanAddHero => _access.CanEdit(TableKind.Heroes, RowOwner.Self);
+
+    public bool CanAddBastion =>
+        CampaignPermissions.Allows(_access.Viewer, TableKind.Bastions, CampaignAction.Create, RowOwner.Self, _access.IsArchived);
+
+    public bool CanChangeBastions => _access.CanEdit(TableKind.Bastions, RowOwner.CampaignOwner);
+
+    public bool CanWriteNotes => CampaignPermissions.CanWriteNote(_access.Viewer, RowOwner.Self, _access.IsArchived);
+
+    /// <summary>Any member but the Owner may leave, even from an archived campaign.</summary>
+    public bool CanLeave => _access.Role is not null && _access.Role != CampaignRole.Owner;
+
+    /// <summary>The game table opens for anyone who may see the campaign; what it shows depends on the role (<see cref="CampaignTableModel"/>).</summary>
+    public bool CanOpenTable => _access.CanSee;
+
+    public string CreateHeroHref => $"/heroes/new?campaign={_access.CampaignId}";
+
+    public NoteVisibility DefaultNoteVisibility =>
+        NoteRepository.DefaultVisibilityFor(_access.Role ?? CampaignRole.Player);
+
+    public static string VisibilityLabel(NoteVisibility visibility) => visibility switch
+    {
+        NoteVisibility.Private => "Private",
+        NoteVisibility.Dms => "DMs",
+        NoteVisibility.Everyone => "Everyone",
+        _ => throw new ArgumentOutOfRangeException(nameof(visibility)),
+    };
+
+    public static string RoleLabel(CampaignRole role) => CampaignsPageModel.RoleChip(role);
+
+    public string[] Tabs
+    {
+        get
+        {
+            var tabs = new List<string> { PartyTab, NotesTab };
+            if (BastionsAvailable) tabs.Add(BastionsTab);
+            if (CanSeeMembers) tabs.Add(MembersTab);
+            if (CanEditSettings) tabs.Add(SettingsTab);
+            return [.. tabs];
+        }
+    }
+
+    public async Task LoadMembersAsync(CancellationToken ct)
+    {
+        if (!CanSeeMembers) return;
+        try
+        {
+            Members = await source.MembersAsync(_access.CampaignId, userId, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Failed(e, "list members");
+        }
+    }
+
+    public async Task InviteAsync(string email, CampaignRole role, CancellationToken ct)
+    {
+        if (!CanManageMembers) return;
+        try
+        {
+            var result = await source.InviteAsync(_access.CampaignId, userId, email, role, ct);
+            Notice = CampaignMemberService.Describe(result);
+            if (result is InviteResult.Invited or InviteResult.RoleUpdated) await LoadMembersAsync(ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Failed(e, "invite");
+        }
+    }
+
+    public async Task ChangeRoleAsync(long memberId, CampaignRole role, CancellationToken ct)
+    {
+        if (!CanManageMembers) return;
+        try
+        {
+            Notice = await source.ChangeRoleAsync(_access.CampaignId, userId, memberId, role, ct) ? null : FailureNotice;
+            await LoadMembersAsync(ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Failed(e, "change role");
+        }
+    }
+
+    public void AskRemove(long memberId) => RemoveConfirmId = memberId;
+
+    public void CancelRemove() => RemoveConfirmId = null;
+
+    public async Task RemoveAsync(long memberId, CancellationToken ct)
+    {
+        RemoveConfirmId = null;
+        if (!CanManageMembers) return;
+        try
+        {
+            Notice = await source.RemoveAsync(_access.CampaignId, userId, memberId, ct) ? null : FailureNotice;
+            await LoadMembersAsync(ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Failed(e, "remove member");
+        }
+    }
+
+    public void AskLeave() => LeaveConfirming = CanLeave;
+
+    public void CancelLeave() => LeaveConfirming = false;
+
+    /// <summary>True when the member left (the page then goes back to the campaign list).</summary>
+    public async Task<bool> LeaveAsync(CancellationToken ct)
+    {
+        LeaveConfirming = false;
+        if (!CanLeave) return false;
+        try
+        {
+            var left = await source.LeaveAsync(_access.CampaignId, userId, ct);
+            Notice = left ? null : FailureNotice;
+            return left;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Failed(e, "leave");
+            return false;
+        }
+    }
+
+    /// <summary>Private to public asks first (R11); public to private needs no confirmation.</summary>
+    public async Task SetPublicRequestAsync(bool wantPublic, CancellationToken ct)
+    {
+        if (!CanEditSettings) return;
+        if (wantPublic && !_access.IsPublic)
+        {
+            PublicConfirming = true;
+            return;
+        }
+        if (!wantPublic) await ApplyPublicAsync(false, ct);
+    }
+
+    public Task ConfirmPublicAsync(CancellationToken ct) => ApplyPublicAsync(true, ct);
+
+    public void CancelPublic() => PublicConfirming = false;
+
+    private async Task ApplyPublicAsync(bool isPublic, CancellationToken ct)
+    {
+        PublicConfirming = false;
+        if (!CanEditSettings) return;
+        try
+        {
+            if (await source.SetPublicAsync(_access.CampaignId, userId, isPublic, ct))
+            {
+                _access = _access with { IsPublic = isPublic };
+                Notice = null;
+            }
+            else
+            {
+                Notice = FailureNotice;
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Failed(e, "set visibility");
+        }
+    }
+
+    /// <summary>The caller's own practice heroes of the campaign's edition, the ones that can be moved in.</summary>
+    public async Task LoadPracticeHeroesAsync(CancellationToken ct)
+    {
+        if (!CanAddHero) return;
+        try
+        {
+            PracticeHeroes = await source.PracticeHeroesAsync(userId, _access.Edition, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Failed(e, "list practice heroes");
+        }
+    }
+
+    /// <summary>Moves the picked practice hero into the campaign; true when it moved (the page then opens the hero).</summary>
+    public async Task<bool> AddHeroAsync(long heroId, CancellationToken ct)
+    {
+        if (!CanAddHero) return false;
+        try
+        {
+            var result = await source.MoveHeroInAsync(heroId, _access.CampaignId, userId, ct);
+            Notice = result == MoveResult.Moved ? null : HeroMovePicker.Message(result);
+            return result == MoveResult.Moved;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Failed(e, "add hero");
+            return false;
+        }
+    }
+
+    private void Failed(Exception e, string action)
+    {
+        logger?.LogWarning(e, "Campaign page: {Action} failed for campaign {CampaignId}", action, _access.CampaignId);
+        Notice = FailureNotice;
+    }
+}
+
+/// <summary>The move-in list on a practice hero's page: the user's own campaigns of the hero's edition where they may bring a hero.</summary>
+public sealed class HeroMovePicker(ICampaignDetailSource source, long userId, DndVersion edition, ILogger? logger = null)
+{
+    public const string FailureNotice = "The hero couldn't be moved. Try again.";
+
+    public IReadOnlyList<CampaignSummary> Targets { get; private set; } = [];
+    public long SelectedId { get; set; }
+    public string? Notice { get; private set; }
+
+    public async Task LoadAsync(CancellationToken ct) =>
+        Targets = await source.MovableTargetsAsync(userId, edition, ct);
+
+    public static string Message(MoveResult result) => result switch
+    {
+        MoveResult.EditionMismatch => "That campaign is for a different edition.",
+        MoveResult.AlreadyInCampaign => "This hero is already in a campaign.",
+        MoveResult.Frozen => "That campaign is archived.",
+        _ => "The hero or campaign could not be found.",
+    };
+
+    /// <summary>True when the hero moved into the selected campaign.</summary>
+    public async Task<bool> MoveAsync(long heroId, CancellationToken ct)
+    {
+        if (SelectedId == 0) return false;
+        try
+        {
+            var result = await source.MoveHeroInAsync(heroId, SelectedId, userId, ct);
+            Notice = result == MoveResult.Moved ? null : Message(result);
+            return result == MoveResult.Moved;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger?.LogWarning(e, "Hero page: move of hero {HeroId} into campaign {CampaignId} failed", heroId, SelectedId);
+            Notice = FailureNotice;
+            return false;
+        }
+    }
+}
+
+/// <summary>Which panels of the game table a role gets: Owner and Co-DM everything, a Player the dice and the log, a Viewer the log (R12).</summary>
+public sealed class CampaignTableModel(CampaignAccessInfo access)
+{
+    public const string FightTab = "Fight";
+    public const string DiceTab = "Dice";
+    public const string EncounterTab = "Encounter";
+    public const string LogTab = "Log";
+
+    public bool ArchivedNotice => access.IsArchived;
+
+    public bool ShowFight => access.Role is CampaignRole.Owner or CampaignRole.CoDm;
+    public bool ShowEncounter => ShowFight;
+    public bool ShowDice => access.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
+    public bool ShowLog => access.CanSee;
+
+    /// <summary>Roll rights follow the permission rules: a live campaign only.</summary>
+    public bool CanRoll => ShowDice && !access.IsArchived;
+
+    public bool CanChangeLog => CampaignPermissions.CanChangeLogEntry(access.Viewer, access.IsArchived);
+
+    public string[] Tabs
+    {
+        get
+        {
+            var tabs = new List<string>();
+            if (ShowFight) tabs.Add(FightTab);
+            if (ShowDice) tabs.Add(DiceTab);
+            if (ShowEncounter) tabs.Add(EncounterTab);
+            if (ShowLog) tabs.Add(LogTab);
+            return [.. tabs];
+        }
+    }
+
+    public string DefaultTab => Tabs.Length > 0 ? Tabs[0] : LogTab;
+}
