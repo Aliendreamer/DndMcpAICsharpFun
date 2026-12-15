@@ -36,7 +36,7 @@ public sealed partial class CampaignAccess(
     /// The gate answers only for the session's own user: row-level security and the admin flag come from the ambient
     /// session, so asking about anyone else (or with no session scope, where the database shows nothing) would mix identities.
     /// </summary>
-    private bool IsSessionUser(long userId)
+    public bool IsSessionUser(long userId)
     {
         var current = session.Current;
         // No scope: the database would hide every campaign anyway; refuse here so the answer is explicit.

@@ -96,7 +96,8 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
     private static IEnumerable<RowOwner> RowsFor(CampaignTable t, CampaignAction a) => t switch
     {
         CampaignTable.Campaign or CampaignTable.Combats => [RowOwner.CampaignOwner],
-        CampaignTable.Members when a == CampaignAction.Create => [RowOwner.OtherMember],
+        // Member rows change only through the definer functions (CampaignMemberServiceTests); direct writes are refused.
+        CampaignTable.Members when a != CampaignAction.Read => [],
         _ => AllRows,
     };
 

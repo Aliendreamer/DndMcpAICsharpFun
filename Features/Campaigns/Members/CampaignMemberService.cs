@@ -1,0 +1,119 @@
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace DndMcpAICsharpFun.Features.Campaigns.Members;
+
+public enum InviteResult { Invited, RoleUpdated, NoSuchAccount, NotAllowed }
+
+public sealed record PendingInvite(
+    long CampaignId, string CampaignName, string OwnerUsername, CampaignRole Role, bool IsPublic, DateTime InvitedAt);
+
+public sealed record MemberView(long UserId, string Username, CampaignRole Role, MembershipStatus Status);
+
+/// <summary>
+/// Invites, answers, leaving, removal and role changes. Each change is one SECURITY DEFINER database function that checks
+/// the caller itself (and returns a leaving member's heroes and Bastions), so no row of another member is edited directly.
+/// </summary>
+public sealed class CampaignMemberService(IDbContextFactory<AppDbContext> dbf, CampaignAccess access)
+{
+    /// <summary>Owner only. The email is matched exactly (trimmed, any case) against active accounts; every miss reads alike.</summary>
+    public async Task<InviteResult> InviteAsync(long campaignId, long ownerId, string email, CampaignRole role, CancellationToken ct)
+    {
+        if (role == CampaignRole.Owner || string.IsNullOrWhiteSpace(email)) return InviteResult.NotAllowed;
+        if (!IsCaller(ownerId)) return InviteResult.NotAllowed;
+        var roleName = role.ToString();
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var answer = await db.Database
+            .SqlQuery<string>($"SELECT app_invite_member({campaignId}, {email}, {roleName}) AS \"Value\"")
+            .SingleAsync(ct);
+        return Enum.TryParse<InviteResult>(answer, out var result) ? result : InviteResult.NotAllowed;
+    }
+
+    /// <summary>The caller's own pending invites (campaign, owner and role come from a definer function).</summary>
+    public async Task<IReadOnlyList<PendingInvite>> PendingAsync(long userId, CancellationToken ct)
+    {
+        if (!IsCaller(userId)) return [];
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var rows = await db.Database.SqlQuery<PendingRow>($"""
+            SELECT campaign_id AS "CampaignId", campaign_name AS "CampaignName", owner_username AS "OwnerUsername",
+                   role AS "Role", is_public AS "IsPublic", invited_at AS "InvitedAt"
+              FROM app_pending_invites()
+            """).ToListAsync(ct);
+        return rows
+            .Select(r => new PendingInvite(
+                r.CampaignId, r.CampaignName, r.OwnerUsername, Enum.Parse<CampaignRole>(r.Role), r.IsPublic, r.InvitedAt))
+            .ToList();
+    }
+
+    public async Task<bool> RespondAsync(long campaignId, long userId, bool accept, CancellationToken ct)
+    {
+        if (!IsCaller(userId)) return false;
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.Database
+            .SqlQuery<bool>($"SELECT app_respond_invite({campaignId}, {accept}) AS \"Value\"").SingleAsync(ct);
+    }
+
+    /// <summary>A member leaves. The Owner cannot. In an archived campaign the frozen hero stays inside.</summary>
+    public async Task<bool> LeaveAsync(long campaignId, long userId, CancellationToken ct)
+    {
+        if (!IsCaller(userId)) return false;
+        return await ReleaseAsync(campaignId, userId, ct);
+    }
+
+    /// <summary>Owner only; also revokes a pending invite.</summary>
+    public async Task<bool> RemoveAsync(long campaignId, long ownerId, long memberId, CancellationToken ct)
+    {
+        if (ownerId == memberId || !IsCaller(ownerId)) return false;
+        return await ReleaseAsync(campaignId, memberId, ct);
+    }
+
+    /// <summary>Owner only, never to Owner. A change to Viewer returns the member's heroes and Bastions first.</summary>
+    public async Task<bool> ChangeRoleAsync(long campaignId, long ownerId, long memberId, CampaignRole role, CancellationToken ct)
+    {
+        if (role == CampaignRole.Owner || !IsCaller(ownerId)) return false;
+        var roleName = role.ToString();
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.Database
+            .SqlQuery<bool>($"SELECT app_change_member_role({campaignId}, {memberId}, {roleName}) AS \"Value\"")
+            .SingleAsync(ct);
+    }
+
+    /// <summary>
+    /// What the caller's row-level policy lets them read: every row for Owner, Co-DM and admin, only their own row for a
+    /// Player. Soft-deleted users are hidden; usernames are the current ones.
+    /// </summary>
+    public async Task<IReadOnlyList<MemberView>> ListAsync(long campaignId, long userId, CancellationToken ct)
+    {
+        if (await access.ForAsync(campaignId, userId, ct) is null) return [];
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var rows = await db.CampaignMembers.AsNoTracking()
+            .Where(m => m.CampaignId == campaignId)
+            .Join(db.Users.Where(u => u.Status != UserStatus.Deleted), m => m.UserId, u => u.Id,
+                (m, u) => new MemberView(u.Id, u.Username, m.Role, m.Status))
+            .ToListAsync(ct);
+        return rows.OrderBy(v => v.Role).ThenBy(v => v.Username, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private async Task<bool> ReleaseAsync(long campaignId, long memberId, CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.Database
+            .SqlQuery<bool>($"SELECT app_release_member({campaignId}, {memberId}) AS \"Value\"").SingleAsync(ct);
+    }
+
+    /// <summary>The database acts for the session's user only, so a different id is refused up front.</summary>
+    private bool IsCaller(long userId) => access.IsSessionUser(userId);
+
+    private sealed class PendingRow
+    {
+        public long CampaignId { get; set; }
+        public string CampaignName { get; set; } = "";
+        public string OwnerUsername { get; set; } = "";
+        public string Role { get; set; } = "";
+        public bool IsPublic { get; set; }
+        public DateTime InvitedAt { get; set; }
+    }
+}

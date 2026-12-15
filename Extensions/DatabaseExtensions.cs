@@ -20,6 +20,7 @@ internal static class DatabaseExtensions
         services.AddSingleton<UserRepository>();
         services.AddSingleton<CampaignRepository>();
         services.AddSingleton<CampaignAccess>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.Members.CampaignMemberService>();
         services.AddSingleton<HeroRepository>();
         services.AddSingleton<McpApiKeyRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Eval.EvalRunRepository>();
