@@ -15,7 +15,7 @@ pages, then the players' live fight view, then rolls that need the DM's OK).
 - Two open trackers of the same campaign (Owner and Co-DM) show the same fight.
 
 Not in this change: players seeing the fight, rolls the DM approves, live admin job progress, live Scratchpad or
-practice heroes, several copies of the app, and clients that are not Blazor pages.
+practice heroes, several copies of the app, and sign-in for clients that are not Blazor pages.
 
 ## Capabilities
 
@@ -25,7 +25,9 @@ practice heroes, several copies of the app, and clients that are not Blazor page
 
 ## Impact
 
-- New `Infrastructure/Live` (notifier and page subscription). Campaign, hero, note, log, combat, member, Bastion and
+- New SignalR hub `/hubs/live` (signed-in users), with one browser script and the SignalR JavaScript client in
+  `wwwroot`. Campaign, hero, note, log, combat, member, Bastion and
   user-administration writes announce after a successful save.
 - Pages: Campaigns, CampaignDetail, CampaignTable, HeroDetail, BastionDetail, and the menu.
-- No new tables, migrations, endpoints, packages or JavaScript.
+- `DndMcpAICsharpFun.http` and `dnd-mcp-api.insomnia.json` get the hub's negotiate request.
+- No new tables, migrations or NuGet packages.

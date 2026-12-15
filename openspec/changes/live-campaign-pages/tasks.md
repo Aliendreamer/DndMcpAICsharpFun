@@ -1,7 +1,9 @@
-## 1. Notifier
+## 1. Hub and browser script
 
-- [ ] 1.1 Notifier and page subscription: own identity, merged bursts, failures logged; two-user identity tests
-- [ ] 1.2 Guard test: pages use the page subscription, never the notifier directly
+- [ ] 1.1 Hub with sign-in, origin and campaign checks, user identity per call, joins capped; tests with stranger
+- [ ] 1.2 Announcer used by the saves; connections leave the group when access is lost, and close when a user is disabled
+- [ ] 1.3 SignalR client file and one script per tab: join, reconnect and catch up; two-user identity test
+- [ ] 1.4 `.http` and insomnia entries for the negotiate request
 
 ## 2. Announce after saves
 

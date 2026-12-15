@@ -19,7 +19,7 @@ SHALL count the same as saves made on a page.
 
 ### Requirement: A live update never shows more than a reload would
 
-Each live reload SHALL run with the receiving user's own identity and rights, whoever made the change. An announcement
+Each live reload SHALL run with the receiving user's own identity and rights, whoever made the change. A live message
 SHALL carry only ids and the kind of change, never names, text or numbers from the saved data.
 
 #### Scenario: A hidden roll
@@ -31,6 +31,37 @@ SHALL carry only ids and the kind of change, never names, text or numbers from t
 
 - **WHEN** the DM adds a note visible to DMs while a Co-DM and a player have the campaign open
 - **THEN** the Co-DM sees the note and the player does not
+
+### Requirement: The live hub is only for people who can see the campaign
+
+The hub at `/hubs/live` SHALL accept only signed-in users connecting from the app's own address. It SHALL refuse to join
+a user to a campaign they can't see, SHALL stop sending a campaign's messages to a user who loses access to it, and
+SHALL offer no way to change data.
+
+#### Scenario: Not signed in
+
+- **WHEN** a client without a sign-in connects to `/hubs/live`
+- **THEN** the connection is refused
+
+#### Scenario: A stranger and a private campaign
+
+- **WHEN** a signed-in user asks to join a private campaign they are not a member of
+- **THEN** the hub refuses and the user receives none of its messages
+
+#### Scenario: A removed member keeps the connection open
+
+- **WHEN** a member with an open connection is removed from a private campaign and someone then saves a note
+- **THEN** that connection receives no message about the note
+
+### Requirement: A dropped connection catches up
+
+When the live connection drops, the page SHALL keep working as without live updates, SHALL reconnect by itself, and
+SHALL then reload once so that changes made in between are shown.
+
+#### Scenario: A short network drop
+
+- **WHEN** a player's live connection drops, the DM adds a shared note, and the connection returns
+- **THEN** the player's page shows the note without a reload
 
 ### Requirement: Invites and access changes arrive at once
 
@@ -72,7 +103,7 @@ user asks.
 
 ### Requirement: A live update problem never breaks a save
 
-A save SHALL succeed whether or not any page receives its announcement. A failed live reload SHALL be logged and SHALL
+A save SHALL succeed whether or not any page receives its live message. A failed live reload SHALL be logged and SHALL
 leave the page usable with its earlier content.
 
 #### Scenario: A page fails to reload

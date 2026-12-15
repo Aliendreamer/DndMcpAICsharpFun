@@ -2,14 +2,15 @@
 
 ## Context
 
-Every page is a Blazor Server page, so the browser already holds a SignalR connection to the app. Nothing tells an open
+Every page is a Blazor Server page, so the browser already holds Blazor's own SignalR connection. Nothing tells an open
 page that another user saved something. The app runs as a single copy.
 
 Two facts in today's code shape the design:
 
 - **The database identity is ambient.** `DbSessionContext` keeps the current user in an `AsyncLocal`, set by
-  `DbSessionCircuitHandler` for inbound circuit activity only. A callback raised from user A's save would run page B's
-  reload with A's identity, and row-level security would return what A may read.
+  `DbSessionCircuitHandler` for inbound circuit activity only. A direct callback from user A's save would run page B's
+  reload with A's identity, and row-level security would return what A may read. The hub avoids this: the message goes
+  out to B's browser and comes back as B's own activity.
 - **A hero save appends the whole sheet.** If the DM ends a fight while the player has the sheet open for editing, the
   player's later save silently puts the old HP back. A Bastion save already refuses a stale version.
 
@@ -26,47 +27,64 @@ read by reloading; nobody loses typed text.
 
 | Approach | For | Against |
 | --- | --- | --- |
-| **A. Notifier inside the app, delivered over Blazor's SignalR (owner picked, 2026-12-15)** | Least code, one connection, no JavaScript | One copy of the app only; each save must announce |
-| B. Own SignalR hub beside Blazor's | Also serves clients that are not Blazor pages | Second connection, sign-in and access checked twice |
+| A. Notifier inside the app, delivered over Blazor's SignalR | Least code, one connection, no JavaScript | Blazor pages only; one copy of the app only |
+| **B. Own SignalR hub beside Blazor's (owner picked, 2026-12-15)** | Also usable later by clients that are not Blazor pages (the mobile and desktop apps on the roadmap); several copies need only a SignalR backplane | Second connection per page, a JavaScript client, access checked for the hub as well |
 | C. Postgres triggers with LISTEN/NOTIFY | No save can be forgotten, several copies work | Triggers on every table, a permanent connection to keep alive |
 
-A keeps both others possible: a hub can subscribe to the notifier, and Postgres could feed it.
+Claude had recommended A; the owner chose B.
 
 ## Decisions
 
-1. **Announcements carry ids, never content.** `CampaignChanged(campaignId, part)` with part = Members, Settings,
-   Party, Notes, Log, Combat, Bastions or Deleted, plus the hero or Bastion id where there is one; and
-   `InvitesChanged(userId)`. The page reloads that part through the same repositories it uses today.
-2. **Reloads run as the page's own user.** The notifier starts every callback without the publisher's execution context
-   (`ExecutionContext.SuppressFlow`). The page subscription then reads the circuit's current authentication state and
-   enters `RunAsUser` for that user before calling the page. With no signed-in user it does nothing. A page never
-   subscribes to the notifier directly, only through this one class, and a test guards that.
-3. **Announce after the save commits, in the repository or service that saved,** and only when something changed. A
-   failing subscriber is logged and never fails the save. MCP and background writes pass through the same code, so
+1. **One hub, `/hubs/live`, signed-in users only** (the website's cookie). Cookies are `SameSite=Lax`, and the hub also
+   refuses a connection whose `Origin` is not the app's own address. Nothing can be saved through the hub: its only
+   methods are `JoinCampaign(id)` and `LeaveCampaign(id)`.
+2. **Messages carry ids, never content.** `campaignChanged(campaignId, part, itemId?)` with part = Members, Settings,
+   Party, Notes, Log, Combat, Bastions or Deleted, and `invitesChanged()` to one user. Announcing a Log or Notes change
+   does reveal that something changed, hidden entries included. This gap is proposed as accepted.
+3. **Groups.** Each connection is in its user's group from the start. `JoinCampaign` asks `CampaignAccess` and refuses
+   a campaign the user can't see. Hub calls run in `DbSessionContext.RunAsUser` through a hub filter, because a long
+   connection does not pass through `DbSessionMiddleware` for each call.
+4. **Losing access also leaves the group.** The server keeps the list of open connections per campaign. On a Members,
+   Settings or Deleted change it sends the message first, then checks each connection's user again and takes out those
+   who can't see the campaign. A disabled or deleted user's connections are closed within a minute, as their pages are.
+5. **The browser listens and tells the page.** One script in `wwwroot` holds a single hub connection per browser tab,
+   shared by the page and the menu, and calls the page through a `DotNetObjectReference` (as the book reader does).
+   Those calls are inbound circuit activity, so `DbSessionCircuitHandler` already gives each reload the page's own
+   user. No other user's identity is ever in play. A test proves it.
+6. **The SignalR client is a file in the repo:** `@microsoft/signalr` 11.0.0 (`signalr.min.js`) copied into `wwwroot`,
+   so the app still works offline and needs no CDN.
+7. **Announce after the save commits, in the repository or service that saved,** and only when something changed. A
+   failed announcement is logged and never fails the save. MCP and background writes pass through the same code, so
    they announce too. User purge, disable and soft delete announce for the campaigns they touch.
-4. **Bursts are merged.** While a page is reloading a part, further announcements for it cause one more reload, not many.
-5. **Access is checked again on every Members, Settings and Deleted announcement.** If the user can't see the campaign
-   any more, the page goes to `/campaigns` with a message. If only the role changed, tabs and buttons follow the new
-   role; a tab that is gone falls back as it does now.
-6. **Unsaved work wins.** Lists refresh around an open form; the form's fields are left alone. On the hero page with
-   the editor open, and the Bastion page in edit mode, the page shows "This hero changed while you were editing" with
-   "Load the new version" (drops the edits) and "Keep editing". Saving afterwards stays allowed for a hero; the notice
-   says it replaces the newer values. A Bastion keeps its version check.
-7. **Menu count.** A small interactive component in the menu shows the number of pending invites, and nothing at zero.
-8. **Dropped connections.** A short drop keeps the page on the server, so it catches up on reconnect. A longer one
-   already ends in a reload.
+8. **Reconnecting.** The script reconnects by itself, with growing pauses. After a reconnect it joins again and the page
+   reloads everything once, because messages sent in between are lost. While it is down the page works as it does today.
+9. **Bursts are merged.** While a page is reloading a part, further messages for it cause one more reload, not many.
+10. **Access is checked again by the page** on every Members, Settings and Deleted message. If the user can't see the
+    campaign any more, the page goes to `/campaigns` with a message. If only the role changed, tabs and buttons follow
+    the new role; a tab that is gone falls back as it does now.
+11. **Unsaved work wins.** Lists refresh around an open form; the form's fields are left alone. On the hero page with
+    the editor open, and the Bastion page in edit mode, the page shows "This hero changed while you were editing" with
+    "Load the new version" (drops the edits) and "Keep editing". Saving afterwards stays allowed for a hero; the notice
+    says it replaces the newer values. A Bastion keeps its version check.
+12. **Menu count.** A small interactive component in the menu shows the number of pending invites, and nothing at zero.
 
 ## Risks / Trade-offs
 
 - [A save forgets to announce] → one test per write method, against the real database, that the announcement is sent.
-- [A callback runs as the wrong user] → tests with two users: a DM's hidden roll and Dms note never reach the player's
-  reload, with the DM as publisher.
-- [A public campaign with many watchers] → each announcement is one reload per open page; merged bursts keep it bounded.
-- [A page is closed during a reload] → the subscription ends with the page, and late results are dropped.
+- [A message reaches someone without access] → hub tests with a stranger, a removed member and a campaign made private.
+- [A hidden roll or Dms note leaks] → messages hold no content, and a two-user test reloads as the player after the DM
+  saves.
+- [The rate limiter blocks the hub] → the hub is not under the page request limit; joins are capped per connection.
+- [A public campaign with many watchers] → each message is one reload per open page; merged bursts keep it bounded.
+
+## Later
+
+Sign-in for clients without the website's cookie (Keycloak tokens, as `/mcp` already accepts), and a backplane for
+several copies of the app. Neither changes the messages.
 
 ## Left to the builder
 
-Class and file names inside `Infrastructure/Live`, the wording of short messages, and where the notice sits on the page.
+Class, script and file names, the wording of short messages, and where the notice sits on the page.
 
 ## Corrected from the conversation
 
