@@ -181,7 +181,9 @@ public sealed class CampaignDetailPageTests
     [Fact]
     public void Archived_campaign_table_has_no_dice_tab()
     {
-        new CampaignTableModel(Access(CampaignRole.Owner, archived: true)).Tabs.Should().Equal("Fight", "Encounter", "Log");
+        new CampaignTableModel(Access(CampaignRole.Owner, archived: true)).Tabs.Should().Equal("Log");
+        new CampaignTableModel(Access(CampaignRole.CoDm, archived: true)).Tabs.Should().Equal("Log");
+        new CampaignTableModel(Access(null, archived: true, admin: true)).Tabs.Should().Equal("Log");
         new CampaignTableModel(Access(CampaignRole.Player, archived: true)).Tabs.Should().Equal("Log");
         new CampaignTableModel(Access(CampaignRole.Player, archived: true)).ShowDice.Should().BeFalse();
     }

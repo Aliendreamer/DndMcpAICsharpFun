@@ -390,7 +390,8 @@ public sealed class CampaignTableModel(CampaignAccessInfo access)
 
     public bool ArchivedNotice => access.IsArchived;
 
-    public bool ShowFight => access.Role is CampaignRole.Owner or CampaignRole.CoDm;
+    /// <summary>The fight and encounter tools write; a frozen (archived) campaign shows only the log.</summary>
+    public bool ShowFight => access.Role is CampaignRole.Owner or CampaignRole.CoDm && !access.IsArchived;
     public bool ShowEncounter => ShowFight;
     /// <summary>Rolling writes a log entry, so an archived campaign has no Dice tab.</summary>
     public bool ShowDice => access.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player && !access.IsArchived;
