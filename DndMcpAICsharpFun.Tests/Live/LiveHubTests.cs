@@ -127,6 +127,26 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task JoiningAgainAfterLosingAccess_LeavesTheGroupToo()
+    {
+        var campaign = await CampaignWithMemberAsync();
+        var (ownerConn, ownerInbox) = await ConnectAsync(_owner);
+        await JoinAsync(ownerConn, campaign);
+        var (conn, inbox) = await ConnectAsync(_member);
+        (await JoinAsync(conn, campaign)).Should().BeTrue();
+
+        // Nothing announces this removal, so only the refused second join can take the connection out.
+        await using (var db = pg.NewContext())
+            await db.CampaignMembers.Where(m => m.CampaignId == campaign && m.UserId == _member).ExecuteDeleteAsync(Ct);
+        (await JoinAsync(conn, campaign)).Should().BeFalse();
+
+        _host.Announcer.CampaignChanged(campaign, CampaignPart.Notes);
+        await FlushAsync(campaign, ownerInbox);
+
+        Drain(inbox).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task CampaignMadePrivate_DropsWatchersAndKeepsMembers()
     {
         var campaign = await CampaignWithMemberAsync(isPublic: true);

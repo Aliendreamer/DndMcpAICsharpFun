@@ -39,8 +39,9 @@ Claude had recommended A; the owner chose B.
    refuses a connection whose `Origin` is not the app's own address. Nothing can be saved through the hub: its only
    methods are `JoinCampaign(id)` and `LeaveCampaign(id)`.
 2. **Messages carry ids, never content.** `campaignChanged(campaignId, part, itemId?)` with part = Members, Settings,
-   Party, Notes, Log, Combat, Bastions or Deleted, and `invitesChanged()` to one user. Announcing a Log or Notes change
-   does reveal that something changed, hidden entries included. This gap is proposed as accepted.
+   Party, Notes, Log, Combat, Bastions or Deleted, and `invitesChanged()` to one user. Announcing a Log, Notes or
+   Combat change does reveal to the campaign's members and watchers that something changed, entries they can't read
+   included. This gap is accepted. A Combat message leaves the fight's id out, since only the DMs may read fights.
 3. **Groups.** Each connection is in its user's group from the start. `JoinCampaign` asks `CampaignAccess` and refuses
    a campaign the user can't see. Hub calls run in `DbSessionContext.RunAsUser` through a hub filter, because a long
    connection does not pass through `DbSessionMiddleware` for each call.

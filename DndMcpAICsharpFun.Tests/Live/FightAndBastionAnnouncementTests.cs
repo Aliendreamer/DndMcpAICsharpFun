@@ -49,21 +49,20 @@ public sealed class FightAndBastionAnnouncementTests(PostgresFixture pg) : IAsyn
     private static Combatant Monster(string name) => new() { Name = name, MaxHp = 10, CurrentHp = 10 };
 
     [Fact]
-    public async Task Starting_a_fight_announces_Combat_with_the_combat()
+    public async Task Starting_a_fight_announces_Combat_without_its_id()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        long combat;
         using (pg.Session.RunAsUser(CoDmId))
-            combat = (await Combats().StartAsync(CoDmId, c, "Ambush", DndVersion.Edition2014))!.Value;
+            (await Combats().StartAsync(CoDmId, c, "Ambush", DndVersion.Edition2014)).Should().NotBeNull();
 
-        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Combat, combat));
+        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Combat));
     }
 
     [Fact]
-    public async Task Every_fight_write_announces_Combat_with_the_combat()
+    public async Task Every_fight_write_announces_Combat_without_its_id()
     {
         var (c, combat) = await StartedFightAsync();
-        var expected = Msg(c, CampaignPart.Combat, combat);
+        var expected = Msg(c, CampaignPart.Combat);
 
         using var _ = pg.Session.RunAsUser(OwnerId);
         var first = await Combats().AddCombatantAsync(combat, c, OwnerId, Monster("Imp"));

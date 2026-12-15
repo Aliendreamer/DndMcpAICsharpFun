@@ -16,7 +16,8 @@ public sealed class CombatRepository(
     IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null)
 {
     /// <summary>Tells the campaign's open pages the fight changed; called after the write has committed and changed a row.</summary>
-    private void Announce(long campaignId, long combatId) => live?.CampaignChanged(campaignId, CampaignPart.Combat, combatId);
+    // Without the fight's id: the message reaches players and viewers, who may not read fights.
+    private void Announce(long campaignId) => live?.CampaignChanged(campaignId, CampaignPart.Combat);
 
     private async Task<bool> CanReadAsync(long campaignId, long userId) =>
         await access.ForAsync(campaignId, userId) is { } info
@@ -54,7 +55,7 @@ public sealed class CombatRepository(
             // Honor the same contract as the pre-check — no new active combat was created.
             return null;
         }
-        Announce(campaignId, combat.Id);
+        Announce(campaignId);
         return combat.Id;
     }
 
@@ -109,7 +110,7 @@ public sealed class CombatRepository(
             .ExecuteUpdateAsync(s => s
                 .SetProperty(c => c.Status, CombatStatus.Ended)
                 .SetProperty(c => c.EndedAt, now));
-        if (ended > 0) Announce(campaignId, combatId);
+        if (ended > 0) Announce(campaignId);
     }
 
 
@@ -127,7 +128,7 @@ public sealed class CombatRepository(
             .MaxAsync(x => (int?)x.AddedOrder) ?? -1) + 1;
         db.Combatants.Add(combatant);
         await db.SaveChangesAsync();
-        Announce(campaignId, combatId);
+        Announce(campaignId);
         return combatant.Id;
     }
 
@@ -149,7 +150,7 @@ public sealed class CombatRepository(
                 .SetProperty(x => x.InitiativeRoll, initiativeRoll)
                 .SetProperty(x => x.InitiativeModifier, initiativeModifier)
                 .SetProperty(x => x.ConditionsJson, conditionsJson));
-        if (updated > 0) Announce(campaignId, combatId);
+        if (updated > 0) Announce(campaignId);
     }
 
 
@@ -168,7 +169,7 @@ public sealed class CombatRepository(
         // A freshly-drafted combatant (MaxHp 0) starts at full; otherwise never leave CurrentHp above the new max.
         combatant.CurrentHp = combatant.MaxHp == 0 ? maxHp : Math.Min(combatant.CurrentHp, maxHp);
         combatant.MaxHp = maxHp;
-        if (await db.SaveChangesAsync() > 0) Announce(campaignId, combatId);
+        if (await db.SaveChangesAsync() > 0) Announce(campaignId);
     }
 
     public async Task RemoveCombatantAsync(long combatantId, long combatId, long campaignId, long userId)
@@ -219,7 +220,7 @@ public sealed class CombatRepository(
 
             await tx.CommitAsync();
         });
-        if (removed > 0) Announce(campaignId, combatId);
+        if (removed > 0) Announce(campaignId);
     }
 
     public async Task AdvanceTurnAsync(long combatId, long campaignId, long userId)
@@ -264,7 +265,7 @@ public sealed class CombatRepository(
         }
 
         combat.CurrentTurnCombatantId = ordered[next].Id;
-        if (await db.SaveChangesAsync() > 0) Announce(campaignId, combatId);
+        if (await db.SaveChangesAsync() > 0) Announce(campaignId);
     }
 
     public async Task DeleteAsync(long combatId, long campaignId, long userId)
@@ -276,7 +277,7 @@ public sealed class CombatRepository(
         var deleted = await db.Combats
             .Where(c => c.Id == combatId && c.CampaignId == campaignId)
             .ExecuteDeleteAsync();
-        if (deleted > 0) Announce(campaignId, combatId);
+        if (deleted > 0) Announce(campaignId);
     }
 
 
@@ -306,6 +307,6 @@ public sealed class CombatRepository(
 
         (target.AddedOrder, neighbor.AddedOrder) = (neighbor.AddedOrder, target.AddedOrder);
         // One atomic write on the two tracked entities.
-        if (await db.SaveChangesAsync() > 0) Announce(campaignId, combatId);
+        if (await db.SaveChangesAsync() > 0) Announce(campaignId);
     }
 }

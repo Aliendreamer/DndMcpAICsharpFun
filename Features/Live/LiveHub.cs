@@ -42,7 +42,8 @@ public sealed partial class LiveHub(LiveConnections connections, ILiveAccessChec
         {
             if (!await access.CanSeeAsync(me.UserId, me.IsAdmin, campaignId, Context.ConnectionAborted))
             {
-                me.RemoveCampaign(campaignId);
+                // This connection may have joined earlier, while its user still had access: leave the group as well.
+                await LeaveQuietlyAsync(me, campaignId);
                 return false;
             }
 

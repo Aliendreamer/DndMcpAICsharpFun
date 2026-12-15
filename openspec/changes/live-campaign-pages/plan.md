@@ -114,7 +114,7 @@ What each save announces:
 
 | Save | Message |
 | --- | --- |
-| Every write in `CombatRepository` | Combat with the combat id |
+| Every write in `CombatRepository` | Combat, without an id |
 | Bastion save, link, unlink, turn, stores and gold writes, delete | Bastions with the Bastion id, when the Bastion is in a campaign |
 | `SetCampaignAsync` | Bastions with the Bastion id, for the old and the new campaign |
 | `UserAdminService.DeleteAsync`, `RestoreAsync` | Members for each campaign the user belongs to |
