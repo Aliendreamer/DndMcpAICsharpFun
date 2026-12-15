@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -11,8 +12,12 @@ namespace DndMcpAICsharpFun.Features.Combat;
 /// its combats (whoever started one), everyone else reads nothing and their commands change nothing. A live campaign only.
 /// Uses short-lived contexts from <see cref="IDbContextFactory{AppDbContext}"/> (Blazor-safe).
 /// </summary>
-public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access)
+public sealed class CombatRepository(
+    IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null)
 {
+    /// <summary>Tells the campaign's open pages the fight changed; called after the write has committed and changed a row.</summary>
+    private void Announce(long campaignId, long combatId) => live?.CampaignChanged(campaignId, CampaignPart.Combat, combatId);
+
     private async Task<bool> CanReadAsync(long campaignId, long userId) =>
         await access.ForAsync(campaignId, userId) is { } info
         && CampaignPermissions.Allows(info.Viewer, CampaignTable.Combats, CampaignAction.Read, RowOwner.Self, info.IsArchived);
@@ -49,6 +54,7 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
             // Honor the same contract as the pre-check — no new active combat was created.
             return null;
         }
+        Announce(campaignId, combat.Id);
         return combat.Id;
     }
 
@@ -98,11 +104,12 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
         if (!await CanRunAsync(campaignId, userId)) return;
         var now = time.GetUtcNow().UtcDateTime;
         await using var db = await dbf.CreateDbContextAsync();
-        await db.Combats
+        var ended = await db.Combats
             .Where(c => c.Id == combatId && c.CampaignId == campaignId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(c => c.Status, CombatStatus.Ended)
                 .SetProperty(c => c.EndedAt, now));
+        if (ended > 0) Announce(campaignId, combatId);
     }
 
 
@@ -120,6 +127,7 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
             .MaxAsync(x => (int?)x.AddedOrder) ?? -1) + 1;
         db.Combatants.Add(combatant);
         await db.SaveChangesAsync();
+        Announce(campaignId, combatId);
         return combatant.Id;
     }
 
@@ -134,13 +142,14 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
         if (!owns) return;
 
         var conditionsJson = CombatantConditions.Serialize(conditions);
-        await db.Combatants
+        var updated = await db.Combatants
             .Where(x => x.Id == combatantId && x.CombatId == combatId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.CurrentHp, currentHp)
                 .SetProperty(x => x.InitiativeRoll, initiativeRoll)
                 .SetProperty(x => x.InitiativeModifier, initiativeModifier)
                 .SetProperty(x => x.ConditionsJson, conditionsJson));
+        if (updated > 0) Announce(campaignId, combatId);
     }
 
 
@@ -159,7 +168,7 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
         // A freshly-drafted combatant (MaxHp 0) starts at full; otherwise never leave CurrentHp above the new max.
         combatant.CurrentHp = combatant.MaxHp == 0 ? maxHp : Math.Min(combatant.CurrentHp, maxHp);
         combatant.MaxHp = maxHp;
-        await db.SaveChangesAsync();
+        if (await db.SaveChangesAsync() > 0) Announce(campaignId, combatId);
     }
 
     public async Task RemoveCombatantAsync(long combatantId, long combatId, long campaignId, long userId)
@@ -174,6 +183,7 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
         // atomically. The production context uses EnableRetryOnFailure, so wrap in the execution strategy;
         // use tracker-free ExecuteUpdate/ExecuteDelete so a retry recomputes from fresh DB state.
         var strategy = db.Database.CreateExecutionStrategy();
+        var removed = 0;
         await strategy.ExecuteAsync(async () =>
         {
             await using var tx = await db.Database.BeginTransactionAsync();
@@ -203,12 +213,13 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
                     .ExecuteUpdateAsync(s => s.SetProperty(c => c.CurrentTurnCombatantId, nextId));
             }
 
-            await db.Combatants
+            removed = await db.Combatants
                 .Where(x => x.Id == combatantId && x.CombatId == combatId)
                 .ExecuteDeleteAsync();
 
             await tx.CommitAsync();
         });
+        if (removed > 0) Announce(campaignId, combatId);
     }
 
     public async Task AdvanceTurnAsync(long combatId, long campaignId, long userId)
@@ -253,7 +264,7 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
         }
 
         combat.CurrentTurnCombatantId = ordered[next].Id;
-        await db.SaveChangesAsync();
+        if (await db.SaveChangesAsync() > 0) Announce(campaignId, combatId);
     }
 
     public async Task DeleteAsync(long combatId, long campaignId, long userId)
@@ -262,9 +273,10 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
         await using var db = await dbf.CreateDbContextAsync();
         // Combatants cascade at the DB level via the FK, but the parent delete is ownership-scoped,
         // so an intruder's DeleteAsync removes nothing.
-        await db.Combats
+        var deleted = await db.Combats
             .Where(c => c.Id == combatId && c.CampaignId == campaignId)
             .ExecuteDeleteAsync();
+        if (deleted > 0) Announce(campaignId, combatId);
     }
 
 
@@ -293,6 +305,7 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
         if (!CombatantOrder.AreTied(target, neighbor)) return; // only genuine ties swap
 
         (target.AddedOrder, neighbor.AddedOrder) = (neighbor.AddedOrder, target.AddedOrder);
-        await db.SaveChangesAsync(); // one atomic write on the two tracked entities
+        // One atomic write on the two tracked entities.
+        if (await db.SaveChangesAsync() > 0) Announce(campaignId, combatId);
     }
 }

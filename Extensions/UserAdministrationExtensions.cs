@@ -12,6 +12,7 @@ internal static class UserAdministrationExtensions
         // The admin-role member set shown on the Users tab, cached for a minute (evicted when a role changes).
         services.AddFusionCache(UserAdminService.CacheName)
             .WithDefaultEntryOptions(o => o.Duration = TimeSpan.FromMinutes(1));
+        services.AddSingleton<UserCampaignLookup>();
         services.AddScoped<UserAdminService>(sp => ActivatorUtilities.CreateInstance<UserAdminService>(
             sp, sp.GetRequiredService<IFusionCacheProvider>().GetCache(UserAdminService.CacheName)));
         services.AddSingleton<UserPurgeService>();

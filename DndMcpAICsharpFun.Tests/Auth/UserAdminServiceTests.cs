@@ -3,7 +3,9 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Auth.Admin;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -441,5 +443,80 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         await _kc.Received(1).AddRealmRoleAsync("s1", KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>());
         await _kc.Received(1).RemoveRealmRoleAsync("s1", KeycloakSignIn.AdminRole, Arg.Any<CancellationToken>());
+    }
+
+    private (UserAdminService Service, RecordingAnnouncer Live) ServiceWithLive()
+    {
+        var live = new RecordingAnnouncer();
+        var service = new UserAdminService(
+            _repo, _kc, _status, new FusionCache(new FusionCacheOptions()), _clock, NullLogger<UserAdminService>.Instance,
+            new UserCampaignLookup(new TestDb(pg), pg.Session), live);
+        return (service, live);
+    }
+
+    /// <summary>A user who owns one campaign and plays in another (and is invited to a third): three member rows.</summary>
+    private async Task<(long User, long[] Campaigns)> UserInCampaignsAsync()
+    {
+        var alice = await Seed("s1", "alice");
+        var bob = await Seed("s2", "bob");
+        var owned = await pg.CampaignAsync(alice, "Mine");
+        var played = await pg.CampaignAsync(bob, "Theirs");
+        await pg.MemberAsync(played, alice, CampaignRole.Player);
+        var invited = await pg.CampaignAsync(bob, "Pending");
+        await pg.MemberAsync(invited, alice, CampaignRole.Viewer, MembershipStatus.Invited);
+        return (alice, [owned, played, invited]);
+    }
+
+    [Fact]
+    public async Task Delete_announces_Members_for_each_campaign_the_user_belongs_to()
+    {
+        var (service, live) = ServiceWithLive();
+        var (alice, campaigns) = await UserInCampaignsAsync();
+
+        (await service.DeleteAsync(alice, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+
+        live.Campaigns.Should().BeEquivalentTo(campaigns.Select(c => (c, CampaignPart.Members, (long?)null)));
+        live.Invites.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Restore_announces_Members_for_each_campaign_the_user_belongs_to()
+    {
+        var (service, live) = ServiceWithLive();
+        var (alice, campaigns) = await UserInCampaignsAsync();
+        await service.DeleteAsync(alice, 999, Ct);
+        live.Campaigns.Clear();
+
+        (await service.RestoreAsync(alice, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+
+        live.Campaigns.Should().BeEquivalentTo(campaigns.Select(c => (c, CampaignPart.Members, (long?)null)));
+    }
+
+    [Fact]
+    public async Task Refused_failed_and_unrelated_changes_announce_nothing()
+    {
+        var (service, live) = ServiceWithLive();
+        var (alice, _) = await UserInCampaignsAsync();
+
+        (await service.DeleteAsync(alice, alice, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused);
+        (await service.RestoreAsync(alice, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused, "not deleted");
+        (await service.DisableAsync(alice, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+        (await service.EnableAsync(alice, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+        _status.Inactive.Add(777);
+        (await service.DeleteAsync(alice, 777, Ct)).Outcome.Should().Be(UserAdminOutcome.Refused, "the acting admin is inactive");
+
+        live.Campaigns.Should().BeEmpty();
+        live.Invites.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Deleting_a_user_who_is_in_no_campaign_announces_nothing()
+    {
+        var (service, live) = ServiceWithLive();
+        var carol = await Seed("s3", "carol");
+
+        (await service.DeleteAsync(carol, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+
+        live.Campaigns.Should().BeEmpty();
     }
 }

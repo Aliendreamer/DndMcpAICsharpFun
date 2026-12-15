@@ -2,8 +2,11 @@ using System.Reflection;
 
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Features.Auth.Admin;
+using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Live;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +26,10 @@ public sealed class LiveAnnouncerWiringTests
         typeof(HeroRepository),
         typeof(NoteRepository),
         typeof(CampaignLogRepository),
+        typeof(CombatRepository),
+        typeof(BastionRepository),
+        typeof(UserAdminService),
+        typeof(UserPurgeService),
     };
 
     private static ServiceProvider Build()
@@ -55,5 +62,15 @@ public sealed class LiveAnnouncerWiringTests
         held.Should().NotBeNull($"{writer.Name} must hold an announcer, or its saves announce to nobody");
         held.Should().BeSameAs(root.GetRequiredService<ILiveAnnouncer>());
         held.Should().BeOfType<LiveAnnouncer>();
+    }
+
+    [Fact]
+    public void TheApp_GivesUserAdministrationItsCampaignLookup()
+    {
+        using var root = Build();
+        using var scope = root.CreateScope();
+        var admin = scope.ServiceProvider.GetRequiredService<UserAdminService>();
+
+        HeldOf<UserCampaignLookup>(admin).Should().BeSameAs(root.GetRequiredService<UserCampaignLookup>());
     }
 }

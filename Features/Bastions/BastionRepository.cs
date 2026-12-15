@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -17,8 +18,16 @@ public sealed record GoldSpend(string? Error, int StoreGold, List<BastionChange>
 /// <summary>Persists Bastions, their hero links and turn log behind the campaign access gate. A Bastion's plan, links,
 /// Stores and campaign change only by its owner; turns by the owner or the campaign's Owner and Co-DM (R5). Campaign members
 /// read each other's Bastions; anything else behaves as not found.</summary>
-public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access)
+public sealed class BastionRepository(
+    IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null)
 {
+    /// <summary>Tells the campaign's open pages that a Bastion changed. A Bastion in no campaign is nobody else's business.
+    /// Called after the write has committed and changed a row.</summary>
+    private void Announce(long? campaignId, long bastionId)
+    {
+        if (campaignId is { } id) live?.CampaignChanged(id, CampaignPart.Bastions, bastionId);
+    }
+
     public async Task<Bastion> CreateAsync(long userId, string name, int funLevel = 0)
     {
         await using var db = await dbf.CreateDbContextAsync();
@@ -119,6 +128,7 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             bastion.Version = row.Version;
+            Announce(row.CampaignId, row.Id);
             return null;
         });
     }
@@ -129,7 +139,15 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
     public async Task DeleteAsync(long id, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        await db.Bastions.Where(b => b.Id == id && b.UserId == userId).ExecuteDeleteAsync();
+        // The campaign is read in the same context, before the row is gone.
+        var campaignId = live is null
+            ? null
+            : await LiveLookup.OrAsync(
+                async () => await db.Bastions.AsNoTracking().Where(b => b.Id == id && b.UserId == userId)
+                    .Select(b => b.CampaignId).FirstOrDefaultAsync(),
+                (long?)null);
+        var deleted = await db.Bastions.Where(b => b.Id == id && b.UserId == userId).ExecuteDeleteAsync();
+        if (deleted > 0) Announce(campaignId, id);
     }
 
     public async Task<LinkResult> LinkHeroAsync(long id, long heroId, long userId, uint? expectedVersion = null)
@@ -156,6 +174,7 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             db.BastionHeroes.Add(new BastionHero(id, heroId));
             await db.SaveChangesAsync();
             await tx.CommitAsync();
+            Announce(bastion.CampaignId, id);
             return LinkResult.Ok;
         });
     }
@@ -172,15 +191,16 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             var bastion = await LockAsync(db, id, userId);
             if (bastion is null) return LinkResult.NotFound;
             if (expectedVersion is { } v && bastion.Version != v) return LinkResult.Stale;
-            await db.BastionHeroes.Where(l => l.BastionId == id && l.HeroId == heroId).ExecuteDeleteAsync();
+            var unlinked = await db.BastionHeroes.Where(l => l.BastionId == id && l.HeroId == heroId).ExecuteDeleteAsync();
             bastion.Layout = new BastionLayout
             {
                 Special = bastion.Layout.Special.Where(p => p.HeroId != heroId).ToList(),
                 Basic = bastion.Layout.Basic,
                 Pending = bastion.Layout.Pending,
             };
-            await db.SaveChangesAsync();
+            var saved = await db.SaveChangesAsync();
             await tx.CommitAsync();
+            if (unlinked + saved > 0) Announce(bastion.CampaignId, id);
             return LinkResult.Ok;
         });
     }
@@ -212,11 +232,18 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
                                      select l.HeroId).AnyAsync();
                 if (foreign) return LinkResult.OtherCampaign;
             }
+            var previousCampaignId = bastion.CampaignId;
             bastion.CampaignId = campaignId;
             try
             {
-                await db.SaveChangesAsync();
+                var saved = await db.SaveChangesAsync();
                 await tx.CommitAsync();
+                if (saved > 0)
+                {
+                    // Both the campaign it left and the one it joined show a different Bastion list.
+                    Announce(previousCampaignId, id);
+                    if (campaignId != previousCampaignId) Announce(campaignId, id);
+                }
             }
             catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
             {
@@ -245,6 +272,7 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
         {
             return null;
         }
+        Announce(owner.CampaignId, id);
         return turn;
     }
 
@@ -287,6 +315,7 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
                 return NotFoundMessage;
             }
             bastion.Version = row.Version;
+            Announce(row.CampaignId, row.Id);
             return null;
         });
     }
@@ -336,6 +365,7 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             row.Stores = stores;
             await db.SaveChangesAsync();
             await tx.CommitAsync();
+            Announce(row.CampaignId, id);
             return new StoreTake(stores, row.Version, null);
         });
     }
@@ -362,6 +392,7 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             row.History = [.. row.History, new BastionChange(time.GetUtcNow().UtcDateTime, note)];
             await db.SaveChangesAsync();
             await tx.CommitAsync();
+            Announce(row.CampaignId, id);
             return new GoldSpend(null, row.StoreGold, row.History, row.Version);
         });
     }
@@ -398,6 +429,7 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             row.Stores = stores;
             await db.SaveChangesAsync();
             await tx.CommitAsync();
+            Announce(row.CampaignId, id);
         });
     }
 

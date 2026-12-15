@@ -4,8 +4,10 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Auth.Admin;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -377,6 +379,80 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         (await _svc.CleanupArchivedCampaignsAsync(Ct)).Should().Be(1);
         (await _svc.CleanupArchivedCampaignsAsync(Ct)).Should().Be(0);
+    }
+
+    private (UserPurgeService Service, RecordingAnnouncer Live) ServiceWithLive()
+    {
+        var live = new RecordingAnnouncer();
+        var status = new UserStatusCache(_repo, new FusionCache(new FusionCacheOptions()));
+        return (new UserPurgeService(new TestDb(pg), _kc, status, _clock, pg.Session, _log, live), live);
+    }
+
+    private static (long, CampaignPart, long?) Msg(long campaign, CampaignPart part) => (campaign, part, null);
+
+    [Fact]
+    public async Task Purge_announces_each_campaign_the_user_belonged_to_after_the_commit()
+    {
+        var (service, live) = ServiceWithLive();
+        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        var other = await _repo.CreateLinkedAsync("kc-o", "olga", null, Ct);
+        var viewer = await _repo.CreateLinkedAsync("kc-v", "vic", null, Ct);
+        var played = await SeedCampaign(other, (purged, CampaignRole.Player));
+        var archived = await SeedCampaign(purged, (viewer, CampaignRole.Viewer));
+        var deleted = await SeedCampaign(purged);
+
+        (await service.PurgeAsync(purged, Ct)).Should().BeTrue();
+
+        live.Campaigns.Should().BeEquivalentTo([
+            Msg(played, CampaignPart.Members), Msg(played, CampaignPart.Party), Msg(played, CampaignPart.Bastions),
+            Msg(archived, CampaignPart.Members), Msg(archived, CampaignPart.Party), Msg(archived, CampaignPart.Bastions),
+            Msg(archived, CampaignPart.Settings),
+            Msg(deleted, CampaignPart.Members), Msg(deleted, CampaignPart.Party), Msg(deleted, CampaignPart.Bastions),
+            Msg(deleted, CampaignPart.Deleted),
+        ]);
+        live.Invites.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_refused_or_failed_purge_announces_nothing()
+    {
+        var (service, live) = ServiceWithLive();
+        var notDue = await SeedDeletedUser("kc-late", _clock.GetUtcNow().AddDays(1));
+        var failing = await SeedDeletedUser("kc-fail", _clock.GetUtcNow().AddDays(-1));
+        var active = await _repo.CreateLinkedAsync("kc-act", "act", null, Ct);
+        await SeedCampaign(notDue);
+        await SeedCampaign(failing);
+        await SeedCampaign(active);
+        _kc.DeleteUserAsync("kc-fail", Arg.Any<CancellationToken>()).ThrowsAsync(new KeycloakAdminException("down"));
+
+        (await service.PurgeAsync(notDue, Ct)).Should().BeFalse();
+        (await service.PurgeAsync(failing, Ct)).Should().BeFalse();
+        (await service.PurgeAsync(active, Ct)).Should().BeFalse();
+
+        live.Campaigns.Should().BeEmpty();
+        live.Invites.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Cleanup_announces_Deleted_for_each_campaign_it_deleted_only()
+    {
+        var (service, live) = ServiceWithLive();
+        var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
+        var viewer = await _repo.CreateLinkedAsync("kc-v", "vic", null, Ct);
+        var empty1 = await SeedCampaign(owner);
+        var empty2 = await SeedCampaign(owner);
+        var kept = await SeedCampaign(owner, (viewer, CampaignRole.Viewer));
+        var liveCampaign = await SeedCampaign(owner);
+        await using (var seed = pg.NewContext())
+            await seed.Database.ExecuteSqlAsync(
+                $"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" IN ({empty1}, {empty2}, {kept})""", Ct);
+
+        (await service.CleanupArchivedCampaignsAsync(Ct)).Should().Be(2);
+
+        live.Campaigns.Should().BeEquivalentTo([Msg(empty1, CampaignPart.Deleted), Msg(empty2, CampaignPart.Deleted)]);
+        (await service.CleanupArchivedCampaignsAsync(Ct)).Should().Be(0);
+        live.Campaigns.Should().HaveCount(2, "a second run deletes and announces nothing");
+        liveCampaign.Should().BeGreaterThan(0);
     }
 
     [Fact]

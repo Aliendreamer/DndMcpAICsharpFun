@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
@@ -18,7 +19,8 @@ public sealed class UserPurgeService(
     UserStatusCache status,
     TimeProvider clock,
     DbSessionContext session,
-    ILogger<UserPurgeService> log)
+    ILogger<UserPurgeService> log,
+    ILiveAnnouncer? live = null)
 {
     /// <summary>
     /// Every entity type that carries a <c>UserId</c> property, plus the ones removed only indirectly. A test checks
@@ -71,10 +73,16 @@ public sealed class UserPurgeService(
     {
         // Background work with no signed-in user: row-level security lets only system mode reach every user's rows.
         using var system = session.EnterSystemMode("user-purge");
+        // The campaigns are read before the purge: afterwards the user's membership rows are gone.
+        var belonged = await BelongedCampaignIdsAsync(userId, ct);
+        var archivedCampaigns = new List<long>();
+        var deletedCampaigns = new List<long>();
         await using var db = await dbf.CreateDbContextAsync(ct);
         var strategy = db.Database.CreateExecutionStrategy();
         var purged = await strategy.ExecuteAsync(async () =>
         {
+            archivedCampaigns.Clear();
+            deletedCampaigns.Clear();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             var now = clock.GetUtcNow();
             var deleted = nameof(UserStatus.Deleted);
@@ -122,10 +130,12 @@ public sealed class UserPurgeService(
                 {
                     await db.Campaigns.Where(c => c.Id == campaignId && c.ArchivedAt == null)
                         .ExecuteUpdateAsync(s => s.SetProperty(c => c.ArchivedAt, now.UtcDateTime), ct);
+                    archivedCampaigns.Add(campaignId);
                 }
                 else
                 {
                     await db.Database.SqlQuery<bool>($"SELECT app_delete_campaign({campaignId}) AS \"Value\"").SingleAsync(ct);
+                    deletedCampaigns.Add(campaignId);
                 }
             }
 
@@ -162,9 +172,40 @@ public sealed class UserPurgeService(
         {
             status.Evict(userId);
             log.LogInformation("Purged user {UserId}", userId);
+            AnnouncePurge(belonged, archivedCampaigns, deletedCampaigns);
         }
 
         return purged;
+    }
+
+    /// <summary>The user's name left every campaign's member list and their heroes and Bastions went from it; a campaign that
+    /// outlives its Owner is now archived, and one with nobody else in it is gone.</summary>
+    private void AnnouncePurge(List<long> belonged, List<long> archived, List<long> deleted)
+    {
+        if (live is null) return;
+        foreach (var campaignId in belonged.Union(archived).Union(deleted))
+        {
+            live.CampaignChanged(campaignId, CampaignPart.Members);
+            live.CampaignChanged(campaignId, CampaignPart.Party);
+            live.CampaignChanged(campaignId, CampaignPart.Bastions);
+        }
+
+        foreach (var campaignId in archived) live.CampaignChanged(campaignId, CampaignPart.Settings);
+        foreach (var campaignId in deleted) live.CampaignChanged(campaignId, CampaignPart.Deleted);
+    }
+
+    /// <summary>The campaigns the user is a member of or owns (system mode, already entered by the caller). Empty when no
+    /// announcer is set or the read fails: a lookup never fails the purge.</summary>
+    private async Task<List<long>> BelongedCampaignIdsAsync(long userId, CancellationToken ct)
+    {
+        if (live is null) return [];
+        return await LiveLookup.OrAsync(async () =>
+        {
+            await using var read = await dbf.CreateDbContextAsync(ct);
+            var member = await read.CampaignMembers.AsNoTracking().Where(m => m.UserId == userId).Select(m => m.CampaignId).ToListAsync(ct);
+            var owned = await read.Campaigns.AsNoTracking().Where(c => c.UserId == userId).Select(c => c.Id).ToListAsync(ct);
+            return member.Union(owned).ToList();
+        }, []);
     }
 
     /// <summary>
@@ -186,7 +227,11 @@ public sealed class UserPurgeService(
         {
             try
             {
-                if (await db.Database.SqlQuery<bool>($"SELECT app_delete_campaign({id}) AS \"Value\"").SingleAsync(ct)) deleted++;
+                if (await db.Database.SqlQuery<bool>($"SELECT app_delete_campaign({id}) AS \"Value\"").SingleAsync(ct))
+                {
+                    deleted++;
+                    live?.CampaignChanged(id, CampaignPart.Deleted);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

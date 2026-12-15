@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Live;
 
 using ZiggyCreatures.Caching.Fusion;
 
@@ -16,7 +17,9 @@ public sealed class UserAdminService(
     UserStatusCache status,
     IFusionCache adminCache,
     TimeProvider clock,
-    ILogger<UserAdminService> logger)
+    ILogger<UserAdminService> logger,
+    UserCampaignLookup? campaigns = null,
+    ILiveAnnouncer? live = null)
 {
     public const string CacheName = "user-admin";
 
@@ -148,7 +151,7 @@ public sealed class UserAdminService(
         var now = clock.GetUtcNow();
         return await RevokeAsync(id, actingUserId, UserStatus.Deleted, now, now.AddMonths(PurgeAfterMonths),
             [UserStatus.Active, UserStatus.Disabled, UserStatus.Deleted],
-            "Only an active, disabled or deleted account can be deleted.", ct);
+            "Only an active, disabled or deleted account can be deleted.", ct, announceMembers: true);
     }
 
     public async Task<UserAdminResult> RestoreAsync(long id, long actingUserId, CancellationToken ct)
@@ -161,8 +164,17 @@ public sealed class UserAdminService(
         return await WithAccountAsync(id, actingUserId, ct, async u =>
         {
             await keycloak.SetEnabledAsync(u.KeycloakSubject!, true, ct);
-            await SetStatusAsync(id, UserStatus.Active, null, null, ct);
+            await SetStatusAsync(id, UserStatus.Active, null, null, ct, announceMembers: true);
         }, [UserStatus.Deleted], "Only a deleted account can be restored.");
+    }
+
+    /// <summary>The user's name leaves or returns to each campaign's member list, so those campaigns' open pages reload.
+    /// Read after the status has changed; a failed read never fails the change.</summary>
+    private async Task AnnounceMembersAsync(long userId, CancellationToken ct)
+    {
+        if (live is null || campaigns is null) return;
+        var ids = await LiveLookup.OrAsync(() => campaigns.CampaignIdsAsync(userId, ct), new List<long>());
+        foreach (var campaignId in ids) live.CampaignChanged(campaignId, CampaignPart.Members);
     }
 
     private async Task<UserAdminResult?> ActorInactiveAsync(long actingUserId, CancellationToken ct) =>
@@ -179,7 +191,7 @@ public sealed class UserAdminService(
     /// </summary>
     private async Task<UserAdminResult> RevokeAsync(
         long id, long actingUserId, UserStatus newStatus, DateTimeOffset? deletedAt, DateTimeOffset? purgeAfter,
-        UserStatus[] allowedFrom, string wrongStatusMessage, CancellationToken ct)
+        UserStatus[] allowedFrom, string wrongStatusMessage, CancellationToken ct, bool announceMembers = false)
     {
         if (await ActorInactiveAsync(actingUserId, ct) is { } inactive)
             return inactive;
@@ -191,7 +203,7 @@ public sealed class UserAdminService(
         try
         {
             if (user!.Status != newStatus)
-                await SetStatusAsync(id, newStatus, deletedAt, purgeAfter, ct);
+                await SetStatusAsync(id, newStatus, deletedAt, purgeAfter, ct, announceMembers);
         }
         catch (AccountGoneException)
         {
@@ -222,12 +234,16 @@ public sealed class UserAdminService(
         return null;
     }
 
-    private async Task SetStatusAsync(long id, UserStatus newStatus, DateTimeOffset? deletedAt, DateTimeOffset? purgeAfter, CancellationToken ct)
+    private async Task SetStatusAsync(
+        long id, UserStatus newStatus, DateTimeOffset? deletedAt, DateTimeOffset? purgeAfter, CancellationToken ct,
+        bool announceMembers = false)
     {
         var rows = await users.SetStatusAsync(id, newStatus, deletedAt, purgeAfter, ct);
         status.Evict(id);
         if (rows == 0)
             throw new AccountGoneException();
+        if (announceMembers)
+            await AnnounceMembersAsync(id, ct);
     }
 
     private async Task<UserAdminResult> WithAccountAsync(
