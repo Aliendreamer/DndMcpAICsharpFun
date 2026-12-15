@@ -105,11 +105,12 @@ public static class FightTrackerRules
     public const string HpChangedDuringReviewText = "Someone changed HP while you were reviewing. Check the numbers and approve again.";
 
     /// <summary>
-    /// A live reload waits only while a write runs, the end-of-fight review is open, or a new fight's name is being typed.
+    /// A live reload waits only while a write runs, the end-of-fight review is open, a new fight's name is being typed, or
+    /// a number in a row is half typed (moving the row would take the focus, and the browser would save it unfinished).
     /// Open row panels and the add form survive a reload (their values live in the component).
     /// </summary>
-    public static bool LiveBlocked(bool busy, bool ending, bool noFight, int newNameLength) =>
-        busy || ending || (noFight && newNameLength > 0);
+    public static bool LiveBlocked(bool busy, bool ending, bool noFight, int newNameLength, bool typingNumber = false) =>
+        busy || ending || typingNumber || (noFight && newNameLength > 0);
 
     /// <summary>The read-failed sentence goes away with the next good read; a message about a write stays until the next write.</summary>
     public static bool ClearedByGoodRead(string? error) => error == ReadFailedText;

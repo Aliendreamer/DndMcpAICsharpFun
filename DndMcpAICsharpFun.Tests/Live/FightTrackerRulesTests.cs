@@ -25,6 +25,13 @@ public sealed class FightTrackerRulesTests
         FightTrackerRules.LiveBlocked(busy, ending, noFight, nameLength).Should().BeTrue();
 
     [Fact]
+    public void A_half_typed_number_holds_it_back()
+    {
+        // A reload that moves the row takes the focus, and the browser then saves the unfinished number.
+        FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 0, typingNumber: true).Should().BeTrue();
+    }
+
+    [Fact]
     public void A_name_left_in_the_box_while_a_fight_runs_does_not_hold_it_back()
     {
         FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 5).Should().BeFalse();

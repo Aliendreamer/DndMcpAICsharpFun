@@ -63,6 +63,7 @@
                 <li class="@RowClass(isCurrent, isDown)" @key="c.Id">
                     <input type="number" class="c-init" placeholder="–" value="@c.InitiativeRoll"
                            aria-label="Initiative for @(c.Name)"
+                           @oninput="BeginTyping" @onblur="EndTypingAsync"
                            @onchange="e => SetInitiativeAsync(combatant, e.Value?.ToString())" />
 
                     <div class="c-main">
@@ -93,6 +94,7 @@
 
                     <div class="c-act">
                         <input type="number" class="c-amount" min="1" value="@HpAmount(c)" aria-label="Amount for @(c.Name)"
+                               @oninput="BeginTyping" @onblur="EndTypingAsync"
                                @onchange="e => SetHpAmount(combatant, e.Value?.ToString())" />
                         <button type="button" class="btn c-act-btn" @onclick="() => AdjustHpAsync(combatant, -HpAmount(combatant))">Hit</button>
                         <button type="button" class="btn c-act-btn" @onclick="() => AdjustHpAsync(combatant, HpAmount(combatant))">Heal</button>
@@ -111,6 +113,7 @@
                                     <input type="number" class="cond-rounds" min="1" placeholder="∞"
                                            aria-label="Rounds of @(cond) on @(c.Name)"
                                            value="@t.RoundsRemaining"
+                                           @oninput="BeginTyping" @onblur="EndTypingAsync"
                                            @onchange="e => SetConditionRoundsAsync(combatant, cond, e.Value?.ToString())" />
                                     <button type="button" class="cond-remove" aria-label="Remove @(cond) from @(c.Name)"
                                             @onclick="() => ToggleConditionAsync(combatant, cond)">✕</button>
@@ -125,6 +128,7 @@
                             <label class="c-more-field">
                                 Max HP
                                 <input type="number" class="c-maxhp" value="@c.MaxHp"
+                                       @oninput="BeginTyping" @onblur="EndTypingAsync"
                                        @onchange="e => SetMaxHpAsync(combatant, e.Value?.ToString())" />
                             </label>
                             <button type="button" class="btn c-more-action" aria-expanded="@(_conditionMenuFor == c.Id ? "true" : "false")"
@@ -288,7 +292,18 @@
 
     // A write is running, the end-of-fight review is open, or a new fight's name is being typed: a reload would disturb it.
     // An open row panel or the add form is not a reason: they keep their values through a reload.
-    private bool LiveBlocked => FightTrackerRules.LiveBlocked(_busy, _ending, _combat is null, _newName.Length);
+    private bool LiveBlocked => FightTrackerRules.LiveBlocked(_busy, _ending, _combat is null, _newName.Length, _typingNumber);
+
+    // True from the first key in a row's number field until the number is saved or the field is left.
+    private bool _typingNumber;
+
+    private void BeginTyping() => _typingNumber = true;
+
+    private Task EndTypingAsync()
+    {
+        _typingNumber = false;
+        return FlushLiveAsync();
+    }
 
     /// <summary>The fight changed elsewhere: read it again now, or once whatever is open has closed.</summary>
     public async Task ReloadFromLiveAsync()
@@ -421,6 +436,7 @@
     private async Task RunAsync(Func<Task> action)
     {
         _error = null;
+        _typingNumber = false;
         try
         {
             await action();
