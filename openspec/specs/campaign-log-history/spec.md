@@ -32,21 +32,23 @@ at startup.
 
 ### Requirement: Campaign log is ownership-scoped
 
-The `CampaignLogRepository` SHALL scope every read and command by both `CampaignId` and the calling
-`UserId`. `GetByCampaignAsync` SHALL return only the caller's entries for that campaign, most recent
-first. `RevealAsync` and `DeleteAsync` SHALL affect an entry only when it belongs to the caller and
-the given campaign; an entry not owned by the caller SHALL be unaffected (no rows changed) and its
-contents SHALL NOT be returned or modified.
+The `CampaignLogRepository` SHALL scope every read and command by `CampaignId` and the caller's campaign role
+(`CampaignAccess`, enforced again by row-level security). `GetByCampaignAsync` SHALL return the campaign's entries,
+most recent first, to every reader of the campaign (Owner, Co-DM, Player, Viewer, admin), except that hidden entries
+SHALL be returned only to the Owner, Co-DMs and admins. The Owner and Co-DMs MAY add any entry; a Player MAY add only
+their own, never hidden, dice-roll entries; a Viewer SHALL add nothing. `RevealAsync` and `DeleteAsync` SHALL affect an
+entry only when the caller is the campaign's Owner or a Co-DM and the entry belongs to the given campaign; otherwise no
+row SHALL change and its contents SHALL NOT be returned or modified. Nothing SHALL change in an archived campaign.
 
 #### Scenario: Only the caller's entries are returned
 
-- **WHEN** `GetByCampaignAsync(campaignId, userId)` is called
-- **THEN** it SHALL return only entries with that `CampaignId` and `UserId`, ordered newest-first
+- **WHEN** `GetByCampaignAsync(campaignId, userId)` is called by a member who is not Owner or Co-DM
+- **THEN** it SHALL return only that campaign's entries that are not hidden, ordered newest-first, and none from other campaigns
 
 #### Scenario: Another user's entry cannot be revealed or deleted
 
-- **WHEN** `RevealAsync` or `DeleteAsync` is called with an entry id that belongs to a different user
-- **THEN** no row SHALL be changed and the other user's entry SHALL remain unchanged
+- **WHEN** `RevealAsync` or `DeleteAsync` is called by a user who is not the campaign's Owner or a Co-DM
+- **THEN** no row SHALL be changed and the entry SHALL remain unchanged
 
 ### Requirement: Every dice roll is auto-logged with its label
 
@@ -86,17 +88,18 @@ encounter SHALL NOT be persisted until the user saves it.
 
 The campaign **play (table) page** SHALL show the campaign log newest-first, rendering roll entries
 (label, breakdown, total), encounter entries (label, difficulty, monsters), and combat entries
-(label, combat name, round count). Hidden entries SHALL be shown to the owner with a hidden indicator
-and a reveal action that clears the hidden flag. The user SHALL be able to delete an entry.
+(label, combat name, round count). Hidden entries SHALL be shown to the Owner and Co-DMs with a hidden indicator
+and a reveal action that clears the hidden flag. The Owner and Co-DMs SHALL be able to delete an entry; Players and
+Viewers SHALL see no reveal or delete actions.
 
 #### Scenario: Revealing a hidden entry clears its hidden flag
 
-- **WHEN** the user clicks reveal on a hidden entry
+- **WHEN** the Owner or a Co-DM clicks reveal on a hidden entry
 - **THEN** the entry's `Hidden` flag SHALL become false and it SHALL render as a normal (non-hidden) entry
 
 #### Scenario: Deleting an entry removes it from the log
 
-- **WHEN** the user deletes an entry
+- **WHEN** the Owner or a Co-DM deletes an entry
 - **THEN** it SHALL no longer appear in the campaign log
 
 ### Requirement: Ending a combat drops a combat breadcrumb entry

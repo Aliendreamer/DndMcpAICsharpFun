@@ -186,7 +186,8 @@ run with infra errors can set the imported "full" size. ALL 3 ADMIN-SPLIT CHANGE
 banner "Viewing as <user> — Exit" and every use logged. Own change, AFTER 0n campaign members (little to view before
 that). Acting as the user (writes) was explicitly not chosen.
 
-0r. HERO FROM A BUILD + DRIFT REMINDERS (owner, 2026-12-13): create a hero directly from a popular/recommended build
+0r. ✅ DONE 2026-12-15 (archived `hero-from-build`; off-build picks need a confirm, the hero shows on/off build).
+Original note: HERO FROM A BUILD + DRIFT REMINDERS (owner, 2026-12-13): create a hero directly from a popular/recommended build
 (Builds page → "Create hero from this build"), the hero remembers its build; when the hero levels up in a way that
 starts to differ from the build's plan (class/subclass/feat/ASI/spell choices), show a reminder ("your build planned X
 at level N"). Owner said "forcing reminders" — clarify in the brainstorm how pushy (banner, level-up dialog warning,
@@ -210,7 +211,10 @@ changes live in PersonalCommandCenter (Dnd-realm.json + apply script). Brainstor
 (opened from a campaign) and how campaigns are handled overall; owner will explain what bothers them after 0l is done.
 Start with a full brainstorm (likely ties in with 0n campaign members).
 
-0n. CAMPAIGN MEMBERS — PLAYERS JOIN A DM'S CAMPAIGN (owner, 2026-12-13; its OWN openspec change): today every campaign,
+0n. ✅ DONE 2026-12-15 (archived `campaign-members`: roles Co-DM/Player/Viewer, invite by exact email, Postgres RLS;
+the DM's end-of-fight HP is saved on every hero). Part 2 = the live game table, see 0t. Same day also archived:
+`merge-quality-into-admin-eval` (/quality folded into Admin ▸ Eval) and `book-languages`.
+Original note: CAMPAIGN MEMBERS — PLAYERS JOIN A DM'S CAMPAIGN (owner, 2026-12-13; its OWN openspec change): today every campaign,
 hero and Bastion belongs to one account and every page checks "is this yours?". Wanted: users connected to a campaign so
 the campaign's dropdowns (Party heroes, Bastions tab "Add Bastion") list the members' heroes and Bastions. Needs: owner
 (DM) + player members, invite/add (Keycloak username or invite link), access rules per page (what a player sees and may

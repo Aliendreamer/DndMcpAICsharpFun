@@ -2,19 +2,21 @@
 
 ## Purpose
 TBD - created by archiving change character-build-critique. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Ownership-gated build-critique returns grounded findings
 
-The system SHALL, for a hero snapshot the calling user owns, compute a build-critique as a set of
-deterministic findings — each anchored to a concrete fact about the character's actual sheet and, where
-relevant, a real cited rule entity — and return them as a findings package the assistant frames into a
-critique. It SHALL authorize by the calling user's identity: it SHALL resolve only a snapshot owned by
-that user and SHALL reject a request for another user's snapshot rather than act on it. The assistant's
+The system SHALL, for a hero snapshot the calling user may use — their own hero, or any hero in a campaign where they
+are the Owner or a Co-DM — compute a build-critique as a set of deterministic findings — each anchored to a concrete
+fact about the character's actual sheet and, where relevant, a real cited rule entity — and return them as a findings
+package the assistant frames into a critique. It SHALL authorize by the calling user's identity: it SHALL resolve only
+such a snapshot and SHALL reject a request for any other snapshot rather than act on it. The assistant's
 critique SHALL be anchored to the returned findings and SHALL NOT free-judge the build.
 
 #### Scenario: Critiquing another user's hero is rejected
 
-- **WHEN** the service is asked to critique a hero snapshot owned by a different user
+- **WHEN** the service is asked to critique a hero snapshot owned by a different user that is not in a campaign where the caller is Owner or Co-DM
 - **THEN** it SHALL throw rather than return that hero's critique
 
 #### Scenario: A clean build yields no findings
@@ -88,4 +90,3 @@ surface. Unauthenticated callers SHALL NOT be offered the tool.
 
 - **WHEN** the owner triggers "Review this build" on HeroDetail
 - **THEN** the page SHALL render the deterministic findings and offer an action that continues the critique in chat
-
