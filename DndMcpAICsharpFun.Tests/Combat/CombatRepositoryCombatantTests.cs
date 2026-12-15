@@ -49,6 +49,50 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     }
 
     [Fact]
+    public async Task Adjusting_hp_changes_the_hp_in_the_database_not_the_hp_on_a_stale_screen()
+    {
+        var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
+        var id = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("Ogre", 12)); // 7 / 7
+
+        // A second DM already hit it for 3 (the first DM's screen still shows 7).
+        await _repo.AdjustHpAsync(id, combatId, campaignId, userId, -3);
+        await _repo.AdjustHpAsync(id, combatId, campaignId, userId, -2);
+
+        (await _repo.GetCombatantsAsync(combatId, campaignId, userId)).Single().CurrentHp.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Adjusting_hp_stays_between_zero_and_the_maximum()
+    {
+        var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
+        var id = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("Ogre", 12)); // 7 / 7
+
+        await _repo.AdjustHpAsync(id, combatId, campaignId, userId, 5);
+        (await _repo.GetCombatantsAsync(combatId, campaignId, userId)).Single().CurrentHp.Should().Be(7);
+
+        await _repo.AdjustHpAsync(id, combatId, campaignId, userId, -100);
+        (await _repo.GetCombatantsAsync(combatId, campaignId, userId)).Single().CurrentHp.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Adjusting_hp_without_a_maximum_only_stops_at_zero_and_a_stranger_changes_nothing()
+    {
+        var (userId, campaignId, combatId) = await SeedCombatAsync();
+        using var _ = pg.Session.RunAsUser(userId);
+        var id = await _repo.AddCombatantAsync(combatId, campaignId, userId,
+            new Combatant { Name = "Swarm", IsPlayer = false, InitiativeRoll = 3, MaxHp = 0, CurrentHp = 4 });
+        var intruder = await _users.CreateAsync("intruder2", TestContext.Current.CancellationToken);
+
+        await _repo.AdjustHpAsync(id, combatId, campaignId, intruder, -4);
+        (await _repo.GetCombatantsAsync(combatId, campaignId, userId)).Single().CurrentHp.Should().Be(4);
+
+        await _repo.AdjustHpAsync(id, combatId, campaignId, userId, 20);
+        (await _repo.GetCombatantsAsync(combatId, campaignId, userId)).Single().CurrentHp.Should().Be(24);
+    }
+
+    [Fact]
     public async Task Advance_turn_moves_to_next_in_order_and_wraps_incrementing_round()
     {
         var (userId, campaignId, combatId) = await SeedCombatAsync();

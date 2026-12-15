@@ -1,6 +1,8 @@
 @inject DndMcpAICsharpFun.Features.Combat.CombatRepository CombatRepo
 @inject DndMcpAICsharpFun.Features.Combat.CombatService CombatSvc
 @inject Microsoft.JSInterop.IJSRuntime JS
+@inject ILogger<InitiativeTracker> Log
+@using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Combat
 @using DndMcpAICsharpFun.Features.Encounters
@@ -58,7 +60,7 @@
                 var isOpen = _openRow == c.Id;
                 var canUp = idx > 0 && CombatantOrder.AreTied(c, ordered[idx - 1]);
                 var canDown = idx < ordered.Count - 1 && CombatantOrder.AreTied(c, ordered[idx + 1]);
-                <li class="@RowClass(isCurrent, isDown)">
+                <li class="@RowClass(isCurrent, isDown)" @key="c.Id">
                     <input type="number" class="c-init" placeholder="–" value="@c.InitiativeRoll"
                            aria-label="Initiative for @(c.Name)"
                            @onchange="e => SetInitiativeAsync(combatant, e.Value?.ToString())" />
@@ -166,12 +168,12 @@
                 <div class="end-review-list">
                     @foreach (var c in _combatants.Where(c => c is { IsPlayer: true, HeroId: not null }))
                     {
-                        var id = c.Id;
-                        <div class="hp-review-row">
+                        var reviewed = c;
+                        <div class="hp-review-row" @key="c.Id">
                             <span class="hp-review-name">@c.Name</span>
                             <span class="muted">now @c.CurrentHp</span>
                             <input type="number" class="hp-review-input" aria-label="Approved HP for @(c.Name)"
-                                   @bind="_approvedHp[id]" />
+                                   value="@_review.HpFor(c)" @onchange="e => SetApprovedHp(reviewed, e.Value?.ToString())" />
                         </div>
                     }
                 </div>
@@ -188,7 +190,7 @@
                 {
                     <div class="fight-add">
                         <input type="text" class="fight-add-name" @bind="_manualName" @bind:event="oninput" @onblur="FlushLiveAsync" placeholder="Name" />
-                        <input type="number" class="fight-add-hp" @bind="_manualHp" placeholder="HP" aria-label="HP" />
+                        <input type="number" class="fight-add-hp" @bind="_manualHp" @bind:event="oninput" placeholder="HP" aria-label="HP" />
                         <label class="fight-add-player"><input type="checkbox" @bind="_manualIsPlayer" /> Player</label>
                         <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="AddManualAsync">Add</button>
                     </div>
@@ -239,7 +241,12 @@
     private bool _manualIsPlayer;
 
     private bool _ending;
-    private readonly Dictionary<long, int> _approvedHp = new();
+    private readonly FightEndReview _review = new();
+
+    private void SetApprovedHp(Combatant c, string? raw)
+    {
+        if (int.TryParse(raw, out var hp)) _review.Set(c.Id, hp);
+    }
 
     private readonly Dictionary<long, int> _hpAmount = new();
     private int HpAmount(Combatant c) => _hpAmount.TryGetValue(c.Id, out var n) ? n : 1;
@@ -273,15 +280,16 @@
     private readonly DndMcpAICsharpFun.CompanionUI.Live.LiveReloadGate _gate = new();
     private readonly DndMcpAICsharpFun.CompanionUI.Live.LatestRead _reads = new();
 
-    // A write is running, the end-of-fight review is open, or a field is open for typing: a reload would disturb it.
-    private bool LiveBlocked =>
-        _busy || _ending || _showAdd || _openRow is not null || (_combat is null && _newName.Length > 0);
+    // A write is running, the end-of-fight review is open, or a new fight's name is being typed: a reload would disturb it.
+    // An open row panel or the add form is not a reason: they keep their values through a reload.
+    private bool LiveBlocked => FightTrackerRules.LiveBlocked(_busy, _ending, _combat is null, _newName.Length);
 
     /// <summary>The fight changed elsewhere: read it again now, or once whatever is open has closed.</summary>
     public async Task ReloadFromLiveAsync()
     {
         if (!_gate.Request(LiveBlocked)) return;
-        await ReloadAsync();
+        // The gate is looked at again after the read: the end review may have been opened while it ran.
+        await ReloadAsync(stillAllowed: () => !LiveBlocked);
         await InvokeAsync(StateHasChanged);
     }
 
@@ -358,7 +366,8 @@
         }
         catch (Exception ex)
         {
-            _error = ex.Message;
+            Log.LogWarning(ex, "Fight tracker: drafting monsters into the fight of campaign {CampaignId} failed", CampaignId);
+            _error = FightTrackerRules.WriteFailedText;
             return false;
         }
         finally
@@ -370,7 +379,9 @@
     }
 
     // A read that started earlier never replaces the result of a later one (a live reload can overlap a button's own reload).
-    private async Task ReloadAsync()
+    // A failed read keeps the last good lists, is logged, and says so in one plain sentence (never the exception text).
+    // stillAllowed: a live read looks at the gate again once the data is in; if something opened meanwhile, it waits.
+    private async Task ReloadAsync(Func<bool>? stillAllowed = null)
     {
         var ticket = _reads.Begin();
         _gate.Clear();
@@ -382,15 +393,21 @@
                 : await CombatRepo.GetCombatantsAsync(combat.Id, CampaignId, UserId);
             var history = await CombatRepo.GetHistoryAsync(CampaignId, UserId);
             if (!_reads.Accept(ticket)) return;
+            if (stillAllowed is not null && !stillAllowed())
+            {
+                _gate.Request(blocked: true);
+                return;
+            }
             _combat = combat;
             _combatants = combatants;
             _history = history;
+            if (FightTrackerRules.ClearedByGoodRead(_error)) _error = null;
         }
         catch (Exception ex)
         {
+            Log.LogWarning(ex, "Fight tracker: reading the fight of campaign {CampaignId} failed", CampaignId);
             if (!_reads.Accept(ticket)) return;
-            _error ??= ex.Message;
-            _combatants = [];
+            _error ??= FightTrackerRules.ReadFailedText;
         }
     }
 
@@ -404,7 +421,8 @@
         }
         catch (Exception ex)
         {
-            _error = ex.Message;
+            Log.LogWarning(ex, "Fight tracker: a change to the fight of campaign {CampaignId} failed", CampaignId);
+            _error = FightTrackerRules.WriteFailedText;
         }
         await ReloadAsync();
     }
@@ -429,7 +447,11 @@
     {
         var name = string.IsNullOrWhiteSpace(_newName) ? "New fight" : _newName.Trim();
         var id = await CombatRepo.StartAsync(UserId, CampaignId, name, Edition);
-        if (id is null) throw new InvalidOperationException("A fight is already running for this campaign.");
+        if (id is null)
+        {
+            _error = FightTrackerRules.AlreadyRunningText;
+            return;
+        }
         _newName = "";
         _notSaved = null;
     });
@@ -463,9 +485,8 @@
     private Task AdjustHpAsync(Combatant c, int delta) => RunAsync(async () =>
     {
         if (_combat is null) return;
-        var hp = Math.Clamp(c.CurrentHp + delta, 0, c.MaxHp > 0 ? c.MaxHp : int.MaxValue);
-        await CombatRepo.UpdateCombatantAsync(c.Id, _combat.Id, CampaignId, UserId,
-            hp, c.InitiativeRoll, c.InitiativeModifier, c.Conditions);
+        // Applied to the HP the database holds now, so a change by another DM since this screen was drawn is not lost.
+        await CombatRepo.AdjustHpAsync(c.Id, _combat.Id, CampaignId, UserId, delta);
     });
 
     private Task SetMaxHpAsync(Combatant c, string? raw) => RunAsync(async () =>
@@ -521,16 +542,14 @@
 
     private void BeginEnd()
     {
-        _approvedHp.Clear();
-        foreach (var c in _combatants.Where(c => c is { IsPlayer: true, HeroId: not null }))
-            _approvedHp[c.Id] = c.CurrentHp;
+        _review.Begin(_combatants);
         _ending = true;
     }
 
     private Task ConfirmEndAsync() => GuardedAsync(async () =>
     {
         if (_combat is null) return;
-        var skipped = await CombatSvc.EndCombatAsync(_combat.Id, CampaignId, UserId, new Dictionary<long, int>(_approvedHp));
+        var skipped = await CombatSvc.EndCombatAsync(_combat.Id, CampaignId, UserId, _review.ApprovedFor(_combatants));
         _notSaved = skipped.Count == 0
             ? null
             : $"HP not saved (no longer in this fight): {string.Join(", ", skipped)}";

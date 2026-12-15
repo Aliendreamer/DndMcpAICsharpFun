@@ -153,6 +153,25 @@ public sealed class CombatRepository(
         if (updated > 0) Announce(campaignId);
     }
 
+    /// <summary>
+    /// Hit (negative) or heal (positive): applied to the HP the database holds now, not to the HP a screen showed earlier,
+    /// so two DMs hitting the same fighter both count. Stays between 0 and the maximum (no maximum: only 0).
+    /// </summary>
+    public async Task AdjustHpAsync(long combatantId, long combatId, long campaignId, long userId, int delta)
+    {
+        if (!await CanRunAsync(campaignId, userId)) return;
+        await using var db = await dbf.CreateDbContextAsync();
+        var owns = await db.Combats
+            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId);
+        if (!owns) return;
+
+        var updated = await db.Combatants
+            .Where(x => x.Id == combatantId && x.CombatId == combatId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.CurrentHp,
+                x => Math.Max(0, x.MaxHp > 0 ? Math.Min(x.CurrentHp + delta, x.MaxHp) : x.CurrentHp + delta)));
+        if (updated > 0) Announce(campaignId);
+    }
+
 
     public async Task SetMaxHpAsync(long combatantId, long combatId, long campaignId, long userId, int maxHp)
     {

@@ -8,9 +8,11 @@
 @using DndMcpAICsharpFun.Features.Bastions
 @attribute [Authorize]
 @using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@implements IDisposable
 @inject BastionService Svc
 @inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
 @inject NavigationManager Nav
+@inject ILogger<BastionDetail> Log
 
 <PageTitle>@(_ctx?.Draft.Name ?? "Bastion")</PageTitle>
 
@@ -68,6 +70,10 @@ else
         </div>
         <EditNoticeBar Visible="@(_editMode && _notice.Visible)" Text="@EditNotice.BastionText" Busy="_loadingNew"
                        OnLoad="LoadNewVersionAsync" OnKeep="_notice.KeepEditing" />
+        @if (_liveError is not null)
+        {
+            <p class="error" role="alert">@_liveError</p>
+        }
         @if (_error is not null)
         {
             <p class="error" role="alert">@_error</p>
@@ -133,7 +139,7 @@ else
                         @foreach (var h in ctx.Heroes)
                         {
                             var slot = plan.Slots.FirstOrDefault(s => s.HeroId == h.Id);
-                            <div class="bastion-row">
+                            <div class="bastion-row" @key="h.Id">
                                 <a href="@HeroHref(h)">@h.Name</a>
                                 <span class="muted">@h.ClassLine</span>
                                 @if (slot is not null)
@@ -489,7 +495,8 @@ else
         _popup = null;
         _unlinkConfirm = 0;
         _confirmDelete = false;
-        _leaving = false;
+        _life.StopLeaving();
+        _liveError = null;
         _notice.Clear();
         _reads.Supersede(); // a live read of what was shown before is stale
         if (idChanged)
@@ -499,6 +506,7 @@ else
             _tab = "Facilities";
         }
         var id = Id;
+        var ticket = _reads.Begin();
         try
         {
             var ctx = await Svc.LoadAsync(id, _userId);
@@ -514,6 +522,8 @@ else
                 campaign = await Access.ForAsync(campaignId, _userId);
                 if (id != Id) return;
             }
+            // A live read that started after this load and finished first is newer: the editor starts from it.
+            if (!_reads.Accept(ticket) && _ctx is not null) ctx = _ctx;
             ApplyPermissions(ctx, campaign);
             _ctx = ctx;
             _editMode = Edit && _canEditPlan;
@@ -537,6 +547,8 @@ else
         _canAct = BastionPageRules.CanTakeTurns(ctx.Saved.UserId, _userId, campaign)
             && (ctx.Saved.CampaignId is null || campaign is not null);
         _canEditPlan = BastionPageRules.CanEditPlan(ctx.Saved.UserId, _userId, campaign);
+        // An open "Delete Bastion?" does not outlive the right to delete (the campaign was archived).
+        _confirmDelete = BastionPageRules.KeepsDeleteQuestion(_confirmDelete, _canEditPlan);
     }
 
     // ----- live updates ---------------------------------------------------------------------------------------------
@@ -544,9 +556,18 @@ else
     private readonly LatestRead _reads = new();
     private readonly EditNoticeState _notice = new();
     private BastionTurnsTab? _turnsTab;
-    // This page is on its way elsewhere (deleted, closed): later messages change nothing.
-    private bool _leaving;
+    // Leaving: this page is on its way elsewhere (deleted, closed) and later messages change nothing. Disposed: the page was
+    // left, so a read that ends late never navigates.
+    private readonly PageLifetime _life = new();
     private bool _loadingNew;
+    private string? _liveError;
+
+    public void Dispose() => _life.MarkDisposed();
+
+    private void NavigateIfOpen(string target, bool replace = false)
+    {
+        if (_life.MayNavigate) Nav.NavigateTo(target, replace: replace);
+    }
     // A live change came while a button's handler was running; it is read when that handler is done.
     private bool _reloadAfterBusy;
 
@@ -555,21 +576,21 @@ else
 
     private async Task OnLiveAsync(LiveChange change)
     {
-        if (_leaving || _ctx is null || _notFound) return;
+        if (_life.IgnoresLive || _ctx is null || _notFound) return;
         var id = Id;
         var plan = BastionPagePlan.For(change, id);
         var force = false;
         if (plan.Access && _ctx.Saved.CampaignId is long campaignId)
         {
             var access = await Access.ForAsync(campaignId, _userId);
-            if (id != Id || _leaving || _ctx is null) return;
+            if (id != Id || _life.IgnoresLive || _ctx is null) return;
             var own = _ctx.Saved.UserId == _userId;
             if (LiveAccess.LeaveTargetForRow(access, change, own, PracticeHref) is { } target)
             {
                 if (!own)
                 {
-                    _leaving = true;
-                    Nav.NavigateTo(target);
+                    _life.BeginLeaving();
+                    NavigateIfOpen(target);
                     return;
                 }
                 // An own Bastion went back to practice and has one address: it is read again, not left.
@@ -593,7 +614,7 @@ else
         var fresh = await Svc.LoadAsync(id, _userId);
         DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccessInfo? campaign = null;
         if (fresh?.Saved.CampaignId is long campaignId) campaign = await Access.ForAsync(campaignId, _userId);
-        if (id != Id || _leaving || !_reads.Accept(ticket)) return;
+        if (id != Id || _life.IgnoresLive || !_reads.Accept(ticket)) return;
         if (_busy || TurnsBusy)
         {
             _reloadAfterBusy = true;
@@ -606,8 +627,10 @@ else
             return;
         }
 
-        var changed = force || EditNotice.Changed(fresh.Saved.Version, _ctx?.Saved.Version);
-        switch (EditNotice.Decide(_editMode, saving: false, changed))
+        // Without edits open every read is applied: settings and a linked hero change what the page shows while the
+        // Bastion's own version stays the same.
+        var versionChanged = EditNotice.Changed(fresh.Saved.Version, _ctx?.Saved.Version);
+        switch (EditNotice.BastionAction(_editMode, versionChanged, force))
         {
             case LiveEditAction.Notify:
                 _notice.Raise(fresh.Saved.Version);
@@ -625,14 +648,15 @@ else
                 break;
         }
         // An archived campaign makes the Bastion read-only: edit mode ends at once.
-        if (_editMode && !_canEditPlan) Nav.NavigateTo(BastionPath, replace: true);
+        if (_editMode && !_canEditPlan) NavigateIfOpen(BastionPath, replace: true);
     }
 
+    // Runs from a button's handler, not from the live queue: a failed read is logged and never ends the circuit.
     private async Task FlushDeferredAsync()
     {
         if (!_reloadAfterBusy || _busy || TurnsBusy) return;
         _reloadAfterBusy = false;
-        await ReloadSameAsync(force: false);
+        await SafeLive.TryAsync(() => ReloadSameAsync(force: false), Log, "read the Bastion again after a change");
     }
 
     private async Task OnTurnMutatedAsync()
@@ -646,38 +670,49 @@ else
     {
         if (_loadingNew) return;
         _loadingNew = true;
-        try
+        _liveError = null;
+        // A button, not the live queue: a failed read is logged and shown, and the edits and the notice stay.
+        if (!await SafeLive.TryAsync(LoadNewVersionCoreAsync, Log, "load the new Bastion version"))
+            _liveError = "The new version couldn't be loaded. Your edits are still here. Try again.";
+        _loadingNew = false;
+    }
+
+    private async Task LoadNewVersionCoreAsync()
+    {
+        var id = Id;
+        var ticket = _reads.Begin();
+        var fresh = await Svc.LoadAsync(id, _userId);
+        DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccessInfo? campaign = null;
+        if (fresh?.Saved.CampaignId is long campaignId) campaign = await Access.ForAsync(campaignId, _userId);
+        if (id != Id || !_reads.Accept(ticket)) return;
+        if (fresh is null)
         {
-            var id = Id;
-            var ticket = _reads.Begin();
-            var fresh = await Svc.LoadAsync(id, _userId);
-            DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccessInfo? campaign = null;
-            if (fresh?.Saved.CampaignId is long campaignId) campaign = await Access.ForAsync(campaignId, _userId);
-            if (id != Id || !_reads.Accept(ticket)) return;
-            if (fresh is null)
-            {
-                _notFound = true;
-                _editMode = false;
-                return;
-            }
-            ApplyPermissions(fresh, campaign);
-            _ctx = fresh;
-            _notice.Clear();
-            _error = null;
-            _nonce++;
-            if (_editMode && _canEditPlan)
-            {
-                _campaignChoices = await Svc.CampaignChoicesAsync(_userId);
-                _linkable = await Svc.LinkableHeroesAsync(fresh, _userId);
-            }
-            else if (_editMode)
-            {
-                Nav.NavigateTo(BastionPath, replace: true);
-            }
+            _notFound = true;
+            _editMode = false;
+            return;
         }
-        finally
+        // The choices are read before anything is replaced, so a failure leaves the working copy and the notice as they were.
+        List<CampaignChoice>? choices = null;
+        List<LinkableHero>? linkable = null;
+        var canEdit = BastionPageRules.CanEditPlan(fresh.Saved.UserId, _userId, campaign);
+        if (_editMode && canEdit)
         {
-            _loadingNew = false;
+            choices = await Svc.CampaignChoicesAsync(_userId);
+            linkable = await Svc.LinkableHeroesAsync(fresh, _userId);
+        }
+        ApplyPermissions(fresh, campaign);
+        _ctx = fresh;
+        _notice.Clear();
+        _error = null;
+        _nonce++;
+        if (choices is not null && linkable is not null)
+        {
+            _campaignChoices = choices;
+            _linkable = linkable;
+        }
+        else if (_editMode)
+        {
+            NavigateIfOpen(BastionPath, replace: true);
         }
     }
 
@@ -823,8 +858,14 @@ else
         try
         {
             _error = await Svc.SaveAsync(_ctx!, _userId);
-            _notice.Clear();
-            if (_error is null) Nav.NavigateTo(BastionPath, replace: true);
+            // A saved Bastion clears the notice. A refused save keeps it (the button is the way out); one refused as stale
+            // shows it again, even after "Keep editing".
+            var stale = _error == BastionRepository.StaleMessage;
+            long? newest = null;
+            if (stale)
+                await SafeLive.TryAsync(async () => newest = (await Svc.LoadAsync(Id, _userId))?.Saved.Version, Log, "read the newest Bastion version");
+            _notice.AfterSave(_error is null, stale, newest ?? _notice.Newest ?? _ctx!.Saved.Version + 1);
+            if (_error is null) NavigateIfOpen(BastionPath, replace: true);
         }
         catch (Exception)
         {
@@ -845,7 +886,7 @@ else
         try
         {
             await Svc.DeleteAsync(Id, _userId);
-            _leaving = true;
+            _life.BeginLeaving();
             Nav.NavigateTo("/bastions");
         }
         catch (Exception)
