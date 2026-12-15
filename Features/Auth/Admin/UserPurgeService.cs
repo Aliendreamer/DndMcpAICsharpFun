@@ -104,10 +104,32 @@ public sealed class UserPurgeService(
                 }
             }
 
+            // Campaign heroes leave fights and other members' Bastions first, so campaigns that outlive the user stay consistent.
+            await db.Database.ExecuteSqlAsync($"SELECT app_purge_release_heroes({userId})", ct);
+
             await db.ChatTurns.Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
             await db.ChatNotes.Where(n => n.UserId == userId).ExecuteDeleteAsync(ct);
-            await db.Notes.Where(n => n.UserId == userId).ExecuteDeleteAsync(ct);
-            await db.CampaignLogEntries.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            // Private and DM-only notes go; notes shared with Everyone (and log lines) stay in campaigns that outlive the user.
+            await db.Notes.Where(n => n.UserId == userId && n.Visibility != NoteVisibility.Everyone).ExecuteDeleteAsync(ct);
+
+            // Each campaign the user owns: archived while other members remain, deleted when nobody else is in it.
+            var owned = await db.Campaigns.Where(c => c.UserId == userId).Select(c => c.Id).ToListAsync(ct);
+            foreach (var campaignId in owned)
+            {
+                var hasOthers = await db.CampaignMembers.AnyAsync(m =>
+                    m.CampaignId == campaignId && m.UserId != userId && m.Status == MembershipStatus.Accepted, ct);
+                if (hasOthers)
+                {
+                    await db.Campaigns.Where(c => c.Id == campaignId && c.ArchivedAt == null)
+                        .ExecuteUpdateAsync(s => s.SetProperty(c => c.ArchivedAt, now.UtcDateTime), ct);
+                }
+                else
+                {
+                    await db.Database.SqlQuery<bool>($"SELECT app_delete_campaign({campaignId}) AS \"Value\"").SingleAsync(ct);
+                }
+            }
+
+            // Whatever of the user's is left in a campaign that stays (the shared notes and log lines remain, labelled "former member").
             await db.Combatants.Where(x => db.Combats.Any(c => c.Id == x.CombatId && c.UserId == userId))
                 .ExecuteDeleteAsync(ct);
             await db.Combats.Where(c => c.UserId == userId).ExecuteDeleteAsync(ct);
@@ -116,9 +138,12 @@ public sealed class UserPurgeService(
             await db.HeroSnapshots.Where(s => db.Heroes.Any(h => h.Id == s.HeroId && h.UserId == userId))
                 .ExecuteDeleteAsync(ct);
             await db.Heroes.Where(h => h.UserId == userId).ExecuteDeleteAsync(ct);
-            // The user's memberships in other people's campaigns (their own campaigns' rows cascade below).
-            await db.CampaignMembers.Where(m => m.UserId == userId).ExecuteDeleteAsync(ct);
-            await db.Campaigns.Where(c => c.UserId == userId).ExecuteDeleteAsync(ct);
+            // The user's memberships, except the Owner row of an archived campaign (kept so it stays in step with Campaign.UserId).
+            await db.CampaignMembers
+                .Where(m => m.UserId == userId
+                    && !(m.Role == CampaignRole.Owner
+                        && db.Campaigns.Any(c => c.Id == m.CampaignId && c.UserId == userId && c.ArchivedAt != null)))
+                .ExecuteDeleteAsync(ct);
             // MCP keys and reading positions cascade from the user row.
             var removed = await db.Users.Where(u => u.Id == userId).ExecuteDeleteAsync(ct);
             if (removed != 1) throw new InvalidOperationException($"Purge of user {userId} removed {removed} user rows");
@@ -133,5 +158,36 @@ public sealed class UserPurgeService(
         }
 
         return purged;
+    }
+
+    /// <summary>
+    /// Daily cleanup: deletes every archived campaign that has no accepted member besides its Owner row, through
+    /// <c>app_delete_campaign</c>. One failing campaign never stops the rest. Returns how many were deleted.
+    /// </summary>
+    public async Task<int> CleanupArchivedCampaignsAsync(CancellationToken ct)
+    {
+        using var system = session.EnterSystemMode("archived-campaign-cleanup");
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var ids = await db.Campaigns.AsNoTracking()
+            .Where(c => c.ArchivedAt != null
+                && !db.CampaignMembers.Any(m =>
+                    m.CampaignId == c.Id && m.Status == MembershipStatus.Accepted && m.Role != CampaignRole.Owner))
+            .Select(c => c.Id)
+            .ToListAsync(ct);
+        var deleted = 0;
+        foreach (var id in ids)
+        {
+            try
+            {
+                if (await db.Database.SqlQuery<bool>($"SELECT app_delete_campaign({id}) AS \"Value\"").SingleAsync(ct)) deleted++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogError(ex, "Cleanup of archived campaign {CampaignId} failed; continuing with the others", id);
+            }
+        }
+
+        if (deleted > 0) log.LogInformation("Deleted {Count} archived campaigns with no members left", deleted);
+        return deleted;
     }
 }

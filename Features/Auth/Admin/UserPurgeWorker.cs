@@ -38,6 +38,19 @@ public sealed class UserPurgeWorker(
     /// <summary>One pass over the users that are due now.</summary>
     public async Task RunOnceAsync(CancellationToken ct)
     {
+        await PurgeDueUsersAsync(ct);
+        try
+        {
+            await purge.CleanupArchivedCampaignsAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogError(ex, "Cleanup of archived campaigns failed");
+        }
+    }
+
+    private async Task PurgeDueUsersAsync(CancellationToken ct)
+    {
         IReadOnlyList<Domain.User> due;
         try
         {

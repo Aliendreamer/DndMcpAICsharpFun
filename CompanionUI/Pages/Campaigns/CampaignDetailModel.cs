@@ -18,6 +18,9 @@ public interface ICampaignDetailSource
     Task<IReadOnlyList<Hero>> PracticeHeroesAsync(long userId, DndVersion edition, CancellationToken ct);
     Task<MoveResult> MoveHeroInAsync(long heroId, long campaignId, long userId, CancellationToken ct);
     Task<bool> SetPublicAsync(long campaignId, long ownerId, bool isPublic, CancellationToken ct);
+    Task<OwnerEditResult> SetBooksAsync(long campaignId, long ownerId, DndVersion edition, IReadOnlyList<string> bookKeys, CancellationToken ct);
+    Task<OwnerEditResult> SetUsesBastionsAsync(long campaignId, long ownerId, bool uses, CancellationToken ct);
+    Task<bool> AdminDeleteArchivedAsync(long campaignId, long adminUserId, CancellationToken ct);
     Task<IReadOnlyList<CampaignSummary>> MovableTargetsAsync(long userId, DndVersion edition, CancellationToken ct);
 }
 
@@ -47,6 +50,15 @@ public sealed class CampaignDetailSource(
 
     public Task<bool> SetPublicAsync(long campaignId, long ownerId, bool isPublic, CancellationToken ct) =>
         campaigns.SetPublicAsync(campaignId, ownerId, isPublic);
+
+    public Task<OwnerEditResult> SetBooksAsync(long campaignId, long ownerId, DndVersion edition, IReadOnlyList<string> bookKeys, CancellationToken ct) =>
+        campaigns.TrySetBooksAsync(campaignId, ownerId, edition, bookKeys);
+
+    public Task<OwnerEditResult> SetUsesBastionsAsync(long campaignId, long ownerId, bool uses, CancellationToken ct) =>
+        campaigns.TrySetUsesBastionsAsync(campaignId, ownerId, uses);
+
+    public Task<bool> AdminDeleteArchivedAsync(long campaignId, long adminUserId, CancellationToken ct) =>
+        campaigns.AdminDeleteArchivedAsync(campaignId, adminUserId);
 
     public async Task<IReadOnlyList<CampaignSummary>> MovableTargetsAsync(long userId, DndVersion edition, CancellationToken ct) =>
         await campaigns.GetMovableTargetsAsync(userId, edition);
@@ -265,6 +277,54 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     {
         PublicConfirming = false;
         PublicRevision++;
+    }
+
+    /// <summary>True when the owner edit was applied; otherwise the Settings tab shows why (member heroes or Bastions in the way).</summary>
+    public async Task<bool> SetBooksAsync(DndVersion edition, IReadOnlyList<string> bookKeys, CancellationToken ct)
+    {
+        if (!CanEditSettings) return false;
+        var result = await source.SetBooksAsync(_access.CampaignId, userId, edition, bookKeys, ct);
+        Notice = CampaignRepository.Describe(result);
+        return result == OwnerEditResult.Ok;
+    }
+
+    /// <summary>True when the Bastions switch was applied; otherwise the notice says why.</summary>
+    public async Task<bool> SetUsesBastionsAsync(bool uses, CancellationToken ct)
+    {
+        if (!CanEditSettings) return false;
+        var result = await source.SetUsesBastionsAsync(_access.CampaignId, userId, uses, ct);
+        Notice = CampaignRepository.Describe(result);
+        return result == OwnerEditResult.Ok;
+    }
+
+    public const string AdminDeleteConfirmText = "Delete this archived campaign for good? Its notes, log and party heroes go; other members' heroes and Bastions go back to them.";
+
+    public bool AdminDeleteConfirming { get; private set; }
+
+    /// <summary>The admin's "Delete archived campaign": only for an admin, on a campaign archived more than a year ago.</summary>
+    public bool CanAdminDelete(DateTime? archivedAt, DateTimeOffset now) =>
+        _access.IsAdmin && _access.IsArchived && archivedAt is { } at && at <= now.UtcDateTime.AddYears(-1);
+
+    public void AskAdminDelete(DateTime? archivedAt, DateTimeOffset now) => AdminDeleteConfirming = CanAdminDelete(archivedAt, now);
+
+    public void CancelAdminDelete() => AdminDeleteConfirming = false;
+
+    /// <summary>True when the campaign was deleted (the page then goes back to the campaign list).</summary>
+    public async Task<bool> AdminDeleteAsync(DateTime? archivedAt, DateTimeOffset now, CancellationToken ct)
+    {
+        AdminDeleteConfirming = false;
+        if (!CanAdminDelete(archivedAt, now)) return false;
+        try
+        {
+            var deleted = await source.AdminDeleteArchivedAsync(_access.CampaignId, userId, ct);
+            Notice = deleted ? null : FailureNotice;
+            return deleted;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Failed(e, "delete archived campaign");
+            return false;
+        }
     }
 
     /// <summary>Runs a page action; a failure is logged and becomes the short notice instead of reaching the Blazor error UI.</summary>

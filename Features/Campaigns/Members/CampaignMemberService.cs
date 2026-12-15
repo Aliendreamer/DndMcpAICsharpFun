@@ -19,6 +19,9 @@ public sealed record MemberView(long UserId, string Username, CampaignRole Role,
 /// </summary>
 public sealed class CampaignMemberService(IDbContextFactory<AppDbContext> dbf, CampaignAccess access)
 {
+    /// <summary>The name shown for a member whose account was purged.</summary>
+    public const string FormerMemberLabel = "former member";
+
     /// <summary>The line to show the Owner for an invite result.</summary>
     public static string Describe(InviteResult result) => result switch
     {
@@ -100,12 +103,19 @@ public sealed class CampaignMemberService(IDbContextFactory<AppDbContext> dbf, C
     {
         if (await access.ForAsync(campaignId, userId, ct) is null) return [];
         await using var db = await dbf.CreateDbContextAsync(ct);
-        var rows = await db.CampaignMembers.AsNoTracking()
-            .Where(m => m.CampaignId == campaignId)
-            .Join(db.Users.Where(u => u.Status != UserStatus.Deleted), m => m.UserId, u => u.Id,
-                (m, u) => new MemberView(u.Id, u.Username, m.Role, m.Status))
+        // A user already purged has no row any more (the Owner row of an archived campaign stays): shown as a former member.
+        var rows = await (
+                from m in db.CampaignMembers.AsNoTracking()
+                where m.CampaignId == campaignId
+                join u in db.Users on m.UserId equals u.Id into found
+                from u in found.DefaultIfEmpty()
+                where u == null || u.Status != UserStatus.Deleted
+                select new { m.UserId, Username = u == null ? null : u.Username, m.Role, m.Status })
             .ToListAsync(ct);
-        return rows.OrderBy(v => v.Role).ThenBy(v => v.Username, StringComparer.OrdinalIgnoreCase).ToList();
+        return rows
+            .Select(r => new MemberView(r.UserId, r.Username ?? FormerMemberLabel, r.Role, r.Status))
+            .OrderBy(v => v.Role).ThenBy(v => v.Username, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     private async Task<bool> ReleaseAsync(long campaignId, long memberId, CancellationToken ct)

@@ -372,6 +372,78 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Edition_change_blocked_by_member_hero()
+    {
+        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using (pg.Session.RunAsUser(CampaignAccessWorld.PlayerId))
+        {
+            var hero = await _heroes.CreatePracticeAsync(CampaignAccessWorld.PlayerId, "Pip", DndVersion.Edition2014, new CharacterSheet());
+            await _heroes.MoveToCampaignAsync(hero, c, CampaignAccessWorld.PlayerId);
+        }
+
+        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.OwnerId);
+        (await _repo.TrySetBooksAsync(c, CampaignAccessWorld.OwnerId, DndVersion.Edition2024, [])).Should().Be(OwnerEditResult.BlockedByMemberHeroes);
+        (await _repo.TrySetBooksAsync(c, CampaignAccessWorld.CoDmId, DndVersion.Edition2014, [])).Should().Be(OwnerEditResult.NotAllowed);
+        (await _repo.TrySetBooksAsync(c, CampaignAccessWorld.OwnerId, DndVersion.Edition2014, [])).Should().Be(OwnerEditResult.Ok);
+        CampaignRepository.Describe(OwnerEditResult.BlockedByMemberHeroes).Should().Contain("heroes");
+    }
+
+    [Fact]
+    public async Task Bastions_off_blocked_by_member_bastion()
+    {
+        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await using (var seed = pg.NewContext())
+        {
+            await seed.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "Edition" = 1, "UsesBastions" = true WHERE "Id" = {c}""", TestContext.Current.CancellationToken);
+            seed.Bastions.Add(new Bastion { UserId = CampaignAccessWorld.PlayerId, Name = "Keep", CampaignId = c, CreatedAt = DateTime.UtcNow });
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.OwnerId);
+        (await _repo.TrySetUsesBastionsAsync(c, CampaignAccessWorld.OwnerId, false)).Should().Be(OwnerEditResult.BlockedByMemberBastions);
+        (await _repo.TrySetBooksAsync(c, CampaignAccessWorld.OwnerId, DndVersion.Edition2014, [])).Should().Be(OwnerEditResult.BlockedByMemberBastions);
+        (await _repo.TrySetUsesBastionsAsync(c, CampaignAccessWorld.OwnerId, true)).Should().Be(OwnerEditResult.Ok);
+    }
+
+    private async Task<(CampaignRepository Repo, Microsoft.Extensions.Time.Testing.FakeTimeProvider Clock, long CampaignId)> ArchivedAYearAgoAsync(TimeSpan age)
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero));
+        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: true);
+        var archivedAt = clock.GetUtcNow().UtcDateTime - age;
+        await using var db = pg.NewContext();
+        await db.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = {archivedAt} WHERE "Id" = {c}""", TestContext.Current.CancellationToken);
+        return (new CampaignRepository(new TestDb(pg), clock, pg.Gate, pg.Session), clock, c);
+    }
+
+    [Fact]
+    public async Task Admin_delete_before_a_year_refused()
+    {
+        var (repo, _, c) = await ArchivedAYearAgoAsync(TimeSpan.FromDays(300));
+
+        using (pg.Session.RunAsUser(CampaignAccessWorld.AdminId, isAdmin: true))
+            (await repo.AdminDeleteArchivedAsync(c, CampaignAccessWorld.AdminId)).Should().BeFalse();
+        using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
+            (await repo.AdminDeleteArchivedAsync(c, CampaignAccessWorld.OwnerId)).Should().BeFalse();
+
+        await using var db = pg.NewContext();
+        (await db.Campaigns.AnyAsync(x => x.Id == c, TestContext.Current.CancellationToken)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Admin_delete_after_a_year_succeeds()
+    {
+        var (repo, _, c) = await ArchivedAYearAgoAsync(TimeSpan.FromDays(400));
+
+        using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
+            (await repo.AdminDeleteArchivedAsync(c, CampaignAccessWorld.OwnerId)).Should().BeFalse("only an admin may");
+        using (pg.Session.RunAsUser(CampaignAccessWorld.AdminId, isAdmin: true))
+            (await repo.AdminDeleteArchivedAsync(c, CampaignAccessWorld.AdminId)).Should().BeTrue();
+
+        await using var db = pg.NewContext();
+        (await db.Campaigns.AnyAsync(x => x.Id == c, TestContext.Current.CancellationToken)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Delete_returns_member_hero_and_bastion()
     {
         var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);

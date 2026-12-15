@@ -156,6 +156,148 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await db.CampaignMembers.SingleAsync(m => m.CampaignId == campaignId, Ct)).UserId.Should().Be(owner);
     }
 
+    /// <summary>A campaign owned by <paramref name="owner"/> with the given accepted members; returns its id.</summary>
+    private async Task<long> SeedCampaign(long owner, params (long UserId, CampaignRole Role)[] members)
+    {
+        var now = DateTime.UtcNow;
+        await using var db = pg.NewContext();
+        var campaign = db.Campaigns.Add(new global::DndMcpAICsharpFun.Domain.Campaign(0, owner, "Shared", "", now)).Entity;
+        await db.SaveChangesAsync(Ct);
+        db.CampaignMembers.Add(new CampaignMember { CampaignId = campaign.Id, UserId = owner, Role = CampaignRole.Owner, Status = MembershipStatus.Accepted, InvitedAt = now, RespondedAt = now });
+        foreach (var (userId, role) in members)
+            db.CampaignMembers.Add(new CampaignMember { CampaignId = campaign.Id, UserId = userId, Role = role, Status = MembershipStatus.Accepted, InvitedAt = now, RespondedAt = now });
+        await db.SaveChangesAsync(Ct);
+        return campaign.Id;
+    }
+
+    private async Task<long> SeedHero(long userId, long? campaignId)
+    {
+        await using var db = pg.NewContext();
+        var hero = db.Heroes.Add(new Hero(0, campaignId, "H" + userId, DateTime.UtcNow) { UserId = userId, PracticeEdition = campaignId is null ? DndVersion.Edition2014 : null }).Entity;
+        await db.SaveChangesAsync(Ct);
+        db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 1, "s", 1, DateTime.UtcNow, new CharacterSheet()));
+        await db.SaveChangesAsync(Ct);
+        return hero.Id;
+    }
+
+    [Fact]
+    public async Task Purge_without_ambient_scope_still_removes_heroes_and_memberships()
+    {
+        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
+        var campaign = await SeedCampaign(owner, (purged, CampaignRole.Player));
+        var hero = await SeedHero(purged, campaign);
+
+        pg.Session.Current.Should().BeNull("the purge runs with no signed-in user");
+        (await _svc.PurgeAsync(purged, Ct)).Should().BeTrue();
+
+        await using var db = pg.NewContext();
+        (await db.Heroes.AnyAsync(h => h.Id == hero, Ct)).Should().BeFalse();
+        (await db.HeroSnapshots.AnyAsync(s => s.HeroId == hero, Ct)).Should().BeFalse();
+        (await db.CampaignMembers.AnyAsync(m => m.UserId == purged, Ct)).Should().BeFalse();
+        (await db.Campaigns.AnyAsync(c => c.Id == campaign, Ct)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Purge_archives_owned_campaign_keeps_members_heroes()
+    {
+        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        var player = await _repo.CreateLinkedAsync("kc-p", "pip", null, Ct);
+        var campaign = await SeedCampaign(purged, (player, CampaignRole.Player));
+        var playerHero = await SeedHero(player, campaign);
+        var ownerHero = await SeedHero(purged, campaign);
+
+        (await _svc.PurgeAsync(purged, Ct)).Should().BeTrue();
+
+        await using var db = pg.NewContext();
+        var row = await db.Campaigns.SingleAsync(c => c.Id == campaign, Ct);
+        row.ArchivedAt.Should().NotBeNull();
+        (await db.Heroes.SingleAsync(h => h.Id == playerHero, Ct)).CampaignId.Should().Be(campaign);
+        (await db.Heroes.AnyAsync(h => h.Id == ownerHero, Ct)).Should().BeFalse();
+        var members = await db.CampaignMembers.Where(m => m.CampaignId == campaign).Select(m => new { m.UserId, m.Role }).ToListAsync(Ct);
+        members.Should().BeEquivalentTo([new { UserId = purged, Role = CampaignRole.Owner }, new { UserId = player, Role = CampaignRole.Player }]);
+    }
+
+    [Fact]
+    public async Task Purge_deletes_owner_dm_and_private_notes_keeps_everyone()
+    {
+        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        var player = await _repo.CreateLinkedAsync("kc-p", "pip", null, Ct);
+        var campaign = await SeedCampaign(purged, (player, CampaignRole.Player));
+        var now = DateTime.UtcNow;
+        await using (var seed = pg.NewContext())
+        {
+            foreach (var v in new[] { NoteVisibility.Dms, NoteVisibility.Private, NoteVisibility.Everyone })
+                seed.Notes.Add(new Note { UserId = purged, CampaignId = campaign, Title = v.ToString(), Content = "c", Visibility = v, CreatedAt = now, UpdatedAt = now });
+            seed.Notes.Add(new Note { UserId = player, CampaignId = campaign, Title = "mine", Content = "c", Visibility = NoteVisibility.Private, CreatedAt = now, UpdatedAt = now });
+            seed.CampaignLogEntries.Add(new CampaignLogEntry { UserId = purged, CampaignId = campaign, Kind = CampaignLogKind.Roll, PayloadJson = "{}", CreatedAt = now });
+            await seed.SaveChangesAsync(Ct);
+        }
+
+        (await _svc.PurgeAsync(purged, Ct)).Should().BeTrue();
+
+        await using var db = pg.NewContext();
+        (await db.Notes.Where(n => n.CampaignId == campaign).Select(n => n.Title).ToListAsync(Ct))
+            .Should().BeEquivalentTo(["Everyone", "mine"]);
+        (await db.CampaignLogEntries.CountAsync(x => x.CampaignId == campaign, Ct)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Purge_member_heroes_leave_other_campaigns()
+    {
+        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
+        var campaign = await SeedCampaign(owner, (purged, CampaignRole.Player));
+        var hero = await SeedHero(purged, campaign);
+        long bastion;
+        await using (var seed = pg.NewContext())
+        {
+            var b = seed.Bastions.Add(new Bastion { UserId = purged, Name = "Keep", CampaignId = campaign, CreatedAt = DateTime.UtcNow }).Entity;
+            await seed.SaveChangesAsync(Ct);
+            bastion = b.Id;
+        }
+
+        (await _svc.PurgeAsync(purged, Ct)).Should().BeTrue();
+
+        await using var db = pg.NewContext();
+        (await db.Heroes.AnyAsync(h => h.Id == hero, Ct)).Should().BeFalse();
+        (await db.Bastions.AnyAsync(b => b.Id == bastion, Ct)).Should().BeFalse();
+        (await db.CampaignMembers.AnyAsync(m => m.CampaignId == campaign && m.UserId == purged, Ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Cleanup_deletes_archived_campaign_without_members()
+    {
+        var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
+        var archived = await SeedCampaign(owner);
+        var live = await SeedCampaign(owner);
+        await using (var seed = pg.NewContext())
+            await seed.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {archived}""", Ct);
+        var worker = new UserPurgeWorker(_repo, _svc, _clock, NullLogger<UserPurgeWorker>.Instance);
+
+        await worker.RunOnceAsync(Ct);
+
+        await using var db = pg.NewContext();
+        (await db.Campaigns.AnyAsync(c => c.Id == archived, Ct)).Should().BeFalse();
+        (await db.CampaignMembers.AnyAsync(m => m.CampaignId == archived, Ct)).Should().BeFalse();
+        (await db.Campaigns.AnyAsync(c => c.Id == live, Ct)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Cleanup_keeps_archived_campaign_with_a_member()
+    {
+        var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
+        var viewer = await _repo.CreateLinkedAsync("kc-v", "vic", null, Ct);
+        var archived = await SeedCampaign(owner, (viewer, CampaignRole.Viewer));
+        await using (var seed = pg.NewContext())
+            await seed.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {archived}""", Ct);
+
+        (await _svc.CleanupArchivedCampaignsAsync(Ct)).Should().Be(0);
+
+        await using var db = pg.NewContext();
+        (await db.Campaigns.AnyAsync(c => c.Id == archived, Ct)).Should().BeTrue();
+    }
+
     [Fact]
     public async Task Purge_refuses_a_user_that_is_not_deleted()
     {

@@ -39,6 +39,16 @@ else
                 {
                     <button type="button" class="btn btn--danger" @onclick="_model.AskLeave">Leave campaign</button>
                 }
+                @if (_model.CanAdminDelete(_campaign.ArchivedAt, Time.GetUtcNow()) && !_model.AdminDeleteConfirming)
+                {
+                    <button type="button" class="btn btn--danger" @onclick="AskAdminDelete">Delete archived campaign</button>
+                }
+                @if (_model.AdminDeleteConfirming)
+                {
+                    <span class="muted">@CampaignDetailModel.AdminDeleteConfirmText</span>
+                    <button type="button" class="btn btn--danger" @onclick="AdminDeleteAsync">Delete</button>
+                    <button type="button" class="btn btn--ghost" @onclick="_model.CancelAdminDelete">Cancel</button>
+                }
                 @if (_model.LeaveConfirming)
                 {
                     <span class="muted">Leave this campaign? Your heroes and Bastions in it go back to you.</span>
@@ -125,7 +135,7 @@ else
                 @if (_model.CanEditSettings)
                 {
                     <label class="checkbox-label">
-                        <input type="checkbox" checked="@_campaign.UsesBastions" @onchange="OnUsesBastionsChangedAsync" />
+                        <input type="checkbox" @key="_bastionsRevision" checked="@_campaign.UsesBastions" @onchange="OnUsesBastionsChangedAsync" />
                         This campaign uses Bastions
                     </label>
                 }
@@ -325,7 +335,7 @@ else
         }
         else
         {
-        <div class="campaign-tab">
+        <div class="campaign-tab" @key="_settingsRevision">
             <label class="campaign-setting">Setting
                 <select value="@(_campaign.Setting ?? "")" @onchange="OnSettingChangedAsync">
                     <option value="">Generic / none</option>
@@ -417,6 +427,8 @@ else
     private HashSet<string> _bookKeys = [];
     private string _booksError = "";
     private bool _showAddHero;
+    private int _bastionsRevision;
+    private int _settingsRevision;
 
     private List<DndMcpAICsharpFun.Features.Bastions.BastionSummary> _bastions = [];
     private List<DndMcpAICsharpFun.Features.Bastions.AttachableBastion> _attachable = [];
@@ -475,10 +487,22 @@ else
 
     private Task OnUsesBastionsChangedAsync(ChangeEventArgs e) => _model!.GuardAsync("set Bastions", async () =>
     {
-        await CampaignRepo.SetUsesBastionsAsync(Id, _userId, e.Value is true);
+        await _model!.SetUsesBastionsAsync(e.Value is true, CancellationToken.None);
+        _bastionsRevision++;
         _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
         await LoadBastionsAsync();
     });
+
+    private Task AskAdminDelete() => _model!.GuardAsync("ask delete", () =>
+    {
+        _model.AskAdminDelete(_campaign!.ArchivedAt, Time.GetUtcNow());
+        return Task.CompletedTask;
+    });
+
+    private async Task AdminDeleteAsync()
+    {
+        if (await _model!.AdminDeleteAsync(_campaign!.ArchivedAt, Time.GetUtcNow(), CancellationToken.None)) Nav.NavigateTo("/campaigns");
+    }
 
     private Task DetachAsync(DndMcpAICsharpFun.Features.Bastions.BastionSummary b) => _model!.GuardAsync("detach Bastion", async () =>
     {
@@ -540,9 +564,16 @@ else
     {
         try
         {
-            await CampaignRepo.SetBooksAsync(Id, _userId, _edition, _bookKeys.ToList());
+            var changed = await _model!.SetBooksAsync(_edition, _bookKeys.ToList(), CancellationToken.None);
             _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
             _booksError = "";
+            if (!changed)
+            {
+                // Refused (member heroes or Bastions in the way): show what the database still has.
+                _edition = _campaign!.Edition;
+                _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
+                _settingsRevision++;
+            }
             await LoadBastionsAsync();
         }
         catch (ArgumentException ex)
