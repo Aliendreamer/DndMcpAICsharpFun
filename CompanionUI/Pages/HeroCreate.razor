@@ -31,6 +31,10 @@
         @if (_campaignName is null)
         {
             <p class="muted">Build a level 1 hero outside any campaign. Move it into a campaign of the same edition later.</p>
+            @if (_campaignIgnored)
+            {
+                <p class="muted" role="status">@DndMcpAICsharpFun.CompanionUI.Pages.Campaigns.HeroNotices.CampaignIgnoredText</p>
+            }
         }
         else
         {
@@ -392,6 +396,7 @@
 
     private long? _campaignId;
     private string? _campaignName;
+    private bool _campaignIgnored;
 
     private IReadOnlyList<PopularBuild> _allBuilds = [];
     private PopularBuild? _build;
@@ -488,12 +493,14 @@
     private async Task LoadCampaignAsync()
     {
         if (CampaignParam is not long id) return;
+        _campaignIgnored = true;
         try
         {
             var access = await CampaignAccess.ForAsync(id, _userId);
             if (access is not { CanUseInChat: true, IsArchived: false }) return;
             var campaign = await CampaignRepo.GetByIdAsync(id, _userId);
             if (campaign is null) return;
+            _campaignIgnored = false;
             _campaignId = id;
             _campaignName = campaign.Name;
             _edition = access.Edition;
@@ -997,7 +1004,7 @@
         {
             Log.LogWarning(ex, "Moving new hero {HeroId} into campaign {CampaignId} failed", heroId, campaignId);
         }
-        return $"/heroes/{heroId}";
+        return $"/heroes/{heroId}?notice={DndMcpAICsharpFun.CompanionUI.Pages.Campaigns.HeroNotices.JoinFailedKey}";
     }
 
     private async Task CreateAsync(bool skipConfirm)

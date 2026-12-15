@@ -1210,6 +1210,31 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .campaign-tab { display: flex; flex-direction: column; gap: var(--s2); }
 .campaign-tab > button { align-self: flex-start; width: auto; }
 
+/* members tab, banners and notices of the campaign page */
+.members-tab { min-height: 0; }
+.invite-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); max-width: 560px; }
+.invite-form input { flex: 1 1 220px; min-width: 0; }
+.member-list {
+    list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2);
+    min-height: 0; max-height: calc(100vh - 360px); overflow-y: auto;
+}
+.member-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3);
+    padding: var(--s2) var(--s3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
+}
+.member-row .member-name { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.confirm-box {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); max-width: 560px;
+    padding: var(--s3) var(--s4); background: var(--surface); border: 1px solid var(--hp); border-radius: var(--r-lg);
+}
+.confirm-box p { margin: 0; flex: 1 1 100%; }
+.archived-banner {
+    margin: 0; padding: var(--s2) var(--s3); background: rgba(229, 72, 77, .1);
+    border: 1px solid rgba(229, 72, 77, .35); border-radius: var(--r-sm); color: var(--text);
+}
+.public-line { margin: 0; font-size: var(--fs-sm); }
+.notice { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
+
 .campaign-detail h2 {
     font-size: var(--fs-lg);
     color: var(--text);

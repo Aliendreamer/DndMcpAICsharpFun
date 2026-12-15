@@ -123,13 +123,16 @@
                 }
             }
 
-            <div class="bastion-row">
-                <button type="button" class="btn-primary" disabled="@_busy" @onclick="TakeTurnAsync">Take turn</button>
-                @if (_error == BastionRepository.StaleMessage)
-                {
-                    <button type="button" @onclick="Reload">Reload</button>
-                }
-            </div>
+            @if (CanAct)
+            {
+                <div class="bastion-row">
+                    <button type="button" class="btn-primary" disabled="@_busy" @onclick="TakeTurnAsync">Take turn</button>
+                    @if (_error == BastionRepository.StaleMessage)
+                    {
+                        <button type="button" @onclick="Reload">Reload</button>
+                    }
+                </div>
+            }
             @if (_error is not null)
             {
                 <p class="error" role="alert">@_error</p>
@@ -186,11 +189,14 @@
         <div class="sheet-section">
             <h3>Stores</h3>
             <p><b>Gold</b> @BastionService.N(saved.StoreGold) GP</p>
-            <div class="bastion-row">
-                <label>Spend from Stores (GP) <input type="number" min="1" aria-label="GP to spend from the Stores" disabled="@_busy" @bind="_spend" /></label>
-                <button type="button" disabled="@(_busy || _spend is null)" @onclick="SpendAsync">Spend</button>
-            </div>
-            <p class="muted">A hero's sheet has no gold, so spending takes the gold out of the Stores and notes it in History.</p>
+            @if (CanAct)
+            {
+                <div class="bastion-row">
+                    <label>Spend from Stores (GP) <input type="number" min="1" aria-label="GP to spend from the Stores" disabled="@_busy" @bind="_spend" /></label>
+                    <button type="button" disabled="@(_busy || _spend is null)" @onclick="SpendAsync">Spend</button>
+                </div>
+                <p class="muted">A hero's sheet has no gold, so spending takes the gold out of the Stores and notes it in History.</p>
+            }
             @if (saved.Stores.Count == 0)
             {
                 <p class="muted">Nothing in the Stores.</p>
@@ -199,7 +205,7 @@
             {
                 <div class="bastion-row">
                     <span>@item.Name × @item.Quantity</span>
-                    @if (Ctx.Heroes.Count > 0)
+                    @if (CanAct && Ctx.Heroes.Count > 0)
                     {
                         <select @key="@(item.Name + _nonce)" aria-label="@($"Give {item.Name} to")" disabled="@_busy" @onchange="e => GiveAsync(item.Name, e.Value?.ToString())">
                             <option value="">Give to…</option>
@@ -252,6 +258,8 @@
 
     [Parameter, EditorRequired] public BastionContext Ctx { get; set; } = default!;
     [Parameter, EditorRequired] public long UserId { get; set; }
+    /// <summary>False hides Take turn, Spend and Give (a Viewer, another player's Bastion, an archived campaign); see BastionPageRules.</summary>
+    [Parameter] public bool CanAct { get; set; } = true;
 
     private readonly Dictionary<string, OrderDraft> _drafts = [];
     private List<BastionTurn>? _turns;

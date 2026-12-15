@@ -57,7 +57,7 @@ else
         }
         @if (_model.Notice is { } notice)
         {
-            <p class="error" role="alert">@notice</p>
+            <p class="@(_model.NoticeIsInfo ? "muted notice" : "error")" role="@(_model.NoticeIsInfo ? "status" : "alert")">@notice</p>
         }
         @if (!string.IsNullOrEmpty(_campaign.Description))
         {
@@ -377,7 +377,7 @@ else
             </div>
 
             <label class="checkbox-label">
-                <input type="checkbox" checked="@_model.IsPublic" @onchange="OnPublicChangedAsync" />
+                <input type="checkbox" @key="_model.PublicRevision" checked="@_model.IsPublic" @onchange="OnPublicChangedAsync" />
                 Public campaign (everyone signed in can see its party and shared notes)
             </label>
             @if (_model.PublicConfirming)
@@ -473,26 +473,26 @@ else
         _attachId = 0;
     }
 
-    private async Task OnUsesBastionsChangedAsync(ChangeEventArgs e)
+    private Task OnUsesBastionsChangedAsync(ChangeEventArgs e) => _model!.GuardAsync("set Bastions", async () =>
     {
         await CampaignRepo.SetUsesBastionsAsync(Id, _userId, e.Value is true);
         _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
         await LoadBastionsAsync();
-    }
+    });
 
-    private async Task DetachAsync(DndMcpAICsharpFun.Features.Bastions.BastionSummary b)
+    private Task DetachAsync(DndMcpAICsharpFun.Features.Bastions.BastionSummary b) => _model!.GuardAsync("detach Bastion", async () =>
     {
         _bastionError = await BastionSvc.DetachFromCampaignAsync(b.Id, _userId, b.Version) ?? "";
         await LoadBastionsAsync();
-    }
+    });
 
-    private async Task AttachAsync()
+    private Task AttachAsync() => _model!.GuardAsync("attach Bastion", async () =>
     {
         _bastionError = await BastionSvc.AttachToCampaignAsync(_attachId, Id, _userId) ?? "";
         await LoadBastionsAsync();
-    }
+    });
 
-    private async Task CreateBastionAsync()
+    private Task CreateBastionAsync() => _model!.GuardAsync("create Bastion", async () =>
     {
         var (bastion, error) = await BastionSvc.CreateForCampaignAsync(_userId, _newBastionName, Id);
         if (bastion is null)
@@ -501,14 +501,14 @@ else
             return;
         }
         Nav.NavigateTo($"/bastions/{bastion.Id}?edit=True");
-    }
+    });
 
-    private async Task OnSettingChangedAsync(ChangeEventArgs e)
+    private Task OnSettingChangedAsync(ChangeEventArgs e) => _model!.GuardAsync("set setting", async () =>
     {
         var value = e.Value as string;
         await CampaignRepo.SetSettingAsync(Id, _userId, string.IsNullOrWhiteSpace(value) ? null : value);
         _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
-    }
+    });
 
     // Edition and the book allowlist are independent by design (see Campaign.cs): changing the
     // edition here does NOT re-seed the selected books, unlike the create form. This campaign may
@@ -518,7 +518,7 @@ else
         if (Enum.TryParse<DndVersion>(e.Value as string, out var edition))
         {
             _edition = edition;
-            await PersistBooksAsync();
+            await _model!.GuardAsync("set edition", PersistBooksAsync);
         }
     }
 
@@ -533,7 +533,7 @@ else
         {
             _bookKeys.Remove(key);
         }
-        await PersistBooksAsync();
+        await _model!.GuardAsync("set books", PersistBooksAsync);
     }
 
     private async Task PersistBooksAsync()
@@ -611,7 +611,7 @@ else
 
     private void CancelAddNote() { _showAddNote = false; _noteTitle = ""; _noteContent = ""; _addNoteError = ""; }
 
-    private async Task AddNoteAsync()
+    private Task AddNoteAsync() => _model!.GuardAsync("add note", async () =>
     {
         if (string.IsNullOrWhiteSpace(_noteTitle))
         {
@@ -621,13 +621,13 @@ else
         await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim(), _noteVisibility);
         _notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
         CancelAddNote();
-    }
+    });
 
-    private async Task DeleteNoteAsync(long noteId)
+    private Task DeleteNoteAsync(long noteId) => _model!.GuardAsync("delete note", async () =>
     {
         await NoteRepo.DeleteAsync(noteId, Id, _userId);
         _notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
-    }
+    });
 
     private void BeginEditNote(Note note)
     {
@@ -646,7 +646,7 @@ else
         _editNoteError = "";
     }
 
-    private async Task SaveNoteEditAsync(long noteId)
+    private Task SaveNoteEditAsync(long noteId) => _model!.GuardAsync("edit note", async () =>
     {
         if (string.IsNullOrWhiteSpace(_editTitle))
         {
@@ -656,5 +656,5 @@ else
         await NoteRepo.UpdateAsync(noteId, Id, _userId, _editTitle.Trim(), _editContent.Trim(), _editVisibility);
         _notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
         CancelEditNote();
-    }
+    });
 }

@@ -144,6 +144,83 @@ public sealed class CampaignDetailPageTests
         (await model.AddHeroAsync(11, Ct)).Should().BeTrue();
     }
 
+    private const long OwnerId = 1;
+
+    [Fact]
+    public void Bastion_turns_are_for_the_owner_of_a_practice_bastion()
+    {
+        BastionPageRules.CanTakeTurns(User, User, null).Should().BeTrue();
+        BastionPageRules.CanTakeTurns(99, User, null).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Bastion_turns_follow_role_and_archive_in_a_campaign()
+    {
+        // Viewer, even on a Bastion of their own, and a Player on another player's Bastion: no actions.
+        BastionPageRules.CanTakeTurns(User, User, Access(CampaignRole.Viewer)).Should().BeFalse();
+        BastionPageRules.CanTakeTurns(99, User, Access(CampaignRole.Player)).Should().BeFalse();
+        BastionPageRules.CanTakeTurns(OwnerId, User, Access(CampaignRole.Player)).Should().BeFalse();
+        // A Player on their own Bastion, a Co-DM on anyone's: yes.
+        BastionPageRules.CanTakeTurns(User, User, Access(CampaignRole.Player)).Should().BeTrue();
+        BastionPageRules.CanTakeTurns(99, User, Access(CampaignRole.CoDm)).Should().BeTrue();
+        BastionPageRules.CanTakeTurns(99, OwnerId, Access(CampaignRole.Owner)).Should().BeTrue();
+        // Archived: nobody.
+        BastionPageRules.CanTakeTurns(User, User, Access(CampaignRole.Player, archived: true)).Should().BeFalse();
+        BastionPageRules.CanTakeTurns(99, User, Access(CampaignRole.CoDm, archived: true)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Bastion_edit_and_delete_are_for_the_owner_and_not_when_archived()
+    {
+        BastionPageRules.CanEditPlan(User, User, null).Should().BeTrue();
+        BastionPageRules.CanEditPlan(User, User, Access(CampaignRole.Player)).Should().BeTrue();
+        BastionPageRules.CanEditPlan(User, User, Access(CampaignRole.Player, archived: true)).Should().BeFalse();
+        BastionPageRules.CanEditPlan(99, User, Access(CampaignRole.CoDm)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Archived_campaign_table_has_no_dice_tab()
+    {
+        new CampaignTableModel(Access(CampaignRole.Owner, archived: true)).Tabs.Should().Equal("Fight", "Encounter", "Log");
+        new CampaignTableModel(Access(CampaignRole.Player, archived: true)).Tabs.Should().Equal("Log");
+        new CampaignTableModel(Access(CampaignRole.Player, archived: true)).ShowDice.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Join_failed_notice_reads_from_its_query_flag()
+    {
+        HeroNotices.TextFor(HeroNotices.JoinFailedKey)
+            .Should().Be("Your hero was saved as a practice hero; it couldn't join the campaign.");
+        HeroNotices.TextFor(null).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Cancelling_the_public_confirm_redraws_the_switch_and_a_success_notice_is_not_an_error()
+    {
+        var model = Model(CampaignRole.Owner);
+        var before = model.PublicRevision;
+        await model.SetPublicRequestAsync(true, Ct);
+        model.CancelPublic();
+        model.PublicConfirming.Should().BeFalse();
+        model.PublicRevision.Should().BeGreaterThan(before);
+
+        _source.InviteAsync(CampaignId, User, "a@b.c", CampaignRole.Player, Ct).Returns(InviteResult.Invited);
+        await model.InviteAsync("a@b.c", CampaignRole.Player, Ct);
+        model.NoticeIsInfo.Should().BeTrue();
+        _source.InviteAsync(CampaignId, User, "z@b.c", CampaignRole.Player, Ct).Returns(InviteResult.NoSuchAccount);
+        await model.InviteAsync("z@b.c", CampaignRole.Player, Ct);
+        model.NoticeIsInfo.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_failing_page_action_becomes_a_short_notice()
+    {
+        var model = Model(CampaignRole.Owner);
+        await model.GuardAsync("save note", () => throw new InvalidOperationException("boom"));
+        model.Notice.Should().Be(CampaignDetailModel.FailureNotice);
+        model.NoticeIsInfo.Should().BeFalse();
+    }
+
     [Fact]
     public async Task Public_switch_asks_first_and_leave_is_refused_for_the_owner()
     {

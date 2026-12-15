@@ -76,7 +76,24 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
 
     public IReadOnlyList<MemberView> Members { get; private set; } = [];
     public IReadOnlyList<Hero> PracticeHeroes { get; private set; } = [];
-    public string? Notice { get; private set; }
+    private string? _notice;
+
+    public string? Notice
+    {
+        get => _notice;
+        private set
+        {
+            _notice = value;
+            NoticeIsInfo = false;
+        }
+    }
+
+    /// <summary>True for a success line such as "Invite sent."; the page shows it in the neutral style, not as an error.</summary>
+    public bool NoticeIsInfo { get; private set; }
+
+    /// <summary>Bumped whenever the visibility switch must be redrawn from the model (a cancelled confirm).</summary>
+    public int PublicRevision { get; private set; }
+
     public long? RemoveConfirmId { get; private set; }
     public bool LeaveConfirming { get; private set; }
     public bool PublicConfirming { get; private set; }
@@ -166,6 +183,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
         {
             var result = await source.InviteAsync(_access.CampaignId, userId, email, role, ct);
             Notice = CampaignMemberService.Describe(result);
+            NoticeIsInfo = result is InviteResult.Invited or InviteResult.RoleUpdated;
             if (result is InviteResult.Invited or InviteResult.RoleUpdated) await LoadMembersAsync(ct);
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -243,11 +261,29 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
 
     public Task ConfirmPublicAsync(CancellationToken ct) => ApplyPublicAsync(true, ct);
 
-    public void CancelPublic() => PublicConfirming = false;
+    public void CancelPublic()
+    {
+        PublicConfirming = false;
+        PublicRevision++;
+    }
+
+    /// <summary>Runs a page action; a failure is logged and becomes the short notice instead of reaching the Blazor error UI.</summary>
+    public async Task GuardAsync(string action, Func<Task> work)
+    {
+        try
+        {
+            await work();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Failed(e, action);
+        }
+    }
 
     private async Task ApplyPublicAsync(bool isPublic, CancellationToken ct)
     {
         PublicConfirming = false;
+        PublicRevision++;
         if (!CanEditSettings) return;
         try
         {
@@ -356,11 +392,9 @@ public sealed class CampaignTableModel(CampaignAccessInfo access)
 
     public bool ShowFight => access.Role is CampaignRole.Owner or CampaignRole.CoDm;
     public bool ShowEncounter => ShowFight;
-    public bool ShowDice => access.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
+    /// <summary>Rolling writes a log entry, so an archived campaign has no Dice tab.</summary>
+    public bool ShowDice => access.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player && !access.IsArchived;
     public bool ShowLog => access.CanSee;
-
-    /// <summary>Roll rights follow the permission rules: a live campaign only.</summary>
-    public bool CanRoll => ShowDice && !access.IsArchived;
 
     public bool CanChangeLog => CampaignPermissions.CanChangeLogEntry(access.Viewer, access.IsArchived);
 
@@ -378,4 +412,32 @@ public sealed class CampaignTableModel(CampaignAccessInfo access)
     }
 
     public string DefaultTab => Tabs.Length > 0 ? Tabs[0] : LogTab;
+}
+
+/// <summary>Who may act on a Bastion, from the Bastion's owner and the campaign it sits in (null: a practice Bastion). Mirrors the permission matrix.</summary>
+public static class BastionPageRules
+{
+    /// <summary>Take turn, Spend and Give: a practice Bastion's owner; in a live campaign its owner (Owner, Co-DM or Player) or the campaign's Owner or Co-DM.</summary>
+    public static bool CanTakeTurns(long bastionOwnerId, long userId, CampaignAccessInfo? campaign)
+    {
+        if (campaign is null) return bastionOwnerId == userId;
+        var row = bastionOwnerId == userId ? RowOwner.Self
+            : bastionOwnerId == campaign.OwnerUserId ? RowOwner.CampaignOwner
+            : RowOwner.OtherMember;
+        return campaign.CanEdit(TableKind.BastionTurns, row);
+    }
+
+    /// <summary>Edit and Delete belong to the Bastion's owner, and not while its campaign is archived.</summary>
+    public static bool CanEditPlan(long bastionOwnerId, long userId, CampaignAccessInfo? campaign) =>
+        bastionOwnerId == userId && campaign is not { IsArchived: true };
+}
+
+/// <summary>The one-line notices a page can be sent with a query flag, so a redirect can still say what happened.</summary>
+public static class HeroNotices
+{
+    public const string JoinFailedKey = "joinfailed";
+    public const string JoinFailedText = "Your hero was saved as a practice hero; it couldn't join the campaign.";
+    public const string CampaignIgnoredText = "That campaign can't take a new hero from you, so this hero will be a practice hero.";
+
+    public static string? TextFor(string? key) => key == JoinFailedKey ? JoinFailedText : null;
 }

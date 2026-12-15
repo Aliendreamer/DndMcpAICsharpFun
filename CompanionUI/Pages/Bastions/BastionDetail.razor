@@ -6,7 +6,9 @@
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Bastions
 @attribute [Authorize]
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
 @inject BastionService Svc
+@inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
 @inject NavigationManager Nav
 
 <PageTitle>@(_ctx?.Draft.Name ?? "Bastion")</PageTitle>
@@ -51,7 +53,7 @@ else
                 <button type="button" class="btn-primary" disabled="@_busy" @onclick="SaveAsync">Save Bastion</button>
                 <button type="button" disabled="@_busy" @onclick="CancelEdit">Cancel</button>
             }
-            else if (ctx.Saved.UserId == _userId)
+            else if (_canEditPlan)
             {
                 @* Only the Bastion's owner edits its plan, links and campaign; the Owner and Co-DM of its campaign act on the Turns tab. *@
                 <button type="button" @onclick="OpenEdit">Edit</button>
@@ -399,7 +401,7 @@ else
         }
         else if (_tab == "Turns" && ctx.TurnsEnabled)
         {
-            <BastionTurnsTab Ctx="ctx" UserId="_userId" />
+            <BastionTurnsTab Ctx="ctx" UserId="_userId" CanAct="_canAct" />
         }
         else if (_tab == "History")
         {
@@ -460,6 +462,8 @@ else
     private FacilityData? _popup;
     private List<LinkableHero> _linkable = [];
     private List<CampaignChoice> _campaignChoices = [];
+    private bool _canAct;
+    private bool _canEditPlan;
 
     protected override async Task OnInitializedAsync()
     {
@@ -496,8 +500,17 @@ else
                 _notFound = true;
                 return;
             }
+            DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccessInfo? campaign = null;
+            if (ctx.Saved.CampaignId is long campaignId)
+            {
+                campaign = await Access.ForAsync(campaignId, _userId);
+                if (id != Id) return;
+            }
+            _canAct = BastionPageRules.CanTakeTurns(ctx.Saved.UserId, _userId, campaign)
+                && (ctx.Saved.CampaignId is null || campaign is not null);
+            _canEditPlan = BastionPageRules.CanEditPlan(ctx.Saved.UserId, _userId, campaign);
             _ctx = ctx;
-            _editMode = Edit;
+            _editMode = Edit && _canEditPlan;
             if (_editMode)
             {
                 _campaignChoices = await Svc.CampaignChoicesAsync(_userId);

@@ -44,6 +44,10 @@ else
     var readOnly = !_editMode;
     <div class="hero-detail">
         <Breadcrumbs Items="Crumbs()" />
+        @if (HeroNotices.TextFor(Notice) is { } heroNotice)
+        {
+            <p class="muted notice" role="status">@heroNotice</p>
+        }
 
         <div class="page-head">
             <h1>@_hero.Name</h1>
@@ -797,6 +801,9 @@ else
     // through the ownership check before anything else (snapshot list, saves) can touch the new id.
     // Edit mode lives in the URL (?edit=true) so the browser's Back button and the breadcrumbs return to the hero.
     [SupplyParameterFromQuery(Name = "edit")] public bool Edit { get; set; }
+
+    // A one-line message a redirect can carry (see HeroNotices), shown at the top of the page.
+    [SupplyParameterFromQuery(Name = "notice")] public string? Notice { get; set; }
 
     // The hero's own page: this URL without the edit flag.
     private string HeroPath => Nav.GetUriWithQueryParameter("edit", (string?)null);
