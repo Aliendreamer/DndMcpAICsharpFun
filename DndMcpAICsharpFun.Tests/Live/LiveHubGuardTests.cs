@@ -58,4 +58,29 @@ public sealed class LiveHubGuardTests(PostgresFixture pg) : IAsyncLifetime
 
         conn.State.Should().Be(HubConnectionState.Connected);
     }
+
+    [Theory]
+    [InlineData("http://localhost", "https://localhost", true)]
+    [InlineData("https://localhost", "http://localhost", true)]
+    [InlineData("http://localhost:5101", "http://localhost:5101", true)]
+    [InlineData("http://localhost:5101", "http://localhost:5102", false)]
+    [InlineData("http://localhost:5101", "http://localhost", false)]
+    [InlineData("http://localhost", "http://localhost:8080", false)]
+    [InlineData("http://localhost", "http://evil.example", false)]
+    [InlineData("http://localhost", "null", false)]
+    public async Task Origin_IsComparedByHost_AndByPortOnlyWhenTheHostHeaderHasOne(string baseUrl, string origin, bool allowed)
+    {
+        var (conn, _) = _host.Client(_user, origin: origin, baseUrl: baseUrl);
+        await using var _ = conn;
+
+        if (allowed)
+        {
+            await conn.StartAsync(Ct);
+            conn.State.Should().Be(HubConnectionState.Connected);
+            return;
+        }
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => conn.StartAsync(Ct));
+        ex.StatusCode.Should().Be(System.Net.HttpStatusCode.Forbidden);
+    }
 }

@@ -152,27 +152,111 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
         var campaign = await CampaignWithMemberAsync();
         var (ownerConn, ownerInbox) = await ConnectAsync(_owner);
         await JoinAsync(ownerConn, campaign);
+        var (conn, inbox) = await ConnectAsync(_member);
 
-        for (var round = 0; round < 10; round++)
+        // The removal and its announcement finish after the join's first check and before its group add.
+        _host.Access.AfterFirstTrue = (_member, async () =>
         {
-            var (conn, inbox) = await ConnectAsync(_member);
-
-            // Remove the row while the join is in flight, then announce the removal.
-            var join = JoinAsync(conn, campaign);
-            await using (var db = pg.NewContext())
-                await db.CampaignMembers.Where(m => m.CampaignId == campaign && m.UserId == _member).ExecuteDeleteAsync(Ct);
-            _host.Announcer.CampaignChanged(campaign, CampaignPart.Members);
-            await join;
+            await using var db = pg.NewContext();
+            await db.CampaignMembers.Where(m => m.CampaignId == campaign && m.UserId == _member).ExecuteDeleteAsync(Ct);
             _host.Announcer.CampaignChanged(campaign, CampaignPart.Members);
             await FlushAsync(campaign, ownerInbox);
-            Drain(inbox);
+        });
 
-            _host.Announcer.CampaignChanged(campaign, CampaignPart.Notes);
-            await FlushAsync(campaign, ownerInbox);
+        (await JoinAsync(conn, campaign)).Should().BeFalse();
+        _host.Announcer.CampaignChanged(campaign, CampaignPart.Notes);
+        await FlushAsync(campaign, ownerInbox);
 
-            Drain(inbox).Should().BeEmpty($"round {round}: the removed member must not stay in the group");
-            await pg.MemberAsync(campaign, _member, CampaignRole.Player);
-        }
+        Drain(inbox).Should().BeEmpty("the removed member must not stay in the group");
+        _host.Connections.In(campaign).Select(c => c.UserId).Should().Equal(_owner);
+    }
+
+    [Fact]
+    public async Task LostAccessCheckFailing_FailsClosed_AndTheBrowserIsTold()
+    {
+        var campaign = await CampaignWithMemberAsync();
+        var (ownerConn, ownerInbox) = await ConnectAsync(_owner);
+        await JoinAsync(ownerConn, campaign);
+        var (conn, inbox) = await ConnectAsync(_member);
+        await JoinAsync(conn, campaign);
+
+        _host.Access.FailFor(_member);
+        _host.Announcer.CampaignChanged(campaign, CampaignPart.Settings);
+        (await inbox.NextAsync(Ct)).Part.Should().Be("Settings");
+        (await inbox.NextAsync(Ct)).Should().Be((campaign, "Members", (long?)null));
+
+        _host.Access.StopFailing();
+        _host.Announcer.CampaignChanged(campaign, CampaignPart.Notes);
+        await FlushAsync(campaign, ownerInbox);
+
+        Drain(inbox).Should().BeEmpty();
+        _host.Connections.In(campaign).Select(c => c.UserId).Should().Equal(_owner);
+        (await JoinAsync(conn, campaign)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Join_WhenTheCheckFails_IsRefusedAndLeavesNothingBehind()
+    {
+        var campaign = await CampaignWithMemberAsync();
+        var (conn, _) = await ConnectAsync(_member);
+
+        _host.Access.FailFor(_member);
+        (await JoinAsync(conn, campaign)).Should().BeFalse();
+        _host.Connections.In(campaign).Should().BeEmpty();
+
+        _host.Access.StopFailing();
+        (await JoinAsync(conn, campaign)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Sweep_ChecksAccessAgain_ForEveryJoinedCampaign()
+    {
+        var campaign = await CampaignWithMemberAsync();
+        var (ownerConn, ownerInbox) = await ConnectAsync(_owner);
+        await JoinAsync(ownerConn, campaign);
+        var (conn, inbox) = await ConnectAsync(_member);
+        await JoinAsync(conn, campaign);
+
+        // Removed without any announcement: only the sweep can notice.
+        await using (var db = pg.NewContext())
+            await db.CampaignMembers.Where(m => m.CampaignId == campaign && m.UserId == _member).ExecuteDeleteAsync(Ct);
+        _host.Time.Advance(LiveWorker.SweepInterval);
+        for (var i = 0; i < 100 && _host.Connections.In(campaign).Count > 1; i++) await Task.Delay(100, Ct);
+
+        _host.Connections.In(campaign).Select(c => c.UserId).Should().Equal(_owner);
+        _host.Announcer.CampaignChanged(campaign, CampaignPart.Notes);
+        await FlushAsync(campaign, ownerInbox);
+        Drain(inbox).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Sweep_SurvivesAStatusReadFailure_AndKeepsTheConnectionOpen()
+    {
+        var (conn, _) = await ConnectAsync(_member);
+        var closed = new TaskCompletionSource();
+        conn.Closed += _ =>
+        {
+            closed.TrySetResult();
+            return Task.CompletedTask;
+        };
+
+        var firstCall = new TaskCompletionSource();
+        _host.Status.Override = (_, _) =>
+        {
+            firstCall.TrySetResult();
+            throw new OperationCanceledException("a command timed out");
+        };
+        _host.Time.Advance(LiveWorker.SweepInterval);
+        await firstCall.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        await Task.Delay(300, Ct);
+        conn.State.Should().Be(HubConnectionState.Connected);
+
+        _host.Status.Override = null;
+        await new UserRepository(new TestDb(pg), TimeProvider.System)
+            .SetStatusAsync(_member, UserStatus.Disabled, null, null, Ct);
+        _host.Time.Advance(LiveWorker.SweepInterval);
+
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
     }
 
     [Fact]

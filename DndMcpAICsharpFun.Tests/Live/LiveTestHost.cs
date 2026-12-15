@@ -77,6 +77,12 @@ public sealed class LiveTestHost : IAsyncDisposable
 
     public TestServer Server => _host.GetTestServer();
 
+    public ControllableAccessCheck Access { get; private set; } = null!;
+
+    public ControllableStatusCache Status { get; private set; } = null!;
+
+    public LiveConnections Connections => _host.Services.GetRequiredService<LiveConnections>();
+
     public static async Task<LiveTestHost> StartAsync(PostgresFixture pg, CancellationToken ct)
     {
         var host = new LiveTestHost(pg);
@@ -94,12 +100,16 @@ public sealed class LiveTestHost : IAsyncDisposable
                 {
                     s.AddRouting();
                     s.AddLogging();
+                    s.AddAuthorization();
                     s.AddAuthentication(HeaderAuthHandler.SchemeName).AddScheme<AuthenticationSchemeOptions, HeaderAuthHandler>(HeaderAuthHandler.SchemeName, null);
                     s.AddSingleton<TimeProvider>(time);
                     s.AddSingleton(pg.Session);
-                    s.AddSingleton(new CampaignAccess(new TestDb(pg), pg.Session, NullLogger<CampaignAccess>.Instance));
-                    s.AddSingleton(new UserStatusCache(
-                        new UserRepository(new TestDb(pg), TimeProvider.System), new FusionCache(new FusionCacheOptions())));
+                    var gate = new CampaignAccess(new TestDb(pg), pg.Session, NullLogger<CampaignAccess>.Instance);
+                    Access = new ControllableAccessCheck(new CampaignAccessCheck(gate, pg.Session));
+                    Status = new ControllableStatusCache(
+                        new UserRepository(new TestDb(pg), TimeProvider.System), new FusionCache(new FusionCacheOptions()));
+                    s.AddSingleton<ILiveAccessCheck>(Access);
+                    s.AddSingleton<UserStatusCache>(Status);
                     s.AddLiveUpdates();
                 })
                 .Configure(app =>
@@ -107,17 +117,18 @@ public sealed class LiveTestHost : IAsyncDisposable
                     app.UseAuthentication();
                     app.UseLiveHubGuard();
                     app.UseRouting();
+                    app.UseAuthorization();
                     app.UseEndpoints(e => e.MapLiveUpdates());
                 }))
             .Build();
     }
 
     /// <summary>A hub client signed in as the user (or not signed in when null), with an optional Origin header.</summary>
-    public (HubConnection Connection, Inbox Inbox) Client(long? userId, bool admin = false, string? origin = null)
+    public (HubConnection Connection, Inbox Inbox) Client(long? userId, bool admin = false, string? origin = null, string baseUrl = "http://localhost")
     {
         var inbox = new Inbox();
         var connection = new HubConnectionBuilder()
-            .WithUrl(new Uri("http://localhost" + LiveServiceCollectionExtensions.HubPath), o =>
+            .WithUrl(new Uri(baseUrl + LiveServiceCollectionExtensions.HubPath), o =>
             {
                 o.Transports = HttpTransportType.LongPolling;
                 o.HttpMessageHandlerFactory = _ => Server.CreateHandler();
@@ -136,4 +147,44 @@ public sealed class LiveTestHost : IAsyncDisposable
         await _host.StopAsync();
         _host.Dispose();
     }
+}
+
+/// <summary>The real access check, with faults and a hook the tests switch on.</summary>
+public sealed class ControllableAccessCheck(ILiveAccessCheck inner) : ILiveAccessCheck
+{
+    private readonly HashSet<long> _failFor = [];
+    private int _hookFired;
+
+    /// <summary>Users whose check throws, as if the database were down.</summary>
+    public void FailFor(long userId)
+    {
+        lock (_failFor) _failFor.Add(userId);
+    }
+
+    public void StopFailing()
+    {
+        lock (_failFor) _failFor.Clear();
+    }
+
+    /// <summary>Runs once, right after the first successful check of this user (the join's first check), before it returns.</summary>
+    public (long UserId, Func<Task> Hook)? AfterFirstTrue { get; set; }
+
+    public async Task<bool> CanSeeAsync(long userId, bool isAdmin, long campaignId, CancellationToken ct)
+    {
+        lock (_failFor)
+            if (_failFor.Contains(userId)) throw new InvalidOperationException("The database is down.");
+        var result = await inner.CanSeeAsync(userId, isAdmin, campaignId, ct);
+        if (result && AfterFirstTrue is { } hook && hook.UserId == userId && Interlocked.Exchange(ref _hookFired, 1) == 0)
+            await hook.Hook();
+        return result;
+    }
+}
+
+/// <summary>The real status cache, with an override the tests switch on.</summary>
+public sealed class ControllableStatusCache(UserRepository users, IFusionCache cache) : UserStatusCache(users, cache)
+{
+    public Func<long, CancellationToken, Task<bool>>? Override { get; set; }
+
+    public override Task<bool> IsActiveAsync(long userId, CancellationToken ct) =>
+        Override is { } o ? o(userId, ct) : base.IsActiveAsync(userId, ct);
 }

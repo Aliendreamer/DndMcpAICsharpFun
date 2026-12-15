@@ -1,21 +1,19 @@
 using DndMcpAICsharpFun.Features.Auth;
-using DndMcpAICsharpFun.Features.Campaigns.Access;
-using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.AspNetCore.SignalR;
 
 namespace DndMcpAICsharpFun.Features.Live;
 
 /// <summary>
-/// Delivers the queued announcements in order, takes connections out of a campaign that their user can no longer see,
-/// and closes connections of disabled or deleted users (the same once-a-minute check an open page gets).
+/// Delivers the queued announcements in order, takes connections out of a campaign that their user can no longer see
+/// (failing closed when the check itself fails), and closes connections of disabled or deleted users.
+/// A failure in one message or one connection never stops the loops.
 /// </summary>
 public sealed partial class LiveWorker(
     LiveAnnouncer announcer,
     LiveConnections connections,
     IHubContext<LiveHub> hub,
-    CampaignAccess access,
-    DbSessionContext session,
+    ILiveAccessCheck access,
     UserStatusCache status,
     TimeProvider time,
     ILogger<LiveWorker> log) : BackgroundService
@@ -35,11 +33,7 @@ public sealed partial class LiveWorker(
                 {
                     await DeliverAsync(message, ct);
                 }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    return;
-                }
-                catch (Exception ex)
+                catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
                     LogDeliveryFailed(log, ex);
                 }
@@ -61,7 +55,7 @@ public sealed partial class LiveWorker(
                 {
                     await SweepAsync(ct);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
                     LogSweepFailed(log, ex);
                 }
@@ -81,43 +75,101 @@ public sealed partial class LiveWorker(
                 break;
             case CampaignChangedMessage changed:
                 // Send first: a removed member still gets the message that tells their page about the removal.
-                await hub.Clients.Group(LiveConnections.CampaignGroup(changed.CampaignId))
-                    .SendAsync("campaignChanged", changed.CampaignId, changed.Part.ToString(), changed.ItemId, ct);
+                // The access check runs even when the send failed, so a failed send never leaves a removed member in.
+                try
+                {
+                    await hub.Clients.Group(LiveConnections.CampaignGroup(changed.CampaignId))
+                        .SendAsync("campaignChanged", changed.CampaignId, changed.Part.ToString(), changed.ItemId, ct);
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    LogDeliveryFailed(log, ex);
+                }
+
                 if (changed.Part is CampaignPart.Members or CampaignPart.Settings or CampaignPart.Deleted)
-                    await DropLostAccessAsync(changed.CampaignId, ct);
+                    foreach (var connection in connections.In(changed.CampaignId))
+                        await RecheckAsync(connection, changed.CampaignId, ct);
                 break;
         }
     }
 
-    private async Task DropLostAccessAsync(long campaignId, CancellationToken ct)
+    /// <summary>
+    /// Takes the connection out of the campaign when its user can no longer see it. When the check itself fails, the
+    /// connection is taken out too (fail closed) and told once, so its page asks for itself and can join again.
+    /// </summary>
+    private async Task RecheckAsync(LiveConnection connection, long campaignId, CancellationToken ct)
     {
-        foreach (var connection in connections.In(campaignId))
+        var failedClosed = false;
+        try
         {
-            try
-            {
-                bool canSee;
-                using (session.RunAsUser(connection.UserId, connection.IsAdmin))
-                    canSee = (await access.ForAsync(campaignId, connection.UserId, ct))?.CanSee == true;
-                if (canSee) continue;
+            if (await access.CanSeeAsync(connection.UserId, connection.IsAdmin, campaignId, ct)) return;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            failedClosed = true;
+            LogAccessCheckFailed(log, campaignId, ex);
+        }
 
-                connection.RemoveCampaign(campaignId);
-                await hub.Groups.RemoveFromGroupAsync(connection.ConnectionId, LiveConnections.CampaignGroup(campaignId), ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                LogAccessCheckFailed(log, campaignId, ex);
-            }
+        try
+        {
+            // Group first, registry after: a failed group removal must not leave an unregistered member.
+            await hub.Groups.RemoveFromGroupAsync(connection.ConnectionId, LiveConnections.CampaignGroup(campaignId), ct);
+            connection.RemoveCampaign(campaignId);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            LogGroupRemovalFailed(log, campaignId, ex);
+            connection.Abort();
+            return;
+        }
+
+        if (!failedClosed) return;
+        try
+        {
+            await hub.Clients.Client(connection.ConnectionId)
+                .SendAsync("campaignChanged", campaignId, CampaignPart.Members.ToString(), (long?)null, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            LogDeliveryFailed(log, ex);
         }
     }
 
-    /// <summary>Closes the connections of users who are no longer active.</summary>
+    /// <summary>Closes the connections of users who are no longer active, and checks every joined campaign again.</summary>
     internal async Task SweepAsync(CancellationToken ct)
     {
         foreach (var connection in connections.All())
         {
-            if (await status.IsActiveAsync(connection.UserId, ct)) continue;
-            LogClosedInactive(log, connection.UserId);
-            connection.Abort();
+            try
+            {
+                if (!await IsStillActiveAsync(connection, ct))
+                {
+                    LogClosedInactive(log, connection.UserId);
+                    connection.Abort();
+                    continue;
+                }
+
+                foreach (var campaignId in connection.Campaigns())
+                    await RecheckAsync(connection, campaignId, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                LogSweepConnectionFailed(log, connection.UserId, ex);
+            }
+        }
+    }
+
+    private async Task<bool> IsStillActiveAsync(LiveConnection connection, CancellationToken ct)
+    {
+        try
+        {
+            return await status.IsActiveAsync(connection.UserId, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // Cannot tell: leave the connection open and look again at the next sweep.
+            LogStatusUnreadable(log, connection.UserId, ex);
+            return true;
         }
     }
 
@@ -127,8 +179,17 @@ public sealed partial class LiveWorker(
     [LoggerMessage(Level = LogLevel.Warning, Message = "The live connection status sweep failed")]
     private static partial void LogSweepFailed(ILogger logger, Exception ex);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Checking live access to campaign {CampaignId} failed")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The live sweep failed for a connection of user {UserId}")]
+    private static partial void LogSweepConnectionFailed(ILogger logger, long userId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Checking live access to campaign {CampaignId} failed; the connection was removed from it")]
     private static partial void LogAccessCheckFailed(ILogger logger, long campaignId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Removing a live connection from campaign {CampaignId} failed; the connection was closed")]
+    private static partial void LogGroupRemovalFailed(ILogger logger, long campaignId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The status of user {UserId} could not be read; their live connection stays open until the next sweep")]
+    private static partial void LogStatusUnreadable(ILogger logger, long userId, Exception ex);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Closed the live connection of inactive user {UserId}")]
     private static partial void LogClosedInactive(ILogger logger, long userId);

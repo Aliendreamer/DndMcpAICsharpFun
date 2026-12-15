@@ -31,6 +31,11 @@ public sealed class LiveConnection(string connectionId, long userId, bool isAdmi
         lock (_campaigns) return _campaigns.Remove(campaignId);
     }
 
+    internal IReadOnlyList<long> Campaigns()
+    {
+        lock (_campaigns) return [.. _campaigns];
+    }
+
     internal bool Has(long campaignId)
     {
         lock (_campaigns) return _campaigns.Contains(campaignId);

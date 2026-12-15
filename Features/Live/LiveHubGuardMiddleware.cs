@@ -31,11 +31,14 @@ public sealed class LiveHubGuardMiddleware(RequestDelegate next)
         await next(ctx);
     }
 
+    /// <summary>
+    /// The host must be equal. The port is compared only when the Host header carries one: behind a proxy the request's
+    /// own scheme is not reliable, so otherwise the Origin must use the default port of its own scheme.
+    /// </summary>
     private static bool IsSameOrigin(string origin, HttpRequest request)
     {
         if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
-        var defaultPort = request.IsHttps ? 443 : 80;
-        var port = request.Host.Port ?? defaultPort;
-        return string.Equals(uri.Host, request.Host.Host, StringComparison.OrdinalIgnoreCase) && uri.Port == port;
+        if (!string.Equals(uri.Host, request.Host.Host, StringComparison.OrdinalIgnoreCase)) return false;
+        return request.Host.Port is { } port ? uri.Port == port : uri.IsDefaultPort;
     }
 }
