@@ -428,7 +428,7 @@ public sealed class HeroCreationServiceTests(PostgresFixture pg) : IAsyncLifetim
         var result = await Service().CreateAsync(1, input, Ct);
 
         result.HeroId.Should().BeNull();
-        result.Error.Should().Contain("fightingStyle");
+        result.Error.Should().Contain("Fighting Style").And.NotContain("Parameter");
         (await _heroes.GetAllByUserAsync(1)).Should().BeEmpty();
     }
 

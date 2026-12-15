@@ -70,7 +70,7 @@
                     {
                         <select value="@asi.Feat" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Feat), e.Value?.ToString())">
                             <option value="">Choose…</option>
-                            @foreach (var o in choice.Options) { <option value="@o.Name" disabled="@IsTaken(choice, o.Name)">@o.Name (@o.Source)@(o.Prerequisite is null ? "" : $" - needs {o.Prerequisite}")@(IsTaken(choice, o.Name) ? " (already taken)" : "")</option> }
+                            @foreach (var o in choice.Options) { <option value="@o.Name" disabled="@IsTaken(choice, o.Name)">@o.Name @SourceTag(o.Source)@(o.Prerequisite is null ? "" : $" - needs {o.Prerequisite}")@(IsTaken(choice, o.Name) ? " (already taken)" : "")</option> }
                         </select>
                         @if (choice.Options.FirstOrDefault(o => string.Equals(o.Name, asi.Feat, StringComparison.OrdinalIgnoreCase))?.Prerequisite is { } need)
                         {
@@ -131,7 +131,7 @@
                     <option value="">Choose…</option>
                     @foreach (var o in choice.Options)
                     {
-                        <option value="@o.Name" disabled="@IsTaken(choice, o.Name)">@o.Name (@o.Source)@(IsTaken(choice, o.Name) ? TakenLabel(choice) : "")</option>
+                        <option value="@o.Name" disabled="@IsTaken(choice, o.Name)">@o.Name @SourceTag(o.Source)@(IsTaken(choice, o.Name) ? TakenLabel(choice) : "")</option>
                     }
                 </select>
             }
@@ -147,7 +147,7 @@
                         <label class="level-check">
                             <input type="checkbox" checked="@(isOn && !taken)" disabled="@(Disabled || taken || (full && !isOn))"
                                    @onchange="e => Toggle(choice, o.Name, e.Value is true)" />
-                            <span>@o.Name <span class="muted">(@o.Source)@(taken ? TakenLabel(choice) : "")</span></span>
+                            <span>@o.Name <span class="muted">@SourceTag(o.Source)@(taken ? TakenLabel(choice) : "")</span></span>
                         </label>
                     }
                 </div>
@@ -192,6 +192,9 @@
 
     /// <summary>The hero's current ability totals ("STR".."CHA"); lets the ability picks refuse a score at its cap.</summary>
     [Parameter] public IReadOnlyDictionary<string, int>? Scores { get; set; }
+
+    // Weapons and other typed lists carry no source: no empty brackets for them.
+    private static string SourceTag(string? source) => string.IsNullOrWhiteSpace(source) ? "" : $"({source})";
 
     private static string TakenLabel(StepChoice c) =>
         c.Key is "spells" or "cantrips" ? " (already known)" : " (from background or species)";

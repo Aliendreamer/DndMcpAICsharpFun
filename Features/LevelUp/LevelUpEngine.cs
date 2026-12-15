@@ -308,15 +308,15 @@ public sealed partial class LevelUpEngine(
             throw new ArgumentException($"The hero is already level {MaxLevel}; there is no next level.", nameof(sheet));
 
         var plan = (await PlanCoreAsync(sheet, step.Class, edition, ct, step.Choices.GetValueOrDefault("subclass"))).Plan;
-        var missing = plan.Choices.Where(c => string.IsNullOrWhiteSpace(step.Choices.GetValueOrDefault(c.Key))).Select(c => c.Key).ToList();
+        var missing = plan.Choices.Where(c => string.IsNullOrWhiteSpace(step.Choices.GetValueOrDefault(c.Key))).Select(c => c.Label).ToList();
         if (missing.Count > 0)
-            throw new ArgumentException($"Missing choice(s) for this level: {string.Join(", ", missing)}.", nameof(step));
+            throw new ArgumentException($"Missing choice(s) for this level: {string.Join(", ", missing)}.");
 
         foreach (var c in plan.Choices.Where(c => (!c.FreeText || c.Key == "multiclassTools") && c.Key is not ("asi" or "epicBoon")))
         {
             var given = Split(step.Choices[c.Key]).Count();
             if (given != c.Count)
-                throw new ArgumentException($"Choice '{c.Key}' needs {c.Count} pick(s), got {given}.", nameof(step));
+                throw new ArgumentException($"{c.Label} needs {c.Count} pick(s), got {given}.");
         }
 
         foreach (var c in plan.Choices.Where(c => c.Taken is { Count: > 0 }))
@@ -326,7 +326,7 @@ public sealed partial class LevelUpEngine(
                 // A feat the hero already has can only be picked again when the corpus says it is repeatable.
                 if (TryParseAsi(step.Choices[c.Key], c.Key == "epicBoon", out var pickedFeat, out _, out _, out _)
                     && pickedFeat is not null && c.Taken!.Contains(pickedFeat, StringComparer.OrdinalIgnoreCase))
-                    throw new ArgumentException($"{pickedFeat} is already on the hero and can't be taken again; pick another.", nameof(step));
+                    throw new ArgumentException($"{pickedFeat} is already on the hero and can't be taken again; pick another.");
                 continue;
             }
             foreach (var given in Split(step.Choices[c.Key]))
@@ -334,7 +334,7 @@ public sealed partial class LevelUpEngine(
                     throw new ArgumentException(
                         c.Key is "spells" or "cantrips"
                             ? $"{given} is already known; pick another."
-                            : $"{given} is already granted by your background or species; pick another.", nameof(step));
+                            : $"{given} is already granted by your background or species; pick another.");
         }
 
         var next = Clone(sheet);
@@ -350,7 +350,7 @@ public sealed partial class LevelUpEngine(
         var bad = result.Dropped.Where(d => d.Level == plan.Level).ToList();
         if (bad.Count > 0)
             throw new ArgumentException(
-                $"Choice(s) refused: {string.Join("; ", bad.Select(d => $"{d.Key} '{d.Value}': {d.Reason}"))}.", nameof(step));
+                $"Choice(s) refused: {string.Join("; ", bad.Select(d => $"{d.Key} '{d.Value}': {d.Reason}"))}.");
         return result;
     }
 
@@ -679,15 +679,15 @@ public sealed partial class LevelUpEngine(
         var plan = await PlanExistingStepAsync(sheet, level, edition, ct, given.GetValueOrDefault("subclass"));
         var unlisted = given.Keys.Where(k => plan.Choices.All(c => c.Key != k)).ToList();
         if (unlisted.Count > 0)
-            throw new ArgumentException($"Not a choice this level owes: {string.Join(", ", unlisted)}.", nameof(answers));
-        var missing = plan.Choices.Where(c => !given.ContainsKey(c.Key)).Select(c => c.Key).ToList();
+            throw new ArgumentException($"Not a choice this level owes: {string.Join(", ", unlisted)}.");
+        var missing = plan.Choices.Where(c => !given.ContainsKey(c.Key)).Select(c => c.Label).ToList();
         if (missing.Count > 0)
-            throw new ArgumentException($"Missing choice(s) for this level: {string.Join(", ", missing)}.", nameof(answers));
+            throw new ArgumentException($"Missing choice(s) for this level: {string.Join(", ", missing)}.");
         foreach (var c in plan.Choices.Where(c => (!c.FreeText || c.Key == "multiclassTools") && c.Key is not ("asi" or "epicBoon")))
         {
             var count = Split(given[c.Key]).Count();
             if (count != c.Count)
-                throw new ArgumentException($"Choice '{c.Key}' needs {c.Count} pick(s), got {count}.", nameof(answers));
+                throw new ArgumentException($"{c.Label} needs {c.Count} pick(s), got {count}.");
         }
 
         var w = Clone(sheet);
@@ -697,7 +697,7 @@ public sealed partial class LevelUpEngine(
         var bad = result.Dropped.Where(d => d.Level == level).ToList();
         if (bad.Count > 0)
             throw new ArgumentException(
-                $"Choice(s) refused: {string.Join("; ", bad.Select(d => $"{d.Key} '{d.Value}': {d.Reason}"))}.", nameof(answers));
+                $"Choice(s) refused: {string.Join("; ", bad.Select(d => $"{d.Key} '{d.Value}': {d.Reason}"))}.");
         return Forget(result);
     }
 

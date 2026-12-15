@@ -204,7 +204,9 @@ public sealed class HeroLevelUpEditTests(PostgresFixture pg) : IAsyncLifetime
             new Dictionary<string, string> { ["multiclassSkills"] = "Stealth", ["nonsense"] = "x" }, 2, Ct);
         var unknownLevel = () => Service().AnswerStepAsync(id, Owner, 9, Answer("Stealth"), 2, Ct);
 
-        await missing.Should().ThrowAsync<ArgumentException>().WithMessage("*Missing choice*");
+        // The page shows this text as it is: labels, no internal keys or parameter names.
+        (await missing.Should().ThrowAsync<ArgumentException>().WithMessage("*Missing choice*"))
+            .Which.Message.Should().NotContain("Parameter").And.NotContain("multiclassSkills");
         await refused.Should().ThrowAsync<ArgumentException>();
         await unlisted.Should().ThrowAsync<ArgumentException>().WithMessage("*nonsense*");
         await unknownLevel.Should().ThrowAsync<ArgumentException>();

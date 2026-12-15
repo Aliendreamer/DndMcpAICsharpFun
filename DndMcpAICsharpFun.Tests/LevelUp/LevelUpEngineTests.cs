@@ -328,7 +328,7 @@ public sealed class LevelUpEngineTests
         var sheet = Sheet("Fighter", "Champion", 3);
 
         await engine.Invoking(e => e.ApplyStepAsync(sheet, Step("Fighter"), DndVersion.Edition2014, Ct))
-            .Should().ThrowAsync<ArgumentException>().WithMessage("*asi*");
+            .Should().ThrowAsync<ArgumentException>().WithMessage("*Ability Score Improvement*");
     }
 
     [Fact]
@@ -405,7 +405,7 @@ public sealed class LevelUpEngineTests
         var engine = Engine();
         var without = Step("Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense"));
         var act = () => engine.ApplyStepAsync(Practice(), without, DndVersion.Edition2024, Ct);
-        (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("weaponMastery");
+        (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("Weapon Mastery");
 
         var with = Step("Fighter", ("skills", "Athletics,Perception"), ("fightingStyle", "Defense"),
             ("weaponMastery", "Greatsword, Longbow, Handaxe"));
