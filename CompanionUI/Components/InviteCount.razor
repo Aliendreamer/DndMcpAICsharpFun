@@ -1,0 +1,47 @@
+@* The pending-invite number beside "Campaigns" in the menu. The layout is static, so this is its own interactive island. *@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using System.Security.Claims
+@using DndMcpAICsharpFun.Features.Campaigns.Members
+@inject CampaignMemberService Members
+@inject ILogger<InviteCount> Log
+
+@if (_signedIn)
+{
+    <LiveUpdates OnInvitesChanged="LoadAsync" />
+}
+@if (_count > 0)
+{
+    <span class="badge nav-count" role="status" aria-label="@Label">@_count</span>
+}
+
+@code {
+    private int _count;
+    private bool _signedIn;
+
+    private string Label => _count == 1 ? "1 pending invite" : $"{_count} pending invites";
+
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var state = await AuthState;
+            if (!long.TryParse(state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+            {
+                _count = 0;
+                return;
+            }
+            _signedIn = true;
+            _count = (await Members.PendingAsync(userId, CancellationToken.None)).Count;
+        }
+        catch (Exception ex)
+        {
+            // a menu number is never worth an error: show nothing
+            Log.LogWarning(ex, "The pending invite count could not be loaded");
+            _count = 0;
+        }
+    }
+}

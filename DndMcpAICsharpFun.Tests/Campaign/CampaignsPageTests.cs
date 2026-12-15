@@ -142,6 +142,31 @@ public sealed class CampaignsPageTests
         model.Mine.Select(m => CampaignsPageModel.RoleChip(m.Role)).Should().Equal("Owner", "Co-DM", "Viewer");
     }
 
+    [Theory]
+    [InlineData("closed", "You can no longer see that campaign.")]
+    [InlineData("deleted", "That campaign was deleted.")]
+    public async Task Notice_query_value_shows_its_sentence(string key, string sentence)
+    {
+        var model = await LoadedAsync();
+
+        model.ApplyNotice(key);
+
+        model.Notice.Should().Be(sentence);
+    }
+
+    [Theory]
+    [InlineData("other")]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task Unknown_notice_query_value_shows_nothing(string? key)
+    {
+        var model = await LoadedAsync();
+
+        model.ApplyNotice(key);
+
+        model.Notice.Should().BeNull();
+    }
+
     [Fact]
     public async Task Public_tab_lists_public_campaigns()
     {

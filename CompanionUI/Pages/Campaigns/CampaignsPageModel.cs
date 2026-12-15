@@ -63,6 +63,20 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId,
     public IReadOnlyDictionary<string, int> Counts =>
         Invites.Count > 0 ? new Dictionary<string, int> { [InvitesTab] = Invites.Count } : new Dictionary<string, int>();
 
+    public const string ClosedNotice = "You can no longer see that campaign.";
+    public const string DeletedNotice = "That campaign was deleted.";
+
+    /// <summary>Shows the sentence for a <c>?notice=</c> address value; any other value shows nothing.</summary>
+    public void ApplyNotice(string? key)
+    {
+        Notice = key switch
+        {
+            "closed" => ClosedNotice,
+            "deleted" => DeletedNotice,
+            _ => null,
+        };
+    }
+
     public async Task LoadAsync(CancellationToken ct)
     {
         Mine = await source.MineAsync(userId, ct);

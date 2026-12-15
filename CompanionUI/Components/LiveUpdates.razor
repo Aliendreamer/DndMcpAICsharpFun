@@ -1,0 +1,113 @@
+@* Shows nothing. Listens for live changes (see wwwroot/live.js) and hands them to the page. A reload runs inside the
+   browser's call into this component, so it keeps the page's own database user; never start one from a timer. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject ILogger<LiveUpdates> Log
+
+@code {
+    private readonly SemaphoreSlim _sync = new(1, 1);
+    private LiveReloadQueue? _changes;
+    private LiveReloadQueue? _invites;
+    private DotNetObjectReference<LiveUpdates>? _ref;
+    private int? _token;
+    private long? _registeredFor;
+    private bool _disposed;
+
+    /// <summary>The campaign to listen to; null listens for invites only.</summary>
+    [Parameter] public long? CampaignId { get; set; }
+
+    /// <summary>A part of the campaign changed, or (Part null) everything should be reloaded.</summary>
+    [Parameter] public EventCallback<LiveChange> OnChanged { get; set; }
+
+    [Parameter] public EventCallback OnInvitesChanged { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _changes = new LiveReloadQueue(Log);
+        _invites = new LiveReloadQueue(Log);
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender) => SyncAsync();
+
+    private async Task SyncAsync()
+    {
+        if (_disposed) return;
+        await _sync.WaitAsync();
+        try
+        {
+            if (_disposed) return;
+            if (_token is not null && _registeredFor == CampaignId) return;
+
+            await UnregisterAsync();
+            _ref ??= DotNetObjectReference.Create(this);
+            var campaign = CampaignId;
+            _token = await JS.InvokeAsync<int>("dndLive.register", _ref, campaign);
+            _registeredFor = campaign;
+            // left while the script was registering: its listener must not outlive the page
+            if (_disposed) await UnregisterAsync();
+        }
+        catch (Exception ex) when (IsScriptGone(ex))
+        {
+            // the circuit is gone, or the script is missing: the page works as before, without live updates
+        }
+        finally
+        {
+            _sync.Release();
+        }
+    }
+
+    private async Task UnregisterAsync()
+    {
+        var token = _token;
+        _token = null;
+        if (token is null) return;
+        try
+        {
+            await JS.InvokeVoidAsync("dndLive.unregister", token.Value);
+        }
+        catch (Exception ex) when (IsScriptGone(ex))
+        {
+            // nothing left to unregister from
+        }
+    }
+
+    private static bool IsScriptGone(Exception ex) =>
+        ex is JSDisconnectedException or JSException or OperationCanceledException;
+
+    [JSInvokable]
+    public Task OnCatchUp() => Post(new LiveChange(null, null));
+
+    [JSInvokable]
+    public Task OnCampaignChanged(string? part, long? itemId) =>
+        LiveChange.TryParse(part, itemId, out var change) ? Post(change) : Task.CompletedTask;
+
+    [JSInvokable("OnInvitesChanged")]
+    public Task InvitesFromScript() => PostInvites();
+
+    private Task Post(LiveChange change) =>
+        _disposed || _changes is null ? Task.CompletedTask : InvokeAsync(() => _changes.PostAsync(change, c => OnChanged.InvokeAsync(c)));
+
+    private Task PostInvites() =>
+        _disposed || _invites is null
+            ? Task.CompletedTask
+            : InvokeAsync(() => _invites.PostAsync(new LiveChange(null, null), _ => OnInvitesChanged.InvokeAsync()));
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _changes?.Dispose();
+        _invites?.Dispose();
+        await _sync.WaitAsync();
+        try
+        {
+            await UnregisterAsync();
+        }
+        finally
+        {
+            _sync.Release();
+        }
+        _ref?.Dispose();
+    }
+}

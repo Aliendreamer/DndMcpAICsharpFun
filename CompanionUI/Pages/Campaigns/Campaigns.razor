@@ -17,6 +17,8 @@
 
 <PageTitle>Campaigns</PageTitle>
 
+<LiveUpdates OnInvitesChanged="ReloadAsync" />
+
 <div class="campaigns-page">
     <div class="page-head">
         <h1>Campaigns</h1>
@@ -221,12 +223,30 @@
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
+    /// <summary>?notice=closed or ?notice=deleted: why the user was sent here from a campaign page.</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "notice")] public string? NoticeKey { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         _model = new CampaignsPageModel(new CampaignsPageSource(CampaignRepo, MemberService), _userId, Log);
         await LoadAsync();
+        _model.ApplyNotice(NoticeKey);
+    }
+
+    // An invite arrived or went away: the lists are read again. The open create form is only fields on this page, so it stays.
+    private async Task ReloadAsync()
+    {
+        if (_model is null) return;
+        try
+        {
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "The campaigns could not be reloaded after a live update");
+        }
     }
 
     private void CancelCreate()
