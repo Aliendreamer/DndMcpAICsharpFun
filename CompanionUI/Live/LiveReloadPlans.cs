@@ -1,0 +1,64 @@
+using DndMcpAICsharpFun.Features.Live;
+
+namespace DndMcpAICsharpFun.CompanionUI.Live;
+
+/// <summary>What the campaign page reads again for one live change. A catch-up (no part) reads everything.</summary>
+public readonly record struct CampaignPagePlan(bool Access, bool Campaign, bool Members, bool Heroes, bool Notes, bool Bastions)
+{
+    public static CampaignPagePlan For(LiveChange change) => change.Part switch
+    {
+        null => new(true, true, true, true, true, true),
+        CampaignPart.Members => new(true, false, true, true, true, true),
+        CampaignPart.Settings => new(true, true, false, false, false, true),
+        CampaignPart.Deleted => new(true, false, false, false, false, false),
+        CampaignPart.Party => new(false, false, false, true, false, false),
+        CampaignPart.Notes => new(false, false, false, false, true, false),
+        CampaignPart.Bastions => new(false, false, false, false, false, true),
+        _ => default, // the log and the fight are not on this page
+    };
+}
+
+/// <summary>What the Game table reads again for one live change.</summary>
+public readonly record struct TablePlan(bool Access, bool Campaign, bool Log, bool Tracker)
+{
+    public static TablePlan For(LiveChange change) => change.Part switch
+    {
+        null => new(true, true, true, true),
+        CampaignPart.Members => new(true, false, true, true),
+        CampaignPart.Settings => new(true, true, false, false),
+        CampaignPart.Deleted => new(true, false, false, false),
+        CampaignPart.Log => new(false, false, true, false),
+        CampaignPart.Combat => new(false, false, false, true),
+        _ => default,
+    };
+}
+
+/// <summary>What a hero page reads again. A Party change counts when it names this hero (or no hero).</summary>
+public readonly record struct HeroPagePlan(bool Access, bool Reload)
+{
+    public static HeroPagePlan For(LiveChange change, long heroId) => change.Part switch
+    {
+        null => new(true, true),
+        CampaignPart.Members => new(true, true),
+        CampaignPart.Settings => new(true, true),
+        CampaignPart.Deleted => new(true, false),
+        CampaignPart.Party => change.ItemId is null || change.ItemId == heroId ? new(false, true) : default,
+        CampaignPart.Bastions => new(false, true), // the Bastion links of the hero
+        _ => default,
+    };
+}
+
+/// <summary>What a Bastion page reads again. A Bastions change counts when it names this Bastion (or none).</summary>
+public readonly record struct BastionPagePlan(bool Access, bool Reload)
+{
+    public static BastionPagePlan For(LiveChange change, long bastionId) => change.Part switch
+    {
+        null => new(true, true),
+        CampaignPart.Members => new(true, true),
+        CampaignPart.Settings => new(true, true),
+        CampaignPart.Deleted => new(true, false),
+        CampaignPart.Bastions => change.ItemId is null || change.ItemId == bastionId ? new(false, true) : default,
+        CampaignPart.Party => new(false, true), // a linked hero's level feeds the plan
+        _ => default,
+    };
+}

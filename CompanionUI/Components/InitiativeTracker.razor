@@ -25,7 +25,7 @@
         <div class="fight-empty">
             <p class="muted">No fight running.</p>
             <div class="fight-start">
-                <input type="text" class="fight-start-name" @bind="_newName" @bind:event="oninput"
+                <input type="text" class="fight-start-name" @bind="_newName" @bind:event="oninput" @onblur="FlushLiveAsync"
                        placeholder="Name, like Goblin Ambush" />
                 <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="StartAsync">Start fight</button>
             </div>
@@ -177,7 +177,7 @@
                 </div>
                 <div class="end-review-actions">
                     <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="ConfirmEndAsync">Approve &amp; end</button>
-                    <button type="button" class="btn btn--ghost" @onclick="() => _ending = false">Cancel</button>
+                    <button type="button" class="btn btn--ghost" @onclick="CancelEndAsync">Cancel</button>
                 </div>
             </div>
         }
@@ -187,7 +187,7 @@
                 @if (_showAdd)
                 {
                     <div class="fight-add">
-                        <input type="text" class="fight-add-name" @bind="_manualName" @bind:event="oninput" placeholder="Name" />
+                        <input type="text" class="fight-add-name" @bind="_manualName" @bind:event="oninput" @onblur="FlushLiveAsync" placeholder="Name" />
                         <input type="number" class="fight-add-hp" @bind="_manualHp" placeholder="HP" aria-label="HP" />
                         <label class="fight-add-player"><input type="checkbox" @bind="_manualIsPlayer" /> Player</label>
                         <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="AddManualAsync">Add</button>
@@ -196,7 +196,7 @@
                 <div class="fight-actions">
                     <button type="button" class="btn" disabled="@_busy" @onclick="DraftPartyAsync">+ Party</button>
                     <button type="button" class="btn" aria-expanded="@(_showAdd ? "true" : "false")"
-                            @onclick="() => _showAdd = !_showAdd">+ Someone else</button>
+                            @onclick="ToggleAddAsync">+ Someone else</button>
                     <button type="button" class="btn btn--ghost fight-end" @onclick="BeginEnd">End fight</button>
                 </div>
             </div>
@@ -249,10 +249,47 @@
     private long? _openRow;
     private long? _conditionMenuFor;
 
-    private void ToggleRow(long combatantId)
+    private async Task ToggleRow(long combatantId)
     {
         _openRow = _openRow == combatantId ? null : combatantId;
         _conditionMenuFor = null;
+        await FlushLiveAsync();
+    }
+
+    private async Task ToggleAddAsync()
+    {
+        _showAdd = !_showAdd;
+        await FlushLiveAsync();
+    }
+
+    private async Task CancelEndAsync()
+    {
+        _ending = false;
+        await FlushLiveAsync();
+    }
+
+    // ----- live updates ---------------------------------------------------------------------------------------------
+
+    private readonly DndMcpAICsharpFun.CompanionUI.Live.LiveReloadGate _gate = new();
+    private readonly DndMcpAICsharpFun.CompanionUI.Live.LatestRead _reads = new();
+
+    // A write is running, the end-of-fight review is open, or a field is open for typing: a reload would disturb it.
+    private bool LiveBlocked =>
+        _busy || _ending || _showAdd || _openRow is not null || (_combat is null && _newName.Length > 0);
+
+    /// <summary>The fight changed elsewhere: read it again now, or once whatever is open has closed.</summary>
+    public async Task ReloadFromLiveAsync()
+    {
+        if (!_gate.Request(LiveBlocked)) return;
+        await ReloadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task FlushLiveAsync()
+    {
+        if (!_gate.TakePending(LiveBlocked)) return;
+        await ReloadAsync();
+        await InvokeAsync(StateHasChanged);
     }
 
     private void ToggleConditionMenu(long combatantId) =>
@@ -328,21 +365,30 @@
         {
             _busy = false;
             await InvokeAsync(StateHasChanged);
+            await FlushLiveAsync();
         }
     }
 
+    // A read that started earlier never replaces the result of a later one (a live reload can overlap a button's own reload).
     private async Task ReloadAsync()
     {
+        var ticket = _reads.Begin();
+        _gate.Clear();
         try
         {
-            _combat = await CombatRepo.GetActiveAsync(CampaignId, UserId);
-            _combatants = _combat is null
+            var combat = await CombatRepo.GetActiveAsync(CampaignId, UserId);
+            IReadOnlyList<Combatant> combatants = combat is null
                 ? []
-                : await CombatRepo.GetCombatantsAsync(_combat.Id, CampaignId, UserId);
-            _history = await CombatRepo.GetHistoryAsync(CampaignId, UserId);
+                : await CombatRepo.GetCombatantsAsync(combat.Id, CampaignId, UserId);
+            var history = await CombatRepo.GetHistoryAsync(CampaignId, UserId);
+            if (!_reads.Accept(ticket)) return;
+            _combat = combat;
+            _combatants = combatants;
+            _history = history;
         }
         catch (Exception ex)
         {
+            if (!_reads.Accept(ticket)) return;
             _error ??= ex.Message;
             _combatants = [];
         }
@@ -376,6 +422,7 @@
         {
             _busy = false;
         }
+        await FlushLiveAsync();
     }
 
     private Task StartAsync() => GuardedAsync(async () =>

@@ -1,0 +1,75 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.CompanionUI.Live;
+using DndMcpAICsharpFun.Features.Live;
+
+namespace DndMcpAICsharpFun.Tests.Live;
+
+public sealed class LiveReloadPlanTests
+{
+    private static LiveChange Of(CampaignPart? part, long? id = null) => new(part, id);
+
+    [Fact]
+    public void Campaign_page_catch_up_reloads_everything()
+    {
+        var plan = CampaignPagePlan.For(Of(null));
+        plan.Should().Be(new CampaignPagePlan(true, true, true, true, true, true));
+    }
+
+    [Fact]
+    public void Campaign_page_reloads_only_the_part_that_changed()
+    {
+        CampaignPagePlan.For(Of(CampaignPart.Party)).Should().Be(new CampaignPagePlan(false, false, false, true, false, false));
+        CampaignPagePlan.For(Of(CampaignPart.Notes)).Should().Be(new CampaignPagePlan(false, false, false, false, true, false));
+        CampaignPagePlan.For(Of(CampaignPart.Bastions)).Should().Be(new CampaignPagePlan(false, false, false, false, false, true));
+        CampaignPagePlan.For(Of(CampaignPart.Log)).Should().Be(default(CampaignPagePlan));
+        CampaignPagePlan.For(Of(CampaignPart.Combat)).Should().Be(default(CampaignPagePlan));
+    }
+
+    [Fact]
+    public void Campaign_page_reads_access_first_for_members_settings_and_deleted()
+    {
+        CampaignPagePlan.For(Of(CampaignPart.Members)).Access.Should().BeTrue();
+        CampaignPagePlan.For(Of(CampaignPart.Settings)).Should().Match<CampaignPagePlan>(p => p.Access && p.Campaign && p.Bastions);
+        CampaignPagePlan.For(Of(CampaignPart.Deleted)).Should().Be(new CampaignPagePlan(true, false, false, false, false, false));
+    }
+
+    [Fact]
+    public void Table_reloads_log_for_log_and_tracker_for_combat()
+    {
+        TablePlan.For(Of(CampaignPart.Log)).Should().Be(new TablePlan(false, false, true, false));
+        TablePlan.For(Of(CampaignPart.Combat)).Should().Be(new TablePlan(false, false, false, true));
+        TablePlan.For(Of(CampaignPart.Notes)).Should().Be(default(TablePlan));
+        TablePlan.For(Of(null)).Should().Be(new TablePlan(true, true, true, true));
+        TablePlan.For(Of(CampaignPart.Settings)).Should().Be(new TablePlan(true, true, false, false));
+        TablePlan.For(Of(CampaignPart.Members)).Should().Be(new TablePlan(true, false, true, true));
+        TablePlan.For(Of(CampaignPart.Deleted)).Should().Be(new TablePlan(true, false, false, false));
+    }
+
+    [Fact]
+    public void Hero_page_reacts_to_its_own_hero_only()
+    {
+        HeroPagePlan.For(Of(CampaignPart.Party, 5), 5).Should().Be(new HeroPagePlan(false, true));
+        HeroPagePlan.For(Of(CampaignPart.Party, 6), 5).Should().Be(default(HeroPagePlan));
+        HeroPagePlan.For(Of(CampaignPart.Party), 5).Reload.Should().BeTrue();
+        HeroPagePlan.For(Of(CampaignPart.Notes), 5).Should().Be(default(HeroPagePlan));
+        HeroPagePlan.For(Of(CampaignPart.Log), 5).Should().Be(default(HeroPagePlan));
+        HeroPagePlan.For(Of(CampaignPart.Bastions, 9), 5).Reload.Should().BeTrue();
+        HeroPagePlan.For(Of(CampaignPart.Members), 5).Should().Be(new HeroPagePlan(true, true));
+        HeroPagePlan.For(Of(CampaignPart.Settings), 5).Should().Be(new HeroPagePlan(true, true));
+        HeroPagePlan.For(Of(CampaignPart.Deleted), 5).Should().Be(new HeroPagePlan(true, false));
+        HeroPagePlan.For(Of(null), 5).Should().Be(new HeroPagePlan(true, true));
+    }
+
+    [Fact]
+    public void Bastion_page_reacts_to_its_own_bastion_or_to_one_with_no_id()
+    {
+        BastionPagePlan.For(Of(CampaignPart.Bastions, 7), 7).Should().Be(new BastionPagePlan(false, true));
+        BastionPagePlan.For(Of(CampaignPart.Bastions, 8), 7).Should().Be(default(BastionPagePlan));
+        BastionPagePlan.For(Of(CampaignPart.Bastions), 7).Reload.Should().BeTrue();
+        BastionPagePlan.For(Of(CampaignPart.Notes), 7).Should().Be(default(BastionPagePlan));
+        BastionPagePlan.For(Of(CampaignPart.Deleted), 7).Should().Be(new BastionPagePlan(true, false));
+        BastionPagePlan.For(Of(null), 7).Should().Be(new BastionPagePlan(true, true));
+        BastionPagePlan.For(Of(CampaignPart.Settings), 7).Should().Be(new BastionPagePlan(true, true));
+    }
+}

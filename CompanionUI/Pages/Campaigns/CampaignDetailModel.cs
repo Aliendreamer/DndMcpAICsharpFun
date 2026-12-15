@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
@@ -115,8 +116,55 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public bool IsPublic => _access.IsPublic;
     public DndVersion Edition => _access.Edition;
 
+    private readonly LatestRead _accessReads = new();
+    private readonly LatestRead _memberReads = new();
+
     /// <summary>Swaps in a freshly read access answer (after the visibility switch, say).</summary>
-    public void Update(CampaignAccessInfo access) => _access = access;
+    public void Update(CampaignAccessInfo access)
+    {
+        _accessReads.Supersede();
+        Apply(access);
+    }
+
+    /// <summary>Take this before reading access again; <see cref="TryUpdate"/> drops the answer when a newer one came first.</summary>
+    public long BeginAccessRead() => _accessReads.Begin();
+
+    /// <summary>Swaps in an access answer read after <see cref="BeginAccessRead"/>; false (nothing changed) when it is stale.</summary>
+    public bool TryUpdate(CampaignAccessInfo access, long ticket)
+    {
+        if (!_accessReads.Accept(ticket)) return false;
+        Apply(access);
+        return true;
+    }
+
+    // What the role no longer allows closes: an open question or list must not outlive the right to use it.
+    private void Apply(CampaignAccessInfo access)
+    {
+        _access = access;
+        if (!CanLeave) LeaveConfirming = false;
+        if (!CanManageMembers) RemoveConfirmId = null;
+        if (!CanEditSettings && PublicConfirming)
+        {
+            PublicConfirming = false;
+            PublicRevision++;
+        }
+        if (!_access.IsAdmin || !_access.IsArchived) AdminDeleteConfirming = false;
+        if (!CanSeeMembers) Members = [];
+        if (!CanAddHero) PracticeHeroes = [];
+    }
+
+    public const string NoteGoneText = "That note was removed or changed, so it couldn't be saved.";
+
+    /// <summary>
+    /// The notes read again, plus the note being edited when it is no longer there (deleted in another tab): the open form
+    /// stays, and saving it says the note is gone.
+    /// </summary>
+    public static List<Note> KeepEditedNote(IReadOnlyList<Note> fresh, Note? editing)
+    {
+        var list = fresh.ToList();
+        if (editing is not null && list.All(n => n.Id != editing.Id)) list.Add(editing);
+        return list;
+    }
 
     public bool ShowArchivedBanner => _access.IsArchived;
 
@@ -175,16 +223,23 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
         }
     }
 
-    public async Task LoadMembersAsync(CancellationToken ct)
+    /// <summary>
+    /// Reads the member list. <paramref name="quiet"/> is for a live reload: a failure is logged, keeps the old list and
+    /// never replaces the page's notice. An older read never overwrites a newer one.
+    /// </summary>
+    public async Task LoadMembersAsync(CancellationToken ct, bool quiet = false)
     {
         if (!CanSeeMembers) return;
+        var ticket = _memberReads.Begin();
         try
         {
-            Members = await source.MembersAsync(_access.CampaignId, userId, ct);
+            var members = await source.MembersAsync(_access.CampaignId, userId, ct);
+            if (_memberReads.Accept(ticket) && CanSeeMembers) Members = members;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Failed(e, "list members");
+            if (quiet) logger?.LogWarning(e, "Campaign page: live member reload failed for campaign {CampaignId}", _access.CampaignId);
+            else Failed(e, "list members");
         }
     }
 
@@ -349,6 +404,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
         {
             if (await source.SetPublicAsync(_access.CampaignId, userId, isPublic, ct))
             {
+                _accessReads.Supersede(); // an access read that started before this change is stale
                 _access = _access with { IsPublic = isPublic };
                 Notice = null;
             }
@@ -441,8 +497,28 @@ public sealed class HeroMovePicker(ICampaignDetailSource source, long userId, Dn
 }
 
 /// <summary>Which panels of the game table a role gets: Owner and Co-DM everything, a Player the dice and the log, a Viewer the log (R12).</summary>
-public sealed class CampaignTableModel(CampaignAccessInfo access)
+public sealed class CampaignTableModel(CampaignAccessInfo initial)
 {
+    private readonly LatestRead _accessReads = new();
+    private CampaignAccessInfo access = initial;
+
+    /// <summary>Swaps in a freshly read access answer (a role change, an archived campaign): the panels follow at once.</summary>
+    public void Update(CampaignAccessInfo fresh)
+    {
+        _accessReads.Supersede();
+        access = fresh;
+    }
+
+    public long BeginAccessRead() => _accessReads.Begin();
+
+    /// <summary>Swaps in an answer read after <see cref="BeginAccessRead"/>; false (nothing changed) when a newer one came first.</summary>
+    public bool TryUpdate(CampaignAccessInfo fresh, long ticket)
+    {
+        if (!_accessReads.Accept(ticket)) return false;
+        access = fresh;
+        return true;
+    }
+
     public const string FightTab = "Fight";
     public const string DiceTab = "Dice";
     public const string EncounterTab = "Encounter";

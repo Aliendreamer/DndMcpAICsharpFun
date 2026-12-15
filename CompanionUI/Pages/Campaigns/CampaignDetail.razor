@@ -3,6 +3,7 @@
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
+@using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns
 @using DndMcpAICsharpFun.Features.Lore
@@ -19,6 +20,8 @@
 @inject NavigationManager Nav
 
 <PageTitle>@(_campaign?.Name ?? "Campaign")</PageTitle>
+
+<LiveUpdates CampaignId="Id" OnChanged="OnLiveAsync" />
 
 @if (_campaign is null || _model is null)
 {
@@ -253,7 +256,7 @@ else
             }
         </div>
 
-        @if (_showAddNote)
+        @if (_showAddNote && _model.CanWriteNotes)
         {
             <div class="add-note-form">
                 <input @bind="_noteTitle" placeholder="Title" />
@@ -466,12 +469,44 @@ else
         await _model.LoadMembersAsync(CancellationToken.None);
         _edition = _campaign.Edition;
         _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
-        _heroes = await HeroRepo.GetByCampaignAsync(Id, _userId);
-        _notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
+        await LoadHeroesAsync();
+        await LoadNotesAsync();
         await LoadBastionsAsync();
     }
 
-    private async Task LoadBastionsAsync()
+    // ----- reads: an older read never overwrites a newer one -------------------------------------------------------
+
+    private readonly LatestRead _campaignReads = new();
+    private readonly LatestRead _heroReads = new();
+    private readonly LatestRead _noteReads = new();
+    private readonly LatestRead _bastionReads = new();
+    private Note? _editingNote;
+    private int _settingsSaves;
+
+    private async Task LoadCampaignAsync()
+    {
+        var ticket = _campaignReads.Begin();
+        var campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
+        if (campaign is not null && _campaignReads.Accept(ticket)) _campaign = campaign;
+    }
+
+    private async Task LoadHeroesAsync()
+    {
+        var ticket = _heroReads.Begin();
+        var heroes = await HeroRepo.GetByCampaignAsync(Id, _userId);
+        if (_heroReads.Accept(ticket)) _heroes = heroes;
+    }
+
+    // The note being edited stays in the list even when it was deleted in another tab: the form stays and saving says so.
+    private async Task LoadNotesAsync()
+    {
+        var ticket = _noteReads.Begin();
+        var notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
+        if (_noteReads.Accept(ticket)) _notes = CampaignDetailModel.KeepEditedNote(notes, _editingNote);
+    }
+
+    // keepForms: a live reload keeps an open "remove" question and the picked Bastion while they still exist.
+    private async Task LoadBastionsAsync(bool keepForms = false)
     {
         if (!BastionsAvailable)
         {
@@ -479,17 +514,87 @@ else
             _attachable = [];
             return;
         }
-        _bastions = await BastionSvc.ListForCampaignSummariesAsync(Id, _userId);
-        _attachable = await BastionSvc.ListAttachableAsync(Id, _userId);
-        _removing = null;
-        _attachId = 0;
+        var ticket = _bastionReads.Begin();
+        var bastions = await BastionSvc.ListForCampaignSummariesAsync(Id, _userId);
+        var attachable = await BastionSvc.ListAttachableAsync(Id, _userId);
+        if (!_bastionReads.Accept(ticket)) return;
+        _bastions = bastions;
+        _attachable = attachable;
+        if (!keepForms || bastions.All(b => b.Id != _removing)) _removing = null;
+        if (!keepForms || attachable.All(a => a.Id != _attachId)) _attachId = 0;
+    }
+
+    // ----- live updates -----------------------------------------------------------------------------------------------
+
+    // Another person saved (or this page's own save came back): read what it touched again, with this page's own user.
+    // Open forms keep their fields, the tab and the notice stay, and nothing here starts a reload of its own.
+    private async Task OnLiveAsync(LiveChange change)
+    {
+        if (_model is null) return;
+        var plan = CampaignPagePlan.For(change);
+        if (plan.Access)
+        {
+            var ticket = _model.BeginAccessRead();
+            var access = await Access.ForAsync(Id, _userId);
+            if (LiveAccess.LeaveTarget(access, change) is { } target)
+            {
+                Nav.NavigateTo(target);
+                return;
+            }
+            if (access is not null && _model.TryUpdate(access, ticket)) CloseFormsTheRoleNoLongerAllows();
+        }
+        if (plan.Campaign) await ApplyLiveCampaignAsync();
+        if (plan.Members) await _model.LoadMembersAsync(CancellationToken.None, quiet: true);
+        if (plan.Heroes)
+        {
+            await LoadHeroesAsync();
+            if (_showAddHero) await RefreshAddHeroChoicesAsync();
+        }
+        if (plan.Notes) await LoadNotesAsync();
+        if (plan.Bastions) await LoadBastionsAsync(keepForms: true);
+    }
+
+    private void CloseFormsTheRoleNoLongerAllows()
+    {
+        if (!_model!.CanAddHero) _showAddHero = false;
+        if (!_model.CanWriteNotes)
+        {
+            CancelAddNote();
+            CancelEditNote();
+        }
+        if (!_model.CanAddBastion)
+        {
+            _removing = null;
+            _attachId = 0;
+            _newBastionName = "";
+        }
+    }
+
+    // Edition and books: shown as saved, unless this user's own settings save is still running (its answer comes next).
+    private async Task ApplyLiveCampaignAsync()
+    {
+        var ticket = _campaignReads.Begin();
+        var campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
+        if (campaign is null || !_campaignReads.Accept(ticket)) return;
+        var changed = _campaign is null || campaign.Edition != _edition || !_bookKeys.SetEquals(campaign.AllowedBookKeys);
+        _campaign = campaign;
+        if (_settingsSaves > 0) return;
+        _edition = campaign.Edition;
+        _bookKeys = campaign.AllowedBookKeys.ToHashSet();
+        if (changed) _settingsRevision++;
+    }
+
+    private async Task RefreshAddHeroChoicesAsync()
+    {
+        await _model!.LoadPracticeHeroesAsync(CancellationToken.None);
+        if (_addHeroId != 0 && _model.PracticeHeroes.All(h => h.Id != _addHeroId)) _addHeroId = 0;
     }
 
     private Task OnUsesBastionsChangedAsync(ChangeEventArgs e) => _model!.GuardAsync("set Bastions", async () =>
     {
         await _model!.SetUsesBastionsAsync(e.Value is true, CancellationToken.None);
         _bastionsRevision++;
-        _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
+        await LoadCampaignAsync();
         await LoadBastionsAsync();
     });
 
@@ -531,7 +636,7 @@ else
     {
         var value = e.Value as string;
         await CampaignRepo.SetSettingAsync(Id, _userId, string.IsNullOrWhiteSpace(value) ? null : value);
-        _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
+        await LoadCampaignAsync();
     });
 
     // Edition and the book allowlist are independent by design (see Campaign.cs): changing the
@@ -562,10 +667,23 @@ else
 
     private async Task PersistBooksAsync()
     {
+        _settingsSaves++;
+        try
+        {
+            await SaveBooksAsync();
+        }
+        finally
+        {
+            _settingsSaves--;
+        }
+    }
+
+    private async Task SaveBooksAsync()
+    {
         try
         {
             var changed = await _model!.SetBooksAsync(_edition, _bookKeys.ToList(), CancellationToken.None);
-            _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
+            await LoadCampaignAsync();
             _booksError = "";
             if (!changed)
             {
@@ -650,18 +768,19 @@ else
             return;
         }
         await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim(), _noteVisibility);
-        _notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
+        await LoadNotesAsync();
         CancelAddNote();
     });
 
     private Task DeleteNoteAsync(long noteId) => _model!.GuardAsync("delete note", async () =>
     {
         await NoteRepo.DeleteAsync(noteId, Id, _userId);
-        _notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
+        await LoadNotesAsync();
     });
 
     private void BeginEditNote(Note note)
     {
+        _editingNote = note;
         _editingNoteId = note.Id;
         _editTitle = note.Title;
         _editContent = note.Content;
@@ -671,6 +790,7 @@ else
 
     private void CancelEditNote()
     {
+        _editingNote = null;
         _editingNoteId = null;
         _editTitle = "";
         _editContent = "";
@@ -684,8 +804,15 @@ else
             _editNoteError = "Title is required.";
             return;
         }
-        await NoteRepo.UpdateAsync(noteId, Id, _userId, _editTitle.Trim(), _editContent.Trim(), _editVisibility);
-        _notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
+        var saved = await NoteRepo.UpdateAsync(noteId, Id, _userId, _editTitle.Trim(), _editContent.Trim(), _editVisibility);
+        if (!saved)
+        {
+            // Deleted or changed in another tab: the form and what was typed stay, and the note says why it was not saved.
+            _editNoteError = CampaignDetailModel.NoteGoneText;
+            await LoadNotesAsync();
+            return;
+        }
         CancelEditNote();
+        await LoadNotesAsync();
     });
 }

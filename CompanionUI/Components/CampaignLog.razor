@@ -50,12 +50,17 @@
     [Parameter] public bool CanChange { get; set; } = true;
 
     private List<CampaignLogEntry> _entries = new();
+    private readonly DndMcpAICsharpFun.CompanionUI.Live.LatestRead _reads = new();
 
     protected override async Task OnInitializedAsync() => await RefreshAsync();
 
+    /// <summary>Reads the log again. A read that started earlier never replaces the result of a later one.</summary>
     public async Task RefreshAsync()
     {
-        _entries = await LogRepo.GetByCampaignAsync(CampaignId, UserId);
+        var ticket = _reads.Begin();
+        var entries = await LogRepo.GetByCampaignAsync(CampaignId, UserId);
+        if (!_reads.Accept(ticket)) return;
+        _entries = entries;
         StateHasChanged();
     }
 
