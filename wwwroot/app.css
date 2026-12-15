@@ -56,7 +56,7 @@ button { font-family: var(--font-body); }
 .btn.btn--ghost { background:transparent; color:var(--arcane); border-color:var(--border); }
 .btn.btn--danger { background:transparent; color:var(--hp); border-color:var(--border); }
 
-input[type=text], input[type=number], input[type=password], input:not([type]), select, textarea {
+input[type=text], input[type=number], input[type=password], input[type=email], input:not([type]), select, textarea {
   font-family:var(--font-body); font-size:var(--fs-sm); color:var(--text);
   background:var(--surface-2); border:1px solid var(--border); border-radius:var(--r-sm);
   padding:8px 10px; }

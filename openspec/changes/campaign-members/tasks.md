@@ -32,4 +32,4 @@
 ## 6. Docs and checks
 
 - [x] 6.1 README, CLAUDE.md (persistence + campaigns), `.http`/insomnia if routes change; markdown lint
-- [ ] 6.2 Full suite green, PCC role created, app rebuilt, live check with three accounts (owner, player, stranger)
+- [x] 6.2 Full suite green, PCC role created, app rebuilt, live check with three accounts (owner, player, stranger)
