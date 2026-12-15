@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Features.BookPages;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -87,6 +88,7 @@ builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>
             o.KnownProxies.Add(ip);
 });
 builder.Services.AddDndBlazor();
+builder.Services.AddLiveUpdates();
 
 builder.Services.AddMcpServer()
     // The transport is stateless (SDK 2.x default), so every request carries its own X-Mcp-Api-Key.
@@ -124,6 +126,8 @@ app.UseWhen(
     branch => branch.UseMiddleware<McpAuthMiddleware>());
 // After auth: every request below runs its database work as the caller (personal MCP key or signed-in user).
 app.UseMiddleware<DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.DbSessionMiddleware>();
+// The live-update hub (/hubs): signed-in users from the app's own address only.
+app.UseLiveHubGuard();
 
 app.MapAdminMiddleware();
 app.MapObservabilityEndpoints();
@@ -144,6 +148,8 @@ admin.MapEvalAdmin();
 app.MapRetrievalEndpoints();
 app.MapEntityRetrievalEndpoints();
 app.MapMcp("/mcp").RequireRateLimiting("adminMcp");
+// Live campaign updates: no page rate limit (joins are capped per connection instead).
+app.MapLiveUpdates();
 
 // Static web assets (app.css, app.js, _framework/blazor.web.js) served from the publish
 // endpoints manifest — required because the .NET SDK no longer copies them into a physical

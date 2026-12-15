@@ -431,3 +431,9 @@ GET {{baseUrl}}/books/PHB/pdf-pages/1/image?size=cover
 
 ### Book PDF — the whole book file (signed-in cookie user; supports Range requests)
 GET {{baseUrl}}/books/PHB/pdf
+
+### Live updates hub — SignalR negotiate (signed-in cookie user, same-origin only)
+### Needs the website's sign-in cookie (log in via /login first): 401 when not signed in, 403 when the Origin header
+### is another address. The hub's only methods are JoinCampaign(id) and LeaveCampaign(id); it sends campaignChanged and
+### invitesChanged messages that carry ids only. No page rate limit; a connection joins at most 20 campaigns.
+POST {{baseUrl}}/hubs/live/negotiate?negotiateVersion=1

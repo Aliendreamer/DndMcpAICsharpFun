@@ -1655,6 +1655,19 @@
       "body": {},
       "parameters": [],
       "authentication": {}
+    },
+    {
+      "_id": "req_live_negotiate",
+      "_type": "request",
+      "parentId": "fld_webui",
+      "name": "Live updates hub negotiate (signed-in)",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/hubs/live/negotiate?negotiateVersion=1",
+      "description": "SignalR negotiate for the live campaign updates hub. Needs the website's sign-in cookie (browser session): 401 when not signed in, 403 when the Origin header is another address. Messages carry ids only; a connection joins at most 20 campaigns.",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {}
     }
   ]
 }
