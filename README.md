@@ -253,6 +253,12 @@ A hero can follow one curated build of its edition: pick it on **New practice he
 
 The person who creates a campaign is its **Owner (DM)**. On the campaign's **Members** tab the Owner invites another user by their exact email and picks a role: **Co-DM**, **Player** or **Viewer** (20 invite attempts an hour). The invite appears on the invitee's **Campaigns ▸ Invites** tab to accept or decline. Players bring their own heroes and Bastions with **+ Add hero** / **+ Add Bastion** (or **Create a new hero** with the campaign pre-selected); they edit only their own, while the Owner and Co-DM run fights, notes and Bastion turns. When a fight ends, the HP the Owner or Co-DM approves is saved on every hero in it. Notes are **Private**, **DMs** or **Everyone**. A campaign can be made **public**: every signed-in user can then read its party and shared notes from **Campaigns ▸ Public campaigns**. Members may leave; the Owner can remove members and change roles. When an owner's account is purged, a campaign with other members is **archived** and frozen; admins can delete it after a year. Access is enforced in Postgres with row-level security (the app connects as the `dnd_app` login with the same Postgres password it already has).
 
+### Live updates
+
+Open pages follow what other people save, without a reload: the campaign page, the Game table (dice log and fight tracker), hero pages, Bastion pages and the pending-invite number in the menu. If someone changes a hero or Bastion you are editing, your edits stay and the page offers "Load the new version" or "Keep editing". If you lose access to a campaign, its page closes and says why. A page that was offline, or open during an app restart, catches up by itself.
+
+The browser connects to the SignalR hub `/hubs/live` with your normal sign-in. Messages only say what kind of thing changed; each page then reads it with its own user's rights. This works with one running copy of the app.
+
 ### Admin — Book Management
 
 Requires header `X-Admin-Api-Key: <admin key>`.

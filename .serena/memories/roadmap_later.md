@@ -200,6 +200,18 @@ HP, dice); admin job progress (book actions, eval runs) without polling. Blazor 
 an app-level event hub + per-campaign groups; access to a group goes through CampaignAccess (members only, public
 campaigns read-only). Depends on campaign-members. Brainstorm first; likely folds into or precedes the part-2 live table.
 
+0t BRAINSTORM 2026-12-15, OWNER DECIDED:
+- Players get a read-only fight view: round, order, conditions, heroes' real HP, monsters' rough state only; plus a DM
+  checkbox to show everything (monster HP/AC).
+- Players handle their own hero in the fight: initiative, own HP, "End my turn". They never change a monster's HP.
+- Rolls need the DM's decision: player picks spell/skill/attack, DM sees it live; choice becomes final when the player
+  says so or the DM locks it; after the roll the DM says OK, allows a reroll, or sets a fixed result.
+- The same roll approval works anywhere on the Game table, not only in fights; the DM can also ask a player for a check.
+PROPOSED BY CLAUDE, shown to the owner, not objected to but not explicitly confirmed: hidden fighters (ambush) stay
+hidden even with show-all; states Unhurt/Hurt/Bloodied/Down; viewers see what players see; others see "is casting..."
+until decided; DM-set results marked in the log, original roll visible to that player + DM; the free dice roller stays
+without approval; DM applies damage with a button; spell slots not spent automatically.
+
 0s. USER PROFILE POLICY + KEYCLOAK THEME (owner, 2026-12-14): own spec. Trigger: app-created users hit Keycloak
 VERIFY_PROFILE (first/last name required) after setting their password. Decide what profile data we want, what is
 required vs optional, what users may edit themselves (name, email, password, display name?) and where (app vs Keycloak
