@@ -10,8 +10,9 @@ public interface ICampaignsPageSource
 {
     Task<IReadOnlyList<MyCampaign>> MineAsync(long userId, CancellationToken ct);
     Task<IReadOnlyList<PendingInvite>> PendingAsync(long userId, CancellationToken ct);
-    Task<IReadOnlyList<CampaignSummary>> PublicAsync(long userId, int skip, int take, CancellationToken ct);
+    Task<IReadOnlyList<PublicCampaign>> PublicAsync(long userId, int skip, int take, CancellationToken ct);
     Task<bool> RespondAsync(long campaignId, long userId, bool accept, CancellationToken ct);
+    Task<bool> DeleteAsync(long campaignId, long userId, CancellationToken ct);
 }
 
 public sealed class CampaignsPageSource(CampaignRepository campaigns, CampaignMemberService members) : ICampaignsPageSource
@@ -22,16 +23,23 @@ public sealed class CampaignsPageSource(CampaignRepository campaigns, CampaignMe
     public Task<IReadOnlyList<PendingInvite>> PendingAsync(long userId, CancellationToken ct) =>
         members.PendingAsync(userId, ct);
 
-    public async Task<IReadOnlyList<CampaignSummary>> PublicAsync(long userId, int skip, int take, CancellationToken ct) =>
+    public async Task<IReadOnlyList<PublicCampaign>> PublicAsync(long userId, int skip, int take, CancellationToken ct) =>
         await campaigns.GetPublicAsync(userId, skip, take);
+
+    public Task<bool> DeleteAsync(long campaignId, long userId, CancellationToken ct) =>
+        campaigns.DeleteAsync(campaignId, userId);
 
     public Task<bool> RespondAsync(long campaignId, long userId, bool accept, CancellationToken ct) =>
         members.RespondAsync(campaignId, userId, accept, ct);
 }
 
 /// <summary>The decisions of the Campaigns page (tabs, invite cards, role chips, paging), kept out of the markup so they can be unit-tested.</summary>
-public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId)
+public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId, ILogger? logger = null)
 {
+    public const string FailureNotice = "Something went wrong — try again.";
+    public const string DeleteRefusedNotice = "That campaign can't be deleted.";
+    public const string InviteGoneNotice = "That invite is no longer available.";
+
     public const string MineTab = "My campaigns";
     public const string InvitesTab = "Invites";
     public const string PublicTab = "Public campaigns";
@@ -43,7 +51,9 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId)
     public string ActiveTab { get; private set; } = MineTab;
     public IReadOnlyList<MyCampaign> Mine { get; private set; } = [];
     public IReadOnlyList<PendingInvite> Invites { get; private set; } = [];
-    public IReadOnlyList<CampaignSummary> Public { get; private set; } = [];
+    public IReadOnlyList<PublicCampaign> Public { get; private set; } = [];
+    /// <summary>The campaign whose Delete button was pressed and now waits for Confirm; cleared on a tab change.</summary>
+    public long? DeleteConfirmId { get; private set; }
     public int PublicPage { get; private set; }
     public bool HasNextPublicPage { get; private set; }
     public bool HasPreviousPublicPage => PublicPage > 0;
@@ -62,7 +72,28 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId)
 
     public void SetTab(string tab)
     {
-        if (Tabs.Contains(tab)) ActiveTab = tab;
+        if (!Tabs.Contains(tab)) return;
+        ActiveTab = tab;
+        DeleteConfirmId = null;
+    }
+
+    public void AskDelete(long campaignId) => DeleteConfirmId = campaignId;
+
+    public void CancelDelete() => DeleteConfirmId = null;
+
+    public async Task DeleteAsync(long campaignId, CancellationToken ct)
+    {
+        DeleteConfirmId = null;
+        try
+        {
+            var deleted = await source.DeleteAsync(campaignId, userId, ct);
+            Notice = deleted ? null : DeleteRefusedNotice;
+            if (deleted) await LoadAsync(ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Failed(e, "delete", campaignId);
+        }
     }
 
     public static string RoleChip(CampaignRole role) => role switch
@@ -100,14 +131,27 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId)
 
     private async Task RespondAsync(long campaignId, bool accept, CancellationToken ct)
     {
-        var answered = await source.RespondAsync(campaignId, userId, accept, ct);
-        Notice = answered ? null : "That invite is no longer available.";
-        Invites = await source.PendingAsync(userId, ct);
-        if (answered && accept)
+        try
         {
-            Mine = await source.MineAsync(userId, ct);
-            await LoadPublicAsync(ct);
+            var answered = await source.RespondAsync(campaignId, userId, accept, ct);
+            Notice = answered ? null : InviteGoneNotice;
+            Invites = await source.PendingAsync(userId, ct);
+            if (answered && accept)
+            {
+                Mine = await source.MineAsync(userId, ct);
+                await LoadPublicAsync(ct);
+            }
         }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Failed(e, accept ? "accept" : "decline", campaignId);
+        }
+    }
+
+    private void Failed(Exception e, string action, long campaignId)
+    {
+        logger?.LogWarning(e, "Campaigns page: {Action} failed for campaign {CampaignId}", action, campaignId);
+        Notice = FailureNotice;
     }
 
     /// <summary>One page from the database; one extra row is asked for to know whether a next page exists.</summary>

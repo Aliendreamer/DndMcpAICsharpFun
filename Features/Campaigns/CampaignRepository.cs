@@ -12,6 +12,9 @@ namespace DndMcpAICsharpFun.Features.Campaigns;
 /// <summary>A campaign the user belongs to, with the role they hold in it.</summary>
 public sealed record MyCampaign(CampaignSummary Campaign, CampaignRole Role);
 
+/// <summary>A public campaign the user may watch; an archived one stays listed, marked.</summary>
+public sealed record PublicCampaign(CampaignSummary Campaign, bool IsArchived);
+
 /// <summary>
 /// Campaigns behind the access gate. Row-level security hides what the caller may not see (reads as not found) and
 /// refuses what they may not change; every write here answers <c>false</c> for "not found or not allowed".
@@ -68,22 +71,28 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
             .ToListAsync();
     }
 
-    /// <summary>Public campaigns the user is not a member of, newest first.</summary>
-    public async Task<List<CampaignSummary>> GetPublicAsync(long userId, int skip, int take)
+    /// <summary>Public campaigns the user is not a member of: live ones first, then archived ones (still viewable), each newest first.</summary>
+    public async Task<List<PublicCampaign>> GetPublicAsync(long userId, int skip, int take)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        return await db.Campaigns.AsNoTracking()
+        var rows = await db.Campaigns.AsNoTracking()
             .Where(c => c.IsPublic
                 && !db.CampaignMembers.Any(m =>
                     m.CampaignId == c.Id && m.UserId == userId && m.Status == MembershipStatus.Accepted))
-            .OrderByDescending(c => c.CreatedAt)
+            .OrderBy(c => c.ArchivedAt != null)
+            .ThenByDescending(c => c.CreatedAt)
             .ThenByDescending(c => c.Id)
             .Skip(skip)
             .Take(take)
-            .Select(c => new CampaignSummary(
-                c.Id, c.UserId, c.Name, c.Description, c.CreatedAt,
-                db.Heroes.Count(h => h.CampaignId == c.Id)))
+            .Select(c => new
+            {
+                Archived = c.ArchivedAt != null,
+                Summary = new CampaignSummary(
+                    c.Id, c.UserId, c.Name, c.Description, c.CreatedAt,
+                    db.Heroes.Count(h => h.CampaignId == c.Id)),
+            })
             .ToListAsync();
+        return rows.Select(r => new PublicCampaign(r.Summary, r.Archived)).ToList();
     }
 
     /// <summary>The campaign when the user holds any role in it (a public watcher counts) or is admin; else null.</summary>

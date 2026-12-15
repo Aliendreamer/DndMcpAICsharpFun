@@ -12,6 +12,7 @@
 @using DndMcpAICsharpFun.Features.Campaigns.Members
 @inject CampaignRepository CampaignRepo
 @inject CampaignMemberService MemberService
+@inject ILogger<Campaigns> Log
 @inject TimeProvider Time
 
 <PageTitle>Campaigns</PageTitle>
@@ -64,14 +65,14 @@
                         @if (m.Role == CampaignRole.Owner)
                         {
                             <div class="campaign-card-actions">
-                                @if (_deleteConfirmId == c.Id)
+                                @if (_model.DeleteConfirmId == c.Id)
                                 {
-                                    <button class="btn-danger" @onclick="() => ConfirmDeleteAsync(c.Id)">Confirm</button>
-                                    <button @onclick="() => _deleteConfirmId = null">Cancel</button>
+                                    <button class="btn-danger" @onclick="() => _model.DeleteAsync(c.Id, CancellationToken.None)">Confirm</button>
+                                    <button @onclick="_model.CancelDelete">Cancel</button>
                                 }
                                 else
                                 {
-                                    <button @onclick="() => _deleteConfirmId = c.Id">Delete</button>
+                                    <button @onclick="() => _model.AskDelete(c.Id)">Delete</button>
                                 }
                             </div>
                         }
@@ -118,11 +119,12 @@
         else
         {
             <div class="campaign-grid">
-                @foreach (var c in _model.Public)
+                @foreach (var p in _model.Public)
                 {
+                    var c = p.Campaign;
                     <div class="campaign-card">
                         <a class="campaign-card-body" href="/campaigns/@c.Id">
-                            <h3>@c.Name <span class="chip role-chip">Public</span></h3>
+                            <h3>@c.Name <span class="chip role-chip">Public</span>@if (p.IsArchived) { <span class="chip role-chip">Archived</span> }</h3>
                             @if (!string.IsNullOrEmpty(c.Description))
                             {
                                 <p>@c.Description</p>
@@ -216,7 +218,6 @@
     private DndVersion _newEdition = DndVersion.Edition2014;
     private HashSet<string> _newBookKeys = CampaignScopeResolver.CoreBooksFor(DndVersion.Edition2014).ToHashSet();
     private string _createError = "";
-    private long? _deleteConfirmId;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -224,7 +225,7 @@
     {
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-        _model = new CampaignsPageModel(new CampaignsPageSource(CampaignRepo, MemberService), _userId);
+        _model = new CampaignsPageModel(new CampaignsPageSource(CampaignRepo, MemberService), _userId, Log);
         await LoadAsync();
     }
 
@@ -306,13 +307,6 @@
         _newBookKeys = CampaignScopeResolver.CoreBooksFor(_newEdition).ToHashSet();
         _createError = "";
         _showCreateForm = false;
-        await LoadAsync();
-    }
-
-    private async Task ConfirmDeleteAsync(long id)
-    {
-        await CampaignRepo.DeleteAsync(id, _userId);
-        _deleteConfirmId = null;
         await LoadAsync();
     }
 }

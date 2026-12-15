@@ -194,8 +194,21 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(CampaignAccessWorld.StrangerId);
         var listed = await _repo.GetPublicAsync(CampaignAccessWorld.StrangerId, 0, 10);
 
-        listed.Select(c => c.Id).Should().Equal(open);
+        listed.Select(c => c.Campaign.Id).Should().Equal(open);
         (await _repo.GetPublicAsync(CampaignAccessWorld.StrangerId, 1, 10)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetPublicAsync_lists_an_archived_campaign_after_live_ones_and_marks_it()
+    {
+        var archived = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Old", isPublic: true, archivedAt: DateTime.UtcNow);
+        var live = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Live", isPublic: true);
+
+        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.StrangerId);
+        var listed = await _repo.GetPublicAsync(CampaignAccessWorld.StrangerId, 0, 10);
+
+        listed.Select(c => c.Campaign.Id).Should().Equal(live, archived);
+        listed.Select(c => c.IsArchived).Should().Equal(false, true);
     }
 
     [Fact]

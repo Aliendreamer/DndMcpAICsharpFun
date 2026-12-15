@@ -24,7 +24,7 @@ public sealed class CampaignsPageTests
 
     private async Task<CampaignsPageModel> LoadedAsync(
         IReadOnlyList<PendingInvite>? invites = null, IReadOnlyList<MyCampaign>? mine = null,
-        IReadOnlyList<CampaignSummary>? publicRows = null)
+        IReadOnlyList<PublicCampaign>? publicRows = null)
     {
         _source.MineAsync(User, Ct).Returns(mine ?? []);
         _source.PendingAsync(User, Ct).Returns(invites ?? []);
@@ -37,15 +37,69 @@ public sealed class CampaignsPageTests
     [Fact]
     public async Task Invites_tab_shows_accept_and_decline()
     {
-        var model = await LoadedAsync(invites: [Invite(1, role: CampaignRole.CoDm)]);
+        var model = await LoadedAsync(
+            invites: [Invite(1, role: CampaignRole.CoDm)],
+            mine: [new MyCampaign(Summary(9), CampaignRole.Owner)]);
 
         model.Counts[CampaignsPageModel.InvitesTab].Should().Be(1);
         CampaignsPageModel.InviteText(model.Invites[0]).Should().Be("dm invites you to Camp 1 as Co-DM");
 
-        _source.RespondAsync(2, User, false, Ct).Returns(true);
-        await model.LoadAsync(Ct);
-        await model.DeclineAsync(2, Ct);
-        await _source.Received(1).RespondAsync(2, User, false, Ct);
+        _source.RespondAsync(1, User, false, Ct).Returns(true);
+        _source.PendingAsync(User, Ct).Returns([]);
+        await model.DeclineAsync(1, Ct);
+
+        await _source.Received(1).RespondAsync(1, User, false, Ct);
+        model.Invites.Should().BeEmpty();
+        model.Mine.Select(m => m.Campaign.Id).Should().Equal(9);
+    }
+
+    [Fact]
+    public async Task Refused_invite_sets_notice_and_refreshes_invites()
+    {
+        var model = await LoadedAsync(invites: [Invite(1)]);
+        _source.RespondAsync(1, User, true, Ct).Returns(false);
+        _source.PendingAsync(User, Ct).Returns([]);
+
+        await model.AcceptAsync(1, Ct);
+
+        model.Notice.Should().Be(CampaignsPageModel.InviteGoneNotice);
+        model.Invites.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Failure_in_respond_sets_notice_instead_of_throwing()
+    {
+        var model = await LoadedAsync(invites: [Invite(1)]);
+        _source.RespondAsync(1, User, true, Ct).Returns(Task.FromException<bool>(new InvalidOperationException("db down")));
+
+        await model.AcceptAsync(1, Ct);
+
+        model.Notice.Should().Be("Something went wrong — try again.");
+    }
+
+    [Fact]
+    public async Task Delete_refused_sets_notice_and_failure_sets_notice()
+    {
+        var model = await LoadedAsync(mine: [new MyCampaign(Summary(1), CampaignRole.Owner)]);
+        _source.DeleteAsync(1, User, Ct).Returns(false);
+        await model.DeleteAsync(1, Ct);
+        model.Notice.Should().Be("That campaign can't be deleted.");
+
+        _source.DeleteAsync(1, User, Ct).Returns(Task.FromException<bool>(new InvalidOperationException("db down")));
+        await model.DeleteAsync(1, Ct);
+        model.Notice.Should().Be(CampaignsPageModel.FailureNotice);
+    }
+
+    [Fact]
+    public async Task Changing_tab_resets_pending_delete_confirmation()
+    {
+        var model = await LoadedAsync(mine: [new MyCampaign(Summary(1), CampaignRole.Owner)]);
+        model.AskDelete(1);
+        model.DeleteConfirmId.Should().Be(1);
+
+        model.SetTab(CampaignsPageModel.InvitesTab);
+
+        model.DeleteConfirmId.Should().BeNull();
     }
 
     [Fact]
@@ -91,7 +145,7 @@ public sealed class CampaignsPageTests
     [Fact]
     public async Task Public_tab_lists_public_campaigns()
     {
-        var sixteen = Enumerable.Range(1, 16).Select(i => Summary(i)).ToList();
+        var sixteen = Enumerable.Range(1, 16).Select(i => new PublicCampaign(Summary(i), i == 16)).ToList();
         var model = await LoadedAsync(publicRows: sixteen);
         model.SetTab(CampaignsPageModel.PublicTab);
 
@@ -100,10 +154,11 @@ public sealed class CampaignsPageTests
         model.HasNextPublicPage.Should().BeTrue();
         await _source.Received().PublicAsync(User, 0, 16, Ct);
 
-        _source.PublicAsync(User, 15, 16, Ct).Returns([Summary(16)]);
+        _source.PublicAsync(User, 15, 16, Ct).Returns([new PublicCampaign(Summary(16), true)]);
         await model.NextPublicPageAsync(Ct);
 
-        model.Public.Select(c => c.Id).Should().Equal(16);
+        model.Public.Select(c => c.Campaign.Id).Should().Equal(16);
+        model.Public[0].IsArchived.Should().BeTrue();
         model.HasNextPublicPage.Should().BeFalse();
         model.HasPreviousPublicPage.Should().BeTrue();
     }
