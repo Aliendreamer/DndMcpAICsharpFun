@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.EntityFrameworkCore;
@@ -188,5 +189,93 @@ public sealed class RlsHardeningTests(PostgresFixture pg) : IAsyncLifetime
             await using var db = new TestDb(pg).CreateDbContext();
             (await db.Database.SqlQuery<int>($"SELECT app_build_follower_count(1) AS \"Value\"").SingleAsync(Ct)).Should().Be(0);
         }
+    }
+
+    private const long Co = 4, Stranger = 5;
+
+    private async Task<long> HeroAsync(long campaignId, long userId)
+    {
+        await using var db = pg.NewContext();
+        var hero = new Hero(0, campaignId == 0 ? null : campaignId, "H", TimeProvider.System.GetUtcNow().UtcDateTime)
+        {
+            UserId = userId,
+            PracticeEdition = campaignId == 0 ? DndVersion.Edition2024 : null,
+        };
+        db.Heroes.Add(hero);
+        await db.SaveChangesAsync(Ct);
+        return hero.Id;
+    }
+
+    private async Task<long> BastionAsync(long campaignId, long userId)
+    {
+        await using var db = pg.NewContext();
+        var bastion = new Bastion
+        {
+            UserId = userId,
+            Name = "Keep",
+            CampaignId = campaignId == 0 ? null : campaignId,
+            CreatedAt = TimeProvider.System.GetUtcNow().UtcDateTime,
+        };
+        db.Bastions.Add(bastion);
+        await db.SaveChangesAsync(Ct);
+        return bastion.Id;
+    }
+
+    [Fact]
+    public async Task A_hero_cannot_leave_its_campaign_by_a_direct_update()
+    {
+        await pg.MemberAsync(_campaignId, B, CampaignRole.Player);
+        var hero = await HeroAsync(_campaignId, B);
+        await using var conn = await AppConnectionAsync(B);
+
+        var act = () => ScalarAsync(conn, $"UPDATE \"Heroes\" SET \"CampaignId\" = NULL, \"PracticeEdition\" = '2014' WHERE \"Id\" = {hero}");
+
+        (await act.Should().ThrowAsync<PostgresException>()).Which.SqlState.Should().Be("42501");
+        // The sanctioned route still works.
+        (await ScalarAsync(conn, $"SELECT app_return_hero({hero})")).Should().Be(true);
+    }
+
+    [Fact]
+    public async Task A_Bastion_link_needs_a_hero_of_the_Bastions_owner_in_the_same_campaign()
+    {
+        await pg.MemberAsync(_campaignId, B, CampaignRole.Player);
+        await pg.MemberAsync(_campaignId, Co, CampaignRole.Player);
+        var bastion = await BastionAsync(_campaignId, B);
+        var own = await HeroAsync(_campaignId, B);
+        var others = await HeroAsync(_campaignId, Co);
+        var practice = await HeroAsync(0, B);
+        await using var conn = await AppConnectionAsync(B);
+
+        foreach (var bad in new[] { others, practice })
+        {
+            var act = () => ScalarAsync(conn, $"INSERT INTO \"BastionHeroes\" (\"BastionId\", \"HeroId\") VALUES ({bastion}, {bad})");
+            (await act.Should().ThrowAsync<PostgresException>()).Which.SqlState.Should().Be("42501");
+        }
+
+        await ScalarAsync(conn, $"INSERT INTO \"BastionHeroes\" (\"BastionId\", \"HeroId\") VALUES ({bastion}, {own})");
+    }
+
+    [Fact]
+    public async Task Owner_and_archived_lookups_answer_null_to_a_caller_with_no_role()
+    {
+        await pg.MemberAsync(_campaignId, B, CampaignRole.Player);
+
+        await using var stranger = await AppConnectionAsync(Stranger);
+        (await ScalarAsync(stranger, $"SELECT app_campaign_owner({_campaignId})")).Should().BeOfType<DBNull>();
+        (await ScalarAsync(stranger, $"SELECT app_campaign_archived({_campaignId})")).Should().BeOfType<DBNull>();
+
+        await using var member = await AppConnectionAsync(B);
+        (await ScalarAsync(member, $"SELECT app_campaign_owner({_campaignId})")).Should().Be(A);
+        (await ScalarAsync(member, $"SELECT app_campaign_archived({_campaignId})")).Should().Be(false);
+    }
+
+    [Fact]
+    public async Task The_runtime_login_cannot_write_the_migrations_history()
+    {
+        await using var conn = await AppConnectionAsync(A);
+
+        var act = () => ScalarAsync(conn, "DELETE FROM \"__EFMigrationsHistory\"");
+
+        (await act.Should().ThrowAsync<PostgresException>()).Which.SqlState.Should().Be("42501");
     }
 }

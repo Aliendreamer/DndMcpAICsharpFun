@@ -132,6 +132,34 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Purge_keeps_a_fight_in_someone_elses_campaign_and_hands_it_to_the_campaign_owner()
+    {
+        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
+        var now = DateTime.UtcNow;
+        long campaignId, fightId;
+        await using (var seed = pg.NewContext())
+        {
+            var campaign = seed.Campaigns.Add(new global::DndMcpAICsharpFun.Domain.Campaign(0, owner, "Theirs", "", now)).Entity;
+            await seed.SaveChangesAsync(Ct);
+            campaignId = campaign.Id;
+            seed.CampaignMembers.Add(new CampaignMember { CampaignId = campaignId, UserId = owner, Role = CampaignRole.Owner, Status = MembershipStatus.Accepted, InvitedAt = now, RespondedAt = now });
+            seed.CampaignMembers.Add(new CampaignMember { CampaignId = campaignId, UserId = purged, Role = CampaignRole.CoDm, Status = MembershipStatus.Accepted, InvitedAt = now, RespondedAt = now });
+            var fight = seed.Combats.Add(new global::DndMcpAICsharpFun.Features.Combat.Combat { UserId = purged, CampaignId = campaignId, Name = "Fight", Edition = DndVersion.Edition2014, Status = CombatStatus.Active, CreatedAt = now }).Entity;
+            await seed.SaveChangesAsync(Ct);
+            fightId = fight.Id;
+            seed.Combatants.Add(new Combatant { CombatId = fightId, Name = "Goblin", MaxHp = 7, CurrentHp = 7 });
+            await seed.SaveChangesAsync(Ct);
+        }
+
+        (await _svc.PurgeAsync(purged, Ct)).Should().BeTrue();
+
+        await using var db = pg.NewContext();
+        (await db.Combats.SingleAsync(c => c.Id == fightId, Ct)).UserId.Should().Be(owner);
+        (await db.Combatants.CountAsync(x => x.CombatId == fightId, Ct)).Should().Be(1);
+    }
+
+    [Fact]
     public async Task Purge_removes_memberships_in_other_users_campaigns_and_keeps_those_campaigns()
     {
         var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));

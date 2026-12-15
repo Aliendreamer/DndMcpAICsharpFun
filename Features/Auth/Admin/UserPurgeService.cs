@@ -130,9 +130,16 @@ public sealed class UserPurgeService(
             }
 
             // Whatever of the user's is left in a campaign that stays (the shared notes and log lines remain, labelled "former member").
-            await db.Combatants.Where(x => db.Combats.Any(c => c.Id == x.CombatId && c.UserId == userId))
+            // Fights in the user's own campaigns go with the user. A fight the user started in someone else's campaign
+            // belongs to that campaign: it stays and its UserId moves to the campaign's Owner.
+            await db.Combatants.Where(x => db.Combats.Any(c => c.Id == x.CombatId && c.UserId == userId
+                    && db.Campaigns.Any(k => k.Id == c.CampaignId && k.UserId == userId)))
                 .ExecuteDeleteAsync(ct);
-            await db.Combats.Where(c => c.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.Combats.Where(c => c.UserId == userId && db.Campaigns.Any(k => k.Id == c.CampaignId && k.UserId == userId))
+                .ExecuteDeleteAsync(ct);
+            await db.Combats.Where(c => c.UserId == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(
+                    c => c.UserId, c => db.Campaigns.Where(k => k.Id == c.CampaignId).Select(k => k.UserId).First()), ct);
             // Turns and hero links cascade from the Bastion row.
             await db.Bastions.Where(b => b.UserId == userId).ExecuteDeleteAsync(ct);
             await db.HeroSnapshots.Where(s => db.Heroes.Any(h => h.Id == s.HeroId && h.UserId == userId))
