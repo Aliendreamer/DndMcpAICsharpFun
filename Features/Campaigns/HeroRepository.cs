@@ -268,6 +268,14 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         }
     }
 
+    /// <summary>Writes the HP the DM approved at the end of an active fight onto the combatant's hero, whoever plays it.
+    /// The database checks the caller (Owner or Co-DM) and changes nothing else on the sheet; false when it refused.</summary>
+    public async Task<bool> SaveFightHpAsync(long combatantId, int hp)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.Database.SqlQuery<bool>($"SELECT app_save_fight_hp({combatantId}, {hp}) AS \"Value\"").SingleAsync();
+    }
+
     private async Task<bool> CanChangeAsync(long heroOwnerId, long? campaignId, long userId)
     {
         if (campaignId is not { } id) return heroOwnerId == userId;

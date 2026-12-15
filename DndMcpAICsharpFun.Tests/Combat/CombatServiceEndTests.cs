@@ -53,7 +53,7 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task EndCombat_names_another_players_hero_whose_hp_it_could_not_save()
+    public async Task EndCombat_saves_the_dms_hp_on_another_players_hero_and_nothing_else()
     {
         var c = await Campaign.CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
         long pip;
@@ -63,7 +63,7 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
             db.Heroes.Add(hero);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 1, DateTime.UtcNow,
-                new CharacterSheet { MaxHitPoints = 12, CurrentHitPoints = 12 }));
+                new CharacterSheet { MaxHitPoints = 12, CurrentHitPoints = 12, Strength = 17, Race = "Gnome" }));
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             pip = hero.Id;
         }
@@ -75,9 +75,46 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
 
         var skipped = await NewService().EndCombatAsync(combatId, c, owner, new Dictionary<long, int> { [combatant.Id] = 3 });
 
-        skipped.Should().Equal("Pip");
-        (await _heroes.GetByIdAsync(pip))!.LatestSnapshot!.Sheet.CurrentHitPoints.Should().Be(12);
-        (await _combats.GetActiveAsync(c, owner)).Should().BeNull("the fight still ends");
+        skipped.Should().BeEmpty();
+        var latest = (await _heroes.GetByIdAsync(pip))!.LatestSnapshot!;
+        latest.SessionLabel.Should().Be("Post-combat: Ambush");
+        latest.Sheet.Should().BeEquivalentTo(
+            new CharacterSheet { MaxHitPoints = 12, CurrentHitPoints = 3, Strength = 17, Race = "Gnome" });
+        (await _combats.GetActiveAsync(c, owner)).Should().BeNull();
+
+        // The DM still can't change the sheet itself, and an ended fight can't be used to set HP again.
+        var edit = () => _heroes.SaveSnapshotAsync(owner, pip, 1, "DM edit", new CharacterSheet());
+        await edit.Should().ThrowAsync<UnauthorizedAccessException>();
+        (await _heroes.SaveFightHpAsync(combatant.Id, 1)).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(Campaign.CampaignAccessWorld.CoDmId, true)]
+    [InlineData(Campaign.CampaignAccessWorld.PlayerId, false)]
+    [InlineData(Campaign.CampaignAccessWorld.ViewerId, false)]
+    [InlineData(Campaign.CampaignAccessWorld.StrangerId, false)]
+    public async Task SaveFightHp_is_for_the_owner_and_co_dm_only(long caller, bool allowed)
+    {
+        var c = await Campaign.CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: true, archived: false);
+        await using (var db = pg.NewContext())
+        {
+            var hero = new Hero(0, c, "Pip", DateTime.UtcNow) { UserId = Campaign.CampaignAccessWorld.OwnerId };
+            db.Heroes.Add(hero);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 1, DateTime.UtcNow, new CharacterSheet { CurrentHitPoints = 12 }));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+        long combatantId;
+        var owner = Campaign.CampaignAccessWorld.OwnerId;
+        using (pg.Session.RunAsUser(owner))
+        {
+            var combatId = (await _combats.StartAsync(owner, c, "Ambush", DndVersion.Edition2014))!.Value;
+            await NewService().DraftPartyAsync(combatId, c, owner);
+            combatantId = (await _combats.GetCombatantsAsync(combatId, c, owner)).Single().Id;
+        }
+
+        using var _ = pg.Session.RunAsUser(caller);
+        (await _heroes.SaveFightHpAsync(combatantId, 3)).Should().Be(allowed);
     }
 
     [Fact]

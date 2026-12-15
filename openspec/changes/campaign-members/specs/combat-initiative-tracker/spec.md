@@ -37,3 +37,22 @@ table-play tools itself.
 
 - **WHEN** a user who cannot see the campaign (not a member of a private campaign) navigates to its play page
 - **THEN** access SHALL be denied by redirect and no combat data SHALL be shown
+
+## ADDED Requirements
+
+### Requirement: The DM's end-of-fight HP is saved on every hero in the fight
+
+Ending a fight SHALL save the HP the Owner or Co-DM approved onto every hero in it, other players' heroes included. The
+save SHALL go through the database function `app_save_fight_hp`, which SHALL refuse callers other than the campaign's
+Owner or Co-DM, ended fights, archived campaigns and heroes no longer in the campaign, and SHALL change only the hero's
+current hit points in a new snapshot. A hero whose HP could not be saved SHALL be named on the page.
+
+#### Scenario: The DM ends a fight with another player's hero in it
+
+- **WHEN** the Owner or a Co-DM approves 3 HP for a player's hero and ends the fight
+- **THEN** the hero's latest snapshot SHALL have 3 current hit points and be otherwise unchanged
+
+#### Scenario: Others cannot set a hero's fight HP
+
+- **WHEN** a Player, a Viewer or a non-member calls the save for a combatant
+- **THEN** it SHALL be refused and no snapshot SHALL be added

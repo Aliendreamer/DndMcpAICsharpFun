@@ -99,8 +99,8 @@ public sealed partial class CombatService(
     /// (falling back to the combatant's tracked HP if not in the map); then marks the combat ended and
     /// drops a Combat breadcrumb in the campaign log. Callers invoke this only after the DM approves
     /// the end-combat review — nothing here re-prompts; the approval gate lives in the UI.
-    /// Returns the names of heroes whose HP was not saved because the caller may not change their sheet
-    /// (another player's hero): their players update their own HP.
+    /// The Owner and Co-DM set the HP of every hero in the fight, other players' heroes too. Returns the names of
+    /// heroes whose HP was not saved (the hero left the fight or the campaign meanwhile).
     /// </summary>
     public async Task<IReadOnlyList<string>> EndCombatAsync(
         long combatId, long campaignId, long userId, IReadOnlyDictionary<long, int> approvedHpByCombatantId)
@@ -116,19 +116,12 @@ public sealed partial class CombatService(
         foreach (var c in combatants.Where(c => c is { IsPlayer: true, HeroId: not null }))
         {
             if (!partyById.TryGetValue(c.HeroId!.Value, out var hero)) continue;
-            var latest = hero.LatestSnapshot;
-            if (latest is null) continue;
+            if (hero.LatestSnapshot is null) continue;
 
             var approvedHp = approvedHpByCombatantId.TryGetValue(c.Id, out var hp) ? hp : c.CurrentHp;
-            var sheet = latest.Sheet;
-            sheet.CurrentHitPoints = approvedHp;
-            try
+            if (!await heroes.SaveFightHpAsync(c.Id, approvedHp))
             {
-                await heroes.SaveSnapshotAsync(userId, c.HeroId.Value, latest.SessionNumber, $"Post-combat: {combat.Name}", sheet);
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // Another player's hero: their sheet is theirs to change, so the DM's write-back skips it, visibly.
+                // The hero left the fight or the campaign meanwhile: say so instead of skipping it silently.
                 notSaved.Add(hero.Name);
                 if (logger is not null)
                     LogHeroHpNotSaved(logger, hero.Id, combatId, userId);
@@ -149,6 +142,6 @@ public sealed partial class CombatService(
     }
 
     [LoggerMessage(Level = LogLevel.Information,
-        Message = "Combat {CombatId} ended by user {UserId}: HP of hero {HeroId} not saved (not the caller's to change)")]
+        Message = "Combat {CombatId} ended by user {UserId}: HP of hero {HeroId} not saved")]
     private static partial void LogHeroHpNotSaved(ILogger logger, long heroId, long combatId, long userId);
 }

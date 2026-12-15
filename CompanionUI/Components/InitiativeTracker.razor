@@ -486,7 +486,7 @@
         var skipped = await CombatSvc.EndCombatAsync(_combat.Id, CampaignId, UserId, new Dictionary<long, int>(_approvedHp));
         _notSaved = skipped.Count == 0
             ? null
-            : $"Not saved (their players update their own HP): {string.Join(", ", skipped)}";
+            : $"HP not saved (no longer in this fight): {string.Join(", ", skipped)}";
         _ending = false;
         _showAdd = false;
         _openRow = null;
