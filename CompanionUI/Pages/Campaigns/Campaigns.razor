@@ -8,59 +8,139 @@
 @using DndMcpAICsharpFun.Features.Lore
 @using DndMcpAICsharpFun.Features.Retrieval
 @attribute [Authorize]
+@using DndMcpAICsharpFun.Features.Campaigns.Access
+@using DndMcpAICsharpFun.Features.Campaigns.Members
 @inject CampaignRepository CampaignRepo
+@inject CampaignMemberService MemberService
 @inject TimeProvider Time
 
 <PageTitle>Campaigns</PageTitle>
 
 <div class="campaigns-page">
     <div class="page-head">
-        <h1>My Campaigns</h1>
-        @if (!_showCreateForm)
+        <h1>Campaigns</h1>
+        @if (!_showCreateForm && _model?.ActiveTab == CampaignsPageModel.MineTab)
         {
             <button class="btn-primary" @onclick="() => _showCreateForm = true">+ New Campaign</button>
         }
     </div>
 
-    @if (_campaigns is null)
+    @if (_model is null)
     {
         <p>Loading...</p>
     }
-    else if (_campaigns.Count == 0 && !_showCreateForm)
+    else
     {
-        <p>No campaigns yet. Create your first one!</p>
-    }
-    else if (!_showCreateForm)
-    {
-        <div class="campaign-grid">
-            @foreach (var c in _campaigns)
-            {
-                <div class="campaign-card">
-                    <a class="campaign-card-body" href="/campaigns/@c.Id">
-                        <h3>@c.Name</h3>
-                        @if (!string.IsNullOrEmpty(c.Description))
-                        {
-                            <p>@c.Description</p>
-                        }
-                        <small>@c.HeroCount hero@(c.HeroCount == 1 ? "" : "es") · @c.CreatedAt.ToString("yyyy-MM-dd")</small>
-                    </a>
-                    <div class="campaign-card-actions">
-                        @if (_deleteConfirmId == c.Id)
-                        {
-                            <button class="btn-danger" @onclick="() => ConfirmDeleteAsync(c.Id)">Confirm</button>
-                            <button @onclick="() => _deleteConfirmId = null">Cancel</button>
-                        }
-                        else
-                        {
-                            <button @onclick="() => _deleteConfirmId = c.Id">Delete</button>
-                        }
-                    </div>
-                </div>
-            }
-        </div>
+        <PageTabs Tabs="CampaignsPageModel.Tabs" Active="@_model.ActiveTab" Counts="_model.Counts"
+                  ActiveChanged="t => { _model.SetTab(t); _showCreateForm = false; }" />
+        @if (_model.Notice is not null)
+        {
+            <p class="muted">@_model.Notice</p>
+        }
     }
 
-    @if (_showCreateForm)
+    <div class="campaigns-body">
+    @if (_model is not null && !_showCreateForm && _model.ActiveTab == CampaignsPageModel.MineTab)
+    {
+        @if (_model.Mine.Count == 0)
+        {
+            <p class="muted">No campaigns yet. Create your first one!</p>
+        }
+        else
+        {
+            <div class="campaign-grid">
+                @foreach (var m in _model.Mine)
+                {
+                    var c = m.Campaign;
+                    <div class="campaign-card">
+                        <a class="campaign-card-body" href="/campaigns/@c.Id">
+                            <h3>@c.Name <span class="chip role-chip">@CampaignsPageModel.RoleChip(m.Role)</span></h3>
+                            @if (!string.IsNullOrEmpty(c.Description))
+                            {
+                                <p>@c.Description</p>
+                            }
+                            <small>@c.HeroCount hero@(c.HeroCount == 1 ? "" : "es") · @c.CreatedAt.ToString("yyyy-MM-dd")</small>
+                        </a>
+                        @if (m.Role == CampaignRole.Owner)
+                        {
+                            <div class="campaign-card-actions">
+                                @if (_deleteConfirmId == c.Id)
+                                {
+                                    <button class="btn-danger" @onclick="() => ConfirmDeleteAsync(c.Id)">Confirm</button>
+                                    <button @onclick="() => _deleteConfirmId = null">Cancel</button>
+                                }
+                                else
+                                {
+                                    <button @onclick="() => _deleteConfirmId = c.Id">Delete</button>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    }
+    else if (_model is not null && _model.ActiveTab == CampaignsPageModel.InvitesTab)
+    {
+        @if (_model.Invites.Count == 0)
+        {
+            <p class="muted">No pending invites.</p>
+        }
+        else
+        {
+            <div class="campaign-grid">
+                @foreach (var invite in _model.Invites)
+                {
+                    <div class="campaign-card">
+                        <div class="campaign-card-body">
+                            <h3>@invite.CampaignName <span class="chip role-chip">@CampaignsPageModel.RoleChip(invite.Role)</span></h3>
+                            <p>@CampaignsPageModel.InviteText(invite)</p>
+                            @if (CampaignsPageModel.InviteWarning(invite) is { } warning)
+                            {
+                                <p class="error">@warning</p>
+                            }
+                        </div>
+                        <div class="campaign-card-actions">
+                            <button class="btn-primary" @onclick="() => AnswerAsync(invite.CampaignId, true)">Accept</button>
+                            <button @onclick="() => AnswerAsync(invite.CampaignId, false)">Decline</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+    else if (_model is not null && _model.ActiveTab == CampaignsPageModel.PublicTab)
+    {
+        @if (_model.Public.Count == 0)
+        {
+            <p class="muted">No public campaigns to show.</p>
+        }
+        else
+        {
+            <div class="campaign-grid">
+                @foreach (var c in _model.Public)
+                {
+                    <div class="campaign-card">
+                        <a class="campaign-card-body" href="/campaigns/@c.Id">
+                            <h3>@c.Name <span class="chip role-chip">Public</span></h3>
+                            @if (!string.IsNullOrEmpty(c.Description))
+                            {
+                                <p>@c.Description</p>
+                            }
+                            <small>Read-only · @c.HeroCount hero@(c.HeroCount == 1 ? "" : "es") · @c.CreatedAt.ToString("yyyy-MM-dd")</small>
+                        </a>
+                    </div>
+                }
+            </div>
+            <div class="form-actions">
+                <button disabled="@(!_model.HasPreviousPublicPage)" @onclick="PreviousPublicAsync">Previous</button>
+                <span class="muted">Page @(_model.PublicPage + 1)</span>
+                <button disabled="@(!_model.HasNextPublicPage)" @onclick="NextPublicAsync">Next</button>
+            </div>
+        }
+    }
+
+    @if (_model is not null && _showCreateForm)
     {
         <div class="create-form">
             <h3>New Campaign</h3>
@@ -123,10 +203,11 @@
             </div>
         </div>
     }
+    </div>
 </div>
 
 @code {
-    private List<CampaignSummary>? _campaigns;
+    private CampaignsPageModel? _model;
     private long _userId;
     private bool _showCreateForm;
     private string _newName = "";
@@ -143,6 +224,7 @@
     {
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        _model = new CampaignsPageModel(new CampaignsPageSource(CampaignRepo, MemberService), _userId);
         await LoadAsync();
     }
 
@@ -152,10 +234,23 @@
         _createError = "";
     }
 
-    private async Task LoadAsync()
+    private async Task LoadAsync() => await _model!.LoadAsync(CancellationToken.None);
+
+    private async Task AnswerAsync(long campaignId, bool accept)
     {
-        _campaigns = await CampaignRepo.GetMineAsync(_userId);
+        if (accept)
+        {
+            await _model!.AcceptAsync(campaignId, CancellationToken.None);
+        }
+        else
+        {
+            await _model!.DeclineAsync(campaignId, CancellationToken.None);
+        }
     }
+
+    private Task NextPublicAsync() => _model!.NextPublicPageAsync(CancellationToken.None);
+
+    private Task PreviousPublicAsync() => _model!.PreviousPublicPageAsync(CancellationToken.None);
 
     // Re-seeds the book selection to the new edition's core rulebooks. Safe because nothing is lost
     // before the campaign exists yet — mirrors CampaignRepository.CreateAsync's own core-only default.

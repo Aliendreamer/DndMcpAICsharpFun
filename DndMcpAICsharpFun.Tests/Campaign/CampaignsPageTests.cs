@@ -1,0 +1,110 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Members;
+
+using NSubstitute;
+
+namespace DndMcpAICsharpFun.Tests.Campaign;
+
+public sealed class CampaignsPageTests
+{
+    private const long User = 7;
+    private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
+
+    private readonly ICampaignsPageSource _source = Substitute.For<ICampaignsPageSource>();
+
+    private static PendingInvite Invite(long id, bool isPublic = false, CampaignRole role = CampaignRole.Player) =>
+        new(id, $"Camp {id}", "dm", role, isPublic, DateTime.UnixEpoch);
+
+    private static CampaignSummary Summary(long id) => new(id, 1, $"Camp {id}", "", DateTime.UnixEpoch, 0);
+
+    private async Task<CampaignsPageModel> LoadedAsync(
+        IReadOnlyList<PendingInvite>? invites = null, IReadOnlyList<MyCampaign>? mine = null,
+        IReadOnlyList<CampaignSummary>? publicRows = null)
+    {
+        _source.MineAsync(User, Ct).Returns(mine ?? []);
+        _source.PendingAsync(User, Ct).Returns(invites ?? []);
+        _source.PublicAsync(User, Arg.Any<int>(), Arg.Any<int>(), Ct).Returns(publicRows ?? []);
+        var model = new CampaignsPageModel(_source, User);
+        await model.LoadAsync(Ct);
+        return model;
+    }
+
+    [Fact]
+    public async Task Invites_tab_shows_accept_and_decline()
+    {
+        var model = await LoadedAsync(invites: [Invite(1, role: CampaignRole.CoDm)]);
+
+        model.Counts[CampaignsPageModel.InvitesTab].Should().Be(1);
+        CampaignsPageModel.InviteText(model.Invites[0]).Should().Be("dm invites you to Camp 1 as Co-DM");
+
+        _source.RespondAsync(2, User, false, Ct).Returns(true);
+        await model.LoadAsync(Ct);
+        await model.DeclineAsync(2, Ct);
+        await _source.Received(1).RespondAsync(2, User, false, Ct);
+    }
+
+    [Fact]
+    public async Task Public_invite_shows_warning()
+    {
+        var model = await LoadedAsync(invites: [Invite(1, isPublic: true), Invite(2)]);
+
+        CampaignsPageModel.InviteWarning(model.Invites[0])
+            .Should().Be("This campaign is public: everyone signed in can see its party and shared notes.");
+        CampaignsPageModel.InviteWarning(model.Invites[1]).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Accept_calls_RespondAsync_true_and_moves_card()
+    {
+        var model = await LoadedAsync(invites: [Invite(1), Invite(2)]);
+        _source.RespondAsync(1, User, true, Ct).Returns(true);
+        _source.PendingAsync(User, Ct).Returns([Invite(2)]);
+        _source.MineAsync(User, Ct).Returns([new MyCampaign(Summary(1), CampaignRole.Player)]);
+
+        await model.AcceptAsync(1, Ct);
+
+        await _source.Received(1).RespondAsync(1, User, true, Ct);
+        model.Invites.Select(i => i.CampaignId).Should().Equal(2);
+        model.Mine.Select(m => m.Campaign.Id).Should().Equal(1);
+        model.Counts[CampaignsPageModel.InvitesTab].Should().Be(1);
+    }
+
+    [Fact]
+    public async Task My_campaigns_shows_role_chip()
+    {
+        var model = await LoadedAsync(mine:
+        [
+            new MyCampaign(Summary(1), CampaignRole.Owner),
+            new MyCampaign(Summary(2), CampaignRole.CoDm),
+            new MyCampaign(Summary(3), CampaignRole.Viewer),
+        ]);
+
+        model.ActiveTab.Should().Be(CampaignsPageModel.MineTab);
+        model.Mine.Select(m => CampaignsPageModel.RoleChip(m.Role)).Should().Equal("Owner", "Co-DM", "Viewer");
+    }
+
+    [Fact]
+    public async Task Public_tab_lists_public_campaigns()
+    {
+        var sixteen = Enumerable.Range(1, 16).Select(i => Summary(i)).ToList();
+        var model = await LoadedAsync(publicRows: sixteen);
+        model.SetTab(CampaignsPageModel.PublicTab);
+
+        model.ActiveTab.Should().Be(CampaignsPageModel.PublicTab);
+        model.Public.Should().HaveCount(15);
+        model.HasNextPublicPage.Should().BeTrue();
+        await _source.Received().PublicAsync(User, 0, 16, Ct);
+
+        _source.PublicAsync(User, 15, 16, Ct).Returns([Summary(16)]);
+        await model.NextPublicPageAsync(Ct);
+
+        model.Public.Select(c => c.Id).Should().Equal(16);
+        model.HasNextPublicPage.Should().BeFalse();
+        model.HasPreviousPublicPage.Should().BeTrue();
+    }
+}

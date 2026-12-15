@@ -4,12 +4,14 @@
         var isActive = tab == Active;
         <button type="button" class="page-tab @(isActive ? "active" : "")"
                 aria-current="@(isActive ? "true" : null)"
-                @onclick="() => ActiveChanged.InvokeAsync(tab)">@tab</button>
+                @onclick="() => ActiveChanged.InvokeAsync(tab)">@tab@if (Counts is not null && Counts.TryGetValue(tab, out var count)) { <span class="badge page-tab-badge">@count</span> }</button>
     }
 </div>
 
 @code {
     [Parameter, EditorRequired] public string[] Tabs { get; set; } = [];
     [Parameter] public string Active { get; set; } = "";
+    /// <summary>Optional number badge per tab name (e.g. pending invites).</summary>
+    [Parameter] public IReadOnlyDictionary<string, int>? Counts { get; set; }
     [Parameter] public EventCallback<string> ActiveChanged { get; set; }
 }

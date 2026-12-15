@@ -9,6 +9,9 @@ using Npgsql;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
+/// <summary>A campaign the user belongs to, with the role they hold in it.</summary>
+public sealed record MyCampaign(CampaignSummary Campaign, CampaignRole Role);
+
 /// <summary>
 /// Campaigns behind the access gate. Row-level security hides what the caller may not see (reads as not found) and
 /// refuses what they may not change; every write here answers <c>false</c> for "not found or not allowed".
@@ -27,6 +30,26 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
                 c.Id, c.UserId, c.Name, c.Description, c.CreatedAt,
                 db.Heroes.Count(h => h.CampaignId == c.Id)))
             .ToListAsync();
+    }
+
+    /// <summary>The campaigns the user belongs to with their role in each (accepted memberships), newest first, in one query.</summary>
+    public async Task<List<MyCampaign>> GetMineWithRoleAsync(long userId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        var rows = await db.CampaignMembers.AsNoTracking()
+            .Where(m => m.UserId == userId && m.Status == MembershipStatus.Accepted)
+            .Join(db.Campaigns, m => m.CampaignId, c => c.Id, (m, c) => new { c, m.Role })
+            .OrderByDescending(x => x.c.CreatedAt)
+            .ThenByDescending(x => x.c.Id)
+            .Select(x => new
+            {
+                x.Role,
+                Summary = new CampaignSummary(
+                    x.c.Id, x.c.UserId, x.c.Name, x.c.Description, x.c.CreatedAt,
+                    db.Heroes.Count(h => h.CampaignId == x.c.Id)),
+            })
+            .ToListAsync();
+        return rows.Select(r => new MyCampaign(r.Summary, r.Role)).ToList();
     }
 
     /// <summary>Live campaigns of one edition where the user may bring a hero (Owner, Co-DM or Player), in one query.</summary>

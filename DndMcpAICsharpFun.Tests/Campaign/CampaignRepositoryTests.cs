@@ -157,6 +157,22 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetMineWithRole_returns_the_role_and_skips_pending_invites()
+    {
+        var owned = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Owned");
+        await pg.MemberAsync(owned, CampaignAccessWorld.PlayerId, CampaignRole.CoDm);
+        var invited = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Invited");
+        await pg.MemberAsync(invited, CampaignAccessWorld.PlayerId, CampaignRole.Player, MembershipStatus.Invited);
+
+        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.PlayerId);
+        var mine = await _repo.GetMineWithRoleAsync(CampaignAccessWorld.PlayerId);
+
+        var only = mine.Should().ContainSingle().Subject;
+        only.Campaign.Id.Should().Be(owned);
+        only.Role.Should().Be(CampaignRole.CoDm);
+    }
+
+    [Fact]
     public async Task Invited_campaign_is_not_listed()
     {
         var c = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Private");
