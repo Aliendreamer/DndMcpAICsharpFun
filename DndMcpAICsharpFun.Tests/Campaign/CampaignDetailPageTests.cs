@@ -39,6 +39,14 @@ public sealed class CampaignDetailPageTests
     }
 
     [Fact]
+    public void Owner_only_hero_buttons_show_for_the_heros_owner_who_may_edit()
+    {
+        HeroPageRules.ShowOwnerOnlyButtons(7, 7, true).Should().BeTrue();
+        HeroPageRules.ShowOwnerOnlyButtons(1, 7, true).Should().BeFalse(); // a Co-DM on the Owner's hero
+        HeroPageRules.ShowOwnerOnlyButtons(7, 7, false).Should().BeFalse(); // not loaded, archived or Viewer
+    }
+
+    [Fact]
     public async Task Owner_sees_members_tab_with_invite_form()
     {
         var model = Model(CampaignRole.Owner);

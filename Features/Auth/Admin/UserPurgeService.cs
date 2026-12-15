@@ -137,7 +137,7 @@ public sealed class UserPurgeService(
                 .ExecuteDeleteAsync(ct);
             await db.Combats.Where(c => c.UserId == userId && db.Campaigns.Any(k => k.Id == c.CampaignId && k.UserId == userId))
                 .ExecuteDeleteAsync(ct);
-            await db.Combats.Where(c => c.UserId == userId)
+            await db.Combats.Where(c => c.UserId == userId && db.Campaigns.Any(k => k.Id == c.CampaignId))
                 .ExecuteUpdateAsync(s => s.SetProperty(
                     c => c.UserId, c => db.Campaigns.Where(k => k.Id == c.CampaignId).Select(k => k.UserId).First()), ct);
             // Turns and hero links cascade from the Bastion row.

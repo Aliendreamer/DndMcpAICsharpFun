@@ -59,12 +59,12 @@ else
                 @if (_buildStatus is { } bs)
                 {
                     <span>@DndMcpAICsharpFun.Features.PopularBuilds.BuildMarker.Text(bs)</span>
-                    @if (_canEdit)
+                    @if (OwnerButtons)
                     {
                         <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="UnlinkBuildAsync">Unlink</button>
                     }
                 }
-                else if (!_canEdit)
+                else if (!OwnerButtons)
                 {
                 }
                 else if (_linkingBuild)
@@ -105,11 +105,11 @@ else
             else if (_canEdit)
             {
                 <button type="button" disabled="@_enteringEdit" @onclick="OpenEdit">@(_enteringEdit ? "Loading…" : "Edit")</button>
-                @if (!_confirmDelete)
+                @if (OwnerButtons && !_confirmDelete)
                 {
                     <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="StartDelete">Delete hero</button>
                 }
-                @if (_hero.CampaignId is null)
+                @if (OwnerButtons && _hero.CampaignId is null)
                 {
                     <div class="hero-move">
                         @if (_picker.Targets.Count == 0)
@@ -690,7 +690,9 @@ else
     private DndMcpAICsharpFun.Features.PopularBuilds.HeroBuildStatus? _buildStatus;
     private bool _linkingBuild;
     // False for a Viewer, in an archived campaign, or for another member's hero: the page reads only.
-    private bool _canEdit = true;
+    private bool _canEdit;
+    private bool OwnerButtons => _hero is not null
+        && DndMcpAICsharpFun.CompanionUI.Pages.Campaigns.HeroPageRules.ShowOwnerOnlyButtons(_hero.UserId, _userId, _canEdit);
 
     private static readonly string[] _fullTabs = ["Sheet", "Summary", "Level up", "History"];
     private static readonly string[] _readOnlyTabs = ["Sheet", "Summary", "History"];
@@ -850,7 +852,7 @@ else
         _confirmDelete = false;
         _deleteError = null;
         _picker = new HeroMovePicker(new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc), _userId, _edition, Log);
-        _canEdit = true;
+        _canEdit = false;
         _buildStatus = null;
         _linkingBuild = false;
         _tab = "Sheet";
