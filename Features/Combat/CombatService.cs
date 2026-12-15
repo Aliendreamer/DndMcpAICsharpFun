@@ -10,11 +10,12 @@ namespace DndMcpAICsharpFun.Features.Combat;
 /// The thin data gateway is <see cref="CombatRepository"/>; this composes it with the hero, log, and
 /// dice services that a repository should not reach into.
 /// </summary>
-public sealed class CombatService(
+public sealed partial class CombatService(
     CombatRepository combats,
     HeroRepository heroes,
     CampaignLogRepository log,
-    DiceRoller roller)
+    DiceRoller roller,
+    ILogger<CombatService>? logger = null)
 {
     private readonly CampaignLogRepository _log = log;
 
@@ -98,12 +99,16 @@ public sealed class CombatService(
     /// (falling back to the combatant's tracked HP if not in the map); then marks the combat ended and
     /// drops a Combat breadcrumb in the campaign log. Callers invoke this only after the DM approves
     /// the end-combat review — nothing here re-prompts; the approval gate lives in the UI.
+    /// Returns the names of heroes whose HP was not saved because the caller may not change their sheet
+    /// (another player's hero): their players update their own HP.
     /// </summary>
-    public async Task EndCombatAsync(
+    public async Task<IReadOnlyList<string>> EndCombatAsync(
         long combatId, long campaignId, long userId, IReadOnlyDictionary<long, int> approvedHpByCombatantId)
     {
         var combat = await combats.GetByIdAsync(combatId, campaignId, userId);
-        if (combat is null) return;
+        if (combat is null) return [];
+
+        var notSaved = new List<string>();
 
         var combatants = await combats.GetCombatantsAsync(combatId, campaignId, userId);
 
@@ -123,7 +128,10 @@ public sealed class CombatService(
             }
             catch (UnauthorizedAccessException)
             {
-                // Another player's hero: their sheet is theirs to change, so the DM's write-back skips it.
+                // Another player's hero: their sheet is theirs to change, so the DM's write-back skips it, visibly.
+                notSaved.Add(hero.Name);
+                if (logger is not null)
+                    LogHeroHpNotSaved(logger, hero.Id, combatId, userId);
             }
         }
 
@@ -137,5 +145,10 @@ public sealed class CombatService(
                 .Select(c => new CombatCombatantLog(c.Name, c.IsPlayer, c.InitiativeRoll, c.CurrentHp, c.MaxHp))
                 .ToList());
         await _log.AddCombatAsync(userId, campaignId, payload, combat.Name);
+        return notSaved;
     }
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Combat {CombatId} ended by user {UserId}: HP of hero {HeroId} not saved (not the caller's to change)")]
+    private static partial void LogHeroHpNotSaved(ILogger logger, long heroId, long combatId, long userId);
 }

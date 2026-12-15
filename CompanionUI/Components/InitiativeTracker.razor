@@ -17,6 +17,11 @@
             <p class="error fight-error">@_error</p>
         }
 
+        @if (_notSaved is not null)
+        {
+            <p class="muted fight-not-saved">@_notSaved</p>
+        }
+
         <div class="fight-empty">
             <p class="muted">No fight running.</p>
             <div class="fight-start">
@@ -222,6 +227,7 @@
     private IReadOnlyList<Combatant> _combatants = [];
     private IReadOnlyList<Combat> _history = [];
     private string? _error;
+    private string? _notSaved;
     private bool _busy;
     private bool _scrollCurrent;
 
@@ -378,6 +384,7 @@
         var id = await CombatRepo.StartAsync(UserId, CampaignId, name, Edition);
         if (id is null) throw new InvalidOperationException("A fight is already running for this campaign.");
         _newName = "";
+        _notSaved = null;
     });
 
     private Task DraftPartyAsync() => GuardedAsync(async () =>
@@ -476,7 +483,10 @@
     private Task ConfirmEndAsync() => GuardedAsync(async () =>
     {
         if (_combat is null) return;
-        await CombatSvc.EndCombatAsync(_combat.Id, CampaignId, UserId, new Dictionary<long, int>(_approvedHp));
+        var skipped = await CombatSvc.EndCombatAsync(_combat.Id, CampaignId, UserId, new Dictionary<long, int>(_approvedHp));
+        _notSaved = skipped.Count == 0
+            ? null
+            : $"Not saved (their players update their own HP): {string.Join(", ", skipped)}";
         _ending = false;
         _showAdd = false;
         _openRow = null;

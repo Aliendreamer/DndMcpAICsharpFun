@@ -53,6 +53,34 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task EndCombat_names_another_players_hero_whose_hp_it_could_not_save()
+    {
+        var c = await Campaign.CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+        long pip;
+        await using (var db = pg.NewContext())
+        {
+            var hero = new Hero(0, c, "Pip", DateTime.UtcNow) { UserId = Campaign.CampaignAccessWorld.PlayerId };
+            db.Heroes.Add(hero);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 1, DateTime.UtcNow,
+                new CharacterSheet { MaxHitPoints = 12, CurrentHitPoints = 12 }));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            pip = hero.Id;
+        }
+        var owner = Campaign.CampaignAccessWorld.OwnerId;
+        using var _ = pg.Session.RunAsUser(owner);
+        var combatId = (await _combats.StartAsync(owner, c, "Ambush", DndVersion.Edition2014))!.Value;
+        await NewService().DraftPartyAsync(combatId, c, owner);
+        var combatant = (await _combats.GetCombatantsAsync(combatId, c, owner)).Single();
+
+        var skipped = await NewService().EndCombatAsync(combatId, c, owner, new Dictionary<long, int> { [combatant.Id] = 3 });
+
+        skipped.Should().Equal("Pip");
+        (await _heroes.GetByIdAsync(pip))!.LatestSnapshot!.Sheet.CurrentHitPoints.Should().Be(12);
+        (await _combats.GetActiveAsync(c, owner)).Should().BeNull("the fight still ends");
+    }
+
+    [Fact]
     public async Task EndCombat_does_not_write_back_for_a_combatant_without_a_hero()
     {
         var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);

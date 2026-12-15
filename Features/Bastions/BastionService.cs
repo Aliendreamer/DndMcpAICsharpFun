@@ -121,12 +121,13 @@ public sealed class BastionService(
     public async Task<List<BastionSummary>> ListForCampaignSummariesAsync(long campaignId, long userId, CancellationToken ct = default) =>
         (await ListAsync(userId, ct)).Where(b => b.CampaignId == campaignId).ToList();
 
-    /// <summary>The user's Bastions that are tied to no campaign. One whose linked heroes are not all in the campaign
+    /// <summary>The user's Bastions that are tied to no campaign, for a live campaign that uses Bastions (else none). One whose linked heroes are not all in the campaign
     /// carries the reason it cannot be attached (the same rule <see cref="AttachToCampaignAsync"/> enforces).</summary>
     public async Task<List<AttachableBastion>> ListAttachableAsync(long campaignId, long userId)
     {
         var campaign = await campaigns.GetByIdAsync(campaignId, userId);
-        if (campaign is null) return [];
+        // A campaign that is archived, or does not use Bastions, takes none (the repository refuses them too).
+        if (campaign is null || campaign.ArchivedAt is not null || !campaign.UsesBastions) return [];
         var allHeroes = await heroes.GetAllByUserAsync(userId);
         var result = new List<AttachableBastion>();
         foreach (var b in (await bastions.ListAsync(userId)).Where(b => b.CampaignId is null))

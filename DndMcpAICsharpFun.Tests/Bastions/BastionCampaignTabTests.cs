@@ -46,6 +46,19 @@ public sealed class BastionCampaignTabTests(PostgresFixture pg) : IAsyncLifetime
     private async Task<long> BastionAsync(long user = 1) => (await Svc().CreateAsync(user, "Keep"))!.Id;
 
     [Fact]
+    public async Task ListAttachable_OffersBastionsOnlyForACampaignThatUsesBastions()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var campaign = await Campaigns().CreateAsync(1, "Plain", "", null, DndVersion.Edition2024);
+        await BastionAsync();
+
+        (await Svc().ListAttachableAsync(campaign, 1)).Should().BeEmpty("the campaign does not use Bastions");
+
+        await Campaigns().SetUsesBastionsAsync(campaign, 1, true);
+        (await Svc().ListAttachableAsync(campaign, 1)).Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Attach_Works_AndTheCardsShowIt()
     {
         using var _ = pg.Session.RunAsUser(1);
