@@ -121,7 +121,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public bool ShowArchivedBanner => _access.IsArchived;
 
     /// <summary>The line members see while the campaign is public (R11); a public watcher is not a member and sees none.</summary>
-    public string? PublicNotice => _access.IsPublic && _access.Role is not null ? PublicLine : null;
+    public string? PublicNotice => _access.IsPublic && _access.IsMember ? PublicLine : null;
 
     public bool BastionsAvailable => _access.Edition == DndVersion.Edition2024;
 
@@ -143,7 +143,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public bool CanWriteNotes => CampaignPermissions.CanWriteNote(_access.Viewer, RowOwner.Self, _access.IsArchived);
 
     /// <summary>Any member but the Owner may leave, even from an archived campaign.</summary>
-    public bool CanLeave => _access.Role is not null && _access.Role != CampaignRole.Owner;
+    public bool CanLeave => _access.IsMember && _access.Role != CampaignRole.Owner;
 
     /// <summary>The game table opens for anyone who may see the campaign; what it shows depends on the role (<see cref="CampaignTableModel"/>).</summary>
     public bool CanOpenTable => _access.CanSee;

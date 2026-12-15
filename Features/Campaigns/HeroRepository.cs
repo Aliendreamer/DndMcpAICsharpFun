@@ -90,6 +90,7 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         return edition is null ? null : (row.Snapshot, edition.Value);
     }
 
+    [Obsolete("Test setup only; the UI brings heroes in with MoveToCampaignAsync")]
     public async Task<long> CreateAsync(long campaignId, string name)
     {
         await using var db = await dbf.CreateDbContextAsync();
@@ -143,6 +144,39 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         if (edition is null) return null;
         row.Hero.LatestSnapshot = await LatestSnapshotAsync(db, row.Hero.Id);
         return (row.Hero, edition.Value);
+    }
+
+    /// <summary>The hero plus its effective edition for any hero the caller may see: their own, or one in a campaign where
+    /// they hold a role (public watchers included). Row security hides the rest (a practice hero is its owner's alone), so
+    /// the filter has no user; whether the caller may edit is the access gate's decision, not this read's. Null when
+    /// the hero is hidden or does not exist.</summary>
+    public async Task<(Hero Hero, DndVersion Edition)?> GetVisibleAsync(long heroId, long userId)
+    {
+        // Row security reads as the session's user; asking on behalf of anyone else reads as not found.
+        if (!access.IsSessionUser(userId)) return null;
+        await using var db = await dbf.CreateDbContextAsync();
+        var row = await (from h in db.Heroes.AsNoTracking()
+                         join c in db.Campaigns.AsNoTracking() on h.CampaignId equals c.Id into cs
+                         from c in cs.DefaultIfEmpty()
+                         where h.Id == heroId
+                         select new { Hero = h, CampaignEdition = (DndVersion?)c.Edition }).FirstOrDefaultAsync();
+        if (row is null) return null;
+        var edition = row.CampaignEdition ?? row.Hero.PracticeEdition;
+        if (edition is null) return null;
+        row.Hero.LatestSnapshot = await LatestSnapshotAsync(db, row.Hero.Id);
+        return (row.Hero, edition.Value);
+    }
+
+    /// <summary>The snapshots of a hero the caller may see (<see cref="GetVisibleAsync"/>); empty when it is hidden.</summary>
+    public async Task<List<HeroSnapshotMeta>> GetVisibleSnapshotsAsync(long heroId, long userId)
+    {
+        if (!access.IsSessionUser(userId)) return [];
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.HeroSnapshots.AsNoTracking()
+            .Where(s => s.HeroId == heroId && db.Heroes.Any(h => h.Id == heroId))
+            .OrderByDescending(s => s.CreatedAt)
+            .Select(s => new HeroSnapshotMeta(s.Id, s.HeroId, s.SessionNumber, s.SessionLabel, s.Level, s.CreatedAt))
+            .ToListAsync();
     }
 
     /// <summary>The user's practice heroes of one edition (in no campaign), oldest first: what the Party tab's

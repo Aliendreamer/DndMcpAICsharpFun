@@ -20,11 +20,23 @@ public sealed class CampaignDetailPageTests
 
     private static CampaignAccessInfo Access(
         CampaignRole? role, bool archived = false, bool isPublic = false, bool admin = false,
-        DndVersion edition = DndVersion.Edition2024) =>
-        new(CampaignId, 1, role, admin, isPublic, archived, edition, true);
+        DndVersion edition = DndVersion.Edition2024, bool? member = null) =>
+        new(CampaignId, 1, role, admin, isPublic, archived, edition, true, member ?? role is not null);
 
-    private CampaignDetailModel Model(CampaignRole? role, bool archived = false, bool isPublic = false, bool admin = false) =>
-        new(Access(role, archived, isPublic, admin), _source, User);
+    private CampaignDetailModel Model(
+        CampaignRole? role, bool archived = false, bool isPublic = false, bool admin = false, bool? member = null) =>
+        new(Access(role, archived, isPublic, admin, member: member), _source, User);
+
+    [Fact]
+    public void Public_watcher_is_no_member_a_viewer_member_is()
+    {
+        var watcher = Model(CampaignRole.Viewer, isPublic: true, member: false);
+        watcher.CanLeave.Should().BeFalse();
+        watcher.PublicNotice.Should().BeNull();
+        var viewer = Model(CampaignRole.Viewer, isPublic: true, member: true);
+        viewer.CanLeave.Should().BeTrue();
+        viewer.PublicNotice.Should().NotBeNull();
+    }
 
     [Fact]
     public async Task Owner_sees_members_tab_with_invite_form()

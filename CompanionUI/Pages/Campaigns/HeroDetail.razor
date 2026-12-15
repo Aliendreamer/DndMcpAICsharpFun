@@ -857,7 +857,7 @@ else
 
         // After every await a hop to another hero means this load is stale: its results are dropped.
         var heroId = HeroId;
-        var found = await HeroRepo.GetForUserAsync(heroId, _userId);
+        var found = await HeroRepo.GetVisibleAsync(heroId, _userId);
         if (_loadedHeroId != heroId) return;
         if (found is null)
         {
@@ -902,7 +902,7 @@ else
             if (_loadedHeroId != heroId) return;
         }
 
-        var snapshots = await HeroRepo.GetSnapshotsAsync(_userId, heroId);
+        var snapshots = await HeroRepo.GetVisibleSnapshotsAsync(heroId, _userId);
         if (_loadedHeroId != heroId) return;
         List<DndMcpAICsharpFun.Features.Bastions.BastionLink> bastionLinks = [];
         if (edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024)
@@ -1135,8 +1135,8 @@ else
             // included) is recomputed before the snapshot is saved.
             if (BasicsManaged) _editSheet = await LevelSvc.RecomputeAsync(_editSheet, _edition, CancellationToken.None);
             await HeroRepo.SaveSnapshotAsync(_userId, HeroId, _sessionNumber, _sessionLabel.Trim(), _editSheet);
-            _hero = (await HeroRepo.GetForUserAsync(HeroId, _userId))?.Hero ?? _hero;
-            _snapshots = await HeroRepo.GetSnapshotsAsync(_userId, HeroId);
+            _hero = (await HeroRepo.GetVisibleAsync(HeroId, _userId))?.Hero ?? _hero;
+            _snapshots = await HeroRepo.GetVisibleSnapshotsAsync(HeroId, _userId);
             _editMode = false;
             _showSavePrompt = false;
             _sessionLabel = "";
@@ -1162,8 +1162,8 @@ else
     private async Task OnLevelTakenAsync()
     {
         var heroId = HeroId;
-        var found = await HeroRepo.GetForUserAsync(heroId, _userId);
-        var snapshots = await HeroRepo.GetSnapshotsAsync(_userId, heroId);
+        var found = await HeroRepo.GetVisibleAsync(heroId, _userId);
+        var snapshots = await HeroRepo.GetVisibleSnapshotsAsync(heroId, _userId);
         var buildStatus = await BuildFollow.StatusAsync(heroId, _userId);
         if (_loadedHeroId != heroId || found is null) return;
         _hero = found.Value.Hero;
@@ -1176,7 +1176,7 @@ else
     private async Task ReloadBuildStatusAsync()
     {
         var heroId = HeroId;
-        var hero = (await HeroRepo.GetForUserAsync(heroId, _userId))?.Hero;
+        var hero = (await HeroRepo.GetVisibleAsync(heroId, _userId))?.Hero;
         var status = await BuildFollow.StatusAsync(heroId, _userId);
         if (_loadedHeroId != heroId) return;
         if (hero is not null) _hero = hero;

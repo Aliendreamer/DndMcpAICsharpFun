@@ -38,6 +38,65 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         hero.LatestSnapshot!.SessionNumber.Should().Be(0);
     }
 
+    private async Task<long> HeroOfAsync(long campaignId, long userId)
+    {
+        await using var db = pg.NewContext();
+        var hero = new Hero(0, campaignId, "Seen", TimeProvider.System.GetUtcNow().UtcDateTime) { UserId = userId };
+        db.Heroes.Add(hero);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 0, hero.CreatedAt, new CharacterSheet()));
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return hero.Id;
+    }
+
+    [Fact]
+    public async Task Owner_and_party_members_read_other_members_heroes()
+    {
+        await pg.MemberAsync(_campaignId, 2, CampaignRole.Player);
+        await pg.MemberAsync(_campaignId, 3, CampaignRole.Player);
+        var heroOfTwo = await HeroOfAsync(_campaignId, 2);
+
+        using (pg.Session.RunAsUser(1))
+        {
+            (await _repo.GetVisibleAsync(heroOfTwo, 1)).Should().NotBeNull();
+            (await _repo.GetVisibleSnapshotsAsync(heroOfTwo, 1)).Should().ContainSingle();
+        }
+
+        using (pg.Session.RunAsUser(3))
+            (await _repo.GetVisibleAsync(heroOfTwo, 3)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Public_watcher_reads_a_hero_and_a_stranger_does_not_on_a_private_campaign()
+    {
+        var heroId = await HeroOfAsync(_campaignId, 1);
+
+        using (pg.Session.RunAsUser(9))
+        {
+            (await _repo.GetVisibleAsync(heroId, 9)).Should().BeNull();
+            (await _repo.GetVisibleSnapshotsAsync(heroId, 9)).Should().BeEmpty();
+        }
+
+        await using (var db = pg.NewContext())
+            await db.Campaigns.Where(c => c.Id == _campaignId).ExecuteUpdateAsync(s => s.SetProperty(c => c.IsPublic, true), TestContext.Current.CancellationToken);
+
+        using (pg.Session.RunAsUser(9))
+            (await _repo.GetVisibleAsync(heroId, 9)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task A_practice_hero_is_visible_only_to_its_owner()
+    {
+        long practice;
+        using (pg.Session.RunAsUser(1))
+        {
+            practice = await _repo.CreatePracticeAsync(1, "Solo", DndVersion.Edition2024, new CharacterSheet());
+            (await _repo.GetVisibleAsync(practice, 1)).Should().NotBeNull();
+        }
+        using (pg.Session.RunAsUser(2))
+            (await _repo.GetVisibleAsync(practice, 2)).Should().BeNull();
+    }
+
     [Fact]
     public async Task SaveSnapshotAsync_AddsNewSnapshot()
     {

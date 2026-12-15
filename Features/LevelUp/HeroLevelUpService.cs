@@ -29,7 +29,7 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
         long heroId, long userId, int expectedLevel, LevelStep step, CancellationToken ct)
     {
         var (sheet, edition) = await LoadAsync(heroId, userId);
-        var practice = (await heroes.GetForUserAsync(heroId, userId))?.Hero.CampaignId is null;
+        var practice = (await heroes.GetVisibleAsync(heroId, userId))?.Hero.CampaignId is null;
         if (sheet.Level != expectedLevel)
             throw new ArgumentException(
                 $"The hero is now level {sheet.Level}, not {expectedLevel} (it changed in another tab). Reload the page to continue.");
@@ -159,7 +159,7 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
     private async Task SaveEditedAsync(
         long heroId, long userId, CharacterSheet before, ReplayResult result, string label = "Edited classes")
     {
-        var practice = (await heroes.GetForUserAsync(heroId, userId))?.Hero.CampaignId is null;
+        var practice = (await heroes.GetVisibleAsync(heroId, userId))?.Hero.CampaignId is null;
         if (practice && before.CurrentHitPoints == before.MaxHitPoints)
             result.Sheet.CurrentHitPoints = result.Sheet.MaxHitPoints;
         await heroes.SaveSnapshotAsync(userId, heroId, 0, label, result.Sheet);
@@ -167,7 +167,7 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
 
     private async Task<(CharacterSheet Sheet, DndVersion Edition)> LoadAsync(long heroId, long userId)
     {
-        var found = await heroes.GetForUserAsync(heroId, userId)
+        var found = await heroes.GetVisibleAsync(heroId, userId)
             ?? throw new UnauthorizedAccessException("Hero not found");
         return (found.Hero.LatestSnapshot?.Sheet ?? new CharacterSheet(), found.Edition);
     }

@@ -4,6 +4,8 @@
     <IsTestProject>true</IsTestProject>
     <IsPackable>false</IsPackable>
     <ExcludeByFile>**/Program.cs</ExcludeByFile>
+    <!-- HeroRepository.CreateAsync(campaignId, name) is [Obsolete]: test setup only. -->
+    <NoWarn>$(NoWarn);CS0618</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

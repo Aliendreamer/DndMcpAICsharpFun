@@ -121,6 +121,57 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         await _heroes.SaveSnapshotAsync(1, id, 9, "Hand edit", sheet);
     }
 
+    /// <summary>A campaign (owner 1) with a Co-DM (2) and Players (3, 4), and a level-5 Fighter belonging to <paramref name="heroUser"/>.</summary>
+    private async Task<(long CampaignId, long HeroId)> PartyHeroAsync(long heroUser)
+    {
+        var campaignId = await pg.CampaignAsync(1, "Party", DndVersion.Edition2014);
+        await pg.MemberAsync(campaignId, 2, CampaignRole.CoDm);
+        await pg.MemberAsync(campaignId, 3, CampaignRole.Player);
+        await pg.MemberAsync(campaignId, 4, CampaignRole.Player);
+        await using var db = pg.NewContext();
+        var now = TimeProvider.System.GetUtcNow().UtcDateTime;
+        var hero = new Hero(0, campaignId, "Party hero", now) { UserId = heroUser };
+        db.Heroes.Add(hero);
+        await db.SaveChangesAsync(Ct);
+        db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 1, "Imported", 5, now, CampaignFighter(5)));
+        await db.SaveChangesAsync(Ct);
+        return (campaignId, hero.Id);
+    }
+
+    [Fact]
+    public async Task CoDm_levels_the_Owners_hero()
+    {
+        var (_, id) = await PartyHeroAsync(heroUser: 1);
+        using var _ = pg.Session.RunAsUser(2);
+
+        await Service().CommitStepAsync(id, 2, 5, Fighter(("asi", "STR+2")), Ct);
+
+        (await _heroes.GetVisibleAsync(id, 2))!.Value.Hero.LatestSnapshot!.Sheet.Level.Should().Be(6);
+    }
+
+    [Fact]
+    public async Task Player_cannot_level_another_Players_hero()
+    {
+        var (_, id) = await PartyHeroAsync(heroUser: 3);
+        using var _ = pg.Session.RunAsUser(4);
+
+        var act = () => Service().CommitStepAsync(id, 4, 5, Fighter(("asi", "STR+2")), Ct);
+
+        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+        (await _heroes.GetVisibleSnapshotsAsync(id, 4)).Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task CoDm_cannot_level_a_Players_hero()
+    {
+        var (_, id) = await PartyHeroAsync(heroUser: 3);
+        using var _ = pg.Session.RunAsUser(2);
+
+        var act = () => Service().CommitStepAsync(id, 2, 5, Fighter(("asi", "STR+2")), Ct);
+
+        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
     [Fact]
     public async Task Commit_SavesOneSnapshotPerLevel()
     {
