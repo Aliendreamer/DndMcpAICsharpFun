@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +10,8 @@ using Npgsql;
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
 /// <summary>Heroes behind the campaign access gate; a hero the caller may not see or change reads as not found.</summary>
-public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access)
+public sealed class HeroRepository(
+    IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null)
 {
     /// <summary>The campaign's heroes, empty when the caller has no role in it (nor admin).</summary>
     public async Task<List<Hero>> GetByCampaignAsync(long campaignId, long userId)
@@ -101,6 +103,7 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         await db.SaveChangesAsync();
         db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 0, time.GetUtcNow().UtcDateTime, new CharacterSheet()));
         await db.SaveChangesAsync();
+        live?.CampaignChanged(campaignId, CampaignPart.Party, hero.Id);
         return hero.Id;
     }
 
@@ -123,10 +126,28 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
     public async Task<bool> SetBuildAsync(long heroId, long userId, int? buildId)
     {
         await using var db = await dbf.CreateDbContextAsync();
+        var campaignId = await CampaignOfHeroAsync(db, heroId);
         var rows = await db.Heroes
             .Where(h => h.Id == heroId && h.UserId == userId)
             .ExecuteUpdateAsync(u => u.SetProperty(h => h.BuildId, buildId));
+        if (rows == 1) AnnounceParty(campaignId, heroId);
         return rows == 1;
+    }
+
+    /// <summary>Tells the campaign's open pages that a hero changed; a practice hero (no campaign) is nobody else's business.</summary>
+    private void AnnounceParty(long? campaignId, long heroId)
+    {
+        if (campaignId is { } id) live?.CampaignChanged(id, CampaignPart.Party, heroId);
+    }
+
+    /// <summary>The campaign the hero is in, read before the write that may move or delete it; null when it is in none or
+    /// the read fails (a lookup never fails the save). Skipped when no announcer is set.</summary>
+    private async Task<long?> CampaignOfHeroAsync(AppDbContext db, long heroId)
+    {
+        if (live is null) return null;
+        return await LiveLookup.OrAsync(
+            async () => await db.Heroes.AsNoTracking().Where(h => h.Id == heroId).Select(h => h.CampaignId).FirstOrDefaultAsync(),
+            (long?)null);
     }
 
     /// <summary>The hero plus its effective edition (campaign's, else the practice edition), only if owned by
@@ -218,7 +239,11 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         {
             return MoveResult.NotFound;
         }
-        if (rows == 1) return MoveResult.Moved;
+        if (rows == 1)
+        {
+            AnnounceParty(campaignId, heroId);
+            return MoveResult.Moved;
+        }
         var stillThere = await db.Heroes.AsNoTracking().AnyAsync(h => h.Id == heroId && h.UserId == userId);
         return stillThere ? MoveResult.AlreadyInCampaign : MoveResult.NotFound;
     }
@@ -239,6 +264,7 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         try
         {
             var moved = await db.Database.SqlQuery<bool>($"SELECT app_return_hero({heroId}) AS \"Value\"").SingleAsync();
+            if (moved) AnnounceParty(campaignId, heroId);
             return moved ? MoveResult.Moved : MoveResult.NotFound;
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
@@ -261,6 +287,7 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         {
             db.HeroSnapshots.Add(new HeroSnapshot(0, heroId, sessionNumber, sessionLabel, sheet.Level, time.GetUtcNow().UtcDateTime, sheet));
             await db.SaveChangesAsync();
+            AnnounceParty(hero.CampaignId, heroId);
         }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
         {
@@ -273,7 +300,25 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
     public async Task<bool> SaveFightHpAsync(long combatantId, int hp)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        return await db.Database.SqlQuery<bool>($"SELECT app_save_fight_hp({combatantId}, {hp}) AS \"Value\"").SingleAsync();
+        var target = await FightHeroAsync(db, combatantId);
+        var saved = await db.Database.SqlQuery<bool>($"SELECT app_save_fight_hp({combatantId}, {hp}) AS \"Value\"").SingleAsync();
+        if (saved && target is { } t) live?.CampaignChanged(t.CampaignId, CampaignPart.Party, t.HeroId);
+        return saved;
+    }
+
+    /// <summary>The campaign and hero of a combatant, read in the save's own context before the write; null when it has no
+    /// hero, cannot be read or no announcer is set.</summary>
+    private async Task<(long CampaignId, long HeroId)?> FightHeroAsync(AppDbContext db, long combatantId)
+    {
+        if (live is null) return null;
+        return await LiveLookup.OrAsync<(long CampaignId, long HeroId)?>(async () =>
+        {
+            var row = await (from x in db.Combatants.AsNoTracking()
+                             join c in db.Combats.AsNoTracking() on x.CombatId equals c.Id
+                             where x.Id == combatantId && x.HeroId != null
+                             select new { c.CampaignId, HeroId = x.HeroId!.Value }).FirstOrDefaultAsync();
+            return row is null ? null : (row.CampaignId, row.HeroId);
+        }, null);
     }
 
     private async Task<bool> CanChangeAsync(long heroOwnerId, long? campaignId, long userId)
@@ -296,6 +341,7 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         await using var db = await dbf.CreateDbContextAsync();
         var owned = await db.Heroes.AnyAsync(h => h.Id == id && h.UserId == userId);
         if (!owned) return;
+        var campaignId = await CampaignOfHeroAsync(db, id);
         // Wrap the multi-statement delete in the retrying execution strategy: the context is configured
         // with EnableRetryOnFailure, which forbids a raw user-initiated BeginTransactionAsync.
         var strategy = db.Database.CreateExecutionStrategy();
@@ -306,6 +352,7 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
             await db.Heroes.Where(h => h.Id == id).ExecuteDeleteAsync();
             await tx.CommitAsync();
         });
+        AnnounceParty(campaignId, id);
     }
 
     private static Task<HeroSnapshot?> LatestSnapshotAsync(AppDbContext db, long heroId) =>

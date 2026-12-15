@@ -3,6 +3,7 @@ using System.Text.Json;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Dice;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +16,8 @@ namespace DndMcpAICsharpFun.Features.Campaigns;
 /// The campaign's shared log of dice rolls and encounter resolutions, behind the access gate: every entry is inserted
 /// as the caller, hidden entries are read only by Owner, Co-DM and admin, and reveal/delete are Owner and Co-DM only.
 /// </summary>
-public sealed class CampaignLogRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access)
+public sealed class CampaignLogRepository(
+    IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null)
 {
     public async Task<long> AddRollAsync(long userId, long campaignId, RollResult roll, string? label, bool hidden = false)
     {
@@ -59,9 +61,10 @@ public sealed class CampaignLogRepository(IDbContextFactory<AppDbContext> dbf, T
     {
         if (!await CanChangeAsync(campaignId, userId)) return;
         await using var db = await dbf.CreateDbContextAsync();
-        await db.CampaignLogEntries
+        var revealed = await db.CampaignLogEntries
             .Where(x => x.Id == id && x.CampaignId == campaignId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Hidden, false));
+        if (revealed > 0) live?.CampaignChanged(campaignId, CampaignPart.Log);
     }
 
     /// <summary>Deletes an entry; Owner and Co-DM of a live campaign only (others change nothing).</summary>
@@ -69,9 +72,10 @@ public sealed class CampaignLogRepository(IDbContextFactory<AppDbContext> dbf, T
     {
         if (!await CanChangeAsync(campaignId, userId)) return;
         await using var db = await dbf.CreateDbContextAsync();
-        await db.CampaignLogEntries
+        var deleted = await db.CampaignLogEntries
             .Where(x => x.Id == id && x.CampaignId == campaignId)
             .ExecuteDeleteAsync();
+        if (deleted > 0) live?.CampaignChanged(campaignId, CampaignPart.Log);
     }
 
     private async Task<bool> CanChangeAsync(long campaignId, long userId) =>
@@ -104,6 +108,7 @@ public sealed class CampaignLogRepository(IDbContextFactory<AppDbContext> dbf, T
         {
             return 0;
         }
+        live?.CampaignChanged(campaignId, CampaignPart.Log);
         return entry.Id;
     }
 

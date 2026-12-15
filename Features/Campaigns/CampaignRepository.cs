@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
@@ -25,7 +26,7 @@ public sealed record PublicCampaign(CampaignSummary Campaign, bool IsArchived);
 /// </summary>
 public sealed partial class CampaignRepository(
     IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, DbSessionContext? session = null,
-    ILogger<CampaignRepository>? log = null)
+    ILogger<CampaignRepository>? log = null, ILiveAnnouncer? live = null)
 {
     /// <summary>The campaigns the user belongs to (accepted memberships, any role), newest first.</summary>
     public async Task<List<CampaignSummary>> GetMineAsync(long userId)
@@ -191,7 +192,11 @@ public sealed partial class CampaignRepository(
                     .SetProperty(c => c.Edition, edition)
                     .SetProperty(c => c.UsesBastions, c => edition == DndVersion.Edition2024 && c.UsesBastions)
                     .SetProperty(c => c.AllowedBookKeys, allowedBookKeys));
-            if (changed > 0) return OwnerEditResult.Ok;
+            if (changed > 0)
+            {
+                live?.CampaignChanged(id, CampaignPart.Settings);
+                return OwnerEditResult.Ok;
+            }
 
             // Nothing written: say which guard held it back.
             var row = await db.Campaigns.AsNoTracking()
@@ -255,9 +260,11 @@ public sealed partial class CampaignRepository(
     public async Task<bool> SetSettingAsync(long id, long userId, string? setting)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        return await GuardedAsync(async () => await db.Campaigns
+        var saved = await GuardedAsync(async () => await db.Campaigns
             .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.Setting, setting)) > 0);
+        if (saved) live?.CampaignChanged(id, CampaignPart.Settings);
+        return saved;
     }
 
     /// <summary>Ticks or clears "this campaign uses Bastions". Only the Owner's live 2024 campaign can be changed, and
@@ -275,7 +282,11 @@ public sealed partial class CampaignRepository(
                 .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Edition == DndVersion.Edition2024
                     && (uses || !db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId)))
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsesBastions, uses));
-            if (changed > 0) return OwnerEditResult.Ok;
+            if (changed > 0)
+            {
+                live?.CampaignChanged(id, CampaignPart.Settings);
+                return OwnerEditResult.Ok;
+            }
 
             var blocked = !uses && await db.Campaigns.AsNoTracking().AnyAsync(c =>
                 c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Edition == DndVersion.Edition2024
@@ -320,8 +331,10 @@ public sealed partial class CampaignRepository(
         }
 
         using var system = session.EnterSystemMode("admin-delete-archived-campaign");
+        var invitees = await PendingInviteesAsync(campaignId);
         await using var db = await dbf.CreateDbContextAsync();
         var deleted = await db.Database.SqlQuery<bool>($"SELECT app_delete_campaign({campaignId}) AS \"Value\"").SingleAsync();
+        if (deleted) AnnounceDeleted(campaignId, invitees);
         if (log is not null)
         {
             if (deleted) LogAdminDeleted(log, campaignId, adminUserId, archivedAt.Value);
@@ -342,9 +355,11 @@ public sealed partial class CampaignRepository(
     public async Task<bool> SetPublicAsync(long id, long ownerId, bool isPublic)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        return await GuardedAsync(async () => await db.Campaigns
+        var saved = await GuardedAsync(async () => await db.Campaigns
             .Where(c => c.Id == id && c.UserId == ownerId && c.ArchivedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.IsPublic, isPublic)) > 0);
+        if (saved) live?.CampaignChanged(id, CampaignPart.Settings);
+        return saved;
     }
 
     /// <summary>Deletes the campaign through <c>app_delete_campaign</c>: other members' heroes return to them as practice
@@ -353,9 +368,34 @@ public sealed partial class CampaignRepository(
     {
         var info = await access.ForAsync(id, userId);
         if (info is not { Role: CampaignRole.Owner } || info.IsArchived) return false;
+        // The pending invitees are read before the delete: afterwards their rows are gone.
+        var invitees = await PendingInviteesAsync(id);
         await using var db = await dbf.CreateDbContextAsync();
-        return await GuardedAsync(async () =>
+        var deleted = await GuardedAsync(async () =>
             await db.Database.SqlQuery<bool>($"SELECT app_delete_campaign({id}) AS \"Value\"").SingleAsync());
+        if (deleted) AnnounceDeleted(id, invitees);
+        return deleted;
+    }
+
+    /// <summary>The users with a pending invite to the campaign, as far as the session's user may read them (the Owner and
+    /// admin read them all). Empty when no announcer is set or the read fails: a lookup never fails the save.</summary>
+    private async Task<List<long>> PendingInviteesAsync(long campaignId)
+    {
+        if (live is null) return [];
+        return await LiveLookup.OrAsync(async () =>
+        {
+            await using var read = await dbf.CreateDbContextAsync();
+            return await read.CampaignMembers.AsNoTracking()
+                .Where(m => m.CampaignId == campaignId && m.Status == MembershipStatus.Invited)
+                .Select(m => m.UserId)
+                .ToListAsync();
+        }, []);
+    }
+
+    private void AnnounceDeleted(long campaignId, List<long> invitees)
+    {
+        live?.CampaignChanged(campaignId, CampaignPart.Deleted);
+        foreach (var invitee in invitees) live?.InvitesChanged(invitee);
     }
 
     /// <summary>A write the database refuses (row-level security) reads as "not allowed", never as an exception.</summary>

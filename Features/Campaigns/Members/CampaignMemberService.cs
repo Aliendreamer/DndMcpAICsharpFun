@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,8 @@ public sealed record MemberView(long UserId, string Username, CampaignRole Role,
 /// Invites, answers, leaving, removal and role changes. Each change is one SECURITY DEFINER database function that checks
 /// the caller itself (and returns a leaving member's heroes and Bastions), so no row of another member is edited directly.
 /// </summary>
-public sealed class CampaignMemberService(IDbContextFactory<AppDbContext> dbf, CampaignAccess access)
+public sealed class CampaignMemberService(
+    IDbContextFactory<AppDbContext> dbf, CampaignAccess access, ILiveAnnouncer? live = null)
 {
     /// <summary>The name shown for a member whose account was purged.</summary>
     public const string FormerMemberLabel = "former member";
@@ -43,7 +45,37 @@ public sealed class CampaignMemberService(IDbContextFactory<AppDbContext> dbf, C
         var answer = await db.Database
             .SqlQuery<string>($"SELECT app_invite_member({campaignId}, {email}, {roleName}) AS \"Value\"")
             .SingleAsync(ct);
-        return Enum.TryParse<InviteResult>(answer, out var result) ? result : InviteResult.NotAllowed;
+        var result = Enum.TryParse<InviteResult>(answer, out var parsed) ? parsed : InviteResult.NotAllowed;
+        if (result is InviteResult.Invited or InviteResult.RoleUpdated)
+            await AnnounceInviteAsync(campaignId, ct);
+        return result;
+    }
+
+    /// <summary>Members changed, and every pending member (the one just invited among them) gets a new invite list. The
+    /// function returns only text, so the invitees are read from the member rows the Owner can see.</summary>
+    private async Task AnnounceInviteAsync(long campaignId, CancellationToken ct)
+    {
+        if (live is null) return;
+        live.CampaignChanged(campaignId, CampaignPart.Members);
+        var pending = await LiveLookup.OrAsync(async () =>
+        {
+            await using var read = await dbf.CreateDbContextAsync(ct);
+            return await read.CampaignMembers.AsNoTracking()
+                .Where(m => m.CampaignId == campaignId && m.Status == MembershipStatus.Invited)
+                .Select(m => m.UserId)
+                .ToListAsync(ct);
+        }, []);
+        foreach (var userId in pending) live.InvitesChanged(userId);
+    }
+
+    /// <summary>A member joined, left or changed role: the member list, the party and the Bastions of the campaign may all
+    /// look different, and the member's own invite list too.</summary>
+    private void AnnounceMemberChange(long campaignId, long memberId)
+    {
+        live?.CampaignChanged(campaignId, CampaignPart.Members);
+        live?.CampaignChanged(campaignId, CampaignPart.Party);
+        live?.CampaignChanged(campaignId, CampaignPart.Bastions);
+        live?.InvitesChanged(memberId);
     }
 
     /// <summary>The caller's own pending invites (campaign, owner and role come from a definer function).</summary>
@@ -66,8 +98,14 @@ public sealed class CampaignMemberService(IDbContextFactory<AppDbContext> dbf, C
     {
         if (!IsCaller(userId)) return false;
         await using var db = await dbf.CreateDbContextAsync(ct);
-        return await db.Database
+        var answered = await db.Database
             .SqlQuery<bool>($"SELECT app_respond_invite({campaignId}, {accept}) AS \"Value\"").SingleAsync(ct);
+        if (answered)
+        {
+            live?.CampaignChanged(campaignId, CampaignPart.Members);
+            live?.InvitesChanged(userId);
+        }
+        return answered;
     }
 
     /// <summary>A member leaves. The Owner cannot. In an archived campaign the frozen hero stays inside.</summary>
@@ -90,9 +128,11 @@ public sealed class CampaignMemberService(IDbContextFactory<AppDbContext> dbf, C
         if (role == CampaignRole.Owner || !IsCaller(ownerId)) return false;
         var roleName = role.ToString();
         await using var db = await dbf.CreateDbContextAsync(ct);
-        return await db.Database
+        var changed = await db.Database
             .SqlQuery<bool>($"SELECT app_change_member_role({campaignId}, {memberId}, {roleName}) AS \"Value\"")
             .SingleAsync(ct);
+        if (changed) AnnounceMemberChange(campaignId, memberId);
+        return changed;
     }
 
     /// <summary>
@@ -121,8 +161,10 @@ public sealed class CampaignMemberService(IDbContextFactory<AppDbContext> dbf, C
     private async Task<bool> ReleaseAsync(long campaignId, long memberId, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
-        return await db.Database
+        var released = await db.Database
             .SqlQuery<bool>($"SELECT app_release_member({campaignId}, {memberId}) AS \"Value\"").SingleAsync(ct);
+        if (released) AnnounceMemberChange(campaignId, memberId);
+        return released;
     }
 
     /// <summary>The database acts for the session's user only, so a different id is refused up front.</summary>

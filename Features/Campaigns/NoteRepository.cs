@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ namespace DndMcpAICsharpFun.Features.Campaigns;
 /// Notes scoped to a campaign. Row-level security decides who reads a note (its author; Dms notes for Owner and Co-DM;
 /// Everyone notes for every role) and only the author, as Owner, Co-DM or Player of a live campaign, writes it.
 /// </summary>
-public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
+public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, ILiveAnnouncer? live = null)
 {
     /// <summary>Who reads a new note unless the author picks otherwise: the DMs for Owner and Co-DM, only the author for a Player.</summary>
     public static NoteVisibility DefaultVisibilityFor(CampaignRole role) =>
@@ -52,6 +53,7 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         {
             return null;
         }
+        live?.CampaignChanged(campaignId, CampaignPart.Notes);
         return note.Id;
     }
 
@@ -62,13 +64,15 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         var now = time.GetUtcNow().UtcDateTime;
         try
         {
-            return await db.Notes
+            var updated = await db.Notes
                 .Where(n => n.Id == id && n.CampaignId == campaignId && n.UserId == userId)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(n => n.Title, title)
                     .SetProperty(n => n.Content, content)
                     .SetProperty(n => n.Visibility, visibility)
                     .SetProperty(n => n.UpdatedAt, now)) > 0;
+            if (updated) live?.CampaignChanged(campaignId, CampaignPart.Notes);
+            return updated;
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
         {
@@ -82,9 +86,11 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         await using var db = await dbf.CreateDbContextAsync();
         try
         {
-            return await db.Notes
+            var deleted = await db.Notes
                 .Where(n => n.Id == id && n.CampaignId == campaignId && n.UserId == userId)
                 .ExecuteDeleteAsync() > 0;
+            if (deleted) live?.CampaignChanged(campaignId, CampaignPart.Notes);
+            return deleted;
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
         {

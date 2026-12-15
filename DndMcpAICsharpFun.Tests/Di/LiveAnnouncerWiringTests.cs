@@ -1,0 +1,59 @@
+using System.Reflection;
+
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Members;
+using DndMcpAICsharpFun.Features.Live;
+
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DndMcpAICsharpFun.Tests.Di;
+
+/// <summary>
+/// Every writer takes the announcer as an optional last parameter, so a wiring mistake would not fail the build: the writer
+/// would silently announce to nobody. This builds the app's own service collection and checks that each one holds the real one.
+/// </summary>
+public sealed class LiveAnnouncerWiringTests
+{
+    public static TheoryData<Type> Writers() => new()
+    {
+        typeof(CampaignRepository),
+        typeof(CampaignMemberService),
+        typeof(HeroRepository),
+        typeof(NoteRepository),
+        typeof(CampaignLogRepository),
+    };
+
+    private static ServiceProvider Build()
+    {
+        var services = FullContainerScopeValidationTests.BuildServiceCollection(
+            FullContainerScopeValidationTests.BuildMinimalConfig());
+        services.AddLiveUpdates();
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+    }
+
+    private static T? HeldOf<T>(object owner)
+    {
+        var fields = owner.GetType()
+            .GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+            .Where(f => f.FieldType == typeof(T))
+            .ToList();
+        return fields.Count == 1 ? (T?)fields[0].GetValue(owner) : default;
+    }
+
+    [Theory]
+    [MemberData(nameof(Writers))]
+    public void TheApp_GivesEveryWriterTheRealAnnouncer(Type writer)
+    {
+        using var root = Build();
+        using var scope = root.CreateScope();
+        var instance = scope.ServiceProvider.GetRequiredService(writer);
+
+        var held = HeldOf<ILiveAnnouncer>(instance);
+
+        held.Should().NotBeNull($"{writer.Name} must hold an announcer, or its saves announce to nobody");
+        held.Should().BeSameAs(root.GetRequiredService<ILiveAnnouncer>());
+        held.Should().BeOfType<LiveAnnouncer>();
+    }
+}
