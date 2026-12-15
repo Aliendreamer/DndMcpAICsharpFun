@@ -26,7 +26,7 @@ Each layer is its own design pass via the openspec workflow.
 
 Create and revoke personal keys on the `/mcp-access` page (nav "MCP access"). A key looks like `dndmcp_...`, is shown once, and goes in the `X-Mcp-Api-Key` header to `http://localhost:5101/mcp`; it acts as its user. The shared `Mcp:ApiKey` still sees the six lookup tools (`search_dnd`, `search_entities`, `list_entities`, `get_entity`, `search_lore`, `search_web`); a personal key sees those plus the chat's 14 companion tools (20 in all).
 
-`edition` is exactly the string `"2014"` or `"2024"`. It is required on the core-book tools (an owned `campaignId`, or a `heroSnapshotId`'s campaign, can supply it) and optional on `ask_setting_lore`, `search_lore`, `get_entity`, `search_web` and `plan_downtime` (2014-only sources); an explicit `edition` always wins over an owned campaign's, which only fills a missing one; a missing or invalid value returns a tool error. Revoking a key takes effect on the next request, even mid-session. Examples are in `DndMcpAICsharpFun.http`.
+`edition` is exactly the string `"2014"` or `"2024"`. It is required on the core-book tools (a `campaignId` you run or play in, or a `heroSnapshotId`'s campaign, can supply it) and optional on `ask_setting_lore`, `search_lore`, `get_entity`, `search_web` and `plan_downtime` (2014-only sources); an explicit `edition` always wins over the campaign's, which only fills a missing one; a missing or invalid value returns a tool error. Revoking a key takes effect on the next request, even mid-session. Examples are in `DndMcpAICsharpFun.http`.
 
 ## Architecture
 
@@ -248,6 +248,10 @@ Admins only: **Admin ▸ Eval** (`/admin/eval`) shows the history (the old `/qua
 ### Heroes that follow a build
 
 A hero can follow one curated build of its edition: pick it on **New practice hero** (or **Make a hero from this build** on `/builds`), or **Link a build** on the hero page after a compare step. Each build row may list allowed subclasses and ASI/feat entries (`feat:War Caster`, `CHA+2`, or a split written with a bar, `CHA+1|CON+1`; first = default), validated against the edition's options; the level-up wizard pre-fills them, shows the row's text, and asks to confirm an off-build class, subclass or ASI/feat. Hero cards and the hero page show **On build** or **Off build since level N**, always computed from the build's current version (`BuildDrift`, `BuildFollowService` in `Features/PopularBuilds`). The seeder fills the curated builds' picks once per build (`SeededBuildSlugs.PicksSeededAt`); admin edits are never overwritten.
+
+### Campaign members
+
+The person who creates a campaign is its **Owner (DM)**. On the campaign's **Members** tab the Owner invites another user by their exact email and picks a role: **Co-DM**, **Player** or **Viewer** (20 invite attempts an hour). The invite appears on the invitee's **Campaigns ▸ Invites** tab to accept or decline. Players bring their own heroes and Bastions with **+ Add hero** / **+ Add Bastion** (or **Create a new hero** with the campaign pre-selected); they edit only their own, while the Owner and Co-DM run fights, notes and Bastion turns. Notes are **Private**, **DMs** or **Everyone**. A campaign can be made **public**: every signed-in user can then read its party and shared notes from **Campaigns ▸ Public campaigns**. Members may leave; the Owner can remove members and change roles. When an owner's account is purged, a campaign with other members is **archived** and frozen; admins can delete it after a year. Access is enforced in Postgres with row-level security (the app connects as the `dnd_app` login, `DND_APP_PASSWORD` in `.env`).
 
 ### Admin — Book Management
 
