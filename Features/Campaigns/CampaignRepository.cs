@@ -197,6 +197,16 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsesBastions, uses)) > 0);
     }
 
+    /// <summary>Makes the campaign public or private. Owner of a live campaign only; false otherwise. Members see the
+    /// public notice for as long as the flag is set (derived from <see cref="Campaign.IsPublic"/>, nothing stored).</summary>
+    public async Task<bool> SetPublicAsync(long id, long ownerId, bool isPublic)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        return await GuardedAsync(async () => await db.Campaigns
+            .Where(c => c.Id == id && c.UserId == ownerId && c.ArchivedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.IsPublic, isPublic)) > 0);
+    }
+
     /// <summary>Deletes the campaign through <c>app_delete_campaign</c>: other members' heroes return to them as practice
     /// heroes, their Bastions are unassigned, the rest goes. Owner of a live campaign only; false otherwise.</summary>
     public async Task<bool> DeleteAsync(long id, long userId)

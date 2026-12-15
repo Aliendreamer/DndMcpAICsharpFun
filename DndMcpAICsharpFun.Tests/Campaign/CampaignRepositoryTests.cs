@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -209,6 +210,78 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         await using var db = pg.NewContext();
         (await db.Campaigns.SingleAsync(x => x.Id == c, TestContext.Current.CancellationToken)).Setting.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Owner_makes_campaign_public_then_stranger_reads_party()
+    {
+        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
+        {
+            var hero = await _heroes.CreatePracticeAsync(CampaignAccessWorld.OwnerId, "Party", DndVersion.Edition2014, new CharacterSheet());
+            await _heroes.MoveToCampaignAsync(hero, c, CampaignAccessWorld.OwnerId);
+        }
+
+        using (pg.Session.RunAsUser(CampaignAccessWorld.StrangerId))
+            (await _repo.GetByIdAsync(c, CampaignAccessWorld.StrangerId)).Should().BeNull();
+
+        using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
+            (await _repo.SetPublicAsync(c, CampaignAccessWorld.OwnerId, true)).Should().BeTrue();
+
+        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.StrangerId);
+        (await _repo.GetByIdAsync(c, CampaignAccessWorld.StrangerId)).Should().NotBeNull();
+        (await _heroes.GetByCampaignAsync(c, CampaignAccessWorld.StrangerId)).Should().ContainSingle(h => h.Name == "Party");
+    }
+
+    [Fact]
+    public async Task Stranger_reads_no_members_no_dms_notes()
+    {
+        var c = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Open", isPublic: true);
+        await pg.MemberAsync(c, CampaignAccessWorld.PlayerId, CampaignRole.Player);
+        var notes = new NoteRepository(new TestDb(pg), TimeProvider.System);
+        using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
+        {
+            await notes.CreateAsync(CampaignAccessWorld.OwnerId, c, "dm", "secret", NoteVisibility.Dms);
+            await notes.CreateAsync(CampaignAccessWorld.OwnerId, c, "mine", "secret", NoteVisibility.Private);
+            await notes.CreateAsync(CampaignAccessWorld.OwnerId, c, "shared", "hello", NoteVisibility.Everyone);
+        }
+
+        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.StrangerId);
+        (await notes.GetByCampaignAsync(c, CampaignAccessWorld.StrangerId)).Select(n => n.Title).Should().Equal("shared");
+        await using var db = await ((IDbContextFactory<AppDbContext>)new TestDb(pg)).CreateDbContextAsync(TestContext.Current.CancellationToken);
+        (await db.CampaignMembers.Where(m => m.CampaignId == c).ToListAsync(TestContext.Current.CancellationToken)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Making_private_hides_it_again()
+    {
+        var c = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Open", isPublic: true);
+
+        using (pg.Session.RunAsUser(CampaignAccessWorld.StrangerId))
+            (await _repo.GetByIdAsync(c, CampaignAccessWorld.StrangerId)).Should().NotBeNull();
+
+        using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
+            (await _repo.SetPublicAsync(c, CampaignAccessWorld.OwnerId, false)).Should().BeTrue();
+
+        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.StrangerId);
+        (await _repo.GetByIdAsync(c, CampaignAccessWorld.StrangerId)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task CoDm_cannot_change_visibility()
+    {
+        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+
+        using (pg.Session.RunAsUser(CampaignAccessWorld.CoDmId))
+            (await _repo.SetPublicAsync(c, CampaignAccessWorld.CoDmId, true)).Should().BeFalse();
+
+        var archived = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: true);
+        using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
+            (await _repo.SetPublicAsync(archived, CampaignAccessWorld.OwnerId, true)).Should().BeFalse();
+
+        await using var db = pg.NewContext();
+        (await db.Campaigns.SingleAsync(x => x.Id == c, TestContext.Current.CancellationToken)).IsPublic.Should().BeFalse();
+        (await db.Campaigns.SingleAsync(x => x.Id == archived, TestContext.Current.CancellationToken)).IsPublic.Should().BeFalse();
     }
 
     [Fact]
