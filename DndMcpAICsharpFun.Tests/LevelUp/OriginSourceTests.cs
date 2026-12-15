@@ -43,6 +43,25 @@ public sealed class OriginSourceTests
     }
 
     [Fact]
+    public async Task Lookups_NeverUseTheEmbeddingModel()
+    {
+        var store = new FakeLevelUpRetrieval();
+        var ed = DndVersion.Edition2014.ToString();
+        store.Add(EntityType.Race, "Elf", ed, "{}");
+        store.Add(EntityType.Subrace, "High Elf", ed, """{"raceName":"Elf"}""");
+        store.Add(EntityType.Background, "Acolyte", ed, "{}");
+        var o = new RetrievalOriginData(store);
+
+        (await o.GetSpeciesAsync("elf", DndVersion.Edition2014, Ct)).Should().NotBeNull();
+        (await o.SubraceNamesAsync("Elf", Ct)).Should().Equal("High Elf");
+        (await o.GetSubraceAsync("High Elf", "Elf", Ct)).Should().NotBeNull();
+        (await o.GetBackgroundAsync("Acolyte", DndVersion.Edition2014, Ct)).Should().NotBeNull();
+
+        store.ListCalls.Should().Be(4);
+        store.EmbeddingCalls.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Background_WithASource_IsThatBooksEntry()
     {
         var o = Origins();

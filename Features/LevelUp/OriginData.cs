@@ -70,27 +70,35 @@ public interface IOriginData
 
 public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOriginData
 {
-    private const int LookupTopK = 20;
-
     // Racial entries that describe the species but are not traits a sheet should list.
     private static readonly HashSet<string> NotTraits = new(
         ["Age", "Size", "Speed", "Alignment", "Language", "Languages", "Creature Type", "Ability Score Increase",
          "Ability Score Increases"], StringComparer.OrdinalIgnoreCase);
 
-    private static EntitySearchQuery Query(string text, EntityType type, string edition, int topK) =>
-        new(text, type, null, edition, null, null, null, null, null, null, null, topK);
+    // The pages know the exact name, so these are plain filtered listings: no text search, no embedding model to wait for.
+    private async Task<IEnumerable<EntityEnvelope>> AllAsync(EntityType type, DndVersion edition, CancellationToken ct)
+    {
+        var ed = edition.ToString();
+        var all = await retrieval.ListFullAsync(new("", type, null, ed, null, null, null, null, null, null, null, 0), ct);
+        return all.Where(e => string.Equals(e.Edition, ed, StringComparison.OrdinalIgnoreCase));
+    }
 
-    // Same-named entries exist in several books (a book's own Aarakocra): with a source the hit of that book is the
-    // one, and none else; without a source the first hit of the name is taken.
-    private async Task<EntityDiagnosticResult?> FindAsync(
+    private static bool IsNamed(EntityEnvelope e, string name) =>
+        string.Equals(e.Name, name.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsOfSpecies(EntityEnvelope e, string species) =>
+        e.Fields.ValueKind == JsonValueKind.Object && e.Fields.TryGetProperty("raceName", out var race)
+        && race.ValueKind == JsonValueKind.String
+        && string.Equals(race.GetString(), species, StringComparison.OrdinalIgnoreCase);
+
+    // Same-named entries exist in several books (a book's own Aarakocra): with a source the entry of that book is the
+    // one, and none else; without a source the first entry of the name is taken.
+    private async Task<EntityEnvelope?> FindAsync(
         string name, EntityType type, DndVersion edition, string? source, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
-        var ed = edition.ToString();
-        var hits = await retrieval.SearchDiagnosticAsync(Query(name, type, ed, LookupTopK), ct);
-        return hits.FirstOrDefault(h => string.Equals(h.Name, name, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(h.Edition, ed, StringComparison.OrdinalIgnoreCase)
-            && (string.IsNullOrWhiteSpace(source) || string.Equals(h.SourceBook, source.Trim(), StringComparison.OrdinalIgnoreCase)));
+        return (await AllAsync(type, edition, ct)).FirstOrDefault(e => IsNamed(e, name)
+            && (string.IsNullOrWhiteSpace(source) || string.Equals(e.SourceBook, source.Trim(), StringComparison.OrdinalIgnoreCase)));
     }
 
     public async Task<SpeciesInfo?> GetSpeciesAsync(string name, DndVersion edition, CancellationToken ct, string? source = null)
@@ -102,15 +110,9 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
     public async Task<IReadOnlyList<string>> SubraceNamesAsync(string species, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(species)) return [];
-        var hits = await retrieval.SearchDiagnosticAsync(
-            Query(species, EntityType.Subrace, DndVersion.Edition2014.ToString(), 50), ct);
-        return [.. hits
-            .Where(h => string.Equals(h.Edition, DndVersion.Edition2014.ToString(), StringComparison.OrdinalIgnoreCase)
-                && h.Fields.ValueKind == JsonValueKind.Object
-                && h.Fields.TryGetProperty("raceName", out var race)
-                && race.ValueKind == JsonValueKind.String
-                && string.Equals(race.GetString(), species, StringComparison.OrdinalIgnoreCase))
-            .Select(h => h.Name)
+        return [.. (await AllAsync(EntityType.Subrace, DndVersion.Edition2014, ct))
+            .Where(e => IsOfSpecies(e, species))
+            .Select(e => e.Name)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)];
     }
@@ -118,13 +120,8 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
     public async Task<SpeciesInfo?> GetSubraceAsync(string name, string species, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
-        var ed = DndVersion.Edition2014.ToString();
-        var hits = await retrieval.SearchDiagnosticAsync(Query(name, EntityType.Subrace, ed, LookupTopK), ct);
-        var hit = hits.FirstOrDefault(h => string.Equals(h.Name, name, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(h.Edition, ed, StringComparison.OrdinalIgnoreCase)
-            && h.Fields.ValueKind == JsonValueKind.Object
-            && h.Fields.TryGetProperty("raceName", out var race)
-            && string.Equals(race.GetString(), species, StringComparison.OrdinalIgnoreCase));
+        var hit = (await AllAsync(EntityType.Subrace, DndVersion.Edition2014, ct))
+            .FirstOrDefault(e => IsNamed(e, name) && IsOfSpecies(e, species));
         return hit is null ? null : ParseSpecies(hit.Name, hit.Fields);
     }
 
