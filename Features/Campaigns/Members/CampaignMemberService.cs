@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DndMcpAICsharpFun.Features.Campaigns.Members;
 
-public enum InviteResult { Invited, RoleUpdated, NoSuchAccount, NotAllowed }
+public enum InviteResult { Invited, RoleUpdated, NoSuchAccount, NotAllowed, TooManyAttempts }
 
 public sealed record PendingInvite(
     long CampaignId, string CampaignName, string OwnerUsername, CampaignRole Role, bool IsPublic, DateTime InvitedAt);
@@ -19,7 +19,18 @@ public sealed record MemberView(long UserId, string Username, CampaignRole Role,
 /// </summary>
 public sealed class CampaignMemberService(IDbContextFactory<AppDbContext> dbf, CampaignAccess access)
 {
-    /// <summary>Owner only. The email is matched exactly (trimmed, any case) against active accounts; every miss reads alike.</summary>
+    /// <summary>The line to show the Owner for an invite result.</summary>
+    public static string Describe(InviteResult result) => result switch
+    {
+        InviteResult.Invited => "Invite sent.",
+        InviteResult.RoleUpdated => "Role updated.",
+        InviteResult.NoSuchAccount => "No active account has that email.",
+        InviteResult.NotAllowed => "You can't invite to this campaign.",
+        InviteResult.TooManyAttempts => "Too many invites in the last hour — try again later.",
+        _ => throw new ArgumentOutOfRangeException(nameof(result)),
+    };
+
+    /// <summary>Owner only, 20 attempts per rolling hour (misses count). The email is matched exactly (trimmed, any case) against active accounts; every miss reads alike.</summary>
     public async Task<InviteResult> InviteAsync(long campaignId, long ownerId, string email, CampaignRole role, CancellationToken ct)
     {
         if (role == CampaignRole.Owner || string.IsNullOrWhiteSpace(email)) return InviteResult.NotAllowed;

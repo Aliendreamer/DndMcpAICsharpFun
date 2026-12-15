@@ -389,4 +389,189 @@ public sealed class CampaignMemberServiceTests(PostgresFixture pg) : IAsyncLifet
         using (pg.Session.RunAsUser(StrangerId))
             (await Service().InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.NotAllowed);
     }
+
+    // ---- fix round 1 ----
+
+    private async Task<bool> RawInsertMemberAsync(long asUser, long campaign, long member, string role)
+    {
+        using var _ = pg.Session.RunAsUser(asUser);
+        await using var db = new TestDb(pg).CreateDbContext();
+        try
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO "CampaignMembers" ("CampaignId", "UserId", "Role", "Status", "InvitedAt")
+                VALUES ({campaign}, {member}, {role}, 'Accepted', now())
+                """, Ct);
+            return true;
+        }
+        catch (Npgsql.PostgresException e) when (e.SqlState == Npgsql.PostgresErrorCodes.InsufficientPrivilege)
+        {
+            return false;
+        }
+    }
+
+    [Fact]
+    public async Task Raw_member_inserts_are_refused_except_the_creators_own_owner_row()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+
+        // A stranger: an Owner row or any row, for themselves or someone else, into another's campaign.
+        (await RawInsertMemberAsync(StrangerId, c, StrangerId, "Owner")).Should().BeFalse();
+        (await RawInsertMemberAsync(StrangerId, c, StrangerId, "Player")).Should().BeFalse();
+        (await RawInsertMemberAsync(StrangerId, c, InviteeId, "Owner")).Should().BeFalse();
+        // A Co-DM and a Player into their own campaign.
+        (await RawInsertMemberAsync(CoDmId, c, InviteeId, "Player")).Should().BeFalse();
+        (await RawInsertMemberAsync(CoDmId, c, CoDmId, "Owner")).Should().BeFalse();
+        (await RawInsertMemberAsync(PlayerId, c, InviteeId, "Player")).Should().BeFalse();
+        (await RawInsertMemberAsync(PlayerId, c, PlayerId, "Owner")).Should().BeFalse();
+        // Even the Owner cannot add members directly.
+        (await RawInsertMemberAsync(OwnerId, c, InviteeId, "Player")).Should().BeFalse();
+
+        await using (var check = pg.NewContext())
+            (await check.CampaignMembers.CountAsync(m => m.CampaignId == c, Ct)).Should().Be(4);
+
+        // The real creator path: a user creates a campaign, then its Owner row.
+        long created;
+        using (pg.Session.RunAsUser(InviteeId))
+        {
+            await using var db = new TestDb(pg).CreateDbContext();
+            var campaign = new DndMcpAICsharpFun.Domain.Campaign(0, InviteeId, "Mine", "", DateTime.UtcNow, null, DndVersion.Edition2014, []);
+            db.Campaigns.Add(campaign);
+            await db.SaveChangesAsync(Ct);
+            db.CampaignMembers.Add(new CampaignMember
+            {
+                CampaignId = campaign.Id, UserId = InviteeId, Role = CampaignRole.Owner,
+                Status = MembershipStatus.Accepted, InvitedAt = DateTime.UtcNow, RespondedAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync(Ct);
+            created = campaign.Id;
+        }
+
+        (await RowAsync(created, InviteeId))!.Role.Should().Be(CampaignRole.Owner);
+    }
+
+    [Fact]
+    public async Task An_invite_to_an_archived_campaign_is_not_listed()
+    {
+        var live = await pg.CampaignAsync(OwnerId, "Live");
+        var old = await pg.CampaignAsync(OwnerId, "Old", archivedAt: DateTime.UtcNow);
+        await pg.MemberAsync(live, InviteeId, CampaignRole.Player, MembershipStatus.Invited);
+        await pg.MemberAsync(old, InviteeId, CampaignRole.Player, MembershipStatus.Invited);
+
+        using (pg.Session.RunAsUser(InviteeId))
+            (await Service().PendingAsync(InviteeId, Ct)).Should().ContainSingle().Which.CampaignId.Should().Be(live);
+    }
+
+    [Fact]
+    public async Task Inviting_yourself_is_NoSuchAccount()
+    {
+        var c = await pg.CampaignAsync(OwnerId);
+
+        using (pg.Session.RunAsUser(OwnerId))
+            (await Service().InviteAsync(c, OwnerId, "user1@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.NoSuchAccount);
+    }
+
+    [Fact]
+    public async Task An_email_shared_by_two_active_accounts_is_NoSuchAccount()
+    {
+        var c = await pg.CampaignAsync(OwnerId);
+        await SetUserAsync(CoDmId, u => u with { Email = "user7@example.com" });
+
+        using (pg.Session.RunAsUser(OwnerId))
+            (await Service().InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.NoSuchAccount);
+    }
+
+    [Fact]
+    public async Task Two_simultaneous_invites_of_the_same_person_do_not_clash()
+    {
+        var c = await pg.CampaignAsync(OwnerId);
+
+        InviteResult[] results;
+        using (pg.Session.RunAsUser(OwnerId))
+        {
+            var svc = Service();
+            results = await Task.WhenAll(
+                svc.InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.Player, Ct),
+                svc.InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.CoDm, Ct));
+        }
+
+        results.Should().BeEquivalentTo([InviteResult.Invited, InviteResult.RoleUpdated]);
+        await using var db = pg.NewContext();
+        (await db.CampaignMembers.CountAsync(m => m.CampaignId == c && m.UserId == InviteeId, Ct)).Should().Be(1);
+    }
+
+    private async Task BackdateAttemptsAsync(long user, int count, TimeSpan age)
+    {
+        await using var db = pg.NewContext();
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "InviteAttempts" ("UserId", "AttemptedAt")
+            SELECT {user}, now() - {age} FROM generate_series(1, {count})
+            """, Ct);
+    }
+
+    [Fact]
+    public async Task The_21st_invite_attempt_in_an_hour_is_refused_even_for_misses()
+    {
+        var c = await pg.CampaignAsync(OwnerId);
+
+        using (pg.Session.RunAsUser(OwnerId))
+        {
+            var svc = Service();
+            for (var i = 0; i < 20; i++)
+                (await svc.InviteAsync(c, OwnerId, $"nobody{i}@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.NoSuchAccount);
+
+            (await svc.InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.TooManyAttempts);
+        }
+
+        (await RowAsync(c, InviteeId)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Attempts_older_than_an_hour_do_not_count()
+    {
+        var c = await pg.CampaignAsync(OwnerId);
+        await BackdateAttemptsAsync(OwnerId, 20, TimeSpan.FromMinutes(61));
+
+        using (pg.Session.RunAsUser(OwnerId))
+            (await Service().InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.Invited);
+    }
+
+    [Fact]
+    public async Task Refused_callers_do_not_use_up_attempts_and_the_runtime_role_cannot_read_them()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+
+        using (pg.Session.RunAsUser(PlayerId))
+            for (var i = 0; i < 25; i++)
+                (await Service().InviteAsync(c, PlayerId, "user7@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.NotAllowed);
+
+        using (pg.Session.RunAsUser(OwnerId))
+        {
+            await using var db = new TestDb(pg).CreateDbContext();
+            var act = async () => await db.Database.SqlQuery<long>($"SELECT count(*) AS \"Value\" FROM \"InviteAttempts\"").SingleAsync(Ct);
+            (await act.Should().ThrowAsync<Npgsql.PostgresException>()).Which.SqlState.Should().Be(Npgsql.PostgresErrorCodes.InsufficientPrivilege);
+        }
+
+        await using var owner = pg.NewContext();
+        (await owner.Database.SqlQuery<long>($"SELECT count(*) AS \"Value\" FROM \"InviteAttempts\"").SingleAsync(Ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Deleting_a_user_deletes_their_attempts()
+    {
+        await BackdateAttemptsAsync(InviteeId, 3, TimeSpan.FromMinutes(5));
+
+        await using var db = pg.NewContext();
+        await db.Users.Where(u => u.Id == InviteeId).ExecuteDeleteAsync(Ct);
+
+        (await db.Database.SqlQuery<long>($"SELECT count(*) AS \"Value\" FROM \"InviteAttempts\"").SingleAsync(Ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public void Every_invite_result_has_a_message_and_the_cap_message_is_the_agreed_text()
+    {
+        foreach (var result in Enum.GetValues<InviteResult>())
+            CampaignMemberService.Describe(result).Should().NotBeNullOrWhiteSpace();
+        CampaignMemberService.Describe(InviteResult.TooManyAttempts).Should().Be("Too many invites in the last hour — try again later.");
+    }
 }
