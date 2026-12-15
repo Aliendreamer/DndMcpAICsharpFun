@@ -13,13 +13,16 @@ public sealed class PostgresOptions
     public string Username { get; set; } = "dnd";
     public string Password { get; set; } = "dnd";
 
-    /// <summary>The runtime login (row-level security applies to it). No default password: startup fails when empty.</summary>
+    /// <summary>The runtime login (row-level security applies to it). Uses the same password as the owner login
+    /// unless <see cref="AppPassword"/> is set.</summary>
     public string AppUser { get; set; } = "dnd_app";
     public string AppPassword { get; set; } = "";
 
+    public string EffectiveAppPassword => string.IsNullOrWhiteSpace(AppPassword) ? Password : AppPassword;
+
     public string ConnectionString() => Build(Username, Password);
 
-    public string AppConnectionString() => Build(AppUser, AppPassword);
+    public string AppConnectionString() => Build(AppUser, EffectiveAppPassword);
 
     // The builder quotes values, so a password containing ';' or '=' cannot break the string.
     private string Build(string user, string password) =>

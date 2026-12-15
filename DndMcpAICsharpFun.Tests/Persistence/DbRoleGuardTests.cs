@@ -42,10 +42,8 @@ public sealed class DbRoleGuardTests(PostgresFixture pg)
     [Fact]
     public void Settings_check_needs_no_database()
     {
-        var empty = new DndMcpAICsharpFun.Infrastructure.Postgres.PostgresOptions { AppPassword = "" };
         var same = new DndMcpAICsharpFun.Infrastructure.Postgres.PostgresOptions { AppUser = "dnd", AppPassword = "x" };
 
-        ((Action)(() => DbRoleGuard.EnsureSettings(empty))).Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("Postgres__AppPassword");
         ((Action)(() => DbRoleGuard.EnsureSettings(same))).Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("Postgres__AppUser");
     }
 
@@ -58,11 +56,12 @@ public sealed class DbRoleGuardTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Refuses_empty_app_password()
+    public void Empty_app_password_uses_the_owner_password()
     {
-        var act = () => DbRoleGuard.EnsureSafeAsync(pg.OptionsFor(PostgresFixture.AppRole, ""), Ct);
+        var o = new DndMcpAICsharpFun.Infrastructure.Postgres.PostgresOptions { Password = "owner-pw", AppPassword = "" };
 
-        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("Postgres__AppPassword");
+        ((Action)(() => DbRoleGuard.EnsureSettings(o))).Should().NotThrow();
+        new Npgsql.NpgsqlConnectionStringBuilder(o.AppConnectionString()).Password.Should().Be("owner-pw");
     }
 
     [Fact]

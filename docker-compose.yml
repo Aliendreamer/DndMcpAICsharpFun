@@ -35,7 +35,6 @@ services:
       - OpenTelemetry__OtlpEndpoint=http://otel-collector:4317
       - Postgres__Password=${POSTGRES_PASSWORD:-dnd}
       - Postgres__AppUser=dnd_app
-      - Postgres__AppPassword=${DND_APP_PASSWORD:?set DND_APP_PASSWORD}
       # Login cookies survive rebuilds: Data Protection keys live on a named volume, not in the container.
       - DataProtection__KeysPath=/dp-keys
       # Keycloak client secret comes from .env (DND_KEYCLOAK_CLIENT_SECRET) and must match the dnd-web client secret in the realm.

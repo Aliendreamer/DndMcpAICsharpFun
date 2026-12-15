@@ -10,9 +10,6 @@ public static class DbRoleGuard
     /// <summary>The settings checks that need no database; run them before migrating so bad settings fail clearly.</summary>
     public static void EnsureSettings(PostgresOptions options)
     {
-        if (string.IsNullOrWhiteSpace(options.AppPassword))
-            throw new InvalidOperationException(
-                "Postgres__AppPassword must be set: the app runs as its own database login (Postgres__AppUser).");
         if (string.Equals(options.AppUser, options.Username, StringComparison.Ordinal))
             throw new InvalidOperationException(
                 $"Postgres__AppUser '{options.AppUser}' is the owner login; table owners bypass row-level security. " +

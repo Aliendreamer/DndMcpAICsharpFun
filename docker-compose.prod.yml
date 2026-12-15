@@ -29,7 +29,6 @@ services:
       - Postgres__Host=postgres
       - Postgres__Password=${POSTGRES_PASSWORD}
       - Postgres__AppUser=dnd_app
-      - Postgres__AppPassword=${DND_APP_PASSWORD:?set DND_APP_PASSWORD}
     volumes:
       # 5etools data is required for import/backfill/enrichment; without it those paths silently
       # no-op (COR-23). Mount the repo's 5etools/ read-only into the image's expected location.
