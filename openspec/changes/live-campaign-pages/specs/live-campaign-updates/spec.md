@@ -78,7 +78,7 @@ saying why.
 #### Scenario: Removed from a private campaign
 
 - **WHEN** the Owner removes a player who has the Game table open
-- **THEN** the player's page goes to the Campaigns page and says they are no longer in that campaign
+- **THEN** the player's page goes to the Campaigns page and says they can no longer see that campaign
 
 #### Scenario: Player becomes Viewer
 

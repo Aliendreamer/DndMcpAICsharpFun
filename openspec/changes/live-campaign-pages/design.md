@@ -46,11 +46,12 @@ Claude had recommended A; the owner chose B.
    connection does not pass through `DbSessionMiddleware` for each call.
 4. **Losing access also leaves the group.** The server keeps the list of open connections per campaign. On a Members,
    Settings or Deleted change it sends the message first, then checks each connection's user again and takes out those
-   who can't see the campaign. A disabled or deleted user's connections are closed within a minute, as their pages are.
+   who can't see the campaign. A join checks access once more after joining, so a removal at that moment is caught.
+   A disabled or deleted user's connections are closed within a minute, as their pages are.
 5. **The browser listens and tells the page.** One script in `wwwroot` holds a single hub connection per browser tab,
    shared by the page and the menu, and calls the page through a `DotNetObjectReference` (as the book reader does).
    Those calls are inbound circuit activity, so `DbSessionCircuitHandler` already gives each reload the page's own
-   user. No other user's identity is ever in play. A test proves it.
+   user. No other user's identity is ever in play. The live check proves it with a DM and a player.
 6. **The SignalR client is a file in the repo:** `@microsoft/signalr` 11.0.0 (`signalr.min.js`) copied into `wwwroot`,
    so the app still works offline and needs no CDN.
 7. **Announce after the save commits, in the repository or service that saved,** and only when something changed. A
