@@ -118,9 +118,7 @@ public sealed class CombatRepository(
     {
         if (!await CanRunAsync(campaignId, userId)) return 0;
         await using var db = await dbf.CreateDbContextAsync();
-        var owns = await db.Combats
-            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId);
-        if (!owns) return 0;
+        if (!await IsActiveAsync(db, combatId, campaignId)) return 0;
 
         combatant.CombatId = combatId;
         combatant.AddedOrder = (await db.Combatants
@@ -132,26 +130,74 @@ public sealed class CombatRepository(
         return combatant.Id;
     }
 
-    public async Task UpdateCombatantAsync(
-        long combatantId, long combatId, long campaignId, long userId,
-        int currentHp, int? initiativeRoll, int initiativeModifier, IReadOnlyList<ConditionTimer> conditions)
+    public async Task SetInitiativeAsync(long combatantId, long combatId, long campaignId, long userId, int? roll)
     {
         if (!await CanRunAsync(campaignId, userId)) return;
         await using var db = await dbf.CreateDbContextAsync();
-        var owns = await db.Combats
-            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId);
-        if (!owns) return;
+        if (!await IsActiveAsync(db, combatId, campaignId)) return;
 
-        var conditionsJson = CombatantConditions.Serialize(conditions);
+        // Only the roll: HP and conditions another DM changed meanwhile stay as they are.
         var updated = await db.Combatants
             .Where(x => x.Id == combatantId && x.CombatId == combatId)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(x => x.CurrentHp, currentHp)
-                .SetProperty(x => x.InitiativeRoll, initiativeRoll)
-                .SetProperty(x => x.InitiativeModifier, initiativeModifier)
-                .SetProperty(x => x.ConditionsJson, conditionsJson));
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.InitiativeRoll, roll));
         if (updated > 0) Announce(campaignId);
     }
+
+    /// <summary>Puts a condition on, or takes it off, the conditions the database holds now.</summary>
+    public Task ToggleConditionAsync(long combatantId, long combatId, long campaignId, long userId, Condition condition) =>
+        ChangeConditionsAsync(combatantId, combatId, campaignId, userId, timers =>
+        {
+            var existing = timers.FirstOrDefault(t => t.Condition == condition);
+            if (existing is not null) timers.Remove(existing);
+            else timers.Add(new ConditionTimer(condition, null));
+        });
+
+    /// <summary>Sets the rounds of one condition the combatant has now; a condition that is gone is not brought back.</summary>
+    public Task SetConditionRoundsAsync(
+        long combatantId, long combatId, long campaignId, long userId, Condition condition, int? rounds) =>
+        ChangeConditionsAsync(combatantId, combatId, campaignId, userId, timers =>
+        {
+            for (var i = 0; i < timers.Count; i++)
+                if (timers[i].Condition == condition) timers[i] = timers[i] with { RoundsRemaining = rounds };
+        });
+
+    // Read the conditions, change them, and write only if the column still holds what was read (compare and swap); if
+    // another change got in between, read again. No change is lost and HP and initiative are never written.
+    private async Task ChangeConditionsAsync(
+        long combatantId, long combatId, long campaignId, long userId, Action<List<ConditionTimer>> change)
+    {
+        if (!await CanRunAsync(campaignId, userId)) return;
+        await using var db = await dbf.CreateDbContextAsync();
+        if (!await IsActiveAsync(db, combatId, campaignId)) return;
+
+        const int attempts = 50;
+        for (var attempt = 0; attempt < attempts; attempt++)
+        {
+            var held = await db.Combatants.AsNoTracking()
+                .Where(x => x.Id == combatantId && x.CombatId == combatId)
+                .Select(x => x.ConditionsJson)
+                .FirstOrDefaultAsync();
+            if (held is null) return;
+
+            var timers = CombatantConditions.Deserialize(held).ToList();
+            change(timers);
+            var next = CombatantConditions.Serialize(timers);
+            if (next == held) return;
+
+            var updated = await db.Combatants
+                .Where(x => x.Id == combatantId && x.CombatId == combatId && x.ConditionsJson == held)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ConditionsJson, next));
+            if (updated > 0)
+            {
+                Announce(campaignId);
+                return;
+            }
+        }
+        throw new InvalidOperationException("The conditions kept changing; the change was not saved.");
+    }
+
+    private static Task<bool> IsActiveAsync(AppDbContext db, long combatId, long campaignId) =>
+        db.Combats.AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId && c.Status == CombatStatus.Active);
 
     /// <summary>
     /// Hit (negative) or heal (positive): applied to the HP the database holds now, not to the HP a screen showed earlier,
@@ -161,9 +207,7 @@ public sealed class CombatRepository(
     {
         if (!await CanRunAsync(campaignId, userId)) return;
         await using var db = await dbf.CreateDbContextAsync();
-        var owns = await db.Combats
-            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId);
-        if (!owns) return;
+        if (!await IsActiveAsync(db, combatId, campaignId)) return;
 
         var updated = await db.Combatants
             .Where(x => x.Id == combatantId && x.CombatId == combatId)
@@ -178,9 +222,7 @@ public sealed class CombatRepository(
         if (!await CanRunAsync(campaignId, userId)) return;
         if (maxHp < 0) maxHp = 0;
         await using var db = await dbf.CreateDbContextAsync();
-        var owns = await db.Combats
-            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId);
-        if (!owns) return;
+        if (!await IsActiveAsync(db, combatId, campaignId)) return;
 
         var combatant = await db.Combatants.FirstOrDefaultAsync(x => x.Id == combatantId && x.CombatId == combatId);
         if (combatant is null) return;
@@ -195,9 +237,7 @@ public sealed class CombatRepository(
     {
         if (!await CanRunAsync(campaignId, userId)) return;
         await using var db = await dbf.CreateDbContextAsync();
-        var owns = await db.Combats
-            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId);
-        if (!owns) return;
+        if (!await IsActiveAsync(db, combatId, campaignId)) return;
 
         // Re-anchor the current turn (if we're removing the acting combatant) and delete the combatant
         // atomically. The production context uses EnableRetryOnFailure, so wrap in the execution strategy;
@@ -304,9 +344,7 @@ public sealed class CombatRepository(
     {
         if (!await CanRunAsync(campaignId, userId)) return;
         await using var db = await dbf.CreateDbContextAsync();
-        var owns = await db.Combats
-            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId);
-        if (!owns) return;
+        if (!await IsActiveAsync(db, combatId, campaignId)) return;
 
         var combatants = await db.Combatants.Where(x => x.CombatId == combatId).ToListAsync(); // tracked
         var ordered = CombatantOrder.Sort(combatants);

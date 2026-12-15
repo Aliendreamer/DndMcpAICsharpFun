@@ -499,6 +499,7 @@ else
         _liveError = null;
         _notice.Clear();
         _reads.Supersede(); // a live read of what was shown before is stale
+        _liveApplied = null;
         if (idChanged)
         {
             _ctx = null;
@@ -523,7 +524,9 @@ else
                 if (id != Id) return;
             }
             // A live read that started after this load and finished first is newer: the editor starts from it.
-            if (!_reads.Accept(ticket) && _ctx is not null) ctx = _ctx;
+            // Only when that read was applied: one that only raised the notice left the page's old copy (with cancelled
+            // picks) behind, and this load is the right one.
+            if (!_reads.Accept(ticket) && _liveApplied is not null) ctx = _liveApplied;
             ApplyPermissions(ctx, campaign);
             _ctx = ctx;
             _editMode = Edit && _canEditPlan;
@@ -561,6 +564,8 @@ else
     private readonly PageLifetime _life = new();
     private bool _loadingNew;
     private string? _liveError;
+    // The copy a live read put on the page while the page's own load ran; null when none did.
+    private BastionContext? _liveApplied;
 
     public void Dispose() => _life.MarkDisposed();
 
@@ -639,6 +644,7 @@ else
             case LiveEditAction.Reload:
                 ApplyPermissions(fresh, campaign);
                 _ctx = fresh;
+                _liveApplied = fresh;
                 _notice.Clear();
                 if (_tab == "Turns" && !fresh.TurnsEnabled) _tab = "Facilities";
                 if (_turnsTab is not null && fresh.TurnsEnabled) await _turnsTab.ReloadAsync(fresh);

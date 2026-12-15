@@ -1393,6 +1393,7 @@ else
     private void LeaveEdit()
     {
         _leftCampaign = false;
+        _liveError = null;
         _editMode = false;
         _showSavePrompt = false;
         _saveError = "";
@@ -1434,18 +1435,17 @@ else
             var ticket = _heroReads.Begin();
             var saved = (await HeroRepo.GetVisibleAsync(HeroId, _userId))?.Hero;
             if (saved is not null && _heroReads.Accept(ticket)) _hero = saved;
+            _snapshots = await HeroRepo.GetVisibleSnapshotsAsync(HeroId, _userId);
+            // Where to go depends on whether the hero left its campaign; leaving the editor clears that, so ask first.
+            var target = HeroPath;
+            LeaveEdit();
             // The edits are now this version: the echo of this very save finds nothing newer.
             _editBaseSnapshotId = _hero?.LatestSnapshot?.Id;
-            _snapshots = await HeroRepo.GetVisibleSnapshotsAsync(HeroId, _userId);
-            _notice.Clear();
-            _editMode = false;
-            _showSavePrompt = false;
             _sessionLabel = "";
-            _saveError = "";
             // the saved sheet is new, so an earlier critique no longer describes it
             _critique = null;
             _critiqueError = null;
-            Nav.NavigateTo(HeroPath, replace: true);
+            Nav.NavigateTo(target, replace: true);
         }
         catch (Exception ex)
         {

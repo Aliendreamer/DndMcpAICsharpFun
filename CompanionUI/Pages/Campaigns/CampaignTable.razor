@@ -1,5 +1,6 @@
 @page "/campaigns/{Id:long}/table"
 @rendermode InteractiveServer
+@implements IDisposable
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
@@ -99,6 +100,11 @@ else
 
     private readonly LatestRead _campaignReads = new();
 
+    // A read that finishes after the page was left must not move the user off the page they opened since.
+    private readonly PageLifetime _life = new();
+
+    public void Dispose() => _life.MarkDisposed();
+
     // A live change: read what it touched again, with the page's own user. Dice results, the built encounter and the
     // typed label are fields of the panels and stay; the log and the tracker read their own lists.
     private async Task OnLiveAsync(LiveChange change)
@@ -109,9 +115,11 @@ else
         {
             var ticket = _model.BeginAccessRead();
             var access = await Access.ForAsync(Id, _userId);
+            if (_life.IgnoresLive) return;
             if (LiveAccess.LeaveTarget(access, change) is { } target)
             {
-                Nav.NavigateTo(target);
+                _life.BeginLeaving();
+                if (_life.MayNavigate) Nav.NavigateTo(target);
                 return;
             }
             if (access is not null) _model.TryUpdate(access, ticket);

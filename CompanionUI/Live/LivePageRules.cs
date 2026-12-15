@@ -102,6 +102,7 @@ public static class FightTrackerRules
     public const string ReadFailedText = "The fight couldn't be read just now. What you see may be out of date.";
     public const string WriteFailedText = "That didn't work. Try again.";
     public const string AlreadyRunningText = "A fight is already running for this campaign.";
+    public const string HpChangedDuringReviewText = "Someone changed HP while you were reviewing. Check the numbers and approve again.";
 
     /// <summary>
     /// A live reload waits only while a write runs, the end-of-fight review is open, or a new fight's name is being typed.
@@ -118,14 +119,48 @@ public static class FightTrackerRules
 public sealed class FightEndReview
 {
     private readonly Dictionary<long, int> _approved = new();
+    // The HP each player had when the review opened (or was last refreshed), and the numbers the DM typed themselves.
+    private readonly Dictionary<long, int> _opened = new();
+    private readonly HashSet<long> _typed = new();
 
     public IReadOnlyDictionary<long, int> Approved => _approved;
 
     public void Begin(IEnumerable<Combatant> combatants)
     {
         _approved.Clear();
+        _opened.Clear();
+        _typed.Clear();
         foreach (var c in combatants.Where(c => c is { IsPlayer: true, HeroId: not null }))
+        {
             _approved[c.Id] = c.CurrentHp;
+            _opened[c.Id] = c.CurrentHp;
+        }
+    }
+
+    /// <summary>True when a player's HP differs from what the review opened with, or a player joined or left the fight.</summary>
+    public bool ChangedSinceOpened(IEnumerable<Combatant> now)
+    {
+        var players = now.Where(c => c is { IsPlayer: true, HeroId: not null }).ToList();
+        return players.Count != _opened.Count
+            || players.Any(c => !_opened.TryGetValue(c.Id, out var hp) || hp != c.CurrentHp);
+    }
+
+    /// <summary>
+    /// Starts from the fight as it is now: numbers the DM typed stay, every other player is set to the new HP, a player
+    /// who left is dropped, and the new HP becomes the value to compare with next time.
+    /// </summary>
+    public void Refresh(IEnumerable<Combatant> now)
+    {
+        var players = now.Where(c => c is { IsPlayer: true, HeroId: not null }).ToList();
+        var ids = players.Select(c => c.Id).ToHashSet();
+        foreach (var gone in _approved.Keys.Where(id => !ids.Contains(id)).ToList()) _approved.Remove(gone);
+        _typed.IntersectWith(ids);
+        _opened.Clear();
+        foreach (var c in players)
+        {
+            _opened[c.Id] = c.CurrentHp;
+            if (!_typed.Contains(c.Id)) _approved[c.Id] = c.CurrentHp;
+        }
     }
 
     /// <summary>What is saved when the fight ends: every player with a hero that the review shows, late joiners at their current HP.</summary>
@@ -134,5 +169,9 @@ public sealed class FightEndReview
 
     public int HpFor(Combatant c) => _approved.TryGetValue(c.Id, out var hp) ? hp : c.CurrentHp;
 
-    public void Set(long combatantId, int hp) => _approved[combatantId] = hp;
+    public void Set(long combatantId, int hp)
+    {
+        _approved[combatantId] = hp;
+        _typed.Add(combatantId);
+    }
 }

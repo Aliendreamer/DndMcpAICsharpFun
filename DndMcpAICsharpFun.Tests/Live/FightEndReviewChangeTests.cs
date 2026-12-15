@@ -1,0 +1,85 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.CompanionUI.Live;
+using DndMcpAICsharpFun.Features.Combat;
+
+namespace DndMcpAICsharpFun.Tests.Live;
+
+public sealed class FightEndReviewChangeTests
+{
+    private static Combatant Player(long id, int hp) =>
+        new() { Id = id, Name = "P" + id, IsPlayer = true, HeroId = 100 + id, CurrentHp = hp };
+
+    [Fact]
+    public void The_sentence_is_plain()
+    {
+        FightTrackerRules.HpChangedDuringReviewText
+            .Should().Be("Someone changed HP while you were reviewing. Check the numbers and approve again.");
+    }
+
+    [Fact]
+    public void An_unchanged_fight_is_not_a_change()
+    {
+        var review = new FightEndReview();
+        review.Begin([Player(1, 20), Player(2, 9)]);
+
+        review.ChangedSinceOpened([Player(1, 20), Player(2, 9)]).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_players_hp_that_differs_is_a_change()
+    {
+        var review = new FightEndReview();
+        review.Begin([Player(1, 20)]);
+
+        review.ChangedSinceOpened([Player(1, 8)]).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_player_who_joined_or_left_is_a_change()
+    {
+        var review = new FightEndReview();
+        review.Begin([Player(1, 20), Player(2, 9)]);
+
+        review.ChangedSinceOpened([Player(1, 20), Player(2, 9), Player(3, 5)]).Should().BeTrue();
+        review.ChangedSinceOpened([Player(1, 20)]).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_monster_changing_is_not_a_change()
+    {
+        var review = new FightEndReview();
+        review.Begin([Player(1, 20)]);
+        var goblin = new Combatant { Id = 9, IsPlayer = false, CurrentHp = 3 };
+
+        review.ChangedSinceOpened([Player(1, 20), goblin]).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Refreshing_keeps_typed_numbers_and_sets_untouched_ones_to_the_new_hp()
+    {
+        var review = new FightEndReview();
+        review.Begin([Player(1, 20), Player(2, 9)]);
+        review.Set(2, 4); // the DM typed this one
+
+        var now = new[] { Player(1, 8), Player(2, 6), Player(3, 30) };
+        review.Refresh(now);
+
+        review.HpFor(now[0]).Should().Be(8);   // untouched: follows the new HP
+        review.HpFor(now[1]).Should().Be(4);   // typed: kept
+        review.HpFor(now[2]).Should().Be(30);  // joined: current HP
+        review.ChangedSinceOpened(now).Should().BeFalse("the review now starts from what is true");
+    }
+
+    [Fact]
+    public void Refreshing_forgets_a_player_who_left()
+    {
+        var review = new FightEndReview();
+        review.Begin([Player(1, 20), Player(2, 9)]);
+        review.Set(2, 4);
+
+        review.Refresh([Player(1, 20)]);
+
+        review.Approved.Should().NotContainKey(2);
+    }
+}

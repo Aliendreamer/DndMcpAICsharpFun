@@ -165,6 +165,10 @@
         {
             <div class="end-review">
                 <h3 class="end-review-title">End fight: review player HP</h3>
+                @if (_reviewNotice is not null)
+                {
+                    <p class="muted" role="status">@_reviewNotice</p>
+                }
                 <div class="end-review-list">
                     @foreach (var c in _combatants.Where(c => c is { IsPlayer: true, HeroId: not null }))
                     {
@@ -241,6 +245,7 @@
     private bool _manualIsPlayer;
 
     private bool _ending;
+    private string? _reviewNotice;
     private readonly FightEndReview _review = new();
 
     private void SetApprovedHp(Combatant c, string? raw)
@@ -272,6 +277,7 @@
     private async Task CancelEndAsync()
     {
         _ending = false;
+        _reviewNotice = null;
         await FlushLiveAsync();
     }
 
@@ -500,30 +506,21 @@
     {
         if (_combat is null) return;
         int? init = int.TryParse(raw, out var v) ? v : null;
-        await CombatRepo.UpdateCombatantAsync(c.Id, _combat.Id, CampaignId, UserId,
-            c.CurrentHp, init, c.InitiativeModifier, c.Conditions);
+        await CombatRepo.SetInitiativeAsync(c.Id, _combat.Id, CampaignId, UserId, init);
     });
 
     private Task ToggleConditionAsync(Combatant c, Condition cond) => RunAsync(async () =>
     {
         if (_combat is null) return;
-        var set = c.Conditions.ToList();
-        var existing = set.FirstOrDefault(t => t.Condition == cond);
-        if (existing is not null) set.Remove(existing);
-        else set.Add(new ConditionTimer(cond, null));
-        await CombatRepo.UpdateCombatantAsync(c.Id, _combat.Id, CampaignId, UserId,
-            c.CurrentHp, c.InitiativeRoll, c.InitiativeModifier, set);
+        // Applied to the conditions the database holds now; HP and initiative are not written.
+        await CombatRepo.ToggleConditionAsync(c.Id, _combat.Id, CampaignId, UserId, cond);
     });
 
     private Task SetConditionRoundsAsync(Combatant c, Condition cond, string? raw) => RunAsync(async () =>
     {
         if (_combat is null) return;
         int? rounds = int.TryParse(raw, out var n) && n > 0 ? n : null;
-        var set = c.Conditions
-            .Select(t => t.Condition == cond ? t with { RoundsRemaining = rounds } : t)
-            .ToList();
-        await CombatRepo.UpdateCombatantAsync(c.Id, _combat.Id, CampaignId, UserId,
-            c.CurrentHp, c.InitiativeRoll, c.InitiativeModifier, set);
+        await CombatRepo.SetConditionRoundsAsync(c.Id, _combat.Id, CampaignId, UserId, cond, rounds);
     });
 
     private Task RemoveAsync(Combatant c) => RunAsync(async () =>
@@ -543,13 +540,25 @@
     private void BeginEnd()
     {
         _review.Begin(_combatants);
+        _reviewNotice = null;
         _ending = true;
     }
 
     private Task ConfirmEndAsync() => GuardedAsync(async () =>
     {
         if (_combat is null) return;
-        var skipped = await CombatSvc.EndCombatAsync(_combat.Id, CampaignId, UserId, _review.ApprovedFor(_combatants));
+        // Read the fighters again: if a player's HP changed (or a player joined or left) while the review was open,
+        // nothing is saved; the review shows the new numbers, keeps what the DM typed, and asks again.
+        var fresh = await CombatRepo.GetCombatantsAsync(_combat.Id, CampaignId, UserId);
+        if (_review.ChangedSinceOpened(fresh))
+        {
+            _combatants = fresh;
+            _review.Refresh(fresh);
+            _reviewNotice = FightTrackerRules.HpChangedDuringReviewText;
+            return;
+        }
+        var skipped = await CombatSvc.EndCombatAsync(_combat.Id, CampaignId, UserId, _review.ApprovedFor(fresh));
+        _reviewNotice = null;
         _notSaved = skipped.Count == 0
             ? null
             : $"HP not saved (no longer in this fight): {string.Join(", ", skipped)}";

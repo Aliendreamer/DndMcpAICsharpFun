@@ -37,9 +37,10 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
         using var _ = pg.Session.RunAsUser(userId);
         var id = await _repo.AddCombatantAsync(combatId, campaignId, userId, Monster("Goblin", 12));
 
-        await _repo.UpdateCombatantAsync(id, combatId, campaignId, userId,
-            currentHp: 2, initiativeRoll: 15, initiativeModifier: 2,
-            conditions: new[] { new ConditionTimer(Condition.Poisoned), new ConditionTimer(Condition.Prone) });
+        await _repo.AdjustHpAsync(id, combatId, campaignId, userId, -5);
+        await _repo.SetInitiativeAsync(id, combatId, campaignId, userId, 15);
+        await _repo.ToggleConditionAsync(id, combatId, campaignId, userId, Condition.Poisoned);
+        await _repo.ToggleConditionAsync(id, combatId, campaignId, userId, Condition.Prone);
 
         var combatants = await _repo.GetCombatantsAsync(combatId, campaignId, userId);
         var goblin = combatants.Single();
@@ -168,7 +169,8 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
 
         // Wrong user on every command → no effect.
         (await _repo.AddCombatantAsync(combatId, campaignId, intruder, Monster("X", 1))).Should().Be(0);
-        await _repo.UpdateCombatantAsync(combatantId, combatId, campaignId, intruder, 0, 1, 0, Array.Empty<ConditionTimer>());
+        await _repo.SetInitiativeAsync(combatantId, combatId, campaignId, intruder, 1);
+        await _repo.ToggleConditionAsync(combatantId, combatId, campaignId, intruder, Condition.Prone);
         await _repo.AdvanceTurnAsync(combatId, campaignId, intruder);
         await _repo.EndAsync(combatId, campaignId, intruder);
         await _repo.RemoveCombatantAsync(combatantId, combatId, campaignId, intruder);
@@ -294,9 +296,12 @@ public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncL
     private async Task SetConditionsAsync(long combatantId, long combatId, long campaignId, long userId,
         params ConditionTimer[] timers)
     {
-        var c = (await _repo.GetCombatantsAsync(combatId, campaignId, userId)).Single(x => x.Id == combatantId);
-        await _repo.UpdateCombatantAsync(combatantId, combatId, campaignId, userId,
-            c.CurrentHp, c.InitiativeRoll, c.InitiativeModifier, timers);
+        foreach (var t in timers)
+        {
+            await _repo.ToggleConditionAsync(combatantId, combatId, campaignId, userId, t.Condition);
+            if (t.RoundsRemaining is not null)
+                await _repo.SetConditionRoundsAsync(combatantId, combatId, campaignId, userId, t.Condition, t.RoundsRemaining);
+        }
     }
 
     [Fact]
