@@ -19,7 +19,7 @@ public readonly union EditionResolution(ResolvedEdition, NoEdition, EditionError
 
 /// <summary>
 /// Which tools need an explicit edition over MCP, how the value is read, and where a missing one may come
-/// from (the caller's own campaign). Chat tool schemas are untouched; this is the MCP-only layer.
+/// from (a campaign the caller has a role in). Chat tool schemas are untouched; this is the MCP-only layer.
 /// </summary>
 public sealed class McpEditionRules(CampaignRepository campaigns, HeroRepository heroes)
 {
@@ -68,7 +68,7 @@ public sealed class McpEditionRules(CampaignRepository campaigns, HeroRepository
     }
 
     /// <summary>
-    /// The edition a call runs in: the explicit argument, else the caller's own campaign's (from
+    /// The edition a call runs in: the explicit argument, else the edition of a campaign the caller has a role in (from
     /// <c>campaignId</c> or the campaign of <c>heroSnapshotId</c>), else an error for a required tool, else null.
     /// </summary>
     public async Task<EditionResolution> ResolveAsync(

@@ -5,9 +5,9 @@ using DndMcpAICsharpFun.Features.Retrieval;
 namespace DndMcpAICsharpFun.Features.Lore;
 
 /// <summary>
-/// Answers a lore question for one of the caller's OWN campaigns, scoped to that campaign's setting
-/// source books. Ownership is enforced here (SEC-08, mirrors EncounterDesignService): a campaign that
-/// is not the caller's throws and never reaches retrieval. Returns cited passages for the chat persona
+/// Answers a lore question for a campaign the caller has a playing role in, scoped to that campaign's setting
+/// source books. Access is enforced here (SEC-08, mirrors EncounterDesignService): a campaign that
+/// is not available to the caller throws and never reaches retrieval. Returns cited passages for the chat persona
 /// to synthesize from — it does NOT itself call an LLM.
 /// </summary>
 public sealed class SettingLoreService(CampaignRepository campaigns, IRagRetrievalService rag)
@@ -16,7 +16,7 @@ public sealed class SettingLoreService(CampaignRepository campaigns, IRagRetriev
         long userId, long campaignId, string question, DndVersion? version, CancellationToken ct)
     {
         var campaign = await campaigns.GetForChatAsync(campaignId, userId)
-            ?? throw new UnauthorizedAccessException("Campaign not found or not owned by the caller.");
+            ?? throw new UnauthorizedAccessException("Campaign not found or not available to the caller.");
 
         return await SearchAsync(campaign.Setting, question, version, ct);
     }

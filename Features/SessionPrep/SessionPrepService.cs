@@ -20,7 +20,7 @@ public sealed class SessionPrepService(
     {
         // Only the Owner or a Co-DM runs prep; a Player or Viewer reads as "not found", like a stranger.
         if (await campaigns.GetForSessionPrepAsync(campaignId, userId) is null)
-            throw new UnauthorizedAccessException("Campaign not found or not owned by the caller.");
+            throw new UnauthorizedAccessException("Campaign not found or not available to the caller.");
 
         // First — its ownership check (foreign/empty campaign → throws) gates the whole prep.
         // Encounter is a party-appropriate baseline (theme: null) — filtering monsters by the

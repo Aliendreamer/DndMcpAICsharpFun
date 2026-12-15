@@ -19,6 +19,9 @@ public sealed record CampaignViewer(CampaignRole? Role, bool IsAdmin);
 /// The campaign permission matrix written as code, one answer per role x table x action. It mirrors the
 /// row-level security policies and is checked against the live database by <c>RlsPolicyMatrixTests</c>. Admin reads every
 /// campaign (never a private note) and writes nothing; an archived campaign allows no write except a member leaving.
+/// The <see cref="CampaignTable.Members"/> Create/Change/Remove rules describe the SECURITY DEFINER functions
+/// (invite, respond, release, change role); direct writes to <c>CampaignMembers</c> are refused. They are tested in
+/// <c>CampaignMemberServiceTests</c>, not in the matrix.
 /// </summary>
 public static class CampaignPermissions
 {

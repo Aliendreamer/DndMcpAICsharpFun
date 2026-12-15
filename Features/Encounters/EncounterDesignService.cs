@@ -7,8 +7,8 @@ namespace DndMcpAICsharpFun.Features.Encounters;
 
 /// <summary>
 /// The encounter-design surface's entry point: rates or builds an encounter for the caller's
-/// party, where the party is either an explicit level list or the caller's own campaign's heroes.
-/// Campaign access is ownership-checked here (mirrors
+/// party, where the party is either an explicit level list or the heroes of a campaign the caller plays in.
+/// Campaign access is role-checked here (mirrors
 /// <see cref="Resolution.CharacterResolutionService.ResolveForUserAsync"/>'s SEC-08 pattern) so a
 /// caller can never rate or build against another user's campaign.
 /// </summary>
@@ -79,7 +79,7 @@ public sealed class EncounterDesignService(
         {
             var campaign = await campaigns.GetForChatAsync(id, userId);
             if (campaign is null)
-                throw new UnauthorizedAccessException("Campaign not found or not owned by the caller.");
+                throw new UnauthorizedAccessException("Campaign not found or not available to the caller.");
 
             var partyHeroes = await heroes.GetByCampaignAsync(id, userId);
 

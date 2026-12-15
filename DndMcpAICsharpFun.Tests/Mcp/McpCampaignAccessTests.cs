@@ -233,7 +233,7 @@ public sealed class McpCampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
         using (pg.Session.RunAsUser(_viewer))
             await FluentActions.Awaiting(() => Encounters().BuildForUserAsync(
                     _viewer, _campaign, null, Difficulty.Medium, DndVersion.Edition2024, null, null, null, Ct))
-                .Should().ThrowAsync<UnauthorizedAccessException>().WithMessage("Campaign not found or not owned by the caller.");
+                .Should().ThrowAsync<UnauthorizedAccessException>().WithMessage("Campaign not found or not available to the caller.");
         using (pg.Session.RunAsUser(_stranger))
             await FluentActions.Awaiting(() => Encounters().BuildForUserAsync(
                     _stranger, _campaign, null, Difficulty.Medium, DndVersion.Edition2024, null, null, null, Ct))

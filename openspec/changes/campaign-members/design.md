@@ -159,7 +159,7 @@ existing Blazor connection (single host, no extra infrastructure).
 | --- | --- | --- | --- | --- | --- |
 | Campaign (settings, books, visibility, delete) | read/write | read | read | read (public) | read |
 | CampaignMembers | read/write | read | read own row | — | read |
-| Heroes in campaign | read; write own | read; write all party heroes | read; write own | read | read |
+| Heroes in campaign | read; write own | read; write own and the Owner's heroes (never another Player's) | read; write own | read | read |
 | Bastions (+heroes, turns) | read; write own | read; turns for all | read; write own | read | read |
 | Notes | by visibility; write own | by visibility; write own | by visibility; write own | Everyone only | read all |
 | Log entries | read/write | read/write | read; add own dice rolls | read | read |
