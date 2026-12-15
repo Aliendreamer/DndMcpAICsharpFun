@@ -444,6 +444,52 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Admin_delete_without_a_session_returns_false()
+    {
+        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: true);
+        var repo = new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate, session: null);
+
+        using (pg.Session.RunAsUser(CampaignAccessWorld.AdminId, isAdmin: true))
+            (await repo.AdminDeleteArchivedAsync(c, CampaignAccessWorld.AdminId)).Should().BeFalse();
+
+        await using var db = pg.NewContext();
+        (await db.Campaigns.AnyAsync(x => x.Id == c, TestContext.Current.CancellationToken)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Admin_delete_writes_audit_lines()
+    {
+        var log = new ListLogger();
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero));
+        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: true);
+        var archivedAt = clock.GetUtcNow().UtcDateTime.AddDays(-400);
+        await using (var db = pg.NewContext())
+            await db.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = {archivedAt} WHERE "Id" = {c}""", TestContext.Current.CancellationToken);
+        var repo = new CampaignRepository(new TestDb(pg), clock, pg.Gate, pg.Session, log);
+
+        using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
+            await repo.AdminDeleteArchivedAsync(c, CampaignAccessWorld.OwnerId);
+        using (pg.Session.RunAsUser(CampaignAccessWorld.AdminId, isAdmin: true))
+            await repo.AdminDeleteArchivedAsync(c, CampaignAccessWorld.AdminId);
+
+        log.Lines.Should().Contain(l => l.Level == Microsoft.Extensions.Logging.LogLevel.Warning && l.Text.Contains("not admin"));
+        log.Lines.Should().Contain(l => l.Level == Microsoft.Extensions.Logging.LogLevel.Information
+            && l.Text.Contains($"campaign {c}") && l.Text.Contains(CampaignAccessWorld.AdminId.ToString()));
+    }
+
+    private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger<CampaignRepository>
+    {
+        public List<(Microsoft.Extensions.Logging.LogLevel Level, string Text)> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter) => Lines.Add((logLevel, formatter(state, exception)));
+    }
+
+    [Fact]
     public async Task Delete_returns_member_hero_and_bastion()
     {
         var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -465,7 +511,10 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
             var foreign = new Bastion { UserId = CampaignAccessWorld.CoDmId, Name = "Tower", CampaignId = c, CreatedAt = DateTime.UtcNow };
             var fight = new DndMcpAICsharpFun.Features.Combat.Combat
             {
-                CampaignId = c, UserId = CampaignAccessWorld.OwnerId, Name = "Ambush", CreatedAt = DateTime.UtcNow,
+                CampaignId = c,
+                UserId = CampaignAccessWorld.OwnerId,
+                Name = "Ambush",
+                CreatedAt = DateTime.UtcNow,
                 Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Active,
             };
             seed.Bastions.AddRange(b, foreign);

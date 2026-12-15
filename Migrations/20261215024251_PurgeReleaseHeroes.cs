@@ -5,9 +5,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace DndMcpAICsharpFun.Migrations;
 
 /// <summary>
-/// <c>app_purge_release_heroes(uid)</c>: the user purge (system mode only) takes every campaign hero of the purged user
-/// out of fights and other members' Bastions through <c>app_release_hero</c> (which advances a fight's turn), so the
-/// ordinary hero delete that follows leaves nothing dangling in campaigns that outlive the user.
+/// <c>app_purge_release_heroes(uid)</c>: the user purge (system mode only) releases ALL of the purged user's campaign
+/// heroes, in their own campaigns too, through <c>app_release_hero</c>: out of fights (a fight's turn advances) and out
+/// of other members' Bastions, back to practice heroes. The purge then deletes those heroes, so nothing dangles in
+/// campaigns that outlive the user.
 /// </summary>
 public partial class _20261215024251_PurgeReleaseHeroes : Migration
 {

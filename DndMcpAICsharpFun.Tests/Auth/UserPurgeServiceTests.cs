@@ -299,6 +299,59 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Purge_deletes_campaign_with_only_a_pending_invitee()
+    {
+        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        var invitee = await _repo.CreateLinkedAsync("kc-i", "ian", null, Ct);
+        var campaign = await SeedCampaign(purged);
+        await using (var seed = pg.NewContext())
+        {
+            seed.CampaignMembers.Add(new CampaignMember { CampaignId = campaign, UserId = invitee, Role = CampaignRole.Player, Status = MembershipStatus.Invited, InvitedAt = DateTime.UtcNow });
+            await seed.SaveChangesAsync(Ct);
+        }
+
+        (await _svc.PurgeAsync(purged, Ct)).Should().BeTrue();
+
+        await using var db = pg.NewContext();
+        (await db.Campaigns.AnyAsync(c => c.Id == campaign, Ct)).Should().BeFalse();
+        (await db.CampaignMembers.AnyAsync(m => m.CampaignId == campaign, Ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Purge_archives_campaign_with_one_accepted_viewer()
+    {
+        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        var viewer = await _repo.CreateLinkedAsync("kc-v", "vic", null, Ct);
+        var campaign = await SeedCampaign(purged, (viewer, CampaignRole.Viewer));
+
+        (await _svc.PurgeAsync(purged, Ct)).Should().BeTrue();
+
+        await using var db = pg.NewContext();
+        (await db.Campaigns.SingleAsync(c => c.Id == campaign, Ct)).ArchivedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Purge_release_function_refuses_outside_system_mode()
+    {
+        // Call it as the runtime role (no session scope, so not system mode).
+        await using var runtime = new TestDb(pg).CreateDbContext();
+        var refused = () => runtime.Database.ExecuteSqlAsync($"SELECT app_purge_release_heroes(1)", Ct);
+        (await refused.Should().ThrowAsync<Exception>()).Which.ToString().Should().Contain("42501");
+    }
+
+    [Fact]
+    public async Task Second_cleanup_run_deletes_nothing_and_throws_nothing()
+    {
+        var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
+        var archived = await SeedCampaign(owner);
+        await using (var seed = pg.NewContext())
+            await seed.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {archived}""", Ct);
+
+        (await _svc.CleanupArchivedCampaignsAsync(Ct)).Should().Be(1);
+        (await _svc.CleanupArchivedCampaignsAsync(Ct)).Should().Be(0);
+    }
+
+    [Fact]
     public async Task Purge_refuses_a_user_that_is_not_deleted()
     {
         var active = await _repo.CreateLinkedAsync("kc-x", "xena", null, Ct);

@@ -23,8 +23,9 @@ public sealed record PublicCampaign(CampaignSummary Campaign, bool IsArchived);
 /// Campaigns behind the access gate. Row-level security hides what the caller may not see (reads as not found) and
 /// refuses what they may not change; every write here answers <c>false</c> for "not found or not allowed".
 /// </summary>
-public sealed class CampaignRepository(
-    IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, DbSessionContext? session = null)
+public sealed partial class CampaignRepository(
+    IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, DbSessionContext? session = null,
+    ILogger<CampaignRepository>? log = null)
 {
     /// <summary>The campaigns the user belongs to (accepted memberships, any role), newest first.</summary>
     public async Task<List<CampaignSummary>> GetMineAsync(long userId)
@@ -294,18 +295,47 @@ public sealed class CampaignRepository(
     /// </summary>
     public async Task<bool> AdminDeleteArchivedAsync(long campaignId, long adminUserId)
     {
-        if (session?.Current is not { IsAdmin: true, Mode: DbSessionMode.User } current || current.UserId != adminUserId) return false;
+        if (session?.Current is not { IsAdmin: true, Mode: DbSessionMode.User } current || current.UserId != adminUserId)
+        {
+            if (log is not null) LogAdminDeleteRefused(log, campaignId, adminUserId, "not admin");
+            return false;
+        }
+
         DateTime? archivedAt;
         await using (var read = await dbf.CreateDbContextAsync())
         {
             archivedAt = await read.Campaigns.AsNoTracking().Where(c => c.Id == campaignId).Select(c => c.ArchivedAt).FirstOrDefaultAsync();
         }
 
-        if (archivedAt is null || archivedAt > time.GetUtcNow().UtcDateTime.AddYears(-1)) return false;
+        if (archivedAt is null)
+        {
+            if (log is not null) LogAdminDeleteRefused(log, campaignId, adminUserId, "not archived");
+            return false;
+        }
+
+        if (archivedAt > time.GetUtcNow().UtcDateTime.AddYears(-1))
+        {
+            if (log is not null) LogAdminDeleteRefused(log, campaignId, adminUserId, "archived less than a year ago");
+            return false;
+        }
+
         using var system = session.EnterSystemMode("admin-delete-archived-campaign");
         await using var db = await dbf.CreateDbContextAsync();
-        return await db.Database.SqlQuery<bool>($"SELECT app_delete_campaign({campaignId}) AS \"Value\"").SingleAsync();
+        var deleted = await db.Database.SqlQuery<bool>($"SELECT app_delete_campaign({campaignId}) AS \"Value\"").SingleAsync();
+        if (log is not null)
+        {
+            if (deleted) LogAdminDeleted(log, campaignId, adminUserId, archivedAt.Value);
+            else LogAdminDeleteRefused(log, campaignId, adminUserId, "campaign not found");
+        }
+
+        return deleted;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminUserId} deleted archived campaign {CampaignId} (archived {ArchivedAt})")]
+    private static partial void LogAdminDeleted(ILogger logger, long campaignId, long adminUserId, DateTime archivedAt);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Admin delete of campaign {CampaignId} by user {AdminUserId} refused: {Reason}")]
+    private static partial void LogAdminDeleteRefused(ILogger logger, long campaignId, long adminUserId, string reason);
 
     /// <summary>Makes the campaign public or private. Owner of a live campaign only; false otherwise. Members see the
     /// public notice for as long as the flag is set (derived from <see cref="Campaign.IsPublic"/>, nothing stored).</summary>
