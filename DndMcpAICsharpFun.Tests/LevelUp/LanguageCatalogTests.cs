@@ -52,6 +52,16 @@ public sealed class LanguageCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Dialects_AreLanguagesOfTheirOwn_ButNotStandardOnes()
+    {
+        var c = Catalog("""{"language":[{"name":"Primordial","dialects":["Auran","Aquan"],"source":"PHB","type":"standard"}]}""");
+
+        c.Names(DndVersion.Edition2014).Should().Equal("Aquan", "Auran", "Primordial");
+        c.Canonical(DndVersion.Edition2014, "auran").Should().Be("Auran");
+        c.StandardNames(DndVersion.Edition2014).Should().Equal("Primordial");
+    }
+
+    [Fact]
     public void Canonical_MatchesAnyCaseAndGivesTheDisplayName()
     {
         var c = Catalog();

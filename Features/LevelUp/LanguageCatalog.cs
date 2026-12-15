@@ -73,8 +73,13 @@ public sealed class LanguageCatalog : ILanguageCatalog
                         if (standardOnly && !(el.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String
                             && string.Equals(t.GetString(), "standard", StringComparison.OrdinalIgnoreCase))) continue;
                         var source = el.TryGetProperty("source", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : "";
-                        if (!string.Equals(source, "XPHB", StringComparison.OrdinalIgnoreCase)) old.Add(name);
-                        if (!string.Equals(source, "PHB", StringComparison.OrdinalIgnoreCase)) current.Add(name);
+                        // A dialect (Auran, of Primordial) is a language a species grants by name, so it is listed too.
+                        var dialects = !standardOnly && el.TryGetProperty("dialects", out var d) && d.ValueKind == JsonValueKind.Array
+                            ? d.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!.Trim())
+                            : [];
+                        string[] names = [name, .. dialects];
+                        if (!string.Equals(source, "XPHB", StringComparison.OrdinalIgnoreCase)) old.AddRange(names);
+                        if (!string.Equals(source, "PHB", StringComparison.OrdinalIgnoreCase)) current.AddRange(names);
                     }
                 if (!quiet && old.Count == 0 && current.Count == 0)
                     _log.LogWarning("Language list at {Path} has no languages; the Languages tab will offer no choices", path);
