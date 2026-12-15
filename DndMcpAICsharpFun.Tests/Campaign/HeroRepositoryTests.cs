@@ -57,14 +57,57 @@ public sealed class HeroRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task SnapshotsOfAnotherUsersHero_AreNeitherSavedNorListed()
     {
+        // User 2 is a real Player member of the campaign, refused by role (not by a session mismatch).
+        await pg.MemberAsync(_campaignId, 2, CampaignRole.Player);
+        long id;
+        using (pg.Session.RunAsUser(1))
+            id = await _repo.CreateAsync(_campaignId, "Boromir");
+
+        using (pg.Session.RunAsUser(2))
+        {
+            var save = () => _repo.SaveSnapshotAsync(2, id, 1, "Sneaky", new CharacterSheet());
+
+            await save.Should().ThrowAsync<UnauthorizedAccessException>();
+            (await _repo.GetSnapshotsAsync(2, id)).Should().BeEmpty();
+        }
+
         using var _ = pg.Session.RunAsUser(1);
-        var id = await _repo.CreateAsync(_campaignId, "Boromir");
-
-        var save = () => _repo.SaveSnapshotAsync(2, id, 1, "Sneaky", new CharacterSheet());
-
-        await save.Should().ThrowAsync<UnauthorizedAccessException>();
-        (await _repo.GetSnapshotsAsync(2, id)).Should().BeEmpty();
         (await _repo.GetSnapshotsAsync(1, id)).Should().ContainSingle(); // only the blank one from creation
+    }
+
+    [Fact]
+    public async Task Move_out_cleans_combatants_and_foreign_bastion_links()
+    {
+        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var hero = await PracticeHeroAsync(CampaignAccessWorld.PlayerId, "Pip");
+        await MoveAsync(CampaignAccessWorld.PlayerId, hero, c);
+        long foreign, own, combat;
+        await using (var seed = pg.NewContext())
+        {
+            var f = new Bastion { UserId = CampaignAccessWorld.CoDmId, Name = "Foreign", CampaignId = c, CreatedAt = DateTime.UtcNow };
+            var o = new Bastion { UserId = CampaignAccessWorld.PlayerId, Name = "Own", CampaignId = c, CreatedAt = DateTime.UtcNow };
+            var fight = new DndMcpAICsharpFun.Features.Combat.Combat
+            {
+                CampaignId = c, UserId = CampaignAccessWorld.OwnerId, Name = "Ambush", Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Active,
+                CreatedAt = DateTime.UtcNow,
+            };
+            seed.Bastions.AddRange(f, o);
+            seed.Combats.Add(fight);
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+            seed.BastionHeroes.AddRange(new BastionHero(f.Id, hero), new BastionHero(o.Id, hero));
+            seed.Combatants.Add(new DndMcpAICsharpFun.Features.Combat.Combatant { CombatId = fight.Id, HeroId = hero, Name = "Pip", IsPlayer = true });
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+            (foreign, own, combat) = (f.Id, o.Id, fight.Id);
+        }
+
+        using (pg.Session.RunAsUser(CampaignAccessWorld.PlayerId))
+            (await _repo.MoveOutAsync(hero, CampaignAccessWorld.PlayerId)).Should().Be(MoveResult.Moved);
+
+        await using var db = pg.NewContext();
+        (await db.Combatants.AnyAsync(x => x.CombatId == combat, TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await db.BastionHeroes.AnyAsync(l => l.BastionId == foreign, TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await db.BastionHeroes.AnyAsync(l => l.BastionId == own && l.HeroId == hero, TestContext.Current.CancellationToken)).Should().BeTrue();
+        (await db.Heroes.SingleAsync(h => h.Id == hero, TestContext.Current.CancellationToken)).CampaignId.Should().BeNull();
     }
 
     [Fact]

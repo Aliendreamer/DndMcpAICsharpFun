@@ -201,20 +201,16 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         if (source is null) return MoveResult.NotFound;
         if (source.IsFrozen) return MoveResult.Frozen;
         if (!source.CanEdit(CampaignTable.Heroes, RowOwner.Self)) return MoveResult.NotFound;
-        int rows;
+        // One definer function re-checks the caller, leaves the hero's fights and foreign Bastion links, and returns it to practice.
         try
         {
-            rows = await db.Heroes
-                .Where(h => h.Id == heroId && h.UserId == userId && h.CampaignId == campaignId)
-                .ExecuteUpdateAsync(u => u
-                    .SetProperty(h => h.CampaignId, (long?)null)
-                    .SetProperty(h => h.PracticeEdition, (DndVersion?)source.Edition));
+            var moved = await db.Database.SqlQuery<bool>($"SELECT app_return_hero({heroId}) AS \"Value\"").SingleAsync();
+            return moved ? MoveResult.Moved : MoveResult.NotFound;
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
         {
             return MoveResult.NotFound;
         }
-        return rows == 1 ? MoveResult.Moved : MoveResult.NotFound;
     }
 
     /// <summary>Adds a snapshot to a hero the caller may change: their own, or (as Co-DM) the Owner's party hero. Any

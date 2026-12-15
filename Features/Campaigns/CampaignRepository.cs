@@ -119,17 +119,11 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
         ValidateBookKeys(allowedBookKeys);
 
         await using var db = await dbf.CreateDbContextAsync();
-        var current = await db.Campaigns.AsNoTracking()
-            .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null)
-            .Select(c => new { c.Edition })
-            .FirstOrDefaultAsync();
-        if (current is null) return false;
-        if (current.Edition != edition
-            && await db.Heroes.AsNoTracking().AnyAsync(h => h.CampaignId == id && h.UserId != userId))
-            return false;
-
+        // The guards sit in the UPDATE's own WHERE so a member joining in between cannot slip past a check-then-write.
         return await GuardedAsync(async () => await db.Campaigns
-            .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null)
+            .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null
+                && (c.Edition == edition || !db.Heroes.Any(h => h.CampaignId == id && h.UserId != userId))
+                && (edition == DndVersion.Edition2024 || !db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId)))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(c => c.Edition, edition)
                 .SetProperty(c => c.UsesBastions, c => edition == DndVersion.Edition2024 && c.UsesBastions)
@@ -178,10 +172,9 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
     public async Task<bool> SetUsesBastionsAsync(long id, long userId, bool uses)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        if (!uses && await db.Bastions.AsNoTracking().AnyAsync(b => b.CampaignId == id && b.UserId != userId))
-            return false;
         return await GuardedAsync(async () => await db.Campaigns
-            .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Edition == DndVersion.Edition2024)
+            .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Edition == DndVersion.Edition2024
+                && (uses || !db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId)))
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsesBastions, uses)) > 0);
     }
 

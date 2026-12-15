@@ -185,7 +185,7 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     public async Task GetMovableTargets_are_live_same_edition_playing_roles()
     {
         var player = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var frozen = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: true);
+        await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: true);
         var viewerOnly = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "Watch");
         await pg.MemberAsync(viewerOnly, CampaignAccessWorld.PlayerId, CampaignRole.Viewer);
         var newer = await pg.CampaignAsync(CampaignAccessWorld.OwnerId, "New", DndVersion.Edition2024);
@@ -195,7 +195,6 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var targets = await _repo.GetMovableTargetsAsync(CampaignAccessWorld.PlayerId, DndVersion.Edition2014);
 
         targets.Select(c => c.Id).Should().Equal(player);
-        frozen.Should().NotBe(player);
     }
 
     [Fact]
@@ -243,6 +242,34 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Owner_own_hero_does_not_block_an_edition_change()
+    {
+        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.OwnerId);
+        var hero = await _heroes.CreatePracticeAsync(CampaignAccessWorld.OwnerId, "Party", DndVersion.Edition2014, new CharacterSheet());
+        await _heroes.MoveToCampaignAsync(hero, c, CampaignAccessWorld.OwnerId);
+
+        (await _repo.SetBooksAsync(c, CampaignAccessWorld.OwnerId, DndVersion.Edition2024, [])).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Edition_to_2014_refused_while_other_members_bastions_are_in_it()
+    {
+        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await using (var seed = pg.NewContext())
+        {
+            await seed.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "Edition" = 1, "UsesBastions" = true WHERE "Id" = {c}""", TestContext.Current.CancellationToken);
+            seed.Bastions.Add(new Bastion { UserId = CampaignAccessWorld.PlayerId, Name = "Keep", CampaignId = c, CreatedAt = DateTime.UtcNow });
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        using var _ = pg.Session.RunAsUser(CampaignAccessWorld.OwnerId);
+        (await _repo.SetBooksAsync(c, CampaignAccessWorld.OwnerId, DndVersion.Edition2014, [])).Should().BeFalse();
+        (await _repo.SetUsesBastionsAsync(c, CampaignAccessWorld.OwnerId, false)).Should().BeFalse();
+        (await _repo.SetBooksAsync(c, CampaignAccessWorld.OwnerId, DndVersion.Edition2024, [])).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Delete_returns_member_hero_and_bastion()
     {
         var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
@@ -257,15 +284,23 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
             ownerHero = await _heroes.CreatePracticeAsync(CampaignAccessWorld.OwnerId, "Party", DndVersion.Edition2014, new CharacterSheet());
             await _heroes.MoveToCampaignAsync(ownerHero, c, CampaignAccessWorld.OwnerId);
         }
-        long bastion;
+        long bastion, coDmBastion, combat;
         await using (var seed = pg.NewContext())
         {
             var b = new Bastion { UserId = CampaignAccessWorld.PlayerId, Name = "Keep", CampaignId = c, CreatedAt = DateTime.UtcNow };
-            seed.Bastions.Add(b);
+            var foreign = new Bastion { UserId = CampaignAccessWorld.CoDmId, Name = "Tower", CampaignId = c, CreatedAt = DateTime.UtcNow };
+            var fight = new DndMcpAICsharpFun.Features.Combat.Combat
+            {
+                CampaignId = c, UserId = CampaignAccessWorld.OwnerId, Name = "Ambush", CreatedAt = DateTime.UtcNow,
+                Status = DndMcpAICsharpFun.Features.Combat.CombatStatus.Active,
+            };
+            seed.Bastions.AddRange(b, foreign);
+            seed.Combats.Add(fight);
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
-            seed.BastionHeroes.Add(new BastionHero(b.Id, ownerHero));
+            seed.BastionHeroes.AddRange(new BastionHero(b.Id, ownerHero), new BastionHero(foreign.Id, playerHero));
+            seed.Combatants.Add(new DndMcpAICsharpFun.Features.Combat.Combatant { CombatId = fight.Id, HeroId = playerHero, Name = "Pip", IsPlayer = true });
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
-            bastion = b.Id;
+            (bastion, coDmBastion, combat) = (b.Id, foreign.Id, fight.Id);
         }
 
         using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
@@ -278,6 +313,9 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await db.Bastions.SingleAsync(b => b.Id == bastion, TestContext.Current.CancellationToken)).CampaignId.Should().BeNull();
         (await db.Heroes.AnyAsync(h => h.Id == ownerHero, TestContext.Current.CancellationToken)).Should().BeFalse();
         (await db.BastionHeroes.AnyAsync(l => l.BastionId == bastion, TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await db.BastionHeroes.AnyAsync(l => l.BastionId == coDmBastion, TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await db.Combatants.AnyAsync(x => x.CombatId == combat, TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await db.Bastions.SingleAsync(b => b.Id == coDmBastion, TestContext.Current.CancellationToken)).CampaignId.Should().BeNull();
         (await db.Campaigns.AnyAsync(x => x.Id == c, TestContext.Current.CancellationToken)).Should().BeFalse();
         (await db.CampaignMembers.AnyAsync(m => m.CampaignId == c, TestContext.Current.CancellationToken)).Should().BeFalse();
     }
