@@ -36,7 +36,7 @@
 - [x] 5.2 Optional build ability order (data, admin form, seeder once-only fill for the 19 builds, validation)
 - [x] 5.3 New-hero form: standard array placed by the ability order, "Needs ..." text, Create refused with named
   missing scores (server-side too); Builds detail and Link panel show the text
-- [ ] 5.4 Tests green, app rebuilt, live check
+- [x] 5.4 Tests green, app rebuilt, live check
 
 ## Workflow follow-up
 
