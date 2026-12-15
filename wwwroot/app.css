@@ -2194,3 +2194,12 @@ polyline.quality-line { fill: none; }
 .quality-legend > span { display: inline-flex; align-items: center; }
 .quality-partial { margin-left: var(--s2); }
 .quality-table tbody tr:has(.quality-partial) td { color: var(--muted); }
+
+/* The notice on a hero or Bastion page whose edits are open while someone else saved a newer version. */
+.edit-notice {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); max-width: 100%;
+    padding: var(--s2) var(--s3); background: var(--surface); border: 1px solid var(--ember); border-radius: var(--r-lg);
+    overflow-wrap: anywhere;
+}
+.edit-notice-text { flex: 1 1 220px; min-width: 0; }
+.edit-notice-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }

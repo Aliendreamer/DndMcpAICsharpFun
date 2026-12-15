@@ -1,0 +1,21 @@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@* The notice of a hero or Bastion page whose edits are open when a newer version was saved elsewhere. The page decides
+   when it shows (EditNoticeState) and what the two buttons do. *@
+@if (Visible)
+{
+    <div class="edit-notice" role="status">
+        <span class="edit-notice-text">@Text</span>
+        <span class="edit-notice-actions">
+            <button type="button" class="btn btn--primary" disabled="@Busy" @onclick="OnLoad">@EditNotice.LoadLabel</button>
+            <button type="button" class="btn btn--ghost" @onclick="OnKeep">@EditNotice.KeepLabel</button>
+        </span>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnLoad { get; set; }
+    [Parameter] public EventCallback OnKeep { get; set; }
+}

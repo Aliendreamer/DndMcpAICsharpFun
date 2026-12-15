@@ -261,6 +261,26 @@
     /// <summary>False hides Take turn, Spend and Give (a Viewer, another player's Bastion, an archived campaign); see BastionPageRules.</summary>
     [Parameter] public bool CanAct { get; set; } = true;
 
+    /// <summary>Raised when this tab changed the Bastion (a turn, Spend, Give): the page then knows its own change from someone else's.</summary>
+    [Parameter] public EventCallback OnMutated { get; set; }
+
+    /// <summary>A write of this tab is running: the page waits to read the Bastion again.</summary>
+    public bool Busy => _busy;
+
+    /// <summary>The Bastion changed elsewhere: the turn log is read again. Orders being chosen and typed values stay.</summary>
+    public async Task ReloadAsync(BastionContext ctx)
+    {
+        try
+        {
+            _turns = await Svc.TurnsAsync(ctx, UserId);
+        }
+        catch (Exception)
+        {
+            // keep the log shown; the next change reads it again
+        }
+        StateHasChanged();
+    }
+
     private readonly Dictionary<string, OrderDraft> _drafts = [];
     private List<BastionTurn>? _turns;
     private bool _maintain;
@@ -296,6 +316,7 @@
         {
             _busy = false;
         }
+        await OnMutated.InvokeAsync();
     }
 
     protected override async Task OnInitializedAsync() => await LoadTurnsAsync();
@@ -396,6 +417,7 @@
         {
             _busy = false;
         }
+        await OnMutated.InvokeAsync();
     }
 
     private async Task GiveAsync(string item, string? heroValue)
@@ -419,5 +441,6 @@
             _busy = false;
             _nonce++;
         }
+        await OnMutated.InvokeAsync();
     }
 }

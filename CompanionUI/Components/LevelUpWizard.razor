@@ -294,7 +294,6 @@
     private string? _classNote;
     private IReadOnlyList<PickDifference>? _confirmDiffs;
 
-    private bool Locked => _planning || _loading || _busy;
     private bool TargetValid => LevelUpFlow.TargetValid(_sheet.Level, _target);
     private int PendingLevel => _pending.Count == 0 ? 0 : _pending.Min(p => p.Level);
 
@@ -354,13 +353,33 @@
         ["INT"] = _sheet.Intelligence, ["WIS"] = _sheet.Wisdom, ["CHA"] = _sheet.Charisma,
     };
 
+    /// <summary>A level is being planned or an answer is half given: the page must not replace the planner under the user.</summary>
+    public bool InProgress =>
+        _plan is not null || _choices.Count > 0 || _pendingChoices.Count > 0 || _confirmDiffs is not null
+        || _removing is not null || _planning || _loading || _busy;
+
+    /// <summary>A plan is being read or a level saved right now (the page's own save is not a change by someone else).</summary>
+    public bool Locked => _planning || _loading || _busy;
+
+    /// <summary>The hero changed elsewhere and the user chose the new version (or nothing was in progress): start over from it.</summary>
+    public async Task RestartAsync(CharacterSheet sheet)
+    {
+        await ResetAsync(sheet);
+        StateHasChanged();
+    }
+
     // A different hero (same component instance) starts over; the same hero keeps the wizard's own state.
     protected override async Task OnParametersSetAsync()
     {
         if (_loadedHeroId == HeroId) return;
+        await ResetAsync(Sheet);
+    }
+
+    private async Task ResetAsync(CharacterSheet sheet)
+    {
         var heroId = HeroId;
         _loadedHeroId = heroId;
-        _sheet = Sheet;
+        _sheet = sheet;
         _plan = null;
         _pendingPlan = null;
         _pending = [];

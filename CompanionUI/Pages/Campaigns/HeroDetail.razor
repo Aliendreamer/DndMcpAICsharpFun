@@ -5,6 +5,7 @@
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
 @using System.Text.Json
+@using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Features.Campaigns
 @using DndMcpAICsharpFun.Features.Resolution
 @using DndMcpAICsharpFun.Features.CharacterAdvice
@@ -26,6 +27,8 @@
 @inject DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService CritiqueSvc
 
 <PageTitle>@(_hero?.Name ?? "Hero")</PageTitle>
+
+<LiveUpdates CampaignId="_hero?.CampaignId" OnChanged="OnLiveAsync" />
 
 @if (_notFound)
 {
@@ -137,6 +140,8 @@ else
                 }
             }
         </div>
+        <EditNoticeBar Visible="NoticeVisible" Text="@EditNotice.HeroText" Busy="_loadingNew"
+                       OnLoad="LoadNewVersionAsync" OnKeep="_notice.KeepEditing" />
         @if (_editMode && _showSavePrompt)
         {
             <div class="save-prompt">
@@ -170,7 +175,7 @@ else
 
         @if (!_editMode)
         {
-            <PageTabs Tabs="Tabs" Active="@_tab" ActiveChanged="t => _tab = t" />
+            <PageTabs Tabs="Tabs" Active="@_tab" ActiveChanged="OnTabChangedAsync" />
         }
 
         @if (_editMode || _tab == "Sheet")
@@ -576,7 +581,7 @@ else
         }
         else if (_tab == "Level up" && _hero.LatestSnapshot is not null)
         {
-            <LevelUpWizard HeroId="HeroId" UserId="_userId" Sheet="_hero.LatestSnapshot.Sheet" Edition="_edition"
+            <LevelUpWizard @ref="_wizard" HeroId="HeroId" UserId="_userId" Sheet="_hero.LatestSnapshot.Sheet" Edition="_edition"
                                SnapshotId="_hero.LatestSnapshot.Id" HeroName="@_hero.Name"
                                OnLevelTaken="OnLevelTakenAsync">
                 <Footer>
@@ -791,6 +796,195 @@ else
 
     private List<DndMcpAICsharpFun.Features.Bastions.BastionLink> _bastionLinks = [];
 
+    // ----- live updates ---------------------------------------------------------------------------------------------
+
+    private readonly LatestRead _heroReads = new();
+    private readonly EditNoticeState _notice = new();
+    private LevelUpWizard? _wizard;
+    // The newest snapshot the edits started from; a newer one in the database is someone else's save.
+    private long? _editBaseSnapshotId;
+    // This page's own save is running: its echo is not a change by someone else.
+    private bool _saving;
+    // The page is on its way elsewhere (deleted, moved, closed): later messages change nothing.
+    private bool _leaving;
+    private bool _loadingNew;
+
+    private bool PlanningLevel => !_editMode && _tab == "Level up" && _wizard is { InProgress: true };
+    private bool NoticeVisible => _notice.Visible && (_editMode || _tab == "Level up");
+    private string PracticeHref => $"/heroes/{HeroId}";
+
+    private sealed record HeroRead(
+        Hero Hero, DndMcpAICsharpFun.Domain.DndVersion Edition, List<HeroSnapshotMeta> Snapshots,
+        DndMcpAICsharpFun.Features.PopularBuilds.HeroBuildStatus? Status,
+        List<DndMcpAICsharpFun.Features.Bastions.BastionLink> Links, string? CampaignName);
+
+    // Everything the page shows about this hero, read again through the ownership check. Null: not found (or not visible).
+    private async Task<HeroRead?> ReadHeroAsync(long heroId)
+    {
+        var found = await HeroRepo.GetVisibleAsync(heroId, _userId);
+        if (found is null) return null;
+        var hero = found.Value.Hero;
+        var snapshots = await HeroRepo.GetVisibleSnapshotsAsync(heroId, _userId);
+        List<DndMcpAICsharpFun.Features.Bastions.BastionLink> links = [];
+        if (found.Value.Edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024)
+        {
+            try
+            {
+                links = await BastionSvc.ListForHeroAsync(heroId, _userId);
+            }
+            catch (Exception)
+            {
+                // The links are a convenience; the hero page works without them.
+            }
+        }
+        var status = await BuildFollow.StatusAsync(heroId, _userId);
+        string? campaignName = null;
+        if (hero.CampaignId is long campaignId)
+            campaignName = (await CampaignRepo.GetByIdAsync(campaignId, _userId))?.Name;
+        return new HeroRead(hero, found.Value.Edition, snapshots, status, links, campaignName);
+    }
+
+    // What is shown beside the sheet: build, links, history, campaign name. Safe while edits are open.
+    private void ApplySide(HeroRead read)
+    {
+        _buildStatus = read.Status;
+        _bastionLinks = read.Links;
+        _snapshots = read.Snapshots;
+        if (read.CampaignName is not null) _campaignName = read.CampaignName;
+    }
+
+    private async Task OnLiveAsync(LiveChange change)
+    {
+        if (_leaving || _hero is null || _notFound) return;
+        var heroId = HeroId;
+        var plan = HeroPagePlan.For(change, heroId);
+        if (plan.Access && _hero.CampaignId is long campaignId)
+        {
+            var access = await Access.ForAsync(campaignId, _userId);
+            if (_loadedHeroId != heroId || _leaving || _hero is null) return;
+            var own = _hero.UserId == _userId;
+            if (LiveAccess.LeaveTargetForRow(access, change, own, PracticeHref) is { } target)
+            {
+                // An own hero went back to practice: its practice address needs a fresh load, a campaign hero goes to the list.
+                _leaving = true;
+                Nav.NavigateTo(target, forceLoad: own);
+                return;
+            }
+            if (access is not null) ApplyAccess(access);
+        }
+        if (plan.Reload) await ReloadSameHeroAsync();
+    }
+
+    // The role or the campaign's state changed: what the page offers follows at once (an archived campaign hides every button).
+    private void ApplyAccess(DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccessInfo access)
+    {
+        _canEdit = HeroPageRules.CanEditHero(access, _hero!.UserId, _userId);
+        if (!OwnerButtons)
+        {
+            _confirmDelete = false;
+            _linkingBuild = false;
+        }
+        if (!_canEdit && _editMode) Nav.NavigateTo(HeroPath, replace: true);
+        if (!Tabs.Contains(_tab)) _tab = "Sheet";
+    }
+
+    // The same hero again, without the reset LoadHeroAsync does for a new hero. Unsaved edits and the planner in progress are
+    // never replaced: a newer version raises the notice instead.
+    private async Task ReloadSameHeroAsync()
+    {
+        var heroId = HeroId;
+        var ticket = _heroReads.Begin();
+        var read = await ReadHeroAsync(heroId);
+        if (_loadedHeroId != heroId || _leaving || !_heroReads.Accept(ticket)) return;
+        if (read is null)
+        {
+            _notFound = true;
+            _editMode = false;
+            return;
+        }
+
+        var held = _editMode ? _editBaseSnapshotId : _hero?.LatestSnapshot?.Id;
+        var newest = read.Hero.LatestSnapshot?.Id;
+        var saving = _saving || (_tab == "Level up" && _wizard is { Locked: true });
+        var action = EditNotice.Decide(_editMode || PlanningLevel, saving, EditNotice.Changed(newest, held));
+        ApplySide(read);
+        switch (action)
+        {
+            case LiveEditAction.Notify:
+                _notice.Raise(newest!.Value);
+                break;
+            case LiveEditAction.Reload:
+                await ApplyHeroAsync(read);
+                break;
+            default:
+                // Nothing newer: only a rename or a move changes what the page holds.
+                if (!_editMode && !saving && (_hero is null || _hero.Name != read.Hero.Name || _hero.CampaignId != read.Hero.CampaignId))
+                    _hero = read.Hero;
+                break;
+        }
+    }
+
+    // Takes the newest hero into the page: the sheet tabs, the summary and the planner start from it. The tab stays.
+    private async Task ApplyHeroAsync(HeroRead read)
+    {
+        _hero = read.Hero;
+        _edition = read.Edition;
+        _critique = null;
+        _critiqueError = null;
+        _notice.Clear();
+        if (!Tabs.Contains(_tab)) _tab = "Sheet";
+        if (_tab == "Level up" && _wizard is not null && _hero.LatestSnapshot is { } latest && !_wizard.InProgress)
+            await _wizard.RestartAsync(latest.Sheet);
+    }
+
+    // "Load the new version": edits start again from the newest snapshot; the session number and label being typed stay.
+    private async Task LoadNewVersionAsync()
+    {
+        if (_loadingNew) return;
+        _loadingNew = true;
+        try
+        {
+            var heroId = HeroId;
+            var ticket = _heroReads.Begin();
+            var read = await ReadHeroAsync(heroId);
+            if (_loadedHeroId != heroId || !_heroReads.Accept(ticket)) return;
+            if (read is null)
+            {
+                _notFound = true;
+                _editMode = false;
+                return;
+            }
+            ApplySide(read);
+            _hero = read.Hero;
+            _edition = read.Edition;
+            _critique = null;
+            _critiqueError = null;
+            _notice.Clear();
+            if (_editMode)
+            {
+                await EnterEdit();
+            }
+            else if (_tab == "Level up" && _wizard is not null && _hero.LatestSnapshot is { } latest)
+            {
+                await _wizard.RestartAsync(latest.Sheet);
+            }
+        }
+        finally
+        {
+            _loadingNew = false;
+        }
+    }
+
+    private async Task OnTabChangedAsync(string tab)
+    {
+        var leavingPlanner = _tab == "Level up" && tab != "Level up";
+        _tab = tab;
+        if (!leavingPlanner) return;
+        // The planner is gone: the notice no longer applies, and what was held back is read now.
+        _notice.Clear();
+        await ReloadSameHeroAsync();
+    }
+
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     protected override async Task OnInitializedAsync()
@@ -841,8 +1035,13 @@ else
     {
         if (_loadedHeroId == HeroId) return;
         _loadedHeroId = HeroId;
+        _heroReads.Supersede(); // a live read of the hero shown before this one is stale
         _hero = null;
         _notFound = false;
+        _leaving = false;
+        _saving = false;
+        _notice.Clear();
+        _editBaseSnapshotId = null;
         _editMode = false;
         _showSavePrompt = false;
         _viewingSnapshot = null;
@@ -939,7 +1138,10 @@ else
         {
             var target = _picker.SelectedId;
             if (await _picker.MoveAsync(HeroId, CancellationToken.None))
+            {
+                _leaving = true;
                 Nav.NavigateTo($"/campaigns/{target}/heroes/{HeroId}", forceLoad: true);
+            }
         }
         finally
         {
@@ -968,6 +1170,7 @@ else
         {
             var campaignId = _hero!.CampaignId;
             await HeroRepo.DeleteAsync(HeroId, _userId);
+            _leaving = true;
             Nav.NavigateTo(campaignId is long cid ? $"/campaigns/{cid}" : "/heroes");
         }
         catch (Exception)
@@ -1004,6 +1207,7 @@ else
             _enteringEdit = false;
         }
         var src = _hero!.LatestSnapshot?.Sheet ?? new CharacterSheet();
+        var baseSnapshotId = _hero.LatestSnapshot?.Id;
         _editSheet = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(src))!;
         _editSheet.WornArmor ??= new();
         if (BasicsManaged) _editSheet.WornArmor.MagicBonus = 0; // read from the +N items instead
@@ -1027,6 +1231,8 @@ else
         _armorOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Armor(_catalog);
         _weaponOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Weapons(_catalog);
         _toolOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Tools(_catalog);
+        _editBaseSnapshotId = baseSnapshotId;
+        _notice.Clear();
         _editMode = true;
         _viewingSnapshot = null;
         _tab = "Sheet";
@@ -1106,7 +1312,15 @@ else
         else _editSheet.AttunedItems.Add(item.Trim());
     }
 
-    private void LeaveEdit() { _editMode = false; _showSavePrompt = false; _saveError = ""; _attuneError = ""; }
+    private void LeaveEdit()
+    {
+        _editMode = false;
+        _showSavePrompt = false;
+        _saveError = "";
+        _attuneError = "";
+        _editBaseSnapshotId = null;
+        _notice.Clear();
+    }
     // Back to the hero's page, replacing the edit entry so Back then goes where the player came from.
     private void CancelEdit() => Nav.NavigateTo(HeroPath, replace: true);
     private void ShowSavePrompt() => _showSavePrompt = true;
@@ -1131,14 +1345,20 @@ else
         // An engine-managed hero's magic bonus comes from the +N items, never from the typed field.
         if (BasicsManaged) { _editSheet.WornArmor.MagicBonus = 0; _editSheet.ArmorClass = CurrentAc; }
 
+        _saving = true;
         try
         {
             // A practice hero: equipment and attunement changed here, so every worked-out value (magic item bonuses
             // included) is recomputed before the snapshot is saved.
             if (BasicsManaged) _editSheet = await LevelSvc.RecomputeAsync(_editSheet, _edition, CancellationToken.None);
             await HeroRepo.SaveSnapshotAsync(_userId, HeroId, _sessionNumber, _sessionLabel.Trim(), _editSheet);
-            _hero = (await HeroRepo.GetVisibleAsync(HeroId, _userId))?.Hero ?? _hero;
+            var ticket = _heroReads.Begin();
+            var saved = (await HeroRepo.GetVisibleAsync(HeroId, _userId))?.Hero;
+            if (saved is not null && _heroReads.Accept(ticket)) _hero = saved;
+            // The edits are now this version: the echo of this very save finds nothing newer.
+            _editBaseSnapshotId = _hero?.LatestSnapshot?.Id;
             _snapshots = await HeroRepo.GetVisibleSnapshotsAsync(HeroId, _userId);
+            _notice.Clear();
             _editMode = false;
             _showSavePrompt = false;
             _sessionLabel = "";
@@ -1152,6 +1372,10 @@ else
         {
             _saveError = $"Save failed: {ex.Message}";
         }
+        finally
+        {
+            _saving = false;
+        }
     }
 
     private async Task ViewSnapshotAsync(long snapshotId)
@@ -1164,23 +1388,26 @@ else
     private async Task OnLevelTakenAsync()
     {
         var heroId = HeroId;
+        var ticket = _heroReads.Begin();
         var found = await HeroRepo.GetVisibleAsync(heroId, _userId);
         var snapshots = await HeroRepo.GetVisibleSnapshotsAsync(heroId, _userId);
         var buildStatus = await BuildFollow.StatusAsync(heroId, _userId);
-        if (_loadedHeroId != heroId || found is null) return;
+        if (_loadedHeroId != heroId || found is null || !_heroReads.Accept(ticket)) return;
         _hero = found.Value.Hero;
         _snapshots = snapshots;
         _buildStatus = buildStatus;
         _critique = null;
         _critiqueError = null;
+        _notice.Clear();
     }
 
     private async Task ReloadBuildStatusAsync()
     {
         var heroId = HeroId;
+        var ticket = _heroReads.Begin();
         var hero = (await HeroRepo.GetVisibleAsync(heroId, _userId))?.Hero;
         var status = await BuildFollow.StatusAsync(heroId, _userId);
-        if (_loadedHeroId != heroId) return;
+        if (_loadedHeroId != heroId || !_heroReads.Accept(ticket)) return;
         if (hero is not null) _hero = hero;
         _buildStatus = status;
     }

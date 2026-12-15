@@ -6,4 +6,17 @@ public static class HeroPageRules
 {
     public static bool ShowOwnerOnlyButtons(long heroUserId, long viewerId, bool canEdit) =>
         canEdit && heroUserId == viewerId;
+
+    /// <summary>May the viewer edit this hero of a campaign? The viewer's own, the Owner's (for a Co-DM) or another member's,
+    /// by the permission matrix; false when the campaign is archived or the viewer sees nothing.</summary>
+    public static bool CanEditHero(DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccessInfo? access, long heroUserId, long viewerId)
+    {
+        if (access is null) return false;
+        var owner = heroUserId == viewerId
+            ? DndMcpAICsharpFun.Features.Campaigns.Access.RowOwner.Self
+            : heroUserId == access.OwnerUserId
+                ? DndMcpAICsharpFun.Features.Campaigns.Access.RowOwner.CampaignOwner
+                : DndMcpAICsharpFun.Features.Campaigns.Access.RowOwner.OtherMember;
+        return access.CanEdit(DndMcpAICsharpFun.Features.Campaigns.Access.CampaignTable.Heroes, owner);
+    }
 }
