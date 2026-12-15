@@ -1581,7 +1581,8 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     background: var(--surface-2); border-radius: var(--r-pill); padding: 4px 12px;
 }
 .fight-next { margin-left: auto; min-height: 40px; }
-.fight-error { flex: none; padding: var(--s2) var(--s4); overflow-wrap: anywhere; }
+.fight-error, .fight-not-saved { flex: none; padding: var(--s2) var(--s4); overflow-wrap: anywhere; }
+.fight-not-saved { margin: 0; }
 .fight-empty { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); }
 .fight-start { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .fight-start-name { flex: 1 1 200px; min-width: 0; min-height: 40px; }
