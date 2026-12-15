@@ -48,7 +48,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private BastionService Svc() => new(
-        new BastionRepository(new TestDb(pg), _clock), new HeroRepository(new TestDb(pg), _clock, pg.Gate),
+        new BastionRepository(new TestDb(pg), _clock, pg.Gate), new HeroRepository(new TestDb(pg), _clock, pg.Gate),
         new CampaignRepository(new TestDb(pg), _clock, pg.Gate), new FakeData(Facilities, Rules), _clock);
 
     private Task<long> Hero(long user, string cls, int level, DndVersion edition = DndVersion.Edition2024) =>
@@ -291,7 +291,9 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await svc.LinkableHeroesAsync(ctx, 1)).Select(h => h.Id).Should().Equal(ok);
 
         // A campaign-bound Bastion only offers that campaign's heroes (a practice hero is outside it).
-        var campaign = await new CampaignRepository(new TestDb(pg), _clock, pg.Gate).CreateAsync(1, "Camp", "", null, DndVersion.Edition2024);
+        var campaignRepo = new CampaignRepository(new TestDb(pg), _clock, pg.Gate);
+        var campaign = await campaignRepo.CreateAsync(1, "Camp", "", null, DndVersion.Edition2024);
+        await campaignRepo.SetUsesBastionsAsync(campaign, 1, true);
         (await svc.SetCampaignAsync(ctx, campaign, 1)).Should().BeNull();
         (await svc.LinkableHeroesAsync(ctx, 1)).Should().BeEmpty();
         (await svc.LinkHeroAsync(ctx, ok, 1)).Should().NotBeNull();
@@ -345,7 +347,13 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
         var svc = Svc();
 
         ctx.TurnsEnabled.Should().BeFalse("no campaign");
+        // A Bastion is brought in only while the campaign uses Bastions; the tick may be removed afterwards.
+        (await svc.SetCampaignAsync(ctx, campaign, 1)).Should().Be("That campaign does not use Bastions.");
+        (await campaigns.SetUsesBastionsAsync(campaign, 1, true)).Should().BeTrue();
         (await svc.SetCampaignAsync(ctx, campaign, 1)).Should().BeNull();
+        (await campaigns.SetUsesBastionsAsync(campaign, 1, false)).Should().BeTrue();
+        (await svc.LoadAsync(ctx.Saved.Id, 1, Ct)).Should().NotBeNull();
+        ctx = (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!;
         ctx.TurnsEnabled.Should().BeFalse("campaign not ticked");
         ctx.TurnsHint.Should().Contain("uses Bastions");
 

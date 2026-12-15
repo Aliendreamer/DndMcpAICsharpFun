@@ -117,7 +117,14 @@ public sealed class CombatService(
             var approvedHp = approvedHpByCombatantId.TryGetValue(c.Id, out var hp) ? hp : c.CurrentHp;
             var sheet = latest.Sheet;
             sheet.CurrentHitPoints = approvedHp;
-            await heroes.SaveSnapshotAsync(userId, c.HeroId.Value, latest.SessionNumber, $"Post-combat: {combat.Name}", sheet);
+            try
+            {
+                await heroes.SaveSnapshotAsync(userId, c.HeroId.Value, latest.SessionNumber, $"Post-combat: {combat.Name}", sheet);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Another player's hero: their sheet is theirs to change, so the DM's write-back skips it.
+            }
         }
 
         await combats.EndAsync(combatId, campaignId, userId);

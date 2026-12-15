@@ -207,8 +207,12 @@ public sealed class BastionService(
     {
         var facilities = await data.GetFacilitiesAsync(ct);
         var rules = await data.GetRulesAsync(ct);
-        var allHeroes = await heroes.GetAllByUserAsync(userId);
+        // The Bastion's links and heroes are its owner's, even when a Co-DM or the Owner of the campaign loads it for a turn.
+        var allHeroes = await heroes.GetAllByUserAsync(bastion.UserId);
         var campaignsById = await CampaignMapAsync(userId);
+        if (bastion.CampaignId is { } cid && !campaignsById.ContainsKey(cid)
+            && await campaigns.GetByIdAsync(cid, userId) is { } own)
+            campaignsById[cid] = own;
         return Build(bastion, await bastions.ListHeroIdsAsync(bastion.Id, userId), allHeroes, campaignsById, facilities, rules);
     }
 
@@ -346,6 +350,8 @@ public sealed class BastionService(
         LinkResult.WrongEdition => "Bastions are 2024 only.",
         LinkResult.OtherCampaign => "That hero is in another campaign than this Bastion.",
         LinkResult.Stale => BastionRepository.StaleMessage,
+        LinkResult.Frozen => "That campaign is archived.",
+        LinkResult.NoBastions => "That campaign does not use Bastions.",
         _ => "",
     };
 

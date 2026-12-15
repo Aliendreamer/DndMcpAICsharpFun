@@ -5,6 +5,9 @@ using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using DndMcpAICsharpFun.Tests.Campaign;
+
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 
 using Xunit;
@@ -37,7 +40,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private BastionRepository Repo() => new(new TestDb(pg), _clock);
+    private BastionRepository Repo() => new(new TestDb(pg), _clock, pg.Gate);
 
     private BastionService Svc() => new(
         Repo(), new HeroRepository(new TestDb(pg), _clock, pg.Gate),
@@ -59,6 +62,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
         if (ticked)
         {
             campaign = await campaigns.CreateAsync(1, "Camp", "", null, DndVersion.Edition2024);
+            await campaigns.SetUsesBastionsAsync(campaign.Value, 1, true);
             (await svc.SetCampaignAsync(ctx, campaign, 1)).Should().BeNull();
         }
         if (linkHero)
@@ -83,6 +87,60 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await svc.SaveAsync(ctx, 1)).Should().BeNull();
         if (campaign is { } camp) await campaigns.SetUsesBastionsAsync(camp, 1, true);
         return (await svc.LoadAsync(b.Id, 1, Ct))!;
+    }
+
+    /// <summary>A Player's Bastion with a linked hero in a 2024 campaign that uses Bastions; the Owner is 1, the Co-DM 2.</summary>
+    private async Task<long> PlayerBastionAsync()
+    {
+        var c = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await using (var db = pg.NewContext())
+            await db.Campaigns.Where(x => x.Id == c).ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.Edition, DndVersion.Edition2024).SetProperty(x => x.UsesBastions, true), Ct);
+        var player = CampaignAccessWorld.PlayerId;
+        using var _ = pg.Session.RunAsUser(player);
+        var heroes = new HeroRepository(new TestDb(pg), _clock, pg.Gate);
+        var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Wizard", Level = 5 }] };
+        var hero = await heroes.CreatePracticeAsync(player, "Pip", DndVersion.Edition2024, sheet);
+        (await heroes.MoveToCampaignAsync(hero, c, player)).Should().Be(MoveResult.Moved);
+        var svc = Svc();
+        var b = (await svc.CreateAsync(player, "Halfling Hold"))!;
+        var ctx = (await svc.LoadAsync(b.Id, player, Ct))!;
+        (await svc.SetCampaignAsync(ctx, c, player)).Should().BeNull();
+        (await svc.LinkHeroAsync(ctx, hero, player)).Should().BeNull();
+        svc.AddSpecial(ctx, hero, "Workshop", null).Should().BeNull();
+        (await svc.SaveAsync(ctx, player)).Should().BeNull();
+        return b.Id;
+    }
+
+    [Fact]
+    public async Task CoDm_takes_turn_for_player_bastion()
+    {
+        var bastion = await PlayerBastionAsync();
+        var coDm = CampaignAccessWorld.CoDmId;
+        using var _ = pg.Session.RunAsUser(coDm);
+
+        var ctx = (await Svc().LoadAsync(bastion, coDm, Ct))!;
+        ctx.TurnsEnabled.Should().BeTrue("the Player's hero is linked and the campaign uses Bastions");
+        var error = await Svc().TakeTurnAsync(ctx, new BastionTurnRequest([Craft], false, null), coDm);
+
+        error.Should().BeNull();
+        (await Svc().TurnsAsync(ctx, coDm)).Should().ContainSingle();
+        (await Repo().GetAsync(bastion, coDm))!.UserId.Should().Be(CampaignAccessWorld.PlayerId);
+    }
+
+    [Fact]
+    public async Task CoDm_cannot_edit_player_bastion_plan()
+    {
+        var bastion = await PlayerBastionAsync();
+        var coDm = CampaignAccessWorld.CoDmId;
+        using var _ = pg.Session.RunAsUser(coDm);
+
+        var ctx = (await Svc().LoadAsync(bastion, coDm, Ct))!;
+        ctx.Draft.Name = "Hijacked";
+
+        (await Svc().SaveAsync(ctx, coDm)).Should().Be(BastionRepository.NotFoundMessage);
+        (await Svc().DetachFromCampaignAsync(bastion, coDm)).Should().NotBeNull();
+        (await Repo().GetAsync(bastion, coDm))!.Name.Should().Be("Halfling Hold");
     }
 
     /// <summary>The hero linked by <see cref="SetUpAsync"/>.</summary>

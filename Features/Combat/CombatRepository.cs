@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -6,18 +7,25 @@ using Microsoft.EntityFrameworkCore;
 namespace DndMcpAICsharpFun.Features.Combat;
 
 /// <summary>
-/// Ownership-scoped persistence for combats and their combatants. Every read and command is scoped
-/// by <c>CampaignId</c> and <c>UserId</c> (combat-targeted commands also by the combat <c>Id</c>),
-/// so one user can never see or mutate another's combat, even within a shared campaign. Uses
-/// short-lived contexts from <see cref="IDbContextFactory{AppDbContext}"/> (Blazor-safe).
+/// Persistence for combats and their combatants behind the campaign access gate: the Owner and Co-DM of a campaign run
+/// its combats (whoever started one), everyone else reads nothing and their commands change nothing. A live campaign only.
+/// Uses short-lived contexts from <see cref="IDbContextFactory{AppDbContext}"/> (Blazor-safe).
 /// </summary>
-public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
+public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access)
 {
+    private async Task<bool> CanReadAsync(long campaignId, long userId) =>
+        await access.ForAsync(campaignId, userId) is { } info
+        && CampaignPermissions.Allows(info.Viewer, CampaignTable.Combats, CampaignAction.Read, RowOwner.Self, info.IsArchived);
+
+    private async Task<bool> CanRunAsync(long campaignId, long userId) =>
+        await access.ForAsync(campaignId, userId) is { } info && info.CanEdit(CampaignTable.Combats, RowOwner.Self);
+
     public async Task<long?> StartAsync(long userId, long campaignId, string name, DndVersion edition)
     {
+        if (!await CanRunAsync(campaignId, userId)) return null;
         await using var db = await dbf.CreateDbContextAsync();
         var hasActive = await db.Combats
-            .AnyAsync(c => c.CampaignId == campaignId && c.UserId == userId && c.Status == CombatStatus.Active);
+            .AnyAsync(c => c.CampaignId == campaignId && c.Status == CombatStatus.Active);
         if (hasActive) return null;
 
         var combat = new Combat
@@ -46,25 +54,28 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
 
     public async Task<Combat?> GetActiveAsync(long campaignId, long userId)
     {
+        if (!await CanReadAsync(campaignId, userId)) return null;
         await using var db = await dbf.CreateDbContextAsync();
         return await db.Combats.AsNoTracking()
-            .Where(c => c.CampaignId == campaignId && c.UserId == userId && c.Status == CombatStatus.Active)
+            .Where(c => c.CampaignId == campaignId && c.Status == CombatStatus.Active)
             .OrderByDescending(c => c.Id)
             .FirstOrDefaultAsync();
     }
 
     public async Task<Combat?> GetByIdAsync(long combatId, long campaignId, long userId)
     {
+        if (!await CanReadAsync(campaignId, userId)) return null;
         await using var db = await dbf.CreateDbContextAsync();
         return await db.Combats.AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == combatId && c.CampaignId == campaignId && c.UserId == userId);
+            .FirstOrDefaultAsync(c => c.Id == combatId && c.CampaignId == campaignId);
     }
 
     public async Task<IReadOnlyList<Combatant>> GetCombatantsAsync(long combatId, long campaignId, long userId)
     {
+        if (!await CanReadAsync(campaignId, userId)) return [];
         await using var db = await dbf.CreateDbContextAsync();
         var owns = await db.Combats
-            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId && c.UserId == userId);
+            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId);
         if (!owns) return [];
         return await db.Combatants.AsNoTracking()
             .Where(x => x.CombatId == combatId)
@@ -73,9 +84,10 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
 
     public async Task<IReadOnlyList<Combat>> GetHistoryAsync(long campaignId, long userId)
     {
+        if (!await CanReadAsync(campaignId, userId)) return [];
         await using var db = await dbf.CreateDbContextAsync();
         return await db.Combats.AsNoTracking()
-            .Where(c => c.CampaignId == campaignId && c.UserId == userId && c.Status == CombatStatus.Ended)
+            .Where(c => c.CampaignId == campaignId && c.Status == CombatStatus.Ended)
             .OrderByDescending(c => c.EndedAt)
             .ThenByDescending(c => c.Id)
             .ToListAsync();
@@ -83,10 +95,11 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
 
     public async Task EndAsync(long combatId, long campaignId, long userId)
     {
+        if (!await CanRunAsync(campaignId, userId)) return;
         var now = time.GetUtcNow().UtcDateTime;
         await using var db = await dbf.CreateDbContextAsync();
         await db.Combats
-            .Where(c => c.Id == combatId && c.CampaignId == campaignId && c.UserId == userId)
+            .Where(c => c.Id == combatId && c.CampaignId == campaignId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(c => c.Status, CombatStatus.Ended)
                 .SetProperty(c => c.EndedAt, now));
@@ -95,9 +108,10 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
 
     public async Task<long> AddCombatantAsync(long combatId, long campaignId, long userId, Combatant combatant)
     {
+        if (!await CanRunAsync(campaignId, userId)) return 0;
         await using var db = await dbf.CreateDbContextAsync();
         var owns = await db.Combats
-            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId && c.UserId == userId);
+            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId);
         if (!owns) return 0;
 
         combatant.CombatId = combatId;
@@ -113,9 +127,10 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
         long combatantId, long combatId, long campaignId, long userId,
         int currentHp, int? initiativeRoll, int initiativeModifier, IReadOnlyList<ConditionTimer> conditions)
     {
+        if (!await CanRunAsync(campaignId, userId)) return;
         await using var db = await dbf.CreateDbContextAsync();
         var owns = await db.Combats
-            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId && c.UserId == userId);
+            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId);
         if (!owns) return;
 
         var conditionsJson = CombatantConditions.Serialize(conditions);
@@ -131,10 +146,11 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
 
     public async Task SetMaxHpAsync(long combatantId, long combatId, long campaignId, long userId, int maxHp)
     {
+        if (!await CanRunAsync(campaignId, userId)) return;
         if (maxHp < 0) maxHp = 0;
         await using var db = await dbf.CreateDbContextAsync();
         var owns = await db.Combats
-            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId && c.UserId == userId);
+            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId);
         if (!owns) return;
 
         var combatant = await db.Combatants.FirstOrDefaultAsync(x => x.Id == combatantId && x.CombatId == combatId);
@@ -148,9 +164,10 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
 
     public async Task RemoveCombatantAsync(long combatantId, long combatId, long campaignId, long userId)
     {
+        if (!await CanRunAsync(campaignId, userId)) return;
         await using var db = await dbf.CreateDbContextAsync();
         var owns = await db.Combats
-            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId && c.UserId == userId);
+            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId);
         if (!owns) return;
 
         // Re-anchor the current turn (if we're removing the acting combatant) and delete the combatant
@@ -162,7 +179,7 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
             await using var tx = await db.Database.BeginTransactionAsync();
 
             var currentTurnId = await db.Combats
-                .Where(c => c.Id == combatId && c.CampaignId == campaignId && c.UserId == userId)
+                .Where(c => c.Id == combatId && c.CampaignId == campaignId)
                 .Select(c => c.CurrentTurnCombatantId)
                 .FirstOrDefaultAsync();
 
@@ -182,7 +199,7 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
                     : null;
 
                 await db.Combats
-                    .Where(c => c.Id == combatId && c.CampaignId == campaignId && c.UserId == userId)
+                    .Where(c => c.Id == combatId && c.CampaignId == campaignId)
                     .ExecuteUpdateAsync(s => s.SetProperty(c => c.CurrentTurnCombatantId, nextId));
             }
 
@@ -196,9 +213,10 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
 
     public async Task AdvanceTurnAsync(long combatId, long campaignId, long userId)
     {
+        if (!await CanRunAsync(campaignId, userId)) return;
         await using var db = await dbf.CreateDbContextAsync();
         var combat = await db.Combats
-            .FirstOrDefaultAsync(c => c.Id == combatId && c.CampaignId == campaignId && c.UserId == userId);
+            .FirstOrDefaultAsync(c => c.Id == combatId && c.CampaignId == campaignId);
         if (combat is null) return;
 
         var combatants = await db.Combatants.Where(x => x.CombatId == combatId).ToListAsync();
@@ -240,20 +258,22 @@ public sealed class CombatRepository(IDbContextFactory<AppDbContext> dbf, TimePr
 
     public async Task DeleteAsync(long combatId, long campaignId, long userId)
     {
+        if (!await CanRunAsync(campaignId, userId)) return;
         await using var db = await dbf.CreateDbContextAsync();
         // Combatants cascade at the DB level via the FK, but the parent delete is ownership-scoped,
         // so an intruder's DeleteAsync removes nothing.
         await db.Combats
-            .Where(c => c.Id == combatId && c.CampaignId == campaignId && c.UserId == userId)
+            .Where(c => c.Id == combatId && c.CampaignId == campaignId)
             .ExecuteDeleteAsync();
     }
 
 
     public async Task MoveCombatantAsync(long combatantId, long combatId, long campaignId, long userId, bool up)
     {
+        if (!await CanRunAsync(campaignId, userId)) return;
         await using var db = await dbf.CreateDbContextAsync();
         var owns = await db.Combats
-            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId && c.UserId == userId);
+            .AnyAsync(c => c.Id == combatId && c.CampaignId == campaignId);
         if (!owns) return;
 
         var combatants = await db.Combatants.Where(x => x.CombatId == combatId).ToListAsync(); // tracked

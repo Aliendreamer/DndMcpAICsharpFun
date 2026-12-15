@@ -1,7 +1,10 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
+
+using Npgsql;
 
 namespace DndMcpAICsharpFun.Features.Bastions;
 
@@ -11,9 +14,10 @@ public sealed record StoreTake(List<StoreItem>? Stores, uint Version, string? Er
 /// <summary>The Stores' gold, the History and the version after a spend, or an error.</summary>
 public sealed record GoldSpend(string? Error, int StoreGold, List<BastionChange> History, uint Version);
 
-/// <summary>Persists Bastions, their hero links and turn log; every read and write is scoped by the owning user.
-/// Another user's id behaves as not found.</summary>
-public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
+/// <summary>Persists Bastions, their hero links and turn log behind the campaign access gate. A Bastion's plan, links,
+/// Stores and campaign change only by its owner; turns by the owner or the campaign's Owner and Co-DM (R5). Campaign members
+/// read each other's Bastions; anything else behaves as not found.</summary>
+public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access)
 {
     public async Task<Bastion> CreateAsync(long userId, string name, int funLevel = 0)
     {
@@ -38,17 +42,43 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
     public async Task<Bastion?> GetAsync(long id, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var bastion = await db.Bastions.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id && b.UserId == userId);
-        if (bastion is not null) await DropOrphanPicksAsync(db, [bastion]);
+        var bastion = await db.Bastions.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id);
+        if (bastion is null || !await CanReadRowAsync(bastion.UserId, bastion.CampaignId, userId)) return null;
+        await DropOrphanPicksAsync(db, [bastion]);
         return bastion;
     }
 
-    /// <summary>The heroes linked to a Bastion (ids), empty when the Bastion is not the user's.</summary>
+    /// <summary>A user reads their own Bastions and, for one in a campaign, those of every member (any role, a public watcher
+    /// included); row-level security already hides the rest.</summary>
+    private async Task<bool> CanReadRowAsync(long ownerId, long? campaignId, long userId) =>
+        ownerId == userId
+        || (campaignId is { } c && await access.ForAsync(c, userId) is { CanSee: true });
+
+    /// <summary>The Bastion's owner, or the Owner/Co-DM of its live campaign, may take and save turns (R5).</summary>
+    private async Task<bool> CanTurnAsync(long ownerId, long? campaignId, long userId)
+    {
+        if (campaignId is not { } c) return ownerId == userId;
+        if (await access.ForAsync(c, userId) is not { } info) return false;
+        var row = ownerId == userId ? RowOwner.Self
+            : ownerId == info.OwnerUserId ? RowOwner.CampaignOwner
+            : RowOwner.OtherMember;
+        return info.CanEdit(CampaignTable.BastionTurns, row);
+    }
+
+    private async Task<bool> CanReadAsync(AppDbContext db, long id, long userId)
+    {
+        var row = await db.Bastions.AsNoTracking().Where(b => b.Id == id)
+            .Select(b => new { b.UserId, b.CampaignId }).FirstOrDefaultAsync();
+        return row is not null && await CanReadRowAsync(row.UserId, row.CampaignId, userId);
+    }
+
+    /// <summary>The heroes linked to a Bastion (ids), empty when the caller cannot see the Bastion.</summary>
     public async Task<List<long>> ListHeroIdsAsync(long id, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
+        if (!await CanReadAsync(db, id, userId)) return [];
         return await db.BastionHeroes.AsNoTracking()
-            .Where(l => l.BastionId == id && db.Bastions.Any(b => b.Id == id && b.UserId == userId))
+            .Where(l => l.BastionId == id)
             .Select(l => l.HeroId).OrderBy(h => h).ToListAsync();
     }
 
@@ -168,12 +198,14 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             var bastion = await LockAsync(db, id, userId);
             if (bastion is null) return LinkResult.NotFound;
             if (expectedVersion is { } v && bastion.Version != v) return LinkResult.Stale;
-            if (campaignId is not null)
+            if (campaignId is { } target)
             {
-                var campaign = await db.Campaigns.AsNoTracking()
-                    .FirstOrDefaultAsync(c => c.Id == campaignId && c.UserId == userId);
-                if (campaign is null) return LinkResult.NotFound;
-                if (campaign.Edition != DndVersion.Edition2024) return LinkResult.WrongEdition;
+                // The Bastion's owner brings it in as Owner, Co-DM or Player of a live 2024 campaign that uses Bastions.
+                var info = await access.ForAsync(target, userId);
+                if (info is not { CanUseInChat: true }) return LinkResult.NotFound;
+                if (info.IsFrozen) return LinkResult.Frozen;
+                if (info.Edition != DndVersion.Edition2024) return LinkResult.WrongEdition;
+                if (!info.UsesBastions) return LinkResult.NoBastions;
                 var foreign = await (from l in db.BastionHeroes.AsNoTracking()
                                      join h in db.Heroes.AsNoTracking() on l.HeroId equals h.Id
                                      where l.BastionId == id && h.CampaignId != campaignId
@@ -181,8 +213,15 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
                 if (foreign) return LinkResult.OtherCampaign;
             }
             bastion.CampaignId = campaignId;
-            await db.SaveChangesAsync();
-            await tx.CommitAsync();
+            try
+            {
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+            }
+            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
+            {
+                return LinkResult.NotFound;
+            }
             return LinkResult.Ok;
         });
     }
@@ -191,12 +230,21 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
     public async Task<BastionTurn?> AddTurnAsync(long id, BastionTurn turn, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        if (!await db.Bastions.AsNoTracking().AnyAsync(b => b.Id == id && b.UserId == userId)) return null;
+        var owner = await db.Bastions.AsNoTracking().Where(b => b.Id == id)
+            .Select(b => new { b.UserId, b.CampaignId }).FirstOrDefaultAsync();
+        if (owner is null || !await CanTurnAsync(owner.UserId, owner.CampaignId, userId)) return null;
         turn.Id = 0;
         turn.BastionId = id;
         turn.CreatedAt = time.GetUtcNow().UtcDateTime;
         db.BastionTurns.Add(turn);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
+        {
+            return null;
+        }
         return turn;
     }
 
@@ -213,8 +261,8 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
         {
             db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync();
-            var row = await LockAsync(db, bastion.Id, userId);
-            if (row is null) return NotFoundMessage;
+            var row = await LockAnyAsync(db, bastion.Id);
+            if (row is null || !await CanTurnAsync(row.UserId, row.CampaignId, userId)) return NotFoundMessage;
             if (row.Version != bastion.Version || row.Day != expectedDay) return StaleMessage;
             row.Day = bastion.Day;
             row.Layout = bastion.Layout;
@@ -230,9 +278,13 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
                 await db.SaveChangesAsync();
                 await tx.CommitAsync();
             }
-            catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505" })
             {
                 return StaleMessage;
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
+            {
+                return NotFoundMessage;
             }
             bastion.Version = row.Version;
             return null;
@@ -241,21 +293,23 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
 
     public const string StaleMessage = "This Bastion changed in another tab. Reload and try again.";
 
-    /// <summary>The highest turn number of the Bastion's log (0 when none or not the user's); reads one number, not the turns.</summary>
+    /// <summary>The highest turn number of the Bastion's log (0 when none or not visible to the caller); reads one number, not the turns.</summary>
     public async Task<int> LastTurnNumberAsync(long id, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
+        if (!await CanReadAsync(db, id, userId)) return 0;
         return await db.BastionTurns.AsNoTracking()
-            .Where(t => t.BastionId == id && db.Bastions.Any(b => b.Id == id && b.UserId == userId))
+            .Where(t => t.BastionId == id)
             .MaxAsync(t => (int?)t.Number) ?? 0;
     }
 
-    /// <summary>The turn log, newest turn first; empty for another user's Bastion.</summary>
+    /// <summary>The turn log, newest turn first; empty when the caller cannot see the Bastion.</summary>
     public async Task<List<BastionTurn>> ListTurnsAsync(long id, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
+        if (!await CanReadAsync(db, id, userId)) return [];
         return await db.BastionTurns.AsNoTracking()
-            .Where(t => t.BastionId == id && db.Bastions.Any(b => b.Id == id && b.UserId == userId))
+            .Where(t => t.BastionId == id)
             .OrderByDescending(t => t.Number)
             .ToListAsync();
     }
@@ -319,6 +373,13 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
             .FromSql($"SELECT *, xmin FROM \"Bastions\" WHERE \"Id\" = {id} AND \"UserId\" = {userId} FOR UPDATE")
             .ToListAsync()).FirstOrDefault();
 
+    /// <summary>Like <see cref="LockAsync"/> for any Bastion the caller's row-level security lets them update; the caller
+    /// checks who may act on it.</summary>
+    private static async Task<Bastion?> LockAnyAsync(AppDbContext db, long id) =>
+        (await db.Bastions
+            .FromSql($"SELECT *, xmin FROM \"Bastions\" WHERE \"Id\" = {id} FOR UPDATE")
+            .ToListAsync()).FirstOrDefault();
+
     /// <summary>Puts one unit back into the Stores (used when a give-away could not be completed).</summary>
     public async Task ReturnToStoresAsync(long id, string itemName, long userId)
     {
@@ -351,11 +412,13 @@ public sealed class BastionRepository(IDbContextFactory<AppDbContext> dbf, TimeP
         return list;
     }
 
+    /// <summary>Every member's Bastion in the campaign, to any role (read-only for Viewers); empty when the caller has no role in it.</summary>
     public async Task<List<Bastion>> ListForCampaignAsync(long campaignId, long userId)
     {
+        if (await access.ForAsync(campaignId, userId) is not { CanSee: true }) return [];
         await using var db = await dbf.CreateDbContextAsync();
         var list = await db.Bastions.AsNoTracking()
-            .Where(b => b.UserId == userId && b.CampaignId == campaignId)
+            .Where(b => b.CampaignId == campaignId)
             .OrderBy(b => b.Name).ThenBy(b => b.Id)
             .ToListAsync();
         await DropOrphanPicksAsync(db, list);

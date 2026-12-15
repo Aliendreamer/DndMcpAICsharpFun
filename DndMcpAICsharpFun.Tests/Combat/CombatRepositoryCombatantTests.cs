@@ -11,7 +11,7 @@ namespace DndMcpAICsharpFun.Tests.Combat;
 [Collection("postgres")]
 public sealed class CombatRepositoryCombatantTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private readonly CombatRepository _repo = new(new TestDb(pg), TimeProvider.System);
+    private readonly CombatRepository _repo = new(new TestDb(pg), TimeProvider.System, pg.Gate);
     private readonly CampaignRepository _campaigns = new(new TestDb(pg), TimeProvider.System, pg.Gate);
     private readonly UserRepository _users = new(new TestDb(pg), TimeProvider.System);
 

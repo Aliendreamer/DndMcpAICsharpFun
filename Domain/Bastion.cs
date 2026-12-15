@@ -96,4 +96,4 @@ public sealed record OrderResult(
 /// <summary>The Bastion event rolled on a Maintain turn.</summary>
 public sealed record EventResult(int Roll, string Name, string Text);
 
-public enum LinkResult { Ok, NotFound, WrongEdition, OtherCampaign, Stale }
+public enum LinkResult { Ok, NotFound, WrongEdition, OtherCampaign, Stale, Frozen, NoBastions }

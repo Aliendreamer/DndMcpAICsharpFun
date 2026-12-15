@@ -28,7 +28,7 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private BastionRepository Repo() => new(new TestDb(pg), _clock);
+    private BastionRepository Repo() => new(new TestDb(pg), _clock, pg.Gate);
     private HeroRepository Heroes() => new(new TestDb(pg), _clock, pg.Gate);
 
     private BastionService Svc() => new(

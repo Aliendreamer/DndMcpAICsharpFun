@@ -30,14 +30,18 @@ public sealed class BastionCampaignTabTests(PostgresFixture pg) : IAsyncLifetime
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private BastionRepository Repo() => new(new TestDb(pg), _clock);
+    private BastionRepository Repo() => new(new TestDb(pg), _clock, pg.Gate);
     private HeroRepository Heroes() => new(new TestDb(pg), _clock, pg.Gate);
     private CampaignRepository Campaigns() => new(new TestDb(pg), _clock, pg.Gate);
 
     private BastionService Svc() => new(Repo(), Heroes(), Campaigns(), new FakeData(), _clock);
 
-    private Task<long> Campaign(long user, DndVersion edition = DndVersion.Edition2024) =>
-        Campaigns().CreateAsync(user, "Camp", "", null, edition);
+    private async Task<long> Campaign(long user, DndVersion edition = DndVersion.Edition2024)
+    {
+        var id = await Campaigns().CreateAsync(user, "Camp", "", null, edition);
+        if (edition == DndVersion.Edition2024) await Campaigns().SetUsesBastionsAsync(id, user, true);
+        return id;
+    }
 
     private async Task<long> BastionAsync(long user = 1) => (await Svc().CreateAsync(user, "Keep"))!.Id;
 

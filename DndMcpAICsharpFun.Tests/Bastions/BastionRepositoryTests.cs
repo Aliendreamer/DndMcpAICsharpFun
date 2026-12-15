@@ -14,7 +14,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private readonly BastionRepository _bastions = new(new TestDb(pg), TimeProvider.System);
+    private readonly BastionRepository _bastions = new(new TestDb(pg), TimeProvider.System, pg.Gate);
     private readonly HeroRepository _heroes = new(new TestDb(pg), TimeProvider.System, pg.Gate);
     private readonly CampaignRepository _campaigns = new(new TestDb(pg), TimeProvider.System, pg.Gate);
 
@@ -119,6 +119,8 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         var c1 = await _campaigns.CreateAsync(1, "C1", "", edition: DndVersion.Edition2024);
         var c2 = await _campaigns.CreateAsync(1, "C2", "", edition: DndVersion.Edition2024);
+        await _campaigns.SetUsesBastionsAsync(c1, 1, true);
+        await _campaigns.SetUsesBastionsAsync(c2, 1, true);
         var inC1 = await _heroes.CreateAsync(c1, "In C1");
         var inC2 = await _heroes.CreateAsync(c2, "In C2");
         var campaignBastion = await _bastions.CreateAsync(1, "Campaign keep");
@@ -139,6 +141,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         using (pg.Session.RunAsUser(2))
             theirs = await _campaigns.CreateAsync(2, "Theirs", "", edition: DndVersion.Edition2024);
         var c2024 = await _campaigns.CreateAsync(1, "New", "", edition: DndVersion.Edition2024);
+        await _campaigns.SetUsesBastionsAsync(c2024, 1, true);
         var practice = await Practice(1, DndVersion.Edition2024);
         await _bastions.LinkHeroAsync(b.Id, practice, 1);
 
@@ -237,6 +240,7 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(1);
         var c = await _campaigns.CreateAsync(1, "C", "", edition: DndVersion.Edition2024);
+        await _campaigns.SetUsesBastionsAsync(c, 1, true);
         var b = await _bastions.CreateAsync(1, "Keep");
         await _bastions.SetCampaignAsync(b.Id, c, 1);
         var inC = await _heroes.CreateAsync(c, "Hero");

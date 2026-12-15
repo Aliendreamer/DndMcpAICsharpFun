@@ -84,7 +84,7 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     {
         var (user, campaign) = await SeedCampaignAsync();
         using var _ = pg.Session.RunAsUser(user);
-        var repo = new CampaignLogRepository(_db, _time);
+        var repo = new CampaignLogRepository(_db, _time, pg.Gate);
         var roll = new RollResult(DiceExpression.Parse("2d6+3"), new[] { 4, 5 }, new[] { 4, 5 }, 3, 12, "2d6+3 = 12");
 
         await repo.AddRollAsync(user, campaign, roll, "Deception");
@@ -128,7 +128,7 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     {
         var (user, campaign) = await SeedCampaignAsync();
         using var _ = pg.Session.RunAsUser(user);
-        var repo = new CombatRepository(_db, _time);
+        var repo = new CombatRepository(_db, _time, pg.Gate);
 
         var id = await repo.StartAsync(user, campaign, "Goblins", DndVersion.Edition2014);
 
@@ -140,7 +140,7 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     {
         var (user, campaign) = await SeedCampaignAsync();
         using var _ = pg.Session.RunAsUser(user);
-        var repo = new CombatRepository(_db, _time);
+        var repo = new CombatRepository(_db, _time, pg.Gate);
         var id = await repo.StartAsync(user, campaign, "Goblins", DndVersion.Edition2014);
 
         await repo.EndAsync(id!.Value, campaign, user);
