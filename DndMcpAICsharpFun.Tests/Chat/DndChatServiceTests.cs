@@ -231,7 +231,8 @@ public sealed class DndChatServiceTests : IDisposable
         new(
             encounters ?? BuildEncounterDesignService(),
             npcs ?? BuildNpcGenerationService(),
-            lore ?? BuildSettingLoreService());
+            lore ?? BuildSettingLoreService(),
+            new CampaignRepository(new NoOpDbFactory(), TimeProvider.System, NoOpAccess.Gate));
 
     internal DndChatService CreateService(
         FakeChatClient client,

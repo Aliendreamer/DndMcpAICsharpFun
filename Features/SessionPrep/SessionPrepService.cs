@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Lore;
 using DndMcpAICsharpFun.Features.Npc;
@@ -11,12 +12,16 @@ namespace DndMcpAICsharpFun.Features.SessionPrep;
 /// The encounter build runs FIRST so its ownership check gates the whole prep. No LLM call.
 /// </summary>
 public sealed class SessionPrepService(
-    EncounterDesignService encounters, NpcGenerationService npcs, SettingLoreService lore)
+    EncounterDesignService encounters, NpcGenerationService npcs, SettingLoreService lore, CampaignRepository campaigns)
 {
     public async Task<SessionPrepPacket> PrepForUserAsync(
         long userId, long campaignId, string theme, Difficulty difficulty, string npcArchetype,
         DndVersion edition, CancellationToken ct)
     {
+        // Only the Owner or a Co-DM runs prep; a Player or Viewer reads as "not found", like a stranger.
+        if (await campaigns.GetForSessionPrepAsync(campaignId, userId) is null)
+            throw new UnauthorizedAccessException("Campaign not found or not owned by the caller.");
+
         // First — its ownership check (foreign/empty campaign → throws) gates the whole prep.
         // Encounter is a party-appropriate baseline (theme: null) — filtering monsters by the
         // narrative theme's keyword tends to match zero monsters (e.g. "Sharn intrigue"); the

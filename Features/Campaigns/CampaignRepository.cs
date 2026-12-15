@@ -72,6 +72,25 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
         return await db.Campaigns.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
     }
 
+    /// <summary>The campaign when the user may use it in chat or MCP tools (Owner, Co-DM or Player); null for a Viewer,
+    /// a public watcher, an admin without a role, or no access.</summary>
+    public async Task<Campaign?> GetForChatAsync(long id, long userId)
+    {
+        var info = await access.ForAsync(id, userId);
+        if (info is not { CanUseInChat: true }) return null;
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.Campaigns.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
+    }
+
+    /// <summary>The campaign when the user may run session prep in it (Owner or Co-DM); else null.</summary>
+    public async Task<Campaign?> GetForSessionPrepAsync(long id, long userId)
+    {
+        var info = await access.ForAsync(id, userId);
+        if (info is not { CanRunSessionPrep: true }) return null;
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.Campaigns.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
+    }
+
     public async Task<long> CreateAsync(
         long userId,
         string name,

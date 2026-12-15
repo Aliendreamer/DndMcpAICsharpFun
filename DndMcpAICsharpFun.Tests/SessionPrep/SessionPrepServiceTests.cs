@@ -45,7 +45,7 @@ public sealed class SessionPrepServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         var npcs = new NpcGenerationService(Substitute.For<IEntityRetrievalService>()); // bogus archetype → not-in-corpus
 
-        return (new SessionPrepService(encounters, npcs, lore), rag);
+        return (new SessionPrepService(encounters, npcs, lore, _campaigns), rag);
     }
 
     [Fact]

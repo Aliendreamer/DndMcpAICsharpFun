@@ -15,7 +15,7 @@ public sealed class SettingLoreService(CampaignRepository campaigns, IRagRetriev
     public async Task<SettingLoreResult> AskForUserAsync(
         long userId, long campaignId, string question, DndVersion? version, CancellationToken ct)
     {
-        var campaign = await campaigns.GetByIdAsync(campaignId, userId)
+        var campaign = await campaigns.GetForChatAsync(campaignId, userId)
             ?? throw new UnauthorizedAccessException("Campaign not found or not owned by the caller.");
 
         return await SearchAsync(campaign.Setting, question, version, ct);

@@ -29,12 +29,12 @@ public sealed class CompanionToolset(
     DndMcpAICsharpFun.Features.LevelUp.IClassDataSource? classData = null)
     : DndMcpAICsharpFun.Features.Mcp.ICompanionTools
 {
-    /// <summary>The edition a campaign tool works in: the caller's own campaign's, else the chat's.</summary>
+    /// <summary>The edition a campaign tool works in: a campaign the caller may use in chat, else the chat's.</summary>
     internal static async Task<DndVersion> ToolEditionAsync(
         DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaigns, long userId, long? campaignId, DndVersion chatEdition)
     {
         if (campaigns is null || campaignId is not { } id) return chatEdition;
-        return (await campaigns.GetByIdAsync(id, userId))?.Edition ?? chatEdition;
+        return (await campaigns.GetForChatAsync(id, userId))?.Edition ?? chatEdition;
     }
 
     /// <summary>
@@ -98,9 +98,9 @@ public sealed class CompanionToolset(
                     await ToolEditionAsync(campaigns, uid, campaignId, edition), toolCt),
             name: "rate_encounter",
             description: "Rate a combat encounter's difficulty (Trivial/Easy/Medium/Hard/Deadly) " +
-                "for the signed-in user's party. The party comes from the caller's own campaign " +
+                "for the signed-in user's party. The party comes from a campaign the user runs or plays in " +
                 "(campaignId) or an explicit partyLevels list (one level per party member); " +
-                "campaignId wins ownership-checked access, partyLevels overrides it when supplied. " +
+                "partyLevels overrides campaignId when supplied. " +
                 "monsters is a list of {name, quantity} pairs — name is an entity id or free-text " +
                 "name to look up, quantity is how many of it (e.g. eight goblins is one pair " +
                 "{name:\"goblin\", quantity:8})."));
@@ -121,7 +121,7 @@ public sealed class CompanionToolset(
             name: "build_encounter",
             description: "Build a combat encounter for a target difficulty " +
                 "(Trivial/Easy/Medium/Hard/Deadly) and optional theme, for the signed-in user's " +
-                "party (from the caller's own campaignId). Builds swarms — a strong anchor plus " +
+                "party (from campaignId, a campaign the user runs or plays in). Builds swarms — a strong anchor plus " +
                 "multiples of cheaper monsters — returned grouped as {monster, count} (e.g. one " +
                 "hobgoblin leading eight goblins). Rated by the same math as rate_encounter, so a " +
                 "built encounter and a subsequent rate_encounter call agree on its difficulty. " +
@@ -223,7 +223,7 @@ public sealed class CompanionToolset(
             name: "ask_setting_lore",
             description: "Answer a lore/worldbuilding question about a SETTING (e.g. Eberron, Ravenloft) " +
                 "from its source books. Pass the question, and the setting name if the question names " +
-                "one. Pass campaignId ONLY when the user gave you one of their campaigns' ids — never " +
+                "one. Pass campaignId ONLY when the user gave you the id of a campaign they run or play in — never " +
                 "make one up. Returns cited passages. Compose your answer STRICTLY from the returned " +
                 "passages and CITE each (source book + section); if no passages are returned, say the " +
                 "sources don't cover it — never invent world lore."));
@@ -380,7 +380,7 @@ public sealed class CompanionToolset(
                     uid, campaignId, theme, ParseDifficulty(difficulty), npcArchetype,
                     await ToolEditionAsync(campaigns, uid, campaignId, edition), toolCt),
             name: "prep_session",
-            description: "Prep a game session for the signed-in user's OWN campaign (campaignId). Pass a " +
+            description: "Prep a game session for a campaign the user runs as DM or co-DM (campaignId). Pass a " +
                 "theme (e.g. 'Sharn intrigue'), an optional difficulty (Trivial/Easy/Medium/Hard/Deadly), " +
                 "and the NPC stat-block archetype you pick to fit the theme (e.g. Spy, Guard, Cult Fanatic). " +
                 "Returns a cohesive packet: an encounter built for the campaign's party, a grounded NPC, and " +

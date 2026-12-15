@@ -77,7 +77,7 @@ public sealed class EncounterDesignService(
 
         if (campaignId is { } id)
         {
-            var campaign = await campaigns.GetByIdAsync(id, userId);
+            var campaign = await campaigns.GetForChatAsync(id, userId);
             if (campaign is null)
                 throw new UnauthorizedAccessException("Campaign not found or not owned by the caller.");
 
