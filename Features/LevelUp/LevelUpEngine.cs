@@ -175,8 +175,8 @@ public sealed partial class LevelUpEngine(
             Add(Make("invocations", OpenChoiceKind.ClassSpecific, "Eldritch Invocation", invocationDiff, await Opts(ChoiceListKind.Invocation)));
 
         // 2024 Weapon Mastery: the class table's column says how many kinds are known (the new ones this level);
-        // there are no weapon-property entities to cite, so the picks are typed. Without the column the pick is still
-        // asked for (no count) on the level whose features name it.
+        // there are no weapon-property entities to cite, so the picks are typed. Without the column the pick is
+        // asked for on the level whose features name it, and the feature's text says how many.
         if (edition == DndVersion.Edition2024)
         {
             var masteryDiff = Diff(r => r.WeaponMastery);
@@ -185,8 +185,10 @@ public sealed partial class LevelUpEngine(
             if (masteryDiff > 0 || (masteryFeature && !hasColumn))
             {
                 var weapons = await MasteryOptionsAsync(sheet, cd, edition, ct);
+                var kinds = hasColumn ? masteryDiff
+                    : WeaponMasteryOptions.KindsIn(WeaponMasteryOptions.FeatureText(cd.Fields.Entries, "Weapon Mastery")) ?? 1;
                 Add(Make(ChoiceKeys.WeaponMastery, OpenChoiceKind.ClassSpecific,
-                    "Weapon Mastery", Math.Max(1, masteryDiff), weapons) with { FreeText = weapons.Count == 0 }); // a catalog that is down must not block the level
+                    "Weapon Mastery", Math.Max(1, kinds), weapons) with { FreeText = weapons.Count == 0 }); // a catalog that is down must not block the level
             }
         }
 

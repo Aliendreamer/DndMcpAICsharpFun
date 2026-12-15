@@ -38,6 +38,18 @@ public static partial class WeaponMasteryOptions
             .Order(StringComparer.OrdinalIgnoreCase)];
     }
 
+    /// <summary>How many kinds of weapons the feature's text grants ("the mastery properties of two kinds of ..."), for the
+    /// classes whose table has no Weapon Mastery column (Paladin, Ranger, Rogue); null when the text does not say.</summary>
+    public static int? KindsIn(string? masteryFeatureText) =>
+        masteryFeatureText is not null && KindsRegex().Match(masteryFeatureText) is { Success: true } m
+            ? Array.FindIndex(NumberWords, w => string.Equals(w, m.Groups[1].Value, StringComparison.OrdinalIgnoreCase)) + 1
+            : null;
+
+    private static readonly string[] NumberWords = ["one", "two", "three", "four", "five", "six"];
+
+    [GeneratedRegex(@"mastery propert(?:y|ies) of (one|two|three|four|five|six) kinds?", RegexOptions.IgnoreCase)]
+    private static partial Regex KindsRegex();
+
     /// <summary>The text of the named feature among a class's <c>entries</c> (all nested strings), or null.</summary>
     public static string? FeatureText(IEnumerable<JsonElement>? entries, string featureName)
     {

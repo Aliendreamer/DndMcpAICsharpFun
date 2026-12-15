@@ -79,6 +79,14 @@ public sealed class WeaponMasteryOptionsTests
     public void NoProficiencyData_GivesNothing() =>
         WeaponMasteryOptions.For(Items, null, null, []).Should().BeEmpty();
 
+    [Theory]
+    [InlineData("Your training with weapons allows you to use the mastery properties of two kinds of weapons of your choice", 2)]
+    [InlineData("to use the mastery properties of three kinds of Simple or Martial weapons", 3)]
+    [InlineData("to use the mastery properties of some weapons", null)]
+    [InlineData(null, null)]
+    public void KindsIn_ReadsTheNumberFromTheFeatureText(string? text, int? kinds) =>
+        WeaponMasteryOptions.KindsIn(text).Should().Be(kinds);
+
     [Fact]
     public void FeatureText_FindsTheNamedFeatureInTheClassEntries()
     {
