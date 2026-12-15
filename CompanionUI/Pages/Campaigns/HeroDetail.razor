@@ -12,6 +12,8 @@
 @inject ILogger<HeroDetail> Log
 @inject HeroRepository HeroRepo
 @inject CampaignRepository CampaignRepo
+@inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
+@inject DndMcpAICsharpFun.Features.Campaigns.Members.CampaignMemberService MemberSvc
 @inject DndMcpAICsharpFun.Features.Bastions.BastionService BastionSvc
 @inject NavigationManager Nav
 @inject DndMcpAICsharpFun.Features.PopularBuilds.BuildFollowService BuildFollow
@@ -53,7 +55,13 @@ else
                 @if (_buildStatus is { } bs)
                 {
                     <span>@DndMcpAICsharpFun.Features.PopularBuilds.BuildMarker.Text(bs)</span>
-                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="UnlinkBuildAsync">Unlink</button>
+                    @if (_canEdit)
+                    {
+                        <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="UnlinkBuildAsync">Unlink</button>
+                    }
+                }
+                else if (!_canEdit)
+                {
                 }
                 else if (_linkingBuild)
                 {
@@ -90,7 +98,7 @@ else
                     <button type="button" @onclick="CancelEdit">Cancel</button>
                 }
             }
-            else
+            else if (_canEdit)
             {
                 <button type="button" disabled="@_enteringEdit" @onclick="OpenEdit">@(_enteringEdit ? "Loading…" : "Edit")</button>
                 @if (!_confirmDelete)
@@ -100,26 +108,26 @@ else
                 @if (_hero.CampaignId is null)
                 {
                     <div class="hero-move">
-                        @if (_moveTargets.Count == 0)
+                        @if (_picker.Targets.Count == 0)
                         {
                             <span class="muted">No @(_edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014") campaign to move this hero into yet.</span>
                         }
                         else
                         {
                             <label>Move to campaign
-                                <select value="@_moveTarget" disabled="@_busy" @onchange="e => _moveTarget = long.TryParse(e.Value?.ToString(), out var t) ? t : 0">
+                                <select value="@_picker.SelectedId" disabled="@_busy" @onchange="e => _picker.SelectedId = long.TryParse(e.Value?.ToString(), out var t) ? t : 0">
                                     <option value="0">Choose…</option>
-                                    @foreach (var c in _moveTargets)
+                                    @foreach (var c in _picker.Targets)
                                     {
                                         <option value="@c.Id">@c.Name</option>
                                     }
                                 </select>
                             </label>
-                            <button type="button" class="btn btn--ghost" disabled="@(_busy || _moveTarget == 0)" @onclick="MoveAsync">Move to campaign</button>
+                            <button type="button" class="btn btn--ghost" disabled="@(_busy || _picker.SelectedId == 0)" @onclick="MoveAsync">Move to campaign</button>
                         }
-                        @if (_moveError is not null)
+                        @if (_picker.Notice is not null)
                         {
-                            <p class="error" role="alert">@_moveError</p>
+                            <p class="error" role="alert">@_picker.Notice</p>
                         }
                     </div>
                 }
@@ -674,15 +682,16 @@ else
     private bool _confirmDelete;
     private string? _deleteError;
     private string? _buildLinkError;
-    private List<CampaignSummary> _moveTargets = [];
-    private long _moveTarget;
+    private HeroMovePicker _picker = null!;
     private DndMcpAICsharpFun.Features.PopularBuilds.HeroBuildStatus? _buildStatus;
     private bool _linkingBuild;
-    private string? _moveError;
+    // False for a Viewer, in an archived campaign, or for another member's hero: the page reads only.
+    private bool _canEdit = true;
 
     private static readonly string[] _fullTabs = ["Sheet", "Summary", "Level up", "History"];
+    private static readonly string[] _readOnlyTabs = ["Sheet", "Summary", "History"];
     private static readonly string[] _noSheetTabs = ["Sheet", "History"];
-    private string[] Tabs => _hero?.LatestSnapshot is null ? _noSheetTabs : _fullTabs;
+    private string[] Tabs => _hero?.LatestSnapshot is null ? _noSheetTabs : _canEdit ? _fullTabs : _readOnlyTabs;
     private string _tab = "Sheet";
     private string _campaignName = "";
 
@@ -833,9 +842,8 @@ else
         _critiqueError = null;
         _confirmDelete = false;
         _deleteError = null;
-        _moveError = null;
-        _moveTarget = 0;
-        _moveTargets = [];
+        _picker = new HeroMovePicker(new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc), _userId, _edition, Log);
+        _canEdit = true;
         _buildStatus = null;
         _linkingBuild = false;
         _tab = "Sheet";
@@ -853,7 +861,8 @@ else
         var edition = found.Value.Edition;
 
         string campaignName = _campaignName;
-        List<CampaignSummary> targets = [];
+        var canEdit = true;
+        var picker = new HeroMovePicker(new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc), _userId, edition, Log);
         if (hero.CampaignId is long heroCampaignId)
         {
             var campaign = await CampaignRepo.GetByIdAsync(heroCampaignId, _userId);
@@ -864,10 +873,25 @@ else
                 return;
             }
             campaignName = campaign.Name;
+            var access = await Access.ForAsync(heroCampaignId, _userId);
+            if (_loadedHeroId != heroId) return;
+            var owner = hero.UserId == _userId
+                ? DndMcpAICsharpFun.Features.Campaigns.Access.RowOwner.Self
+                : hero.UserId == access?.OwnerUserId
+                    ? DndMcpAICsharpFun.Features.Campaigns.Access.RowOwner.CampaignOwner
+                    : DndMcpAICsharpFun.Features.Campaigns.Access.RowOwner.OtherMember;
+            canEdit = access?.CanEdit(DndMcpAICsharpFun.Features.Campaigns.Access.CampaignTable.Heroes, owner) ?? false;
         }
         else
         {
-            targets = await MoveTargetsAsync(edition);
+            try
+            {
+                await picker.LoadAsync(CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning(ex, "Hero page: listing campaigns to move hero {HeroId} into failed", heroId);
+            }
             if (_loadedHeroId != heroId) return;
         }
 
@@ -893,37 +917,20 @@ else
         _hero = hero;
         _edition = edition;
         _campaignName = campaignName;
-        _moveTargets = targets;
+        _picker = picker;
+        _canEdit = canEdit;
         _snapshots = snapshots;
     }
 
-    // Campaigns of the same edition the practice hero can move into.
-    private async Task<List<CampaignSummary>> MoveTargetsAsync(DndMcpAICsharpFun.Domain.DndVersion edition)
-        => await CampaignRepo.GetMovableTargetsAsync(_userId, edition);
-
     private async Task MoveAsync()
     {
-        if (_busy || _moveTarget == 0) return;
+        if (_busy || _picker.SelectedId == 0) return;
         _busy = true;
-        _moveError = null;
         try
         {
-            var result = await HeroRepo.MoveToCampaignAsync(HeroId, _moveTarget, _userId);
-            if (result == MoveResult.Moved)
-            {
-                Nav.NavigateTo($"/campaigns/{_moveTarget}/heroes/{HeroId}", forceLoad: true);
-                return;
-            }
-            _moveError = result switch
-            {
-                MoveResult.EditionMismatch => "That campaign is for a different edition.",
-                MoveResult.AlreadyInCampaign => "This hero is already in a campaign.",
-                _ => "The hero or campaign could not be found.",
-            };
-        }
-        catch (Exception)
-        {
-            _moveError = "The hero couldn't be moved. Try again.";
+            var target = _picker.SelectedId;
+            if (await _picker.MoveAsync(HeroId, CancellationToken.None))
+                Nav.NavigateTo($"/campaigns/{target}/heroes/{HeroId}", forceLoad: true);
         }
         finally
         {

@@ -25,10 +25,16 @@
                         @if (e.Hidden)
                         {
                             <span class="badge">hidden</span>
-                            <button type="button" class="btn log-reveal" @onclick="() => RevealAsync(e.Id)">Reveal</button>
+                            @if (CanChange)
+                            {
+                                <button type="button" class="btn log-reveal" @onclick="() => RevealAsync(e.Id)">Reveal</button>
+                            }
                         }
-                        <button type="button" class="log-delete" aria-label="Delete entry" title="Delete entry"
-                                @onclick="() => DeleteAsync(e.Id)">✕</button>
+                        @if (CanChange)
+                        {
+                            <button type="button" class="log-delete" aria-label="Delete entry" title="Delete entry"
+                                    @onclick="() => DeleteAsync(e.Id)">✕</button>
+                        }
                     </li>
                 }
             }
@@ -40,6 +46,8 @@
     [Parameter] public long CampaignId { get; set; }
     [Parameter] public long UserId { get; set; }
     [Parameter] public bool ShowTitle { get; set; } = true;
+    /// <summary>Reveal and delete are for Owner and Co-DM of a live campaign; the table page passes the role's answer.</summary>
+    [Parameter] public bool CanChange { get; set; } = true;
 
     private List<CampaignLogEntry> _entries = new();
 

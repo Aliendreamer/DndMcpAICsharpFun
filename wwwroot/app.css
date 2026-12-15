@@ -1494,6 +1494,9 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     /* wide: the fight is always in view, so the Fight tab is not needed and the Dice tab is lit instead */
     .table-side .page-tab:first-child { display: none; }
     .table-layout[data-tab="Fight"] .table-side .page-tab:nth-child(2) { color: var(--ember); border-bottom-color: var(--ember); }
+    /* a Player or Viewer has no fight panel: the side panel takes the width and its first tab stays visible */
+    .table-layout.no-fight { grid-template-columns: minmax(0, 1fr); }
+    .table-layout.no-fight .table-side .page-tab:first-child { display: revert; }
 }
 
 /* ---- Dice panel ---- */

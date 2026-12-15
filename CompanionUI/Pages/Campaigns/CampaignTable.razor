@@ -7,11 +7,12 @@
 @using DndMcpAICsharpFun.Features.Encounters
 @attribute [Authorize]
 @inject CampaignRepository CampaignRepo
+@inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
 @inject NavigationManager Nav
 
 <PageTitle>@(_campaign?.Name ?? "Table") — Game table</PageTitle>
 
-@if (_campaign is null)
+@if (_campaign is null || _model is null)
 {
     <p>Loading...</p>
 }
@@ -23,24 +24,40 @@ else
             <h1>Game table</h1>
         </div>
 
-        <div class="table-layout" data-tab="@_tab">
-            <section class="table-fight">
-                <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.Edition" OnLogChanged="RefreshLog" />
-            </section>
+        @if (_model.ArchivedNotice)
+        {
+            <p class="error" role="status">@CampaignDetailModel.ArchivedBanner</p>
+        }
+        <div class="table-layout @(_model.ShowFight ? "" : "no-fight")" data-tab="@ActiveTab">
+            @if (_model.ShowFight)
+            {
+                <section class="table-fight">
+                    <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.Edition" OnLogChanged="RefreshLog" />
+                </section>
+            }
 
             <aside class="table-side">
-                <PageTabs Tabs="_tabs" Active="@_tab" ActiveChanged="SetTab" />
+                <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="SetTab" />
 
-                <div class="table-pane pane-dice">
-                    <DiceRollerPanel CampaignId="Id" UserId="_userId" OnLogged="RefreshLog" ShowTitle="false" />
-                </div>
-                <div class="table-pane pane-encounter">
-                    <EncounterPanel CampaignId="Id" UserId="_userId" OnSaved="RefreshLog" ShowTitle="false"
-                                    Edition="_campaign.Edition" AddToFight="AddToFightAsync" @bind-Theme="_theme" />
-                </div>
-                <div class="table-pane pane-log">
-                    <CampaignLog @ref="_log" CampaignId="Id" UserId="_userId" ShowTitle="false" />
-                </div>
+                @if (_model.ShowDice)
+                {
+                    <div class="table-pane pane-dice">
+                        <DiceRollerPanel CampaignId="Id" UserId="_userId" OnLogged="RefreshLog" ShowTitle="false" />
+                    </div>
+                }
+                @if (_model.ShowEncounter)
+                {
+                    <div class="table-pane pane-encounter">
+                        <EncounterPanel CampaignId="Id" UserId="_userId" OnSaved="RefreshLog" ShowTitle="false"
+                                        Edition="_campaign.Edition" AddToFight="AddToFightAsync" @bind-Theme="_theme" />
+                    </div>
+                }
+                @if (_model.ShowLog)
+                {
+                    <div class="table-pane pane-log">
+                        <CampaignLog @ref="_log" CampaignId="Id" UserId="_userId" ShowTitle="false" CanChange="_model.CanChangeLog" />
+                    </div>
+                }
             </aside>
         </div>
     </div>
@@ -49,14 +66,15 @@ else
 @code {
     [Parameter] public long Id { get; set; }
 
-    private static readonly string[] _tabs = ["Fight", "Dice", "Encounter", "Log"];
-
     private Campaign? _campaign;
+    private CampaignTableModel? _model;
     private long _userId;
     private CampaignLog? _log;
     private InitiativeTracker? _tracker;
-    private string _tab = "Fight";
+    private string? _tab;
     private string _theme = "";
+
+    private string ActiveTab => _model is not null && _tab is not null && _model.Tabs.Contains(_tab) ? _tab : _model?.DefaultTab ?? CampaignTableModel.LogTab;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -64,9 +82,14 @@ else
     {
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-        _campaign = await CampaignRepo.GetByIdAsync(Id, _userId);
-        if (_campaign is null)
+        var access = await Access.ForAsync(Id, _userId);
+        _campaign = access is { CanSee: true } ? await CampaignRepo.GetByIdAsync(Id, _userId) : null;
+        if (_campaign is null || access is null)
+        {
             Nav.NavigateTo("/campaigns");
+            return;
+        }
+        _model = new CampaignTableModel(access);
     }
 
     private void SetTab(string tab) => _tab = tab;

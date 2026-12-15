@@ -51,8 +51,9 @@ else
                 <button type="button" class="btn-primary" disabled="@_busy" @onclick="SaveAsync">Save Bastion</button>
                 <button type="button" disabled="@_busy" @onclick="CancelEdit">Cancel</button>
             }
-            else
+            else if (ctx.Saved.UserId == _userId)
             {
+                @* Only the Bastion's owner edits its plan, links and campaign; the Owner and Co-DM of its campaign act on the Turns tab. *@
                 <button type="button" @onclick="OpenEdit">Edit</button>
                 @if (!_confirmDelete)
                 {
