@@ -13,7 +13,7 @@ public sealed record InvitesChangedMessage(long UserId) : LiveMessage;
 /// Writes to an unbounded queue that <see cref="LiveWorker"/> reads in order. No caller identity flows into the worker,
 /// so a save by one user never runs a reload as that user.
 /// </summary>
-public sealed class LiveAnnouncer : ILiveAnnouncer
+public sealed partial class LiveAnnouncer(ILogger<LiveAnnouncer>? log = null) : ILiveAnnouncer
 {
     private readonly Channel<LiveMessage> _queue = Channel.CreateUnbounded<LiveMessage>(
         new UnboundedChannelOptions { SingleReader = true });
@@ -24,6 +24,14 @@ public sealed class LiveAnnouncer : ILiveAnnouncer
         Write(new CampaignChangedMessage(campaignId, part, itemId));
 
     public void InvitesChanged(long userId) => Write(new InvitesChangedMessage(userId));
+
+    public void LookupFailed(string what, Exception error)
+    {
+        if (log is not null) LogLookupFailed(log, what, error);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading {What} for a live announcement failed; the save went through and open pages are not told")]
+    private static partial void LogLookupFailed(ILogger logger, string what, Exception error);
 
     private void Write(LiveMessage message)
     {

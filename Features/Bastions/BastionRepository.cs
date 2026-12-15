@@ -142,10 +142,10 @@ public sealed class BastionRepository(
         // The campaign is read in the same context, before the row is gone.
         var campaignId = live is null
             ? null
-            : await LiveLookup.OrAsync(
+            : await LiveLookup.BeforeWriteAsync(
                 async () => await db.Bastions.AsNoTracking().Where(b => b.Id == id && b.UserId == userId)
                     .Select(b => b.CampaignId).FirstOrDefaultAsync(),
-                (long?)null);
+                (long?)null, live, "the campaign of a Bastion");
         var deleted = await db.Bastions.Where(b => b.Id == id && b.UserId == userId).ExecuteDeleteAsync();
         if (deleted > 0) Announce(campaignId, id);
     }

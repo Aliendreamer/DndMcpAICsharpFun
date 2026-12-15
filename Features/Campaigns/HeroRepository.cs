@@ -140,14 +140,23 @@ public sealed class HeroRepository(
         if (campaignId is { } id) live?.CampaignChanged(id, CampaignPart.Party, heroId);
     }
 
+    /// <summary>A hero left its campaign (moved out or deleted): the party changed, and so did the Bastions, whose links to the
+    /// hero went with it.</summary>
+    private void AnnounceHeroLeft(long? campaignId, long heroId)
+    {
+        if (campaignId is not { } id) return;
+        live?.CampaignChanged(id, CampaignPart.Party, heroId);
+        live?.CampaignChanged(id, CampaignPart.Bastions);
+    }
+
     /// <summary>The campaign the hero is in, read before the write that may move or delete it; null when it is in none or
     /// the read fails (a lookup never fails the save). Skipped when no announcer is set.</summary>
     private async Task<long?> CampaignOfHeroAsync(AppDbContext db, long heroId)
     {
         if (live is null) return null;
-        return await LiveLookup.OrAsync(
+        return await LiveLookup.BeforeWriteAsync(
             async () => await db.Heroes.AsNoTracking().Where(h => h.Id == heroId).Select(h => h.CampaignId).FirstOrDefaultAsync(),
-            (long?)null);
+            (long?)null, live, "the campaign of a hero");
     }
 
     /// <summary>The hero plus its effective edition (campaign's, else the practice edition), only if owned by
@@ -264,7 +273,7 @@ public sealed class HeroRepository(
         try
         {
             var moved = await db.Database.SqlQuery<bool>($"SELECT app_return_hero({heroId}) AS \"Value\"").SingleAsync();
-            if (moved) AnnounceParty(campaignId, heroId);
+            if (moved) AnnounceHeroLeft(campaignId, heroId);
             return moved ? MoveResult.Moved : MoveResult.NotFound;
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
@@ -311,14 +320,14 @@ public sealed class HeroRepository(
     private async Task<(long CampaignId, long HeroId)?> FightHeroAsync(AppDbContext db, long combatantId)
     {
         if (live is null) return null;
-        return await LiveLookup.OrAsync<(long CampaignId, long HeroId)?>(async () =>
+        return await LiveLookup.BeforeWriteAsync<(long CampaignId, long HeroId)?>(async () =>
         {
             var row = await (from x in db.Combatants.AsNoTracking()
                              join c in db.Combats.AsNoTracking() on x.CombatId equals c.Id
                              where x.Id == combatantId && x.HeroId != null
                              select new { c.CampaignId, HeroId = x.HeroId!.Value }).FirstOrDefaultAsync();
             return row is null ? null : (row.CampaignId, row.HeroId);
-        }, null);
+        }, null, live, "the campaign and hero of a combatant");
     }
 
     private async Task<bool> CanChangeAsync(long heroOwnerId, long? campaignId, long userId)
@@ -345,14 +354,15 @@ public sealed class HeroRepository(
         // Wrap the multi-statement delete in the retrying execution strategy: the context is configured
         // with EnableRetryOnFailure, which forbids a raw user-initiated BeginTransactionAsync.
         var strategy = db.Database.CreateExecutionStrategy();
+        var deleted = 0;
         await strategy.ExecuteAsync(async () =>
         {
             await using var tx = await db.Database.BeginTransactionAsync();
             await db.HeroSnapshots.Where(s => s.HeroId == id).ExecuteDeleteAsync();
-            await db.Heroes.Where(h => h.Id == id).ExecuteDeleteAsync();
+            deleted = await db.Heroes.Where(h => h.Id == id).ExecuteDeleteAsync();
             await tx.CommitAsync();
         });
-        AnnounceParty(campaignId, id);
+        if (deleted > 0) AnnounceHeroLeft(campaignId, id);
     }
 
     private static Task<HeroSnapshot?> LatestSnapshotAsync(AppDbContext db, long heroId) =>

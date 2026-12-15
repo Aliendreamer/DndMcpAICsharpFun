@@ -357,7 +357,9 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
             (await Heroes().MoveOutAsync(hero, PlayerId)).Should().Be(MoveResult.Moved);
         }
 
-        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Party, hero), Msg(c, CampaignPart.Party, hero));
+        // Moving out also drops the hero's Bastion links, so the Bastions of the campaign it left are told too.
+        _live.Campaigns.Should().Equal(
+            Msg(c, CampaignPart.Party, hero), Msg(c, CampaignPart.Party, hero), Msg(c, CampaignPart.Bastions));
     }
 
     [Fact]
@@ -425,9 +427,14 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         _live.Campaigns.Should().BeEmpty();
 
         using (pg.Session.RunAsUser(PlayerId))
+        {
             await Heroes().DeleteAsync(hero, PlayerId);
+            _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Party, hero), Msg(c, CampaignPart.Bastions));
 
-        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Party, hero));
+            _live.Campaigns.Clear();
+            await Heroes().DeleteAsync(hero, PlayerId);
+            _live.Campaigns.Should().BeEmpty("the hero is already gone");
+        }
     }
 
     private async Task<(long campaign, long hero, long combatant)> FightWithHeroAsync()
@@ -559,4 +566,57 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
 
         _live.Campaigns.Should().BeEmpty();
     }
+
+    // ---- Lookups never disturb a finished save ----
+
+    [Fact]
+    public async Task An_invite_whose_token_is_cancelled_right_after_the_commit_still_returns_Invited()
+    {
+        var c = await pg.CampaignAsync(OwnerId);
+        using var cts = new CancellationTokenSource();
+        // The write opens context 1; the invitee lookup that follows the commit opens context 2: cancel as it opens.
+        var factory = new HookedDbFactory(new TestDb(pg), n => { if (n == 2) cts.Cancel(); });
+        var service = new CampaignMemberService(factory, pg.Gate, _live);
+
+        InviteResult result;
+        using (pg.Session.RunAsUser(OwnerId))
+            result = await service.InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.Player, cts.Token);
+
+        result.Should().Be(InviteResult.Invited);
+        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Members));
+        _live.Invites.Should().Equal(InviteeId);
+        _live.LookupFailures.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_failed_invitee_read_after_an_invite_is_logged_and_the_invite_still_answers()
+    {
+        var c = await pg.CampaignAsync(OwnerId);
+        var factory = new HookedDbFactory(new TestDb(pg), n => { if (n == 2) throw new InvalidOperationException("boom"); });
+        var service = new CampaignMemberService(factory, pg.Gate, _live);
+
+        using (pg.Session.RunAsUser(OwnerId))
+            (await service.InviteAsync(c, OwnerId, "user7@example.com", CampaignRole.Player, Ct)).Should().Be(InviteResult.Invited);
+
+        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Members));
+        _live.Invites.Should().BeEmpty("the invitee could not be read");
+        _live.LookupFailures.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_failed_invitee_read_before_a_delete_is_logged_and_the_delete_still_goes_through()
+    {
+        var c = await pg.CampaignAsync(OwnerId);
+        await pg.MemberAsync(c, InviteeId, CampaignRole.Player, MembershipStatus.Invited);
+        var factory = new HookedDbFactory(new TestDb(pg), n => { if (n == 1) throw new InvalidOperationException("boom"); });
+        var campaigns = new CampaignRepository(factory, TimeProvider.System, pg.Gate, pg.Session, null, _live);
+
+        using (pg.Session.RunAsUser(OwnerId))
+            (await campaigns.DeleteAsync(c, OwnerId)).Should().BeTrue();
+
+        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.Deleted));
+        _live.Invites.Should().BeEmpty();
+        _live.LookupFailures.Should().ContainSingle();
+    }
+
 }

@@ -381,11 +381,85 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await _svc.CleanupArchivedCampaignsAsync(Ct)).Should().Be(0);
     }
 
-    private (UserPurgeService Service, RecordingAnnouncer Live) ServiceWithLive()
+    private (UserPurgeService Service, RecordingAnnouncer Live) ServiceWithLive(IDbContextFactory<AppDbContext>? factory = null)
     {
         var live = new RecordingAnnouncer();
         var status = new UserStatusCache(_repo, new FusionCache(new FusionCacheOptions()));
-        return (new UserPurgeService(new TestDb(pg), _kc, status, _clock, pg.Session, _log, live), live);
+        return (new UserPurgeService(factory ?? new TestDb(pg), _kc, status, _clock, pg.Session, _log, live), live);
+    }
+
+    private async Task<long> PendingInviteeAsync(long campaign, string subject)
+    {
+        var id = await _repo.CreateLinkedAsync(subject, subject, null, Ct);
+        await pg.MemberAsync(campaign, id, CampaignRole.Player, MembershipStatus.Invited);
+        return id;
+    }
+
+    [Fact]
+    public async Task Purge_tells_the_pending_invitees_of_a_deleted_campaign_and_not_those_of_an_archived_one()
+    {
+        var (service, live) = ServiceWithLive();
+        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        var viewer = await _repo.CreateLinkedAsync("kc-v", "vic", null, Ct);
+        var deleted = await SeedCampaign(purged);
+        var archived = await SeedCampaign(purged, (viewer, CampaignRole.Viewer));
+        var first = await PendingInviteeAsync(deleted, "kc-i1");
+        var second = await PendingInviteeAsync(deleted, "kc-i2");
+        await PendingInviteeAsync(archived, "kc-i3");
+
+        (await service.PurgeAsync(purged, Ct)).Should().BeTrue();
+
+        live.Invites.Should().BeEquivalentTo([first, second]);
+        live.Campaigns.Should().Contain(Msg(deleted, CampaignPart.Deleted)).And.NotContain(Msg(archived, CampaignPart.Deleted));
+    }
+
+    [Fact]
+    public async Task Cleanup_tells_the_pending_invitees_of_each_campaign_it_deletes()
+    {
+        var (service, live) = ServiceWithLive();
+        var owner = await _repo.CreateLinkedAsync("kc-owner", "olga", null, Ct);
+        var first = await SeedCampaign(owner);
+        var second = await SeedCampaign(owner);
+        await using (var seed = pg.NewContext())
+            await seed.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" IN ({first}, {second})""", Ct);
+        var a = await PendingInviteeAsync(first, "kc-i1");
+        var b = await PendingInviteeAsync(first, "kc-i2");
+        var c = await PendingInviteeAsync(second, "kc-i3");
+
+        (await service.CleanupArchivedCampaignsAsync(Ct)).Should().Be(2);
+
+        live.Invites.Should().BeEquivalentTo([a, b, c]);
+        live.Campaigns.Should().BeEquivalentTo([Msg(first, CampaignPart.Deleted), Msg(second, CampaignPart.Deleted)]);
+    }
+
+    [Fact]
+    public async Task A_purge_that_is_not_due_reads_no_campaigns()
+    {
+        var factory = new HookedDbFactory(new TestDb(pg), _ => { });
+        var (service, live) = ServiceWithLive(factory);
+        var notDue = await SeedDeletedUser("kc-late", _clock.GetUtcNow().AddDays(1));
+        await SeedCampaign(notDue);
+        var before = factory.Calls;
+
+        (await service.PurgeAsync(notDue, Ct)).Should().BeFalse();
+
+        (factory.Calls - before).Should().Be(1, "only the locked-row check opens a context");
+        live.Campaigns.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_failed_campaign_read_is_logged_and_the_purge_still_completes()
+    {
+        // Context 1 is the purge's own; context 2 is the campaign read inside it.
+        var factory = new HookedDbFactory(new TestDb(pg), n => { if (n == 2) throw new InvalidOperationException("boom"); });
+        var (service, live) = ServiceWithLive(factory);
+        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        await SeedCampaign(purged);
+
+        (await service.PurgeAsync(purged, Ct)).Should().BeTrue();
+
+        live.LookupFailures.Should().ContainSingle();
+        live.Campaigns.Should().Contain(m => m.Part == CampaignPart.Deleted, "what the purge itself did is still told");
     }
 
     private static (long, CampaignPart, long?) Msg(long campaign, CampaignPart part) => (campaign, part, null);
@@ -452,7 +526,9 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         live.Campaigns.Should().BeEquivalentTo([Msg(empty1, CampaignPart.Deleted), Msg(empty2, CampaignPart.Deleted)]);
         (await service.CleanupArchivedCampaignsAsync(Ct)).Should().Be(0);
         live.Campaigns.Should().HaveCount(2, "a second run deletes and announces nothing");
-        liveCampaign.Should().BeGreaterThan(0);
+        await using var db = pg.NewContext();
+        (await db.Campaigns.AnyAsync(x => x.Id == liveCampaign, Ct)).Should().BeTrue("a live campaign is never cleaned up");
+        (await db.Campaigns.AnyAsync(x => x.Id == kept, Ct)).Should().BeTrue("it still has a member");
     }
 
     [Fact]

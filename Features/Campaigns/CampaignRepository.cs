@@ -382,14 +382,14 @@ public sealed partial class CampaignRepository(
     private async Task<List<long>> PendingInviteesAsync(long campaignId)
     {
         if (live is null) return [];
-        return await LiveLookup.OrAsync(async () =>
+        return await LiveLookup.BeforeWriteAsync(async () =>
         {
             await using var read = await dbf.CreateDbContextAsync();
             return await read.CampaignMembers.AsNoTracking()
                 .Where(m => m.CampaignId == campaignId && m.Status == MembershipStatus.Invited)
                 .Select(m => m.UserId)
                 .ToListAsync();
-        }, []);
+        }, [], live, "the pending invitees of a campaign");
     }
 
     private void AnnounceDeleted(long campaignId, List<long> invitees)

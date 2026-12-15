@@ -170,10 +170,13 @@ public sealed class UserAdminService(
 
     /// <summary>The user's name leaves or returns to each campaign's member list, so those campaigns' open pages reload.
     /// Read after the status has changed; a failed read never fails the change.</summary>
-    private async Task AnnounceMembersAsync(long userId, CancellationToken ct)
+    private async Task AnnounceMembersAsync(long userId)
     {
         if (live is null || campaigns is null) return;
-        var ids = await LiveLookup.OrAsync(() => campaigns.CampaignIdsAsync(userId, ct), new List<long>());
+        // The status change has committed: the read takes no request token, so a cancelled request cannot stop the
+        // Keycloak calls that follow.
+        var ids = await LiveLookup.AfterCommitAsync(
+            () => campaigns.CampaignIdsAsync(userId, CancellationToken.None), new List<long>(), live, "the campaigns of a user");
         foreach (var campaignId in ids) live.CampaignChanged(campaignId, CampaignPart.Members);
     }
 
@@ -243,7 +246,7 @@ public sealed class UserAdminService(
         if (rows == 0)
             throw new AccountGoneException();
         if (announceMembers)
-            await AnnounceMembersAsync(id, ct);
+            await AnnounceMembersAsync(id);
     }
 
     private async Task<UserAdminResult> WithAccountAsync(

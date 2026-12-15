@@ -47,24 +47,25 @@ public sealed class CampaignMemberService(
             .SingleAsync(ct);
         var result = Enum.TryParse<InviteResult>(answer, out var parsed) ? parsed : InviteResult.NotAllowed;
         if (result is InviteResult.Invited or InviteResult.RoleUpdated)
-            await AnnounceInviteAsync(campaignId, ct);
+            await AnnounceInviteAsync(campaignId);
         return result;
     }
 
     /// <summary>Members changed, and every pending member (the one just invited among them) gets a new invite list. The
-    /// function returns only text, so the invitees are read from the member rows the Owner can see.</summary>
-    private async Task AnnounceInviteAsync(long campaignId, CancellationToken ct)
+    /// function returns only text, so the invitees are read from the member rows the Owner can see. The invite has
+    /// committed, so this read takes no request token: a cancelled request must not turn a finished invite into an error.</summary>
+    private async Task AnnounceInviteAsync(long campaignId)
     {
         if (live is null) return;
         live.CampaignChanged(campaignId, CampaignPart.Members);
-        var pending = await LiveLookup.OrAsync(async () =>
+        var pending = await LiveLookup.AfterCommitAsync(async () =>
         {
-            await using var read = await dbf.CreateDbContextAsync(ct);
+            await using var read = await dbf.CreateDbContextAsync(CancellationToken.None);
             return await read.CampaignMembers.AsNoTracking()
                 .Where(m => m.CampaignId == campaignId && m.Status == MembershipStatus.Invited)
                 .Select(m => m.UserId)
-                .ToListAsync(ct);
-        }, []);
+                .ToListAsync(CancellationToken.None);
+        }, [], live, "the pending invitees of a campaign");
         foreach (var userId in pending) live.InvitesChanged(userId);
     }
 

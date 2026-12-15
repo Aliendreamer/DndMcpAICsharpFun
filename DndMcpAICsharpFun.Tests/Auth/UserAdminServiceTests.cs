@@ -519,4 +519,45 @@ public sealed class UserAdminServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         live.Campaigns.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task Delete_whose_token_is_cancelled_right_after_the_status_change_still_blocks_the_account_in_Keycloak()
+    {
+        var live = new RecordingAnnouncer();
+        using var cts = new CancellationTokenSource();
+        // The campaign lookup opens the only context of the lookup factory, right after the local status change.
+        var factory = new HookedDbFactory(new TestDb(pg), _ => cts.Cancel());
+        var service = new UserAdminService(
+            _repo, _kc, _status, new FusionCache(new FusionCacheOptions()), _clock, NullLogger<UserAdminService>.Instance,
+            new UserCampaignLookup(factory, pg.Session), live);
+        var (alice, campaigns) = await UserInCampaignsAsync();
+
+        var result = await service.DeleteAsync(alice, 999, cts.Token);
+
+        result.Outcome.Should().Be(UserAdminOutcome.Ok);
+        (await _repo.GetStatusAsync(alice, Ct)).Should().Be(UserStatus.Deleted);
+        Received.InOrder(() =>
+        {
+            _kc.SetEnabledAsync("s1", false, Arg.Any<CancellationToken>());
+            _kc.LogoutAsync("s1", Arg.Any<CancellationToken>());
+        });
+        live.Campaigns.Should().BeEquivalentTo(campaigns.Select(c => (c, CampaignPart.Members, (long?)null)));
+    }
+
+    [Fact]
+    public async Task A_failed_campaign_lookup_is_logged_and_the_delete_still_goes_on_to_Keycloak()
+    {
+        var live = new RecordingAnnouncer();
+        var factory = new HookedDbFactory(new TestDb(pg), _ => throw new InvalidOperationException("boom"));
+        var service = new UserAdminService(
+            _repo, _kc, _status, new FusionCache(new FusionCacheOptions()), _clock, NullLogger<UserAdminService>.Instance,
+            new UserCampaignLookup(factory, pg.Session), live);
+        var (alice, _) = await UserInCampaignsAsync();
+
+        (await service.DeleteAsync(alice, 999, Ct)).Outcome.Should().Be(UserAdminOutcome.Ok);
+
+        await _kc.Received(1).SetEnabledAsync("s1", false, Arg.Any<CancellationToken>());
+        live.Campaigns.Should().BeEmpty();
+        live.LookupFailures.Should().ContainSingle();
+    }
 }

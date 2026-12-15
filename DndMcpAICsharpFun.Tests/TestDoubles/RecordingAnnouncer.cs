@@ -13,4 +13,9 @@ public sealed class RecordingAnnouncer : ILiveAnnouncer
         Campaigns.Add((campaignId, part, itemId));
 
     public void InvitesChanged(long userId) => Invites.Add(userId);
+
+    /// <summary>The extra-id lookups that failed (what was being read).</summary>
+    public List<string> LookupFailures { get; } = [];
+
+    public void LookupFailed(string what, Exception error) => LookupFailures.Add(what);
 }

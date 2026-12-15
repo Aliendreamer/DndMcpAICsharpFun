@@ -9,4 +9,12 @@ public interface ILiveAnnouncer
     void CampaignChanged(long campaignId, CampaignPart part, long? itemId = null);
 
     void InvitesChanged(long userId);
+
+    /// <summary>
+    /// A save needed an extra id for its announcement and could not read it. The save is unaffected and the page is simply
+    /// not told; this only leaves a trace. The default does nothing.
+    /// </summary>
+    void LookupFailed(string what, Exception error)
+    {
+    }
 }
