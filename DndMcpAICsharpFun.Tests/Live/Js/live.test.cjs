@@ -185,14 +185,6 @@ test('a closed connection starts again', async () => {
   assert.equal(h.joins(h.conns[0]).length, 2);
 });
 
-test('a page that is gone is ignored and leaves its campaign', async () => {
-  const h = harness(); const a = h.ref(); const keep = h.ref();
-  h.live.register(a, 5); h.live.register(keep, null); await flush();
-  a.gone = true;
-  h.conns[0].fire('campaignChanged', 5, 'Notes', null); await flush();
-  assert.deepEqual(h.conns[0].invokes.filter(i => i[0] === 'LeaveCampaign'), [['LeaveCampaign', 5]]);
-});
-
 test('a hub that cannot be reached never throws into the page', async () => {
   const h = harness({ buildThrows: true });
   const t = h.live.register(h.ref(), 5); await flush();
@@ -200,4 +192,47 @@ test('a hub that cannot be reached never throws into the page', async () => {
   await h.advance(60000);
   assert.equal(h.warns.length, 1);
   h.live.unregister(t);
+});
+
+test("a page that cannot be reached for a moment gets a catch-up when it is back", async () => {
+  const h = harness(); const a = h.ref();
+  h.live.register(a, 5); await flush(); a.calls.length = 0;
+  a.gone = true;
+  h.conns[0].fire('campaignChanged', 5, 'Notes', null); await flush();
+  await h.advance(2000);
+  a.gone = false;
+  await h.advance(5000);
+  assert.deepEqual(a.calls, [['OnCatchUp']]);
+  h.conns[0].fire('campaignChanged', 5, 'Log', null); await flush();
+  assert.deepEqual(a.calls.at(-1), ['OnCampaignChanged', 'Log', null]);
+});
+
+test('a call that never answers counts as failed after 15 s', async () => {
+  const h = harness(); const a = h.ref();
+  h.live.register(a, 5); await flush(); a.calls.length = 0;
+  const real = a.invokeMethodAsync;
+  a.invokeMethodAsync = () => new Promise(() => {});
+  h.conns[0].fire('campaignChanged', 5, 'Notes', null); await flush();
+  a.invokeMethodAsync = real;
+  await h.advance(16999);
+  assert.deepEqual(a.calls, []);
+  await h.advance(1);
+  assert.deepEqual(a.calls, [['OnCatchUp']]);
+});
+
+test('an answered call leaves no timer behind', async () => {
+  const h = harness(); const a = h.ref();
+  h.live.register(a, 5); await flush();
+  h.conns[0].fire('campaignChanged', 5, 'Notes', null); await flush();
+  assert.equal(h.timers.length, 0);
+});
+
+test('a page that stays away is given up after ten tries', async () => {
+  const h = harness(); const a = h.ref(); const keep = h.ref();
+  h.live.register(keep, null); h.live.register(a, 5); await flush();
+  a.gone = true;
+  h.conns[0].fire('campaignChanged', 5, 'Notes', null); await flush();
+  await h.advance(10 * 60000);
+  assert.deepEqual(h.conns[0].invokes.at(-1), ['LeaveCampaign', 5]);
+  assert.equal(h.timers.length, 0);
 });

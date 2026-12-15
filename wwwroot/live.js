@@ -11,12 +11,14 @@
     const RETRY_PAUSES_MS = [0, 2000, 5000, 10000, 30000]; // then 30 s for ever
     const REFUSED_RETRY_MS = 30000;
     const STABLE_AFTER_MS = 60000;
+    const CALL_TIMEOUT_MS = 15000;
+    const MAX_CALL_FAILURES = 10;                          // about four minutes, longer than Blazor keeps a lost page
     const MEMBERS = 'Members';
 
     const pauseFor = n => RETRY_PAUSES_MS[Math.min(n, RETRY_PAUSES_MS.length - 1)];
 
     function createLive(env) {
-        const regs = new Map();          // token -> { ref, campaignId (number | null) }
+        const regs = new Map();          // token -> { ref, campaignId (number | null), failures, again, calls }
         const joined = new Set();        // campaign ids joined on the current connection
         const refused = new Set();       // campaign ids whose join was refused and is retried
         const joining = new Map();       // campaign id -> pending join promise
@@ -34,13 +36,27 @@
         const hasCampaign = cid => { for (const r of regs.values()) if (r.campaignId === cid) return true; return false; };
         const tokensOf = cid => [...regs.entries()].filter(([, r]) => r.campaignId === cid).map(([t]) => t);
 
-        // a page that cannot be called any more (disposed, circuit gone) is dropped
+        // After a network drop this connection can be back before Blazor's own. A call then fails, or never answers, and its
+        // change is lost: the page gets a catch-up later. Only a page that stays away is dropped.
         function send(token, method, ...args) {
             const reg = regs.get(token);
             if (!reg) return;
+            let timer = null;
+            const answered = () => { if (timer === null) return false; env.clearTimeout(timer); timer = null; reg.calls.delete(answered); return true; };
+            timer = env.setTimeout(() => { if (answered()) callFailed(token); }, CALL_TIMEOUT_MS);
+            reg.calls.add(answered);
             let p;
             try { p = reg.ref.invokeMethodAsync(method, ...args); } catch (e) { p = Promise.reject(e); }
-            Promise.resolve(p).catch(() => unregister(token));
+            Promise.resolve(p).then(
+                () => { if (answered()) reg.failures = 0; },
+                () => { if (answered()) callFailed(token); });
+        }
+
+        function callFailed(token) {
+            const reg = regs.get(token);
+            if (!reg || reg.again !== null) return; // gone, or a catch-up is already on its way
+            if (reg.failures >= MAX_CALL_FAILURES) { unregister(token); return; }
+            reg.again = env.setTimeout(() => { reg.again = null; catchUp(token); }, pauseFor(++reg.failures));
         }
 
         function catchUp(token) {
@@ -213,7 +229,7 @@
         function register(ref, campaignId) {
             const token = nextToken++;
             try {
-                regs.set(token, { ref, campaignId: campaignId === null || campaignId === undefined ? null : Number(campaignId) });
+                regs.set(token, { ref, campaignId: campaignId === null || campaignId === undefined ? null : Number(campaignId), failures: 0, again: null, calls: new Set() });
                 ensureStarted();
                 // not up yet: onUp joins and sends the catch-up
                 if (sess && sess.up) afterRegister(sess, token);
@@ -228,6 +244,8 @@
                 const reg = regs.get(token);
                 if (!reg) return;
                 regs.delete(token);
+                for (const answered of [...reg.calls]) answered();
+                if (reg.again !== null) { env.clearTimeout(reg.again); reg.again = null; }
                 const cid = reg.campaignId;
                 if (cid !== null && !hasCampaign(cid)) {
                     joined.delete(cid); refused.delete(cid);
