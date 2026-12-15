@@ -48,7 +48,7 @@ public sealed class RlsSmokeTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(B);
 
-        var repo = new CampaignRepository(new TestDb(pg), TimeProvider.System);
+        var repo = new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
         (await repo.GetByIdAsync(_campaignId, B)).Should().BeNull();
 
         await using var db = new TestDb(pg).CreateDbContext();

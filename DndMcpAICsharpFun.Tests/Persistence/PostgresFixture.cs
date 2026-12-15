@@ -33,6 +33,10 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// <summary>The ambient database identity shared by every <see cref="TestDb"/> in the collection.</summary>
     public DbSessionContext Session { get; } = new(NullLogger<DbSessionContext>.Instance);
 
+    /// <summary>The campaign access gate over the runtime login and the shared session, for repositories under test.</summary>
+    public DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Gate =>
+        new(new TestDb(this), Session, NullLogger<DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess>.Instance);
+
     /// <summary>Connection string of the runtime login (row-level security applies to it).</summary>
     public string AppConnectionString => ConnectionFor(AppRole);
 

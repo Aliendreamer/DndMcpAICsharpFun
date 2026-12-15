@@ -31,8 +31,8 @@ public sealed class BastionCampaignTabTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private BastionRepository Repo() => new(new TestDb(pg), _clock);
-    private HeroRepository Heroes() => new(new TestDb(pg), _clock);
-    private CampaignRepository Campaigns() => new(new TestDb(pg), _clock);
+    private HeroRepository Heroes() => new(new TestDb(pg), _clock, pg.Gate);
+    private CampaignRepository Campaigns() => new(new TestDb(pg), _clock, pg.Gate);
 
     private BastionService Svc() => new(Repo(), Heroes(), Campaigns(), new FakeData(), _clock);
 

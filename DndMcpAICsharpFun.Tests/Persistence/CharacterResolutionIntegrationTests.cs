@@ -35,7 +35,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
     private CharacterResolutionService BuildService()
     {
         var dbf = DbFactory();
-        var heroes = new HeroRepository(dbf, TimeProvider.System);
+        var heroes = new HeroRepository(dbf, TimeProvider.System, pg.Gate);
         return new CharacterResolutionService(dbf, heroes);
     }
 

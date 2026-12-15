@@ -154,7 +154,7 @@
 
     private async Task LoadAsync()
     {
-        _campaigns = await CampaignRepo.GetAllAsync(_userId);
+        _campaigns = await CampaignRepo.GetMineAsync(_userId);
     }
 
     // Re-seeds the book selection to the new edition's core rulebooks. Safe because nothing is lost

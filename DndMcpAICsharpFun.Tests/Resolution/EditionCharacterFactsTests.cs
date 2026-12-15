@@ -36,8 +36,8 @@ public sealed class EditionCharacterFactsTests(PostgresFixture pg) : IAsyncLifet
     private async Task<(long SnapshotId, CharacterResolutionService Svc)> HeroAsync(DndVersion edition, CharacterSheet sheet)
     {
         var db = new TestDb(pg);
-        var campaignId = await new CampaignRepository(db, TimeProvider.System).CreateAsync(1, "C", "", edition: edition);
-        var heroes = new HeroRepository(db, TimeProvider.System);
+        var campaignId = await new CampaignRepository(db, TimeProvider.System, pg.Gate).CreateAsync(1, "C", "", edition: edition);
+        var heroes = new HeroRepository(db, TimeProvider.System, pg.Gate);
         var heroId = await heroes.CreateAsync(campaignId, "Hero");
         await heroes.SaveSnapshotAsync(1, heroId, 1, "s1", sheet);
         var snapshotId = (await heroes.GetSnapshotsAsync(1, heroId)).Max(s => s.Id);

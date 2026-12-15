@@ -216,7 +216,7 @@ public sealed class BastionService(
     private async Task<Dictionary<long, Campaign>> CampaignMapAsync(long userId)
     {
         var map = new Dictionary<long, Campaign>();
-        foreach (var s in await campaigns.GetAllAsync(userId))
+        foreach (var s in await campaigns.GetMineAsync(userId))
             if (await campaigns.GetByIdAsync(s.Id, userId) is { } c) map[c.Id] = c;
         return map;
     }
@@ -283,7 +283,7 @@ public sealed class BastionService(
     /// campaign when it has one.</summary>
     public async Task<List<LinkableHero>> LinkableHeroesAsync(BastionContext ctx, long userId)
     {
-        var edition2024 = (await campaigns.GetByEditionAsync(userId, DndVersion.Edition2024)).Select(c => c.Id).ToHashSet();
+        var edition2024 = (await campaigns.GetMovableTargetsAsync(userId, DndVersion.Edition2024)).Select(c => c.Id).ToHashSet();
         var linked = ctx.Heroes.Select(h => h.Id).ToHashSet();
         var result = new List<LinkableHero>();
         foreach (var h in (await heroes.GetAllByUserAsync(userId)).Select(r => r.Hero))
@@ -329,7 +329,7 @@ public sealed class BastionService(
     }
 
     public async Task<List<CampaignChoice>> CampaignChoicesAsync(long userId) =>
-        (await campaigns.GetByEditionAsync(userId, DndVersion.Edition2024))
+        (await campaigns.GetMovableTargetsAsync(userId, DndVersion.Edition2024))
             .Select(c => new CampaignChoice(c.Id, c.Name)).OrderBy(c => c.Name).ToList();
 
     /// <summary>The user's Bastions tied to a campaign, for the campaign page's card.</summary>

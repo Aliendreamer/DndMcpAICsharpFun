@@ -172,7 +172,7 @@ public sealed class PopularBuildServiceSaveTests(PostgresFixture pg) : IAsyncLif
     private async Task FollowAsync(int buildId, int heroes)
     {
         using var asUser = pg.Session.RunAsUser(1);
-        var repo = new HeroRepository(new TestDb(pg), TimeProvider.System);
+        var repo = new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
         for (var i = 0; i < heroes; i++)
             await repo.CreatePracticeAsync(1, $"F{i}", DndVersion.Edition2024, new CharacterSheet(), buildId: buildId);
     }

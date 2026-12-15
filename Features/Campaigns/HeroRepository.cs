@@ -1,14 +1,20 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
 
+using Npgsql;
+
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
-public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
+/// <summary>Heroes behind the campaign access gate; a hero the caller may not see or change reads as not found.</summary>
+public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access)
 {
-    public async Task<List<Hero>> GetByCampaignAsync(long campaignId)
+    /// <summary>The campaign's heroes, empty when the caller has no role in it (nor admin).</summary>
+    public async Task<List<Hero>> GetByCampaignAsync(long campaignId, long userId)
     {
+        if (await access.ForAsync(campaignId, userId) is not { CanSee: true }) return [];
         await using var db = await dbf.CreateDbContextAsync();
         var heroes = await db.Heroes.AsNoTracking()
             .Where(h => h.CampaignId == campaignId)
@@ -58,28 +64,26 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         return await db.HeroSnapshots.AsNoTracking().FirstOrDefaultAsync(s => s.Id == snapshotId);
     }
 
-    /// <summary>Loads a snapshot only if its hero is owned by <paramref name="userId"/>;
-    /// returns null otherwise (used to enforce per-user access to character-scoped resolution).</summary>
+    /// <summary>Loads a snapshot only if its hero is the caller's own, or the caller is Owner or Co-DM of the hero's
+    /// campaign (the access gate); null otherwise (per-user access to character-scoped resolution).</summary>
     public async Task<HeroSnapshot?> GetSnapshotForUserAsync(long snapshotId, long userId)
     {
+        if (!await access.CanUseHeroSnapshotAsync(snapshotId, userId)) return null;
         await using var db = await dbf.CreateDbContextAsync();
-        return await (
-            from s in db.HeroSnapshots.AsNoTracking()
-            join h in db.Heroes.AsNoTracking() on s.HeroId equals h.Id
-            where s.Id == snapshotId && h.UserId == userId
-            select s).FirstOrDefaultAsync();
+        return await db.HeroSnapshots.AsNoTracking().FirstOrDefaultAsync(s => s.Id == snapshotId);
     }
 
     /// <summary>Like <see cref="GetSnapshotForUserAsync"/>, plus the owning campaign's edition.</summary>
     public async Task<(HeroSnapshot Snapshot, DndVersion Edition)?> GetSnapshotWithEditionForUserAsync(long snapshotId, long userId)
     {
+        if (!await access.CanUseHeroSnapshotAsync(snapshotId, userId)) return null;
         await using var db = await dbf.CreateDbContextAsync();
         var row = await (
             from s in db.HeroSnapshots.AsNoTracking()
             join h in db.Heroes.AsNoTracking() on s.HeroId equals h.Id
             join c in db.Campaigns.AsNoTracking() on h.CampaignId equals c.Id into cs
             from c in cs.DefaultIfEmpty()
-            where s.Id == snapshotId && h.UserId == userId
+            where s.Id == snapshotId
             select new { Snapshot = s, CampaignEdition = (DndVersion?)c.Edition, h.PracticeEdition }).FirstOrDefaultAsync();
         if (row is null) return null;
         var edition = row.CampaignEdition ?? row.PracticeEdition;
@@ -141,36 +145,108 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         return (row.Hero, edition.Value);
     }
 
-    /// <summary>Moves a practice hero into one of the user's campaigns of the same edition.</summary>
+    /// <summary>The user's practice heroes of one edition (in no campaign), oldest first: what the Party tab's
+    /// "+ Add hero" offers for a campaign of that edition.</summary>
+    public async Task<List<Hero>> GetPracticeHeroesAsync(long userId, DndVersion edition)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        var heroes = await db.Heroes.AsNoTracking()
+            .Where(h => h.UserId == userId && h.CampaignId == null && h.PracticeEdition == edition)
+            .OrderBy(h => h.CreatedAt)
+            .ThenBy(h => h.Id)
+            .ToListAsync();
+        await AttachLatestSnapshotsAsync(db, heroes);
+        return heroes;
+    }
+
+    /// <summary>Moves the user's own practice hero into a live campaign of the same edition where they are Owner,
+    /// Co-DM or Player. A campaign the user cannot see or play in reads as not found; an archived one is frozen.</summary>
     public async Task<MoveResult> MoveToCampaignAsync(long heroId, long campaignId, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var hero = await db.Heroes.FirstOrDefaultAsync(h => h.Id == heroId && h.UserId == userId);
+        var hero = await db.Heroes.AsNoTracking().FirstOrDefaultAsync(h => h.Id == heroId && h.UserId == userId);
         if (hero is null) return MoveResult.NotFound;
         if (hero.CampaignId is not null) return MoveResult.AlreadyInCampaign;
-        var campaign = await db.Campaigns.AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == campaignId && c.UserId == userId);
-        if (campaign is null) return MoveResult.NotFound;
-        if (campaign.Edition != hero.PracticeEdition) return MoveResult.EditionMismatch;
-        var rows = await db.Heroes
-            .Where(h => h.Id == heroId && h.UserId == userId && h.CampaignId == null)
-            .ExecuteUpdateAsync(u => u
-                .SetProperty(h => h.CampaignId, campaignId)
-                .SetProperty(h => h.PracticeEdition, (DndVersion?)null));
+        var target = await access.ForAsync(campaignId, userId);
+        if (target is not { CanUseInChat: true }) return MoveResult.NotFound;
+        if (target.IsFrozen) return MoveResult.Frozen;
+        if (target.Edition != hero.PracticeEdition) return MoveResult.EditionMismatch;
+        int rows;
+        try
+        {
+            rows = await db.Heroes
+                .Where(h => h.Id == heroId && h.UserId == userId && h.CampaignId == null)
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(h => h.CampaignId, campaignId)
+                    .SetProperty(h => h.PracticeEdition, (DndVersion?)null));
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+        {
+            return MoveResult.NotFound;
+        }
         if (rows == 1) return MoveResult.Moved;
         var stillThere = await db.Heroes.AsNoTracking().AnyAsync(h => h.Id == heroId && h.UserId == userId);
         return stillThere ? MoveResult.AlreadyInCampaign : MoveResult.NotFound;
     }
 
-    /// <summary>Adds a snapshot to a hero owned by <paramref name="userId"/>; another user's hero id throws
-    /// <see cref="UnauthorizedAccessException"/> and saves nothing.</summary>
+    /// <summary>Takes the user's own hero out of its campaign back to practice, keeping the campaign's edition. Refused
+    /// (<see cref="MoveResult.Frozen"/>) when the campaign is archived; not found when the hero is not the caller's, is
+    /// in no campaign, or the caller may not change it there (a Viewer).</summary>
+    public async Task<MoveResult> MoveOutAsync(long heroId, long userId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        var hero = await db.Heroes.AsNoTracking().FirstOrDefaultAsync(h => h.Id == heroId && h.UserId == userId);
+        if (hero?.CampaignId is not { } campaignId) return MoveResult.NotFound;
+        var source = await access.ForAsync(campaignId, userId);
+        if (source is null) return MoveResult.NotFound;
+        if (source.IsFrozen) return MoveResult.Frozen;
+        if (!source.CanEdit(CampaignTable.Heroes, RowOwner.Self)) return MoveResult.NotFound;
+        int rows;
+        try
+        {
+            rows = await db.Heroes
+                .Where(h => h.Id == heroId && h.UserId == userId && h.CampaignId == campaignId)
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(h => h.CampaignId, (long?)null)
+                    .SetProperty(h => h.PracticeEdition, (DndVersion?)source.Edition));
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+        {
+            return MoveResult.NotFound;
+        }
+        return rows == 1 ? MoveResult.Moved : MoveResult.NotFound;
+    }
+
+    /// <summary>Adds a snapshot to a hero the caller may change: their own, or (as Co-DM) the Owner's party hero. Any
+    /// other hero id, or a campaign frozen or hidden from the caller, throws <see cref="UnauthorizedAccessException"/>
+    /// and saves nothing.</summary>
     public async Task SaveSnapshotAsync(long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        if (!await db.Heroes.AsNoTracking().AnyAsync(h => h.Id == heroId && h.UserId == userId))
+        var hero = await db.Heroes.AsNoTracking().Where(h => h.Id == heroId)
+            .Select(h => new { h.UserId, h.CampaignId }).FirstOrDefaultAsync();
+        if (hero is null || !await CanChangeAsync(hero.UserId, hero.CampaignId, userId))
             throw new UnauthorizedAccessException("Hero not found");
-        db.HeroSnapshots.Add(new HeroSnapshot(0, heroId, sessionNumber, sessionLabel, sheet.Level, time.GetUtcNow().UtcDateTime, sheet));
-        await db.SaveChangesAsync();
+        try
+        {
+            db.HeroSnapshots.Add(new HeroSnapshot(0, heroId, sessionNumber, sessionLabel, sheet.Level, time.GetUtcNow().UtcDateTime, sheet));
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
+        {
+            throw new UnauthorizedAccessException("Hero not found", e);
+        }
+    }
+
+    private async Task<bool> CanChangeAsync(long heroOwnerId, long? campaignId, long userId)
+    {
+        if (campaignId is not { } id) return heroOwnerId == userId;
+        var info = await access.ForAsync(id, userId);
+        if (info is null) return false;
+        var row = heroOwnerId == userId ? RowOwner.Self
+            : heroOwnerId == info.OwnerUserId ? RowOwner.CampaignOwner
+            : RowOwner.OtherMember;
+        return info.CanEdit(CampaignTable.Heroes, row);
     }
 
     /// <summary>Deletes a hero (and its snapshots) only if it is owned by
@@ -216,4 +292,4 @@ public sealed class HeroRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
     }
 }
 
-public enum MoveResult { Moved, NotFound, EditionMismatch, AlreadyInCampaign }
+public enum MoveResult { Moved, NotFound, EditionMismatch, AlreadyInCampaign, Frozen }

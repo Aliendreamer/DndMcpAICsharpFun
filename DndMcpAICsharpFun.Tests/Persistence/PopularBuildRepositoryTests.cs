@@ -153,7 +153,7 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
     {
         var ct = TestContext.Current.CancellationToken;
         var buildId = await _repo.AddAsync(Build(), ct);
-        var heroes = new HeroRepository(new TestDb(pg), TimeProvider.System);
+        var heroes = new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
         using (pg.Session.RunAsUser(1))
         {
             await heroes.CreatePracticeAsync(1, "A", DndVersion.Edition2024, new CharacterSheet(), buildId: buildId);
@@ -174,7 +174,7 @@ public sealed class PopularBuildRepositoryTests(PostgresFixture pg) : IAsyncLife
         using var _ = pg.Session.RunAsUser(1);
         var ct = TestContext.Current.CancellationToken;
         var buildId = await _repo.AddAsync(Build(), ct);
-        var heroes = new HeroRepository(new TestDb(pg), TimeProvider.System);
+        var heroes = new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
         var heroId = await heroes.CreatePracticeAsync(1, "Follower", DndVersion.Edition2024, new CharacterSheet(), buildId: buildId);
         (await heroes.GetByIdAsync(heroId))!.BuildId.Should().Be(buildId);
 

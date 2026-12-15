@@ -49,7 +49,7 @@ public sealed class LevelUpSpellListTests
     {
         var retrieval = new ListRecordingRetrieval();
         var service = new LevelUpAdviceService(
-            new HeroRepository(null!, TimeProvider.System), retrieval, new LevelUpPlanner(), new EntityOptionProvider(retrieval));
+            new HeroRepository(null!, TimeProvider.System, null!), retrieval, new LevelUpPlanner(), new EntityOptionProvider(retrieval));
 
         var advice = await service.PlanForClassAsync(
             cls, level, subclass, DndVersion.Edition2014, null, considerDip: false, TestContext.Current.CancellationToken);

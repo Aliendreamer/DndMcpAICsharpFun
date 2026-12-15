@@ -48,11 +48,11 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private BastionService Svc() => new(
-        new BastionRepository(new TestDb(pg), _clock), new HeroRepository(new TestDb(pg), _clock),
-        new CampaignRepository(new TestDb(pg), _clock), new FakeData(Facilities, Rules), _clock);
+        new BastionRepository(new TestDb(pg), _clock), new HeroRepository(new TestDb(pg), _clock, pg.Gate),
+        new CampaignRepository(new TestDb(pg), _clock, pg.Gate), new FakeData(Facilities, Rules), _clock);
 
     private Task<long> Hero(long user, string cls, int level, DndVersion edition = DndVersion.Edition2024) =>
-        new HeroRepository(new TestDb(pg), _clock).CreatePracticeAsync(
+        new HeroRepository(new TestDb(pg), _clock, pg.Gate).CreatePracticeAsync(
             user, $"{cls}{level}", edition, new CharacterSheet { Classes = [new ClassLevel { Class = cls, Level = level }] });
 
     private async Task<BastionContext> NewAsync(long user = 1)
@@ -291,7 +291,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await svc.LinkableHeroesAsync(ctx, 1)).Select(h => h.Id).Should().Equal(ok);
 
         // A campaign-bound Bastion only offers that campaign's heroes (a practice hero is outside it).
-        var campaign = await new CampaignRepository(new TestDb(pg), _clock).CreateAsync(1, "Camp", "", null, DndVersion.Edition2024);
+        var campaign = await new CampaignRepository(new TestDb(pg), _clock, pg.Gate).CreateAsync(1, "Camp", "", null, DndVersion.Edition2024);
         (await svc.SetCampaignAsync(ctx, campaign, 1)).Should().BeNull();
         (await svc.LinkableHeroesAsync(ctx, 1)).Should().BeEmpty();
         (await svc.LinkHeroAsync(ctx, ok, 1)).Should().NotBeNull();
@@ -339,7 +339,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
     public async Task TurnsEnabled_OnlyWhenTheCampaignIsTicked()
     {
         using var _ = pg.Session.RunAsUser(1);
-        var campaigns = new CampaignRepository(new TestDb(pg), _clock);
+        var campaigns = new CampaignRepository(new TestDb(pg), _clock, pg.Gate);
         var campaign = await campaigns.CreateAsync(1, "Camp", "", null, DndVersion.Edition2024);
         var ctx = await NewAsync();
         var svc = Svc();
@@ -350,7 +350,7 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
         ctx.TurnsHint.Should().Contain("uses Bastions");
 
         var wizard = await Hero(1, "Wizard", 5);
-        (await new HeroRepository(new TestDb(pg), _clock).MoveToCampaignAsync(wizard, campaign, 1)).Should().Be(MoveResult.Moved);
+        (await new HeroRepository(new TestDb(pg), _clock, pg.Gate).MoveToCampaignAsync(wizard, campaign, 1)).Should().Be(MoveResult.Moved);
         (await svc.LinkHeroAsync(ctx, wizard, 1)).Should().BeNull();
 
         (await campaigns.SetUsesBastionsAsync(campaign, 1, true)).Should().BeTrue();

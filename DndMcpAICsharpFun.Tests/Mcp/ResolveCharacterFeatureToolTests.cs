@@ -40,12 +40,12 @@ public sealed class ResolveCharacterFeatureToolTests(PostgresFixture pg) : IAsyn
         return sp.GetRequiredService<IDbContextFactory<AppDbContext>>();
     }
 
-    private HeroRepository Heroes() => new(DbFactory(), TimeProvider.System);
+    private HeroRepository Heroes() => new(DbFactory(), TimeProvider.System, pg.Gate);
 
     private CharacterResolutionService BuildService()
     {
         var dbf = DbFactory();
-        var heroes = new HeroRepository(dbf, TimeProvider.System);
+        var heroes = new HeroRepository(dbf, TimeProvider.System, pg.Gate);
         return new CharacterResolutionService(dbf, heroes);
     }
 
@@ -128,6 +128,7 @@ public sealed class ResolveCharacterFeatureToolTests(PostgresFixture pg) : IAsyn
         await SeedStructuredFactsAsync();
         var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(level: 11);
         var svc = BuildService();
+        using var ownerScope = pg.Session.RunAsUser(ownerUserId);
 
         // Act
         var fact = await svc.ResolveForUserAsync(snapshotId, ownerUserId, "breath weapon", TestContext.Current.CancellationToken);
@@ -163,15 +164,20 @@ public sealed class ResolveCharacterFeatureToolTests(PostgresFixture pg) : IAsyn
         var svc = BuildService();
         var heroes = Heroes();
 
-        // Act — user B attempts to resolve user A's snapshot
-        var act = async () => await svc.ResolveForUserAsync(snapshotId, otherUserId, "breath weapon");
+        using (pg.Session.RunAsUser(otherUserId))
+        {
+            // Act — user B attempts to resolve user A's snapshot
+            var act = async () => await svc.ResolveForUserAsync(snapshotId, otherUserId, "breath weapon");
 
-        // Assert — access is denied server-side; no fact is produced
-        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+            // Assert — access is denied server-side; no fact is produced
+            await act.Should().ThrowAsync<UnauthorizedAccessException>();
 
-        // Assert — the ownership-scoped lookup gates on the correct user
-        (await heroes.GetSnapshotForUserAsync(snapshotId, otherUserId))
-            .Should().BeNull("user B does not own the snapshot");
+            // Assert — the ownership-scoped lookup gates on the correct user
+            (await heroes.GetSnapshotForUserAsync(snapshotId, otherUserId))
+                .Should().BeNull("user B does not own the snapshot");
+        }
+
+        using var ownerScope = pg.Session.RunAsUser(ownerUserId);
         (await heroes.GetSnapshotForUserAsync(snapshotId, ownerUserId))
             .Should().NotBeNull("user A owns the snapshot");
     }

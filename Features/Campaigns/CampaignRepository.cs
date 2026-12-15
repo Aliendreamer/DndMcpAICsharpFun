@@ -1,21 +1,27 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
 
+using Npgsql;
+
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
-
-
-
-public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time)
+/// <summary>
+/// Campaigns behind the access gate. Row-level security hides what the caller may not see (reads as not found) and
+/// refuses what they may not change; every write here answers <c>false</c> for "not found or not allowed".
+/// </summary>
+public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access)
 {
-    public async Task<List<CampaignSummary>> GetAllAsync(long userId)
+    /// <summary>The campaigns the user belongs to (accepted memberships, any role), newest first.</summary>
+    public async Task<List<CampaignSummary>> GetMineAsync(long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
         return await db.Campaigns.AsNoTracking()
-            .Where(c => c.UserId == userId)
+            .Where(c => db.CampaignMembers.Any(m =>
+                m.CampaignId == c.Id && m.UserId == userId && m.Status == MembershipStatus.Accepted))
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new CampaignSummary(
                 c.Id, c.UserId, c.Name, c.Description, c.CreatedAt,
@@ -23,12 +29,15 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
             .ToListAsync();
     }
 
-    /// <summary>The user's campaigns of one edition, in one query.</summary>
-    public async Task<List<CampaignSummary>> GetByEditionAsync(long userId, DndVersion edition)
+    /// <summary>Live campaigns of one edition where the user may bring a hero (Owner, Co-DM or Player), in one query.</summary>
+    public async Task<List<CampaignSummary>> GetMovableTargetsAsync(long userId, DndVersion edition)
     {
         await using var db = await dbf.CreateDbContextAsync();
         return await db.Campaigns.AsNoTracking()
-            .Where(c => c.UserId == userId && c.Edition == edition)
+            .Where(c => c.Edition == edition && c.ArchivedAt == null
+                && db.CampaignMembers.Any(m =>
+                    m.CampaignId == c.Id && m.UserId == userId && m.Status == MembershipStatus.Accepted
+                    && (m.Role == CampaignRole.Owner || m.Role == CampaignRole.CoDm || m.Role == CampaignRole.Player)))
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new CampaignSummary(
                 c.Id, c.UserId, c.Name, c.Description, c.CreatedAt,
@@ -36,11 +45,31 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
             .ToListAsync();
     }
 
+    /// <summary>Public campaigns the user is not a member of, newest first.</summary>
+    public async Task<List<CampaignSummary>> GetPublicAsync(long userId, int skip, int take)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.Campaigns.AsNoTracking()
+            .Where(c => c.IsPublic
+                && !db.CampaignMembers.Any(m =>
+                    m.CampaignId == c.Id && m.UserId == userId && m.Status == MembershipStatus.Accepted))
+            .OrderByDescending(c => c.CreatedAt)
+            .ThenByDescending(c => c.Id)
+            .Skip(skip)
+            .Take(take)
+            .Select(c => new CampaignSummary(
+                c.Id, c.UserId, c.Name, c.Description, c.CreatedAt,
+                db.Heroes.Count(h => h.CampaignId == c.Id)))
+            .ToListAsync();
+    }
+
+    /// <summary>The campaign when the user holds any role in it (a public watcher counts) or is admin; else null.</summary>
     public async Task<Campaign?> GetByIdAsync(long id, long userId)
     {
+        var info = await access.ForAsync(id, userId);
+        if (info is not { CanSee: true }) return null;
         await using var db = await dbf.CreateDbContextAsync();
-        return await db.Campaigns.AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == id && c.UserId == userId);
+        return await db.Campaigns.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
     }
 
     public async Task<long> CreateAsync(
@@ -82,17 +111,29 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
         return campaign.Id;
     }
 
-    public async Task SetBooksAsync(long id, long userId, DndVersion edition, IReadOnlyList<string> allowedBookKeys)
+    /// <summary>Sets the edition and books. Owner of a live campaign only; the edition cannot change while other
+    /// members' heroes are in the campaign. False when nothing was changed.</summary>
+    public async Task<bool> SetBooksAsync(long id, long userId, DndVersion edition, IReadOnlyList<string> allowedBookKeys)
     {
         ValidateEdition(edition);
         ValidateBookKeys(allowedBookKeys);
 
         await using var db = await dbf.CreateDbContextAsync();
-        await db.Campaigns.Where(c => c.Id == id && c.UserId == userId)
+        var current = await db.Campaigns.AsNoTracking()
+            .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null)
+            .Select(c => new { c.Edition })
+            .FirstOrDefaultAsync();
+        if (current is null) return false;
+        if (current.Edition != edition
+            && await db.Heroes.AsNoTracking().AnyAsync(h => h.CampaignId == id && h.UserId != userId))
+            return false;
+
+        return await GuardedAsync(async () => await db.Campaigns
+            .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(c => c.Edition, edition)
                 .SetProperty(c => c.UsesBastions, c => edition == DndVersion.Edition2024 && c.UsesBastions)
-                .SetProperty(c => c.AllowedBookKeys, allowedBookKeys));
+                .SetProperty(c => c.AllowedBookKeys, allowedBookKeys)) > 0);
     }
 
     /// <summary>Rejects an out-of-range <see cref="DndVersion"/> value, symmetric with
@@ -123,46 +164,48 @@ public sealed class CampaignRepository(IDbContextFactory<AppDbContext> dbf, Time
         }
     }
 
-    public async Task SetSettingAsync(long id, long userId, string? setting)
+    /// <summary>Sets the setting text. Owner of a live campaign only; false when nothing was changed.</summary>
+    public async Task<bool> SetSettingAsync(long id, long userId, string? setting)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        await db.Campaigns.Where(c => c.Id == id && c.UserId == userId)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Setting, setting));
+        return await GuardedAsync(async () => await db.Campaigns
+            .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Setting, setting)) > 0);
     }
 
-    /// <summary>Ticks or clears "this campaign uses Bastions". Only the user's own 2024 campaign can be changed; false
-    /// (nothing written) for a 2014 campaign, another user's campaign or an unknown id.</summary>
+    /// <summary>Ticks or clears "this campaign uses Bastions". Only the Owner's live 2024 campaign can be changed, and
+    /// it cannot be switched off while other members' Bastions are in it; false (nothing written) otherwise.</summary>
     public async Task<bool> SetUsesBastionsAsync(long id, long userId, bool uses)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        var changed = await db.Campaigns
-            .Where(c => c.Id == id && c.UserId == userId && c.Edition == DndVersion.Edition2024)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsesBastions, uses));
-        return changed > 0;
+        if (!uses && await db.Bastions.AsNoTracking().AnyAsync(b => b.CampaignId == id && b.UserId != userId))
+            return false;
+        return await GuardedAsync(async () => await db.Campaigns
+            .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Edition == DndVersion.Edition2024)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsesBastions, uses)) > 0);
     }
 
-    public async Task DeleteAsync(long id, long userId)
+    /// <summary>Deletes the campaign through <c>app_delete_campaign</c>: other members' heroes return to them as practice
+    /// heroes, their Bastions are unassigned, the rest goes. Owner of a live campaign only; false otherwise.</summary>
+    public async Task<bool> DeleteAsync(long id, long userId)
     {
+        var info = await access.ForAsync(id, userId);
+        if (info is not { Role: CampaignRole.Owner } || info.IsArchived) return false;
         await using var db = await dbf.CreateDbContextAsync();
-        var owned = await db.Campaigns.AnyAsync(c => c.Id == id && c.UserId == userId);
-        if (!owned) return;
-        // Wrap the multi-statement delete in the retrying execution strategy: the context is configured
-        // with EnableRetryOnFailure, which forbids a raw user-initiated BeginTransactionAsync.
-        var strategy = db.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
+        return await GuardedAsync(async () =>
+            await db.Database.SqlQuery<bool>($"SELECT app_delete_campaign({id}) AS \"Value\"").SingleAsync());
+    }
+
+    /// <summary>A write the database refuses (row-level security) reads as "not allowed", never as an exception.</summary>
+    private static async Task<bool> GuardedAsync(Func<Task<bool>> write)
+    {
+        try
         {
-            await using var tx = await db.Database.BeginTransactionAsync();
-            var heroIds = await db.Heroes.Where(h => h.CampaignId == id).Select(h => h.Id).ToListAsync();
-            await db.HeroSnapshots.Where(s => heroIds.Contains(s.HeroId)).ExecuteDeleteAsync();
-            await db.Heroes.Where(h => h.CampaignId == id).ExecuteDeleteAsync();
-            await db.Notes.Where(n => n.CampaignId == id).ExecuteDeleteAsync();
-            await db.CampaignLogEntries.Where(x => x.CampaignId == id).ExecuteDeleteAsync();
-            await db.ChatTurns.Where(t => t.CampaignId == id).ExecuteDeleteAsync();
-            var combatIds = await db.Combats.Where(c => c.CampaignId == id).Select(c => c.Id).ToListAsync();
-            await db.Combatants.Where(x => combatIds.Contains(x.CombatId)).ExecuteDeleteAsync();
-            await db.Combats.Where(c => c.CampaignId == id).ExecuteDeleteAsync();
-            await db.Campaigns.Where(c => c.Id == id && c.UserId == userId).ExecuteDeleteAsync();
-            await tx.CommitAsync();
-        });
+            return await write();
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+        {
+            return false;
+        }
     }
 }

@@ -41,6 +41,17 @@ internal sealed class NoOpDbFactory : IDbContextFactory<AppDbContext>
     public AppDbContext CreateDbContext() => throw new NotSupportedException();
 }
 
+/// <summary>A campaign gate over the no-op factory: asking it for a signed-in session user reaches the (absent) database.</summary>
+internal static class NoOpAccess
+{
+    public static readonly DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.DbSessionContext Session =
+        new(Microsoft.Extensions.Logging.Abstractions.NullLogger<DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.DbSessionContext>.Instance);
+
+    public static readonly DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Gate =
+        new(new NoOpDbFactory(), Session,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess>.Instance);
+}
+
 public sealed class DndChatServiceTests : IDisposable
 {
     private readonly List<string> _tempDirs = [];
@@ -76,8 +87,8 @@ public sealed class DndChatServiceTests : IDisposable
         return new EncounterDesignService(
             assessor,
             generator,
-            new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System),
-            new DndMcpAICsharpFun.Features.Campaigns.CampaignRepository(new NoOpDbFactory(), TimeProvider.System),
+            new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System, NoOpAccess.Gate),
+            new DndMcpAICsharpFun.Features.Campaigns.CampaignRepository(new NoOpDbFactory(), TimeProvider.System, NoOpAccess.Gate),
             search ?? Substitute.For<IEntityRetrievalService>());
     }
 
@@ -113,7 +124,7 @@ public sealed class DndChatServiceTests : IDisposable
     {
         var retrieval = search ?? Substitute.For<IEntityRetrievalService>();
         return new DndMcpAICsharpFun.Features.CharacterAdvice.LevelUpAdviceService(
-            new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System),
+            new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System, NoOpAccess.Gate),
             retrieval,
             new DndMcpAICsharpFun.Features.CharacterAdvice.LevelUpPlanner(),
             new DndMcpAICsharpFun.Features.CharacterAdvice.EntityOptionProvider(retrieval));
@@ -143,7 +154,7 @@ public sealed class DndChatServiceTests : IDisposable
     private static DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService BuildBuildCritiqueService(
         IEntityRetrievalService? search = null) =>
         new(
-            new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System),
+            new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System, NoOpAccess.Gate),
             search ?? Substitute.For<IEntityRetrievalService>());
 
 
@@ -155,7 +166,7 @@ public sealed class DndChatServiceTests : IDisposable
     /// </summary>
     private static SettingLoreService BuildSettingLoreService(IRagRetrievalService? rag = null) =>
         new(
-            new CampaignRepository(new NoOpDbFactory(), TimeProvider.System),
+            new CampaignRepository(new NoOpDbFactory(), TimeProvider.System, NoOpAccess.Gate),
             rag ?? Substitute.For<IRagRetrievalService>());
 
     /// <summary>
@@ -253,7 +264,7 @@ public sealed class DndChatServiceTests : IDisposable
             new CompanionToolset(
                 new DndMcpAICsharpFun.Features.Resolution.CharacterResolutionService(
                     new NoOpDbFactory(),
-                    new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System)),
+                    new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System, NoOpAccess.Gate)),
                 encounterService ?? BuildEncounterDesignService(),
                 levelUpService ?? BuildLevelUpAdviceService(),
                 buildRecommenderService ?? BuildBuildRecommenderService(),
@@ -840,6 +851,7 @@ public sealed class DndChatServiceTests : IDisposable
         var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(42));
         await svc.SendAsync("Level up", false, CancellationToken.None);
         var tool = client.LastOptions!.Tools!.OfType<AIFunction>().Single(t => t.Name == "plan_level_up");
+        using var scope = NoOpAccess.Session.RunAsUser(42);
 
         // The hero path hits the (no-op) database, which throws NotSupportedException; the heroless
         // path never touches it and would return a plan or a message instead.
@@ -922,6 +934,7 @@ public sealed class DndChatServiceTests : IDisposable
         await svc.SendAsync("Tell me about Eberron", false, CancellationToken.None);
 
         var tool = client.LastOptions!.Tools!.OfType<AIFunction>().Single(t => t.Name == "ask_setting_lore");
+        using var scope = NoOpAccess.Session.RunAsUser(42);
 
         // BuildSettingLoreService wires a NoOpDbFactory-backed CampaignRepository (DB-free, mirroring
         // BuildEncounterDesignService), so any real campaignId — foreign or absent — drives
@@ -943,7 +956,7 @@ public sealed class DndChatServiceTests : IDisposable
         var client = new FakeChatClient();
         var svc = CreateService(client, httpContextAccessor: AuthenticatedAs(42),
             settingLoreService: new SettingLoreService(
-                new DndMcpAICsharpFun.Features.Campaigns.CampaignRepository(new NoOpDbFactory(), TimeProvider.System), rag));
+                new DndMcpAICsharpFun.Features.Campaigns.CampaignRepository(new NoOpDbFactory(), TimeProvider.System, NoOpAccess.Gate), rag));
         await svc.SendAsync("hi", false, CancellationToken.None);
         var tool = client.LastOptions!.Tools!.OfType<AIFunction>().Single(t => t.Name == "ask_setting_lore");
 

@@ -17,8 +17,8 @@ namespace DndMcpAICsharpFun.Tests.LevelUp;
 [Collection("postgres")]
 public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private readonly HeroRepository _heroes = new(new TestDb(pg), TimeProvider.System);
-    private readonly CampaignRepository _campaigns = new(new TestDb(pg), TimeProvider.System);
+    private readonly HeroRepository _heroes = new(new TestDb(pg), TimeProvider.System, pg.Gate);
+    private readonly CampaignRepository _campaigns = new(new TestDb(pg), TimeProvider.System, pg.Gate);
     private readonly SwitchableData _data = new();
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();

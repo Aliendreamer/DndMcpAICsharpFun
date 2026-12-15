@@ -40,8 +40,8 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     private BastionRepository Repo() => new(new TestDb(pg), _clock);
 
     private BastionService Svc() => new(
-        Repo(), new HeroRepository(new TestDb(pg), _clock),
-        new CampaignRepository(new TestDb(pg), _clock), new FakeData(Facilities, Rules), _clock);
+        Repo(), new HeroRepository(new TestDb(pg), _clock, pg.Gate),
+        new CampaignRepository(new TestDb(pg), _clock, pg.Gate), new FakeData(Facilities, Rules), _clock);
 
     private static readonly FacilityOrder Craft = new(
         "Workshop", BastionOrder.Craft, "Craft Magic Item", Rarity: "Uncommon", ProduceName: "Potion", ProduceQuantity: 1);
@@ -50,8 +50,8 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     private async Task<BastionContext> SetUpAsync(bool ticked, bool linkHero = true)
     {
         var svc = Svc();
-        var heroes = new HeroRepository(new TestDb(pg), _clock);
-        var campaigns = new CampaignRepository(new TestDb(pg), _clock);
+        var heroes = new HeroRepository(new TestDb(pg), _clock, pg.Gate);
+        var campaigns = new CampaignRepository(new TestDb(pg), _clock, pg.Gate);
         var b = (await svc.CreateAsync(1, "Keep"))!;
         var ctx = (await svc.LoadAsync(b.Id, 1, Ct))!;
         var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = "Wizard", Level = 5 }] };
@@ -106,7 +106,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: true);
-        var campaigns = new CampaignRepository(new TestDb(pg), _clock);
+        var campaigns = new CampaignRepository(new TestDb(pg), _clock, pg.Gate);
         await campaigns.SetUsesBastionsAsync(ctx.Saved.CampaignId!.Value, 1, false);
         var svc = Svc();
         ctx = (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!;
@@ -251,7 +251,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: true);
         ctx.TurnsEnabled.Should().BeTrue();
-        await new CampaignRepository(new TestDb(pg), _clock).SetUsesBastionsAsync(ctx.Saved.CampaignId!.Value, 1, false);
+        await new CampaignRepository(new TestDb(pg), _clock, pg.Gate).SetUsesBastionsAsync(ctx.Saved.CampaignId!.Value, 1, false);
 
         (await Svc().TakeTurnAsync(ctx, Nothing, 1)).Should().NotBeNull();
         (await Repo().ListTurnsAsync(ctx.Saved.Id, 1)).Should().BeEmpty();
@@ -274,7 +274,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(1);
         var ctx = await SetUpAsync(ticked: true);
         var campaign = ctx.Saved.CampaignId!.Value;
-        await new CampaignRepository(new TestDb(pg), _clock).SetBooksAsync(campaign, 1, DndVersion.Edition2014, []);
+        await new CampaignRepository(new TestDb(pg), _clock, pg.Gate).SetBooksAsync(campaign, 1, DndVersion.Edition2014, []);
         var svc = Svc();
 
         var reloaded = (await svc.LoadAsync(ctx.Saved.Id, 1, Ct))!;

@@ -94,7 +94,7 @@ public sealed class SettingLoreScopingIntegrationTests :
         await SeedBlockAsync("Volo describes the beholder.", "VGM");              // off-setting: must be excluded
 
         using var asOwner = _pgFixture.Session.RunAsUser(1);
-        var campaigns = new CampaignRepository(new TestDb(_pgFixture), TimeProvider.System);
+        var campaigns = new CampaignRepository(new TestDb(_pgFixture), TimeProvider.System, _pgFixture.Gate);
         var campaignId = await campaigns.CreateAsync(1, "Eberron Game", "d", setting: "Eberron");
 
         var qdrantOptions = Options.Create(new QdrantOptions

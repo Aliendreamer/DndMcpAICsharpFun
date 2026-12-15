@@ -81,7 +81,7 @@ public sealed class EncounterDesignService(
             if (campaign is null)
                 throw new UnauthorizedAccessException("Campaign not found or not owned by the caller.");
 
-            var partyHeroes = await heroes.GetByCampaignAsync(id);
+            var partyHeroes = await heroes.GetByCampaignAsync(id, userId);
 
             // A hero with no snapshot at all (never actually observed in practice — creation
             // always writes an initial snapshot) defaults to level 1 rather than being skipped,

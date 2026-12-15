@@ -11,6 +11,7 @@
 @inject CampaignRepository CampaignRepo
 @inject HeroRepository HeroRepo
 @inject NoteRepository NoteRepo
+@inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
 @inject DndMcpAICsharpFun.Features.Bastions.BastionService BastionSvc
 @inject TimeProvider Time
 @inject NavigationManager Nav
@@ -314,8 +315,8 @@ else
         }
         _edition = _campaign.Edition;
         _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
-        _heroes = await HeroRepo.GetByCampaignAsync(Id);
-        _notes = await NoteRepo.GetByCampaignAsync(Id);
+        _heroes = await HeroRepo.GetByCampaignAsync(Id, _userId);
+        _notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
         await LoadBastionsAsync();
     }
 
@@ -445,15 +446,16 @@ else
             _addNoteError = "Title is required.";
             return;
         }
-        await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim());
-        _notes = await NoteRepo.GetByCampaignAsync(Id);
+        var role = (await Access.ForAsync(Id, _userId))?.Role ?? CampaignRole.Player;
+        await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim(), NoteRepository.DefaultVisibilityFor(role));
+        _notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
         CancelAddNote();
     }
 
     private async Task DeleteNoteAsync(long noteId)
     {
-        await NoteRepo.DeleteAsync(noteId, Id);
-        _notes = await NoteRepo.GetByCampaignAsync(Id);
+        await NoteRepo.DeleteAsync(noteId, Id, _userId);
+        _notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
     }
 
     private void BeginEditNote(Note note)
@@ -479,8 +481,9 @@ else
             _editNoteError = "Title is required.";
             return;
         }
-        await NoteRepo.UpdateAsync(noteId, Id, _editTitle.Trim(), _editContent.Trim());
-        _notes = await NoteRepo.GetByCampaignAsync(Id);
+        var existing = _notes.FirstOrDefault(n => n.Id == noteId);
+        await NoteRepo.UpdateAsync(noteId, Id, _userId, _editTitle.Trim(), _editContent.Trim(), existing?.Visibility ?? NoteVisibility.Dms);
+        _notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
         CancelEditNote();
     }
 }

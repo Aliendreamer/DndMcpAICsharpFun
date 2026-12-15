@@ -13,7 +13,7 @@ namespace DndMcpAICsharpFun.Tests.Persistence;
 [Collection("postgres")]
 public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private readonly CampaignRepository _repo = new(new TestDb(pg), TimeProvider.System);
+    private readonly CampaignRepository _repo = new(new TestDb(pg), TimeProvider.System, pg.Gate);
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
@@ -123,9 +123,13 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
                 INSERT INTO "Campaigns" ("UserId", "Name", "Description", "CreatedAt", "Edition", "AllowedBookKeys")
                 VALUES (1, {name}, 'd', now(), 0, 'not valid json')
                 """, TestContext.Current.CancellationToken);
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO "CampaignMembers" ("CampaignId", "UserId", "Role", "Status", "InvitedAt", "RespondedAt")
+                SELECT "Id", 1, 'Owner', 'Accepted', now(), now() FROM "Campaigns" WHERE "Name" = {name}
+                """, TestContext.Current.CancellationToken);
         }
 
-        var campaign = (await _repo.GetAllAsync(1)).Single(c => c.Name == name);
+        var campaign = (await _repo.GetMineAsync(1)).Single(c => c.Name == name);
         var full = await _repo.GetByIdAsync(campaign.Id, 1);
         full!.AllowedBookKeys.Should().BeEmpty();
     }
@@ -145,9 +149,13 @@ public sealed class CampaignEditionAndBooksTests(PostgresFixture pg) : IAsyncLif
                 INSERT INTO "Campaigns" ("UserId", "Name", "Description", "CreatedAt", "Edition", "AllowedBookKeys")
                 VALUES (1, {name}, 'd', now(), 0, '["PHB",null]')
                 """, TestContext.Current.CancellationToken);
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO "CampaignMembers" ("CampaignId", "UserId", "Role", "Status", "InvitedAt", "RespondedAt")
+                SELECT "Id", 1, 'Owner', 'Accepted', now(), now() FROM "Campaigns" WHERE "Name" = {name}
+                """, TestContext.Current.CancellationToken);
         }
 
-        var campaign = (await _repo.GetAllAsync(1)).Single(c => c.Name == name);
+        var campaign = (await _repo.GetMineAsync(1)).Single(c => c.Name == name);
         var full = await _repo.GetByIdAsync(campaign.Id, 1);
         full!.AllowedBookKeys.Should().BeEquivalentTo(["PHB"]);
 

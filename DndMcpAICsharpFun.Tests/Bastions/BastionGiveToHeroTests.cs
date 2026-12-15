@@ -29,10 +29,10 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private BastionRepository Repo() => new(new TestDb(pg), _clock);
-    private HeroRepository Heroes() => new(new TestDb(pg), _clock);
+    private HeroRepository Heroes() => new(new TestDb(pg), _clock, pg.Gate);
 
     private BastionService Svc() => new(
-        Repo(), Heroes(), new CampaignRepository(new TestDb(pg), _clock), new FakeData(), _clock);
+        Repo(), Heroes(), new CampaignRepository(new TestDb(pg), _clock, pg.Gate), new FakeData(), _clock);
 
     private Task<long> Hero(long user) =>
         Heroes().CreatePracticeAsync(

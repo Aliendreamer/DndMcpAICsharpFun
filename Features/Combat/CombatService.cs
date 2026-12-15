@@ -23,7 +23,7 @@ public sealed class CombatService(
 
     public async Task DraftPartyAsync(long combatId, long campaignId, long userId)
     {
-        var party = await heroes.GetByCampaignAsync(campaignId);
+        var party = await heroes.GetByCampaignAsync(campaignId, userId);
         var already = (await combats.GetCombatantsAsync(combatId, campaignId, userId))
             .Where(c => c.HeroId is not null).Select(c => c.HeroId!.Value).ToHashSet();
         foreach (var hero in party)
@@ -107,7 +107,7 @@ public sealed class CombatService(
 
         var combatants = await combats.GetCombatantsAsync(combatId, campaignId, userId);
 
-        var partyById = (await heroes.GetByCampaignAsync(campaignId)).ToDictionary(h => h.Id);
+        var partyById = (await heroes.GetByCampaignAsync(campaignId, userId)).ToDictionary(h => h.Id);
         foreach (var c in combatants.Where(c => c is { IsPlayer: true, HeroId: not null }))
         {
             if (!partyById.TryGetValue(c.HeroId!.Value, out var hero)) continue;

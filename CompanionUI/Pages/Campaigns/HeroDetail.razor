@@ -899,7 +899,7 @@ else
 
     // Campaigns of the same edition the practice hero can move into.
     private async Task<List<CampaignSummary>> MoveTargetsAsync(DndMcpAICsharpFun.Domain.DndVersion edition)
-        => await CampaignRepo.GetByEditionAsync(_userId, edition);
+        => await CampaignRepo.GetMovableTargetsAsync(_userId, edition);
 
     private async Task MoveAsync()
     {

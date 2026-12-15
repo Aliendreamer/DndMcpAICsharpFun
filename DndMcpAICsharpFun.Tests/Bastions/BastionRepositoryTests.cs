@@ -15,8 +15,8 @@ public sealed class BastionRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly BastionRepository _bastions = new(new TestDb(pg), TimeProvider.System);
-    private readonly HeroRepository _heroes = new(new TestDb(pg), TimeProvider.System);
-    private readonly CampaignRepository _campaigns = new(new TestDb(pg), TimeProvider.System);
+    private readonly HeroRepository _heroes = new(new TestDb(pg), TimeProvider.System, pg.Gate);
+    private readonly CampaignRepository _campaigns = new(new TestDb(pg), TimeProvider.System, pg.Gate);
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

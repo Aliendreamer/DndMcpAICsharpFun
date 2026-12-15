@@ -13,7 +13,7 @@ namespace DndMcpAICsharpFun.Tests.PopularBuilds;
 [Collection("postgres")]
 public sealed class BuildFollowServiceTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private readonly HeroRepository _heroes = new(new TestDb(pg), TimeProvider.System);
+    private readonly HeroRepository _heroes = new(new TestDb(pg), TimeProvider.System, pg.Gate);
     private readonly PopularBuildRepository _builds = new(new TestDb(pg));
     private const long Owner = 1;
     private const long Stranger = 2;
