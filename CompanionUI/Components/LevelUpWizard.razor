@@ -1,3 +1,4 @@
+@using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.LevelUp
 @using DndMcpAICsharpFun.Features.PopularBuilds
@@ -354,12 +355,26 @@
     };
 
     /// <summary>A level is being planned or an answer is half given: the page must not replace the planner under the user.</summary>
-    public bool InProgress =>
-        _plan is not null || _choices.Count > 0 || _pendingChoices.Count > 0 || _confirmDiffs is not null
-        || _removing is not null || _planning || _loading || _busy;
+    public bool InProgress => Progress.InProgress;
 
     /// <summary>A plan is being read or a level saved right now (the page's own save is not a change by someone else).</summary>
-    public bool Locked => _planning || _loading || _busy;
+    public bool Locked => Progress.Locked;
+
+    // A class picked, a target level typed or a class dropdown changed is half-done work too: a reload must not reset it.
+    private bool _classChosen;
+
+    private WizardProgress Progress => new()
+    {
+        PlanOpen = _plan is not null,
+        AnswersGiven = _choices.Count > 0 || _pendingChoices.Count > 0,
+        Planning = _planning,
+        Loading = _loading,
+        Busy = _busy,
+        ClassChosen = _classChosen,
+        TargetChanged = _target != Math.Min(_sheet.Level + 1, LevelUpEngine.MaxLevel),
+        EditedClasses = _editClass.Count,
+        Other = _confirmDiffs is not null || _removing is not null,
+    };
 
     /// <summary>The hero changed elsewhere and the user chose the new version (or nothing was in progress): start over from it.</summary>
     public async Task RestartAsync(CharacterSheet sheet)
@@ -398,6 +413,7 @@
         _planVersion++;
         _pendingVersion++;
         _className = _sheet.Classes.LastOrDefault()?.Class ?? KnownClasses().FirstOrDefault() ?? "";
+        _classChosen = false;
         _targetError = null;
         _target = Math.Min(_sheet.Level + 1, LevelUpEngine.MaxLevel);
         // Reading what is allowed and what is owed saves nothing: levels are taken only after a click.
@@ -410,6 +426,7 @@
     private void OnClassChosen(string className)
     {
         _className = className;
+        _classChosen = true;
         _classNote = null;
         _choices.Clear();
         _plan = null;
@@ -566,6 +583,7 @@
         if (_plan is null) return false;
         _busy = true;
         var level = _plan.Level;
+        var saved = false;
         try
         {
             var step = new LevelStep { Class = _plan.Class, Choices = new Dictionary<string, string>(_choices) };
@@ -582,6 +600,8 @@
             _sheet = result.Sheet;
             _plan = null;
             _warnings.AddRange(LevelUpFlow.WarningsForLevel(result.Warnings, level));
+            _classChosen = false; // the pick is used up by the saved level
+            saved = true;
         }
         catch (ArgumentException ex)
         {
@@ -596,10 +616,19 @@
         }
         finally
         {
-            _busy = false;
+            // A saved level keeps the planner locked until the page has reloaded: the echo of this very save must not be
+            // taken for a change by someone else.
+            if (!saved) _busy = false;
         }
 
-        await NotifyPageAsync($"Reloading hero {HeroId} after level {level} failed");
+        try
+        {
+            await NotifyPageAsync($"Reloading hero {HeroId} after level {level} failed");
+        }
+        finally
+        {
+            _busy = false;
+        }
         return true;
     }
 

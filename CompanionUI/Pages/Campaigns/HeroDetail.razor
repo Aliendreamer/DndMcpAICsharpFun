@@ -10,6 +10,7 @@
 @using DndMcpAICsharpFun.Features.Resolution
 @using DndMcpAICsharpFun.Features.CharacterAdvice
 @attribute [Authorize]
+@implements IDisposable
 @inject ILogger<HeroDetail> Log
 @inject HeroRepository HeroRepo
 @inject CampaignRepository CampaignRepo
@@ -51,6 +52,10 @@ else
         {
             <p class="muted notice" role="status">@heroNotice</p>
         }
+        @if (_leftCampaign)
+        {
+            <p class="muted notice" role="status">@HeroLiveAccess.LeftCampaignText</p>
+        }
 
         <div class="page-head">
             <h1>@_hero.Name</h1>
@@ -90,7 +95,7 @@ else
             <p class="muted hero-subline">
                 @foreach (var b in _bastionLinks)
                 {
-                    <a href="/bastions/@b.Id" class="bastion-link">Bastion: @b.Name →</a>
+                    <a href="/bastions/@b.Id" class="bastion-link" @key="b.Id">Bastion: @b.Name →</a>
                 }
             </p>
         }
@@ -142,6 +147,10 @@ else
         </div>
         <EditNoticeBar Visible="NoticeVisible" Text="@EditNotice.HeroText" Busy="_loadingNew"
                        OnLoad="LoadNewVersionAsync" OnKeep="_notice.KeepEditing" />
+        @if (_liveError is not null)
+        {
+            <p class="error" role="alert">@_liveError</p>
+        }
         @if (_editMode && _showSavePrompt)
         {
             <div class="save-prompt">
@@ -648,7 +657,7 @@ else
                 <div class="history-list">
                 @foreach (var snap in _snapshots)
                 {
-                    <button type="button" class="history-item @(_viewingSnapshot?.Id == snap.Id ? "active" : "")"
+                    <button type="button" @key="snap.Id" class="history-item @(_viewingSnapshot?.Id == snap.Id ? "active" : "")"
                             @onclick="() => ViewSnapshotAsync(snap.Id)">
                         @if (snap.SessionNumber > 0)
                         {
@@ -805,9 +814,17 @@ else
     private long? _editBaseSnapshotId;
     // This page's own save is running: its echo is not a change by someone else.
     private bool _saving;
-    // The page is on its way elsewhere (deleted, moved, closed): later messages change nothing.
-    private bool _leaving;
+    // Leaving: the page is on its way elsewhere (deleted, moved, closed) and later messages change nothing. Disposed: the
+    // page was left, so a read that ends late never navigates.
+    private readonly PageLifetime _life = new();
     private bool _loadingNew;
+    // The hero went back to practice while edits (or a level plan) were open: the page stays and says so.
+    private bool _leftCampaign;
+    private string? _liveError;
+
+    public void Dispose() => _life.MarkDisposed();
+
+    private bool EditorOpen => _editMode || PlanningLevel;
 
     private bool PlanningLevel => !_editMode && _tab == "Level up" && _wizard is { InProgress: true };
     private bool NoticeVisible => _notice.Visible && (_editMode || _tab == "Level up");
@@ -855,24 +872,56 @@ else
 
     private async Task OnLiveAsync(LiveChange change)
     {
-        if (_leaving || _hero is null || _notFound) return;
+        if (_life.IgnoresLive || _hero is null || _notFound) return;
         var heroId = HeroId;
         var plan = HeroPagePlan.For(change, heroId);
+        HeroRead? prefetched = null;
+        long prefetchTicket = 0;
         if (plan.Access && _hero.CampaignId is long campaignId)
         {
-            var access = await Access.ForAsync(campaignId, _userId);
-            if (_loadedHeroId != heroId || _leaving || _hero is null) return;
             var own = _hero.UserId == _userId;
-            if (LiveAccess.LeaveTargetForRow(access, change, own, PracticeHref) is { } target)
+            var access = await Access.ForAsync(campaignId, _userId);
+            // An own hero is read before the access is applied: when it went back to practice (the owner lost the campaign or
+            // became a Viewer) it is still theirs to edit. Read after the access, so a read that is older than the access
+            // can only say "returned" too late, never too early.
+            if (own)
             {
-                // An own hero went back to practice: its practice address needs a fresh load, a campaign hero goes to the list.
-                _leaving = true;
-                Nav.NavigateTo(target, forceLoad: own);
-                return;
+                prefetchTicket = _heroReads.Begin();
+                prefetched = await ReadHeroAsync(heroId);
             }
-            if (access is not null) ApplyAccess(access);
+            if (_loadedHeroId != heroId || _life.IgnoresLive || _hero is null) return;
+            var returned = prefetched is not null && prefetched.Hero.CampaignId is null;
+            var decision = HeroLiveAccess.Decide(access, change, own, returned, EditorOpen, PracticeHref);
+            switch (decision.Action)
+            {
+                case HeroAccessAction.GoTo:
+                    // An own hero went back to practice: its practice address needs a fresh load, a campaign hero goes to the list.
+                    _life.BeginLeaving();
+                    if (_life.MayNavigate) Nav.NavigateTo(decision.Target!, forceLoad: decision.ForceLoad);
+                    return;
+                case HeroAccessAction.StayAsPractice:
+                    await BecomePracticeAsync();
+                    break;
+                default:
+                    if (access is not null) ApplyAccess(access);
+                    break;
+            }
         }
-        if (plan.Reload) await ReloadSameHeroAsync();
+        if (plan.Reload) await ReloadSameHeroAsync(prefetched, prefetchTicket);
+    }
+
+    // The hero left its campaign while edits or a level plan are open: nothing typed is dropped. From now on the page is a
+    // practice hero's page of its owner; Save and Cancel go to /heroes/{id}.
+    private async Task BecomePracticeAsync()
+    {
+        _leftCampaign = true;
+        _hero = _hero! with { CampaignId = null };
+        _canEdit = true;
+        _campaignName = "";
+        _confirmDelete = false;
+        _picker = new HeroMovePicker(new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc), _userId, _edition, Log);
+        var picker = _picker;
+        await SafeLive.TryAsync(() => picker.LoadAsync(CancellationToken.None), Log, "list campaigns to move the hero into");
     }
 
     // The role or the campaign's state changed: what the page offers follows at once (an archived campaign hides every button).
@@ -884,18 +933,18 @@ else
             _confirmDelete = false;
             _linkingBuild = false;
         }
-        if (!_canEdit && _editMode) Nav.NavigateTo(HeroPath, replace: true);
+        if (!_canEdit && _editMode && _life.MayNavigate) Nav.NavigateTo(HeroPath, replace: true);
         if (!Tabs.Contains(_tab)) _tab = "Sheet";
     }
 
     // The same hero again, without the reset LoadHeroAsync does for a new hero. Unsaved edits and the planner in progress are
     // never replaced: a newer version raises the notice instead.
-    private async Task ReloadSameHeroAsync()
+    private async Task ReloadSameHeroAsync(HeroRead? prefetched = null, long prefetchTicket = 0)
     {
         var heroId = HeroId;
-        var ticket = _heroReads.Begin();
-        var read = await ReadHeroAsync(heroId);
-        if (_loadedHeroId != heroId || _leaving || !_heroReads.Accept(ticket)) return;
+        var ticket = prefetched is null ? _heroReads.Begin() : prefetchTicket;
+        var read = prefetched ?? await ReadHeroAsync(heroId);
+        if (_loadedHeroId != heroId || _life.IgnoresLive || !_heroReads.Accept(ticket)) return;
         if (read is null)
         {
             _notFound = true;
@@ -906,7 +955,7 @@ else
         var held = _editMode ? _editBaseSnapshotId : _hero?.LatestSnapshot?.Id;
         var newest = read.Hero.LatestSnapshot?.Id;
         var saving = _saving || (_tab == "Level up" && _wizard is { Locked: true });
-        var action = EditNotice.Decide(_editMode || PlanningLevel, saving, EditNotice.Changed(newest, held));
+        var action = EditNotice.Decide(EditorOpen, saving, EditNotice.Changed(newest, held));
         ApplySide(read);
         switch (action)
         {
@@ -917,9 +966,14 @@ else
                 await ApplyHeroAsync(read);
                 break;
             default:
-                // Nothing newer: only a rename or a move changes what the page holds.
-                if (!_editMode && !saving && (_hero is null || _hero.Name != read.Hero.Name || _hero.CampaignId != read.Hero.CampaignId))
-                    _hero = read.Hero;
+                // Nothing newer: only a rename, a move or a changed edition changes what the page holds, and only while
+                // nothing is open (the editor and the planner start from the edition they were opened with).
+                if (HeroPageRules.TakesOutsideChange(_editMode, PlanningLevel, saving))
+                {
+                    if (_hero is null || _hero.Name != read.Hero.Name || _hero.CampaignId != read.Hero.CampaignId)
+                        _hero = read.Hero;
+                    _edition = read.Edition;
+                }
                 break;
         }
     }
@@ -942,36 +996,42 @@ else
     {
         if (_loadingNew) return;
         _loadingNew = true;
-        try
+        _liveError = null;
+        var before = _notice.Newest;
+        // A button, not the live queue: a failed read is logged and shown, and the edits and the notice stay.
+        if (!await SafeLive.TryAsync(LoadNewVersionCoreAsync, Log, "load the new hero version"))
         {
-            var heroId = HeroId;
-            var ticket = _heroReads.Begin();
-            var read = await ReadHeroAsync(heroId);
-            if (_loadedHeroId != heroId || !_heroReads.Accept(ticket)) return;
-            if (read is null)
-            {
-                _notFound = true;
-                _editMode = false;
-                return;
-            }
-            ApplySide(read);
-            _hero = read.Hero;
-            _edition = read.Edition;
-            _critique = null;
-            _critiqueError = null;
-            _notice.Clear();
-            if (_editMode)
-            {
-                await EnterEdit();
-            }
-            else if (_tab == "Level up" && _wizard is not null && _hero.LatestSnapshot is { } latest)
-            {
-                await _wizard.RestartAsync(latest.Sheet);
-            }
+            _liveError = SafeLive.LoadNewFailedText;
+            if (before is { } newer) _notice.Raise(newer);
         }
-        finally
+        _loadingNew = false;
+    }
+
+    private async Task LoadNewVersionCoreAsync()
+    {
+        var heroId = HeroId;
+        var ticket = _heroReads.Begin();
+        var read = await ReadHeroAsync(heroId);
+        if (_loadedHeroId != heroId || !_heroReads.Accept(ticket)) return;
+        if (read is null)
         {
-            _loadingNew = false;
+            _notFound = true;
+            _editMode = false;
+            return;
+        }
+        ApplySide(read);
+        _hero = _leftCampaign ? read.Hero with { CampaignId = null } : read.Hero;
+        _edition = read.Edition;
+        _critique = null;
+        _critiqueError = null;
+        _notice.Clear();
+        if (_editMode)
+        {
+            await EnterEdit();
+        }
+        else if (_tab == "Level up" && _wizard is not null && _hero.LatestSnapshot is { } latest)
+        {
+            await _wizard.RestartAsync(latest.Sheet);
         }
     }
 
@@ -982,7 +1042,16 @@ else
         if (!leavingPlanner) return;
         // The planner is gone: the notice no longer applies, and what was held back is read now.
         _notice.Clear();
-        await ReloadSameHeroAsync();
+        await SafeLive.TryAsync(() => ReloadSameHeroAsync(), Log, "read the hero again after the planner closed");
+        GoPracticeIfLeft();
+    }
+
+    // The hero left its campaign while a level plan was open; with nothing open any more, its own page is the place to be.
+    private void GoPracticeIfLeft()
+    {
+        if (!_leftCampaign || EditorOpen || !_life.MayNavigate) return;
+        _life.BeginLeaving();
+        Nav.NavigateTo(PracticeHref, forceLoad: true);
     }
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
@@ -1002,7 +1071,8 @@ else
     [SupplyParameterFromQuery(Name = "notice")] public string? Notice { get; set; }
 
     // The hero's own page: this URL without the edit flag.
-    private string HeroPath => Nav.GetUriWithQueryParameter("edit", (string?)null);
+    // A hero that left its campaign while it was open goes to its practice page after Save or Cancel.
+    private string HeroPath => _leftCampaign ? PracticeHref : Nav.GetUriWithQueryParameter("edit", (string?)null);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -1038,7 +1108,9 @@ else
         _heroReads.Supersede(); // a live read of the hero shown before this one is stale
         _hero = null;
         _notFound = false;
-        _leaving = false;
+        _life.StopLeaving();
+        _leftCampaign = false;
+        _liveError = null;
         _saving = false;
         _notice.Clear();
         _editBaseSnapshotId = null;
@@ -1139,7 +1211,7 @@ else
             var target = _picker.SelectedId;
             if (await _picker.MoveAsync(HeroId, CancellationToken.None))
             {
-                _leaving = true;
+                _life.BeginLeaving();
                 Nav.NavigateTo($"/campaigns/{target}/heroes/{HeroId}", forceLoad: true);
             }
         }
@@ -1170,7 +1242,7 @@ else
         {
             var campaignId = _hero!.CampaignId;
             await HeroRepo.DeleteAsync(HeroId, _userId);
-            _leaving = true;
+            _life.BeginLeaving();
             Nav.NavigateTo(campaignId is long cid ? $"/campaigns/{cid}" : "/heroes");
         }
         catch (Exception)
@@ -1191,6 +1263,8 @@ else
     private async Task EnterEdit()
     {
         if (_enteringEdit) return;
+        // Anything raised from here on is about the copy being made now, so the old notice goes first.
+        _notice.Clear();
         // The class data can be cold (minutes after a restart): say so and keep the button from being pressed again.
         _enteringEdit = true; // the first await below re-renders the button as "Loading…"
         try
@@ -1232,7 +1306,11 @@ else
         _weaponOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Weapons(_catalog);
         _toolOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Tools(_catalog);
         _editBaseSnapshotId = baseSnapshotId;
+        // A snapshot saved while the editor was opening (the page took it, or a notice was raised for it) is newer than
+        // the copy: the notice says so, and saving without loading it is the user's choice.
+        var newerMeanwhile = EditNotice.NewerAfterOpen(baseSnapshotId, _hero.LatestSnapshot?.Id, _notice.Newest);
         _notice.Clear();
+        if (newerMeanwhile is { } newer) _notice.Raise(newer);
         _editMode = true;
         _viewingSnapshot = null;
         _tab = "Sheet";
@@ -1314,6 +1392,7 @@ else
 
     private void LeaveEdit()
     {
+        _leftCampaign = false;
         _editMode = false;
         _showSavePrompt = false;
         _saveError = "";
@@ -1370,7 +1449,8 @@ else
         }
         catch (Exception ex)
         {
-            _saveError = $"Save failed: {ex.Message}";
+            Log.LogWarning(ex, "Saving hero {HeroId} failed", HeroId);
+            _saveError = SafeLive.SaveFailedText;
         }
         finally
         {
@@ -1441,19 +1521,33 @@ else
         var snapshotId = _hero!.LatestSnapshot!.Id;
         _reviewing = true;
         BuildCritique? critique = null;
-        string? error = null;
+        var failed = false;
         try
         {
             critique = await CritiqueSvc.CritiqueForUserAsync(snapshotId, _userId, default);
         }
         catch (Exception ex)
         {
-            error = ex.Message;
+            Log.LogWarning(ex, "Reviewing the build of hero {HeroId} failed", HeroId);
+            failed = true;
         }
         _reviewing = false;
-        if (_hero.LatestSnapshot?.Id != snapshotId) return;
-        _critique = critique;
-        _critiqueError = error;
+        // A live snapshot during the review (a minute or two) makes its result describe an older sheet: say so.
+        switch (HeroPageRules.ReviewOutcomeFor(snapshotId, _hero?.LatestSnapshot?.Id, failed))
+        {
+            case ReviewOutcome.HeroChanged:
+                _critique = null;
+                _critiqueError = HeroPageRules.ReviewHeroChangedText;
+                break;
+            case ReviewOutcome.Failed:
+                _critique = null;
+                _critiqueError = SafeLive.ReviewFailedText;
+                break;
+            default:
+                _critique = critique;
+                _critiqueError = null;
+                break;
+        }
     }
 
     private static string CritiqueKindLabel(CritiqueKind kind) => kind switch
