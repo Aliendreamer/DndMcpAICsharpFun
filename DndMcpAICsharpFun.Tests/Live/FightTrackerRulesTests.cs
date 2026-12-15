@@ -1,0 +1,116 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.CompanionUI.Live;
+using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Combat;
+
+namespace DndMcpAICsharpFun.Tests.Live;
+
+public sealed class FightTrackerRulesTests
+{
+    // ----- I7: only a write, the end review or a new fight's name holds a reload back ----------------------------------
+
+    [Fact]
+    public void An_open_panel_or_add_form_no_longer_holds_the_tracker_back()
+    {
+        FightTrackerRules.LiveBlocked(busy: false, ending: false, noFight: false, newNameLength: 0).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(true, false, false, 0)]
+    [InlineData(false, true, false, 0)]
+    [InlineData(false, false, true, 3)]
+    public void A_write_the_end_review_or_a_typed_fight_name_holds_it_back(bool busy, bool ending, bool noFight, int nameLength) =>
+        FightTrackerRules.LiveBlocked(busy, ending, noFight, nameLength).Should().BeTrue();
+
+    [Fact]
+    public void A_name_left_in_the_box_while_a_fight_runs_does_not_hold_it_back()
+    {
+        FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 5).Should().BeFalse();
+        FightTrackerRules.LiveBlocked(false, false, noFight: true, newNameLength: 0).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_read_that_finished_while_the_end_review_opened_is_not_applied()
+    {
+        // The gate is looked at again after the read: the review is open now.
+        FightTrackerRules.LiveBlocked(busy: false, ending: true, noFight: false, newNameLength: 0).Should().BeTrue();
+    }
+
+    // ----- I7: a player who joined after the review opened ---------------------------------------------------------------
+
+    [Fact]
+    public void A_fighter_who_joined_after_the_review_opened_shows_the_current_hp_instead_of_throwing()
+    {
+        var review = new FightEndReview();
+        var early = new Combatant { Id = 1, Name = "Aria", IsPlayer = true, HeroId = 9, CurrentHp = 12 };
+        var late = new Combatant { Id = 2, Name = "Borin", IsPlayer = true, HeroId = 10, CurrentHp = 30 };
+        review.Begin([early]);
+        review.Set(1, 8);
+
+        review.HpFor(early).Should().Be(8);
+        review.HpFor(late).Should().Be(30);
+        review.Approved.Should().ContainKey(1).And.NotContainKey(2);
+        // what is saved at the end covers every player the review shows
+        review.ApprovedFor([early, late]).Should().Equal(new Dictionary<long, int> { [1] = 8, [2] = 30 });
+    }
+
+    [Fact]
+    public void Beginning_the_review_starts_from_the_players_with_a_hero()
+    {
+        var review = new FightEndReview();
+        review.Begin([
+            new Combatant { Id = 1, IsPlayer = true, HeroId = 9, CurrentHp = 5 },
+            new Combatant { Id = 2, IsPlayer = true, HeroId = null, CurrentHp = 6 },
+            new Combatant { Id = 3, IsPlayer = false, CurrentHp = 7 },
+        ]);
+
+        review.Approved.Should().Equal(new Dictionary<long, int> { [1] = 5 });
+    }
+
+    // ----- I5 ---------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void The_messages_of_the_tracker_are_plain_sentences()
+    {
+        FightTrackerRules.ReadFailedText.Should().Be("The fight couldn't be read just now. What you see may be out of date.");
+        FightTrackerRules.WriteFailedText.Should().Be("That didn't work. Try again.");
+        FightTrackerRules.AlreadyRunningText.Should().Be("A fight is already running for this campaign.");
+    }
+
+    [Fact]
+    public void A_failed_read_message_is_cleared_by_the_next_good_read_but_a_write_message_is_not()
+    {
+        FightTrackerRules.ClearedByGoodRead(FightTrackerRules.ReadFailedText).Should().BeTrue();
+        FightTrackerRules.ClearedByGoodRead(FightTrackerRules.WriteFailedText).Should().BeFalse();
+        FightTrackerRules.ClearedByGoodRead(null).Should().BeFalse();
+    }
+
+    // ----- M7 ---------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void A_note_kept_only_because_it_was_being_edited_leaves_the_list_when_the_edit_is_cancelled()
+    {
+        var state = new NoteListState();
+        var editing = new Note { Id = 5, Title = "mine" };
+        state.Read([new Note { Id = 6 }], editing);
+        state.Notes.Select(n => n.Id).Should().Equal(6, 5);
+
+        state.StopEditing();
+
+        state.Notes.Select(n => n.Id).Should().Equal(6);
+    }
+
+    [Fact]
+    public void A_note_that_is_still_there_stays_after_the_edit_is_cancelled()
+    {
+        var state = new NoteListState();
+        var editing = new Note { Id = 5 };
+        state.Read([new Note { Id = 5 }, new Note { Id = 6 }], editing);
+
+        state.StopEditing();
+
+        state.Notes.Select(n => n.Id).Should().Equal(5, 6);
+    }
+}

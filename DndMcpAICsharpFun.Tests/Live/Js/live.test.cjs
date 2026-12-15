@@ -236,3 +236,17 @@ test('a page that stays away is given up after ten tries', async () => {
   assert.deepEqual(h.conns[0].invokes.at(-1), ['LeaveCampaign', 5]);
   assert.equal(h.timers.length, 0);
 });
+
+test('M12: a page that registers after another left mid-join joins again instead of reusing the join sent before the leave', async () => {
+  let release;
+  let first = true;
+  const h = harness({ joinResult: () => { if (first) { first = false; return new Promise(r => { release = () => r(true); }); } return true; } });
+  const a = h.ref(), b = h.ref();
+  h.live.register(h.ref(), null);                    // the menu's invite listener keeps the connection
+  const ta = h.live.register(a, 5); await flush();   // join 1 is still running
+  h.live.unregister(ta); await flush();              // leave is sent after join 1
+  h.live.register(b, 5); await flush();              // must send join 2, not wait on join 1
+  release(); await flush();
+  assert.equal(h.joins(h.conns[0]).length, 2);
+  assert.ok(b.calls.length >= 1 && b.calls.every(c => c[0] === 'OnCatchUp'));
+});

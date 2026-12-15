@@ -9,6 +9,7 @@
 @using DndMcpAICsharpFun.Features.Lore
 @using DndMcpAICsharpFun.Features.Retrieval
 @attribute [Authorize]
+@implements IDisposable
 @inject CampaignRepository CampaignRepo
 @inject HeroRepository HeroRepo
 @inject NoteRepository NoteRepo
@@ -91,7 +92,7 @@ else
                 @foreach (var hero in _heroes)
                 {
                     var sheet = hero.LatestSnapshot?.Sheet;
-                    <a class="entity-card" href="/campaigns/@Id/heroes/@hero.Id">
+                    <a class="entity-card" @key="hero.Id" href="/campaigns/@Id/heroes/@hero.Id">
                         <span class="entity-card-name">@hero.Name</span>
                         <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
                         @if (sheet is { MaxHitPoints: > 0 })
@@ -153,7 +154,7 @@ else
                 <div class="entity-grid">
                     @foreach (var b in _bastions)
                     {
-                        <div class="entity-card @(_campaign.UsesBastions ? "" : "muted")">
+                        <div class="entity-card @(_campaign.UsesBastions ? "" : "muted")" @key="b.Id">
                             <a class="entity-card-name" href="/bastions/@b.Id">@b.Name</a>
                             <span class="entity-card-line">@(b.HeroNames.Count == 0 ? "No heroes linked" : string.Join(", ", b.HeroNames))</span>
                             <span class="entity-card-stats">
@@ -199,7 +200,7 @@ else
                     </div>
                     <div class="entity-card add-card">
                         <span class="entity-card-name">New Bastion for this campaign</span>
-                        <input @bind="_newBastionName" placeholder="Bastion name" maxlength="@DndMcpAICsharpFun.Features.Bastions.BastionService.MaxNameLength" />
+                        <input @bind="_newBastionName" @bind:event="oninput" placeholder="Bastion name" maxlength="@DndMcpAICsharpFun.Features.Bastions.BastionService.MaxNameLength" />
                         <span class="card-actions"><button type="button" class="btn btn--primary" @onclick="CreateBastionAsync">Create</button></span>
                     </div>
                     }
@@ -212,11 +213,11 @@ else
         <div class="notes-list">
             @foreach (var note in _notes)
             {
-                <div class="note-card">
+                <div class="note-card" @key="note.Id">
                     @if (_editingNoteId == note.Id)
                     {
-                        <input @bind="_editTitle" placeholder="Title" />
-                        <textarea @bind="_editContent" placeholder="Write a note..." rows="3"></textarea>
+                        <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" />
+                        <textarea @bind="_editContent" @bind:event="oninput" placeholder="Write a note..." rows="3"></textarea>
                         <label>Visible to
                             <select @bind="_editVisibility">
                                 @foreach (var v in CampaignDetailModel.NoteVisibilities)
@@ -306,7 +307,7 @@ else
             <ul class="member-list">
                 @foreach (var m in _model.Members)
                 {
-                    <li class="member-row">
+                    <li class="member-row" @key="m.UserId">
                         <span class="member-name">@m.Username</span>
                         <span class="chip role-chip">@CampaignDetailModel.RoleLabel(m.Role)</span>
                         @if (m.Status == MembershipStatus.Invited)
@@ -440,7 +441,9 @@ else
     private long _attachId;
     private string _newBastionName = "";
 
-    private List<Note> _notes = [];
+    private readonly NoteListState _noteList = new();
+    private List<Note> _notes => _noteList.Notes;
+    private readonly PageLifetime _life = new();
     private bool _showAddNote;
     private string _noteTitle = "";
     private string _noteContent = "";
@@ -502,7 +505,7 @@ else
     {
         var ticket = _noteReads.Begin();
         var notes = await NoteRepo.GetByCampaignAsync(Id, _userId);
-        if (_noteReads.Accept(ticket)) _notes = CampaignDetailModel.KeepEditedNote(notes, _editingNote);
+        if (_noteReads.Accept(ticket)) _noteList.Read(notes, _editingNote);
     }
 
     // keepForms: a live reload keeps an open "remove" question and the picked Bastion while they still exist.
@@ -530,14 +533,17 @@ else
     // Open forms keep their fields, the tab and the notice stay, and nothing here starts a reload of its own.
     private async Task OnLiveAsync(LiveChange change)
     {
-        if (_model is null) return;
+        if (_model is null || _life.IgnoresLive) return;
         var plan = CampaignPagePlan.For(change);
         if (plan.Access)
         {
             var ticket = _model.BeginAccessRead();
             var access = await Access.ForAsync(Id, _userId);
+            // left, or on the way out by the user's own choice, while the read ran: nothing to show or navigate
+            if (_life.IgnoresLive) return;
             if (LiveAccess.LeaveTarget(access, change) is { } target)
             {
+                _life.BeginLeaving();
                 Nav.NavigateTo(target);
                 return;
             }
@@ -586,9 +592,11 @@ else
 
     private async Task RefreshAddHeroChoicesAsync()
     {
-        await _model!.LoadPracticeHeroesAsync(CancellationToken.None);
+        await _model!.LoadPracticeHeroesAsync(CancellationToken.None, quiet: true);
         if (_addHeroId != 0 && _model.PracticeHeroes.All(h => h.Id != _addHeroId)) _addHeroId = 0;
     }
+
+    public void Dispose() => _life.MarkDisposed();
 
     private Task OnUsesBastionsChangedAsync(ChangeEventArgs e) => _model!.GuardAsync("set Bastions", async () =>
     {
@@ -606,7 +614,13 @@ else
 
     private async Task AdminDeleteAsync()
     {
-        if (await _model!.AdminDeleteAsync(_campaign!.ArchivedAt, Time.GetUtcNow(), CancellationToken.None)) Nav.NavigateTo("/campaigns");
+        _life.BeginLeaving();
+        if (await _model!.AdminDeleteAsync(_campaign!.ArchivedAt, Time.GetUtcNow(), CancellationToken.None))
+        {
+            if (_life.MayNavigate) Nav.NavigateTo("/campaigns");
+            return;
+        }
+        _life.StopLeaving();
     }
 
     private Task DetachAsync(DndMcpAICsharpFun.Features.Bastions.BastionSummary b) => _model!.GuardAsync("detach Bastion", async () =>
@@ -727,9 +741,16 @@ else
             Nav.NavigateTo($"/campaigns/{Id}/heroes/{_addHeroId}");
     }
 
+    // The user's own leave echoes back before the navigation ends: that echo must not say "no longer see that campaign".
     private async Task LeaveAsync()
     {
-        if (await _model!.LeaveAsync(CancellationToken.None)) Nav.NavigateTo("/campaigns");
+        _life.BeginLeaving();
+        if (await _model!.LeaveAsync(CancellationToken.None))
+        {
+            if (_life.MayNavigate) Nav.NavigateTo("/campaigns");
+            return;
+        }
+        _life.StopLeaving();
     }
 
     private async Task InviteAsync()
@@ -791,6 +812,7 @@ else
     private void CancelEditNote()
     {
         _editingNote = null;
+        _noteList.StopEditing(); // a note kept only for the open form leaves the list
         _editingNoteId = null;
         _editTitle = "";
         _editContent = "";

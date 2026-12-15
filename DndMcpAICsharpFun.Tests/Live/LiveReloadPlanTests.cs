@@ -19,7 +19,7 @@ public sealed class LiveReloadPlanTests
     [Fact]
     public void Campaign_page_reloads_only_the_part_that_changed()
     {
-        CampaignPagePlan.For(Of(CampaignPart.Party)).Should().Be(new CampaignPagePlan(false, false, false, true, false, false));
+        CampaignPagePlan.For(Of(CampaignPart.Party)).Should().Be(new CampaignPagePlan(false, false, false, true, false, true));
         CampaignPagePlan.For(Of(CampaignPart.Notes)).Should().Be(new CampaignPagePlan(false, false, false, false, true, false));
         CampaignPagePlan.For(Of(CampaignPart.Bastions)).Should().Be(new CampaignPagePlan(false, false, false, false, false, true));
         CampaignPagePlan.For(Of(CampaignPart.Log)).Should().Be(default(CampaignPagePlan));

@@ -420,7 +420,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     }
 
     /// <summary>The caller's own practice heroes of the campaign's edition, the ones that can be moved in.</summary>
-    public async Task LoadPracticeHeroesAsync(CancellationToken ct)
+    public async Task LoadPracticeHeroesAsync(CancellationToken ct, bool quiet = false)
     {
         if (!CanAddHero) return;
         try
@@ -429,7 +429,9 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Failed(e, "list practice heroes");
+            // A live refresh keeps the old choices and the page's notice; only a click shows the failure.
+            if (quiet) logger?.LogWarning(e, "Campaign page: live refresh of the add-hero choices failed for campaign {CampaignId}", _access.CampaignId);
+            else Failed(e, "list practice heroes");
         }
     }
 
@@ -567,6 +569,9 @@ public static class BastionPageRules
     /// <summary>Edit and Delete belong to the Bastion's owner, and not while its campaign is archived.</summary>
     public static bool CanEditPlan(long bastionOwnerId, long userId, CampaignAccessInfo? campaign) =>
         bastionOwnerId == userId && campaign is not { IsArchived: true };
+
+    /// <summary>An open "Delete Bastion?" question goes away once the Bastion can no longer be edited (its campaign was archived).</summary>
+    public static bool KeepsDeleteQuestion(bool confirming, bool canEditPlan) => confirming && canEditPlan;
 }
 
 /// <summary>The one-line notices a page can be sent with a query flag, so a redirect can still say what happened.</summary>

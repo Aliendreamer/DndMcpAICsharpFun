@@ -1,0 +1,138 @@
+using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Live;
+
+using Microsoft.Extensions.Logging;
+
+namespace DndMcpAICsharpFun.CompanionUI.Live;
+
+/// <summary>
+/// Whether a page still listens and may navigate. "Leaving": the user chose to go (Leave, Delete, Move), so the echo of
+/// their own action shows nothing. "Disposed": the page was left, so a read that finishes late must not move the user
+/// off the page they opened since.
+/// </summary>
+public sealed class PageLifetime
+{
+    public bool Leaving { get; private set; }
+
+    public bool Disposed { get; private set; }
+
+    public bool IgnoresLive => Leaving || Disposed;
+
+    public bool MayNavigate => !Disposed;
+
+    public void BeginLeaving() => Leaving = true;
+
+    /// <summary>The action failed or a new item loaded: the page listens again. A disposed page stays dead.</summary>
+    public void StopLeaving() => Leaving = false;
+
+    public void MarkDisposed() => Disposed = true;
+}
+
+/// <summary>Runs something a button or a live read starts outside the live queue: a failure is logged and never reaches the circuit.</summary>
+public static class SafeLive
+{
+    public const string LoadNewFailedText = "The new version couldn't be loaded. Your edits are still here. Try again.";
+    public const string SaveFailedText = "The hero couldn't be saved. Your edits are still here. Try again.";
+    public const string ReviewFailedText = "The review couldn't be made. Try again.";
+
+    /// <summary>True when the action ran to the end. The exception text goes to the log only.</summary>
+    public static async Task<bool> TryAsync(Func<Task> action, ILogger logger, string what)
+    {
+        try
+        {
+            await action();
+            return true;
+        }
+        catch (Exception e)
+        {
+            if (e is not OperationCanceledException) logger.LogWarning(e, "Live page: could not {What}", what);
+            return false;
+        }
+    }
+}
+
+public enum HeroAccessAction { Stay, GoTo, StayAsPractice }
+
+public readonly record struct HeroAccessDecision(HeroAccessAction Action, string? Target = null, bool ForceLoad = false);
+
+/// <summary>
+/// What a hero page does when the campaign's access changed. An own hero that went back to practice (the owner lost the
+/// campaign or became a Viewer) is still the owner's to edit: with an editor open it stays and says so, otherwise it goes to
+/// its practice page. A hero that did not go back follows the normal rules.
+/// </summary>
+public static class HeroLiveAccess
+{
+    public const string LeftCampaignText = "This hero left the campaign and is a practice hero again. Your edits are still here.";
+
+    public static HeroAccessDecision Decide(
+        CampaignAccessInfo? access, LiveChange change, bool own, bool returnedToPractice, bool editorOpen, string practiceHref)
+    {
+        if (own && returnedToPractice)
+            return editorOpen
+                ? new HeroAccessDecision(HeroAccessAction.StayAsPractice)
+                : new HeroAccessDecision(HeroAccessAction.GoTo, practiceHref, ForceLoad: true);
+        return LiveAccess.LeaveTargetForRow(access, change, own, practiceHref) is { } target
+            ? new HeroAccessDecision(HeroAccessAction.GoTo, target, ForceLoad: own)
+            : new HeroAccessDecision(HeroAccessAction.Stay);
+    }
+}
+
+/// <summary>What the level-up planner holds that a reload must not replace, and what locks its buttons.</summary>
+public sealed record WizardProgress
+{
+    public bool PlanOpen { get; init; }
+    public bool AnswersGiven { get; init; }
+    public bool Planning { get; init; }
+    public bool Loading { get; init; }
+    public bool Busy { get; init; }
+    public bool ClassChosen { get; init; }
+    public bool TargetChanged { get; init; }
+    public int EditedClasses { get; init; }
+    public bool Other { get; init; }
+
+    public bool Locked => Planning || Loading || Busy;
+
+    public bool InProgress => PlanOpen || AnswersGiven || Other || Locked || ClassChosen || TargetChanged || EditedClasses > 0;
+}
+
+/// <summary>Plain sentences and the one rule of the fight tracker's live reloads.</summary>
+public static class FightTrackerRules
+{
+    public const string ReadFailedText = "The fight couldn't be read just now. What you see may be out of date.";
+    public const string WriteFailedText = "That didn't work. Try again.";
+    public const string AlreadyRunningText = "A fight is already running for this campaign.";
+
+    /// <summary>
+    /// A live reload waits only while a write runs, the end-of-fight review is open, or a new fight's name is being typed.
+    /// Open row panels and the add form survive a reload (their values live in the component).
+    /// </summary>
+    public static bool LiveBlocked(bool busy, bool ending, bool noFight, int newNameLength) =>
+        busy || ending || (noFight && newNameLength > 0);
+
+    /// <summary>The read-failed sentence goes away with the next good read; a message about a write stays until the next write.</summary>
+    public static bool ClearedByGoodRead(string? error) => error == ReadFailedText;
+}
+
+/// <summary>The HP the DM approves at the end of a fight, per fighter. A fighter who joined after the review opened shows the current HP.</summary>
+public sealed class FightEndReview
+{
+    private readonly Dictionary<long, int> _approved = new();
+
+    public IReadOnlyDictionary<long, int> Approved => _approved;
+
+    public void Begin(IEnumerable<Combatant> combatants)
+    {
+        _approved.Clear();
+        foreach (var c in combatants.Where(c => c is { IsPlayer: true, HeroId: not null }))
+            _approved[c.Id] = c.CurrentHp;
+    }
+
+    /// <summary>What is saved when the fight ends: every player with a hero that the review shows, late joiners at their current HP.</summary>
+    public Dictionary<long, int> ApprovedFor(IEnumerable<Combatant> combatants) =>
+        combatants.Where(c => c is { IsPlayer: true, HeroId: not null }).ToDictionary(c => c.Id, HpFor);
+
+    public int HpFor(Combatant c) => _approved.TryGetValue(c.Id, out var hp) ? hp : c.CurrentHp;
+
+    public void Set(long combatantId, int hp) => _approved[combatantId] = hp;
+}

@@ -248,7 +248,8 @@
                 if (reg.again !== null) { env.clearTimeout(reg.again); reg.again = null; }
                 const cid = reg.campaignId;
                 if (cid !== null && !hasCampaign(cid)) {
-                    joined.delete(cid); refused.delete(cid);
+                    // a join still running was sent before this leave: a page that registers next must send its own
+                    joined.delete(cid); refused.delete(cid); joining.delete(cid);
                     leave(sess, cid);
                 }
                 if (regs.size === 0) stopSession();

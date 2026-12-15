@@ -26,6 +26,24 @@ public static class EditNotice
 
     /// <summary>True when the database holds a version other than the one the page holds. Nothing found is no change.</summary>
     public static bool Changed(long? newest, long? held) => newest is not null && newest != held;
+
+    /// <summary>
+    /// The Bastion page's rule. With edits open a newer version (or a forced read) is a notice and nothing else is a change;
+    /// without edits every read is applied, because settings and linked heroes change what the page shows without touching
+    /// the Bastion's own version.
+    /// </summary>
+    public static LiveEditAction BastionAction(bool editing, bool versionChanged, bool force) =>
+        !editing ? LiveEditAction.Reload : versionChanged || force ? LiveEditAction.Notify : LiveEditAction.Ignore;
+
+    /// <summary>
+    /// Once an editor has finished opening: the newest version the page knows of (the hero it holds, or a notice raised while
+    /// it opened), when that is not the one the editor copied. Null when the editor is up to date.
+    /// </summary>
+    public static long? NewerAfterOpen(long? baseId, long? heroNewest, long? noticeNewest)
+    {
+        var known = heroNewest is { } h && noticeNewest is { } n ? Math.Max(h, n) : heroNewest ?? noticeNewest;
+        return Changed(known, baseId) ? known : null;
+    }
 }
 
 /// <summary>
@@ -39,7 +57,28 @@ public sealed class EditNoticeState
 
     public bool Visible => _newer is not null && _newer != _dismissedFor;
 
+    /// <summary>The newest version the notice was raised for, or null.</summary>
+    public long? Newest => _newer;
+
     public void Raise(long newer) => _newer = newer;
+
+    /// <summary>
+    /// A save finished. A saved version clears the notice. A refused save keeps it; one refused as stale shows it again
+    /// (even after "Keep editing"), because the user must still be able to load the new version.
+    /// </summary>
+    public void AfterSave(bool saved, bool stale, long? newestKnown)
+    {
+        if (saved)
+        {
+            Clear();
+            return;
+        }
+        if (!stale) return;
+        var newer = newestKnown ?? _newer;
+        if (newer is null) return;
+        _newer = newer;
+        _dismissedFor = null;
+    }
 
     public void KeepEditing() => _dismissedFor = _newer;
 

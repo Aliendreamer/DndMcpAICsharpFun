@@ -1,9 +1,20 @@
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 
+public enum ReviewOutcome { Show, HeroChanged, Failed }
+
 /// <summary>What the hero page shows. Delete, move and build link/unlink have owner-only server paths, so only the hero's
 /// owner sees them; a Co-DM editing the Owner's hero keeps edit and level-up only.</summary>
 public static class HeroPageRules
 {
+    public const string ReviewHeroChangedText = "The hero changed while the review ran, so its result was dropped. Review again.";
+
+    /// <summary>A change by someone else (a rename, a move, the edition) is taken into the page only when nothing is open.</summary>
+    public static bool TakesOutsideChange(bool editing, bool planning, bool saving) => !editing && !planning && !saving;
+
+    /// <summary>What a finished build review does: show, say it was dropped because the hero changed, or say it failed.</summary>
+    public static ReviewOutcome ReviewOutcomeFor(long? startedFor, long? current, bool failed) =>
+        startedFor != current ? ReviewOutcome.HeroChanged : failed ? ReviewOutcome.Failed : ReviewOutcome.Show;
+
     public static bool ShowOwnerOnlyButtons(long heroUserId, long viewerId, bool canEdit) =>
         canEdit && heroUserId == viewerId;
 
