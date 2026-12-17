@@ -200,6 +200,8 @@ HP, dice); admin job progress (book actions, eval runs) without polling. Blazor 
 an app-level event hub + per-campaign groups; access to a group goes through CampaignAccess (members only, public
 campaigns read-only). Depends on campaign-members. Brainstorm first; likely folds into or precedes the part-2 live table.
 
+0t STATUS 2026-12-17: 3 parts. Part 1 live pages ✅ DONE, archived `live-campaign-pages`. Part 2 = players' live fight
+view (NEXT, not proposed yet). Part 3 = rolls that need the DM's OK. Live admin job progress is in none of the parts.
 0t BRAINSTORM 2026-12-15, OWNER DECIDED:
 - Players get a read-only fight view: round, order, conditions, heroes' real HP, monsters' rough state only; plus a DM
   checkbox to show everything (monster HP/AC).
