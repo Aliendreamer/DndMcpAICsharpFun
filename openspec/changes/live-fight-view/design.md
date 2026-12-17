@@ -57,12 +57,13 @@ Owner's decisions are marked (owner). The rest are Claude's calls, open to corre
 5. **Changes from outside.** Database functions take a hero out of a fight when it leaves the campaign. `LiveWorker` tells
    the table actor about `Party`, `Members` and `Deleted` before it tells the pages; the fight actor then removes fighters
    whose hero is gone, or stops if the campaign or fight is gone. The sync only updates or deletes rows, so it never brings
-   a removed fighter back. The fight actor announces `Combat` itself, after the journal has the event.
+   a removed fighter back. Removed fighters are remembered in the state, so a restart does not bring them back either. The fight actor announces `Combat` itself, after the journal has the event.
 6. **Masking is one pure function** from fight and viewer to a separate `PlayerFightView` type that has no field for a
    hidden value. Monster HP and AC are nullable and filled only with "show everything" on.
 7. **States:** Unhurt at full HP, Hurt above half, Bloodied at half or less, Down at 0. A monster without a maximum HP
    shows no state.
-8. **Names (owner):** the stat block's name unless the DM set a name for players. The field is also in the add step.
+8. **Names (owner):** the stat block's name unless the DM set a name for players. The field is also in the add step. Monsters
+   from a built encounter can be added hidden, so their real names never show before the DM renames them.
    "Show everything" changes neither names nor hidden fighters.
 9. **Hidden fighter's turn:** players see "The DM is acting". The turn list gives no position and no count.
 10. **Player actions (owner).** Only on a fighter linked to a hero the caller owns, in the running fight, by a caller with
@@ -90,7 +91,8 @@ Round 3                       Goblin ambush
 - [The database is down for a moment] → a change that the journal cannot store is refused with an error, not half applied.
 - [Event classes change in a later version] → fights are short-lived; events are plain versioned records, and a fight whose
   journal cannot be read falls back to the tables.
-- [The app's login may not create tables] → the owner login creates the journal tables at startup, with the migrations.
+- [The app's login may not create tables] → a migration on the owner login makes the `akka` schema and lets the app's login
+  create tables in that schema only.
 - [Akka and its SQL persistence with .NET 11 and xunit v3 4.0.4] → `Akka.Hosting` 1.5.76 targets net6.0/netstandard2.0 and its test kit is built
   for xunit v3 3.2.2. Task 1.1 proves both before anything else; without the kit, tests start a real actor system.
 - [Load] → one change costs one small journal insert, and rapid changes share one table write. Open pages cost no fight
@@ -98,7 +100,7 @@ Round 3                       Goblin ambush
 
 ## Migration Plan
 
-One additive migration with defaults: no name for players, not hidden, show everything off. A running fight keeps working.
+Two additive migrations with defaults (Akka's schema, the fight fields): no name for players, not hidden, show everything off. A running fight keeps working.
 
 ## Open Questions
 

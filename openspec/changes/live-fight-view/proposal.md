@@ -35,7 +35,8 @@ or Kafka.
 
 - New packages `Akka.Hosting` and `Akka.Persistence.Sql.Hosting`, and the test kit in the test project (new to this repo;
   the chess project already uses them).
-- One additive migration: a player name and a hidden flag on fighters, a "show everything" flag on fights. Akka's
+- Two additive migrations: a player name and a hidden flag on fighters, "show everything" and "first turn passed" flags on
+  fights. Akka's
   journal and snapshot tables in the same Postgres, in their own schema. No new SQL functions and no change to the row-level security policies.
 - `Features/Combat`, the Game table page, the DM tracker, a new player fight panel, `CLAUDE.md` and `README.md`.
 - No HTTP endpoints and no MCP tools change.
