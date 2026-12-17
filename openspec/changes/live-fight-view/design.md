@@ -63,7 +63,9 @@ Owner's decisions are marked (owner). The rest are Claude's calls, open to corre
 7. **States:** Unhurt at full HP, Hurt above half, Bloodied at half or less, Down at 0. A monster without a maximum HP
    shows no state.
 8. **Names (owner):** the stat block's name unless the DM set a name for players. The field is also in the add step. Monsters
-   from a built encounter can be added hidden, so their real names never show before the DM renames them.
+   from a built encounter can be added hidden, so their real names never show before the DM renames them. Players also
+   see the fight's own name: a fight started by a hidden encounter is named "New fight" (a shown one keeps the theme),
+   and the start field says players see the name.
    "Show everything" changes neither names nor hidden fighters.
 9. **Hidden fighter's turn:** players see "The DM is acting". The turn list gives no position and no count.
 10. **Player actions (owner).** Only on a fighter linked to a hero the caller owns, in the running fight, by a caller with
@@ -72,8 +74,15 @@ Owner's decisions are marked (owner). The rest are Claude's calls, open to corre
     the round, and does nothing if that turn is over.
 11. **Viewers**, including people watching a public campaign, see what players see, without buttons.
 12. **Player-style fighters without a hero** show real HP like heroes. Only the DM changes them.
-13. **Failure.** A request that gets no answer in 5 seconds shows the tracker's normal error line and reads the fight
-    again, because the change may have gone through.
+13. **Failure.** A request that gets no answer in 5 seconds says "No answer yet. Check the fight before trying again."
+    and reads the fight again, because the change may have gone through. Every changing message carries one deadline
+    (the moment the caller gives up, from `TimeProvider`); the table and fight actors drop an expired one before deciding
+    or writing, and again when it leaves a queue or stash, so a retry never counts twice. Reads and internal messages do not
+    expire.
+14. **A journal that fails to recover.** Only events that cannot be deserialized (unknown version, broken payload) send the
+    fight back to its rows and clear the journal. Any other failure (connection, timeout, open circuit breaker) keeps the
+    journal, answers the waiting request with a failure and recovers again on the next message. A final sync that fails
+    loses nothing: the journal still holds the change.
 
 ```text
 Round 3                       Goblin ambush
@@ -90,7 +99,7 @@ Round 3                       Goblin ambush
 - [The fight tables lag behind by about a second] → nothing else reads a running fight from them; ending waits for the sync.
 - [The database is down for a moment] → a change that the journal cannot store is refused with an error, not half applied.
 - [Event classes change in a later version] → fights are short-lived; events are plain versioned records, and a fight whose
-  journal cannot be read falls back to the tables.
+  journal holds unreadable data falls back to the tables.
 - [The app's login may not create tables] → a migration on the owner login makes the `akka` schema and lets the app's login
   create tables in that schema only.
 - [Akka and its SQL persistence with .NET 11 and xunit v3 4.0.4] → `Akka.Hosting` 1.5.76 targets net6.0/netstandard2.0 and its test kit is built

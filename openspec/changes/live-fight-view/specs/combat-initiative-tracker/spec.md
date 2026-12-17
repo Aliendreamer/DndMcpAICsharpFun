@@ -4,12 +4,14 @@
 
 The `CombatRepository` SHALL scope every read and command by `CampaignId` and the caller's campaign role
 (`CampaignAccess`, enforced again by row-level security), and combat-targeted commands additionally by the combat
-`Id`. Reads SHALL return a campaign's combats only to its Owner, its Co-DMs and admins. `AddCombatantAsync`,
-`UpdateCombatantAsync`, `RemoveCombatantAsync`, `AdvanceTurnAsync`, `EndAsync`, and `DeleteAsync` SHALL affect a combat
-only when the caller is the campaign's Owner or a Co-DM, the combat belongs to the given campaign and the campaign is
-not archived; otherwise no row SHALL change and its contents SHALL NOT be returned or modified. Players and viewers SHALL reach a
-running fight only through the masked view and the player actions of `live-fight-view`; the fight tables SHALL stay
-closed to them.
+`Id`. Reads SHALL return a campaign's combats only to its Owner, its Co-DMs and admins. `StartAsync`,
+`AddCombatantAsync`, `EndAsync`, and `DeleteAsync` SHALL affect a combat only when the caller is the campaign's Owner or a
+Co-DM, the combat belongs to the given campaign and the campaign is not archived; otherwise no row SHALL change and its
+contents SHALL NOT be returned or modified. The repository no longer has `UpdateCombatantAsync`, `RemoveCombatantAsync` or
+`AdvanceTurnAsync`: while a fight runs, every change to HP, initiative, conditions, order, removal and turn goes through the
+fight actor of `live-fight-view` (checked by `FightService` against the caller's campaign role) and reaches the tables
+through the actor's background sync (`SyncFightAsync`). Players and viewers SHALL reach a running fight only through the
+masked view and the player actions of `live-fight-view`; the fight tables SHALL stay closed to them.
 
 #### Scenario: Only the caller's combats are returned
 

@@ -43,6 +43,18 @@ players and viewers SHALL receive only that name, also with "show players everyt
 - **WHEN** a Doppelganger has the name for players "Cloaked figure"
 - **THEN** players see "Cloaked figure" and the DM sees both names
 
+### Requirement: The fight's own name is public
+
+Players and viewers SHALL see the name of the running fight, and the end-of-fight log repeats it. The field where the DM
+names a new fight SHALL say that players see the name, and its placeholder SHALL NOT suggest what is coming. A fight started
+by adding a built encounter SHALL be named "New fight" when the encounter is added hidden from players, and after the
+encounter's theme otherwise; no later step SHALL bring a hidden encounter's theme back as the name.
+
+#### Scenario: A hidden encounter
+
+- **WHEN** no fight runs and the DM adds a built encounter with the theme "doppelganger" hidden from players
+- **THEN** the fight is named "New fight" and players see no trace of the theme
+
 ### Requirement: Hidden fighters are not given away
 
 The DM SHALL be able to hide a fighter and reveal it. Players and viewers SHALL receive neither a hidden fighter nor a
@@ -97,3 +109,36 @@ elsewhere, such as a hero leaving the campaign, SHALL show in the next read.
 
 - **WHEN** the app restarts during a fight
 - **THEN** the same fighters, HP, round and turn are shown
+
+#### Scenario: A journal that cannot be deserialized
+
+- **WHEN** a stored event has an unknown version or a broken payload
+- **THEN** the fight starts again from its rows and the journal is replaced
+
+#### Scenario: A journal that cannot be read just now
+
+- **WHEN** reading the journal fails for any other reason (a dropped connection, a timeout, an open circuit breaker)
+- **THEN** the journal stays untouched, the waiting request is answered with a failure, and the fight recovers again from
+  the journal on the next message, without a restart loop
+
+### Requirement: A change nobody waits for is not applied
+
+Every request that changes a fight SHALL carry one deadline, the moment its caller stops waiting, and the actors SHALL drop a
+message whose deadline has passed before deciding or writing anything, also when it leaves a queue or a stash.
+
+#### Scenario: Three hits that timed out
+
+- **WHEN** the table write is slow, three hits each report no answer, and the database recovers
+- **THEN** none of the three hits is applied
+
+#### Scenario: What expires
+
+- **WHEN** a start, add party, add monsters, add fighter, change or end is sent
+- **THEN** it carries the request's deadline (5 seconds after the request began), while reads and the fight's own internal
+  messages, such as a hero leaving, never expire
+
+#### Scenario: The caller is told
+
+- **WHEN** a caller gives up
+- **THEN** the DM's tracker and the player's panel say "No answer yet. Check the fight before trying again." and read the
+  fight again, other failures keep their text, and logs hold ids and message kinds only
