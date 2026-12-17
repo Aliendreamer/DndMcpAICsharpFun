@@ -113,13 +113,67 @@ public sealed class PlayerFightPanelRulesTests
         PlayerFightPanelRules.LiveBlocked(busy, typing).Should().Be(blocked);
 
     [Fact]
-    public void Typing_ends_when_no_field_is_left()
+    public void Typing_in_the_initiative_field_ends_when_that_field_is_gone()
     {
-        PlayerFightPanelRules.KeepsTyping(true, null).Should().BeFalse();
-        PlayerFightPanelRules.KeepsTyping(true, View(Fighter(), Fighter(id: 2))).Should().BeFalse();
-        PlayerFightPanelRules.KeepsTyping(true, View(Fighter(setInit: true))).Should().BeTrue();
-        PlayerFightPanelRules.KeepsTyping(true, View(Fighter(change: true))).Should().BeTrue();
-        PlayerFightPanelRules.KeepsTyping(false, View(Fighter(change: true))).Should().BeFalse();
+        var typing = new TypingIn(1, PlayerField.Initiative);
+        PlayerFightPanelRules.KeepsTyping(typing, null).Should().BeFalse();
+        PlayerFightPanelRules.KeepsTyping(typing, View(Fighter(setInit: true))).Should().BeTrue();
+        // the amount field of the same fighter is still there, but it is not the field being typed in
+        PlayerFightPanelRules.KeepsTyping(typing, View(Fighter(change: true))).Should().BeFalse();
+        // another fighter has the field
+        PlayerFightPanelRules.KeepsTyping(typing, View(Fighter(id: 2, setInit: true))).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Typing_in_the_amount_field_ends_when_that_field_is_gone()
+    {
+        var typing = new TypingIn(1, PlayerField.Amount);
+        PlayerFightPanelRules.KeepsTyping(typing, View(Fighter(change: true))).Should().BeTrue();
+        PlayerFightPanelRules.KeepsTyping(typing, View(Fighter(setInit: true, end: true))).Should().BeFalse();
+        PlayerFightPanelRules.KeepsTyping(typing, View(Fighter(id: 2, change: true))).Should().BeFalse();
+        PlayerFightPanelRules.KeepsTyping(typing, null).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Nothing_typed_stays_nothing_typed() =>
+        PlayerFightPanelRules.KeepsTyping(null, View(Fighter(setInit: true, change: true))).Should().BeFalse();
+
+    [Fact]
+    public void End_my_turn_sends_the_round_that_was_drawn_with_the_row()
+    {
+        var drawn = View(Fighter(id: 4, end: true)) with { Round = 3 };
+        // the screen moved on to round 4 before the press was handled
+        var command = PlayerFightPanelRules.EndTurn(drawn.Fighters[0], drawn.Round);
+
+        command.Should().Be(new EndMyTurn(4, 3));
+    }
+
+    [Theory]
+    [InlineData("12", 12)]
+    [InlineData("-1", -1)]
+    public void A_number_in_the_initiative_field_is_set(string raw, int roll) =>
+        PlayerFightPanelRules.InitiativeCommand(Fighter(id: 2), raw).Should().Be(new SetInitiative(2, roll));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData(null)]
+    public void An_empty_initiative_field_clears_it(string? raw) =>
+        PlayerFightPanelRules.InitiativeCommand(Fighter(id: 2), raw).Should().Be(new SetInitiative(2, null));
+
+    [Theory]
+    [InlineData("99999999999")]
+    [InlineData("abc")]
+    [InlineData("1.5e9999")]
+    public void Text_that_is_not_a_valid_number_changes_nothing(string raw) =>
+        PlayerFightPanelRules.InitiativeCommand(Fighter(id: 2), raw).Should().BeNull();
+
+    [Fact]
+    public void A_failed_first_read_shows_the_error_and_not_the_no_fight_line()
+    {
+        PlayerFightPanelRules.ShowsNoFight(null, null).Should().BeTrue();
+        PlayerFightPanelRules.ShowsNoFight(null, FightTrackerRules.ReadFailedText).Should().BeFalse();
+        PlayerFightPanelRules.ShowsNoFight(View(Fighter()), null).Should().BeFalse();
     }
 
     [Fact]

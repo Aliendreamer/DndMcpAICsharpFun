@@ -103,7 +103,13 @@ else
         _model = new CampaignTableModel(access);
     }
 
-    private void SetTab(string tab) => _tab = tab;
+    // Opening another tab hides the fight on a phone: a number half typed there is over, so live updates may run again.
+    private async Task SetTab(string tab)
+    {
+        _tab = tab;
+        if (tab != CampaignTableModel.FightTab && _model?.ShowPlayerFight == true && _playerFight is not null)
+            await _playerFight.ReleaseTypingAsync();
+    }
 
     private readonly LatestRead _campaignReads = new();
 

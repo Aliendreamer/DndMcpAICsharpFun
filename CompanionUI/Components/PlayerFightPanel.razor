@@ -16,9 +16,12 @@
             <p class="error fight-error" role="status">@_error</p>
         }
 
-        <div class="fight-empty">
-            <p class="muted">@PlayerFightPanelRules.NoFightText</p>
-        </div>
+        @if (PlayerFightPanelRules.ShowsNoFight(_view, _error))
+        {
+            <div class="fight-empty">
+                <p class="muted">@PlayerFightPanelRules.NoFightText</p>
+            </div>
+        }
     }
     else
     {
@@ -35,6 +38,7 @@
         }
 
         <ol class="combatant-list pf-list" aria-label="Turn order">
+            @{ var drawnRound = _view.Round; }
             @foreach (var f in _view.Fighters)
             {
                 var fighter = f;
@@ -45,12 +49,12 @@
                     {
                         <input type="number" class="pf-init-input" placeholder="–" value="@f.Initiative"
                                aria-label="Initiative for @(f.Name)" disabled="@_busy"
-                               @oninput="BeginTyping" @onblur="EndTypingAsync"
+                               @oninput="() => BeginTyping(fighter, PlayerField.Initiative)" @onblur="EndTypingAsync"
                                @onchange="e => SetInitiativeAsync(fighter, e.Value?.ToString())" />
                     }
                     else
                     {
-                        <span class="pf-init" aria-label="Initiative">@PlayerFightPanelRules.InitiativeText(f.Initiative)</span>
+                        <span class="pf-init"><span class="pf-sr">Initiative </span>@PlayerFightPanelRules.InitiativeText(f.Initiative)</span>
                     }
 
                     <div class="pf-main">
@@ -86,7 +90,7 @@
                             {
                                 <input type="number" class="c-amount pf-amount" min="1" value="@AmountOf(f.Id)"
                                        aria-label="Amount for @(f.Name)" disabled="@_busy"
-                                       @oninput="BeginTyping" @onblur="EndTypingAsync"
+                                       @oninput="() => BeginTyping(fighter, PlayerField.Amount)" @onblur="EndTypingAsync"
                                        @onchange="e => SetAmount(fighter, e.Value?.ToString())" />
                                 <button type="button" class="btn pf-btn" disabled="@_busy" aria-label="Hit @(f.Name)"
                                         @onclick="() => AdjustAsync(fighter, true)">Hit</button>
@@ -96,7 +100,7 @@
                             @if (f.CanEndTurn)
                             {
                                 <button type="button" class="btn btn--primary pf-btn pf-end" disabled="@_busy"
-                                        aria-label="End my turn as @(f.Name)" @onclick="() => EndTurnAsync(fighter)">End my turn</button>
+                                        aria-label="End my turn as @(f.Name)" @onclick="() => EndTurnAsync(fighter, drawnRound)">End my turn</button>
                             }
                         </div>
                     }
@@ -115,8 +119,8 @@
     private bool _busy;
     private bool _scrollCurrent;
 
-    // True from the first key in a number field until the number is saved, the field is left, or the field is gone.
-    private bool _typing;
+    // The number field being typed in, from the first key until the number is saved, the field is left, or the field is gone.
+    private TypingIn? _typing;
 
     private readonly Dictionary<long, int> _amounts = new();
     private int AmountOf(long id) => _amounts.TryGetValue(id, out var n) ? n : 1;
@@ -124,7 +128,7 @@
     private readonly LiveReloadGate _gate = new();
     private readonly LatestRead _reads = new();
 
-    private bool LiveBlocked => PlayerFightPanelRules.LiveBlocked(_busy, _typing);
+    private bool LiveBlocked => PlayerFightPanelRules.LiveBlocked(_busy, _typing is not null);
 
     protected override async Task OnInitializedAsync() => await ReloadAsync();
 
@@ -142,13 +146,16 @@
         }
     }
 
-    private void BeginTyping() => _typing = true;
+    private void BeginTyping(PlayerFighter f, PlayerField field) => _typing = new TypingIn(f.Id, field);
 
     private Task EndTypingAsync()
     {
-        _typing = false;
+        _typing = null;
         return FlushLiveAsync();
     }
+
+    /// <summary>The page hid this panel (another tab was opened): nothing is being typed here any more.</summary>
+    public Task ReleaseTypingAsync() => EndTypingAsync();
 
     /// <summary>The fight changed elsewhere: read it again now, or once the number being typed is saved or left.</summary>
     public async Task ReloadFromLiveAsync()
@@ -186,7 +193,7 @@
             if (PlayerFightPanelRules.TurnMoved(_view, view)) _scrollCurrent = true;
             _view = view;
             PlayerFightPanelRules.ForgetOldFight(_amounts, view);
-            _typing = PlayerFightPanelRules.KeepsTyping(_typing, view);
+            if (!PlayerFightPanelRules.KeepsTyping(_typing, view)) _typing = null;
             if (FightTrackerRules.ClearedByGoodRead(_error)) _error = null;
         }
         catch (Exception ex)
@@ -204,7 +211,7 @@
         if (_busy) return;
         _busy = true;
         _error = null;
-        _typing = false;
+        _typing = null;
         try
         {
             _error = PlayerFightPanelRules.RefusalText(await action());
@@ -227,16 +234,16 @@
 
     private void SetAmount(PlayerFighter f, string? raw) => _amounts[f.Id] = PlayerFightPanelRules.AmountFrom(raw);
 
+    // Text that is not a valid number changes nothing; the read that follows shows the saved value again.
     private Task SetInitiativeAsync(PlayerFighter f, string? raw) =>
-        RunAsync(() => Fights.SendAsync(CampaignId, UserId, new SetInitiative(f.Id, int.TryParse(raw, out var v) ? v : null)));
+        RunAsync(() => PlayerFightPanelRules.InitiativeCommand(f, raw) is { } command
+            ? Fights.SendAsync(CampaignId, UserId, command)
+            : Task.FromResult(FightRefusal.None));
 
     private Task AdjustAsync(PlayerFighter f, bool hit) =>
         RunAsync(() => Fights.SendAsync(CampaignId, UserId, new AdjustHp(f.Id, PlayerFightPanelRules.Delta(hit, AmountOf(f.Id)))));
 
-    // Names the fighter and the round on the screen: a late or repeated press does nothing and says so.
-    private Task EndTurnAsync(PlayerFighter f)
-    {
-        var round = _view?.Round ?? 0;
-        return RunAsync(() => Fights.SendAsync(CampaignId, UserId, new EndMyTurn(f.Id, round)));
-    }
+    // Names the fighter and the round the row was drawn with: a press handled after a reload does nothing and says so.
+    private Task EndTurnAsync(PlayerFighter f, int drawnRound) =>
+        RunAsync(() => Fights.SendAsync(CampaignId, UserId, PlayerFightPanelRules.EndTurn(f, drawnRound)));
 }

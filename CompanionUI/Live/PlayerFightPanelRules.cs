@@ -3,6 +3,12 @@ using DndMcpAICsharpFun.Features.Combat.Live;
 
 namespace DndMcpAICsharpFun.CompanionUI.Live;
 
+/// <summary>The two number fields a player can type in.</summary>
+public enum PlayerField { Initiative, Amount }
+
+/// <summary>The field being typed in: which one, on which fighter.</summary>
+public readonly record struct TypingIn(long FighterId, PlayerField Field);
+
 /// <summary>
 /// What the players' fight panel says and shows, and when a live reload has to wait. It works only on
 /// <see cref="PlayerFightView"/>: nothing here can reach a value the view does not hold.
@@ -65,9 +71,27 @@ public static class PlayerFightPanelRules
     /// <summary>A live reload waits while a change is running or a number is half typed.</summary>
     public static bool LiveBlocked(bool busy, bool typing) => busy || typing;
 
-    /// <summary>A half-typed number is over when the field that held it is gone.</summary>
-    public static bool KeepsTyping(bool typing, PlayerFightView? view) =>
-        typing && view is not null && view.Fighters.Any(f => f.CanSetInitiative || f.CanChangeHp);
+    /// <summary>A half-typed number is over when that very field (of that fighter) is no longer shown.</summary>
+    public static bool KeepsTyping(TypingIn? typing, PlayerFightView? view) =>
+        typing is { } t && view is not null && view.Fighters.Any(f => f.Id == t.FighterId
+            && (t.Field == PlayerField.Initiative ? f.CanSetInitiative : f.CanChangeHp));
+
+    /// <summary>The command for "End my turn": the round that was on screen when the row was drawn, not when the press is handled.</summary>
+    public static EndMyTurn EndTurn(PlayerFighter f, int drawnRound) => new(f.Id, drawnRound);
+
+    /// <summary>
+    /// An empty field clears the initiative; a number sets it; text that is not a valid number (or does not fit) changes
+    /// nothing, and the read that follows shows the saved value.
+    /// </summary>
+    public static SetInitiative? InitiativeCommand(PlayerFighter f, string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return new SetInitiative(f.Id, null);
+        return int.TryParse(raw, out var roll) ? new SetInitiative(f.Id, roll) : null;
+    }
+
+    /// <summary>"No fight running." only when the panel knows there is none: a first read that failed shows its error alone.</summary>
+    public static bool ShowsNoFight(PlayerFightView? view, string? error) =>
+        view is null && error != FightTrackerRules.ReadFailedText;
 
     /// <summary>Typed amounts belong to the fight they were typed in: fighters are new rows in a new fight.</summary>
     public static void ForgetOldFight(Dictionary<long, int> amounts, PlayerFightView? view)
