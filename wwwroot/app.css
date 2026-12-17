@@ -1605,7 +1605,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .encounter-result p { color: var(--text); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 
 .encounter-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
-.encounter-roll-hp { display: inline-flex; align-items: center; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); }
+.encounter-add-hidden, .encounter-roll-hp { display: inline-flex; align-items: center; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); }
 .encounter-add-btn { min-height: 44px; margin-left: auto; justify-content: center; }
 .encounter-save-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .encounter-save-label { flex: 1 1 140px; min-width: 0; min-height: 40px; }
@@ -1626,6 +1626,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     background: var(--surface-2); border-radius: var(--r-pill); padding: 4px 12px;
 }
 .fight-next { margin-left: auto; min-height: 40px; }
+.fight-showall { display: inline-flex; align-items: center; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); }
 .fight-error, .fight-not-saved { flex: none; padding: var(--s2) var(--s4); overflow-wrap: anywhere; }
 .fight-not-saved { margin: 0; }
 .fight-empty { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); }
@@ -1668,6 +1669,8 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 
 .c-main { display: flex; flex-direction: column; min-width: 0; }
 .c-name { font-weight: 700; font-size: var(--fs-lg); line-height: 1.25; overflow-wrap: anywhere; }
+.c-hidden-tag { margin-left: var(--s1); vertical-align: middle; }
+.c-player-name { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .c-sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
 
 .c-hp { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
@@ -1689,6 +1692,8 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     margin-top: var(--s1); padding-top: var(--s2); border-top: 1px solid var(--border);
 }
 .c-more-field { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); color: var(--muted); }
+.c-more-name { flex: 1 1 200px; min-width: 0; flex-wrap: wrap; }
+.c-player-name-input { flex: 1 1 140px; min-width: 0; min-height: 36px; }
 .c-maxhp { width: 72px; min-height: 36px; font-family: var(--font-data); }
 .c-more .c-more-action { min-height: 36px; }
 .c-more .c-more-remove { color: var(--hp); }
@@ -1720,7 +1725,8 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .fight-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .fight-add-name { flex: 1 1 140px; min-width: 0; min-height: 40px; }
 .fight-add-hp { width: 80px; min-height: 40px; font-family: var(--font-data); }
-.fight-add-player { display: inline-flex; align-items: center; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); }
+.fight-add-player-name { flex: 1 1 160px; min-width: 0; min-height: 40px; }
+.fight-add-hidden, .fight-add-player { display: inline-flex; align-items: center; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); }
 .fight-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .fight-foot .btn { min-height: 40px; }
 .fight-end { margin-left: auto; }

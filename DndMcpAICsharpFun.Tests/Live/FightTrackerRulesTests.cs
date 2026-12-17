@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Combat.Live;
 
 namespace DndMcpAICsharpFun.Tests.Live;
 
@@ -92,6 +93,33 @@ public sealed class FightTrackerRulesTests
         FightTrackerRules.ClearedByGoodRead(FightTrackerRules.ReadFailedText).Should().BeTrue();
         FightTrackerRules.ClearedByGoodRead(FightTrackerRules.WriteFailedText).Should().BeFalse();
         FightTrackerRules.ClearedByGoodRead(null).Should().BeFalse();
+    }
+
+    // ----- the DM's controls over what players see ---------------------------------------------------------------------
+
+    [Fact]
+    public void A_half_typed_player_name_holds_it_back_like_a_number_does()
+    {
+        // A reload would replace the text the DM is typing in the "Name for players" box.
+        FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 0, typingText: true).Should().BeTrue();
+        FightTrackerRules.LiveBlocked(false, false, noFight: false, newNameLength: 0, typingText: false).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(FightRefusal.None, null)]
+    [InlineData(FightRefusal.NoFight, null)]
+    [InlineData(FightRefusal.AlreadyRunning, "A fight is already running for this campaign.")]
+    [InlineData(FightRefusal.NotAllowed, "That didn't work. Try again.")]
+    [InlineData(FightRefusal.Invalid, "That didn't work. Try again.")]
+    [InlineData(FightRefusal.NotYourTurn, "That didn't work. Try again.")]
+    public void A_refusal_says_nothing_when_the_fight_is_just_gone_and_a_plain_sentence_otherwise(FightRefusal refusal, string? text) =>
+        FightTrackerRules.RefusalText(refusal).Should().Be(text);
+
+    [Fact]
+    public void Names_that_were_not_saved_at_the_end_make_the_hp_not_saved_line()
+    {
+        FightTrackerRules.NotSavedText([]).Should().BeNull();
+        FightTrackerRules.NotSavedText(["Aria", "Borin"]).Should().Be("HP not saved (no longer in this fight): Aria, Borin");
     }
 
     // ----- M7 ---------------------------------------------------------------------------------------------------------

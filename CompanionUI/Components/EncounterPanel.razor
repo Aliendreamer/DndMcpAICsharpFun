@@ -75,6 +75,7 @@
         {
             <div class="encounter-add">
                 <label class="encounter-roll-hp"><input type="checkbox" @bind="_rollHp" /> Roll monster HP</label>
+                <label class="encounter-add-hidden"><input type="checkbox" @bind="_addHidden" /> Add hidden from players</label>
                 <button type="button" class="btn btn--primary encounter-add-btn"
                         disabled="@(_adding || _added)" @onclick="AddAsync">@(_added ? "Added" : "Add to the fight")</button>
             </div>
@@ -106,8 +107,11 @@
     /// <summary>The rules year; when set it is used and the year select is hidden.</summary>
     [Parameter] public DndVersion? Edition { get; set; }
     [Parameter] public RenderFragment? PartyInputs { get; set; }
-    /// <summary>Adds a built encounter to the fight (second argument: roll monster HP); returns whether it was added.</summary>
-    [Parameter] public Func<BuiltEncounter, bool, Task<bool>>? AddToFight { get; set; }
+    /// <summary>
+    /// Adds a built encounter to the fight (second argument: roll monster HP; third: hide the monsters from players);
+    /// returns whether it was added.
+    /// </summary>
+    [Parameter] public Func<BuiltEncounter, bool, bool, Task<bool>>? AddToFight { get; set; }
     [Parameter] public bool ShowTitle { get; set; } = true;
     /// <summary>The theme text, two-way so the page can name a fight after it.</summary>
     [Parameter] public string Theme { get; set; } = "";
@@ -118,6 +122,8 @@
     private string _label = "";
     private bool _hidden;
     private bool _rollHp;
+    // Off by default and off again after each add: it applies only to the monsters of one add to the fight.
+    private bool _addHidden;
     private bool _building;
     private bool _adding;
     private bool _added;
@@ -170,9 +176,11 @@
         _error = null;
         try
         {
-            _added = await AddToFight(_built, _rollHp);
+            _added = await AddToFight(_built, _rollHp, _addHidden);
             // The fight panel shows the cause, but on a phone it is on another tab.
             if (!_added) _error = "Could not add it to the fight. Try again.";
+            // Only after a successful add: a retry after a failure must not show the monsters' real names.
+            else _addHidden = false;
         }
         catch (Exception ex)
         {

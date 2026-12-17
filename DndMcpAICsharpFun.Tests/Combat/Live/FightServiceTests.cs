@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Encounters;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -264,5 +265,99 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         thrown.Message.Should().NotContain("refused").And.NotContain("Combats");
         thrown.InnerException.Should().NotBeNull();
         thrown.InnerException!.Message.Should().Contain("refused");
+    }
+
+    private static int CombatAnnouncements(FightHarness fight) => fight.Announcer.Items.Count(i => i.Part == CampaignPart.Combat);
+
+    [Fact]
+    public async Task Every_change_the_tracker_makes_announces_Combat_once()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        var owner = CampaignAccessWorld.OwnerId;
+        using var _ = fight.AsUser(owner);
+        var service = fight.Service;
+        (await service.StartAsync(campaign, owner, "Ambush", DndVersion.Edition2014)).Should().Be(FightRefusal.None);
+        await service.AddFighterAsync(campaign, owner, "Imp", 10, false, null, false);
+        await service.AddFighterAsync(campaign, owner, "Bat", 10, false, null, false);
+        var held = (await service.GetForDmAsync(campaign, owner))!;
+        long imp = held.Combatants.Single(c => c.Name == "Imp").Id, bat = held.Combatants.Single(c => c.Name == "Bat").Id;
+
+        // Only fighters with the same roll can swap places.
+        await service.SendAsync(campaign, owner, new SetInitiative(imp, 10));
+        await service.SendAsync(campaign, owner, new SetInitiative(bat, 10));
+        await service.GetForDmAsync(campaign, owner);
+
+        async Task ExpectOneAsync(string step, Func<Task<FightRefusal>> change)
+        {
+            fight.Announcer.Clear();
+            (await change()).Should().Be(FightRefusal.None, step);
+            await Wait.UntilAsync(() => Task.FromResult(CombatAnnouncements(fight) >= 1), $"the announcement of {step}");
+            await service.GetForDmAsync(campaign, owner); // behind everything the change still had to do
+            CombatAnnouncements(fight).Should().Be(1, $"{step} announces once");
+        }
+
+        Task<FightRefusal> Send(FightCommand command) => service.SendAsync(campaign, owner, command);
+
+        await ExpectOneAsync("swapping tied fighters", () => Send(new MoveFighter(bat, Up: true)));
+        await ExpectOneAsync("setting initiative", () => Send(new SetInitiative(imp, 12)));
+        await ExpectOneAsync("changing a condition", () => Send(new ToggleCondition(imp, Condition.Prone)));
+        await ExpectOneAsync("changing condition rounds", () => Send(new SetConditionRounds(imp, Condition.Prone, 3)));
+        await ExpectOneAsync("changing HP", () => Send(new AdjustHp(imp, -1)));
+        await ExpectOneAsync("changing max HP", () => Send(new SetMaxHp(imp, 20)));
+        await ExpectOneAsync("advancing the turn", () => Send(new NextTurn()));
+        await ExpectOneAsync("naming a fighter for players", () => Send(new SetPlayerName(imp, "Shadow")));
+        await ExpectOneAsync("hiding a fighter", () => Send(new SetHidden(imp, true)));
+        await ExpectOneAsync("showing players everything", () => Send(new SetShowAll(true)));
+        await ExpectOneAsync("removing a fighter", () => Send(new RemoveFighter(bat)));
+        await ExpectOneAsync("adding someone else", () => service.AddFighterAsync(campaign, owner, "Rat", 3, false, null, false));
+    }
+
+    [Fact]
+    public async Task Refused_or_pointless_changes_announce_nothing()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await fight.StartFightAsync();
+        var imp = Named((await fight.AddFighterAsync("Imp", 10)).State!, "Imp").Id;
+        fight.Announcer.Clear();
+
+        foreach (var user in new[] { CampaignAccessWorld.ViewerId, CampaignAccessWorld.StrangerId, CampaignAccessWorld.PlayerId })
+        {
+            using var _ = fight.AsUser(user);
+            (await fight.Service.SendAsync(campaign, user, new SetHidden(imp, true))).Should().Be(FightRefusal.NotAllowed);
+            (await fight.Service.SendAsync(campaign, user, new SetMaxHp(imp, 1))).Should().Be(FightRefusal.NotAllowed);
+            (await fight.Service.AddFighterAsync(campaign, user, "Gob", 1, false, null, false)).Should().Be(FightRefusal.NotAllowed);
+        }
+        var owner = CampaignAccessWorld.OwnerId;
+        using (fight.AsUser(owner))
+            (await fight.Service.SendAsync(campaign, owner, new AdjustHp(imp + 99, -1))).Should().Be(FightRefusal.Invalid);
+
+        await fight.GetAsync();
+        CombatAnnouncements(fight).Should().Be(0);
+        var state = await fight.FightAsync();
+        state.Fighters.Single().Hidden.Should().BeFalse();
+        state.Fighters.Single().MaxHp.Should().Be(10);
+    }
+
+    [Fact]
+    public async Task Changes_after_the_fight_ended_change_nothing()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        var owner = CampaignAccessWorld.OwnerId;
+        using var _ = fight.AsUser(owner);
+        var service = fight.Service;
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+        var imp = Named((await fight.AddFighterAsync("Imp", 20)).State!, "Imp").Id;
+        (await service.EndAsync(campaign, owner, new Dictionary<long, int>())).Refusal.Should().Be(FightRefusal.None);
+
+        (await service.SendAsync(campaign, owner, new AdjustHp(imp, -5))).Should().Be(FightRefusal.NoFight);
+        (await service.SendAsync(campaign, owner, new SetMaxHp(imp, 3))).Should().Be(FightRefusal.NoFight);
+        (await service.SendAsync(campaign, owner, new RemoveFighter(imp))).Should().Be(FightRefusal.NoFight);
+        (await service.AddFighterAsync(campaign, owner, "Gob", 1, false, null, false)).Should().Be(FightRefusal.NoFight);
+
+        var rows = await fight.RowsAsync(combatId);
+        rows.Should().ContainSingle(c => c.Name == "Imp" && c.CurrentHp == 20 && c.MaxHp == 20);
     }
 }

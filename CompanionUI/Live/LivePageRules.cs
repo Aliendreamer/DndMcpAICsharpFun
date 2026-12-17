@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Live;
 
 using Microsoft.Extensions.Logging;
@@ -106,11 +107,25 @@ public static class FightTrackerRules
 
     /// <summary>
     /// A live reload waits only while a write runs, the end-of-fight review is open, a new fight's name is being typed, or
-    /// a number in a row is half typed (moving the row would take the focus, and the browser would save it unfinished).
+    /// a number in a row is half typed (moving the row would take the focus, and the browser would save it unfinished), or a
+    /// "Name for players" is half typed (a reload would replace the text).
     /// Open row panels and the add form survive a reload (their values live in the component).
     /// </summary>
-    public static bool LiveBlocked(bool busy, bool ending, bool noFight, int newNameLength, bool typingNumber = false) =>
-        busy || ending || typingNumber || (noFight && newNameLength > 0);
+    public static bool LiveBlocked(
+        bool busy, bool ending, bool noFight, int newNameLength, bool typingNumber = false, bool typingText = false) =>
+        busy || ending || typingNumber || typingText || (noFight && newNameLength > 0);
+
+    /// <summary>What the DM is told about a refused change: nothing when the fight is simply gone (the page reads again).</summary>
+    public static string? RefusalText(FightRefusal refusal) => refusal switch
+    {
+        FightRefusal.None or FightRefusal.NoFight => null,
+        FightRefusal.AlreadyRunning => AlreadyRunningText,
+        _ => WriteFailedText,
+    };
+
+    /// <summary>The line under the end of a fight naming the players whose HP could not be saved; null when all were saved.</summary>
+    public static string? NotSavedText(IReadOnlyList<string> names) =>
+        names.Count == 0 ? null : $"HP not saved (no longer in this fight): {string.Join(", ", names)}";
 
     /// <summary>The read-failed sentence goes away with the next good read; a message about a write stays until the next write.</summary>
     public static bool ClearedByGoodRead(string? error) => error == ReadFailedText;

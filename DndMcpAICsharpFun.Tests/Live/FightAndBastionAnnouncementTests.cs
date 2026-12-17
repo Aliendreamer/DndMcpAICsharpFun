@@ -65,8 +65,8 @@ public sealed class FightAndBastionAnnouncementTests(PostgresFixture pg) : IAsyn
         var expected = Msg(c, CampaignPart.Combat);
 
         using var _ = pg.Session.RunAsUser(OwnerId);
-        var first = await Combats().AddCombatantAsync(combat, c, OwnerId, Monster("Imp"));
-        var second = await Combats().AddCombatantAsync(combat, c, OwnerId, Monster("Bat"));
+        await Combats().AddCombatantAsync(combat, c, OwnerId, Monster("Imp"));
+        await Combats().AddCombatantAsync(combat, c, OwnerId, Monster("Bat"));
         _live.Campaigns.Should().Equal(expected, expected);
 
         void Expect(string step)
@@ -76,22 +76,6 @@ public sealed class FightAndBastionAnnouncementTests(PostgresFixture pg) : IAsyn
         }
 
         _live.Campaigns.Clear();
-        await Combats().MoveCombatantAsync(second, combat, c, OwnerId, up: true);
-        Expect("swapping tied combatants");
-        await Combats().SetInitiativeAsync(first, combat, c, OwnerId, 12);
-        Expect("setting initiative");
-        await Combats().ToggleConditionAsync(first, combat, c, OwnerId, Condition.Prone);
-        Expect("changing a condition");
-        await Combats().SetConditionRoundsAsync(first, combat, c, OwnerId, Condition.Prone, 3);
-        Expect("changing condition rounds");
-        await Combats().AdjustHpAsync(first, combat, c, OwnerId, -1);
-        Expect("changing HP");
-        await Combats().SetMaxHpAsync(first, combat, c, OwnerId, 20);
-        Expect("changing max HP");
-        await Combats().AdvanceTurnAsync(combat, c, OwnerId);
-        Expect("advancing the turn");
-        await Combats().RemoveCombatantAsync(second, combat, c, OwnerId);
-        Expect("removing a combatant");
         await Combats().EndAsync(combat, c, OwnerId);
         Expect("ending the fight");
         await Combats().DeleteAsync(combat, c, OwnerId);
@@ -112,12 +96,6 @@ public sealed class FightAndBastionAnnouncementTests(PostgresFixture pg) : IAsyn
             using var _ = pg.Session.RunAsUser(user);
             (await Combats().StartAsync(user, c, "Mine", DndVersion.Edition2014)).Should().BeNull();
             (await Combats().AddCombatantAsync(combat, c, user, Monster("Imp"))).Should().Be(0);
-            await Combats().SetInitiativeAsync(combatant, combat, c, user, 1);
-            await Combats().ToggleConditionAsync(combatant, combat, c, user, Condition.Prone);
-            await Combats().SetMaxHpAsync(combatant, combat, c, user, 1);
-            await Combats().AdvanceTurnAsync(combat, c, user);
-            await Combats().MoveCombatantAsync(combatant, combat, c, user, up: true);
-            await Combats().RemoveCombatantAsync(combatant, combat, c, user);
             await Combats().EndAsync(combat, c, user);
             await Combats().DeleteAsync(combat, c, user);
         }
@@ -125,9 +103,6 @@ public sealed class FightAndBastionAnnouncementTests(PostgresFixture pg) : IAsyn
         using (pg.Session.RunAsUser(OwnerId))
         {
             (await Combats().StartAsync(OwnerId, c, "Second", DndVersion.Edition2014)).Should().BeNull("one active fight at a time");
-            await Combats().SetInitiativeAsync(combatant + 99, combat, c, OwnerId, 1);
-            await Combats().ToggleConditionAsync(combatant + 99, combat, c, OwnerId, Condition.Prone);
-            await Combats().RemoveCombatantAsync(combatant + 99, combat, c, OwnerId);
             await Combats().DeleteAsync(combat + 99, c, OwnerId);
         }
 

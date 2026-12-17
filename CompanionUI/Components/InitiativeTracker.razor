@@ -1,10 +1,11 @@
 @inject DndMcpAICsharpFun.Features.Combat.CombatRepository CombatRepo
-@inject DndMcpAICsharpFun.Features.Combat.CombatService CombatSvc
+@inject DndMcpAICsharpFun.Features.Combat.Live.FightService Fights
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject ILogger<InitiativeTracker> Log
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Combat
+@using DndMcpAICsharpFun.Features.Combat.Live
 @using DndMcpAICsharpFun.Features.Encounters
 
 <div class="initiative-tracker">
@@ -38,6 +39,10 @@
         <div class="fight-head">
             <strong class="fight-name">@_combat.Name</strong>
             <span class="fight-round">Round @(_combat.Round)</span>
+            <label class="fight-showall" title="Monster HP and AC. Names and hidden fighters stay as you set them.">
+                <input type="checkbox" checked="@_combat.ShowAllToPlayers"
+                       @onchange="e => SetShowAllAsync((bool)(e.Value ?? false))" /> Show players everything
+            </label>
             <button type="button" class="btn btn--primary fight-next" @onclick="AdvanceAsync">Next turn</button>
         </div>
 
@@ -67,7 +72,11 @@
                            @onchange="e => SetInitiativeAsync(combatant, e.Value?.ToString())" />
 
                     <div class="c-main">
-                        <span class="c-name">@c.Name</span>
+                        <span class="c-name">@c.Name @if (c.Hidden) { <span class="badge c-hidden-tag">Hidden</span> }</span>
+                        @if (!string.IsNullOrEmpty(c.PlayerName))
+                        {
+                            <span class="c-player-name muted">Players see: @c.PlayerName</span>
+                        }
                         <span class="c-sub">
                             @if (c.Ac is > 0)
                             {
@@ -131,6 +140,14 @@
                                        @oninput="BeginTyping" @onblur="EndTypingAsync"
                                        @onchange="e => SetMaxHpAsync(combatant, e.Value?.ToString())" />
                             </label>
+                            <label class="c-more-field c-more-name">
+                                Name for players
+                                <input type="text" class="c-player-name-input" maxlength="@FightRules.MaxPlayerNameLength"
+                                       value="@c.PlayerName"
+                                       @oninput="BeginTypingText" @onblur="EndTypingAsync"
+                                       @onchange="e => SetPlayerNameAsync(combatant, e.Value?.ToString())" />
+                            </label>
+                            <button type="button" class="btn c-more-action" @onclick="() => SetHiddenAsync(combatant, !combatant.Hidden)">@(c.Hidden ? "Show to players" : "Hide from players")</button>
                             <button type="button" class="btn c-more-action" aria-expanded="@(_conditionMenuFor == c.Id ? "true" : "false")"
                                     @onclick="() => ToggleConditionMenu(combatant.Id)">+ Condition</button>
                             @if (canUp)
@@ -199,7 +216,11 @@
                     <div class="fight-add">
                         <input type="text" class="fight-add-name" @bind="_manualName" @bind:event="oninput" @onblur="FlushLiveAsync" placeholder="Name" />
                         <input type="number" class="fight-add-hp" @bind="_manualHp" @bind:event="oninput" placeholder="HP" aria-label="HP" />
+                        <input type="text" class="fight-add-player-name" maxlength="@FightRules.MaxPlayerNameLength"
+                               @bind="_manualPlayerName" @bind:event="oninput" placeholder="Name for players (optional)"
+                               aria-label="Name for players (optional)" />
                         <label class="fight-add-player"><input type="checkbox" @bind="_manualIsPlayer" /> Player</label>
+                        <label class="fight-add-hidden"><input type="checkbox" @bind="_manualHidden" /> Hidden</label>
                         <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="AddManualAsync">Add</button>
                     </div>
                 }
@@ -247,6 +268,8 @@
     private string _manualName = "";
     private int _manualHp = 1;
     private bool _manualIsPlayer;
+    private string _manualPlayerName = "";
+    private bool _manualHidden;
 
     private bool _ending;
     private string? _reviewNotice;
@@ -292,16 +315,23 @@
 
     // A write is running, the end-of-fight review is open, or a new fight's name is being typed: a reload would disturb it.
     // An open row panel or the add form is not a reason: they keep their values through a reload.
-    private bool LiveBlocked => FightTrackerRules.LiveBlocked(_busy, _ending, _combat is null, _newName.Length, _typingNumber);
+    private bool LiveBlocked =>
+        FightTrackerRules.LiveBlocked(_busy, _ending, _combat is null, _newName.Length, _typingNumber, _typingText);
 
     // True from the first key in a row's number field until the number is saved or the field is left.
     private bool _typingNumber;
 
+    // The same for a "Name for players" field in a row: a reload would replace the half-typed text.
+    private bool _typingText;
+
     private void BeginTyping() => _typingNumber = true;
+
+    private void BeginTypingText() => _typingText = true;
 
     private Task EndTypingAsync()
     {
         _typingNumber = false;
+        _typingText = false;
         return FlushLiveAsync();
     }
 
@@ -358,7 +388,8 @@
     /// (reloading first, since one may have been started elsewhere). Returns whether they were added;
     /// a failure is shown in this panel.
     /// </summary>
-    public async Task<bool> AddMonstersAsync(IReadOnlyList<MonsterRef> monsters, bool rollHp, string fightName)
+    public async Task<bool> AddMonstersAsync(
+        IReadOnlyList<MonsterRef> monsters, bool rollHp, string fightName, bool hidden)
     {
         if (_busy) return false;
         _busy = true;
@@ -371,23 +402,24 @@
             if (_combat is null)
             {
                 var name = string.IsNullOrWhiteSpace(fightName) ? "New fight" : fightName.Trim();
-                await CombatRepo.StartAsync(UserId, CampaignId, name, Edition);
-                await ReloadAsync();
-                if (_error is not null) return false;
-                if (_combat is null)
+                var started = await Fights.StartAsync(CampaignId, UserId, name, Edition);
+                // Another DM may have started one meanwhile: adding to that one is what this DM wants.
+                if (started is not (FightRefusal.None or FightRefusal.AlreadyRunning))
                 {
-                    _error = "Could not start a fight.";
+                    _error = FightTrackerRules.RefusalText(started);
+                    await ReloadAsync();
                     return false;
                 }
             }
 
-            await CombatSvc.DraftMonstersAsync(_combat.Id, CampaignId, UserId, monsters, rollHp);
+            var added = await Fights.AddMonstersAsync(CampaignId, UserId, monsters, rollHp, hidden);
+            Apply(added);
             await ReloadAsync();
-            return _error is null;
+            return added == FightRefusal.None && _error is null;
         }
         catch (Exception ex)
         {
-            Log.LogWarning(ex, "Fight tracker: drafting monsters into the fight of campaign {CampaignId} failed", CampaignId);
+            LogFailure("drafting monsters into", ex);
             _error = FightTrackerRules.WriteFailedText;
             return false;
         }
@@ -399,6 +431,10 @@
         }
     }
 
+    // Only the kind of failure goes to the log: what the fight holds (names, numbers) is the DM's secret.
+    private void LogFailure(string what, Exception ex) =>
+        Log.LogWarning("Fight tracker: {What} the fight of campaign {CampaignId} failed ({Kind})", what, CampaignId, ex.GetType().Name);
+
     // A read that started earlier never replaces the result of a later one (a live reload can overlap a button's own reload).
     // A failed read keeps the last good lists, is logged, and says so in one plain sentence (never the exception text).
     // stillAllowed: a live read looks at the gate again once the data is in; if something opened meanwhile, it waits.
@@ -408,10 +444,9 @@
         _gate.Clear();
         try
         {
-            var combat = await CombatRepo.GetActiveAsync(CampaignId, UserId);
-            IReadOnlyList<Combatant> combatants = combat is null
-                ? []
-                : await CombatRepo.GetCombatantsAsync(combat.Id, CampaignId, UserId);
+            var fight = await Fights.GetForDmAsync(CampaignId, UserId);
+            var combat = fight?.Combat;
+            IReadOnlyList<Combatant> combatants = fight?.Combatants ?? [];
             var history = await CombatRepo.GetHistoryAsync(CampaignId, UserId);
             if (!_reads.Accept(ticket)) return;
             if (stillAllowed is not null && !stillAllowed())
@@ -426,7 +461,7 @@
         }
         catch (Exception ex)
         {
-            Log.LogWarning(ex, "Fight tracker: reading the fight of campaign {CampaignId} failed", CampaignId);
+            LogFailure("reading", ex);
             if (!_reads.Accept(ticket)) return;
             _error ??= FightTrackerRules.ReadFailedText;
         }
@@ -437,13 +472,14 @@
     {
         _error = null;
         _typingNumber = false;
+        _typingText = false;
         try
         {
             await action();
         }
         catch (Exception ex)
         {
-            Log.LogWarning(ex, "Fight tracker: a change to the fight of campaign {CampaignId} failed", CampaignId);
+            LogFailure("a change to", ex);
             _error = FightTrackerRules.WriteFailedText;
         }
         await ReloadAsync();
@@ -465,15 +501,20 @@
         await FlushLiveAsync();
     }
 
+    // Shows what a refusal means to the DM; true when the change was made.
+    private bool Apply(FightRefusal refusal)
+    {
+        if (FightTrackerRules.RefusalText(refusal) is { } text) _error = text;
+        return refusal == FightRefusal.None;
+    }
+
+    private Task ChangeAsync(FightCommand command) =>
+        RunAsync(async () => Apply(await Fights.SendAsync(CampaignId, UserId, command)));
+
     private Task StartAsync() => GuardedAsync(async () =>
     {
         var name = string.IsNullOrWhiteSpace(_newName) ? "New fight" : _newName.Trim();
-        var id = await CombatRepo.StartAsync(UserId, CampaignId, name, Edition);
-        if (id is null)
-        {
-            _error = FightTrackerRules.AlreadyRunningText;
-            return;
-        }
+        if (!Apply(await Fights.StartAsync(CampaignId, UserId, name, Edition))) return;
         _newName = "";
         _notSaved = null;
     });
@@ -481,77 +522,57 @@
     private Task DraftPartyAsync() => GuardedAsync(async () =>
     {
         if (_combat is null) return;
-        await CombatSvc.DraftPartyAsync(_combat.Id, CampaignId, UserId);
+        Apply(await Fights.AddPartyAsync(CampaignId, UserId));
     });
 
     private Task AddManualAsync() => GuardedAsync(async () =>
     {
         if (_combat is null || string.IsNullOrWhiteSpace(_manualName)) return;
-        await CombatSvc.AddManualAsync(_combat.Id, CampaignId, UserId, _manualName.Trim(),
-            Math.Max(0, _manualHp), ac: null, _manualIsPlayer, initiativeModifier: 0);
+        var added = await Fights.AddFighterAsync(CampaignId, UserId, _manualName.Trim(), Math.Max(0, _manualHp),
+            _manualIsPlayer, _manualPlayerName, _manualHidden);
+        if (!Apply(added)) return;
         _manualName = "";
         _manualHp = 1;
         _manualIsPlayer = false;
+        _manualPlayerName = "";
+        _manualHidden = false;
     });
 
-    private async Task AdvanceAsync()
+    private Task AdvanceAsync() => RunAsync(async () =>
     {
-        await RunAsync(async () =>
-        {
-            if (_combat is null) return;
-            await CombatRepo.AdvanceTurnAsync(_combat.Id, CampaignId, UserId);
-            _scrollCurrent = true;
-        });
-    }
-
-    private Task AdjustHpAsync(Combatant c, int delta) => RunAsync(async () =>
-    {
-        if (_combat is null) return;
-        // Applied to the HP the database holds now, so a change by another DM since this screen was drawn is not lost.
-        await CombatRepo.AdjustHpAsync(c.Id, _combat.Id, CampaignId, UserId, delta);
+        if (!Apply(await Fights.SendAsync(CampaignId, UserId, new NextTurn()))) return;
+        _scrollCurrent = true;
     });
 
-    private Task SetMaxHpAsync(Combatant c, string? raw) => RunAsync(async () =>
-    {
-        if (_combat is null) return;
-        if (!int.TryParse(raw, out var maxHp)) return;
-        await CombatRepo.SetMaxHpAsync(c.Id, _combat.Id, CampaignId, UserId, maxHp);
-    });
+    // Applied by the fight to the HP it holds now, so a change by another DM since this screen was drawn is not lost.
+    private Task AdjustHpAsync(Combatant c, int delta) => ChangeAsync(new AdjustHp(c.Id, delta));
 
-    private Task SetInitiativeAsync(Combatant c, string? raw) => RunAsync(async () =>
-    {
-        if (_combat is null) return;
-        int? init = int.TryParse(raw, out var v) ? v : null;
-        await CombatRepo.SetInitiativeAsync(c.Id, _combat.Id, CampaignId, UserId, init);
-    });
+    private Task SetMaxHpAsync(Combatant c, string? raw) =>
+        int.TryParse(raw, out var maxHp) ? ChangeAsync(new SetMaxHp(c.Id, maxHp)) : Task.CompletedTask;
 
-    private Task ToggleConditionAsync(Combatant c, Condition cond) => RunAsync(async () =>
-    {
-        if (_combat is null) return;
-        // Applied to the conditions the database holds now; HP and initiative are not written.
-        await CombatRepo.ToggleConditionAsync(c.Id, _combat.Id, CampaignId, UserId, cond);
-    });
+    private Task SetInitiativeAsync(Combatant c, string? raw) =>
+        ChangeAsync(new SetInitiative(c.Id, int.TryParse(raw, out var v) ? v : null));
 
-    private Task SetConditionRoundsAsync(Combatant c, Condition cond, string? raw) => RunAsync(async () =>
-    {
-        if (_combat is null) return;
-        int? rounds = int.TryParse(raw, out var n) && n > 0 ? n : null;
-        await CombatRepo.SetConditionRoundsAsync(c.Id, _combat.Id, CampaignId, UserId, cond, rounds);
-    });
+    private Task ToggleConditionAsync(Combatant c, Condition cond) => ChangeAsync(new ToggleCondition(c.Id, cond));
+
+    private Task SetConditionRoundsAsync(Combatant c, Condition cond, string? raw) =>
+        ChangeAsync(new SetConditionRounds(c.Id, cond, int.TryParse(raw, out var n) && n > 0 ? n : null));
 
     private Task RemoveAsync(Combatant c) => RunAsync(async () =>
     {
-        if (_combat is null) return;
-        await CombatRepo.RemoveCombatantAsync(c.Id, _combat.Id, CampaignId, UserId);
+        if (!Apply(await Fights.SendAsync(CampaignId, UserId, new RemoveFighter(c.Id)))) return;
         if (_openRow == c.Id) _openRow = null;
         if (_conditionMenuFor == c.Id) _conditionMenuFor = null;
     });
 
-    private Task MoveAsync(Combatant c, bool up) => RunAsync(async () =>
-    {
-        if (_combat is null) return;
-        await CombatRepo.MoveCombatantAsync(c.Id, _combat.Id, CampaignId, UserId, up);
-    });
+    private Task MoveAsync(Combatant c, bool up) => ChangeAsync(new MoveFighter(c.Id, up));
+
+    // Saved when the field is left or Enter is pressed; the fight trims it and an empty name clears it.
+    private Task SetPlayerNameAsync(Combatant c, string? name) => ChangeAsync(new SetPlayerName(c.Id, name));
+
+    private Task SetHiddenAsync(Combatant c, bool hidden) => ChangeAsync(new SetHidden(c.Id, hidden));
+
+    private Task SetShowAllAsync(bool on) => ChangeAsync(new SetShowAll(on));
 
     private void BeginEnd()
     {
@@ -562,10 +583,17 @@
 
     private Task ConfirmEndAsync() => GuardedAsync(async () =>
     {
-        if (_combat is null) return;
         // Read the fighters again: if a player's HP changed (or a player joined or left) while the review was open,
         // nothing is saved; the review shows the new numbers, keeps what the DM typed, and asks again.
-        var fresh = await CombatRepo.GetCombatantsAsync(_combat.Id, CampaignId, UserId);
+        var fight = await Fights.GetForDmAsync(CampaignId, UserId);
+        if (fight is null)
+        {
+            // The fight is gone (ended elsewhere): nothing to review; the reload that follows shows that.
+            _ending = false;
+            _reviewNotice = null;
+            return;
+        }
+        var fresh = fight.Combatants;
         if (_review.ChangedSinceOpened(fresh))
         {
             _combatants = fresh;
@@ -573,11 +601,10 @@
             _reviewNotice = FightTrackerRules.HpChangedDuringReviewText;
             return;
         }
-        var skipped = await CombatSvc.EndCombatAsync(_combat.Id, CampaignId, UserId, _review.ApprovedFor(fresh));
+        var ended = await Fights.EndAsync(CampaignId, UserId, _review.ApprovedFor(fresh));
+        if (ended.Refusal != FightRefusal.NoFight && !Apply(ended.Refusal)) return;
         _reviewNotice = null;
-        _notSaved = skipped.Count == 0
-            ? null
-            : $"HP not saved (no longer in this fight): {string.Join(", ", skipped)}";
+        _notSaved = FightTrackerRules.NotSavedText(ended.NotSaved);
         _ending = false;
         _showAdd = false;
         _openRow = null;

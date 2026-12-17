@@ -140,9 +140,9 @@ else
             await _log.RefreshAsync();
     }
 
-    private async Task<bool> AddToFightAsync(BuiltEncounter built, bool rollHp)
+    private async Task<bool> AddToFightAsync(BuiltEncounter built, bool rollHp, bool hidden)
     {
         if (_tracker is null) return false;
-        return await _tracker.AddMonstersAsync(built.Assessment.Monsters, rollHp, _theme);
+        return await _tracker.AddMonstersAsync(built.Assessment.Monsters, rollHp, _theme, hidden);
     }
 }

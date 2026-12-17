@@ -66,7 +66,6 @@ public sealed class CombatRepositoryRoleTests(PostgresFixture pg) : IAsyncLifeti
         (await _repo.GetActiveAsync(c, CoDmId))!.Id.Should().Be(combat);
         var goblin = await _repo.AddCombatantAsync(combat, c, CoDmId, new Combatant { Name = "Goblin", MaxHp = 7, CurrentHp = 7 });
         goblin.Should().BeGreaterThan(0);
-        await _repo.AdvanceTurnAsync(combat, c, CoDmId);
         (await _repo.GetCombatantsAsync(combat, c, CoDmId)).Should().ContainSingle();
 
         await _repo.EndAsync(combat, c, CoDmId);
