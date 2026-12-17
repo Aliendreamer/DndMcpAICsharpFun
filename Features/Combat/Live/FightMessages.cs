@@ -45,7 +45,8 @@ public interface ITableNotifier
 
 /// <summary>How long the fight actors wait; the defaults are the real values, tests shorten them.</summary>
 public sealed record FightTimings(
-    TimeSpan SyncDelay, TimeSpan RetryDelay, TimeSpan Idle, TimeSpan DeleteWait, TimeSpan? CleanupLimit = null)
+    TimeSpan SyncDelay, TimeSpan RetryDelay, TimeSpan Idle, TimeSpan DeleteWait, TimeSpan? CleanupLimit = null,
+    TimeSpan? RequestTimeout = null)
 {
     public static FightTimings Default { get; } = new(
         TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(10));

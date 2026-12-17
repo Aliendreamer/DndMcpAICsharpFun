@@ -263,6 +263,11 @@ public sealed class FightHarness : IAsyncDisposable
         _host = builder.Build();
     }
 
+    public FightService Service => _host.Services.GetRequiredService<FightService>();
+
+    /// <summary>Runs the code as the given signed-in user, the way a page call does.</summary>
+    public IDisposable AsUser(long userId, bool isAdmin = false) => _pg.Session.RunAsUser(userId, isAdmin);
+
     private async Task<IActorRef> TablesAsync() =>
         await _host.Services.GetRequiredService<IRequiredActor<TablesActor>>().GetAsync(TestContext.Current.CancellationToken);
 

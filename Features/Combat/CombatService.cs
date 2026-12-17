@@ -138,8 +138,12 @@ public sealed partial class CombatService(
             combat.Name,
             combat.Edition.ToString(),
             combat.Round,
-            CombatantOrder.Sort(combatants)
-                .Select(c => new CombatCombatantLog(c.Name, c.IsPlayer, c.InitiativeRoll, c.CurrentHp, c.MaxHp))
+            // The log is read by every member: a hidden fighter is left out, a fighter shows the name players saw, and a
+            // monster's HP stays with the DM (also when "show everything" was on).
+            CombatantOrder.Sort(combatants.Where(c => !c.Hidden))
+                .Select(c => new CombatCombatantLog(
+                    c.PlayerName ?? c.Name, c.IsPlayer, c.InitiativeRoll,
+                    c.IsPlayer ? c.CurrentHp : null, c.IsPlayer ? c.MaxHp : null))
                 .ToList());
         try
         {

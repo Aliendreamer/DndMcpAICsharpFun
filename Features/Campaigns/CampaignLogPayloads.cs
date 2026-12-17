@@ -20,7 +20,8 @@ public sealed record EncounterLogPayload(
     string? Note);
 
 
-public sealed record CombatCombatantLog(string Name, bool IsPlayer, int? InitiativeRoll, int CurrentHp, int MaxHp);
+/// <summary>One fighter in an ended fight's log. HP is null for a monster (players never see its numbers); old entries carry numbers.</summary>
+public sealed record CombatCombatantLog(string Name, bool IsPlayer, int? InitiativeRoll, int? CurrentHp, int? MaxHp);
 
 public sealed record CombatLogPayload(
     string CombatName,

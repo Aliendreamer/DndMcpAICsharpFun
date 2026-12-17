@@ -7,6 +7,8 @@ using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace DndMcpAICsharpFun.Tests.Combat;
 
 [Collection("postgres")]
@@ -115,6 +117,43 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
 
         using var _ = pg.Session.RunAsUser(caller);
         (await _heroes.SaveFightHpAsync(combatantId, 3)).Should().Be(allowed);
+    }
+
+    [Fact]
+    public async Task Ended_fight_log_uses_player_names_without_monster_hp_or_hidden_fighters()
+    {
+        var userId = await _users.CreateAsync("dm", TestContext.Current.CancellationToken);
+        using var _ = pg.Session.RunAsUser(userId);
+        var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
+        var combatId = (await _combats.StartAsync(userId, campaignId, "Brawl", DndVersion.Edition2014))!.Value;
+        await _combats.AddCombatantAsync(combatId, campaignId, userId, new Combatant
+        {
+            Name = "Real Dragon", PlayerName = "A shape", InitiativeRoll = 20, MaxHp = 200, CurrentHp = 120, AddedOrder = 0,
+        });
+        await _combats.AddCombatantAsync(combatId, campaignId, userId, new Combatant
+        {
+            Name = "Mira", IsPlayer = true, InitiativeRoll = 15, MaxHp = 30, CurrentHp = 21, AddedOrder = 1,
+        });
+        await _combats.AddCombatantAsync(combatId, campaignId, userId, new Combatant
+        {
+            Name = "Secret Cultist", Hidden = true, InitiativeRoll = 18, MaxHp = 9, CurrentHp = 9, AddedOrder = 2,
+        });
+        await _combats.AddCombatantAsync(combatId, campaignId, userId, new Combatant
+        {
+            Name = "Goblin", InitiativeRoll = 5, MaxHp = 7, CurrentHp = 7, AddedOrder = 3,
+        });
+        await using (var db = pg.NewContext())
+            await db.Combats.Where(c => c.Id == combatId)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.ShowAllToPlayers, true), TestContext.Current.CancellationToken);
+
+        await NewService().EndCombatAsync(combatId, campaignId, userId, new Dictionary<long, int>());
+
+        var entry = (await _log.GetByCampaignAsync(campaignId, userId)).Single(e => e.Kind == CampaignLogKind.Combat);
+        var log = System.Text.Json.JsonSerializer.Deserialize<CombatLogPayload>(entry.PayloadJson)!;
+        log.Combatants.Select(c => c.Name).Should().Equal("A shape", "Mira", "Goblin");
+        log.Combatants.Select(c => c.CurrentHp).Should().Equal(null, 21, null);
+        log.Combatants.Select(c => c.MaxHp).Should().Equal(null, 30, null);
+        entry.PayloadJson.Should().NotContain("Real Dragon").And.NotContain("Secret Cultist");
     }
 
     [Fact]
