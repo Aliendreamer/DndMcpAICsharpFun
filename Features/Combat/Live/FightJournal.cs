@@ -20,7 +20,8 @@ public static partial class FightJournal
 
     private const string Prefix = "fight-";
 
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+    /// <summary>How long the journal calls may take unless a caller says otherwise.</summary>
+    public static readonly TimeSpan DefaultLimit = TimeSpan.FromSeconds(10);
 
     private static string[] Tables => [JournalTable, SnapshotTable];
 
@@ -33,12 +34,14 @@ public static partial class FightJournal
     public static long? CombatIdOf(string persistenceId) =>
         FightId().Match(persistenceId) is { Success: true } m && long.TryParse(m.Groups[1].Value, out var id) ? id : null;
 
-    /// <summary>Removes every journal and snapshot row of the given persistence ids. Fails after <see cref="Timeout"/>.</summary>
-    public static async Task PurgeAsync(string connectionString, IReadOnlyCollection<string> persistenceIds, CancellationToken ct)
+    /// <summary>Removes every journal and snapshot row of the given persistence ids. Fails after <paramref name="within"/> (<see cref="DefaultLimit"/>).</summary>
+    public static async Task PurgeAsync(
+        string connectionString, IReadOnlyCollection<string> persistenceIds, CancellationToken ct, TimeSpan? within = null)
     {
         if (persistenceIds.Count == 0) return;
+        var max = within ?? DefaultLimit;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(Timeout);
+        limit.CancelAfter(max);
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(limit.Token);
         foreach (var table in Tables)
@@ -46,7 +49,7 @@ public static partial class FightJournal
             await using var cmd = new NpgsqlCommand(
                 $"DELETE FROM {AkkaExtensions.PersistenceSchema}.{table} WHERE persistence_id = ANY(@ids)", conn)
             {
-                CommandTimeout = (int)Timeout.TotalSeconds,
+                CommandTimeout = (int)Math.Ceiling(max.TotalSeconds),
             };
             cmd.Parameters.AddWithValue("ids", persistenceIds.ToArray());
             await cmd.ExecuteNonQueryAsync(limit.Token);
@@ -54,10 +57,11 @@ public static partial class FightJournal
     }
 
     /// <summary>The fight ids that have journal or snapshot rows. Empty while Akka has not made its tables yet.</summary>
-    public static async Task<IReadOnlyList<long>> FightIdsAsync(string connectionString, CancellationToken ct)
+    public static async Task<IReadOnlyList<long>> FightIdsAsync(string connectionString, CancellationToken ct, TimeSpan? within = null)
     {
+        var max = within ?? DefaultLimit;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(Timeout);
+        limit.CancelAfter(max);
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(limit.Token);
         var ids = new HashSet<long>();
@@ -71,7 +75,7 @@ public static partial class FightJournal
             await using var cmd = new NpgsqlCommand(
                 $"SELECT DISTINCT persistence_id FROM {name} WHERE persistence_id LIKE '{Prefix}%'", conn)
             {
-                CommandTimeout = (int)Timeout.TotalSeconds,
+                CommandTimeout = (int)Math.Ceiling(max.TotalSeconds),
             };
             await using var reader = await cmd.ExecuteReaderAsync(limit.Token);
             while (await reader.ReadAsync(limit.Token))

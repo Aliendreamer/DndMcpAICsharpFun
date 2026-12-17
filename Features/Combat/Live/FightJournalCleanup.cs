@@ -21,15 +21,23 @@ public sealed partial class FightJournalCleanup(IServiceProvider sp, ILogger<Fig
             var combats = sp.GetRequiredService<CombatRepository>();
 
             // Listed first, checked second: a fight that starts meanwhile has its Active row before its first event.
-            var journaled = await FightJournal.FightIdsAsync(connection, stoppingToken);
+            var within = sp.GetService<FightTimings>()?.CleanupLimit ?? FightJournal.DefaultLimit;
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            limit.CancelAfter(within);
+            var journaled = await FightJournal.FightIdsAsync(connection, limit.Token, within);
             if (journaled.Count == 0) return;
-            var running = (await combats.ActiveIdsAsync(journaled, stoppingToken)).ToHashSet();
+            var running = (await combats.ActiveIdsAsync(journaled, limit.Token)).ToHashSet();
             var over = journaled.Where(id => !running.Contains(id)).Select(FightJournal.PersistenceIdOf).ToArray();
-            await FightJournal.PurgeAsync(connection, over, stoppingToken);
+            await FightJournal.PurgeAsync(connection, over, limit.Token, within);
             if (over.Length > 0) LogCleaned(log, over.Length);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) // never stops the host, even while it shuts down
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // The host is stopping.
+        }
+        catch (Exception ex)
+        {
+            // Anything else, including our own time limit running out: log it and keep the app running.
             LogFailed(log, ex);
         }
     }

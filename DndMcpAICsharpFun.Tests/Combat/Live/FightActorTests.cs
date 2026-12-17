@@ -171,6 +171,33 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_change_found_in_the_rows_is_announced_after_the_state_changed()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        await fight.HeroAsync("Mira", 30, 30);
+        await fight.HeroAsync("Thorn", 40, 40, CampaignAccessWorld.CoDmId);
+        await fight.StartFightAsync();
+        var party = (await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm))).State!;
+        var mira = Named(party, "Mira");
+        fight.Announcer.Clear();
+
+        // What a page does when told: it reads. Nobody announced the removal (the database function did, before the actor knew).
+        Task<FightReply>? read = null;
+        fight.Announcer.OnAnnounce = part =>
+        {
+            if (part == CampaignPart.Combat) read ??= Task.Run(() => fight.GetAsync());
+        };
+        await fight.ExecuteAsync($"DELETE FROM \"Combatants\" WHERE \"Id\" = {mira.Id}");
+        await fight.TellAsync(new CampaignRowsChanged(_campaign));
+
+        await Wait.UntilAsync(
+            () => Task.FromResult(fight.Announcer.Items.Any(i => i.Part == CampaignPart.Combat)), "the announcement after the removal");
+        (await read!).State!.Fighters.Select(f => f.Name).Should().Equal("Thorn");
+        await fight.GetAsync();
+        fight.Announcer.Items.Count(i => i.Part == CampaignPart.Combat).Should().Be(1);
+    }
+
+    [Fact]
     public async Task Reads_do_not_touch_the_fight_tables()
     {
         await using var fight = await FightHarness.StartAsync(pg, _campaign);

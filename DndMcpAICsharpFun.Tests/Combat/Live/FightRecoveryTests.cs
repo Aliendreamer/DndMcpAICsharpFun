@@ -101,8 +101,14 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         {
             var combat = new global::DndMcpAICsharpFun.Features.Combat.Combat
             {
-                CampaignId = _campaign, UserId = CampaignAccessWorld.OwnerId, Name = "Old fight", Edition = DndMcpAICsharpFun.Domain.DndVersion.Edition2014,
-                Status = CombatStatus.Active, Round = 3, CreatedAt = DateTime.UtcNow, FirstTurnPassed = true,
+                CampaignId = _campaign,
+                UserId = CampaignAccessWorld.OwnerId,
+                Name = "Old fight",
+                Edition = DndMcpAICsharpFun.Domain.DndVersion.Edition2014,
+                Status = CombatStatus.Active,
+                Round = 3,
+                CreatedAt = DateTime.UtcNow,
+                FirstTurnPassed = true,
             };
             db.Combats.Add(combat);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -249,5 +255,21 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
             "the warning about the failed cleanup");
         (await second.CountAsync("journal", $"fight-{ended}")).Should().BeGreaterThan(0);
         (await second.CountAsync("journal", $"fight-{running}")).Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task A_cleanup_that_times_out_logs_one_warning_and_leaves_the_host_running()
+    {
+        await LeaveJournalsAsync();
+
+        // A limit of nothing: every call of the cleanup is cancelled by its own limit, as a hanging database would be.
+        var hanging = FightHarness.Quick with { CleanupLimit = TimeSpan.Zero };
+        await using var second = await FightHarness.StartAsync(pg, _campaign, hanging);
+
+        await Wait.UntilAsync(
+            () => Task.FromResult(second.Logs.Items.Any(l => l.Level == LogLevel.Warning && l.Message.Contains("journals of fights that are over"))),
+            "the warning about the cleanup that ran out of time");
+        (await second.StartFightAsync()).Refusal.Should().NotBe(FightRefusal.NotAllowed, "the host still answers");
+        second.Logs.Items.Count(l => l.Level == LogLevel.Warning && l.Message.Contains("journals of fights that are over")).Should().Be(1);
     }
 }

@@ -151,7 +151,8 @@ public sealed partial class FightActor : ReceivePersistentActor
             return;
         }
 
-        // A refused change may have been rows an add stored: compare with the rows again, soon.
+        // A refused change may have been rows an add stored: compare with the rows again, soon. Needed where the actor
+        // survives (a rejected persist); after a failed persist Akka stops it and the recovery reconciles.
         _reconcilePending = true;
         ScheduleSync(_svc.Timings.RetryDelay);
     }
@@ -353,11 +354,11 @@ public sealed partial class FightActor : ReceivePersistentActor
     private async Task ReconcileAsync()
     {
         if (_ended || _state is null) return;
-        var wasPending = _reconcilePending;
         var (outcome, change) = await CompareAsync();
         if (outcome == Outcome.Gone) Gone();
-        // Rows that came in late (a retry) were announced when they were stored, and nobody has read them since.
-        else if (change is not null) Store(change, null, announce: wasPending);
+        // Rows changed outside the actor (a hero left, rows found after a restart or a retry): a page may have read before
+        // the actor caught up, so it is told now. Only an add stays silent, its rows were announced when stored.
+        else if (change is not null) Store(change, null);
     }
 
     // ---- adding and ending ----
@@ -492,7 +493,9 @@ public sealed partial class FightActor : ReceivePersistentActor
 
     private async Task StopIdleAsync()
     {
-        if (!_ended) await SyncAsync();
+        // A fight that is ending stops itself when its journal is gone, after the reply to the end has been sent.
+        if (_ended) return;
+        await SyncAsync();
         Context.Stop(Self);
     }
 
