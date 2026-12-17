@@ -270,7 +270,7 @@ The DM decides what players learn:
 - **Name for players** shows a name of the DM's choice instead of the stat block's name. It can be set when a fighter is added.
 - **Hide from players** removes a fighter from the players' view; **Show to players** brings it back.
 - **Show players everything** also shows monsters' HP and AC. Names and hidden fighters stay as set.
-- **Hidden** when adding a fighter, and **Add hidden from players** for a built encounter, keep the real monster names from players until the DM renames them.
+- **Hidden** when adding a fighter, and **Add hidden from players** for a built encounter, start them hidden, so players learn nothing before **Show to players** is pressed.
 
 The entry written to the campaign log when a fight ends holds none of the secret numbers, names or fighters.
 
