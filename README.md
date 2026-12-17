@@ -259,6 +259,23 @@ Open pages follow what other people save, without a reload: the campaign page, t
 
 The browser connects to the SignalR hub `/hubs/live` with your normal sign-in. Messages only say what kind of thing changed; each page then reads it with its own user's rights. This works with one running copy of the app.
 
+### The running fight
+
+While the Owner or a Co-DM runs a fight on the **Game table**, every member of the campaign sees it, and so do people watching a public campaign. Everyone sees the round, the turn order and the conditions. Heroes show their real hit points. Monsters show only **Unhurt**, **Hurt**, **Bloodied** or **Down**. When a hidden fighter has the turn, players read "The DM is acting". Changes reach every open page within about a second.
+
+A player can, for their own hero only, enter the initiative (until the first turn has passed), hit or heal the hero, and press **End my turn** on that hero's turn. Viewers see the same fight without buttons.
+
+The DM decides what players learn:
+
+- **Name for players** shows a name of the DM's choice instead of the stat block's name. It can be set when a fighter is added.
+- **Hide from players** removes a fighter from the players' view; **Show to players** brings it back.
+- **Show players everything** also shows monsters' HP and AC. Names and hidden fighters stay as set.
+- **Hidden** when adding a fighter, and **Add hidden from players** for a built encounter, keep the real monster names from players until the DM renames them.
+
+The entry written to the campaign log when a fight ends holds none of the secret numbers, names or fighters.
+
+The fight runs in [Akka.NET](https://getakka.net) actors inside the app. Each change is stored in Postgres before it is confirmed, so a restart does not lose a running fight. This also needs one running copy of the app.
+
 ### Admin — Book Management
 
 Requires header `X-Admin-Api-Key: <admin key>`.
