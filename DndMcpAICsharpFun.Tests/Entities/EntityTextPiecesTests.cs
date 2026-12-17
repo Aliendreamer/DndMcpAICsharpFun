@@ -24,7 +24,7 @@ public sealed class EntityTextPiecesTests
         var covered = new bool[text.Length];
         foreach (var p in pieces) Array.Fill(covered, true, p.Start, p.Text.Length);
         covered.Should().NotContain(false);
-        pieces.Zip(pieces.Skip(1)).Should().OnlyContain(x => x.Second.Start < x.First.Start + x.First.Text.Length, "pieces overlap");
+        Enumerable.Zip(pieces, pieces.Skip(1)).Should().OnlyContain(x => x.Second.Start < x.First.Start + x.First.Text.Length, "pieces overlap");
     }
 
     [Fact]

@@ -67,6 +67,7 @@ builder.Services.AddLevelUp();
 builder.Services.AddAntiforgery();
 builder.Services.AddDatabase(builder.Configuration);
 builder.Services.AddCombat();
+builder.Services.AddDndAkka();
 builder.Services.AddBastions();
 builder.Services.AddUserAdministration();
 builder.Services.AddBookAdministration();
