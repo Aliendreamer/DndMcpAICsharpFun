@@ -17,9 +17,8 @@
   </ItemGroup>
 
   <ItemGroup Label="Akka">
-    <PackageVersion Include="Akka" Version="1.5.71" />
-    <PackageVersion Include="Akka.Hosting" Version="1.5.71" />
-    <PackageVersion Include="Akka.Persistence.Sql.Hosting" Version="1.5.70" />
+    <PackageVersion Include="Akka.Hosting" Version="1.5.76" />
+    <PackageVersion Include="Akka.Persistence.Sql.Hosting" Version="1.5.73" />
   </ItemGroup>
 
   <ItemGroup Label="Caching">
