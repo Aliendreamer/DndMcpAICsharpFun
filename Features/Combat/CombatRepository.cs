@@ -20,13 +20,31 @@ public sealed class CombatRepository(
 {
     // ---- the live fight's background work: runs for no user, in quiet system mode ----
 
+    // These methods read and write rows no user owns; without the session they could not enter system mode, so they refuse.
+    private IDisposable SystemMode(string reason) =>
+        (session ?? throw new InvalidOperationException(
+            $"{nameof(CombatRepository)} needs a {nameof(DbSessionContext)} for the live fight's system-mode work"))
+        .EnterSystemMode(reason, quiet: true);
+
+    /// <summary>Of the given fights, the ones that are still running.</summary>
+    public async Task<IReadOnlyList<long>> ActiveIdsAsync(IReadOnlyCollection<long> combatIds, CancellationToken ct)
+    {
+        using var _ = SystemMode("fight-cleanup");
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var ids = combatIds.ToArray();
+        return await db.Combats.AsNoTracking()
+            .Where(c => ids.Contains(c.Id) && c.Status == CombatStatus.Active)
+            .Select(c => c.Id)
+            .ToListAsync(ct);
+    }
+
     /// <summary>
     /// Writes what changed in the live fight to the tables, in one transaction: the dirty fighters, the removed ones and the
     /// fight row. Only updates and deletes, so a removed fighter is never brought back.
     /// </summary>
     public async Task SyncFightAsync(FightState state, IReadOnlyCollection<long> dirtyIds, CancellationToken ct)
     {
-        using var _ = session?.EnterSystemMode("fight-sync", quiet: true);
+        using var _ = SystemMode("fight-sync");
         await using var db = await dbf.CreateDbContextAsync(ct);
         var combatId = state.CombatId;
         var strategy = db.Database.CreateExecutionStrategy();
@@ -70,7 +88,7 @@ public sealed class CombatRepository(
     /// <summary>The running fight as its rows hold it; null when there is no such fight or it is no longer running.</summary>
     public async Task<FightState?> LoadFightAsync(long combatId, CancellationToken ct)
     {
-        using var _ = session?.EnterSystemMode("fight-load", quiet: true);
+        using var _ = SystemMode("fight-load");
         await using var db = await dbf.CreateDbContextAsync(ct);
         var combat = await db.Combats.AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == combatId && c.Status == CombatStatus.Active, ct);
@@ -97,7 +115,7 @@ public sealed class CombatRepository(
     /// <summary>The id of the campaign's running fight, if any.</summary>
     public async Task<long?> FindActiveIdAsync(long campaignId, CancellationToken ct)
     {
-        using var _ = session?.EnterSystemMode("fight-find", quiet: true);
+        using var _ = SystemMode("fight-find");
         await using var db = await dbf.CreateDbContextAsync(ct);
         return await db.Combats.AsNoTracking()
             .Where(c => c.CampaignId == campaignId && c.Status == CombatStatus.Active)

@@ -28,6 +28,11 @@ public sealed record FightServices(
 public sealed class TablesActor : ReceiveActor
 {
     private readonly Dictionary<long, IActorRef> _tables = [];
+
+    // A table that is stopping, with what arrived for its campaign meanwhile. A new table (and so a new fight actor) starts
+    // only after the old one has Terminated, so a fight never has two live actors; the held messages are then delivered.
+    private readonly Dictionary<long, (IActorRef Table, List<(ITableMessage Message, IActorRef Sender)> Held)> _retiring = [];
+
     private readonly IServiceProvider _sp;
     private FightServices? _services;
     private int _generation;
@@ -38,28 +43,56 @@ public sealed class TablesActor : ReceiveActor
 
         Receive<ITableMessage>(message =>
         {
+            if (_retiring.TryGetValue(message.CampaignId, out var retiring))
+            {
+                if (message is not CampaignRowsChanged) retiring.Held.Add((message, Sender));
+                return;
+            }
             if (!_tables.TryGetValue(message.CampaignId, out var table))
             {
                 // Nothing has been asked about this campaign's table yet: a change of its rows is no reason to start one.
                 if (message is CampaignRowsChanged) return;
-                _services ??= FightServices.From(_sp);
-                table = Context.ActorOf(
-                    Props.Create(() => new TableActor(message.CampaignId, _services)),
-                    $"table-{message.CampaignId}-{_generation++}");
-                _tables[message.CampaignId] = table;
+                table = StartTable(message.CampaignId);
             }
             table.Forward(message);
         });
 
-        // An idle table leaves the map first, so a later message starts a fresh one; the old one stops on Retire.
+        // An idle table leaves the map first; the old one stops on Retire and is replaced once it is gone.
         Receive<TableIdle>(idle =>
         {
             if (_tables.TryGetValue(idle.CampaignId, out var table) && table.Equals(Sender))
             {
                 _tables.Remove(idle.CampaignId);
+                _retiring[idle.CampaignId] = (table, []);
                 table.Tell(new TableRetire());
             }
         });
+
+        Receive<Terminated>(terminated =>
+        {
+            var gone = terminated.ActorRef;
+            foreach (var (campaignId, entry) in _retiring.ToArray())
+            {
+                if (!entry.Table.Equals(gone)) continue;
+                _retiring.Remove(campaignId);
+                if (entry.Held.Count == 0) return;
+                var table = StartTable(campaignId);
+                foreach (var (message, sender) in entry.Held) table.Tell(message, sender);
+                return;
+            }
+            foreach (var (campaignId, table) in _tables.ToArray())
+                if (table.Equals(gone)) _tables.Remove(campaignId);
+        });
+    }
+
+    private IActorRef StartTable(long campaignId)
+    {
+        _services ??= FightServices.From(_sp);
+        var services = _services;
+        var table = Context.ActorOf(Props.Create(() => new TableActor(campaignId, services)), $"table-{campaignId}-{_generation++}");
+        Context.Watch(table);
+        _tables[campaignId] = table;
+        return table;
     }
 }
 

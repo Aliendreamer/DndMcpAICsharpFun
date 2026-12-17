@@ -141,7 +141,15 @@ public sealed partial class CombatService(
             CombatantOrder.Sort(combatants)
                 .Select(c => new CombatCombatantLog(c.Name, c.IsPlayer, c.InitiativeRoll, c.CurrentHp, c.MaxHp))
                 .ToList());
-        await _log.AddCombatAsync(userId, campaignId, payload, combat.Name);
+        try
+        {
+            await _log.AddCombatAsync(userId, campaignId, payload, combat.Name);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The fight is ended and the HP saved by now; a caller must not run the end again.
+            throw new CombatLogFailedException(notSaved, ex);
+        }
         return notSaved;
     }
 

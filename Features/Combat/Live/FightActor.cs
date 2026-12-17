@@ -44,6 +44,7 @@ public sealed partial class FightActor : ReceivePersistentActor
     private ICancelable? _syncTimer;
     private ICancelable? _deleteTimer;
     private IActorRef? _persistSender;
+    private IReadOnlyList<string>? _endNotSaved;
     private int _deleteWait;
     private Action? _afterDelete;
 
@@ -104,8 +105,15 @@ public sealed partial class FightActor : ReceivePersistentActor
     /// <summary>A fight whose journal cannot be read starts again from its rows: nothing is replayed.</summary>
     public override Recovery Recovery => _fallback ? Recovery.None : Recovery.Default;
 
+    protected override void PreStart()
+    {
+        FightActorCensus.Started(Context.System, PersistenceId);
+        base.PreStart();
+    }
+
     protected override void PostStop()
     {
+        FightActorCensus.Stopped(Context.System, PersistenceId);
         _syncTimer?.Cancel();
         _deleteTimer?.Cancel();
         _cts.Cancel();
@@ -140,7 +148,12 @@ public sealed partial class FightActor : ReceivePersistentActor
         {
             _parent.Tell(new FightLoadFailed(_combatId));
             Context.Stop(Self);
+            return;
         }
+
+        // A refused change may have been rows an add stored: compare with the rows again, soon.
+        _reconcilePending = true;
+        ScheduleSync(_svc.Timings.RetryDelay);
     }
 
     // ---- start and recovery ----
@@ -225,7 +238,9 @@ public sealed partial class FightActor : ReceivePersistentActor
     }
 
     // Order: persist, apply, reply, announce, mark dirty. A journal that refuses leaves the state as it was.
-    private void Store(FightChanged change, IActorRef? replyTo)
+    // announce is false where the pages were told already by whoever stored the rows (an add), and a read after that
+    // announcement queues behind the add, so it sees the fighters.
+    private void Store(FightChanged change, IActorRef? replyTo, bool announce = true)
     {
         _persistSender = replyTo;
         Persist(change, stored =>
@@ -233,7 +248,7 @@ public sealed partial class FightActor : ReceivePersistentActor
             _persistSender = null;
             _state = FightRules.Apply(_state!, stored);
             replyTo?.Tell(new FightReply(FightRefusal.None, _state));
-            _svc.Live.CampaignChanged(_campaignId, CampaignPart.Combat);
+            if (announce) _svc.Live.CampaignChanged(_campaignId, CampaignPart.Combat);
             MarkDirty(stored);
             if (LastSequenceNr % SnapshotEvery == 0) SaveSnapshot(_state);
         });
@@ -338,9 +353,11 @@ public sealed partial class FightActor : ReceivePersistentActor
     private async Task ReconcileAsync()
     {
         if (_ended || _state is null) return;
+        var wasPending = _reconcilePending;
         var (outcome, change) = await CompareAsync();
         if (outcome == Outcome.Gone) Gone();
-        else if (change is not null) Store(change, null);
+        // Rows that came in late (a retry) were announced when they were stored, and nobody has read them since.
+        else if (change is not null) Store(change, null, announce: wasPending);
     }
 
     // ---- adding and ending ----
@@ -402,7 +419,7 @@ public sealed partial class FightActor : ReceivePersistentActor
                 break;
             default:
                 if (change is null) sender.Tell(new FightReply(FightRefusal.None, _state));
-                else Store(change, sender);
+                else Store(change, sender, announce: false);
                 break;
         }
     }
@@ -428,15 +445,35 @@ public sealed partial class FightActor : ReceivePersistentActor
             return;
         }
 
-        IReadOnlyList<string> notSaved;
+        var notSaved = _endNotSaved ?? [];
         try
         {
-            using (var scope = _svc.Scopes.CreateScope())
-            using (_svc.Session.RunAsUser(m.Caller.UserId))
-                notSaved = await scope.ServiceProvider.GetRequiredService<CombatService>()
-                    .EndCombatAsync(_combatId, _campaignId, m.Caller.UserId, m.ApprovedHp);
-            if (await _svc.Combats.LoadFightAsync(_combatId, _cts.Token) is not null)
-                throw new InvalidOperationException("The fight is still running after it was ended.");
+            // A fight whose row is no longer Active was ended by an earlier try that failed after it: do not run the end
+            // again (it would refuse every hero's HP), finish it.
+            if (await _svc.Combats.LoadFightAsync(_combatId, _cts.Token) is null)
+            {
+                LogEndedEarlier(_log, _combatId);
+            }
+            else
+            {
+                try
+                {
+                    using var scope = _svc.Scopes.CreateScope();
+                    using var user = _svc.Session.RunAsUser(m.Caller.UserId);
+                    notSaved = await scope.ServiceProvider.GetRequiredService<CombatService>()
+                        .EndCombatAsync(_combatId, _campaignId, m.Caller.UserId, m.ApprovedHp);
+                }
+                catch (Exception ex) when (!_cts.IsCancellationRequested)
+                {
+                    // It may have gone through before it failed (the log entry comes last).
+                    _endNotSaved = (ex as CombatLogFailedException)?.NotSaved;
+                    if (await _svc.Combats.LoadFightAsync(_combatId, _cts.Token) is not null) throw;
+                    notSaved = _endNotSaved ?? [];
+                    LogEndLogMissing(_log, _combatId);
+                }
+                if (await _svc.Combats.LoadFightAsync(_combatId, _cts.Token) is not null)
+                    throw new InvalidOperationException("The fight is still running after it was ended.");
+            }
         }
         catch (Exception ex) when (!_cts.IsCancellationRequested)
         {
@@ -498,7 +535,7 @@ public sealed partial class FightActor : ReceivePersistentActor
     private void Finished()
     {
         _deleteTimer?.Cancel();
-        FightJournal.PurgeAsync(_svc.JournalConnection, PersistenceId, CancellationToken.None)
+        FightJournal.PurgeAsync(_svc.JournalConnection, [PersistenceId], CancellationToken.None)
             .ContinueWith(t => new Purged(t.Exception?.GetBaseException()), TaskScheduler.Default)
             .PipeTo(Self);
     }
@@ -528,6 +565,12 @@ public sealed partial class FightActor : ReceivePersistentActor
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Adding to fight {CombatId} failed")]
     private static partial void LogAddFailed(ILogger logger, long combatId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Fight {CombatId} was ended but its log entry could not be written; it is finished as ended")]
+    private static partial void LogEndLogMissing(ILogger logger, long combatId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Fight {CombatId} was already ended by an earlier try; it is finished as ended")]
+    private static partial void LogEndedEarlier(ILogger logger, long combatId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Ending fight {CombatId} failed; the fight goes on")]
     private static partial void LogEndFailed(ILogger logger, long combatId, Exception ex);

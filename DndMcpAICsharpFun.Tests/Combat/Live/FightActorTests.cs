@@ -240,4 +240,76 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         (await fight.FightAsync()).Fighters.Single().CurrentHp.Should().Be(30);
         (await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, -5))).State!.Fighters.Single().CurrentHp.Should().Be(25);
     }
+
+    [Fact]
+    public async Task A_second_start_answers_AlreadyRunning()
+    {
+        long combatId;
+        await using (var first = await FightHarness.StartAsync(pg, _campaign))
+        {
+            combatId = (await first.StartFightAsync()).State!.CombatId;
+            var again = await first.StartFightAsync("Another");
+            again.Refusal.Should().Be(FightRefusal.AlreadyRunning);
+            again.State.Should().BeNull();
+            await first.StopAsync();
+        }
+
+        // After a restart the table has no fight actor yet and finds the running fight in the tables.
+        await using var second = await FightHarness.StartAsync(pg, _campaign);
+        (await second.StartFightAsync("Another")).Refusal.Should().Be(FightRefusal.AlreadyRunning);
+        (await second.FightAsync()).CombatId.Should().Be(combatId);
+        await using var db = pg.NewContext();
+        db.Combats.Count(c => c.CampaignId == _campaign).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Monsters_and_fighters_arrive_with_their_hidden_flag_and_player_name()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+
+        var goblin = new DndMcpAICsharpFun.Features.Encounters.MonsterRef("goblin", "Goblin", 0.25, 50, 2, 7, null, 15);
+        var monsters = await fight.AskAsync<FightReply>(new AddMonsters(_campaign, FightHarness.Dm, [goblin, goblin], false, true));
+        var stranger = await fight.AskAsync<FightReply>(
+            new AddFighter(_campaign, FightHarness.Dm, "Cloaked figure", 12, false, "  A stranger ", true));
+        var friend = await fight.AskAsync<FightReply>(new AddFighter(_campaign, FightHarness.Dm, "Pip", 8, true, null, false));
+
+        var state = friend.State!;
+        state.Fighters.Should().HaveCount(4);
+        var hiddenGoblins = state.Fighters.Where(f => f.Name.StartsWith("Goblin")).ToList();
+        hiddenGoblins.Should().HaveCount(2).And.OnlyContain(f => f.Hidden && f.MaxHp == 7 && f.Ac == 15 && !f.IsPlayer && f.PlayerName == null);
+        var cloaked = Named(state, "Cloaked figure");
+        cloaked.Hidden.Should().BeTrue();
+        cloaked.PlayerName.Should().Be("A stranger");
+        var pip = Named(state, "Pip");
+        pip.Hidden.Should().BeFalse();
+        pip.IsPlayer.Should().BeTrue();
+        pip.PlayerName.Should().BeNull();
+        monsters.State!.Fighters.Should().HaveCount(2);
+        stranger.State!.Fighters.Should().HaveCount(3);
+
+        var rows = await fight.RowsAsync(combatId);
+        rows.Count(r => r.Hidden).Should().Be(3);
+        rows.Single(r => r.Name == "Cloaked figure").PlayerName.Should().Be("A stranger");
+    }
+
+    [Fact]
+    public async Task A_change_sent_during_an_add_waits_for_it_and_counts()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        await fight.StartFightAsync();
+        var goblin = Named((await fight.AddFighterAsync("Goblin", 30)).State!, "Goblin");
+
+        fight.Probe.SlowNext(t => t.StartsWith("INSERT", StringComparison.OrdinalIgnoreCase) && t.Contains("\"Combatants\""));
+        var add = fight.AddFighterAsync("Orc", 60);
+        await fight.Probe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        var hit = await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, -4));
+        var added = await add;
+
+        added.State!.Fighters.Select(f => f.Name).Should().BeEquivalentTo("Goblin", "Orc");
+        hit.Refusal.Should().Be(FightRefusal.None);
+        hit.State!.Fighters.Select(f => f.Name).Should().BeEquivalentTo(["Goblin", "Orc"], "the change was applied after the add");
+        Named(hit.State, "Goblin").CurrentHp.Should().Be(26);
+        Named(await fight.FightAsync(), "Orc").MaxHp.Should().Be(60);
+    }
 }

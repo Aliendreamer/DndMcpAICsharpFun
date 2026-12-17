@@ -185,4 +185,69 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         (await fight.CountAsync("snapshot", persistenceId)).Should().Be(0);
         (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
     }
+
+    // Three fights each with a journal, then the host goes away; the ended one and the missing one are the leftovers.
+    private async Task<(long Running, long Ended, long Missing)> LeaveJournalsAsync()
+    {
+        var campaignB = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var campaignC = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await using var first = await FightHarness.StartAsync(pg, _campaign, NeverSyncs);
+        var ids = new List<long>();
+        foreach (var campaign in new[] { _campaign, campaignB, campaignC })
+        {
+            var started = await first.AskAsync<FightReply>(new StartFight(campaign, FightHarness.Dm, "Fight", DndMcpAICsharpFun.Domain.DndVersion.Edition2014));
+            ids.Add(started.State!.CombatId);
+            await first.AskAsync<FightReply>(new AddFighter(campaign, FightHarness.Dm, "Goblin", 20, false, null, false));
+        }
+        await first.StopAsync();
+
+        // The app died after the end was stored but before the journal was purged; the campaign vanished with no actor.
+        await first.ExecuteAsync($"UPDATE \"Combats\" SET \"Status\" = 'Ended' WHERE \"Id\" = {ids[1]}");
+        await first.ExecuteAsync($"DELETE FROM \"Combats\" WHERE \"Id\" = {ids[2]}");
+        // Snapshots too, and the persistence ids of others, which must stay.
+        foreach (var id in new[] { ids[0], ids[1], ids[2] })
+            await first.ExecuteAsync(
+                $"INSERT INTO akka.snapshot (persistence_id, sequence_number, created, snapshot, manifest, serializer_id) VALUES ('fight-{id}', 1, 0, '\\x00', 'x', 1)");
+        foreach (var other in new[] { "other-1", "fight-abc", "fight-7-x" })
+            await first.ExecuteAsync(
+                $"INSERT INTO akka.journal (persistence_id, sequence_number, deleted, created, manifest, message, identifier, writer_uuid) " +
+                $"SELECT '{other}', sequence_number, deleted, created, manifest, message, identifier, writer_uuid FROM akka.journal WHERE persistence_id = 'fight-{ids[0]}' LIMIT 1");
+        return (ids[0], ids[1], ids[2]);
+    }
+
+    [Fact]
+    public async Task Journals_of_fights_that_are_over_are_removed_at_startup_and_the_running_one_keeps_its_own()
+    {
+        var (running, ended, missing) = await LeaveJournalsAsync();
+
+        await using var second = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+
+        await Wait.UntilAsync(async () =>
+            await second.CountAsync("journal", $"fight-{ended}") == 0 && await second.CountAsync("journal", $"fight-{missing}") == 0
+            && await second.CountAsync("snapshot", $"fight-{ended}") == 0 && await second.CountAsync("snapshot", $"fight-{missing}") == 0,
+            "the journals of the ended and the missing fight to go");
+        (await second.CountAsync("journal", $"fight-{running}")).Should().BeGreaterThan(1);
+        (await second.CountAsync("snapshot", $"fight-{running}")).Should().Be(1, "a running fight keeps its snapshot");
+        foreach (var other in new[] { "other-1", "fight-abc", "fight-7-x" })
+            (await second.CountAsync("journal", other)).Should().Be(1, $"{other} is not ours to touch");
+
+        var state = await second.FightAsync();
+        state.CombatId.Should().Be(running);
+        state.Fighters.Select(f => f.Name).Should().Equal("Goblin");
+    }
+
+    [Fact]
+    public async Task A_cleanup_that_fails_is_logged_and_the_host_still_starts()
+    {
+        var (running, ended, _) = await LeaveJournalsAsync();
+
+        await using var second = await FightHarness.StartAsync(
+            pg, _campaign, FightHarness.Quick, probe => probe.RefuseWhen = t => t.Contains("FROM \"Combats\"") && t.Contains("ANY"));
+
+        await Wait.UntilAsync(
+            () => Task.FromResult(second.Logs.Items.Any(l => l.Level == LogLevel.Warning && l.Message.Contains("journals of fights that are over"))),
+            "the warning about the failed cleanup");
+        (await second.CountAsync("journal", $"fight-{ended}")).Should().BeGreaterThan(0);
+        (await second.CountAsync("journal", $"fight-{running}")).Should().BeGreaterThan(0);
+    }
 }

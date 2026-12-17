@@ -44,16 +44,46 @@ public sealed class CommandProbe : DbCommandInterceptor
 
     public volatile bool RefuseFightWrites;
 
+    /// <summary>Refuses (throws for) every command whose text matches; null lets all through.</summary>
+    public volatile Func<string, bool>? RefuseWhen;
+
+    /// <summary>A command that matches waits <see cref="SlowTime"/> after signalling <see cref="Entered"/> (then the filter is off).</summary>
+    public volatile Func<string, bool>? SlowWhen;
+
+    public TimeSpan SlowTime { get; set; } = TimeSpan.FromMilliseconds(800);
+
+    public TaskCompletionSource Entered { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Slows the next command that matches; <see cref="Entered"/> completes when it starts waiting.</summary>
+    public void SlowNext(Func<string, bool> when)
+    {
+        Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        SlowWhen = when;
+    }
+
+    private async ValueTask SeenAsync(DbCommand command)
+    {
+        Seen(command);
+        var text = command.CommandText.TrimStart();
+        if (SlowWhen is { } slow && slow(text))
+        {
+            SlowWhen = null;
+            Entered.TrySetResult();
+            await Task.Delay(SlowTime);
+        }
+    }
+
     private void Seen(DbCommand command)
     {
         Interlocked.Increment(ref _count);
         var text = command.CommandText.TrimStart();
         var write = text.StartsWith("UPDATE", StringComparison.OrdinalIgnoreCase)
                     || text.StartsWith("DELETE", StringComparison.OrdinalIgnoreCase);
-        if (RefuseFightWrites && write && (text.Contains("\"Combatants\"") || text.Contains("\"Combats\"")))
+        if ((RefuseFightWrites && write && (text.Contains("\"Combatants\"") || text.Contains("\"Combats\"")))
+            || RefuseWhen?.Invoke(text) == true)
         {
             Interlocked.Increment(ref _refused);
-            throw new InvalidOperationException("The database refused the write.");
+            throw new InvalidOperationException("The database refused the command.");
         }
     }
 
@@ -63,11 +93,11 @@ public sealed class CommandProbe : DbCommandInterceptor
         return result;
     }
 
-    public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+    public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
         DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
     {
-        Seen(command);
-        return new(result);
+        await SeenAsync(command);
+        return result;
     }
 
     public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
@@ -76,11 +106,11 @@ public sealed class CommandProbe : DbCommandInterceptor
         return result;
     }
 
-    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+    public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
         DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
     {
-        Seen(command);
-        return new(result);
+        await SeenAsync(command);
+        return result;
     }
 
     public override InterceptionResult<object> ScalarExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<object> result)
@@ -113,12 +143,18 @@ public sealed class RecordingAnnouncer : ILiveAnnouncer
 
     public Func<long>? AtAnnounce { get; set; }
 
+    /// <summary>Called on the announcing thread: start work, never wait inside it.</summary>
+    public Action<CampaignPart>? OnAnnounce { get; set; }
+
     public IReadOnlyList<(long CampaignId, CampaignPart Part, long Seen)> Items => _items.ToArray();
 
     public void Clear() => _items.Clear();
 
-    public void CampaignChanged(long campaignId, CampaignPart part, long? itemId = null) =>
+    public void CampaignChanged(long campaignId, CampaignPart part, long? itemId = null)
+    {
         _items.Enqueue((campaignId, part, AtAnnounce?.Invoke() ?? 0));
+        OnAnnounce?.Invoke(part);
+    }
 
     public void InvitesChanged(long userId)
     {
@@ -188,9 +224,11 @@ public sealed class FightHarness : IAsyncDisposable
     public static FightTimings Quick { get; } = new(
         TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(300), TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(10));
 
-    public static async Task<FightHarness> StartAsync(PostgresFixture pg, long campaignId, FightTimings? timings = null)
+    public static async Task<FightHarness> StartAsync(
+        PostgresFixture pg, long campaignId, FightTimings? timings = null, Action<CommandProbe>? configure = null)
     {
         var harness = new FightHarness(pg, campaignId, timings ?? FightTimings.Default);
+        configure?.Invoke(harness.Probe);
         await harness._host.StartAsync(TestContext.Current.CancellationToken);
         return harness;
     }

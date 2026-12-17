@@ -28,10 +28,15 @@ public sealed partial class TableActor : ReceiveActor
     private readonly ILogger _log;
     private readonly List<(object Message, IActorRef Sender)> _waiting = [];
 
+    // While the fight is over but its actor still lives (it purges the journal), messages wait here; the actor must be
+    // gone before anything starts a new one, and a new start must not be answered by the old fight.
+    private readonly List<(object Message, IActorRef Sender)> _held = [];
+
+    private bool _closing;
+
     private IActorRef? _child;
     private long _childCombatId;
     private bool _starting;
-    private bool _gone;
     private bool _useRows;
     private bool _retiring;
     private int _generation;
@@ -58,7 +63,7 @@ public sealed partial class TableActor : ReceiveActor
         {
             _retiring = true;
             if (_child is null) Context.Stop(Self);
-            else _child.Tell(new FightActor.StopIdle());
+            else if (!_starting) _child.Tell(new FightActor.StopIdle()); // while starting: after what waits (see Ready)
         });
     }
 
@@ -70,6 +75,12 @@ public sealed partial class TableActor : ReceiveActor
             if (message is StartFight { Caller: var caller } && !FightRules.IsDm(caller))
             {
                 Reply(message, sender, FightRefusal.NotAllowed);
+                return;
+            }
+
+            if (_closing)
+            {
+                if (message is not CampaignRowsChanged) _held.Add((message, sender));
                 return;
             }
 
@@ -130,7 +141,6 @@ public sealed partial class TableActor : ReceiveActor
     private void Spawn(long combatId)
     {
         _childCombatId = combatId;
-        _gone = false;
         var fromRows = _useRows;
         _useRows = false;
         _child = Context.ActorOf(
@@ -147,17 +157,16 @@ public sealed partial class TableActor : ReceiveActor
         var waiting = _waiting.ToArray();
         _waiting.Clear();
         foreach (var (message, sender) in waiting) Pass(message, sender);
+        if (_retiring) _child!.Tell(new FightActor.StopIdle());
     }
 
-    // The fight ended or vanished: whoever waited learns there is none.
+    // The fight ended or vanished: what waited, and whatever comes until its actor is gone, is handled afresh then.
     private void FightOver()
     {
-        _gone = true;
         _starting = false;
-        var waiting = _waiting.ToArray();
+        _closing = true;
+        _held.AddRange(_waiting.Where(w => w.Message is not CampaignRowsChanged));
         _waiting.Clear();
-        foreach (var (message, sender) in waiting)
-            if (message is not CampaignRowsChanged) Reply(message, sender, FightRefusal.NoFight);
     }
 
     private void ChildStopped(IActorRef stopped)
@@ -165,7 +174,19 @@ public sealed partial class TableActor : ReceiveActor
         if (!stopped.Equals(_child)) return;
         _child = null;
 
-        if (_starting && !_gone)
+        if (_closing)
+        {
+            _closing = false;
+            var held = _held.ToArray();
+            _held.Clear();
+            // A retiring table hands them on: the parent holds them until this table is gone, then gives them a new one.
+            foreach (var (message, sender) in held)
+            {
+                if (_retiring) Context.Parent.Tell(message, sender);
+                else Self.Tell(message, sender);
+            }
+        }
+        else if (_starting)
         {
             if (_useRows)
             {
@@ -173,11 +194,13 @@ public sealed partial class TableActor : ReceiveActor
                 Spawn(_childCombatId);
                 return;
             }
-            _starting = false;
             var waiting = _waiting.ToArray();
             _waiting.Clear();
-            foreach (var (_, sender) in waiting)
-                sender.Tell(new Status.Failure(new InvalidOperationException("The fight could not be started.")));
+            foreach (var (message, sender) in waiting)
+            {
+                if (_retiring) Context.Parent.Tell(message, sender);
+                else sender.Tell(new Status.Failure(new InvalidOperationException("The fight could not be started.")));
+            }
         }
         _starting = false;
         if (_retiring) Context.Stop(Self);

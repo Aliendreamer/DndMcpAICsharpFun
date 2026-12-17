@@ -1,26 +1,82 @@
+using System.Text.RegularExpressions;
+
+using DndMcpAICsharpFun.Extensions;
+
 using Npgsql;
 
 namespace DndMcpAICsharpFun.Features.Combat.Live;
 
 /// <summary>
-/// Removes what Akka's own delete leaves behind: the journal keeps the last deleted event (marked, with its payload) so
-/// sequence numbers are never reused. A fight that is over has no use for that, and the payload holds its secrets.
+/// Where a fight's journal lives, and the removal of what Akka's own delete leaves behind: the journal keeps the last
+/// deleted event (marked, with its payload) so sequence numbers are never reused. A fight that is over has no use for
+/// that, and the payload holds its secrets.
 /// </summary>
-public static class FightJournal
+public static partial class FightJournal
 {
-    // The tables Akka.Persistence.Sql creates in the akka schema.
-    private const string Journal = "akka.journal";
-    private const string Snapshots = "akka.snapshot";
+    /// <summary>The tables Akka.Persistence.Sql creates in <see cref="AkkaExtensions.PersistenceSchema"/>.</summary>
+    public const string JournalTable = "journal";
 
-    public static async Task PurgeAsync(string connectionString, string persistenceId, CancellationToken ct)
+    public const string SnapshotTable = "snapshot";
+
+    private const string Prefix = "fight-";
+
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+    private static string[] Tables => [JournalTable, SnapshotTable];
+
+    public static string PersistenceIdOf(long combatId) => $"{Prefix}{combatId}";
+
+    [GeneratedRegex(@"^fight-(\d+)$")]
+    private static partial Regex FightId();
+
+    /// <summary>The fight id of a persistence id of ours, or null for anyone else's (they are never touched).</summary>
+    public static long? CombatIdOf(string persistenceId) =>
+        FightId().Match(persistenceId) is { Success: true } m && long.TryParse(m.Groups[1].Value, out var id) ? id : null;
+
+    /// <summary>Removes every journal and snapshot row of the given persistence ids. Fails after <see cref="Timeout"/>.</summary>
+    public static async Task PurgeAsync(string connectionString, IReadOnlyCollection<string> persistenceIds, CancellationToken ct)
     {
+        if (persistenceIds.Count == 0) return;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(Timeout);
         await using var conn = new NpgsqlConnection(connectionString);
-        await conn.OpenAsync(ct);
-        foreach (var table in new[] { Journal, Snapshots })
+        await conn.OpenAsync(limit.Token);
+        foreach (var table in Tables)
         {
-            await using var cmd = new NpgsqlCommand($"DELETE FROM {table} WHERE persistence_id = @id", conn);
-            cmd.Parameters.AddWithValue("id", persistenceId);
-            await cmd.ExecuteNonQueryAsync(ct);
+            await using var cmd = new NpgsqlCommand(
+                $"DELETE FROM {AkkaExtensions.PersistenceSchema}.{table} WHERE persistence_id = ANY(@ids)", conn)
+            {
+                CommandTimeout = (int)Timeout.TotalSeconds,
+            };
+            cmd.Parameters.AddWithValue("ids", persistenceIds.ToArray());
+            await cmd.ExecuteNonQueryAsync(limit.Token);
         }
+    }
+
+    /// <summary>The fight ids that have journal or snapshot rows. Empty while Akka has not made its tables yet.</summary>
+    public static async Task<IReadOnlyList<long>> FightIdsAsync(string connectionString, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(Timeout);
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(limit.Token);
+        var ids = new HashSet<long>();
+        foreach (var table in Tables)
+        {
+            var name = $"{AkkaExtensions.PersistenceSchema}.{table}";
+            await using var exists = new NpgsqlCommand("SELECT to_regclass(@name) IS NOT NULL", conn);
+            exists.Parameters.AddWithValue("name", name);
+            if (!(bool)(await exists.ExecuteScalarAsync(limit.Token))!) continue;
+
+            await using var cmd = new NpgsqlCommand(
+                $"SELECT DISTINCT persistence_id FROM {name} WHERE persistence_id LIKE '{Prefix}%'", conn)
+            {
+                CommandTimeout = (int)Timeout.TotalSeconds,
+            };
+            await using var reader = await cmd.ExecuteReaderAsync(limit.Token);
+            while (await reader.ReadAsync(limit.Token))
+                if (CombatIdOf(reader.GetString(0)) is { } id) ids.Add(id);
+        }
+        return ids.ToList();
     }
 }

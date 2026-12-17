@@ -51,6 +51,8 @@ internal static class AkkaExtensions
             configure?.Invoke(akka, sp);
         });
         services.AddSingleton<ITableNotifier, TableNotifier>();
+        // After the actor system's own hosted service, so its tables exist; it does not hold the start.
+        services.AddHostedService<FightJournalCleanup>();
         return services;
     }
 }
