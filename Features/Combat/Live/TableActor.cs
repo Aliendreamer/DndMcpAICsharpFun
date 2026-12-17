@@ -12,7 +12,8 @@ public sealed record FightReady(long CombatId);
 
 public sealed record FightGone(long CombatId);
 
-public sealed record FightRecoveryFailed(long CombatId);
+/// <summary>Unreadable: the stored data cannot be deserialized, so the fight starts from its rows. Otherwise the journal stays.</summary>
+public sealed record FightRecoveryFailed(long CombatId, bool Unreadable);
 
 public sealed record FightLoadFailed(long CombatId);
 
@@ -51,7 +52,7 @@ public sealed partial class TableActor : ReceiveActor
         ReceiveAsync<ITableMessage>(HandleAsync);
         Receive<FightReady>(_ => Ready());
         Receive<FightGone>(_ => FightOver());
-        Receive<FightRecoveryFailed>(_ => _useRows = true);
+        Receive<FightRecoveryFailed>(m => _useRows = m.Unreadable);
         Receive<FightLoadFailed>(_ => { });
         Receive<Terminated>(t => ChildStopped(t.ActorRef));
         Receive<ReceiveTimeout>(_ =>

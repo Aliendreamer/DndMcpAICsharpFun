@@ -123,8 +123,13 @@ public sealed partial class FightActor : ReceivePersistentActor
 
     protected override void OnRecoveryFailure(Exception reason, object? message = null)
     {
-        LogJournalUnreadable(_log, _combatId, reason);
-        _parent.Tell(new FightRecoveryFailed(_combatId));
+        // Only data that cannot be deserialized sends the fight back to its rows. A failed read (connection, timeout,
+        // open circuit) leaves the journal alone: the table answers the waiting senders with a failure and recovers again
+        // on the next message.
+        var unreadable = JournalFailure.IsUnreadableData(reason);
+        if (unreadable) LogJournalUnreadable(_log, _combatId, reason);
+        else LogJournalReadFailed(_log, _combatId, reason);
+        _parent.Tell(new FightRecoveryFailed(_combatId, unreadable));
     }
 
     protected override void OnPersistFailure(Exception cause, object @event, long sequenceNr)
@@ -553,6 +558,9 @@ public sealed partial class FightActor : ReceivePersistentActor
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The journal of fight {CombatId} cannot be read; it starts again from its rows")]
     private static partial void LogJournalUnreadable(ILogger logger, long combatId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The journal of fight {CombatId} could not be read just now; it is kept and read again on the next message")]
+    private static partial void LogJournalReadFailed(ILogger logger, long combatId, Exception ex);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Fight {CombatId} could not be loaded from its rows")]
     private static partial void LogLoadFailed(ILogger logger, long combatId, Exception ex);

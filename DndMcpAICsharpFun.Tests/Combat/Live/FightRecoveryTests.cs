@@ -167,6 +167,62 @@ public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         (await third.FightAsync()).Fighters.Single().CurrentHp.Should().Be(17, "the journal was replaced, so the next restart reads it");
     }
 
+    // The journal is read with the app login; taking its right to read away is a read that fails, giving it back is a read that works.
+    private const string JournalRead = "akka.journal";
+
+    [Fact]
+    public async Task A_journal_that_cannot_be_read_for_a_moment_is_kept_and_read_again_on_the_next_message()
+    {
+        long combatId;
+        await using (var first = await FightHarness.StartAsync(pg, _campaign, NeverSyncs))
+        {
+            combatId = (await first.StartFightAsync()).State!.CombatId;
+            var goblinId = Named((await first.AddFighterAsync("Goblin", 30, hidden: true)).State!, "Goblin").Id;
+            await first.DoAsync(FightHarness.Dm, new AdjustHp(goblinId, -8));
+            (await first.RowsAsync(combatId)).Single().CurrentHp.Should().Be(30, "the tables had no time to follow");
+            await first.StopAsync();
+        }
+        var persistenceId = $"fight-{combatId}";
+
+        await using var second = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+        var journalRows = await second.CountAsync("journal", persistenceId);
+        await second.ExecuteAsync($"REVOKE SELECT ON {JournalRead} FROM {PostgresFixture.AppRole}");
+        try
+        {
+            var failing = () => second.GetAsync();
+            await failing.Should().ThrowAsync<Exception>("a read that fails is answered with a failure, not with a fight made from the rows");
+            (await second.CountAsync("journal", persistenceId)).Should().Be(journalRows, "a failed read must not clear the journal");
+        }
+        finally
+        {
+            await second.ExecuteAsync($"GRANT SELECT ON {JournalRead} TO {PostgresFixture.AppRole}");
+        }
+
+        var goblin = (await second.FightAsync()).Fighters.Single();
+        goblin.CurrentHp.Should().Be(22, "the confirmed hit was in the journal, not yet in the rows");
+        goblin.Hidden.Should().BeTrue();
+        second.Logs.Items.Should().NotContain(l => l.Message.Contains("starts again from its rows"));
+    }
+
+    [Fact]
+    public async Task A_final_sync_that_fails_loses_nothing_because_the_journal_holds_the_change()
+    {
+        long combatId;
+        await using (var first = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick, probe => probe.RefuseFightWrites = true))
+        {
+            combatId = (await first.StartFightAsync()).State!.CombatId;
+            var goblinId = Named((await first.AddFighterAsync("Goblin", 30, hidden: true)).State!, "Goblin").Id;
+            await first.DoAsync(FightHarness.Dm, new AdjustHp(goblinId, -8));
+            await first.StopAsync();
+            (await first.RowsAsync(combatId)).Single().CurrentHp.Should().Be(30, "every write to the tables was refused");
+        }
+
+        await using var second = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+        var goblin = (await second.FightAsync()).Fighters.Single();
+        goblin.CurrentHp.Should().Be(22);
+        goblin.Hidden.Should().BeTrue();
+    }
+
     [Fact]
     public async Task The_journal_is_empty_after_the_fight_ends()
     {
