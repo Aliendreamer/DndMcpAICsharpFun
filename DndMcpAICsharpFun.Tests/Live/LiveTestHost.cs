@@ -4,6 +4,7 @@ using System.Threading.Channels;
 
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -110,6 +111,7 @@ public sealed class LiveTestHost : IAsyncDisposable
                         new UserRepository(new TestDb(pg), TimeProvider.System), new FusionCache(new FusionCacheOptions()));
                     s.AddSingleton<ILiveAccessCheck>(Access);
                     s.AddSingleton<UserStatusCache>(Status);
+                    s.AddSingleton<ITableNotifier, NoTableNotifier>();
                     s.AddLiveUpdates();
                 })
                 .Configure(app =>
@@ -146,6 +148,14 @@ public sealed class LiveTestHost : IAsyncDisposable
     {
         await _host.StopAsync();
         _host.Dispose();
+    }
+}
+
+/// <summary>No table actors in the hub tests: the worker's tell goes nowhere.</summary>
+public sealed class NoTableNotifier : ITableNotifier
+{
+    public void CampaignRowsChanged(long campaignId)
+    {
     }
 }
 

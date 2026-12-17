@@ -1,7 +1,10 @@
+using Akka.Actor;
 using Akka.Hosting;
 using Akka.Hosting.Logging;
 using Akka.Persistence.Hosting;
 using Akka.Persistence.Sql.Hosting;
+
+using DndMcpAICsharpFun.Features.Combat.Live;
 
 using DndMcpAICsharpFun.Infrastructure.Postgres;
 
@@ -41,8 +44,13 @@ internal static class AkkaExtensions
                     providerName: ProviderName.PostgreSQL15,
                     schemaName: PersistenceSchema,
                     autoInitialize: true);
+            akka
+                .WithCustomSerializer(FightSerializer.SerializerName, FightSerializer.BoundTypes, system => new FightSerializer(system))
+                .WithActors((system, registry, _) =>
+                    registry.Register<TablesActor>(system.ActorOf(Props.Create(() => new TablesActor(sp)), "tables")));
             configure?.Invoke(akka, sp);
         });
+        services.AddSingleton<ITableNotifier, TableNotifier>();
         return services;
     }
 }

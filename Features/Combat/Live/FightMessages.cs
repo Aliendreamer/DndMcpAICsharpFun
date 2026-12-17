@@ -1,0 +1,51 @@
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Encounters;
+
+namespace DndMcpAICsharpFun.Features.Combat.Live;
+
+/// <summary>Every message to the table actors names its campaign; <see cref="TablesActor"/> routes on it.</summary>
+public interface ITableMessage
+{
+    long CampaignId { get; }
+}
+
+/// <summary>The running fight as it is now. Answers <see cref="FightReply"/>.</summary>
+public sealed record GetFight(long CampaignId) : ITableMessage;
+
+/// <summary>One change to the running fight. Answers <see cref="FightReply"/>.</summary>
+public sealed record ChangeFight(long CampaignId, FightCaller Caller, FightCommand Command) : ITableMessage;
+
+/// <summary>Starts a fight (DM only). Answers <see cref="FightReply"/>; <see cref="FightRefusal.AlreadyRunning"/> when one runs.</summary>
+public sealed record StartFight(long CampaignId, FightCaller Caller, string Name, DndVersion Edition) : ITableMessage;
+
+/// <summary>Adds the campaign's heroes that are not in the fight yet (DM only). Answers <see cref="FightReply"/>.</summary>
+public sealed record AddParty(long CampaignId, FightCaller Caller) : ITableMessage;
+
+public sealed record AddMonsters(
+    long CampaignId, FightCaller Caller, IReadOnlyList<MonsterRef> Monsters, bool RollHp, bool Hidden) : ITableMessage;
+
+public sealed record AddFighter(
+    long CampaignId, FightCaller Caller, string Name, int MaxHp, bool IsPlayer, string? PlayerName, bool Hidden) : ITableMessage;
+
+/// <summary>Saves the fight to the tables, ends it and forgets its journal (DM only). Answers <see cref="FightEnded"/>.</summary>
+public sealed record EndFight(long CampaignId, FightCaller Caller, IReadOnlyDictionary<long, int> ApprovedHp) : ITableMessage;
+
+/// <summary>Something outside the fight changed its rows (a hero left, the campaign went). No reply.</summary>
+public sealed record CampaignRowsChanged(long CampaignId) : ITableMessage;
+
+public sealed record FightReply(FightRefusal Refusal, FightState? State);
+
+public sealed record FightEnded(FightRefusal Refusal, IReadOnlyList<string> NotSaved);
+
+/// <summary>Tells the table actors that a campaign's rows changed outside the fight. Never starts an actor.</summary>
+public interface ITableNotifier
+{
+    void CampaignRowsChanged(long campaignId);
+}
+
+/// <summary>How long the fight actors wait; the defaults are the real values, tests shorten them.</summary>
+public sealed record FightTimings(TimeSpan SyncDelay, TimeSpan RetryDelay, TimeSpan Idle, TimeSpan DeleteWait)
+{
+    public static FightTimings Default { get; } = new(
+        TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(10));
+}

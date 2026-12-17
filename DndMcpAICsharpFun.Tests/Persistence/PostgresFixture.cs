@@ -102,6 +102,18 @@ public sealed class PostgresFixture : IAsyncLifetime
         await using var conn = new NpgsqlConnection(Container.GetConnectionString());
         await conn.OpenAsync();
         await _respawner.ResetAsync(conn);
+
+        // Akka's journal and snapshot tables (schema akka) are made by the first actor system that runs; clear what exists.
+        await using var akka = new NpgsqlCommand("""
+            DO $$
+            DECLARE t text;
+            BEGIN
+                FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'akka' LOOP
+                    EXECUTE format('TRUNCATE TABLE akka.%I', t);
+                END LOOP;
+            END $$;
+            """, conn);
+        await akka.ExecuteNonQueryAsync();
     }
 
     public async ValueTask DisposeAsync() => await Container.DisposeAsync();

@@ -1,0 +1,540 @@
+using Akka.Actor;
+using Akka.Persistence;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Live;
+
+namespace DndMcpAICsharpFun.Features.Combat.Live;
+
+/// <summary>
+/// The live copy of one running fight. A change is decided by <see cref="FightRules"/>, stored as one event in Akka's
+/// journal, then applied, answered and announced, in that order; the tables follow in the background. Slow work (the
+/// table sync, adding fighters, ending) keeps the mailbox, so nothing interleaves. Logs ids only: the state holds secrets.
+/// </summary>
+public sealed partial class FightActor : ReceivePersistentActor
+{
+    /// <summary>A snapshot is taken every this many events.</summary>
+    public const int SnapshotEvery = 100;
+
+    private sealed record SyncTick;
+    private sealed record Reconcile;
+    private sealed record LoadRows;
+    private sealed record DeleteTimeout;
+    private sealed record Purged(Exception? Failure);
+
+    /// <summary>Asks the fight to do a final sync and stop (the table is idle or retiring).</summary>
+    public sealed record StopIdle;
+
+    private static readonly FightCaller Internal = new(0, CampaignRole.Owner);
+
+    private readonly long _combatId;
+    private readonly long _campaignId;
+    private readonly FightServices _svc;
+    private readonly bool _fallback;
+    private readonly IActorRef _parent;
+    private readonly ILogger _log;
+    private readonly CancellationTokenSource _cts = new();
+    private readonly HashSet<long> _dirty = [];
+
+    private FightState? _state;
+    private bool _rowDirty;
+    private bool _reconcilePending;
+    private bool _ended;
+    private ICancelable? _syncTimer;
+    private ICancelable? _deleteTimer;
+    private IActorRef? _persistSender;
+    private int _deleteWait;
+    private Action? _afterDelete;
+
+    public FightActor(long combatId, long campaignId, FightServices svc, bool fallback)
+    {
+        _combatId = combatId;
+        _campaignId = campaignId;
+        _svc = svc;
+        _fallback = fallback;
+        _parent = Context.Parent;
+        _log = svc.Loggers.CreateLogger<FightActor>();
+        PersistenceId = $"fight-{combatId}";
+
+        Recover<SnapshotOffer>(o =>
+        {
+            if (o.Snapshot is FightState snapshot) _state = snapshot;
+        });
+        Recover<FightStarted>(e => _state = e.State);
+        Recover<FightChanged>(c =>
+        {
+            if (_state is not null) _state = FightRules.Apply(_state, c);
+        });
+        Recover<RecoveryCompleted>(_ => Recovered());
+
+        CommandAsync<LoadRows>(_ => LoadRowsAsync());
+        CommandAsync<SyncTick>(_ => SyncTickAsync());
+        CommandAsync<Reconcile>(_ => ReconcileAsync());
+        CommandAsync<CampaignRowsChanged>(_ => ReconcileAsync());
+        CommandAsync<StopIdle>(_ => StopIdleAsync());
+
+        Command<GetFight>(_ => Answer(r => r.Tell(new FightReply(FightRefusal.None, _state))));
+        Command<StartFight>(_ => Answer(r => r.Tell(new FightReply(FightRefusal.AlreadyRunning, null))));
+        Command<ChangeFight>(Change);
+        CommandAsync<AddParty>(m => AddAsync(m.Caller, service => service.DraftPartyAsync(_combatId, _campaignId, m.Caller.UserId)));
+        CommandAsync<AddMonsters>(m => AddAsync(m.Caller, service =>
+            service.DraftMonstersAsync(_combatId, _campaignId, m.Caller.UserId, m.Monsters, m.RollHp, m.Hidden)));
+        CommandAsync<AddFighter>(AddFighterAsync);
+        CommandAsync<EndFight>(EndAsync);
+
+        Command<DeleteMessagesSuccess>(_ => OneDeleted());
+        Command<DeleteMessagesFailure>(_ => { LogDeleteFailed(_log, _combatId); OneDeleted(); });
+        Command<DeleteSnapshotsSuccess>(_ => OneDeleted());
+        Command<DeleteSnapshotsFailure>(_ => { LogDeleteFailed(_log, _combatId); OneDeleted(); });
+        Command<DeleteTimeout>(_ =>
+        {
+            if (_deleteWait == 0) return;
+            LogDeleteFailed(_log, _combatId);
+            _deleteWait = 0;
+            Finished();
+        });
+        Command<Purged>(AfterPurge);
+        Command<SaveSnapshotSuccess>(_ => { });
+        Command<SaveSnapshotFailure>(_ => LogSnapshotFailed(_log, _combatId));
+    }
+
+    public override string PersistenceId { get; }
+
+    /// <summary>A fight whose journal cannot be read starts again from its rows: nothing is replayed.</summary>
+    public override Recovery Recovery => _fallback ? Recovery.None : Recovery.Default;
+
+    protected override void PostStop()
+    {
+        _syncTimer?.Cancel();
+        _deleteTimer?.Cancel();
+        _cts.Cancel();
+        _cts.Dispose();
+        base.PostStop();
+    }
+
+    protected override void OnRecoveryFailure(Exception reason, object? message = null)
+    {
+        LogJournalUnreadable(_log, _combatId, reason);
+        _parent.Tell(new FightRecoveryFailed(_combatId));
+    }
+
+    protected override void OnPersistFailure(Exception cause, object @event, long sequenceNr)
+    {
+        LogPersistFailed(_log, _combatId, cause);
+        Refused(cause);
+    }
+
+    protected override void OnPersistRejected(Exception cause, object @event, long sequenceNr)
+    {
+        LogPersistFailed(_log, _combatId, cause);
+        Refused(cause);
+    }
+
+    // The state stays as it was (it changes only in a persist handler); the caller is told.
+    private void Refused(Exception cause)
+    {
+        _persistSender?.Tell(new Status.Failure(cause));
+        _persistSender = null;
+        if (_state is null)
+        {
+            _parent.Tell(new FightLoadFailed(_combatId));
+            Context.Stop(Self);
+        }
+    }
+
+    // ---- start and recovery ----
+
+    private void Recovered()
+    {
+        if (_fallback)
+        {
+            StartDeleting(() => Self.Tell(new LoadRows()));
+            return;
+        }
+        if (_state is null)
+        {
+            Self.Tell(new LoadRows());
+            return;
+        }
+
+        // Everything the journal restored may be newer than the rows.
+        foreach (var f in _state.Fighters) _dirty.Add(f.Id);
+        foreach (var id in _state.RemovedIds) _dirty.Add(id);
+        _rowDirty = true;
+        ScheduleSync(_svc.Timings.SyncDelay);
+        Self.Tell(new Reconcile());
+        _parent.Tell(new FightReady(_combatId));
+    }
+
+    private async Task LoadRowsAsync()
+    {
+        FightState? rows;
+        try
+        {
+            rows = await _svc.Combats.LoadFightAsync(_combatId, _cts.Token);
+        }
+        catch (Exception ex) when (!_cts.IsCancellationRequested)
+        {
+            LogLoadFailed(_log, _combatId, ex);
+            _parent.Tell(new FightLoadFailed(_combatId));
+            Context.Stop(Self);
+            return;
+        }
+
+        if (rows is null)
+        {
+            Gone();
+            return;
+        }
+        Persist(new FightStarted(rows), started =>
+        {
+            _state = started.State;
+            _parent.Tell(new FightReady(_combatId));
+        });
+    }
+
+    // ---- reads and changes ----
+
+    // Replies at once; a fight that ended (or is not loaded) has nothing to show.
+    private void Answer(Action<IActorRef> reply)
+    {
+        if (_ended || _state is null) Sender.Tell(new FightReply(FightRefusal.NoFight, null));
+        else reply(Sender);
+    }
+
+    private void Change(ChangeFight m)
+    {
+        if (_ended || _state is null)
+        {
+            Sender.Tell(new FightReply(FightRefusal.NoFight, null));
+            return;
+        }
+        var (refusal, change) = FightRules.Decide(_state, m.Caller, m.Command);
+        if (refusal != FightRefusal.None)
+        {
+            Sender.Tell(new FightReply(refusal, null));
+            return;
+        }
+        if (change is null)
+        {
+            Sender.Tell(new FightReply(FightRefusal.None, _state));
+            return;
+        }
+        Store(change, Sender);
+    }
+
+    // Order: persist, apply, reply, announce, mark dirty. A journal that refuses leaves the state as it was.
+    private void Store(FightChanged change, IActorRef? replyTo)
+    {
+        _persistSender = replyTo;
+        Persist(change, stored =>
+        {
+            _persistSender = null;
+            _state = FightRules.Apply(_state!, stored);
+            replyTo?.Tell(new FightReply(FightRefusal.None, _state));
+            _svc.Live.CampaignChanged(_campaignId, CampaignPart.Combat);
+            MarkDirty(stored);
+            if (LastSequenceNr % SnapshotEvery == 0) SaveSnapshot(_state);
+        });
+    }
+
+    private void MarkDirty(FightChanged change)
+    {
+        if (change.Set is { } set) foreach (var f in set) _dirty.Add(f.Id);
+        if (change.Removed is { } removed) foreach (var id in removed) _dirty.Add(id);
+        _rowDirty = true;
+        ScheduleSync(_svc.Timings.SyncDelay);
+    }
+
+    // ---- the tables follow ----
+
+    private void ScheduleSync(TimeSpan delay)
+    {
+        if (_syncTimer is not null || _ended) return;
+        _syncTimer = Context.System.Scheduler.ScheduleTellOnceCancelable(delay, Self, new SyncTick(), Self);
+    }
+
+    private async Task SyncTickAsync()
+    {
+        _syncTimer = null;
+        if (_ended || _state is null) return;
+        if (_reconcilePending) await ReconcileAsync();
+        else await SyncAsync();
+    }
+
+    /// <summary>Writes what is dirty to the tables. False when it failed: it stays dirty and is tried again later.</summary>
+    private async Task<bool> SyncAsync()
+    {
+        _syncTimer?.Cancel();
+        _syncTimer = null;
+        if (_state is null || (_dirty.Count == 0 && !_rowDirty)) return true;
+
+        try
+        {
+            // The mailbox is held while this runs, so nothing became dirty meanwhile.
+            await _svc.Combats.SyncFightAsync(_state, _dirty.ToArray(), _cts.Token);
+            _dirty.Clear();
+            _rowDirty = false;
+            return true;
+        }
+        catch (Exception ex) when (!_cts.IsCancellationRequested)
+        {
+            LogSyncFailed(_log, _combatId, ex);
+            ScheduleSync(_svc.Timings.RetryDelay);
+            return false;
+        }
+    }
+
+    // ---- what changed outside the fight ----
+
+    private enum Outcome { Done, Failed, Gone }
+
+    // Finish the sync, then compare with the rows: fighters without a row are removed (the turn moves on), rows the fight
+    // does not know and did not remove are added. Stores one change; null change when nothing differs.
+    private async Task<(Outcome Outcome, FightChanged? Change)> CompareAsync()
+    {
+        if (_state is null) return (Outcome.Failed, null);
+        if (!await SyncAsync())
+        {
+            _reconcilePending = true;
+            return (Outcome.Failed, null);
+        }
+
+        FightState? rows;
+        try
+        {
+            rows = await _svc.Combats.LoadFightAsync(_combatId, _cts.Token);
+        }
+        catch (Exception ex) when (!_cts.IsCancellationRequested)
+        {
+            LogReconcileFailed(_log, _combatId, ex);
+            _reconcilePending = true;
+            ScheduleSync(_svc.Timings.RetryDelay);
+            return (Outcome.Failed, null);
+        }
+        if (rows is null) return (Outcome.Gone, null);
+
+        _reconcilePending = false;
+        var present = rows.Fighters.Select(f => f.Id).ToHashSet();
+        var gone = _state.Fighters.Where(f => !present.Contains(f.Id)).Select(f => f.Id).ToList();
+        var known = _state.Fighters.Select(f => f.Id).ToHashSet();
+        var added = rows.Fighters.Where(f => !known.Contains(f.Id) && !_state.RemovedIds.Contains(f.Id)).ToList();
+        if (gone.Count == 0 && added.Count == 0) return (Outcome.Done, null);
+
+        // Removing one at a time keeps the turn rule of a removal; the last turn marker wins.
+        var step = _state;
+        FightTurn? turn = null;
+        foreach (var id in gone)
+        {
+            var (_, change) = FightRules.Decide(step, Internal, new RemoveFighter(id));
+            if (change is null) continue;
+            step = FightRules.Apply(step, change);
+            turn = change.Turn ?? turn;
+        }
+        return (Outcome.Done, new FightChanged(added.Count > 0 ? added : null, gone.Count > 0 ? gone : null, turn, null));
+    }
+
+    private async Task ReconcileAsync()
+    {
+        if (_ended || _state is null) return;
+        var (outcome, change) = await CompareAsync();
+        if (outcome == Outcome.Gone) Gone();
+        else if (change is not null) Store(change, null);
+    }
+
+    // ---- adding and ending ----
+
+    private Task AddFighterAsync(AddFighter m)
+    {
+        var name = m.Name?.Trim() ?? "";
+        var playerName = string.IsNullOrWhiteSpace(m.PlayerName) ? null : m.PlayerName.Trim();
+        if (FightRules.IsDm(m.Caller)
+            && (name.Length is 0 or > FightRules.MaxPlayerNameLength || playerName is { Length: > FightRules.MaxPlayerNameLength }))
+        {
+            Sender.Tell(new FightReply(FightRefusal.Invalid, null));
+            return Task.CompletedTask;
+        }
+        return AddAsync(m.Caller, service =>
+            service.AddManualAsync(_combatId, _campaignId, m.Caller.UserId, name, Math.Max(0, m.MaxHp), null, m.IsPlayer, 0,
+                playerName, m.Hidden));
+    }
+
+    // Runs the add as the DM in its own scope, then brings the new rows into the fight before answering.
+    private async Task AddAsync(FightCaller caller, Func<CombatService, Task> add)
+    {
+        var sender = Sender;
+        if (_ended || _state is null)
+        {
+            sender.Tell(new FightReply(FightRefusal.NoFight, null));
+            return;
+        }
+        if (!FightRules.IsDm(caller))
+        {
+            sender.Tell(new FightReply(FightRefusal.NotAllowed, null));
+            return;
+        }
+
+        try
+        {
+            using var scope = _svc.Scopes.CreateScope();
+            using var user = _svc.Session.RunAsUser(caller.UserId);
+            await add(scope.ServiceProvider.GetRequiredService<CombatService>());
+        }
+        catch (Exception ex) when (!_cts.IsCancellationRequested)
+        {
+            LogAddFailed(_log, _combatId, ex);
+            _reconcilePending = true; // some rows may exist already
+            ScheduleSync(_svc.Timings.RetryDelay);
+            sender.Tell(new Status.Failure(ex));
+            return;
+        }
+
+        var (outcome, change) = await CompareAsync();
+        switch (outcome)
+        {
+            case Outcome.Gone:
+                sender.Tell(new FightReply(FightRefusal.NoFight, null));
+                Gone();
+                break;
+            case Outcome.Failed:
+                sender.Tell(new Status.Failure(new InvalidOperationException("The fight could not be refreshed from its rows; it will be tried again.")));
+                break;
+            default:
+                if (change is null) sender.Tell(new FightReply(FightRefusal.None, _state));
+                else Store(change, sender);
+                break;
+        }
+    }
+
+    private async Task EndAsync(EndFight m)
+    {
+        var sender = Sender;
+        if (_ended || _state is null)
+        {
+            sender.Tell(new FightEnded(FightRefusal.NoFight, []));
+            return;
+        }
+        if (!FightRules.IsDm(m.Caller))
+        {
+            sender.Tell(new FightEnded(FightRefusal.NotAllowed, []));
+            return;
+        }
+
+        // The save of the heroes' HP reads the rows, so they must be up to date; if they cannot be, the fight goes on.
+        if (!await SyncAsync())
+        {
+            sender.Tell(new Status.Failure(new InvalidOperationException("The fight could not be saved; it goes on.")));
+            return;
+        }
+
+        IReadOnlyList<string> notSaved;
+        try
+        {
+            using (var scope = _svc.Scopes.CreateScope())
+            using (_svc.Session.RunAsUser(m.Caller.UserId))
+                notSaved = await scope.ServiceProvider.GetRequiredService<CombatService>()
+                    .EndCombatAsync(_combatId, _campaignId, m.Caller.UserId, m.ApprovedHp);
+            if (await _svc.Combats.LoadFightAsync(_combatId, _cts.Token) is not null)
+                throw new InvalidOperationException("The fight is still running after it was ended.");
+        }
+        catch (Exception ex) when (!_cts.IsCancellationRequested)
+        {
+            LogEndFailed(_log, _combatId, ex);
+            sender.Tell(new Status.Failure(ex));
+            return;
+        }
+
+        Ended();
+        StartDeleting(() =>
+        {
+            sender.Tell(new FightEnded(FightRefusal.None, notSaved));
+            Context.Stop(Self);
+        });
+    }
+
+    private async Task StopIdleAsync()
+    {
+        if (!_ended) await SyncAsync();
+        Context.Stop(Self);
+    }
+
+    // The campaign or the fight is gone: nothing to follow, nothing to keep.
+    private void Gone()
+    {
+        Ended();
+        StartDeleting(() => Context.Stop(Self));
+    }
+
+    private void Ended()
+    {
+        _ended = true;
+        _dirty.Clear();
+        _rowDirty = false;
+        _syncTimer?.Cancel();
+        _syncTimer = null;
+        _parent.Tell(new FightGone(_combatId));
+    }
+
+    // ---- the journal of a fight that is over ----
+
+    // Waits for both confirmations; a failure is logged and the fight is over anyway.
+    private void StartDeleting(Action whenDone)
+    {
+        _afterDelete = whenDone;
+        _deleteWait = 2;
+        _deleteTimer = Context.System.Scheduler.ScheduleTellOnceCancelable(_svc.Timings.DeleteWait, Self, new DeleteTimeout(), Self);
+        DeleteMessages(long.MaxValue);
+        DeleteSnapshots(new SnapshotSelectionCriteria(long.MaxValue));
+    }
+
+    private void OneDeleted()
+    {
+        if (_deleteWait == 0) return;
+        if (--_deleteWait == 0) Finished();
+    }
+
+    // Akka keeps the last deleted event; it goes too, and then the fight is over.
+    private void Finished()
+    {
+        _deleteTimer?.Cancel();
+        FightJournal.PurgeAsync(_svc.JournalConnection, PersistenceId, CancellationToken.None)
+            .ContinueWith(t => new Purged(t.Exception?.GetBaseException()), TaskScheduler.Default)
+            .PipeTo(Self);
+    }
+
+    private void AfterPurge(Purged purged)
+    {
+        if (purged.Failure is not null) LogDeleteFailed(_log, _combatId);
+        var next = _afterDelete;
+        _afterDelete = null;
+        next?.Invoke();
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The journal of fight {CombatId} cannot be read; it starts again from its rows")]
+    private static partial void LogJournalUnreadable(ILogger logger, long combatId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Fight {CombatId} could not be loaded from its rows")]
+    private static partial void LogLoadFailed(ILogger logger, long combatId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The journal could not store a change of fight {CombatId}; it was refused")]
+    private static partial void LogPersistFailed(ILogger logger, long combatId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The tables could not be updated for fight {CombatId}; it is tried again")]
+    private static partial void LogSyncFailed(ILogger logger, long combatId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Fight {CombatId} could not be compared with its rows; it is tried again")]
+    private static partial void LogReconcileFailed(ILogger logger, long combatId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Adding to fight {CombatId} failed")]
+    private static partial void LogAddFailed(ILogger logger, long combatId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Ending fight {CombatId} failed; the fight goes on")]
+    private static partial void LogEndFailed(ILogger logger, long combatId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The journal or snapshots of the ended fight {CombatId} could not be deleted")]
+    private static partial void LogDeleteFailed(ILogger logger, long combatId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A snapshot of fight {CombatId} could not be saved")]
+    private static partial void LogSnapshotFailed(ILogger logger, long combatId);
+}

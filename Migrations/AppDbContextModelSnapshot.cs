@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215174631_SaveFightHp";
+    public override string LastMigrationId => "20261217142145_FightPlayerFields";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -908,12 +908,22 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("EndedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<bool>("FirstTurnPassed")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasColumnType("text");
 
                 b.Property<int>("Round")
                     .HasColumnType("integer");
+
+                b.Property<bool>("ShowAllToPlayers")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
 
                 b.Property<string>("Status")
                     .IsRequired()
@@ -961,6 +971,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<long?>("HeroId")
                     .HasColumnType("bigint");
 
+                b.Property<bool>("Hidden")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
+
                 b.Property<int>("InitiativeModifier")
                     .HasColumnType("integer");
 
@@ -976,6 +991,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasColumnType("text");
+
+                b.Property<string>("PlayerName")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
                 b.HasKey("Id");
 

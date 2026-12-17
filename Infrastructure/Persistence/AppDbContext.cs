@@ -319,6 +319,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Edition).HasConversion<string>();
             e.Property(x => x.Status).HasConversion<string>();
             e.Property(x => x.Name).IsRequired();
+            e.Property(x => x.ShowAllToPlayers).HasDefaultValue(false);
+            e.Property(x => x.FirstTurnPassed).HasDefaultValue(false);
             e.HasIndex(x => new { x.CampaignId, x.UserId, x.Status });
 
             // At most one Active combat per campaign, enforced at the DB (backstops StartAsync's
@@ -335,6 +337,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).IsRequired();
             e.Property(x => x.ConditionsJson).HasColumnType("text");
+            e.Property(x => x.PlayerName).HasMaxLength(100);
+            e.Property(x => x.Hidden).HasDefaultValue(false);
             e.Ignore(x => x.Conditions);
             e.HasIndex(x => x.CombatId);
             e.HasOne<Combat>()

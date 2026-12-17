@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Combat.Live;
 
 using Microsoft.AspNetCore.SignalR;
 
@@ -15,6 +16,7 @@ public sealed partial class LiveWorker(
     IHubContext<LiveHub> hub,
     ILiveAccessCheck access,
     UserStatusCache status,
+    ITableNotifier tables,
     TimeProvider time,
     ILogger<LiveWorker> log) : BackgroundService
 {
@@ -74,6 +76,10 @@ public sealed partial class LiveWorker(
                 await hub.Clients.Group(LiveConnections.UserGroup(invites.UserId)).SendAsync("invitesChanged", ct);
                 break;
             case CampaignChangedMessage changed:
+                // The fight actor learns first, then the pages; it never stops the delivery.
+                if (changed.Part is CampaignPart.Party or CampaignPart.Members or CampaignPart.Deleted)
+                    NotifyTables(changed.CampaignId, ct);
+
                 // Send first: a removed member still gets the message that tells their page about the removal.
                 // The access check runs even when the send failed, so a failed send never leaves a removed member in.
                 try
@@ -90,6 +96,18 @@ public sealed partial class LiveWorker(
                     foreach (var connection in connections.In(changed.CampaignId))
                         await RecheckAsync(connection, changed.CampaignId, ct);
                 break;
+        }
+    }
+
+    private void NotifyTables(long campaignId, CancellationToken ct)
+    {
+        try
+        {
+            tables.CampaignRowsChanged(campaignId);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            LogTablesNotFailed(log, campaignId, ex);
         }
     }
 
@@ -175,6 +193,9 @@ public sealed partial class LiveWorker(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A live update could not be delivered")]
     private static partial void LogDeliveryFailed(ILogger logger, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The fight actors of campaign {CampaignId} could not be told its rows changed; the pages are told anyway")]
+    private static partial void LogTablesNotFailed(ILogger logger, long campaignId, Exception ex);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The live connection status sweep failed")]
     private static partial void LogSweepFailed(ILogger logger, Exception ex);

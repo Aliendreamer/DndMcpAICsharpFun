@@ -1,7 +1,9 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -13,8 +15,96 @@ namespace DndMcpAICsharpFun.Features.Combat;
 /// Uses short-lived contexts from <see cref="IDbContextFactory{AppDbContext}"/> (Blazor-safe).
 /// </summary>
 public sealed class CombatRepository(
-    IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null)
+    IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null,
+    DbSessionContext? session = null)
 {
+    // ---- the live fight's background work: runs for no user, in quiet system mode ----
+
+    /// <summary>
+    /// Writes what changed in the live fight to the tables, in one transaction: the dirty fighters, the removed ones and the
+    /// fight row. Only updates and deletes, so a removed fighter is never brought back.
+    /// </summary>
+    public async Task SyncFightAsync(FightState state, IReadOnlyCollection<long> dirtyIds, CancellationToken ct)
+    {
+        using var _ = session?.EnterSystemMode("fight-sync", quiet: true);
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var combatId = state.CombatId;
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+            foreach (var fighter in state.Fighters.Where(f => dirtyIds.Contains(f.Id)))
+            {
+                var conditions = CombatantConditions.Serialize(fighter.Conditions);
+                await db.Combatants
+                    .Where(x => x.Id == fighter.Id && x.CombatId == combatId)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(x => x.InitiativeRoll, fighter.InitiativeRoll)
+                        .SetProperty(x => x.MaxHp, fighter.MaxHp)
+                        .SetProperty(x => x.CurrentHp, fighter.CurrentHp)
+                        .SetProperty(x => x.ConditionsJson, conditions)
+                        .SetProperty(x => x.AddedOrder, fighter.AddedOrder)
+                        .SetProperty(x => x.PlayerName, fighter.PlayerName)
+                        .SetProperty(x => x.Hidden, fighter.Hidden), ct);
+            }
+
+            var removed = state.RemovedIds.Where(dirtyIds.Contains).ToArray();
+            if (removed.Length > 0)
+                await db.Combatants
+                    .Where(x => x.CombatId == combatId && removed.Contains(x.Id))
+                    .ExecuteDeleteAsync(ct);
+
+            await db.Combats
+                .Where(c => c.Id == combatId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(c => c.Round, state.Round)
+                    .SetProperty(c => c.CurrentTurnCombatantId, state.CurrentTurnId)
+                    .SetProperty(c => c.FirstTurnPassed, state.FirstTurnPassed)
+                    .SetProperty(c => c.ShowAllToPlayers, state.ShowAll), ct);
+
+            await tx.CommitAsync(ct);
+        });
+    }
+
+    /// <summary>The running fight as its rows hold it; null when there is no such fight or it is no longer running.</summary>
+    public async Task<FightState?> LoadFightAsync(long combatId, CancellationToken ct)
+    {
+        using var _ = session?.EnterSystemMode("fight-load", quiet: true);
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var combat = await db.Combats.AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == combatId && c.Status == CombatStatus.Active, ct);
+        if (combat is null) return null;
+
+        var rows = await (from x in db.Combatants.AsNoTracking()
+                          where x.CombatId == combatId
+                          join h in db.Heroes.AsNoTracking() on x.HeroId equals h.Id into heroes
+                          from h in heroes.DefaultIfEmpty()
+                          select new { Row = x, OwnerId = h == null ? (long?)null : h.UserId }).ToListAsync(ct);
+
+        var fighters = rows
+            .Select(r => new Fighter(
+                r.Row.Id, r.Row.HeroId, r.OwnerId, r.Row.Name,
+                string.IsNullOrWhiteSpace(r.Row.PlayerName) ? null : r.Row.PlayerName, r.Row.Hidden, r.Row.IsPlayer,
+                r.Row.InitiativeRoll, r.Row.InitiativeModifier, r.Row.MaxHp, r.Row.CurrentHp, r.Row.Ac,
+                r.Row.Conditions, r.Row.AddedOrder))
+            .ToList();
+        return new FightState(
+            combat.Id, combat.CampaignId, combat.Name, combat.Edition, combat.Round, combat.CurrentTurnCombatantId,
+            combat.FirstTurnPassed, combat.ShowAllToPlayers, fighters, new HashSet<long>());
+    }
+
+    /// <summary>The id of the campaign's running fight, if any.</summary>
+    public async Task<long?> FindActiveIdAsync(long campaignId, CancellationToken ct)
+    {
+        using var _ = session?.EnterSystemMode("fight-find", quiet: true);
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.Combats.AsNoTracking()
+            .Where(c => c.CampaignId == campaignId && c.Status == CombatStatus.Active)
+            .Select(c => (long?)c.Id)
+            .FirstOrDefaultAsync(ct);
+    }
+
     /// <summary>Tells the campaign's open pages the fight changed; called after the write has committed and changed a row.</summary>
     // Without the fight's id: the message reaches players and viewers, who may not read fights.
     private void Announce(long campaignId) => live?.CampaignChanged(campaignId, CampaignPart.Combat);

@@ -45,7 +45,7 @@ public sealed partial class CombatService(
     }
 
     public async Task DraftMonstersAsync(
-        long combatId, long campaignId, long userId, IReadOnlyList<MonsterRef> monsters, bool rollHp)
+        long combatId, long campaignId, long userId, IReadOnlyList<MonsterRef> monsters, bool rollHp, bool hidden = false)
     {
         var present = (await combats.GetCombatantsAsync(combatId, campaignId, userId)).Select(c => c.Name).ToList();
         var names = MonsterNames.Number(monsters.Select(m => m.Name).ToList(), present);
@@ -62,6 +62,7 @@ public sealed partial class CombatService(
                 MaxHp = maxHp,
                 CurrentHp = maxHp,
                 Ac = monster.Ac,
+                Hidden = hidden,
             });
         }
     }
@@ -79,7 +80,8 @@ public sealed partial class CombatService(
 
     public async Task AddManualAsync(
         long combatId, long campaignId, long userId,
-        string name, int maxHp, int? ac, bool isPlayer, int initiativeModifier)
+        string name, int maxHp, int? ac, bool isPlayer, int initiativeModifier,
+        string? playerName = null, bool hidden = false)
     {
         await combats.AddCombatantAsync(combatId, campaignId, userId, new Combatant
         {
@@ -90,6 +92,8 @@ public sealed partial class CombatService(
             MaxHp = maxHp,
             CurrentHp = maxHp,
             Ac = ac,
+            PlayerName = playerName,
+            Hidden = hidden,
         });
     }
 

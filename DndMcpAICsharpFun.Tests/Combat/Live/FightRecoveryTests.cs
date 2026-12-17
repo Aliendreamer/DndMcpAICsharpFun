@@ -1,0 +1,188 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Combat.Live;
+using DndMcpAICsharpFun.Tests.Campaign;
+using DndMcpAICsharpFun.Tests.Persistence;
+
+using Microsoft.Extensions.Logging;
+
+namespace DndMcpAICsharpFun.Tests.Combat.Live;
+
+/// <summary>A restart: the journal brings the fight back, and a fight with no readable journal starts again from its rows.</summary>
+[Collection("postgres")]
+public sealed class FightRecoveryTests(PostgresFixture pg) : IAsyncLifetime
+{
+    // The tables never follow while this host runs: only the journal can bring a change back.
+    private static readonly FightTimings NeverSyncs =
+        new(TimeSpan.FromHours(1), TimeSpan.FromHours(1), TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(10));
+
+    private long _campaign;
+
+    public async ValueTask InitializeAsync()
+    {
+        await pg.ResetAsync();
+        _campaign = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private static Fighter Named(FightState state, string name) => state.Fighters.Single(f => f.Name == name);
+
+    [Fact]
+    public async Task Restart_keeps_every_confirmed_change()
+    {
+        long combatId;
+        long goblinId;
+        await using (var first = await FightHarness.StartAsync(pg, _campaign, NeverSyncs))
+        {
+            combatId = (await first.StartFightAsync()).State!.CombatId;
+            goblinId = Named((await first.AddFighterAsync("Goblin", 30, playerName: "Cloaked figure", hidden: true)).State!, "Goblin").Id;
+            await first.DoAsync(FightHarness.Dm, new AdjustHp(goblinId, -8));
+            await first.DoAsync(FightHarness.Dm, new SetInitiative(goblinId, 14));
+            await first.DoAsync(FightHarness.Dm, new NextTurn());
+            await first.DoAsync(FightHarness.Dm, new SetShowAll(true));
+            (await first.RowsAsync(combatId)).Single().CurrentHp.Should().Be(30, "the tables had no time to follow");
+            await first.StopAsync();
+        }
+
+        await using var second = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+        var state = await second.FightAsync();
+        var goblin = state.Fighters.Single();
+        goblin.CurrentHp.Should().Be(22);
+        goblin.InitiativeRoll.Should().Be(14);
+        goblin.Hidden.Should().BeTrue();
+        goblin.PlayerName.Should().Be("Cloaked figure");
+        state.CurrentTurnId.Should().Be(goblinId);
+        state.FirstTurnPassed.Should().BeTrue();
+        state.ShowAll.Should().BeTrue();
+
+        // And the sync continues where it stopped.
+        await Wait.UntilAsync(async () =>
+        {
+            var row = (await second.RowsAsync(combatId)).Single();
+            return row is { CurrentHp: 22, Hidden: true, PlayerName: "Cloaked figure" }
+                   && (await second.CombatRowAsync(combatId))!.ShowAllToPlayers;
+        }, "the sync to continue after the restart");
+    }
+
+    [Fact]
+    public async Task A_removed_fighter_stays_removed_after_restart()
+    {
+        long combatId;
+        long ogreId;
+        await using (var first = await FightHarness.StartAsync(pg, _campaign, NeverSyncs))
+        {
+            combatId = (await first.StartFightAsync()).State!.CombatId;
+            await first.AddFighterAsync("Goblin", 30);
+            ogreId = Named((await first.AddFighterAsync("Ogre", 60)).State!, "Ogre").Id;
+            (await first.DoAsync(FightHarness.Dm, new RemoveFighter(ogreId))).Refusal.Should().Be(FightRefusal.None);
+            (await first.RowsAsync(combatId)).Should().HaveCount(2, "the row of the removed fighter is still there");
+            await first.StopAsync();
+        }
+
+        await using var second = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+        var state = await second.FightAsync();
+        state.Fighters.Select(f => f.Name).Should().Equal("Goblin");
+        state.RemovedIds.Should().Contain(ogreId);
+
+        await Wait.UntilAsync(async () => (await second.RowsAsync(combatId)).Count == 1, "the removal to reach the rows");
+        (await second.FightAsync()).Fighters.Select(f => f.Name).Should().Equal("Goblin");
+    }
+
+    [Fact]
+    public async Task A_fight_without_a_journal_loads_from_its_rows()
+    {
+        // A fight started the way the old tracker does, straight into the tables.
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        var heroId = await fight.HeroAsync("Mira", 30, 25);
+        long combatId;
+        await using (var db = pg.NewContext())
+        {
+            var combat = new global::DndMcpAICsharpFun.Features.Combat.Combat
+            {
+                CampaignId = _campaign, UserId = CampaignAccessWorld.OwnerId, Name = "Old fight", Edition = DndMcpAICsharpFun.Domain.DndVersion.Edition2014,
+                Status = CombatStatus.Active, Round = 3, CreatedAt = DateTime.UtcNow, FirstTurnPassed = true,
+            };
+            db.Combats.Add(combat);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            combatId = combat.Id;
+            db.Combatants.AddRange(
+                new Combatant { CombatId = combatId, HeroId = heroId, Name = "Mira", IsPlayer = true, MaxHp = 30, CurrentHp = 25, InitiativeRoll = 12, PlayerName = "   " },
+                new Combatant { CombatId = combatId, Name = "Orc", MaxHp = 15, CurrentHp = 9, AddedOrder = 1, Hidden = true, PlayerName = "The brute" });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var state = await fight.FightAsync();
+
+        state.CombatId.Should().Be(combatId);
+        state.Name.Should().Be("Old fight");
+        state.Round.Should().Be(3);
+        state.FirstTurnPassed.Should().BeTrue();
+        var mira = Named(state, "Mira");
+        mira.HeroOwnerId.Should().Be(CampaignAccessWorld.PlayerId);
+        mira.PlayerName.Should().BeNull("a blank name for players means none");
+        mira.CurrentHp.Should().Be(25);
+        var orc = Named(state, "Orc");
+        orc.Hidden.Should().BeTrue();
+        orc.PlayerName.Should().Be("The brute");
+        (await fight.CountAsync("journal", $"fight-{combatId}")).Should().Be(1, "the loaded fight is the first journal event");
+    }
+
+    [Fact]
+    public async Task An_unreadable_journal_falls_back_to_the_rows()
+    {
+        long combatId;
+        long goblinId;
+        await using (var first = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick))
+        {
+            combatId = (await first.StartFightAsync()).State!.CombatId;
+            goblinId = Named((await first.AddFighterAsync("Goblin", 30)).State!, "Goblin").Id;
+            await first.DoAsync(FightHarness.Dm, new AdjustHp(goblinId, -10));
+            await Wait.UntilAsync(async () => (await first.RowsAsync(combatId)).Single().CurrentHp == 20, "the hit to reach the rows");
+            await first.StopAsync();
+
+            // A version of the event this code does not know.
+            var persistenceId = $"fight-{combatId}";
+            await first.ExecuteAsync($"UPDATE akka.journal SET manifest = 'fight.changed.v99' WHERE persistence_id = '{persistenceId}' AND sequence_number > 1");
+            (await first.CountAsync("journal", persistenceId)).Should().BeGreaterThan(1);
+        }
+
+        await using var second = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+        var state = await second.FightAsync();
+
+        state.Fighters.Single().CurrentHp.Should().Be(20, "the rows are the base when the journal cannot be read");
+        second.Logs.Items.Should().Contain(l => l.Level == LogLevel.Error && l.Message.Contains(combatId.ToString()));
+        (await second.DoAsync(FightHarness.Dm, new AdjustHp(goblinId, -3))).State!.Fighters.Single().CurrentHp.Should().Be(17);
+        await Wait.UntilAsync(async () => (await second.RowsAsync(combatId)).Single().CurrentHp == 17, "the fight to carry on");
+
+        await second.StopAsync();
+        await using var third = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+        (await third.FightAsync()).Fighters.Single().CurrentHp.Should().Be(17, "the journal was replaced, so the next restart reads it");
+    }
+
+    [Fact]
+    public async Task The_journal_is_empty_after_the_fight_ends()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+        var goblin = Named((await fight.AddFighterAsync("Goblin", 500)).State!, "Goblin");
+        var persistenceId = $"fight-{combatId}";
+
+        // More than a hundred events, so a snapshot exists too.
+        for (var i = 0; i < 60; i++)
+        {
+            await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, -1));
+            await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, 1));
+        }
+        await Wait.UntilAsync(async () => await fight.CountAsync("snapshot", persistenceId) > 0, "a snapshot");
+        (await fight.CountAsync("journal", persistenceId)).Should().BeGreaterThan(100);
+
+        var ended = await fight.AskAsync<FightEnded>(new EndFight(_campaign, FightHarness.Dm, new Dictionary<long, int>()));
+
+        ended.Refusal.Should().Be(FightRefusal.None);
+        (await fight.CountAsync("journal", persistenceId)).Should().Be(0);
+        (await fight.CountAsync("snapshot", persistenceId)).Should().Be(0);
+        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
+    }
+}

@@ -1,0 +1,243 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Combat.Live;
+using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Tests.Campaign;
+using DndMcpAICsharpFun.Tests.Persistence;
+
+namespace DndMcpAICsharpFun.Tests.Combat.Live;
+
+/// <summary>The fight actor on a real Postgres: one change at a time, the tables follow, the others are refused.</summary>
+[Collection("postgres")]
+public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private long _campaign;
+
+    public async ValueTask InitializeAsync()
+    {
+        await pg.ResetAsync();
+        _campaign = await CampaignAccessWorld.SeedCampaignAsync(pg, isPublic: false, archived: false);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private static Fighter Named(FightState state, string name) => state.Fighters.Single(f => f.Name == name);
+
+    [Fact]
+    public async Task Changes_from_two_senders_both_count()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        await fight.HeroAsync("Mira", maxHp: 100, currentHp: 60);
+        await fight.StartFightAsync();
+        await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm));
+        var mira = Named(await fight.FightAsync(), "Mira");
+
+        for (var i = 0; i < 20; i++)
+        {
+            var hit = fight.DoAsync(FightHarness.Dm, new AdjustHp(mira.Id, -5));
+            var heal = fight.DoAsync(FightHarness.Player, new AdjustHp(mira.Id, 3));
+            var replies = await Task.WhenAll(hit, heal);
+            replies.Should().OnlyContain(r => r.Refusal == FightRefusal.None);
+        }
+
+        Named(await fight.FightAsync(), "Mira").CurrentHp.Should().Be(60 - 20 * 2);
+    }
+
+    [Fact]
+    public async Task Rows_follow_within_two_seconds()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+        var goblin = Named((await fight.AddFighterAsync("Goblin", 30)).State!, "Goblin");
+
+        await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, -7));
+        await fight.DoAsync(FightHarness.Dm, new NextTurn());
+
+        await Wait.UntilAsync(async () =>
+        {
+            var row = (await fight.RowsAsync(combatId)).Single();
+            var combat = await fight.CombatRowAsync(combatId);
+            return row.CurrentHp == 23 && combat!.CurrentTurnCombatantId == goblin.Id && combat.FirstTurnPassed;
+        }, "the rows to follow the fight", TimeSpan.FromSeconds(2));
+    }
+
+    [Fact]
+    public async Task Ending_right_after_a_hit_saves_the_hit()
+    {
+        // A sync that would take an hour: only the end's own sync can save the hit.
+        var slow = new FightTimings(TimeSpan.FromHours(1), TimeSpan.FromHours(1), TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(10));
+        await using var fight = await FightHarness.StartAsync(pg, _campaign, slow);
+        var heroId = await fight.HeroAsync("Mira", maxHp: 30, currentHp: 30);
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+        await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm));
+        var mira = Named(await fight.FightAsync(), "Mira");
+
+        await fight.DoAsync(FightHarness.Dm, new AdjustHp(mira.Id, -11));
+        var ended = await fight.AskAsync<FightEnded>(new EndFight(_campaign, FightHarness.Dm, new Dictionary<long, int>()));
+
+        ended.Refusal.Should().Be(FightRefusal.None);
+        (await fight.CombatRowAsync(combatId))!.Status.Should().Be(DndMcpAICsharpFun.Features.Combat.CombatStatus.Ended);
+        await using var db = pg.NewContext();
+        var latest = db.HeroSnapshots.Where(s => s.HeroId == heroId).AsEnumerable().MaxBy(s => s.Id)!;
+        latest.Sheet.CurrentHitPoints.Should().Be(19);
+        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
+    }
+
+    [Fact]
+    public async Task A_failed_sync_is_retried()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+        var goblin = Named((await fight.AddFighterAsync("Goblin", 30)).State!, "Goblin");
+        await Wait.UntilAsync(async () => (await fight.RowsAsync(combatId)).Single().CurrentHp == 30, "the add to settle");
+
+        fight.Probe.RefuseFightWrites = true;
+        await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, -9));
+        await Wait.UntilAsync(() => Task.FromResult(fight.Probe.Refused >= 2), "two refused syncs (a retry)");
+        (await fight.RowsAsync(combatId)).Single().CurrentHp.Should().Be(30);
+
+        fight.Probe.RefuseFightWrites = false;
+        await Wait.UntilAsync(async () => (await fight.RowsAsync(combatId)).Single().CurrentHp == 21, "the retry to save the hit");
+        (await fight.FightAsync()).Fighters.Single().CurrentHp.Should().Be(21);
+    }
+
+    [Fact]
+    public async Task Adding_the_party_shows_the_heroes_once()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        await fight.HeroAsync("Mira", 30, 30);
+        await fight.HeroAsync("Thorn", 40, 40, CampaignAccessWorld.CoDmId);
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+
+        var first = await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm));
+        var again = await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm));
+
+        first.State!.Fighters.Select(f => f.Name).Should().BeEquivalentTo("Mira", "Thorn");
+        again.State!.Fighters.Should().HaveCount(2);
+        Named(again.State, "Mira").HeroOwnerId.Should().Be(CampaignAccessWorld.PlayerId);
+        (await fight.RowsAsync(combatId)).Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task A_player_cannot_start_add_or_end()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        (await fight.StartFightAsync(caller: FightHarness.Player)).Refusal.Should().Be(FightRefusal.NotAllowed);
+        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
+
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+        (await fight.StartFightAsync(caller: FightHarness.Player)).Refusal.Should().Be(FightRefusal.NotAllowed);
+        (await fight.StartFightAsync()).Refusal.Should().Be(FightRefusal.AlreadyRunning);
+
+        var player = FightHarness.Player;
+        (await fight.AskAsync<FightReply>(new AddParty(_campaign, player))).Refusal.Should().Be(FightRefusal.NotAllowed);
+        (await fight.AskAsync<FightReply>(new AddFighter(_campaign, player, "Orc", 10, false, null, false)))
+            .Refusal.Should().Be(FightRefusal.NotAllowed);
+        (await fight.AskAsync<FightReply>(new AddMonsters(_campaign, player, [], false, false)))
+            .Refusal.Should().Be(FightRefusal.NotAllowed);
+        (await fight.AskAsync<FightEnded>(new EndFight(_campaign, player, new Dictionary<long, int>())))
+            .Refusal.Should().Be(FightRefusal.NotAllowed);
+
+        (await fight.FightAsync()).Fighters.Should().BeEmpty();
+        (await fight.RowsAsync(combatId)).Should().BeEmpty();
+        (await fight.CombatRowAsync(combatId))!.Status.Should().Be(DndMcpAICsharpFun.Features.Combat.CombatStatus.Active);
+    }
+
+    [Fact]
+    public async Task A_hero_that_leaves_on_its_turn_is_gone_and_the_turn_moves_on()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        await fight.HeroAsync("Mira", 30, 30);
+        await fight.HeroAsync("Thorn", 40, 40, CampaignAccessWorld.CoDmId);
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+        var party = (await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm))).State!;
+        var mira = Named(party, "Mira");
+        var thorn = Named(party, "Thorn");
+        await fight.DoAsync(FightHarness.Dm, new SetInitiative(mira.Id, 18));
+        await fight.DoAsync(FightHarness.Dm, new SetInitiative(thorn.Id, 12));
+        (await fight.DoAsync(FightHarness.Dm, new NextTurn())).State!.CurrentTurnId.Should().Be(thorn.Id);
+        (await fight.DoAsync(FightHarness.Dm, new NextTurn())).State!.CurrentTurnId.Should().Be(mira.Id);
+
+        // The database function that takes a leaving hero out of the fight deletes its row; the worker then tells the table.
+        await fight.ExecuteAsync($"DELETE FROM \"Combatants\" WHERE \"Id\" = {mira.Id}");
+        await fight.TellAsync(new CampaignRowsChanged(_campaign));
+
+        var state = await fight.FightAsync();
+        state.Fighters.Select(f => f.Id).Should().Equal(thorn.Id);
+        state.CurrentTurnId.Should().Be(thorn.Id);
+        state.RemovedIds.Should().Contain(mira.Id);
+        (await fight.RowsAsync(combatId)).Select(r => r.Id).Should().Equal(thorn.Id);
+    }
+
+    [Fact]
+    public async Task Reads_do_not_touch_the_fight_tables()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        await fight.StartFightAsync();
+
+        var before = fight.Probe.Count;
+        for (var i = 0; i < 50; i++) (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.None);
+
+        fight.Probe.Count.Should().Be(before);
+    }
+
+    [Fact]
+    public async Task A_deleted_campaign_answers_NoFight()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.None);
+
+        using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
+            await new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate)
+                .DeleteAsync(_campaign, CampaignAccessWorld.OwnerId);
+        await fight.TellAsync(new CampaignRowsChanged(_campaign));
+
+        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
+        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
+        await Wait.UntilAsync(async () => await fight.CountAsync("journal", $"fight-{combatId}") == 0, "the journal to go");
+    }
+
+    [Fact]
+    public async Task The_change_announces_after_it_is_stored()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+        var goblin = Named((await fight.AddFighterAsync("Goblin", 30)).State!, "Goblin");
+        var persistenceId = $"fight-{combatId}";
+        var storedBefore = await fight.CountAsync("journal", persistenceId);
+
+        fight.Announcer.AtAnnounce = () => fight.CountNow("journal", persistenceId);
+        fight.Announcer.Clear();
+        await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, -4));
+
+        await Wait.UntilAsync(
+            () => Task.FromResult(fight.Announcer.Items.Any(i => i.Part == CampaignPart.Combat)), "the announcement");
+        var announced = fight.Announcer.Items.Single(i => i.Part == CampaignPart.Combat);
+        announced.CampaignId.Should().Be(_campaign);
+        announced.Seen.Should().Be(storedBefore + 1, "the event is in the journal when the pages are told");
+    }
+
+    [Fact]
+    public async Task A_journal_that_refuses_a_change_leaves_the_fight_as_it_was()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign);
+        await fight.StartFightAsync();
+        var goblin = Named((await fight.AddFighterAsync("Goblin", 30)).State!, "Goblin");
+
+        await fight.ExecuteAsync("ALTER TABLE akka.journal RENAME TO journal_away");
+        try
+        {
+            var refused = async () => await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, -5));
+            await refused.Should().ThrowAsync<Exception>();
+        }
+        finally
+        {
+            await fight.ExecuteAsync("ALTER TABLE akka.journal_away RENAME TO journal");
+        }
+
+        (await fight.FightAsync()).Fighters.Single().CurrentHp.Should().Be(30);
+        (await fight.DoAsync(FightHarness.Dm, new AdjustHp(goblin.Id, -5))).State!.Fighters.Single().CurrentHp.Should().Be(25);
+    }
+}

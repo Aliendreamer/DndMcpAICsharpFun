@@ -27,6 +27,12 @@ public sealed class Combatant
     public string ConditionsJson { get; set; } = "[]";
     public int AddedOrder { get; set; }
 
+    /// <summary>The name players see instead of <see cref="Name"/>; null means the stat block's name.</summary>
+    public string? PlayerName { get; set; }
+
+    /// <summary>Kept from players until the DM shows it.</summary>
+    public bool Hidden { get; set; }
+
     [NotMapped]
     public IReadOnlyList<ConditionTimer> Conditions
     {

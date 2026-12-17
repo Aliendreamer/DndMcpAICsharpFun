@@ -24,4 +24,6 @@ public sealed class Combat
     public long? CurrentTurnCombatantId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? EndedAt { get; set; }
+    public bool ShowAllToPlayers { get; set; }
+    public bool FirstTurnPassed { get; set; }
 }
