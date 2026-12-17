@@ -1,0 +1,32 @@
+using DndMcpAICsharpFun.Domain;
+
+namespace DndMcpAICsharpFun.Features.Combat.Live;
+
+/// <summary>One participant of the running fight, as the fight holds it (the real values, before any masking for players).</summary>
+public sealed record Fighter(
+    long Id, long? HeroId, long? HeroOwnerId, string Name, string? PlayerName, bool Hidden, bool IsPlayer,
+    int? InitiativeRoll, int InitiativeModifier, int MaxHp, int CurrentHp, int? Ac,
+    IReadOnlyList<ConditionTimer> Conditions, int AddedOrder);
+
+/// <summary>
+/// The whole running fight. The collections do not compare by content under record equality, so compare their contents.
+/// <paramref name="RemovedIds"/> remembers removed fighters so a later sync or restart does not bring them back.
+/// </summary>
+public sealed record FightState(
+    long CombatId, long CampaignId, string Name, DndVersion Edition, int Round, long? CurrentTurnId,
+    bool FirstTurnPassed, bool ShowAll, IReadOnlyList<Fighter> Fighters, IReadOnlySet<long> RemovedIds);
+
+/// <summary>The turn marker after a pass or a removal.</summary>
+public sealed record FightTurn(int Round, long? CurrentTurnId, bool FirstTurnPassed);
+
+/// <summary>
+/// What a command changed, as results and not intents: null means unchanged. A command stores at most one of these.
+/// <paramref name="Set"/> holds whole fighters (replaced by id, or added); <paramref name="Removed"/> holds ids.
+/// </summary>
+public sealed record FightChanged(
+    IReadOnlyList<Fighter>? Set, IReadOnlyList<long>? Removed, FightTurn? Turn, bool? ShowAll);
+
+/// <summary>Who sends a command: the signed-in user and their role in the fight's campaign (null when they have none).</summary>
+public sealed record FightCaller(long UserId, CampaignRole? Role);
+
+public enum FightRefusal { None, NoFight, NotAllowed, NotYourTurn, Invalid }

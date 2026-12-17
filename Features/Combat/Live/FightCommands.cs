@@ -1,0 +1,31 @@
+namespace DndMcpAICsharpFun.Features.Combat.Live;
+
+/// <summary>A request to change the running fight.</summary>
+public abstract record FightCommand;
+
+public sealed record SetInitiative(long FighterId, int? Roll) : FightCommand;
+
+/// <summary>Hit (negative) or heal (positive), added to the HP the fight holds now.</summary>
+public sealed record AdjustHp(long FighterId, int Delta) : FightCommand;
+
+public sealed record SetMaxHp(long FighterId, int MaxHp) : FightCommand;
+
+public sealed record ToggleCondition(long FighterId, Condition Condition) : FightCommand;
+
+public sealed record SetConditionRounds(long FighterId, Condition Condition, int? Rounds) : FightCommand;
+
+public sealed record RemoveFighter(long FighterId) : FightCommand;
+
+public sealed record MoveFighter(long FighterId, bool Up) : FightCommand;
+
+/// <summary>The DM passes the turn.</summary>
+public sealed record NextTurn : FightCommand;
+
+/// <summary>A player passes their own fighter's turn; names the round so a late or repeated press does nothing.</summary>
+public sealed record EndMyTurn(long FighterId, int Round) : FightCommand;
+
+public sealed record SetPlayerName(long FighterId, string? Name) : FightCommand;
+
+public sealed record SetHidden(long FighterId, bool Hidden) : FightCommand;
+
+public sealed record SetShowAll(bool On) : FightCommand;

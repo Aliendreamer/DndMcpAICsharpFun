@@ -1,0 +1,236 @@
+using DndMcpAICsharpFun.Domain;
+
+namespace DndMcpAICsharpFun.Features.Combat.Live;
+
+/// <summary>
+/// The fight's rules as pure functions: <see cref="Decide"/> says whether a command is allowed and what it changes,
+/// <see cref="Apply"/> makes the change. Same behavior as the tracker's repository writes, plus what a Player may do.
+/// </summary>
+public static class FightRules
+{
+    public const int MaxPlayerNameLength = 100;
+
+    private static readonly (FightRefusal, FightChanged?) Unchanged = (FightRefusal.None, null);
+
+    public static (FightRefusal Refusal, FightChanged? Change) Decide(FightState state, FightCaller caller, FightCommand command) =>
+        command switch
+        {
+            SetInitiative c => DecideInitiative(state, caller, c),
+            AdjustHp c => DecideAdjustHp(state, caller, c),
+            EndMyTurn c => DecideEndMyTurn(state, caller, c),
+            _ when !IsDm(caller) => (FightRefusal.NotAllowed, null),
+            SetMaxHp c => DecideSetMaxHp(state, c),
+            ToggleCondition c => DecideConditions(state, c.FighterId, timers =>
+            {
+                var existing = timers.FirstOrDefault(t => t.Condition == c.Condition);
+                if (existing is not null) timers.Remove(existing);
+                else timers.Add(new ConditionTimer(c.Condition, null));
+            }),
+            SetConditionRounds c => DecideConditions(state, c.FighterId, timers =>
+            {
+                for (var i = 0; i < timers.Count; i++)
+                    if (timers[i].Condition == c.Condition) timers[i] = timers[i] with { RoundsRemaining = c.Rounds };
+            }),
+            RemoveFighter c => DecideRemove(state, c),
+            MoveFighter c => DecideMove(state, c),
+            NextTurn => DecideNextTurn(state),
+            SetPlayerName c => DecidePlayerName(state, c),
+            SetHidden c => DecideField(state, c.FighterId, f => f.Hidden == c.Hidden ? f : f with { Hidden = c.Hidden }),
+            SetShowAll c => c.On == state.ShowAll
+                ? Unchanged
+                : (FightRefusal.None, new FightChanged(null, null, null, c.On)),
+            _ => (FightRefusal.Invalid, null),
+        };
+
+    public static FightState Apply(FightState state, FightChanged change)
+    {
+        var fighters = state.Fighters.ToList();
+        var removed = new HashSet<long>(state.RemovedIds);
+
+        if (change.Removed is { } ids)
+            foreach (var id in ids)
+            {
+                removed.Add(id);
+                fighters.RemoveAll(f => f.Id == id);
+            }
+
+        if (change.Set is { } set)
+            foreach (var fighter in set)
+            {
+                if (removed.Contains(fighter.Id)) continue;
+                var at = fighters.FindIndex(f => f.Id == fighter.Id);
+                if (at >= 0) fighters[at] = fighter;
+                else fighters.Add(fighter);
+            }
+
+        var next = state with { Fighters = fighters, RemovedIds = removed };
+        if (change.Turn is { } turn)
+            next = next with { Round = turn.Round, CurrentTurnId = turn.CurrentTurnId, FirstTurnPassed = turn.FirstTurnPassed };
+        if (change.ShowAll is { } showAll) next = next with { ShowAll = showAll };
+        return next;
+    }
+
+    /// <summary>The tracked fighter, or the top of the order before the turn was ever passed.</summary>
+    public static long? CurrentId(FightState state) =>
+        state.CurrentTurnId ?? (state.Fighters.Count == 0 ? null : CombatantOrder.Sort(state.Fighters)[0].Id);
+
+    // ---- who may do what ----
+
+    /// <summary>The Owner and Co-DM run the fight.</summary>
+    public static bool IsDm(FightCaller caller) => caller.Role is CampaignRole.Owner or CampaignRole.CoDm;
+
+    /// <summary>A Player acting on the fighter that is linked to a hero they own.</summary>
+    public static bool OwnsFighter(FightCaller caller, Fighter fighter) =>
+        caller.Role == CampaignRole.Player && fighter.HeroId is not null && fighter.HeroOwnerId == caller.UserId;
+
+    /// <summary>The DM always; a Player on their own fighter while its initiative is empty or the first turn is not yet passed.</summary>
+    public static bool MaySetInitiative(FightState state, FightCaller caller, Fighter fighter) =>
+        IsDm(caller) || (OwnsFighter(caller, fighter) && (fighter.InitiativeRoll is null || !state.FirstTurnPassed));
+
+    /// <summary>The DM always; a Player on their own fighter.</summary>
+    public static bool MayChangeHp(FightCaller caller, Fighter fighter) => IsDm(caller) || OwnsFighter(caller, fighter);
+
+    /// <summary>Only a Player, on their own fighter, while it is that fighter's turn (the DM uses next turn).</summary>
+    public static bool MayEndTurn(FightState state, FightCaller caller, Fighter fighter) =>
+        OwnsFighter(caller, fighter) && CurrentId(state) == fighter.Id;
+
+    // ---- commands ----
+
+    private static Fighter? Find(FightState state, long id) => state.Fighters.FirstOrDefault(f => f.Id == id);
+
+    // An unknown fighter is Invalid for the DM, and NotAllowed for anyone else (no hint whether it exists).
+    private static FightRefusal Unknown(FightCaller caller) => IsDm(caller) ? FightRefusal.Invalid : FightRefusal.NotAllowed;
+
+    private static (FightRefusal, FightChanged?) Changed(Fighter before, Fighter after) =>
+        SameContent(before, after)
+            ? Unchanged
+            : (FightRefusal.None, new FightChanged([after], null, null, null));
+
+    private static bool SameContent(Fighter a, Fighter b) =>
+        a with { Conditions = [] } == b with { Conditions = [] } && a.Conditions.SequenceEqual(b.Conditions);
+
+    private static (FightRefusal, FightChanged?) DecideInitiative(FightState state, FightCaller caller, SetInitiative c)
+    {
+        if (Find(state, c.FighterId) is not { } f) return (Unknown(caller), null);
+        if (!MaySetInitiative(state, caller, f)) return (FightRefusal.NotAllowed, null);
+        return Changed(f, f with { InitiativeRoll = c.Roll });
+    }
+
+    private static (FightRefusal, FightChanged?) DecideAdjustHp(FightState state, FightCaller caller, AdjustHp c)
+    {
+        if (Find(state, c.FighterId) is not { } f) return (Unknown(caller), null);
+        if (!MayChangeHp(caller, f)) return (FightRefusal.NotAllowed, null);
+
+        // In long, so no amount can overflow or turn a hit into a heal; 0 at the bottom, the maximum at the top (none: only int).
+        var hp = (long)f.CurrentHp + c.Delta;
+        if (f.MaxHp > 0) hp = Math.Min(hp, f.MaxHp);
+        hp = Math.Clamp(hp, 0, int.MaxValue);
+        return Changed(f, f with { CurrentHp = (int)hp });
+    }
+
+    private static (FightRefusal, FightChanged?) DecideSetMaxHp(FightState state, SetMaxHp c)
+    {
+        if (Find(state, c.FighterId) is not { } f) return (FightRefusal.Invalid, null);
+        var max = Math.Max(0, c.MaxHp);
+        // A freshly drafted fighter (max 0) starts at full; otherwise the current HP never stays above the new maximum.
+        var current = f.MaxHp == 0 ? max : Math.Min(f.CurrentHp, max);
+        return Changed(f, f with { MaxHp = max, CurrentHp = current });
+    }
+
+    private static (FightRefusal, FightChanged?) DecideConditions(
+        FightState state, long fighterId, Action<List<ConditionTimer>> change)
+    {
+        if (Find(state, fighterId) is not { } f) return (FightRefusal.Invalid, null);
+        var timers = f.Conditions.ToList();
+        change(timers);
+        return Changed(f, f with { Conditions = timers });
+    }
+
+    private static (FightRefusal, FightChanged?) DecideField(FightState state, long fighterId, Func<Fighter, Fighter> change) =>
+        Find(state, fighterId) is { } f ? Changed(f, change(f)) : (FightRefusal.Invalid, null);
+
+    private static (FightRefusal, FightChanged?) DecidePlayerName(FightState state, SetPlayerName c)
+    {
+        var name = string.IsNullOrWhiteSpace(c.Name) ? null : c.Name.Trim();
+        if (name is { Length: > MaxPlayerNameLength }) return (FightRefusal.Invalid, null);
+        return DecideField(state, c.FighterId, f => f with { PlayerName = name });
+    }
+
+    private static (FightRefusal, FightChanged?) DecideRemove(FightState state, RemoveFighter c)
+    {
+        if (Find(state, c.FighterId) is null) return (FightRefusal.Invalid, null);
+
+        FightTurn? turn = null;
+        if (state.CurrentTurnId == c.FighterId)
+        {
+            // The turn moves to the next fighter in order (the first after the last); the only fighter leaves nobody.
+            var ordered = CombatantOrder.Sort(state.Fighters);
+            var at = ordered.ToList().FindIndex(f => f.Id == c.FighterId);
+            long? next = ordered.Count > 1 ? ordered[(at + 1) % ordered.Count].Id : null;
+            turn = new FightTurn(state.Round, next, state.FirstTurnPassed);
+        }
+        return (FightRefusal.None, new FightChanged(null, [c.FighterId], turn, null));
+    }
+
+    private static (FightRefusal, FightChanged?) DecideMove(FightState state, MoveFighter c)
+    {
+        var ordered = CombatantOrder.Sort(state.Fighters).ToList();
+        var at = ordered.FindIndex(f => f.Id == c.FighterId);
+        if (at < 0) return (FightRefusal.Invalid, null);
+
+        var neighborAt = c.Up ? at - 1 : at + 1;
+        if (neighborAt < 0 || neighborAt >= ordered.Count) return Unchanged;
+
+        var target = ordered[at];
+        var neighbor = ordered[neighborAt];
+        if (!CombatantOrder.AreTied(target, neighbor)) return Unchanged; // only genuine ties swap
+
+        return (FightRefusal.None, new FightChanged(
+            [target with { AddedOrder = neighbor.AddedOrder }, neighbor with { AddedOrder = target.AddedOrder }],
+            null, null, null));
+    }
+
+    private static (FightRefusal, FightChanged?) DecideNextTurn(FightState state) =>
+        Advance(state) is { } change ? (FightRefusal.None, change) : Unchanged;
+
+    private static (FightRefusal, FightChanged?) DecideEndMyTurn(FightState state, FightCaller caller, EndMyTurn c)
+    {
+        if (Find(state, c.FighterId) is not { } f) return (Unknown(caller), null);
+        if (!OwnsFighter(caller, f)) return (FightRefusal.NotAllowed, null);
+        if (!MayEndTurn(state, caller, f) || c.Round != state.Round) return (FightRefusal.NotYourTurn, null);
+        return Advance(state) is { } change ? (FightRefusal.None, change) : Unchanged;
+    }
+
+    // One pass of the turn, shared by the DM's next turn and a player's end turn. A tracked fighter that no longer exists
+    // re-anchors to the top without a new round. A new round ticks every timed condition and drops the ones that reach 0.
+    private static FightChanged? Advance(FightState state)
+    {
+        if (state.Fighters.Count == 0) return null;
+        var ordered = CombatantOrder.Sort(state.Fighters);
+        var currentId = state.CurrentTurnId ?? ordered[0].Id;
+
+        var at = -1;
+        for (var i = 0; i < ordered.Count; i++)
+            if (ordered[i].Id == currentId) { at = i; break; }
+
+        var next = at + 1;
+        var round = state.Round;
+        List<Fighter>? ticked = null;
+        if (next >= ordered.Count)
+        {
+            next = 0;
+            round++;
+            ticked = [];
+            foreach (var f in state.Fighters)
+            {
+                if (f.Conditions.Count == 0) continue;
+                var timers = f.Conditions
+                    .Select(t => t.RoundsRemaining is int r ? t with { RoundsRemaining = r - 1 } : t)
+                    .Where(t => t.RoundsRemaining is null || t.RoundsRemaining > 0)
+                    .ToList();
+                ticked.Add(f with { Conditions = timers });
+            }
+        }
+        return new FightChanged(ticked is { Count: > 0 } ? ticked : null, null, new FightTurn(round, ordered[next].Id, true), null);
+    }
+}
