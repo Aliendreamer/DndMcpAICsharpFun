@@ -167,7 +167,7 @@ Rules the signatures do not show:
   minutes: it stops its child after a final sync, then itself.
 - A journal that cannot be read: log the fight id at Error, delete it, start from the rows.
 - `LiveWorker` sends `CampaignRowsChanged` for `Party`, `Members` and `Deleted` before its hub send. `LiveTestHost` gets a no-op version.
-- `CombatRepository` loses the single-field writes now in `FightRules`, with their ported tests; `StartAsync`, `AddCombatantAsync`, `EndAsync`, `DeleteAsync` and the reads stay.
+- `CombatRepository` keeps its single-field writes for now: the tracker uses them until Task 6, which removes them.
 
 - [ ] **Step 1:** Failing `FightActorTests`: `Changes_from_two_senders_both_count` (hit 5 and heal 3 at once, 20 times), `Rows_follow_within_two_seconds`,
   `Ending_right_after_a_hit_saves_the_hit`, `A_failed_sync_is_retried`, `Adding_the_party_shows_the_heroes_once`, `A_player_cannot_start_add_or_end`,
@@ -208,7 +208,9 @@ public Task<FightEnded> EndAsync(long campaignId, long userId, IReadOnlyDictiona
 - [ ] **Step 1:** Move every running-fight call to `FightService`. `GetHistoryAsync` stays. `_gate`, `_reads`, `_typingNumber` and the end review work as before. Any refusal shows `WriteFailedText`, except `NoFight` (just reload).
 - [ ] **Step 2:** Controls: under "⋯" a text field "Name for players" and a button "Hide from players" / "Show to players"; a "Hidden" tag and the player name under the real name
   in the row; in the fight head a checkbox "Show players everything"; in "+ Someone else" the same name field and a "Hidden" checkbox; in the encounter panel a checkbox "Add hidden from players".
-- [ ] **Step 3:** The name field counts as typing for the live gate; add that test. Full suite green. Commit `feat(fight): the DM decides what players see`.
+- [ ] **Step 3:** Remove from `CombatRepository` the single-field writes nothing calls any more, with the tests Task 2 ported; `StartAsync`, `AddCombatantAsync`,
+  `EndAsync`, `DeleteAsync` and the reads stay.
+- [ ] **Step 4:** The name field counts as typing for the live gate; add that test. Full suite green. Commit `feat(fight): the DM decides what players see`.
 
 ### Task 7: The players' panel
 
