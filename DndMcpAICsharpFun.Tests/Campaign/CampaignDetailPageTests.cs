@@ -126,10 +126,10 @@ public sealed class CampaignDetailPageTests
     }
 
     [Fact]
-    public void Table_page_player_sees_dice_and_log_only()
+    public void Table_page_player_sees_fight_dice_and_log_and_a_viewer_fight_and_log()
     {
-        new CampaignTableModel(Access(CampaignRole.Player)).Tabs.Should().Equal("Dice", "Log");
-        new CampaignTableModel(Access(CampaignRole.Viewer)).Tabs.Should().Equal("Log");
+        new CampaignTableModel(Access(CampaignRole.Player)).Tabs.Should().Equal("Fight", "Dice", "Log");
+        new CampaignTableModel(Access(CampaignRole.Viewer)).Tabs.Should().Equal("Fight", "Log");
         new CampaignTableModel(Access(CampaignRole.CoDm)).Tabs.Should().Equal("Fight", "Dice", "Encounter", "Log");
         new CampaignTableModel(Access(CampaignRole.Owner)).CanChangeLog.Should().BeTrue();
         new CampaignTableModel(Access(CampaignRole.Player)).CanChangeLog.Should().BeFalse();

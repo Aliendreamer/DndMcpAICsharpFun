@@ -530,6 +530,10 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
 
     /// <summary>The fight and encounter tools write; a frozen (archived) campaign shows only the log.</summary>
     public bool ShowFight => access.Role is CampaignRole.Owner or CampaignRole.CoDm && !access.IsArchived;
+    /// <summary>The masked fight for everyone else who can see a live campaign: players, viewers, public visitors.</summary>
+    public bool ShowPlayerFight => access.CanSee && !access.IsArchived && !ShowFight;
+    /// <summary>Either fight panel is on the page, so the layout keeps its fight area and the Fight tab.</summary>
+    public bool HasFightArea => ShowFight || ShowPlayerFight;
     public bool ShowEncounter => ShowFight;
     /// <summary>Rolling writes a log entry, so an archived campaign has no Dice tab.</summary>
     public bool ShowDice => access.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player && !access.IsArchived;
@@ -542,7 +546,7 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
         get
         {
             var tabs = new List<string>();
-            if (ShowFight) tabs.Add(FightTab);
+            if (HasFightArea) tabs.Add(FightTab);
             if (ShowDice) tabs.Add(DiceTab);
             if (ShowEncounter) tabs.Add(EncounterTab);
             if (ShowLog) tabs.Add(LogTab);

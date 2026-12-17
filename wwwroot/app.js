@@ -14,7 +14,7 @@ window.scrollToLastAnswer = (elementId) => {
 
 // Game table: after "Next turn", bring the acting fighter into view inside the scrolling list.
 window.scrollCurrentFighter = () => {
-    const row = document.querySelector(".combatant-list .combatant.current");
+    const row = document.querySelector(".combatant-list .combatant.current, .pf-list .pf-row.current");
     if (row) row.scrollIntoView({ block: "nearest" });
 };
 

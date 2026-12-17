@@ -38,6 +38,41 @@ public sealed class CampaignLivePageModelTests
         table.CanChangeLog.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(CampaignRole.Owner, true, false)]
+    [InlineData(CampaignRole.CoDm, true, false)]
+    [InlineData(CampaignRole.Player, false, true)]
+    [InlineData(CampaignRole.Viewer, false, true)]
+    public void Only_the_dms_get_the_tracker_and_everyone_else_the_players_panel(CampaignRole role, bool tracker, bool panel)
+    {
+        var table = new CampaignTableModel(Access(role));
+        table.ShowFight.Should().Be(tracker);
+        table.ShowPlayerFight.Should().Be(panel);
+        table.HasFightArea.Should().BeTrue();
+        table.Tabs[0].Should().Be(CampaignTableModel.FightTab);
+    }
+
+    [Fact]
+    public void A_role_change_swaps_the_panels()
+    {
+        var table = new CampaignTableModel(Access(CampaignRole.Player));
+        table.Update(Access(CampaignRole.CoDm));
+        (table.ShowFight, table.ShowPlayerFight).Should().Be((true, false));
+
+        table.Update(Access(CampaignRole.Viewer));
+        (table.ShowFight, table.ShowPlayerFight).Should().Be((false, true));
+        table.Tabs.Should().Equal(CampaignTableModel.FightTab, CampaignTableModel.LogTab);
+    }
+
+    [Fact]
+    public void An_archived_campaign_has_no_fight_panel_for_anyone()
+    {
+        var table = new CampaignTableModel(Access(CampaignRole.Player, archived: true));
+        table.ShowPlayerFight.Should().BeFalse();
+        table.HasFightArea.Should().BeFalse();
+        table.Tabs.Should().Equal(CampaignTableModel.LogTab);
+    }
+
     [Fact]
     public void An_archived_campaign_takes_the_fight_and_dice_away_from_the_table_at_once()
     {

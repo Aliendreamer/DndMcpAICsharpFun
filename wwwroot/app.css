@@ -1532,6 +1532,8 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     /* a Player or Viewer has no fight panel: the side panel takes the width and its first tab stays visible */
     .table-layout.no-fight { grid-template-columns: minmax(0, 1fr); }
     .table-layout.no-fight .table-side .page-tab:first-child { display: revert; }
+    /* a Viewer has no Dice tab: beside the fight the log takes its place */
+    .table-layout.no-dice[data-tab="Fight"] .pane-log { display: flex; }
 }
 
 /* ---- Dice panel ---- */
@@ -1776,6 +1778,38 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow);
     padding: var(--s4);
 }
+
+/* ---- players' fight panel (rows are not the tracker's grid: no editing columns) ---- */
+.pf-dm { flex: none; margin: 0; padding: 0 var(--s4); min-height: 0; font-weight: 600; color: var(--ember); }
+.pf-dm:not(:empty) { padding-top: var(--s2); }
+.pf-row {
+    position: relative; flex: none; display: grid; align-items: center; gap: var(--s1) var(--s2);
+    grid-template-columns: 16px 52px minmax(0, 1fr) minmax(84px, auto);
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s2) var(--s3);
+}
+.pf-row.current {
+    border-color: rgba(232,182,90,.55);
+    background: linear-gradient(90deg, rgba(232,182,90,.14), rgba(232,182,90,.02) 60%), var(--surface-2);
+    box-shadow: 0 0 0 1px rgba(232,182,90,.25);
+}
+.pf-row.down .c-name, .pf-row.down .c-hp-text { color: var(--muted); }
+.pf-row.down .c-name { text-decoration: line-through; }
+.pf-mark { color: var(--ember); font-weight: 700; text-align: center; }
+.pf-init, .pf-init-input {
+    width: 100%; min-width: 0; min-height: 40px; display: flex; align-items: center; justify-content: center; text-align: center;
+    font-family: var(--font-data); font-size: var(--fs-lg); font-weight: 600; color: var(--text);
+}
+.pf-init-input { padding: 0 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); -moz-appearance: textfield; appearance: textfield; }
+.pf-init-input::-webkit-inner-spin-button, .pf-init-input::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
+.pf-row.current .pf-init, .pf-row.current .pf-init-input { color: var(--ember); }
+.pf-main { display: flex; flex-direction: column; min-width: 0; }
+.pf-hp { text-align: right; }
+.pf-chips { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--s1); }
+.pf-act { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.pf-act .pf-amount { width: 64px; min-width: 0; min-height: 44px; padding: 0 4px; text-align: center; font-family: var(--font-data); font-size: var(--fs-md); }
+.pf-act .pf-btn { min-height: 44px; min-width: 64px; justify-content: center; padding: 0 var(--s3); }
+.pf-act .pf-end { margin-left: auto; }
+.pf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---- narrow screens: tabs on top, the open tab alone ---- */
 @media (max-width: 820px) {

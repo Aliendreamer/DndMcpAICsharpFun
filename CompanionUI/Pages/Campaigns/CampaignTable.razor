@@ -32,11 +32,17 @@ else
         {
             <p class="error" role="status">@CampaignDetailModel.ArchivedBanner</p>
         }
-        <div class="table-layout @(_model.ShowFight ? "" : "no-fight")" data-tab="@ActiveTab">
+        <div class="table-layout @(_model.HasFightArea ? "" : "no-fight") @(_model.ShowDice ? "" : "no-dice")" data-tab="@ActiveTab">
             @if (_model.ShowFight)
             {
                 <section class="table-fight">
                     <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.Edition" OnLogChanged="RefreshLog" />
+                </section>
+            }
+            else if (_model.ShowPlayerFight)
+            {
+                <section class="table-fight">
+                    <PlayerFightPanel @ref="_playerFight" CampaignId="Id" UserId="_userId" />
                 </section>
             }
 
@@ -75,6 +81,7 @@ else
     private long _userId;
     private CampaignLog? _log;
     private InitiativeTracker? _tracker;
+    private PlayerFightPanel? _playerFight;
     private string? _tab;
     private string _theme = "";
 
@@ -124,6 +131,9 @@ else
             }
             if (access is not null) _model.TryUpdate(access, ticket);
         }
+        // A panel the role no longer has is gone from the page: never call a reference to it (a role can swap back and forth).
+        if (!_model.ShowFight) _tracker = null;
+        if (!_model.ShowPlayerFight) _playerFight = null;
         if (plan.Campaign)
         {
             var ticket = _campaignReads.Begin();
@@ -132,6 +142,7 @@ else
         }
         if (plan.Log && _model.ShowLog) await RefreshLog();
         if (plan.Tracker && _model.ShowFight && _tracker is not null) await _tracker.ReloadFromLiveAsync();
+        else if (plan.Tracker && _model.ShowPlayerFight && _playerFight is not null) await _playerFight.ReloadFromLiveAsync();
     }
 
     private async Task RefreshLog()

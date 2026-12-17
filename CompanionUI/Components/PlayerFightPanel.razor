@@ -1,0 +1,242 @@
+@inject DndMcpAICsharpFun.Features.Combat.Live.FightService Fights
+@inject Microsoft.JSInterop.IJSRuntime JS
+@inject ILogger<PlayerFightPanel> Log
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Combat.Live
+
+<div class="initiative-tracker player-fight">
+    @if (_view is null)
+    {
+        <div class="fight-head">
+            <h2 class="panel-title">Fight</h2>
+        </div>
+
+        @if (_error is not null)
+        {
+            <p class="error fight-error" role="status">@_error</p>
+        }
+
+        <div class="fight-empty">
+            <p class="muted">@PlayerFightPanelRules.NoFightText</p>
+        </div>
+    }
+    else
+    {
+        <div class="fight-head">
+            <strong class="fight-name">@_view.FightName</strong>
+            <span class="fight-round">Round @(_view.Round)</span>
+        </div>
+
+        <p class="pf-dm" role="status">@(_view.DmIsActing ? PlayerFightPanelRules.DmIsActingText : "")</p>
+
+        @if (_error is not null)
+        {
+            <p class="error fight-error" role="status">@_error</p>
+        }
+
+        <ol class="combatant-list pf-list" aria-label="Turn order">
+            @foreach (var f in _view.Fighters)
+            {
+                var fighter = f;
+                <li class="@PlayerFightPanelRules.RowClass(f)" @key="f.Id" aria-current="@(f.IsCurrent ? "true" : null)">
+                    <span class="pf-mark" aria-hidden="true">@(f.IsCurrent ? "▸" : "")</span>
+
+                    @if (f.CanSetInitiative)
+                    {
+                        <input type="number" class="pf-init-input" placeholder="–" value="@f.Initiative"
+                               aria-label="Initiative for @(f.Name)" disabled="@_busy"
+                               @oninput="BeginTyping" @onblur="EndTypingAsync"
+                               @onchange="e => SetInitiativeAsync(fighter, e.Value?.ToString())" />
+                    }
+                    else
+                    {
+                        <span class="pf-init" aria-label="Initiative">@PlayerFightPanelRules.InitiativeText(f.Initiative)</span>
+                    }
+
+                    <div class="pf-main">
+                        <span class="c-name"><span class="pf-sr">@PlayerFightPanelRules.CurrentWord(f)</span>@PlayerFightPanelRules.NameText(f)</span>
+                        @if (PlayerFightPanelRules.AcText(f) is { } ac)
+                        {
+                            <span class="c-sub">@ac</span>
+                        }
+                    </div>
+
+                    <div class="c-hp pf-hp">
+                        <span class="c-hp-text">@PlayerFightPanelRules.StatusText(f)</span>
+                        @if (PlayerFightPanelRules.ShowsBar(f))
+                        {
+                            <span class="hp-bar" aria-hidden="true"><span style="width:@(PlayerFightPanelRules.HpPercent(f))%;background:@(PlayerFightPanelRules.HpColor(f))"></span></span>
+                        }
+                    </div>
+
+                    @if (f.Conditions.Count > 0)
+                    {
+                        <div class="pf-chips">
+                            @foreach (var t in f.Conditions)
+                            {
+                                <span class="chip">@PlayerFightPanelRules.ConditionText(t)</span>
+                            }
+                        </div>
+                    }
+
+                    @if (f.CanChangeHp || f.CanEndTurn)
+                    {
+                        <div class="pf-act">
+                            @if (f.CanChangeHp)
+                            {
+                                <input type="number" class="c-amount pf-amount" min="1" value="@AmountOf(f.Id)"
+                                       aria-label="Amount for @(f.Name)" disabled="@_busy"
+                                       @oninput="BeginTyping" @onblur="EndTypingAsync"
+                                       @onchange="e => SetAmount(fighter, e.Value?.ToString())" />
+                                <button type="button" class="btn pf-btn" disabled="@_busy" aria-label="Hit @(f.Name)"
+                                        @onclick="() => AdjustAsync(fighter, true)">Hit</button>
+                                <button type="button" class="btn pf-btn" disabled="@_busy" aria-label="Heal @(f.Name)"
+                                        @onclick="() => AdjustAsync(fighter, false)">Heal</button>
+                            }
+                            @if (f.CanEndTurn)
+                            {
+                                <button type="button" class="btn btn--primary pf-btn pf-end" disabled="@_busy"
+                                        aria-label="End my turn as @(f.Name)" @onclick="() => EndTurnAsync(fighter)">End my turn</button>
+                            }
+                        </div>
+                    }
+                </li>
+            }
+        </ol>
+    }
+</div>
+
+@code {
+    [Parameter] public long CampaignId { get; set; }
+    [Parameter] public long UserId { get; set; }
+
+    private PlayerFightView? _view;
+    private string? _error;
+    private bool _busy;
+    private bool _scrollCurrent;
+
+    // True from the first key in a number field until the number is saved, the field is left, or the field is gone.
+    private bool _typing;
+
+    private readonly Dictionary<long, int> _amounts = new();
+    private int AmountOf(long id) => _amounts.TryGetValue(id, out var n) ? n : 1;
+
+    private readonly LiveReloadGate _gate = new();
+    private readonly LatestRead _reads = new();
+
+    private bool LiveBlocked => PlayerFightPanelRules.LiveBlocked(_busy, _typing);
+
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_scrollCurrent) return;
+        _scrollCurrent = false;
+        try
+        {
+            await JS.InvokeVoidAsync("scrollCurrentFighter");
+        }
+        catch (JSDisconnectedException)
+        {
+            // the circuit went away between render and script; nothing to scroll
+        }
+    }
+
+    private void BeginTyping() => _typing = true;
+
+    private Task EndTypingAsync()
+    {
+        _typing = false;
+        return FlushLiveAsync();
+    }
+
+    /// <summary>The fight changed elsewhere: read it again now, or once the number being typed is saved or left.</summary>
+    public async Task ReloadFromLiveAsync()
+    {
+        if (!_gate.Request(LiveBlocked)) return;
+        await ReloadAsync(stillAllowed: () => !LiveBlocked);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task FlushLiveAsync()
+    {
+        if (!_gate.TakePending(LiveBlocked)) return;
+        await ReloadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // Only the kind of failure goes to the log: what the fight holds is the DM's secret.
+    private void LogFailure(string what, Exception ex) =>
+        Log.LogWarning("Players' fight panel: {What} for campaign {CampaignId} failed ({Kind})", what, CampaignId, ex.GetType().Name);
+
+    // A read that started earlier never replaces a later one. A failed read keeps what is shown and says so in one sentence.
+    private async Task ReloadAsync(Func<bool>? stillAllowed = null)
+    {
+        var ticket = _reads.Begin();
+        _gate.Clear();
+        try
+        {
+            var view = await Fights.GetForPlayerAsync(CampaignId, UserId);
+            if (!_reads.Accept(ticket)) return;
+            if (stillAllowed is not null && !stillAllowed())
+            {
+                _gate.Request(blocked: true);
+                return;
+            }
+            if (PlayerFightPanelRules.TurnMoved(_view, view)) _scrollCurrent = true;
+            _view = view;
+            PlayerFightPanelRules.ForgetOldFight(_amounts, view);
+            _typing = PlayerFightPanelRules.KeepsTyping(_typing, view);
+            if (FightTrackerRules.ClearedByGoodRead(_error)) _error = null;
+        }
+        catch (Exception ex)
+        {
+            LogFailure("reading", ex);
+            if (!_reads.Accept(ticket)) return;
+            _error ??= FightTrackerRules.ReadFailedText;
+        }
+    }
+
+    // One change at a time: a second press while one runs does nothing. A refusal or failure shows one plain line; the
+    // fight is read again either way, because the change may have gone through.
+    private async Task RunAsync(Func<Task<FightRefusal>> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        _typing = false;
+        try
+        {
+            _error = PlayerFightPanelRules.RefusalText(await action());
+        }
+        catch (Exception ex)
+        {
+            LogFailure("a change to", ex);
+            _error = FightTrackerRules.WriteFailedText;
+        }
+        try
+        {
+            await ReloadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+        await FlushLiveAsync();
+    }
+
+    private void SetAmount(PlayerFighter f, string? raw) => _amounts[f.Id] = PlayerFightPanelRules.AmountFrom(raw);
+
+    private Task SetInitiativeAsync(PlayerFighter f, string? raw) =>
+        RunAsync(() => Fights.SendAsync(CampaignId, UserId, new SetInitiative(f.Id, int.TryParse(raw, out var v) ? v : null)));
+
+    private Task AdjustAsync(PlayerFighter f, bool hit) =>
+        RunAsync(() => Fights.SendAsync(CampaignId, UserId, new AdjustHp(f.Id, PlayerFightPanelRules.Delta(hit, AmountOf(f.Id)))));
+
+    // Names the fighter and the round on the screen: a late or repeated press does nothing and says so.
+    private Task EndTurnAsync(PlayerFighter f)
+    {
+        var round = _view?.Round ?? 0;
+        return RunAsync(() => Fights.SendAsync(CampaignId, UserId, new EndMyTurn(f.Id, round)));
+    }
+}
