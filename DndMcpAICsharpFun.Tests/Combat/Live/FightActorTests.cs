@@ -122,6 +122,22 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Adding_the_party_right_after_removing_a_hero_brings_the_hero_back()
+    {
+        // The tables follow only after an hour, so the removed hero's row is still there when the party is added.
+        var never = new FightTimings(TimeSpan.FromHours(1), TimeSpan.FromHours(1), TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(10));
+        await using var fight = await FightHarness.StartAsync(pg, _campaign, never);
+        await fight.HeroAsync("Mira", 30, 30);
+        await fight.StartFightAsync();
+        var mira = Named((await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm))).State!, "Mira");
+
+        (await fight.DoAsync(FightHarness.Dm, new RemoveFighter(mira.Id))).State!.Fighters.Should().BeEmpty();
+        var again = await fight.AskAsync<FightReply>(new AddParty(_campaign, FightHarness.Dm));
+
+        again.State!.Fighters.Select(f => f.Name).Should().Equal("Mira");
+    }
+
+    [Fact]
     public async Task A_player_cannot_start_add_or_end()
     {
         await using var fight = await FightHarness.StartAsync(pg, _campaign);
@@ -340,6 +356,60 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         hit.State!.Fighters.Select(f => f.Name).Should().BeEquivalentTo(["Goblin", "Orc"], "the change was applied after the add");
         Named(hit.State, "Goblin").CurrentHp.Should().Be(26);
         Named(await fight.FightAsync(), "Orc").MaxHp.Should().Be(60);
+    }
+
+    [Fact]
+    public async Task A_change_whose_deadline_passes_while_it_waits_behind_a_slow_add_is_dropped()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var fight = await FightHarness.StartAsync(pg, _campaign, clock: clock);
+        await fight.StartFightAsync();
+        var goblin = Named((await fight.AddFighterAsync("Goblin", 30)).State!, "Goblin");
+
+        fight.Probe.SlowNext(t => t.StartsWith("INSERT", StringComparison.OrdinalIgnoreCase) && t.Contains("\"Combatants\""));
+        var add = fight.AddFighterAsync("Orc", 60);
+        await fight.Probe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        await fight.TellAsync(new ChangeFight(_campaign, FightHarness.Dm, new AdjustHp(goblin.Id, -4), clock.GetUtcNow().AddSeconds(5)));
+        clock.Advance(TimeSpan.FromSeconds(6)); // the sender gave up while the change waited
+        await add;
+
+        var state = await fight.FightAsync(); // queues behind the dropped change
+        Named(state, "Goblin").CurrentHp.Should().Be(30, "a change its sender gave up on is not applied later");
+        state.Fighters.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task A_message_whose_deadline_has_passed_is_dropped_before_anything_is_decided_or_written()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var fight = await FightHarness.StartAsync(pg, _campaign, clock: clock);
+        var combatId = (await fight.StartFightAsync()).State!.CombatId;
+        var goblin = Named((await fight.AddFighterAsync("Goblin", 30)).State!, "Goblin");
+        var past = clock.GetUtcNow().AddSeconds(-1);
+
+        await fight.TellAsync(new ChangeFight(_campaign, FightHarness.Dm, new AdjustHp(goblin.Id, -4), past));
+        await fight.TellAsync(new AddFighter(_campaign, FightHarness.Dm, "Orc", 60, false, null, false, past));
+        await fight.TellAsync(new AddParty(_campaign, FightHarness.Dm, past));
+        await fight.TellAsync(new AddMonsters(_campaign, FightHarness.Dm, [new("ogre", "Ogre", 2, 450, 0, 59)], false, false, past));
+        await fight.TellAsync(new EndFight(_campaign, FightHarness.Dm, new Dictionary<long, int>(), past));
+        await fight.TellAsync(new StartFight(_campaign, FightHarness.Dm, "Second", DndVersion.Edition2014, past));
+
+        var state = await fight.FightAsync();
+        state.CombatId.Should().Be(combatId, "the fight was not ended");
+        state.Fighters.Should().ContainSingle().Which.CurrentHp.Should().Be(30);
+        (await fight.RowsAsync(combatId)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task An_expired_start_creates_no_fight()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var fight = await FightHarness.StartAsync(pg, _campaign, clock: clock);
+
+        await fight.TellAsync(new StartFight(_campaign, FightHarness.Dm, "Late", DndVersion.Edition2014, clock.GetUtcNow().AddSeconds(-1)));
+
+        (await fight.GetAsync()).Refusal.Should().Be(FightRefusal.NoFight);
+        (await fight.ExecuteScalarAsync("SELECT count(*) FROM \"Combats\"")).Should().Be(0);
     }
 
     /// <summary>Every column the sync writes, and the ones it must leave alone, for every fighter and the fight row.</summary>

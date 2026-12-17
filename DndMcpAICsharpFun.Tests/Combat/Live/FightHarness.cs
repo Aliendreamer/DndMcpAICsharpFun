@@ -225,15 +225,16 @@ public sealed class FightHarness : IAsyncDisposable
         TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(300), TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(10));
 
     public static async Task<FightHarness> StartAsync(
-        PostgresFixture pg, long campaignId, FightTimings? timings = null, Action<CommandProbe>? configure = null)
+        PostgresFixture pg, long campaignId, FightTimings? timings = null, Action<CommandProbe>? configure = null,
+        TimeProvider? clock = null)
     {
-        var harness = new FightHarness(pg, campaignId, timings ?? FightTimings.Default);
+        var harness = new FightHarness(pg, campaignId, timings ?? FightTimings.Default, clock ?? TimeProvider.System);
         configure?.Invoke(harness.Probe);
         await harness._host.StartAsync(TestContext.Current.CancellationToken);
         return harness;
     }
 
-    private FightHarness(PostgresFixture pg, long campaignId, FightTimings timings)
+    private FightHarness(PostgresFixture pg, long campaignId, FightTimings timings, TimeProvider clock)
     {
         _pg = pg;
         CampaignId = campaignId;
@@ -244,7 +245,7 @@ public sealed class FightHarness : IAsyncDisposable
         services.AddSingleton(Options.Create(pg.OptionsFor(PostgresFixture.AppRole, PostgresFixture.AppRole)));
         services.AddSingleton(pg.Session);
         services.AddSingleton(timings);
-        services.AddSingleton<TimeProvider>(TimeProvider.System);
+        services.AddSingleton(clock);
         services.AddSingleton<ILiveAnnouncer>(Announcer);
         services.AddSingleton<IDbContextFactory<AppDbContext>>(new ProbeDb(pg, Probe));
         services.AddSingleton(sp => new CampaignAccess(
@@ -355,6 +356,14 @@ public sealed class FightHarness : IAsyncDisposable
         await conn.OpenAsync(TestContext.Current.CancellationToken);
         await using var cmd = new NpgsqlCommand(sql, conn);
         await cmd.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
+    public async Task<long> ExecuteScalarAsync(string sql)
+    {
+        await using var conn = new NpgsqlConnection(_pg.Container.GetConnectionString());
+        await conn.OpenAsync(TestContext.Current.CancellationToken);
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>A hero of the player with a sheet of the given HP, ready to be drafted into a fight.</summary>

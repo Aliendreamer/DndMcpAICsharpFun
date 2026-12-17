@@ -78,8 +78,8 @@ public sealed partial class FightActor : ReceivePersistentActor
         Command<GetFight>(_ => Answer(r => r.Tell(new FightReply(FightRefusal.None, _state))));
         Command<StartFight>(_ => Answer(r => r.Tell(new FightReply(FightRefusal.AlreadyRunning, null))));
         Command<ChangeFight>(Change);
-        CommandAsync<AddParty>(m => AddAsync(m.Caller, service => service.DraftPartyAsync(_combatId, _campaignId, m.Caller.UserId)));
-        CommandAsync<AddMonsters>(m => AddAsync(m.Caller, service =>
+        CommandAsync<AddParty>(m => Expired(m) ? Task.CompletedTask : AddAsync(m, m.Caller, service => service.DraftPartyAsync(_combatId, _campaignId, m.Caller.UserId)));
+        CommandAsync<AddMonsters>(m => Expired(m) ? Task.CompletedTask : AddAsync(m, m.Caller, service =>
             service.DraftMonstersAsync(_combatId, _campaignId, m.Caller.UserId, m.Monsters, m.RollHp, m.Hidden)));
         CommandAsync<AddFighter>(AddFighterAsync);
         CommandAsync<EndFight>(EndAsync);
@@ -222,8 +222,18 @@ public sealed partial class FightActor : ReceivePersistentActor
         else reply(Sender);
     }
 
+    // A message whose sender gave up (its deadline passed while it waited in a mailbox, a stash or behind a slow write)
+    // is dropped before anything is decided or written: the sender was told "no answer", and a retry must not count twice.
+    private bool Expired(object message)
+    {
+        if (!FightDeadline.Passed(message, _svc.Clock)) return false;
+        LogExpired(_log, _combatId, message.GetType().Name);
+        return true;
+    }
+
     private void Change(ChangeFight m)
     {
+        if (Expired(m)) return;
         if (_ended || _state is null)
         {
             Sender.Tell(new FightReply(FightRefusal.NoFight, null));
@@ -370,6 +380,7 @@ public sealed partial class FightActor : ReceivePersistentActor
 
     private Task AddFighterAsync(AddFighter m)
     {
+        if (Expired(m)) return Task.CompletedTask;
         var name = m.Name?.Trim() ?? "";
         var playerName = string.IsNullOrWhiteSpace(m.PlayerName) ? null : m.PlayerName.Trim();
         if (FightRules.IsDm(m.Caller)
@@ -378,13 +389,13 @@ public sealed partial class FightActor : ReceivePersistentActor
             Sender.Tell(new FightReply(FightRefusal.Invalid, null));
             return Task.CompletedTask;
         }
-        return AddAsync(m.Caller, service =>
+        return AddAsync(m, m.Caller, service =>
             service.AddManualAsync(_combatId, _campaignId, m.Caller.UserId, name, Math.Max(0, m.MaxHp), null, m.IsPlayer, 0,
                 playerName, m.Hidden));
     }
 
     // Runs the add as the DM in its own scope, then brings the new rows into the fight before answering.
-    private async Task AddAsync(FightCaller caller, Func<CombatService, Task> add)
+    private async Task AddAsync(IExpiring request, FightCaller caller, Func<CombatService, Task> add)
     {
         var sender = Sender;
         if (_ended || _state is null)
@@ -397,6 +408,15 @@ public sealed partial class FightActor : ReceivePersistentActor
             sender.Tell(new FightReply(FightRefusal.NotAllowed, null));
             return;
         }
+
+        // The adds read the rows (the party is every hero not in the fight yet), so a removal not yet synced must reach
+        // them first, or a hero just removed is not added again.
+        if (!await SyncAsync())
+        {
+            sender.Tell(new Status.Failure(new InvalidOperationException("The fight could not be saved; it will be tried again.")));
+            return;
+        }
+        if (Expired(request)) return; // the sync took longer than the sender waited
 
         try
         {
@@ -432,6 +452,7 @@ public sealed partial class FightActor : ReceivePersistentActor
 
     private async Task EndAsync(EndFight m)
     {
+        if (Expired(m)) return;
         var sender = Sender;
         if (_ended || _state is null)
         {
@@ -450,6 +471,7 @@ public sealed partial class FightActor : ReceivePersistentActor
             sender.Tell(new Status.Failure(new InvalidOperationException("The fight could not be saved; it goes on.")));
             return;
         }
+        if (Expired(m)) return; // the sync took longer than the sender waited: the fight goes on
 
         var notSaved = _endNotSaved ?? [];
         try
@@ -561,6 +583,9 @@ public sealed partial class FightActor : ReceivePersistentActor
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The journal of fight {CombatId} could not be read just now; it is kept and read again on the next message")]
     private static partial void LogJournalReadFailed(ILogger logger, long combatId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Fight {CombatId} dropped an expired {Kind} message")]
+    private static partial void LogExpired(ILogger logger, long combatId, string kind);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Fight {CombatId} could not be loaded from its rows")]
     private static partial void LogLoadFailed(ILogger logger, long combatId, Exception ex);

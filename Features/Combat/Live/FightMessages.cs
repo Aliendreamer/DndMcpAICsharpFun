@@ -9,26 +9,45 @@ public interface ITableMessage
     long CampaignId { get; }
 }
 
+/// <summary>
+/// A message that changes something. It carries the moment its sender gives up; once that has passed, the actors drop it
+/// before deciding or writing anything (a change reported as failed must not land later). Null never expires. Reads and
+/// the fight's own internal messages are not expiring.
+/// </summary>
+public interface IExpiring : ITableMessage
+{
+    DateTimeOffset? Deadline { get; }
+}
+
+public static class FightDeadline
+{
+    /// <summary>True when the message has a deadline and it is not in the future.</summary>
+    public static bool Passed(object? message, TimeProvider clock) =>
+        message is IExpiring { Deadline: { } deadline } && clock.GetUtcNow() >= deadline;
+}
+
 /// <summary>The running fight as it is now. Answers <see cref="FightReply"/>.</summary>
 public sealed record GetFight(long CampaignId) : ITableMessage;
 
 /// <summary>One change to the running fight. Answers <see cref="FightReply"/>.</summary>
-public sealed record ChangeFight(long CampaignId, FightCaller Caller, FightCommand Command) : ITableMessage;
+public sealed record ChangeFight(long CampaignId, FightCaller Caller, FightCommand Command, DateTimeOffset? Deadline = null) : IExpiring;
 
 /// <summary>Starts a fight (DM only). Answers <see cref="FightReply"/>; <see cref="FightRefusal.AlreadyRunning"/> when one runs.</summary>
-public sealed record StartFight(long CampaignId, FightCaller Caller, string Name, DndVersion Edition) : ITableMessage;
+public sealed record StartFight(long CampaignId, FightCaller Caller, string Name, DndVersion Edition, DateTimeOffset? Deadline = null) : IExpiring;
 
 /// <summary>Adds the campaign's heroes that are not in the fight yet (DM only). Answers <see cref="FightReply"/>.</summary>
-public sealed record AddParty(long CampaignId, FightCaller Caller) : ITableMessage;
+public sealed record AddParty(long CampaignId, FightCaller Caller, DateTimeOffset? Deadline = null) : IExpiring;
 
 public sealed record AddMonsters(
-    long CampaignId, FightCaller Caller, IReadOnlyList<MonsterRef> Monsters, bool RollHp, bool Hidden) : ITableMessage;
+    long CampaignId, FightCaller Caller, IReadOnlyList<MonsterRef> Monsters, bool RollHp, bool Hidden,
+    DateTimeOffset? Deadline = null) : IExpiring;
 
 public sealed record AddFighter(
-    long CampaignId, FightCaller Caller, string Name, int MaxHp, bool IsPlayer, string? PlayerName, bool Hidden) : ITableMessage;
+    long CampaignId, FightCaller Caller, string Name, int MaxHp, bool IsPlayer, string? PlayerName, bool Hidden,
+    DateTimeOffset? Deadline = null) : IExpiring;
 
 /// <summary>Saves the fight to the tables, ends it and forgets its journal (DM only). Answers <see cref="FightEnded"/>.</summary>
-public sealed record EndFight(long CampaignId, FightCaller Caller, IReadOnlyDictionary<long, int> ApprovedHp) : ITableMessage;
+public sealed record EndFight(long CampaignId, FightCaller Caller, IReadOnlyDictionary<long, int> ApprovedHp, DateTimeOffset? Deadline = null) : IExpiring;
 
 /// <summary>Something outside the fight changed its rows (a hero left, the campaign went). No reply.</summary>
 public sealed record CampaignRowsChanged(long CampaignId) : ITableMessage;

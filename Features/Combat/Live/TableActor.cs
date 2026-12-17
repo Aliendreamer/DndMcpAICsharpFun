@@ -73,6 +73,9 @@ public sealed partial class TableActor : ReceiveActor
         var sender = Sender;
         try
         {
+            // The sender gave up already: nothing is decided or written for it.
+            if (Expired(message)) return;
+
             if (message is StartFight { Caller: var caller } && !FightRules.IsDm(caller))
             {
                 Reply(message, sender, FightRefusal.NotAllowed);
@@ -102,6 +105,7 @@ public sealed partial class TableActor : ReceiveActor
             }
 
             var active = await _svc.Combats.FindActiveIdAsync(message.CampaignId, CancellationToken.None);
+            if (Expired(message)) return; // the look took longer than the sender waited
             if (active is null)
             {
                 Reply(message, sender, FightRefusal.NoFight);
@@ -119,7 +123,9 @@ public sealed partial class TableActor : ReceiveActor
 
     private async Task StartAsync(StartFight start, IActorRef sender)
     {
-        if (await _svc.Combats.FindActiveIdAsync(_campaignId, CancellationToken.None) is not null)
+        var running = await _svc.Combats.FindActiveIdAsync(_campaignId, CancellationToken.None) is not null;
+        if (Expired(start)) return; // nothing is written for a sender that gave up
+        if (running)
         {
             Reply(start, sender, FightRefusal.AlreadyRunning);
             return;
@@ -150,7 +156,19 @@ public sealed partial class TableActor : ReceiveActor
         _starting = true;
     }
 
-    private void Pass(object message, IActorRef sender) => _child!.Tell(message, sender);
+    // Also where a message leaves the waiting list: it may have expired while the fight loaded.
+    private void Pass(object message, IActorRef sender)
+    {
+        if (Expired(message)) return;
+        _child!.Tell(message, sender);
+    }
+
+    private bool Expired(object message)
+    {
+        if (!FightDeadline.Passed(message, _svc.Clock)) return false;
+        LogExpired(_log, _campaignId, message.GetType().Name);
+        return true;
+    }
 
     private void Ready()
     {
@@ -212,6 +230,9 @@ public sealed partial class TableActor : ReceiveActor
         if (message is EndFight) to.Tell(new FightEnded(refusal, []));
         else if (message is not CampaignRowsChanged) to.Tell(new FightReply(refusal, null));
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The table of campaign {CampaignId} dropped an expired {Kind} message")]
+    private static partial void LogExpired(ILogger logger, long campaignId, string kind);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The table of campaign {CampaignId} could not handle a message")]
     private static partial void LogHandleFailed(ILogger logger, long campaignId, Exception ex);

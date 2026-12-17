@@ -69,6 +69,23 @@ public sealed class FightTrackerRulesTests
         FightTrackerRules.NamePlaceholder.Should().NotContain("Goblin").And.NotContain("Ambush");
     }
 
+    // ----- I2: a change that timed out may still have landed ------------------------------------------------------------
+
+    [Fact]
+    public void A_timeout_says_there_is_no_answer_yet_and_other_failures_keep_their_text()
+    {
+        FightTrackerRules.WriteFailureText(new TimeoutException()).Should()
+            .Be("No answer yet. Check the fight before trying again.");
+        FightTrackerRules.WriteFailureText(new InvalidOperationException()).Should().Be(FightTrackerRules.WriteFailedText);
+    }
+
+    [Fact]
+    public void A_no_answer_message_goes_away_when_the_review_closed_because_the_fight_is_gone()
+    {
+        FightTrackerRules.ErrorAfterReviewClosed(FightTrackerRules.NoAnswerText).Should().BeNull();
+        FightTrackerRules.ErrorAfterReviewClosed(FightTrackerRules.AlreadyRunningText).Should().Be(FightTrackerRules.AlreadyRunningText);
+    }
+
     [Fact]
     public void A_read_that_finished_while_the_end_review_opened_is_not_applied()
     {

@@ -41,8 +41,7 @@
             <strong class="fight-name">@_combat.Name</strong>
             <span class="fight-round">Round @(_combat.Round)</span>
             <label class="fight-showall" title="Monster HP and AC. Names and hidden fighters stay as you set them.">
-                <input type="checkbox" checked="@_combat.ShowAllToPlayers"
-                       @onchange="e => SetShowAllAsync((bool)(e.Value ?? false))" /> Show players everything
+                <input type="checkbox" @bind:get="_combat.ShowAllToPlayers" @bind:set="SetShowAllAsync" /> Show players everything
             </label>
             <button type="button" class="btn btn--primary fight-next" @onclick="AdvanceAsync">Next turn</button>
         </div>
@@ -428,7 +427,8 @@
         catch (Exception ex)
         {
             LogFailure("drafting monsters into", ex);
-            _error = FightTrackerRules.WriteFailedText;
+            _error = FightTrackerRules.WriteFailureText(ex);
+            await ReloadAsync(); // the add may have gone through before the time ran out
             return false;
         }
         finally
@@ -501,7 +501,7 @@
         catch (Exception ex)
         {
             LogFailure("a change to", ex);
-            _error = FightTrackerRules.WriteFailedText;
+            _error = FightTrackerRules.WriteFailureText(ex);
         }
         await ReloadAsync();
     }

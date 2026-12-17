@@ -12,7 +12,7 @@ namespace DndMcpAICsharpFun.Features.Combat.Live;
 /// <summary>What the actors need from the host. Resolved on first use, so a host that never runs a fight needs none of it.</summary>
 public sealed record FightServices(
     CombatRepository Combats, IServiceScopeFactory Scopes, DbSessionContext Session, ILiveAnnouncer Live,
-    ILoggerFactory Loggers, FightTimings Timings, string JournalConnection)
+    ILoggerFactory Loggers, FightTimings Timings, string JournalConnection, TimeProvider Clock)
 {
     public static FightServices From(IServiceProvider sp) => new(
         sp.GetRequiredService<CombatRepository>(),
@@ -21,7 +21,8 @@ public sealed record FightServices(
         sp.GetRequiredService<ILiveAnnouncer>(),
         sp.GetRequiredService<ILoggerFactory>(),
         sp.GetService<FightTimings>() ?? FightTimings.Default,
-        sp.GetRequiredService<IOptions<PostgresOptions>>().Value.AppConnectionString());
+        sp.GetRequiredService<IOptions<PostgresOptions>>().Value.AppConnectionString(),
+        sp.GetRequiredService<TimeProvider>());
 }
 
 /// <summary>The one door to the fights: routes each message to the table actor of its campaign, starting it when needed.</summary>

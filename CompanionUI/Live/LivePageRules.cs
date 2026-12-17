@@ -102,6 +102,7 @@ public static class FightTrackerRules
 {
     public const string ReadFailedText = "The fight couldn't be read just now. What you see may be out of date.";
     public const string WriteFailedText = "That didn't work. Try again.";
+    public const string NoAnswerText = "No answer yet. Check the fight before trying again.";
     public const string AlreadyRunningText = "A fight is already running for this campaign.";
     public const string HpChangedDuringReviewText = "Someone changed HP while you were reviewing. Check the numbers and approve again.";
     public const string DefaultFightName = "New fight";
@@ -148,7 +149,13 @@ public static class FightTrackerRules
     public static bool ResetsRowState(long? shownFightId, long? readFightId) => shownFightId != readFightId;
 
     /// <summary>"That didn't work" must not stay when the review closed because the fight is gone: it did work.</summary>
-    public static string? ErrorAfterReviewClosed(string? error) => error == WriteFailedText ? null : error;
+    public static string? ErrorAfterReviewClosed(string? error) => error is WriteFailedText or NoAnswerText ? null : error;
+
+    /// <summary>
+    /// What a failed change says. A timeout is not a failure: a change decided before the time ran out may still
+    /// land, so the DM is told to look first. Any other failure keeps the plain text.
+    /// </summary>
+    public static string WriteFailureText(Exception failure) => failure is TimeoutException ? NoAnswerText : WriteFailedText;
 
     /// <summary>The read-failed sentence goes away with the next good read; a message about a write stays until the next write.</summary>
     public static bool ClearedByGoodRead(string? error) => error == ReadFailedText;

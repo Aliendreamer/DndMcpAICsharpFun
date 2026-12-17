@@ -249,6 +249,36 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Changes_reported_as_timed_out_are_not_applied_later()
+    {
+        var campaign = await CampaignAsync();
+        var timings = FightHarness.Quick with { RequestTimeout = TimeSpan.FromMilliseconds(300) };
+        await using var fight = await FightHarness.StartAsync(pg, campaign, timings);
+        var owner = CampaignAccessWorld.OwnerId;
+        using var _ = fight.AsUser(owner);
+        var service = fight.Service;
+        await service.StartAsync(campaign, owner, "Ambush", DndVersion.Edition2014);
+        await service.AddFighterAsync(campaign, owner, "Ogre", 100, false, null, false);
+        var ogre = (await service.GetForDmAsync(campaign, owner))!.Combatants.Single();
+
+        // The first hit lands; the table sync after it is slow and holds the fight's mailbox.
+        fight.Probe.SlowTime = TimeSpan.FromSeconds(2);
+        fight.Probe.SlowNext(t => t.StartsWith("UPDATE", StringComparison.OrdinalIgnoreCase) && t.Contains("\"Combatants\""));
+        (await service.SendAsync(campaign, owner, new AdjustHp(ogre.Id, -10))).Should().Be(FightRefusal.None);
+        await fight.Probe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+        for (var i = 0; i < 3; i++)
+        {
+            var hit = async () => await service.SendAsync(campaign, owner, new AdjustHp(ogre.Id, -10));
+            await hit.Should().ThrowAsync<TimeoutException>();
+        }
+
+        await Task.Delay(TimeSpan.FromSeconds(2.5), TestContext.Current.CancellationToken);
+        var now = (await service.GetForDmAsync(campaign, owner))!.Combatants.Single();
+        now.CurrentHp.Should().Be(90, "the three hits that were reported as failed were never applied");
+    }
+
+    [Fact]
     public async Task A_failed_ask_throws_a_fixed_message_with_the_original_inside()
     {
         var campaign = await CampaignAsync();

@@ -16,12 +16,18 @@ public sealed record DmFight(Combat Combat, IReadOnlyList<Combatant> Combatants)
 /// access, or in an archived campaign, gets nothing and changes nothing; a role that can never make a change is refused
 /// here, before any actor is asked. Never logs a command, a state or a view: they hold secrets.
 /// </summary>
-public sealed class FightService(IRequiredActor<TablesActor> tables, CampaignAccess access, FightTimings? timings = null)
+public sealed class FightService(
+    IRequiredActor<TablesActor> tables, CampaignAccess access, TimeProvider clock, FightTimings? timings = null)
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
 
     private const string TimeoutText = "The fight did not answer in time.";
     private const string FailureText = "The fight could not be reached.";
+
+    private static readonly TimeSpan MinimumWait = TimeSpan.FromMilliseconds(1);
+
+    /// <summary>The one moment a change is given up on, fixed when the request starts: the caller stops waiting then and the actors stop acting on it.</summary>
+    private DateTimeOffset Deadline() => clock.GetUtcNow() + Timeout;
 
     private TimeSpan Timeout => timings?.RequestTimeout ?? DefaultTimeout;
 
@@ -47,42 +53,45 @@ public sealed class FightService(IRequiredActor<TablesActor> tables, CampaignAcc
 
     public async Task<FightRefusal> SendAsync(long campaignId, long userId, FightCommand command)
     {
+        var deadline = Deadline();
         var info = await LiveAsync(campaignId, userId);
         if (info is null || !(IsDm(info.Role) || info.Role == CampaignRole.Player)) return FightRefusal.NotAllowed;
 
-        var reply = await AskAsync<FightReply>(new ChangeFight(campaignId, new FightCaller(userId, info.Role), command));
+        var reply = await AskAsync<FightReply>(new ChangeFight(campaignId, new FightCaller(userId, info.Role), command, deadline), deadline);
         return reply.Refusal;
     }
 
     public Task<FightRefusal> StartAsync(long campaignId, long userId, string name, DndVersion edition) =>
-        DmChangeAsync(campaignId, userId, caller => new StartFight(campaignId, caller, name, edition));
+        DmChangeAsync(campaignId, userId, (caller, deadline) => new StartFight(campaignId, caller, name, edition, deadline));
 
     public Task<FightRefusal> AddPartyAsync(long campaignId, long userId) =>
-        DmChangeAsync(campaignId, userId, caller => new AddParty(campaignId, caller));
+        DmChangeAsync(campaignId, userId, (caller, deadline) => new AddParty(campaignId, caller, deadline));
 
     public Task<FightRefusal> AddMonstersAsync(
         long campaignId, long userId, IReadOnlyList<MonsterRef> monsters, bool rollHp, bool hidden) =>
-        DmChangeAsync(campaignId, userId, caller => new AddMonsters(campaignId, caller, monsters, rollHp, hidden));
+        DmChangeAsync(campaignId, userId, (caller, deadline) => new AddMonsters(campaignId, caller, monsters, rollHp, hidden, deadline));
 
     public Task<FightRefusal> AddFighterAsync(
         long campaignId, long userId, string name, int maxHp, bool isPlayer, string? playerName, bool hidden) =>
-        DmChangeAsync(campaignId, userId, caller =>
-            new AddFighter(campaignId, caller, name, maxHp, isPlayer, playerName, hidden));
+        DmChangeAsync(campaignId, userId, (caller, deadline) =>
+            new AddFighter(campaignId, caller, name, maxHp, isPlayer, playerName, hidden, deadline));
 
     public async Task<FightEnded> EndAsync(long campaignId, long userId, IReadOnlyDictionary<long, int> approvedHp)
     {
+        var deadline = Deadline();
         var info = await LiveAsync(campaignId, userId);
         if (info is null || !IsDm(info.Role)) return new FightEnded(FightRefusal.NotAllowed, []);
 
-        return await AskAsync<FightEnded>(new EndFight(campaignId, new FightCaller(userId, info.Role), approvedHp));
+        return await AskAsync<FightEnded>(new EndFight(campaignId, new FightCaller(userId, info.Role), approvedHp, deadline), deadline);
     }
 
-    private async Task<FightRefusal> DmChangeAsync(long campaignId, long userId, Func<FightCaller, ITableMessage> message)
+    private async Task<FightRefusal> DmChangeAsync(long campaignId, long userId, Func<FightCaller, DateTimeOffset, ITableMessage> message)
     {
+        var deadline = Deadline();
         var info = await LiveAsync(campaignId, userId);
         if (info is null || !IsDm(info.Role)) return FightRefusal.NotAllowed;
 
-        var reply = await AskAsync<FightReply>(message(new FightCaller(userId, info.Role)));
+        var reply = await AskAsync<FightReply>(message(new FightCaller(userId, info.Role), deadline), deadline);
         return reply.Refusal;
     }
 
@@ -99,12 +108,14 @@ public sealed class FightService(IRequiredActor<TablesActor> tables, CampaignAcc
     /// Asks the table actors. The timeout and any failure become plain exceptions with a fixed text: the actor's own
     /// text can name the message, and a message holds names and numbers the DM keeps secret.
     /// </summary>
-    private async Task<T> AskAsync<T>(ITableMessage message)
+    private async Task<T> AskAsync<T>(ITableMessage message, DateTimeOffset? deadline = null)
     {
         var actor = await tables.GetAsync();
         try
         {
-            return await actor.Ask<T>(message, Timeout);
+            // A change is waited for only until its own deadline, the moment the actors stop acting on it.
+            var wait = deadline is { } due ? due - clock.GetUtcNow() : Timeout;
+            return await actor.Ask<T>(message, wait > MinimumWait ? wait : MinimumWait);
         }
         catch (Exception ex) when (ex is TimeoutException or TaskCanceledException or AskTimeoutException)
         {

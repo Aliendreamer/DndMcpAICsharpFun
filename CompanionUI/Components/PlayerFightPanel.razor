@@ -91,7 +91,7 @@
                                 <input type="number" class="c-amount pf-amount" min="1" value="@AmountOf(f.Id)"
                                        aria-label="Amount for @(f.Name)" disabled="@_busy"
                                        @oninput="() => BeginTyping(fighter, PlayerField.Amount)" @onblur="EndTypingAsync"
-                                       @onchange="e => SetAmount(fighter, e.Value?.ToString())" />
+                                       @onchange="e => SetAmountAsync(fighter, e.Value?.ToString())" />
                                 <button type="button" class="btn pf-btn" disabled="@_busy" aria-label="Hit @(f.Name)"
                                         @onclick="() => AdjustAsync(fighter, true)">Hit</button>
                                 <button type="button" class="btn pf-btn" disabled="@_busy" aria-label="Heal @(f.Name)"
@@ -219,7 +219,7 @@
         catch (Exception ex)
         {
             LogFailure("a change to", ex);
-            _error = FightTrackerRules.WriteFailedText;
+            _error = FightTrackerRules.WriteFailureText(ex);
         }
         try
         {
@@ -232,7 +232,13 @@
         await FlushLiveAsync();
     }
 
-    private void SetAmount(PlayerFighter f, string? raw) => _amounts[f.Id] = PlayerFightPanelRules.AmountFrom(raw);
+    // The amount is committed (Enter or leaving the field): the number stays in the component, and the hold on live
+    // updates ends here, because Enter keeps the focus and no blur follows.
+    private Task SetAmountAsync(PlayerFighter f, string? raw)
+    {
+        _amounts[f.Id] = PlayerFightPanelRules.AmountFrom(raw);
+        return EndTypingAsync();
+    }
 
     // Text that is not a valid number changes nothing; the read that follows shows the saved value again.
     private Task SetInitiativeAsync(PlayerFighter f, string? raw) =>
