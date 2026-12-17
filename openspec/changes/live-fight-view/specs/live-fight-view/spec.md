@@ -78,14 +78,20 @@ round. Any other such request SHALL be refused and change nothing.
 
 ### Requirement: Changes to one fight are applied one at a time
 
-All changes to a running fight SHALL be applied in order, each on the result of the one before it, and SHALL be saved to the
-database before they are confirmed. After a restart the fight SHALL continue from the last confirmed change. A change made
+All changes to a running fight SHALL be applied in order, each on the result of the one before it, and SHALL be stored durably
+before they are confirmed. After a restart the fight SHALL continue from the last confirmed change. The fight tables SHALL
+follow in the background and SHALL be up to date before the fight is ended. A change made
 elsewhere, such as a hero leaving the campaign, SHALL show in the next read.
 
 #### Scenario: The DM and a player act at once
 
 - **WHEN** the DM hits a hero for 5 while its player heals it for 3
 - **THEN** both changes count
+
+#### Scenario: Ending right after a hit
+
+- **WHEN** the DM hits a fighter and ends the fight at once
+- **THEN** the ended fight's saved rows include that hit
 
 #### Scenario: Restart during a fight
 

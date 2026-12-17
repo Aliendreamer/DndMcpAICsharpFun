@@ -12,11 +12,12 @@ players' live fight view (this change), then rolls that need the DM's OK.
 - The DM gets three controls: a name for players, hidden, and "show players everything" (monster HP and AC).
 - The log entry written when a fight ends no longer holds monster numbers, real names the DM replaced, or hidden fighters.
 - The fight runs through Akka.NET actors: one table actor per campaign, and a fight actor under it only while a fight runs.
-  The DM's tracker uses the same actors.
+  The DM's tracker uses the same actors. The fight actor is the live copy; the fight tables follow in the background, and
+  Akka persistence restores the fight after a restart.
 
 Not in this change: rolls the DM approves (part 3), asking a player for a check, players changing conditions or other
-fighters, past fights for players, changing log entries already saved, several copies of the app, and Akka clustering,
-persistence or Kafka.
+fighters, past fights for players, changing log entries already saved, several copies of the app, and Akka clustering
+or Kafka.
 
 ## Capabilities
 
@@ -32,8 +33,9 @@ persistence or Kafka.
 
 ## Impact
 
-- New package `Akka.Hosting`, and its test kit in the test project (new to this repo; the chess project already uses Akka).
-- One additive migration: a player name and a hidden flag on fighters, a "show everything" flag on fights. No new SQL
-  functions and no change to the row-level security policies.
+- New packages `Akka.Hosting` and `Akka.Persistence.Sql.Hosting`, and the test kit in the test project (new to this repo;
+  the chess project already uses them).
+- One additive migration: a player name and a hidden flag on fighters, a "show everything" flag on fights. Akka's
+  journal and snapshot tables in the same Postgres, in their own schema. No new SQL functions and no change to the row-level security policies.
 - `Features/Combat`, the Game table page, the DM tracker, a new player fight panel, `CLAUDE.md` and `README.md`.
 - No HTTP endpoints and no MCP tools change.

@@ -28,7 +28,7 @@ fighter the DM keeps secret; two people acting at once never lose a change; no p
 | SQL functions that mask and write | The database itself keeps the secret | Rules in SQL, turn logic written twice. Rejected by the owner |
 | A second table with what players see | Simple reads | Every fight write must keep two copies in step |
 | In-memory fight object with a lock | No new library | Our own lifecycle, ordering and failure handling |
-| **Akka.NET actors (owner picked, 2026-12-17)** | One change at a time per fight, one database read for all viewers, a home for part 3 | New library; hiding depends on C# and its tests |
+| **Akka.NET actors (owner picked, 2026-12-17)** | One change at a time per fight, no database read per page, a home for part 3 | New library; hiding depends on C# and its tests |
 
 ## Decisions
 
@@ -38,17 +38,26 @@ Owner's decisions are marked (owner). The rest are Claude's calls, open to corre
    child when a fight is running and stops it when the fight ends. Both stop after 30 idle minutes and come back on the
    next request. The table actor holds no roles: the app reads roles fresh on every call, so a removed member loses
    access at once.
-2. **Postgres stays the truth.** The fight actor saves through `CombatRepository`, then answers. It keeps the loaded fight
-   in memory only to serve reads, and drops it after each write, on any error, and on a relevant announcement. A crash or
-   restart loses nothing that was answered as saved. No Akka persistence, cluster or remoting.
+2. **The actor is the live copy while a fight runs (owner).** Pages read the fight from the actor's memory, never from the
+   fight tables. Each change is stored as one event in Akka's journal (`Akka.Persistence.Sql`, same Postgres, own schema),
+   then applied and answered. A snapshot every 100 events keeps recovery short; journal and snapshots of a fight are
+   deleted once its end is saved. No Akka cluster or remoting.
+   **Background sync (owner).** HP, initiative, conditions, turn, round, order, removals and the three new fields are
+   written to `Combats` and `Combatants` in batches, at most about a second later, and retried until they succeed. Three
+   rare actions write the tables directly: starting a fight and adding fighters (the tables hand out the ids), and ending
+   it, which first finishes the sync because the HP save reads those rows.
+   **Restart (owner).** The fight comes back from the journal and the sync continues. A fight with no journal, such as one
+   already running when this ships, is loaded from the tables once.
 3. **One door.** Pages call a `FightService`. It checks the caller's role with `CampaignAccess` in the page's own session,
    then asks the actor, with the caller's id and role in the message. Nothing else talks to the actors. The DM tracker
    moves to it for the running fight; the list of past fights stays on the repository.
-4. **Database user.** For a DM's write the actor opens `RunAsUser(caller)`, so row-level security checks it again. Loading
-   the fight, and a player's three writes, use quiet system mode, because players have no rights on the tables. This
-   widens system mode from background work to these named actions; `CLAUDE.md` will say so.
-5. **Changes from outside.** `LiveWorker` tells the table actor to drop its copy before it sends a `Combat`, `Party`,
-   `Members`, `Settings` or `Deleted` message to the pages, so a page that reloads reads the new state.
+4. **Database user.** Starting, adding and ending run as the DM (`RunAsUser`), so row-level security checks them again. The
+   background sync runs in quiet system mode, which is what that mode is for. A change during the fight is therefore
+   guarded by the C# role check alone. The journal tables have no row-level security: only the actors read them.
+5. **Changes from outside.** Database functions take a hero out of a fight when it leaves the campaign. `LiveWorker` tells
+   the table actor about `Party`, `Members` and `Deleted` before it tells the pages; the fight actor then removes fighters
+   whose hero is gone, or stops if the campaign or fight is gone. The sync only updates or deletes rows, so it never brings
+   a removed fighter back. The fight actor announces `Combat` itself, after the journal has the event.
 6. **Masking is one pure function** from fight and viewer to a separate `PlayerFightView` type that has no field for a
    hidden value. Monster HP and AC are nullable and filled only with "show everything" on.
 7. **States:** Unhurt at full HP, Hurt above half, Bloodied at half or less, Down at 0. A monster without a maximum HP
@@ -63,7 +72,7 @@ Owner's decisions are marked (owner). The rest are Claude's calls, open to corre
 11. **Viewers**, including people watching a public campaign, see what players see, without buttons.
 12. **Player-style fighters without a hero** show real HP like heroes. Only the DM changes them.
 13. **Failure.** A request that gets no answer in 5 seconds shows the tracker's normal error line and reads the fight
-    again, because the save may have gone through.
+    again, because the change may have gone through.
 
 ```text
 Round 3                       Goblin ambush
@@ -77,11 +86,15 @@ Round 3                       Goblin ambush
 
 - [Hiding depends on C#, not the database] → a separate view type, one masking function, tests for every role, and the
   tables stay closed to players.
-- [System mode in a user's action] → only inside the fight actor, only for the running fight, after the ownership check.
-- [Actor state goes stale] → decision 5, with a test for a hero leaving during a fight.
-- [Akka with .NET 11 and xunit v3 4.0.4] → `Akka.Hosting` 1.5.76 targets net6.0/netstandard2.0 and its test kit is built
+- [The fight tables lag behind by about a second] → nothing else reads a running fight from them; ending waits for the sync.
+- [The database is down for a moment] → a change that the journal cannot store is refused with an error, not half applied.
+- [Event classes change in a later version] → fights are short-lived; events are plain versioned records, and a fight whose
+  journal cannot be read falls back to the tables.
+- [The app's login may not create tables] → the owner login creates the journal tables at startup, with the migrations.
+- [Akka and its SQL persistence with .NET 11 and xunit v3 4.0.4] → `Akka.Hosting` 1.5.76 targets net6.0/netstandard2.0 and its test kit is built
   for xunit v3 3.2.2. Task 1.1 proves both before anything else; without the kit, tests start a real actor system.
-- [Load] → one change costs one read of the fight, at most two, however many pages are open. Each page also reads its role.
+- [Load] → one change costs one small journal insert, and rapid changes share one table write. Open pages cost no fight
+  reads; each still reads its role.
 
 ## Migration Plan
 
