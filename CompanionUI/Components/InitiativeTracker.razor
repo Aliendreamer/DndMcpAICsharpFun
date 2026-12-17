@@ -29,8 +29,9 @@
             <p class="muted">No fight running.</p>
             <div class="fight-start">
                 <input type="text" class="fight-start-name" @bind="_newName" @bind:event="oninput" @onblur="FlushLiveAsync"
-                       placeholder="Name, like Goblin Ambush" />
+                       placeholder="@FightTrackerRules.NamePlaceholder" aria-describedby="fight-name-hint" />
                 <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="StartAsync">Start fight</button>
+                <small id="fight-name-hint" class="muted fight-name-hint">@FightTrackerRules.NameHintText</small>
             </div>
         </div>
     }
@@ -408,7 +409,7 @@
 
             if (_combat is null)
             {
-                var name = string.IsNullOrWhiteSpace(fightName) ? "New fight" : fightName.Trim();
+                var name = FightTrackerRules.EncounterFightName(fightName, hidden);
                 var started = await Fights.StartAsync(CampaignId, UserId, name, Edition);
                 // Another DM may have started one meanwhile: adding to that one is what this DM wants.
                 if (started is not (FightRefusal.None or FightRefusal.AlreadyRunning))
@@ -533,7 +534,7 @@
 
     private Task StartAsync() => GuardedAsync(async () =>
     {
-        var name = string.IsNullOrWhiteSpace(_newName) ? "New fight" : _newName.Trim();
+        var name = string.IsNullOrWhiteSpace(_newName) ? FightTrackerRules.DefaultFightName : _newName.Trim();
         if (!Apply(await Fights.StartAsync(CampaignId, UserId, name, Edition))) return;
         _newName = "";
         _notSaved = null;

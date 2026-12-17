@@ -39,6 +39,36 @@ public sealed class FightTrackerRulesTests
         FightTrackerRules.LiveBlocked(false, false, noFight: true, newNameLength: 0).Should().BeFalse();
     }
 
+    // ----- C1: players see the fight's name, so a hidden encounter's theme must never become it ------------------------
+
+    [Fact]
+    public void A_hidden_encounter_starts_a_fight_with_the_plain_name()
+    {
+        FightTrackerRules.EncounterFightName("doppelganger", hidden: true).Should().Be(FightTrackerRules.DefaultFightName);
+    }
+
+    [Fact]
+    public void An_encounter_that_is_shown_keeps_its_theme_as_the_name()
+    {
+        FightTrackerRules.EncounterFightName("  undead  ", hidden: false).Should().Be("undead");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Without_a_theme_the_name_is_the_plain_one(string? theme)
+    {
+        FightTrackerRules.EncounterFightName(theme, hidden: false).Should().Be(FightTrackerRules.DefaultFightName);
+    }
+
+    [Fact]
+    public void The_hint_tells_the_dm_that_players_see_the_name_and_the_placeholder_gives_nothing_away()
+    {
+        FightTrackerRules.NameHintText.Should().Contain("Players see");
+        FightTrackerRules.NamePlaceholder.Should().NotContain("Goblin").And.NotContain("Ambush");
+    }
+
     [Fact]
     public void A_read_that_finished_while_the_end_review_opened_is_not_applied()
     {

@@ -104,6 +104,16 @@ public static class FightTrackerRules
     public const string WriteFailedText = "That didn't work. Try again.";
     public const string AlreadyRunningText = "A fight is already running for this campaign.";
     public const string HpChangedDuringReviewText = "Someone changed HP while you were reviewing. Check the numbers and approve again.";
+    public const string DefaultFightName = "New fight";
+    public const string NameHintText = "Players see this name.";
+    public const string NamePlaceholder = "Fight name";
+
+    /// <summary>
+    /// The name of a fight started by adding a built encounter. Players see a fight's name, so a hidden encounter's theme
+    /// (which says what is coming) is never used; a shown one keeps its theme.
+    /// </summary>
+    public static string EncounterFightName(string? theme, bool hidden) =>
+        hidden || string.IsNullOrWhiteSpace(theme) ? DefaultFightName : theme.Trim();
 
     /// <summary>
     /// A live reload waits only while a write runs, the end-of-fight review is open, a new fight's name is being typed, or
