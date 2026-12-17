@@ -214,7 +214,7 @@
                 @if (_showAdd)
                 {
                     <div class="fight-add">
-                        <input type="text" class="fight-add-name" @bind="_manualName" @bind:event="oninput" @onblur="FlushLiveAsync" placeholder="Name" />
+                        <input type="text" class="fight-add-name" maxlength="@FightRules.MaxPlayerNameLength" @bind="_manualName" @bind:event="oninput" @onblur="FlushLiveAsync" placeholder="Name" />
                         <input type="number" class="fight-add-hp" @bind="_manualHp" @bind:event="oninput" placeholder="HP" aria-label="HP" />
                         <input type="text" class="fight-add-player-name" maxlength="@FightRules.MaxPlayerNameLength"
                                @bind="_manualPlayerName" @bind:event="oninput" placeholder="Name for players (optional)"
@@ -272,6 +272,8 @@
     private bool _manualHidden;
 
     private bool _ending;
+    private long? _reviewCombatId;
+    private long? _shownCombatId;
     private string? _reviewNotice;
     private readonly FightEndReview _review = new();
 
@@ -292,12 +294,17 @@
     {
         _openRow = _openRow == combatantId ? null : combatantId;
         _conditionMenuFor = null;
+        // The field being typed in may be the one that just went away; its blur may never come.
+        _typingNumber = false;
+        _typingText = false;
         await FlushLiveAsync();
     }
 
     private async Task ToggleAddAsync()
     {
         _showAdd = !_showAdd;
+        _typingNumber = false;
+        _typingText = false;
         await FlushLiveAsync();
     }
 
@@ -457,6 +464,19 @@
             _combat = combat;
             _combatants = combatants;
             _history = history;
+            // What was open belongs to the fight it was opened on: a read showing no fight or another one drops it.
+            if (FightTrackerRules.ResetsRowState(_shownCombatId, combat?.Id))
+            {
+                _openRow = null;
+                _conditionMenuFor = null;
+                _hpAmount.Clear();
+                _shownCombatId = combat?.Id;
+            }
+            if (FightTrackerRules.ClosesReview(_ending, _reviewCombatId, combat?.Id))
+            {
+                CloseReview();
+                _error = FightTrackerRules.ErrorAfterReviewClosed(_error);
+            }
             if (FightTrackerRules.ClearedByGoodRead(_error)) _error = null;
         }
         catch (Exception ex)
@@ -548,7 +568,8 @@
     private Task AdjustHpAsync(Combatant c, int delta) => ChangeAsync(new AdjustHp(c.Id, delta));
 
     private Task SetMaxHpAsync(Combatant c, string? raw) =>
-        int.TryParse(raw, out var maxHp) ? ChangeAsync(new SetMaxHp(c.Id, maxHp)) : Task.CompletedTask;
+        // Text that is not a number changes nothing; the error, the typing flag and the screen are still refreshed.
+        int.TryParse(raw, out var maxHp) ? ChangeAsync(new SetMaxHp(c.Id, maxHp)) : RunAsync(() => Task.CompletedTask);
 
     private Task SetInitiativeAsync(Combatant c, string? raw) =>
         ChangeAsync(new SetInitiative(c.Id, int.TryParse(raw, out var v) ? v : null));
@@ -578,7 +599,17 @@
     {
         _review.Begin(_combatants);
         _reviewNotice = null;
+        _reviewCombatId = _combat?.Id;
         _ending = true;
+    }
+
+    // The review goes away with the fight it was opened on (ended, or replaced by another).
+    private void CloseReview()
+    {
+        _ending = false;
+        _reviewNotice = null;
+        _reviewCombatId = null;
+        _review.Clear();
     }
 
     private Task ConfirmEndAsync() => GuardedAsync(async () =>
@@ -589,8 +620,7 @@
         if (fight is null)
         {
             // The fight is gone (ended elsewhere): nothing to review; the reload that follows shows that.
-            _ending = false;
-            _reviewNotice = null;
+            CloseReview();
             return;
         }
         var fresh = fight.Combatants;

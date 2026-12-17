@@ -1,6 +1,8 @@
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Campaign;
@@ -338,5 +340,104 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         hit.State!.Fighters.Select(f => f.Name).Should().BeEquivalentTo(["Goblin", "Orc"], "the change was applied after the add");
         Named(hit.State, "Goblin").CurrentHp.Should().Be(26);
         Named(await fight.FightAsync(), "Orc").MaxHp.Should().Be(60);
+    }
+
+    /// <summary>Every column the sync writes, and the ones it must leave alone, for every fighter and the fight row.</summary>
+    private static async Task<string> RowsDifferAsync(FightHarness fight, FightState state)
+    {
+        var rows = await fight.RowsAsync(state.CombatId);
+        var combat = await fight.CombatRowAsync(state.CombatId);
+        var diffs = new List<string>();
+        void Check<T>(string what, T row, T held)
+        {
+            if (!EqualityComparer<T>.Default.Equals(row, held)) diffs.Add($"{what}: row {row}, fight {held}");
+        }
+
+        Check("fighter count", rows.Count, state.Fighters.Count);
+        foreach (var f in state.Fighters)
+        {
+            var row = rows.SingleOrDefault(r => r.Id == f.Id);
+            if (row is null)
+            {
+                diffs.Add($"{f.Name}: no row");
+                continue;
+            }
+            Check($"{f.Name} name", row.Name, f.Name);
+            Check($"{f.Name} hero", row.HeroId, f.HeroId);
+            Check($"{f.Name} isPlayer", row.IsPlayer, f.IsPlayer);
+            Check($"{f.Name} initiative", row.InitiativeRoll, f.InitiativeRoll);
+            Check($"{f.Name} modifier", row.InitiativeModifier, f.InitiativeModifier);
+            Check($"{f.Name} maxHp", row.MaxHp, f.MaxHp);
+            Check($"{f.Name} currentHp", row.CurrentHp, f.CurrentHp);
+            Check($"{f.Name} ac", row.Ac, f.Ac);
+            Check($"{f.Name} addedOrder", row.AddedOrder, f.AddedOrder);
+            Check($"{f.Name} hidden", row.Hidden, f.Hidden);
+            Check($"{f.Name} playerName", string.IsNullOrWhiteSpace(row.PlayerName) ? null : row.PlayerName, f.PlayerName);
+            Check($"{f.Name} conditions", string.Join(",", row.Conditions), string.Join(",", f.Conditions));
+        }
+        Check("round", combat!.Round, state.Round);
+        Check("current turn", combat.CurrentTurnCombatantId, state.CurrentTurnId);
+        Check("first turn passed", combat.FirstTurnPassed, state.FirstTurnPassed);
+        Check("show all", combat.ShowAllToPlayers, state.ShowAll);
+        Check("fight name", combat.Name, state.Name);
+        Check("edition", combat.Edition, state.Edition);
+        return string.Join("; ", diffs);
+    }
+
+    [Fact]
+    public async Task Every_command_reaches_the_rows_column_by_column()
+    {
+        await using var fight = await FightHarness.StartAsync(pg, _campaign, FightHarness.Quick);
+        await fight.StartFightAsync();
+        long Id(FightState s, string name) => Named(s, name).Id;
+        var state = (await fight.AddFighterAsync("Ann", 20)).State!;
+        state = (await fight.AddFighterAsync("Bob", 20)).State!;
+        state = (await fight.AddFighterAsync("Cid", 20)).State!;
+        state = (await fight.AddFighterAsync("Dax", 20)).State!;
+        long ann = Id(state, "Ann"), bob = Id(state, "Bob"), cid = Id(state, "Cid"), dax = Id(state, "Dax");
+
+        async Task Send(FightCommand command) =>
+            (await fight.DoAsync(FightHarness.Dm, command)).Refusal.Should().Be(FightRefusal.None, command.GetType().Name);
+
+        await Send(new SetInitiative(ann, 15));
+        await Send(new SetInitiative(bob, 15));
+        await Send(new SetInitiative(cid, 10));
+        await Send(new SetInitiative(dax, 5));
+        await Send(new SetInitiative(dax, null));
+        await Send(new SetMaxHp(bob, 30));
+        await Send(new AdjustHp(cid, -6));
+        await Send(new ToggleCondition(ann, Condition.Prone));
+        await Send(new ToggleCondition(ann, Condition.Poisoned));
+        await Send(new ToggleCondition(ann, Condition.Poisoned));
+        await Send(new SetConditionRounds(ann, Condition.Prone, 2));
+        await Send(new ToggleCondition(cid, Condition.Blinded));
+        await Send(new SetConditionRounds(cid, Condition.Blinded, 1));
+        await Send(new MoveFighter(bob, Up: true));
+        await Send(new SetPlayerName(cid, "  A stranger  "));
+        await Send(new SetHidden(cid, true));
+        await Send(new SetHidden(bob, true));
+        await Send(new SetHidden(bob, false));
+        await Send(new SetShowAll(true));
+        await Send(new RemoveFighter(dax));
+        // Three fighters are left: three passes go round the table, the round rolls over and the timers tick.
+        await Send(new NextTurn());
+        await Send(new NextTurn());
+        await Send(new NextTurn());
+
+        var held = await fight.FightAsync();
+        held.Round.Should().Be(2);
+        Named(held, "Ann").Conditions.Should().Equal(new ConditionTimer(Condition.Prone, 1));
+        Named(held, "Cid").Conditions.Should().BeEmpty("a condition that reached 0 rounds expired");
+        held.Fighters.Should().NotContain(f => f.Id == dax);
+
+        var last = "";
+        try
+        {
+            await Wait.UntilAsync(async () => (last = await RowsDifferAsync(fight, held)).Length == 0, "the rows to match the fight");
+        }
+        catch (TimeoutException)
+        {
+        }
+        last.Should().BeEmpty("every synced column of every fighter and the fight row holds what the fight holds");
     }
 }

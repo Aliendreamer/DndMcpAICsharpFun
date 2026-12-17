@@ -122,6 +122,69 @@ public sealed class FightTrackerRulesTests
         FightTrackerRules.NotSavedText(["Aria", "Borin"]).Should().Be("HP not saved (no longer in this fight): Aria, Borin");
     }
 
+    // ----- the end review belongs to the fight it was opened on ---------------------------------------------------------
+
+    [Fact]
+    public void A_read_that_shows_no_fight_closes_the_review()
+    {
+        FightTrackerRules.ClosesReview(ending: true, reviewedFightId: 7, readFightId: null).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_read_that_shows_another_fight_closes_the_review()
+    {
+        FightTrackerRules.ClosesReview(ending: true, reviewedFightId: 7, readFightId: 8).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_read_of_the_same_fight_keeps_the_review_open_and_what_was_typed()
+    {
+        var review = new FightEndReview();
+        var aria = new Combatant { Id = 1, IsPlayer = true, HeroId = 9, CurrentHp = 12 };
+        review.Begin([aria]);
+        review.Set(1, 5);
+
+        FightTrackerRules.ClosesReview(ending: true, reviewedFightId: 7, readFightId: 7).Should().BeFalse();
+
+        review.HpFor(aria).Should().Be(5);
+    }
+
+    [Fact]
+    public void Without_a_review_a_read_closes_nothing()
+    {
+        FightTrackerRules.ClosesReview(ending: false, reviewedFightId: null, readFightId: null).Should().BeFalse();
+        FightTrackerRules.ClosesReview(ending: false, reviewedFightId: null, readFightId: 3).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_closed_review_forgets_its_numbers()
+    {
+        var review = new FightEndReview();
+        review.Begin([new Combatant { Id = 1, IsPlayer = true, HeroId = 9, CurrentHp = 12 }]);
+        review.Set(1, 5);
+
+        review.Clear();
+
+        review.Approved.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(7L, 7L, false)]
+    [InlineData(7L, null, true)]
+    [InlineData(7L, 8L, true)]
+    [InlineData(null, 8L, true)]
+    [InlineData(null, null, false)]
+    public void Row_state_is_dropped_when_the_fight_shown_changes(long? shown, long? read, bool dropped) =>
+        FightTrackerRules.ResetsRowState(shown, read).Should().Be(dropped);
+
+    [Fact]
+    public void A_failed_end_message_goes_when_the_fight_turns_out_to_be_gone_but_other_text_stays()
+    {
+        FightTrackerRules.ErrorAfterReviewClosed(FightTrackerRules.WriteFailedText).Should().BeNull();
+        FightTrackerRules.ErrorAfterReviewClosed(FightTrackerRules.AlreadyRunningText).Should().Be(FightTrackerRules.AlreadyRunningText);
+        FightTrackerRules.ErrorAfterReviewClosed(null).Should().BeNull();
+    }
+
     // ----- M7 ---------------------------------------------------------------------------------------------------------
 
     [Fact]

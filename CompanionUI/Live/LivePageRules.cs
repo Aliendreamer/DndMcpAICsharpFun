@@ -127,6 +127,19 @@ public static class FightTrackerRules
     public static string? NotSavedText(IReadOnlyList<string> names) =>
         names.Count == 0 ? null : $"HP not saved (no longer in this fight): {string.Join(", ", names)}";
 
+    /// <summary>
+    /// The end review belongs to the fight it was opened on. A read that shows no fight, or another one, closes it (the end
+    /// went through although its answer timed out, or someone ended and started a fight); the same fight keeps it open.
+    /// </summary>
+    public static bool ClosesReview(bool ending, long? reviewedFightId, long? readFightId) =>
+        ending && readFightId != reviewedFightId;
+
+    /// <summary>Open rows, the condition picker and typed amounts belong to the fight they were made on.</summary>
+    public static bool ResetsRowState(long? shownFightId, long? readFightId) => shownFightId != readFightId;
+
+    /// <summary>"That didn't work" must not stay when the review closed because the fight is gone: it did work.</summary>
+    public static string? ErrorAfterReviewClosed(string? error) => error == WriteFailedText ? null : error;
+
     /// <summary>The read-failed sentence goes away with the next good read; a message about a write stays until the next write.</summary>
     public static bool ClearedByGoodRead(string? error) => error == ReadFailedText;
 }
@@ -140,6 +153,14 @@ public sealed class FightEndReview
     private readonly HashSet<long> _typed = new();
 
     public IReadOnlyDictionary<long, int> Approved => _approved;
+
+    /// <summary>Forgets every value: the fight the review belonged to is gone.</summary>
+    public void Clear()
+    {
+        _approved.Clear();
+        _opened.Clear();
+        _typed.Clear();
+    }
 
     public void Begin(IEnumerable<Combatant> combatants)
     {
