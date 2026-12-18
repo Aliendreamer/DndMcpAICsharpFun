@@ -52,7 +52,7 @@ public sealed class LiveReloadPlanTests
         TablePlan.For(Of(CampaignPart.Rolls, 9)).Should().Be(new TablePlan(false, false, true, false, true));
         TablePlan.For(Of(CampaignPart.Party)).Should().Be(new TablePlan(false, false, false, false, true));
         TablePlan.For(Of(CampaignPart.Rolls)).Rolls.Should().BeTrue();
-        TablePlan.For(Of(CampaignPart.Log)).Rolls.Should().BeFalse();
+        TablePlan.For(Of(CampaignPart.Log)).Rolls.Should().BeTrue();
         TablePlan.For(Of(CampaignPart.Combat)).Rolls.Should().BeFalse();
     }
 
