@@ -2256,9 +2256,10 @@ polyline.quality-line { fill: none; }
   background: linear-gradient(160deg, var(--dice-leather-hi), var(--dice-leather));
   border: 1px solid var(--dice-gold-dim); box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.08);
   max-width: 100%; overflow: hidden;
+  flex-shrink: 0; /* in the Dice pane's flex column it must never be squeezed: the felt would be hidden */
 }
 .dice-felt {
-  position: relative; width: 100%; min-height: 160px; height: 220px; overflow: hidden; border-radius: var(--r-md);
+  position: relative; width: 100%; min-height: 140px; height: clamp(140px, 24vh, 220px); overflow: hidden; border-radius: var(--r-md);
   background: radial-gradient(120% 90% at 50% 30%, var(--dice-felt), var(--dice-felt-lo));
   box-shadow: inset 0 6px 18px rgba(0,0,0,.55);
 }
@@ -2294,8 +2295,10 @@ polyline.quality-line { fill: none; }
 .dice-result .dice-breakdown { color: var(--dice-gold); }
 .dice-more { font-family: var(--font-data); border: 1px solid var(--dice-gold-dim); border-radius: var(--r-pill); padding: 0 var(--s2); }
 .dice-section .dice-picker { margin-top: 0; align-items: stretch; }
-.die-pick { display: flex; align-items: stretch; gap: 2px; }
-.die-pick input { width: 56px; min-width: 0; min-height: 44px; text-align: center; font-family: var(--font-data); }
+.dice-section .dice-picker[aria-label="Pick dice"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--s2); }
+.die-pick { display: flex; align-items: stretch; gap: 2px; min-width: 0; }
+.die-pick button { flex: 0 0 auto; }
+.die-pick input { flex: 1 1 0; width: 0; min-width: 48px; min-height: 44px; text-align: center; font-family: var(--font-data); }
 .dice-section .dice-picker select, .dice-section .dice-field input, .dice-section .dice-field select { min-height: 44px; width: 100%; min-width: 0; }
 .dice-hero { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .dice-history-title { margin: 0; font-size: var(--fs-md); }
