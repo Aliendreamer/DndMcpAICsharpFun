@@ -15,8 +15,12 @@ namespace DndMcpAICsharpFun.Features.Dice;
 /// plural, the longest name first ("Light crossbow and 20 bolts" is a Light Crossbow); both orders of "Crossbow, light"
 /// match, and a magic bonus beside the name ("Longsword +1", "+1 Longsword") gives a magic variant. The edition's weapon
 /// list is cached for an hour; an empty list only briefly.</summary>
-public sealed class WeaponLookup(IEntityRetrievalService retrieval, IFusionCache cache, TimeSpan? emptyDuration = null)
+public sealed partial class WeaponLookup(
+    IEntityRetrievalService retrieval, IFusionCache cache, TimeSpan? emptyDuration = null, ILogger<WeaponLookup>? logger = null)
 {
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The weapon list could not be read; rolls show a bonus unknown for now")]
+    private static partial void LogStoreFailed(ILogger logger, Exception ex);
+
     public static readonly TimeSpan CacheDuration = TimeSpan.FromHours(1);
     public static readonly TimeSpan EmptyDuration = TimeSpan.FromSeconds(30);
     public const string CacheName = "dice";
@@ -93,8 +97,18 @@ public sealed class WeaponLookup(IEntityRetrievalService retrieval, IFusionCache
     {
         var ed = edition.ToString();
         var phb = edition == DndVersion.Edition2024 ? Phb2024 : Phb2014;
-        var rows = await retrieval.ListFullAsync(
-            new EntitySearchQuery("", EntityType.Weapon, null, ed, null, null, null, null, null, null, null, ListCap), ct);
+        IReadOnlyList<EntityEnvelope> rows;
+        try
+        {
+            rows = await retrieval.ListFullAsync(
+                new EntitySearchQuery("", EntityType.Weapon, null, ed, null, null, null, null, null, null, null, ListCap), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            // The entity store is down: no weapons ("bonus unknown"), asked again after the short empty duration.
+            if (logger is not null) LogStoreFailed(logger, ex);
+            return [];
+        }
         // The same weapon in several books: the edition's Player's Handbook row, then a fixed order by source.
         var chosen = rows
             .Where(r => r.Type == EntityType.Weapon && string.Equals(r.Edition, ed, StringComparison.OrdinalIgnoreCase))

@@ -19,6 +19,7 @@ public sealed class WeaponLookupTests
     {
         public List<EntityEnvelope> Weapons { get; } = [];
         public int ListCalls;
+        public bool Throws;
 
         public void Add(string name, string edition, string fieldsJson, string source = "PHB")
         {
@@ -30,6 +31,7 @@ public sealed class WeaponLookupTests
         public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct)
         {
             Interlocked.Increment(ref ListCalls);
+            if (Throws) throw new InvalidOperationException("Qdrant is down");
             return Task.FromResult<IReadOnlyList<EntityEnvelope>>(
                 [.. Weapons.Where(w => w.Type == query.Type && w.Edition == query.Edition)]);
         }
@@ -72,6 +74,35 @@ public sealed class WeaponLookupTests
 
     private static async Task<string[]> Names(WeaponLookup l, params string[] equipment) =>
         [.. (await Find(l, equipment)).Select(w => w.Name)];
+
+    [Fact]
+    public async Task A_failing_store_gives_no_weapons_and_is_tried_again_after_the_short_empty_duration()
+    {
+        var store = Store();
+        store.Throws = true;
+        var lookup = Lookup(store, TimeSpan.FromMilliseconds(100));
+
+        (await Find(lookup, "Longsword")).Should().BeEmpty();
+        (await Find(lookup, "Longsword")).Should().BeEmpty();
+        store.ListCalls.Should().Be(1, "the empty answer is cached briefly");
+
+        store.Throws = false;
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        (await Names(lookup, "Longsword")).Should().Equal("Longsword");
+    }
+
+    [Fact]
+    public async Task A_cancelled_caller_still_cancels()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        var store = Store();
+        store.Throws = true;
+
+        var act = () => Lookup(store).ForEquipmentAsync(["Longsword"], DndVersion.Edition2014, cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
 
     [Fact]
     public async Task Longsword_is_martial_1d8_not_finesse()

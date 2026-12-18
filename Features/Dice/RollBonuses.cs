@@ -53,13 +53,11 @@ public static class RollBonuses
 
     public static RollBonus For(CharacterSheet sheet, DndVersion edition, RollPurpose purpose, WeaponInfo? weapon)
     {
-        // The edition does not change any of these rules today; it stays in the signature for the ones that will.
-        _ = edition;
         return purpose.Kind switch
         {
             RollPurposeKind.Skill => SkillBonus(sheet, purpose.Name),
             RollPurposeKind.Save => SaveBonus(sheet, purpose.Name),
-            RollPurposeKind.Ability => AbilityCheck(sheet, purpose.Name),
+            RollPurposeKind.Ability => AbilityCheck(sheet, purpose.Name, edition),
             RollPurposeKind.Initiative => new RollBonus(sheet.Initiative, [Signed("Initiative", sheet.Initiative)]),
             RollPurposeKind.SpellAttack => SpellAttack(sheet),
             RollPurposeKind.WeaponAttack => WeaponAttack(sheet, weapon),
@@ -108,13 +106,14 @@ public static class RollBonuses
         return new RollBonus(total, parts);
     }
 
-    private static RollBonus AbilityCheck(CharacterSheet sheet, string? name)
+    private static RollBonus AbilityCheck(CharacterSheet sheet, string? name, DndVersion edition)
     {
         if (!TryAbility(name, out var ability))
             return Unknown;
         var parts = new List<string> { AbilityPart(sheet, ability) };
         var total = Mod(sheet, ability);
-        if (HasJackOfAllTrades(sheet))
+        // 2014 Jack of All Trades covers any ability check; the 2024 one only a check with a skill the hero lacks.
+        if (edition != DndVersion.Edition2024 && HasJackOfAllTrades(sheet))
             AddJack(sheet, parts, ref total);
         return new RollBonus(total, parts);
     }

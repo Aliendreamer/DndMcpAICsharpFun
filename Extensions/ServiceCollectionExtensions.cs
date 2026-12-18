@@ -409,7 +409,8 @@ internal static class ServiceCollectionExtensions
             // Scoped: it reads the scoped retrieval service; the cache itself is a shared singleton.
             services.AddScoped(sp => new WeaponLookup(
                 sp.GetRequiredService<DndMcpAICsharpFun.Features.Retrieval.Entities.IEntityRetrievalService>(),
-                sp.GetRequiredService<ZiggyCreatures.Caching.Fusion.IFusionCacheProvider>().GetCache(WeaponLookup.CacheName)));
+                sp.GetRequiredService<ZiggyCreatures.Caching.Fusion.IFusionCacheProvider>().GetCache(WeaponLookup.CacheName),
+                logger: sp.GetService<ILogger<WeaponLookup>>()));
         }
 
         return services;

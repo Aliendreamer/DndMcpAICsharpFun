@@ -45,7 +45,15 @@ public sealed class RollBonusesTests
         var s = Sheet();
         s.Features.Add(new CharacterFeature { Name = "Jack of All Trades" });
         RollBonuses.For(s, DndVersion.Edition2024, Skill("History"), null).Value.Should().Be(1);
-        RollBonuses.For(s, DndVersion.Edition2024, new RollPurpose(RollPurposeKind.Ability, "Intelligence"), null).Value.Should().Be(1);
+        RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Ability, "Intelligence"), null).Value.Should().Be(1);
+    }
+
+    [Fact]
+    public void Jack_of_all_trades_2024_is_for_skill_checks_only()
+    {
+        var s = Sheet();
+        s.Features.Add(new CharacterFeature { Name = "Jack of All Trades" });
+        RollBonuses.For(s, DndVersion.Edition2024, new RollPurpose(RollPurposeKind.Ability, "Intelligence"), null).Value.Should().Be(0);
     }
 
     [Fact]
