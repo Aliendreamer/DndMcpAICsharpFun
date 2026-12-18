@@ -93,13 +93,11 @@ individual (and, for adv/dis, kept) dice, the modifier, and the total.
 
 ### Requirement: Dice roller component on the campaign page with ephemeral recent rolls
 
-The system SHALL provide a reusable Blazor `DiceRoller` component, embedded on the campaign **play
-(table) page** (`/campaigns/{id}/table`), that lets the user compose an expression (quick-die
-buttons for d4…d100, a count, a `+/-` modifier, and an advantage/disadvantage toggle enabled for
-d20, or a free-text expression), roll it via the in-process core, and see the result with its
-breakdown. The component SHALL keep a session-local list of the recent rolls (most recent first) in
-component state only; it SHALL NOT persist rolls to any store in this slice. (Persistent auto-logging
-of rolls remains the concern of the `campaign-log-history` capability.)
+The system SHALL provide a reusable Blazor `DiceRoller` component that lets the user compose an expression (quick-die
+buttons for d4…d100, a count, a `+/-` modifier, and an advantage/disadvantage toggle enabled for d20, or a free-text
+expression), roll it via the in-process core, and see the result with its breakdown. The component SHALL be used on the
+Scratchpad. It SHALL NOT be on the Game table, where the shared dice box (`table-dice-box`) takes its place. The
+component SHALL keep a session-local list of the recent rolls (most recent first) in component state only.
 
 #### Scenario: Rolling shows the result and adds to recent rolls
 
@@ -113,8 +111,13 @@ of rolls remains the concern of the `campaign-log-history` capability.)
 
 #### Scenario: Rolls are not persisted in this slice
 
-- **WHEN** the user rolls dice
+- **WHEN** the user rolls dice with this component
 - **THEN** no roll SHALL be written to the database or any persistent store by the component itself (recent rolls are in-memory only)
+
+#### Scenario: Not on the Game table
+
+- **WHEN** a member opens the Game table
+- **THEN** the dice box and its picker are shown and the old dice roller is not
 
 ### Requirement: Tapping a die rolls it
 

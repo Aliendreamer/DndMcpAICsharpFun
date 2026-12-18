@@ -52,20 +52,26 @@ row SHALL change and its contents SHALL NOT be returned or modified. Nothing SHA
 
 ### Requirement: Every dice roll is auto-logged with its label
 
-When the dice roller is used in a campaign context, the system SHALL persist a `Roll` log entry for
-every successful roll — recording the roll result and the optional label (the roll's reason/skill,
-e.g. a skill check or damage) — in addition to any in-session display. Auto-logged rolls SHALL be
-saved revealed (not hidden). No roll SHALL be silently dropped from the log.
+Every roll made in the Game table's dice box SHALL be persisted as one `Roll` log entry of that campaign, saved
+revealed, recording who rolled, what it was for (its label), the dice, the bonus and the final result. A reroll SHALL
+replace the entry's result and mark it rerolled; it SHALL NOT add an entry, and earlier results SHALL NOT be kept. No
+roll SHALL be silently dropped from the log.
 
 #### Scenario: Rolling persists a labelled roll entry
 
-- **WHEN** the user rolls with a label of "Deception"
-- **THEN** a `Roll` entry SHALL be persisted for that campaign with the label "Deception" and the roll's result, and SHALL be visible in the campaign log
+- **WHEN** a player rolls Deception in the dice box
+- **THEN** a `Roll` entry SHALL be persisted for that campaign with the label "Deception" and the roll's result, and
+  SHALL be visible in the campaign log
 
 #### Scenario: Rolls are logged even without a label
 
-- **WHEN** the user rolls with no label
-- **THEN** a `Roll` entry SHALL still be persisted (label empty)
+- **WHEN** a player makes a free roll with no purpose
+- **THEN** a `Roll` entry SHALL still be persisted, labelled as a free roll
+
+#### Scenario: A reroll keeps one entry
+
+- **WHEN** a roll is rerolled twice
+- **THEN** the log holds one entry for it with the last result and the rerolled mark
 
 ### Requirement: Encounters are saved to the log explicitly, optionally hidden
 
