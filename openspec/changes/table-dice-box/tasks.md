@@ -35,6 +35,6 @@
 
 ## 5. Check
 
-- [ ] 5.1 Full suite green with zero warnings, script tests green, app rebuilt
-- [ ] 5.2 Live check: DM, two players and a viewer in separate browsers; a roll seen by all within a second; reroll
+- [x] 5.1 Full suite green with zero warnings, script tests green, app rebuilt
+- [x] 5.2 Live check: DM, two players and a viewer in separate browsers; a roll seen by all within a second; reroll
   allowed and used once; 390 px with no sideways scroll; accounts removed afterwards
