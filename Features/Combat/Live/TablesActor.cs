@@ -1,6 +1,8 @@
 using Akka.Actor;
 using Akka.Hosting;
 
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Infrastructure.Postgres;
@@ -12,7 +14,8 @@ namespace DndMcpAICsharpFun.Features.Combat.Live;
 /// <summary>What the actors need from the host. Resolved on first use, so a host that never runs a fight needs none of it.</summary>
 public sealed record FightServices(
     CombatRepository Combats, IServiceScopeFactory Scopes, DbSessionContext Session, ILiveAnnouncer Live,
-    ILoggerFactory Loggers, FightTimings Timings, string JournalConnection, TimeProvider Clock)
+    ILoggerFactory Loggers, FightTimings Timings, string JournalConnection, TimeProvider Clock,
+    CampaignLogRepository Logs, DiceRoller Dice)
 {
     public static FightServices From(IServiceProvider sp) => new(
         sp.GetRequiredService<CombatRepository>(),
@@ -22,7 +25,10 @@ public sealed record FightServices(
         sp.GetRequiredService<ILoggerFactory>(),
         sp.GetService<FightTimings>() ?? FightTimings.Default,
         sp.GetRequiredService<IOptions<PostgresOptions>>().Value.AppConnectionString(),
-        sp.GetRequiredService<TimeProvider>());
+        sp.GetRequiredService<TimeProvider>(),
+        sp.GetRequiredService<CampaignLogRepository>(),
+        // DiceRoller is registered per scope, but it only holds the random source, which is shared and thread-safe.
+        new DiceRoller(sp.GetRequiredService<IRandomSource>()));
 }
 
 /// <summary>The one door to the fights: routes each message to the table actor of its campaign, starting it when needed.</summary>

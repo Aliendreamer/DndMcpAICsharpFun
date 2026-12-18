@@ -28,6 +28,7 @@ public sealed partial class TableActor : ReceiveActor
     private readonly FightServices _svc;
     private readonly ILogger _log;
     private readonly List<(object Message, IActorRef Sender)> _waiting = [];
+    private readonly IActorRef _rolls;
 
     // While the fight is over but its actor still lives (it purges the journal), messages wait here; the actor must be
     // gone before anything starts a new one, and a new start must not be answered by the old fight.
@@ -48,6 +49,7 @@ public sealed partial class TableActor : ReceiveActor
         _svc = svc;
         _log = svc.Loggers.CreateLogger<TableActor>();
         Context.SetReceiveTimeout(svc.Timings.Idle);
+        _rolls = Context.ActorOf(Props.Create(() => new RollsActor(campaignId, svc)), "rolls");
 
         ReceiveAsync<ITableMessage>(HandleAsync);
         Receive<FightReady>(_ => Ready());
@@ -75,6 +77,13 @@ public sealed partial class TableActor : ReceiveActor
         {
             // The sender gave up already: nothing is decided or written for it.
             if (Expired(message)) return;
+
+            // The dice have nothing to do with the fight: its actor, its starting and its closing stay out of it.
+            if (message is IRollMessage)
+            {
+                _rolls.Forward(message);
+                return;
+            }
 
             if (message is StartFight { Caller: var caller } && !FightRules.IsDm(caller))
             {

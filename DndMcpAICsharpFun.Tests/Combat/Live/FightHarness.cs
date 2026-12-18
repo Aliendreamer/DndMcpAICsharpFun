@@ -226,15 +226,15 @@ public sealed class FightHarness : IAsyncDisposable
 
     public static async Task<FightHarness> StartAsync(
         PostgresFixture pg, long campaignId, FightTimings? timings = null, Action<CommandProbe>? configure = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null, IRandomSource? random = null)
     {
-        var harness = new FightHarness(pg, campaignId, timings ?? FightTimings.Default, clock ?? TimeProvider.System);
+        var harness = new FightHarness(pg, campaignId, timings ?? FightTimings.Default, clock ?? TimeProvider.System, random);
         configure?.Invoke(harness.Probe);
         await harness._host.StartAsync(TestContext.Current.CancellationToken);
         return harness;
     }
 
-    private FightHarness(PostgresFixture pg, long campaignId, FightTimings timings, TimeProvider clock)
+    private FightHarness(PostgresFixture pg, long campaignId, FightTimings timings, TimeProvider clock, IRandomSource? random)
     {
         _pg = pg;
         CampaignId = campaignId;
@@ -256,8 +256,9 @@ public sealed class FightHarness : IAsyncDisposable
         services.AddSingleton(sp => new HeroRepository(
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(), TimeProvider.System, sp.GetRequiredService<CampaignAccess>()));
         services.AddSingleton(sp => new CampaignLogRepository(
-            sp.GetRequiredService<IDbContextFactory<AppDbContext>>(), TimeProvider.System, sp.GetRequiredService<CampaignAccess>()));
-        services.AddSingleton<IRandomSource, CryptoRandomSource>();
+            sp.GetRequiredService<IDbContextFactory<AppDbContext>>(), TimeProvider.System, sp.GetRequiredService<CampaignAccess>(),
+            null, pg.Session));
+        services.AddSingleton(random ?? new CryptoRandomSource());
         services.AddScoped<DiceRoller>();
         services.AddScoped<CombatService>();
         services.AddDndAkka();
@@ -265,6 +266,8 @@ public sealed class FightHarness : IAsyncDisposable
     }
 
     public FightService Service => _host.Services.GetRequiredService<FightService>();
+
+    public RollService Rolls => _host.Services.GetRequiredService<RollService>();
 
     /// <summary>Runs the code as the given signed-in user, the way a page call does.</summary>
     public IDisposable AsUser(long userId, bool isAdmin = false) => _pg.Session.RunAsUser(userId, isAdmin);
@@ -348,6 +351,15 @@ public sealed class FightHarness : IAsyncDisposable
         using var cmd = new NpgsqlCommand($"SELECT count(*) FROM akka.{table} WHERE persistence_id = @id", conn);
         cmd.Parameters.AddWithValue("id", persistenceId);
         return (long)cmd.ExecuteScalar()!;
+    }
+
+    /// <summary>One number from any query, with a plain synchronous call, for a callback that cannot await.</summary>
+    public long ScalarNow(string sql)
+    {
+        using var conn = new NpgsqlConnection(_pg.Container.GetConnectionString());
+        conn.Open();
+        using var cmd = new NpgsqlCommand(sql, conn);
+        return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
     public async Task ExecuteAsync(string sql)

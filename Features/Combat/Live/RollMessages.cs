@@ -1,0 +1,30 @@
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Dice;
+
+namespace DndMcpAICsharpFun.Features.Combat.Live;
+
+/// <summary>A message for the table's rolls actor. <see cref="TableActor"/> hands it on before any fight logic.</summary>
+public interface IRollMessage : ITableMessage
+{
+}
+
+/// <summary>One roll. The pool, the bonus and the log text were made and checked by <c>RollService</c>; the actor
+/// rolls the faces itself. Answers <see cref="RollReply"/>.</summary>
+public sealed record RollDice(
+    long CampaignId, FightCaller Caller, DicePool Pool, RollLogPayload Payload, string Label,
+    DateTimeOffset? Deadline = null) : IRollMessage, IExpiring;
+
+/// <summary>The DM lets a player roll their latest roll again, once. Answers <see cref="RollReply"/>.</summary>
+public sealed record AllowReroll(long CampaignId, FightCaller Caller, long EntryId, DateTimeOffset? Deadline = null)
+    : IRollMessage, IExpiring;
+
+/// <summary>A player uses an allowance on their latest roll. Answers <see cref="RollReply"/>.</summary>
+public sealed record Reroll(long CampaignId, FightCaller Caller, long EntryId, DateTimeOffset? Deadline = null)
+    : IRollMessage, IExpiring;
+
+/// <summary>Which rolls have an unused allowance right now. Answers <see cref="RerollsReply"/>.</summary>
+public sealed record GetRerolls(long CampaignId) : IRollMessage;
+
+public sealed record RollReply(RollRefusal Refusal, long? EntryId);
+
+public sealed record RerollsReply(IReadOnlySet<long> Allowed);

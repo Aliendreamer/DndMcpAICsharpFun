@@ -1,0 +1,223 @@
+using Akka.Actor;
+using Akka.Hosting;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Combat.Live;
+
+namespace DndMcpAICsharpFun.Features.Dice;
+
+public enum RollRefusal { None, NotAllowed, NotYourHero, NoReroll, Invalid }
+
+/// <summary>What a page asks for. It holds no faces and no total: only the server rolls.</summary>
+public sealed record RollRequest(IReadOnlyDictionary<int, int> Counts, RollMode Mode, RollPurpose Purpose, long? HeroId);
+
+public sealed record RollOutcome(RollRefusal Refusal, long? EntryId);
+
+/// <summary>The table's rolls as the reader may see them; <paramref name="RerollAllowedFor"/> holds the entries with an unused allowance.</summary>
+public sealed record TableRolls(IReadOnlyList<CampaignLogEntry> History, IReadOnlySet<long> RerollAllowedFor);
+
+/// <summary>
+/// The only way pages reach the table's rolls, and so the only place that decides who may roll: every call asks
+/// <see cref="CampaignAccess"/> first (no cache). The log writes the actor makes skip the database's role checks, so this
+/// class is their guard: a user without a rolling role, an archived campaign, a hero that is not the caller's own in this
+/// campaign, or a reroll by someone who is no longer a Player all end here, before any actor is asked. Never logs a
+/// purpose, a name or a face.
+/// </summary>
+public sealed class RollService(
+    IRequiredActor<TablesActor> tables, CampaignAccess access, HeroRepository heroes, CampaignLogRepository logs,
+    IServiceScopeFactory scopes, TimeProvider clock, FightTimings? timings = null)
+{
+    public const int MaxPurposeLength = 100;
+
+    public const string DmName = "DM";
+    public const string FreeRollLabel = "Free roll";
+
+    private const int HistoryLookup = 200;
+
+    private static readonly TimeSpan MinimumWait = TimeSpan.FromMilliseconds(1);
+
+    private TimeSpan Timeout => timings?.RequestTimeout ?? FightService.DefaultTimeout;
+
+    private DateTimeOffset Deadline() => clock.GetUtcNow() + Timeout;
+
+    /// <summary>Rolls the pool as the caller. Owner and Co-DM roll as the DM; a Player rolls for their own hero or freely.</summary>
+    public async Task<RollOutcome> RollAsync(long campaignId, long userId, RollRequest request)
+    {
+        var deadline = Deadline();
+        var info = await LiveAsync(campaignId, userId);
+        if (info?.Role is not (CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player))
+            return Refused(RollRefusal.NotAllowed);
+
+        var isDm = info.Role is CampaignRole.Owner or CampaignRole.CoDm;
+        var purpose = request.Purpose;
+        if (purpose.Name is { Length: > MaxPurposeLength }) return Refused(RollRefusal.Invalid);
+
+        var prepared = isDm ? PrepareDm(request) : await PreparePlayerAsync(info, userId, request);
+        if (prepared.Refusal != RollRefusal.None) return Refused(prepared.Refusal);
+
+        if (!DicePool.TryCreate(request.Counts, request.Mode, prepared.Bonus ?? 0, out var pool, out _))
+            return Refused(RollRefusal.Invalid);
+
+        var payload = new RollLogPayload(
+            string.Empty, string.Empty, 0, [], [], request.Mode.ToString(),
+            Roller: prepared.Roller, Purpose: prepared.Purpose, BonusUnknown: prepared.Bonus is null, HeroId: request.HeroId);
+        var reply = await AskAsync<RollReply>(
+            new RollDice(campaignId, new FightCaller(userId, info.Role), pool, payload, prepared.Label, deadline), deadline);
+        return new RollOutcome(reply.Refusal, reply.EntryId);
+    }
+
+    /// <summary>The DM lets the player reroll their latest roll once. Owner and Co-DM only.</summary>
+    public async Task<RollRefusal> AllowRerollAsync(long campaignId, long userId, long entryId)
+    {
+        var deadline = Deadline();
+        var info = await LiveAsync(campaignId, userId);
+        if (info?.Role is not (CampaignRole.Owner or CampaignRole.CoDm)) return RollRefusal.NotAllowed;
+
+        var reply = await AskAsync<RollReply>(new AllowReroll(campaignId, new FightCaller(userId, info.Role), entryId, deadline), deadline);
+        return reply.Refusal;
+    }
+
+    /// <summary>
+    /// Rolls the caller's own latest roll again, if the DM allowed it. Asked again here, every time: the caller is still a
+    /// Player of this live campaign, the roll is theirs, and the hero it was for is still theirs and still in it.
+    /// </summary>
+    public async Task<RollOutcome> RerollAsync(long campaignId, long userId, long entryId)
+    {
+        var deadline = Deadline();
+        var info = await LiveAsync(campaignId, userId);
+        if (info?.Role != CampaignRole.Player) return Refused(RollRefusal.NotAllowed);
+
+        var history = await logs.GetRollsAsync(campaignId, userId, HistoryLookup);
+        var entry = history.FirstOrDefault(e => e.Id == entryId && e.UserId == userId);
+        if (entry is null) return Refused(RollRefusal.NoReroll);
+
+        if (PayloadOf(entry)?.HeroId is { } heroId && await OwnHeroAsync(campaignId, userId, heroId) is null)
+            return Refused(RollRefusal.NotYourHero);
+
+        var reply = await AskAsync<RollReply>(new Reroll(campaignId, new FightCaller(userId, info.Role), entryId, deadline), deadline);
+        return new RollOutcome(reply.Refusal, reply.EntryId);
+    }
+
+    /// <summary>The rolls the caller may read, newest first, and the entries with an unused allowance; null without access.
+    /// A campaign that is archived still shows its rolls, with no allowance.</summary>
+    public async Task<TableRolls?> GetAsync(long campaignId, long userId)
+    {
+        var info = await access.ForAsync(campaignId, userId);
+        if (info is not { CanSee: true }) return null;
+
+        var history = await logs.GetRollsAsync(campaignId, userId);
+        if (info.IsArchived) return new TableRolls(history, new HashSet<long>());
+
+        var reply = await AskAsync<RerollsReply>(new GetRerolls(campaignId));
+        return new TableRolls(history, reply.Allowed);
+    }
+
+    private sealed record Prepared(RollRefusal Refusal, int? Bonus, string? Roller, string? Purpose, string Label);
+
+    private static Prepared PrepareDm(RollRequest request)
+    {
+        // The DM has no hero and no bonus: the roll is a plain pool with a free text.
+        if (request.HeroId is not null || request.Purpose.Kind is not (RollPurposeKind.Dm or RollPurposeKind.Free))
+            return Fail(RollRefusal.Invalid);
+        var text = request.Purpose.Kind == RollPurposeKind.Dm ? request.Purpose.Name?.Trim() : null;
+        var shown = string.IsNullOrEmpty(text) ? null : text;
+        return new Prepared(RollRefusal.None, 0, DmName, shown, shown ?? DmName);
+    }
+
+    private async Task<Prepared> PreparePlayerAsync(CampaignAccessInfo info, long userId, RollRequest request)
+    {
+        var purpose = request.Purpose;
+        if (purpose.Kind == RollPurposeKind.Dm) return Fail(RollRefusal.Invalid);
+
+        if (request.HeroId is not { } heroId)
+            return purpose.Kind == RollPurposeKind.Free
+                ? new Prepared(RollRefusal.None, 0, null, null, FreeRollLabel)
+                : Fail(RollRefusal.Invalid); // a bonus comes from a hero's sheet; without one only a free roll
+
+        var hero = await OwnHeroAsync(info.CampaignId, userId, heroId);
+        if (hero is null) return Fail(RollRefusal.NotYourHero);
+
+        if (purpose.Kind == RollPurposeKind.Free) return new Prepared(RollRefusal.None, 0, hero.Name, null, FreeRollLabel);
+
+        var text = PurposeText(purpose);
+        var bonus = await BonusAsync(hero, info.Edition, purpose);
+        return new Prepared(RollRefusal.None, bonus, hero.Name, text, text);
+    }
+
+    /// <summary>The caller's own hero in this campaign, with its latest sheet; null when it is someone else's, elsewhere or gone.</summary>
+    private async Task<Hero?> OwnHeroAsync(long campaignId, long userId, long heroId) =>
+        (await heroes.GetByCampaignAsync(campaignId, userId)).FirstOrDefault(h => h.Id == heroId && h.UserId == userId);
+
+    private async Task<int?> BonusAsync(Hero hero, DndVersion edition, RollPurpose purpose)
+    {
+        if (hero.LatestSnapshot?.Sheet is not { } sheet) return null;
+
+        WeaponInfo? weapon = null;
+        if (purpose.Kind is RollPurposeKind.WeaponAttack or RollPurposeKind.WeaponDamage)
+        {
+            using var scope = scopes.CreateScope();
+            if (scope.ServiceProvider.GetService<WeaponLookup>() is { } lookup)
+            {
+                var known = await lookup.ForEquipmentAsync(sheet.Equipment, edition, CancellationToken.None);
+                weapon = known.FirstOrDefault(w => string.Equals(w.Name, purpose.Name, StringComparison.OrdinalIgnoreCase));
+            }
+        }
+        return RollBonuses.For(sheet, edition, purpose, weapon).Value;
+    }
+
+    private static string PurposeText(RollPurpose purpose) => purpose.Kind switch
+    {
+        RollPurposeKind.Skill => purpose.Name ?? string.Empty,
+        RollPurposeKind.Save => $"{purpose.Name} save",
+        RollPurposeKind.Ability => $"{purpose.Name} check",
+        RollPurposeKind.Initiative => "Initiative",
+        RollPurposeKind.SpellAttack => "Spell attack",
+        RollPurposeKind.WeaponAttack => $"{purpose.Name} attack",
+        RollPurposeKind.WeaponDamage => $"{purpose.Name} damage",
+        _ => purpose.Name ?? FreeRollLabel,
+    };
+
+    private static RollLogPayload? PayloadOf(CampaignLogEntry entry)
+    {
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<RollLogPayload>(entry.PayloadJson);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static Prepared Fail(RollRefusal refusal) => new(refusal, null, null, null, string.Empty);
+
+    private static RollOutcome Refused(RollRefusal refusal) => new(refusal, null);
+
+    /// <summary>The caller's access to a campaign that is not archived and that they can see; null otherwise.</summary>
+    private async Task<CampaignAccessInfo?> LiveAsync(long campaignId, long userId)
+    {
+        var info = await access.ForAsync(campaignId, userId);
+        return info is { IsArchived: false, CanSee: true } ? info : null;
+    }
+
+    /// <summary>Asks the table actors; the timeout and any failure become plain exceptions with the fight's fixed texts.</summary>
+    private async Task<T> AskAsync<T>(ITableMessage message, DateTimeOffset? deadline = null)
+    {
+        var actor = await tables.GetAsync();
+        try
+        {
+            var wait = deadline is { } due ? due - clock.GetUtcNow() : Timeout;
+            return await actor.Ask<T>(message, wait > MinimumWait ? wait : MinimumWait);
+        }
+        catch (Exception ex) when (ex is TimeoutException or TaskCanceledException or AskTimeoutException)
+        {
+            throw new TimeoutException(FightService.TimeoutText);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException(FightService.FailureText, ex);
+        }
+    }
+}

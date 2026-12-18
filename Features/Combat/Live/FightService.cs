@@ -21,8 +21,8 @@ public sealed class FightService(
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
 
-    private const string TimeoutText = "The fight did not answer in time.";
-    private const string FailureText = "The fight could not be reached.";
+    internal const string TimeoutText = "The fight did not answer in time.";
+    internal const string FailureText = "The fight could not be reached.";
 
     private static readonly TimeSpan MinimumWait = TimeSpan.FromMilliseconds(1);
 

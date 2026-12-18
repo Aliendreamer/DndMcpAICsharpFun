@@ -5,6 +5,7 @@ using Akka.Persistence.Hosting;
 using Akka.Persistence.Sql.Hosting;
 
 using DndMcpAICsharpFun.Features.Combat.Live;
+using DndMcpAICsharpFun.Features.Dice;
 
 using DndMcpAICsharpFun.Infrastructure.Postgres;
 
@@ -53,6 +54,7 @@ internal static class AkkaExtensions
         services.AddSingleton<ITableNotifier, TableNotifier>();
         // The one door pages use; it lives here because it needs the table actors registered above.
         services.AddSingleton<FightService>();
+        services.AddSingleton<RollService>();
         // After the actor system's own hosted service, so its tables exist; it does not hold the start.
         services.AddHostedService<FightJournalCleanup>();
         return services;
