@@ -2243,3 +2243,47 @@ polyline.quality-line { fill: none; }
 }
 .edit-notice-text { flex: 1 1 220px; min-width: 0; }
 .edit-notice-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+
+/* ============ dice box (skin B: leather box, purple felt, bone d20, sapphire dice, gold buttons) ============ */
+:root {
+  --dice-leather: #2b1d14; --dice-leather-hi: #4a3223; --dice-gold: #d8b45f; --dice-gold-dim: #8f7436;
+  --dice-felt: #3b2a63; --dice-felt-lo: #241a40; --dice-roll: #c0392b; --dice-roll-hi: #e5594a;
+  --die-bone-hi: #fbf4e2; --die-bone-lo: #cdbf9c; --die-bone-edge: #7a6a45; --die-bone-ink: #2a2113;
+  --die-sapphire-hi: #5b86e8; --die-sapphire-lo: #17307a; --die-sapphire-edge: #0b1a45; --die-sapphire-ink: #f2f5ff;
+}
+.dice-box {
+  position: relative; padding: var(--s3); border-radius: var(--r-lg);
+  background: linear-gradient(160deg, var(--dice-leather-hi), var(--dice-leather));
+  border: 1px solid var(--dice-gold-dim); box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.08);
+  max-width: 100%; overflow: hidden;
+}
+.dice-felt {
+  position: relative; width: 100%; min-height: 160px; height: 220px; overflow: hidden; border-radius: var(--r-md);
+  background: radial-gradient(120% 90% at 50% 30%, var(--dice-felt), var(--dice-felt-lo));
+  box-shadow: inset 0 6px 18px rgba(0,0,0,.55);
+}
+.die-slot { position: absolute; display: block; line-height: 0; transform: rotate(var(--rot, 0deg)); filter: drop-shadow(0 5px 6px rgba(0,0,0,.55)); }
+.die-slot .die { display: block; }
+.die-face { font-family: var(--font-data); font-weight: 600; font-size: 34px; fill: var(--die-sapphire-ink); }
+.die-d20 .die-face { fill: var(--die-bone-ink); }
+.dice-landing .die-slot { animation: dice-land 1.2s cubic-bezier(.2,.7,.3,1) var(--delay, 0ms) both; }
+@keyframes dice-land {
+  0%   { transform: translateY(-140px) rotate(calc(var(--rot, 0deg) + 540deg)) scale(1.25); opacity: 0; }
+  55%  { transform: translateY(0) rotate(calc(var(--rot, 0deg) + 40deg)) scale(1); opacity: 1; }
+  75%  { transform: translateY(-14px) rotate(calc(var(--rot, 0deg) - 12deg)); }
+  100% { transform: translateY(0) rotate(var(--rot, 0deg)); opacity: 1; }
+}
+.dice-picker { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
+.dice-picker button {
+  min-width: 44px; min-height: 44px; padding: 0 var(--s3); cursor: pointer; font: 600 var(--fs-md) var(--font-data);
+  color: var(--dice-gold); border-radius: var(--r-sm); border: 1px solid var(--dice-gold);
+  background: linear-gradient(180deg, var(--dice-leather-hi), var(--dice-leather));
+  box-shadow: 0 2px 4px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1);
+}
+.dice-picker button[aria-pressed="true"] { background: var(--dice-felt); box-shadow: inset 0 0 0 1px var(--dice-gold); }
+.dice-picker button:focus-visible { outline: none; box-shadow: var(--ring); }
+.dice-picker button:disabled { opacity: .45; cursor: not-allowed; }
+.dice-picker .dice-roll { color: #fff; border-color: var(--dice-roll-hi); background: linear-gradient(180deg, var(--dice-roll-hi), var(--dice-roll)); }
+.dice-history { display: flex; flex-direction: column; gap: var(--s2); min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.dice-history > * { min-width: 0; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .dice-landing .die-slot { animation: none; } }
