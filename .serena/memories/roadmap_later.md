@@ -201,9 +201,9 @@ an app-level event hub + per-campaign groups; access to a group goes through Cam
 campaigns read-only). Depends on campaign-members. Brainstorm first; likely folds into or precedes the part-2 live table.
 
 0t STATUS 2026-12-17: 3 parts. Part 1 live pages ✅ DONE, archived `live-campaign-pages`. Part 2 = players' live fight
-view: proposed as openspec `live-fight-view`, waits for the owner's OK. Owner chose Akka.NET (one table actor per campaign,
-a fight actor under it only while a fight runs, DB synced in the background, Akka persistence for restarts) and no new
-SQL functions. Part 3 = rolls that need the DM's OK. Live admin job progress is in none of the parts.
+view ✅ DONE 2026-12-18, archived `live-fight-view` (Akka.NET: one table actor per campaign, a persistent fight actor
+while a fight runs, rows synced in the background; no new SQL functions; live browser check still owed). Part 3 = rolls
+that need the DM's OK: NEXT. Live admin job progress is in none of the parts.
 0t BRAINSTORM 2026-12-15, OWNER DECIDED:
 - Players get a read-only fight view: round, order, conditions, heroes' real HP, monsters' rough state only; plus a DM
   checkbox to show everything (monster HP/AC).
