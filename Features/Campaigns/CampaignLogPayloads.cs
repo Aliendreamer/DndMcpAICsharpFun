@@ -6,7 +6,17 @@ public sealed record RollLogPayload(
     int Total,
     IReadOnlyList<int> Dice,
     IReadOnlyList<int> Kept,
-    string Mode);
+    string Mode,
+    string? Roller = null,
+    string? Purpose = null,
+    IReadOnlyList<RolledDieLog>? Pool = null,
+    int? Bonus = null,
+    bool BonusUnknown = false,
+    bool Rerolled = false,
+    long? HeroId = null);
+
+/// <summary>One die of a table roll in the log; <c>Kept</c> is false for the d20 that advantage or disadvantage dropped.</summary>
+public sealed record RolledDieLog(int Size, int Face, bool Kept);
 
 public sealed record EncounterMonsterLog(string Id, string Name, double Cr, int Xp);
 
