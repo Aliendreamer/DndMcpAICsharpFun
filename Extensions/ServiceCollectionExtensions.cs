@@ -398,7 +398,7 @@ internal static class ServiceCollectionExtensions
 
     internal static IServiceCollection AddDice(this IServiceCollection services)
     {
-        services.AddSingleton<IRandomSource, SystemRandomSource>();
+        services.AddSingleton<IRandomSource, CryptoRandomSource>();
         services.AddScoped<DiceRoller>();
 
         return services;

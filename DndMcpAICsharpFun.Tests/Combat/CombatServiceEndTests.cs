@@ -21,7 +21,7 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
     private readonly UserRepository _users = new(new TestDb(pg), TimeProvider.System);
 
     private CombatService NewService() =>
-        new(_combats, _heroes, _log, new DiceRoller(new SystemRandomSource()));
+        new(_combats, _heroes, _log, new DiceRoller(new CryptoRandomSource()));
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
