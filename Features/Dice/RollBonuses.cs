@@ -51,12 +51,15 @@ public static class RollBonuses
         _ => false,
     };
 
-    public static RollBonus For(CharacterSheet sheet, DndVersion edition, RollPurpose purpose, WeaponInfo? weapon)
+    /// <param name="saveItems">The hero's items that add to saves (attuned when they need it), looked up when the roll is a
+    /// save; null = not known, which makes a save "unknown" when the hero is attuned to anything.</param>
+    public static RollBonus For(
+        CharacterSheet sheet, DndVersion edition, RollPurpose purpose, WeaponInfo? weapon, IReadOnlyList<SaveItem>? saveItems = null)
     {
         return purpose.Kind switch
         {
             RollPurposeKind.Skill => SkillBonus(sheet, purpose.Name),
-            RollPurposeKind.Save => SaveBonus(sheet, purpose.Name),
+            RollPurposeKind.Save => SaveBonus(sheet, edition, purpose.Name, saveItems),
             RollPurposeKind.Ability => AbilityCheck(sheet, purpose.Name, edition),
             RollPurposeKind.Initiative => new RollBonus(sheet.Initiative, [Signed("Initiative", sheet.Initiative)]),
             RollPurposeKind.SpellAttack => SpellAttack(sheet),
@@ -120,8 +123,9 @@ public static class RollBonuses
 
     // Things that change a save, an attack or damage that these rules do not count yet. When a hero has one, the bonus
     // is "unknown" rather than a wrong number (never guess). Matched by the start of the name: "Aura of Protection (10 ft)".
-    private static readonly string[] UncountedSaveFeatures = ["Aura of Protection", "Slippery Mind"];
-    private static readonly string[] UncountedSaveItems = ["Cloak of Protection", "Ring of Protection"];
+    private static readonly string[] UncountedSaveFeatures = ["Aura of Protection"];
+    // The Rogue's level 15 feature: Wisdom saves; in 2024 Wisdom and Charisma saves.
+    private const string SlipperyMind = "Slippery Mind";
     // Proficiency in every save: the Monk's level 14 feature in 2014 and 2024.
     private static readonly string[] AllSavesFeatures = ["Diamond Soul", "Disciplined Survivor"];
     // Resilient gives proficiency in the save of the ability it raised: "feat:Resilient|WIS+1" in the level history,
@@ -143,12 +147,13 @@ public static class RollBonuses
     private static bool HasFeature(CharacterSheet sheet, string name) =>
         sheet.Features.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
 
-    private static RollBonus SaveBonus(CharacterSheet sheet, string? name)
+    private static RollBonus SaveBonus(CharacterSheet sheet, DndVersion edition, string? name, IReadOnlyList<SaveItem>? saveItems)
     {
         if (!TryAbility(name, out var ability))
             return Unknown;
+        // Without the item data an attuned item may add to saves (Cloak of Protection): unknown, not a wrong number.
         if (StartsWithAny(sheet.Features.Select(f => f.Name), UncountedSaveFeatures)
-            || StartsWithAny(sheet.AttunedItems, UncountedSaveItems))
+            || saveItems is null && sheet.AttunedItems.Count > 0)
             return Unknown;
         var profs = SavingThrowProficiencies.For(sheet.Class);
         if (profs is null || !TryResilientSaves(sheet, out var resilient))
@@ -157,13 +162,23 @@ public static class RollBonuses
         var total = Mod(sheet, ability);
         var (p1, p2) = profs.Value;
         if (TryAbility(p1, out var a1) && a1 == ability || TryAbility(p2, out var a2) && a2 == ability
-            || AllSavesFeatures.Any(f => HasFeature(sheet, f)) || resilient.Contains(ability))
+            || AllSavesFeatures.Any(f => HasFeature(sheet, f)) || resilient.Contains(ability)
+            || SlipperyMindGives(sheet, edition, ability))
         {
             total += sheet.ProficiencyBonus;
             parts.Add(Signed("Proficiency", sheet.ProficiencyBonus));
         }
+        foreach (var item in saveItems ?? [])
+        {
+            total += item.Bonus;
+            parts.Add(Signed(item.Name, item.Bonus));
+        }
         return new RollBonus(total, parts);
     }
+
+    private static bool SlipperyMindGives(CharacterSheet sheet, DndVersion edition, Ability ability) =>
+        HasFeature(sheet, SlipperyMind)
+        && (ability == Ability.Wisdom || edition == DndVersion.Edition2024 && ability == Ability.Charisma);
 
     /// <summary>The saves the hero's Resilient feats give; false when a Resilient feat does not say which (never guess).</summary>
     private static bool TryResilientSaves(CharacterSheet sheet, out HashSet<Ability> saves)

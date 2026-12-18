@@ -68,6 +68,13 @@ public sealed class MagicItemBonusTests
     }
 
     [Fact]
+    public void The_saving_throw_bonus_is_read_from_the_item()
+    {
+        Item("Cloak of Protection", """{ "reqAttune": true, "bonusAc": "+1", "bonusSavingThrow": "+1" }""").SavingThrow.Should().Be(1);
+        Item("Bracers of Defense", """{ "reqAttune": true, "bonusAc": "+2" }""").SavingThrow.Should().Be(0);
+    }
+
+    [Fact]
     public async Task RobeOfTheArchmagi_AFighterCannotAttuneIt()
     {
         var engine = Engine();

@@ -6,6 +6,7 @@ using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Combat.Live;
+using DndMcpAICsharpFun.Features.LevelUp;
 
 namespace DndMcpAICsharpFun.Features.Dice;
 
@@ -29,7 +30,7 @@ public sealed record TableRolls(
 /// </summary>
 public sealed class RollService(
     IRequiredActor<TablesActor> tables, CampaignAccess access, HeroRepository heroes, CampaignLogRepository logs, UserRepository users,
-    IServiceScopeFactory scopes, TimeProvider clock, FightTimings? timings = null)
+    IServiceScopeFactory scopes, TimeProvider clock, ILogger<RollService> log, FightTimings? timings = null)
 {
     public const int MaxPurposeLength = 100;
 
@@ -167,7 +168,36 @@ public sealed class RollService(
                 weapon = known.FirstOrDefault(w => string.Equals(w.Name, purpose.Name, StringComparison.OrdinalIgnoreCase));
             }
         }
-        return RollBonuses.For(sheet, edition, purpose, weapon).Value;
+        var saveItems = purpose.Kind == RollPurposeKind.Save ? await SaveItemsAsync(sheet, edition) : [];
+        return RollBonuses.For(sheet, edition, purpose, weapon, saveItems).Value;
+    }
+
+    /// <summary>The hero's magic items that add to saves (attuned ones only while attuned), from the item data of either
+    /// edition, as the level-up reads them; null when the data cannot be read (the save is then "bonus unknown").</summary>
+    private async Task<IReadOnlyList<SaveItem>?> SaveItemsAsync(CharacterSheet sheet, DndVersion edition)
+    {
+        using var scope = scopes.CreateScope();
+        if (scope.ServiceProvider.GetService<IClassDataSource>() is not { } data) return null;
+        var other = edition == DndVersion.Edition2024 ? DndVersion.Edition2014 : DndVersion.Edition2024;
+        try
+        {
+            var found = new List<SaveItem>();
+            foreach (var name in sheet.Equipment.Select(e => e.Trim()).Where(e => e.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var item = await data.GetMagicItemAsync(name, edition, CancellationToken.None)
+                    ?? await data.GetMagicItemAsync(name, other, CancellationToken.None);
+                if (item is not { SavingThrow: not 0 }) continue;
+                if (item.RequiresAttunement
+                    && !sheet.AttunedItems.Any(a => string.Equals(a.Trim(), name, StringComparison.OrdinalIgnoreCase))) continue;
+                found.Add(new SaveItem(item.Name, item.SavingThrow));
+            }
+            return found;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "Reading the magic items for a save roll failed; the save shows bonus unknown");
+            return null;
+        }
     }
 
     private static string PurposeText(RollPurpose purpose) => purpose.Kind switch

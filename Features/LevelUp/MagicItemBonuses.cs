@@ -5,8 +5,9 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 
 /// <summary>What a magic item adds to its wearer, read from the item's own record (the 5etools bonus fields the field-fill
 /// copies onto the entity): <c>bonusAc</c>, <c>bonusSpellAttack</c>, <c>bonusSpellSaveDc</c>, <c>bonusProficiencyBonus</c>,
-/// <c>ability</c> and <c>modifySpeed</c>. <c>reqAttune</c> says whether the bonuses count only while attuned. Saving-throw,
-/// weapon and resistance fields are not read: the sheet has nowhere to put them yet.</summary>
+/// <c>ability</c>, <c>modifySpeed</c> and <c>bonusSavingThrow</c> (read by the dice box when a save is rolled).
+/// <c>reqAttune</c> says whether the bonuses count only while attuned. Weapon and resistance fields are not read: the sheet
+/// has nowhere to put them yet.</summary>
 /// <param name="WornGear">An armour or shield: its AC is the worn armour's business (<c>WornArmor.MagicBonus</c>), not an item bonus.</param>
 /// <param name="AbilitySets">"Becomes N if higher" (Gauntlets of Ogre Power), by ability key STR..CHA.</param>
 /// <param name="AbilityAdds">Plain additions to an ability score, by ability key.</param>
@@ -16,6 +17,9 @@ public sealed record MagicItemBonuses(
     IReadOnlyDictionary<string, int> AbilitySets, IReadOnlyDictionary<string, int> AbilityAdds, int AbilityMax,
     int? WalkSet, int WalkAdd, int WalkMultiply)
 {
+    /// <summary>The bonus to every saving throw (<c>bonusSavingThrow</c>: Cloak and Ring of Protection); 0 = none.</summary>
+    public int SavingThrow { get; init; }
+
     /// <summary>The classes that may attune to the item (from <c>reqAttuneTags</c> <c>{"class": ...}</c>); empty = any class.</summary>
     public IReadOnlyList<string> AttuneClasses { get; init; } = [];
 
@@ -83,6 +87,7 @@ public sealed record MagicItemBonuses(
             Signed(Prop(fields, "bonusSpellSaveDc")) ?? 0, Signed(Prop(fields, "bonusProficiencyBonus")) ?? 0,
             sets, adds, max, walkSet, walkAdd, walkMultiply)
         {
+            SavingThrow = Signed(Prop(fields, "bonusSavingThrow")) ?? 0,
             AttuneClasses = AttuneTags(fields, "class"),
             AttuneNeedsSpellcasting = Prop(fields, "reqAttuneTags") is { ValueKind: JsonValueKind.Array } tags
                 && tags.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.Object

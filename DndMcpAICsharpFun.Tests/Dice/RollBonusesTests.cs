@@ -292,7 +292,6 @@ public sealed class RollBonusesTests
     [Theory]
     [InlineData("Aura of Protection")]
     [InlineData("Resilient")]
-    [InlineData("Slippery Mind")]
     public void A_save_feature_the_app_does_not_count_makes_saves_unknown(string feature)
     {
         var s = Sheet();
@@ -301,14 +300,44 @@ public sealed class RollBonusesTests
         save.Value.Should().BeNull();
     }
 
-    [Theory]
-    [InlineData("Cloak of Protection")]
-    [InlineData("Ring of Protection")]
-    public void A_save_item_the_app_does_not_count_makes_saves_unknown(string item)
+    [Fact]
+    public void Without_the_item_data_an_attuned_item_makes_saves_unknown()
     {
         var s = Sheet();
-        s.AttunedItems.Add(item);
+        s.AttunedItems.Add("Cloak of Protection");
         RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Wisdom"), null).Value.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_save_items_bonus_counts_and_is_named()
+    {
+        var s = Sheet();
+        s.AttunedItems.Add("Cloak of Protection");
+        var save = RollBonuses.For(
+            s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Wisdom"), null, [new SaveItem("Cloak of Protection", 1)]);
+
+        save.Value.Should().Be(1);
+        save.Parts.Should().Equal("Wisdom +0", "Cloak of Protection +1");
+    }
+
+    [Fact]
+    public void Item_data_with_no_save_items_leaves_the_save_as_it_is()
+    {
+        var s = Sheet();
+        s.AttunedItems.Add("Flame Tongue");
+        RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Wisdom"), null, []).Value.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(DndVersion.Edition2014, "Wisdom", 5)]
+    [InlineData(DndVersion.Edition2014, "Charisma", 0)]
+    [InlineData(DndVersion.Edition2024, "Wisdom", 5)]
+    [InlineData(DndVersion.Edition2024, "Charisma", 5)]
+    public void Slippery_mind_gives_wisdom_saves_and_in_2024_charisma_too(DndVersion edition, string ability, int expected)
+    {
+        var s = Sheet(level: 15); // Rogue 15: proficiency +5, Wisdom and Charisma 10
+        s.Features.Add(new CharacterFeature { Name = "Slippery Mind" });
+        RollBonuses.For(s, edition, new RollPurpose(RollPurposeKind.Save, ability), null).Value.Should().Be(expected);
     }
 
     private static int? SaveOf(CharacterSheet s, string ability) =>

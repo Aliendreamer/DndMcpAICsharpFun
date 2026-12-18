@@ -4,9 +4,12 @@ using System.Text.Json;
 using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Combat.Live;
+using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Dice;
+using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Persistence;
@@ -163,6 +166,41 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         var entry = await RollAsPlayerAsync(fight, campaign);
 
         PayloadOf(await EntryAsync(fight, campaign, entry)).Total.Should().Be(6);
+    }
+
+    private sealed class CloakData : IClassDataSource
+    {
+        public Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct) => Task.FromResult<ClassData?>(null);
+        public Task<SubclassFields?> GetSubclassAsync(string subclass, DndVersion edition, CancellationToken ct) => Task.FromResult<SubclassFields?>(null);
+        public Task<IReadOnlyList<CitedOption>> OptionsAsync(
+            ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<CitedOption>>([]);
+        public Task<MagicItemBonuses?> GetMagicItemAsync(string name, DndVersion edition, CancellationToken ct)
+        {
+            if (!string.Equals(name, "Cloak of Protection", StringComparison.OrdinalIgnoreCase)) return Task.FromResult<MagicItemBonuses?>(null);
+            using var doc = JsonDocument.Parse("""{ "reqAttune": true, "bonusAc": "+1", "bonusSavingThrow": "+1" }""");
+            return Task.FromResult<MagicItemBonuses?>(MagicItemBonuses.From(name, doc.RootElement));
+        }
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public async Task A_save_counts_the_cloak_of_protection_only_while_attuned(bool attuned, int bonus)
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(10), classData: new CloakData());
+        var sheet = new CharacterSheet { Strength = 10, Dexterity = 10, Constitution = 10, Intelligence = 10, Wisdom = 10, Charisma = 10 };
+        sheet.SetSingleClass("Rogue", "", 5);
+        sheet.Equipment.Add("Cloak of Protection");
+        if (attuned) sheet.AttunedItems.Add("Cloak of Protection");
+        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: sheet);
+
+        var entry = await RollAsPlayerAsync(fight, campaign, D20(hero, new RollPurpose(RollPurposeKind.Save, "Wisdom")));
+
+        var payload = PayloadOf(await EntryAsync(fight, campaign, entry));
+        payload.Bonus.Should().Be(bonus);
+        payload.BonusUnknown.Should().BeFalse();
     }
 
     [Fact]

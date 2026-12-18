@@ -14,3 +14,6 @@ public sealed record WeaponInfo(string Name, string Category, string DamageDice,
 
 /// <summary>A bonus with the parts it is made of; <paramref name="Value"/> null means "bonus unknown".</summary>
 public sealed record RollBonus(int? Value, IReadOnlyList<string> Parts);
+
+/// <summary>A magic item of the hero's that adds <paramref name="Bonus"/> to every saving throw (Cloak of Protection: 1).</summary>
+public sealed record SaveItem(string Name, int Bonus);

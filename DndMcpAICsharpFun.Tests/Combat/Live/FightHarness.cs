@@ -15,6 +15,7 @@ using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.Campaign;
@@ -226,15 +227,16 @@ public sealed class FightHarness : IAsyncDisposable
 
     public static async Task<FightHarness> StartAsync(
         PostgresFixture pg, long campaignId, FightTimings? timings = null, Action<CommandProbe>? configure = null,
-        TimeProvider? clock = null, IRandomSource? random = null)
+        TimeProvider? clock = null, IRandomSource? random = null, IClassDataSource? classData = null)
     {
-        var harness = new FightHarness(pg, campaignId, timings ?? FightTimings.Default, clock ?? TimeProvider.System, random);
+        var harness = new FightHarness(pg, campaignId, timings ?? FightTimings.Default, clock ?? TimeProvider.System, random, classData);
         configure?.Invoke(harness.Probe);
         await harness._host.StartAsync(TestContext.Current.CancellationToken);
         return harness;
     }
 
-    private FightHarness(PostgresFixture pg, long campaignId, FightTimings timings, TimeProvider clock, IRandomSource? random)
+    private FightHarness(
+        PostgresFixture pg, long campaignId, FightTimings timings, TimeProvider clock, IRandomSource? random, IClassDataSource? classData)
     {
         _pg = pg;
         CampaignId = campaignId;
@@ -260,6 +262,7 @@ public sealed class FightHarness : IAsyncDisposable
             null, pg.Session));
         services.AddSingleton(sp => new UserRepository(sp.GetRequiredService<IDbContextFactory<AppDbContext>>(), TimeProvider.System));
         services.AddSingleton(random ?? new CryptoRandomSource());
+        if (classData is not null) services.AddSingleton(classData);
         services.AddScoped<DiceRoller>();
         services.AddScoped<CombatService>();
         services.AddDndAkka();
@@ -380,14 +383,14 @@ public sealed class FightHarness : IAsyncDisposable
     }
 
     /// <summary>A hero of the player with a sheet of the given HP, ready to be drafted into a fight.</summary>
-    public async Task<long> HeroAsync(string name, int maxHp, int currentHp, long? userId = null)
+    public async Task<long> HeroAsync(string name, int maxHp, int currentHp, long? userId = null, CharacterSheet? sheet = null)
     {
         await using var db = _pg.NewContext();
         var hero = new Hero(0, CampaignId, name, DateTime.UtcNow) { UserId = userId ?? CampaignAccessWorld.PlayerId };
         db.Heroes.Add(hero);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 1, DateTime.UtcNow,
-            new CharacterSheet { MaxHitPoints = maxHp, CurrentHitPoints = currentHp, ArmorClass = 15 }));
+            sheet ?? new CharacterSheet { MaxHitPoints = maxHp, CurrentHitPoints = currentHp, ArmorClass = 15 }));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         return hero.Id;
     }

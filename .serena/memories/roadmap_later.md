@@ -212,12 +212,12 @@ a modifier that depends on things the app does not track. Add that state so thes
   who stands near whom (positions or a DM/player "in aura" toggle on the Game table / fight).
 - Dueling fighting style: +2 melee damage only with one weapon in one hand and nothing in the other — needs what each
   hand holds (wielded/off-hand/shield state on the hero).
-- Cloak / Ring of Protection: +1 to saves (and AC) while attuned. Sheet already has `AttunedItems`; check whether it is
-  kept up to date reliably — if yes this is cheap and needs no new state.
-- Slippery Mind (Rogue 15): proficiency in Wisdom saves (2024: Wisdom and Charisma). Needs NO new state — can be
-  counted like Diamond Soul at any time.
-Code: `Features/Dice/RollBonuses.cs` (`UncountedSaveFeatures`, `UncountedSaveItems`, `Dueling`). Already counted
-(1553c47d): Archery, Diamond Soul/Disciplined Survivor, Resilient (from level history). Brainstorm first.
+- ✅ DONE 2026-12-19: Cloak / Ring of Protection (any item's `bonusSavingThrow`, looked up at roll time, attuned only
+  when it needs it) and Slippery Mind (Wis; 2024 Wis+Cha). Luckstone has its +1 only in prose (no `bonusSavingThrow`
+  in the canonical JSON) — fix in books/canonical if wanted.
+Code: `Features/Dice/RollBonuses.cs` (`UncountedSaveFeatures`, `Dueling`). Already counted: Archery, Diamond
+Soul/Disciplined Survivor, Resilient (from level history), save items, Slippery Mind. Remaining two need new table
+state — brainstorm first.
 0t BRAINSTORM 2026-12-15, OWNER DECIDED:
 - Players get a read-only fight view: round, order, conditions, heroes' real HP, monsters' rough state only; plus a DM
   checkbox to show everything (monster HP/AC).
