@@ -134,9 +134,12 @@ public static class RollBonuses
         if (weapon is null)
             return Unknown;
         var ability = WeaponAbility(sheet, weapon);
+        var proficiency = WeaponProficiency.Check(sheet.WeaponProficiencies, weapon);
+        if (proficiency == ProficiencyMatch.Unknown)
+            return Unknown;
         var parts = new List<string> { AbilityPart(sheet, ability) };
         var total = Mod(sheet, ability);
-        if (IsProficient(sheet, weapon))
+        if (proficiency == ProficiencyMatch.Proficient)
         {
             total += sheet.ProficiencyBonus;
             parts.Add(Signed("Proficiency", sheet.ProficiencyBonus));
@@ -158,11 +161,6 @@ public static class RollBonuses
             return Mod(sheet, Ability.Dexterity) > Mod(sheet, Ability.Strength) ? Ability.Dexterity : Ability.Strength;
         return weapon.Ranged ? Ability.Dexterity : Ability.Strength;
     }
-
-    private static bool IsProficient(CharacterSheet sheet, WeaponInfo weapon)
-        => sheet.WeaponProficiencies.Any(p =>
-            string.Equals(p, weapon.Name, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(p, weapon.Category, StringComparison.OrdinalIgnoreCase));
 
     private static bool HasJackOfAllTrades(CharacterSheet sheet)
         => sheet.Features.Any(f => string.Equals(f.Name, JackOfAllTrades, StringComparison.OrdinalIgnoreCase));

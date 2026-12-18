@@ -19,14 +19,13 @@ public sealed class RollBonusesTests
 
     private static RollPurpose Skill(string name) => new(RollPurposeKind.Skill, name);
 
-    [Theory]
-    [InlineData(DndVersion.Edition2014)]
-    [InlineData(DndVersion.Edition2024)]
-    public void Stealth_proficient_dex16_level5(DndVersion edition)
+    // The edition is unused for now (the rules here are the same in both), so each case runs with one edition.
+    [Fact]
+    public void Stealth_proficient_dex16_level5()
     {
         var s = Sheet();
         s.SkillProficiencies.Add("Stealth");
-        var b = RollBonuses.For(s, edition, Skill("Stealth"), null);
+        var b = RollBonuses.For(s, DndVersion.Edition2014, Skill("Stealth"), null);
         b.Value.Should().Be(6);
         b.Parts.Should().NotBeEmpty();
     }
@@ -40,15 +39,135 @@ public sealed class RollBonusesTests
         RollBonuses.For(s, DndVersion.Edition2014, Skill("Stealth"), null).Value.Should().Be(9);
     }
 
-    [Theory]
-    [InlineData(DndVersion.Edition2014)]
-    [InlineData(DndVersion.Edition2024)]
-    public void Jack_of_all_trades_unproficient_check(DndVersion edition)
+    [Fact]
+    public void Jack_of_all_trades_unproficient_check()
     {
         var s = Sheet();
         s.Features.Add(new CharacterFeature { Name = "Jack of All Trades" });
-        RollBonuses.For(s, edition, Skill("History"), null).Value.Should().Be(1);
-        RollBonuses.For(s, edition, new RollPurpose(RollPurposeKind.Ability, "Intelligence"), null).Value.Should().Be(1);
+        RollBonuses.For(s, DndVersion.Edition2024, Skill("History"), null).Value.Should().Be(1);
+        RollBonuses.For(s, DndVersion.Edition2024, new RollPurpose(RollPurposeKind.Ability, "Intelligence"), null).Value.Should().Be(1);
+    }
+
+    [Fact]
+    public void Jack_of_all_trades_is_not_added_to_saves()
+    {
+        var s = Sheet();
+        s.Features.Add(new CharacterFeature { Name = "Jack of All Trades" });
+        RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Strength"), null).Value.Should().Be(0);
+    }
+
+    [Fact]
+    public void Unknown_starting_class_makes_the_save_unknown()
+    {
+        var s = Sheet(@class: "Artificer Homebrew");
+        RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Dexterity"), null).Value.Should().BeNull();
+    }
+
+    [Fact]
+    public void Multiclass_saves_come_from_the_starting_class()
+    {
+        var s = Sheet(level: 4, @class: "Rogue");
+        s.Classes.Add(new ClassLevel { Class = "Fighter", Level = 4 });
+        // Level 8 total: proficiency +3. Rogue saves are Dex and Int; Fighter's Strength is not gained.
+        var save = (string a) => RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, a), null).Value;
+        save("Dexterity").Should().Be(3 + 3);
+        save("Intelligence").Should().Be(0 + 3);
+        save("Strength").Should().Be(0);
+    }
+
+    [Fact]
+    public void AbilityOf_with_a_bad_name_throws()
+    {
+        var act = () => RollBonuses.AbilityOf("Basket Weaving");
+        act.Should().Throw<KeyNotFoundException>();
+    }
+
+    [Fact]
+    public void Finesse_tie_uses_strength()
+    {
+        var s = Sheet();
+        s.Strength = 14;
+        s.Dexterity = 14;
+        var w = new WeaponInfo("Dagger", "Simple", "1d4", true, false);
+        var damage = RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.WeaponDamage, "Dagger"), w);
+        damage.Parts.Should().Equal("Strength +2");
+    }
+
+    [Fact]
+    public void Thrown_melee_weapon_uses_strength()
+    {
+        var s = Sheet();
+        s.Strength = 18;
+        s.WeaponProficiencies.Add("Simple weapons");
+        var w = new WeaponInfo("Handaxe", "Simple", "1d6", false, false);
+        RollBonuses.For(s, DndVersion.Edition2014, Attack("Handaxe"), w).Value.Should().Be(4 + 3);
+    }
+
+    [Theory]
+    [InlineData("Simple weapons", "Simple", "Dagger", true)]
+    [InlineData("Martial weapons", "Martial", "Longsword", true)]
+    [InlineData("Martial weapons", "Simple", "Club", false)]
+    [InlineData("Rapiers", "Martial", "Rapier", true)]
+    [InlineData("Hand Crossbows", "Martial", "Hand Crossbow", true)]
+    [InlineData("Shortswords", "Martial", "Shortsword", true)]
+    [InlineData("Daggers", "Simple", "Dagger", true)]
+    [InlineData("Light Crossbows", "Simple", "Light Crossbow", true)]
+    [InlineData("simple", "Simple", "Dagger", true)]
+    [InlineData("Longswords", "Martial", "Rapier", false)]
+    public void WeaponProficiency_matches_real_stored_strings(string stored, string category, string name, bool expected)
+    {
+        var w = new WeaponInfo(name, category, "1d6", false, false);
+        WeaponProficiency.Check([stored], w).Should().Be(expected ? ProficiencyMatch.Proficient : ProficiencyMatch.NotProficient);
+    }
+
+    [Theory]
+    [InlineData("Martial", ProficiencyMatch.Unknown)]
+    [InlineData("Simple", ProficiencyMatch.NotProficient)]
+    public void Conditional_phrase_cannot_be_checked(string category, ProficiencyMatch expected)
+    {
+        var w = new WeaponInfo("Rapier", category, "1d8", true, false);
+        WeaponProficiency.Check(["Martial weapons that have the light property"], w).Should().Be(expected);
+    }
+
+    [Fact]
+    public void A_plain_entry_wins_over_a_conditional_phrase()
+    {
+        var w = new WeaponInfo("Rapier", "Martial", "1d8", true, false);
+        WeaponProficiency.Check(["Martial weapons that have the light property", "Rapiers"], w).Should().Be(ProficiencyMatch.Proficient);
+    }
+
+    [Fact]
+    public void Unreadable_phrase_that_names_no_category_could_cover_any_weapon()
+    {
+        var w = new WeaponInfo("Rapier", "Martial", "1d8", true, false);
+        WeaponProficiency.Check(["Any weapon with the reach property"], w).Should().Be(ProficiencyMatch.Unknown);
+    }
+
+    [Fact]
+    public void Normalise_strips_case_weapon_word_and_plural()
+    {
+        WeaponProficiency.Normalise(" Martial Weapons ").Should().Be("martial");
+        WeaponProficiency.Normalise("Hand Crossbows").Should().Be(WeaponProficiency.Normalise("Hand Crossbow"));
+        WeaponProficiency.Normalise("Shortswords").Should().Be("shortsword");
+    }
+
+    [Fact]
+    public void Rapier_attack_without_proficiency_is_just_the_ability()
+    {
+        var s = Sheet();
+        s.WeaponProficiencies.AddRange(["Simple weapons", "Hand Crossbows"]);
+        var w = new WeaponInfo("Rapier", "Martial", "1d8", true, false);
+        RollBonuses.For(s, DndVersion.Edition2014, Attack("Rapier"), w).Value.Should().Be(3);
+    }
+
+    [Fact]
+    public void Conditional_proficiency_makes_the_attack_unknown()
+    {
+        var s = Sheet();
+        s.WeaponProficiencies.AddRange(["Simple weapons", "Martial weapons that have the light property"]);
+        var w = new WeaponInfo("Rapier", "Martial", "1d8", true, false);
+        RollBonuses.For(s, DndVersion.Edition2014, Attack("Rapier"), w).Value.Should().BeNull();
+        RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.WeaponDamage, "Rapier"), w).Value.Should().Be(3);
     }
 
     [Fact]
@@ -96,7 +215,7 @@ public sealed class RollBonusesTests
         var s = Sheet();
         s.Strength = 10;
         s.Dexterity = 16;
-        s.WeaponProficiencies.Add("Rapier");
+        s.WeaponProficiencies.Add("Rapiers");
         var w = new WeaponInfo("Rapier", "Martial", "1d8", true, false);
         RollBonuses.For(s, DndVersion.Edition2014, Attack("Rapier"), w).Value.Should().Be(3 + 3);
         RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.WeaponDamage, "Rapier"), w).Value.Should().Be(3);
@@ -120,13 +239,11 @@ public sealed class RollBonusesTests
         RollBonuses.For(s, DndVersion.Edition2014, Attack("Club"), w).Value.Should().Be(4);
     }
 
-    [Theory]
-    [InlineData("simple")]
-    [InlineData("Simple")]
-    public void Proficiency_by_category(string listed)
+    [Fact]
+    public void Proficiency_by_category()
     {
         var s = Sheet();
-        s.WeaponProficiencies.Add(listed);
+        s.WeaponProficiencies.Add("Simple weapons");
         var w = new WeaponInfo("Dagger", "Simple", "1d4", true, false);
         RollBonuses.For(s, DndVersion.Edition2014, Attack("Dagger"), w).Value.Should().Be(3 + 3);
     }
