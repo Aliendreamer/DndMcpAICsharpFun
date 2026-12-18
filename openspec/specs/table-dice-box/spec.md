@@ -102,7 +102,7 @@ MAY allow again. Nobody else SHALL reroll.
 ### Requirement: The Rolls history shows who rolled what and how it ended
 
 Beside the box every user who can see the campaign SHALL see the Rolls history, newest first: who rolled (the hero's
-name, or "DM"), what it was for, the dice, the final result, and a "rerolled" mark when it was rerolled. Only the final
+name; the player's user name for a free roll without a hero; or "DM"), what it was for, the dice, the final result, and a "rerolled" mark when it was rerolled. Only the final
 result SHALL be kept; earlier results of a rerolled roll SHALL NOT be stored. The history SHALL survive a restart of
 the app. The history list SHALL scroll inside its column; the page itself SHALL NOT scroll.
 

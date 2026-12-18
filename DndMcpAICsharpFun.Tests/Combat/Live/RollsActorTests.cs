@@ -10,6 +10,7 @@ using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace DndMcpAICsharpFun.Tests.Combat.Live;
 
@@ -162,6 +163,22 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         var entry = await RollAsPlayerAsync(fight, campaign);
 
         PayloadOf(await EntryAsync(fight, campaign, entry)).Total.Should().Be(6);
+    }
+
+    [Fact]
+    public async Task A_free_roll_without_a_hero_names_the_player()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await using (var db = pg.NewContext())
+            await db.Database.ExecuteSqlAsync(
+                $"""INSERT INTO "Users" ("Id", "Username", "KeycloakSubject") VALUES ({Player}, 'mira-player', 'sub-mira')""",
+                TestContext.Current.CancellationToken);
+        const string username = "mira-player";
+
+        var entry = await RollAsPlayerAsync(fight, campaign);
+
+        PayloadOf(await EntryAsync(fight, campaign, entry)).Roller.Should().Be(username);
     }
 
     [Theory]

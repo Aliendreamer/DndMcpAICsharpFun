@@ -258,6 +258,7 @@ public sealed class FightHarness : IAsyncDisposable
         services.AddSingleton(sp => new CampaignLogRepository(
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(), TimeProvider.System, sp.GetRequiredService<CampaignAccess>(),
             null, pg.Session));
+        services.AddSingleton(sp => new UserRepository(sp.GetRequiredService<IDbContextFactory<AppDbContext>>(), TimeProvider.System));
         services.AddSingleton(random ?? new CryptoRandomSource());
         services.AddScoped<DiceRoller>();
         services.AddScoped<CombatService>();

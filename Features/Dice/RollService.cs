@@ -2,6 +2,7 @@ using Akka.Actor;
 using Akka.Hosting;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Combat.Live;
@@ -27,7 +28,7 @@ public sealed record TableRolls(
 /// purpose, a name or a face.
 /// </summary>
 public sealed class RollService(
-    IRequiredActor<TablesActor> tables, CampaignAccess access, HeroRepository heroes, CampaignLogRepository logs,
+    IRequiredActor<TablesActor> tables, CampaignAccess access, HeroRepository heroes, CampaignLogRepository logs, UserRepository users,
     IServiceScopeFactory scopes, TimeProvider clock, FightTimings? timings = null)
 {
     public const int MaxPurposeLength = 100;
@@ -134,8 +135,8 @@ public sealed class RollService(
 
         if (request.HeroId is not { } heroId)
             return purpose.Kind == RollPurposeKind.Free
-                ? new Prepared(RollRefusal.None, 0, null, null, FreeRollLabel)
-                : Fail(RollRefusal.Invalid); // a bonus comes from a hero's sheet; without one only a free roll
+                ? new Prepared(RollRefusal.None, 0, (await users.GetAsync(userId, CancellationToken.None))?.Username, null, FreeRollLabel)
+                : Fail(RollRefusal.Invalid); // a bonus comes from a hero's sheet; without one only a free roll, under the player's name
 
         var hero = await OwnHeroAsync(info.CampaignId, userId, heroId);
         if (hero is null) return Fail(RollRefusal.NotYourHero);
