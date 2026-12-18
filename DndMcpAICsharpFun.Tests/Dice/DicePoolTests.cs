@@ -67,6 +67,14 @@ public sealed class DicePoolTests
     public void Empty_pool_is_refused() => ErrorOf(RollMode.Normal).Should().Be(DicePoolError.Empty);
 
     [Fact]
+    public void Mixed_pool_is_untouched_by_a_zero_count_for_a_known_size()
+    {
+        var pool = Pool(RollMode.Normal, 0, (6, 0), (8, 1));
+
+        pool.Counts.Should().Equal(new Dictionary<int, int> { [8] = 1 });
+    }
+
+    [Fact]
     public void Zero_counts_make_an_empty_pool() => ErrorOf(RollMode.Normal, (6, 0)).Should().Be(DicePoolError.Empty);
 
     [Fact]
@@ -87,6 +95,69 @@ public sealed class DicePoolTests
     [Fact]
     public void Disadvantage_without_a_d20_is_refused() =>
         ErrorOf(RollMode.Disadvantage, (6, 1)).Should().Be(DicePoolError.ModeNeedsOneD20);
+
+    [Theory, InlineData(-1001), InlineData(1001), InlineData(int.MaxValue), InlineData(int.MinValue)]
+    public void Bonus_out_of_range_is_refused(int bonus)
+    {
+        DicePool.TryCreate(new Dictionary<int, int> { [20] = 1 }, RollMode.Normal, bonus, out _, out var error)
+            .Should().BeFalse();
+        error.Should().Be(DicePoolError.BonusOutOfRange);
+    }
+
+    [Theory, InlineData(-1000), InlineData(1000)]
+    public void Bonus_at_the_limit_is_allowed(int bonus)
+    {
+        var pool = Pool(RollMode.Normal, bonus, (20, 1));
+
+        new DiceRoller(new ScriptedRng(10)).Roll(pool).Total.Should().Be(10 + bonus);
+    }
+
+    [Fact]
+    public void Negative_count_is_refused() => ErrorOf(RollMode.Normal, (6, -1)).Should().Be(DicePoolError.InvalidCount);
+
+    [Fact]
+    public void Unknown_size_is_unknown_whatever_its_count()
+    {
+        ErrorOf(RollMode.Normal, (7, 0)).Should().Be(DicePoolError.UnknownSize);
+        ErrorOf(RollMode.Normal, (7, -1)).Should().Be(DicePoolError.UnknownSize);
+        ErrorOf(RollMode.Normal, (7, 500)).Should().Be(DicePoolError.UnknownSize);
+    }
+
+    [Fact]
+    public void Undefined_mode_is_refused() => ErrorOf((RollMode)99, (20, 1)).Should().Be(DicePoolError.InvalidMode);
+
+    [Fact]
+    public void Counts_cannot_be_changed_after_creation()
+    {
+        var source = new Dictionary<int, int> { [6] = 2 };
+        DicePool.TryCreate(source, RollMode.Normal, 0, out var pool, out _).Should().BeTrue();
+
+        source[6] = 50;
+        var act = () => ((IDictionary<int, int>)pool.Counts)[6] = 99;
+
+        pool.Counts[6].Should().Be(2);
+        act.Should().Throw<NotSupportedException>();
+    }
+
+    [Fact]
+    public void Exactly_100_of_one_size_is_allowed()
+    {
+        var pool = Pool(RollMode.Normal, 0, (6, 100));
+
+        pool.DiceCount.Should().Be(100);
+    }
+
+    [Fact]
+    public void Dice_come_out_d20_first_then_ascending_with_a_tied_advantage_d20()
+    {
+        var pool = Pool(RollMode.Advantage, 0, (100, 1), (10, 1), (20, 1));
+
+        var result = new DiceRoller(new ScriptedRng(9, 9, 4, 57)).Roll(pool);
+
+        result.Dice.Select(d => (d.Size, d.Face, d.Kept)).Should().Equal(
+            (20, 9, true), (20, 9, false), (10, 4, true), (100, 57, true));
+        result.Total.Should().Be(70);
+    }
 
     [Fact]
     public void Exactly_100_dice_is_allowed()
