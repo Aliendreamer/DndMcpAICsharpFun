@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 using DndMcpAICsharpFun.Tests.Campaign;
@@ -44,7 +45,7 @@ public sealed class BastionTurnServiceTests(PostgresFixture pg) : IAsyncLifetime
 
     private BastionService Svc() => new(
         Repo(), new HeroRepository(new TestDb(pg), _clock, pg.Gate),
-        new CampaignRepository(new TestDb(pg), _clock, pg.Gate), new FakeData(Facilities, Rules), _clock);
+        new CampaignRepository(new TestDb(pg), _clock, pg.Gate), new FakeData(Facilities, Rules), _clock, new CryptoRandomSource());
 
     private static readonly FacilityOrder Craft = new(
         "Workshop", BastionOrder.Craft, "Craft Magic Item", Rarity: "Uncommon", ProduceName: "Potion", ProduceQuantity: 1);

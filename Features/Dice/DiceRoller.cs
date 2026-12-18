@@ -29,6 +29,28 @@ public sealed class DiceRoller(IRandomSource rng)
         return new RollResult(e, new[] { a, b }, new[] { kept }, e.Modifier, total2, breakdown2);
     }
 
+    public PoolResult Roll(DicePool pool)
+    {
+        var dice = new List<RolledDie>(pool.DiceCount + 1);
+        foreach (var (size, count) in pool.Counts.OrderBy(c => c.Key != DicePool.D20).ThenBy(c => c.Key))
+        {
+            if (size == DicePool.D20 && pool.Mode != RollMode.Normal)
+            {
+                var first = rng.Next(1, size + 1);
+                var second = rng.Next(1, size + 1);
+                var kept = pool.Mode == RollMode.Advantage ? Math.Max(first, second) : Math.Min(first, second);
+                dice.Add(new RolledDie(size, kept, true));
+                dice.Add(new RolledDie(size, first + second - kept, false));
+                continue;
+            }
+
+            for (var i = 0; i < count; i++)
+                dice.Add(new RolledDie(size, rng.Next(1, size + 1), true));
+        }
+
+        return new PoolResult(pool, dice, pool.Bonus, dice.Where(d => d.Kept).Sum(d => d.Face) + pool.Bonus);
+    }
+
     private static string FormatModifier(int modifier) =>
         modifier switch
         {

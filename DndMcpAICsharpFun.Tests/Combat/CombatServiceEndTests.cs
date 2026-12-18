@@ -128,19 +128,38 @@ public sealed class CombatServiceEndTests(PostgresFixture pg) : IAsyncLifetime
         var combatId = (await _combats.StartAsync(userId, campaignId, "Brawl", DndVersion.Edition2014))!.Value;
         await _combats.AddCombatantAsync(combatId, campaignId, userId, new Combatant
         {
-            Name = "Real Dragon", PlayerName = "A shape", InitiativeRoll = 20, MaxHp = 200, CurrentHp = 120, AddedOrder = 0,
+            Name = "Real Dragon",
+            PlayerName = "A shape",
+            InitiativeRoll = 20,
+            MaxHp = 200,
+            CurrentHp = 120,
+            AddedOrder = 0,
         });
         await _combats.AddCombatantAsync(combatId, campaignId, userId, new Combatant
         {
-            Name = "Mira", IsPlayer = true, InitiativeRoll = 15, MaxHp = 30, CurrentHp = 21, AddedOrder = 1,
+            Name = "Mira",
+            IsPlayer = true,
+            InitiativeRoll = 15,
+            MaxHp = 30,
+            CurrentHp = 21,
+            AddedOrder = 1,
         });
         await _combats.AddCombatantAsync(combatId, campaignId, userId, new Combatant
         {
-            Name = "Secret Cultist", Hidden = true, InitiativeRoll = 18, MaxHp = 9, CurrentHp = 9, AddedOrder = 2,
+            Name = "Secret Cultist",
+            Hidden = true,
+            InitiativeRoll = 18,
+            MaxHp = 9,
+            CurrentHp = 9,
+            AddedOrder = 2,
         });
         await _combats.AddCombatantAsync(combatId, campaignId, userId, new Combatant
         {
-            Name = "Goblin", InitiativeRoll = 5, MaxHp = 7, CurrentHp = 7, AddedOrder = 3,
+            Name = "Goblin",
+            InitiativeRoll = 5,
+            MaxHp = 7,
+            CurrentHp = 7,
+            AddedOrder = 3,
         });
         await using (var db = pg.NewContext())
             await db.Combats.Where(c => c.Id == combatId)

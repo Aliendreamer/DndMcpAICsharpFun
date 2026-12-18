@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.Extensions.Time.Testing;
@@ -32,7 +33,7 @@ public sealed class BastionGiveToHeroTests(PostgresFixture pg) : IAsyncLifetime
     private HeroRepository Heroes() => new(new TestDb(pg), _clock, pg.Gate);
 
     private BastionService Svc() => new(
-        Repo(), Heroes(), new CampaignRepository(new TestDb(pg), _clock, pg.Gate), new FakeData(), _clock);
+        Repo(), Heroes(), new CampaignRepository(new TestDb(pg), _clock, pg.Gate), new FakeData(), _clock, new CryptoRandomSource());
 
     private Task<long> Hero(long user) =>
         Heroes().CreatePracticeAsync(

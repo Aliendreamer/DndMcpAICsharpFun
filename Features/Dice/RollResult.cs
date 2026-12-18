@@ -7,3 +7,9 @@ public sealed record RollResult(
     int Modifier,
     int Total,
     string Breakdown);
+
+/// <summary>One die of a pool roll. <c>Kept</c> is false for the d20 that advantage or disadvantage dropped.</summary>
+public sealed record RolledDie(int Size, int Face, bool Kept);
+
+/// <summary>A pool roll: every die rolled (d20 first, then sizes ascending) and the total of the kept ones plus the bonus.</summary>
+public sealed record PoolResult(DicePool Pool, IReadOnlyList<RolledDie> Dice, int Bonus, int Total);

@@ -2,6 +2,7 @@ using System.Globalization;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Dice;
 
 namespace DndMcpAICsharpFun.Features.Bastions;
 
@@ -90,6 +91,7 @@ public sealed class BastionService(
     CampaignRepository campaigns,
     IBastionDataSource data,
     TimeProvider time,
+    IRandomSource rng,
     ILogger<BastionService>? log = null)
 {
     public const int MinFunLevel = 5;
@@ -541,7 +543,7 @@ public sealed class BastionService(
         var plan = BastionEngine.Plan(fresh.Saved.Layout, fresh.Contributors, fresh.Facilities, fresh.Rules);
         var last = await bastions.LastTurnNumberAsync(row.Id, userId);
         var result = BastionTurns.Resolve(
-            row, plan, request, fresh.Rules, fresh.Facilities, max => Random.Shared.Next(1, max + 1), last + 1);
+            row, plan, request, fresh.Rules, fresh.Facilities, max => rng.Next(1, max + 1), last + 1);
         if (result.Error is not null) return result.Error;
 
         var record = result.Record!;
