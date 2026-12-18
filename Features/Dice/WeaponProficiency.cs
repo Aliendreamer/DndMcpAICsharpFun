@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 
+using DndMcpAICsharpFun.Features.Equipment;
+
 namespace DndMcpAICsharpFun.Features.Dice;
 
 public enum ProficiencyMatch { NotProficient, Proficient, Unknown }
@@ -38,7 +40,7 @@ public static class WeaponProficiency
     /// could cover the weapon's category makes the answer Unknown when no plain entry decides it.</summary>
     public static ProficiencyMatch Check(IEnumerable<string> stored, WeaponInfo weapon)
     {
-        var name = Normalise(weapon.Name);
+        var name = Normalise(MagicVariantName.Split(weapon.Name).Base);
         var category = Normalise(weapon.Category);
         var unknown = false;
         foreach (var raw in stored)

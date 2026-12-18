@@ -20,11 +20,11 @@ public sealed class WeaponLookupTests
         public List<EntityEnvelope> Weapons { get; } = [];
         public int ListCalls;
 
-        public void Add(string name, string edition, string fieldsJson)
+        public void Add(string name, string edition, string fieldsJson, string source = "PHB")
         {
             using var doc = JsonDocument.Parse(fieldsJson);
-            Weapons.Add(new EntityEnvelope($"x.weapon.{name}", EntityType.Weapon, name, "PHB", edition, 1,
-                new FirstAppearance("PHB", edition, 1), [], [], "", doc.RootElement.Clone()));
+            Weapons.Add(new EntityEnvelope($"{source}.weapon.{name}", EntityType.Weapon, name, source, edition, 1,
+                new FirstAppearance(source, edition, 1), [], [], "", doc.RootElement.Clone()));
         }
 
         public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct)
@@ -57,14 +57,21 @@ public sealed class WeaponLookupTests
         s.Add("Shortbow", Ed, """{"type":"R","weaponCategory":"simple","dmg1":"1d6","property":["A","2H"]}""");
         s.Add("Handaxe", Ed, """{"type":"M","weaponCategory":"simple","dmg1":"1d6","property":["L","T"]}""");
         s.Add("Crossbow, light", Ed, """{"type":"R","weaponCategory":"simple","dmg1":"1d8","property":["A","LD","2H"]}""");
+        s.Add("Crossbow, hand", Ed, """{"type":"R","weaponCategory":"martial","dmg1":"1d6","property":["A","L","LD"]}""");
+        s.Add("Crossbow, heavy", Ed, """{"type":"R","weaponCategory":"martial","dmg1":"1d10","property":["A","H","LD","2H"]}""");
+        s.Add("Rifle, hunting", Ed, """{"type":"R","weaponCategory":"martial","dmg1":"2d6","property":["A","2H"]}""");
         s.Add("Net", Ed, """{"type":"R","weaponCategory":"martial","property":["S","T"]}""");
         return s;
     }
 
-    private static WeaponLookup Lookup(WeaponStore store) => new(store, new FusionCache(new FusionCacheOptions()));
+    private static WeaponLookup Lookup(WeaponStore store, TimeSpan? empty = null) =>
+        new(store, new FusionCache(new FusionCacheOptions()), empty);
 
     private static Task<IReadOnlyList<WeaponInfo>> Find(WeaponLookup l, params string[] equipment) =>
         l.ForEquipmentAsync(equipment, DndVersion.Edition2014, TestContext.Current.CancellationToken);
+
+    private static async Task<string[]> Names(WeaponLookup l, params string[] equipment) =>
+        [.. (await Find(l, equipment)).Select(w => w.Name)];
 
     [Fact]
     public async Task Longsword_is_martial_1d8_not_finesse()
@@ -90,24 +97,125 @@ public sealed class WeaponLookupTests
     }
 
     [Fact]
-    public async Task A_trailing_bracket_and_the_case_are_ignored_and_unknown_names_are_left_out()
+    public async Task The_case_and_a_bracket_number_are_ignored_and_unknown_names_are_left_out()
     {
-        var found = await Find(Lookup(Store()), "longsword (+1)", "Frying pan");
-        found.Select(w => w.Name).Should().Equal("Longsword");
+        (await Names(Lookup(Store()), "dagger (2)", "Frying pan")).Should().Equal("Dagger");
     }
 
-    [Fact]
-    public async Task Crossbow_matches_in_either_order_and_is_named_naturally()
+    [Theory]
+    [InlineData("Crossbow, light", "Light Crossbow")]
+    [InlineData("Light Crossbow", "Light Crossbow")]
+    [InlineData("Light Crossbows", "Light Crossbow")]
+    [InlineData("Crossbow, light (20 bolts)", "Light Crossbow")]
+    [InlineData("Crossbow, hand", "Hand Crossbow")]
+    [InlineData("Hand Crossbow", "Hand Crossbow")]
+    [InlineData("Crossbow, heavy", "Heavy Crossbow")]
+    [InlineData("Rifle, hunting", "Hunting Rifle")]
+    [InlineData("Hunting Rifle", "Hunting Rifle")]
+    public async Task A_renamed_weapon_matches_in_either_order(string equipment, string expected)
     {
-        var found = await Find(Lookup(Store()), "Light Crossbow", "Crossbow, light");
-        found.Should().ContainSingle().Which.Name.Should().Be("Light Crossbow");
-        (await Find(Lookup(Store()), "Crossbow, light (20 bolts)")).Should().ContainSingle();
+        (await Names(Lookup(Store()), equipment)).Should().Equal(expected);
     }
 
     [Fact]
     public async Task A_weapon_with_no_damage_is_left_out()
     {
-        (await Find(Lookup(Store()), "Net")).Should().BeEmpty();
+        (await Names(Lookup(Store()), "Net")).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Longsword +1", "Longsword +1", 1)]
+    [InlineData("Longsword (+2)", "Longsword +2", 2)]
+    [InlineData("+3 Longsword", "Longsword +3", 3)]
+    [InlineData("Longsword +4", "Longsword", 0)]
+    [InlineData("Longsword", "Longsword", 0)]
+    public async Task A_magic_variant_matches_its_base_weapon(string equipment, string name, int bonus)
+    {
+        var w = (await Find(Lookup(Store()), equipment)).Single();
+        w.Name.Should().Be(name);
+        w.MagicBonus.Should().Be(bonus);
+        w.Category.Should().Be("Martial");
+        w.DamageDice.Should().Be("1d8");
+    }
+
+    [Theory]
+    [InlineData("Two handaxes", "Handaxe")]
+    [InlineData("Shortbow and quiver of 20 arrows", "Shortbow")]
+    [InlineData("Light crossbow and 20 bolts", "Light Crossbow")]
+    [InlineData("Longsword and shield", "Longsword")]
+    [InlineData("a martial weapon and a shield", null)]
+    [InlineData("Daggers (2)", "Dagger")]
+    [InlineData("Longsword +1 and shield", "Longsword +1")]
+    public async Task Free_text_matches_every_weapon_it_names_as_whole_words(string equipment, string? expected)
+    {
+        var names = await Names(Lookup(Store()), equipment);
+        if (expected is null) names.Should().BeEmpty();
+        else names.Should().Equal(expected);
+    }
+
+    [Fact]
+    public async Task Free_text_can_name_several_weapons_in_order()
+    {
+        (await Names(Lookup(Store()), "Rapier, dagger and a shortbow")).Should().Equal("Rapier", "Dagger", "Shortbow");
+    }
+
+    [Fact]
+    public async Task A_part_of_a_word_is_not_a_match()
+    {
+        (await Names(Lookup(Store()), "Daggerfall map", "Longswordsman")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_longest_name_wins()
+    {
+        var store = Store();
+        store.Add("Crossbow", Ed, """{"type":"R","weaponCategory":"simple","dmg1":"1d4","property":["A"]}""");
+        (await Names(Lookup(store), "Light crossbow and 20 bolts")).Should().Equal("Light Crossbow");
+        (await Names(Lookup(store), "Crossbow")).Should().Equal("Crossbow");
+    }
+
+    [Fact]
+    public async Task A_weapon_listed_twice_gives_one_weapon()
+    {
+        (await Names(Lookup(Store()), "Dagger", "Dagger (spare)", "daggers")).Should().Equal("Dagger");
+    }
+
+    [Fact]
+    public async Task The_phb_row_wins_then_the_source_name_not_the_store_order()
+    {
+        var store = Store();
+        store.Add("Longsword", Ed, """{"type":"M","weaponCategory":"martial","dmg1":"1d12"}""", "AAA");
+        store.Add("Spear", Ed, """{"type":"M","weaponCategory":"simple","dmg1":"1d10"}""", "ZZZ");
+        store.Add("Spear", Ed, """{"type":"M","weaponCategory":"simple","dmg1":"1d6"}""", "BBB");
+        store.Add("Spear", Ed, """{"type":"M","weaponCategory":"simple","dmg1":"1d8"}""", "CCC");
+        var found = await Find(Lookup(store), "Longsword", "Spear");
+        found.Single(w => w.Name == "Longsword").DamageDice.Should().Be("1d8");
+        found.Single(w => w.Name == "Spear").DamageDice.Should().Be("1d6");
+    }
+
+    [Fact]
+    public async Task The_2024_phb_source_wins_in_2024()
+    {
+        var store = new WeaponStore();
+        store.Add("Longsword", "Edition2024", """{"type":"M","weaponCategory":"martial","dmg1":"1d12"}""", "AAA");
+        store.Add("Longsword", "Edition2024", """{"type":"M","weaponCategory":"martial","dmg1":"1d8"}""", "XPHB");
+        var found = await Lookup(store).ForEquipmentAsync(["Longsword"], DndVersion.Edition2024, TestContext.Current.CancellationToken);
+        found.Single().DamageDice.Should().Be("1d8");
+    }
+
+    [Fact]
+    public async Task An_edition_never_sees_the_other_editions_rows_and_each_edition_is_cached_on_its_own()
+    {
+        var store = new WeaponStore();
+        store.Add("Longsword", Ed, """{"type":"M","weaponCategory":"martial","dmg1":"1d8"}""");
+        store.Add("Greatsword", "Edition2024", """{"type":"M","weaponCategory":"martial","dmg1":"2d6"}""", "XPHB");
+        var lookup = Lookup(store);
+        var ct = TestContext.Current.CancellationToken;
+        (await lookup.ForEquipmentAsync(["Longsword", "Greatsword"], DndVersion.Edition2014, ct)).Select(w => w.Name)
+            .Should().Equal("Longsword");
+        (await lookup.ForEquipmentAsync(["Longsword", "Greatsword"], DndVersion.Edition2024, ct)).Select(w => w.Name)
+            .Should().Equal("Greatsword");
+        store.ListCalls.Should().Be(2);
     }
 
     [Fact]
@@ -118,5 +226,17 @@ public sealed class WeaponLookupTests
         await Find(lookup, "Longsword");
         await Find(lookup, "Rapier");
         store.ListCalls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task An_empty_list_is_kept_only_briefly()
+    {
+        var store = new WeaponStore();
+        var lookup = Lookup(store, TimeSpan.FromMilliseconds(50));
+        (await Find(lookup, "Longsword")).Should().BeEmpty();
+        store.Add("Longsword", Ed, """{"type":"M","weaponCategory":"martial","dmg1":"1d8"}""");
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        (await Find(lookup, "Longsword")).Should().ContainSingle();
+        store.ListCalls.Should().Be(2);
     }
 }

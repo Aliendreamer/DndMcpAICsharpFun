@@ -67,7 +67,8 @@ public static class RollBonuses
         list.Add(new RollPurpose(RollPurposeKind.Initiative, null));
         if (!string.IsNullOrWhiteSpace(sheet.SpellcastingAbility))
             list.Add(new RollPurpose(RollPurposeKind.SpellAttack, null));
-        foreach (var w in knownWeapons.Where(w => sheet.Equipment.Contains(w.Name, StringComparer.OrdinalIgnoreCase)))
+        // The weapons are already the hero's: WeaponLookup matched them to the equipment.
+        foreach (var w in knownWeapons)
         {
             list.Add(new RollPurpose(RollPurposeKind.WeaponAttack, w.Name));
             list.Add(new RollPurpose(RollPurposeKind.WeaponDamage, w.Name));
@@ -144,6 +145,7 @@ public static class RollBonuses
             total += sheet.ProficiencyBonus;
             parts.Add(Signed("Proficiency", sheet.ProficiencyBonus));
         }
+        AddMagic(weapon, parts, ref total);
         return new RollBonus(total, parts);
     }
 
@@ -152,7 +154,18 @@ public static class RollBonuses
         if (weapon is null)
             return Unknown;
         var ability = WeaponAbility(sheet, weapon);
-        return new RollBonus(Mod(sheet, ability), [AbilityPart(sheet, ability)]);
+        var parts = new List<string> { AbilityPart(sheet, ability) };
+        var total = Mod(sheet, ability);
+        AddMagic(weapon, parts, ref total);
+        return new RollBonus(total, parts);
+    }
+
+    private static void AddMagic(WeaponInfo weapon, List<string> parts, ref int total)
+    {
+        if (weapon.MagicBonus <= 0)
+            return;
+        total += weapon.MagicBonus;
+        parts.Add(string.Create(CultureInfo.InvariantCulture, $"+{weapon.MagicBonus} weapon"));
     }
 
     private static Ability WeaponAbility(CharacterSheet sheet, WeaponInfo weapon)

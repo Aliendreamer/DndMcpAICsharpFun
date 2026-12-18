@@ -8,8 +8,9 @@ public enum Ability { Strength, Dexterity, Constitution, Intelligence, Wisdom, C
 public sealed record RollPurpose(RollPurposeKind Kind, string? Name);
 
 /// <summary><paramref name="Ranged"/> means a ranged weapon (bows, crossbows, slings, darts…), not a thrown melee
-/// weapon: a Handaxe or Javelin is Ranged = false and uses Strength.</summary>
-public sealed record WeaponInfo(string Name, string Category, string DamageDice, bool Finesse, bool Ranged);
+/// weapon: a Handaxe or Javelin is Ranged = false and uses Strength. <paramref name="MagicBonus"/> is the +1 to +3 of a
+/// magic variant, whose <paramref name="Name"/> then reads "Longsword +1".</summary>
+public sealed record WeaponInfo(string Name, string Category, string DamageDice, bool Finesse, bool Ranged, int MagicBonus = 0);
 
 /// <summary>A bonus with the parts it is made of; <paramref name="Value"/> null means "bonus unknown".</summary>
 public sealed record RollBonus(int? Value, IReadOnlyList<string> Parts);

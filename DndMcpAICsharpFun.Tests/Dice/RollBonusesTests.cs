@@ -248,6 +248,31 @@ public sealed class RollBonusesTests
     }
 
     [Fact]
+    public void Choices_offer_a_renamed_weapon_that_is_not_in_the_equipment_text()
+    {
+        var s = Sheet();
+        s.Equipment.Add("Crossbow, hand");
+        var c = RollBonuses.Choices(s, [new WeaponInfo("Hand Crossbow", "Martial", "1d6", false, true)]);
+        c.Where(p => p.Kind == RollPurposeKind.WeaponAttack).Select(p => p.Name).Should().Equal("Hand Crossbow");
+        c.Where(p => p.Kind == RollPurposeKind.WeaponDamage).Select(p => p.Name).Should().Equal("Hand Crossbow");
+    }
+
+    [Fact]
+    public void Magic_bonus_is_added_to_attack_and_damage_as_its_own_part()
+    {
+        var s = Sheet();
+        s.Strength = 16;
+        s.WeaponProficiencies.Add("Martial weapons");
+        var w = new WeaponInfo("Longsword +1", "Martial", "1d8", false, false, 1);
+        var attack = RollBonuses.For(s, DndVersion.Edition2014, Attack("Longsword +1"), w);
+        attack.Value.Should().Be(3 + 3 + 1);
+        attack.Parts.Should().Equal("Strength +3", "Proficiency +3", "+1 weapon");
+        var damage = RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.WeaponDamage, "Longsword +1"), w);
+        damage.Value.Should().Be(3 + 1);
+        damage.Parts.Should().Equal("Strength +3", "+1 weapon");
+    }
+
+    [Fact]
     public void Ranged_uses_dex()
     {
         var s = Sheet();
@@ -295,14 +320,13 @@ public sealed class RollBonusesTests
     }
 
     [Fact]
-    public void Choices_offer_only_known_weapons()
+    public void Choices_offer_every_weapon_they_are_given()
     {
         var s = Sheet();
-        s.Equipment.AddRange(["Rapier", "Rope"]);
+        s.Equipment.AddRange(["Rapier and a rope"]);
         var known = new[]
         {
             new WeaponInfo("Rapier", "Martial", "1d8", true, false),
-            new WeaponInfo("Longbow", "Martial", "1d8", false, true),
         };
         var c = RollBonuses.Choices(s, known);
         c.Count(p => p.Kind == RollPurposeKind.Skill).Should().Be(18);

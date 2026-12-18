@@ -1,7 +1,9 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 
 using ZiggyCreatures.Caching.Fusion;
@@ -9,45 +11,105 @@ using ZiggyCreatures.Caching.Fusion;
 namespace DndMcpAICsharpFun.Features.Dice;
 
 /// <summary>Finds the weapon data (category, damage dice, finesse, ranged) of the weapons in a hero's equipment, in the
-/// entity store. The edition's weapon list is cached for an hour.</summary>
-public sealed class WeaponLookup(IEntityRetrievalService retrieval, IFusionCache cache)
+/// entity store. An equipment text matches every weapon name it contains as whole words, ignoring case, singular or
+/// plural, the longest name first ("Light crossbow and 20 bolts" is a Light Crossbow); both orders of "Crossbow, light"
+/// match, and a magic bonus beside the name ("Longsword +1", "+1 Longsword") gives a magic variant. The edition's weapon
+/// list is cached for an hour; an empty list only briefly.</summary>
+public sealed class WeaponLookup(IEntityRetrievalService retrieval, IFusionCache cache, TimeSpan? emptyDuration = null)
 {
     public static readonly TimeSpan CacheDuration = TimeSpan.FromHours(1);
+    public static readonly TimeSpan EmptyDuration = TimeSpan.FromSeconds(30);
     public const string CacheName = "dice";
 
     private const int ListCap = 0;
     private const string FinesseCode = "F";
     private const string AmmunitionCode = "A";
     private const string RangedWeaponType = "R";
+    private const string Phb2014 = "PHB";
+    private const string Phb2024 = "XPHB";
 
-    private static string Key(DndVersion edition) => $"dice:weapons:{edition}:v1";
+    private static readonly Regex Word = new(@"[A-Za-z]+|\+\d+", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    /// <summary>The weapons the equipment names: exact name, case-insensitive, ignoring a trailing "(…)" and the order of
-    /// "Crossbow, light" / "Light Crossbow". Unknown names are left out.</summary>
+    private readonly TimeSpan _emptyDuration = emptyDuration ?? EmptyDuration;
+
+    /// <summary>One way a weapon is written: its words and the weapon.</summary>
+    private sealed record Alias(string[] Words, WeaponInfo Weapon);
+
+    private static string Key(DndVersion edition) => $"dice:weapons:{edition}:v2";
+
+    /// <summary>The weapons the equipment names, in the order they are named, each once. Unknown text gives nothing.</summary>
     public async Task<IReadOnlyList<WeaponInfo>> ForEquipmentAsync(
         IReadOnlyList<string> equipment, DndVersion edition, CancellationToken ct)
     {
-        var weapons = await WeaponsAsync(edition, ct);
-        var byName = weapons.ToDictionary(w => Canonical(w.Name), StringComparer.OrdinalIgnoreCase);
+        var aliases = await AliasesAsync(edition, ct);
         var found = new List<WeaponInfo>();
         foreach (var item in equipment)
-            if (byName.TryGetValue(Canonical(item), out var weapon) && !found.Contains(weapon))
-                found.Add(weapon);
+            foreach (var weapon in Match(item, aliases))
+                if (!found.Any(f => string.Equals(f.Name, weapon.Name, StringComparison.OrdinalIgnoreCase)))
+                    found.Add(weapon);
         return found;
     }
 
-    private async Task<IReadOnlyList<WeaponInfo>> WeaponsAsync(DndVersion edition, CancellationToken ct) =>
-        await cache.GetOrSetAsync<IReadOnlyList<WeaponInfo>>(Key(edition), async (_, token) =>
+    private static List<WeaponInfo> Match(string text, IReadOnlyList<Alias> aliases)
+    {
+        var words = Word.Matches(text).Select(m => m.Value.ToLowerInvariant()).ToArray();
+        var used = new bool[words.Length];
+        var hits = new List<(int At, WeaponInfo Weapon)>();
+        foreach (var alias in aliases)
+            for (var i = 0; i + alias.Words.Length <= words.Length; i++)
+            {
+                if (!IsAt(words, used, i, alias.Words)) continue;
+                for (var k = 0; k < alias.Words.Length; k++) used[i + k] = true;
+                var after = i + alias.Words.Length;
+                var bonus = after < words.Length ? Bonus(words[after]) : 0;
+                if (bonus == 0 && i > 0) bonus = Bonus(words[i - 1]);
+                hits.Add((i, bonus == 0 ? alias.Weapon
+                    : alias.Weapon with { Name = MagicVariantName.Compose(alias.Weapon.Name, bonus), MagicBonus = bonus }));
+            }
+        return [.. hits.OrderBy(h => h.At).Select(h => h.Weapon)];
+    }
+
+    private static bool IsAt(string[] words, bool[] used, int at, string[] name)
+    {
+        for (var k = 0; k < name.Length; k++)
         {
-            var ed = edition.ToString();
-            var rows = await retrieval.ListFullAsync(
-                new EntitySearchQuery("", EntityType.Weapon, null, ed, null, null, null, null, null, null, null, ListCap), token);
-            return [.. rows
-                .Where(r => r.Type == EntityType.Weapon && string.Equals(r.Edition, ed, StringComparison.OrdinalIgnoreCase))
-                .Select(Parse)
-                .OfType<WeaponInfo>()
-                .DistinctBy(w => w.Name, StringComparer.OrdinalIgnoreCase)];
+            var w = words[at + k];
+            if (used[at + k] || !(w == name[k] || w == name[k] + "s" || w == name[k] + "es")) return false;
+        }
+        return true;
+    }
+
+    private static int Bonus(string word) => word.StartsWith('+') ? MagicVariantName.Split("x " + word).Bonus : 0;
+
+    private async Task<IReadOnlyList<Alias>> AliasesAsync(DndVersion edition, CancellationToken ct) =>
+        await cache.GetOrSetAsync<IReadOnlyList<Alias>>(Key(edition), async (ctx, token) =>
+        {
+            var loaded = await LoadAsync(edition, token);
+            if (loaded.Count == 0) ctx.Options.Duration = _emptyDuration;
+            return loaded;
         }, options => options.SetDuration(CacheDuration), token: ct) ?? [];
+
+    private async Task<IReadOnlyList<Alias>> LoadAsync(DndVersion edition, CancellationToken ct)
+    {
+        var ed = edition.ToString();
+        var phb = edition == DndVersion.Edition2024 ? Phb2024 : Phb2014;
+        var rows = await retrieval.ListFullAsync(
+            new EntitySearchQuery("", EntityType.Weapon, null, ed, null, null, null, null, null, null, null, ListCap), ct);
+        // The same weapon in several books: the edition's Player's Handbook row, then a fixed order by source.
+        var chosen = rows
+            .Where(r => r.Type == EntityType.Weapon && string.Equals(r.Edition, ed, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(r => string.Equals(r.SourceBook, phb, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(r => r.SourceBook, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.Id, StringComparer.Ordinal)
+            .Select(r => (Row: r, Weapon: Parse(r)))
+            .Where(x => x.Weapon is not null)
+            .DistinctBy(x => x.Weapon!.Name, StringComparer.OrdinalIgnoreCase);
+        var aliases = new List<Alias>();
+        foreach (var (row, weapon) in chosen)
+            foreach (var name in new[] { weapon!.Name, row.Name }.Distinct(StringComparer.OrdinalIgnoreCase))
+                aliases.Add(new Alias([.. Word.Matches(name).Select(m => m.Value.ToLowerInvariant())], weapon));
+        return [.. aliases.OrderByDescending(a => a.Words.Length).ThenByDescending(a => a.Words.Sum(w => w.Length))];
+    }
 
     /// <summary>A weapon envelope as a <see cref="WeaponInfo"/>; null when it has no damage (a Net).</summary>
     public static WeaponInfo? Parse(EntityEnvelope e)
@@ -70,14 +132,6 @@ public sealed class WeaponLookup(IEntityRetrievalService retrieval, IFusionCache
         if (parts.Length < 2 || parts[0].Length == 0 || parts[1].Length == 0) return name.Trim();
         var second = parts[1];
         return char.ToUpperInvariant(second[0]) + second[1..] + " " + parts[0];
-    }
-
-    private static string Canonical(string name)
-    {
-        var text = name.Trim();
-        var open = text.IndexOf('(');
-        if (open > 0 && text.EndsWith(')')) text = text[..open].TrimEnd();
-        return NaturalOrder(text).ToLowerInvariant();
     }
 
     // Property codes are plain ("F") or tagged ("F|XPHB").

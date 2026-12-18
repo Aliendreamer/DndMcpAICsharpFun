@@ -46,6 +46,10 @@ public sealed class WeaponCoverageTests
     public void Known_weapons_read_right(string book)
     {
         var byName = Weapons(book).Select(WeaponLookup.Parse).OfType<WeaponInfo>().ToDictionary(w => w.Name);
+        byName["Dart"].Finesse.Should().BeTrue();
+        byName["Dart"].Ranged.Should().BeTrue();
+        byName["Dagger"].Ranged.Should().BeFalse();
+        byName["Blowgun"].DamageDice.Should().Be("1");
         byName["Rapier"].Finesse.Should().BeTrue();
         byName["Longsword"].Ranged.Should().BeFalse();
         byName["Handaxe"].Ranged.Should().BeFalse();
