@@ -47,7 +47,7 @@ export function dieSvg(size, face, material) {
   if (sides === 100) {
     const tens = face === 100 ? '00' : String(Math.floor(face / 10) * 10).padStart(2, '0');
     const units = String(face % 10);
-    return `<svg class="die die-d100" role="img" aria-label="${label}" width="${Math.round(size * 1.3)}" height="${size}" viewBox="0 0 130 100">` +
+    return `<svg class="die die-d100" role="img" aria-label="${label}" width="${size}" height="${size}" viewBox="0 -15 130 130">` +
       defs(tone) + `<g transform="translate(0 18) scale(.62)">${shape(10, tone)}${text(tens, 50, 56)}</g>` +
       `<g transform="translate(62 18) scale(.62)">${shape(10, tone)}${text(units, 50, 56)}</g></svg>`;
   }

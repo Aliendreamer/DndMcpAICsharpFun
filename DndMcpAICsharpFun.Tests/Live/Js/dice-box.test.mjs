@@ -64,6 +64,11 @@ test('d100_shows_tens_and_units', () => {
   assert.ok(c.includes('>00<') && c.includes('>5<'));
 });
 
+test('d100_fits_its_square_cell', () => {
+  const svg = dieSvg(48, 47, { sides: 100 });
+  assert.ok(svg.includes('width="48" height="48"'));
+});
+
 test('reduced_motion_resolves_at_once', async () => {
   const el = { children: [], innerHTML: '', classList: { add() {}, remove() {} }, appendChild(c) { this.children.push(c); } };
   const t0 = Date.now();
