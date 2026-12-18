@@ -15,9 +15,9 @@ roll SHALL be silently dropped from the log.
 - **THEN** a `Roll` entry SHALL be persisted for that campaign with the label "Deception" and the roll's result, and
   SHALL be visible in the campaign log
 
-#### Scenario: Free rolls are logged too
+#### Scenario: Rolls are logged even without a label
 
-- **WHEN** a player makes a free roll
+- **WHEN** a player makes a free roll with no purpose
 - **THEN** a `Roll` entry SHALL still be persisted, labelled as a free roll
 
 #### Scenario: A reroll keeps one entry
