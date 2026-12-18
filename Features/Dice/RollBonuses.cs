@@ -119,11 +119,22 @@ public static class RollBonuses
     }
 
     // Things that change a save, an attack or damage that these rules do not count yet. When a hero has one, the bonus
-    // is "unknown" rather than a wrong number (never guess). Matched by the start of the name: "Resilient (Wisdom)".
-    private static readonly string[] UncountedSaveFeatures =
-        ["Aura of Protection", "Resilient", "Diamond Soul", "Disciplined Survivor", "Slippery Mind"];
+    // is "unknown" rather than a wrong number (never guess). Matched by the start of the name: "Aura of Protection (10 ft)".
+    private static readonly string[] UncountedSaveFeatures = ["Aura of Protection", "Slippery Mind"];
     private static readonly string[] UncountedSaveItems = ["Cloak of Protection", "Ring of Protection"];
+    // Proficiency in every save: the Monk's level 14 feature in 2014 and 2024.
+    private static readonly string[] AllSavesFeatures = ["Diamond Soul", "Disciplined Survivor"];
+    // Resilient gives proficiency in the save of the ability it raised: "feat:Resilient|WIS+1" in the level history,
+    // or a name that says it, "Resilient (Wisdom)".
+    private const string Resilient = "Resilient";
+    private const string FeatPrefix = "feat:";
+    private static readonly Dictionary<string, Ability> AbilityKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["STR"] = Ability.Strength, ["DEX"] = Ability.Dexterity, ["CON"] = Ability.Constitution,
+        ["INT"] = Ability.Intelligence, ["WIS"] = Ability.Wisdom, ["CHA"] = Ability.Charisma,
+    };
     private const string Archery = "Archery";
+    private const int ArcheryBonus = 2;
     private const string Dueling = "Dueling";
 
     private static bool StartsWithAny(IEnumerable<string> names, string[] prefixes) =>
@@ -140,17 +151,55 @@ public static class RollBonuses
             || StartsWithAny(sheet.AttunedItems, UncountedSaveItems))
             return Unknown;
         var profs = SavingThrowProficiencies.For(sheet.Class);
-        if (profs is null)
+        if (profs is null || !TryResilientSaves(sheet, out var resilient))
             return Unknown;
         var parts = new List<string> { AbilityPart(sheet, ability) };
         var total = Mod(sheet, ability);
         var (p1, p2) = profs.Value;
-        if (TryAbility(p1, out var a1) && a1 == ability || TryAbility(p2, out var a2) && a2 == ability)
+        if (TryAbility(p1, out var a1) && a1 == ability || TryAbility(p2, out var a2) && a2 == ability
+            || AllSavesFeatures.Any(f => HasFeature(sheet, f)) || resilient.Contains(ability))
         {
             total += sheet.ProficiencyBonus;
             parts.Add(Signed("Proficiency", sheet.ProficiencyBonus));
         }
         return new RollBonus(total, parts);
+    }
+
+    /// <summary>The saves the hero's Resilient feats give; false when a Resilient feat does not say which (never guess).</summary>
+    private static bool TryResilientSaves(CharacterSheet sheet, out HashSet<Ability> saves)
+    {
+        saves = [];
+        var unnamed = 0;
+        foreach (var feature in sheet.Features)
+        {
+            var name = feature.Name.Trim();
+            if (string.Equals(name, Resilient, StringComparison.OrdinalIgnoreCase))
+                unnamed++;
+            else if (name.StartsWith(Resilient + " (", StringComparison.OrdinalIgnoreCase) && name.EndsWith(')')
+                     && TryAbility(name[(Resilient.Length + 2)..^1].Trim(), out var named))
+                saves.Add(named);
+        }
+        if (unnamed == 0)
+            return true;
+
+        var picked = sheet.LevelHistory.SelectMany(step => step.Choices.Values)
+            .Select(ResilientPick).OfType<Ability>().ToList();
+        saves.UnionWith(picked);
+        return picked.Count >= unnamed;
+    }
+
+    // "feat:Resilient|WIS+1" (or "Resilient|WIS+1") → Wisdom; anything else → null.
+    private static Ability? ResilientPick(string choice)
+    {
+        var text = choice.Trim();
+        if (text.StartsWith(FeatPrefix, StringComparison.OrdinalIgnoreCase))
+            text = text[FeatPrefix.Length..];
+        var bar = text.IndexOf('|');
+        if (bar < 0 || !string.Equals(text[..bar].Trim(), Resilient, StringComparison.OrdinalIgnoreCase))
+            return null;
+        var first = text[(bar + 1)..].Split(',', StringSplitOptions.TrimEntries)[0];
+        var plus = first.IndexOf('+');
+        return plus > 0 && AbilityKeys.TryGetValue(first[..plus], out var ability) ? ability : null;
     }
 
     private static RollBonus SpellAttack(CharacterSheet sheet)
@@ -164,7 +213,7 @@ public static class RollBonuses
             return Unknown;
         var ability = WeaponAbility(sheet, weapon);
         var proficiency = WeaponProficiency.Check(sheet.WeaponProficiencies, weapon);
-        if (proficiency == ProficiencyMatch.Unknown || weapon.Ranged && HasFeature(sheet, Archery))
+        if (proficiency == ProficiencyMatch.Unknown)
             return Unknown;
         var parts = new List<string> { AbilityPart(sheet, ability) };
         var total = Mod(sheet, ability);
@@ -172,6 +221,11 @@ public static class RollBonuses
         {
             total += sheet.ProficiencyBonus;
             parts.Add(Signed("Proficiency", sheet.ProficiencyBonus));
+        }
+        if (weapon.Ranged && HasFeature(sheet, Archery))
+        {
+            total += ArcheryBonus;
+            parts.Add(Signed(Archery, ArcheryBonus));
         }
         AddMagic(weapon, parts, ref total);
         return new RollBonus(total, parts);

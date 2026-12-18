@@ -291,9 +291,7 @@ public sealed class RollBonusesTests
 
     [Theory]
     [InlineData("Aura of Protection")]
-    [InlineData("Resilient (Constitution)")]
-    [InlineData("Diamond Soul")]
-    [InlineData("Disciplined Survivor")]
+    [InlineData("Resilient")]
     [InlineData("Slippery Mind")]
     public void A_save_feature_the_app_does_not_count_makes_saves_unknown(string feature)
     {
@@ -313,8 +311,46 @@ public sealed class RollBonusesTests
         RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Wisdom"), null).Value.Should().BeNull();
     }
 
+    private static int? SaveOf(CharacterSheet s, string ability) =>
+        RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, ability), null).Value;
+
+    [Theory]
+    [InlineData("Diamond Soul")]
+    [InlineData("Disciplined Survivor")]
+    public void Proficiency_in_every_save_counts(string feature)
+    {
+        var s = Sheet(level: 14, @class: "Monk"); // Monk saves Str, Dex; proficiency +5
+        s.Features.Add(new CharacterFeature { Name = feature });
+
+        var wisdom = RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Wisdom"), null);
+        wisdom.Value.Should().Be(5);
+        wisdom.Parts.Should().Equal("Wisdom +0", "Proficiency +5");
+        SaveOf(s, "Dexterity").Should().Be(8); // proficient already: counted once
+    }
+
     [Fact]
-    public void Archery_makes_a_ranged_attack_unknown_but_not_a_melee_one()
+    public void Resilient_counts_the_save_the_level_history_picked()
+    {
+        var s = Sheet(); // Rogue 5: saves Dex, Int; proficiency +3
+        s.Features.Add(new CharacterFeature { Name = "Resilient", Description = "Feat, Rogue 4" });
+        s.LevelHistory.Add(new LevelStep { Level = 4, Class = "Rogue", ClassLevel = 4, Choices = new() { ["asi"] = "feat:Resilient|WIS+1" } });
+
+        SaveOf(s, "Wisdom").Should().Be(3);
+        SaveOf(s, "Strength").Should().Be(0);
+    }
+
+    [Fact]
+    public void Resilient_named_with_its_ability_counts_that_save()
+    {
+        var s = Sheet();
+        s.Features.Add(new CharacterFeature { Name = "Resilient (Constitution)" });
+
+        SaveOf(s, "Constitution").Should().Be(3);
+        SaveOf(s, "Wisdom").Should().Be(0);
+    }
+
+    [Fact]
+    public void Archery_adds_two_to_a_ranged_attack_but_not_a_melee_one()
     {
         var s = Sheet();
         s.WeaponProficiencies.Add("Martial weapons");
@@ -322,8 +358,11 @@ public sealed class RollBonusesTests
         s.Features.Add(new CharacterFeature { Name = "Archery" });
         var bow = new WeaponInfo("Longbow", "Martial", "1d8", false, true);
         var sword = new WeaponInfo("Longsword", "Martial", "1d8", false, false);
-        RollBonuses.For(s, DndVersion.Edition2014, Attack("Longbow"), bow).Value.Should().BeNull();
-        RollBonuses.For(s, DndVersion.Edition2014, Attack("Longsword"), sword).Value.Should().NotBeNull();
+
+        var shot = RollBonuses.For(s, DndVersion.Edition2014, Attack("Longbow"), bow);
+        shot.Value.Should().Be(8);
+        shot.Parts.Should().Equal("Dexterity +3", "Proficiency +3", "Archery +2");
+        RollBonuses.For(s, DndVersion.Edition2014, Attack("Longsword"), sword).Value.Should().Be(3);
     }
 
     [Fact]
