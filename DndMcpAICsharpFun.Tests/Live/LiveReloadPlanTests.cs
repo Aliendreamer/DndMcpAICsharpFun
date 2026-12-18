@@ -37,7 +37,7 @@ public sealed class LiveReloadPlanTests
     [Fact]
     public void Table_reloads_log_for_log_and_tracker_for_combat()
     {
-        TablePlan.For(Of(CampaignPart.Log)).Should().Be(new TablePlan(false, false, true, false));
+        TablePlan.For(Of(CampaignPart.Log)).Should().Be(new TablePlan(false, false, true, false, true));
         TablePlan.For(Of(CampaignPart.Combat)).Should().Be(new TablePlan(false, false, false, true));
         TablePlan.For(Of(CampaignPart.Notes)).Should().Be(default(TablePlan));
         TablePlan.For(Of(null)).Should().Be(new TablePlan(true, true, true, true, true));
@@ -49,7 +49,7 @@ public sealed class LiveReloadPlanTests
     [Fact]
     public void Table_reloads_the_dice_box_for_rolls_and_for_changes_to_heroes_and_roles()
     {
-        TablePlan.For(Of(CampaignPart.Rolls, 9)).Should().Be(new TablePlan(false, false, false, false, true));
+        TablePlan.For(Of(CampaignPart.Rolls, 9)).Should().Be(new TablePlan(false, false, true, false, true));
         TablePlan.For(Of(CampaignPart.Party)).Should().Be(new TablePlan(false, false, false, false, true));
         TablePlan.For(Of(CampaignPart.Rolls)).Rolls.Should().BeTrue();
         TablePlan.For(Of(CampaignPart.Log)).Rolls.Should().BeFalse();

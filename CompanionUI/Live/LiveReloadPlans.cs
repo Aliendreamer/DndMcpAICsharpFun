@@ -28,9 +28,9 @@ public readonly record struct TablePlan(bool Access, bool Campaign, bool Log, bo
         CampaignPart.Members => new(true, false, true, true, true),
         CampaignPart.Settings => new(true, true, false, false, true),
         CampaignPart.Deleted => new(true, false, false, false),
-        CampaignPart.Log => new(false, false, true, false),
+        CampaignPart.Log => new(false, false, true, false, true), // a revealed or deleted Roll entry changes the box too
         CampaignPart.Combat => new(false, false, false, true),
-        CampaignPart.Rolls => new(false, false, false, false, true),
+        CampaignPart.Rolls => new(false, false, true, false, true), // the Log tab lists Roll entries
         CampaignPart.Party => new(false, false, false, false, true),
         _ => default,
     };
