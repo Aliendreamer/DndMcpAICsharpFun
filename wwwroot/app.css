@@ -2287,3 +2287,25 @@ polyline.quality-line { fill: none; }
 .dice-history { display: flex; flex-direction: column; gap: var(--s2); min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .dice-history > * { min-width: 0; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .dice-landing .die-slot { animation: none; } }
+
+/* ---- dice box on the Game table: layout inside the Dice pane (no page scroll; only the history list scrolls) ---- */
+.dice-section { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; min-height: 0; flex: 1 1 auto; }
+.dice-result { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); margin-top: var(--s2); color: var(--dice-gold); min-width: 0; }
+.dice-result .dice-breakdown { color: var(--dice-gold); }
+.dice-more { font-family: var(--font-data); border: 1px solid var(--dice-gold-dim); border-radius: var(--r-pill); padding: 0 var(--s2); }
+.dice-section .dice-picker { margin-top: 0; align-items: stretch; }
+.die-pick { display: flex; align-items: stretch; gap: 2px; }
+.die-pick input { width: 56px; min-width: 0; min-height: 44px; text-align: center; font-family: var(--font-data); }
+.dice-section .dice-picker select, .dice-section .dice-field input, .dice-section .dice-field select { min-height: 44px; width: 100%; min-width: 0; }
+.dice-hero { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.dice-history-title { margin: 0; font-size: var(--fs-md); }
+.dice-section .dice-history { flex: 1 1 120px; min-height: 96px; margin: 0; padding: 0; list-style: none; }
+.dice-history-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r-sm); }
+.dice-history-text { flex: 1 1 160px; min-width: 0; font-family: var(--font-data); font-size: var(--fs-sm); }
+.dice-allowed { font-size: var(--fs-xs); color: var(--ember); border: 1px solid var(--ember); border-radius: var(--r-pill); padding: 0 var(--s2); }
+.dice-history-btn { min-height: 44px; min-width: 44px; padding: 0 var(--s3); cursor: pointer; font: 600 var(--fs-sm) var(--font-body); color: var(--dice-gold); background: var(--dice-leather); border: 1px solid var(--dice-gold); border-radius: var(--r-sm); }
+.dice-history-btn:focus-visible { outline: none; box-shadow: var(--ring); }
+.dice-history-btn:disabled { opacity: .45; cursor: not-allowed; }
+@media (min-width: 821px) {
+    .table-layout[data-tab="Fight"] .page-tab-badge { display: none; } /* the Dice pane is beside the fight here */
+}

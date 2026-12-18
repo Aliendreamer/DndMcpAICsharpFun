@@ -5,8 +5,10 @@
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
 @using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns
 @using DndMcpAICsharpFun.Features.Encounters
+@using DndMcpAICsharpFun.Features.Live
 @attribute [Authorize]
 @inject CampaignRepository CampaignRepo
 @inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
@@ -47,12 +49,13 @@ else
             }
 
             <aside class="table-side">
-                <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="SetTab" />
+                <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="SetTab" Counts="DiceBadge" />
 
                 @if (_model.ShowDice)
                 {
                     <div class="table-pane pane-dice">
-                        <DiceRollerPanel CampaignId="Id" UserId="_userId" OnLogged="RefreshLog" ShowTitle="false" />
+                        <DiceBox @ref="_diceBox" CampaignId="Id" UserId="_userId" Role="_model.Role" CanRoll="_model.CanRoll"
+                                 Edition="_campaign.Edition" OnNewest="OnNewestRoll" />
                     </div>
                 }
                 @if (_model.ShowEncounter)
@@ -82,8 +85,25 @@ else
     private CampaignLog? _log;
     private InitiativeTracker? _tracker;
     private PlayerFightPanel? _playerFight;
+    private DiceBox? _diceBox;
+    private CampaignLogEntry? _newestRoll;
+    private long? _seenRollId;
     private string? _tab;
     private string _theme = "";
+
+    // The newest total on the Dice tab while another tab is open; opening the tab marks the roll as seen.
+    private IReadOnlyDictionary<string, int>? DiceBadge =>
+        DiceBoxRules.ShowsBadge(ActiveTab, _newestRoll?.Id, _seenRollId) && _newestRoll is { } roll
+            ? new Dictionary<string, int> { [CampaignTableModel.DiceTab] = DiceBoxRules.TotalOf(roll) }
+            : null;
+
+    private void OnNewestRoll(CampaignLogEntry? roll)
+    {
+        var first = _newestRoll is null && _seenRollId is null;
+        _newestRoll = roll;
+        // The roll a page opens with was there before; only later rolls are news. The open Dice tab sees every roll.
+        if (first || ActiveTab == CampaignTableModel.DiceTab) _seenRollId = roll?.Id;
+    }
 
     private string ActiveTab => _model is not null && _tab is not null && _model.Tabs.Contains(_tab) ? _tab : _model?.DefaultTab ?? CampaignTableModel.LogTab;
 
@@ -107,6 +127,11 @@ else
     private async Task SetTab(string tab)
     {
         _tab = tab;
+        if (tab == CampaignTableModel.DiceTab)
+        {
+            _seenRollId = _newestRoll?.Id;
+            _diceBox?.Shown();
+        }
         if (tab != CampaignTableModel.FightTab && _model?.ShowPlayerFight == true && _playerFight is not null)
             await _playerFight.ReleaseTypingAsync();
     }
@@ -140,6 +165,7 @@ else
         // A panel the role no longer has is gone from the page: never call a reference to it (a role can swap back and forth).
         if (!_model.ShowFight) _tracker = null;
         if (!_model.ShowPlayerFight) _playerFight = null;
+        if (!_model.ShowDice) _diceBox = null;
         if (plan.Campaign)
         {
             var ticket = _campaignReads.Begin();
@@ -147,6 +173,8 @@ else
             if (campaign is not null && _campaignReads.Accept(ticket)) _campaign = campaign;
         }
         if (plan.Log && _model.ShowLog) await RefreshLog();
+        // A roll reads only the rolls; a role, hero or edition change reads the picker's heroes again. The picker itself stays.
+        if (plan.Rolls && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFromLiveAsync(heroes: change.Part is null or CampaignPart.Party);
         if (plan.Tracker && _model.ShowFight && _tracker is not null) await _tracker.ReloadFromLiveAsync();
         else if (plan.Tracker && _model.ShowPlayerFight && _playerFight is not null) await _playerFight.ReloadFromLiveAsync();
     }

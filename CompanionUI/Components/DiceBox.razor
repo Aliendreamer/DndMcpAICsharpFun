@@ -1,0 +1,344 @@
+@* The Game table's shared dice box: the newest roll lands for everyone, a picker (Owner, Co-DM, Player) composes the next
+   roll, and the Rolls history keeps the final results. Rolls go only through RollService; the browser sends counts,
+   mode, hero and purpose and the server rolls the faces. A live reload (ReloadFromLiveAsync) replaces the box and the
+   history and never the picker: its state lives in DiceBoxState.Picker. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Features.Dice
+@implements IAsyncDisposable
+@inject RollService Rolls
+@inject HeroRepository HeroRepo
+@inject WeaponLookup Weapons
+@inject IJSRuntime JS
+
+<section class="dice-section" aria-label="Dice box">
+    <div class="dice-box">
+        <div class="dice-felt" @ref="_felt" aria-hidden="true"></div>
+        <div class="dice-result" role="status" aria-live="polite">
+            @if (_state.Newest is { } newest)
+            {
+                <span class="dice-total" aria-label="Total @DiceBoxRules.TotalOf(newest)">@DiceBoxRules.TotalOf(newest)</span>
+                <span class="dice-breakdown">@DiceBoxRules.HistoryLine(newest)</span>
+                @if (DiceBoxRules.MoreText(newest) is { } more)
+                {
+                    <span class="dice-more">@more</span>
+                }
+            }
+            else
+            {
+                <span class="dice-idle">No rolls yet.</span>
+            }
+        </div>
+    </div>
+
+    @if (_message is not null)
+    {
+        <p class="error" role="alert">@_message</p>
+    }
+
+    @if (CanRoll)
+    {
+        <div class="dice-picker" role="group" aria-label="Pick dice">
+            @foreach (var size in DiceExpression.Dice)
+            {
+                var s = size;
+                <div class="die-pick">
+                    <button type="button" aria-label="Add one d@(s), now @_state.Picker.Count(s)" aria-pressed="@(_state.Picker.Count(s) > 0 ? "true" : "false")"
+                            @onclick="() => _state.Picker.Add(s, 1)">d@(s)</button>
+                    <input type="number" min="0" max="@DicePool.MaxPerSize" inputmode="numeric" aria-label="Number of d@(s)"
+                           value="@_state.Picker.Count(s)" @onchange="e => SetCount(s, e)" />
+                    <button type="button" aria-label="Remove one d@(s)" disabled="@(_state.Picker.Count(s) == 0)"
+                            @onclick="() => _state.Picker.Add(s, -1)">−</button>
+                </div>
+            }
+        </div>
+
+        <div class="dice-picker" role="group" aria-label="Roll options">
+            <button type="button" aria-pressed="@(_state.Picker.Mode == RollMode.Advantage ? "true" : "false")"
+                    disabled="@(!_state.Picker.CanUseMode)" @onclick="() => _state.Picker.SetMode(_state.Picker.Mode == RollMode.Advantage ? RollMode.Normal : RollMode.Advantage)">Advantage</button>
+            <button type="button" aria-pressed="@(_state.Picker.Mode == RollMode.Disadvantage ? "true" : "false")"
+                    disabled="@(!_state.Picker.CanUseMode)" @onclick="() => _state.Picker.SetMode(_state.Picker.Mode == RollMode.Disadvantage ? RollMode.Normal : RollMode.Disadvantage)">Disadvantage</button>
+        </div>
+
+        @if (DiceBoxRules.IsDm(Role))
+        {
+            <label class="dice-field">
+                For (shown as DM)
+                <input type="text" maxlength="@RollService.MaxPurposeLength" placeholder="Optional"
+                       @bind="_state.Picker.DmText" @bind:event="oninput" />
+            </label>
+        }
+        else
+        {
+            @if (_heroes.Count > 1)
+            {
+                <label class="dice-field">
+                    Hero
+                    <select @onchange="OnHero">
+                        @foreach (var hero in _heroes)
+                        {
+                            <option value="@hero.Id" selected="@(hero.Id == _state.Picker.HeroId)">@hero.Name</option>
+                        }
+                    </select>
+                </label>
+            }
+            else if (_heroes.Count == 1)
+            {
+                <p class="dice-hero">Rolling for @_heroes[0].Name</p>
+            }
+            <label class="dice-field">
+                For
+                <select @onchange="OnPurpose">
+                    @for (var i = 0; i < CurrentChoices.Count; i++)
+                    {
+                        <option value="@i" selected="@(CurrentChoices[i] == _state.Picker.Purpose)">@DiceBoxRules.PurposeLabel(CurrentChoices[i])</option>
+                    }
+                </select>
+            </label>
+        }
+
+        <div class="dice-picker" role="group" aria-label="Roll">
+            <button type="button" class="dice-roll" disabled="@(!_state.Picker.CanSubmit(_busy))" @onclick="RollAsync">@DiceBoxRules.RollText</button>
+            <button type="button" disabled="@(_state.Picker.TotalDice == 0)" @onclick="_state.Picker.Clear">Clear dice</button>
+        </div>
+    }
+
+    <h3 class="dice-history-title">@DiceBoxRules.RollsTitle</h3>
+    <ol class="dice-history" aria-label="@DiceBoxRules.RollsTitle">
+        @foreach (var entry in _state.History)
+        {
+            var e = entry;
+            var line = DiceBoxRules.HistoryLine(e);
+            <li @key="e.Id" class="dice-history-item">
+                <span class="dice-history-text">@line</span>
+                @if (_state.Allowed.Contains(e.Id))
+                {
+                    <span class="dice-allowed">reroll allowed</span>
+                }
+                @if (DiceBoxRules.CanAllow(Role, e, _state.LatestPerPlayer, _state.Allowed))
+                {
+                    <button type="button" class="dice-history-btn" aria-label="@(DiceBoxRules.AllowRerollText): @line" disabled="@_busy"
+                            @onclick="() => AllowAsync(e.Id)">@DiceBoxRules.AllowRerollText</button>
+                }
+                @if (CanRoll && DiceBoxRules.CanReroll(UserId, e, _state.Allowed))
+                {
+                    <button type="button" class="dice-history-btn" aria-label="@(DiceBoxRules.RerollText): @line" disabled="@_busy"
+                            @onclick="() => RerollAsync(e.Id)">@DiceBoxRules.RerollText</button>
+                }
+            </li>
+        }
+    </ol>
+</section>
+
+@code {
+    private const string UnreachableText = "The table could not be reached.";
+    private const string ModulePath = "./dice-box.js";
+    private const string PlayCall = "play";
+    private const string ReducedMotionCall = "prefersReducedMotion";
+
+    private enum Draw { None, Landed, Animate }
+
+    private readonly DiceBoxState _state = new();
+    private List<Hero> _heroes = [];
+    private Dictionary<long, IReadOnlyList<RollPurpose>> _choices = [];
+    private ElementReference _felt;
+    private IJSObjectReference? _module;
+    private Draw _draw;
+    private string? _drawnSignature;
+    private long? _announcedId;
+    private (CampaignRole?, bool, DndVersion)? _paramKey;
+    private string? _message;
+    private bool _busy;
+    private bool _disposed;
+
+    private static readonly IReadOnlyList<RollPurpose> FreeOnly = [new RollPurpose(RollPurposeKind.Free, null)];
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter] public CampaignRole? Role { get; set; }
+    /// <summary>Owner, Co-DM and Player have the picker; a Viewer sees the box and the history only.</summary>
+    [Parameter] public bool CanRoll { get; set; }
+    [Parameter] public DndVersion Edition { get; set; }
+    /// <summary>The newest roll changed (also on the first read); the table page shows its total on the Dice tab.</summary>
+    [Parameter] public EventCallback<CampaignLogEntry?> OnNewest { get; set; }
+
+    private IReadOnlyList<RollPurpose> CurrentChoices =>
+        _state.Picker.HeroId is { } id && _choices.TryGetValue(id, out var list) ? list : FreeOnly;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadHeroesAsync();
+        await LoadRollsAsync();
+    }
+
+    // A role or edition swap (seen by the page after a live access read) changes the picker's heroes and weapons.
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = (Role, CanRoll, Edition);
+        if (_paramKey is { } previous && previous != key) await LoadHeroesAsync();
+        _paramKey = key;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_draw == Draw.None || _disposed) return;
+        var mode = _draw;
+        _draw = Draw.None;
+        if (_state.Newest is not { } newest) return;
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
+            var dice = DiceBoxRules.DrawnDice(newest).Select(d => new { sides = d.Sides, face = d.Face }).ToArray();
+            var reduced = mode == Draw.Landed || await _module.InvokeAsync<bool>(ReducedMotionCall);
+            await _module.InvokeVoidAsync(PlayCall, _felt, dice, new { reducedMotion = reduced });
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+            // The art is only a picture: the total and the history still tell the roll.
+        }
+    }
+
+    /// <summary>A live change: read the rolls again as this page's user (and, for a role, hero or edition change, the heroes).
+    /// The picker is not touched.</summary>
+    public async Task ReloadFromLiveAsync(bool heroes)
+    {
+        if (_disposed) return;
+        if (heroes) await LoadHeroesAsync();
+        await LoadRollsAsync();
+        StateHasChanged();
+    }
+
+    /// <summary>The Dice tab was opened: draw the newest roll again at the pane's real size, without motion.</summary>
+    public void Shown()
+    {
+        if (_state.Newest is null) return;
+        _draw = Draw.Landed;
+        StateHasChanged();
+    }
+
+    private async Task LoadRollsAsync()
+    {
+        TableRolls? rolls;
+        try
+        {
+            rolls = await Rolls.GetAsync(CampaignId, UserId);
+        }
+        catch (TimeoutException)
+        {
+            _message ??= DiceBoxRules.TimeoutText; // keep what is on show; the next change reads again
+            return;
+        }
+        catch (InvalidOperationException)
+        {
+            _message ??= UnreachableText;
+            return;
+        }
+        var animate = _state.ApplyReload(rolls);
+        var signature = _state.Newest is { } n ? DiceBoxRules.Signature(n) : null;
+        if (signature != _drawnSignature)
+        {
+            _drawnSignature = signature;
+            _draw = animate ? Draw.Animate : Draw.Landed;
+        }
+        if (_state.Newest?.Id != _announcedId)
+        {
+            _announcedId = _state.Newest?.Id;
+            await OnNewest.InvokeAsync(_state.Newest);
+        }
+    }
+
+    private async Task LoadHeroesAsync()
+    {
+        _heroes = [];
+        _choices = [];
+        if (!CanRoll || DiceBoxRules.IsDm(Role)) return;
+
+        _heroes = (await HeroRepo.GetByCampaignAsync(CampaignId, UserId)).Where(h => h.UserId == UserId).ToList();
+        foreach (var hero in _heroes)
+        {
+            if (hero.LatestSnapshot?.Sheet is not { } sheet)
+            {
+                _choices[hero.Id] = FreeOnly;
+                continue;
+            }
+            var known = await Weapons.ForEquipmentAsync(sheet.Equipment, Edition, CancellationToken.None);
+            _choices[hero.Id] = RollBonuses.Choices(sheet, known);
+        }
+        var picker = _state.Picker;
+        picker.KeepOnlyHeroes([.. _heroes.Select(h => h.Id)]);
+        if (!CurrentChoices.Contains(picker.Purpose)) picker.Purpose = FreeOnly[0];
+    }
+
+    private void SetCount(int size, ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var wanted)) return;
+        _state.Picker.Add(size, Math.Clamp(wanted, 0, DicePool.MaxPerSize) - _state.Picker.Count(size));
+    }
+
+    private void OnHero(ChangeEventArgs e)
+    {
+        if (long.TryParse(e.Value?.ToString(), out var id)) _state.Picker.ChooseHero(id);
+    }
+
+    private void OnPurpose(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var i) && i >= 0 && i < CurrentChoices.Count)
+            _state.Picker.Purpose = CurrentChoices[i];
+    }
+
+    private Task RollAsync() => RunAsync(async () =>
+    {
+        var outcome = await Rolls.RollAsync(CampaignId, UserId, _state.Picker.ToRequest(DiceBoxRules.IsDm(Role)));
+        return outcome.Refusal;
+    });
+
+    private Task RerollAsync(long entryId) => RunAsync(async () => (await Rolls.RerollAsync(CampaignId, UserId, entryId)).Refusal);
+
+    private Task AllowAsync(long entryId) => RunAsync(() => Rolls.AllowRerollAsync(CampaignId, UserId, entryId));
+
+    // One request at a time per page (a double press does nothing); the table's actor holds the real one-at-a-time rule.
+    private async Task RunAsync(Func<Task<RollRefusal>> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        _message = null;
+        try
+        {
+            var refusal = await action();
+            if (refusal != RollRefusal.None) _message = DiceBoxRules.Text(refusal);
+        }
+        catch (TimeoutException)
+        {
+            _message = DiceBoxRules.TimeoutText;
+        }
+        catch (InvalidOperationException)
+        {
+            _message = UnreachableText;
+        }
+        try
+        {
+            await LoadRollsAsync(); // also after a refusal: the page then shows what is saved
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_module is null) return;
+        try
+        {
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

@@ -1,0 +1,263 @@
+using System.Text.Json;
+
+using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Dice;
+
+namespace DndMcpAICsharpFun.CompanionUI.Live;
+
+/// <summary>One die the box draws: its size and the face the server rolled.</summary>
+public sealed record DrawnDie(int Sides, int Face);
+
+/// <summary>Everything the dice box decides, as pure functions: who may roll, allow or reroll, the texts, and what is drawn.
+/// Never logs a purpose, a name or a face.</summary>
+public static class DiceBoxRules
+{
+    public const int MaxDrawn = 40;
+
+    public const string AllowRerollText = "Allow reroll";
+    public const string RerollText = "Reroll";
+    public const string RollText = "Roll";
+    public const string BonusUnknownText = "bonus unknown";
+    public const string RerolledText = "rerolled";
+    public const string RollsTitle = "Rolls";
+    public const string AnonymousRoller = "A player";
+    public const string TimeoutText = "No answer yet. Check the rolls before trying again.";
+
+    private const string NotAllowedText = "You can't roll here.";
+    private const string NotYourHeroText = "That hero isn't yours.";
+    private const string NoRerollText = "It isn't allowed any more.";
+    private const string InvalidText = "Pick at least one die.";
+    private const string DroppedText = "dropped";
+    private const string Separator = " · ";
+
+    public static bool CanRoll(CampaignRole? role) => role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
+
+    public static bool IsDm(CampaignRole? role) => role is CampaignRole.Owner or CampaignRole.CoDm;
+
+    public static string Text(RollRefusal refusal) => refusal switch
+    {
+        RollRefusal.NotAllowed => NotAllowedText,
+        RollRefusal.NotYourHero => NotYourHeroText,
+        RollRefusal.NoReroll => NoRerollText,
+        RollRefusal.Invalid => InvalidText,
+        _ => string.Empty,
+    };
+
+    /// <summary>The "For" choice as the picker shows it.</summary>
+    public static string PurposeLabel(RollPurpose purpose) => purpose.Kind switch
+    {
+        RollPurposeKind.Skill => purpose.Name ?? RollService.FreeRollLabel,
+        RollPurposeKind.Save => $"{purpose.Name} save",
+        RollPurposeKind.Ability => $"{purpose.Name} check",
+        RollPurposeKind.Initiative => "Initiative",
+        RollPurposeKind.SpellAttack => "Spell attack",
+        RollPurposeKind.WeaponAttack => $"{purpose.Name} attack",
+        RollPurposeKind.WeaponDamage => $"{purpose.Name} damage",
+        RollPurposeKind.Dm => RollService.DmName,
+        _ => RollService.FreeRollLabel,
+    };
+
+    public static RollLogPayload? PayloadOf(CampaignLogEntry entry)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<RollLogPayload>(entry.PayloadJson);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>A roll the DM made: no hero, rolled as "DM". The DM cannot reroll it.</summary>
+    public static bool IsDmRoll(CampaignLogEntry entry) =>
+        PayloadOf(entry) is { HeroId: null, Roller: RollService.DmName };
+
+    /// <summary>The newest roll of each player, from a newest-first history; the DM's own rolls are left out.</summary>
+    public static IReadOnlySet<long> LatestPerPlayer(IReadOnlyList<CampaignLogEntry> newestFirst)
+    {
+        var seen = new HashSet<long>();
+        var latest = new HashSet<long>();
+        foreach (var entry in newestFirst)
+        {
+            if (IsDmRoll(entry) || !seen.Add(entry.UserId)) continue;
+            latest.Add(entry.Id);
+        }
+        return latest;
+    }
+
+    public static bool CanAllow(CampaignRole? role, CampaignLogEntry entry, IReadOnlySet<long> latestIds, IReadOnlySet<long> allowedIds) =>
+        IsDm(role) && latestIds.Contains(entry.Id) && !allowedIds.Contains(entry.Id);
+
+    public static bool CanReroll(long userId, CampaignLogEntry entry, IReadOnlySet<long> allowedIds) =>
+        entry.UserId == userId && allowedIds.Contains(entry.Id);
+
+    /// <summary>The Dice tab shows a badge with the newest total while another tab is open and the roll is not yet seen.</summary>
+    public static bool ShowsBadge(string activeTab, long? newestId, long? seenId) =>
+        activeTab != CampaignTableModel.DiceTab && newestId is not null && newestId != seenId;
+
+    public static string Who(CampaignLogEntry entry) => PayloadOf(entry)?.Roller ?? AnonymousRoller;
+
+    public static int TotalOf(CampaignLogEntry entry) => PayloadOf(entry)?.Total ?? 0;
+
+    /// <summary>"d20 12 + 5 = 17"; sizes grouped, a dropped die named, the bonus as its own part. An old entry shows its stored breakdown.</summary>
+    public static string Summary(CampaignLogEntry entry)
+    {
+        if (PayloadOf(entry) is not { } payload) return string.Empty;
+        if (payload.Pool is not { Count: > 0 } pool) return payload.Breakdown;
+
+        var parts = pool.GroupBy(d => d.Size)
+            .OrderBy(g => g.Key != DicePool.D20).ThenBy(g => g.Key)
+            .Select(g => GroupText(g.Key, g.ToList()));
+        var text = string.Join(" + ", parts);
+        if (!payload.BonusUnknown && payload.Bonus is { } bonus and not 0)
+            text += bonus > 0 ? $" + {bonus}" : $" - {-bonus}";
+        text += $" = {payload.Total}";
+        return payload.BonusUnknown ? $"{text}, {BonusUnknownText}" : text;
+    }
+
+    private static string GroupText(int size, IReadOnlyList<RolledDieLog> dice)
+    {
+        var name = dice.Count == 1 ? $"d{size}" : $"{dice.Count}d{size}";
+        var kept = string.Join(", ", dice.Where(d => d.Kept).Select(d => d.Face));
+        var dropped = string.Join(", ", dice.Where(d => !d.Kept).Select(d => d.Face));
+        var text = $"{name} {kept}";
+        return dropped.Length == 0 ? text : $"{text} ({dropped} {DroppedText})";
+    }
+
+    /// <summary>"Mira · Stealth · d20 12 + 5 = 17, rerolled".</summary>
+    public static string HistoryLine(CampaignLogEntry entry)
+    {
+        var payload = PayloadOf(entry);
+        var what = string.IsNullOrWhiteSpace(entry.Label) ? RollService.FreeRollLabel : entry.Label;
+        var line = string.Join(Separator, Who(entry), what, Summary(entry));
+        return payload is { Rerolled: true } ? $"{line}, {RerolledText}" : line;
+    }
+
+    /// <summary>The dice to draw, at most 40, in the stored order. An old entry has none to draw.</summary>
+    public static IReadOnlyList<DrawnDie> DrawnDice(CampaignLogEntry entry) =>
+        PayloadOf(entry)?.Pool is { } pool
+            ? [.. pool.Take(MaxDrawn).Select(d => new DrawnDie(d.Size, d.Face))]
+            : [];
+
+    /// <summary>"+N more" for the dice the box does not draw; null when all are drawn.</summary>
+    public static string? MoreText(CampaignLogEntry entry) =>
+        PayloadOf(entry)?.Pool is { Count: > MaxDrawn } pool ? $"+{pool.Count - MaxDrawn} more" : null;
+
+    /// <summary>What a page has shown of a roll: its id and faces, so a reroll of the same entry counts as new.</summary>
+    public static string Signature(CampaignLogEntry entry) =>
+        $"{entry.Id}:{string.Join(",", (PayloadOf(entry)?.Pool ?? []).Select(d => d.Face))}";
+
+    /// <summary>Only a roll that differs from the one on show is played; the first one a page sees is shown landed.</summary>
+    public static bool ShouldAnimate(string? shown, string? newest) =>
+        shown is not null && newest is not null && shown != newest;
+}
+
+/// <summary>The picker's choices. Component state: a live reload never replaces it.</summary>
+public sealed class DicePicker
+{
+    private readonly Dictionary<int, int> _counts = [];
+    private string _dmText = string.Empty;
+
+    public RollMode Mode { get; private set; }
+
+    public long? HeroId { get; set; }
+
+    public RollPurpose Purpose { get; set; } = new(RollPurposeKind.Free, null);
+
+    /// <summary>The DM's free text, cut at the longest purpose the server takes.</summary>
+    public string DmText
+    {
+        get => _dmText;
+        set => _dmText = value is { Length: > RollService.MaxPurposeLength } ? value[..RollService.MaxPurposeLength] : value ?? string.Empty;
+    }
+
+    public int Count(int size) => _counts.GetValueOrDefault(size);
+
+    public int TotalDice => _counts.Values.Sum();
+
+    public bool CanUseMode => Count(DicePool.D20) == 1;
+
+    /// <summary>Adds or removes dice of one size: never below 0, never above 100 of a size or 100 in all.</summary>
+    public void Add(int size, int delta)
+    {
+        if (!DiceExpression.Dice.Contains(size)) return;
+        var next = Math.Clamp(Count(size) + delta, 0, DicePool.MaxPerSize);
+        if (delta > 0 && TotalDice - Count(size) + next > DicePool.MaxDice)
+            next = Math.Max(Count(size), DicePool.MaxDice - (TotalDice - Count(size)));
+        _counts[size] = next;
+        if (!CanUseMode) Mode = RollMode.Normal;
+    }
+
+    public void SetMode(RollMode mode) => Mode = CanUseMode ? mode : RollMode.Normal;
+
+    public void Clear()
+    {
+        _counts.Clear();
+        Mode = RollMode.Normal;
+    }
+
+    public bool CanSubmit(bool busy) => !busy && TotalDice > 0;
+
+    /// <summary>A new hero has other skills and weapons: back to a free roll.</summary>
+    public void ChooseHero(long? heroId)
+    {
+        if (HeroId == heroId) return;
+        HeroId = heroId;
+        Purpose = new RollPurpose(RollPurposeKind.Free, null);
+    }
+
+    /// <summary>After the player's heroes were read again: a hero that is gone is dropped, and the first one stands in.</summary>
+    public void KeepOnlyHeroes(IReadOnlyList<long> heroIds)
+    {
+        if (HeroId is { } id && heroIds.Contains(id)) return;
+        ChooseHero(heroIds.Count > 0 ? heroIds[0] : null);
+    }
+
+    /// <summary>The server rolls; this carries only counts, mode, hero and purpose. The DM has no hero and a free text.</summary>
+    public RollRequest ToRequest(bool isDm)
+    {
+        var counts = _counts.Where(c => c.Value > 0).ToDictionary(c => c.Key, c => c.Value);
+        if (isDm)
+        {
+            var text = DmText.Trim();
+            return new RollRequest(counts, Mode, new RollPurpose(RollPurposeKind.Dm, text.Length == 0 ? null : text), null);
+        }
+        var purpose = HeroId is null ? new RollPurpose(RollPurposeKind.Free, null) : Purpose;
+        return new RollRequest(counts, Mode, purpose, HeroId);
+    }
+}
+
+/// <summary>What the box shows (read as the user) next to the picker. <see cref="ApplyReload"/> replaces the first only.</summary>
+public sealed class DiceBoxState
+{
+    private string? _shown;
+    private bool _loaded;
+
+    public DicePicker Picker { get; } = new();
+
+    public IReadOnlyList<CampaignLogEntry> History { get; private set; } = [];
+
+    public IReadOnlySet<long> Allowed { get; private set; } = new HashSet<long>();
+
+    public IReadOnlySet<long> LatestPerPlayer { get; private set; } = new HashSet<long>();
+
+    public CampaignLogEntry? Newest => History.Count > 0 ? History[0] : null;
+
+    /// <summary>Takes a fresh read of the rolls (null: no access). Returns true when the newest roll is new to this page and
+    /// should be played; the picker is left exactly as it is.</summary>
+    public bool ApplyReload(TableRolls? rolls)
+    {
+        History = rolls?.History ?? [];
+        Allowed = rolls?.RerollAllowedFor ?? new HashSet<long>();
+        LatestPerPlayer = DiceBoxRules.LatestPerPlayer(History);
+        var signature = Newest is { } newest ? DiceBoxRules.Signature(newest) : null;
+        // The first read of a page shows the newest roll landed; after that a roll that differs from the one on show plays.
+        var animate = _loaded && signature is not null && (_shown is null || DiceBoxRules.ShouldAnimate(_shown, signature));
+        _loaded = true;
+        _shown = signature;
+        return animate;
+    }
+}

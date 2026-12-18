@@ -105,3 +105,8 @@ function shape(sides, tone) {
 function text(t, x, y) {
   return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" class="die-face">${t}</text>`;
 }
+
+// True when the visitor asked the system for less motion; the component passes it to play().
+export function prefersReducedMotion() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}

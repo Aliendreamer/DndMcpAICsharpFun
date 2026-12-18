@@ -70,3 +70,10 @@ test('reduced_motion_resolves_at_once', async () => {
   await play(el, [{ sides: 20, face: 17 }], { reducedMotion: true });
   assert.ok(Date.now() - t0 < 100);
 });
+
+test('prefersReducedMotion is false without a browser and follows matchMedia', async () => {
+  const { prefersReducedMotion } = await import('../../../wwwroot/dice-box.js');
+  assert.equal(prefersReducedMotion(), false);
+  globalThis.matchMedia = q => ({ matches: q.includes('reduce') });
+  try { assert.equal(prefersReducedMotion(), true); } finally { delete globalThis.matchMedia; }
+});

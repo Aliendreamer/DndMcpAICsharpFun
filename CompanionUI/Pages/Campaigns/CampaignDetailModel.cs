@@ -535,8 +535,11 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
     /// <summary>Either fight panel is on the page, so the layout keeps its fight area and the Fight tab.</summary>
     public bool HasFightArea => ShowFight || ShowPlayerFight;
     public bool ShowEncounter => ShowFight;
-    /// <summary>Rolling writes a log entry, so an archived campaign has no Dice tab.</summary>
-    public bool ShowDice => access.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player && !access.IsArchived;
+    /// <summary>Everyone who can see a live campaign watches the dice box (viewers too); an archived campaign has no Dice tab.</summary>
+    public bool ShowDice => access.CanSee && !access.IsArchived;
+    /// <summary>Only the Owner, Co-DMs and Players have the picker; rolling writes a log entry.</summary>
+    public bool CanRoll => ShowDice && access.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
+    public CampaignRole? Role => access.Role;
     public bool ShowLog => access.CanSee;
 
     public bool CanChangeLog => CampaignPermissions.CanChangeLogEntry(access.Viewer, access.IsArchived);

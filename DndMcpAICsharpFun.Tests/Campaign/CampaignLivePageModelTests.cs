@@ -26,15 +26,17 @@ public sealed class CampaignLivePageModelTests
     private CampaignDetailModel Model(CampaignAccessInfo access) => new(access, _source, User);
 
     [Fact]
-    public void A_player_who_becomes_a_viewer_loses_the_dice_tab_and_keeps_the_log()
+    public void A_player_who_becomes_a_viewer_keeps_the_dice_tab_but_loses_the_picker()
     {
         var table = new CampaignTableModel(Access(CampaignRole.Player));
         table.Tabs.Should().Contain([CampaignTableModel.DiceTab, CampaignTableModel.LogTab]);
+        table.CanRoll.Should().BeTrue();
 
         table.Update(Access(CampaignRole.Viewer));
 
-        table.ShowDice.Should().BeFalse();
-        table.Tabs.Should().NotContain(CampaignTableModel.DiceTab).And.Contain(CampaignTableModel.LogTab);
+        table.ShowDice.Should().BeTrue();
+        table.CanRoll.Should().BeFalse();
+        table.Tabs.Should().Contain([CampaignTableModel.DiceTab, CampaignTableModel.LogTab]);
         table.CanChangeLog.Should().BeFalse();
     }
 
@@ -61,7 +63,7 @@ public sealed class CampaignLivePageModelTests
 
         table.Update(Access(CampaignRole.Viewer));
         (table.ShowFight, table.ShowPlayerFight).Should().Be((false, true));
-        table.Tabs.Should().Equal(CampaignTableModel.FightTab, CampaignTableModel.LogTab);
+        table.Tabs.Should().Equal(CampaignTableModel.FightTab, CampaignTableModel.DiceTab, CampaignTableModel.LogTab);
     }
 
     [Fact]
