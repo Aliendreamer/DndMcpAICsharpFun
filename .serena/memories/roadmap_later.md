@@ -204,6 +204,20 @@ campaigns read-only). Depends on campaign-members. Brainstorm first; likely fold
 view ✅ DONE 2026-12-18, archived `live-fight-view` (Akka.NET: one table actor per campaign, a persistent fight actor
 while a fight runs, rows synced in the background; no new SQL functions; live browser check still owed). Part 3 = rolls
 that need the DM's OK: NEXT. Live admin job progress is in none of the parts.
+0t UPDATE 2026-12-19: part 3 ✅ DONE, archived `table-dice-box` (shared dice box, DM-allowed rerolls, live-checked).
+
+0u. TABLE STATE FOR ROLL BONUSES (owner, 2026-12-19): the dice box says "bonus unknown" (never guess) when a hero has
+a modifier that depends on things the app does not track. Add that state so these count properly:
+- Aura of Protection (Paladin 6): +CHA mod to saves for the paladin and allies within 10 ft (30 ft at 18) — needs
+  who stands near whom (positions or a DM/player "in aura" toggle on the Game table / fight).
+- Dueling fighting style: +2 melee damage only with one weapon in one hand and nothing in the other — needs what each
+  hand holds (wielded/off-hand/shield state on the hero).
+- Cloak / Ring of Protection: +1 to saves (and AC) while attuned. Sheet already has `AttunedItems`; check whether it is
+  kept up to date reliably — if yes this is cheap and needs no new state.
+- Slippery Mind (Rogue 15): proficiency in Wisdom saves (2024: Wisdom and Charisma). Needs NO new state — can be
+  counted like Diamond Soul at any time.
+Code: `Features/Dice/RollBonuses.cs` (`UncountedSaveFeatures`, `UncountedSaveItems`, `Dueling`). Already counted
+(1553c47d): Archery, Diamond Soul/Disciplined Survivor, Resilient (from level history). Brainstorm first.
 0t BRAINSTORM 2026-12-15, OWNER DECIDED:
 - Players get a read-only fight view: round, order, conditions, heroes' real HP, monsters' rough state only; plus a DM
   checkbox to show everything (monster HP/AC).
