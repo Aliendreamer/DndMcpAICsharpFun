@@ -24,6 +24,11 @@ show the newest roll only.
 - **WHEN** a player rolls 8d6 for Fireball
 - **THEN** all eight dice appear in the box, none hidden behind another, and the total is the sum of the eight faces
 
+#### Scenario: More dice than the box draws
+
+- **WHEN** a player rolls 60d6
+- **THEN** the box draws 40 dice and shows "+20 more", and the total and the history count all 60
+
 #### Scenario: A page opened later
 
 - **WHEN** a member opens the Game table after a roll was made
@@ -32,7 +37,7 @@ show the newest roll only.
 ### Requirement: The picker composes a roll and says what it is for
 
 The Owner, Co-DMs and Players SHALL have a picker above the box with the die sizes d4, d6, d8, d10, d12, d20 and d100,
-a count per size from 0 to 20, at most 40 dice in one roll, advantage or disadvantage when the roll has exactly one
+a count per size from 0 to 100, at most 100 dice in one roll, advantage or disadvantage when the roll has exactly one
 d20, a "For" choice and a Roll button. Sizes MAY be mixed in one roll. Viewers SHALL NOT have a picker and SHALL NOT
 be able to roll. A roll with no dice SHALL NOT be possible.
 
@@ -62,6 +67,11 @@ roll without one and say "bonus unknown", never guess. The DM's "For" SHALL be f
 
 - **WHEN** a hero with Dexterity 16 who is proficient in Stealth at level 5 rolls Stealth with a d20 that shows 9
 - **THEN** the total is 9 + 6 = 15 and the bonus is shown as +6
+
+#### Scenario: Expertise
+
+- **WHEN** the same hero has "Expertise: Stealth" on the sheet and rolls Stealth with a d20 that shows 9
+- **THEN** the proficiency bonus counts twice and the total is 9 + 9 = 18
 
 #### Scenario: Unknown weapon
 

@@ -4,13 +4,13 @@
 
 - [ ] 1.1 `CryptoRandomSource` replaces `SystemRandomSource` in DI; chi-square test per die size (d4–d100) passes and a
   deliberately biased source fails it
-- [ ] 1.2 `DicePool` with mixed sizes, limits (0–20 per size, 40 dice, no empty pool) and advantage/disadvantage on a
+- [ ] 1.2 `DicePool` with mixed sizes, limits (0–100 per size, 100 dice, no empty pool) and advantage/disadvantage on a
   single d20, rolled by `DiceRoller` into faces, bonus and total; unit tests per rule
 
 ## 2. Bonuses from the hero sheet
 
-- [ ] 2.1 `RollBonuses` for skills, saves, ability checks, initiative and spell attack under both editions; tests with
-  real numbers, including "bonus unknown"
+- [ ] 2.1 `RollBonuses` for skills, saves, ability checks, initiative and spell attack under both editions, with Expertise
+  and Jack of All Trades; tests with real numbers, including "bonus unknown"
 - [ ] 2.2 Weapon attack and damage from the entity store (finesse, ranged, proficiency by name or category); tests,
   plus a count over the real canonical weapons of how many equipment names resolve
 
@@ -27,7 +27,7 @@
 ## 4. The dice box on the Game table
 
 - [ ] 4.1 SVG dice for every size in skin B, landing animation with reduced-motion fallback; script tests for the
-  layout of up to 40 dice without overlap
+  layout of up to 40 dice without overlap and "+N more" above 40
 - [ ] 4.2 Picker (sizes, counts, adv/dis, For with hero choice, Roll), box, Allow reroll for DMs, Reroll for the player
   when allowed, Rolls history scrolling in its column, badge on the Dice tab; the old roller removed from the Game table
   only; rules in plain tested classes

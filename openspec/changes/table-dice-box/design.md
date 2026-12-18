@@ -13,7 +13,7 @@
   `LiveUpdates.razor`, and messages carry ids and a kind, never content.
 - The hero sheet (`CharacterSheet`) holds ability scores, level, proficiency bonus, skill and weapon proficiencies,
   spell attack bonus, equipment names and features. Weapon properties and damage dice live in the entity store, not on
-  the sheet. Which skills have Expertise is not a field of its own.
+  the sheet. Expertise is recorded by level-up as a feature named "Expertise: <skill>".
 
 ## Goals / Non-Goals
 
@@ -36,8 +36,8 @@ roll the DM hides from players.
    reroll is allowed, which the owner accepted ("it does not matter"). No Akka journal for rolls; the log row is the
    record. The newest roll shown in the box after a restart is the newest `Roll` entry.
 3. **A pool of mixed dice.** A new `DicePool` (list of size and count, plus advantage or disadvantage for one d20, plus a
-   bonus) is rolled by `DiceRoller` into a result with every face, the bonus and the total. Limits: 0–20 per size, at
-   most 40 dice. `DiceExpression` stays for the Scratchpad roller.
+   bonus) is rolled by `DiceRoller` into a result with every face, the bonus and the total. Limits: 0–100 per size, at
+   most 100 dice (the owner: extreme rolls happen). The box draws at most 40 dice and shows the rest as "+N more". `DiceExpression` stays for the Scratchpad roller.
 4. **Fair dice.** `IRandomSource` gets a `CryptoRandomSource` using `RandomNumberGenerator.GetInt32(min, max)`, which
    is unbiased (rejection sampling) and cryptographically strong; it replaces `SystemRandomSource` everywhere. A
    chi-square test per die size runs in the normal suite (fixed sample, threshold at p = 0.001, so it fails by chance
@@ -45,7 +45,9 @@ roll the DM hides from players.
    twice and fails only when both runs fail). Tests that need set faces keep using a scripted `IRandomSource`.
 5. **Bonuses from the sheet, in one pure class.** `RollBonuses.For(sheet, edition, purpose, weaponData?)` returns the
    bonus and its parts or "unknown". Skills map to abilities by a fixed table in the rules; proficiency from
-   `SkillProficiencies`; saving throws from the existing `SavingThrowProficiencies`; initiative from the sheet;
+   `SkillProficiencies`; Expertise doubles the proficiency bonus for a skill named in an "Expertise: <skill>" feature
+   (how level-up records it); Jack of All Trades adds half the proficiency bonus, rounded down, to ability checks
+   without proficiency; saving throws from the existing `SavingThrowProficiencies`; initiative from the sheet;
    spell attack from `SpellAttackBonus`. Weapons: the weapon is looked up by name and edition in the entity store
    (the same lookup `get_entity` uses); finesse uses the better of Strength and Dexterity, ranged uses Dexterity;
    proficiency from `WeaponProficiencies` (name or category); damage dice from the weapon data. Anything missing →
@@ -66,8 +68,8 @@ roll the DM hides from players.
 
 ## Risks / Trade-offs
 
-- [Expertise is not on the sheet] → when a hero has an Expertise feature and the skill is proficient, the bonus is
-  shown with "expertise not counted" unless the sheet's resolved choices name the skill; better data is a follow-up.
+- [A hand-made hero lacks the "Expertise: <skill>" line] → the bonus counts proficiency once; the owner or player adds
+  the feature line on the hero page.
 - [Weapon names in equipment do not match the entity store] → "bonus unknown" plus the plain d20; tests over the real
   canonical data list how many weapons resolve.
 - [One copy of the app] → same as the fight: the actor and live groups are in memory.
