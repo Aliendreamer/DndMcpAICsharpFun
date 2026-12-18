@@ -180,6 +180,14 @@ public sealed class DicePicker
         if (!CanUseMode) Mode = RollMode.Normal;
     }
 
+    /// <summary>Sets one size to a typed count, clamped like <see cref="Add"/>, and returns the count that stands, which the
+    /// page must show whatever was typed.</summary>
+    public int SetCount(int size, int wanted)
+    {
+        Add(size, Math.Clamp(wanted, 0, DicePool.MaxPerSize) - Count(size));
+        return Count(size);
+    }
+
     public void SetMode(RollMode mode) => Mode = CanUseMode ? mode : RollMode.Normal;
 
     public void Clear()

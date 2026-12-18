@@ -11,6 +11,7 @@
 @inject HeroRepository HeroRepo
 @inject WeaponLookup Weapons
 @inject IJSRuntime JS
+@inject ILogger<DiceBox> Log
 
 <section class="dice-section" aria-label="Dice box">
     <div class="dice-box">
@@ -46,7 +47,7 @@
                 <div class="die-pick">
                     <button type="button" aria-label="Add one d@(s), now @_state.Picker.Count(s)" aria-pressed="@(_state.Picker.Count(s) > 0 ? "true" : "false")"
                             @onclick="() => _state.Picker.Add(s, 1)">d@(s)</button>
-                    <input type="number" min="0" max="@DicePool.MaxPerSize" inputmode="numeric" aria-label="Number of d@(s)"
+                    <input @key="(s, _countEpoch)" type="number" min="0" max="@DicePool.MaxPerSize" inputmode="numeric" aria-label="Number of d@(s)"
                            value="@_state.Picker.Count(s)" @onchange="e => SetCount(s, e)" />
                     <button type="button" aria-label="Remove one d@(s)" disabled="@(_state.Picker.Count(s) == 0)"
                             @onclick="() => _state.Picker.Add(s, -1)">−</button>
@@ -151,6 +152,8 @@
     private string? _message;
     private bool _busy;
     private bool _disposed;
+    // A new key makes the count inputs new elements, so a typed value the clamp changed is shown as the count that stands.
+    private int _countEpoch;
 
     private static readonly IReadOnlyList<RollPurpose> FreeOnly = [new RollPurpose(RollPurposeKind.Free, null)];
 
@@ -237,6 +240,12 @@
             _message ??= UnreachableText;
             return;
         }
+        catch (Exception ex) when (ex is not JSDisconnectedException)
+        {
+            Log.LogWarning(ex, "Reading the rolls of campaign {CampaignId} failed", CampaignId);
+            _message ??= UnreachableText;
+            return;
+        }
         var animate = _state.ApplyReload(rolls);
         var signature = _state.Newest is { } n ? DiceBoxRules.Signature(n) : null;
         if (signature != _drawnSignature)
@@ -257,16 +266,27 @@
         _choices = [];
         if (!CanRoll || DiceBoxRules.IsDm(Role)) return;
 
-        _heroes = (await HeroRepo.GetByCampaignAsync(CampaignId, UserId)).Where(h => h.UserId == UserId).ToList();
-        foreach (var hero in _heroes)
+        try
         {
-            if (hero.LatestSnapshot?.Sheet is not { } sheet)
+            _heroes = (await HeroRepo.GetByCampaignAsync(CampaignId, UserId)).Where(h => h.UserId == UserId).ToList();
+            foreach (var hero in _heroes)
             {
-                _choices[hero.Id] = FreeOnly;
-                continue;
+                if (hero.LatestSnapshot?.Sheet is not { } sheet)
+                {
+                    _choices[hero.Id] = FreeOnly;
+                    continue;
+                }
+                var known = await Weapons.ForEquipmentAsync(sheet.Equipment, Edition, CancellationToken.None);
+                _choices[hero.Id] = RollBonuses.Choices(sheet, known);
             }
-            var known = await Weapons.ForEquipmentAsync(sheet.Equipment, Edition, CancellationToken.None);
-            _choices[hero.Id] = RollBonuses.Choices(sheet, known);
+        }
+        catch (Exception ex) when (ex is not JSDisconnectedException)
+        {
+            // The box still works as a free roll without the hero's choices.
+            Log.LogWarning(ex, "Reading the heroes of campaign {CampaignId} for the dice box failed", CampaignId);
+            _heroes = [];
+            _choices = [];
+            _message ??= UnreachableText;
         }
         var picker = _state.Picker;
         picker.KeepOnlyHeroes([.. _heroes.Select(h => h.Id)]);
@@ -275,8 +295,9 @@
 
     private void SetCount(int size, ChangeEventArgs e)
     {
-        if (!int.TryParse(e.Value?.ToString(), out var wanted)) return;
-        _state.Picker.Add(size, Math.Clamp(wanted, 0, DicePool.MaxPerSize) - _state.Picker.Count(size));
+        var parsed = int.TryParse(e.Value?.ToString(), out var wanted);
+        var stands = _state.Picker.SetCount(size, parsed ? wanted : _state.Picker.Count(size));
+        if (!parsed || stands != wanted) _countEpoch++;
     }
 
     private void OnHero(ChangeEventArgs e)
@@ -308,19 +329,24 @@
         _message = null;
         try
         {
-            var refusal = await action();
-            if (refusal != RollRefusal.None) _message = DiceBoxRules.Text(refusal);
-        }
-        catch (TimeoutException)
-        {
-            _message = DiceBoxRules.TimeoutText;
-        }
-        catch (InvalidOperationException)
-        {
-            _message = UnreachableText;
-        }
-        try
-        {
+            try
+            {
+                var refusal = await action();
+                if (refusal != RollRefusal.None) _message = DiceBoxRules.Text(refusal);
+            }
+            catch (TimeoutException)
+            {
+                _message = DiceBoxRules.TimeoutText;
+            }
+            catch (InvalidOperationException)
+            {
+                _message = UnreachableText;
+            }
+            catch (Exception ex) when (ex is not JSDisconnectedException)
+            {
+                Log.LogWarning(ex, "A dice box request for campaign {CampaignId} failed", CampaignId);
+                _message = UnreachableText;
+            }
             await LoadRollsAsync(); // also after a refusal: the page then shows what is saved
         }
         finally

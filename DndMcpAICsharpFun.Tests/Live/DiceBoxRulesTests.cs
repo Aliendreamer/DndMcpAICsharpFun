@@ -40,6 +40,17 @@ public sealed class DiceBoxRulesTests
         DiceBoxRules.IsDm(role).Should().Be(expected);
 
     [Fact]
+    public void Typing_a_count_gives_the_clamped_count_back()
+    {
+        var picker = new DicePicker();
+        picker.SetCount(6, 150).Should().Be(100);
+        picker.Count(6).Should().Be(100);
+        picker.SetCount(6, 150).Should().Be(100, "unchanged state, still answers the shown count");
+        picker.SetCount(6, -3).Should().Be(0);
+        picker.SetCount(7, 4).Should().Be(0, "not a die size");
+    }
+
+    [Fact]
     public void Allow_reroll_is_for_the_dms_on_the_rolls_the_actor_still_tracks_that_have_no_allowance()
     {
         var older = Entry(1, 10);
