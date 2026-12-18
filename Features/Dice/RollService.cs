@@ -140,6 +140,7 @@ public sealed class RollService(
         if (hero is null) return Fail(RollRefusal.NotYourHero);
 
         if (purpose.Kind == RollPurposeKind.Free) return new Prepared(RollRefusal.None, 0, hero.Name, null, FreeRollLabel);
+        if (!RollBonuses.HasKnownName(purpose)) return Fail(RollRefusal.Invalid); // only the DM writes free text
 
         var text = PurposeText(purpose);
         var bonus = await BonusAsync(hero, info.Edition, purpose);

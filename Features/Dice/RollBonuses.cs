@@ -39,6 +39,18 @@ public static class RollBonuses
     /// <summary>The ability a skill is based on. Throws for a name that is not one of the 18 skills.</summary>
     public static Ability AbilityOf(string skill) => SkillAbilities[skill];
 
+    /// <summary>Whether a hero's roll names something real: one of the 18 skills, an ability for a save or check, and
+    /// any non-blank name for a weapon (a weapon the app has no data for still rolls, with "bonus unknown").
+    /// Initiative, spell attack and a free roll need no name. A DM roll is never a hero's.</summary>
+    public static bool HasKnownName(RollPurpose purpose) => purpose.Kind switch
+    {
+        RollPurposeKind.Skill => purpose.Name is not null && SkillAbilities.ContainsKey(purpose.Name),
+        RollPurposeKind.Save or RollPurposeKind.Ability => TryAbility(purpose.Name, out _),
+        RollPurposeKind.WeaponAttack or RollPurposeKind.WeaponDamage => !string.IsNullOrWhiteSpace(purpose.Name),
+        RollPurposeKind.Initiative or RollPurposeKind.SpellAttack or RollPurposeKind.Free => true,
+        _ => false,
+    };
+
     public static RollBonus For(CharacterSheet sheet, DndVersion edition, RollPurpose purpose, WeaponInfo? weapon)
     {
         // The edition does not change any of these rules today; it stays in the signature for the ones that will.

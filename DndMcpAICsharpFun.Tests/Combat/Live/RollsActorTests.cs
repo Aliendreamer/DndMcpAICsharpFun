@@ -164,6 +164,44 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         PayloadOf(await EntryAsync(fight, campaign, entry)).Total.Should().Be(6);
     }
 
+    [Theory]
+    [InlineData(RollPurposeKind.Skill, "Stealthiness")]
+    [InlineData(RollPurposeKind.Skill, null)]
+    [InlineData(RollPurposeKind.Save, "Luck")]
+    [InlineData(RollPurposeKind.Ability, "Sanity")]
+    [InlineData(RollPurposeKind.WeaponAttack, " ")]
+    [InlineData(RollPurposeKind.WeaponDamage, null)]
+    public async Task A_player_purpose_that_is_not_a_real_skill_save_ability_or_weapon_is_invalid(RollPurposeKind kind, string? name)
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player);
+        using var _ = fight.AsUser(Player);
+
+        var outcome = await fight.Rolls.RollAsync(campaign, Player, D20(hero, new RollPurpose(kind, name)));
+
+        outcome.Refusal.Should().Be(RollRefusal.Invalid);
+        (await RowCountAsync(fight, campaign)).Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(RollPurposeKind.Skill, "stealth")]
+    [InlineData(RollPurposeKind.Save, "Dexterity")]
+    [InlineData(RollPurposeKind.Ability, "Wisdom")]
+    [InlineData(RollPurposeKind.WeaponAttack, "Some odd blade")]
+    [InlineData(RollPurposeKind.Initiative, null)]
+    public async Task A_player_purpose_with_a_real_name_rolls(RollPurposeKind kind, string? name)
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player);
+        using var _ = fight.AsUser(Player);
+
+        var outcome = await fight.Rolls.RollAsync(campaign, Player, D20(hero, new RollPurpose(kind, name)));
+
+        outcome.Refusal.Should().Be(RollRefusal.None);
+    }
+
     [Fact]
     public async Task A_player_without_a_hero_cannot_roll_for_a_skill_and_cannot_roll_as_the_DM()
     {
