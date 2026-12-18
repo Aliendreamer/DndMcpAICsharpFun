@@ -392,6 +392,63 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Only_the_latest_player_rolls_the_actor_still_tracks_can_be_allowed()
+    {
+        var campaign = await CampaignAsync();
+        long old;
+        await using (var before = await FightHarness.StartAsync(pg, campaign))
+        {
+            old = await RollAsPlayerAsync(before, campaign);
+            await before.StopAsync();
+        }
+
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        using (fight.AsUser(Player))
+            (await fight.Rolls.GetAsync(campaign, Player))!.AllowableIds.Should().BeEmpty("a restart forgot the roll");
+        var first = await RollAsPlayerAsync(fight, campaign);
+        var second = await RollAsPlayerAsync(fight, campaign);
+
+        using var _ = fight.AsUser(Owner);
+        (await fight.Rolls.GetAsync(campaign, Owner))!.AllowableIds.Should().BeEquivalentTo(new[] { second });
+        old.Should().NotBe(first);
+    }
+
+    [Fact]
+    public async Task Reroll_of_an_entry_the_DM_deleted_is_refused_without_a_trace()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(5, 18));
+        var entry = await RollAsPlayerAsync(fight, campaign);
+        await AllowAsync(fight, campaign, entry);
+        var announced = fight.Announcer.Items.Count(i => i.Part == CampaignPart.Rolls);
+        await fight.ExecuteAsync($"DELETE FROM \"CampaignLogEntries\" WHERE \"Id\" = {entry}");
+
+        using var _ = fight.AsUser(Player);
+        var outcome = await fight.Rolls.RerollAsync(campaign, Player, entry);
+
+        outcome.Refusal.Should().Be(RollRefusal.NoReroll);
+        fight.Announcer.Items.Count(i => i.Part == CampaignPart.Rolls).Should().Be(announced);
+    }
+
+    [Fact]
+    public async Task A_player_who_became_DM_and_rolls_loses_the_old_allowance()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        var entry = await RollAsPlayerAsync(fight, campaign);
+        await AllowAsync(fight, campaign, entry);
+        await fight.ExecuteAsync(
+            $"UPDATE \"CampaignMembers\" SET \"Role\" = {(int)CampaignRole.CoDm} WHERE \"CampaignId\" = {campaign} AND \"UserId\" = {Player}");
+
+        using var _ = fight.AsUser(Player);
+        (await fight.Rolls.RollAsync(campaign, Player, DmRoll())).Refusal.Should().Be(RollRefusal.None);
+        var rolls = await fight.Rolls.GetAsync(campaign, Player);
+
+        rolls!.RerollAllowedFor.Should().BeEmpty();
+        rolls.AllowableIds.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_roll_announces_after_commit()
     {
         var campaign = await CampaignAsync();

@@ -116,7 +116,7 @@
                 {
                     <span class="dice-allowed">reroll allowed</span>
                 }
-                @if (DiceBoxRules.CanAllow(Role, e, _state.LatestPerPlayer, _state.Allowed))
+                @if (DiceBoxRules.CanAllow(Role, e, _state.AllowableIds, _state.Allowed))
                 {
                     <button type="button" class="dice-history-btn" aria-label="@(DiceBoxRules.AllowRerollText): @line" disabled="@_busy"
                             @onclick="() => AllowAsync(e.Id)">@DiceBoxRules.AllowRerollText</button>

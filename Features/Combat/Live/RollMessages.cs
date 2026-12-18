@@ -27,4 +27,5 @@ public sealed record GetRerolls(long CampaignId) : IRollMessage;
 
 public sealed record RollReply(RollRefusal Refusal, long? EntryId);
 
-public sealed record RerollsReply(IReadOnlySet<long> Allowed);
+/// <summary>The entries with an unused allowance, and the entries the DM can still allow (the actor's latest player rolls).</summary>
+public sealed record RerollsReply(IReadOnlySet<long> Allowed, IReadOnlySet<long> Allowable);

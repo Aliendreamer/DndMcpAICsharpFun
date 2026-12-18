@@ -16,7 +16,8 @@ public sealed record RollRequest(IReadOnlyDictionary<int, int> Counts, RollMode 
 public sealed record RollOutcome(RollRefusal Refusal, long? EntryId);
 
 /// <summary>The table's rolls as the reader may see them; <paramref name="RerollAllowedFor"/> holds the entries with an unused allowance.</summary>
-public sealed record TableRolls(IReadOnlyList<CampaignLogEntry> History, IReadOnlySet<long> RerollAllowedFor);
+public sealed record TableRolls(
+    IReadOnlyList<CampaignLogEntry> History, IReadOnlySet<long> RerollAllowedFor, IReadOnlySet<long> AllowableIds);
 
 /// <summary>
 /// The only way pages reach the table's rolls, and so the only place that decides who may roll: every call asks
@@ -108,10 +109,10 @@ public sealed class RollService(
         if (info is not { CanSee: true }) return null;
 
         var history = await logs.GetRollsAsync(campaignId, userId);
-        if (info.IsArchived) return new TableRolls(history, new HashSet<long>());
+        if (info.IsArchived) return new TableRolls(history, new HashSet<long>(), new HashSet<long>());
 
         var reply = await AskAsync<RerollsReply>(new GetRerolls(campaignId));
-        return new TableRolls(history, reply.Allowed);
+        return new TableRolls(history, reply.Allowed, reply.Allowable);
     }
 
     private sealed record Prepared(RollRefusal Refusal, int? Bonus, string? Roller, string? Purpose, string Label);

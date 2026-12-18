@@ -135,12 +135,22 @@ public sealed class TableRollLogTests(PostgresFixture pg) : IAsyncLifetime
             other = await _campaigns.CreateAsync(owner, "Other", "");
         var id = await _repo.AddTableRollAsync(campaign, owner, Result(12), Payload(), "Aria");
 
-        await _repo.UpdateTableRollAsync(id, other, Result(19), Payload());
+        (await _repo.UpdateTableRollAsync(id, other, Result(19), Payload())).Should().BeFalse();
 
         using var _ = pg.Session.RunAsUser(owner);
         var payload = JsonSerializer.Deserialize<RollLogPayload>((await _repo.GetRollsAsync(campaign, owner)).Single().PayloadJson)!;
         payload.Rerolled.Should().BeFalse();
         payload.Total.Should().Be(12 + 7 + 5);
+    }
+
+    [Fact]
+    public async Task Update_says_whether_a_row_changed()
+    {
+        var (owner, campaign) = await SeedAsync();
+        var id = await _repo.AddTableRollAsync(campaign, owner, Result(12), Payload(), "Aria");
+
+        (await _repo.UpdateTableRollAsync(id, campaign, Result(19), Payload())).Should().BeTrue();
+        (await _repo.UpdateTableRollAsync(id + 1000, campaign, Result(19), Payload())).Should().BeFalse();
     }
 
     [Fact]
@@ -151,7 +161,7 @@ public sealed class TableRollLogTests(PostgresFixture pg) : IAsyncLifetime
         using (pg.Session.RunAsUser(owner))
             combat = await _repo.AddCombatAsync(owner, campaign, new CombatLogPayload("Fight", "2024", 1, []), "fight");
 
-        await _repo.UpdateTableRollAsync(combat, campaign, Result(19), Payload());
+        (await _repo.UpdateTableRollAsync(combat, campaign, Result(19), Payload())).Should().BeFalse();
 
         using var _ = pg.Session.RunAsUser(owner);
         var entry = (await _repo.GetByCampaignAsync(campaign, owner)).Single(e => e.Id == combat);

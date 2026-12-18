@@ -40,14 +40,15 @@ public sealed class DiceBoxRulesTests
         DiceBoxRules.IsDm(role).Should().Be(expected);
 
     [Fact]
-    public void Allow_reroll_is_for_the_dms_on_a_players_latest_roll_that_has_no_allowance()
+    public void Allow_reroll_is_for_the_dms_on_the_rolls_the_actor_still_tracks_that_have_no_allowance()
     {
         var older = Entry(1, 10);
         var latest = Entry(2, 10);
         var other = Entry(3, 11);
         var dmRoll = Entry(4, 1, Payload(roller: RollService.DmName) with { HeroId = null });
-        var history = new[] { dmRoll, other, latest, older };
-        var latestIds = DiceBoxRules.LatestPerPlayer(history);
+        var forgotten = Entry(5, 12);
+        var latestIds = (IReadOnlySet<long>)new HashSet<long> { 2, 3 };
+        DiceBoxRules.CanAllow(CampaignRole.Owner, forgotten, latestIds, new HashSet<long>()).Should().BeFalse();
 
         DiceBoxRules.CanAllow(CampaignRole.Owner, latest, latestIds, new HashSet<long>()).Should().BeTrue();
         DiceBoxRules.CanAllow(CampaignRole.CoDm, other, latestIds, new HashSet<long>()).Should().BeTrue();
@@ -317,9 +318,9 @@ public sealed class DiceBoxRulesTests
         var picker = state.Picker;
 
         var first = Entry(1, 10);
-        state.ApplyReload(new TableRolls([first], new HashSet<long> { 1 }));
+        state.ApplyReload(new TableRolls([first], new HashSet<long> { 1 }, new HashSet<long> { 1 }));
         var second = Entry(2, 11);
-        state.ApplyReload(new TableRolls([second, first], new HashSet<long>()));
+        state.ApplyReload(new TableRolls([second, first], new HashSet<long>(), new HashSet<long>()));
 
         state.Picker.Should().BeSameAs(picker);
         state.Picker.Count(20).Should().Be(1);
@@ -337,16 +338,16 @@ public sealed class DiceBoxRulesTests
     public void The_first_load_shows_without_animation_and_a_later_roll_animates()
     {
         var state = new DiceBoxState();
-        state.ApplyReload(new TableRolls([Entry(1, 10)], new HashSet<long>())).Should().BeFalse();
-        state.ApplyReload(new TableRolls([Entry(1, 10)], new HashSet<long>())).Should().BeFalse();
-        state.ApplyReload(new TableRolls([Entry(2, 11), Entry(1, 10)], new HashSet<long>())).Should().BeTrue();
+        state.ApplyReload(new TableRolls([Entry(1, 10)], new HashSet<long>(), new HashSet<long>())).Should().BeFalse();
+        state.ApplyReload(new TableRolls([Entry(1, 10)], new HashSet<long>(), new HashSet<long>())).Should().BeFalse();
+        state.ApplyReload(new TableRolls([Entry(2, 11), Entry(1, 10)], new HashSet<long>(), new HashSet<long>())).Should().BeTrue();
     }
 
     [Fact]
     public void No_access_clears_the_box()
     {
         var state = new DiceBoxState();
-        state.ApplyReload(new TableRolls([Entry(1, 10)], new HashSet<long>()));
+        state.ApplyReload(new TableRolls([Entry(1, 10)], new HashSet<long>(), new HashSet<long>()));
         state.ApplyReload(null).Should().BeFalse();
         state.Newest.Should().BeNull();
         state.History.Should().BeEmpty();

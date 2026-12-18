@@ -34,7 +34,7 @@ public sealed partial class RollsActor : ReceiveActor
         ReceiveAsync<RollDice>(RollAsync);
         Receive<AllowReroll>(Allow);
         ReceiveAsync<Reroll>(RerollAsync);
-        Receive<GetRerolls>(_ => Sender.Tell(new RerollsReply(_allowed.ToHashSet())));
+        Receive<GetRerolls>(_ => Sender.Tell(new RerollsReply(_allowed.ToHashSet(), _again.Keys.ToHashSet())));
     }
 
     private async Task RollAsync(RollDice message)
@@ -52,14 +52,15 @@ public sealed partial class RollsActor : ReceiveActor
             var result = _svc.Dice.Roll(message.Pool);
             var id = await _svc.Logs.AddTableRollAsync(_campaignId, message.Caller.UserId, result, message.Payload, message.Label);
 
-            // Only a player's roll can be rerolled; their newer roll takes the place of the older one.
+            // Only a player's roll can be rerolled; their newer roll takes the place of the older one. A user who now
+            // rolls as a DM has rolled again too, so the old allowance ends.
+            if (_latest.Remove(message.Caller.UserId, out var older))
+            {
+                _allowed.Remove(older);
+                _again.Remove(older);
+            }
             if (message.Caller.Role == CampaignRole.Player)
             {
-                if (_latest.TryGetValue(message.Caller.UserId, out var older))
-                {
-                    _allowed.Remove(older);
-                    _again.Remove(older);
-                }
                 _latest[message.Caller.UserId] = id;
                 _again[id] = (message.Pool, message.Payload);
             }
@@ -113,7 +114,12 @@ public sealed partial class RollsActor : ReceiveActor
             }
 
             var result = _svc.Dice.Roll(again.Pool);
-            await _svc.Logs.UpdateTableRollAsync(message.EntryId, _campaignId, result, again.Payload);
+            // No row changed: the DM deleted the entry meanwhile. Nothing to spend, nothing to announce.
+            if (!await _svc.Logs.UpdateTableRollAsync(message.EntryId, _campaignId, result, again.Payload))
+            {
+                sender.Tell(new RollReply(RollRefusal.NoReroll, null));
+                return;
+            }
 
             // The allowance is spent only once the new result is saved: a failed write leaves it for the next press.
             _allowed.Remove(message.EntryId);

@@ -49,14 +49,15 @@ public sealed class CampaignLogRepository(
 
     /// <summary>Replaces a table roll's result with a reroll's and marks it rerolled; only a <c>Roll</c> entry of that campaign
     /// changes. For the table actor only (system mode); does not announce.</summary>
-    public async Task UpdateTableRollAsync(long entryId, long campaignId, PoolResult result, RollLogPayload payload)
+    public async Task<bool> UpdateTableRollAsync(long entryId, long campaignId, PoolResult result, RollLogPayload payload)
     {
         using var _ = SystemMode();
         await using var db = await dbf.CreateDbContextAsync();
         var json = JsonSerializer.Serialize(WithResult(payload, result, rerolled: true));
-        await db.CampaignLogEntries
+        var changed = await db.CampaignLogEntries
             .Where(x => x.Id == entryId && x.CampaignId == campaignId && x.Kind == CampaignLogKind.Roll)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.PayloadJson, json));
+        return changed > 0;
     }
 
     /// <summary>The campaign's latest rolls, newest first, as the caller (row-level security applies); empty without access.</summary>

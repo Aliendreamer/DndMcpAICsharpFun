@@ -75,21 +75,10 @@ public static class DiceBoxRules
     public static bool IsDmRoll(CampaignLogEntry entry) =>
         PayloadOf(entry) is { HeroId: null, Roller: RollService.DmName };
 
-    /// <summary>The newest roll of each player, from a newest-first history; the DM's own rolls are left out.</summary>
-    public static IReadOnlySet<long> LatestPerPlayer(IReadOnlyList<CampaignLogEntry> newestFirst)
-    {
-        var seen = new HashSet<long>();
-        var latest = new HashSet<long>();
-        foreach (var entry in newestFirst)
-        {
-            if (IsDmRoll(entry) || !seen.Add(entry.UserId)) continue;
-            latest.Add(entry.Id);
-        }
-        return latest;
-    }
-
-    public static bool CanAllow(CampaignRole? role, CampaignLogEntry entry, IReadOnlySet<long> latestIds, IReadOnlySet<long> allowedIds) =>
-        IsDm(role) && latestIds.Contains(entry.Id) && !allowedIds.Contains(entry.Id);
+    /// <summary>The DM may allow a reroll on the entries the table's rolls actor still tracks (<paramref name="allowableIds"/>)
+    /// that have no allowance yet; a roll the actor forgot (restart, idle stop) can no longer be allowed.</summary>
+    public static bool CanAllow(CampaignRole? role, CampaignLogEntry entry, IReadOnlySet<long> allowableIds, IReadOnlySet<long> allowedIds) =>
+        IsDm(role) && allowableIds.Contains(entry.Id) && !allowedIds.Contains(entry.Id);
 
     public static bool CanReroll(long userId, CampaignLogEntry entry, IReadOnlySet<long> allowedIds) =>
         entry.UserId == userId && allowedIds.Contains(entry.Id);
@@ -242,7 +231,7 @@ public sealed class DiceBoxState
 
     public IReadOnlySet<long> Allowed { get; private set; } = new HashSet<long>();
 
-    public IReadOnlySet<long> LatestPerPlayer { get; private set; } = new HashSet<long>();
+    public IReadOnlySet<long> AllowableIds { get; private set; } = new HashSet<long>();
 
     public CampaignLogEntry? Newest => History.Count > 0 ? History[0] : null;
 
@@ -252,7 +241,7 @@ public sealed class DiceBoxState
     {
         History = rolls?.History ?? [];
         Allowed = rolls?.RerollAllowedFor ?? new HashSet<long>();
-        LatestPerPlayer = DiceBoxRules.LatestPerPlayer(History);
+        AllowableIds = rolls?.AllowableIds ?? new HashSet<long>();
         var signature = Newest is { } newest ? DiceBoxRules.Signature(newest) : null;
         // The first read of a page shows the newest roll landed; after that a roll that differs from the one on show plays.
         var animate = _loaded && signature is not null && (_shown is null || DiceBoxRules.ShouldAnimate(_shown, signature));
