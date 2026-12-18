@@ -1,0 +1,13 @@
+namespace DndMcpAICsharpFun.Features.Dice;
+
+public enum RollPurposeKind { Free, Skill, Save, Ability, Initiative, SpellAttack, WeaponAttack, WeaponDamage, Dm }
+
+public enum Ability { Strength, Dexterity, Constitution, Intelligence, Wisdom, Charisma }
+
+/// <summary>What a roll is for. <paramref name="Name"/> is the skill, ability, weapon or DM text.</summary>
+public sealed record RollPurpose(RollPurposeKind Kind, string? Name);
+
+public sealed record WeaponInfo(string Name, string Category, string DamageDice, bool Finesse, bool Ranged);
+
+/// <summary>A bonus with the parts it is made of; <paramref name="Value"/> null means "bonus unknown".</summary>
+public sealed record RollBonus(int? Value, IReadOnlyList<string> Parts);
