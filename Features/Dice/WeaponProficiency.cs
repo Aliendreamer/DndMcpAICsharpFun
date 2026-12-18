@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace DndMcpAICsharpFun.Features.Dice;
 
 public enum ProficiencyMatch { NotProficient, Proficient, Unknown }
@@ -11,10 +13,18 @@ public static class WeaponProficiency
 
     private static readonly string[] ConditionMarkers = [" that ", " with ", " having ", " which ", " property", ",", "("];
 
-    /// <summary>Lower case, no trailing " weapon"/" weapons", singular ("Rapiers" and "Rapier" give the same text).</summary>
+    private const string MarkupStart = "{@";
+
+    private static readonly Regex ItemTag = new(@"\{@item\s+([^|}]*)(?:\|[^}]*)?\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    /// <summary>"{@item name|source|label}" becomes "name"; other markup is left in place.</summary>
+    private static string ResolveItemTags(string text) => ItemTag.Replace(text, m => m.Groups[1].Value.Trim());
+
+    /// <summary>Lower case, item tags replaced by their name, no trailing " weapon"/" weapons", singular
+    /// ("Rapiers" and "Rapier" give the same text).</summary>
     public static string Normalise(string text)
     {
-        var s = text.Trim().ToLowerInvariant();
+        var s = ResolveItemTags(text).Trim().ToLowerInvariant();
         foreach (var suffix in new[] { " weapons", " weapon" })
             if (s.EndsWith(suffix, StringComparison.Ordinal))
             {
@@ -31,8 +41,14 @@ public static class WeaponProficiency
         var name = Normalise(weapon.Name);
         var category = Normalise(weapon.Category);
         var unknown = false;
-        foreach (var entry in stored)
+        foreach (var raw in stored)
         {
+            var entry = ResolveItemTags(raw);
+            if (entry.Contains(MarkupStart, StringComparison.Ordinal))
+            {
+                unknown = true;
+                continue;
+            }
             var padded = " " + entry.Trim().ToLowerInvariant() + " ";
             if (ConditionMarkers.Any(padded.Contains))
             {

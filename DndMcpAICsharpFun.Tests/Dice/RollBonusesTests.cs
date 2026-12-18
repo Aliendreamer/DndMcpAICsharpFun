@@ -143,6 +143,32 @@ public sealed class RollBonusesTests
         WeaponProficiency.Check(["Any weapon with the reach property"], w).Should().Be(ProficiencyMatch.Unknown);
     }
 
+    [Theory]
+    [InlineData("{@item Shortsword|phb|shortswords}")]
+    [InlineData("{@item shortsword|phb|shortswords}")]
+    [InlineData("{@ITEM Shortsword|PHB}")]
+    [InlineData("{@item Shortsword}")]
+    public void Item_tag_as_stored_names_its_weapon(string stored)
+    {
+        var w = new WeaponInfo("Shortsword", "Martial", "1d6", true, false);
+        WeaponProficiency.Check([stored], w).Should().Be(ProficiencyMatch.Proficient);
+        WeaponProficiency.Check([stored], new WeaponInfo("Rapier", "Martial", "1d8", true, false)).Should().Be(ProficiencyMatch.NotProficient);
+    }
+
+    [Fact]
+    public void Item_tag_inside_a_longer_phrase_is_read()
+    {
+        WeaponProficiency.Normalise("Proficient with {@item Shortsword|phb|shortswords}").Should().Be("proficient with shortsword");
+    }
+
+    [Fact]
+    public void Other_markup_is_unreadable_so_unknown()
+    {
+        var w = new WeaponInfo("Rapier", "Martial", "1d8", true, false);
+        WeaponProficiency.Check(["{@filter martial weapons|items|type=martial weapon}"], w).Should().Be(ProficiencyMatch.Unknown);
+        WeaponProficiency.Check(["{@item Shortsword|phb} {@spell fire}"], w).Should().Be(ProficiencyMatch.Unknown);
+    }
+
     [Fact]
     public void Normalise_strips_case_weapon_word_and_plural()
     {
