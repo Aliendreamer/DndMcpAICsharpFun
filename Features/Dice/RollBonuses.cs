@@ -118,9 +118,26 @@ public static class RollBonuses
         return new RollBonus(total, parts);
     }
 
+    // Things that change a save, an attack or damage that these rules do not count yet. When a hero has one, the bonus
+    // is "unknown" rather than a wrong number (never guess). Matched by the start of the name: "Resilient (Wisdom)".
+    private static readonly string[] UncountedSaveFeatures =
+        ["Aura of Protection", "Resilient", "Diamond Soul", "Disciplined Survivor", "Slippery Mind"];
+    private static readonly string[] UncountedSaveItems = ["Cloak of Protection", "Ring of Protection"];
+    private const string Archery = "Archery";
+    private const string Dueling = "Dueling";
+
+    private static bool StartsWithAny(IEnumerable<string> names, string[] prefixes) =>
+        names.Any(n => prefixes.Any(p => n.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
+
+    private static bool HasFeature(CharacterSheet sheet, string name) =>
+        sheet.Features.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
+
     private static RollBonus SaveBonus(CharacterSheet sheet, string? name)
     {
         if (!TryAbility(name, out var ability))
+            return Unknown;
+        if (StartsWithAny(sheet.Features.Select(f => f.Name), UncountedSaveFeatures)
+            || StartsWithAny(sheet.AttunedItems, UncountedSaveItems))
             return Unknown;
         var profs = SavingThrowProficiencies.For(sheet.Class);
         if (profs is null)
@@ -147,7 +164,7 @@ public static class RollBonuses
             return Unknown;
         var ability = WeaponAbility(sheet, weapon);
         var proficiency = WeaponProficiency.Check(sheet.WeaponProficiencies, weapon);
-        if (proficiency == ProficiencyMatch.Unknown)
+        if (proficiency == ProficiencyMatch.Unknown || weapon.Ranged && HasFeature(sheet, Archery))
             return Unknown;
         var parts = new List<string> { AbilityPart(sheet, ability) };
         var total = Mod(sheet, ability);
@@ -162,7 +179,8 @@ public static class RollBonuses
 
     private static RollBonus WeaponDamage(CharacterSheet sheet, WeaponInfo? weapon)
     {
-        if (weapon is null)
+        // Dueling's +2 depends on what the other hand holds, which the sheet does not say.
+        if (weapon is null || !weapon.Ranged && HasFeature(sheet, Dueling))
             return Unknown;
         var ability = WeaponAbility(sheet, weapon);
         var parts = new List<string> { AbilityPart(sheet, ability) };

@@ -289,6 +289,62 @@ public sealed class RollBonusesTests
         RollBonuses.For(s, DndVersion.Edition2014, Attack("Longbow"), w).Value.Should().Be(3);
     }
 
+    [Theory]
+    [InlineData("Aura of Protection")]
+    [InlineData("Resilient (Constitution)")]
+    [InlineData("Diamond Soul")]
+    [InlineData("Disciplined Survivor")]
+    [InlineData("Slippery Mind")]
+    public void A_save_feature_the_app_does_not_count_makes_saves_unknown(string feature)
+    {
+        var s = Sheet();
+        s.Features.Add(new CharacterFeature { Name = feature });
+        var save = RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Wisdom"), null);
+        save.Value.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("Cloak of Protection")]
+    [InlineData("Ring of Protection")]
+    public void A_save_item_the_app_does_not_count_makes_saves_unknown(string item)
+    {
+        var s = Sheet();
+        s.AttunedItems.Add(item);
+        RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Wisdom"), null).Value.Should().BeNull();
+    }
+
+    [Fact]
+    public void Archery_makes_a_ranged_attack_unknown_but_not_a_melee_one()
+    {
+        var s = Sheet();
+        s.WeaponProficiencies.Add("Martial weapons");
+        s.WeaponProficiencies.Add("Simple weapons");
+        s.Features.Add(new CharacterFeature { Name = "Archery" });
+        var bow = new WeaponInfo("Longbow", "Martial", "1d8", false, true);
+        var sword = new WeaponInfo("Longsword", "Martial", "1d8", false, false);
+        RollBonuses.For(s, DndVersion.Edition2014, Attack("Longbow"), bow).Value.Should().BeNull();
+        RollBonuses.For(s, DndVersion.Edition2014, Attack("Longsword"), sword).Value.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Dueling_makes_melee_damage_unknown_but_not_ranged_damage()
+    {
+        var s = Sheet();
+        s.Features.Add(new CharacterFeature { Name = "Dueling" });
+        var sword = new WeaponInfo("Longsword", "Martial", "1d8", false, false);
+        var bow = new WeaponInfo("Longbow", "Martial", "1d8", false, true);
+        RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.WeaponDamage, "Longsword"), sword).Value.Should().BeNull();
+        RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.WeaponDamage, "Longbow"), bow).Value.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void A_plain_save_still_has_a_bonus()
+    {
+        var s = Sheet();
+        s.Features.Add(new CharacterFeature { Name = "Sneak Attack" });
+        RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Dexterity"), null).Value.Should().NotBeNull();
+    }
+
     [Fact]
     public void Melee_uses_strength()
     {
