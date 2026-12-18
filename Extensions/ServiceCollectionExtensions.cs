@@ -401,6 +401,17 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<IRandomSource, CryptoRandomSource>();
         services.AddScoped<DiceRoller>();
 
+        // AddCombat calls this too: the named cache is added once.
+        if (services.All(d => d.ServiceType != typeof(WeaponLookup)))
+        {
+            services.AddFusionCache(WeaponLookup.CacheName)
+                .WithDefaultEntryOptions(o => o.Duration = WeaponLookup.CacheDuration);
+            // Scoped: it reads the scoped retrieval service; the cache itself is a shared singleton.
+            services.AddScoped(sp => new WeaponLookup(
+                sp.GetRequiredService<DndMcpAICsharpFun.Features.Retrieval.Entities.IEntityRetrievalService>(),
+                sp.GetRequiredService<ZiggyCreatures.Caching.Fusion.IFusionCacheProvider>().GetCache(WeaponLookup.CacheName)));
+        }
+
         return services;
     }
 
