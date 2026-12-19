@@ -88,6 +88,13 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         await db.SaveChangesAsync(Ct);
     }
 
+    private async Task SeedViews(long adminId, long targetId)
+    {
+        await using var db = pg.NewContext();
+        db.ViewAsSessions.Add(new ViewAsSession { AdminUserId = adminId, TargetUserId = targetId, StartedAt = _clock.GetUtcNow() });
+        await db.SaveChangesAsync(Ct);
+    }
+
     private static async Task<int[]> Counts(AppDbContext db, long userId) =>
     [
         await db.Campaigns.CountAsync(x => x.UserId == userId),
@@ -108,6 +115,23 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
     ];
 
     [Fact]
+    public async Task Purge_removes_view_records_on_either_side()
+    {
+        var a = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        var b = await _repo.CreateLinkedAsync("kc-b", "bob", null, Ct);
+        var c = await _repo.CreateLinkedAsync("kc-c", "carol", null, Ct);
+        await SeedViews(a, b);
+        await SeedViews(b, a);
+        await SeedViews(b, c);
+
+        (await _svc.PurgeAsync(a, Ct)).Should().BeTrue();
+
+        await using var db = pg.NewContext();
+        var left = await db.ViewAsSessions.ToListAsync(Ct);
+        left.Should().ContainSingle().Which.Should().Match<ViewAsSession>(v => v.AdminUserId == b && v.TargetUserId == c);
+    }
+
+    [Fact]
     public async Task Purge_removes_all_owned_rows_and_keycloak_account()
     {
         var a = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
@@ -119,8 +143,8 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         bBefore.Should().OnlyContain(c => c > 0, "every kind of row is seeded for B");
         var aBefore = await Counts(db, a);
         aBefore.Should().OnlyContain(c => c > 0, "every kind of row is seeded for A");
-        (aBefore.Length + 1).Should().Be(UserPurgeService.CoveredEntityTypes.Count,
-            "Counts covers every covered type except the user row itself");
+        (aBefore.Length + 2).Should().Be(UserPurgeService.CoveredEntityTypes.Count,
+            "Counts covers every covered type except the user row itself and the view records (own test: both sides)");
 
         var purged = await _svc.PurgeAsync(a, Ct);
 

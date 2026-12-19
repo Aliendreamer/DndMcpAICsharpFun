@@ -55,7 +55,8 @@ public sealed class ReadOnlySessionTests(PostgresFixture pg) : IAsyncLifetime
 
         var act = () => InsertNoteAsync(campaign);
 
-        await act.Should().ThrowAsync<LookOnlyException>();
+        var thrown = await act.Should().ThrowAsync<LookOnlyException>();
+        thrown.Which.InnerException.Should().BeOfType<Npgsql.PostgresException>("the original database refusal is kept");
         (await NoteCountAsync()).Should().Be(0);
     }
 
@@ -134,7 +135,6 @@ public sealed class ReadOnlySessionTests(PostgresFixture pg) : IAsyncLifetime
             .Select(f => Path.GetRelativePath(root!, f).Replace('\\', '/'))
             .ToList();
 
-        // Task 2 adds the view-end repository, which then makes this exactly one hit.
-        hits.Should().OnlyContain(f => f == "Features/Auth/ViewAs/ViewAsRepository.cs");
+        hits.Should().Equal("Features/Auth/ViewAs/ViewAsRepository.cs");
     }
 }

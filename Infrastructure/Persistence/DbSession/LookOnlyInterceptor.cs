@@ -28,7 +28,7 @@ public sealed class LookOnlyCommandInterceptor : DbCommandInterceptor
     private static void Rethrow(Exception exception)
     {
         if (exception is PostgresException { SqlState: ReadOnlySqlTransaction })
-            throw new LookOnlyException();
+            throw new LookOnlyException(exception);
     }
 }
 

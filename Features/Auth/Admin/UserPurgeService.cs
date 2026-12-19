@@ -42,6 +42,7 @@ public sealed class UserPurgeService(
         // Removed through the FK cascade from the user row.
         typeof(McpApiKey),
         typeof(BookReadingPosition),
+        typeof(ViewAsSession), // admin or target; both foreign keys cascade
         // No UserId of their own: removed through their owner (combat, bastion or hero).
         typeof(Combatant),
         typeof(BastionTurn),

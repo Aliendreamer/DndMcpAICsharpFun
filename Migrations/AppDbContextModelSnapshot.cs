@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217142145_FightPlayerFields";
+    public override string LastMigrationId => "20261219111623_ViewAsSessions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -884,6 +884,44 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Users");
             });
 
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.ViewAsSession", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<long>("AdminUserId")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("EndReason")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<DateTimeOffset?>("EndedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("NoticeDismissedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("TargetUserId")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AdminUserId");
+
+                b.HasIndex("StartedAt");
+
+                b.HasIndex("TargetUserId", "StartedAt");
+
+                b.ToTable("ViewAsSessions");
+            });
+
         modelBuilder.Entity("DndMcpAICsharpFun.Features.Combat.Combat", b =>
             {
                 var id = b.Property<long>("Id")
@@ -1170,6 +1208,21 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("DndMcpAICsharpFun.Domain.User", null)
                     .WithMany()
                     .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.ViewAsSession", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.User", null)
+                    .WithMany()
+                    .HasForeignKey("AdminUserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("DndMcpAICsharpFun.Domain.User", null)
+                    .WithMany()
+                    .HasForeignKey("TargetUserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

@@ -40,6 +40,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Bastion> Bastions => Set<Bastion>();
     public DbSet<BastionHero> BastionHeroes => Set<BastionHero>();
     public DbSet<BastionTurn> BastionTurns => Set<BastionTurn>();
+    public DbSet<ViewAsSession> ViewAsSessions => Set<ViewAsSession>();
     public DbSet<DndMcpAICsharpFun.Features.Eval.EvalRun> EvalRuns => Set<DndMcpAICsharpFun.Features.Eval.EvalRun>();
     public DbSet<DndMcpAICsharpFun.Features.Eval.EvalCaseResult> EvalCaseResults => Set<DndMcpAICsharpFun.Features.Eval.EvalCaseResult>();
 
@@ -82,6 +83,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(k => k.KeyHash).IsRequired().HasMaxLength(64);
             e.Property(k => k.Prefix).IsRequired().HasMaxLength(16);
             e.HasOne<User>().WithMany().HasForeignKey(k => k.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ViewAsSession>(e =>
+        {
+            e.HasIndex(v => new { v.TargetUserId, v.StartedAt });
+            e.HasIndex(v => v.StartedAt);
+            e.Property(v => v.EndReason).HasConversion<string>().HasMaxLength(16);
+            e.HasOne<User>().WithMany().HasForeignKey(v => v.AdminUserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(v => v.TargetUserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<BookReadingPosition>(e =>
