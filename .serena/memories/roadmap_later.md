@@ -218,6 +218,20 @@ a modifier that depends on things the app does not track. Add that state so thes
 Code: `Features/Dice/RollBonuses.cs` (`UncountedSaveFeatures`, `Dueling`). Already counted: Archery, Diamond
 Soul/Disciplined Survivor, Resilient (from level history), save items, Slippery Mind. Remaining two need new table
 state — brainstorm first.
+
+0v. LANGFUSE — LLM TRACE VIEWER (owner, 2026-12-19): add Langfuse, a recorder + web UI for LLM apps ("the browser's
+Network tab, but for what the model was asked and what it did"). One trace per chat question, e.g.:
+  Trace "Can a wizard cast Fireball as a bonus action?" 2.4s
+  ├─ Qdrant search 0.1s → 5 chunks (PHB p.241, p.202 …)   ← which text it retrieved
+  ├─ LLM call #1 (Ministral) 0.9s → tool call lookup_spell("Fireball")  (full prompt · output · tokens in/out)
+  ├─ Tool lookup_spell 0.05s → {casting_time: "1 action", …}
+  └─ LLM call #2 (Ministral) 1.3s → "No. Fireball takes an action …"
+Starting point: the app already sends OTel GenAI traces (chat, tools, embeddings) to the PCC collector → Tempo
+(meai-adoption, 2026-12-06), and Langfuse accepts OTLP, so this may be mostly a second collector exporter plus a
+self-hosted Langfuse in the PCC stack (it needs its own Postgres/ClickHouse/Redis/S3-style store — check weight).
+Brainstorm first: self-hosted vs cloud (privacy: prompts hold users' heroes/notes), whether to record full prompt
+text (OTel sensitive-data switch), Qdrant retrieval spans (may need our own span), eval runs as traces/datasets,
+retention. Own change.
 0t BRAINSTORM 2026-12-15, OWNER DECIDED:
 - Players get a read-only fight view: round, order, conditions, heroes' real HP, monsters' rough state only; plus a DM
   checkbox to show everything (monster HP/AC).
