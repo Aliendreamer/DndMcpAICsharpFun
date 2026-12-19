@@ -213,8 +213,9 @@ while a fight runs, rows synced in the background; no new SQL functions; live br
 that need the DM's OK: NEXT. Live admin job progress is in none of the parts.
 13 UPDATE 2026-12-19: part 3 ✅ DONE, archived `table-dice-box` (shared dice box, DM-allowed rerolls, live-checked).
 LEFT (checked 2026-12-19): (a) live BOOK job progress — eval already pushes via Eval.Changed to every admin; Admin ▸ Books
-"Render all" polls every 2 s only on the starting page, ingest/extract statuses need a reload; (b) a browser click-through of
-the live fight view (owed since 2026-12-18).
+"Render all" polls every 2 s only on the starting page, ingest/extract statuses need a reload; (b) ✅ DONE 2026-12-19 browser click-through of the live
+fight view: start/add/hit/show-all/end all reach the player live; hidden fighter absent, monster HP shown as
+Unhurt/Bloodied, players-only name used, numbers only with "Show players everything".
 
 14. TABLE STATE FOR ROLL BONUSES (owner, 2026-12-19): the dice box says "bonus unknown" (never guess) when a hero has
 a modifier that depends on things the app does not track. Add that state so these count properly:
