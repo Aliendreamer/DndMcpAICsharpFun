@@ -64,7 +64,8 @@ public sealed class ViewAsRepository(
         var now = clock.GetUtcNow();
         await db.ViewAsSessions.Where(v => v.Id == viewId && v.EndedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(v => v.EndedAt, now).SetProperty(v => v.EndReason, reason), ct);
-        await cache.RemoveAsync(OpenKey(viewId), token: ct);
+        // Not ct: once the row is ended, the cached "open" answer must go even if the caller has given up.
+        await cache.RemoveAsync(OpenKey(viewId), token: CancellationToken.None);
     }
 
     /// <summary>The latest views, newest first. Only admins see rows (row-level security).</summary>
