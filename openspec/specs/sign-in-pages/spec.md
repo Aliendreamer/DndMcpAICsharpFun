@@ -66,3 +66,11 @@ The `Dnd` realm SHALL keep "Forgot password?" on the sign-in page. The reset ema
 
 - **WHEN** a user clicks "Forgot password?", enters their email, and follows the link from Mailpit
 - **THEN** they set a new password on a themed page and land in the app signed in, with no profile form
+
+### Requirement: The set-password email leads back to the app
+The admin's set-password email SHALL carry the client `dnd-web` and the return address `Keycloak:AppBaseUrl`, which defaults to `http://localhost:5101/` and is `http://dnd.pcc.localhost/` in compose. After setting a password from it, the user SHALL have a way back to the app.
+
+#### Scenario: Back to the app
+
+- **WHEN** a new user sets their password from the admin's email
+- **THEN** Keycloak's page offers a link back to the app, or goes there directly, at `Keycloak:AppBaseUrl`
