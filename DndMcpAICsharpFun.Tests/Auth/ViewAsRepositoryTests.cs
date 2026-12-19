@@ -129,9 +129,23 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 
         notice.Should().BeCloseTo(DateTimeOffset.UtcNow - TimeSpan.FromDays(1), TimeSpan.FromMinutes(1));
 
-        await _repo.DismissNoticesAsync(Ct);
+        await _repo.DismissNoticesAsync(notice!.Value, Ct);
 
         (await _repo.PendingNoticeAsync(Ct)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Dismissing_covers_only_the_date_shown()
+    {
+        await SeedAsync(PlayerId, TimeSpan.FromDays(3), ViewEndReason.Exit);
+        using var scope = pg.Session.RunAsUser(PlayerId);
+        var shown = (await _repo.PendingNoticeAsync(Ct))!.Value;
+
+        // A view that finished after the notice was shown, and so was never seen.
+        await SeedAsync(PlayerId, TimeSpan.FromDays(1), ViewEndReason.Exit);
+        await _repo.DismissNoticesAsync(shown, Ct);
+
+        (await _repo.PendingNoticeAsync(Ct)).Should().BeCloseTo(DateTimeOffset.UtcNow - TimeSpan.FromDays(1), TimeSpan.FromMinutes(1));
     }
 
     [Fact]
@@ -164,7 +178,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         using var scope = pg.Session.RunAsUser(PlayerId);
 
         (await _repo.PendingNoticeAsync(Ct)).Should().BeNull();
-        await _repo.DismissNoticesAsync(Ct);
+        await _repo.DismissNoticesAsync(DateTimeOffset.UtcNow, Ct);
         await using var db = pg.NewContext();
         (await db.ViewAsSessions.SingleAsync(Ct)).NoticeDismissedAt.Should().BeNull("a running view is not dismissed early");
     }

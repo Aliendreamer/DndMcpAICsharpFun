@@ -29,9 +29,11 @@
 
     private async Task DismissAsync()
     {
+        if (_at is not { } shown) return;
         try
         {
-            await Views.DismissNoticesAsync(CancellationToken.None);
+            // only what the user saw: a view that finished after this date stays pending
+            await Views.DismissNoticesAsync(shown, CancellationToken.None);
             _at = null;
         }
         catch (Exception ex)

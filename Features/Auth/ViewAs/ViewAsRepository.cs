@@ -99,10 +99,13 @@ public sealed class ViewAsRepository(
         return (await db.Database.SqlQuery<DateTimeOffset?>($"SELECT app_view_notice() AS \"Value\"").ToListAsync(ct)).Single();
     }
 
-    /// <summary>Marks every finished view of the current user as seen.</summary>
-    public async Task DismissNoticesAsync(CancellationToken ct)
+    /// <summary>
+    /// Marks the current user's finished views that started on or before <paramref name="shown"/> (the date the notice
+    /// showed) as seen; a view that finished after that stays pending.
+    /// </summary>
+    public async Task DismissNoticesAsync(DateTimeOffset shown, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
-        await db.Database.ExecuteSqlAsync($"SELECT app_dismiss_view_notices()", ct);
+        await db.Database.ExecuteSqlAsync($"SELECT app_dismiss_view_notices({shown.ToUniversalTime()})", ct);
     }
 }
