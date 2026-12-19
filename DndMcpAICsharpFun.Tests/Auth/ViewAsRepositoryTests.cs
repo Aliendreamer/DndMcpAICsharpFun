@@ -73,6 +73,47 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_target_cannot_read_their_own_view_records()
+    {
+        await SeedAsync(PlayerId, TimeSpan.FromMinutes(1), ViewEndReason.Exit);
+        using var scope = pg.Session.RunAsUser(PlayerId);
+        await using var db = new TestDb(pg).CreateDbContext();
+
+        (await db.ViewAsSessions.CountAsync(Ct)).Should().Be(0);
+        (await _repo.RecentAsync(20, Ct)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_admin_cannot_insert_a_record_for_another_admin()
+    {
+        using var scope = pg.Session.RunAsUser(AdminId, isAdmin: true);
+
+        var act = () => _repo.StartAsync(OtherId, PlayerId, Ct);
+
+        await act.Should().ThrowAsync<DbUpdateException>();
+        await using var db = pg.NewContext();
+        (await db.ViewAsSessions.CountAsync(Ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_direct_update_outside_system_mode_changes_nothing()
+    {
+        var id = await SeedAsync(PlayerId, TimeSpan.FromMinutes(1));
+
+        foreach (var (user, isAdmin) in new[] { (AdminId, true), (PlayerId, false) })
+        {
+            using var scope = pg.Session.RunAsUser(user, isAdmin);
+            await using var db = new TestDb(pg).CreateDbContext();
+            var changed = await db.ViewAsSessions.Where(v => v.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.EndReason, ViewEndReason.Exit), Ct);
+            changed.Should().Be(0, $"user {user} is not in system mode");
+        }
+
+        await using var owner = pg.NewContext();
+        (await owner.ViewAsSessions.SingleAsync(Ct)).EndReason.Should().BeNull();
+    }
+
+    [Fact]
     public async Task A_player_cannot_insert_a_view_record()
     {
         using var scope = pg.Session.RunAsUser(OtherId);
