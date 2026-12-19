@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using Xunit;
 
@@ -118,6 +119,34 @@ public sealed class ReadOnlySessionTests(PostgresFixture pg) : IAsyncLifetime
             await InsertNoteAsync(campaign);
 
         (await NoteCountAsync()).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_user_scope_inside_a_read_only_session_stays_read_only()
+    {
+        var session = new DbSessionContext(NullLogger<DbSessionContext>.Instance);
+        using (session.RunAsUser(OwnerId, readOnly: true))
+        {
+            using (session.RunAsUser(InviteeId, isAdmin: false))
+                session.IsReadOnly.Should().BeTrue();
+            session.IsReadOnly.Should().BeTrue();
+        }
+        using (session.RunAsUser(OwnerId))
+            session.IsReadOnly.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_nested_user_scope_inside_a_read_only_session_cannot_insert()
+    {
+        // The live access check runs RunAsUser inside the circuit's (possibly read-only) scope.
+        var campaign = await pg.CampaignAsync(OwnerId);
+        using var scope = pg.Session.RunAsUser(OwnerId, readOnly: true);
+        using (pg.Session.RunAsUser(OwnerId))
+        {
+            var act = () => InsertNoteAsync(campaign);
+            await act.Should().ThrowAsync<LookOnlyException>();
+        }
+        (await NoteCountAsync()).Should().Be(0);
     }
 
     [Fact]

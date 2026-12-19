@@ -19,8 +19,9 @@ public sealed partial class DbSessionContext(ILogger<DbSessionContext> log)
     /// <summary>True while the session is look-only: the database refuses every change.</summary>
     public bool IsReadOnly => Current?.ReadOnly == true;
 
+    /// <remarks>Keeps the current read-only flag, as <see cref="EnterSystemMode"/> does: a scope inside a view cannot write.</remarks>
     public IDisposable RunAsUser(long userId, bool isAdmin = false, bool readOnly = false) =>
-        Push(new DbSessionState(userId, isAdmin, DbSessionMode.User, readOnly));
+        Push(new DbSessionState(userId, isAdmin, DbSessionMode.User, readOnly || IsReadOnly));
 
     /// <summary>Background work only: policies allow system mode. Named and logged, never a default.</summary>
     /// <remarks>
