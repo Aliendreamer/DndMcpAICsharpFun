@@ -25,12 +25,20 @@ public sealed partial class ViewAsEndpoints
         target.Id != adminId && target.Status != UserStatus.Deleted && !string.IsNullOrWhiteSpace(target.KeycloakSubject);
 
     public static async Task<IResult> StartAsync(
-        long userId, HttpContext ctx, UserRepository users, ViewAsRepository views, TimeProvider clock,
+        long userId, HttpContext ctx, IAntiforgery antiforgery, UserRepository users, ViewAsRepository views, TimeProvider clock,
         ILogger<ViewAsEndpoints> log)
     {
-        if (ViewingPrincipal.IsView(ctx.User) ||
-            !long.TryParse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), NumberStyles.None, CultureInfo.InvariantCulture, out var adminId))
+        if (!await TokenIsValidAsync(antiforgery, ctx)) return Results.BadRequest();
+        if (!long.TryParse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), NumberStyles.None, CultureInfo.InvariantCulture, out var adminId))
+        {
+            LogNoAdminId(log, userId);
             return SeeOther(StartRefusedPath);
+        }
+        if (ViewingPrincipal.IsView(ctx.User))
+        {
+            LogAlreadyViewing(log, adminId, userId);
+            return SeeOther(StartRefusedPath);
+        }
 
         var target = await users.GetAsync(userId, ctx.RequestAborted);
         if (target is null || !CanView(target, adminId))
@@ -41,16 +49,26 @@ public sealed partial class ViewAsEndpoints
 
         var viewId = await views.StartAsync(adminId, target.Id, ctx.RequestAborted);
         var until = clock.GetUtcNow() + ViewAsLimits.Limit;
-        await ctx.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            ViewingPrincipal.Create(target, adminId, viewId, until),
-            new AuthenticationProperties { ExpiresUtc = until, IsPersistent = false });
+        try
+        {
+            await ctx.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                ViewingPrincipal.Create(target, adminId, viewId, until),
+                new AuthenticationProperties { ExpiresUtc = until, IsPersistent = false });
+        }
+        catch
+        {
+            // No cookie was issued, so do not leave an open record behind.
+            await views.EndAsync(viewId, ViewEndReason.Ended, CancellationToken.None);
+            throw;
+        }
         LogStarted(log, adminId, target.Id, viewId);
         return SeeOther(StartedPath);
     }
 
-    public static async Task<IResult> ExitAsync(HttpContext ctx, ViewAsRepository views, ILogger<ViewAsEndpoints> log)
+    public static async Task<IResult> ExitAsync(HttpContext ctx, IAntiforgery antiforgery, ViewAsRepository views, ILogger<ViewAsEndpoints> log)
     {
+        if (!await TokenIsValidAsync(antiforgery, ctx)) return Results.BadRequest();
         if (ViewingPrincipal.IsView(ctx.User))
         {
             var view = ViewingPrincipal.Read(ctx.User);
@@ -79,6 +97,23 @@ public sealed partial class ViewAsEndpoints
         return app;
     }
 
+    /// <summary>
+    /// <c>UseAntiforgery</c> only records the result for form-bound endpoints, so these handlers check the token themselves
+    /// before doing anything else.
+    /// </summary>
+    private static async Task<bool> TokenIsValidAsync(IAntiforgery antiforgery, HttpContext ctx)
+    {
+        try
+        {
+            await antiforgery.ValidateRequestAsync(ctx);
+            return true;
+        }
+        catch (AntiforgeryValidationException)
+        {
+            return false;
+        }
+    }
+
     private static SeeOtherResult SeeOther(string location) => new(location);
 
     private sealed record SeeOtherResult(string Location) : IResult
@@ -96,6 +131,12 @@ public sealed partial class ViewAsEndpoints
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} was refused a view of user {TargetId}")]
     private static partial void LogRefused(ILogger logger, long adminId, long targetId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A view of user {TargetId} was refused: the signed-in user has no usable id")]
+    private static partial void LogNoAdminId(ILogger logger, long targetId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "User {AdminId} is already in a look-only view and was refused a view of user {TargetId}")]
+    private static partial void LogAlreadyViewing(ILogger logger, long adminId, long targetId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} ended look-only view {ViewId}: {Reason}")]
     private static partial void LogEnded(ILogger logger, long adminId, long viewId, ViewEndReason reason);

@@ -5,6 +5,8 @@ using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Infrastructure.Postgres;
 
+using ZiggyCreatures.Caching.Fusion;
+
 namespace DndMcpAICsharpFun.Extensions;
 
 internal static class DatabaseExtensions
@@ -23,7 +25,11 @@ internal static class DatabaseExtensions
         services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.Members.CampaignMemberService>();
         services.AddSingleton<HeroRepository>();
         services.AddSingleton<McpApiKeyRepository>();
-        services.AddSingleton<DndMcpAICsharpFun.Features.Auth.ViewAs.ViewAsRepository>();
+        services.AddFusionCache(DndMcpAICsharpFun.Features.Auth.ViewAs.ViewAsRepository.CacheName)
+            .WithDefaultEntryOptions(o => o.Duration = TimeSpan.FromSeconds(30));
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<DndMcpAICsharpFun.Features.Auth.ViewAs.ViewAsRepository>(
+            sp, sp.GetRequiredService<IFusionCacheProvider>()
+                .GetCache(DndMcpAICsharpFun.Features.Auth.ViewAs.ViewAsRepository.CacheName)));
         services.AddSingleton<DndMcpAICsharpFun.Features.Eval.EvalRunRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.PopularBuilds.PopularBuildRepository>();
         // Scoped: the pick validator reads the scoped IClassDataSource.

@@ -13,6 +13,9 @@ public static class DbSessionSettings
     /// <summary>The system-mode reason of the code that ends a view; the only caller allowed to write inside a view.</summary>
     public const string ViewEndReason = "view-as-end";
 
+    /// <summary>The system-mode reason of the read that asks whether a view's record is still open.</summary>
+    public const string ViewCheckReason = "view-as-check";
+
     public static string OnOff(bool value) => value ? "on" : "off";
 
     public static string ModeValue(DbSessionMode mode) => mode switch

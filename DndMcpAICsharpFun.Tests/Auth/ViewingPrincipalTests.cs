@@ -10,6 +10,8 @@ using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.Extensions.Time.Testing;
 
+using ZiggyCreatures.Caching.Fusion;
+
 namespace DndMcpAICsharpFun.Tests.Auth;
 
 [Collection("postgres")]
@@ -65,49 +67,81 @@ public sealed class ViewingPrincipalTests(PostgresFixture pg) : IAsyncLifetime
         ViewingPrincipal.Read(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "5")], "x")))
             .Should().BeNull();
 
-    private ViewInfo View(DateTimeOffset until) => new(1, 7, until);
+    private readonly ViewAsRepository _views = new(
+        new TestDb(pg), pg.Session, new FakeTimeProvider(Start), new FusionCache(new FusionCacheOptions()));
+
+    /// <summary>An admin, a target and an open record between them (owner login), and the view the cookie would carry.</summary>
+    private async Task<(ViewInfo View, long Admin, long Target)> OpenViewAsync(DateTimeOffset? until = null)
+    {
+        var admin = await _users.CreateLinkedAsync("s-admin", "alice", null, Ct);
+        var target = await _users.CreateLinkedAsync("s1", "bob", null, Ct);
+        await using var db = pg.NewContext();
+        var row = new ViewAsSession { AdminUserId = admin, TargetUserId = target, StartedAt = Start };
+        db.ViewAsSessions.Add(row);
+        await db.SaveChangesAsync(Ct);
+        return (new ViewInfo(admin, row.Id, until ?? Start + ViewAsLimits.Limit), admin, target);
+    }
+
+    private Task<ViewCheck> CheckAsync(ViewInfo view, long target) =>
+        ViewingPrincipal.CheckAsync(view, target, _users, _status, _views, _clock.GetUtcNow(), Ct);
 
     [Fact]
     public async Task Check_ok_for_a_disabled_target()
     {
-        var id = await _users.CreateLinkedAsync("s1", "bob", null, Ct);
+        var (view, _, id) = await OpenViewAsync();
         await _users.SetStatusAsync(id, UserStatus.Disabled, null, null, Ct);
         _status.Inactive.Add(id);
 
-        (await ViewingPrincipal.CheckAsync(View(Start + ViewAsLimits.Limit), id, _users, _status, _clock.GetUtcNow(), Ct))
-            .Should().Be(ViewCheck.Ok);
+        (await CheckAsync(view, id)).Should().Be(ViewCheck.Ok);
     }
 
     [Fact]
     public async Task Check_time_limit_after_30_minutes()
     {
-        var id = await _users.CreateLinkedAsync("s1", "bob", null, Ct);
-        var view = View(Start + ViewAsLimits.Limit);
+        var (view, _, id) = await OpenViewAsync();
 
         _clock.Advance(ViewAsLimits.Limit - TimeSpan.FromSeconds(1));
-        (await ViewingPrincipal.CheckAsync(view, id, _users, _status, _clock.GetUtcNow(), Ct)).Should().Be(ViewCheck.Ok);
+        (await CheckAsync(view, id)).Should().Be(ViewCheck.Ok);
 
         _clock.Advance(TimeSpan.FromSeconds(1));
-        (await ViewingPrincipal.CheckAsync(view, id, _users, _status, _clock.GetUtcNow(), Ct)).Should().Be(ViewCheck.TimeLimit);
+        (await CheckAsync(view, id)).Should().Be(ViewCheck.TimeLimit);
     }
 
     [Fact]
     public async Task Check_admin_inactive()
     {
-        var id = await _users.CreateLinkedAsync("s1", "bob", null, Ct);
-        _status.Inactive.Add(1);
+        var (view, admin, id) = await OpenViewAsync();
+        _status.Inactive.Add(admin);
 
-        (await ViewingPrincipal.CheckAsync(View(Start + ViewAsLimits.Limit), id, _users, _status, _clock.GetUtcNow(), Ct))
-            .Should().Be(ViewCheck.AdminInactive);
+        (await CheckAsync(view, id)).Should().Be(ViewCheck.AdminInactive);
     }
 
     [Fact]
     public async Task Check_target_deleted()
     {
-        var id = await _users.CreateLinkedAsync("s1", "bob", null, Ct);
+        var (view, _, id) = await OpenViewAsync();
         await _users.SetStatusAsync(id, UserStatus.Deleted, null, null, Ct);
 
-        (await ViewingPrincipal.CheckAsync(View(Start + ViewAsLimits.Limit), id, _users, _status, _clock.GetUtcNow(), Ct))
-            .Should().Be(ViewCheck.TargetDeleted);
+        (await CheckAsync(view, id)).Should().Be(ViewCheck.TargetDeleted);
+    }
+
+    [Fact]
+    public async Task Check_ended_when_the_record_was_ended()
+    {
+        var (view, _, id) = await OpenViewAsync();
+        await _views.EndAsync(view.ViewId, ViewEndReason.Exit, Ct);
+
+        (await CheckAsync(view, id)).Should().Be(ViewCheck.Ended);
+    }
+
+    [Fact]
+    public async Task IsOpen_false_for_a_mismatched_admin_or_target()
+    {
+        var (view, admin, target) = await OpenViewAsync();
+
+        (await _views.IsOpenAsync(view.ViewId, admin, target, Ct)).Should().BeTrue();
+        (await _views.IsOpenAsync(view.ViewId, target, target, Ct)).Should().BeFalse();
+        (await _views.IsOpenAsync(view.ViewId, admin, admin, Ct)).Should().BeFalse();
+        (await _views.IsOpenAsync(view.ViewId + 100, admin, target, Ct)).Should().BeFalse();
     }
 }

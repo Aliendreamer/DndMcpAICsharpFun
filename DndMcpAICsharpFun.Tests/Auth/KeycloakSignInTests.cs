@@ -29,6 +29,9 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly UserRepository _repo = new(new TestDb(pg), TimeProvider.System);
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero));
+    private ViewAsRepository? _viewsRepo;
+    private ViewAsRepository _views => _viewsRepo ??= new(
+        new TestDb(pg), pg.Session, _clock, new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions()));
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -166,7 +169,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         services.AddLogging();
         services.AddSingleton(_repo);
         services.AddSingleton<TimeProvider>(_clock);
-        services.AddSingleton(new ViewAsRepository(new TestDb(pg), pg.Session, _clock));
+        services.AddSingleton(_views);
         services.AddDndAuthentication(config);
         return services.BuildServiceProvider();
     }
@@ -329,6 +332,17 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         var row = await ViewRowAsync(viewId);
         row.EndReason.Should().Be(ViewEndReason.TimeLimit);
         row.EndedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task ValidateCookie_rejects_a_view_whose_record_ended()
+    {
+        var (_, _, viewId, cookie) = await StartViewAsync();
+        await _views.EndAsync(viewId, ViewEndReason.Exit, TestContext.Current.CancellationToken);
+
+        var context = await ValidateAsync(cookie);
+
+        context.Principal.Should().BeNull();
     }
 
     private static ClaimsPrincipal WithMalformedUntil(ClaimsPrincipal cookie)

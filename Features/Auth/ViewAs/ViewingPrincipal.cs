@@ -11,7 +11,7 @@ namespace DndMcpAICsharpFun.Features.Auth.ViewAs;
 public sealed record ViewInfo(long AdminId, long ViewId, DateTimeOffset Until);
 
 /// <summary>The answer of <see cref="ViewingPrincipal.CheckAsync"/>: whether a view may go on.</summary>
-public enum ViewCheck { Ok, TimeLimit, AdminInactive, TargetDeleted }
+public enum ViewCheck { Ok, TimeLimit, AdminInactive, TargetDeleted, Ended }
 
 /// <summary>
 /// The cookie principal of a look-only view: the target user's id, name and Keycloak subject, no roles, and the
@@ -59,13 +59,15 @@ public static class ViewingPrincipal
 
     /// <summary>
     /// Whether a view may go on. A Disabled target stays viewable; the time limit, an admin who is no longer Active and a
-    /// Deleted (or missing) target end it.
+    /// Deleted (or missing) target end it, and so does a record that was ended or does not match the cookie.
     /// </summary>
     public static async Task<ViewCheck> CheckAsync(
-        ViewInfo view, long targetId, UserRepository users, UserStatusCache status, DateTimeOffset now, CancellationToken ct)
+        ViewInfo view, long targetId, UserRepository users, UserStatusCache status, ViewAsRepository views, DateTimeOffset now,
+        CancellationToken ct)
     {
         if (now >= view.Until) return ViewCheck.TimeLimit;
         if (!await status.IsActiveAsync(view.AdminId, ct)) return ViewCheck.AdminInactive;
+        if (!await views.IsOpenAsync(view.ViewId, view.AdminId, targetId, ct)) return ViewCheck.Ended;
         var targetStatus = await users.GetStatusAsync(targetId, ct);
         return targetStatus is null or UserStatus.Deleted ? ViewCheck.TargetDeleted : ViewCheck.Ok;
     }
@@ -74,7 +76,7 @@ public static class ViewingPrincipal
     {
         ViewCheck.TimeLimit => ViewEndReason.TimeLimit,
         ViewCheck.AdminInactive => ViewEndReason.AdminInactive,
-        ViewCheck.TargetDeleted => ViewEndReason.Ended,
+        ViewCheck.TargetDeleted or ViewCheck.Ended => ViewEndReason.Ended,
         _ => throw new ArgumentOutOfRangeException(nameof(check), check, "An Ok check ends nothing."),
     };
 
@@ -86,7 +88,7 @@ public static class ViewingPrincipal
         ViewInfo view, long targetId, UserRepository users, UserStatusCache status, ViewAsRepository views,
         DateTimeOffset now, CancellationToken ct)
     {
-        var check = await CheckAsync(view, targetId, users, status, now, ct);
+        var check = await CheckAsync(view, targetId, users, status, views, now, ct);
         if (check == ViewCheck.Ok) return true;
         await views.EndAsync(view.ViewId, ToEndReason(check), ct);
         return false;

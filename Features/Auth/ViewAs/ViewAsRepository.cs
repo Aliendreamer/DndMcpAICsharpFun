@@ -4,6 +4,8 @@ using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.EntityFrameworkCore;
 
+using ZiggyCreatures.Caching.Fusion;
+
 namespace DndMcpAICsharpFun.Features.Auth.ViewAs;
 
 /// <summary>One row of the admin's recent-views list. An open view past the limit is shown as ended by the time limit.</summary>
@@ -11,8 +13,36 @@ public sealed record ViewAsListItem(
     long Id, string Admin, string Target, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, ViewEndReason? Reason);
 
 /// <summary>The records of look-only views, and the viewed user's one-line notice about them.</summary>
-public sealed class ViewAsRepository(IDbContextFactory<AppDbContext> dbf, DbSessionContext session, TimeProvider clock)
+public sealed class ViewAsRepository(
+    IDbContextFactory<AppDbContext> dbf, DbSessionContext session, TimeProvider clock, IFusionCache cache)
 {
+    public const string CacheName = "view-open";
+
+    private static string OpenKey(long viewId) => $"view-open:{viewId}";
+
+    /// <summary>
+    /// Whether the record exists for this admin and target and has not ended. Cached for 30 seconds; <see cref="EndAsync"/>
+    /// removes the entry, so an end made through this process counts at once.
+    /// </summary>
+    public async Task<bool> IsOpenAsync(long viewId, long adminId, long targetId, CancellationToken ct)
+    {
+        var state = await cache.GetOrSetAsync<OpenState>(OpenKey(viewId),
+            async (_, token) =>
+            {
+                using var system = session.EnterSystemMode(DbSessionSettings.ViewCheckReason, quiet: true);
+                await using var db = await dbf.CreateDbContextAsync(token);
+                var row = await db.ViewAsSessions.AsNoTracking()
+                    .Where(v => v.Id == viewId && v.EndedAt == null)
+                    .Select(v => new OpenState(v.AdminUserId, v.TargetUserId, true))
+                    .FirstOrDefaultAsync(token);
+                return row ?? new OpenState(0, 0, false);
+            },
+            token: ct);
+        return state.Open && state.AdminId == adminId && state.TargetId == targetId;
+    }
+
+    private sealed record OpenState(long AdminId, long TargetId, bool Open);
+
     /// <summary>Records the start of a view. Runs as the admin: row-level security refuses anyone else.</summary>
     public async Task<long> StartAsync(long adminId, long targetId, CancellationToken ct)
     {
@@ -34,6 +64,7 @@ public sealed class ViewAsRepository(IDbContextFactory<AppDbContext> dbf, DbSess
         var now = clock.GetUtcNow();
         await db.ViewAsSessions.Where(v => v.Id == viewId && v.EndedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(v => v.EndedAt, now).SetProperty(v => v.EndReason, reason), ct);
+        await cache.RemoveAsync(OpenKey(viewId), token: ct);
     }
 
     /// <summary>The latest views, newest first. Only admins see rows (row-level security).</summary>

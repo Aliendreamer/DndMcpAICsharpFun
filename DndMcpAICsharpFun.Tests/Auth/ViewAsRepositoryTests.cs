@@ -30,7 +30,7 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
                 KeycloakSubject = $"sub-{id}", Email = $"{name}@example.com", CreatedAt = DateTimeOffset.UtcNow,
             });
         await db.SaveChangesAsync(Ct);
-        _repo = new ViewAsRepository(new TestDb(pg), pg.Session, _clock);
+        _repo = new ViewAsRepository(new TestDb(pg), pg.Session, _clock, new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions()));
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

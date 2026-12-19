@@ -46,7 +46,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         db.Users.Add(Row(DisabledId, "erin") with { Status = UserStatus.Disabled });
         await db.SaveChangesAsync(Ct);
         _users = new UserRepository(new TestDb(pg), _clock);
-        _views = new ViewAsRepository(new TestDb(pg), pg.Session, _clock);
+        _views = new ViewAsRepository(new TestDb(pg), pg.Session, _clock, new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions()));
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -56,8 +56,19 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         KeycloakSubject = $"sub-{id}", Email = $"{name}@example.com", CreatedAt = DateTimeOffset.UtcNow,
     };
 
+    private sealed class FakeAntiforgery(bool valid) : IAntiforgery
+    {
+        public AntiforgeryTokenSet GetAndStoreTokens(HttpContext httpContext) => throw new NotSupportedException();
+        public AntiforgeryTokenSet GetTokens(HttpContext httpContext) => throw new NotSupportedException();
+        public Task<bool> IsRequestValidAsync(HttpContext httpContext) => Task.FromResult(valid);
+        public Task ValidateRequestAsync(HttpContext httpContext) =>
+            valid ? Task.CompletedTask : throw new AntiforgeryValidationException("bad token");
+        public void SetCookieTokenAndHeader(HttpContext httpContext) => throw new NotSupportedException();
+    }
+
     private sealed class RecordingAuth : IAuthenticationService
     {
+        public bool ThrowOnSignIn { get; init; }
         public List<(string? Scheme, ClaimsPrincipal Principal, AuthenticationProperties? Props)> SignIns { get; } = [];
         public List<string?> SignOuts { get; } = [];
         public Task<AuthenticateResult> AuthenticateAsync(HttpContext context, string? scheme) =>
@@ -66,6 +77,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         public Task ForbidAsync(HttpContext context, string? scheme, AuthenticationProperties? properties) => Task.CompletedTask;
         public Task SignInAsync(HttpContext context, string? scheme, ClaimsPrincipal principal, AuthenticationProperties? properties)
         {
+            if (ThrowOnSignIn) throw new InvalidOperationException("sign-in failed");
             SignIns.Add((scheme, principal, properties));
             return Task.CompletedTask;
         }
@@ -76,9 +88,9 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         }
     }
 
-    private static (DefaultHttpContext Ctx, RecordingAuth Auth) Context(ClaimsPrincipal user)
+    private static (DefaultHttpContext Ctx, RecordingAuth Auth) Context(ClaimsPrincipal user, bool throwOnSignIn = false)
     {
-        var auth = new RecordingAuth();
+        var auth = new RecordingAuth { ThrowOnSignIn = throwOnSignIn };
         var ctx = new DefaultHttpContext
         {
             RequestServices = new ServiceCollection().AddLogging().AddSingleton<IAuthenticationService>(auth).BuildServiceProvider(),
@@ -98,10 +110,10 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         return (ctx.Response.StatusCode, ctx.Response.Headers.Location.ToString());
     }
 
-    private async Task<IResult> StartAs(long target, DefaultHttpContext ctx)
+    private async Task<IResult> StartAs(long target, DefaultHttpContext ctx, bool validToken = true)
     {
         using var scope = pg.Session.RunAsUser(AdminId, isAdmin: true);
-        return await ViewAsEndpoints.StartAsync(target, ctx, _users, _views, _clock, NullLogger<ViewAsEndpoints>.Instance);
+        return await ViewAsEndpoints.StartAsync(target, ctx, new FakeAntiforgery(validToken), _users, _views, _clock, NullLogger<ViewAsEndpoints>.Instance);
     }
 
     [Fact]
@@ -172,7 +184,7 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
 
         IResult result;
         using (pg.Session.RunAsUser(PlayerId, readOnly: true))
-            result = await ViewAsEndpoints.ExitAsync(ctx, _views, NullLogger<ViewAsEndpoints>.Instance);
+            result = await ViewAsEndpoints.ExitAsync(ctx, new FakeAntiforgery(true), _views, NullLogger<ViewAsEndpoints>.Instance);
         var (status, location) = await RunAsync(result, ctx);
 
         status.Should().Be(303);
@@ -185,10 +197,54 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Start_without_a_valid_antiforgery_token_does_nothing()
+    {
+        var (ctx, auth) = Context(Admin());
+
+        var (status, _) = await RunAsync(await StartAs(PlayerId, ctx, validToken: false), ctx);
+
+        status.Should().Be(400);
+        auth.SignIns.Should().BeEmpty();
+        using var scope = pg.Session.RunAsUser(AdminId, isAdmin: true);
+        (await _views.RecentAsync(20, Ct)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Exit_without_a_valid_antiforgery_token_does_nothing()
+    {
+        long viewId;
+        using (pg.Session.RunAsUser(AdminId, isAdmin: true))
+            viewId = await _views.StartAsync(AdminId, PlayerId, Ct);
+        var viewing = ViewingPrincipal.Create(Row(PlayerId, "bob"), AdminId, viewId, _clock.GetUtcNow().AddMinutes(5));
+        var (ctx, auth) = Context(viewing);
+
+        var result = await ViewAsEndpoints.ExitAsync(ctx, new FakeAntiforgery(false), _views, NullLogger<ViewAsEndpoints>.Instance);
+        var (status, _) = await RunAsync(result, ctx);
+
+        status.Should().Be(400);
+        auth.SignOuts.Should().BeEmpty();
+        using var scope = pg.Session.RunAsUser(AdminId, isAdmin: true);
+        (await _views.RecentAsync(20, Ct)).Should().ContainSingle().Which.EndedAt.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Start_ends_the_record_when_signing_in_fails()
+    {
+        var (ctx, auth) = Context(Admin(), throwOnSignIn: true);
+
+        var act = async () => await StartAs(PlayerId, ctx);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        auth.SignIns.Should().BeEmpty();
+        using var scope = pg.Session.RunAsUser(AdminId, isAdmin: true);
+        (await _views.RecentAsync(20, Ct)).Should().ContainSingle().Which.Reason.Should().Be(ViewEndReason.Ended);
+    }
+
+    [Fact]
     public async Task Exit_without_a_view_just_redirects()
     {
         var (ctx, auth) = Context(Admin());
-        var result = await ViewAsEndpoints.ExitAsync(ctx, _views, NullLogger<ViewAsEndpoints>.Instance);
+        var result = await ViewAsEndpoints.ExitAsync(ctx, new FakeAntiforgery(true), _views, NullLogger<ViewAsEndpoints>.Instance);
         var (status, location) = await RunAsync(result, ctx);
         status.Should().Be(303);
         location.Should().Be(ViewAsEndpoints.ExitedPath);

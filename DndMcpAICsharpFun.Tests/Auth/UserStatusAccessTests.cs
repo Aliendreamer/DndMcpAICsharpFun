@@ -32,7 +32,7 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
     {
         await pg.ResetAsync();
         _cache = new UserStatusCache(_repo, new FusionCache(new FusionCacheOptions()));
-        _views = new ViewAsRepository(new TestDb(pg), pg.Session, _clock);
+        _views = new ViewAsRepository(new TestDb(pg), pg.Session, _clock, new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions()));
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
