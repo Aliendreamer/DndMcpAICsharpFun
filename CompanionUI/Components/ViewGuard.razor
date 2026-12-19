@@ -1,0 +1,25 @@
+@* Wraps an interactive page's body: while an admin is viewing, a refused change shows one line instead of an error page. *@
+@using DndMcpAICsharpFun.Features.Auth.ViewAs
+
+@if (_viewing)
+{
+    <LookOnlyBoundary>@ChildContent</LookOnlyBoundary>
+}
+else
+{
+    @ChildContent
+}
+
+@code {
+    private bool _viewing;
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthState is null) return;
+        _viewing = ViewingPrincipal.IsView((await AuthState).User);
+    }
+}

@@ -1,12 +1,16 @@
 @page "/admin/users"
-@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@* Prerendered so the "View as" forms get an antiforgery token (an unprerendered circuit has none to give). *@
+@rendermode @(new InteractiveServerRenderMode(prerender: true))
 <SignedOutGuard />
+@using System.Globalization
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Authorization
 @using DndMcpAICsharpFun.Features.Auth
 @using DndMcpAICsharpFun.Features.Auth.Admin
+@using DndMcpAICsharpFun.Features.Auth.ViewAs
 @attribute [Authorize(Policy = AuthPolicies.Admin)]
 @inject UserAdminService Users
+@inject ViewAsRepository Views
 @inject NavigationManager Nav
 @implements IDisposable
 @inject ILogger<AdminUsers> Log
@@ -99,6 +103,14 @@
                                     <div class="builds-actions">
                                         @foreach (var a in UsersTabModel.ActionsFor(u, _actingUserId, _retryId == u.Id ? _retryAction : null))
                                         {
+                                            @if (a is UserRowAction.ViewAs)
+                                            {
+                                                <form method="post" action="@ViewAsPath(u.Id)" data-enhance="false" class="inline-form">
+                                                    <AntiforgeryToken />
+                                                    <button type="submit" class="btn btn--ghost" disabled="@_busy">@Label(a)</button>
+                                                </form>
+                                                continue;
+                                            }
                                             <button type="button" class="btn @(a is UserRowAction.Delete ? "btn--danger" : "btn--ghost")"
                                                     disabled="@_busy" @onclick="() => RunAsync(u, a)">@Label(a)</button>
                                         }
@@ -111,6 +123,32 @@
             </table>
         }
     </div>
+
+    @if (_recent.Count > 0)
+    {
+        <div class="admin-recent-views">
+            <h2>Recent views</h2>
+            <div class="recent-views-list">
+                <table class="builds-table admin-table">
+                    <thead>
+                        <tr><th>Admin</th><th>User</th><th>Started</th><th>Ended</th><th>Reason</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var v in _recent)
+                        {
+                            <tr>
+                                <td>@v.Admin</td>
+                                <td>@v.Target</td>
+                                <td>@v.StartedAt.ToString(RecentTimeFormat, CultureInfo.InvariantCulture)</td>
+                                <td>@(v.EndedAt is { } e ? e.ToString(RecentTimeFormat, CultureInfo.InvariantCulture) : "")</td>
+                                <td>@ViewAsUi.ReasonText(v.Reason)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
 
     @if (_loaded && _loadError is null && _total > 0)
     {
@@ -172,6 +210,13 @@
     [SupplyParameterFromQuery(Name = "status")] public string? StatusParam { get; set; }
     [SupplyParameterFromQuery(Name = "admins")] public bool AdminsParam { get; set; }
     [SupplyParameterFromQuery(Name = "page")] public int PageParam { get; set; }
+    [SupplyParameterFromQuery(Name = UsersTabModel.ViewErrorQuery)] public int ViewErrorParam { get; set; }
+
+    private const string RecentTimeFormat = "yyyy-MM-dd HH:mm";
+    private IReadOnlyList<ViewAsListItem> _recent = [];
+    private bool _viewErrorShown;
+
+    private static string ViewAsPath(long id) => ViewAsEndpoints.StartRoute.Replace("{userId:long}", id.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
     private string? _search;
     private string _searchInput = "";
@@ -239,12 +284,25 @@
         }
 
         _actingUserId = parsed;
+        try
+        {
+            _recent = await Views.RecentAsync(UsersTabModel.RecentViewCount, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Reading the recent views failed");
+        }
     }
 
     // Runs after OnInitializedAsync and whenever the query string changes.
     protected override async Task OnParametersSetAsync()
     {
         if (_actingUserId == 0) return;
+        if (ViewErrorParam == 1 && !_viewErrorShown)
+        {
+            _viewErrorShown = true;
+            ShowToast(UsersTabModel.ViewErrorText, ToastKind.Error);
+        }
         _search = string.IsNullOrWhiteSpace(SearchParam) ? null : SearchParam.Trim();
         _searchInput = _search ?? "";
         _status = Enum.TryParse<UserStatusFilter>(StatusParam, ignoreCase: true, out var s) && Enum.IsDefined(s)
@@ -329,6 +387,7 @@
         UserRowAction.SetPassword => "Set temporary password",
         UserRowAction.MakeAdmin => "Make admin",
         UserRowAction.RemoveAdmin => "Remove admin",
+        UserRowAction.ViewAs => "View as",
         _ => a.ToString(),
     };
 

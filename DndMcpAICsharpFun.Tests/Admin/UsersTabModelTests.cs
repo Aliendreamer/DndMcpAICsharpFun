@@ -16,6 +16,25 @@ public sealed class UsersTabModelTests
     private static UserAccountView User(long id, UserStatus status, bool admin = false, DateTimeOffset? purge = null) =>
         new(id, "u" + id, null, admin, status, null, purge);
 
+    private static UserAccountView WithSubject(long id, UserStatus status, string? subject) =>
+        new(id, "u" + id, null, false, status, null, null, subject);
+
+    [Theory]
+    [InlineData(UserStatus.Active)]
+    [InlineData(UserStatus.Disabled)]
+    public void View_as_is_offered_for_other_active_and_disabled_users(UserStatus status)
+    {
+        UsersTabModel.ActionsFor(WithSubject(Other, status, "kc-2"), Me).Should().Contain(UserRowAction.ViewAs);
+    }
+
+    [Fact]
+    public void View_as_is_not_offered_for_self_deleted_or_no_keycloak()
+    {
+        UsersTabModel.ActionsFor(WithSubject(Me, UserStatus.Active, "kc-1"), Me).Should().NotContain(UserRowAction.ViewAs);
+        UsersTabModel.ActionsFor(WithSubject(Other, UserStatus.Deleted, "kc-2"), Me).Should().NotContain(UserRowAction.ViewAs);
+        UsersTabModel.ActionsFor(WithSubject(Other, UserStatus.Active, null), Me).Should().NotContain(UserRowAction.ViewAs);
+    }
+
     [Fact]
     public void ActiveUser_OffersDisableDeleteAndTheCommonActions()
     {

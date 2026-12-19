@@ -11,6 +11,7 @@
 @inject NavigationManager Nav
 
 <PageTitle>MCP access</PageTitle>
+<ViewGuard>
 
 <div class="mcp-page">
     <h1>MCP access</h1>
@@ -86,6 +87,8 @@
         }
     </div>
 </div>
+
+</ViewGuard>
 
 @code {
     private const int MaxNameLength = 100;

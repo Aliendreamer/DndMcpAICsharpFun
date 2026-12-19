@@ -2312,3 +2312,13 @@ polyline.quality-line { fill: none; }
 @media (min-width: 821px) {
     .table-layout[data-tab="Fight"] .page-tab-badge { display: none; } /* the Dice pane is beside the fight here */
 }
+
+/* look-only view: the banner, the user's notice and the refused-change line; never make the window scroll */
+.view-banner, .view-notice, .look-only-bar { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+    gap: var(--s3); padding: var(--s2) var(--s4); background: var(--surface-2); border-bottom: 1px solid var(--ember);
+    color: var(--ember); font-size: var(--fs-sm); font-weight: 600; }
+.view-notice { border-bottom-color: var(--border); color: var(--text); }
+.view-banner form { margin: 0; }
+.admin-recent-views { flex-shrink: 0; margin-top: var(--s4); }
+.admin-recent-views .recent-views-list { max-height: 30vh; overflow-y: auto; }
+.inline-form { display: inline; margin: 0; }

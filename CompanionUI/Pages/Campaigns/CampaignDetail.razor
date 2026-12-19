@@ -21,6 +21,7 @@
 @inject NavigationManager Nav
 
 <PageTitle>@(_campaign?.Name ?? "Campaign")</PageTitle>
+<ViewGuard>
 
 <LiveUpdates CampaignId="Id" OnChanged="OnLiveAsync" />
 
@@ -408,6 +409,8 @@ else
         }
     </div>
 }
+
+</ViewGuard>
 
 @code {
     [Parameter] public long Id { get; set; }

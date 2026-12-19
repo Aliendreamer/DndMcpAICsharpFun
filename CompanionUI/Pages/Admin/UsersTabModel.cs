@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth.Admin;
+using DndMcpAICsharpFun.Features.Auth.ViewAs;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Admin;
 
@@ -16,6 +17,7 @@ public enum UserRowAction
     SetPassword,
     MakeAdmin,
     RemoveAdmin,
+    ViewAs,
 }
 
 public enum ToastKind
@@ -28,6 +30,10 @@ public enum ToastKind
 /// <summary>The decisions of the Users tab, kept out of the markup so they can be unit-tested.</summary>
 public static class UsersTabModel
 {
+    public const string ViewErrorText = "Can't view as that user.";
+    public const string ViewErrorQuery = "viewError";
+    public const int RecentViewCount = 20;
+
     private const string PasswordAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_.!";
     private const int PasswordLength = 16;
 
@@ -66,6 +72,9 @@ public static class UsersTabModel
         {
             actions.Add(UserRowAction.MakeAdmin);
         }
+
+        if (ViewAsEndpoints.CanView(user.Id, user.Status, user.KeycloakSubject, actingUserId))
+            actions.Add(UserRowAction.ViewAs);
 
         if (retry is { } r && !own && !actions.Contains(r)
             && r is UserRowAction.Disable or UserRowAction.Delete)

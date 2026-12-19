@@ -10,7 +10,8 @@ public sealed record UserAccountView(
     bool IsAdmin,
     UserStatus Status,
     DateTimeOffset? LastSignInAt,
-    DateTimeOffset? PurgeAfter);
+    DateTimeOffset? PurgeAfter,
+    string? KeycloakSubject = null);
 
 /// <summary>One page of the Users tab: its rows, the total matching the filters, and the 1-based page shown.</summary>
 public sealed record UserAccountViewPage(IReadOnlyList<UserAccountView> Items, int Total, int Page);

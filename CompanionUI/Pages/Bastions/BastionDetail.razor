@@ -15,6 +15,7 @@
 @inject ILogger<BastionDetail> Log
 
 <PageTitle>@(_ctx?.Draft.Name ?? "Bastion")</PageTitle>
+<ViewGuard>
 
 <LiveUpdates CampaignId="_ctx?.Saved.CampaignId" OnChanged="OnLiveAsync" />
 
@@ -442,6 +443,8 @@ else
         }
     </div>
 }
+
+</ViewGuard>
 
 @code {
     private static readonly string[] Tabs = ["Facilities", "Summary", "History"];

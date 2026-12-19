@@ -1,0 +1,12 @@
+@* The look-only bar of an admin's view; static, so every page load shows it. *@
+@code {
+    [Parameter, EditorRequired] public string Username { get; set; } = "";
+}
+
+<div class="view-banner" role="status">
+    <span>@ViewAsUi.BannerText(Username)</span>
+    <form method="post" action="/view-as/exit" data-enhance="false">
+        <AntiforgeryToken />
+        <button type="submit" class="btn btn--ghost">Exit</button>
+    </form>
+</div>

@@ -21,8 +21,11 @@ public sealed partial class ViewAsEndpoints
     private const string RateLimitPolicy = "global";
 
     /// <summary>Whether an admin may start a view of this user: not themselves, not Deleted, and with a Keycloak account.</summary>
-    public static bool CanView(User target, long adminId) =>
-        target.Id != adminId && target.Status != UserStatus.Deleted && !string.IsNullOrWhiteSpace(target.KeycloakSubject);
+    public static bool CanView(User target, long adminId) => CanView(target.Id, target.Status, target.KeycloakSubject, adminId);
+
+    /// <inheritdoc cref="CanView(User, long)"/>
+    public static bool CanView(long targetId, UserStatus status, string? keycloakSubject, long adminId) =>
+        targetId != adminId && status != UserStatus.Deleted && !string.IsNullOrWhiteSpace(keycloakSubject);
 
     public static async Task<IResult> StartAsync(
         long userId, HttpContext ctx, IAntiforgery antiforgery, UserRepository users, ViewAsRepository views, TimeProvider clock,

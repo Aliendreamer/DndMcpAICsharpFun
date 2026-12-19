@@ -11,6 +11,7 @@
 @inject BuildFollowService BuildFollow
 
 <PageTitle>Heroes</PageTitle>
+<ViewGuard>
 
 <div class="heroes-page">
     <div class="heroes-head">
@@ -81,6 +82,8 @@
         }
     }
 </div>
+
+</ViewGuard>
 
 @code {
     private List<HeroWithCampaign>? _heroes;

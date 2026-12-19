@@ -28,6 +28,7 @@
 @inject DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService CritiqueSvc
 
 <PageTitle>@(_hero?.Name ?? "Hero")</PageTitle>
+<ViewGuard>
 
 <LiveUpdates CampaignId="_hero?.CampaignId" OnChanged="OnLiveAsync" />
 
@@ -685,6 +686,8 @@ else
         }
     </div>
 }
+
+</ViewGuard>
 
 @code {
     // The campaign's edition drives the editor's class list, multiclass prerequisites and proficiencies.

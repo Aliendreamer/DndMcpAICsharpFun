@@ -1,5 +1,6 @@
 @inherits LayoutComponentBase
 @using DndMcpAICsharpFun.Features.Auth
+@using DndMcpAICsharpFun.Features.Auth.ViewAs
 @using Microsoft.AspNetCore.Authorization
 @inject NavigationManager Nav
 @inject IAuthorizationService AuthZ
@@ -31,6 +32,14 @@
     </nav>
 
     <main class="main-content">
+        @if (_viewing)
+        {
+            <ViewAsBanner Username="@_username" />
+        }
+        else if (_signedIn)
+        {
+            <ViewNotice />
+        }
         @Body
     </main>
 </div>
@@ -38,6 +47,8 @@
 @code {
     private string _username = "";
     private bool _isAdmin;
+    private bool _viewing;
+    private bool _signedIn;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -45,6 +56,8 @@
     {
         var state = await AuthState;
         _username = state.User.Identity?.Name ?? "";
+        _signedIn = state.User.Identity?.IsAuthenticated == true;
+        _viewing = ViewingPrincipal.IsView(state.User);
         _isAdmin = state.User.Identity?.IsAuthenticated == true
             && (await AuthZ.AuthorizeAsync(state.User, AuthPolicies.Admin)).Succeeded;
     }

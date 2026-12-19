@@ -9,6 +9,7 @@
 @inject NavigationManager Nav
 
 <PageTitle>Bastions</PageTitle>
+<ViewGuard>
 
 <div class="heroes-page">
     <div class="heroes-head">
@@ -55,6 +56,8 @@
         </div>
     }
 </div>
+
+</ViewGuard>
 
 @code {
     private List<BastionSummary>? _rows;

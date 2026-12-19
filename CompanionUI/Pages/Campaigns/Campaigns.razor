@@ -16,6 +16,7 @@
 @inject TimeProvider Time
 
 <PageTitle>Campaigns</PageTitle>
+<ViewGuard>
 
 <LiveUpdates OnInvitesChanged="ReloadAsync" />
 
@@ -209,6 +210,8 @@
     }
     </div>
 </div>
+
+</ViewGuard>
 
 @code {
     private CampaignsPageModel? _model;

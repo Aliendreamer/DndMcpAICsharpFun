@@ -13,6 +13,7 @@
 @inject ILogger<Builds> Log
 
 <PageTitle>Popular builds</PageTitle>
+<ViewGuard>
 
 <div class="builds-page">
     <div class="builds-head">
@@ -275,6 +276,8 @@
         }
     }
 </div>
+
+</ViewGuard>
 
 @code {
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;

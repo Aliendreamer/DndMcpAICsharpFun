@@ -1,0 +1,42 @@
+@* Tells a user that an admin viewed their account, until they dismiss it. The layout is static, so this is its own island. *@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using DndMcpAICsharpFun.Features.Auth.ViewAs
+@inject ViewAsRepository Views
+@inject ILogger<ViewNotice> Log
+
+@if (_at is { } at)
+{
+    <div class="view-notice" role="status">
+        <span>@ViewAsUi.NoticeText(at)</span>
+        <button type="button" class="btn btn--ghost" @onclick="DismissAsync">Dismiss</button>
+    </div>
+}
+
+@code {
+    private DateTimeOffset? _at;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _at = await Views.PendingNoticeAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Reading the view notice failed");
+        }
+    }
+
+    private async Task DismissAsync()
+    {
+        try
+        {
+            await Views.DismissNoticesAsync(CancellationToken.None);
+            _at = null;
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Dismissing the view notice failed");
+        }
+    }
+}

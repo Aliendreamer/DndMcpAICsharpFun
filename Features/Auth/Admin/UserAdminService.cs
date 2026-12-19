@@ -49,7 +49,7 @@ public sealed class UserAdminService(
         }
         var items = result.Items
             .Select(u => new UserAccountView(u.Id, u.Username, u.Email,
-                u.KeycloakSubject is { } s && admins.Contains(s), u.Status, u.LastSignInAt, u.PurgeAfter))
+                u.KeycloakSubject is { } s && admins.Contains(s), u.Status, u.LastSignInAt, u.PurgeAfter, u.KeycloakSubject))
             .ToList();
         return new UserAccountViewPage(items, result.Total, query.Page);
     }

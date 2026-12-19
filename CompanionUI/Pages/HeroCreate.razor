@@ -23,6 +23,7 @@
 @inject ILogger<HeroCreate> Log
 
 <PageTitle>@(_campaignName is null ? "New practice hero" : "New hero")</PageTitle>
+<ViewGuard>
 
 <div class="hero-create">
     <div class="hero-create-head">
@@ -319,6 +320,8 @@
     <BuildConfirmDialog Differences="_confirmDiffs" CanUseBuild="BuildPrefill.CanApply(_plan, _confirmDiffs)" Disabled="@_busy"
                         OnKeep="KeepMyChoiceAsync" OnUseBuild="UseBuildPickAsync" />
 }
+
+</ViewGuard>
 
 @code {
     private static readonly string[] Abilities = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];

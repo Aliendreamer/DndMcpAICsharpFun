@@ -6,6 +6,7 @@
 @attribute [Authorize]
 
 <PageTitle>Scratchpad</PageTitle>
+<ViewGuard>
 
 <div class="scratch-page">
     <div class="scratch-head">
@@ -34,6 +35,8 @@
         </section>
     </div>
 </div>
+
+</ViewGuard>
 
 @code {
     private long _userId;
