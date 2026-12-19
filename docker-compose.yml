@@ -39,7 +39,7 @@ services:
       # Keycloak client secret comes from .env (DND_KEYCLOAK_CLIENT_SECRET) and must match the dnd-web client secret in the realm.
       - Keycloak__ClientSecret=${DND_KEYCLOAK_CLIENT_SECRET}
       # Server-to-server Keycloak calls go here; the public Authority (localhost:8180) is only for browsers/token issuer.
-      - Keycloak__BackchannelUrl=http://keycloak:8080
+      - Keycloak__BackchannelUrl=http://keycloak.pcc.localhost
       # Reranker model lives in its own subdir of the shared ONNX volume (matches the
       # ms-marco-MiniLM-L-6-v2/ layout below) so it never collides with the aidoctor
       # stack's multilingual-e5-large/ model in the same volume.
