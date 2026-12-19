@@ -115,10 +115,10 @@
   - For each pair (`personalcommandcenter_pcc-postgres`→`devinfra_postgres-data`, `_qdrant-data`→`devinfra_qdrant-data`, `_ollama-data`→`devinfra_ollama-data`), it refuses if the destination has any file. It creates the destination if missing and copies with `cp -a` in a throwaway `alpine` container (source mounted read-only).
   - It prints sizes before and after.
 - **README:** documents the targeted start for this app:
-  - `devinfra up` of `proxy postgres postgres-ext-init dnd-app-role-init qdrant ollama mineru keycloak-db-init keycloak mailpit searxng`
+  - `devinfra up` of `proxy postgres postgres-ext-init dnd-app-role-init qdrant ollama keycloak-db-init keycloak mailpit searxng`
   - optionally `obs` for traces
   - in the wrapper's syntax, which the builder confirms from `devinfra` / `test-profiles.sh`
-- **Uncommitted work in scriptsRepo:** scriptsRepo has someone else's uncommitted work (Langfuse) in `compose.yaml`, `README.md`, `traefik/dynamic.yml` and others. Our commits there stage only our own hunks (`git add -p` is unavailable non-interactively, so this change's edits go in new files where possible). Edits to already-modified files wait until that work is committed, or are reported to the owner.
+- **Uncommitted work in scriptsRepo:** scriptsRepo has someone else's uncommitted work (Langfuse) in `compose.yaml`, `README.md`, `traefik/dynamic.yml` and others. Our commits there stage only our own hunks (`git add -p` is unavailable non-interactively, so this change's edits go in new files where possible). OWNER 2026-12-19: edit on top of that work and commit only this change's lines (build the patch of our hunks and `git apply --cached` it), leaving theirs uncommitted.
 
 ### D5. App side of the switch
 
@@ -146,11 +146,11 @@ PersonalCommandCenter stays stopped, with its volumes kept.
 
 ### D7. Builder-check answers (my calls)
 
-- **Passwords after the copy.** The copied cluster keeps PCC's role passwords. `POSTGRES_USER`/`POSTGRES_DB` in `config.conf` are already `pcc`. After the copy, the runbook starts devinfra's Postgres alone and checks a login with `config.conf`'s credentials before starting anything else. If that fails, it stops and asks the owner to align `POSTGRES_PASSWORD`; no password is printed. `dnd_app` keeps its existing password, because `dnd-app-role.sql` only sets a password when it creates the role. So the app's `.env` does not change.
+- **Passwords after the copy (OWNER: dev box, no worry).** Use whatever `config.conf` holds. The copied cluster keeps PCC's role passwords. `POSTGRES_USER`/`POSTGRES_DB` in `config.conf` are already `pcc`. After the copy, the runbook starts devinfra's Postgres alone and checks a login with `config.conf`'s credentials before starting anything else. If that fails, it stops and asks the owner to align `POSTGRES_PASSWORD`; no password is printed. `dnd_app` keeps its existing password, because `dnd-app-role.sql` only sets a password when it creates the role. So the app's `.env` does not change.
 - **The Keycloak data comes with the Postgres copy** (database `keycloak`), so the live `Dnd`, `Pcc` and `ControlCenter` realms and their users arrive intact. `--import-realm` skips existing realms, so `Dnd-realm.json` matters only on a fresh start. On the live realm, `apply-dnd-realm.sh` is the only thing that changes it.
 - **Change password, live first.** Task 1 begins with a short live check of what Keycloak 26.0 returns for a finished and a cancelled `kc_action`, against the current stack. Tests 1.1 are written from what it shows. The new `OnRemoteFailure` case must leave the existing `AccountInactiveException` → 403 path unchanged, and a test keeps it pinned. After the action, `OnTokenValidated` re-issues the cookie exactly as on a normal sign-in, which is accepted.
 - **`extra_hosts: keycloak.pcc.localhost:host-gateway`** stays: devinfra's proxy binds the same host ports 80/8180.
-- **MinerU** models are baked into its image (`MINERU_MODEL_SOURCE: local`, built from `mineru/`). There is no volume to copy, but the first devinfra start builds that image (a large download and build, once).
+- **MinerU (OWNER 2026-12-19): removed from devinfra completely, as the LAST step of this change.** It is not started or built during the move. The last task removes the `mineru` service, its `mineru/` build folder and any proxy route from devinfra, and drops `mineru` from the app's required-services list and docs. The app's MinerU code (block ingestion) stays for roadmap 16. Until then "Ingest blocks" fails with a clear connection error, and the existing `dnd_blocks` stay searchable.
 - **Login parent theme:** check first which 26.0 login theme supports a `template.ftl` frame override (expected: classic `keycloak`) before writing CSS.
 - **Old apply script:** `~/projects/PersonalCommandCenter/harness/keycloak/apply-dnd-admin.sh` is the source for the admin settings to carry over.
 

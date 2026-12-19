@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: The app runs on the devinfra stack
-The app's compose files SHALL join the external network `devinfra` (from `~/projects/scriptsRepo/docker`) and SHALL NOT reference `personalcommandcenter_default`. The app SHALL reach `postgres`, `qdrant`, `ollama`, `mineru`, `searxng` and `otel-collector` by those service names. Keycloak SHALL keep its public address `http://localhost:8180/realms/Dnd` and its backchannel `http://keycloak.pcc.localhost`, both served by devinfra's proxy.
+The app's compose files SHALL join the external network `devinfra` (from `~/projects/scriptsRepo/docker`) and SHALL NOT reference `personalcommandcenter_default`. The app SHALL reach `postgres`, `qdrant`, `ollama`, `searxng` and `otel-collector` by those service names. Keycloak SHALL keep its public address `http://localhost:8180/realms/Dnd` and its backchannel `http://keycloak.pcc.localhost`, both served by devinfra's proxy.
 
 #### Scenario: App starts on devinfra
 
@@ -12,6 +12,14 @@ The app's compose files SHALL join the external network `devinfra` (from `~/proj
 
 - **WHEN** the `obs` group is not running
 - **THEN** the app still starts and serves requests
+
+### Requirement: MinerU is not part of devinfra
+The devinfra stack SHALL NOT define a MinerU service. The app SHALL start and serve chat, lookups and entity ingestion without it. Block ingestion MAY fail with a connection error until roadmap 16 replaces it.
+
+#### Scenario: Ingest blocks without MinerU
+
+- **WHEN** an admin starts "Ingest blocks" for a book
+- **THEN** the job fails with an error naming the PDF converter, and the app keeps running
 
 ### Requirement: Devinfra creates the app's database login
 The devinfra stack SHALL have a one-shot service `dnd-app-role-init`. It SHALL create or fix the `dnd_app` login (LOGIN, NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, no group roles, CONNECT on `dnd`) with the password `DND_APP_PASSWORD` from `config.conf`. It SHALL skip with a message when the `dnd` database does not exist. It SHALL be in its own profile `dnd`, so stacks that don't run this app never start it.

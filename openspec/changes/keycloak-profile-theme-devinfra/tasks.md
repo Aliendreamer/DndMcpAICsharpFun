@@ -27,3 +27,8 @@
 - [ ] 4.1 Stop the app and PersonalCommandCenter, run the copy, start devinfra, run the role init and the apply script, start the app
 - [ ] 4.2 Compare: users, campaigns, Qdrant counts per collection, `ollama list`, chat with search
 - [ ] 4.3 Browser check: new user → set password → no name form → app; change password and cancel; forgot password; the two emails in Mailpit; 390 px; the `Pcc` realm unchanged; clean up the test users
+
+## 5. Remove MinerU from devinfra (owner, last step)
+
+- [ ] 5.1 Remove the `mineru` service, `docker/mineru/` and any MinerU proxy route or test-profile entry from devinfra; commit only these lines
+- [ ] 5.2 The app's compose comments and docs no longer list MinerU as a required service; note that "Ingest blocks" needs roadmap 16
