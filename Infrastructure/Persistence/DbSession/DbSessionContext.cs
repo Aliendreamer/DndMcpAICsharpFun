@@ -3,7 +3,7 @@ namespace DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 public enum DbSessionMode { User, System }
 
 /// <summary>Who the database session acts as: a signed-in user, or system mode (background work).</summary>
-public sealed record DbSessionState(long? UserId, bool IsAdmin, DbSessionMode Mode);
+public sealed record DbSessionState(long? UserId, bool IsAdmin, DbSessionMode Mode, bool ReadOnly = false);
 
 /// <summary>
 /// The ambient database identity for the current async flow. <see cref="DbSessionInterceptor"/> copies it onto every
@@ -16,16 +16,23 @@ public sealed partial class DbSessionContext(ILogger<DbSessionContext> log)
 
     public DbSessionState? Current => _current.Value;
 
-    public IDisposable RunAsUser(long userId, bool isAdmin = false) =>
-        Push(new DbSessionState(userId, isAdmin, DbSessionMode.User));
+    /// <summary>True while the session is look-only: the database refuses every change.</summary>
+    public bool IsReadOnly => Current?.ReadOnly == true;
+
+    public IDisposable RunAsUser(long userId, bool isAdmin = false, bool readOnly = false) =>
+        Push(new DbSessionState(userId, isAdmin, DbSessionMode.User, readOnly));
 
     /// <summary>Background work only: policies allow system mode. Named and logged, never a default.</summary>
-    public IDisposable EnterSystemMode(string reason, bool quiet = false)
+    /// <remarks>
+    /// Keeps the current read-only flag, so system work inside a view cannot write. Only <paramref name="allowWrite"/>
+    /// lifts it, and only the code that ends a view may pass it (a test enforces that).
+    /// </remarks>
+    public IDisposable EnterSystemMode(string reason, bool quiet = false, bool allowWrite = false)
     {
         // quiet: per-request entries (the MCP key touch) log at Debug so they do not flood the log.
         if (quiet) LogSystemModeQuiet(log, reason);
         else LogSystemMode(log, reason);
-        return Push(new DbSessionState(null, false, DbSessionMode.System));
+        return Push(new DbSessionState(null, false, DbSessionMode.System, !allowWrite && IsReadOnly));
     }
 
     private Scope Push(DbSessionState state)

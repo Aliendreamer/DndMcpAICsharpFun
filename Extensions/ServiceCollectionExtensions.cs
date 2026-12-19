@@ -95,7 +95,7 @@ internal static class ServiceCollectionExtensions
             var pg = sp.GetRequiredService<IOptions<PostgresOptions>>().Value;
             // Runtime login (row-level security applies); the owner login is used only for migrations.
             options.UseNpgsql(pg.AppConnectionString(), o => o.EnableRetryOnFailure())
-                .AddInterceptors(new DbSessionInterceptor(sp.GetRequiredService<DbSessionContext>()));
+                .AddInterceptors(new DbSessionInterceptor(sp.GetRequiredService<DbSessionContext>()), new LookOnlyCommandInterceptor(), new LookOnlyInterceptor());
         });
         services.AddSingleton<DbSessionContext>();
         // Scoped AppDbContext (for the ingestion tracker + startup migration) delegates to the factory.

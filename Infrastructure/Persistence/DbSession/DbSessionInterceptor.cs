@@ -6,13 +6,13 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 /// <summary>
-/// Sets the three session settings on every connection EF opens (also on retries), always all three, so a pooled
+/// Sets the four session settings on every connection EF opens (also on retries), always all four, so a pooled
 /// connection never keeps the previous caller's identity.
 /// </summary>
 public sealed class DbSessionInterceptor(DbSessionContext session) : DbConnectionInterceptor
 {
     private const string Sql =
-        "SELECT set_config(@k1,@v1,false), set_config(@k2,@v2,false), set_config(@k3,@v3,false)";
+        "SELECT set_config(@k1,@v1,false), set_config(@k2,@v2,false), set_config(@k3,@v3,false), set_config(@k4,@v4,false)";
 
     public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
     {
@@ -38,6 +38,8 @@ public sealed class DbSessionInterceptor(DbSessionContext session) : DbConnectio
         Add(cmd, "v2", state?.IsAdmin == true ? "true" : "false");
         Add(cmd, "k3", DbSessionSettings.Mode);
         Add(cmd, "v3", DbSessionSettings.ModeValue(state?.Mode ?? DbSessionMode.User));
+        Add(cmd, "k4", DbSessionSettings.DefaultReadOnly);
+        Add(cmd, "v4", DbSessionSettings.OnOff(state?.ReadOnly == true));
         return cmd;
     }
 

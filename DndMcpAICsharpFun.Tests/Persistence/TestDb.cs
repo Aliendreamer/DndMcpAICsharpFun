@@ -16,5 +16,5 @@ public sealed class TestDb(PostgresFixture pg, DbSessionContext? session = null)
     public AppDbContext CreateDbContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(pg.AppConnectionString, o => o.EnableRetryOnFailure())
-            .AddInterceptors(new DbSessionInterceptor(session ?? pg.Session)).Options);
+            .AddInterceptors(new DbSessionInterceptor(session ?? pg.Session), new LookOnlyCommandInterceptor(), new LookOnlyInterceptor()).Options);
 }
