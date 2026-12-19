@@ -78,7 +78,8 @@ public sealed class KeycloakAdminClient(
         await SendCheckedAsync(HttpMethod.Post, $"/users/{Id(userId)}/logout", null, "log user out", ct);
 
     public async Task SendUpdatePasswordEmailAsync(string userId, CancellationToken ct) =>
-        await SendCheckedAsync(HttpMethod.Put, $"/users/{Id(userId)}/execute-actions-email",
+        await SendCheckedAsync(HttpMethod.Put, $"/users/{Id(userId)}/execute-actions-email"
+            + $"?client_id={Uri.EscapeDataString(Opts.ClientId)}&redirect_uri={Uri.EscapeDataString(Opts.AppBaseUrl)}",
             new[] { "UPDATE_PASSWORD" }, "send the password email", ct);
 
     public async Task SetTemporaryPasswordAsync(string userId, string password, CancellationToken ct) =>

@@ -24,6 +24,9 @@ public sealed class KeycloakOptions
     [Required(AllowEmptyStrings = false, ErrorMessage = "Keycloak:ClientSecret must be configured. Set the Keycloak__ClientSecret environment variable.")]
     public string ClientSecret { get; set; } = "";
 
+    /// <summary>Address Keycloak's "account updated" page links back to after the set-password email (must be a valid redirect URI of the client).</summary>
+    public string AppBaseUrl { get; set; } = "http://localhost:5101/";
+
     public string McpAudience { get; set; } = "http://localhost:5101/mcp";
     public bool RequireHttpsMetadata { get; set; }
 }

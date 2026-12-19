@@ -233,4 +233,32 @@ public sealed class KeycloakAdminClientTests(KeycloakFixture keycloak)
             await client.DeleteUserAsync(id, TestContext.Current.CancellationToken);
         }
     }
+
+    [Fact]
+    public async Task Password_email_asks_Keycloak_to_return_to_the_app()
+    {
+        Uri? sent = null;
+        var client = new KeycloakAdminClient(
+            new StubFactory(r =>
+            {
+                if (r.RequestUri!.AbsolutePath.EndsWith("/token", StringComparison.Ordinal))
+                    return Json("""{"access_token":"t","expires_in":300}""");
+                sent = r.RequestUri;
+                return new HttpResponseMessage(System.Net.HttpStatusCode.NoContent);
+            }),
+            Options.Create(new KeycloakOptions
+            {
+                Authority = "http://kc.test/realms/Dnd",
+                ClientId = "dnd-web",
+                ClientSecret = "s",
+                AppBaseUrl = "http://dnd.pcc.localhost/",
+            }),
+            TimeProvider.System);
+
+        await client.SendUpdatePasswordEmailAsync("u1", TestContext.Current.CancellationToken);
+
+        sent.Should().NotBeNull();
+        sent!.AbsolutePath.Should().EndWith("/users/u1/execute-actions-email");
+        sent.Query.Should().Be("?client_id=dnd-web&redirect_uri=http%3A%2F%2Fdnd.pcc.localhost%2F");
+    }
 }
