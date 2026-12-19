@@ -39,6 +39,8 @@ internal static class AppExtensions
             Results.Challenge(new AuthenticationProperties { RedirectUri = SafeReturnUrl(returnUrl) },
                 [OpenIdConnectDefaults.AuthenticationScheme])).RequireRateLimiting("global");
 
+        PasswordChange.MapPasswordChange(app);
+
         app.MapGet("/logout", async (HttpContext ctx, ViewAsRepository views, ILogger<ViewAsEndpoints> log) =>
         {
             await ViewAsEndpoints.EndViewOnLogoutAsync(ctx.User, views, log);

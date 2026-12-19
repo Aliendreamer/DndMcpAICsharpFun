@@ -1606,6 +1606,18 @@
       "authentication": {}
     },
     {
+      "_id": "req_change_password",
+      "_type": "request",
+      "parentId": "fld_webui",
+      "name": "Web UI — Change password (signed-in; 302 to Keycloak kc_action=UPDATE_PASSWORD; local returnUrl only)",
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/account/password?returnUrl=/",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {}
+    },
+    {
       "_id": "req_logout",
       "_type": "request",
       "parentId": "fld_webui",

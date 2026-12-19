@@ -417,6 +417,10 @@ X-Admin-Api-Key: {{adminKey}}
 ### Only a local returnUrl (starts with a single "/") is honoured; anything else goes to "/".
 GET {{baseUrl}}/login?returnUrl=/campaigns
 
+### Web UI — Change password (needs the signed-in cookie; 302 to Keycloak with kc_action=UPDATE_PASSWORD, then back to returnUrl)
+### Only a local returnUrl is honoured; a look-only (view-as) session gets 403. Anonymous calls go to sign-in.
+GET {{baseUrl}}/account/password?returnUrl=/
+
 ### Web UI — Logout (clears the auth cookie, 302 to Keycloak end-session, then back to /)
 GET {{baseUrl}}/logout
 
