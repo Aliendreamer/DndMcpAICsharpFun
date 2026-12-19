@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Auth.ViewAs;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -29,9 +30,18 @@ public static class KeycloakSignIn
     {
         await RejectLegacyCookieAsync(context);
         if (context.Principal is null) return;
-        if (!long.TryParse(context.Principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ||
-            !await context.HttpContext.RequestServices.GetRequiredService<UserStatusCache>()
-                .IsActiveAsync(id, context.HttpContext.RequestAborted))
+        var services = context.HttpContext.RequestServices;
+        var ct = context.HttpContext.RequestAborted;
+        var valid = long.TryParse(context.Principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id);
+        if (valid && ViewingPrincipal.Read(context.Principal) is { } view)
+            // A look-only view: the target may be Disabled, the admin may not (see ViewingPrincipal.CheckAsync).
+            valid = await ViewingPrincipal.ValidateAsync(
+                view, id, services.GetRequiredService<UserRepository>(), services.GetRequiredService<UserStatusCache>(),
+                services.GetRequiredService<ViewAsRepository>(), services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
+        else if (valid)
+            valid = await services.GetRequiredService<UserStatusCache>().IsActiveAsync(id, ct);
+
+        if (!valid)
         {
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);

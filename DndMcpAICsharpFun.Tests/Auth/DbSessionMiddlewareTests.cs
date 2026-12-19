@@ -2,6 +2,8 @@ using System.Security.Claims;
 
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
@@ -26,6 +28,12 @@ public sealed class DbSessionMiddlewareTests
     public async Task Cookie_user_runs_as_itself() =>
         (await SeenAsync(null, new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(ClaimTypes.NameIdentifier, "3")], "cookie"))))!.UserId.Should().Be(3);
+
+    [Fact]
+    public async Task Middleware_runs_a_view_read_only_as_the_target() =>
+        (await SeenAsync(null, ViewingPrincipal.Create(
+            new User(3, "bob") { KeycloakSubject = "s" }, 1, 7, DateTimeOffset.UtcNow.AddMinutes(30))))
+            .Should().Be(new DbSessionState(3, false, DbSessionMode.User, ReadOnly: true));
 
     private static async Task<DbSessionState?> SeenAsync(McpCallerInfo? caller, ClaimsPrincipal? principal)
     {

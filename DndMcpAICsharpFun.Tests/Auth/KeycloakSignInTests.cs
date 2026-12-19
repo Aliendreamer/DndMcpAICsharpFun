@@ -6,6 +6,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.AspNetCore.Authentication;
@@ -18,6 +19,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 namespace DndMcpAICsharpFun.Tests.Auth;
@@ -26,6 +28,7 @@ namespace DndMcpAICsharpFun.Tests.Auth;
 public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly UserRepository _repo = new(new TestDb(pg), TimeProvider.System);
+    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero));
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -162,6 +165,8 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(_repo);
+        services.AddSingleton<TimeProvider>(_clock);
+        services.AddSingleton(new ViewAsRepository(new TestDb(pg), pg.Session, _clock));
         services.AddDndAuthentication(config);
         return services.BuildServiceProvider();
     }
@@ -290,6 +295,76 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         var context = await ValidateAsync(CookieFor(id));
 
         context.Principal.Should().BeNull();
+    }
+
+    private async Task<(long Admin, long Target, long ViewId, ClaimsPrincipal Cookie)> StartViewAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var admin = await _repo.CreateLinkedAsync("s-admin", "alice", null, ct);
+        var target = await _repo.CreateLinkedAsync("s-bob", "bob", null, ct);
+        await using var db = pg.NewContext();
+        var row = new ViewAsSession { AdminUserId = admin, TargetUserId = target, StartedAt = _clock.GetUtcNow() };
+        db.ViewAsSessions.Add(row);
+        await db.SaveChangesAsync(ct);
+        var cookie = ViewingPrincipal.Create(
+            new User(target, "bob") { KeycloakSubject = "s-bob" }, admin, row.Id, _clock.GetUtcNow() + ViewAsLimits.Limit);
+        return (admin, target, row.Id, cookie);
+    }
+
+    private async Task<ViewAsSession> ViewRowAsync(long id)
+    {
+        await using var db = pg.NewContext();
+        return await db.ViewAsSessions.AsNoTracking().SingleAsync(v => v.Id == id, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task ValidateCookie_rejects_and_ends_the_record_on_time_limit()
+    {
+        var (_, _, viewId, cookie) = await StartViewAsync();
+        _clock.Advance(ViewAsLimits.Limit);
+
+        var context = await ValidateAsync(cookie);
+
+        context.Principal.Should().BeNull();
+        var row = await ViewRowAsync(viewId);
+        row.EndReason.Should().Be(ViewEndReason.TimeLimit);
+        row.EndedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task ValidateCookie_keeps_a_view_of_a_disabled_target()
+    {
+        var (_, target, viewId, cookie) = await StartViewAsync();
+        await _repo.SetStatusAsync(target, UserStatus.Disabled, null, null, TestContext.Current.CancellationToken);
+
+        var context = await ValidateAsync(cookie);
+
+        context.Principal.Should().NotBeNull();
+        (await ViewRowAsync(viewId)).EndedAt.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ValidateCookie_ends_the_view_when_the_admin_became_inactive()
+    {
+        var (admin, _, viewId, cookie) = await StartViewAsync();
+        await _repo.SetStatusAsync(admin, UserStatus.Disabled, null, null, TestContext.Current.CancellationToken);
+
+        var context = await ValidateAsync(cookie);
+
+        context.Principal.Should().BeNull();
+        (await ViewRowAsync(viewId)).EndReason.Should().Be(ViewEndReason.AdminInactive);
+    }
+
+    [Fact]
+    public async Task ValidateCookie_ends_the_view_when_the_target_was_deleted()
+    {
+        var (_, target, viewId, cookie) = await StartViewAsync();
+        await _repo.SetStatusAsync(target, UserStatus.Deleted, null, null, TestContext.Current.CancellationToken);
+
+        var context = await ValidateAsync(cookie);
+
+        context.Principal.Should().BeNull();
+        (await ViewRowAsync(viewId)).EndReason.Should().Be(ViewEndReason.Ended);
     }
 
     [Fact]

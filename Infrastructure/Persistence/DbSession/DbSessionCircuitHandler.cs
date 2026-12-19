@@ -16,14 +16,14 @@ public sealed class DbSessionCircuitHandler(AuthenticationStateProvider auth, Db
 #pragma warning disable BL0013 // read fresh on every activity, so nothing is held that could go stale
             var state = await auth.GetAuthenticationStateAsync();
 #pragma warning restore BL0013
-            var (userId, isAdmin) = DbSessionPrincipal.From(state.User);
+            var (userId, isAdmin, readOnly) = DbSessionPrincipal.From(state.User);
             if (userId is null)
             {
                 await next(context);
                 return;
             }
 
-            using (session.RunAsUser(userId.Value, isAdmin))
+            using (session.RunAsUser(userId.Value, isAdmin, readOnly))
                 await next(context);
         };
 }

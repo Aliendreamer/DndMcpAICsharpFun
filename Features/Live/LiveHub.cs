@@ -12,7 +12,7 @@ public sealed partial class LiveHub(LiveConnections connections, ILiveAccessChec
 {
     public override async Task OnConnectedAsync()
     {
-        var (userId, isAdmin) = DbSessionPrincipal.From(Context.User ?? new System.Security.Claims.ClaimsPrincipal());
+        var (userId, isAdmin, _) = DbSessionPrincipal.From(Context.User ?? new System.Security.Claims.ClaimsPrincipal());
         if (userId is null)
         {
             Context.Abort();

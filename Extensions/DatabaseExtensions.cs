@@ -23,6 +23,7 @@ internal static class DatabaseExtensions
         services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.Members.CampaignMemberService>();
         services.AddSingleton<HeroRepository>();
         services.AddSingleton<McpApiKeyRepository>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Auth.ViewAs.ViewAsRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Eval.EvalRunRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.PopularBuilds.PopularBuildRepository>();
         // Scoped: the pick validator reads the scoped IClassDataSource.

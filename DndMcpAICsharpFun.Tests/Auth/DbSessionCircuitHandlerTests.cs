@@ -2,7 +2,9 @@ using System.Security.Claims;
 
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.AspNetCore.Components.Authorization;
@@ -23,6 +25,12 @@ public sealed class DbSessionCircuitHandlerTests
 
         (await SeenAsync(principal)).Should().Be(new DbSessionState(5, true, DbSessionMode.User));
     }
+
+    [Fact]
+    public async Task Circuit_handler_runs_a_view_read_only_as_the_target() =>
+        (await SeenAsync(ViewingPrincipal.Create(
+            new User(3, "bob") { KeycloakSubject = "s" }, 1, 7, DateTimeOffset.UtcNow.AddMinutes(30))))
+            .Should().Be(new DbSessionState(3, false, DbSessionMode.User, ReadOnly: true));
 
     [Fact]
     public async Task Anonymous_circuit_gets_no_scope() =>
