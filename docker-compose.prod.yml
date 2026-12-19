@@ -1,9 +1,10 @@
 # Production compose — runs ONLY the app (the single host serving the API + MCP server + Blazor UI).
-# All infrastructure — Postgres, Qdrant, Ollama, SearXNG, MinerU — plus observability
-# (Prometheus, Grafana, OTel collector) is provided by the shared PersonalCommandCenter stack
-# on the external `personalcommandcenter_default` network, where those services are reachable by
-# the aliases `postgres`, `qdrant`, `ollama`, `searxng`, `mineru`. Bring the shared stack up first;
-# this compose only builds and runs the app.
+# All infrastructure — Postgres, Qdrant, Ollama, SearXNG — plus observability
+# (Prometheus, Grafana, OTel collector) is provided by the shared devinfra stack
+# (`~/projects/scriptsRepo/docker`) on the external `devinfra` network, where those services are reachable by
+# the aliases `postgres`, `qdrant`, `ollama`, `searxng`. Bring the shared stack up first;
+# this compose only builds and runs the app. MinerU is not required; "Ingest blocks" needs roadmap 16
+# (blocks from the book-extractor).
 #
 # Differs from docker-compose.yml (dev) only in: ASPNETCORE_ENVIRONMENT defaults to Production,
 # secrets are required (no dev fallbacks), and books lives in the `books_data` named volume
@@ -80,5 +81,5 @@ volumes:
 
 networks:
   shared:
-    name: personalcommandcenter_default
+    name: devinfra
     external: true

@@ -1,27 +1,28 @@
 # Running the stack (live) and verifying ingestion/retrieval
 
 `docker-compose.yml` builds and runs **only the app** (single host: API + MCP server + Blazor UI).
-All infrastructure (Postgres, Qdrant, Ollama, MinerU, SearXNG) is the EXTERNAL shared
-**PersonalCommandCenter** stack on network `personalcommandcenter_default`. Bring that up first
-(usually already running).
+All infrastructure (Postgres, Qdrant, Ollama, SearXNG) is the EXTERNAL shared
+**devinfra** stack (`~/projects/scriptsRepo/docker`, network `devinfra`). Bring that up first:
+`devinfra up proxy postgres postgres-ext-init dnd-app-role-init qdrant ollama keycloak-db-init keycloak mailpit searxng`
+(add `obs` for traces/metrics, `tools` for pgAdmin).
 
 ## Infra prerequisites
 
 | Service | Container | Notes |
 | --- | --- | --- |
-| Postgres | `personalcommandcenter-postgres-1` | superuser `pcc`; app role **`dnd`** + database **`dnd`** |
-| Qdrant | `personalcommandcenter-qdrant-1` | **not published to host** (internal network only) |
-| Ollama | `personalcommandcenter-ollama-1` | needs `mxbai-embed-large` + the chat model (qwen3:8b is only an alternative; the LLM extraction that once needed it was removed 2026-12-13) |
-| MinerU | `personalcommandcenter-mineru-1` | PDF→structure, reached as `mineru:8000` |
-| SearXNG | `personalcommandcenter-searxng-1` | web search |
+| Postgres | `devinfra-postgres-1` | superuser `pcc`; app role **`dnd`** + database **`dnd`** |
+| Qdrant | `devinfra-qdrant-1` | **not published to host** (internal network only) |
+| Ollama | `devinfra-ollama-1` | needs `mxbai-embed-large` + the chat model (qwen3:8b is only an alternative; the LLM extraction that once needed it was removed 2026-12-13) |
+| MinerU | (being removed from devinfra) | not required; "Ingest blocks" needs roadmap 16 |
+| SearXNG | `devinfra-searxng-1` | web search |
 
 Checks:
 
 ```bash
-docker network ls | grep personalcommandcenter_default
-docker exec personalcommandcenter-postgres-1 psql -U pcc -tAc \
+docker network ls | grep devinfra
+docker exec devinfra-postgres-1 psql -U pcc -tAc \
   "SELECT rolname FROM pg_roles WHERE rolname='dnd'; SELECT datname FROM pg_database WHERE datname='dnd';"
-docker exec personalcommandcenter-ollama-1 ollama list | grep -E "mxbai|qwen3"
+docker exec devinfra-ollama-1 ollama list | grep -E "mxbai|qwen3"
 ```
 
 ## Run the app (2026-07-24 — keys now live in git-crypt appsettings, NOT env)
@@ -87,7 +88,7 @@ checks, use blocks.
 AK=<generated ADMIN_API_KEY>
 curl -s -H "X-Admin-Api-Key: $AK" http://localhost:5101/admin/books      # status 4=JsonIngested, 1=Processing
 curl -s -X POST -H "X-Admin-Api-Key: $AK" http://localhost:5101/admin/books/2/ingest-blocks  # 202; also updates Bm25*Stats
-docker exec personalcommandcenter-postgres-1 psql -U pcc -d dnd -tAc \
+docker exec devinfra-postgres-1 psql -U pcc -d dnd -tAc \
   'SELECT count(*) FROM "Bm25TermStats"; SELECT "DocumentCount" FROM "Bm25CorpusStats" WHERE "Id"=1;'  # PHB ~10965 terms / 5243 docs
 curl -s 'http://localhost:5101/retrieval/search?q=fireball&topK=3'        # varied scores = hybrid working
 ```

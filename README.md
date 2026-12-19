@@ -174,10 +174,10 @@ This decrypts `Config/appsettings.Production.json` (which contains the admin API
 
 ### Keycloak sign-in
 
-Sign-in is the Keycloak realm `Dnd` in the PersonalCommandCenter stack:
+Sign-in is the Keycloak realm `Dnd` in the devinfra stack (`~/projects/scriptsRepo/docker`):
 
-1. Bring up the PersonalCommandCenter stack. The realm imports from `harness/keycloak/Dnd-realm.json`; the `Dnd` realm's public address is `http://localhost:8180/realms/Dnd` (admin console at `http://keycloak.pcc.localhost`); in Docker the app reaches it through `Keycloak__BackchannelUrl`.
-2. Create the first admin account in the Keycloak admin console (realm `Dnd`, realm role `dnd-admin`); after that, create and manage accounts in the app under **Admin ▸ Users**. On a realm imported before the app's user administration existed, run `harness/keycloak/apply-dnd-admin.sh` in PersonalCommandCenter once (it enables the `dnd-web` service account and points the realm's mail at Mailpit).
+1. Bring up the devinfra stack: `devinfra up proxy postgres postgres-ext-init dnd-app-role-init qdrant ollama keycloak-db-init keycloak mailpit searxng` (add `obs` for traces and metrics, `tools` for pgAdmin). The realm imports from `docker/keycloak/Dnd-realm.json` (login and email theme `dnd`; the realm profile is username and email only); the `Dnd` realm's public address is `http://localhost:8180/realms/Dnd` (admin console at `http://keycloak.pcc.localhost`); in Docker the app reaches it through `Keycloak__BackchannelUrl`.
+2. Create the first admin account in the Keycloak admin console (realm `Dnd`, realm role `dnd-admin`); after that, create and manage accounts in the app under **Admin ▸ Users**. On a realm imported before the app's user administration existed, run `docker/keycloak/apply-dnd-realm.sh` in `~/projects/scriptsRepo` once (it enables the `dnd-web` service account and points the realm's mail at Mailpit).
 3. Set `DND_KEYCLOAK_CLIENT_SECRET` in `.env` and set the same value as the secret of the `dnd-web` client in the realm.
 
 ### Ollama chat model (qwen3:8b)
@@ -359,13 +359,13 @@ Mental shortcut: `version` describes the rules edition the book was published fo
 
 ## Observability
 
-Observability lives in the shared **PersonalCommandCenter** infra stack (Prometheus, Grafana, Tempo, OTel collector), not in this repo. Bring that stack up first; its UIs are exposed through Traefik at `*.pcc.localhost`:
+Observability lives in the shared **devinfra** stack (Prometheus, Grafana, Tempo, OTel collector; start it with the `obs` profile), not in this repo. Bring that stack up first; its UIs are exposed through Traefik at `*.pcc.localhost`:
 
 | Service | URL | Description |
 | --- | --- | --- |
-| Grafana | <http://grafana.pcc.localhost> | Dashboards: this app's .NET runtime, Qdrant, Ollama (provisioned in the infra repo) |
+| Grafana | <http://grafana.pcc.localhost> | Dashboards: this app's boards are not in devinfra yet |
 | Prometheus | <http://prometheus.pcc.localhost> | Metrics store (scrapes the app via the OTel collector) |
 | pgAdmin | <http://pgadmin.pcc.localhost> | Browse and query the Postgres tables (incl. `IngestionRecords`) |
 | Qdrant UI | <http://qdrant.pcc.localhost/dashboard> | Browse vector collections and run test queries |
 
-Grafana admin access in the infra stack is set via `GRAFANA_ADMIN_PASSWORD`. See the PersonalCommandCenter repo for stack configuration.
+Grafana admin access in the infra stack is set via `GRAFANA_ADMIN_PASSWORD`. See `~/projects/scriptsRepo/docker/README.md` for stack configuration.

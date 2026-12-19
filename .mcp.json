@@ -5,7 +5,7 @@
             "args": [
                 "exec",
                 "-i",
-                "personalcommandcenter-postgres-mcp-1",
+                "devinfra-postgres-mcp-1",
                 "postgres-mcp",
                 "--access-mode=unrestricted"
             ]

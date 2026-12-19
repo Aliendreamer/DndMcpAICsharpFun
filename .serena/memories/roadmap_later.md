@@ -267,7 +267,8 @@ VERIFY_PROFILE (first/last name required) after setting their password. Decide w
 required vs optional, what users may edit themselves (name, email, password, display name?) and where (app vs Keycloak
 account console), what admins set at creation; then the Keycloak realm user-profile config to match; plus a custom
 Keycloak login/account THEME matching the app's look (sign-in, set-password, reset, verify-profile, emails). Realm
-changes live in PersonalCommandCenter (Dnd-realm.json + apply script). Brainstorm first.
+changes live in devinfra (`~/projects/scriptsRepo/docker`: keycloak/Dnd-realm.json + apply-dnd-realm.sh, themes in keycloak-themes/dnd).
+STATUS 2026-12-19: IN PROGRESS, openspec change keycloak-profile-theme-devinfra (change-password link done; theme + infra move being applied).
 
 18. RUN SESSION PAGE + CAMPAIGN HANDLING REDESIGN (owner, 2026-12-13): owner wants to redesign the "▶ Run session" page
 (opened from a campaign) and how campaigns are handled overall; owner will explain what bothers them after 20 is done.

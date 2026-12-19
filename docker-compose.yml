@@ -1,20 +1,22 @@
 # DndMcpAICsharpFun runs ONLY the app (the single host serving the API + MCP server + Blazor UI).
 # All infrastructure — Postgres, Qdrant, Ollama, SearXNG — is provided by the shared
-# PersonalCommandCenter stack on the external `personalcommandcenter_default` network, where
+# devinfra stack (`~/projects/scriptsRepo/docker`) on the external `devinfra` network, where
 # those services are reachable by the aliases `postgres`, `qdrant`, `ollama`, `searxng`.
-# Bring the shared stack up first; this compose only builds and runs the app.
+# Bring the shared stack up first (add `obs` for traces/metrics, `tools` for pgAdmin):
+#   devinfra up proxy postgres postgres-ext-init dnd-app-role-init qdrant ollama keycloak-db-init keycloak mailpit searxng
+# This compose only builds and runs the app.
 #
 # Shared-infra prerequisites (one-time): the shared Ollama needs `mxbai-embed-large`, `qwen3:8b` (an alternative chat model)
 # and the chat model `ministral-3-text:8b` (chat + conversation notes, see below), and the shared Postgres needs a `dnd` role + `dnd` database (owner dnd).
 #
-# PDF conversions are served from books/conversion-cache/; on a cache miss the app POSTs the PDF
-# to the shared MinerU service (reachable as `mineru:8000` on the shared network).
+# PDF conversions are served from books/conversion-cache/. MinerU is not a required service (it is being
+# removed from devinfra); "Ingest blocks" on a cache miss needs roadmap 16 (blocks from the book-extractor).
 services:
   app:
     build:
       context: .
       dockerfile: Dockerfile
-    # Resolve the PCC Traefik-served Keycloak host from inside the container.
+    # Resolve the devinfra Traefik-served Keycloak host from inside the container.
     extra_hosts:
       - "keycloak.pcc.localhost:host-gateway"
     ports:
@@ -121,5 +123,5 @@ volumes:
 
 networks:
   shared:
-    name: personalcommandcenter_default
+    name: devinfra
     external: true
