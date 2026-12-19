@@ -1,8 +1,11 @@
 @using System.Text.Json
 @using DndMcpAICsharpFun.Features.Campaigns
 @inject DndMcpAICsharpFun.Features.Campaigns.CampaignLogRepository LogRepo
+@* Reveal and Delete are this component's own handlers: a look-only refusal shows here, not as a dead circuit. *@
+@inherits ViewAwareComponent
 
 <div class="campaign-log">
+    <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
     @if (ShowTitle)
     {
         <h2 class="panel-title">Campaign Log</h2>

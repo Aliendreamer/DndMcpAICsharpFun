@@ -27,6 +27,13 @@ public sealed class ViewAwareComponentTests
     }
 
     [Fact]
+    public void The_campaign_log_handles_its_own_look_only_refusals()
+    {
+        // Reveal and Delete are the log's own handlers; a page's IHandleEvent never sees them.
+        typeof(CampaignLog).Should().BeAssignableTo<ViewAwareComponent>();
+    }
+
+    [Fact]
     public async Task A_wrapped_look_only_refusal_shows_the_message()
     {
         var (renderer, page) = await RenderAsync();
