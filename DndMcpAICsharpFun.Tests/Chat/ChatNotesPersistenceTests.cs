@@ -195,6 +195,38 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task Clearing_during_a_view_is_refused_and_changes_nothing()
+    {
+        using (pg.Session.RunAsUser(1))
+        {
+            await PersistTurnsAsync(4);
+            await _repo.SaveNotesAsync(1, "old notes", 2);
+        }
+        var svc = _factory.CreateService(
+            _client,
+            httpContextAccessor: DndChatServiceTests.AuthenticatedAs(1),
+            notesWriter: new ConversationNotesWriter(_writerClient),
+            chatRepository: _repo,
+            session: pg.Session);
+
+        using (pg.Session.RunAsUser(1, readOnly: true))
+        {
+            await svc.LoadHistoryAsync();
+            var count = svc.History.Count;
+
+            var clear = () => svc.ClearAsync();
+
+            await clear.Should().ThrowAsync<DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException>();
+            svc.History.Should().HaveCount(count);
+            svc.Notes.Should().Be("old notes");
+        }
+
+        using var _ = pg.Session.RunAsUser(1);
+        (await _repo.GetHistoryAsync(1)).Should().HaveCount(4);
+        (await _repo.GetNotesAsync(1))!.Notes.Should().Be("old notes");
+    }
+
+    [Fact]
     public async Task ChatTurn_ChatService_StampedFromClock()
     {
         using var _ = pg.Session.RunAsUser(1);

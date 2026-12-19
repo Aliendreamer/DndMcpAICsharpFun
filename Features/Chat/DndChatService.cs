@@ -440,6 +440,8 @@ public sealed class DndChatService(
     /// </summary>
     public async Task ClearAsync()
     {
+        // A look-only view cannot delete: refuse before anything on screen or in memory changes.
+        if (session.IsReadOnly) throw new LookOnlyException();
         History.Clear();
         // Reset the notes and delete under the notes lock: a write for the old conversation either
         // finished saving before this runs (and is deleted) or sees the new generation and is discarded.

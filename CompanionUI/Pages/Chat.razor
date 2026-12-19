@@ -224,7 +224,15 @@
     private async Task ClearConversation()
     {
         _confirmingClear = false;
-        await ChatService.ClearAsync();
+        try
+        {
+            await ChatService.ClearAsync();
+        }
+        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
+        {
+            _sendError = LookOnlyText.For(ex, ex.Message);
+            return;
+        }
         _sendError = null;
         ChatService.History.Add(new ChatMessage(
             ChatRole.Assistant,
