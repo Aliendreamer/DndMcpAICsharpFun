@@ -611,7 +611,7 @@
         catch (Exception ex)
         {
             Log.LogError(ex, "Saving level {Level} for hero {HeroId} failed", level, HeroId);
-            _error = "The level couldn't be saved. Nothing was changed. Try again.";
+            _error = LookOnlyText.For(ex, "The level couldn't be saved. Nothing was changed. Try again.");
             return false;
         }
         finally
@@ -733,7 +733,7 @@
             catch (Exception ex)
             {
                 Log.LogError(ex, "{Failure}", failure);
-                _error = "The change couldn't be saved. Nothing was changed. Try again.";
+                _error = LookOnlyText.For(ex, "The change couldn't be saved. Nothing was changed. Try again.");
                 return;
             }
 
@@ -992,7 +992,7 @@
             catch (Exception ex)
             {
                 Log.LogError(ex, "Saving the answers of level {Level} for hero {HeroId} failed", level, HeroId);
-                _error = "The answers couldn't be saved. Nothing was changed. Try again.";
+                _error = LookOnlyText.For(ex, "The answers couldn't be saved. Nothing was changed. Try again.");
                 return;
             }
 

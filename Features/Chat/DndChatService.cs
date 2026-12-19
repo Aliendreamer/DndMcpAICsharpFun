@@ -8,6 +8,7 @@ using DndMcpAICsharpFun.Features.Downtime;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Features.Retrieval;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.Extensions.AI;
 
@@ -24,6 +25,7 @@ public sealed class DndChatService(
     PersonaProvider personaProvider,
     CompanionToolset companionToolset,
     Routing.QueryRouter queryRouter,
+    DbSessionContext session,
     ILogger<DndChatService>? logger = null,
     ConversationNotesWriter? notesWriter = null,
     IBookVersions? bookVersions = null)
@@ -462,6 +464,8 @@ public sealed class DndChatService(
 
     private async Task PersistAsync(string role, string content, IReadOnlyList<ChatSource>? sources = null, IReadOnlyList<string>? cards = null)
     {
+        // A look-only view (an admin viewing as this user) answers but leaves no trace in the user's chat.
+        if (session.IsReadOnly) return;
         try
         {
             var idClaim = httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -512,7 +516,7 @@ public sealed class DndChatService(
     {
         try
         {
-            if (notesWriter is null) return;
+            if (notesWriter is null || session.IsReadOnly) return;
             if ((_notLoadedUserPrompts + History.Count(m => m.Role == ChatRole.User)) % NotesEvery != 0) return;
 
             var state = _notesState;

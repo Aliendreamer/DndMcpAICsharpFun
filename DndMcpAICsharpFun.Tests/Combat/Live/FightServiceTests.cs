@@ -81,6 +81,37 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task A_viewing_caller_cannot_change_a_fight()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        var started = await fight.StartFightAsync();
+        var persistenceId = $"fight-{started.State!.CombatId}";
+        var journal = await fight.CountAsync("journal", persistenceId);
+        var before = await fight.FightAsync();
+        var owner = CampaignAccessWorld.OwnerId;
+        var service = fight.Service;
+
+        using (pg.Session.RunAsUser(owner, readOnly: true))
+        {
+            (await service.SendAsync(campaign, owner, new SetShowAll(true))).Should().Be(FightRefusal.LookOnly);
+            (await service.StartAsync(campaign, owner, "Second", DndVersion.Edition2014)).Should().Be(FightRefusal.LookOnly);
+            (await service.AddPartyAsync(campaign, owner)).Should().Be(FightRefusal.LookOnly);
+            (await service.AddMonstersAsync(campaign, owner, [Ogre], rollHp: false, hidden: false)).Should().Be(FightRefusal.LookOnly);
+            (await service.AddFighterAsync(campaign, owner, "Gob", 10, isPlayer: false, null, hidden: false)).Should().Be(FightRefusal.LookOnly);
+            var ended = await service.EndAsync(campaign, owner, new Dictionary<long, int>());
+            ended.Refusal.Should().Be(FightRefusal.LookOnly);
+            ended.NotSaved.Should().BeEmpty();
+            (await service.GetForDmAsync(campaign, owner)).Should().NotBeNull("reading is unchanged");
+        }
+
+        (await fight.CountAsync("journal", persistenceId)).Should().Be(journal, "no event reached the journal");
+        var after = await fight.FightAsync();
+        after.ShowAll.Should().Be(before.ShowAll);
+        after.Fighters.Should().HaveCount(before.Fighters.Count);
+    }
+
     public static TheoryData<AccessViewer, bool, bool> Coordinates() => CampaignAccessWorld.Coordinates();
 
     [Fact]

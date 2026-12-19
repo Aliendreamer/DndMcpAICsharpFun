@@ -2,6 +2,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.Extensions.Logging;
 
@@ -131,6 +132,7 @@ public static class FightTrackerRules
     {
         FightRefusal.None or FightRefusal.NoFight => null,
         FightRefusal.AlreadyRunning => AlreadyRunningText,
+        FightRefusal.LookOnly => LookOnlyException.Text,
         _ => WriteFailedText,
     };
 
@@ -155,7 +157,7 @@ public static class FightTrackerRules
     /// What a failed change says. A timeout is not a failure: a change decided before the time ran out may still
     /// land, so the DM is told to look first. Any other failure keeps the plain text.
     /// </summary>
-    public static string WriteFailureText(Exception failure) => failure is TimeoutException ? NoAnswerText : WriteFailedText;
+    public static string WriteFailureText(Exception failure) => failure is TimeoutException ? NoAnswerText : LookOnlyText.For(failure, WriteFailedText);
 
     /// <summary>The read-failed sentence goes away with the next good read; a message about a write stays until the next write.</summary>
     public static bool ClearedByGoodRead(string? error) => error == ReadFailedText;

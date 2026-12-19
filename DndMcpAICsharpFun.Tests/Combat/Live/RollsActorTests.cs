@@ -469,6 +469,33 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_viewing_caller_cannot_roll_or_allow_a_reroll()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(5, 18));
+        var entry = await RollAsPlayerAsync(fight, campaign);
+        await AllowAsync(fight, campaign, entry);
+        var announced = fight.Announcer.Items.Count;
+        var rows = await RowCountAsync(fight, campaign);
+
+        using (pg.Session.RunAsUser(Player, readOnly: true))
+        {
+            (await fight.Rolls.RollAsync(campaign, Player, D20())).Refusal.Should().Be(RollRefusal.LookOnly);
+            (await fight.Rolls.RerollAsync(campaign, Player, entry)).Refusal.Should().Be(RollRefusal.LookOnly);
+        }
+        using (pg.Session.RunAsUser(Owner, readOnly: true))
+        {
+            (await fight.Rolls.RollAsync(campaign, Owner, DmRoll())).Refusal.Should().Be(RollRefusal.LookOnly);
+            (await fight.Rolls.AllowRerollAsync(campaign, Owner, entry)).Should().Be(RollRefusal.LookOnly);
+            (await fight.Rolls.GetAsync(campaign, Owner)).Should().NotBeNull("reading is unchanged");
+        }
+
+        (await RowCountAsync(fight, campaign)).Should().Be(rows, "no log entry was written");
+        fight.Announcer.Items.Should().HaveCount(announced, "nothing was announced");
+        PayloadOf(await EntryAsync(fight, campaign, entry)).Total.Should().Be(5);
+    }
+
+    [Fact]
     public async Task Reroll_of_an_entry_the_DM_deleted_is_refused_without_a_trace()
     {
         var campaign = await CampaignAsync();

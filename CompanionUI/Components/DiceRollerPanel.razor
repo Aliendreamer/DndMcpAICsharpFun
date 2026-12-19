@@ -191,7 +191,7 @@
             }
             catch (Exception ex)
             {
-                _error = $"Roll saved locally but not logged: {ex.Message}";
+                _error = LookOnlyText.For(ex, $"Roll saved locally but not logged: {ex.Message}");
             }
 
             if (logged)

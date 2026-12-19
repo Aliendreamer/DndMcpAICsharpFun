@@ -1050,7 +1050,7 @@
         catch (Exception ex)
         {
             Log.LogError(ex, "Creating a practice hero failed");
-            _error = "The hero couldn't be created. Nothing was saved. Try again.";
+            _error = LookOnlyText.For(ex, "The hero couldn't be created. Nothing was saved. Try again.");
         }
         finally
         {

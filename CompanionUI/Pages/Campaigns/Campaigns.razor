@@ -315,7 +315,7 @@
                 string.IsNullOrWhiteSpace(_newSetting) ? null : _newSetting,
                 _newEdition, _newBookKeys.ToList());
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException || LookOnlyText.IsLookOnly(ex))
         {
             _createError = ex.Message;
             return;

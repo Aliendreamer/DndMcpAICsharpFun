@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 namespace DndMcpAICsharpFun.CompanionUI.Live;
 
@@ -65,6 +66,7 @@ public static class PlayerFightPanelRules
     {
         FightRefusal.None or FightRefusal.NoFight => null,
         FightRefusal.NotYourTurn => NotYourTurnText,
+        FightRefusal.LookOnly => LookOnlyException.Text,
         _ => FightTrackerRules.WriteFailedText,
     };
 

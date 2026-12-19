@@ -455,7 +455,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     private void Failed(Exception e, string action)
     {
         logger?.LogWarning(e, "Campaign page: {Action} failed for campaign {CampaignId}", action, _access.CampaignId);
-        Notice = FailureNotice;
+        Notice = LookOnlyText.For(e, FailureNotice);
     }
 }
 
@@ -492,7 +492,7 @@ public sealed class HeroMovePicker(ICampaignDetailSource source, long userId, Dn
         catch (Exception e) when (e is not OperationCanceledException)
         {
             logger?.LogWarning(e, "Hero page: move of hero {HeroId} into campaign {CampaignId} failed", heroId, SelectedId);
-            Notice = FailureNotice;
+            Notice = LookOnlyText.For(e, FailureNotice);
             return false;
         }
     }

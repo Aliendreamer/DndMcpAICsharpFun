@@ -338,9 +338,9 @@
             {
                 _message = DiceBoxRules.TimeoutText;
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
-                _message = UnreachableText;
+                _message = LookOnlyText.For(ex, UnreachableText);
             }
             catch (Exception ex) when (ex is not JSDisconnectedException)
             {

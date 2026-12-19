@@ -4,6 +4,7 @@ using Akka.Hosting;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Encounters;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 namespace DndMcpAICsharpFun.Features.Combat.Live;
 
@@ -17,7 +18,7 @@ public sealed record DmFight(Combat Combat, IReadOnlyList<Combatant> Combatants)
 /// here, before any actor is asked. Never logs a command, a state or a view: they hold secrets.
 /// </summary>
 public sealed class FightService(
-    IRequiredActor<TablesActor> tables, CampaignAccess access, TimeProvider clock, FightTimings? timings = null)
+    IRequiredActor<TablesActor> tables, CampaignAccess access, DbSessionContext session, TimeProvider clock, FightTimings? timings = null)
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
 
@@ -53,6 +54,7 @@ public sealed class FightService(
 
     public async Task<FightRefusal> SendAsync(long campaignId, long userId, FightCommand command)
     {
+        if (session.IsReadOnly) return FightRefusal.LookOnly;
         var deadline = Deadline();
         var info = await LiveAsync(campaignId, userId);
         if (info is null || !(IsDm(info.Role) || info.Role == CampaignRole.Player)) return FightRefusal.NotAllowed;
@@ -78,6 +80,7 @@ public sealed class FightService(
 
     public async Task<FightEnded> EndAsync(long campaignId, long userId, IReadOnlyDictionary<long, int> approvedHp)
     {
+        if (session.IsReadOnly) return new FightEnded(FightRefusal.LookOnly, []);
         var deadline = Deadline();
         var info = await LiveAsync(campaignId, userId);
         if (info is null || !IsDm(info.Role)) return new FightEnded(FightRefusal.NotAllowed, []);
@@ -87,6 +90,7 @@ public sealed class FightService(
 
     private async Task<FightRefusal> DmChangeAsync(long campaignId, long userId, Func<FightCaller, DateTimeOffset, ITableMessage> message)
     {
+        if (session.IsReadOnly) return FightRefusal.LookOnly;
         var deadline = Deadline();
         var info = await LiveAsync(campaignId, userId);
         if (info is null || !IsDm(info.Role)) return FightRefusal.NotAllowed;

@@ -1245,9 +1245,9 @@ else
             _life.BeginLeaving();
             Nav.NavigateTo(campaignId is long cid ? $"/campaigns/{cid}" : "/heroes");
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            _deleteError = "The hero couldn't be deleted. Try again.";
+            _deleteError = LookOnlyText.For(ex, "The hero couldn't be deleted. Try again.");
         }
         finally
         {
@@ -1450,7 +1450,7 @@ else
         catch (Exception ex)
         {
             Log.LogWarning(ex, "Saving hero {HeroId} failed", HeroId);
-            _saveError = SafeLive.SaveFailedText;
+            _saveError = LookOnlyText.For(ex, SafeLive.SaveFailedText);
         }
         finally
         {
@@ -1511,7 +1511,7 @@ else
         catch (Exception ex)
         {
             Log.LogError(ex, "Unlinking the build of hero {HeroId} failed", HeroId);
-            _buildLinkError = "The build link couldn't be changed. Try again.";
+            _buildLinkError = LookOnlyText.For(ex, "The build link couldn't be changed. Try again.");
         }
         finally { _busy = false; }
     }

@@ -308,9 +308,9 @@
                 _spend = null;
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            _giveError = "That didn't work. Try again.";
+            _giveError = LookOnlyText.For(ex, "That didn't work. Try again.");
         }
         finally
         {
@@ -409,9 +409,9 @@
                 await LoadTurnsAsync();
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            _error = "The turn couldn't be taken. Try again.";
+            _error = LookOnlyText.For(ex, "The turn couldn't be taken. Try again.");
         }
         finally
         {
@@ -432,9 +432,9 @@
             if (_giveError is null)
                 _giveOk = $"Gave 1 × {item} to {Ctx.Heroes.FirstOrDefault(h => h.Id == heroId)?.Name ?? "the hero"}.";
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            _giveError = "That didn't work. Try again.";
+            _giveError = LookOnlyText.For(ex, "That didn't work. Try again.");
         }
         finally
         {

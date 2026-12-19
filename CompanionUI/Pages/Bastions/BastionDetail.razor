@@ -829,9 +829,9 @@ else
             _linkable = await Svc.LinkableHeroesAsync(_ctx!, _userId);
             _nonce++;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            _error = "That didn't work. Try again.";
+            _error = LookOnlyText.For(ex, "That didn't work. Try again.");
         }
         finally
         {
@@ -873,9 +873,9 @@ else
             _notice.AfterSave(_error is null, stale, newest ?? _notice.Newest ?? _ctx!.Saved.Version + 1);
             if (_error is null) NavigateIfOpen(BastionPath, replace: true);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            _error = "The Bastion couldn't be saved. Try again.";
+            _error = LookOnlyText.For(ex, "The Bastion couldn't be saved. Try again.");
         }
         finally
         {
@@ -895,9 +895,9 @@ else
             _life.BeginLeaving();
             Nav.NavigateTo("/bastions");
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            _error = "The Bastion couldn't be deleted. Try again.";
+            _error = LookOnlyText.For(ex, "The Bastion couldn't be deleted. Try again.");
         }
         finally
         {

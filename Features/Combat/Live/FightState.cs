@@ -29,4 +29,4 @@ public sealed record FightChanged(
 /// <summary>Who sends a command: the signed-in user and their role in the fight's campaign (null when they have none).</summary>
 public sealed record FightCaller(long UserId, CampaignRole? Role);
 
-public enum FightRefusal { None, NoFight, NotAllowed, NotYourTurn, Invalid, AlreadyRunning }
+public enum FightRefusal { None, NoFight, NotAllowed, NotYourTurn, Invalid, AlreadyRunning, LookOnly }

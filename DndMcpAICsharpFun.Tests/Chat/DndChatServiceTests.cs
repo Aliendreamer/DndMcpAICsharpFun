@@ -15,6 +15,7 @@ using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Features.Rules;
 using DndMcpAICsharpFun.Features.SessionPrep;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.AspNetCore.Http;
@@ -255,7 +256,8 @@ public sealed class DndChatServiceTests : IDisposable
         ChatRepository? chatRepository = null,
         IChatClient? clientOverride = null,
         IBookVersions? bookVersions = null,
-        DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaignRepository = null) =>
+        DndMcpAICsharpFun.Features.Campaigns.CampaignRepository? campaignRepository = null,
+        DbSessionContext? session = null) =>
         new(clientOverride ?? client,
             toolsProvider ?? new FakeMcpToolsProvider(tools ?? []),
             chatRepository ?? new ChatRepository(new NoOpDbFactory(), TimeProvider.System),
@@ -278,6 +280,7 @@ public sealed class DndChatServiceTests : IDisposable
                 campaignRepository,
                 new DndMcpAICsharpFun.Tests.Resolution.MulticlassFixtures.FixtureClassData()),
             queryRouter ?? BuildQueryRouter(enabled: false),
+            session ?? new DbSessionContext(Microsoft.Extensions.Logging.Abstractions.NullLogger<DbSessionContext>.Instance),
             null,
             notesWriter,
             bookVersions)

@@ -7,10 +7,11 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 namespace DndMcpAICsharpFun.Features.Dice;
 
-public enum RollRefusal { None, NotAllowed, NotYourHero, NoReroll, Invalid }
+public enum RollRefusal { None, NotAllowed, NotYourHero, NoReroll, Invalid, LookOnly }
 
 /// <summary>What a page asks for. It holds no faces and no total: only the server rolls.</summary>
 public sealed record RollRequest(IReadOnlyDictionary<int, int> Counts, RollMode Mode, RollPurpose Purpose, long? HeroId);
@@ -29,7 +30,7 @@ public sealed record TableRolls(
 /// purpose, a name or a face.
 /// </summary>
 public sealed class RollService(
-    IRequiredActor<TablesActor> tables, CampaignAccess access, HeroRepository heroes, CampaignLogRepository logs, UserRepository users,
+    IRequiredActor<TablesActor> tables, CampaignAccess access, DbSessionContext session, HeroRepository heroes, CampaignLogRepository logs, UserRepository users,
     IServiceScopeFactory scopes, TimeProvider clock, ILogger<RollService> log, FightTimings? timings = null)
 {
     public const int MaxPurposeLength = 100;
@@ -48,6 +49,7 @@ public sealed class RollService(
     /// <summary>Rolls the pool as the caller. Owner and Co-DM roll as the DM; a Player rolls for their own hero or freely.</summary>
     public async Task<RollOutcome> RollAsync(long campaignId, long userId, RollRequest request)
     {
+        if (session.IsReadOnly) return Refused(RollRefusal.LookOnly);
         var deadline = Deadline();
         var info = await LiveAsync(campaignId, userId);
         if (info?.Role is not (CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player))
@@ -74,6 +76,7 @@ public sealed class RollService(
     /// <summary>The DM lets the player reroll their latest roll once. Owner and Co-DM only.</summary>
     public async Task<RollRefusal> AllowRerollAsync(long campaignId, long userId, long entryId)
     {
+        if (session.IsReadOnly) return RollRefusal.LookOnly;
         var deadline = Deadline();
         var info = await LiveAsync(campaignId, userId);
         if (info?.Role is not (CampaignRole.Owner or CampaignRole.CoDm)) return RollRefusal.NotAllowed;
@@ -88,6 +91,7 @@ public sealed class RollService(
     /// </summary>
     public async Task<RollOutcome> RerollAsync(long campaignId, long userId, long entryId)
     {
+        if (session.IsReadOnly) return Refused(RollRefusal.LookOnly);
         var deadline = Deadline();
         var info = await LiveAsync(campaignId, userId);
         if (info?.Role != CampaignRole.Player) return Refused(RollRefusal.NotAllowed);

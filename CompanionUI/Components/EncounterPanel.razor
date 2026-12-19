@@ -184,7 +184,7 @@
         }
         catch (Exception ex)
         {
-            _error = ex.Message;
+            _error = LookOnlyText.For(ex, ex.Message);
         }
         finally
         {
@@ -222,7 +222,7 @@
         }
         catch (Exception ex)
         {
-            _error = ex.Message;
+            _error = LookOnlyText.For(ex, ex.Message);
         }
     }
 }

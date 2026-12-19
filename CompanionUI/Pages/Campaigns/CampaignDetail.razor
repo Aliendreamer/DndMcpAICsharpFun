@@ -708,7 +708,7 @@ else
             }
             await LoadBastionsAsync();
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException || LookOnlyText.IsLookOnly(ex))
         {
             _booksError = ex.Message;
             // Revert to _campaign — the last state actually persisted — so the checkboxes/edition

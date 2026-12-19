@@ -96,9 +96,9 @@
             // Straight into edit mode: the two free basic facilities come first.
             Nav.NavigateTo($"/bastions/{created.Id}?edit=True");
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            _error = "The Bastion couldn't be created. Try again.";
+            _error = LookOnlyText.For(ex, "The Bastion couldn't be created. Try again.");
         }
         finally
         {

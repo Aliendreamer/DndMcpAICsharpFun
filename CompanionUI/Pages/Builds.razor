@@ -418,7 +418,7 @@
             catch (Exception ex)
             {
                 Log.LogError(ex, "Saving popular build {Slug} failed", build.Slug);
-                _errors = ["Couldn't save the build. Try again."];
+                _errors = [LookOnlyText.For(ex, "Couldn't save the build. Try again.")];
                 return;
             }
             if (!result.Saved)
@@ -453,7 +453,7 @@
             catch (Exception ex)
             {
                 Log.LogError(ex, "Deleting popular build {Id} failed", id);
-                _errors = ["Couldn't delete the build. Try again."];
+                _errors = [LookOnlyText.For(ex, "Couldn't delete the build. Try again.")];
                 return;
             }
             await LoadAsync();

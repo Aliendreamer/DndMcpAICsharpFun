@@ -128,7 +128,7 @@
         catch (Exception ex)
         {
             Log.LogError(ex, "Linking build {BuildId} to hero {HeroId} failed", _choice, HeroId);
-            _error = "The build link couldn't be changed. Try again.";
+            _error = LookOnlyText.For(ex, "The build link couldn't be changed. Try again.");
         }
         finally { _busy = false; }
     }

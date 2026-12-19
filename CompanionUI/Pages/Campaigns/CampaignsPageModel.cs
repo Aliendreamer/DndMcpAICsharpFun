@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
@@ -165,7 +166,7 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId,
     private void Failed(Exception e, string action, long campaignId)
     {
         logger?.LogWarning(e, "Campaigns page: {Action} failed for campaign {CampaignId}", action, campaignId);
-        Notice = FailureNotice;
+        Notice = LookOnlyText.For(e, FailureNotice);
     }
 
     /// <summary>One page from the database; one extra row is asked for to know whether a next page exists.</summary>

@@ -169,6 +169,32 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task A_viewing_chat_turn_answers_and_saves_nothing()
+    {
+        using (pg.Session.RunAsUser(1)) await _repo.SaveNotesAsync(1, "old notes", 0);
+        var svc = _factory.CreateService(
+            _client,
+            httpContextAccessor: DndChatServiceTests.AuthenticatedAs(1),
+            notesWriter: new ConversationNotesWriter(_writerClient),
+            chatRepository: _repo,
+            session: pg.Session);
+
+        using (pg.Session.RunAsUser(1, readOnly: true))
+        {
+            await svc.LoadHistoryAsync();
+            for (var i = 1; i <= 5; i++)
+                (await svc.SendAsync($"look p{i}", false, CancellationToken.None)).Should().BeTrue();
+        }
+
+        svc.History.Should().HaveCount(10, "the turn still ran and the answers were added");
+        svc.NotesTask.Should().BeNull("no notes write was started");
+        _writerClient.LastMessages.Should().BeNull("the notes writer was never asked");
+        using var _ = pg.Session.RunAsUser(1);
+        (await _repo.GetHistoryAsync(1)).Should().BeEmpty("no ChatTurn row was written");
+        (await _repo.GetNotesAsync(1))!.Notes.Should().Be("old notes");
+    }
+
+    [Fact]
     public async Task ChatTurn_ChatService_StampedFromClock()
     {
         using var _ = pg.Session.RunAsUser(1);

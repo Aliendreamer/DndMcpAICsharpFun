@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Dice;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 namespace DndMcpAICsharpFun.CompanionUI.Live;
 
@@ -42,6 +43,7 @@ public static class DiceBoxRules
         RollRefusal.NotYourHero => NotYourHeroText,
         RollRefusal.NoReroll => NoRerollText,
         RollRefusal.Invalid => InvalidText,
+        RollRefusal.LookOnly => LookOnlyException.Text,
         _ => string.Empty,
     };
 
