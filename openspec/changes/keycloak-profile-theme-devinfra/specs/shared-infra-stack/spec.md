@@ -22,17 +22,12 @@ The devinfra stack SHALL NOT define a MinerU service. The app SHALL start and se
 - **THEN** the job fails with an error naming the PDF converter, and the app keeps running
 
 ### Requirement: Devinfra creates the app's database login
-The devinfra stack SHALL have a one-shot service `dnd-app-role-init`. It SHALL create or fix the `dnd_app` login (LOGIN, NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, no group roles, CONNECT on `dnd`) with the password `DND_APP_PASSWORD` from `config.conf`. It SHALL skip with a message when the `dnd` database does not exist. It SHALL be in its own profile `dnd`, so stacks that don't run this app never start it.
+The devinfra stack SHALL have a one-shot service `dnd-app-role-init`. It SHALL create or fix the `dnd_app` login (LOGIN, NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, no group roles, CONNECT on `dnd`) with the Postgres password (`PGPASSWORD`), the same one the app uses unless it sets its own; an existing role keeps its password. It SHALL skip with a message when the `dnd` database does not exist. It SHALL be in its own profile `dnd`, so stacks that don't run this app never start it.
 
 #### Scenario: Role is created
 
 - **WHEN** `dnd-app-role-init` runs against a Postgres with a `dnd` database and no `dnd_app` role
 - **THEN** `dnd_app` exists with those flags, and `DbRoleGuard` lets the app start
-
-#### Scenario: Empty password
-
-- **WHEN** `DND_APP_PASSWORD` is empty
-- **THEN** the service exits non-zero with a message naming `config.conf`
 
 ### Requirement: Live data moves to devinfra once, without re-ingesting
 A one-time copy SHALL move the PersonalCommandCenter volumes for Postgres, Qdrant and Ollama into devinfra's `postgres-data`, `qdrant-data` and `ollama-data`, with both stacks stopped. The copy SHALL refuse to write into a destination volume that already holds data. It SHALL leave the source volumes unchanged. After the copy, the app's users, campaigns, heroes, chat history, Keycloak users and realms, every Qdrant collection and every Ollama model SHALL be present, with no book re-ingest.

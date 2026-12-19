@@ -9,7 +9,7 @@
 # Shared-infra prerequisites (one-time): the shared Ollama needs `mxbai-embed-large`, `qwen3:8b` (an alternative chat model)
 # and the chat model `ministral-3-text:8b` (chat + conversation notes, see below), and the shared Postgres needs a `dnd` role + `dnd` database (owner dnd).
 #
-# PDF conversions are served from books/conversion-cache/. MinerU is not a required service (it is being
+# PDF conversions are served from books/conversion-cache/. MinerU is not a required service (it was
 # removed from devinfra); "Ingest blocks" on a cache miss needs roadmap 16 (blocks from the book-extractor).
 services:
   app:

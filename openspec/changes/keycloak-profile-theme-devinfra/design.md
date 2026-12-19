@@ -168,3 +168,10 @@ PersonalCommandCenter stays stopped, with its volumes kept.
 - the wrapper syntax for a targeted start
 - the email wording within D2's outline
 - the icon name, if `key` doesn't exist in `Icon.razor` (pick the closest)
+
+## Outcome notes (2026-12-19)
+
+- OWNER: no separate `dnd_app` password; `dnd-app-role-init` uses the Postgres password (`DND_APP_PASSWORD` removed).
+- devinfra's proxy binds 127.0.0.1, so the app reaches Keycloak as `http://keycloak:8080` on the `devinfra` network (`extra_hosts` dropped).
+- `devinfra up` with `COMPOSE_PROFILES` from config.conf builds every image in those groups first; start the app's services with `--no-build` or empty `COMPOSE_PROFILES`.
+- Follow-up: the admin's set-password email has no `client_id`/`redirect_uri`, so Keycloak's "account updated" page has no way back to the app.

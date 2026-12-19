@@ -30,5 +30,5 @@
 
 ## 5. Remove MinerU from devinfra (owner, last step)
 
-- [ ] 5.1 Remove the `mineru` service, `docker/mineru/` and any MinerU proxy route or test-profile entry from devinfra; commit only these lines
-- [ ] 5.2 The app's compose comments and docs no longer list MinerU as a required service; note that "Ingest blocks" needs roadmap 16
+- [x] 5.1 Remove the `mineru` service, `docker/mineru/` and any MinerU proxy route or test-profile entry from devinfra; commit only these lines
+- [x] 5.2 The app's compose comments and docs no longer list MinerU as a required service; note that "Ingest blocks" needs roadmap 16
