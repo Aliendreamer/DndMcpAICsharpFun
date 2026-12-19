@@ -26,6 +26,16 @@ public sealed class CampaignLogFormattingTests
         PayloadJson = payloadJson,
     };
 
+    [Theory]
+    [InlineData(1, 1, "Bridge ambush · 1 round · 1 combatant")]
+    [InlineData(2, 4, "Bridge ambush · 2 rounds · 4 combatants")]
+    public void A_fight_entry_counts_in_the_singular_and_the_plural(int rounds, int fighters, string expected)
+    {
+        var combatants = string.Join(",", Enumerable.Repeat("{}", fighters));
+        var json = $$"""{"CombatName":"Bridge ambush","Edition":"2014","Rounds":{{rounds}},"Combatants":[{{combatants}}]}""";
+        CampaignLog.FormatEntry(Entry(CampaignLogKind.Combat, json)).Should().Be(expected);
+    }
+
     [Fact]
     public void Encounter_entry_with_null_Monsters_is_skipped_not_thrown()
     {

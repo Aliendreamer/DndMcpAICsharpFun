@@ -241,7 +241,7 @@
             <ul class="fight-history-list">
                 @foreach (var h in _history)
                 {
-                    <li>@h.Name · @h.Round rounds · @(h.EndedAt?.ToString("yyyy-MM-dd HH:mm"))</li>
+                    <li>@h.Name · @CampaignLog.Counted(h.Round, "round") · @(h.EndedAt?.ToString("yyyy-MM-dd HH:mm"))</li>
                 }
             </ul>
         </details>

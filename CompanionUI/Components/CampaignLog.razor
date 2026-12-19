@@ -78,6 +78,9 @@
 
     private static string Lead(string? label) => string.IsNullOrWhiteSpace(label) ? "" : $"{label} · ";
 
+    /// <summary>"1 round", "2 rounds".</summary>
+    internal static string Counted(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
+
     // internal (not private) so DndMcpAICsharpFun.Tests can exercise the null-safety directly (InternalsVisibleTo is already configured).
     internal static string? FormatEntry(CampaignLogEntry e)
     {
@@ -96,7 +99,7 @@
                 var payload = JsonSerializer.Deserialize<CombatLogPayload>(e.PayloadJson);
                 if (payload is null) return null;
                 var count = payload.Combatants?.Count ?? 0;
-                return $"{payload.CombatName} · {payload.Rounds} rounds · {count} combatants";
+                return $"{payload.CombatName} · {Counted(payload.Rounds, "round")} · {Counted(count, "combatant")}";
             }
             else
             {
