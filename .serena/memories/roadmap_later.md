@@ -171,7 +171,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     split, hand-added JSON + fill-fields) and whether they are applied consistently across features (LevelUp,
     Bastions, CharacterAdvice, Encounters…). Refactor later only where it pays off. Not scoped — brainstorm first.
 
-10. USER ADMINISTRATION (owner, 2026-12-13): admins (realm role `dnd-admin`) need to manage users from the app —
+10. ✅ DONE 2026-12-14 (3 changes archived; follow-up 17 done 2026-12-19). USER ADMINISTRATION (owner, 2026-12-13): admins (realm role `dnd-admin`) need to manage users from the app —
 create, disable and delete users (today accounts are created in Keycloak's admin console, not in the app). Likely via
 the Keycloak admin REST API with a service account; also decide what happens to a deleted user's campaigns/heroes/
 Bastions/keys. Ties in with 19 campaign members. Own openspec change; start with a brainstorm.
@@ -212,6 +212,9 @@ view ✅ DONE 2026-12-18, archived `live-fight-view` (Akka.NET: one table actor 
 while a fight runs, rows synced in the background; no new SQL functions; live browser check still owed). Part 3 = rolls
 that need the DM's OK: NEXT. Live admin job progress is in none of the parts.
 13 UPDATE 2026-12-19: part 3 ✅ DONE, archived `table-dice-box` (shared dice box, DM-allowed rerolls, live-checked).
+LEFT (checked 2026-12-19): (a) live BOOK job progress — eval already pushes via Eval.Changed to every admin; Admin ▸ Books
+"Render all" polls every 2 s only on the starting page, ingest/extract statuses need a reload; (b) a browser click-through of
+the live fight view (owed since 2026-12-18).
 
 14. TABLE STATE FOR ROLL BONUSES (owner, 2026-12-19): the dice box says "bonus unknown" (never guess) when a hero has
 a modifier that depends on things the app does not track. Add that state so these count properly:
@@ -284,7 +287,7 @@ the campaign's dropdowns (Party heroes, Bastions tab "Add Bastion") list the mem
 change: party, notes, shared Bastion turns), players link their own hero/Bastion into the DM's campaign. The campaign
 Bastions tab (built 2026-12-13, owner-only dropdowns) is designed to extend to members. Start with a full brainstorm.
 
-20. LIBRARY PAGES — RENDER ONCE, REUSE FOREVER (owner, 2026-12-13): the reader draws each page image from the PDF on first
+20. ✅ DONE 2026-12-13 (archived `library-page-prerender`: 4,949 pages in 5m29s; auto-render on register; 5,093 cached on 2026-12-19). LIBRARY PAGES — RENDER ONCE, REUSE FOREVER (owner, 2026-12-13): the reader draws each page image from the PDF on first
 open (~0.5–1 s a page; the extractor's /page-image runs them one after another, so a 4-page spread of unseen pages takes
 ~2 s) and caches the JPEG in the named volume `book_extractor_cache` (/cache, survives rebuilds; only 105 of ~5000 pages
 cached on 2026-12-13). Owner: do it ONE time and reuse — no work on each start. Plan: a one-off admin job (e.g.
