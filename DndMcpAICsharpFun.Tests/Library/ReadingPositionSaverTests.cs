@@ -47,6 +47,22 @@ public sealed class ReadingPositionSaverTests
     }
 
     [Fact]
+    public async Task Nothing_is_written_while_the_session_is_look_only()
+    {
+        var repo = new FirstCallRepository();
+        var readOnly = true;
+        var saver = new ReadingPositionSaver(repo, new FakeTimeProvider(), () => readOnly);
+        repo.FirstGate.SetResult();
+
+        await saver.SaveAsync(1, "PHB", 5);
+        repo.Stored.Should().BeEmpty();
+
+        readOnly = false;
+        await saver.SaveAsync(1, "PHB", 9);
+        repo.Stored.Should().Equal(9);
+    }
+
+    [Fact]
     public async Task A_failed_save_does_not_stop_the_next_and_reaches_its_own_caller()
     {
         var repo = new FirstCallRepository(failFirst: true);

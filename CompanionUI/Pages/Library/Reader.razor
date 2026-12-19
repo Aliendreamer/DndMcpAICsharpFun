@@ -13,6 +13,7 @@
 @inject IJSRuntime JS
 @inject TimeProvider Time
 @inject ILogger<Reader> Log
+@inject DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.DbSessionContext DbSession
 
 <PageTitle>@(_book?.Title ?? "Library")</PageTitle>
 
@@ -177,7 +178,8 @@
     private string ImageUrl(int pdfPage) => $"/books/{_key}/pdf-pages/{pdfPage}/image";
 
     // this reader's own writer: its saves go out one at a time, in order
-    protected override void OnInitialized() => Saver = new ReadingPositionSaver(Positions, Time);
+    // while an admin is viewing, the reading position is not saved
+    protected override void OnInitialized() => Saver = new ReadingPositionSaver(Positions, Time, () => DbSession.IsReadOnly);
 
     protected override async Task OnParametersSetAsync()
     {
