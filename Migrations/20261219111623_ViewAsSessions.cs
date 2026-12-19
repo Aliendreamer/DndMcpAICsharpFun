@@ -14,7 +14,7 @@ namespace DndMcpAICsharpFun.Migrations;
 /// </summary>
 public partial class _20261219111623_ViewAsSessions : Migration
 {
-    /// <summary>The longest a view lasts; must equal <c>ViewAs.Limit</c> in C#.</summary>
+    /// <summary>The longest a view lasts; must equal <c>ViewAsLimits.Limit</c> in C#.</summary>
     private const string ViewLimit = "interval '30 minutes'";
 
     private const string Sys = "app_is_system() OR app_is_definer()";

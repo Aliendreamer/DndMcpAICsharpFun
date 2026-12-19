@@ -53,7 +53,7 @@ public sealed class ViewAsRepository(IDbContextFactory<AppDbContext> dbf, DbSess
             .ToListAsync(ct);
         return rows.Select(r =>
         {
-            var expiry = r.StartedAt + ViewAs.Limit;
+            var expiry = r.StartedAt + ViewAsLimits.Limit;
             var expired = r.EndedAt is null && expiry <= clock.GetUtcNow();
             return new ViewAsListItem(r.Id, r.Admin, r.Target, r.StartedAt,
                 expired ? expiry : r.EndedAt, expired ? ViewEndReason.TimeLimit : r.EndReason);

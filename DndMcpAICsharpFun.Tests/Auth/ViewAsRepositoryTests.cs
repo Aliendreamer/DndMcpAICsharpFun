@@ -90,11 +90,11 @@ public sealed class ViewAsRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         using var scope = pg.Session.RunAsUser(AdminId, isAdmin: true);
         await _repo.StartAsync(AdminId, PlayerId, Ct);
         var started = _clock.GetUtcNow();
-        _clock.Advance(ViewAs.Limit + TimeSpan.FromMinutes(10));
+        _clock.Advance(ViewAsLimits.Limit + TimeSpan.FromMinutes(10));
 
         var item = (await _repo.RecentAsync(20, Ct)).Single();
 
-        item.EndedAt.Should().Be(started + ViewAs.Limit);
+        item.EndedAt.Should().Be(started + ViewAsLimits.Limit);
         item.Reason.Should().Be(ViewEndReason.TimeLimit);
     }
 
