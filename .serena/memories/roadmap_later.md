@@ -262,7 +262,7 @@ hidden even with show-all; states Unhurt/Hurt/Bloodied/Down; viewers see what pl
 until decided; DM-set results marked in the log, original roll visible to that player + DM; the free dice roller stays
 without approval; DM applies damage with a button; spell slots not spent automatically.
 
-17. USER PROFILE POLICY + KEYCLOAK THEME (owner, 2026-12-14): own spec. Trigger: app-created users hit Keycloak
+17. DONE 2026-12-19 (archived 2026-12-19-keycloak-profile-theme-devinfra): realm profile username+email (admin-only edit), dnd login/email theme, sidebar Change password (kc_action), app moved to devinfra (data copied), MinerU removed from devinfra. Follow-ups: admin set-password mail has no client_id/redirect_uri (no way back to app after 'account updated'); check appsettings.Production.json Keycloak backchannel. ORIGINAL: USER PROFILE POLICY + KEYCLOAK THEME (owner, 2026-12-14): own spec. Trigger: app-created users hit Keycloak
 VERIFY_PROFILE (first/last name required) after setting their password. Decide what profile data we want, what is
 required vs optional, what users may edit themselves (name, email, password, display name?) and where (app vs Keycloak
 account console), what admins set at creation; then the Keycloak realm user-profile config to match; plus a custom
