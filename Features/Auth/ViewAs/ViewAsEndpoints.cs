@@ -87,6 +87,16 @@ public sealed partial class ViewAsEndpoints
         return SeeOther(ExitedPath);
     }
 
+    /// <summary>Signing out during a view ends its record (reason Exit) first, so it does not stay open until the time limit.</summary>
+    public static async Task EndViewOnLogoutAsync(ClaimsPrincipal user, ViewAsRepository views, ILogger<ViewAsEndpoints> log)
+    {
+        if (!ViewingPrincipal.IsView(user)) return;
+        var view = ViewingPrincipal.Read(user);
+        if (view is null) return;
+        await views.EndAsync(view.ViewId, ViewEndReason.Exit, CancellationToken.None);
+        LogEnded(log, view.AdminId, view.ViewId, ViewEndReason.Exit);
+    }
+
     /// <summary>
     /// The GET form of Exit. The banner's form can post after the view cookie has expired; the sign-in challenge then
     /// signs the admin back in and the browser comes back here with a GET. The view is already over, so this changes nothing.

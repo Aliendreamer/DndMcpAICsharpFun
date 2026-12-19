@@ -197,6 +197,36 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Logout_during_a_view_ends_the_record()
+    {
+        long viewId;
+        using (pg.Session.RunAsUser(AdminId, isAdmin: true))
+            viewId = await _views.StartAsync(AdminId, PlayerId, Ct);
+        var viewing = ViewingPrincipal.Create(Row(PlayerId, "bob"), AdminId, viewId, _clock.GetUtcNow().AddMinutes(5));
+
+        using (pg.Session.RunAsUser(PlayerId, readOnly: true))
+            await ViewAsEndpoints.EndViewOnLogoutAsync(viewing, _views, NullLogger<ViewAsEndpoints>.Instance);
+
+        using var scope = pg.Session.RunAsUser(AdminId, isAdmin: true);
+        var item = (await _views.RecentAsync(20, Ct)).Should().ContainSingle().Subject;
+        item.Reason.Should().Be(ViewEndReason.Exit);
+        item.EndedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Logout_without_a_view_changes_nothing()
+    {
+        using (pg.Session.RunAsUser(AdminId, isAdmin: true))
+            await _views.StartAsync(AdminId, PlayerId, Ct);
+
+        using (pg.Session.RunAsUser(AdminId, isAdmin: true))
+            await ViewAsEndpoints.EndViewOnLogoutAsync(Admin(), _views, NullLogger<ViewAsEndpoints>.Instance);
+
+        using var scope = pg.Session.RunAsUser(AdminId, isAdmin: true);
+        (await _views.RecentAsync(20, Ct)).Should().ContainSingle().Which.EndedAt.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Start_without_a_valid_antiforgery_token_does_nothing()
     {
         var (ctx, auth) = Context(Admin());

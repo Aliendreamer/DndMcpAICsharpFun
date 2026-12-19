@@ -39,9 +39,12 @@ internal static class AppExtensions
             Results.Challenge(new AuthenticationProperties { RedirectUri = SafeReturnUrl(returnUrl) },
                 [OpenIdConnectDefaults.AuthenticationScheme])).RequireRateLimiting("global");
 
-        app.MapGet("/logout", () =>
-            Results.SignOut(new AuthenticationProperties { RedirectUri = "/" },
-                [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]))
+        app.MapGet("/logout", async (HttpContext ctx, ViewAsRepository views, ILogger<ViewAsEndpoints> log) =>
+        {
+            await ViewAsEndpoints.EndViewOnLogoutAsync(ctx.User, views, log);
+            return Results.SignOut(new AuthenticationProperties { RedirectUri = "/" },
+                [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]);
+        })
             .RequireRateLimiting("global");
 
         ViewAsEndpoints.MapViewAsEndpoints(app);
