@@ -69,6 +69,8 @@ public static class PasswordChange
         }
 
         if (!IsPasswordChange(props)) return false;
+        ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("DndMcpAICsharpFun.Auth")
+            .LogWarning("Password change round trip failed: {Failure}", failure?.Message);
         ctx.Response.Redirect(AppExtensions.SafeReturnUrl(props!.RedirectUri));
         return true;
     }

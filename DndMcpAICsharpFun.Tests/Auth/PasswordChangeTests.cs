@@ -46,7 +46,7 @@ public sealed class PasswordChangeTests
         var challenge = result.Should().BeOfType<ChallengeHttpResult>().Subject;
         challenge.AuthenticationSchemes.Should().Equal(OpenIdConnectDefaults.AuthenticationScheme);
         challenge.Properties!.RedirectUri.Should().Be("/campaigns/3");
-        challenge.Properties.Items[PasswordChange.ItemKey].Should().Be("UPDATE_PASSWORD");
+        challenge.Properties.Items[PasswordChange.ItemKey].Should().Be(PasswordChange.UpdatePasswordAction);
     }
 
     [Fact]
@@ -74,15 +74,15 @@ public sealed class PasswordChangeTests
         withItem.Items[PasswordChange.ItemKey] = PasswordChange.UpdatePasswordAction;
         var message = new OpenIdConnectMessage();
         PasswordChange.AddActionParameter(withItem, message);
-        message.GetParameter("kc_action").Should().Be("UPDATE_PASSWORD");
+        message.GetParameter(PasswordChange.KcActionParameter).Should().Be(PasswordChange.UpdatePasswordAction);
 
         var plain = new OpenIdConnectMessage();
         PasswordChange.AddActionParameter(new AuthenticationProperties(), plain);
-        plain.GetParameter("kc_action").Should().BeNull();
+        plain.GetParameter(PasswordChange.KcActionParameter).Should().BeNull();
 
         var none = new OpenIdConnectMessage();
         PasswordChange.AddActionParameter(null, none);
-        none.GetParameter("kc_action").Should().BeNull();
+        none.GetParameter(PasswordChange.KcActionParameter).Should().BeNull();
     }
 
     [Fact]
