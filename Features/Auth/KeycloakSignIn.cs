@@ -33,9 +33,10 @@ public static class KeycloakSignIn
         var services = context.HttpContext.RequestServices;
         var ct = context.HttpContext.RequestAborted;
         var valid = long.TryParse(context.Principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id);
-        if (valid && ViewingPrincipal.Read(context.Principal) is { } view)
-            // A look-only view: the target may be Disabled, the admin may not (see ViewingPrincipal.CheckAsync).
-            valid = await ViewingPrincipal.ValidateAsync(
+        if (valid && ViewingPrincipal.IsView(context.Principal))
+            // A look-only view: the target may be Disabled, the admin may not (see ViewingPrincipal.CheckAsync). Claims
+            // that do not parse fail closed; there is no record to end.
+            valid = ViewingPrincipal.Read(context.Principal) is { } view && await ViewingPrincipal.ValidateAsync(
                 view, id, services.GetRequiredService<UserRepository>(), services.GetRequiredService<UserStatusCache>(),
                 services.GetRequiredService<ViewAsRepository>(), services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
         else if (valid)

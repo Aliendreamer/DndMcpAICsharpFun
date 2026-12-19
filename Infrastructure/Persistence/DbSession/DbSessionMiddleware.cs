@@ -17,7 +17,7 @@ public static class DbSessionPrincipal
         if (user.Identity?.IsAuthenticated != true ||
             !long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
             return (null, false, false);
-        if (ViewingPrincipal.Read(user) is not null) return (id, false, true);
+        if (ViewingPrincipal.IsView(user)) return (id, false, true);
         return (id, user.IsInRole(KeycloakSignIn.AdminRole), false);
     }
 }

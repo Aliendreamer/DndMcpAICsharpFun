@@ -38,12 +38,20 @@ public static class ViewingPrincipal
         return new ClaimsPrincipal(identity);
     }
 
-    /// <summary>The view the principal carries, or null for a normal principal.</summary>
+    /// <summary>
+    /// True when the principal carries any view claim, parsed or not. A view that does not parse must fail closed:
+    /// never be treated as a normal (writable) session.
+    /// </summary>
+    public static bool IsView(ClaimsPrincipal principal) =>
+        principal.FindFirst(ViewBy) is not null || principal.FindFirst(ViewId) is not null ||
+        principal.FindFirst(ViewUntil) is not null;
+
+    /// <summary>The view the principal carries, or null when it has none or its claims do not parse.</summary>
     public static ViewInfo? Read(ClaimsPrincipal principal)
     {
         if (!long.TryParse(principal.FindFirstValue(ViewBy), NumberStyles.None, CultureInfo.InvariantCulture, out var admin) ||
             !long.TryParse(principal.FindFirstValue(ViewId), NumberStyles.None, CultureInfo.InvariantCulture, out var view) ||
-            !DateTimeOffset.TryParse(principal.FindFirstValue(ViewUntil), CultureInfo.InvariantCulture,
+            !DateTimeOffset.TryParseExact(principal.FindFirstValue(ViewUntil), "O", CultureInfo.InvariantCulture,
                 DateTimeStyles.RoundtripKind, out var until))
             return null;
         return new ViewInfo(admin, view, until);

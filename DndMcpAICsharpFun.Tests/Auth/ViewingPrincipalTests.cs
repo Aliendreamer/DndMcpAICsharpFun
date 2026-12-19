@@ -15,7 +15,7 @@ namespace DndMcpAICsharpFun.Tests.Auth;
 [Collection("postgres")]
 public sealed class ViewingPrincipalTests(PostgresFixture pg) : IAsyncLifetime
 {
-    private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly DateTimeOffset Start = new(2026, 12, 19, 10, 0, 0, TimeSpan.Zero);
 
     private readonly UserRepository _users = new(new TestDb(pg), TimeProvider.System);

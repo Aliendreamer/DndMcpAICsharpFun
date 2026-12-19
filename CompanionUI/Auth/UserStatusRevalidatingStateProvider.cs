@@ -24,8 +24,12 @@ public class UserStatusRevalidatingStateProvider(
         if (!long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id)) return false;
 
         // A look-only view is checked as a view: the target may be Disabled, the admin may not.
-        if (ViewingPrincipal.Read(user) is { } view)
+        if (ViewingPrincipal.IsView(user))
+        {
+            // A view whose claims do not parse has no record to end; it fails closed.
+            if (ViewingPrincipal.Read(user) is not { } view) return false;
             return await ViewingPrincipal.ValidateAsync(view, id, users, status, views, clock.GetUtcNow(), cancellationToken);
+        }
 
         return await status.IsActiveAsync(id, cancellationToken);
     }

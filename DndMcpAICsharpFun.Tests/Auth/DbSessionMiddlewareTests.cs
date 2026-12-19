@@ -35,6 +35,16 @@ public sealed class DbSessionMiddlewareTests
             new User(3, "bob") { KeycloakSubject = "s" }, 1, 7, DateTimeOffset.UtcNow.AddMinutes(30))))
             .Should().Be(new DbSessionState(3, false, DbSessionMode.User, ReadOnly: true));
 
+    [Fact]
+    public void From_treats_a_partial_view_as_read_only()
+    {
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, "3"), new Claim(ClaimTypes.Role, DndMcpAICsharpFun.Features.Auth.KeycloakSignIn.AdminRole),
+             new Claim(ViewingPrincipal.ViewBy, "1")], "cookie"));
+
+        DbSessionPrincipal.From(principal).Should().Be(((long?)3, false, true));
+    }
+
     private static async Task<DbSessionState?> SeenAsync(McpCallerInfo? caller, ClaimsPrincipal? principal)
     {
         var session = new DbSessionContext(NullLogger<DbSessionContext>.Instance);

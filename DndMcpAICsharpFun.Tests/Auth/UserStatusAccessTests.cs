@@ -136,6 +136,19 @@ public sealed class UserStatusAccessTests(PostgresFixture pg) : IAsyncLifetime
             .Should().Be(ViewEndReason.TimeLimit);
     }
 
+    [Fact]
+    public async Task Revalidation_rejects_a_view_with_a_malformed_claim()
+    {
+        var id = await _repo.CreateLinkedAsync("s-bob", "bob", null, Ct);
+        var cookie = ViewingPrincipal.Create(
+            new User(id, "bob") { KeycloakSubject = "s-bob" }, 1, 7, _clock.GetUtcNow() + ViewAsLimits.Limit);
+        var identity = (ClaimsIdentity)cookie.Identity!;
+        identity.RemoveClaim(identity.FindFirst(ViewingPrincipal.ViewUntil));
+        identity.AddClaim(new Claim(ViewingPrincipal.ViewUntil, "garbage"));
+
+        (await Provider().Validate(new AuthenticationState(cookie), Ct)).Should().BeFalse();
+    }
+
     private sealed class ExposedProvider(UserStatusCache status, UserRepository users, ViewAsRepository views, TimeProvider clock)
         : UserStatusRevalidatingStateProvider(NullLoggerFactory.Instance, status, users, views, clock)
     {

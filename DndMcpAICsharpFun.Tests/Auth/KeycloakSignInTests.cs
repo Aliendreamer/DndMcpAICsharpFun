@@ -331,6 +331,24 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
         row.EndedAt.Should().NotBeNull();
     }
 
+    private static ClaimsPrincipal WithMalformedUntil(ClaimsPrincipal cookie)
+    {
+        var identity = (ClaimsIdentity)cookie.Identity!;
+        identity.RemoveClaim(identity.FindFirst(ViewingPrincipal.ViewUntil));
+        identity.AddClaim(new Claim(ViewingPrincipal.ViewUntil, "garbage"));
+        return cookie;
+    }
+
+    [Fact]
+    public async Task ValidateCookie_rejects_a_view_with_a_malformed_claim()
+    {
+        var (_, _, _, cookie) = await StartViewAsync();
+
+        var context = await ValidateAsync(WithMalformedUntil(cookie));
+
+        context.Principal.Should().BeNull();
+    }
+
     [Fact]
     public async Task ValidateCookie_keeps_a_view_of_a_disabled_target()
     {
