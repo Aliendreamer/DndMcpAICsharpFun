@@ -40,7 +40,7 @@
 ## 5. Check
 
 - [x] 5.1 Full test suite green, build without warnings, `openspec validate view-as-user`.
-- [ ] 5.2 Live browser check: admin views as a throwaway player (campaign, hero, fight, dice, chat question), every
+- [x] 5.2 Live browser check: admin views as a throwaway player (campaign, hero, fight, dice, chat question), every
   change refused, Exit back to admin, record listed, the player sees the notice and dismisses it; 390 px fits; clean up.
 
 ## Workflow follow-up
