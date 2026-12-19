@@ -314,10 +314,44 @@ public sealed class RollBonusesTests
         var s = Sheet();
         s.AttunedItems.Add("Cloak of Protection");
         var save = RollBonuses.For(
-            s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Wisdom"), null, [new SaveItem("Cloak of Protection", 1)]);
+            s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Wisdom"), null, [new ItemBonus("Cloak of Protection", Save: 1, Check: 0)]);
 
         save.Value.Should().Be(1);
         save.Parts.Should().Equal("Wisdom +0", "Cloak of Protection +1");
+    }
+
+    private static readonly ItemBonus Luckstone = new("Stone of Good Luck (Luckstone)", Save: 1, Check: 1);
+
+    [Fact]
+    public void A_check_items_bonus_counts_on_skills_and_ability_checks()
+    {
+        var s = Sheet(); // Rogue 5, Dex 16, proficiency +3
+        s.SkillProficiencies.Add("Stealth");
+        s.AttunedItems.Add(Luckstone.Name);
+
+        var stealth = RollBonuses.For(s, DndVersion.Edition2014, Skill("Stealth"), null, [Luckstone]);
+        stealth.Value.Should().Be(7);
+        stealth.Parts.Should().Equal("Dexterity +3", "Proficiency +3", "Stone of Good Luck (Luckstone) +1");
+        RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Ability, "Strength"), null, [Luckstone])
+            .Value.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_save_only_item_does_not_touch_a_check()
+    {
+        var s = Sheet();
+        s.AttunedItems.Add("Cloak of Protection");
+        RollBonuses.For(s, DndVersion.Edition2014, Skill("Athletics"), null, [new ItemBonus("Cloak of Protection", Save: 1, Check: 0)])
+            .Parts.Should().Equal("Strength +0");
+    }
+
+    [Fact]
+    public void Without_the_item_data_an_attuned_item_makes_checks_unknown()
+    {
+        var s = Sheet();
+        s.AttunedItems.Add(Luckstone.Name);
+        RollBonuses.For(s, DndVersion.Edition2014, Skill("Stealth"), null).Value.Should().BeNull();
+        RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Ability, "Strength"), null).Value.Should().BeNull();
     }
 
     [Fact]

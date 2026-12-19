@@ -5,7 +5,7 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 
 /// <summary>What a magic item adds to its wearer, read from the item's own record (the 5etools bonus fields the field-fill
 /// copies onto the entity): <c>bonusAc</c>, <c>bonusSpellAttack</c>, <c>bonusSpellSaveDc</c>, <c>bonusProficiencyBonus</c>,
-/// <c>ability</c>, <c>modifySpeed</c> and <c>bonusSavingThrow</c> (read by the dice box when a save is rolled).
+/// <c>ability</c>, <c>modifySpeed</c>, <c>bonusSavingThrow</c> and <c>bonusAbilityCheck</c> (those two read by the dice box).
 /// <c>reqAttune</c> says whether the bonuses count only while attuned. Weapon and resistance fields are not read: the sheet
 /// has nowhere to put them yet.</summary>
 /// <param name="WornGear">An armour or shield: its AC is the worn armour's business (<c>WornArmor.MagicBonus</c>), not an item bonus.</param>
@@ -19,6 +19,9 @@ public sealed record MagicItemBonuses(
 {
     /// <summary>The bonus to every saving throw (<c>bonusSavingThrow</c>: Cloak and Ring of Protection); 0 = none.</summary>
     public int SavingThrow { get; init; }
+
+    /// <summary>The bonus to every ability check, skills included (<c>bonusAbilityCheck</c>: Luckstone); 0 = none.</summary>
+    public int AbilityCheck { get; init; }
 
     /// <summary>The classes that may attune to the item (from <c>reqAttuneTags</c> <c>{"class": ...}</c>); empty = any class.</summary>
     public IReadOnlyList<string> AttuneClasses { get; init; } = [];
@@ -88,6 +91,7 @@ public sealed record MagicItemBonuses(
             sets, adds, max, walkSet, walkAdd, walkMultiply)
         {
             SavingThrow = Signed(Prop(fields, "bonusSavingThrow")) ?? 0,
+            AbilityCheck = Signed(Prop(fields, "bonusAbilityCheck")) ?? 0,
             AttuneClasses = AttuneTags(fields, "class"),
             AttuneNeedsSpellcasting = Prop(fields, "reqAttuneTags") is { ValueKind: JsonValueKind.Array } tags
                 && tags.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.Object

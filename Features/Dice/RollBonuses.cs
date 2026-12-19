@@ -51,16 +51,21 @@ public static class RollBonuses
         _ => false,
     };
 
-    /// <param name="saveItems">The hero's items that add to saves (attuned when they need it), looked up when the roll is a
-    /// save; null = not known, which makes a save "unknown" when the hero is attuned to anything.</param>
+    /// <param name="items">The hero's items that add to saves or checks (attuned when they need it), looked up when the roll
+    /// is a save, a skill or an ability check; null = not known, which makes those rolls "unknown" when the hero is attuned to
+    /// anything.</param>
     public static RollBonus For(
-        CharacterSheet sheet, DndVersion edition, RollPurpose purpose, WeaponInfo? weapon, IReadOnlyList<SaveItem>? saveItems = null)
+        CharacterSheet sheet, DndVersion edition, RollPurpose purpose, WeaponInfo? weapon, IReadOnlyList<ItemBonus>? items = null)
     {
+        // Without the item data an attuned item may add to the roll (Cloak of Protection, Luckstone): unknown, not a wrong number.
+        if (purpose.Kind is RollPurposeKind.Save or RollPurposeKind.Skill or RollPurposeKind.Ability
+            && items is null && sheet.AttunedItems.Count > 0)
+            return Unknown;
         return purpose.Kind switch
         {
-            RollPurposeKind.Skill => SkillBonus(sheet, purpose.Name),
-            RollPurposeKind.Save => SaveBonus(sheet, edition, purpose.Name, saveItems),
-            RollPurposeKind.Ability => AbilityCheck(sheet, purpose.Name, edition),
+            RollPurposeKind.Skill => WithItems(SkillBonus(sheet, purpose.Name), items, i => i.Check),
+            RollPurposeKind.Save => WithItems(SaveBonus(sheet, edition, purpose.Name), items, i => i.Save),
+            RollPurposeKind.Ability => WithItems(AbilityCheck(sheet, purpose.Name, edition), items, i => i.Check),
             RollPurposeKind.Initiative => new RollBonus(sheet.Initiative, [Signed("Initiative", sheet.Initiative)]),
             RollPurposeKind.SpellAttack => SpellAttack(sheet),
             RollPurposeKind.WeaponAttack => WeaponAttack(sheet, weapon),
@@ -147,13 +152,26 @@ public static class RollBonuses
     private static bool HasFeature(CharacterSheet sheet, string name) =>
         sheet.Features.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
 
-    private static RollBonus SaveBonus(CharacterSheet sheet, DndVersion edition, string? name, IReadOnlyList<SaveItem>? saveItems)
+    /// <summary>Adds each item's bonus of this kind, named; an unknown bonus stays unknown.</summary>
+    private static RollBonus WithItems(RollBonus bonus, IReadOnlyList<ItemBonus>? items, Func<ItemBonus, int> amount)
+    {
+        if (bonus.Value is not { } total)
+            return bonus;
+        var parts = bonus.Parts.ToList();
+        foreach (var item in items ?? [])
+        {
+            if (amount(item) == 0) continue;
+            total += amount(item);
+            parts.Add(Signed(item.Name, amount(item)));
+        }
+        return new RollBonus(total, parts);
+    }
+
+    private static RollBonus SaveBonus(CharacterSheet sheet, DndVersion edition, string? name)
     {
         if (!TryAbility(name, out var ability))
             return Unknown;
-        // Without the item data an attuned item may add to saves (Cloak of Protection): unknown, not a wrong number.
-        if (StartsWithAny(sheet.Features.Select(f => f.Name), UncountedSaveFeatures)
-            || saveItems is null && sheet.AttunedItems.Count > 0)
+        if (StartsWithAny(sheet.Features.Select(f => f.Name), UncountedSaveFeatures))
             return Unknown;
         var profs = SavingThrowProficiencies.For(sheet.Class);
         if (profs is null || !TryResilientSaves(sheet, out var resilient))
@@ -167,11 +185,6 @@ public static class RollBonuses
         {
             total += sheet.ProficiencyBonus;
             parts.Add(Signed("Proficiency", sheet.ProficiencyBonus));
-        }
-        foreach (var item in saveItems ?? [])
-        {
-            total += item.Bonus;
-            parts.Add(Signed(item.Name, item.Bonus));
         }
         return new RollBonus(total, parts);
     }

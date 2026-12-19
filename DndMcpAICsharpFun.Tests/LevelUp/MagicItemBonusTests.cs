@@ -75,6 +75,14 @@ public sealed class MagicItemBonusTests
     }
 
     [Fact]
+    public void The_ability_check_bonus_is_read_from_the_item()
+    {
+        var luckstone = Item("Stone of Good Luck (Luckstone)", """{ "reqAttune": true, "bonusSavingThrow": "+1", "bonusAbilityCheck": "+1" }""");
+        luckstone.AbilityCheck.Should().Be(1);
+        luckstone.SavingThrow.Should().Be(1);
+    }
+
+    [Fact]
     public async Task RobeOfTheArchmagi_AFighterCannotAttuneIt()
     {
         var engine = Engine();
