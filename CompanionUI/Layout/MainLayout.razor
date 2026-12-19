@@ -29,7 +29,7 @@
             <span class="sidebar-username">@_username</span>
             @if (_canChangePassword)
             {
-                <a href="/account/password?returnUrl=@Uri.EscapeDataString(CurrentRelativeUrl())" class="sidebar-logout" title="Change password"><Icon Name="key" /><span class="nav-label">Change password</span></a>
+                <a href="/account/password?returnUrl=@Uri.EscapeDataString(CurrentRelativeUrl())" class="sidebar-account" title="Change password"><Icon Name="key" /><span class="nav-label">Change password</span></a>
             }
             <a href="/logout" class="sidebar-logout" title="Logout"><Icon Name="logout" /><span class="nav-label">Logout</span></a>
         </div>

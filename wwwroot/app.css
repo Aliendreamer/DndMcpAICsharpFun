@@ -456,6 +456,20 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
 
 .sidebar-logout:hover { background: rgba(229,72,77,.12); }
 
+.sidebar-account {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    font-size: var(--fs-sm);
+    color: var(--muted);
+    text-decoration: none;
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-sm);
+    transition: background .15s ease, color .15s ease;
+}
+
+.sidebar-account:hover { background: var(--surface-2); color: var(--text); }
+
 .main-content {
     flex: 1;
     min-width: 0;
@@ -517,7 +531,7 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
     .sidebar-nav a.active { border-left-color: transparent; border-bottom-color: var(--ember); }
     /* icons only: the number sits on the icon's corner instead of taking room in the row */
     .nav-count { position: absolute; top: 0; right: 50%; transform: translateX(1.6em); margin-left: 0; padding: 0 5px; }
-    .sidebar-logout { padding: var(--s2) var(--s3); }
+    .sidebar-logout, .sidebar-account { padding: var(--s2) var(--s3); }
 }
 
 /* surface: auth (Login.razor, Register.razor via AuthLayout.razor) */
