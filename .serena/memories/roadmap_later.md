@@ -146,6 +146,13 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     VRAM shared with the display/games (see memory: warn before GPU runs), so check fit (quant, offload, context
     actually needed ~32-64k) before any run. Measure with the model-eval skill against the qwen3:8b pins (reference
     65/71, cross-check 51/53) — this is the "local model upgrade" lever on the companion roadmap. Unverified claim; try.
+    OWNER 2026-12-19: we may need to switch the RUNTIME, not just the model — to Strata or Basalt (owner-named; not yet
+    identified, a web search found nothing by those names: get links from the owner before the brainstorm). People do
+    "insane things" with Qwen's MoE models (few active params, experts offloaded to RAM/SSD), which Ollama may not
+    allow. So the brainstorm covers: which runtime (Ollama vs Strata vs Basalt vs plain llama.cpp with expert
+    offload), whether it speaks the API the chat uses (MEAI IChatClient over Ollama today; an OpenAI-compatible endpoint
+    would need a client swap), tool-calling support, compose/PCC wiring, and GPU fit on the 8 GB shared card. Same eval
+    gate as above; warn before any GPU run.
 
 8. LATER — BASTIONS (owner, 2026-12-12): https://rpgbot.net/2024-dnd/bastions/ — the 2024 DMG Bastion rules
     (a hero's base from level 5: special facilities by level, hirelings, Bastion turns and orders). Use the RPGBOT guide
