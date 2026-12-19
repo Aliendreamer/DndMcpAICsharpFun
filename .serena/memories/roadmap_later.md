@@ -232,6 +232,17 @@ self-hosted Langfuse in the PCC stack (it needs its own Postgres/ClickHouse/Redi
 Brainstorm first: self-hosted vs cloud (privacy: prompts hold users' heroes/notes), whether to record full prompt
 text (OTel sensitive-data switch), Qdrant retrieval spans (may need our own span), eval runs as traces/datasets,
 retention. Own change.
+
+0w. BLOCKS FROM THE BOOK-EXTRACTOR, RETIRE MINERU (owner, 2026-12-19): today MinerU's only job is the prose chunks
+(`dnd_blocks`): Admin ▸ Books "Ingest blocks" → IngestionQueueWorker → BlockIngestionOrchestrator → MinerU (via
+PdfConversionDiskCache, `books/conversion-cache/*.mineru.json`, 27 MB). Entities no longer touch it (Python
+`Tools/BookExtractor`, no LLM; old MinerU+LLM entity pipeline removed in 8cd81960). The extractor already reads every
+page (text layer or own OCR), orders two columns, knows headings by size, finds sidebars and tables, and measures
+coverage; world types (Rule/Lore/Location/Plane/Faction/God) already carry prose into `dnd_entities`. Missing: a
+"blocks" output (ordered lines grouped under headings, tables whole) and the C# block path calling it. Steps: add the
+output → point block ingestion at it → re-ingest one book both ways + chat eval (rules/lore retrieval must not drop;
+MinerU was kept in 2026-07 because markitdown lost on columns/tables) → then remove MinerU (converter, options, compose
+service, config, cache). Brainstorm first; own change. Until then MinerU is live, not dead code.
 0t BRAINSTORM 2026-12-15, OWNER DECIDED:
 - Players get a read-only fight view: round, order, conditions, heroes' real HP, monsters' rough state only; plus a DM
   checkbox to show everything (monster HP/AC).
