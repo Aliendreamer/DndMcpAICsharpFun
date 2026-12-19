@@ -3,7 +3,7 @@
 # (unsloth) with the official ministral-3 template and parser, text only. The `ministral-3:8b` Ollama tag carries a
 # vision part that pushes the model to ~10 GB and half onto the CPU on an 8 GB GPU.
 set -eu
-C=${OLLAMA_CONTAINER:-personalcommandcenter-ollama-1}
+C=${OLLAMA_CONTAINER:-devinfra-ollama-1}
 H=$(cd "$(dirname "$0")" && pwd)
 URL=https://huggingface.co/unsloth/Ministral-3-8B-Instruct-2512-GGUF/resolve/main/Ministral-3-8B-Instruct-2512-Q4_K_M.gguf
 T=$(mktemp -d)

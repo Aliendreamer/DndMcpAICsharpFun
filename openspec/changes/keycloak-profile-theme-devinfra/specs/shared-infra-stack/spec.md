@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: The app runs on the devinfra stack
-The app's compose files SHALL join the external network `devinfra` (from `~/projects/scriptsRepo/docker`) and SHALL NOT reference `personalcommandcenter_default`. The app SHALL reach `postgres`, `qdrant`, `ollama`, `searxng` and `otel-collector` by those service names. Keycloak SHALL keep its public address `http://localhost:8180/realms/Dnd` and its backchannel `http://keycloak.pcc.localhost`, both served by devinfra's proxy.
+The app's compose files SHALL join the external network `devinfra` (from `~/projects/scriptsRepo/docker`) and SHALL NOT reference `personalcommandcenter_default`. The app SHALL reach `postgres`, `qdrant`, `ollama`, `searxng` and `otel-collector` by those service names. Keycloak SHALL keep its public address `http://localhost:8180/realms/Dnd` and its public address served by devinfra's proxy on `localhost:8180` and its backchannel `http://keycloak:8080` (the `keycloak` service on the `devinfra` network).
 
 #### Scenario: App starts on devinfra
 
