@@ -18,6 +18,7 @@ public sealed partial class ViewAsEndpoints
     public const string StartRefusedPath = "/admin/users?viewError=1";
     public const string StartedPath = "/campaigns";
     public const string ExitedPath = "/login?returnUrl=/admin/users";
+    public const string ExitedByGetPath = "/admin/users";
     private const string RateLimitPolicy = "global";
 
     /// <summary>Whether an admin may start a view of this user: not themselves, not Deleted, and with a Keycloak account.</summary>
@@ -86,8 +87,17 @@ public sealed partial class ViewAsEndpoints
         return SeeOther(ExitedPath);
     }
 
+    /// <summary>
+    /// The GET form of Exit. The banner's form can post after the view cookie has expired; the sign-in challenge then
+    /// signs the admin back in and the browser comes back here with a GET. The view is already over, so this changes nothing.
+    /// </summary>
+    public static IResult ExitAfterViewEnded() => SeeOther(ExitedByGetPath);
+
     public static WebApplication MapViewAsEndpoints(WebApplication app)
     {
+        app.MapGet(ExitRoute, ExitAfterViewEnded)
+            .RequireAuthorization()
+            .RequireRateLimiting(RateLimitPolicy);
         // "/view-as/exit" is a literal, so it wins over the {userId:long} template, which "exit" cannot satisfy anyway.
         app.MapPost(ExitRoute, ExitAsync)
             .RequireAuthorization()

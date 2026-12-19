@@ -450,3 +450,8 @@ POST {{baseUrl}}/view-as/2
 ### Browser only: needs the viewing cookie and an antiforgery token (the banner's Exit button sends both). Ends the record,
 ### drops only the app cookie, and 303s to /login?returnUrl=/admin/users. Without a view it just redirects.
 POST {{baseUrl}}/view-as/exit
+
+### View as user — exit after the view already ended (GET)
+### Needs a signed-in user (the app cookie). Reached when the banner's Exit form posted after the view cookie expired and
+### the sign-in challenge brought the browser back with a GET. Changes nothing; 303 to /admin/users.
+GET {{baseUrl}}/view-as/exit

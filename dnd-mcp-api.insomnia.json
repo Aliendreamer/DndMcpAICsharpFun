@@ -1694,6 +1694,19 @@
       "body": {},
       "parameters": [],
       "authentication": {}
+    },
+    {
+      "_id": "req_view_as_exit_get",
+      "_type": "request",
+      "parentId": "fld_webui",
+      "name": "View as user - exit after the view ended (GET, browser only)",
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/view-as/exit",
+      "description": "Needs a signed-in user (the app cookie). Reached when the banner's Exit form posted after the view cookie expired and the sign-in challenge brought the browser back with a GET. Changes nothing; 303 to /admin/users.",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {}
     }
   ]
 }

@@ -252,6 +252,17 @@ public sealed class ViewAsEndpointsTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Exit_by_get_changes_nothing_and_goes_to_the_users_page()
+    {
+        var (ctx, auth) = Context(Admin());
+        var (status, location) = await RunAsync(ViewAsEndpoints.ExitAfterViewEnded(), ctx);
+        status.Should().Be(303);
+        location.Should().Be(ViewAsEndpoints.ExitedByGetPath);
+        auth.SignOuts.Should().BeEmpty();
+        (await _views.RecentAsync(20, Ct)).Should().BeEmpty();
+    }
+
+    [Fact]
     public void CanView_refuses_self_deleted_and_no_keycloak()
     {
         ViewAsEndpoints.CanView(Row(PlayerId, "bob"), AdminId).Should().BeTrue();
@@ -278,7 +289,18 @@ public sealed class ViewAsRoutesTests
         return ((IEndpointRouteBuilder)app).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().ToList();
     }
 
-    private static RouteEndpoint Find(string pattern) => Endpoints().Single(e => e.RoutePattern.RawText == pattern);
+    private static RouteEndpoint Find(string pattern, string? method = null) =>
+        Endpoints().Single(e => e.RoutePattern.RawText == pattern
+            && e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Contains(method ?? HttpMethods.Post));
+
+    [Fact]
+    public void Exit_route_also_answers_get_without_antiforgery()
+    {
+        // The banner's form may post after the view cookie expired; the sign-in challenge then comes back as a GET.
+        var get = Find(ViewAsEndpoints.ExitRoute, HttpMethods.Get);
+        get.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Should().Equal(HttpMethods.Get);
+        get.Metadata.GetMetadata<IAntiforgeryMetadata>().Should().BeNull();
+    }
 
     [Fact]
     public void Start_route_requires_the_admin_policy()
@@ -300,7 +322,7 @@ public sealed class ViewAsRoutesTests
     {
         var endpoint = Find(route);
         endpoint.Metadata.GetMetadata<IAntiforgeryMetadata>()!.RequiresValidation.Should().BeTrue();
-        endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Should().Equal("POST");
+        endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Should().Equal(HttpMethods.Post);
     }
 
     [Fact]
