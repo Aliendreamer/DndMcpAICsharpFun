@@ -189,7 +189,7 @@ runs in Postgres EvalRuns/EvalCaseResults; runner core shared in Features/Eval/R
 cancelled, stored Cancelled. Parked minors: two weak tests (case-file independence, unique-violation catch); an imported
 run with infra errors can set the imported "full" size. ALL 3 ADMIN-SPLIT CHANGES DONE.
 
-11. "VIEW AS USER" (owner, 2026-12-13): admin sees the app exactly as a chosen user does, LOOK-ONLY (no writes), with a
+11. ✅ DONE 2026-12-19 (archived `view-as-user`: look-only app cookie as the user, DB read-only, notice to the user, live-checked). "VIEW AS USER" (owner, 2026-12-13): admin sees the app exactly as a chosen user does, LOOK-ONLY (no writes), with a
 banner "Viewing as <user> — Exit" and every use logged. Own change, AFTER 19 campaign members (little to view before
 that). Acting as the user (writes) was explicitly not chosen.
 
