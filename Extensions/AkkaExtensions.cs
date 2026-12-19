@@ -41,6 +41,10 @@ internal static class AkkaExtensions
                     setup.AddLoggerFactory();
                 })
                 .WithSqlPersistence(
+                    // The journal shares the app's connection string, and so its pool. A look-only view session sets
+                    // default_transaction_read_only on its connection and relies on Npgsql's reset on close (DISCARD ALL)
+                    // to clear it before the pool hands the connection out again. "No Reset On Close" must never be set
+                    // on this connection string, or a journal write could land on a read-only connection.
                     connectionString: pg.AppConnectionString(),
                     providerName: ProviderName.PostgreSQL15,
                     schemaName: PersistenceSchema,
