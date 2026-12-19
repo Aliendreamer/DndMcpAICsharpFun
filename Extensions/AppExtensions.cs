@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Auth.ViewAs;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -42,6 +43,8 @@ internal static class AppExtensions
             Results.SignOut(new AuthenticationProperties { RedirectUri = "/" },
                 [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]))
             .RequireRateLimiting("global");
+
+        ViewAsEndpoints.MapViewAsEndpoints(app);
 
         app.MapRazorComponents<DndMcpAICsharpFun.CompanionUI.Components.App>()
             .AddInteractiveServerRenderMode()

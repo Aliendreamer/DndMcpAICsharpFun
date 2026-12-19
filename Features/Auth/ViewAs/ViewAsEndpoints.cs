@@ -1,0 +1,102 @@
+using System.Globalization;
+using System.Security.Claims;
+
+using DndMcpAICsharpFun.Domain;
+
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+
+namespace DndMcpAICsharpFun.Features.Auth.ViewAs;
+
+/// <summary>The HTTP endpoints that start and exit a look-only view.</summary>
+public sealed partial class ViewAsEndpoints
+{
+    // Not under /admin/*: those paths sit behind the admin API key, which a browser form does not send.
+    public const string StartRoute = "/view-as/{userId:long}";
+    public const string ExitRoute = "/view-as/exit";
+    public const string StartRefusedPath = "/admin/users?viewError=1";
+    public const string StartedPath = "/campaigns";
+    public const string ExitedPath = "/login?returnUrl=/admin/users";
+    private const string RateLimitPolicy = "global";
+
+    /// <summary>Whether an admin may start a view of this user: not themselves, not Deleted, and with a Keycloak account.</summary>
+    public static bool CanView(User target, long adminId) =>
+        target.Id != adminId && target.Status != UserStatus.Deleted && !string.IsNullOrWhiteSpace(target.KeycloakSubject);
+
+    public static async Task<IResult> StartAsync(
+        long userId, HttpContext ctx, UserRepository users, ViewAsRepository views, TimeProvider clock,
+        ILogger<ViewAsEndpoints> log)
+    {
+        if (ViewingPrincipal.IsView(ctx.User) ||
+            !long.TryParse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), NumberStyles.None, CultureInfo.InvariantCulture, out var adminId))
+            return SeeOther(StartRefusedPath);
+
+        var target = await users.GetAsync(userId, ctx.RequestAborted);
+        if (target is null || !CanView(target, adminId))
+        {
+            LogRefused(log, adminId, userId);
+            return SeeOther(StartRefusedPath);
+        }
+
+        var viewId = await views.StartAsync(adminId, target.Id, ctx.RequestAborted);
+        var until = clock.GetUtcNow() + ViewAsLimits.Limit;
+        await ctx.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            ViewingPrincipal.Create(target, adminId, viewId, until),
+            new AuthenticationProperties { ExpiresUtc = until, IsPersistent = false });
+        LogStarted(log, adminId, target.Id, viewId);
+        return SeeOther(StartedPath);
+    }
+
+    public static async Task<IResult> ExitAsync(HttpContext ctx, ViewAsRepository views, ILogger<ViewAsEndpoints> log)
+    {
+        if (ViewingPrincipal.IsView(ctx.User))
+        {
+            var view = ViewingPrincipal.Read(ctx.User);
+            if (view is not null)
+            {
+                await views.EndAsync(view.ViewId, ViewEndReason.Exit, ctx.RequestAborted);
+                LogEnded(log, view.AdminId, view.ViewId, ViewEndReason.Exit);
+            }
+            // Only the cookie: the admin's own Keycloak session stays, so signing back in is one step.
+            await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        }
+        return SeeOther(ExitedPath);
+    }
+
+    public static WebApplication MapViewAsEndpoints(WebApplication app)
+    {
+        // "/view-as/exit" is a literal, so it wins over the {userId:long} template, which "exit" cannot satisfy anyway.
+        app.MapPost(ExitRoute, ExitAsync)
+            .RequireAuthorization()
+            .WithMetadata(new RequireAntiforgeryTokenAttribute())
+            .RequireRateLimiting(RateLimitPolicy);
+        app.MapPost(StartRoute, StartAsync)
+            .RequireAuthorization(AuthPolicies.Admin)
+            .WithMetadata(new RequireAntiforgeryTokenAttribute())
+            .RequireRateLimiting(RateLimitPolicy);
+        return app;
+    }
+
+    private static SeeOtherResult SeeOther(string location) => new(location);
+
+    private sealed record SeeOtherResult(string Location) : IResult
+    {
+        public Task ExecuteAsync(HttpContext httpContext)
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status303SeeOther;
+            httpContext.Response.Headers.Location = Location;
+            return Task.CompletedTask;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} started a look-only view {ViewId} of user {TargetId}")]
+    private static partial void LogStarted(ILogger logger, long adminId, long targetId, long viewId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} was refused a view of user {TargetId}")]
+    private static partial void LogRefused(ILogger logger, long adminId, long targetId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Admin {AdminId} ended look-only view {ViewId}: {Reason}")]
+    private static partial void LogEnded(ILogger logger, long adminId, long viewId, ViewEndReason reason);
+}

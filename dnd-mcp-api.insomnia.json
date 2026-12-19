@@ -1668,6 +1668,32 @@
       "body": {},
       "parameters": [],
       "authentication": {}
+    },
+    {
+      "_id": "req_view_as_start",
+      "_type": "request",
+      "parentId": "fld_webui",
+      "name": "View as user - start (admin, browser only)",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/view-as/2",
+      "description": "Starts a look-only view of user 2. Browser only: needs the admin's sign-in cookie and a form antiforgery token (the Admin > Users form sends both). Not under /admin, so no X-Admin-Api-Key. 303 to /campaigns on success; 303 to /admin/users?viewError=1 when refused (self, deleted, no Keycloak account, already viewing).",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {}
+    },
+    {
+      "_id": "req_view_as_exit",
+      "_type": "request",
+      "parentId": "fld_webui",
+      "name": "View as user - exit (browser only)",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/view-as/exit",
+      "description": "Ends the look-only view and drops the app cookie only. Browser only: needs the viewing cookie and an antiforgery token (the banner's Exit button sends both). 303 to /login?returnUrl=/admin/users.",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {}
     }
   ]
 }

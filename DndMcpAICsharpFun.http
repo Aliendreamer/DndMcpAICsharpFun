@@ -437,3 +437,16 @@ GET {{baseUrl}}/books/PHB/pdf
 ### is another address. The hub's only methods are JoinCampaign(id) and LeaveCampaign(id); it sends campaignChanged and
 ### invitesChanged messages that carry ids only. No page rate limit; a connection joins at most 20 campaigns.
 POST {{baseUrl}}/hubs/live/negotiate?negotiateVersion=1
+
+
+### View as user — start a look-only view (admin only, from Admin > Users)
+### Browser only: needs the admin's sign-in cookie and a form antiforgery token (the Users page form sends both), so it
+### cannot be run from this file. It is NOT under /admin, so no X-Admin-Api-Key is needed. 303 to /campaigns on success
+### (the cookie is now the viewing cookie, 30 minutes, no roles, read-only); 303 to /admin/users?viewError=1 when refused
+### (self, deleted, no Keycloak account, or already viewing). Own rate limit "global".
+POST {{baseUrl}}/view-as/2
+
+### View as user — exit the look-only view
+### Browser only: needs the viewing cookie and an antiforgery token (the banner's Exit button sends both). Ends the record,
+### drops only the app cookie, and 303s to /login?returnUrl=/admin/users. Without a view it just redirects.
+POST {{baseUrl}}/view-as/exit
