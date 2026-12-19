@@ -1,4 +1,5 @@
 @page "/campaigns/{Id:long}/table"
+@inherits ViewAwareComponent
 @rendermode InteractiveServer
 @implements IDisposable
 <SignedOutGuard />
@@ -15,7 +16,7 @@
 @inject NavigationManager Nav
 
 <PageTitle>@(_campaign?.Name ?? "Table") — Game table</PageTitle>
-<ViewGuard>
+<LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 
 <LiveUpdates CampaignId="Id" OnChanged="OnLiveAsync" />
 
@@ -77,7 +78,6 @@ else
     </div>
 }
 
-</ViewGuard>
 
 @code {
     [Parameter] public long Id { get; set; }

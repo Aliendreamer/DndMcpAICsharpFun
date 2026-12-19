@@ -1,4 +1,5 @@
 @page "/"
+@inherits ViewAwareComponent
 @rendermode InteractiveServer
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
@@ -12,7 +13,7 @@
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 
-<ViewGuard>
+<LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 <div class="chat-container @(_openSource is null ? "" : "with-reader")">
 <div class="chat-main">
     @if (_sendError is not null)
@@ -98,7 +99,6 @@
     }
 </div>
 
-</ViewGuard>
 
 @code {
     private ChatSource? _openSource;

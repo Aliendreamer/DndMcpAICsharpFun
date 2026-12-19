@@ -1,4 +1,5 @@
 @page "/heroes"
+@inherits ViewAwareComponent
 @rendermode InteractiveServer
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
@@ -11,7 +12,7 @@
 @inject BuildFollowService BuildFollow
 
 <PageTitle>Heroes</PageTitle>
-<ViewGuard>
+<LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 
 <div class="heroes-page">
     <div class="heroes-head">
@@ -83,7 +84,6 @@
     }
 </div>
 
-</ViewGuard>
 
 @code {
     private List<HeroWithCampaign>? _heroes;

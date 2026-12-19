@@ -1,4 +1,5 @@
 @page "/bastions/{Id:long}"
+@inherits ViewAwareComponent
 @rendermode InteractiveServer
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
@@ -15,7 +16,7 @@
 @inject ILogger<BastionDetail> Log
 
 <PageTitle>@(_ctx?.Draft.Name ?? "Bastion")</PageTitle>
-<ViewGuard>
+<LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 
 <LiveUpdates CampaignId="_ctx?.Saved.CampaignId" OnChanged="OnLiveAsync" />
 
@@ -444,7 +445,6 @@ else
     </div>
 }
 
-</ViewGuard>
 
 @code {
     private static readonly string[] Tabs = ["Facilities", "Summary", "History"];

@@ -1,17 +1,20 @@
 @page "/mcp-access"
+@inherits ViewAwareComponent
 @rendermode InteractiveServer
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Mcp
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
 @attribute [Authorize]
 @inject McpApiKeyRepository KeyRepo
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 
 <PageTitle>MCP access</PageTitle>
-<ViewGuard>
+<LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 
 <div class="mcp-page">
     <h1>MCP access</h1>
@@ -88,7 +91,6 @@
     </div>
 </div>
 
-</ViewGuard>
 
 @code {
     private const int MaxNameLength = 100;
@@ -139,6 +141,10 @@
             _createError = "";
             await LoadAsync();
         }
+        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
+        {
+            _createError = LookOnlyException.Text;
+        }
         finally
         {
             _creating = false;
@@ -171,7 +177,14 @@
 
     private async Task RevokeAsync(long id)
     {
-        await KeyRepo.RevokeAsync(id, _userId);
+        try
+        {
+            await KeyRepo.RevokeAsync(id, _userId);
+        }
+        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
+        {
+            LookOnlyMessage = LookOnlyException.Text;
+        }
         _revokeConfirmId = null;
         await LoadAsync();
     }

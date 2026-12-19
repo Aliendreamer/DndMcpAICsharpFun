@@ -1,4 +1,5 @@
 @page "/heroes/new"
+@inherits ViewAwareComponent
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
@@ -23,7 +24,7 @@
 @inject ILogger<HeroCreate> Log
 
 <PageTitle>@(_campaignName is null ? "New practice hero" : "New hero")</PageTitle>
-<ViewGuard>
+<LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 
 <div class="hero-create">
     <div class="hero-create-head">
@@ -321,7 +322,6 @@
                         OnKeep="KeepMyChoiceAsync" OnUseBuild="UseBuildPickAsync" />
 }
 
-</ViewGuard>
 
 @code {
     private static readonly string[] Abilities = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];

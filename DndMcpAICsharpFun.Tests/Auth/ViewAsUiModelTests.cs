@@ -29,10 +29,10 @@ public sealed class ViewAsUiModelTests
     }
 
     [Fact]
-    public void Boundary_handles_only_look_only_refusals()
+    public void Only_look_only_refusals_count_as_look_only()
     {
-        LookOnlyBoundary.Handles(new LookOnlyException()).Should().BeTrue();
-        LookOnlyBoundary.Handles(new InvalidOperationException("x", new LookOnlyException())).Should().BeTrue();
-        LookOnlyBoundary.Handles(new InvalidOperationException("x")).Should().BeFalse();
+        LookOnlyText.IsLookOnly(new LookOnlyException()).Should().BeTrue();
+        LookOnlyText.IsLookOnly(new InvalidOperationException("x", new LookOnlyException())).Should().BeTrue();
+        LookOnlyText.IsLookOnly(new InvalidOperationException("x")).Should().BeFalse();
     }
 }

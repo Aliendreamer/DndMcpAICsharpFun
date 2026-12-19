@@ -1,0 +1,14 @@
+@* The one line a ViewAwareComponent page shows after a change was refused while an admin is viewing. *@
+@if (Message is not null)
+{
+    <div class="look-only-bar" role="status">
+        <span>@Message</span>
+        <button type="button" class="btn btn--ghost" @onclick="OnDismiss">Dismiss</button>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Message { get; set; }
+
+    [Parameter] public EventCallback OnDismiss { get; set; }
+}
