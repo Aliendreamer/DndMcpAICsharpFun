@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.Features.Langfuse;
 using DndMcpAICsharpFun.Infrastructure.Http;
 using DndMcpAICsharpFun.Infrastructure.Langfuse;
 
@@ -17,7 +18,7 @@ public static class LangfuseExtensions
     {
         services.AddOptions<LangfuseOptions>().Bind(config.GetSection(LangfuseOptions.Section));
         var bound = config.GetSection(LangfuseOptions.Section).Get<LangfuseOptions>() ?? new LangfuseOptions();
-        if (!bound.HasApiKeys || string.IsNullOrWhiteSpace(bound.ApiUrl))
+        if (!bound.ApiConfigured)
         {
             // Keys without an ApiUrl count as not configured: nothing of the SDK is registered.
             services.AddSingleton<ILangfuseApi>(sp =>
@@ -36,7 +37,7 @@ public static class LangfuseExtensions
         // Url is the bare host: the SDK adds /api/public/... to every path itself.
         services.AddLangfuse(c =>
         {
-            c.Url = bound.ApiUrl;
+            c.Url = bound.ApiUrl!;
             c.PublicKey = bound.PublicKey!;
             c.SecretKey = bound.SecretKey!;
         });
@@ -46,6 +47,11 @@ public static class LangfuseExtensions
         services.AddTransient<ILangfuseApi>(sp => new LangfuseApi(
             sp.GetRequiredService<zborek.Langfuse.Client.ILangfuseClient>(),
             sp.GetRequiredService<IHttpClientFactory>().CreateClient(LangfuseApi.ClientName)));
+        if (bound.Enabled)
+        {
+            services.AddHostedService<LangfuseCleanupWorker>();
+        }
+
         return services;
     }
 }

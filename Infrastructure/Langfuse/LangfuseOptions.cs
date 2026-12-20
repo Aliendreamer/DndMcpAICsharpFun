@@ -20,6 +20,9 @@ public sealed class LangfuseOptions
 
     public bool HasApiKeys => !string.IsNullOrWhiteSpace(PublicKey) && !string.IsNullOrWhiteSpace(SecretKey);
 
+    /// <summary>Both keys and the API address are set: the real API client is used.</summary>
+    public bool ApiConfigured => HasApiKeys && !string.IsNullOrWhiteSpace(ApiUrl);
+
     /// <summary>Link to a trace in the Langfuse UI; null when there is no public address or no trace id.</summary>
     public string? TraceUrl(string? traceId) =>
         string.IsNullOrWhiteSpace(PublicUrl) || string.IsNullOrWhiteSpace(traceId)
