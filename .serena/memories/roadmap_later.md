@@ -235,12 +235,9 @@ the owner first), then a reference eval. Watch for books where the reader misses
 
 ## Moved from the old companion roadmap (owner, 2026-12-20)
 
-41. LATER — CLOUD REASONING BACKEND (hybrid, optional): GLM-5.2 via z.ai/Together/OpenRouter only if a local model is
-too weak for recommendation turns; decide all-local vs hybrid by testing on real rules tasks.
-42. ARCANE FORGE IDEAS (arcane-forge.net), not brainstormed; lead pick is (1)+(2) as one brainstorm: (1) buff and rider
+41. ARCANE FORGE IDEAS (arcane-forge.net), not brainstormed; lead pick is (1)+(2) as one brainstorm: (1) buff and rider
 toggles on the hero sheet (Bless, Hex, Smite) with live to-hit and damage; (2) concentration and condition tracking
 (warn that casting X drops concentration on Y); (3) spell loadouts per hero; (4) hero JSON export and import;
 (5) Discord roll webhook (low). Skip the homebrew workshop.
-43. RETRIEVAL RERANKING AND SECTION-SCOPING — the next retrieval lever against the 8B model's grounding ceiling.
-44. CHECK: SESSION PREP FROM CHAT — `prep_session` (4 arguments) failed to bind with qwen3; never tried with ministral. Ask the chat to prep a session once; close if it works.
-45. NPC v2: setting-aware names and hooks via `ask_setting_lore`.
+42. CHECK: SESSION PREP FROM CHAT — `prep_session` (4 arguments) failed to bind with qwen3; never tried with ministral. Ask the chat to prep a session once; close if it works.
+43. NPC v2: setting-aware names and hooks via `ask_setting_lore`.

@@ -30,4 +30,4 @@ Archive names are under `openspec/changes/archive/`.
 
 ## Open items
 
-Moved to roadmap_later.md as items 41–45 (2026-12-20); the rest were already done or obsolete.
+Moved to roadmap_later.md as items 41–43 (2026-12-20); the rest were already done or obsolete (reranking exists: CrossEncoderReranker; cloud backend dropped by the owner).
