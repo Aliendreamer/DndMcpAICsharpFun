@@ -36,7 +36,8 @@ public static class LevelUpServiceCollectionExtensions
         services.AddScoped<HeroSummaryService>();
         // One instance: the hosted start-up run, and the re-warm a book change asks for.
         services.AddSingleton(sp => new ClassDataWarmup(
-            sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILogger<ClassDataWarmup>>()));
+            sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILogger<ClassDataWarmup>>(),
+            cache: sp.GetRequiredService<IFusionCacheProvider>().GetCache(CacheName)));
         services.AddHostedService(sp => sp.GetRequiredService<ClassDataWarmup>());
         return services;
     }

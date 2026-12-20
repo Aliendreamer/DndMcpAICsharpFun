@@ -2,6 +2,8 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Resolution;
 
+using ZiggyCreatures.Caching.Fusion;
+
 namespace DndMcpAICsharpFun.Features.LevelUp;
 
 /// <summary>
@@ -10,7 +12,7 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 /// at low priority, logs a failed item as a warning and goes on, stops at once when the host stops, and never throws.
 /// </summary>
 public sealed class ClassDataWarmup(
-    IServiceScopeFactory scopes, ILogger<ClassDataWarmup> log, TimeSpan? startDelay = null) : BackgroundService
+    IServiceScopeFactory scopes, ILogger<ClassDataWarmup> log, TimeSpan? startDelay = null, IFusionCache? cache = null) : BackgroundService
 {
     private static readonly TimeSpan DefaultDelay = TimeSpan.FromSeconds(15);
 
@@ -18,36 +20,65 @@ public sealed class ClassDataWarmup(
         ["Artificer", "Bard", "Cleric", "Druid", "Paladin", "Ranger", "Sorcerer", "Warlock", "Wizard"];
     private static readonly string[] FightingStyleClasses = ["Fighter", "Paladin", "Ranger"];
 
-    private CancellationToken _hostStopping;
-    private int _rewarmRunning;
-    private int _rewarmAgain;
+    /// <summary>The "levelup" cache the passes fill; each pass empties it first. Null in tests that need no cache.</summary>
+    private readonly IFusionCache? _cache = cache;
 
-    /// <summary>Loads everything again in the background, after a book change emptied the cache. Needs no signed-in user
-    /// (like the start-up run). Calls that arrive while a run is going cause one more run after it. Failures are logged,
-    /// never thrown.</summary>
-    public void Rewarm()
+    private readonly object _gate = new();
+    private CancellationToken _hostStopping;
+    private bool _running;
+    private bool _again;
+    private Task _worker = Task.CompletedTask;
+
+    /// <summary>Loads everything again in the background, after a book change. Needs no signed-in user (like the start-up
+    /// run). One worker runs the passes one at a time; a call that arrives while a pass is going (or while the worker is
+    /// finishing) makes one more pass after it, which empties the cache first, so a pass that read old entities before
+    /// the change cannot leave them in the cache. Failures are logged, never thrown.</summary>
+    public void Rewarm() => Request();
+
+    private Task Request()
     {
-        Volatile.Write(ref _rewarmAgain, 1);
-        if (Interlocked.CompareExchange(ref _rewarmRunning, 1, 0) != 0) return;
-        _ = Task.Run(async () =>
+        lock (_gate)
         {
+            _again = true;
+            if (!_running)
+            {
+                _running = true;
+                _worker = Task.Run(RunPassesAsync);
+            }
+            return _worker;
+        }
+    }
+
+    private async Task RunPassesAsync()
+    {
+        while (true)
+        {
+            // The check and the release are one step under the lock, so a request cannot arrive in between and be lost.
+            lock (_gate)
+            {
+                if (!_again || _hostStopping.IsCancellationRequested)
+                {
+                    _again = false;
+                    _running = false;
+                    return;
+                }
+                _again = false;
+            }
             try
             {
-                while (Interlocked.Exchange(ref _rewarmAgain, 0) == 1 && !_hostStopping.IsCancellationRequested)
-                {
-                    await using var scope = scopes.CreateAsyncScope();
-                    await WarmAsync(scope.ServiceProvider.GetRequiredService<IClassDataSource>(), _hostStopping);
-                }
+                _cache?.Clear(allowFailSafe: false);
+                await using var scope = scopes.CreateAsyncScope();
+                await WarmAsync(scope.ServiceProvider.GetRequiredService<IClassDataSource>(), _hostStopping);
+            }
+            catch (OperationCanceledException)
+            {
+                // the host is stopping
             }
             catch (Exception ex)
             {
-                log.LogWarning(ex, "Class data re-warm after a book change failed");
+                log.LogWarning(ex, "Class data warm-up pass failed");
             }
-            finally
-            {
-                Volatile.Write(ref _rewarmRunning, 0);
-            }
-        });
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -56,8 +87,8 @@ public sealed class ClassDataWarmup(
         try
         {
             await Task.Delay(startDelay ?? DefaultDelay, stoppingToken);
-            await using var scope = scopes.CreateAsyncScope();
-            await WarmAsync(scope.ServiceProvider.GetRequiredService<IClassDataSource>(), stoppingToken);
+            // The start-up pass is one of the worker's passes, so a book change during it is queued behind it.
+            await Request().WaitAsync(stoppingToken);
         }
         catch (OperationCanceledException)
         {
