@@ -59,6 +59,20 @@ public static partial class QuerySignals
         RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000)]
     private static partial Regex LevelUpSignal();
 
+    /// <summary>
+    /// True when the query asks to prep a game session ("prep my next game session", "prepare our session",
+    /// "session prep"). Not a routing family: like <see cref="IsLevelUp"/> it only decides whether
+    /// <c>prep_session</c> is offered on top of the routed group, because a DM's "my"/"our" sends the query to
+    /// character resolution or the embedding backstop (roadmap 42, 2026-12-21).
+    /// </summary>
+    public static bool IsSessionPrep(string query) =>
+        !string.IsNullOrWhiteSpace(query) && SessionPrepSignal().IsMatch(query);
+
+    [GeneratedRegex(
+        @"\bprep(?:are|aring|ping)?\s+(?:(?:a|an|the|my|our|this|tonight'?s|next|upcoming|game|weekly)\s+){0,3}sessions?\b|\bsession\s+prep\b",
+        RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex SessionPrepSignal();
+
     // Set / quantifier phrasing that wants a returned SET, not a passage.
     [GeneratedRegex(
         @"\b(all|every|list|how\s+many)\b|\bwhich\s+\w+.*\b(can|are|have|grant)\b",

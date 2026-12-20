@@ -35,7 +35,10 @@ public sealed class QueryRouter(
         }
 
         var levelUp = QuerySignals.IsLevelUp(query);
-        var offered = tools.Where(t => Keep(t, group) || (levelUp && IsLevelUpTool(t))).ToList();
+        var sessionPrep = QuerySignals.IsSessionPrep(query);
+        var offered = tools.Where(t => Keep(t, group)
+            || (levelUp && IsLevelUpTool(t))
+            || (sessionPrep && IsSessionPrepTool(t))).ToList();
         logger.LogInformation(
             "Query router: {Path} → {Group} (conf={Conf:F3}) offering {Offered}/{Total} tools",
             path, group, confidence, offered.Count, tools.Count);
@@ -58,6 +61,11 @@ public sealed class QueryRouter(
     // resolution); offering it to every "my …" question cost cross-check cases (2026-12-05).
     private static bool IsLevelUpTool(AITool tool) =>
         tool is AIFunction { Name: "plan_level_up" };
+
+    // prep_session rides on top the same way: "prep my next session" matches "my" → character resolution,
+    // which hid the tool (roadmap 42, 2026-12-21).
+    private static bool IsSessionPrepTool(AITool tool) =>
+        tool is AIFunction { Name: "prep_session" };
 
     // Keep a tool when: it is not a named function (never hide), OR it is in the always-safe core,
     // OR it is unmapped (safe by default), OR its group matches the routed group.

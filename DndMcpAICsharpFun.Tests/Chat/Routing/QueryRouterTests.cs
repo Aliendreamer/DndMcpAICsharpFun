@@ -101,6 +101,36 @@ public sealed class QueryRouterTests
     public void Level_up_signal_ignores_other_questions(string query) =>
         QuerySignals.IsLevelUp(query).Should().BeFalse();
 
+    [Theory]
+    [InlineData("Prep my next game session for campaign 3")]
+    [InlineData("prep a session for tonight")]
+    [InlineData("Can you prepare our session for Friday?")]
+    [InlineData("help me prep the next session")]
+    [InlineData("I need session prep for my campaign")]
+    public void Session_prep_signal_matches_session_prep_requests(string query) =>
+        QuerySignals.IsSessionPrep(query).Should().BeTrue();
+
+    [Theory]
+    [InlineData("what happened in our last session")]
+    [InlineData("how do I prepare a spell as a cleric")]
+    [InlineData("what is my spell save DC")]
+    [InlineData("generate an NPC innkeeper")]
+    public void Session_prep_signal_ignores_other_questions(string query) =>
+        QuerySignals.IsSessionPrep(query).Should().BeFalse();
+
+    [Fact]
+    public async Task Prep_session_is_offered_for_session_prep_even_when_my_routes_elsewhere()
+    {
+        var tools = AllTools.Append(Tool("prep_session")).ToArray();
+        var router = Build(new FakeIndex(null, 0)); // "my" signal → character-resolution
+
+        var prep = await router.RouteAsync("Prep my next game session for campaign 3", tools, CancellationToken.None);
+        var other = await router.RouteAsync("what is my spell save DC", tools, CancellationToken.None);
+
+        Names(prep).Should().Contain("prep_session");
+        Names(other).Should().NotContain("prep_session");
+    }
+
     [Fact]
     public async Task Plan_level_up_is_offered_only_for_level_up_questions()
     {
