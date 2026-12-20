@@ -212,7 +212,7 @@ view ✅ DONE 2026-12-18, archived `live-fight-view` (Akka.NET: one table actor 
 while a fight runs, rows synced in the background; no new SQL functions; live browser check still owed). Part 3 = rolls
 that need the DM's OK: NEXT. Live admin job progress is in none of the parts.
 13 UPDATE 2026-12-19: part 3 ✅ DONE, archived `table-dice-box` (shared dice box, DM-allowed rerolls, live-checked).
-LEFT (checked 2026-12-19): (a) live BOOK job progress — eval already pushes via Eval.Changed to every admin; Admin ▸ Books
+LEFT (checked 2026-12-19): (a) ✅ DONE 2026-12-20 (`live-book-job-progress`: server-held Render all, 30 s watch, every Books page follows, no double start; extract/ingest-text numbers; browser-checked) live BOOK job progress — eval already pushes via Eval.Changed to every admin; Admin ▸ Books
 "Render all" polls every 2 s only on the starting page, ingest/extract statuses need a reload; (b) ✅ DONE 2026-12-19 browser click-through of the live
 fight view: start/add/hit/show-all/end all reach the player live; hidden fighter absent, monster HP shown as
 Unhurt/Bloodied, players-only name used, numbers only with "Show players everything".

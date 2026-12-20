@@ -22,7 +22,7 @@
 
 ## 3. Integration
 
-- [ ] 3.1 Full test suite green with Docker running (`dotnet test`), and a browser check on Admin ▸ Books: start
+- [x] 3.1 Full test suite green with Docker running (`dotnet test`), and a browser check on Admin ▸ Books: start
   Render all, open the page in a second tab, see progress and the disabled button in both.
 
 ## Workflow follow-up
@@ -33,4 +33,4 @@
 Progress notes: tasks 1.1–2.2 done (104c087d, b6461204, c562020b, 9aac4fb9, b9a23877, cf9bf3c2); final-review fixes
 d69c02bf (Render all and a single-book Render pages refuse each other — the extractor runs one render job at a time;
 extractor restart ends the run as failed; Polly timeout counted as a failed read). Full suite 6437/6437 with Docker.
-3.1 browser check still owed.
+3.1 browser check done 2026-12-20: two tabs both showed "Rendering pages: book 0 of 19 (…)", button disabled, row "Render pages" hidden; server poll 30 s after start; run ended (19 books, 5093 skipped, 0 failed). Adopt status reads seen on each page open.
