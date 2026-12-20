@@ -78,6 +78,7 @@ Observability is provided by the shared **devinfra** infra stack in `~/projects/
 | Prometheus | <http://prometheus.pcc.localhost> | Metrics store (scrapes the app via the OTel collector) |
 | pgAdmin | <http://pgadmin.pcc.localhost> | Browse/query the Postgres tables (incl. `IngestionRecords`) |
 | Qdrant UI | <http://qdrant.pcc.localhost/dashboard> | Vector collection browser |
+| Langfuse | <http://langfuse.pcc.localhost> | One trace per chat and eval question (devinfra `obs` + `llmtrace`); admins get "Open trace" links; eval scores and datasets; traces kept 30 days |
 
 > **Note:** The `/metrics` endpoint is guarded by the admin API key (SEC-09, `AdminApiKeyMiddleware` covers both `/admin` and `/metrics`) — scrapers must send `X-Admin-Api-Key`. It can be disabled by setting `OpenTelemetry:Enabled: false` in configuration.
 
