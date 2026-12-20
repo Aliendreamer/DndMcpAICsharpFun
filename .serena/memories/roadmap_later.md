@@ -239,7 +239,7 @@ the owner first), then a reference eval. Watch for books where the reader misses
 toggles on the hero sheet (Bless, Hex, Smite) with live to-hit and damage; (2) concentration and condition tracking
 (warn that casting X drops concentration on Y); (3) spell loadouts per hero; (4) hero JSON export and import;
 (5) Discord roll webhook (low). Skip the homebrew workshop.
-42. CHECK: SESSION PREP FROM CHAT — `prep_session` (4 arguments) failed to bind with qwen3; never tried with ministral. Ask the chat to prep a session once; close if it works.
+42. ✅ DONE 2026-12-21 — session prep from chat: ministral binds all 4 `prep_session` arguments; the router now offers the tool for "prep my next session" wording too (372877f7).
 43. NPC v2: setting-aware names and hooks via `ask_setting_lore`.
 
 44. COMPONENT TESTS FOR THE BLAZOR PAGES (owner, 2026-12-20). The project has no component-test setup (no bUnit), so page
