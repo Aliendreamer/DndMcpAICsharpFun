@@ -59,4 +59,32 @@ public class LeadInLoreTests
     {
         LeadInLore.Is(Lore(EntityType.Rule, "The spells are presented in alphabetical order.")).Should().BeFalse();
     }
+
+    private const string TransmutedSpell = "When you cast a spell that deals a type of damage from the following list, you can spend 1 sorcery point " +
+        "to change that damage type to one of the other listed types: acid, cold, fire, lightning, poison, thunder.";
+
+    private static EntityEnvelope Passing() => Lore(EntityType.Lore, TransmutedSpell) with { Checks = [new EntityCheck("table-cut", true, "ok")] };
+
+    private static Approval Approved() => new("bgg.lore.x", "reviewed", DateTimeOffset.UnixEpoch, []);
+
+    [Fact]
+    public void Approval_outranks_lead_in_rule()
+    {
+        LeadInLore.Is(Passing()).Should().BeTrue();
+        var e = OverrideMerger.SetDisposition(Passing(), Approved());
+        e.Disposition.Should().Be(EntityDisposition.Accepted);
+        e.NeedsReview.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Lead_in_without_approval_is_declined()
+    {
+        OverrideMerger.SetDisposition(Passing(), null).Disposition.Should().Be(EntityDisposition.Declined);
+    }
+
+    [Fact]
+    public void Decline_outranks_approval_on_lead_in()
+    {
+        OverrideMerger.SetDisposition(Passing(), Approved(), declined: true).Disposition.Should().Be(EntityDisposition.Declined);
+    }
 }
