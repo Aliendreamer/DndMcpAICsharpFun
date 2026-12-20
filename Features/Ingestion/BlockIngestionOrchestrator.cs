@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Embedding;
 using DndMcpAICsharpFun.Features.Ingestion.Extraction;
 using DndMcpAICsharpFun.Features.Ingestion.Pdf;
+using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.VectorStore;
@@ -129,10 +130,15 @@ public sealed partial class BlockIngestionOrchestrator(
         {
             throw;
         }
+        catch (BookExtractorBusyException ex)
+        {
+            LogFailed(logger, ex, record.DisplayName, recordId);
+            await tracker.MarkFailedAsync(recordId, ex.Message, CancellationToken.None);
+        }
         catch (Exception ex)
         {
             LogFailed(logger, ex, record.DisplayName, recordId);
-            var failureMessage = $"Block ingestion failed (PDF conversion via the MinerU service): {ex.Message}";
+            var failureMessage = $"Block ingestion failed: {ex.Message}";
             await tracker.MarkFailedAsync(recordId, failureMessage, CancellationToken.None);
         }
     }

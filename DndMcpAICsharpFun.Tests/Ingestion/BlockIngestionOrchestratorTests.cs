@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Embedding;
 using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.Pdf;
+using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.VectorStore;
@@ -15,12 +16,11 @@ namespace DndMcpAICsharpFun.Tests.Ingestion;
 public sealed class BlockIngestionOrchestratorTests
 {
     /// <summary>
-    /// When block extraction throws (e.g. the MinerU service is unreachable),
-    /// the failure message persisted to the database must name the MinerU service
-    /// so operators know where to look.
+    /// When block extraction throws (e.g. the converter service is unreachable),
+    /// the failure message persisted to the database is "Block ingestion failed: " plus the error.
     /// </summary>
     [Fact]
-    public async Task IngestBlocksAsync_ExtractionThrows_FailureMessageMentionsMinerU()
+    public async Task IngestBlocksAsync_ExtractionThrows_StoresPlainFailureMessage()
     {
         const int bookId = 7;
 
@@ -63,8 +63,7 @@ public sealed class BlockIngestionOrchestratorTests
         // The failure message must mention the MinerU service so operators know where to look.
         await tracker.Received(1).MarkFailedAsync(
             bookId,
-            Arg.Is<string>(msg =>
-                msg.Contains("MinerU", StringComparison.OrdinalIgnoreCase)),
+            "Block ingestion failed: Connection refused to http://mineru:8000",
             Arg.Any<CancellationToken>());
     }
 
@@ -291,7 +290,7 @@ public sealed class BlockIngestionOrchestratorTests
         blockExtractor
             .ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
             .Returns(Task.FromException<PdfExtraction>(
-                new InvalidOperationException("The book extractor is busy; try again when its current job ends.")));
+                new BookExtractorBusyException()));
         var vectorStore = Substitute.For<IVectorStoreService>();
 
         var sut = new BlockIngestionOrchestrator(
@@ -306,6 +305,6 @@ public sealed class BlockIngestionOrchestratorTests
         await sut.IngestBlocksAsync(5, TestContext.Current.CancellationToken);
 
         await vectorStore.DidNotReceive().DeleteBlocksByHashAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
-        await tracker.Received(1).MarkFailedAsync(5, Arg.Is<string>(m => m.Contains("busy")), Arg.Any<CancellationToken>());
+        await tracker.Received(1).MarkFailedAsync(5, "The book extractor is busy; try again when its current job ends.", Arg.Any<CancellationToken>());
     }
 }

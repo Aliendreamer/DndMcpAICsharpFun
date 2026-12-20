@@ -196,4 +196,14 @@ public class BookExtractorClientTests
         handler.Requests.Single().Uri.Should().Be("/jobs/j9/result");
         r.Items.Should().Equal(new ExtractorBlockItem("section_header", "A", 2, 1), new ExtractorBlockItem("text", "b", 2, null));
     }
+
+    [Fact]
+    public async Task GetBlocksResult_null_items_throws_clear_error()
+    {
+        var handler = new StubHandler(_ => Json(HttpStatusCode.OK, "{}"));
+
+        var act = () => Client(handler).GetBlocksResultAsync("j9", CancellationToken.None);
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("Extractor returned no blocks result.");
+    }
 }

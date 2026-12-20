@@ -42,7 +42,8 @@ public sealed record ExtractorBlockItem(string Type, string Text, int Page, int?
 public sealed record ExtractorBlocksResult(IReadOnlyList<ExtractorBlockItem> Items);
 
 /// <summary>The extractor answered 409: another job is already running.</summary>
-public sealed class BookExtractorBusyException() : Exception("The book extractor is busy.");
+public sealed class BookExtractorBusyException()
+    : InvalidOperationException("The book extractor is busy; try again when its current job ends.");
 
 public sealed record ExtractorResult(IReadOnlyList<ExtractedEntity> Entities, JsonElement Report);
 
@@ -98,8 +99,11 @@ public sealed class BookExtractorClient(HttpClient http) : IBookExtractorClient
         return body?.JobId ?? throw new InvalidOperationException("Extractor returned no jobId.");
     }
 
-    public async Task<ExtractorBlocksResult> GetBlocksResultAsync(string jobId, CancellationToken ct) =>
-        await GetJsonAsync<ExtractorBlocksResult>($"/jobs/{Uri.EscapeDataString(jobId)}/result", ct);
+    public async Task<ExtractorBlocksResult> GetBlocksResultAsync(string jobId, CancellationToken ct)
+    {
+        var result = await GetJsonAsync<ExtractorBlocksResult>($"/jobs/{Uri.EscapeDataString(jobId)}/result", ct);
+        return result.Items is null ? throw new InvalidOperationException("Extractor returned no blocks result.") : result;
+    }
 
     public async Task<ExtractorJobStatus> GetStatusAsync(string jobId, CancellationToken ct) =>
         await GetJsonAsync<ExtractorJobStatus>($"/jobs/{Uri.EscapeDataString(jobId)}", ct);

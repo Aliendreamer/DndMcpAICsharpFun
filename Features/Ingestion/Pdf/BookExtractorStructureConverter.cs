@@ -17,23 +17,13 @@ public sealed partial class BookExtractorStructureConverter(
     IOptions<IngestionOptions> ingestionOptions,
     ILogger<BookExtractorStructureConverter> logger) : IPdfStructureConverter
 {
-    public const string BusyMessage = "The book extractor is busy; try again when its current job ends.";
-
     public async Task<PdfStructureDocument> ConvertAsync(
         string filePath, CancellationToken ct = default, IProgress<BookJobProgress>? progress = null)
     {
         var opts = extractorOptions.Value;
         var relative = Path.GetRelativePath(ingestionOptions.Value.BooksPath, filePath);
 
-        string jobId;
-        try
-        {
-            jobId = await client.SubmitBlocksAsync(relative, ct);
-        }
-        catch (BookExtractorBusyException)
-        {
-            throw new InvalidOperationException(BusyMessage);
-        }
+        var jobId = await client.SubmitBlocksAsync(relative, ct);
 
         var sw = Stopwatch.StartNew();
         while (true)
