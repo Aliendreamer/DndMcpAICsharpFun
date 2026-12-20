@@ -100,6 +100,25 @@ public class LevelUpPlannerTests
     }
 
     [Fact]
+    public void Planner_warlock_14_to_15_has_arcanum_choice()
+    {
+        var sheet = new CharacterSheet { Constitution = 14 };
+        sheet.SetSingleClass("Warlock", "", 14);
+        var delta = new LevelUpPlanner().Plan(sheet, "Warlock", FighterFields(), null, DndVersion.Edition2014);
+        delta.OpenChoices.Where(c => c.Kind == OpenChoiceKind.Spells).Select(c => c.Label)
+            .Should().Contain("Mystic Arcanum: one level-8 spell");
+    }
+
+    [Fact]
+    public void Planner_warlock_13_to_14_has_no_arcanum_choice()
+    {
+        var sheet = new CharacterSheet { Constitution = 14 };
+        sheet.SetSingleClass("Warlock", "", 13);
+        var delta = new LevelUpPlanner().Plan(sheet, "Warlock", FighterFields(), null, DndVersion.Edition2014);
+        delta.OpenChoices.Should().NotContain(c => c.Label.StartsWith("Mystic Arcanum"));
+    }
+
+    [Fact]
     public void ClericWizardDip_advancingWizardTo2_opensNoSpellsChoice()
     {
         var delta = new LevelUpPlanner().Plan(Multi(("Cleric", 3), ("Wizard", 1)), "Wizard", FighterFields(), null, DndVersion.Edition2014);

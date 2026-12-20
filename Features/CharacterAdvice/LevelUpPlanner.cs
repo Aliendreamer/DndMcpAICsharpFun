@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
+using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Resolution;
 
 namespace DndMcpAICsharpFun.Features.CharacterAdvice;
@@ -68,6 +69,9 @@ public sealed class LevelUpPlanner
         var accessAfter = SpellAccess.For(afterTarget ?? after[^1], edition);
         if (accessAfter.HighestLevel > accessBefore.HighestLevel)
             choices.Add(new OpenChoice(OpenChoiceKind.Spells, $"New level-{accessAfter.HighestLevel} spells", []));
+
+        if (MysticArcanum.SpellLevelAt(targetClass, newClassLevel) is { } arcanumLevel)
+            choices.Add(new OpenChoice(OpenChoiceKind.Spells, $"Mystic Arcanum: one level-{arcanumLevel} spell", [], MysticArcanum.ChoiceKey));
 
         foreach (var marker in ClassSpecificMarkers)
             if (featuresGained.Any(f => f.Name.Contains(marker, StringComparison.OrdinalIgnoreCase)))

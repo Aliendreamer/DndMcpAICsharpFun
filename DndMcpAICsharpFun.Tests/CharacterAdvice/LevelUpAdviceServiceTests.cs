@@ -76,6 +76,30 @@ file sealed class FakeEntityRetrievalService : IEntityRetrievalService
 /// Used to prove the exact-name-match-or-skip fix: the wrong-named candidate must never be
 /// silently used to ground advice.
 /// </summary>
+/// <summary>The canned class lookup of <see cref="FakeEntityRetrievalService"/>, plus a warlock spell list
+/// with one spell per level 1 to 9, filtered by the query's spell level like the real list.</summary>
+file sealed class FakeSpellListRetrievalService : IEntityRetrievalService
+{
+    private readonly FakeEntityRetrievalService _inner = new();
+
+    public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) => _inner.GetByIdAsync(id, ct);
+
+    public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct) =>
+        _inner.SearchAsync(query, ct);
+
+    public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) =>
+        _inner.SearchDiagnosticAsync(query, ct);
+
+    public Task<EntitySetResult> ListAsync(EntitySearchQuery query, int cap, CancellationToken ct)
+    {
+        IReadOnlyList<EntitySetRow> rows = Enumerable.Range(1, 9)
+            .Where(l => query.SpellLevel is null || query.SpellLevel == l)
+            .Select(l => new EntitySetRow($"phb14.spell.l{l}", EntityType.Spell, $"Warlock Spell {l}", "PHB", 1, null, l, null))
+            .ToList();
+        return Task.FromResult(new EntitySetResult(rows.Count, rows.Count, rows));
+    }
+}
+
 file sealed class FakeWrongClassEntityRetrievalService : IEntityRetrievalService
 {
     public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) =>
@@ -469,6 +493,22 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, TestContext.Current.CancellationToken);
 
         fake.Queries.Should().NotBeEmpty().And.OnlyContain(q => q.Edition == "Edition2014");
+    }
+
+    [Fact]
+    public async Task Advice_fills_arcanum_with_that_level()
+    {
+        var sheet = new CharacterSheet { Constitution = 14 };
+        sheet.SetSingleClass("Warlock", "", 14);
+        var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet);
+        var service = BuildService(out _, new FakeSpellListRetrievalService());
+
+        using var ownerScope = pg.Session.RunAsUser(ownerUserId);
+        var advice = await service.PlanForUserAsync(snapshotId, ownerUserId, null, considerDip: false, TestContext.Current.CancellationToken);
+
+        var arcanum = advice.Candidates.Single(c => c.ClassName == "Warlock").Delta.OpenChoices
+            .Single(c => c.Label == "Mystic Arcanum: one level-8 spell");
+        arcanum.Options.Should().NotBeEmpty().And.OnlyContain(o => o.Name == "Warlock Spell 8");
     }
 
     [Fact]
