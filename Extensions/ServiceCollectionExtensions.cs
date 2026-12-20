@@ -222,11 +222,15 @@ internal static class ServiceCollectionExtensions
             .AddDndResilienceWithTimeout(static sp => TimeSpan.FromMinutes(
                 sp.GetRequiredService<IOptions<MinerUOptions>>().Value.ConversionTimeoutMinutes));
         services.AddSingleton<MinerUPdfConverter>();
+        // Ingestion:BlockSource picks the structure converter. Only the MinerU one is wrapped in
+        // PdfConversionDiskCache: its file key ({hash}-v2.mineru.json) belongs to MinerU output.
         services.AddSingleton<IPdfStructureConverter>(sp =>
-            new PdfConversionDiskCache(
-                sp.GetRequiredService<MinerUPdfConverter>(),
-                sp.GetRequiredService<IOptions<EntityExtractionOptions>>(),
-                sp.GetRequiredService<ILogger<PdfConversionDiskCache>>()));
+            sp.GetRequiredService<IOptions<IngestionOptions>>().Value.BlockSource == BlockSource.BookExtractor
+                ? ActivatorUtilities.CreateInstance<BookExtractorStructureConverter>(sp)
+                : new PdfConversionDiskCache(
+                    sp.GetRequiredService<MinerUPdfConverter>(),
+                    sp.GetRequiredService<IOptions<EntityExtractionOptions>>(),
+                    sp.GetRequiredService<ILogger<PdfConversionDiskCache>>()));
         services.AddSingleton<IPdfBlockExtractor, StructureBlockExtractor>();
 
         return services;
