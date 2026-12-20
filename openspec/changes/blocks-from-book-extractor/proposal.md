@@ -12,14 +12,16 @@ extractor path and test it on one book. MinerU is removed in a later change, onl
   lines of text), each with its page, run through the existing `/jobs` pattern with page progress.
 - A new `BookExtractorStructureConverter` implements `IPdfStructureConverter` from that output. Chunking, TOC mapping,
   embedding and search are unchanged.
-- A setting `Ingestion:BlockSource` (`MinerU` | `BookExtractor`, default `MinerU`) picks the source. Rollback =
-  switch back and re-ingest from the saved MinerU result.
+- Step 1 used a temporary setting `Ingestion:BlockSource` to compare one book. The owner accepted the result
+  (2026-12-20, Xanathar's: 186 vs 146 pages, eval 65/71 both), so step 2 is in this change too: MinerU is removed.
+- **Step 2 — retire MinerU:** delete `MinerUPdfConverter`, `MinerUOptions`, `PdfConversionDiskCache`,
+  `HtmlTableParser` (unused), the `BlockSource` setting and its compose line, `ConversionCacheDirectory`, and the 19
+  saved files in `books/conversion-cache/`. The extractor converter is the only `IPdfStructureConverter`.
 - Test on Xanathar's Guide: re-ingest its text from the extractor, compare chunk count, page coverage and five
   sections side by side, and run the chat eval's reference set (baseline 68/71).
 
 ## Out of scope
 
-- Removing MinerU, its options, the source setting and the 19 saved MinerU files (step 2, own change, after the owner's OK).
 - Re-ingesting the other books. Their existing chunks stay.
 - Any change to chunking, chat search or entity extraction.
 
@@ -31,6 +33,7 @@ extractor path and test it on one book. MinerU is removed in a later change, onl
 
 - `block-extraction`: the block source is chosen by a setting; the book extractor is a source.
 - `programmatic-book-extraction`: the extractor service offers a blocks job.
+- `mineru-pdf-conversion`, `mineru-table-extraction`: all requirements removed.
 
 ## Impact
 
