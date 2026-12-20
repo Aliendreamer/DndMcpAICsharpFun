@@ -40,7 +40,7 @@ public sealed class BlockIngestionOrchestratorTests
         // Simulate the PDF conversion (MinerU) being unreachable.
         var blockExtractor = Substitute.For<IPdfBlockExtractor>();
         blockExtractor
-            .ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
             .Returns(Task.FromException<PdfExtraction>(
                 new HttpRequestException("Connection refused to http://mineru:8000")));
 
@@ -129,7 +129,7 @@ public sealed class BlockIngestionOrchestratorTests
         };
         var headings = new List<PdfStructureItem> { new("section_header", "Monsters", 1, 1) };
         var blockExtractor = Substitute.For<IPdfBlockExtractor>();
-        blockExtractor.ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+        blockExtractor.ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
             .Returns(Task.FromResult(new PdfExtraction(blocks, headings)));
 
         // No bookmarks — the fallback must engage instead of aborting.
@@ -173,7 +173,7 @@ public sealed class BlockIngestionOrchestratorTests
         var blocks = new List<PdfBlock> { new(new string('a', 60), PageNumber: 1, Order: 1) };
         var headings = new List<PdfStructureItem> { new("section_header", "Monsters", 1, 1) };
         var blockExtractor = Substitute.For<IPdfBlockExtractor>();
-        blockExtractor.ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+        blockExtractor.ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
             .Returns(Task.FromResult(new PdfExtraction(blocks, headings)));
         var bookmarkReader = Substitute.For<IPdfBookmarkReader>();
         bookmarkReader.ReadBookmarks(Arg.Any<string>()).Returns(new List<PdfBookmark>());
@@ -236,7 +236,7 @@ public sealed class BlockIngestionOrchestratorTests
             new List<PdfBookmark> { new("Intro", 1) });
 
         var blockExtractor = Substitute.For<IPdfBlockExtractor>();
-        blockExtractor.ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+        blockExtractor.ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
             .Returns(new PdfExtraction(
                 new List<PdfBlock>
                 {
@@ -275,5 +275,37 @@ public sealed class BlockIngestionOrchestratorTests
 
         Assert.NotNull(captured);
         return captured!;
+    }
+
+    [Fact]
+    public async Task IngestBlocksAsync_ExtractionThrows_ExistingChunksUntouched()
+    {
+        var record = new IngestionRecord
+        {
+            Id = 5, FilePath = "/books/test.pdf", FileName = "test.pdf", FileHash = "abc123",
+            DisplayName = "Test Book", Version = "5e",
+        };
+        var tracker = Substitute.For<IIngestionTracker>();
+        tracker.GetByIdAsync(5, Arg.Any<CancellationToken>()).Returns(record);
+        var blockExtractor = Substitute.For<IPdfBlockExtractor>();
+        blockExtractor
+            .ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
+            .Returns(Task.FromException<PdfExtraction>(
+                new InvalidOperationException("The book extractor is busy; try again when its current job ends.")));
+        var vectorStore = Substitute.For<IVectorStoreService>();
+
+        var sut = new BlockIngestionOrchestrator(
+            tracker: tracker,
+            bookmarkReader: Substitute.For<IPdfBookmarkReader>(),
+            blockExtractor: blockExtractor,
+            embedding: Substitute.For<IEmbeddingService>(),
+            vectorStore: vectorStore,
+            bm25Stats: Substitute.For<IBm25CorpusStats>(),
+            logger: NullLogger<BlockIngestionOrchestrator>.Instance);
+
+        await sut.IngestBlocksAsync(5, TestContext.Current.CancellationToken);
+
+        await vectorStore.DidNotReceive().DeleteBlocksByHashAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await tracker.Received(1).MarkFailedAsync(5, Arg.Is<string>(m => m.Contains("busy")), Arg.Any<CancellationToken>());
     }
 }

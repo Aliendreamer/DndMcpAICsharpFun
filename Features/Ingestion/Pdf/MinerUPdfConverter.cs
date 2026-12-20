@@ -24,7 +24,8 @@ public sealed partial class MinerUPdfConverter(
     IOptions<MinerUOptions> options,
     ILogger<MinerUPdfConverter> logger) : IPdfStructureConverter
 {
-    public async Task<PdfStructureDocument> ConvertAsync(string filePath, CancellationToken ct = default)
+    public async Task<PdfStructureDocument> ConvertAsync(
+        string filePath, CancellationToken ct = default, IProgress<BookJobProgress>? progress = null)
     {
         var opts = options.Value;
         var fileName = Path.GetFileName(filePath);

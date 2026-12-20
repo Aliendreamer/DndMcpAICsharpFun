@@ -37,6 +37,13 @@ public sealed record RenderPagesStatus(
     double? StartedAt,
     double? FinishedAt);
 
+public sealed record ExtractorBlockItem(string Type, string Text, int Page, int? Level);
+
+public sealed record ExtractorBlocksResult(IReadOnlyList<ExtractorBlockItem> Items);
+
+/// <summary>The extractor answered 409: another job is already running.</summary>
+public sealed class BookExtractorBusyException() : Exception("The book extractor is busy.");
+
 public sealed record ExtractorResult(IReadOnlyList<ExtractedEntity> Entities, JsonElement Report);
 
 public interface IBookExtractorClient
@@ -44,6 +51,11 @@ public interface IBookExtractorClient
     Task<string> SubmitAsync(string pdfPath, string bookSlug, CancellationToken ct);
     Task<ExtractorJobStatus> GetStatusAsync(string jobId, CancellationToken ct);
     Task<ExtractorResult> GetResultAsync(string jobId, CancellationToken ct);
+
+    /// <summary>Starts a prose-blocks job for the PDF (path relative to the books dir); a 409 throws <see cref="BookExtractorBusyException"/>.</summary>
+    Task<string> SubmitBlocksAsync(string pdfPath, CancellationToken ct);
+
+    Task<ExtractorBlocksResult> GetBlocksResultAsync(string jobId, CancellationToken ct);
     Task<byte[]> GetPageImageAsync(string pdfPath, int page, CancellationToken ct);
 
     /// <summary>A PDF page (1-based, by position) as a JPEG; <paramref name="size"/> is <c>page</c> or <c>cover</c>.</summary>
@@ -74,6 +86,20 @@ public sealed class BookExtractorClient(HttpClient http) : IBookExtractorClient
         var body = await response.Content.ReadFromJsonAsync<SubmitResponse>(Json, ct);
         return body?.JobId ?? throw new InvalidOperationException("Extractor returned no jobId.");
     }
+
+    public async Task<string> SubmitBlocksAsync(string pdfPath, CancellationToken ct)
+    {
+        var bookSlug = Path.GetFileNameWithoutExtension(pdfPath);
+        using var response = await http.PostAsJsonAsync("/jobs", new { pdfPath, bookSlug, kind = "blocks" }, Json, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+            throw new BookExtractorBusyException();
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<SubmitResponse>(Json, ct);
+        return body?.JobId ?? throw new InvalidOperationException("Extractor returned no jobId.");
+    }
+
+    public async Task<ExtractorBlocksResult> GetBlocksResultAsync(string jobId, CancellationToken ct) =>
+        await GetJsonAsync<ExtractorBlocksResult>($"/jobs/{Uri.EscapeDataString(jobId)}/result", ct);
 
     public async Task<ExtractorJobStatus> GetStatusAsync(string jobId, CancellationToken ct) =>
         await GetJsonAsync<ExtractorJobStatus>($"/jobs/{Uri.EscapeDataString(jobId)}", ct);

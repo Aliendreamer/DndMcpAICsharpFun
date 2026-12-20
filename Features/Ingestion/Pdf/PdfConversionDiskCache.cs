@@ -37,7 +37,8 @@ public sealed class PdfConversionDiskCache(
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public async Task<PdfStructureDocument> ConvertAsync(string filePath, CancellationToken ct = default)
+    public async Task<PdfStructureDocument> ConvertAsync(
+        string filePath, CancellationToken ct = default, IProgress<BookJobProgress>? progress = null)
     {
         var hash = ComputeFileHash(filePath);
         var cachePath = Path.Combine(
@@ -65,7 +66,7 @@ public sealed class PdfConversionDiskCache(
             File.Delete(cachePath);
         }
 
-        var doc = await inner.ConvertAsync(filePath, ct);
+        var doc = await inner.ConvertAsync(filePath, ct, progress);
         await TryCacheAsync(cachePath, doc, ct);
         return doc;
     }

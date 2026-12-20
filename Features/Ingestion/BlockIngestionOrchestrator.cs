@@ -46,7 +46,7 @@ public sealed partial class BlockIngestionOrchestrator(
             await tracker.MarkHashAsync(recordId, hash, cancellationToken);
 
             progress?.Report(new BookJobProgress(0, 0, "reading PDF"));
-            var extraction = await blockExtractor.ExtractBlocksAsync(record.FilePath, cancellationToken);
+            var extraction = await blockExtractor.ExtractBlocksAsync(record.FilePath, cancellationToken, progress);
 
             var bookmarks = bookmarkReader.ReadBookmarks(record.FilePath);
             TocCategoryMap tocMap;

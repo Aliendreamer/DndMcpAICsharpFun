@@ -4,9 +4,10 @@ public sealed partial class StructureBlockExtractor(
     IPdfStructureConverter converter,
     ILogger<StructureBlockExtractor> logger) : IPdfBlockExtractor
 {
-    public async Task<PdfExtraction> ExtractBlocksAsync(string filePath, CancellationToken ct = default)
+    public async Task<PdfExtraction> ExtractBlocksAsync(
+        string filePath, CancellationToken ct = default, IProgress<BookJobProgress>? progress = null)
     {
-        var doc = await converter.ConvertAsync(filePath, ct);
+        var doc = await converter.ConvertAsync(filePath, ct, progress);
 
         LogConverted(logger, Path.GetFileName(filePath), doc.Items.Count);
 

@@ -161,4 +161,39 @@ public class BookExtractorClientTests
         o.Timeout.Should().Be(TimeSpan.FromHours(4));
         _ = Options.Create(o);
     }
+
+    [Fact]
+    public async Task SubmitBlocks_sends_blocks_kind_and_slug()
+    {
+        var handler = new StubHandler(_ => Json(HttpStatusCode.Accepted, "{\"jobId\":\"j9\"}"));
+
+        var id = await Client(handler).SubmitBlocksAsync("x/xge.pdf", CancellationToken.None);
+
+        id.Should().Be("j9");
+        var req = handler.Requests.Single();
+        req.Uri.Should().Be("/jobs");
+        req.Body.Should().Contain("\"kind\":\"blocks\"").And.Contain("\"bookSlug\":\"xge\"").And.Contain("\"pdfPath\":\"x/xge.pdf\"");
+    }
+
+    [Fact]
+    public async Task SubmitBlocks_409_throws_busy()
+    {
+        var handler = new StubHandler(_ => Json(HttpStatusCode.Conflict, "{\"detail\":\"a job is already running\"}"));
+
+        var act = () => Client(handler).SubmitBlocksAsync("xge.pdf", CancellationToken.None);
+
+        await act.Should().ThrowAsync<BookExtractorBusyException>();
+    }
+
+    [Fact]
+    public async Task GetBlocksResult_parses_items()
+    {
+        var handler = new StubHandler(_ => Json(HttpStatusCode.OK,
+            "{\"items\":[{\"type\":\"section_header\",\"text\":\"A\",\"page\":2,\"level\":1},{\"type\":\"text\",\"text\":\"b\",\"page\":2,\"level\":null}]}"));
+
+        var r = await Client(handler).GetBlocksResultAsync("j9", CancellationToken.None);
+
+        handler.Requests.Single().Uri.Should().Be("/jobs/j9/result");
+        r.Items.Should().Equal(new ExtractorBlockItem("section_header", "A", 2, 1), new ExtractorBlockItem("text", "b", 2, null));
+    }
 }

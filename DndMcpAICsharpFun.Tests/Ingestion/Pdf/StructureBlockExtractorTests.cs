@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.Pdf;
 
 namespace DndMcpAICsharpFun.Tests.Ingestion.Pdf;
@@ -18,7 +19,7 @@ public sealed class StructureBlockExtractorTests
     public async Task ExtractBlocksAsync_MapsItemsToBlocks_PreservingPageAndOrder()
     {
         var converter = Substitute.For<IPdfStructureConverter>();
-        converter.ConvertAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+        converter.ConvertAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
             .Returns(Task.FromResult(SampleDoc));
         var sut = new StructureBlockExtractor(converter, NullLogger<StructureBlockExtractor>.Instance);
 
@@ -52,7 +53,7 @@ public sealed class StructureBlockExtractorTests
             new("paragraph", "real 2", 1, null),
         });
         var converter = Substitute.For<IPdfStructureConverter>();
-        converter.ConvertAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+        converter.ConvertAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
             .Returns(Task.FromResult(doc));
         var sut = new StructureBlockExtractor(converter, NullLogger<StructureBlockExtractor>.Instance);
 

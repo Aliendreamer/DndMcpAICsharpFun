@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 
+using DndMcpAICsharpFun.Features.Ingestion;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Features.Ingestion.Pdf;
 
@@ -33,7 +34,7 @@ public sealed class PdfConversionDiskCacheTests
 
             var expected = new PdfStructureDocument("# Hello", [new PdfStructureItem("text", "Hello", 1, null)]);
             var inner = Substitute.For<IPdfStructureConverter>();
-            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>()).Returns(expected);
+            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>()).Returns(expected);
 
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = dir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
@@ -42,7 +43,7 @@ public sealed class PdfConversionDiskCacheTests
 
             Assert.Equal(expected.Markdown, result.Markdown);
             Assert.Single(result.Items);
-            await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>());
+            await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>());
 
             var cacheFile = Path.Combine(dir, VersionedCacheFile(pdfBytes));
             Assert.True(File.Exists(cacheFile));
@@ -63,7 +64,7 @@ public sealed class PdfConversionDiskCacheTests
 
             var expected = new PdfStructureDocument("# Hello", [new PdfStructureItem("text", "Hello", 1, null)]);
             var inner = Substitute.For<IPdfStructureConverter>();
-            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>()).Returns(expected);
+            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>()).Returns(expected);
 
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = dir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
@@ -72,7 +73,7 @@ public sealed class PdfConversionDiskCacheTests
             var result = await cache.ConvertAsync(pdfPath, TestContext.Current.CancellationToken); // hit — reads cache
 
             Assert.Equal(expected.Markdown, result.Markdown);
-            await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>()); // called once only
+            await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>()); // called once only
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -94,7 +95,7 @@ public sealed class PdfConversionDiskCacheTests
 
             var expected = new PdfStructureDocument("# Hello", []);
             var inner = Substitute.For<IPdfStructureConverter>();
-            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>()).Returns(expected);
+            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>()).Returns(expected);
 
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = dir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
@@ -108,7 +109,7 @@ public sealed class PdfConversionDiskCacheTests
             Assert.Equal(expected.Markdown, rehydrated!.Markdown);
 
             Assert.Equal(expected.Markdown, result.Markdown);
-            await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>());
+            await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>());
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -129,7 +130,7 @@ public sealed class PdfConversionDiskCacheTests
 
             var expected = new PdfStructureDocument("# Hello", []);
             var inner = Substitute.For<IPdfStructureConverter>();
-            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>()).Returns(expected);
+            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>()).Returns(expected);
 
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = nonExistentDir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
@@ -137,7 +138,7 @@ public sealed class PdfConversionDiskCacheTests
             var result = await cache.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             Assert.Equal(expected.Markdown, result.Markdown);
-            await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>());
+            await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>());
             // Cache dir should now be created by TryCacheAsync
             Assert.True(Directory.Exists(nonExistentDir));
         }
@@ -158,7 +159,7 @@ public sealed class PdfConversionDiskCacheTests
 
             var expected = new PdfStructureDocument("# MinerU", [new PdfStructureItem("text", "MinerU", 1, null)]);
             var inner = Substitute.For<IPdfStructureConverter>();
-            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>()).Returns(expected);
+            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>()).Returns(expected);
 
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = dir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
@@ -196,7 +197,7 @@ public sealed class PdfConversionDiskCacheTests
 
             var fresh = new PdfStructureDocument("# Fresh", []);
             var inner = Substitute.For<IPdfStructureConverter>();
-            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>()).Returns(fresh);
+            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>()).Returns(fresh);
 
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = dir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
@@ -205,7 +206,7 @@ public sealed class PdfConversionDiskCacheTests
 
             // Must return fresh result (from inner), not the legacy cached value.
             Assert.Equal("# Fresh", result.Markdown);
-            await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>());
+            await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>());
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -232,7 +233,7 @@ public sealed class PdfConversionDiskCacheTests
 
             var fresh = new PdfStructureDocument("# Fresh", []);
             var inner = Substitute.For<IPdfStructureConverter>();
-            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>()).Returns(fresh);
+            inner.ConvertAsync(pdfPath, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>()).Returns(fresh);
 
             var opts = Options.Create(new EntityExtractionOptions { ConversionCacheDirectory = dir });
             var cache = new PdfConversionDiskCache(inner, opts, NullLogger<PdfConversionDiskCache>.Instance);
@@ -240,7 +241,7 @@ public sealed class PdfConversionDiskCacheTests
             var result = await cache.ConvertAsync(pdfPath, TestContext.Current.CancellationToken);
 
             Assert.Equal("# Fresh", result.Markdown);
-            await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>());
+            await inner.Received(1).ConvertAsync(pdfPath, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>());
 
             // The new, versioned cache file must now exist alongside the untouched stale one.
             Assert.True(File.Exists(Path.Combine(dir, VersionedCacheFile(pdfBytes))));
