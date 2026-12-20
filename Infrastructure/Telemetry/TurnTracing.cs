@@ -52,6 +52,8 @@ public static class TurnTracing
         var activity = Source.StartActivity(spanName, ActivityKind.Internal, parentContext: default);
         if (activity is null)
         {
+            // Nothing records this turn: drop any outer turn's grouping so it isn't stamped onto this flow's spans.
+            CurrentGrouping.Value = null;
             Activity.Current = outer;
             return null;
         }
