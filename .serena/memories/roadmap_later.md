@@ -372,7 +372,7 @@ are refused ("use the experiments tools") and `listExperiments` from 2026-12-20 
 as an experiment. Find the v4 way to record an experiment run (Langfuse docs / `getV4MigrationData`), then change the
 sink. Scores and dataset items already work.
 
-40. COLD-START TURN TRACE LOST (found 2026-12-20 during 39's live check): the first eval turn after an app restart
+40. ✅ DONE 2026-12-20: root cause = devinfra collector `tail_sampling/genai` decides 60 s after a trace's first span arrives and kept only traces with a `gen_ai.operation.name` span; the cold turn's first model span ended at 78 s (Tempo trace fcbce894…), so the trace was dropped. Fix in scriptsRepo `docker/otel/config.yaml` (uncommitted there, owner's tree): second policy `langfuse-labelled` keeps traces with `langfuse.session.id`/`langfuse.trace.name` on any span (the app stamps every turn span). Verified with synthetic OTLP traces: labelled 80 s trace arrived whole, unlabelled control dropped. Original: COLD-START TURN TRACE LOST (found 2026-12-20 during 39's live check): the first eval turn after an app restart
 (96 s, model loading cold) never reached Langfuse — none of its spans (root, HTTP, embeddings) from 19:47–19:48:50,
 while warm turns right after and a warm rerun (all ~17 s) arrived complete. Collector and Langfuse worker logged no
 errors. Suspects: the OTel batch exporter/collector dropping or timing out a batch held during the long turn, or
