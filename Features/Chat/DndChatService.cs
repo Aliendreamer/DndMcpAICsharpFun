@@ -141,7 +141,7 @@ public sealed class DndChatService(
         using var turnSpan = DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.StartTurn(
             "chat turn", userMessage, DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.Chat(userId, DateTimeOffset.UtcNow),
             IncludeTraceText);
-        var traceId = turnSpan?.TraceId.ToHexString(); // Task 3 persists this
+        var traceId = turnSpan?.TraceId.ToHexString();
         try
         {
             var state = _notesState;
@@ -154,8 +154,10 @@ public sealed class DndChatService(
                 (assistant.AdditionalProperties ??= [])[ChatSources.SourcesKey] = sources;
             if (turn.Cards is { Count: > 0 } cards)
                 (assistant.AdditionalProperties ??= [])[ChatCards.CardsKey] = cards;
+            if (traceId is not null)
+                (assistant.AdditionalProperties ??= [])[ChatTraceLink.Key] = traceId;
             History.Add(assistant);
-            await PersistAsync("assistant", reply, turn.Sources, turn.Cards);
+            await PersistAsync("assistant", reply, turn.Sources, turn.Cards, traceId);
             if (userId is { } id)
                 StartNotesIfDue(id);
             return true;
@@ -475,7 +477,7 @@ public sealed class DndChatService(
         }
     }
 
-    private async Task PersistAsync(string role, string content, IReadOnlyList<ChatSource>? sources = null, IReadOnlyList<string>? cards = null)
+    private async Task PersistAsync(string role, string content, IReadOnlyList<ChatSource>? sources = null, IReadOnlyList<string>? cards = null, string? traceId = null)
     {
         // A look-only view (an admin viewing as this user) answers but leaves no trace in the user's chat.
         if (session.IsReadOnly) return;
@@ -490,6 +492,7 @@ public sealed class DndChatService(
                 Content = content,
                 Sources = sources is { Count: > 0 } ? sources.ToList() : null,
                 Cards = cards is { Count: > 0 } ? cards.ToList() : null,
+                TraceId = traceId,
             });
         }
         catch

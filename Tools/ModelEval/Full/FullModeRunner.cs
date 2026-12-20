@@ -45,13 +45,15 @@ internal static class FullModeRunner
         Console.Error.WriteLine($"[full] {cases.Count} cases x {a.Runs} runs, seed {seed}, books {string.Join(",", books)}");
 
         using var http = new HttpClient { BaseAddress = new Uri(a.Host) };
+        // One Langfuse session per console run.
+        var session = $"eval-console-{DateTime.UtcNow:yyyyMMdd-HHmmss}";
         var client = new ProgressClient(new EvalTurnClient(http, a.AdminKey), cases, a.Runs);
 
         string model;
         IReadOnlyList<CaseResult> results;
         try
         {
-            (model, results) = await FullChainRunner.RunAsync(cases, a.Runs, client, CancellationToken.None);
+            (model, results) = await FullChainRunner.RunAsync(cases, a.Runs, client, CancellationToken.None, tagFor: c => new EvalTurnTag(session, c.Id, "console"));
         }
         catch (EvalInfraException ex)
         {
@@ -155,17 +157,17 @@ internal static class FullModeRunner
     {
         private int _call;
 
-        public Task<TurnDto> RunAsync(string prompt, CancellationToken ct, IReadOnlyList<(string Role, string Text)>? history = null)
+        public Task<TurnDto> RunAsync(string prompt, CancellationToken ct, IReadOnlyList<(string Role, string Text)>? history = null, EvalTurnTag? tag = null)
         {
             // A turn with history answers the app's book question: same run, not a new one.
-            if (history is not null) return inner.RunAsync(prompt, ct, history);
+            if (history is not null) return inner.RunAsync(prompt, ct, history, tag);
 
             // The pre-flight call is case 0 run 0 (the runner reuses it), so calls map linearly onto case/run order.
             var idx = _call++;
             var ci = Math.Min(idx / Math.Max(runs, 1), cases.Count - 1);
             var ri = idx % Math.Max(runs, 1);
             Console.Error.WriteLine($"[{cases[ci].Id}] run {ri + 1}/{runs}...");
-            return inner.RunAsync(prompt, ct, history);
+            return inner.RunAsync(prompt, ct, history, tag);
         }
     }
 }

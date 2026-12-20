@@ -32,8 +32,13 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         public Func<string, int, CancellationToken, Task<TurnDto>> OnTurn { get; set; } = (_, _, _) => Task.FromResult(Pass());
         public int Calls;
 
-        public Task<TurnDto> RunAsync(string prompt, CancellationToken ct, IReadOnlyList<(string Role, string Text)>? history = null) =>
-            OnTurn(prompt, Interlocked.Increment(ref Calls), ct);
+        public Task<TurnDto> RunAsync(string prompt, CancellationToken ct, IReadOnlyList<(string Role, string Text)>? history = null, EvalTurnTag? tag = null)
+        {
+            Tags.Add(tag);
+            return OnTurn(prompt, Interlocked.Increment(ref Calls), ct);
+        }
+
+        public List<EvalTurnTag?> Tags { get; } = [];
     }
 
     private static TurnDto Pass() => new("m", "x", ["get_entity"], [new ToolCallDto("get_entity", "{}", "r", null)], 5);
@@ -95,6 +100,21 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
 
     private static string ReportJson() =>
         """{"mode":"full","model":"m1","utcTimestamp":"2026-11-25T13:51:04Z","seed":1,"books":[],"caseSetHash":"abc","cases":[{"id":"a","category":"rules","tag":"manual","passes":1,"runs":1,"passed":true,"outcomes":["pass"]}],"passedByCategory":{},"totalByCategory":{},"infraErrors":0}""";
+
+    [Fact]
+    public async Task Worker_stores_case_trace_id()
+    {
+        WriteCases(2);
+        _client.OnTurn = (prompt, _, _) => Task.FromResult(Pass() with { TraceId = prompt == "p0" ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" : null });
+        var req = await StartAsync();
+
+        await _worker.ExecuteRunAsync(req, Ct);
+
+        var run = await OnlyRun();
+        run.Cases.Single(c => c.CaseId == "c0").TraceId.Should().Be("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        run.Cases.Single(c => c.CaseId == "c1").TraceId.Should().BeNull();
+        _client.Tags.Should().OnlyContain(t => t!.Session == $"eval-{req.RunId}" && t.Set == "reference");
+    }
 
     [Fact]
     public async Task Completed_run_stores_passed_total_and_one_case_row_per_question()

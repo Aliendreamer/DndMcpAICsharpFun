@@ -14,5 +14,7 @@ public sealed class ChatTurn
     public List<ChatSource>? Sources { get; set; }
     /// <summary>The ids of the entries an assistant answer shows as cards; null for user turns and turns saved before this existed.</summary>
     public List<string>? Cards { get; set; }
+    /// <summary>The Langfuse trace id (32 hex) of the question an assistant answer replies to; null for user turns and untraced turns.</summary>
+    public string? TraceId { get; set; }
     public DateTime CreatedAt { get; set; }
 }

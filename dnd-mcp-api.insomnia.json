@@ -1540,7 +1540,7 @@
       ],
       "body": {
         "mimeType": "application/json",
-        "text": "{ \"prompt\": \"What hit die does a Wizard have in the 2014 Player's Handbook?\" }"
+        "text": "{ \"prompt\": \"What hit die does a Wizard have in the 2014 Player's Handbook?\", \"session\": \"eval-console-20261220-120000\", \"caseId\": \"wizard-hit-die\", \"set\": \"reference\" }"
       },
       "parameters": [],
       "authentication": {}

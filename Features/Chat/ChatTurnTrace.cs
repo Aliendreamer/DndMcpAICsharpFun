@@ -14,7 +14,8 @@ public sealed record ChatTurnResult(
     long LatencyMs,
     IReadOnlyList<AskedBook>? AskedBooks = null,
     IReadOnlyList<ChatSource>? Sources = null,
-    IReadOnlyList<string>? Cards = null);
+    IReadOnlyList<string>? Cards = null,
+    string? TraceId = null);
 
 public static class ChatTurnTraceBuilder
 {

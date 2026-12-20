@@ -203,6 +203,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.HasIndex(m => new { m.UserId, m.CampaignId, m.HeroId });
             e.HasIndex(m => m.CreatedAt);
+            e.Property(m => m.TraceId).HasMaxLength(32);
             e.Property(m => m.Sources)
                 .HasColumnType("jsonb")
                 .HasConversion(
@@ -237,6 +238,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.HasIndex(c => c.RunId);
             e.Property(c => c.Detail).HasColumnType("jsonb");
+            e.Property(c => c.TraceId).HasMaxLength(32);
             e.Property(c => c.Outcomes)
                 .HasColumnType("jsonb")
                 .HasConversion(

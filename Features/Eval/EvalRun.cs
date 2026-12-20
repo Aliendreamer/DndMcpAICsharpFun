@@ -31,4 +31,7 @@ public sealed class EvalCaseResult
 
     /// <summary>Serialised, capped list of per-run details (see <see cref="EvalDetailCap"/>).</summary>
     public string? Detail { get; set; }
+
+    /// <summary>The Langfuse trace id (32 hex) of the case's first run; null when the run was not traced.</summary>
+    public string? TraceId { get; set; }
 }

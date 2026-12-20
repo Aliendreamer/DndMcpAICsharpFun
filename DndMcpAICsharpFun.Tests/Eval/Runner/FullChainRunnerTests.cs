@@ -12,10 +12,12 @@ public class FullChainRunnerTests
     private sealed class FakeClient(Func<int, TurnDto> onCall) : IEvalTurnClient
     {
         public int Calls;
+        public List<EvalTurnTag?> Tags { get; } = [];
         public List<(string Prompt, IReadOnlyList<(string Role, string Text)>? History)> Sent { get; } = [];
 
-        public Task<TurnDto> RunAsync(string prompt, CancellationToken ct, IReadOnlyList<(string Role, string Text)>? history = null)
+        public Task<TurnDto> RunAsync(string prompt, CancellationToken ct, IReadOnlyList<(string Role, string Text)>? history = null, EvalTurnTag? tag = null)
         {
+            Tags.Add(tag);
             Sent.Add((prompt, history));
             return Task.FromResult(onCall(++Calls));
         }
@@ -27,6 +29,18 @@ public class FullChainRunnerTests
 
     private static TurnDto Asked() => new("qwen", "Which book?", new() { "t" }, new() { new ToolCallDto("t", "{}", "r", null) }, 7,
         new() { new AskedBookDto("vgm", "Volo's Guide to Monsters", "vgm.monster.shadar-kai"), new AskedBookDto("mtf", "Mordenkainen's Tome of Foes", "mtf.monster.shadar-kai") });
+
+    [Fact]
+    public async Task FullChainRunner_passes_tag_to_client()
+    {
+        var client = new FakeClient(_ => new TurnDto("qwen", "second", new() { "t" }, new(), 5, TraceId: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"));
+        var (_, results) = await FullChainRunner.RunAsync(
+            [EvidenceCase()], 1, client, TestContext.Current.CancellationToken,
+            tagFor: c => new EvalTurnTag("eval-1", c.Id, "reference"));
+
+        client.Tags.Should().OnlyContain(t => t == new EvalTurnTag("eval-1", "c2", "reference"));
+        results.Single().Runs.Single().TraceId.Should().Be("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+    }
 
     [Fact]
     public async Task Book_question_is_answered_from_the_evidence_book()

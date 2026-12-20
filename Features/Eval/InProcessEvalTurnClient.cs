@@ -13,13 +13,14 @@ internal sealed class InProcessEvalTurnClient(
     private long? _userId;
 
     public async Task<TurnDto> RunAsync(
-        string prompt, CancellationToken ct, IReadOnlyList<(string Role, string Text)>? history = null)
+        string prompt, CancellationToken ct, IReadOnlyList<(string Role, string Text)>? history = null,
+        EvalTurnTag? tag = null)
     {
         _userId ??= await users.ResolveTestUserAsync(ct)
             ?? throw new EvalInfraException("The seeded 'eval' user was not found.");
 
         var messages = history?.Select(h => new EvalMessage(h.Role, h.Text)).ToList();
-        var turn = await runner.RunAsync(prompt, _userId.Value, allowWebSearch: false, ct, messages);
+        var turn = await runner.RunAsync(prompt, _userId.Value, allowWebSearch: false, ct, messages, tag is null ? null : new(tag.Session, tag.CaseId, tag.Set));
 
         return new TurnDto(
             ollama.Value.ChatModel,
@@ -27,6 +28,7 @@ internal sealed class InProcessEvalTurnClient(
             [.. turn.OfferedTools],
             [.. turn.ToolCalls.Select(t => new ToolCallDto(t.Name, t.ArgumentsJson, t.Result, t.Error, t.ByApp))],
             turn.LatencyMs,
-            turn.AskedBooks is null ? null : [.. turn.AskedBooks.Select(b => new AskedBookDto(b.Key, b.Title, b.EntityId))]);
+            turn.AskedBooks is null ? null : [.. turn.AskedBooks.Select(b => new AskedBookDto(b.Key, b.Title, b.EntityId))],
+            turn.TraceId);
     }
 }

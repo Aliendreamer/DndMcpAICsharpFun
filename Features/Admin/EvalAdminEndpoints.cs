@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Text.Json;
 
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Chat;
 
 using DndMcpAICsharpFun.Infrastructure.Ollama;
+using DndMcpAICsharpFun.Infrastructure.Telemetry;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.Extensions.AI;
@@ -15,7 +17,11 @@ namespace DndMcpAICsharpFun.Features.Admin;
 public sealed record EvalMessage(string Role, string Text);
 
 public sealed record EvalTurnRequest(
-    string Prompt, long? UserId = null, bool AllowWebSearch = false, IReadOnlyList<EvalMessage>? Messages = null);
+    string Prompt, long? UserId = null, bool AllowWebSearch = false, IReadOnlyList<EvalMessage>? Messages = null,
+    string? Session = null, string? CaseId = null, string? Set = null);
+
+/// <summary>How an eval turn is grouped in Langfuse.</summary>
+public sealed record EvalTraceTag(string Session, string CaseId, string Set);
 
 public sealed record EvalTurnResponse(
     string Model,
@@ -23,7 +29,8 @@ public sealed record EvalTurnResponse(
     IReadOnlyList<string> OfferedTools,
     IReadOnlyList<ToolCallTrace> ToolCalls,
     long LatencyMs,
-    IReadOnlyList<AskedBook>? AskedBooks = null);
+    IReadOnlyList<AskedBook>? AskedBooks = null,
+    string? TraceId = null);
 
 /// <summary>One chat tool call: the tool's name and its arguments, as the model would send them.</summary>
 public sealed record EvalToolRequest(string Name, Dictionary<string, JsonElement>? Arguments = null, long? UserId = null);
@@ -33,26 +40,34 @@ public interface IEvalTurnRunner
 {
     Task<ChatTurnResult> RunAsync(
         string prompt, long userId, bool allowWebSearch, CancellationToken ct,
-        IReadOnlyList<EvalMessage>? history = null);
+        IReadOnlyList<EvalMessage>? history = null, EvalTraceTag? tag = null);
 
     /// <summary>Runs one chat tool by name; null when the chat offers no tool of that name.</summary>
     Task<ToolCallTrace?> RunToolAsync(
         string name, IReadOnlyDictionary<string, object?> arguments, long userId, CancellationToken ct);
 }
 
-public sealed class DndChatEvalTurnRunner(DndChatService chat, DbSessionContext session) : IEvalTurnRunner
+public sealed class DndChatEvalTurnRunner(
+    DndChatService chat, DbSessionContext session, IConfiguration? configuration = null) : IEvalTurnRunner
 {
     // Eval turns (HTTP endpoints and the run worker) act as the resolved user, not in system mode.
     public async Task<ChatTurnResult> RunAsync(
         string prompt, long userId, bool allowWebSearch, CancellationToken ct,
-        IReadOnlyList<EvalMessage>? history = null)
+        IReadOnlyList<EvalMessage>? history = null, EvalTraceTag? tag = null)
     {
         var messages = new List<ChatMessage>();
         foreach (var m in history ?? [])
             messages.Add(new ChatMessage(ToRole(m.Role) ?? ChatRole.User, m.Text));
         messages.Add(new ChatMessage(ChatRole.User, prompt));
         using var scope = session.RunAsUser(userId);
-        return await chat.RunTurnAsync(messages, userId, allowWebSearch, ct);
+        // One trace per eval question; a call without a tag is grouped under the ad-hoc session.
+        var grouping = tag is null
+            ? new TraceGrouping("eval-adhoc", userId.ToString(CultureInfo.InvariantCulture), ["eval"])
+            : TurnTracing.Eval(tag.Session, tag.CaseId, tag.Set, userId);
+        var includeText = configuration?.GetSection("OpenTelemetry").GetValue<bool>("AiSensitiveData") ?? false;
+        using var span = TurnTracing.StartTurn("eval turn", prompt, grouping, includeText);
+        var turn = await chat.RunTurnAsync(messages, userId, allowWebSearch, ct);
+        return turn with { TraceId = span?.TraceId.ToHexString() };
     }
 
     /// <summary>"user"/"assistant" (case-insensitive) to a chat role; null for anything else.</summary>
@@ -112,7 +127,9 @@ public static class EvalAdminEndpoints
             ChatTurnResult turn;
             try
             {
-                turn = await runner.RunAsync(body.Prompt, userId.Value, body.AllowWebSearch, ct, body.Messages);
+                turn = await runner.RunAsync(body.Prompt, userId.Value, body.AllowWebSearch, ct, body.Messages,
+                    string.IsNullOrWhiteSpace(body.Session) ? null
+                        : new EvalTraceTag(body.Session, body.CaseId ?? "adhoc", (body.Set ?? "adhoc").ToLowerInvariant()));
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -127,7 +144,7 @@ public static class EvalAdminEndpoints
 
             return Results.Ok(new EvalTurnResponse(
                 ollama.Value.ChatModel,
-                turn.Text, turn.OfferedTools, turn.ToolCalls, turn.LatencyMs, turn.AskedBooks));
+                turn.Text, turn.OfferedTools, turn.ToolCalls, turn.LatencyMs, turn.AskedBooks, turn.TraceId));
         });
 
         // POST /admin/eval/tool — runs one chat tool (MCP or in-process, e.g. ask_rules) and returns its

@@ -51,6 +51,39 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
         m.Role == ChatRole.System && (m.Text ?? "").StartsWith("Notes on this conversation");
 
     [Fact]
+    public async Task Assistant_turn_persists_trace_id()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = s => s.Name == DndMcpAICsharpFun.Infrastructure.AiTelemetry.SourceName,
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) =>
+                System.Diagnostics.ActivitySamplingResult.AllData,
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        var svc = NewService();
+
+        (await svc.SendAsync("What does fireball do?", false, CancellationToken.None)).Should().BeTrue();
+
+        var turns = await _repo.GetHistoryAsync(1);
+        turns.Single(t => t.Role == "user").TraceId.Should().BeNull();
+        var traceId = turns.Single(t => t.Role == "assistant").TraceId;
+        traceId.Should().MatchRegex("^[0-9a-f]{32}$");
+        svc.History.Last().AdditionalProperties![ChatTraceLink.Key].Should().Be(traceId);
+    }
+
+    [Fact]
+    public async Task Untraced_turn_has_null_trace_id()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var svc = NewService();
+
+        (await svc.SendAsync("What does fireball do?", false, CancellationToken.None)).Should().BeTrue();
+
+        (await _repo.GetHistoryAsync(1)).Single(t => t.Role == "assistant").TraceId.Should().BeNull();
+    }
+
+    [Fact]
     public async Task LoadHistory_restores_sources()
     {
         using var _ = pg.Session.RunAsUser(1);

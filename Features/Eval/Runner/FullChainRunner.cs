@@ -11,7 +11,8 @@ internal static class FullChainRunner
 {
     public static async Task<(string Model, IReadOnlyList<CaseResult> Results)> RunAsync(
         IReadOnlyList<EvalCase> cases, int runs, IEvalTurnClient client, CancellationToken ct,
-        Func<int, int, CaseResult, Task>? onCaseDone = null)
+        Func<int, int, CaseResult, Task>? onCaseDone = null,
+        Func<EvalCase, EvalTurnTag>? tagFor = null)
     {
         var model = "unknown";
         var results = new List<CaseResult>();
@@ -21,7 +22,7 @@ internal static class FullChainRunner
         {
             try
             {
-                preflight = await TakeTurnAsync(cases[0], client, ct);
+                preflight = await TakeTurnAsync(cases[0], client, tagFor, ct);
                 model = preflight.Model;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -43,16 +44,16 @@ internal static class FullChainRunner
             {
                 if (ci == 0 && r == 0 && preflight is not null)
                 {
-                    scores.Add(Attribution.Score(c, preflight));
+                    scores.Add(Attribution.Score(c, preflight) with { TraceId = preflight.TraceId });
                     continue;
                 }
 
                 var sw = Stopwatch.StartNew();
                 try
                 {
-                    var turn = await TakeTurnAsync(c, client, ct);
+                    var turn = await TakeTurnAsync(c, client, tagFor, ct);
                     if (model == "unknown") model = turn.Model;
-                    scores.Add(Attribution.Score(c, turn));
+                    scores.Add(Attribution.Score(c, turn) with { TraceId = turn.TraceId });
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -75,9 +76,11 @@ internal static class FullChainRunner
     /// One case turn. When the app asks which book, answer with the asked book that the case's evidence names and
     /// return the second turn (latency summed, tool calls of both turns concatenated). Otherwise the first turn.
     /// </summary>
-    private static async Task<TurnDto> TakeTurnAsync(EvalCase c, IEvalTurnClient client, CancellationToken ct)
+    private static async Task<TurnDto> TakeTurnAsync(
+        EvalCase c, IEvalTurnClient client, Func<EvalCase, EvalTurnTag>? tagFor, CancellationToken ct)
     {
-        var first = await client.RunAsync(c.Prompt, ct);
+        var tag = tagFor?.Invoke(c);
+        var first = await client.RunAsync(c.Prompt, ct, tag: tag);
         // The first evidence entry that is among the asked books decides; later entries only break no ties.
         var pick = c.Evidence?
             .Select(e => first.AskedBooks?.FirstOrDefault(b => BookOf(b.EntityId) == BookOf(e)))
@@ -85,7 +88,7 @@ internal static class FullChainRunner
         if (pick is null) return first;
 
         var history = new List<(string Role, string Text)> { ("user", c.Prompt), ("assistant", first.Text) };
-        var second = await client.RunAsync(pick.Title, ct, history);
+        var second = await client.RunAsync(pick.Title, ct, history, tag);
         return second with
         {
             LatencyMs = first.LatencyMs + second.LatencyMs,

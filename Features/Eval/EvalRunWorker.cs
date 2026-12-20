@@ -79,6 +79,7 @@ internal sealed partial class EvalRunWorker(
                     Tag = result.Case.Tag,
                     Passed = result.Passed,
                     Outcomes = outcomes,
+                    TraceId = result.Runs.FirstOrDefault()?.TraceId,
                     Detail = EvalDetailCap.Cap(result.Runs.Select(s => s.Detail ?? new RunDetail([], string.Empty)).ToList()),
                 }, CancellationToken.None);
                 done++;
@@ -86,7 +87,7 @@ internal sealed partial class EvalRunWorker(
                     passed++;
                 infra += infraRuns;
                 service.ReportCase(done, count, result.Passed);
-            });
+            }, tagFor: c => new EvalTurnTag($"eval-{request.RunId}", c.Id, request.Set.ToString().ToLowerInvariant()));
         }
         catch (OperationCanceledException) when (linked.IsCancellationRequested)
         {

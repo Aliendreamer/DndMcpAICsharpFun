@@ -179,12 +179,14 @@ Content-Type: application/json
 # userId optional (defaults to the seeded 'test' user); allowWebSearch optional (default false).
 # messages optional: prior turns ({role: "user"|"assistant", text}) placed before the prompt.
 # The response carries askedBooks (key, title, entityId) when the app asked which book's version to use.
+# session, caseId and set optional: they group the turn in Langfuse (tags eval, case:<id>, set:<set lower-case>);
+# without a session the turn is traced under "eval-adhoc". The response carries traceId (32 hex; null when tracing is off).
 # 400 = empty prompt / bad message role / no test user; 502 = model failure.
 POST {{baseUrl}}/admin/eval/turn
 X-Admin-Api-Key: {{adminKey}}
 Content-Type: application/json
 
-{ "prompt": "What hit die does a Wizard have in the 2014 Player's Handbook?" }
+{ "prompt": "What hit die does a Wizard have in the 2014 Player's Handbook?", "session": "eval-console-20261220-120000", "caseId": "wizard-hit-die", "set": "reference" }
 
 ### Admin — Eval — Answer the app's book question in a second turn (prior messages)
 POST {{baseUrl}}/admin/eval/turn

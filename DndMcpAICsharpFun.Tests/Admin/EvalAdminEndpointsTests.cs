@@ -22,12 +22,14 @@ public sealed class EvalAdminEndpointsTests
     private sealed class FakeRunner(Func<long, ChatTurnResult> onRun) : IEvalTurnRunner
     {
         public long? SeenUserId;
+        public EvalTraceTag? SeenTag;
         public IReadOnlyDictionary<string, object?>? SeenArguments;
         public IReadOnlyList<EvalMessage>? SeenHistory;
         public Task<ChatTurnResult> RunAsync(
             string prompt, long userId, bool allowWebSearch, CancellationToken ct,
-            IReadOnlyList<EvalMessage>? history = null)
+            IReadOnlyList<EvalMessage>? history = null, EvalTraceTag? tag = null)
         {
+            SeenTag = tag;
             SeenUserId = userId;
             SeenHistory = history;
             return Task.FromResult(onRun(userId));
@@ -92,6 +94,31 @@ public sealed class EvalAdminEndpointsTests
         doc.RootElement.GetProperty("offeredTools")[0].GetString().Should().Be("lookup");
         doc.RootElement.GetProperty("latencyMs").GetInt64().Should().Be(12);
         doc.RootElement.GetProperty("toolCalls")[0].GetProperty("name").GetString().Should().Be("lookup");
+    }
+
+    private const string TraceHex = "0123456789abcdef0123456789abcdef";
+
+    [Fact]
+    public async Task Eval_turn_returns_trace_id()
+    {
+        var runner = new FakeRunner(_ => Sample() with { TraceId = TraceHex });
+        var client = await BuildAsync(runner, 42);
+        var r = await client.PostAsJsonAsync("/admin/eval/turn",
+            new { prompt = "hi", session = "eval-7", caseId = "c1", set = "Reference" }, TestContext.Current.CancellationToken);
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        doc.RootElement.GetProperty("traceId").GetString().Should().MatchRegex("^[0-9a-f]{32}$");
+        runner.SeenTag.Should().Be(new EvalTraceTag("eval-7", "c1", "reference"));
+    }
+
+    [Fact]
+    public async Task Eval_turn_without_tag_still_traced()
+    {
+        var runner = new FakeRunner(_ => Sample() with { TraceId = TraceHex });
+        var client = await BuildAsync(runner, 42);
+        var r = await client.PostAsJsonAsync("/admin/eval/turn", new { prompt = "hi" }, TestContext.Current.CancellationToken);
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        doc.RootElement.GetProperty("traceId").GetString().Should().Be(TraceHex);
+        runner.SeenTag.Should().BeNull();
     }
 
     [Fact]

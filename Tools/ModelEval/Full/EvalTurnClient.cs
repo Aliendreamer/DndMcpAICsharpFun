@@ -20,12 +20,12 @@ internal sealed class EvalTurnClient : IEvalTurnClient
         _http.Timeout = TimeSpan.FromSeconds(300);
     }
 
-    public async Task<TurnDto> RunAsync(string prompt, CancellationToken ct, IReadOnlyList<(string Role, string Text)>? history = null)
+    public async Task<TurnDto> RunAsync(string prompt, CancellationToken ct, IReadOnlyList<(string Role, string Text)>? history = null, EvalTurnTag? tag = null)
     {
         var messages = history?.Select(m => new { role = m.Role, text = m.Text }).ToList();
         using var req = new HttpRequestMessage(HttpMethod.Post, "/admin/eval/turn")
         {
-            Content = JsonContent.Create(new { prompt, messages, userId = (long?)null, allowWebSearch = false }, options: Json),
+            Content = JsonContent.Create(new { prompt, messages, userId = (long?)null, allowWebSearch = false, session = tag?.Session, caseId = tag?.CaseId, set = tag?.Set }, options: Json),
         };
         req.Headers.Add("X-Admin-Api-Key", _adminKey);
 
