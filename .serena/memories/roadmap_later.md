@@ -153,19 +153,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 
 13. ✅ DONE 2026-12-20 — SignalR live pages, live fight view (Akka actors), dice box, live book job progress (archive: live-campaign-pages, live-fight-view, table-dice-box, live-book-job-progress)
 
-14. TABLE STATE FOR ROLL BONUSES (owner, 2026-12-19): the dice box says "bonus unknown" (never guess) when a hero has
-a modifier that depends on things the app does not track. Add that state so these count properly:
-- Aura of Protection (Paladin 6): +CHA mod to saves for the paladin and allies within 10 ft (30 ft at 18) — needs
-  who stands near whom (positions or a DM/player "in aura" toggle on the Game table / fight).
-- Dueling fighting style: +2 melee damage only with one weapon in one hand and nothing in the other — needs what each
-  hand holds (wielded/off-hand/shield state on the hero).
-- ✅ DONE 2026-12-19: Cloak / Ring of Protection (any item's `bonusSavingThrow`, looked up at roll time, attuned only
-  when it needs it) and Slippery Mind (Wis; 2024 Wis+Cha). Luckstone has its +1 only in prose (no `bonusSavingThrow`
-  in the canonical JSON) — fix in books/canonical if wanted.
-Code: `Features/Dice/RollBonuses.cs` (`UncountedSaveFeatures`, `Dueling`). Already counted: Archery, Diamond
-Soul/Disciplined Survivor, Resilient (from level history), save items, Slippery Mind. Remaining two need new table
-state — brainstorm first.
-
+14. ✅ DONE 2026-12-21 — table state for roll bonuses: Aura of Protection (per-hero aura state on the Game table, RLS, live) and Dueling ("One weapon in hand" tick box); archived `2026-12-21-table-aura-and-dueling`. Cloak/Ring of Protection and Slippery Mind were done 2026-12-19.
 15. ✅ DONE 2026-12-20 — self-hosted Langfuse: trace per chat/eval turn, Open trace links, eval scores, datasets, 30-day cleanup (archive: openspec/changes/archive/2026-12-20-langfuse-chat-traces)
 
 16. ✅ DONE 2026-12-20 — prose blocks from the book extractor's blocks job; MinerU and its cache removed; other 18 books keep MinerU chunks until re-ingested (see 37) (archive: blocks-from-book-extractor)
