@@ -54,7 +54,7 @@ fi
 docker exec "$app" mkdir -p "$remote/reports"
 docker cp -q "$out/bin" "$app:$remote/bin"
 docker cp -q "$cases" "$app:$remote/manual.json"
-args=(--mode full --canonical-dir /books/canonical --manual "$remote/manual.json" --reports-dir "$remote/reports")
+args=(--mode full --canonical-dir /books/canonical --manual "$remote/manual.json" --reports-dir "$remote/reports" --set "$set_name")
 if [ -n "$baseline" ]; then
   docker cp -q "$baseline" "$app:$remote/baseline.json"
   args+=(--baseline "$remote/baseline.json")

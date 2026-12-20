@@ -19,6 +19,15 @@ public class EvalArgsTests
     }
 
     [Fact]
+    public void Full_mode_keeps_the_set_for_trace_tags()
+    {
+        var a = EvalArgs.Parse(["--mode", "full", "--set", "crosscheck"]);
+
+        a.Error.Should().BeNull();
+        a.TrendSet.Should().Be("crosscheck");
+    }
+
+    [Fact]
     public void Parse_ExistingValuedFlags_Unchanged()
     {
         var a = EvalArgs.Parse(["--mode", "full", "--runs", "3", "--set", "x", "--model", "m"]);

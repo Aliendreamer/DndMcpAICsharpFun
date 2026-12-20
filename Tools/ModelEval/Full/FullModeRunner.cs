@@ -53,7 +53,7 @@ internal static class FullModeRunner
         IReadOnlyList<CaseResult> results;
         try
         {
-            (model, results) = await FullChainRunner.RunAsync(cases, a.Runs, client, CancellationToken.None, tagFor: c => new EvalTurnTag(session, c.Id, "console"));
+            (model, results) = await FullChainRunner.RunAsync(cases, a.Runs, client, CancellationToken.None, tagFor: c => new EvalTurnTag(session, c.Id, a.TrendSet ?? "core"));
         }
         catch (EvalInfraException ex)
         {
