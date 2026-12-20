@@ -360,9 +360,21 @@ installed 2026-12-20 from github.com/langfuse/skills) and add the self-hosted La
 `docker/config.conf`) to Claude Code, so traces, scores and datasets can be read from a session. Decide where the keys
 live (not in a committed file). Needs devinfra `obs` + `llmtrace` running.
 
-39. EVAL RUNS AS LANGFUSE V4 EXPERIMENTS (found 2026-12-20 while doing 38): the app's eval sink
+39. ✅ DONE 2026-12-20 (archived `openspec/changes/archive/2026-12-20-eval-runs-as-experiments`): every eval turn with a
+session is a v4 experiment through span attributes stamped by `TraceGroupingProcessor` (id = session, name
+`<session> · <set> · <model>`, dataset id looked up by name with a 3 s timeout + FusionCache, item id = case id,
+input/output/expected on the root); in-app scores on the item root observation; `dataset-run-items` call removed.
+Live: console runs `eval-console-20261220-194714` / `-195410` listed by `listExperiments` with the dataset linked.
+Follow-up = item 40. Original: EVAL RUNS AS LANGFUSE V4 EXPERIMENTS (found 2026-12-20 while doing 38): the app's eval sink
 (`Features/Eval/LangfuseEvalSink.cs`) links each case to a dataset run `eval-<runId>` with `POST
 /api/public/dataset-run-items` (200 OK), but devinfra Langfuse is v4 `events_only`: `listDatasetRuns`/`getDatasetRun`
 are refused ("use the experiments tools") and `listExperiments` from 2026-12-20 returns nothing, so run 91 doesn't show
 as an experiment. Find the v4 way to record an experiment run (Langfuse docs / `getV4MigrationData`), then change the
 sink. Scores and dataset items already work.
+
+40. COLD-START TURN TRACE LOST (found 2026-12-20 during 39's live check): the first eval turn after an app restart
+(96 s, model loading cold) never reached Langfuse — none of its spans (root, HTTP, embeddings) from 19:47–19:48:50,
+while warm turns right after and a warm rerun (all ~17 s) arrived complete. Collector and Langfuse worker logged no
+errors. Suspects: the OTel batch exporter/collector dropping or timing out a batch held during the long turn, or
+Langfuse ingestion of a long-running root. Reproduce: restart the app, run 3 `--manual` cases, check
+`listObservations` for the first turn's window.
