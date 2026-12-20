@@ -8,6 +8,12 @@ namespace DndMcpAICsharpFun.Features.Admin.Books;
 /// <summary>Immutable view of one running book job. <c>Total</c> is 0 while unknown.</summary>
 public sealed record BookJobState(BookAction Action, DateTimeOffset StartedAt, int Done, int Total, string? Note);
 
+/// <summary>Immutable view of the app-wide "render all pages" job. <c>CurrentBook</c> is null until the first book starts.</summary>
+public sealed record RenderAllState(DateTimeOffset StartedAt, int BooksDone, int BooksTotal, string? CurrentBook);
+
+/// <summary>How the last app-wide "render all pages" job ended.</summary>
+public sealed record RenderAllOutcome(bool Ok, string Message, DateTimeOffset EndedAt);
+
 /// <summary>
 /// Live per-book job state (singleton, thread-safe: called from background workers and Blazor circuits) plus
 /// persistence of each book's last outcome. Complete/Fail always persist, even when no job is held here
@@ -26,6 +32,50 @@ public sealed partial class BookJobTracker(
 
     /// <summary>Raised after a job's outcome was persisted (Complete/Fail), i.e. after a book record changed.</summary>
     public event Action? Ended;
+
+    private RenderAllState? _renderAll;
+    private RenderAllOutcome? _lastRenderAll;
+
+    /// <summary>The running app-wide render-all job, or null.</summary>
+    public RenderAllState? RenderAll { get { lock (_gate) return _renderAll; } }
+
+    /// <summary>How the most recent render-all job ended (since the app started), or null.</summary>
+    public RenderAllOutcome? LastRenderAll { get { lock (_gate) return _lastRenderAll; } }
+
+    /// <summary>Takes the render-all slot; false when it is already held.</summary>
+    public bool TryStartRenderAll()
+    {
+        lock (_gate)
+        {
+            if (_renderAll is not null) return false;
+            _renderAll = new RenderAllState(time.GetUtcNow(), 0, 0, null);
+        }
+        RaiseChanged();
+        return true;
+    }
+
+    /// <summary>Updates the render-all progress; does nothing when the slot is not held.</summary>
+    public void ReportRenderAll(int booksDone, int booksTotal, string? currentBook)
+    {
+        lock (_gate)
+        {
+            if (_renderAll is null) return;
+            _renderAll = _renderAll with { BooksDone = booksDone, BooksTotal = booksTotal, CurrentBook = currentBook };
+        }
+        RaiseChanged();
+    }
+
+    /// <summary>Frees the render-all slot and records the outcome; does nothing when the slot is not held.</summary>
+    public void EndRenderAll(bool ok, string message)
+    {
+        lock (_gate)
+        {
+            if (_renderAll is null) return;
+            _renderAll = null;
+            _lastRenderAll = new RenderAllOutcome(ok, message, time.GetUtcNow());
+        }
+        RaiseChanged();
+    }
 
     /// <summary>Starts a job; false when one is already running for that book.</summary>
     public bool TryStart(int bookId, BookAction action)
