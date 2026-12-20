@@ -35,7 +35,7 @@
                         @if (canSwitch)
                         {
                             <label class="aura-switch">
-                                <input type="checkbox" checked="@state.AuraOn" disabled="@_busy"
+                                <input @key="(r.Hero.Id, _epoch)" type="checkbox" checked="@state.AuraOn" disabled="@_busy"
                                        @onchange="e => SetAsync(r.Hero.Id, null, (bool)e.Value!)" />
                                 @AuraPanelRules.PaladinText(sheet!, state)
                             </label>
@@ -48,7 +48,7 @@
                     else if (canSwitch)
                     {
                         <label class="aura-switch">
-                            <input type="checkbox" checked="@state.InAura" disabled="@_busy"
+                            <input @key="(r.Hero.Id, _epoch)" type="checkbox" checked="@state.InAura" disabled="@_busy"
                                    @onchange="e => SetAsync(r.Hero.Id, (bool)e.Value!, null)" />
                             @AuraPanelRules.InAuraText
                         </label>
@@ -71,6 +71,7 @@
     private string? _message;
     private bool _busy;
     private bool _disposed;
+    private int _epoch;
 
     [Parameter, EditorRequired] public long CampaignId { get; set; }
     [Parameter, EditorRequired] public long UserId { get; set; }
@@ -127,11 +128,16 @@
             Log.LogWarning(ex, "Changing an aura switch in campaign {CampaignId} failed", CampaignId);
             _message = AuraPanelRules.RefusedText;
         }
+        // After a refusal too: the page then shows what is saved. Busy stays on until the read is done.
+        try
+        {
+            await LoadAsync();
+        }
         finally
         {
+            _epoch++; // new checkbox elements, so a refused click does not stay ticked
             _busy = false;
         }
-        await LoadAsync(); // after a refusal too: the page then shows what is saved
     }
 
     public void Dispose() => _disposed = true;

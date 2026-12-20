@@ -186,7 +186,7 @@ else
         // A roll reads only the rolls; a role, hero or edition change reads the picker's heroes again. The picker itself stays.
         if (plan.Rolls && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFromLiveAsync(heroes: change.Part is null or CampaignPart.Party);
         // The aura switches follow a party change (and a catch-up); other parts do not touch them.
-        if (plan.Rolls && _model.ShowDice && _auraPanel is not null && change.Part is null or CampaignPart.Party) await _auraPanel.ReloadFromLiveAsync();
+        if (plan.Rolls && _model.ShowDice && _auraPanel is not null && (change.Part is null or CampaignPart.Party)) await _auraPanel.ReloadFromLiveAsync();
         if (plan.Tracker && _model.ShowFight && _tracker is not null) await _tracker.ReloadFromLiveAsync();
         else if (plan.Tracker && _model.ShowPlayerFight && _playerFight is not null) await _playerFight.ReloadFromLiveAsync();
     }
