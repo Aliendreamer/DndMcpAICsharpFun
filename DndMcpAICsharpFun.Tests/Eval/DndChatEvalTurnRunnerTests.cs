@@ -34,7 +34,7 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
 
     public void Dispose() => _listener.Dispose();
 
-    private sealed class StubApi(string? id) : ILangfuseApi
+    private sealed class StubApi(string? id, bool yield = false) : ILangfuseApi
     {
         public Task ScoreAsync(string traceId, string name, double value, CancellationToken ct, string? observationId = null) => Task.CompletedTask;
 
@@ -42,7 +42,12 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
 
         public Task UpsertDatasetItemAsync(string dataset, string itemId, string input, string? expected, CancellationToken ct) => Task.CompletedTask;
 
-        public Task<string?> GetDatasetIdAsync(string name, CancellationToken ct) => Task.FromResult(id);
+        public async Task<string?> GetDatasetIdAsync(string name, CancellationToken ct)
+        {
+            if (yield)
+                await Task.Yield();
+            return id;
+        }
 
         public Task<int> DeleteTracesOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct) => Task.FromResult(0);
     }
@@ -65,7 +70,8 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
     {
         var tag = new EvalTraceTag("eval-9", "ref.spell.fireball", "reference", "3d6\nfire");
 
-        using var span = await Runner().BeginTurnAsync("What is fireball?", 5, tag, true, Ct);
+        var runner = Runner();
+        using var span = DndChatEvalTurnRunner.BeginTurn("What is fireball?", 5, tag, await runner.ResolveExperimentAsync(tag, Ct), true);
 
         span.Should().NotBeNull();
         var a = span!.Activity;
@@ -85,7 +91,8 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
     {
         var tag = new EvalTraceTag("eval-9", "c1", "core", "x");
 
-        using var span = await Runner().BeginTurnAsync("secret prompt", 5, tag, false, Ct);
+        var runner = Runner();
+        using var span = DndChatEvalTurnRunner.BeginTurn("secret prompt", 5, tag, await runner.ResolveExperimentAsync(tag, Ct), false);
         DndChatEvalTurnRunner.EndTurn(span, new ChatTurnResult("secret reply", [], [], 1), false);
 
         var a = span!.Activity;
@@ -97,7 +104,8 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
     [Fact]
     public async Task Turn_without_a_tag_has_no_experiment_keys()
     {
-        using var span = await Runner().BeginTurnAsync("q", 5, null, true, Ct);
+        var runner = Runner();
+        using var span = DndChatEvalTurnRunner.BeginTurn("q", 5, null, await runner.ResolveExperimentAsync(null, Ct), true);
 
         span!.Activity.TagObjects.Select(t => t.Key).Should().NotContain(k => k.StartsWith("langfuse.experiment."));
     }
@@ -105,11 +113,27 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
     [Fact]
     public async Task Result_carries_the_root_span_id()
     {
-        using var span = await Runner().BeginTurnAsync("q", 5, new EvalTraceTag("s", "c", "core"), false, Ct);
+        var runner = Runner();
+        using var span = DndChatEvalTurnRunner.BeginTurn("q", 5, new EvalTraceTag("s", "c", "core"), await runner.ResolveExperimentAsync(new EvalTraceTag("s", "c", "core"), Ct), false);
 
         var result = DndChatEvalTurnRunner.EndTurn(span, new ChatTurnResult("a", [], [], 1), false);
 
         result.RootSpanId.Should().Be(span!.RootSpanId).And.NotBeNullOrEmpty();
         result.TraceId.Should().Be(span.TraceId.ToHexString());
+    }
+
+    [Fact]
+    public async Task Cold_async_dataset_lookup_still_leaves_the_root_span_ambient_for_the_turn()
+    {
+        var runner = new DndChatEvalTurnRunner(null!, null!, new LangfuseDatasetIds(new StubApi("ds-9", yield: true), new OneCache()),
+            Options.Create(new OllamaOptions { ChatModel = "qwen" }));
+        var tag = new EvalTraceTag("eval-3", "c1", "core");
+
+        // The same sequence RunAsync uses: await the lookup, then begin the span in this flow.
+        var experiment = await runner.ResolveExperimentAsync(tag, Ct);
+        using var span = DndChatEvalTurnRunner.BeginTurn("q", 5, tag, experiment, false);
+
+        Activity.Current.Should().BeSameAs(span!.Activity);
+        TurnTracing.Current!.Experiment!.DatasetId.Should().Be("ds-9");
     }
 }

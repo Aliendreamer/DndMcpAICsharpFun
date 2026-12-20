@@ -37,15 +37,17 @@ internal sealed partial class LangfuseEvalSink(Func<ILangfuseApi> apiFactory, IL
     /// The case's expected answer as one text. First variant per fact: the item shows the main expected fact;
     /// the app's grader holds the full set.
     /// </summary>
-    internal static string ExpectedText(EvalCase c) =>
-        string.Join("\n", c.AnswerFacts.Select(f => f.Variants.FirstOrDefault() ?? string.Empty));
+    internal static string? ExpectedText(EvalCase c) =>
+        c.AnswerFacts.Count == 0
+            ? null
+            : string.Join("\n", c.AnswerFacts.Select(f => f.Variants.FirstOrDefault() ?? string.Empty));
 
     public async Task StartRunAsync(long runId, EvalSet set, IReadOnlyList<EvalCase> cases, CancellationToken ct)
     {
         var dataset = DatasetName(set);
         foreach (var c in cases)
         {
-            var expected = ExpectedText(c);
+            var expected = ExpectedText(c) ?? string.Empty;
             if (!await TryAsync(runId, ct, api => api.UpsertDatasetItemAsync(dataset, c.Id, c.Prompt, expected, ct)))
                 return;
         }

@@ -3,9 +3,9 @@ using System.Text.Json;
 
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Chat;
-
 using DndMcpAICsharpFun.Features.Eval;
 using DndMcpAICsharpFun.Infrastructure.Langfuse;
+
 using DndMcpAICsharpFun.Infrastructure.Ollama;
 using DndMcpAICsharpFun.Infrastructure.Telemetry;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
@@ -64,28 +64,33 @@ public sealed class DndChatEvalTurnRunner(
         messages.Add(new ChatMessage(ChatRole.User, prompt));
         using var scope = session.RunAsUser(userId);
         var includeText = configuration?.GetSection("OpenTelemetry").GetValue<bool>("AiSensitiveData") ?? false;
-        using var span = await BeginTurnAsync(prompt, userId, tag, includeText, ct);
+        // The await stays here: StartTurn writes AsyncLocals, which only reach the chat turn when set in this flow.
+        var experiment = await ResolveExperimentAsync(tag, ct);
+        using var span = BeginTurn(prompt, userId, tag, experiment, includeText);
         var turn = await chat.RunTurnAsync(messages, userId, allowWebSearch, ct);
         return EndTurn(span, turn, includeText);
     }
 
+    /// <summary>The Langfuse experiment a tagged turn belongs to: the session is the experiment, the case is the dataset item.</summary>
+    internal async Task<ExperimentContext?> ResolveExperimentAsync(EvalTraceTag? tag, CancellationToken ct) =>
+        tag is null
+            ? null
+            : new ExperimentContext(
+                tag.Session,
+                $"{tag.Session} \u00b7 {tag.Set} \u00b7 {ollama.Value.ChatModel}",
+                await datasetIds.ResolveAsync(LangfuseEvalSink.DatasetName(tag.Set), ct),
+                tag.CaseId);
+
     /// <summary>
-    /// Opens the turn's root span. One trace per eval question; a call without a tag is grouped under the ad-hoc session.
-    /// With a tag the turn is also a Langfuse experiment item: the session is the experiment, the case is the dataset item.
+    /// Opens the turn's root span (synchronously, so its ambient state reaches the caller). One trace per eval question;
+    /// a call without a tag is grouped under the ad-hoc session.
     /// </summary>
-    internal async Task<TurnScope?> BeginTurnAsync(
-        string prompt, long userId, EvalTraceTag? tag, bool includeText, CancellationToken ct)
+    internal static TurnScope? BeginTurn(
+        string prompt, long userId, EvalTraceTag? tag, ExperimentContext? experiment, bool includeText)
     {
         var grouping = tag is null
             ? new TraceGrouping("eval-adhoc", userId.ToString(CultureInfo.InvariantCulture), ["eval"])
-            : TurnTracing.Eval(tag.Session, tag.CaseId, tag.Set, userId) with
-            {
-                Experiment = new ExperimentContext(
-                    tag.Session,
-                    $"{tag.Session} \u00b7 {tag.Set} \u00b7 {ollama.Value.ChatModel}",
-                    await datasetIds.ResolveAsync(LangfuseEvalSink.DatasetName(tag.Set), ct),
-                    tag.CaseId),
-            };
+            : TurnTracing.Eval(tag.Session, tag.CaseId, tag.Set, userId) with { Experiment = experiment };
         var span = TurnTracing.StartTurn("eval turn", prompt, grouping, includeText);
         if (span is not null)
         {
@@ -104,7 +109,6 @@ public sealed class DndChatEvalTurnRunner(
         if (includeText)
             span?.SetOutput(turn.Text);
         return turn with { TraceId = span?.TraceId.ToHexString(), RootSpanId = span?.RootSpanId };
-
     }
 
     /// <summary>"user"/"assistant" (case-insensitive) to a chat role; null for anything else.</summary>
