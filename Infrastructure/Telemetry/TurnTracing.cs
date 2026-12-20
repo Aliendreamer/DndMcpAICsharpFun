@@ -20,11 +20,15 @@ public static class TurnTracing
 
     private const int MaxNameLength = 200;
     private static readonly ActivitySource Source = new(AiTelemetry.SourceName);
-    private static readonly AsyncLocal<(Activity Root, TraceGrouping Grouping)?> CurrentGrouping = new();
+    private static readonly AsyncLocal<(Activity Root, TraceGrouping Grouping, string TraceName)?> CurrentGrouping = new();
 
     /// <summary>The grouping of the turn running in this async flow; null once the turn's root span has stopped.</summary>
     public static TraceGrouping? Current =>
         CurrentGrouping.Value is { Root.IsStopped: false } held ? held.Grouping : null;
+
+    /// <summary>The trace name of the turn running in this async flow; null once its root span has stopped.</summary>
+    public static string? CurrentTraceName =>
+        CurrentGrouping.Value is { Root.IsStopped: false } held ? held.TraceName : null;
 
     /// <summary>Chat grouping; a null user is <c>unknown</c>.</summary>
     public static TraceGrouping Chat(long? userId, DateTimeOffset now)
@@ -39,25 +43,49 @@ public static class TurnTracing
     /// <summary>
     /// Null when nothing listens to the AI source. Dispose the result to end the turn. The trace is named after the
     /// question only when <paramref name="includeText"/> (the sensitive-data switch) is on; otherwise after the span.
+    /// The span is a true root: the ambient <see cref="Activity.Current"/> is set aside while it starts and put back on dispose.
     /// </summary>
-    public static Activity? StartTurn(string spanName, string question, TraceGrouping grouping, bool includeText)
+    public static TurnScope? StartTurn(string spanName, string question, TraceGrouping grouping, bool includeText)
     {
-        // A new root: a Blazor circuit's leftover Activity.Current must not become its parent.
+        var outer = Activity.Current;
+        Activity.Current = null;
         var activity = Source.StartActivity(spanName, ActivityKind.Internal, parentContext: default);
-        if (activity is null) return null;
+        if (activity is null)
+        {
+            Activity.Current = outer;
+            return null;
+        }
 
         var trimmed = question.Length > MaxNameLength ? question[..MaxNameLength] : question;
-        activity.SetTag(TraceNameKey, includeText && trimmed.Length > 0 ? trimmed : spanName);
+        var name = includeText && trimmed.Length > 0 ? trimmed : spanName;
+        activity.SetTag(TraceNameKey, name);
         activity.SetTag(ObservationTypeKey, "chain");
-        Stamp(activity, grouping);
-        CurrentGrouping.Value = (activity, grouping);
-        return activity;
+        Stamp(activity, grouping, name);
+        CurrentGrouping.Value = (activity, grouping, name);
+        return new TurnScope(activity, outer);
     }
 
-    internal static void Stamp(Activity activity, TraceGrouping grouping)
+    internal static void Stamp(Activity activity, TraceGrouping grouping, string? traceName = null)
     {
+        if (traceName is not null && activity.GetTagItem(TraceNameKey) is null) activity.SetTag(TraceNameKey, traceName);
         if (activity.GetTagItem(SessionKey) is null) activity.SetTag(SessionKey, grouping.SessionId);
         if (activity.GetTagItem(UserKey) is null) activity.SetTag(UserKey, grouping.UserId);
         if (activity.GetTagItem(TagsKey) is null) activity.SetTag(TagsKey, grouping.Tags.ToArray());
+    }
+}
+
+/// <summary>A running turn's root span. Disposing stops it and restores the <see cref="Activity.Current"/> from before the turn.</summary>
+public sealed class TurnScope(Activity activity, Activity? outer) : IDisposable
+{
+    public Activity Activity { get; } = activity;
+
+    public ActivityTraceId TraceId => Activity.TraceId;
+
+    public void SetStatus(ActivityStatusCode code) => Activity.SetStatus(code);
+
+    public void Dispose()
+    {
+        Activity.Dispose();
+        Activity.Current = outer;
     }
 }

@@ -201,6 +201,32 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task Notes_are_saved_for_the_user_and_get_their_own_trace()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var started = new List<System.Diagnostics.Activity>();
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = s => s.Name == DndMcpAICsharpFun.Infrastructure.AiTelemetry.SourceName,
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) =>
+                System.Diagnostics.ActivitySamplingResult.AllData,
+            ActivityStarted = a => { lock (started) started.Add(a); },
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        var svc = NewService();
+        for (var i = 1; i <= 5; i++)
+            await svc.SendAsync($"note p{i}", false, CancellationToken.None);
+
+        await svc.NotesTask!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        (await _repo.GetNotesAsync(1)).Should().NotBeNull();
+        var turnIds = started.Where(a => a.OperationName == "chat turn").Select(a => a.TraceId).ToList();
+        var notes = started.Single(a => a.OperationName == "conversation notes");
+        turnIds.Should().NotBeEmpty().And.NotContain(notes.TraceId);
+        notes.Parent.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Clear_while_notes_are_written_stores_no_notes()
     {
         using var _ = pg.Session.RunAsUser(1);

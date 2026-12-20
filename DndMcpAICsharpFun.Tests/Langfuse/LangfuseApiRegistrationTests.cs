@@ -31,8 +31,24 @@ public class LangfuseApiRegistrationTests
     [Fact]
     public void Resolves_LangfuseApi_when_keys_set()
     {
-        using var sp = Build(new() { ["Langfuse:PublicKey"] = "pk", ["Langfuse:SecretKey"] = "sk", ["Langfuse:ApiUrl"] = "http://langfuse-web:3000" });
+        using var sp = Build(new() { ["Langfuse:Enabled"] = "true", ["Langfuse:PublicKey"] = "pk", ["Langfuse:SecretKey"] = "sk", ["Langfuse:ApiUrl"] = "http://langfuse-web:3000" });
         sp.GetRequiredService<ILangfuseApi>().Should().BeOfType<LangfuseApi>();
+    }
+
+    [Fact]
+    public void Disabled_resolves_NoOp_and_no_worker_even_with_keys()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Langfuse:Enabled"] = "false", ["Langfuse:PublicKey"] = "pk", ["Langfuse:SecretKey"] = "sk", ["Langfuse:ApiUrl"] = "http://langfuse-web:3000",
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddLangfuseApi(config);
+        using var sp = services.BuildServiceProvider();
+        sp.GetRequiredService<ILangfuseApi>().Should().BeOfType<NoOpLangfuseApi>();
+        sp.GetServices<Microsoft.Extensions.Hosting.IHostedService>().Should().BeEmpty();
+        sp.GetService<ILangfuseClient>().Should().BeNull();
     }
 
     [Fact]
@@ -60,7 +76,7 @@ public class LangfuseApiRegistrationTests
     [Fact]
     public void Empty_keys_register_no_sdk_and_validate_on_build()
     {
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Langfuse:ApiUrl"] = "http://langfuse-web:3000" }).Build();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Langfuse:Enabled"] = "true", ["Langfuse:ApiUrl"] = "http://langfuse-web:3000" }).Build();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddLangfuseApi(config);
@@ -74,6 +90,7 @@ public class LangfuseApiRegistrationTests
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["Langfuse:Enabled"] = "true",
             ["Langfuse:PublicKey"] = "pk",
             ["Langfuse:SecretKey"] = "sk",
             ["Langfuse:ApiUrl"] = "http://langfuse-web:3000",

@@ -29,10 +29,14 @@ public sealed class DndChatService(
     ILogger<DndChatService>? logger = null,
     ConversationNotesWriter? notesWriter = null,
     IBookVersions? bookVersions = null,
-    IConfiguration? configuration = null)
+    IConfiguration? configuration = null,
+    TimeProvider? clock = null)
 {
     // think-on reasoning cost grows with prompt size, so only the most recent window of
     // History is sent to the model; the full conversation is still loaded/displayed/persisted.
+    // Only the trace's session day comes from it; a service built without a clock (tests) groups under the epoch day.
+    private DateTimeOffset Now() => clock?.GetUtcNow() ?? DateTimeOffset.UnixEpoch;
+
     private const int MaxModelHistoryMessages = 12;
 
     // Conversation notes: every NotesEvery user prompts, one background call folds the turns older
@@ -141,7 +145,7 @@ public sealed class DndChatService(
         await PersistAsync("user", userMessage);
         // One trace per question; a turn without a known user is grouped under user "unknown".
         using var turnSpan = DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.StartTurn(
-            "chat turn", userMessage, DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.Chat(userId, DateTimeOffset.UtcNow),
+            "chat turn", userMessage, DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.Chat(userId, Now()),
             IncludeTraceText);
         var traceId = turnSpan?.TraceId.ToHexString();
         try
@@ -548,25 +552,23 @@ public sealed class DndChatService(
             var started = ++_notesStarts;
             var covered = _notLoadedMessages + end;
             var bound = NotesWaitBound;
-            var grouping = DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.Chat(userId, DateTimeOffset.UtcNow);
-            // The notes work must not join the question's trace: no flow of Activity.Current or the turn's grouping.
-            using (ExecutionContext.SuppressFlow())
+            var grouping = DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.Chat(userId, Now());
+            // Own trace: StartTurn sets the question's span aside and starts a new root. The execution context still
+            // flows, so the database session (and its read-only flag) reaches the save.
+            _notesTask = Task.Run(async () =>
             {
-                _notesTask = Task.Run(async () =>
+                using var notesSpan = DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.StartTurn(
+                    "conversation notes", "", grouping, includeText: false);
+                try
                 {
-                    using var notesSpan = DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.StartTurn(
-                        "conversation notes", "", grouping, includeText: false);
-                    try
-                    {
-                        await WriteNotesAsync();
-                    }
-                    catch (Exception ex)
-                    {
-                        notesSpan?.SetStatus(ActivityStatusCode.Error);
-                        logger?.LogWarning(ex, "Writing conversation notes failed.");
-                    }
-                });
-            }
+                    await WriteNotesAsync();
+                }
+                catch (Exception ex)
+                {
+                    notesSpan?.SetStatus(ActivityStatusCode.Error);
+                    logger?.LogWarning(ex, "Writing conversation notes failed.");
+                }
+            });
 
             async Task WriteNotesAsync()
             {

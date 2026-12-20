@@ -39,17 +39,17 @@ public sealed class TurnTracingTests : IDisposable
     {
         using var turn = TurnTracing.StartTurn("chat turn", new string('q', 250), Group("s"), true);
         turn.Should().NotBeNull();
-        turn!.GetTagItem("langfuse.trace.name").Should().Be(new string('q', 200));
-        turn.GetTagItem("langfuse.observation.type").Should().Be("chain");
-        turn.Parent.Should().BeNull();
+        turn!.Activity.GetTagItem("langfuse.trace.name").Should().Be(new string('q', 200));
+        turn.Activity.GetTagItem("langfuse.observation.type").Should().Be("chain");
+        turn.Activity.Parent.Should().BeNull();
     }
 
     [Fact]
     public void Flag_off_names_trace_after_span_and_keeps_question_out_of_tags()
     {
         using var turn = TurnTracing.StartTurn("chat turn", "secret question", Group("s"), false);
-        turn!.GetTagItem("langfuse.trace.name").Should().Be("chat turn");
-        turn.TagObjects.Select(t => t.Value?.ToString()).Should().NotContain(v => v != null && v.Contains("secret"));
+        turn!.Activity.GetTagItem("langfuse.trace.name").Should().Be("chat turn");
+        turn.Activity.TagObjects.Select(t => t.Value?.ToString()).Should().NotContain(v => v != null && v.Contains("secret"));
     }
 
     [Fact]
@@ -64,16 +64,46 @@ public sealed class TurnTracingTests : IDisposable
     public async Task Work_started_with_suppressed_flow_gets_its_own_trace_and_keeps_grouping()
     {
         using var turn = TurnTracing.StartTurn("chat turn", "q", Group("s"), false);
-        Task<Activity?> work;
+        Task<(ActivityTraceId Trace, object? Session)> work;
         using (ExecutionContext.SuppressFlow())
             work = Task.Run(() =>
             {
                 using var root = TurnTracing.StartTurn("conversation notes", "", TurnTracing.Chat(5, DateTimeOffset.UtcNow), false);
-                return root;
+                return (root!.Activity.TraceId, root.Activity.GetTagItem("langfuse.session.id"));
             });
         var notes = await work;
-        notes!.TraceId.Should().NotBe(turn!.TraceId);
-        notes.GetTagItem("langfuse.session.id").Should().BeOfType<string>().Which.Should().StartWith("chat-5-");
+        notes.Trace.Should().NotBe(turn!.Activity.TraceId);
+        notes.Session.Should().BeOfType<string>().Which.Should().StartWith("chat-5-");
+    }
+
+    [Fact]
+    public void StartTurn_is_a_real_root_and_restores_the_outer_activity()
+    {
+        using var outer = Other.StartActivity("outer")!;
+        Activity.Current.Should().BeSameAs(outer);
+        var turn = TurnTracing.StartTurn("chat turn", "q", Group("s"), false);
+        turn!.Activity.TraceId.Should().NotBe(outer.TraceId);
+        turn.Activity.Parent.Should().BeNull();
+        turn.Activity.ParentId.Should().BeNull();
+        turn.Dispose();
+        Activity.Current.Should().BeSameAs(outer);
+    }
+
+    [Fact]
+    public void Child_spans_get_the_trace_name()
+    {
+        using var turn = TurnTracing.StartTurn("chat turn", "what is fireball", Group("s"), true);
+        using var child = Other.StartActivity("child");
+        child!.GetTagItem("langfuse.trace.name").Should().Be("what is fireball");
+        turn!.Dispose();
+    }
+
+    [Fact]
+    public void Child_spans_get_the_span_name_when_text_is_off()
+    {
+        using var turn = TurnTracing.StartTurn("chat turn", "secret", Group("s"), false);
+        using var child = Other.StartActivity("child");
+        child!.GetTagItem("langfuse.trace.name").Should().Be("chat turn");
     }
 
     [Fact]
@@ -84,7 +114,7 @@ public sealed class TurnTracingTests : IDisposable
         child!.GetTagItem("langfuse.session.id").Should().Be("sess-child");
         child.GetTagItem("langfuse.user.id").Should().Be("1");
         child.GetTagItem("langfuse.trace.tags").Should().BeEquivalentTo(new[] { "t" });
-        child.TraceId.Should().Be(turn!.TraceId);
+        child.TraceId.Should().Be(turn!.Activity.TraceId);
     }
 
     [Fact]

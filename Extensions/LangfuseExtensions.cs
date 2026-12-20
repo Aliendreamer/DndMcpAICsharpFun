@@ -18,12 +18,12 @@ public static class LangfuseExtensions
     {
         services.AddOptions<LangfuseOptions>().Bind(config.GetSection(LangfuseOptions.Section));
         var bound = config.GetSection(LangfuseOptions.Section).Get<LangfuseOptions>() ?? new LangfuseOptions();
-        if (!bound.ApiConfigured)
+        if (!bound.Enabled || !bound.ApiConfigured)
         {
-            // Keys without an ApiUrl count as not configured: nothing of the SDK is registered.
+            // Switched off, or keys without an ApiUrl: nothing of the SDK is registered and no worker runs.
             services.AddSingleton<ILangfuseApi>(sp =>
             {
-                if (bound.HasApiKeys)
+                if (bound.Enabled && bound.HasApiKeys)
                 {
                     sp.GetRequiredService<ILogger<NoOpLangfuseApi>>()
                         .LogWarning("Langfuse keys are set but Langfuse:ApiUrl is empty; Langfuse API calls are off");
@@ -47,10 +47,7 @@ public static class LangfuseExtensions
         services.AddTransient<ILangfuseApi>(sp => new LangfuseApi(
             sp.GetRequiredService<zborek.Langfuse.Client.ILangfuseClient>(),
             sp.GetRequiredService<IHttpClientFactory>().CreateClient(LangfuseApi.ClientName)));
-        if (bound.Enabled)
-        {
-            services.AddHostedService<LangfuseCleanupWorker>();
-        }
+        services.AddHostedService<LangfuseCleanupWorker>();
 
         return services;
     }

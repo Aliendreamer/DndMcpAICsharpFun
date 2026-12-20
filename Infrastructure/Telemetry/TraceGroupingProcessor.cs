@@ -9,6 +9,6 @@ public sealed class TraceGroupingProcessor : BaseProcessor<Activity>
 {
     public override void OnStart(Activity data)
     {
-        if (TurnTracing.Current is { } grouping) TurnTracing.Stamp(data, grouping);
+        if (TurnTracing.Current is { } grouping) TurnTracing.Stamp(data, grouping, TurnTracing.CurrentTraceName);
     }
 }

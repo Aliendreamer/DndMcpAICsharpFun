@@ -20,7 +20,8 @@ question's trace.
 
 ### Requirement: Traces carry Langfuse grouping on every span
 Every span of a question's trace SHALL carry `langfuse.session.id`, `langfuse.user.id` and `langfuse.trace.tags`. The
-user id SHALL be the internal user id, never an email or name.
+user id SHALL be the internal user id, never an email or name. Every span of the turn SHALL also carry the trace name.
+The MCP server-side spans of a question share its trace id but SHALL NOT carry the grouping attributes.
 
 #### Scenario: Chat grouping
 - **WHEN** user 7 asks two questions in the chat on 2026-12-21 (UTC)
@@ -71,8 +72,17 @@ call's timeout.
 
 ### Requirement: Old traces are deleted
 A daily job SHALL delete Langfuse traces of the configured project that are older than `Langfuse:RetentionDays`
-(default 30). It SHALL do nothing when Langfuse API keys are not configured.
+(default 30). It SHALL do nothing when Langfuse API keys are not configured. `Langfuse:Enabled=false` SHALL switch off all Langfuse
+API use (a no-op client and no worker).
 
 #### Scenario: Daily cleanup
 - **WHEN** the job runs and traces from 31 days ago exist
 - **THEN** they are deleted and newer traces stay
+
+### Requirement: Dataset items carry authored eval data
+Dataset items SHALL carry the authored eval prompts and expected facts regardless of the sensitive-data switch, because
+they are test data, not user data.
+
+#### Scenario: Sensitive data is off
+- **WHEN** an eval case is sent to a Langfuse dataset with the sensitive-data switch off
+- **THEN** its item still holds the prompt and expected facts
