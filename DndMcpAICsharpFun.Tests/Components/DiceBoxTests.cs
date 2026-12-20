@@ -1,0 +1,171 @@
+using System.Text.Json;
+
+using AwesomeAssertions;
+
+using Bunit;
+
+using DndMcpAICsharpFun.CompanionUI.Components;
+using DndMcpAICsharpFun.CompanionUI.Live;
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Domain.Entities.Fields;
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Dice;
+using DndMcpAICsharpFun.Features.Retrieval.Entities;
+using DndMcpAICsharpFun.Tests.Campaign;
+using DndMcpAICsharpFun.Tests.Combat.Live;
+using DndMcpAICsharpFun.Tests.Persistence;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using ZiggyCreatures.Caching.Fusion;
+
+using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
+using static DndMcpAICsharpFun.Tests.Components.ComponentWorld;
+
+namespace DndMcpAICsharpFun.Tests.Components;
+
+/// <summary>The Game table's dice box, rendered over the real roll service (with its table actors) and row-level security.</summary>
+[Collection("postgres")]
+public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private const string Longsword = "Longsword";
+    private const string Greatsword = "Greatsword";
+    private const string Longbow = "Longbow";
+
+    private readonly BunitContext _ctx = new();
+
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+
+    public ValueTask DisposeAsync()
+    {
+        _ctx.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    private static CharacterSheet DuelistSheet()
+    {
+        var sheet = PlainSheet();
+        sheet.Features.Add(new CharacterFeature { Name = "Dueling" });
+        sheet.Equipment.AddRange([Longsword, Greatsword, Longbow]);
+        return sheet;
+    }
+
+    private sealed class WeaponStore : IEntityRetrievalService
+    {
+        private static EntityEnvelope Weapon(string name, string json, string edition)
+        {
+            using var doc = JsonDocument.Parse(json);
+            return new($"PHB.weapon.{name}", EntityType.Weapon, name, "PHB", edition, 1,
+                new FirstAppearance("PHB", edition, 1), [], [], "", doc.RootElement.Clone());
+        }
+
+        public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct)
+        {
+            var edition = query.Edition ?? "Edition2014";
+            IReadOnlyList<EntityEnvelope> weapons = query.Type != EntityType.Weapon ? [] :
+            [
+                Weapon(Longsword, """{"type":"M","weaponCategory":"martial","dmg1":"1d8","property":["V"]}""", edition),
+                Weapon(Greatsword, """{"type":"M","weaponCategory":"martial","dmg1":"2d6","property":["H","2H"]}""", edition),
+                Weapon(Longbow, """{"type":"R","weaponCategory":"martial","dmg1":"1d8","property":["A","H","2H"]}""", edition),
+            ];
+            return Task.FromResult(weapons);
+        }
+
+        public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) => Task.FromResult<EntityFullResult?>(null);
+
+        public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct) =>
+            Task.FromResult<IList<EntitySearchResult>>([]);
+
+        public Task<EntitySetResult> ListAsync(EntitySearchQuery query, int cap, CancellationToken ct) =>
+            Task.FromResult(new EntitySetResult(0, 0, []));
+
+        public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) =>
+            Task.FromResult<IList<EntityDiagnosticResult>>([]);
+    }
+
+    private static WeaponLookup Weapons() => new(new WeaponStore(), new FusionCache(new FusionCacheOptions()));
+
+    private async Task<(FightHarness Fight, long Campaign, IRenderedComponent<DiceBox> Box)> OpenAsync()
+    {
+        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await HeroAsync(pg, campaign, PlayerId, "Mira", DuelistSheet());
+        var weapons = Weapons();
+        var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(4), weapons: weapons);
+
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ctx.Services.AddLogging();
+        _ctx.Services.AddSingleton(new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
+        _ctx.Services.AddSingleton(weapons);
+        _ctx.Services.AddSingleton(fight.Rolls);
+
+        var box = _ctx.Render<DiceBox>(p => p
+            .Add(c => c.CampaignId, campaign)
+            .Add(c => c.UserId, PlayerId)
+            .Add(c => c.Role, CampaignRole.Player)
+            .Add(c => c.CanRoll, true)
+            .Add(c => c.Edition, DndVersion.Edition2014));
+        box.WaitForAssertion(
+            () => box.FindAll("select option").Should().Contain(o => o.TextContent.Trim() == $"{Longsword} damage"), TimeSpan.FromSeconds(10));
+        return (fight, campaign, box);
+    }
+
+    private static void Pick(IRenderedComponent<DiceBox> box, string label)
+    {
+        var option = box.FindAll("select option").Single(o => o.TextContent.Trim() == label);
+        box.Find("select").Change(option.GetAttribute("value"));
+    }
+
+    private static bool AsksOneWeapon(IRenderedComponent<DiceBox> box) =>
+        box.FindAll("label.dice-check").Any(l => l.TextContent.Contains(DiceBoxRules.OneWeaponText));
+
+    [Theory]
+    [InlineData(Longsword, true)]
+    [InlineData(Greatsword, false)]
+    [InlineData(Longbow, false)]
+    public async Task The_one_weapon_question_is_asked_only_for_a_one_handed_melee_weapon(string weapon, bool asked)
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (fight, _, box) = await OpenAsync();
+        await using var _ = fight;
+
+        AsksOneWeapon(box).Should().BeFalse("no weapon damage is picked yet");
+        Pick(box, $"{weapon} damage");
+
+        AsksOneWeapon(box).Should().Be(asked);
+    }
+
+    [Fact]
+    public async Task The_one_weapon_box_is_ticked_by_default()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (fight, _, box) = await OpenAsync();
+        await using var _ = fight;
+
+        Pick(box, $"{Longsword} damage");
+
+        box.Find("label.dice-check input[type=checkbox]").HasAttribute("checked").Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 0)]
+    public async Task A_damage_roll_carries_dueling_only_when_one_weapon_is_in_hand(bool ticked, int bonus)
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (fight, campaign, box) = await OpenAsync();
+        await using var _ = fight;
+        Pick(box, $"{Longsword} damage");
+        if (!ticked) box.Find("label.dice-check input[type=checkbox]").Change(false);
+        box.Find("button[aria-label^='Add one d20']").Click();
+
+        box.Find("button.dice-roll").Click();
+
+        box.WaitForAssertion(() => box.Find(".dice-total").TextContent.Should().Be((4 + bonus).ToString()), TimeSpan.FromSeconds(10));
+        var rolls = (await fight.Rolls.GetAsync(campaign, PlayerId))!;
+        var payload = JsonSerializer.Deserialize<RollLogPayload>(rolls.History.Single().PayloadJson)!;
+        payload.Bonus.Should().Be(bonus);
+        payload.BonusUnknown.Should().BeFalse();
+        box.Find(".dice-breakdown").TextContent.Contains("+ 2").Should().Be(ticked);
+    }
+}

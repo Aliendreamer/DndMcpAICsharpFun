@@ -33,7 +33,7 @@ One `AppDbContext` on PostgreSQL (Npgsql), connection from the `Postgres` sectio
 
 **Table rolls.** The Game table's dice box (`CompanionUI/Components/DiceBox.razor`, rules in `CompanionUI/Live/DiceBoxRules.cs`) rolls through the campaign's `TableActor` (`rolls` child `RollsActor`, one message at a time). **Rule:** pages roll, allow a reroll and reroll only through `RollService`, which checks the role and the caller's own hero on every call; faces come only from the server (`CryptoRandomSource`). Each roll's final result is one `Roll` log entry (a reroll updates it), announced as `CampaignPart.Rolls`. Bonuses come from `Features/Dice/RollBonuses` (pure); when an input can't be read the roll says "bonus unknown" — never guess. Reroll allowances are in memory only (lost on restart and after the actor's 30-minute idle stop, by design); the actor tells pages which rolls it can still allow. A live reload replaces the box and the history, never the picker's state.
 
-Persistence tests use a **real Postgres** Testcontainer (`postgres:18-alpine`, Respawn per test) and the auth tests a **Keycloak** Testcontainer (realm `Dnd`), so **Docker must be running**. There is no SQLite anywhere.
+Persistence tests use a **real Postgres** Testcontainer (`postgres:18-alpine`, Respawn per test) and the auth tests a **Keycloak** Testcontainer (realm `Dnd`), so **Docker must be running**. There is no SQLite anywhere. Blazor components are tested with bUnit under `DndMcpAICsharpFun.Tests/Components/`.
 
 > The chat is an MCP **client** of this host's own MCP server over loopback (`McpClient:Url`), initialised lazily to avoid a startup deadlock. `Mcp:ApiKey` and `McpClient:ApiKey` must match.
 

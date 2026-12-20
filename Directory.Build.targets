@@ -8,6 +8,7 @@
     </PackageReference>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="AwesomeAssertions" />
+    <PackageReference Include="bunit" />
     <!-- Code coverage on the Microsoft Testing Platform (run dotnet test with the coverage switch) -->
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
   </ItemGroup>
