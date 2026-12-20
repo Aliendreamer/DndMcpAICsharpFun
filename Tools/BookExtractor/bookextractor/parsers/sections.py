@@ -168,6 +168,7 @@ class Section:
     # the printed lines inside the section's span that are not its text: sidebars, running heads and feet, page
     # numbers, captions, art text (art credits are not kept); a check can see what the stripping took out
     stripped: list[Line] = field(default_factory=list, repr=False)
+    head_lines: int = 1  # how many leading lines of `lines` are the heading (a wrapped heading takes two)
     table_run: bool = False  # the heading is a table's title in a run of sibling tables, not a caption over one
 
 
@@ -565,7 +566,7 @@ def _read(B: list[Line], ctx: ParseContext) -> list[Section]:
             span = full[at[id(L[i])]:at[id(L[end])] if end < len(L) else len(full)]
             out.append(Section(title=titles_here[k], level=len(open_) + 1, parents=parents, lines=L[i:end],
                                page=L[i].page, complete=complete, end_reason=reason, size=sizes[k],
-                               stripped=[l for l in span if id(l) not in kept], table_run=i in runs))
+                               stripped=[l for l in span if id(l) not in kept], head_lines=n, table_run=i in runs))
             open_.append(k)
     return out
 

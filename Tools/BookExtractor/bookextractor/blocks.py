@@ -2,8 +2,8 @@
 
 `build_blocks(pages, slug)` returns `{"type": "section_header" | "text", "text", "page", "level"}` items in page then
 reading order (`level` is None on text). Headings and their levels come from the section reader
-(`parsers.sections.read_sections`); a chapter title is a level-1 header and pushes the sections under it down by
-one. A heading wrapped onto two lines is one header. Every other line is text, sidebars and margin notes included
+(`parsers.sections.read_sections`); a chapter title is a level-1 header and every section sits one level below its read
+level (so a section outside any chapter is level 2 too). A heading wrapped onto two lines is one header. Every other line is text, sidebars and margin notes included
 (table rows stay as lines of a text item); running heads and page numbers are already out of `reading_order`.
 Text breaks at a heading and at a page, so a chunk's page number stays right.
 """
@@ -13,27 +13,10 @@ from .assemble import book_context
 from .layout import join_hyphens, reading_order
 from .model import Line, Page
 from .pages import classify_page
-from .parsers.sections import UNKNOWN_CHAPTER, Section, chapter_titles, read_sections
-
-_SAME_SIZE = 0.15  # a heading's wrapped second line is set within this fraction of the first line's height
-
+from .parsers.sections import chapter_titles, read_sections
 
 def _key(l: Line) -> tuple:
     return (l.page, l.box, l.text)
-
-
-def _heading_lines(s: Section) -> list[Line]:
-    """The leading lines of a section that make up its title (a wrapped heading is two lines of one size)."""
-    words = len(s.title.split())
-    first = s.lines[0]
-    out = [first]
-    have = len(first.text.split())
-    for l in s.lines[1:]:
-        if have >= words or l.page != first.page or abs(l.height - first.height) > _SAME_SIZE * first.height:
-            break
-        out.append(l)
-        have += len(l.text.split())
-    return out
 
 
 def build_blocks(pages: list[Page], book_slug: str) -> list[dict]:
@@ -47,21 +30,20 @@ def build_blocks(pages: list[Page], book_slug: str) -> list[dict]:
         return []
 
     sections = read_sections(body, ctx)
-    chapters = chapter_titles(ctx.cache.get("character_body") or body) if sections else chapter_titles(body)
-    chapter_names = {t for _, t in chapters} | {UNKNOWN_CHAPTER}
+    read = ctx.cache.get("character_body") or body  # the lines read_sections read: chapter indices are into these
+    chapters = chapter_titles(read)
+    at = {id(l): i for i, l in enumerate(read)}
 
     first_of: dict[tuple, tuple[str, int]] = {}  # a heading's first line -> (title, level)
     skip: set[tuple] = set()  # the other lines of a heading
-    ctx_body = ctx.cache.get("character_body") or body
     for ks, title in chapters:
-        lines = sorted((ctx_body[k] for k in ks), key=lambda l: next(i for i, b in enumerate(ctx_body) if b is l))
+        lines = [read[k] for k in ks]
+        lines.sort(key=lambda l: at[id(l)])
         first_of[_key(lines[0])] = (title, 1)
         skip.update(_key(l) for l in lines[1:])
-    for s in sections:
-        lines = _heading_lines(s)
-        offset = 1 if s.parents and s.parents[0] in chapter_names else 0
-        first_of[_key(lines[0])] = (s.title, s.level + offset)
-        skip.update(_key(l) for l in lines[1:])
+    for s in sections:  # a chapter is level 1, so every section sits one level below its read level
+        first_of[_key(s.lines[0])] = (s.title, s.level + 1)
+        skip.update(_key(l) for l in s.lines[1:s.head_lines])
 
     items: list[dict] = []
     run: list[str] = []

@@ -42,7 +42,7 @@ def two_page_book():
 
 def test_heading_then_text():
     items = build_blocks(two_page_book()[:1], "t")
-    assert items[0] == {"type": "section_header", "text": "Arcane Spellcasting", "page": 1, "level": 1}
+    assert items[0] == {"type": "section_header", "text": "Arcane Spellcasting", "page": 1, "level": 2}
     assert items[1]["type"] == "text" and items[1]["page"] == 1 and items[1]["level"] is None
     assert items[1]["text"].startswith(PROSE[0] + " " + PROSE[1])
 
@@ -50,7 +50,7 @@ def test_heading_then_text():
 def test_sub_heading_level():
     items = build_blocks(two_page_book()[:1], "t")
     heads = texts(items, "section_header")
-    assert [(h["text"], h["level"]) for h in heads] == [("Arcane Spellcasting", 1), ("Cantrips", 2)]
+    assert [(h["text"], h["level"]) for h in heads] == [("Arcane Spellcasting", 2), ("Cantrips", 3)]
 
 
 def test_wrapped_heading_is_one_header():
@@ -111,4 +111,36 @@ def test_chapter_title_is_level_one_and_sections_go_down():
     levels = {i["text"]: i["level"] for i in items if i["type"] == "section_header"}
     assert levels["Chapter 2: Guilds of Ravnica"] == 1
     assert levels["Azorius Senate"] == 2
-    assert levels["Inside the Senate"] == 3
+    assert levels["Inside the Senate"] == 3  # ggr levels 1, 2 under the chapter, plus one
+
+
+def test_chapter_title_without_sections_ignores_removed_lines():
+    # no section heading is read, and a sideways art credit (in the body, not in the lines the reader read) sits
+    # before the chapter title: the title must be found by line, not by index into the other list
+    credit = Line("BRIAN VALEZA", (20, 60, 30, 110), 10.0, 1)
+    chapter = heading("Chapter 1: Spells", 50, 120, 1)
+    a, _ = prose(8, 50, 160, 1)
+    items = build_blocks([page(1, [credit, chapter, *a])], "t")
+    assert [i["type"] for i in items] == ["text", "section_header", "text"]  # the credit stays text, like a sidebar
+    assert items[1] == {"type": "section_header", "text": "Chapter 1: Spells", "page": 1, "level": 1}
+    assert items[2]["text"].startswith(PROSE[0])
+
+
+def test_heading_is_not_swallowed_with_following_same_height_line():
+    # a two-word heading, then a body line set as tall as the heading: only the heading is the header
+    h = heading("Arcane Study", 50, 100, 1, h=14.0)
+    follow = line("is a long and patient pursuit that rewards the careful student.", 50, 118, 1, h=14.0, w=230)
+    a, _ = prose(8, 50, 140, 1)
+    before, _ = prose(4, 50, 30, 1)
+    items = build_blocks([page(1, [*before, h, follow, *a])], "t")
+    heads = texts(items, "section_header")
+    assert [x["text"] for x in heads] == ["Arcane Study"]
+    assert any(t["text"].startswith("is a long and patient") for t in texts(items, "text"))
+
+
+def test_section_without_chapter_is_level_two_chapter_is_one():
+    a, _ = prose(4, 50, 100, 1)
+    h = heading("Arcane Study", 50, 160, 1)
+    b, _ = prose(8, 50, 190, 1)
+    items = build_blocks([page(1, [*a, h, *b])], "t")
+    assert [(x["text"], x["level"]) for x in texts(items, "section_header")] == [("Arcane Study", 2)]
