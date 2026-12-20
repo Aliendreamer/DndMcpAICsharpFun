@@ -105,6 +105,27 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task Reloaded_history_keeps_trace_link()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        await _repo.AddAsync(new ChatTurn { UserId = 1, Role = "user", Content = "q", CreatedAt = DateTime.UtcNow.AddMinutes(-2) });
+        await _repo.AddAsync(new ChatTurn
+        {
+            UserId = 1,
+            Role = "assistant",
+            Content = "a",
+            CreatedAt = DateTime.UtcNow.AddMinutes(-1),
+            TraceId = "abc",
+        });
+        var svc = NewService();
+
+        await svc.LoadHistoryAsync();
+
+        svc.History[1].AdditionalProperties![ChatTraceLink.Key].Should().Be("abc");
+        svc.History[0].AdditionalProperties.Should().BeNull();
+    }
+
+    [Fact]
     public async Task LoadHistory_restores_cards()
     {
         using var _ = pg.Session.RunAsUser(1);

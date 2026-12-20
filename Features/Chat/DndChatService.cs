@@ -93,6 +93,8 @@ public sealed class DndChatService(
                 (message.AdditionalProperties ??= [])[ChatSources.SourcesKey] = sources;
             if (t.Cards is { Count: > 0 } cards)
                 (message.AdditionalProperties ??= [])[ChatCards.CardsKey] = cards;
+            if (!string.IsNullOrEmpty(t.TraceId))
+                (message.AdditionalProperties ??= [])[ChatTraceLink.Key] = t.TraceId;
             History.Add(message);
         }
 

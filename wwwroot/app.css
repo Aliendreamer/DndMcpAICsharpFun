@@ -2244,6 +2244,7 @@ polyline.quality-line { fill: none; }
 .quality-side h2 { font-size: var(--fs-md); margin-bottom: var(--s2); }
 .quality-failed { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--s2); font-size: var(--fs-sm); }
 .quality-failed li { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); align-items: baseline; }
+.trace-link { font-size: var(--fs-xs); color: var(--muted, inherit); text-decoration: underline; }
 @media (max-width: 900px) { .quality-page { padding: var(--s4); } .quality-main { flex-direction: column; } .quality-side { flex: 0 0 30%; } }
 .quality-legend-mark { width: 12px; height: 12px; margin-right: var(--s1); vertical-align: -1px; }
 .quality-legend > span { display: inline-flex; align-items: center; }

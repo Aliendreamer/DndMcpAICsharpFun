@@ -1,5 +1,8 @@
 @using DndMcpAICsharpFun.Features.Eval
+@using DndMcpAICsharpFun.Features.Langfuse
+@using Microsoft.Extensions.Options
 @inject EvalRunRepository Runs
+@inject IOptions<DndMcpAICsharpFun.Infrastructure.Langfuse.LangfuseOptions> LangfuseOpts
 @inject ILogger<EvalHistoryPanel> Log
 
 <div class="quality-page">
@@ -133,6 +136,10 @@
                                 <span class="data">@f.CaseId</span>
                                 <span class="badge">@f.Category</span>
                                 <span class="muted">@string.Join(", ", f.Outcomes)</span>
+                                @if (TraceLinks.For(LangfuseOpts.Value, f.TraceId) is { } traceHref)
+                                {
+                                    <a class="trace-link" href="@traceHref" target="_blank" rel="noopener">Open trace</a>
+                                }
                             </li>
                         }
                     </ul>

@@ -13,7 +13,7 @@ internal sealed record EvalRunSummary(
 
 internal sealed record EvalRunPage(IReadOnlyList<EvalRunSummary> Items, int Total);
 
-internal sealed record EvalFailedCase(string CaseId, string Category, IReadOnlyList<string> Outcomes);
+internal sealed record EvalFailedCase(string CaseId, string Category, IReadOnlyList<string> Outcomes, string? TraceId = null);
 
 internal sealed record EvalSeriesPoint(EvalSet Set, DateTimeOffset At, double Percent, int Passed = 0, int Total = 0, EvalRunSource Source = EvalRunSource.App, int InfraErrors = 0);
 
@@ -127,8 +127,8 @@ internal sealed class EvalRunRepository(IDbContextFactory<AppDbContext> dbs)
         var rows = await db.EvalCaseResults.AsNoTracking()
             .Where(c => c.RunId == runId && !c.Passed)
             .OrderBy(c => c.Id)
-            .Select(c => new { c.CaseId, c.Category, c.Outcomes })
+            .Select(c => new { c.CaseId, c.Category, c.Outcomes, c.TraceId })
             .ToListAsync(ct);
-        return rows.Select(c => new EvalFailedCase(c.CaseId, c.Category, c.Outcomes)).ToList();
+        return rows.Select(c => new EvalFailedCase(c.CaseId, c.Category, c.Outcomes, c.TraceId)).ToList();
     }
 }
