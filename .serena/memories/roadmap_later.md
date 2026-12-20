@@ -232,3 +232,28 @@ the owner first), then a reference eval. Watch for books where the reader misses
 39. ✅ DONE 2026-12-20 — eval turns recorded as Langfuse v4 experiments via span attributes, scores on the item root (archive: openspec/changes/archive/2026-12-20-eval-runs-as-experiments)
 
 40. ✅ DONE 2026-12-20 — cold-turn trace lost because collector tail sampling dropped it; new langfuse-labelled policy in scriptsRepo docker/otel/config.yaml (no archive)
+
+## Moved from the old companion roadmap (owner, 2026-12-20)
+
+41. LATER — CLOUD REASONING BACKEND (hybrid, optional): GLM-5.2 via z.ai/Together/OpenRouter only if a local model is
+too weak for recommendation turns; decide all-local vs hybrid by testing on real rules tasks.
+42. LATER — LOCAL MoE VIA llama-server (`--cpu-moe`, turbo3 KV): Gemma-4-26B-A4B or Qwen3-30B-A3B; plain
+`qwen3:30b-a3b` in Ollama was too slow on 8 GB. Related to 3 and 7.
+43. ARCANE FORGE IDEAS (arcane-forge.net), not brainstormed; lead pick is (1)+(2) as one brainstorm: (1) buff and rider
+toggles on the hero sheet (Bless, Hex, Smite) with live to-hit and damage; (2) concentration and condition tracking
+(warn that casting X drops concentration on Y); (3) spell loadouts per hero; (4) hero JSON export and import;
+(5) Discord roll webhook (low). Skip the homebrew workshop.
+44. RETRIEVAL RERANKING AND SECTION-SCOPING — the next retrieval lever against the 8B model's grounding ceiling.
+45. SESSION PREP FROM CHAT: the chat model failed the 4-parameter `prep_session` tool call (arguments fail binding) —
+found with qwen3; re-check with ministral, then fix the binding or simplify the call.
+46. NPC v2: setting-aware names and hooks via `ask_setting_lore`.
+47. DMG OBJECT RESIDUALS: tighten `StatBlockScanner` / `IsObjectStatBlock` (hand-correctable in canonical JSON).
+48. LEVEL-UP MINORS: HP gain at least 1 (very low CON); show the `DipValidity` failed-prerequisite reason.
+49. DEFERRED: openspec `table-name-from-heading` (homebrew-only, moot for official books) and the homebrew table junk filter.
+50. EXTRACTION RESIDUE: GGR has 4 magic-item stat-line names that bypass the name gate; Sea Elf, Aarakocra, Kenku stay
+Monster (reprints).
+51. LIVE-HOST SMOKES NEVER RUN: reground endpoint (`?judge=true`), dedup endpoints, encounter build-then-rate chat,
+level-up chat recommendation.
+52. MINOR UX: removing the current combatant leaves no highlight until the next advance.
+53. CHECK: SCAG chapter 4 (classes) extraction botch (2026-07-16) — probably resolved by programmatic extraction; confirm
+and close.

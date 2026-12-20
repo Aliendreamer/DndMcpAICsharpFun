@@ -28,25 +28,6 @@ Archive names are under `openspec/changes/archive/`.
 - Spikes rejected: markitdown, Unlimited-OCR (no-go on 8 GB). Local-model upgrade was ruled out 2026-07-16; roadmap_later 3 and 7 now reopen it.
 - Everything after 2026-11 (users, campaigns, Keycloak, Akka fight, Langfuse, Bastions, redesign) is tracked in `roadmap_later.md` and `CLAUDE.md`.
 
-## Open items not yet in roadmap_later
+## Open items
 
-Verified by searching roadmap_later (only the MoE chat-model idea is there, items 3 and 7).
-
-- Cloud reasoning backend (hybrid, optional): GLM-5.2 via z.ai/Together/OpenRouter only if a local MoE is too weak for recommendation turns; decide all-local vs hybrid by testing on real rules tasks.
-- Local MoE via llama-server (`--cpu-moe`, turbo3 KV): Gemma-4-26B-A4B or Qwen3-30B-A3B; plain `qwen3:30b-a3b` in Ollama was too slow on 8 GB. Related to roadmap 3 and 7.
-- Ideas from Arcane Forge (arcane-forge.net), not brainstormed. Lead pick is 1+2 as one brainstorm:
-  1. buff and rider toggles on the hero sheet (Bless, Hex, Smite) with live to-hit and damage;
-  2. concentration and condition tracking (warn that casting X drops concentration on Y);
-  3. spell loadouts per hero;
-  4. hero JSON export and import;
-  5. Discord roll webhook (low priority). Skip the homebrew workshop.
-- Retrieval reranking and section-scoping as the next retrieval lever (grounding ceiling of the 8B model).
-- Session prep chat-driven invocation: qwen3 unreliable on the 4-parameter `prep_session` tool call (args fail binding).
-- NPC v2: setting-aware names and hooks via `ask_setting_lore`.
-- DMG Object residuals: tighten `StatBlockScanner` / `IsObjectStatBlock` (hand-correctable).
-- Level-up minors: clamp HP gain to 1 (very low CON); show `DipValidity` failed-prerequisite reason.
-- Deferred changes `table-name-from-heading` (homebrew-only, moot for official books) and the homebrew table junk filter.
-- Known extraction residue: GGR has 4 magic-item stat-line names bypassing the name gate; Sea Elf, Aarakocra, Kenku stay Monster (reprints).
-- Live-host smokes never run: reground endpoint (`?judge=true`), dedup endpoints, encounter build-then-rate chat, level-up chat recommendation.
-- Minor UX: removing the current combatant leaves no highlight until the next advance.
-- Possibly resolved, status unknown: SCAG Chapter 4 (classes) extraction botch investigation (2026-07-16); later programmatic extraction replaced that path.
+Moved to roadmap_later.md as items 41–53 (2026-12-20).
