@@ -253,7 +253,7 @@ public sealed partial class BlockIngestionOrchestrator(
     private static partial void LogHeadingFallback(ILogger logger, string displayName, int id, int headingCount);
 
     [LoggerMessage(Level = LogLevel.Warning,
-        Message = "Bookmark TOC matched 0 blocks for {DisplayName} (id={Id}) — falling back to heading-derived TOC from {HeadingCount} headings")]
+        Message = "Bookmark TOC placed under half the blocks for {DisplayName} (id={Id}) — using the heading-derived TOC from {HeadingCount} headings")]
     private static partial void LogBookmarkTocFallback(ILogger logger, string displayName, int id, int headingCount);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "No blocks matched any section for {DisplayName} (id={Id})")]
