@@ -110,6 +110,15 @@ public sealed class EncounterGenerator(IEncounterMonsterSource source, Encounter
 
         var candidates = await source.FindAsync(ed, effectiveCrGte, effectiveCrLte, theme, srdOnly: false, CandidateLimit, ct);
 
+        if (!string.IsNullOrWhiteSpace(theme) && candidates.Count == 0)
+        {
+            return new BuiltEncounter(
+                assessor.Assess(partyLevels, [], ed),
+                FullyMatched: false,
+                $"No monsters match \"{theme.Trim()}\" at this level.",
+                partyLevels);
+        }
+
         var selected = new List<MonsterRef>();
         var current = assessor.Assess(partyLevels, selected, ed);
 

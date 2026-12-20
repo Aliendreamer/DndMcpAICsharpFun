@@ -84,11 +84,62 @@ public sealed class EntitySearchMonsterSourceTests
             Arg.Is<EntitySearchQuery>(q =>
                 q.Type == EntityType.Monster &&
                 q.Edition == "Edition2024" &&
-                q.Keyword == "Undead" &&
+                q.Keyword == null &&
+                q.QueryText == "Undead" &&
                 q.CrNumericGte == 1.5 &&
                 q.CrNumericLte == 6 &&
                 q.Srd == true &&
-                q.TopK == 25),
+                q.TopK == 100),
             Arg.Any<CancellationToken>());
+    }
+
+    private static SourceFixture Stub(params (string id, string name, string fields)[] hits)
+    {
+        var search = Substitute.For<IEntityRetrievalService>();
+        search.SearchDiagnosticAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>())
+            .Returns(hits.Select(h => DiagnosticHit(h.id, h.name, h.fields)).ToList());
+        return new SourceFixture(search, new EntitySearchMonsterSource(search));
+    }
+
+    private sealed record SourceFixture(IEntityRetrievalService Search, EntitySearchMonsterSource Source);
+
+    private static Task<IReadOnlyList<MonsterRef>> Find(EntitySearchMonsterSource src, string theme) =>
+        src.FindAsync(DndVersion.Edition2014, 0, 10, theme, false, 10, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task Theme_is_not_sent_as_keyword()
+    {
+        var s = Stub();
+        await Find(s.Source, "goblin");
+        await s.Search.Received(1).SearchDiagnosticAsync(
+            Arg.Is<EntitySearchQuery>(q => q.Keyword == null), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Theme_matches_tag()
+    {
+        var s = Stub(("mm.monster.bugbear", "Bugbear", """{"cr":"1","type":{"type":"humanoid","tags":["goblinoid"]}}"""));
+        (await Find(s.Source, "goblin")).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Theme_matches_string_type()
+    {
+        var s = Stub(("mm.monster.ghoul", "Ghoul", """{"cr":"1","type":"undead"}"""));
+        (await Find(s.Source, "Undead")).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Theme_plural_matches()
+    {
+        var s = Stub(("mm.monster.goblin", "Goblin", """{"cr":"1/4","type":"humanoid"}"""));
+        (await Find(s.Source, "goblins")).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Theme_no_match_drops()
+    {
+        var s = Stub(("mm.monster.ogre", "Ogre", """{"cr":"2","type":"giant"}"""));
+        (await Find(s.Source, "goblin")).Should().BeEmpty();
     }
 }

@@ -28,6 +28,7 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
         int limit,
         CancellationToken ct)
     {
+        var themed = !string.IsNullOrWhiteSpace(theme);
         var query = new EntitySearchQuery(
             QueryText: theme ?? "monster",
             Type: EntityType.Monster,
@@ -35,12 +36,12 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
             Edition: ed.ToString(),
             BookType: null,
             SettingTag: null,
-            Keyword: theme,
+            Keyword: null,
             CrNumericLte: crLte,
             CrNumericGte: crGte,
             SpellLevel: null,
             DamageType: null,
-            TopK: limit,
+            TopK: themed ? limit * 4 : limit,
             Srd: srdOnly ? true : null);
 
         var hits = await search.SearchDiagnosticAsync(query, ct);
@@ -48,6 +49,12 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
         var monsters = new List<MonsterRef>();
         foreach (var hit in hits)
         {
+            if (themed && !MonsterTheme.ThemeMatches(theme!, hit.Name, hit.Fields))
+                continue; // theme is matched app-side: monsters carry no keywords to filter on
+
+            if (monsters.Count >= limit)
+                break;
+
             if (!MonsterCr.TryRead(hit.Fields, out var cr))
                 continue; // no usable CR on this entity — skip rather than fail the whole search
 
@@ -68,6 +75,48 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
         }
 
         return monsters;
+    }
+}
+
+/// <summary>
+/// App-side encounter theme match: a case-insensitive contains on the monster's name, creature type
+/// and type tags. <c>Fields.type</c> is either a plain string or <c>{"type":..., "tags":[...]}</c>.
+/// </summary>
+internal static class MonsterTheme
+{
+    public static bool ThemeMatches(string theme, string name, JsonElement fields)
+    {
+        var t = theme.Trim();
+        if (t.Length == 0)
+            return true;
+
+        var needles = t.Length > 3 && t.EndsWith('s') ? new[] { t, t[..^1] } : new[] { t };
+        foreach (var text in Texts(name, fields))
+            foreach (var n in needles)
+                if (text.Contains(n, StringComparison.OrdinalIgnoreCase))
+                    return true;
+        return false;
+    }
+
+    private static IEnumerable<string> Texts(string name, JsonElement fields)
+    {
+        yield return name;
+        if (fields.ValueKind != JsonValueKind.Object || !fields.TryGetProperty("type", out var type))
+            yield break;
+
+        if (type.ValueKind == JsonValueKind.String)
+        {
+            yield return type.GetString() ?? "";
+        }
+        else if (type.ValueKind == JsonValueKind.Object)
+        {
+            if (type.TryGetProperty("type", out var inner) && inner.ValueKind == JsonValueKind.String)
+                yield return inner.GetString() ?? "";
+            if (type.TryGetProperty("tags", out var tags) && tags.ValueKind == JsonValueKind.Array)
+                foreach (var tag in tags.EnumerateArray())
+                    if (tag.ValueKind == JsonValueKind.String)
+                        yield return tag.GetString() ?? "";
+        }
     }
 }
 

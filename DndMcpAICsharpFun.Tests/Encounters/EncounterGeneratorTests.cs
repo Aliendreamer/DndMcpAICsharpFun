@@ -320,4 +320,18 @@ public sealed class EncounterGeneratorTests
 
         await act.Should().ThrowAsync<ArgumentException>();
     }
+
+    [Fact]
+    public async Task Theme_with_no_candidates_returns_note()
+    {
+        var generator = new EncounterGenerator(new FakeMonsterSource([]), new EncounterAssessor());
+
+        var result = await generator.BuildAsync(
+            Party4L5, Difficulty.Hard, DndVersion.Edition2014, theme: " goblin ", crLte: null, crGte: null,
+            TestContext.Current.CancellationToken);
+
+        result.Assessment.Monsters.Should().BeEmpty();
+        result.FullyMatched.Should().BeFalse();
+        result.Note.Should().Be("No monsters match \"goblin\" at this level.");
+    }
 }
