@@ -9,8 +9,8 @@ grouped, and in the Blazor chat each model call lands in a trace of its own.
 ## What Changes
 
 - One trace per question: a chat turn and an eval turn each open a root span named after the question.
-- Langfuse grouping on every span of that trace: session (chat conversation / eval run), user (internal id), tags
-  (hero, campaign / eval case).
+- Langfuse grouping on every span of that trace: session (user's chat day / eval run), user (internal id), tags
+  (`chat`, or eval case and set).
 - Full prompt, answer and tool text in traces in the dev compose (`OpenTelemetry__AiSensitiveData=true`); the code
   default stays off.
 - The app's own lookups (named-entity backstop and other app-made `get_entity` calls) become spans.

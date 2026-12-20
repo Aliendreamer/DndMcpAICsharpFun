@@ -10,8 +10,7 @@ Eval runs).
 
 ## Goals / Non-Goals
 
-**Goals:** one readable Langfuse trace per question with full text; grouping by conversation/run, user, hero, campaign,
-case; links from Admin ▸ Eval and from chat answers (admins); eval scores, datasets and dataset runs; 30-day cleanup.
+**Goals:** one readable Langfuse trace per question with full text; grouping by chat day/eval run, user, case; links from Admin ▸ Eval and from chat answers (admins); eval scores, datasets and dataset runs; 30-day cleanup.
 
 **Non-Goals:** a second export path to Langfuse; Langfuse prompt management; changing devinfra; showing traces to
 players.
@@ -25,9 +24,9 @@ players.
 - **Grouping attributes on every span:** `langfuse.session.id`, `langfuse.user.id`, `langfuse.trace.tags`. Set on the
   root, carried as Activity baggage or an ambient holder, and copied onto each span of `DndMcpAICsharpFun.AI` (and its
   HTTP children) by an `ActivityProcessor` / `ActivityListener` at start — Langfuse filters on trace attributes only
-  when every span carries them. Chat session = `chat-{userId}-{campaignId|none}-{heroId|none}`; eval session =
+  when every span carries them. Chat session = `chat-{userId}-{yyyy-MM-dd}` (UTC day; the chat has no campaign/hero per conversation); eval session =
   `eval-{runId}` (in-app) or `eval-console-{yyyyMMdd-HHmmss}` passed by the console tool; user = internal user id,
-  never email; tags = `hero:{id}`, `campaign:{id}`, `case:{caseId}`, `set:{set}`.
+  never email; tags = `chat`, or `eval`, `case:{caseId}`, `set:{set}`.
 - **Full text:** `OpenTelemetry__AiSensitiveData=true` in `docker-compose.yml` only. Code and appsettings default off.
 - **App lookups as spans:** the named-entity backstop and other app-made tool calls open a span
   (`langfuse.observation.type` = `tool`, name = the tool) with arguments and result when sensitive data is on.

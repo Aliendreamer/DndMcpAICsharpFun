@@ -17,8 +17,8 @@ Every span of a question's trace SHALL carry `langfuse.session.id`, `langfuse.us
 user id SHALL be the internal user id, never an email or name.
 
 #### Scenario: Chat grouping
-- **WHEN** user 7 asks two questions in campaign 3 with hero 12
-- **THEN** both traces have session `chat-7-3-12`, user `7` and tags `campaign:3` and `hero:12` on every span
+- **WHEN** user 7 asks two questions in the chat on 2026-12-21 (UTC)
+- **THEN** both traces have session `chat-7-2026-12-21`, user `7` and tag `chat` on every span
 
 #### Scenario: Eval grouping
 - **WHEN** Admin ▸ Eval run 41 runs case `ref.spell.fireball` of the reference set
