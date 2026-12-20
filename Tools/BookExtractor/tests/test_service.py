@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -77,7 +78,7 @@ def test_job_lifecycle(client):
 
 
 def test_result_404_until_done(client):
-    FakeReader.gate = __import__("threading").Event()
+    FakeReader.gate = threading.Event()
     job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14"}).json()["jobId"]
     assert client.get(f"/jobs/{job}/result").status_code == 404
     FakeReader.gate.set()
@@ -225,11 +226,15 @@ def test_render_pages_second_start_returns_running_job(tmp_path, monkeypatch):
     assert _wait_render(c)["rendered"] == 1
 
 
-def test_blocks_job_returns_items(client):
+def test_blocks_job_returns_items(client, monkeypatch):
+    items = [{"type": "section_header", "text": "Goblin", "page": 3, "level": 1},
+             {"type": "text", "text": "Small humanoid.", "page": 3, "level": None}]
+    monkeypatch.setattr(service, "build_blocks", lambda pages, slug: items)
     job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "kind": "blocks"}).json()["jobId"]
     assert wait_done(client, job)["status"] == "done"
     body = client.get(f"/jobs/{job}/result").json()
-    assert isinstance(body["items"], list) and "entities" not in body
+    assert body == {"items": items}
+    assert all(set(i) == {"type", "text", "page", "level"} for i in body["items"])
 
 
 def test_default_kind_is_entities(client):
@@ -244,16 +249,25 @@ def test_unknown_kind_400(client):
 
 
 def test_blocks_job_respects_busy_guard(client):
-    FakeReader.gate = __import__("threading").Event()
-    first = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14"})
-    assert first.status_code == 202
-    r = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "kind": "blocks"})
-    assert r.status_code == 409
-    FakeReader.gate.set()
+    FakeReader.gate = threading.Event()
+    try:
+        first = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14"})
+        assert first.status_code == 202
+        r = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "kind": "blocks"})
+        assert r.status_code == 409
+    finally:
+        FakeReader.gate.set()
+        FakeReader.gate = None
     wait_done(client, first.json()["jobId"])
 
 
-def test_blocks_job_reports_pages(client):
+def test_blocks_job_reports_pages(client, monkeypatch):
+    class Counting(FakeReader):
+        def read(self, progress=None):
+            progress(3, 5)
+            return []
+
+    monkeypatch.setattr(service, "BookReader", Counting)
     job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "kind": "blocks"}).json()["jobId"]
     s = wait_done(client, job)
-    assert s["pagesDone"] == s["pagesTotal"]
+    assert (s["pagesDone"], s["pagesTotal"]) == (3, 5)
