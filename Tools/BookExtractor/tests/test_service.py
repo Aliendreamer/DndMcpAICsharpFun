@@ -223,3 +223,37 @@ def test_render_pages_second_start_returns_running_job(tmp_path, monkeypatch):
     assert first["running"] and second["running"] and second["booksTotal"] == 1
     gate.set()
     assert _wait_render(c)["rendered"] == 1
+
+
+def test_blocks_job_returns_items(client):
+    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "kind": "blocks"}).json()["jobId"]
+    assert wait_done(client, job)["status"] == "done"
+    body = client.get(f"/jobs/{job}/result").json()
+    assert isinstance(body["items"], list) and "entities" not in body
+
+
+def test_default_kind_is_entities(client):
+    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14"}).json()["jobId"]
+    wait_done(client, job)
+    assert set(client.get(f"/jobs/{job}/result").json()) == {"entities", "report"}
+
+
+def test_unknown_kind_400(client):
+    r = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "kind": "chunks"})
+    assert r.status_code == 400 and r.json()["detail"] == "unknown kind: chunks"
+
+
+def test_blocks_job_respects_busy_guard(client):
+    FakeReader.gate = __import__("threading").Event()
+    first = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14"})
+    assert first.status_code == 202
+    r = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "kind": "blocks"})
+    assert r.status_code == 409
+    FakeReader.gate.set()
+    wait_done(client, first.json()["jobId"])
+
+
+def test_blocks_job_reports_pages(client):
+    job = client.post("/jobs", json={"pdfPath": "a.pdf", "bookSlug": "mm14", "kind": "blocks"}).json()["jobId"]
+    s = wait_done(client, job)
+    assert s["pagesDone"] == s["pagesTotal"]

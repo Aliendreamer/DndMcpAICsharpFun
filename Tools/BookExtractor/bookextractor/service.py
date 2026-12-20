@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from .assemble import ALL_TYPES, extract_book
+from .blocks import build_blocks
 from .reader import JPEG_WIDTHS, BookReader
 
 
@@ -18,6 +19,7 @@ class JobRequest(BaseModel):
     pdfPath: str
     bookSlug: str
     types: list[str] | None = None
+    kind: str = "entities"
 
 
 class RenderRequest(BaseModel):
@@ -50,15 +52,18 @@ def create_app(books_dir: Path | None = None, cache_dir: Path | None = None,
             raise HTTPException(400, "pdfPath must be an existing file under the books directory")
         return path
 
-    def run(job: _Job, pdf: Path, slug: str, types: set[str]) -> None:
+    def run(job: _Job, pdf: Path, slug: str, types: set[str], kind: str = "entities") -> None:
         def progress(done: int, total: int) -> None:
             job.pages_done, job.pages_total = done, total
 
         try:
             job.status = "running"
             pages = BookReader(pdf, cache, threads=n_threads, processes=n_procs).read(progress)
-            res = extract_book(pages, slug, types)
-            job.result = {"entities": res.entities, "report": res.report}
+            if kind == "blocks":
+                job.result = {"items": build_blocks(pages, slug)}
+            else:
+                res = extract_book(pages, slug, types)
+                job.result = {"entities": res.entities, "report": res.report}
             job.status = "done"
         except Exception as e:  # noqa: BLE001 - surfaced to the caller as the job error
             job.error = f"{type(e).__name__}: {e}"
@@ -110,6 +115,8 @@ def create_app(books_dir: Path | None = None, cache_dir: Path | None = None,
 
     @app.post("/jobs", status_code=202)
     def submit(req: JobRequest) -> dict:
+        if req.kind not in ("entities", "blocks"):
+            raise HTTPException(400, f"unknown kind: {req.kind}")
         pdf = resolve_pdf(req.pdfPath)
         types = set(req.types) if req.types else set(ALL_TYPES)
         if types - set(ALL_TYPES):
@@ -119,7 +126,7 @@ def create_app(books_dir: Path | None = None, cache_dir: Path | None = None,
                 raise HTTPException(409, "a job is already running")
             job_id = uuid.uuid4().hex
             job = jobs[job_id] = _Job()
-        threading.Thread(target=run, args=(job, pdf, req.bookSlug, types), daemon=True).start()
+        threading.Thread(target=run, args=(job, pdf, req.bookSlug, types, req.kind), daemon=True).start()
         return {"jobId": job_id}
 
     def get_job(job_id: str) -> _Job:
