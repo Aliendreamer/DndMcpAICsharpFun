@@ -22,9 +22,10 @@ change.
 ### Requirement: Lead-in-only Lore is declined
 
 A programmatic `Lore` entity whose entries are only an introduction sentence or a back-cover blurb SHALL get disposition
-`Declined` and `needsReview: false`, regardless of its checks, unless the overrides file records an approval for it. A
-recorded approval SHALL outrank this rule, and the entity's disposition is then derived from its checks and the approval
-as usual. A recorded decline still outranks the approval. A declined entity MUST NOT be ingested into `dnd_entities` and
+`Declined` and `needsReview: false`, regardless of its checks, unless the overrides file records an approval for it that waives the lead-in rule
+(`waivedChecks` contains `lead-in`). Such an approval SHALL outrank this rule, and the entity's disposition is then
+derived from its checks and the approval as usual. An approval without that waiver SHALL NOT outrank it. A recorded
+decline still outranks every approval. A declined entity MUST NOT be ingested into `dnd_entities` and
 MUST NOT be listed as flagged on the review page.
 
 #### Scenario: Introduction sentence
@@ -49,5 +50,10 @@ MUST NOT be listed as flagged on the review page.
 
 #### Scenario: Approved rule that reads like a lead-in
 
-- **WHEN** Tasha's Transmuted Spell ("…from the following list, you can spend 1 sorcery point…") has a recorded approval
+- **WHEN** Tasha's Transmuted Spell ("…from the following list, you can spend 1 sorcery point…") has an approval waiving `lead-in`
 - **THEN** its disposition is derived from its checks and the approval, and it is not declined
+
+#### Scenario: Old approval without the waiver
+
+- **WHEN** a lead-in Lore entity has an approval whose `waivedChecks` do not contain `lead-in`
+- **THEN** its disposition is `Declined`
