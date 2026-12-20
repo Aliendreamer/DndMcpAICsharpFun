@@ -230,7 +230,10 @@ Code: `Features/Dice/RollBonuses.cs` (`UncountedSaveFeatures`, `Dueling`). Alrea
 Soul/Disciplined Survivor, Resilient (from level history), save items, Slippery Mind. Remaining two need new table
 state — brainstorm first.
 
-15. LANGFUSE — LLM TRACE VIEWER (owner, 2026-12-19): add Langfuse, a recorder + web UI for LLM apps ("the browser's
+15. ✅ DONE 2026-12-20 (archived `openspec/changes/archive/2026-12-20-langfuse-chat-traces`, spec
+`langfuse-traces`): self-hosted Langfuse in devinfra (`obs` + `llmtrace`); one trace per chat question and eval turn;
+admin "Open trace" links; eval scores, a dataset per set and a dataset run per in-app run; 30-day cleanup. Live check run 91 =
+66/71. Follow-up = item 38. Original ask: LANGFUSE — LLM TRACE VIEWER (owner, 2026-12-19): add Langfuse, a recorder + web UI for LLM apps ("the browser's
 Network tab, but for what the model was asked and what it did"). One trace per chat question, e.g.:
   Trace "Can a wizard cast Fireball as a bonus action?" 2.4s
   ├─ Qdrant search 0.1s → 5 chunks (PHB p.241, p.202 …)   ← which text it retrieved
