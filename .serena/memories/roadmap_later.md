@@ -154,7 +154,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     would need a client swap), tool-calling support, compose/PCC wiring, and GPU fit on the 8 GB shared card. Same eval
     gate as above; warn before any GPU run.
 
-8. LATER — BASTIONS (owner, 2026-12-12): https://rpgbot.net/2024-dnd/bastions/ — the 2024 DMG Bastion rules
+8. ✅ DONE 2026-12-13 (archived `openspec/changes/archive/2026-12-13-bastions`: Bastion planner + campaign Bastion turns, `Features/Bastions/`, dmg24 basic facilities from 5etools). Original: BASTIONS (owner, 2026-12-12): https://rpgbot.net/2024-dnd/bastions/ — the 2024 DMG Bastion rules
     (a hero's base from level 5: special facilities by level, hirelings, Bastion turns and orders). Use the RPGBOT guide
     as a learning source (see 21) for which facilities are strong and why. The facilities are already structured data in
     the corpus (BastionFacility entities, dmg24). Not scoped yet — brainstorm first; possible shape: a Bastion tab on a
@@ -200,7 +200,7 @@ starts to differ from the build's plan (class/subclass/feat/ASI/spell choices), 
 at level N"). Owner said "forcing reminders" — clarify in the brainstorm how pushy (banner, level-up dialog warning,
 or blocking). Own change; brainstorm first.
 
-13. REAL-TIME INFO VIA SIGNALR (owner, 2026-12-14): the app needs live updates, not reload-to-see. Use SignalR
+13. ✅ DONE (all parts: live pages, live fight view, dice box, live book job progress, browser click-through; last part 2026-12-20). Original: REAL-TIME INFO VIA SIGNALR (owner, 2026-12-14): the app needs live updates, not reload-to-see. Use SignalR
 (a hub on the single host) for: campaign invites/role changes/removals reaching the invitee at once; campaign changes
 (party, notes, log, Bastion turns) appearing for every member on open pages; the part-2 live Game table (initiative,
 HP, dice); admin job progress (book actions, eval runs) without polling. Blazor Server already rides SignalR, so this is
