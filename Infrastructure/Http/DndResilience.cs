@@ -28,7 +28,7 @@ public static class DndResilience
 
     /// <summary>
     /// Same as above, but the per-try timeout is read from the service provider when the pipeline is built
-    /// (for a timeout that lives in an options class, such as <c>MinerU:ConversionTimeoutMinutes</c>).
+    /// (for a timeout that lives in an options class, such as <c>BookExtractorOptions.Timeout</c>).
     /// </summary>
     public static IHttpClientBuilder AddDndResilienceWithTimeout(this IHttpClientBuilder builder, Func<IServiceProvider, TimeSpan?> perTryTimeout)
     {

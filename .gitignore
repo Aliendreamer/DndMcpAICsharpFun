@@ -13,11 +13,6 @@ books/canonical/*.progress.json
 books/canonical/*.progress.errors.json
 # Rolling pre-overwrite backup written by force=true re-extraction ("oops" escape hatch)
 books/canonical/*.bak
-# Parser output (PDF -> MinerU/Marker JSON): tracked (git-crypted) so an ingest is durable
-# and re-runnable without hours of re-conversion. Regenerable in principle, but expensive.
-!/books/conversion-cache/
-/books/conversion-cache/*
-!/books/conversion-cache/*.json
 models/
 data/spike/*.json
 *.db
@@ -68,7 +63,6 @@ __pycache__/
 *.pyc
 .worktrees/
 .superpowers/
-.mineru-spike/
 .claude/scheduled_tasks.lock
 # Playwright MCP writes snapshots/console/screenshots here — never commit
 .playwright-mcp/

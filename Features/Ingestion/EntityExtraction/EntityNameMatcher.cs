@@ -53,7 +53,7 @@ public sealed class EntityNameMatcher(EntityNameIndex index)
     private (string Canonical, EntityType Type, string Source)? Scan(
         string rawName, EntityType? type, string? requireSource = null)
     {
-        // Both stat-line strips run before normalisation: MinerU collapses either a monster's
+        // Both stat-line strips run before normalisation: older MinerU-era data collapses either a monster's
         // "<Size> <type>" line or a magic item's "<category>, <rarity>" line into the heading, and a
         // raw concatenated name normalises to a key that exists in no index (so it would match
         // nothing and lose its grounding). See extraction-statline-name-repair.

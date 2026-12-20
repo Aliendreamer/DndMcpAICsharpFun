@@ -3,7 +3,7 @@ using DndMcpAICsharpFun.Domain;
 namespace DndMcpAICsharpFun.Features.Ingestion.Pdf;
 
 /// <summary>
-/// Builds a FULL-COVERAGE table of contents from MinerU section-header items for the
+/// Builds a FULL-COVERAGE table of contents from section-header items for the
 /// block-ingestion fallback: every heading becomes a titled section boundary, categories
 /// carry forward from the last typed heading, and catch-all entries guarantee that — once
 /// assembled into a TocCategoryMap — every page from 1 onward resolves to a section (no

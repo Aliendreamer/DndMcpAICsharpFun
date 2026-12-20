@@ -21,7 +21,7 @@ namespace DndMcpAICsharpFun.Tests.Di;
 /// will throw here rather than reaching runtime.
 ///
 /// External clients that would attempt real network connections (QdrantClient,
-/// OllamaApiClient, AppDbContext, MinerU HttpClient) are never instantiated because
+/// OllamaApiClient, AppDbContext, extractor HttpClient) are never instantiated because
 /// ValidateOnBuild only validates the descriptor graph — it does not invoke factory
 /// lambdas for singletons.  Options [Required] validators fire on IHost.StartAsync,
 /// not on BuildServiceProvider, so they do not affect this test.

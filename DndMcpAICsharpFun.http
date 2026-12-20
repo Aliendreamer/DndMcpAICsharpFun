@@ -65,8 +65,8 @@ GET {{baseUrl}}/admin/books
 X-Admin-Api-Key: {{adminKey}}
 If-None-Match: W/"0123456789abcdef01234567"
 
-# Block extraction is performed by the MinerU service (layout-aware, multi-column-correct).
-### Admin Books — Ingest blocks (layout-aware PDF extraction via MinerU + bookmark metadata, embed direct to dnd_blocks; 409 if the book is already queued/processing, incl. a duplicate enqueue race)
+# Block extraction is performed by the book extractor service (layout-aware, multi-column-correct).
+### Admin Books — Ingest blocks (layout-aware PDF extraction via the book extractor + bookmark metadata, embed direct to dnd_blocks; 409 if the book is already queued/processing, incl. a duplicate enqueue race)
 POST {{baseUrl}}/admin/books/1/ingest-blocks
 X-Admin-Api-Key: {{adminKey}}
 

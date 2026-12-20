@@ -3,8 +3,8 @@
 # (Prometheus, Grafana, OTel collector) is provided by the shared devinfra stack
 # (`~/projects/scriptsRepo/docker`) on the external `devinfra` network, where those services are reachable by
 # the aliases `postgres`, `qdrant`, `ollama`, `searxng`. Bring the shared stack up first;
-# this compose only builds and runs the app. MinerU is not required; "Ingest blocks" needs roadmap 16
-# (blocks from the book-extractor).
+# this compose only builds and runs the app. "Ingest blocks" uses the book extractor
+# service.
 #
 # Differs from docker-compose.yml (dev) only in: ASPNETCORE_ENVIRONMENT defaults to Production,
 # secrets are required (no dev fallbacks), and books lives in the `books_data` named volume

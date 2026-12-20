@@ -70,7 +70,7 @@ public sealed partial class BlockIngestionOrchestrator(
 
             var chunks = BuildChunks(extraction.Blocks, tocMap, record, version);
 
-            // The bookmark TOC (from PdfPig) and the blocks (from MinerU) are independent page sources;
+            // The bookmark TOC (from PdfPig) and the blocks (from the book extractor) are independent page sources;
             // when they don't align, every block misses its section and chunks is empty. Rebuild from the
             // same-source heading TOC before giving up. Guarded on bookmarks.Count > 0 so the already
             // bookmarkless path (tocMap is already heading-derived) never rebuilds redundantly.

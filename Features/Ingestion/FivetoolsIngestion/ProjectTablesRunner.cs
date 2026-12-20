@@ -52,7 +52,7 @@ public static class ProjectTablesRunner
         if (cleanReplacement.Count == 0 && subclassSpells.Count == 0)
             return new ProjectResult(Skipped: true, SkipReason: "no projectable tables", TableCount: 0);
 
-        // Wholesale-replace MinerU only when we have a clean 5etools reference set to replace it with.
+        // Wholesale-replace the parsed tables only when we have a clean 5etools reference set to replace it with.
         // Otherwise keep the book's existing tables (dropping any prior-run subclass-spells so re-runs stay
         // idempotent + fresh) and just augment with subclass-spells — never drop healthy data as a side effect.
         var baseTables = cleanReplacement.Count > 0

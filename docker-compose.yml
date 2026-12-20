@@ -9,8 +9,7 @@
 # Shared-infra prerequisites (one-time): the shared Ollama needs `mxbai-embed-large`, `qwen3:8b` (an alternative chat model)
 # and the chat model `ministral-3-text:8b` (chat + conversation notes, see below), and the shared Postgres needs a `dnd` role + `dnd` database (owner dnd).
 #
-# PDF conversions are served from books/conversion-cache/. MinerU is not a required service (it was
-# removed from devinfra); "Ingest blocks" on a cache miss needs roadmap 16 (blocks from the book-extractor).
+# "Ingest blocks" gets its text from the book extractor service (BookExtractor:* settings).
 services:
   app:
     build:
@@ -25,7 +24,6 @@ services:
       - Qdrant__Host=qdrant
       - Ollama__BaseUrl=http://ollama:11434
       - Ingestion__BooksPath=/books
-      - Ingestion__BlockSource=${DND_BLOCK_SOURCE:-MinerU}
       - Eval__CasesDir=/app/eval/cases
       - Eval__ReportsDir=/app/eval/reports
       - SearXNG__Url=http://searxng:8080

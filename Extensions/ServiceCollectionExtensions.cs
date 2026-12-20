@@ -215,22 +215,9 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<BookSourceRegistry>();
         services.AddSingleton<IPdfBookmarkReader, PdfPigBookmarkReader>();
 
-        // MinerU is the sole PDF structure converter, called over HTTP against the mineru:8000
-        // service. The parser-agnostic PdfConversionDiskCache wraps it to memoise conversions.
-        services.AddOptions<MinerUOptions>().BindConfiguration("MinerU");
-        services.AddHttpClient(nameof(MinerUPdfConverter))
-            .AddDndResilienceWithTimeout(static sp => TimeSpan.FromMinutes(
-                sp.GetRequiredService<IOptions<MinerUOptions>>().Value.ConversionTimeoutMinutes));
-        services.AddSingleton<MinerUPdfConverter>();
-        // Ingestion:BlockSource picks the structure converter. Only the MinerU one is wrapped in
-        // PdfConversionDiskCache: its file key ({hash}-v2.mineru.json) belongs to MinerU output.
+        // The book extractor service is the sole PDF structure converter.
         services.AddSingleton<IPdfStructureConverter>(sp =>
-            sp.GetRequiredService<IOptions<IngestionOptions>>().Value.BlockSource == BlockSource.BookExtractor
-                ? ActivatorUtilities.CreateInstance<BookExtractorStructureConverter>(sp)
-                : new PdfConversionDiskCache(
-                    sp.GetRequiredService<MinerUPdfConverter>(),
-                    sp.GetRequiredService<IOptions<EntityExtractionOptions>>(),
-                    sp.GetRequiredService<ILogger<PdfConversionDiskCache>>()));
+            ActivatorUtilities.CreateInstance<BookExtractorStructureConverter>(sp));
         services.AddSingleton<IPdfBlockExtractor, StructureBlockExtractor>();
 
         return services;

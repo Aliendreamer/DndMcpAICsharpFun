@@ -37,7 +37,7 @@ public sealed class BlockIngestionOrchestratorTests
         var tracker = Substitute.For<IIngestionTracker>();
         tracker.GetByIdAsync(bookId, Arg.Any<CancellationToken>()).Returns(record);
 
-        // Simulate the PDF conversion (MinerU) being unreachable.
+        // Simulate the PDF conversion (book extractor) being unreachable.
         var blockExtractor = Substitute.For<IPdfBlockExtractor>();
         blockExtractor
             .ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
@@ -60,7 +60,7 @@ public sealed class BlockIngestionOrchestratorTests
 
         await sut.IngestBlocksAsync(bookId, TestContext.Current.CancellationToken);
 
-        // The failure message must mention the MinerU service so operators know where to look.
+        // The failure message must mention the unreachable service so operators know where to look.
         await tracker.Received(1).MarkFailedAsync(
             bookId,
             "Block ingestion failed: Connection refused to http://mineru:8000",
@@ -101,7 +101,7 @@ public sealed class BlockIngestionOrchestratorTests
     /// </summary>
     /// <summary>
     /// When a PDF has no embedded bookmarks, the orchestrator must not abort — it should fall
-    /// back to a full-coverage TOC built from MinerU's extracted headings
+    /// back to a full-coverage TOC built from the converter's extracted headings
     /// (<see cref="FullCoverageHeadingTocMapper"/>) and still ingest the book's blocks.
     /// </summary>
     [Fact]

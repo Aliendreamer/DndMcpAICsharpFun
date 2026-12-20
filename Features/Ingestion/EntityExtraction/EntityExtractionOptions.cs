@@ -8,5 +8,4 @@ public sealed class EntityExtractionOptions
     public string CanonicalDirectory { get; set; } = "books/canonical";
     [Required]
     public string SchemasDirectory { get; set; } = "Schemas/canonical";
-    public string ConversionCacheDirectory { get; set; } = "books/conversion-cache";
 }

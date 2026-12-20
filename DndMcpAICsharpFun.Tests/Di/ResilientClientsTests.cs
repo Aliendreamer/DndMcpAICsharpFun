@@ -70,7 +70,6 @@ public sealed class ResilientClientsTests
     [InlineData("ollama-chat")]
     [InlineData("mcp-loopback")]
     [InlineData("reranker")]
-    [InlineData("MinerUPdfConverter")]
     [InlineData("IBookExtractorClient")]
     [InlineData("SearXNGClient")]
     public async Task Every_outgoing_client_has_the_resilience_pipeline(string clientName)

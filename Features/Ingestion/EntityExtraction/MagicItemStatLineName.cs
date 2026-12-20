@@ -4,7 +4,7 @@ namespace DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 
 /// <summary>
 /// Magic-item stat-line handling for candidate NAMES, the sibling of <see cref="MonsterStatLineName"/>.
-/// MinerU sometimes collapses an item heading and its stat line into one heading, yielding either a
+/// The converter (older MinerU-era data) sometimes collapses an item heading and its stat line into one heading, yielding either a
 /// name with a trailing stat line ("AMULET OF THE DRUNKARD Wondrous item, uncommon" — repairable) or a
 /// name that is nothing but the stat line ("Wondrous item, very rare" — not an entity at all).
 /// <para>
