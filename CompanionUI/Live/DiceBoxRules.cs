@@ -33,6 +33,14 @@ public static class DiceBoxRules
     private const string DroppedText = "dropped";
     private const string Separator = " · ";
 
+    public const string OneWeaponText = "One weapon in hand";
+
+    /// <summary>Whether the picked roll is a Dueling hero's damage with a melee weapon that is not two-handed: the box then
+    /// asks "One weapon in hand" and the request always carries the answer.</summary>
+    public static bool AsksDueling(CharacterSheet? sheet, IReadOnlyList<WeaponInfo> weapons, RollPurpose purpose) =>
+        sheet is not null && purpose is { Kind: RollPurposeKind.WeaponDamage, Name: { } name }
+        && RollBonuses.AsksDueling(sheet, weapons.FirstOrDefault(w => string.Equals(w.Name, name, StringComparison.OrdinalIgnoreCase)));
+
     public static bool CanRoll(CampaignRole? role) => role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
 
     public static bool IsDm(CampaignRole? role) => role is CampaignRole.Owner or CampaignRole.CoDm;
@@ -216,7 +224,7 @@ public sealed class DicePicker
     }
 
     /// <summary>The server rolls; this carries only counts, mode, hero and purpose. The DM has no hero and a free text.</summary>
-    public RollRequest ToRequest(bool isDm)
+    public RollRequest ToRequest(bool isDm, bool asksDueling = false)
     {
         var counts = _counts.Where(c => c.Value > 0).ToDictionary(c => c.Key, c => c.Value);
         if (isDm)
@@ -225,7 +233,20 @@ public sealed class DicePicker
             return new RollRequest(counts, Mode, new RollPurpose(RollPurposeKind.Dm, text.Length == 0 ? null : text), null);
         }
         var purpose = HeroId is null ? new RollPurpose(RollPurposeKind.Free, null) : Purpose;
-        return new RollRequest(counts, Mode, purpose, HeroId);
+        // Asked: always true or false, never null (null makes the damage "bonus unknown"). Not asked: null.
+        return new RollRequest(counts, Mode, purpose, HeroId, asksDueling && HeroId is not null ? OneWeaponInHand : null);
+    }
+
+    private readonly Dictionary<long, bool> _oneWeapon = [];
+
+    /// <summary>The "One weapon in hand" choice for the current hero: ticked until unticked, kept per hero on this page only.</summary>
+    public bool OneWeaponInHand
+    {
+        get => HeroId is { } id ? _oneWeapon.GetValueOrDefault(id, true) : true;
+        set
+        {
+            if (HeroId is { } id) _oneWeapon[id] = value;
+        }
     }
 }
 

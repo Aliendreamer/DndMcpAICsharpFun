@@ -1,0 +1,138 @@
+@* The Game table's aura switches: a paladin's "Aura: on/off" and, for the other heroes, "In aura". The database decides who
+   may change which hero; a switch is only shown to those who may. The list is read again only from the table's live
+   callback (ReloadFromLiveAsync); the switches write through HeroAuraRepository, which announces after commit. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Features.Dice
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
+@inject HeroRepository HeroRepo
+@inject HeroAuraRepository Auras
+@inject DbSessionContext Session
+@inject ILogger<AuraPanel> Log
+
+@if (_rows.Count > 0)
+{
+    <section class="aura-panel" aria-label="@AuraPanelRules.PartyTitle">
+        <h3 class="aura-title">@AuraPanelRules.PartyTitle</h3>
+        @if (_message is not null)
+        {
+            <p class="error" role="alert">@_message</p>
+        }
+        <ul class="aura-list">
+            @foreach (var row in _rows)
+            {
+                var r = row;
+                var state = _states.GetValueOrDefault(r.Hero.Id, AuraState.Default);
+                var sheet = r.Hero.LatestSnapshot?.Sheet;
+                var paladin = AuraPanelRules.IsPaladin(sheet);
+                var canSwitch = AuraPanelRules.CanSwitch(Role, r.Hero.UserId, UserId);
+                <li @key="r.Hero.Id" class="aura-row">
+                    <span class="aura-name">@r.Hero.Name</span>
+                    @if (paladin)
+                    {
+                        @if (canSwitch)
+                        {
+                            <label class="aura-switch">
+                                <input type="checkbox" checked="@state.AuraOn" disabled="@_busy"
+                                       @onchange="e => SetAsync(r.Hero.Id, null, (bool)e.Value!)" />
+                                @AuraPanelRules.PaladinText(sheet!, state)
+                            </label>
+                        }
+                        else
+                        {
+                            <span class="aura-state">@AuraPanelRules.PaladinText(sheet!, state)</span>
+                        }
+                    }
+                    else if (canSwitch)
+                    {
+                        <label class="aura-switch">
+                            <input type="checkbox" checked="@state.InAura" disabled="@_busy"
+                                   @onchange="e => SetAsync(r.Hero.Id, (bool)e.Value!, null)" />
+                            @AuraPanelRules.InAuraText
+                        </label>
+                    }
+                    else if (state.InAura)
+                    {
+                        <span class="aura-state">@AuraPanelRules.InAuraText</span>
+                    }
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    private sealed record Row(Hero Hero);
+
+    private List<Row> _rows = [];
+    private IReadOnlyDictionary<long, AuraState> _states = new Dictionary<long, AuraState>();
+    private string? _message;
+    private bool _busy;
+    private bool _disposed;
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    [Parameter] public CampaignRole? Role { get; set; }
+    /// <summary>A change was refused while an admin is only looking: the page shows its Look only bar.</summary>
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    /// <summary>A live change: read the party and the states again as this page's user. Called only from the table's callback.</summary>
+    public async Task ReloadFromLiveAsync()
+    {
+        if (_disposed) return;
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var heroes = await HeroRepo.GetByCampaignAsync(CampaignId, UserId);
+            var states = await Auras.ForCampaignAsync(CampaignId, CancellationToken.None);
+            _rows = [.. heroes.Where(h => h.LatestSnapshot?.Sheet is not null).Select(h => new Row(h))];
+            _states = states;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Keep what is on show; the next change reads again.
+            Log.LogWarning(ex, "Reading the aura states of campaign {CampaignId} failed", CampaignId);
+        }
+    }
+
+    private async Task SetAsync(long heroId, bool? inAura, bool? auraOn)
+    {
+        if (_busy) return;
+        _busy = true;
+        _message = null;
+        try
+        {
+            var done = await Auras.SetAsync(CampaignId, heroId, inAura, auraOn, CancellationToken.None);
+            if (!done)
+            {
+                if (Session.IsReadOnly) await OnLookOnly.InvokeAsync();
+                else _message = AuraPanelRules.RefusedText;
+            }
+        }
+        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
+        {
+            await OnLookOnly.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Changing an aura switch in campaign {CampaignId} failed", CampaignId);
+            _message = AuraPanelRules.RefusedText;
+        }
+        finally
+        {
+            _busy = false;
+        }
+        await LoadAsync(); // after a refusal too: the page then shows what is saved
+    }
+
+    public void Dispose() => _disposed = true;
+}

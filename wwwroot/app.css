@@ -2317,6 +2317,13 @@ polyline.quality-line { fill: none; }
 .die-pick input { flex: 1 1 0; width: 0; min-width: 48px; min-height: 44px; text-align: center; font-family: var(--font-data); }
 .dice-section .dice-picker select, .dice-section .dice-field input, .dice-section .dice-field select { min-height: 44px; width: 100%; min-width: 0; }
 .dice-hero { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.dice-check, .aura-switch { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.dice-check input, .aura-switch input { width: auto; min-height: 0; }
+.aura-panel { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.aura-title { margin: 0; font-size: var(--fs-md); }
+.aura-list { margin: 0; padding: 0; list-style: none; max-height: 160px; overflow-y: auto; }
+.aura-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.aura-state { color: var(--muted); font-size: var(--fs-sm); }
 .dice-history-title { margin: 0; font-size: var(--fs-md); }
 .dice-section .dice-history { flex: 1 1 120px; min-height: 96px; margin: 0; padding: 0; list-style: none; }
 .dice-history-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r-sm); }

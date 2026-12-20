@@ -99,6 +99,15 @@
             </label>
         }
 
+        @if (AsksDueling)
+        {
+            <label class="dice-field dice-check">
+                <input type="checkbox" checked="@_state.Picker.OneWeaponInHand"
+                       @onchange="e => _state.Picker.OneWeaponInHand = (bool)e.Value!" />
+                @DiceBoxRules.OneWeaponText
+            </label>
+        }
+
         <div class="dice-picker" role="group" aria-label="Roll">
             <button type="button" class="dice-roll" disabled="@(!_state.Picker.CanSubmit(_busy))" @onclick="RollAsync">@DiceBoxRules.RollText</button>
             <button type="button" disabled="@(_state.Picker.TotalDice == 0)" @onclick="_state.Picker.Clear">Clear dice</button>
@@ -165,6 +174,13 @@
     [Parameter] public DndVersion Edition { get; set; }
     /// <summary>The newest roll changed (also on the first read); the table page shows its total on the Dice tab.</summary>
     [Parameter] public EventCallback<CampaignLogEntry?> OnNewest { get; set; }
+
+    private Dictionary<long, (CharacterSheet Sheet, IReadOnlyList<WeaponInfo> Weapons)> _sheets = [];
+
+    // The Dueling question: a Dueling hero's damage with a one-handed melee weapon.
+    private bool AsksDueling =>
+        _state.Picker.HeroId is { } id && _sheets.TryGetValue(id, out var h)
+        && DiceBoxRules.AsksDueling(h.Sheet, h.Weapons, _state.Picker.Purpose);
 
     private IReadOnlyList<RollPurpose> CurrentChoices =>
         _state.Picker.HeroId is { } id && _choices.TryGetValue(id, out var list) ? list : FreeOnly;
@@ -264,6 +280,7 @@
     {
         _heroes = [];
         _choices = [];
+        _sheets = [];
         if (!CanRoll || DiceBoxRules.IsDm(Role)) return;
 
         try
@@ -278,6 +295,7 @@
                 }
                 var known = await Weapons.ForEquipmentAsync(sheet.Equipment, Edition, CancellationToken.None);
                 _choices[hero.Id] = RollBonuses.Choices(sheet, known);
+                _sheets[hero.Id] = (sheet, known);
             }
         }
         catch (Exception ex) when (ex is not JSDisconnectedException)
@@ -286,6 +304,7 @@
             Log.LogWarning(ex, "Reading the heroes of campaign {CampaignId} for the dice box failed", CampaignId);
             _heroes = [];
             _choices = [];
+            _sheets = [];
             _message ??= UnreachableText;
         }
         var picker = _state.Picker;
@@ -313,7 +332,7 @@
 
     private Task RollAsync() => RunAsync(async () =>
     {
-        var outcome = await Rolls.RollAsync(CampaignId, UserId, _state.Picker.ToRequest(DiceBoxRules.IsDm(Role)));
+        var outcome = await Rolls.RollAsync(CampaignId, UserId, _state.Picker.ToRequest(DiceBoxRules.IsDm(Role), AsksDueling));
         return outcome.Refusal;
     });
 
