@@ -227,16 +227,19 @@ public sealed class FightHarness : IAsyncDisposable
 
     public static async Task<FightHarness> StartAsync(
         PostgresFixture pg, long campaignId, FightTimings? timings = null, Action<CommandProbe>? configure = null,
-        TimeProvider? clock = null, IRandomSource? random = null, IClassDataSource? classData = null)
+        TimeProvider? clock = null, IRandomSource? random = null, IClassDataSource? classData = null,
+        WeaponLookup? weapons = null, HeroAuraRepository? auras = null)
     {
-        var harness = new FightHarness(pg, campaignId, timings ?? FightTimings.Default, clock ?? TimeProvider.System, random, classData);
+        var harness = new FightHarness(
+            pg, campaignId, timings ?? FightTimings.Default, clock ?? TimeProvider.System, random, classData, weapons, auras);
         configure?.Invoke(harness.Probe);
         await harness._host.StartAsync(TestContext.Current.CancellationToken);
         return harness;
     }
 
     private FightHarness(
-        PostgresFixture pg, long campaignId, FightTimings timings, TimeProvider clock, IRandomSource? random, IClassDataSource? classData)
+        PostgresFixture pg, long campaignId, FightTimings timings, TimeProvider clock, IRandomSource? random, IClassDataSource? classData,
+        WeaponLookup? weapons, HeroAuraRepository? auras)
     {
         _pg = pg;
         CampaignId = campaignId;
@@ -263,6 +266,8 @@ public sealed class FightHarness : IAsyncDisposable
         services.AddSingleton(sp => new UserRepository(sp.GetRequiredService<IDbContextFactory<AppDbContext>>(), TimeProvider.System));
         services.AddSingleton(random ?? new CryptoRandomSource());
         if (classData is not null) services.AddSingleton(classData);
+        if (weapons is not null) services.AddSingleton(weapons);
+        services.AddSingleton(auras ?? new HeroAuraRepository(new ProbeDb(pg, Probe), Announcer));
         services.AddScoped<DiceRoller>();
         services.AddScoped<CombatService>();
         services.AddDndAkka();

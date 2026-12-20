@@ -14,7 +14,7 @@ namespace DndMcpAICsharpFun.Features.Dice;
 public enum RollRefusal { None, NotAllowed, NotYourHero, NoReroll, Invalid, LookOnly }
 
 /// <summary>What a page asks for. It holds no faces and no total: only the server rolls.</summary>
-public sealed record RollRequest(IReadOnlyDictionary<int, int> Counts, RollMode Mode, RollPurpose Purpose, long? HeroId);
+public sealed record RollRequest(IReadOnlyDictionary<int, int> Counts, RollMode Mode, RollPurpose Purpose, long? HeroId, bool? OneWeaponInHand = null);
 
 public sealed record RollOutcome(RollRefusal Refusal, long? EntryId);
 
@@ -30,7 +30,7 @@ public sealed record TableRolls(
 /// purpose, a name or a face.
 /// </summary>
 public sealed class RollService(
-    IRequiredActor<TablesActor> tables, CampaignAccess access, DbSessionContext session, HeroRepository heroes, CampaignLogRepository logs, UserRepository users,
+    IRequiredActor<TablesActor> tables, CampaignAccess access, DbSessionContext session, HeroRepository heroes, HeroAuraRepository auras, CampaignLogRepository logs, UserRepository users,
     IServiceScopeFactory scopes, TimeProvider clock, ILogger<RollService> log, FightTimings? timings = null)
 {
     public const int MaxPurposeLength = 100;
@@ -39,6 +39,7 @@ public sealed class RollService(
     public const string FreeRollLabel = "Free roll";
 
     private const int HistoryLookup = 200;
+    private const string UnknownAuraName = "Aura";
 
     private static readonly TimeSpan MinimumWait = TimeSpan.FromMilliseconds(1);
 
@@ -150,7 +151,7 @@ public sealed class RollService(
         if (!RollBonuses.HasKnownName(purpose)) return Fail(RollRefusal.Invalid); // only the DM writes free text
 
         var text = PurposeText(purpose);
-        var bonus = await BonusAsync(hero, info.Edition, purpose);
+        var bonus = await BonusAsync(hero, info, purpose, request.OneWeaponInHand);
         return new Prepared(RollRefusal.None, bonus, hero.Name, text, text);
     }
 
@@ -158,9 +159,29 @@ public sealed class RollService(
     private async Task<Hero?> OwnHeroAsync(long campaignId, long userId, long heroId) =>
         (await heroes.GetByCampaignAsync(campaignId, userId)).FirstOrDefault(h => h.Id == heroId && h.UserId == userId);
 
-    private async Task<int?> BonusAsync(Hero hero, DndVersion edition, RollPurpose purpose)
+    /// <summary>The paladin whose aura covers the hero, read as the roller: the party's sheets and the table's aura states.
+    /// When either cannot be read the source has no modifier, so the save shows "bonus unknown" and the roll is still made.</summary>
+    private async Task<AuraSource?> AuraAsync(CampaignAccessInfo info, long userId, Hero hero)
     {
+        try
+        {
+            var party = (await heroes.GetByCampaignAsync(info.CampaignId, userId))
+                .Select(h => new AuraMember(h.Id, h.Name, h.LatestSnapshot?.Sheet)).ToList();
+            var states = await auras.ForCampaignAsync(info.CampaignId, CancellationToken.None);
+            return AuraRules.Covering(hero.Id, party, states);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "Reading the table's aura for a save failed; the roll shows bonus unknown");
+            return new AuraSource(UnknownAuraName, null);
+        }
+    }
+
+    private async Task<int?> BonusAsync(Hero hero, CampaignAccessInfo info, RollPurpose purpose, bool? oneWeaponInHand)
+    {
+        var edition = info.Edition;
         if (hero.LatestSnapshot?.Sheet is not { } sheet) return null;
+        var aura = purpose.Kind == RollPurposeKind.Save ? await AuraAsync(info, hero.UserId, hero) : null;
 
         WeaponInfo? weapon = null;
         if (purpose.Kind is RollPurposeKind.WeaponAttack or RollPurposeKind.WeaponDamage)
@@ -175,7 +196,7 @@ public sealed class RollService(
         var items = purpose.Kind is RollPurposeKind.Save or RollPurposeKind.Skill or RollPurposeKind.Ability
             ? await RollItemsAsync(sheet, edition)
             : [];
-        return RollBonuses.For(sheet, edition, purpose, weapon, items).Value;
+        return RollBonuses.For(sheet, edition, purpose, weapon, items, aura, oneWeaponInHand).Value;
     }
 
     /// <summary>The hero's magic items that add to saves or ability checks (attuned ones only while attuned), from the item

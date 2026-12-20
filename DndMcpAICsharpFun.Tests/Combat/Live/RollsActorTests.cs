@@ -11,6 +11,10 @@ using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Retrieval.Entities;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
+using ZiggyCreatures.Caching.Fusion;
 using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -202,6 +206,137 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         payload.Bonus.Should().Be(bonus);
         payload.BonusUnknown.Should().BeFalse();
     }
+
+    private static CharacterSheet PlainSheet()
+    {
+        var sheet = new CharacterSheet { Strength = 10, Dexterity = 10, Constitution = 10, Intelligence = 10, Wisdom = 10, Charisma = 10 };
+        sheet.SetSingleClass("Rogue", "", 5);
+        return sheet;
+    }
+
+    private static CharacterSheet PaladinSheet()
+    {
+        var sheet = PlainSheet();
+        sheet.Charisma = 16;
+        sheet.Features.Add(new CharacterFeature { Name = "Aura of Protection" });
+        return sheet;
+    }
+
+    private static async Task<RollLogPayload> SaveAsync(FightHarness fight, long campaign, long hero)
+    {
+        var entry = await RollAsPlayerAsync(fight, campaign, D20(hero, new RollPurpose(RollPurposeKind.Save, "Wisdom")));
+        return PayloadOf(await EntryAsync(fight, campaign, entry));
+    }
+
+    [Fact]
+    public async Task Save_of_hero_in_aura_adds_paladin_cha()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(10));
+        await fight.HeroAsync("Sir Paul", 10, 10, userId: CampaignAccessWorld.CoDmId, sheet: PaladinSheet());
+        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: PlainSheet());
+        await fight.ExecuteAsync(
+            $"INSERT INTO \"HeroAuraStates\" (\"HeroId\", \"CampaignId\", \"InAura\", \"AuraOn\") VALUES ({hero}, {campaign}, true, true)");
+
+        var payload = await SaveAsync(fight, campaign, hero);
+
+        payload.Bonus.Should().Be(3);
+        payload.BonusUnknown.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Save_outside_aura_has_no_aura_part()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(10));
+        await fight.HeroAsync("Sir Paul", 10, 10, userId: CampaignAccessWorld.CoDmId, sheet: PaladinSheet());
+        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: PlainSheet());
+
+        var payload = await SaveAsync(fight, campaign, hero);
+
+        payload.Bonus.Should().Be(0);
+        payload.BonusUnknown.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Aura_data_unreadable_makes_save_unknown()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(
+            pg, campaign, random: new ScriptedRandom(10), auras: new HeroAuraRepository(new ThrowingDb()));
+        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: PlainSheet());
+
+        var payload = await SaveAsync(fight, campaign, hero);
+
+        payload.BonusUnknown.Should().BeTrue();
+        payload.Dice.Should().Equal(10);
+    }
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 0)]
+    public async Task Dueling_choice_reaches_the_bonus(bool oneWeapon, int bonus)
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(
+            pg, campaign, random: new ScriptedRandom(4), weapons: WeaponsWith("Longsword"));
+        var sheet = PlainSheet();
+        sheet.Features.Add(new CharacterFeature { Name = "Dueling" });
+        sheet.Equipment.Add("Longsword");
+        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: sheet);
+
+        var request = D20(hero, new RollPurpose(RollPurposeKind.WeaponDamage, "Longsword")) with { OneWeaponInHand = oneWeapon };
+        var entry = await RollAsPlayerAsync(fight, campaign, request);
+
+        var payload = PayloadOf(await EntryAsync(fight, campaign, entry));
+        payload.Bonus.Should().Be(bonus);
+        payload.BonusUnknown.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Dueling_without_an_answer_is_bonus_unknown()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(
+            pg, campaign, random: new ScriptedRandom(4), weapons: WeaponsWith("Longsword"));
+        var sheet = PlainSheet();
+        sheet.Features.Add(new CharacterFeature { Name = "Dueling" });
+        sheet.Equipment.Add("Longsword");
+        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: sheet);
+
+        var entry = await RollAsPlayerAsync(fight, campaign, D20(hero, new RollPurpose(RollPurposeKind.WeaponDamage, "Longsword")));
+
+        PayloadOf(await EntryAsync(fight, campaign, entry)).BonusUnknown.Should().BeTrue();
+    }
+
+    private sealed class ThrowingDb : IDbContextFactory<AppDbContext>
+    {
+        public AppDbContext CreateDbContext() => throw new InvalidOperationException("database down");
+    }
+
+    private sealed class OneWeaponStore(string name) : IEntityRetrievalService
+    {
+        public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct)
+        {
+            using var doc = JsonDocument.Parse("""{"type":"M","weaponCategory":"martial","dmg1":"1d8","property":["V"]}""");
+            EntityEnvelope weapon = new($"PHB.weapon.{name}", EntityType.Weapon, name, "PHB", query.Edition ?? "Edition2014", 1,
+                new FirstAppearance("PHB", query.Edition ?? "Edition2014", 1), [], [], "", doc.RootElement.Clone());
+            return Task.FromResult<IReadOnlyList<EntityEnvelope>>(query.Type == EntityType.Weapon ? [weapon] : []);
+        }
+
+        public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) => Task.FromResult<EntityFullResult?>(null);
+
+        public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct) =>
+            Task.FromResult<IList<EntitySearchResult>>([]);
+
+        public Task<EntitySetResult> ListAsync(EntitySearchQuery query, int cap, CancellationToken ct) =>
+            Task.FromResult(new EntitySetResult(0, 0, []));
+
+        public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) =>
+            Task.FromResult<IList<EntityDiagnosticResult>>([]);
+    }
+
+    private static WeaponLookup WeaponsWith(string name) => new(new OneWeaponStore(name), new FusionCache(new FusionCacheOptions()));
 
     [Fact]
     public async Task A_free_roll_without_a_hero_names_the_player()
