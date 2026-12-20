@@ -12,8 +12,7 @@ All infrastructure (Postgres, Qdrant, Ollama, SearXNG) is the EXTERNAL shared
 | --- | --- | --- |
 | Postgres | `devinfra-postgres-1` | superuser `pcc`; app role **`dnd`** + database **`dnd`** |
 | Qdrant | `devinfra-qdrant-1` | **not published to host** (internal network only) |
-| Ollama | `devinfra-ollama-1` | needs `mxbai-embed-large` + the chat model (qwen3:8b is only an alternative; the LLM extraction that once needed it was removed 2026-12-13) |
-| MinerU | (being removed from devinfra) | not required; "Ingest blocks" needs roadmap 16 |
+| Ollama | `devinfra-ollama-1` | needs `mxbai-embed-large` + the chat model (`ministral-3-text:8b`) |
 | SearXNG | `devinfra-searxng-1` | web search |
 
 Checks:
@@ -22,7 +21,7 @@ Checks:
 docker network ls | grep devinfra
 docker exec devinfra-postgres-1 psql -U pcc -tAc \
   "SELECT rolname FROM pg_roles WHERE rolname='dnd'; SELECT datname FROM pg_database WHERE datname='dnd';"
-docker exec devinfra-ollama-1 ollama list | grep -E "mxbai|qwen3"
+docker exec devinfra-ollama-1 ollama list | grep -E "mxbai|ministral"
 ```
 
 ## Run the app (2026-07-24 — keys now live in git-crypt appsettings, NOT env)
@@ -60,13 +59,12 @@ docker compose -f docker-compose.yml up -d --build app
   or from the decrypted working copy outside the sandbox; do NOT invent one.
 - All `docker`/`curl localhost:5101` commands need the agent sandbox DISABLED (docker socket + network).
 
-## GOTCHA — non-root container + bind-mount ownership (broke canonical writes 2026-07-03; `extract-entities` below is the removed LLM route, the ownership lesson still holds for canonical writers)
+## GOTCHA — non-root container + bind-mount ownership (file writers such as the book extractor)
 
 The container runs **non-root as `app` (uid 1654)** (COR-12 hardening). The `./books` and `./data`
 bind-mounts keep their HOST ownership at runtime (the Dockerfile's `chown /books` is overlaid by the
 mount), so if the host dirs aren't owned/writable by uid 1654, any FILE write fails —
-`extract-entities` died at the 100-candidate checkpoint with `Access to the path
-'/books/canonical/mm14.progress.json.tmp'`. Fix (host-side; a throwaway ROOT container avoids needing
+a canonical writer failed with `Access to the path '/books/canonical/...tmp'`. Fix (host-side; a throwaway ROOT container avoids needing
 host sudo):
 
 ```bash
@@ -80,9 +78,7 @@ to Postgres/Qdrant, not files); only file-writing paths (extract-entities, canon
 
 ## Verify ingestion + retrieval
 
-`ingest-blocks` is FAST (cached MinerU conversion + GPU embed, ~minutes). The old `extract-entities`
-LLM path (~hours) was removed 2026-12-13; entities now come from programmatic extraction. For BM25/retrieval
-checks, use blocks.
+Blocks come from the book extractor's blocks job; `ingest-blocks` is fast (GPU embed, ~minutes). For BM25/retrieval checks, use blocks.
 
 ```bash
 AK=<generated ADMIN_API_KEY>
