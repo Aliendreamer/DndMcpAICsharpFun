@@ -9,6 +9,10 @@ using DndMcpAICsharpFun.Infrastructure.Langfuse;
 using DndMcpAICsharpFun.Infrastructure.Ollama;
 using DndMcpAICsharpFun.Infrastructure.Telemetry;
 
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
+
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using ZiggyCreatures.Caching.Fusion;
@@ -135,5 +139,33 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
 
         Activity.Current.Should().BeSameAs(span!.Activity);
         TurnTracing.Current!.Experiment!.DatasetId.Should().Be("ds-9");
+    }
+
+    [Fact]
+    public async Task RunAsync_with_a_cold_lookup_runs_the_chat_turn_inside_the_root_span()
+    {
+        string? spanName = null;
+        ExperimentContext? experiment = null;
+        Activity? current = null;
+        var runner = new DndChatEvalTurnRunner(
+            null!, new DbSessionContext(NullLogger<DbSessionContext>.Instance),
+            new LangfuseDatasetIds(new StubApi("ds-7", yield: true), new OneCache()),
+            Options.Create(new OllamaOptions { ChatModel = "qwen" }), null,
+            (_, _, _, _) =>
+            {
+                current = Activity.Current;
+                spanName = current?.OperationName;
+                experiment = TurnTracing.Current?.Experiment;
+                return Task.FromResult(new ChatTurnResult("a", [], [], 1));
+            });
+
+        var result = await runner.RunAsync("q", 5, false, Ct, null, new EvalTraceTag("eval-4", "c1", "core"));
+
+        spanName.Should().Be("eval turn");
+        current.Should().NotBeNull();
+        current!.Parent.Should().BeNull();
+        experiment.Should().NotBeNull();
+        experiment!.DatasetId.Should().Be("ds-7");
+        result.RootSpanId.Should().Be(current.SpanId.ToHexString());
     }
 }

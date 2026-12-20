@@ -18,7 +18,7 @@ public static class LangfuseExtensions
     {
         services.AddOptions<LangfuseOptions>().Bind(config.GetSection(LangfuseOptions.Section));
         services.AddFusionCache(LangfuseDatasetIds.CacheName);
-        services.AddSingleton<LangfuseDatasetIds>();
+        services.AddScoped<LangfuseDatasetIds>();
         var bound = config.GetSection(LangfuseOptions.Section).Get<LangfuseOptions>() ?? new LangfuseOptions();
         if (!bound.Enabled || !bound.ApiConfigured)
         {

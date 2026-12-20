@@ -14,7 +14,7 @@ namespace DndMcpAICsharpFun.Infrastructure.Langfuse;
 
 /// <summary>
 /// Langfuse API calls. Scores, datasets, dataset items and trace delete go through the zborek SDK client;
-/// the SDK has no observation list and no dataset-run-item call, so those two use our own <see cref="HttpClient"/>
+/// the SDK has no observation list, so only that one uses our own <see cref="HttpClient"/>
 /// against the public REST API (Basic auth, public key and secret key).
 /// </summary>
 public sealed class LangfuseApi(ILangfuseClient sdk, HttpClient http) : ILangfuseApi

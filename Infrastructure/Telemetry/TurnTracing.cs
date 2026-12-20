@@ -60,12 +60,11 @@ public static class TurnTracing
     {
         var outer = Activity.Current;
         Activity.Current = null;
-        CurrentGrouping.Value = null; // a new turn must not be stamped with an outer turn's grouping
+        // A new turn must not be stamped with an outer turn's grouping (also when nothing records this turn).
+        CurrentGrouping.Value = null;
         var activity = Source.StartActivity(spanName, ActivityKind.Internal, parentContext: default);
         if (activity is null)
         {
-            // Nothing records this turn: drop any outer turn's grouping so it isn't stamped onto this flow's spans.
-            CurrentGrouping.Value = null;
             Activity.Current = outer;
             return null;
         }
@@ -85,6 +84,7 @@ public static class TurnTracing
         if (activity.GetTagItem(SessionKey) is null) activity.SetTag(SessionKey, grouping.SessionId);
         if (activity.GetTagItem(UserKey) is null) activity.SetTag(UserKey, grouping.UserId);
         if (activity.GetTagItem(TagsKey) is null) activity.SetTag(TagsKey, grouping.Tags.ToArray());
+        // The experiment's root id always comes from the current turn (CurrentGrouping), not from the passed grouping.
         if (grouping.Experiment is { } experiment && CurrentGrouping.Value is { } held)
         {
             SetIfAbsent(activity, ExperimentIdKey, experiment.Id);

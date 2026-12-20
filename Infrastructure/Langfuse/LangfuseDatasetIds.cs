@@ -11,6 +11,7 @@ public sealed class LangfuseDatasetIds(ILangfuseApi api, IFusionCacheProvider ca
     public const string CacheName = "langfuse-datasets";
     private static readonly TimeSpan Found = TimeSpan.FromHours(1);
     private static readonly TimeSpan Fallback = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan LookupTimeout = TimeSpan.FromSeconds(3);
 
     private readonly IFusionCache _cache = caches.GetCache(CacheName);
 
@@ -21,16 +22,19 @@ public sealed class LangfuseDatasetIds(ILangfuseApi api, IFusionCacheProvider ca
             {
                 try
                 {
-                    var id = await api.GetDatasetIdAsync(datasetName, token);
+                    // A hung Langfuse must not hold the turn: give up after LookupTimeout and use the name.
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(LookupTimeout);
+                    var id = await api.GetDatasetIdAsync(datasetName, timeout.Token);
                     if (!string.IsNullOrEmpty(id))
                     {
                         ctx.Options.Duration = Found;
                         return id;
                     }
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception) when (!ct.IsCancellationRequested)
                 {
-                    // Fall through: the name stands in for the id.
+                    // Fall through (a timeout or any failure, not the caller cancelling): the name stands in for the id.
                 }
 
                 ctx.Options.Duration = Fallback;
