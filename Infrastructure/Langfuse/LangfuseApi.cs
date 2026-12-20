@@ -3,62 +3,70 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 
+using zborek.Langfuse.Client;
+using zborek.Langfuse.Models.Dataset;
+using zborek.Langfuse.Models.Score;
+using zborek.Langfuse.Models.Trace;
+
 namespace DndMcpAICsharpFun.Infrastructure.Langfuse;
 
 /// <summary>
-/// Our own small client for Langfuse's public REST API (Basic auth, public key and secret key).
-/// Not the zborek SDK: it pins OpenTelemetry 1.15 and Microsoft.Extensions 10, and we need five calls.
+/// Langfuse API calls. Scores, datasets, dataset items and trace delete go through the zborek SDK client;
+/// the SDK has no trace list and no dataset-run-item call, so those two use our own <see cref="HttpClient"/>
+/// against the public REST API (Basic auth, public key and secret key).
 /// </summary>
-public sealed class LangfuseApi(HttpClient http) : ILangfuseApi
+public sealed class LangfuseApi(ILangfuseClient sdk, HttpClient http) : ILangfuseApi
 {
-    public const string ClientName = "langfuse";
+    public const string ClientName = "langfuse-rest";
     private const int PageSize = 100;
+    private const int MaxIterations = 100;
 
     public Task ScoreAsync(string traceId, string name, double value, CancellationToken ct) =>
-        PostAsync("/api/public/scores", new { traceId, name, value, dataType = "NUMERIC" }, ct);
+        sdk.CreateScoreAsync(new ScoreCreateRequest { TraceId = traceId, Name = name, Value = value, DataType = ScoreDataType.Numeric }, ct);
 
     public Task ScoreAsync(string traceId, string name, string category, CancellationToken ct) =>
-        PostAsync("/api/public/scores", new { traceId, name, value = category, dataType = "CATEGORICAL" }, ct);
+        sdk.CreateScoreAsync(new ScoreCreateRequest { TraceId = traceId, Name = name, Value = category, DataType = ScoreDataType.Categorical }, ct);
 
     public async Task UpsertDatasetItemAsync(string dataset, string itemId, string input, string? expected, CancellationToken ct)
     {
-        // Creating an existing dataset is an upsert on Langfuse's side.
-        await PostAsync("/api/public/datasets", new { name = dataset }, ct);
-        await PostAsync("/api/public/dataset-items", new { datasetName = dataset, id = itemId, input, expectedOutput = expected }, ct);
+        // Creating a dataset that already exists is an upsert on Langfuse's side.
+        await sdk.CreateDatasetAsync(new CreateDatasetRequest { Name = dataset }, ct);
+        await sdk.CreateDatasetItemAsync(new CreateDatasetItemRequest { DatasetName = dataset, Id = itemId, Input = input, ExpectedOutput = expected }, ct);
     }
 
-    public Task LinkDatasetRunItemAsync(string dataset, string runName, string itemId, string traceId, CancellationToken ct) =>
-        PostAsync("/api/public/dataset-run-items", new { runName, datasetItemId = itemId, traceId }, ct);
+    public async Task LinkDatasetRunItemAsync(string dataset, string runName, string itemId, string traceId, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("/api/public/dataset-run-items", new { runName, datasetItemId = itemId, traceId }, ct);
+        response.EnsureSuccessStatusCode();
+    }
 
     public async Task<int> DeleteTracesOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct)
     {
-        var total = 0;
+        // Deleting is asynchronous on Langfuse's side, so a page read right after a delete can still list the same
+        // traces: remember what was sent, skip it, and stop as soon as a page brings nothing new.
+        var sent = new HashSet<string>();
         var to = Uri.EscapeDataString(cutoff.UtcDateTime.ToString("O"));
-        while (true)
+        for (var i = 0; i < MaxIterations; i++)
         {
-            // Always page 1: what we delete drops out of the list.
             using var response = await http.GetAsync($"/api/public/traces?toTimestamp={to}&limit={PageSize}&page=1&fields=core", ct);
             response.EnsureSuccessStatusCode();
             using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-            var ids = doc.RootElement.GetProperty("data").EnumerateArray()
+            var fresh = doc.RootElement.GetProperty("data").EnumerateArray()
                 .Select(t => t.GetProperty("id").GetString()!)
-                .ToList();
-            if (ids.Count == 0)
+                .Where(sent.Add)
+                .ToArray();
+            if (fresh.Length == 0)
             {
-                return total;
+                break;
             }
 
-            using var delete = new HttpRequestMessage(HttpMethod.Delete, "/api/public/traces")
-            {
-                Content = JsonContent.Create(new { traceIds = ids }),
-            };
-            using var deleted = await http.SendAsync(delete, ct);
-            deleted.EnsureSuccessStatusCode();
-            total += ids.Count;
+            await sdk.DeleteTraceManyAsync(new DeleteTraceManyRequest { TraceIds = fresh }, ct);
         }
+
+        return sent.Count;
     }
 
-    /// <summary>Sets the base address and Basic auth header on a client.</summary>
+    /// <summary>Sets the base address and Basic auth header on the REST client.</summary>
     public static void Configure(HttpClient client, LangfuseOptions options)
     {
         if (!string.IsNullOrWhiteSpace(options.ApiUrl))
@@ -68,11 +76,5 @@ public sealed class LangfuseApi(HttpClient http) : ILangfuseApi
 
         var token = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{options.PublicKey}:{options.SecretKey}"));
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", token);
-    }
-
-    private async Task PostAsync<T>(string path, T body, CancellationToken ct)
-    {
-        using var response = await http.PostAsJsonAsync(path, body, ct);
-        response.EnsureSuccessStatusCode();
     }
 }
