@@ -360,6 +360,15 @@ public sealed class BookAdminServiceTests : IDisposable
         condition().Should().BeTrue();
     }
 
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 50 && !condition(); i++) await Task.Delay(10, Ct);
+        condition().Should().BeTrue();
+    }
+
+    private int StatusReads() =>
+        _extractor.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IBookExtractorClient.GetRenderPagesStatusAsync));
+
     private void TwoBooks()
     {
         var a = Book(1);
@@ -380,8 +389,7 @@ public sealed class BookAdminServiceTests : IDisposable
         _jobs.RenderAll.Should().NotBeNull();
 
         _clock.Advance(TimeSpan.FromSeconds(30));
-        await AdvanceUntilAsync(() => _jobs.RenderAll is { BooksDone: 1 } || _jobs.RenderAll is null);
-        _jobs.RenderAll!.BooksDone.Should().Be(1);
+        await WaitUntilAsync(() => _jobs.RenderAll is { BooksDone: 1 });
 
         await AdvanceUntilAsync(() => _jobs.RenderAll is null);
         _jobs.LastRenderAll!.Ok.Should().BeTrue();
@@ -398,12 +406,12 @@ public sealed class BookAdminServiceTests : IDisposable
         await Build().RenderAllAsync(1, Ct);
 
         _clock.Advance(TimeSpan.FromSeconds(29));
-        await Task.Delay(50, Ct);
-        await _extractor.DidNotReceive().GetRenderPagesStatusAsync(Arg.Any<CancellationToken>());
+        await Task.Delay(50, Ct); // negative check: nothing should happen, so a short real wait is all there is
+        StatusReads().Should().Be(0);
 
         _clock.Advance(TimeSpan.FromSeconds(1));
-        await Task.Delay(50, Ct);
-        await _extractor.Received(1).GetRenderPagesStatusAsync(Arg.Any<CancellationToken>());
+        await WaitUntilAsync(() => StatusReads() >= 1);
+        StatusReads().Should().Be(1);
     }
 
     [Fact]
@@ -444,10 +452,10 @@ public sealed class BookAdminServiceTests : IDisposable
 
         await Build().RenderAllAsync(1, Ct);
 
-        for (var i = 0; i < 2; i++)
+        for (var i = 1; i <= 2; i++)
         {
             _clock.Advance(TimeSpan.FromSeconds(30));
-            await Task.Delay(50, Ct);
+            await WaitUntilAsync(() => StatusReads() >= i);
         }
         _jobs.RenderAll.Should().NotBeNull();
 
@@ -471,8 +479,19 @@ public sealed class BookAdminServiceTests : IDisposable
         _extractor.ClearReceivedCalls();
 
         _clock.Advance(TimeSpan.FromSeconds(30));
-        await Task.Delay(50, Ct);
-        await _extractor.Received(1).GetRenderPagesStatusAsync(Arg.Any<CancellationToken>());
+        await WaitUntilAsync(() => StatusReads() >= 1);
+        StatusReads().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Adopt_skips_while_a_single_book_render_is_held()
+    {
+        _jobs.TryStart(1, BookAction.RenderPages).Should().BeTrue();
+        _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>()).Returns(RenderProgress(true, 0, 1));
+
+        await Build().AdoptRunningRenderAllAsync(Ct);
+
+        _jobs.RenderAll.Should().BeNull();
     }
 
     [Fact]

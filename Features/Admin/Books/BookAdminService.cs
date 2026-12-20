@@ -345,6 +345,8 @@ public sealed class BookAdminService(
     public async Task AdoptRunningRenderAllAsync(CancellationToken ct = default)
     {
         if (jobs.RenderAll is not null) return;
+        // The extractor's render status is shared: a single-book render also reports Running.
+        if (jobs.Snapshot().Values.Any(j => j.Action == BookAction.RenderPages)) return;
         RenderPagesStatus status;
         try
         {
@@ -360,6 +362,7 @@ public sealed class BookAdminService(
     }
 
     // Runs on its own, outliving any page; ends the held slot on every path.
+    // The loop outlives the scoped service, so it may only touch singletons (jobs, time, logger) and the extractor client.
     private async Task WatchRenderAllAsync()
     {
         try
