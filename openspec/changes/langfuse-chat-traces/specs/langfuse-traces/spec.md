@@ -1,12 +1,18 @@
 ## ADDED Requirements
 
 ### Requirement: One trace per question
-Each chat question and each eval turn SHALL produce one trace whose root span is named after the question, and every
-model call, tool call, embedding and app-made lookup of that question SHALL be a span inside it.
+Each chat question and each eval turn SHALL produce one trace, and every model call, tool call, embedding and app-made
+lookup of that question SHALL be a span inside it. The trace SHALL be named after the question when sensitive data is
+on, and `chat turn` / `eval turn` otherwise. Background work a question starts (conversation notes) SHALL NOT join that
+question's trace.
 
 #### Scenario: Blazor chat question
 - **WHEN** a player asks "Can a wizard cast Fireball as a bonus action?" in the chat
 - **THEN** one trace holds the model calls and tool calls of that answer, and its name is the question
+
+#### Scenario: Sensitive data off
+- **WHEN** `OpenTelemetry:AiSensitiveData` is off
+- **THEN** the trace is named `chat turn` and no span holds the question text
 
 #### Scenario: Eval turn
 - **WHEN** an eval case is run (console tool or Admin ▸ Eval)
