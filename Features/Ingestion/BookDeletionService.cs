@@ -2,6 +2,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
+using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.VectorStore;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
@@ -17,6 +18,7 @@ public sealed partial class BookDeletionService(
     IEntityVectorStore entityStore,
     IBm25CorpusStats bm25Stats,
     IOptions<EntityIngestionOptions> entityIngestionOptions,
+    LibraryListInvalidator library,
     ILogger<BookDeletionService> logger) : IBookDeletionService
 {
     public async Task<DeleteBookResult> DeleteBookAsync(int id, CancellationToken cancellationToken = default)
@@ -54,6 +56,7 @@ public sealed partial class BookDeletionService(
             File.Delete(record.FilePath);
 
         await tracker.DeleteAsync(id, cancellationToken);
+        library.Invalidate();
         LogBookDeleted(logger, record.DisplayName, id);
         return DeleteBookResult.Deleted;
     }

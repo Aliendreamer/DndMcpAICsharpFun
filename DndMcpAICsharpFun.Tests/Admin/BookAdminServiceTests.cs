@@ -63,7 +63,8 @@ public sealed class BookAdminServiceTests : IDisposable
         var coverage = new FivetoolsCoverageService(new Dictionary<DndMcpAICsharpFun.Domain.Entities.EntityType, EntityBackfillService>(), _dir);
         var fill = new EntityFieldFillService(loader, new CanonicalJsonWriter(), canonical, _dir);
         var registration = new BookRegistrationService(_tracker, new BookSourceRegistry(Path.Combine(_dir, "none.json")),
-            Options.Create(new IngestionOptions { BooksPath = _dir }), NullLogger<BookRegistrationService>.Instance);
+            Options.Create(new IngestionOptions { BooksPath = _dir }),
+            DndMcpAICsharpFun.Tests.Library.TestLibraryInvalidator.Create(_jobs), NullLogger<BookRegistrationService>.Instance);
         return new BookAdminService(
             _tracker, _jobs, _queue, _extractQueue, _applier, fill, loader,
             Substitute.For<IEntityVectorStore>(), new StructuredFactProjector(Substitute.For<IDbContextFactory<AppDbContext>>()),

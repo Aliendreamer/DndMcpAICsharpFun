@@ -48,11 +48,14 @@ public sealed class BookLibrary(
     IOptions<EntityIngestionOptions> entityIngestion,
     IFusionCache cache) : IBookLibrary
 {
+    /// <summary>The cache key of the library's book list.</summary>
+    public const string ListKey = "list";
+
     private static string? Text(JsonElement obj, string property) =>
         obj.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
     public async Task<IReadOnlyList<LibraryBook>> ListAsync(CancellationToken ct) =>
-        await CachedAsync("list", async () =>
+        await CachedAsync(ListKey, async () =>
         {
             var books = new List<LibraryBook>();
             foreach (var info in BookCatalog.All)

@@ -43,6 +43,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
             new BookSourceRegistry(TestPaths.RepoFile("5etools/books.json")));
         builder.Services.AddSingleton<ILogger<BookRegistrationService>>(
             NullLogger<BookRegistrationService>.Instance);
+        builder.Services.AddSingleton(DndMcpAICsharpFun.Tests.Library.TestLibraryInvalidator.Create());
         builder.Services.AddScoped<BookRegistrationService>();
         builder.Services.Configure<AdminOptions>(o => o.ApiKey = "test-key");
         Directory.CreateDirectory(_booksDir);
