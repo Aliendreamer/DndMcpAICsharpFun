@@ -95,7 +95,4 @@ Tools/ModelEval/reports/aieval/
 # Editor and local Claude Code files
 .idea/
 .claude/settings.local.json
-.claude/launch.json
-.claude/loop.md
-.claude/output-styles/
 .claude/scheduled_tasks.lock
