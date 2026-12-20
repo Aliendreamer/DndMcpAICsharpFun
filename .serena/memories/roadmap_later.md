@@ -350,8 +350,19 @@ chunks come from the extractor; the other 18 books still hold MinerU-made chunks
 every book (one at a time — the extractor runs one job at a time; ~1-2 min CPU + a short GPU embedding each, so warn
 the owner first), then a reference eval. Watch for books where the reader misses many headings (text runs glue).
 
-38. LANGFUSE MCP FOR CLAUDE CODE (owner, 2026-12-20): configure the Langfuse skill (`.claude/skills/langfuse`,
+38. ✅ DONE 2026-12-20 (archived `openspec/changes/archive/2026-12-20-langfuse-mcp-claude-code`): `.mcp.json` server
+`langfuse` whose `headersHelper` reads the keys from devinfra `config.conf` on each connect (dev only, owner's call;
+prod key handling later); read tools (list/get/query/render/load) allowed in `.claude/settings.json`, writes prompt.
+Live: getHealth OK (Langfuse 4.101.0), listScores returns run-91 `passed`/`outcome`. Original ask: LANGFUSE MCP FOR
+CLAUDE CODE (owner, 2026-12-20): configure the Langfuse skill (`.claude/skills/langfuse`,
 installed 2026-12-20 from github.com/langfuse/skills) and add the self-hosted Langfuse MCP server
 (`http://langfuse.pcc.localhost/api/public/mcp`, project `devinfra`, Basic auth with the project keys from devinfra
 `docker/config.conf`) to Claude Code, so traces, scores and datasets can be read from a session. Decide where the keys
 live (not in a committed file). Needs devinfra `obs` + `llmtrace` running.
+
+39. EVAL RUNS AS LANGFUSE V4 EXPERIMENTS (found 2026-12-20 while doing 38): the app's eval sink
+(`Features/Eval/LangfuseEvalSink.cs`) links each case to a dataset run `eval-<runId>` with `POST
+/api/public/dataset-run-items` (200 OK), but devinfra Langfuse is v4 `events_only`: `listDatasetRuns`/`getDatasetRun`
+are refused ("use the experiments tools") and `listExperiments` from 2026-12-20 returns nothing, so run 91 doesn't show
+as an experiment. Find the v4 way to record an experiment run (Langfuse docs / `getV4MigrationData`), then change the
+sink. Scores and dataset items already work.

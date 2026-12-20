@@ -22,7 +22,7 @@
 
 ## 4. Live check
 
-- [ ] 4.1 After the owner restarts Claude: `/mcp` shows `langfuse` connected; `getHealth` succeeds; `listScores` for a
+- [x] 4.1 After the owner restarts Claude: `/mcp` shows `langfuse` connected; `getHealth` succeeds; `listScores` for a
   run-91 trace returns `passed` and `outcome`; a read tool runs without a prompt and a write tool asks
 
 ## Workflow follow-up
