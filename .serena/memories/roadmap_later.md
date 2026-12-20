@@ -108,7 +108,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     Qwen should fit the owner's 8 GB card. Check the exact model and size first, then compare with the full-chain eval
     (dev-flow chat-model gate); ask the owner before the GPU run.
 
-4. LATER — FLAVOUR BUILDS FROM ONLINE (owner, 2026-12-11): themed character builds found on the web, e.g. a
+4. ✅ DONE (archived `2026-12-12-popular-builds` + `2026-12-15-hero-from-build`; owner confirmed 2026-12-20) — FLAVOUR BUILDS FROM ONLINE (owner, 2026-12-11): themed character builds found on the web, e.g. a
     swashbuckler. Owner wants (a) a BASE LIST of such builds to start from, and (b) a SYNC that finds new ones later.
     2026-12-11 owner: wants this plus ONE news page, but "we don't want to make the app too heavy". GPU busy (owner
     is training a model): no chat, eval or extraction runs until the owner says so.
@@ -124,7 +124,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     Popular builds ✅ BUILT 2026-12-12 (openspec `popular-builds`, commits 3a8a3e60..9d0643e9): `/builds` page, 19 seeded
     builds from `Data/popular-builds.json`, admin add/edit/delete; seeded slugs remembered in `SeededBuildSlugs` so
     admin deletes/renames stick (owner) — NEVER change a slug in the file. Left: chat/recommend_build don't use builds;
-    sources are approximate for a few builds; Kalashtar (ERLW) named in Bear-barian. Archive pending owner's "commit".
+    sources are approximate for a few builds; Kalashtar (ERLW) named in Bear-barian. Archived 2026-12-12.
 
 5. LATER — PRACTICE HEROES OUTSIDE CAMPAIGNS (owner, 2026-12-12): build a hero with no campaign, as an experiment,
     and take it to level 10 / 16 / 20 "to see how it looks". Today heroes live under a campaign
