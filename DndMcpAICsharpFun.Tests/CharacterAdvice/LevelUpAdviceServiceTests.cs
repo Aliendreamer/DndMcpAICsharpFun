@@ -24,6 +24,13 @@ namespace DndMcpAICsharpFun.Tests.CharacterAdvice;
 /// class name resolves to. All other queries (subclass/feat/spell option lookups) return empty,
 /// since option-filling is not what these tests exercise.
 /// </summary>
+file static class ClassEnvelope
+{
+    /// <summary>A stored class entity as the payload listing returns it.</summary>
+    public static EntityEnvelope Make(string id, string name, string book, string edition, int page, JsonElement fields) =>
+        new(id, EntityType.Class, name, book, edition, page, new FirstAppearance(book, edition, page), [], [], "", fields);
+}
+
 file sealed class FakeEntityRetrievalService : IEntityRetrievalService
 {
     public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) =>
@@ -36,14 +43,17 @@ file sealed class FakeEntityRetrievalService : IEntityRetrievalService
         EntitySearchQuery query, int cap, CancellationToken ct) =>
         Task.FromResult(new DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetResult(0, 0, []));
 
-    public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct)
+    public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) =>
+        throw new NotSupportedException("the class lookup is by name, not by embedding");
+
+    public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct)
     {
-        if (query.Type != EntityType.Class)
-            return Task.FromResult<IList<EntityDiagnosticResult>>([]);
+        if (query.Type != EntityType.Class || query.Name is null)
+            return Task.FromResult<IReadOnlyList<EntityEnvelope>>([]);
 
         // Echoes the queried class name back as the entity's Name, so every queried class is
         // "in the corpus" under the stricter exact-name-match grounding rule.
-        var className = query.QueryText;
+        var className = query.Name;
         var slug = className.ToLowerInvariant();
         using var doc = JsonDocument.Parse($$"""
             {
@@ -55,18 +65,8 @@ file sealed class FakeEntityRetrievalService : IEntityRetrievalService
               "subclassTitle": "Martial Archetype"
             }
             """);
-        var result = new EntityDiagnosticResult(
-            Id: $"phb14.class.{slug}",
-            Type: EntityType.Class,
-            Name: className,
-            SourceBook: "PHB",
-            Edition: "Edition2014",
-            Page: 72,
-            SettingTags: [],
-            PointId: $"point-{slug}",
-            Fields: doc.RootElement.Clone(),
-            Score: 1.0f);
-        return Task.FromResult<IList<EntityDiagnosticResult>>([result]);
+        return Task.FromResult<IReadOnlyList<EntityEnvelope>>(
+            [ClassEnvelope.Make($"phb14.class.{slug}", className, "PHB", "Edition2014", 72, doc.RootElement.Clone())]);
     }
 }
 
@@ -83,6 +83,9 @@ file sealed class FakeSpellListRetrievalService : IEntityRetrievalService
 
     public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) =>
         _inner.SearchDiagnosticAsync(query, ct);
+
+    public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct) =>
+        _inner.ListFullAsync(query, ct);
 
     public Task<EntitySetResult> ListAsync(EntitySearchQuery query, int cap, CancellationToken ct)
     {
@@ -112,11 +115,15 @@ file sealed class FakeWrongClassEntityRetrievalService : IEntityRetrievalService
         EntitySearchQuery query, int cap, CancellationToken ct) =>
         Task.FromResult(new DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetResult(0, 0, []));
 
-    public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct)
+    public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) =>
+        throw new NotSupportedException("the class lookup is by name, not by embedding");
+
+    public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct)
     {
         if (query.Type != EntityType.Class)
-            return Task.FromResult<IList<EntityDiagnosticResult>>([]);
+            return Task.FromResult<IReadOnlyList<EntityEnvelope>>([]);
 
+        // Answers Warlock whatever name was asked for, like a corpus that never holds the requested class.
         using var doc = JsonDocument.Parse("""
             {
               "hd": { "number": 1, "faces": 8 },
@@ -127,18 +134,8 @@ file sealed class FakeWrongClassEntityRetrievalService : IEntityRetrievalService
               "subclassTitle": "Otherworldly Patron"
             }
             """);
-        var result = new EntityDiagnosticResult(
-            Id: "phb14.class.warlock",
-            Type: EntityType.Class,
-            Name: "Warlock",
-            SourceBook: "PHB",
-            Edition: "2014",
-            Page: 106,
-            SettingTags: [],
-            PointId: "point-warlock",
-            Fields: doc.RootElement.Clone(),
-            Score: 1.0f);
-        return Task.FromResult<IList<EntityDiagnosticResult>>([result]);
+        return Task.FromResult<IReadOnlyList<EntityEnvelope>>(
+            [ClassEnvelope.Make("phb14.class.warlock", "Warlock", "PHB", "2014", 106, doc.RootElement.Clone())]);
     }
 }
 
@@ -165,12 +162,15 @@ file sealed class FakeMultiEditionClassRetrievalService : IEntityRetrievalServic
         EntitySearchQuery query, int cap, CancellationToken ct) =>
         Task.FromResult(new DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetResult(0, 0, []));
 
-    public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct)
-    {
-        if (query.Type != EntityType.Class)
-            return Task.FromResult<IList<EntityDiagnosticResult>>([]);
+    public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) =>
+        throw new NotSupportedException("the class lookup is by name, not by embedding");
 
-        var className = query.QueryText;
+    public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct)
+    {
+        if (query.Type != EntityType.Class || query.Name is null)
+            return Task.FromResult<IReadOnlyList<EntityEnvelope>>([]);
+
+        var className = query.Name;
         var slug = className.ToLowerInvariant();
 
         using var doc2024 = JsonDocument.Parse("""
@@ -191,33 +191,12 @@ file sealed class FakeMultiEditionClassRetrievalService : IEntityRetrievalServic
             }
             """);
 
-        var wrongEdition = new EntityDiagnosticResult(
-            Id: $"phb24.class.{slug}",
-            Type: EntityType.Class,
-            Name: className,
-            SourceBook: "PHB",
-            Edition: "Edition2024",
-            Page: 72,
-            SettingTags: [],
-            PointId: $"point-2024-{slug}",
-            Fields: doc2024.RootElement.Clone(),
-            Score: 1.0f);
-
-        var correctEdition = new EntityDiagnosticResult(
-            Id: $"phb14.class.{slug}",
-            Type: EntityType.Class,
-            Name: className,
-            SourceBook: "PHB",
-            Edition: "Edition2014",
-            Page: 72,
-            SettingTags: [],
-            PointId: $"point-2014-{slug}",
-            Fields: doc2014.RootElement.Clone(),
-            Score: 1.0f);
+        var wrongEdition = ClassEnvelope.Make($"phb24.class.{slug}", className, "PHB", "Edition2024", 72, doc2024.RootElement.Clone());
+        var correctEdition = ClassEnvelope.Make($"phb14.class.{slug}", className, "PHB", "Edition2014", 72, doc2014.RootElement.Clone());
 
         // Wrong edition listed FIRST: a service that just took FirstOrDefault(name match) without
         // filtering on edition would ground on the 2024 (d8) entity instead of the 2014 (d10) one.
-        return Task.FromResult<IList<EntityDiagnosticResult>>([wrongEdition, correctEdition]);
+        return Task.FromResult<IReadOnlyList<EntityEnvelope>>([wrongEdition, correctEdition]);
     }
 }
 
@@ -239,33 +218,27 @@ file sealed class FakeEditionEchoRetrievalService : IEntityRetrievalService
         EntitySearchQuery query, int cap, CancellationToken ct) =>
         Task.FromResult(new DndMcpAICsharpFun.Features.Retrieval.Entities.EntitySetResult(0, 0, []));
 
-    public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct)
+    public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) =>
+        throw new NotSupportedException("the class lookup is by name, not by embedding");
+
+    public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct)
     {
         Queries.Add(query);
-        if (query.Type != EntityType.Class)
-            return Task.FromResult<IList<EntityDiagnosticResult>>([]);
-        if (query.Edition == "Edition2024" && query.QueryText == "Artificer")
-            return Task.FromResult<IList<EntityDiagnosticResult>>([]);
+        if (query.Type != EntityType.Class || query.Name is null)
+            return Task.FromResult<IReadOnlyList<EntityEnvelope>>([]);
+        if (query.Edition == "Edition2024" && query.Name == "Artificer")
+            return Task.FromResult<IReadOnlyList<EntityEnvelope>>([]);
 
         using var doc = JsonDocument.Parse($$"""
             {
               "hd": { "number": 1, "faces": 10 },
-              "classFeatures": [ "Fighting Style|{{query.QueryText}}|PHB|1" ],
+              "classFeatures": [ "Fighting Style|{{query.Name}}|PHB|1" ],
               "subclassTitle": "Martial Archetype"
             }
             """);
-        var result = new EntityDiagnosticResult(
-            Id: $"x.class.{query.QueryText.ToLowerInvariant()}",
-            Type: EntityType.Class,
-            Name: query.QueryText,
-            SourceBook: query.Edition == "Edition2024" ? "PHB 2024" : "PHB",
-            Edition: query.Edition!,
-            Page: 1,
-            SettingTags: [],
-            PointId: "p",
-            Fields: doc.RootElement.Clone(),
-            Score: 1.0f);
-        return Task.FromResult<IList<EntityDiagnosticResult>>([result]);
+        return Task.FromResult<IReadOnlyList<EntityEnvelope>>(
+            [ClassEnvelope.Make($"x.class.{query.Name.ToLowerInvariant()}", query.Name,
+                query.Edition == "Edition2024" ? "PHB 2024" : "PHB", query.Edition!, 1, doc.RootElement.Clone())]);
     }
 }
 
@@ -297,7 +270,7 @@ public sealed class LevelUpAdviceServiceTests(PostgresFixture pg) : IAsyncLifeti
         var dbf = DbFactory();
         heroes = new HeroRepository(dbf, TimeProvider.System, pg.Gate);
         retrieval ??= new FakeEntityRetrievalService();
-        return new LevelUpAdviceService(heroes, retrieval, new LevelUpPlanner(), new EntityOptionProvider(retrieval),
+        return new LevelUpAdviceService(heroes, new LevelUpPlanner(), new EntityOptionProvider(retrieval),
             new DndMcpAICsharpFun.Tests.Resolution.MulticlassFixtures.FixtureClassData());
     }
 

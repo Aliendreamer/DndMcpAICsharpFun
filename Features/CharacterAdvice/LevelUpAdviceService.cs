@@ -21,7 +21,6 @@ namespace DndMcpAICsharpFun.Features.CharacterAdvice;
 /// </summary>
 public sealed class LevelUpAdviceService(
     HeroRepository heroes,
-    IEntityRetrievalService retrieval,
     LevelUpPlanner planner,
     EntityOptionProvider options,
     DndMcpAICsharpFun.Features.LevelUp.IClassDataSource? classData = null)
@@ -112,24 +111,8 @@ public sealed class LevelUpAdviceService(
 
         foreach (var (className, isDip) in candidateClasses)
         {
-            var classResults = await retrieval.SearchDiagnosticAsync(
-                new EntitySearchQuery(
-                    QueryText: className,
-                    Type: EntityType.Class,
-                    SourceBook: null,
-                    Edition: levelUpEdition,
-                    BookType: null,
-                    SettingTag: null,
-                    Keyword: null,
-                    CrNumericLte: null,
-                    CrNumericGte: null,
-                    SpellLevel: null,
-                    DamageType: null,
-                    TopK: 5),
-                ct);
-            var classEntity = classResults.FirstOrDefault(
-                r => string.Equals(r.Name, className, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(r.Edition, levelUpEdition, StringComparison.OrdinalIgnoreCase));
+            // The class by its exact name, type and edition (a payload filter, cached): no embedding is made.
+            var classEntity = await options.FindExactAsync(EntityType.Class, className, levelUpEdition, ct);
             if (classEntity is null)
             {
                 if (!isDip && campaignEdition == DndVersion.Edition2024)   // 2014 keeps its silent skip
@@ -151,24 +134,7 @@ public sealed class LevelUpAdviceService(
                     ?.Subclass;
                 if (!string.IsNullOrWhiteSpace(currentSubclass))
                 {
-                    var subclassResults = await retrieval.SearchDiagnosticAsync(
-                        new EntitySearchQuery(
-                            QueryText: currentSubclass,
-                            Type: EntityType.Subclass,
-                            SourceBook: null,
-                            Edition: levelUpEdition,
-                            BookType: null,
-                            SettingTag: null,
-                            Keyword: null,
-                            CrNumericLte: null,
-                            CrNumericGte: null,
-                            SpellLevel: null,
-                            DamageType: null,
-                            TopK: 5),
-                        ct);
-                    var subclassEntity = subclassResults.FirstOrDefault(
-                        r => string.Equals(r.Name, currentSubclass, StringComparison.OrdinalIgnoreCase)
-                            && string.Equals(r.Edition, levelUpEdition, StringComparison.OrdinalIgnoreCase));
+                    var subclassEntity = await options.FindExactAsync(EntityType.Subclass, currentSubclass, levelUpEdition, ct);
                     currentSubclassFields = subclassEntity?.Fields.Deserialize<SubclassFields>(JsonOpts);
                 }
             }

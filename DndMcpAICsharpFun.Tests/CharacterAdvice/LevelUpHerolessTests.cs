@@ -26,14 +26,17 @@ public sealed class LevelUpHerolessTests
         public Task<EntitySetResult> ListAsync(EntitySearchQuery query, int cap, CancellationToken ct) =>
             Task.FromResult(new EntitySetResult(0, 0, []));
 
-        public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct)
+        public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) =>
+            throw new NotSupportedException("the class lookup is by name, not by embedding");
+
+        public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct)
         {
-            if (query.Type != EntityType.Class)
-                return Task.FromResult<IList<EntityDiagnosticResult>>([]);
-            ClassQueries.Add(query.QueryText);
+            if (query.Type != EntityType.Class || query.Name is null)
+                return Task.FromResult<IReadOnlyList<EntityEnvelope>>([]);
+            ClassQueries.Add(query.Name);
             // Barbarian is also "in the corpus", so a leaked dip would be grounded rather than silently skipped.
-            if (query.QueryText is not ("Fighter" or "Barbarian"))
-                return Task.FromResult<IList<EntityDiagnosticResult>>([]);
+            if (query.Name is not ("Fighter" or "Barbarian"))
+                return Task.FromResult<IReadOnlyList<EntityEnvelope>>([]);
             using var doc = JsonDocument.Parse("""
                 {
                   "hd": { "number": 1, "faces": 10 },
@@ -45,10 +48,11 @@ public sealed class LevelUpHerolessTests
                   "subclassTitle": "Martial Archetype"
                 }
                 """);
-            var result = new EntityDiagnosticResult(
-                "phb14.class.fighter", EntityType.Class, query.QueryText, "PHB", query.Edition ?? "Edition2014", 72,
-                [], "point-fighter", doc.RootElement.Clone(), 1.0f);
-            return Task.FromResult<IList<EntityDiagnosticResult>>([result]);
+            var edition = query.Edition ?? "Edition2014";
+            var result = new EntityEnvelope(
+                "phb14.class.fighter", EntityType.Class, query.Name, "PHB", edition, 72,
+                new FirstAppearance("PHB", edition, 72), [], [], "", doc.RootElement.Clone());
+            return Task.FromResult<IReadOnlyList<EntityEnvelope>>([result]);
         }
     }
 
@@ -57,7 +61,7 @@ public sealed class LevelUpHerolessTests
     private static LevelUpAdviceService Service(FighterRetrieval retrieval)
     {
         return new LevelUpAdviceService(
-            new HeroRepository(null!, TimeProvider.System, null!), retrieval, new LevelUpPlanner(), new EntityOptionProvider(retrieval));
+            new HeroRepository(null!, TimeProvider.System, null!), new LevelUpPlanner(), new EntityOptionProvider(retrieval));
     }
 
     [Fact]

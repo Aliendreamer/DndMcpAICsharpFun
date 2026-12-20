@@ -126,7 +126,6 @@ public sealed class DndChatServiceTests : IDisposable
         var retrieval = search ?? Substitute.For<IEntityRetrievalService>();
         return new DndMcpAICsharpFun.Features.CharacterAdvice.LevelUpAdviceService(
             new DndMcpAICsharpFun.Features.Campaigns.HeroRepository(new NoOpDbFactory(), TimeProvider.System, NoOpAccess.Gate),
-            retrieval,
             new DndMcpAICsharpFun.Features.CharacterAdvice.LevelUpPlanner(),
             new DndMcpAICsharpFun.Features.CharacterAdvice.EntityOptionProvider(retrieval));
     }

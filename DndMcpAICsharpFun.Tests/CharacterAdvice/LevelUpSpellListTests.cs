@@ -30,15 +30,19 @@ public sealed class LevelUpSpellListTests
             return Task.FromResult(new EntitySetResult(1, 1, [row]));
         }
 
-        public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct)
+        public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) =>
+            throw new NotSupportedException("the class lookup is by name, not by embedding");
+
+        public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct)
         {
-            if (query.Type != EntityType.Class)
-                return Task.FromResult<IList<EntityDiagnosticResult>>([]);
+            if (query.Type != EntityType.Class || query.Name is null)
+                return Task.FromResult<IReadOnlyList<EntityEnvelope>>([]);
             using var doc = JsonDocument.Parse("""{"hd":{"number":1,"faces":8}}""");
-            var result = new EntityDiagnosticResult(
-                "phb14.class.x", EntityType.Class, query.QueryText, "PHB", query.Edition ?? "Edition2014", 1,
-                [], "point-x", doc.RootElement.Clone(), 1.0f);
-            return Task.FromResult<IList<EntityDiagnosticResult>>([result]);
+            var edition = query.Edition ?? "Edition2014";
+            var result = new EntityEnvelope(
+                "phb14.class.x", EntityType.Class, query.Name, "PHB", edition, 1,
+                new FirstAppearance("PHB", edition, 1), [], [], "", doc.RootElement.Clone());
+            return Task.FromResult<IReadOnlyList<EntityEnvelope>>([result]);
         }
     }
 
@@ -49,7 +53,7 @@ public sealed class LevelUpSpellListTests
     {
         var retrieval = new ListRecordingRetrieval();
         var service = new LevelUpAdviceService(
-            new HeroRepository(null!, TimeProvider.System, null!), retrieval, new LevelUpPlanner(), new EntityOptionProvider(retrieval));
+            new HeroRepository(null!, TimeProvider.System, null!), new LevelUpPlanner(), new EntityOptionProvider(retrieval));
 
         var advice = await service.PlanForClassAsync(
             cls, level, subclass, DndVersion.Edition2014, null, considerDip: false, TestContext.Current.CancellationToken);

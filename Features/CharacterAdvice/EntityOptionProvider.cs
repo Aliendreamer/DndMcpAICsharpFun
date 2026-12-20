@@ -4,6 +4,8 @@ using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 
+using ZiggyCreatures.Caching.Fusion;
+
 namespace DndMcpAICsharpFun.Features.CharacterAdvice;
 
 /// <summary>
@@ -11,8 +13,14 @@ namespace DndMcpAICsharpFun.Features.CharacterAdvice;
 /// every option returned is a real entity with provenance, never invented. Subclass and class
 /// spell menus are complete; the feat menu is a top-K sample (see <see cref="TopK"/>).
 /// </summary>
-public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
+public sealed class EntityOptionProvider(IEntityRetrievalService retrieval, IFusionCache? cache = null)
 {
+    /// <summary>The named FusionCache holding the option listings; <see cref="LevelUpOptionsInvalidator"/> clears it.</summary>
+    public const string CacheName = "level-up-options";
+
+    /// <summary>The tag every cached listing carries, so one call drops them all.</summary>
+    public const string CacheTag = "level-up-options";
+    private static readonly FusionCacheEntryOptions ListOptions = new(TimeSpan.FromHours(1));
     private const int TopK = 25;
     private const int ListCap = 200;
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
@@ -37,7 +45,7 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
             SpellLevel: null,
             DamageType: null,
             TopK: TopK);
-        var listed = await retrieval.ListAsync(query, ListCap, ct);
+        var listed = await ListCachedAsync(query, ListCap, ct);
         var entities = await retrieval.GetByIdsAsync([.. listed.Rows.Select(r => r.Id)], ct);
 
         return entities.Values
@@ -49,6 +57,57 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
             .DistinctBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
             .Select(e => new CitedOption(e.Id, e.Name, e.SourceBook))
             .ToList();
+    }
+
+    /// <summary>
+    /// The entity of that exact name, type and edition by a payload filter (no embedding). A name typed in another case
+    /// ("ranger") is tried once more in title case, and then found by comparing ignoring case over the type's whole
+    /// listing. Of several books' entries the player's handbook wins. Null when there is none.
+    /// </summary>
+    public async Task<EntityEnvelope?> FindExactAsync(EntityType type, string name, string edition, CancellationToken ct)
+    {
+        var trimmed = name.Trim();
+        if (trimmed.Length == 0) return null;
+        var baseQuery = new EntitySearchQuery(
+            QueryText: trimmed, Type: type, SourceBook: null, Edition: edition, BookType: null, SettingTag: null,
+            Keyword: null, CrNumericLte: null, CrNumericGte: null, SpellLevel: null, DamageType: null, TopK: 5);
+        foreach (var candidate in new[] { trimmed, TitleCase(trimmed) }.Distinct(StringComparer.Ordinal))
+        {
+            var rows = await ListFullCachedAsync(baseQuery with { QueryText = candidate, Name = candidate }, ct);
+            if (Pick(rows) is { } hit) return hit;
+        }
+        // No payload field holds a lower-cased name, so a name in any other case is found in the type's whole listing.
+        return Pick(await ListFullCachedAsync(baseQuery, ct));
+
+        EntityEnvelope? Pick(IReadOnlyList<EntityEnvelope> rows) => rows
+            .Where(r => r.Type == type
+                && string.Equals(r.Name.Trim(), trimmed, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(r.Edition, edition, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(r => r.Id.StartsWith("phb", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(r => r.Id, StringComparer.Ordinal)
+            .FirstOrDefault();
+    }
+
+    private static string TitleCase(string s) => string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Select(w => char.ToUpperInvariant(w[0]) + w[1..].ToLowerInvariant()));
+
+    private Task<EntitySetResult> ListCachedAsync(EntitySearchQuery query, int cap, CancellationToken ct) =>
+        CachedAsync($"set:{cap}:{JsonSerializer.Serialize(query, JsonOpts)}",
+            token => retrieval.ListAsync(query, cap, token), set => set.Rows.Count > 0, ct);
+
+    private Task<IReadOnlyList<EntityEnvelope>> ListFullCachedAsync(EntitySearchQuery query, CancellationToken ct) =>
+        CachedAsync($"full:{JsonSerializer.Serialize(query, JsonOpts)}",
+            token => retrieval.ListFullAsync(query, token), rows => rows.Count > 0, ct);
+
+    /// <summary>A read once an hour per key. Only a non-empty result is kept, so a book that arrives later shows at once.
+    /// Without a cache (tests that build the provider directly) every call reads.</summary>
+    private async Task<T> CachedAsync<T>(string key, Func<CancellationToken, Task<T>> load, Func<T, bool> hasData, CancellationToken ct)
+    {
+        if (cache is null) return await load(ct);
+        if (await cache.TryGetAsync<T>(key, token: ct) is { HasValue: true } hit) return hit.Value;
+        var loaded = await load(ct);
+        if (hasData(loaded)) await cache.SetAsync(key, loaded, ListOptions, tags: [CacheTag], token: ct);
+        return loaded;
     }
 
     /// <summary>One feat of the edition with its structured category ("O" origin, "G" general, "FS" fighting style, "EB"
@@ -64,7 +123,7 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
         var query = new EntitySearchQuery(
             QueryText: "feat", Type: EntityType.Feat, SourceBook: null, Edition: edition, BookType: null, SettingTag: null,
             Keyword: null, CrNumericLte: null, CrNumericGte: null, SpellLevel: null, DamageType: null, TopK: ListCap);
-        var envelopes = await retrieval.ListFullAsync(query, ct);
+        var envelopes = await ListFullCachedAsync(query, ct);
         return [.. envelopes
             .Where(e => e.Type == EntityType.Feat && string.Equals(e.Edition, edition, StringComparison.OrdinalIgnoreCase))
             .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
@@ -181,7 +240,7 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval)
             DamageType: null,
             TopK: TopK,
             CastableByClass: className);
-        var allowed = await retrieval.ListAsync(listQuery, ListCap, ct);
+        var allowed = await ListCachedAsync(listQuery, ListCap, ct);
 
         var classList = allowed.Rows
             .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
