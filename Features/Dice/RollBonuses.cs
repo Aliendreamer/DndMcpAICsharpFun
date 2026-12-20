@@ -55,7 +55,8 @@ public static class RollBonuses
     /// is a save, a skill or an ability check; null = not known, which makes those rolls "unknown" when the hero is attuned to
     /// anything.</param>
     public static RollBonus For(
-        CharacterSheet sheet, DndVersion edition, RollPurpose purpose, WeaponInfo? weapon, IReadOnlyList<ItemBonus>? items = null)
+        CharacterSheet sheet, DndVersion edition, RollPurpose purpose, WeaponInfo? weapon, IReadOnlyList<ItemBonus>? items = null,
+        AuraSource? aura = null, bool? oneWeaponInHand = null)
     {
         // Without the item data an attuned item may add to the roll (Cloak of Protection, Luckstone): unknown, not a wrong number.
         if (purpose.Kind is RollPurposeKind.Save or RollPurposeKind.Skill or RollPurposeKind.Ability
@@ -64,12 +65,12 @@ public static class RollBonuses
         return purpose.Kind switch
         {
             RollPurposeKind.Skill => WithItems(SkillBonus(sheet, purpose.Name), items, i => i.Check),
-            RollPurposeKind.Save => WithItems(SaveBonus(sheet, edition, purpose.Name), items, i => i.Save),
+            RollPurposeKind.Save => WithItems(SaveBonus(sheet, edition, purpose.Name, aura), items, i => i.Save),
             RollPurposeKind.Ability => WithItems(AbilityCheck(sheet, purpose.Name, edition), items, i => i.Check),
             RollPurposeKind.Initiative => new RollBonus(sheet.Initiative, [Signed("Initiative", sheet.Initiative)]),
             RollPurposeKind.SpellAttack => SpellAttack(sheet),
             RollPurposeKind.WeaponAttack => WeaponAttack(sheet, weapon),
-            RollPurposeKind.WeaponDamage => WeaponDamage(sheet, weapon),
+            RollPurposeKind.WeaponDamage => WeaponDamage(sheet, weapon, oneWeaponInHand),
             _ => Unknown,
         };
     }
@@ -126,9 +127,6 @@ public static class RollBonuses
         return new RollBonus(total, parts);
     }
 
-    // Things that change a save, an attack or damage that these rules do not count yet. When a hero has one, the bonus
-    // is "unknown" rather than a wrong number (never guess). Matched by the start of the name: "Aura of Protection (10 ft)".
-    private static readonly string[] UncountedSaveFeatures = ["Aura of Protection"];
     // The Rogue's level 15 feature: Wisdom saves; in 2024 Wisdom and Charisma saves.
     private const string SlipperyMind = "Slippery Mind";
     // Proficiency in every save: the Monk's level 14 feature in 2014 and 2024.
@@ -145,6 +143,13 @@ public static class RollBonuses
     private const string Archery = "Archery";
     private const int ArcheryBonus = 2;
     private const string Dueling = "Dueling";
+    private const int DuelingBonus = 2;
+    private const int AuraMinimum = 1;
+
+    /// <summary>Whether the hero has Dueling and the weapon is a melee weapon that is not two-handed: the only damage
+    /// roll that asks whether the other hand is free.</summary>
+    public static bool AsksDueling(CharacterSheet sheet, WeaponInfo? weapon) =>
+        weapon is { Ranged: false, TwoHanded: false } && HasFeature(sheet, Dueling);
 
     private static bool StartsWithAny(IEnumerable<string> names, string[] prefixes) =>
         names.Any(n => prefixes.Any(p => n.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
@@ -167,11 +172,11 @@ public static class RollBonuses
         return new RollBonus(total, parts);
     }
 
-    private static RollBonus SaveBonus(CharacterSheet sheet, DndVersion edition, string? name)
+    private static RollBonus SaveBonus(CharacterSheet sheet, DndVersion edition, string? name, AuraSource? aura)
     {
         if (!TryAbility(name, out var ability))
             return Unknown;
-        if (StartsWithAny(sheet.Features.Select(f => f.Name), UncountedSaveFeatures))
+        if (aura is { ChaMod: null })
             return Unknown;
         var profs = SavingThrowProficiencies.For(sheet.Class);
         if (profs is null || !TryResilientSaves(sheet, out var resilient))
@@ -185,6 +190,12 @@ public static class RollBonuses
         {
             total += sheet.ProficiencyBonus;
             parts.Add(Signed("Proficiency", sheet.ProficiencyBonus));
+        }
+        if (aura?.ChaMod is { } cha)
+        {
+            var bonus = Math.Max(AuraMinimum, cha);
+            total += bonus;
+            parts.Add(Signed($"Aura ({aura.PaladinName})", bonus));
         }
         return new RollBonus(total, parts);
     }
@@ -259,15 +270,21 @@ public static class RollBonuses
         return new RollBonus(total, parts);
     }
 
-    private static RollBonus WeaponDamage(CharacterSheet sheet, WeaponInfo? weapon)
+    private static RollBonus WeaponDamage(CharacterSheet sheet, WeaponInfo? weapon, bool? oneWeaponInHand)
     {
-        // Dueling's +2 depends on what the other hand holds, which the sheet does not say.
-        if (weapon is null || !weapon.Ranged && HasFeature(sheet, Dueling))
+        // Dueling's +2 depends on what the other hand holds: the player's answer, or unknown when it was not given.
+        var asksDueling = AsksDueling(sheet, weapon);
+        if (weapon is null || asksDueling && oneWeaponInHand is null)
             return Unknown;
         var ability = WeaponAbility(sheet, weapon);
         var parts = new List<string> { AbilityPart(sheet, ability) };
         var total = Mod(sheet, ability);
         AddMagic(weapon, parts, ref total);
+        if (asksDueling && oneWeaponInHand == true)
+        {
+            total += DuelingBonus;
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"+{DuelingBonus} {Dueling}"));
+        }
         return new RollBonus(total, parts);
     }
 

@@ -28,6 +28,7 @@ public sealed partial class WeaponLookup(
     private const int ListCap = 0;
     private const string FinesseCode = "F";
     private const string AmmunitionCode = "A";
+    private const string TwoHandedCode = "2H";
     private const string RangedWeaponType = "R";
     private const string Phb2014 = "PHB";
     private const string Phb2024 = "XPHB";
@@ -39,7 +40,7 @@ public sealed partial class WeaponLookup(
     /// <summary>One way a weapon is written: its words and the weapon.</summary>
     private sealed record Alias(string[] Words, WeaponInfo Weapon);
 
-    private static string Key(DndVersion edition) => $"dice:weapons:{edition}:v2";
+    private static string Key(DndVersion edition) => $"dice:weapons:{edition}:v3";
 
     /// <summary>The weapons the equipment names, in the order they are named, each once. Unknown text gives nothing.</summary>
     public async Task<IReadOnlyList<WeaponInfo>> ForEquipmentAsync(
@@ -136,7 +137,8 @@ public sealed partial class WeaponLookup(
             ? "Martial" : "Simple";
         var codes = Codes(f);
         var ranged = codes.Contains(AmmunitionCode) || string.Equals(Text(f, "type"), RangedWeaponType, StringComparison.OrdinalIgnoreCase);
-        return new WeaponInfo(NaturalOrder(e.Name), category, damage.Trim(), codes.Contains(FinesseCode), ranged);
+        return new WeaponInfo(NaturalOrder(e.Name), category, damage.Trim(), codes.Contains(FinesseCode), ranged,
+            TwoHanded: codes.Contains(TwoHandedCode));
     }
 
     // "Crossbow, light" is "Light Crossbow"; any "X, Y" name is "Y X".

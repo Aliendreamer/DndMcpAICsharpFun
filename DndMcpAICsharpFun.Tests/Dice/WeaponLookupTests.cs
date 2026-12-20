@@ -120,6 +120,17 @@ public sealed class WeaponLookupTests
     }
 
     [Fact]
+    public async Task A_two_handed_code_sets_TwoHanded_plain_or_tagged()
+    {
+        var store = Store();
+        store.Add("Greatsword", Ed, """{"type":"M","weaponCategory":"martial","dmg1":"2d6","property":["H","2H|XPHB"]}""");
+        var found = await Find(Lookup(store), "Greatsword", "Longsword", "Light crossbow");
+        found.Single(w => w.Name == "Greatsword").TwoHanded.Should().BeTrue();
+        found.Single(w => w.Name == "Light Crossbow").TwoHanded.Should().BeTrue();
+        found.Single(w => w.Name == "Longsword").TwoHanded.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Shortbow_is_ranged_and_a_thrown_melee_weapon_is_not()
     {
         var found = await Find(Lookup(Store()), "Shortbow", "Handaxe");

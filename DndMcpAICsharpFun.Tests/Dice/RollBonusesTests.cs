@@ -289,15 +289,85 @@ public sealed class RollBonusesTests
         RollBonuses.For(s, DndVersion.Edition2014, Attack("Longbow"), w).Value.Should().Be(3);
     }
 
-    [Theory]
-    [InlineData("Aura of Protection")]
-    [InlineData("Resilient")]
-    public void A_save_feature_the_app_does_not_count_makes_saves_unknown(string feature)
+    [Fact]
+    public void A_save_feature_the_app_does_not_count_makes_saves_unknown()
     {
         var s = Sheet();
-        s.Features.Add(new CharacterFeature { Name = feature });
+        s.Features.Add(new CharacterFeature { Name = "Resilient" });
         var save = RollBonuses.For(s, DndVersion.Edition2014, new RollPurpose(RollPurposeKind.Save, "Wisdom"), null);
         save.Value.Should().BeNull();
+    }
+
+    private static readonly RollPurpose WisSave = new(RollPurposeKind.Save, "Wisdom");
+
+    [Fact]
+    public void Save_adds_aura_part()
+    {
+        var s = Sheet(); // Rogue: no Wisdom save proficiency, Wisdom 10
+        var b = RollBonuses.For(s, DndVersion.Edition2014, WisSave, null, aura: new AuraSource("Sir Pal", 3));
+        b.Value.Should().Be(3);
+        b.Parts.Should().Contain(p => p.StartsWith("Aura (Sir Pal)") && p.EndsWith("+3"));
+    }
+
+    [Fact]
+    public void Paladin_save_is_known_without_aura_input()
+    {
+        var s = Sheet(5, "Paladin");
+        s.Features.Add(new CharacterFeature { Name = "Aura of Protection" });
+        RollBonuses.For(s, DndVersion.Edition2014, WisSave, null).Value.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Save_with_unreadable_aura_is_unknown() =>
+        RollBonuses.For(Sheet(), DndVersion.Edition2014, WisSave, null, aura: new AuraSource("Sir Pal", null)).Value.Should().BeNull();
+
+    private static readonly RollPurpose LongswordDamage = new(RollPurposeKind.WeaponDamage, "Longsword");
+
+    private static CharacterSheet Duelist()
+    {
+        var s = Sheet();
+        s.Strength = 16;
+        s.Features.Add(new CharacterFeature { Name = "Dueling" });
+        return s;
+    }
+
+    [Fact]
+    public void Dueling_ticked_adds_two()
+    {
+        var sword = new WeaponInfo("Longsword", "Martial", "1d8", false, false);
+        var b = RollBonuses.For(Duelist(), DndVersion.Edition2014, LongswordDamage, sword, oneWeaponInHand: true);
+        b.Value.Should().Be(5);
+        b.Parts.Should().Contain("+2 Dueling");
+    }
+
+    [Fact]
+    public void Dueling_unticked_adds_nothing_and_is_known()
+    {
+        var sword = new WeaponInfo("Longsword", "Martial", "1d8", false, false);
+        var b = RollBonuses.For(Duelist(), DndVersion.Edition2014, LongswordDamage, sword, oneWeaponInHand: false);
+        b.Value.Should().Be(3);
+        b.Parts.Should().NotContain("+2 Dueling");
+    }
+
+    [Fact]
+    public void Dueling_flag_is_ignored_for_two_handed_and_ranged()
+    {
+        var great = new WeaponInfo("Greatsword", "Martial", "2d6", false, false, TwoHanded: true);
+        var bow = new WeaponInfo("Longbow", "Martial", "1d8", false, true, TwoHanded: true);
+        RollBonuses.For(Duelist(), DndVersion.Edition2014, LongswordDamage, great).Value.Should().Be(3);
+        RollBonuses.For(Duelist(), DndVersion.Edition2014, LongswordDamage, great, oneWeaponInHand: true).Value.Should().Be(3);
+        RollBonuses.For(Duelist(), DndVersion.Edition2014, LongswordDamage, bow, oneWeaponInHand: true).Value.Should().Be(3);
+    }
+
+    [Fact]
+    public void AsksDueling_only_for_one_handed_melee()
+    {
+        var sword = new WeaponInfo("Longsword", "Martial", "1d8", false, false);
+        RollBonuses.AsksDueling(Duelist(), sword).Should().BeTrue();
+        RollBonuses.AsksDueling(Duelist(), sword with { TwoHanded = true }).Should().BeFalse();
+        RollBonuses.AsksDueling(Duelist(), sword with { Ranged = true }).Should().BeFalse();
+        RollBonuses.AsksDueling(Duelist(), null).Should().BeFalse();
+        RollBonuses.AsksDueling(Sheet(), sword).Should().BeFalse();
     }
 
     [Fact]
@@ -429,7 +499,7 @@ public sealed class RollBonusesTests
     }
 
     [Fact]
-    public void Dueling_makes_melee_damage_unknown_but_not_ranged_damage()
+    public void Dueling_without_an_answer_makes_melee_damage_unknown_but_not_ranged_damage()
     {
         var s = Sheet();
         s.Features.Add(new CharacterFeature { Name = "Dueling" });
