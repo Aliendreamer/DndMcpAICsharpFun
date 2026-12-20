@@ -60,6 +60,9 @@ public sealed class AuraPanelTests(PostgresFixture pg) : IAsyncLifetime
         return (c, paladin, own, other);
     }
 
+    private static AngleSharp.Dom.IElement MiraSwitch(IRenderedComponent<AuraPanel> cut) =>
+        cut.FindAll("li.aura-row").Single(r => r.QuerySelector(".aura-name")!.TextContent == "Mira").QuerySelector("input[type=checkbox]")!;
+
     private static string[] Switches(IRenderedComponent<AuraPanel> cut) =>
         [.. cut.FindAll("label.aura-switch").Select(l => l.TextContent.Trim())];
 
@@ -128,13 +131,15 @@ public sealed class AuraPanelTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, CampaignRole.Owner);
 
-        var row = cut.FindAll("li.aura-row").Single(r => r.QuerySelector(".aura-name")!.TextContent == "Mira");
-        row.QuerySelector("input[type=checkbox]")!.Change(true);
+        MiraSwitch(cut).Change(true);
 
-        cut.WaitForAssertion(async () =>
-            (await Auras().ForCampaignAsync(c, Ct)).Should().ContainKey(own).WhoseValue.InAura.Should().BeTrue(), TimeSpan.FromSeconds(10));
-        cut.WaitForAssertion(() => cut.FindAll("li.aura-row").Single(r => r.QuerySelector(".aura-name")!.TextContent == "Mira")
-            .QuerySelector("input[type=checkbox]")!.HasAttribute("checked").Should().BeTrue());
+        // The panel is done when the switch is free again and shows the saved state.
+        cut.WaitForAssertion(() =>
+        {
+            MiraSwitch(cut).HasAttribute("disabled").Should().BeFalse();
+            MiraSwitch(cut).HasAttribute("checked").Should().BeTrue();
+        }, TimeSpan.FromSeconds(10));
+        (await Auras().ForCampaignAsync(c, Ct)).Should().ContainKey(own).WhoseValue.InAura.Should().BeTrue();
     }
 
     [Fact]
@@ -144,12 +149,17 @@ public sealed class AuraPanelTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, CampaignRole.Owner);
 
-        var row = cut.FindAll("li.aura-row").Single(r => r.QuerySelector(".aura-name")!.TextContent == "Mira");
-        row.QuerySelector("input[type=checkbox]")!.Change(true);
+        MiraSwitch(cut).Change(true);
 
-        cut.WaitForAssertion(() => cut.Find("p.error").TextContent.Should().Be(AuraPanelRules.RefusedText), TimeSpan.FromSeconds(10));
-        cut.FindAll("li.aura-row").Single(r => r.QuerySelector(".aura-name")!.TextContent == "Mira")
-            .QuerySelector("input[type=checkbox]")!.HasAttribute("checked").Should().BeFalse();
+        // Done when the switch is free again and the refusal is told.
+        cut.WaitForAssertion(() =>
+        {
+            MiraSwitch(cut).HasAttribute("disabled").Should().BeFalse();
+            cut.Find("p.error").TextContent.Should().Be(AuraPanelRules.RefusedText);
+        }, TimeSpan.FromSeconds(10));
+        // bUnit re-reads the markup on every render, so it cannot show that the page makes a new element (the @key epoch)
+        // to drop the clicked tick; that part is checked by hand in a browser. Here: the saved (unticked) state is shown.
+        MiraSwitch(cut).HasAttribute("checked").Should().BeFalse();
         (await Auras().ForCampaignAsync(c, Ct)).Should().NotContainKey(own);
     }
 

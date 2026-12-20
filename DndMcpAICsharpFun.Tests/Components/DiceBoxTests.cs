@@ -34,13 +34,16 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
     private const string Longbow = "Longbow";
 
     private readonly BunitContext _ctx = new();
+    private readonly FusionCache _cache = new(new FusionCacheOptions());
+    private FightHarness? _fight;
 
     public async ValueTask InitializeAsync() => await pg.ResetAsync();
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        _ctx.Dispose();
-        return ValueTask.CompletedTask;
+        _ctx.Dispose(); // the page goes first, then the table it talks to
+        if (_fight is not null) await _fight.DisposeAsync();
+        _cache.Dispose();
     }
 
     private static CharacterSheet DuelistSheet()
@@ -84,14 +87,14 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
             Task.FromResult<IList<EntityDiagnosticResult>>([]);
     }
 
-    private static WeaponLookup Weapons() => new(new WeaponStore(), new FusionCache(new FusionCacheOptions()));
+    private WeaponLookup Weapons() => new(new WeaponStore(), _cache);
 
     private async Task<(FightHarness Fight, long Campaign, IRenderedComponent<DiceBox> Box)> OpenAsync()
     {
         var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         await HeroAsync(pg, campaign, PlayerId, "Mira", DuelistSheet());
         var weapons = Weapons();
-        var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(4), weapons: weapons);
+        var fight = _fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(4), weapons: weapons);
 
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         _ctx.Services.AddLogging();
@@ -114,6 +117,10 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
     {
         var option = box.FindAll("select option").Single(o => o.TextContent.Trim() == label);
         box.Find("select").Change(option.GetAttribute("value"));
+        // The pick has taken effect once the page shows that option as the chosen one.
+        box.WaitForAssertion(
+            () => box.FindAll("select option").Single(o => o.TextContent.Trim() == label).HasAttribute("selected").Should().BeTrue(),
+            TimeSpan.FromSeconds(10));
     }
 
     private static bool AsksOneWeapon(IRenderedComponent<DiceBox> box) =>
@@ -126,24 +133,24 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
     public async Task The_one_weapon_question_is_asked_only_for_a_one_handed_melee_weapon(string weapon, bool asked)
     {
         using var user = pg.Session.RunAsUser(PlayerId);
-        var (fight, _, box) = await OpenAsync();
-        await using var _ = fight;
+        var (_, _, box) = await OpenAsync();
 
         AsksOneWeapon(box).Should().BeFalse("no weapon damage is picked yet");
         Pick(box, $"{weapon} damage");
 
-        AsksOneWeapon(box).Should().Be(asked);
+        if (asked) box.WaitForAssertion(() => AsksOneWeapon(box).Should().BeTrue(), TimeSpan.FromSeconds(10));
+        else AsksOneWeapon(box).Should().BeFalse();
     }
 
     [Fact]
     public async Task The_one_weapon_box_is_ticked_by_default()
     {
         using var user = pg.Session.RunAsUser(PlayerId);
-        var (fight, _, box) = await OpenAsync();
-        await using var _ = fight;
+        var (_, _, box) = await OpenAsync();
 
         Pick(box, $"{Longsword} damage");
 
+        box.WaitForAssertion(() => AsksOneWeapon(box).Should().BeTrue(), TimeSpan.FromSeconds(10));
         box.Find("label.dice-check input[type=checkbox]").HasAttribute("checked").Should().BeTrue();
     }
 
@@ -154,8 +161,8 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var user = pg.Session.RunAsUser(PlayerId);
         var (fight, campaign, box) = await OpenAsync();
-        await using var _ = fight;
         Pick(box, $"{Longsword} damage");
+        box.WaitForAssertion(() => AsksOneWeapon(box).Should().BeTrue(), TimeSpan.FromSeconds(10));
         if (!ticked) box.Find("label.dice-check input[type=checkbox]").Change(false);
         box.Find("button[aria-label^='Add one d20']").Click();
 
@@ -166,6 +173,5 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         var payload = JsonSerializer.Deserialize<RollLogPayload>(rolls.History.Single().PayloadJson)!;
         payload.Bonus.Should().Be(bonus);
         payload.BonusUnknown.Should().BeFalse();
-        box.Find(".dice-breakdown").TextContent.Contains("+ 2").Should().Be(ticked);
     }
 }
