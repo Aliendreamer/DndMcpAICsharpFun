@@ -91,7 +91,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 2. APP REDESIGN (owner, started 2026-12-10): keep OUR theme (no new colours), sidebar layout. Three parts:
     (1) ✅ DONE 2026-12-11 library + in-app book reader (archived `book-library-reader`). (2) ✅ DONE
     2026-12-11 formatted answers + monster/spell/item cards (archived `chat-answer-cards`; live with real questions).
-    Parked: no cards for monsters inside build_encounter results; scan errors in book text show on cards (2014
+    Parked: ✅ 2026-12-20 cards for monsters inside build_encounter results (`leftovers-dec20b`); scan errors in book text show on cards (2014
     Goblin Shortbow). (3) Campaign + Hero pages ✅ DONE 2026-12-11 (archived `campaign-hero-pages`, with the chat
     scroll and phone input fixes). Game table + Scratchpad ✅ DONE 2026-12-11 (archived `game-table-scratchpad`: fight first, tabbed
     dice/encounter/log, one-tap dice, add-to-fight on request, party once, numbered copies, monster AC, campaign
@@ -99,10 +99,10 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     Review page: owner said it was fine; only fixed 2026-12-11 (7927d20e): click the page image for full size, no
     sideways scroll on a phone. **REDESIGN FINISHED. NEXT: nothing queued — ask the owner.**
     Detour ✅ DONE 2026-12-11 (archived `level-up-spell-lists`): level-up and build advice offer only spells the class
-    can learn; the subclass is asked for once, from the full list. Left in the planner: slow (embedding searches);
+    can learn; the subclass is asked for once, from the full list. ✅ 2026-12-20 planner speed: exact lookups without embedding + cached options, 13.8 s → 0.4 s (`leftovers-dec20b`; the feat choice still ranks with one embedding);
     ✅ 2026-12-20 duplicate feats (fixed 12-11/12) and Warlock Mystic Arcanum pick (`small-leftovers-dec20`);
-    "Beast Master Companions" is stored as a Ranger subclass (data noise).
-    Small leftovers of (1): identical-looking rows in entry search; ✅ 2026-12-20 a new book shows in the library at once (`small-leftovers-dec20`).
+    ✅ 2026-12-20 "Beast Master Companions" is now a Rule via a new `type` override (`leftovers-dec20b`).
+    Small leftovers of (1): ✅ 2026-12-20 entry search rows show their page (`leftovers-dec20b`); ✅ 2026-12-20 a new book shows in the library at once (`small-leftovers-dec20`).
 
 3. LATER — TRY THE NEW QWEN AS CHAT MODEL (owner, 2026-12-11): mistral (`ministral-3-text:8b`) stays for now; a newer
     Qwen should fit the owner's 8 GB card. Check the exact model and size first, then compare with the full-chain eval
