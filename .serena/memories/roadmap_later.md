@@ -88,7 +88,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 
 1. ✅ DONE 2026-12-02 — chat source chips per answer, saved with it, BookPagePanel page reader; book titles fixed (archive: chat-source-pages)
 
-2. APP REDESIGN (owner, started 2026-12-10): keep OUR theme (no new colours), sidebar layout. Three parts:
+2. ✅ DONE (closed 2026-12-21; all three parts and leftovers shipped) — APP REDESIGN (owner, started 2026-12-10): keep OUR theme (no new colours), sidebar layout. Three parts:
     (1) ✅ DONE 2026-12-11 library + in-app book reader (archived `book-library-reader`). (2) ✅ DONE
     2026-12-11 formatted answers + monster/spell/item cards (archived `chat-answer-cards`; live with real questions).
     Parked: ✅ 2026-12-20 cards for monsters inside build_encounter results (`leftovers-dec20b`); scan errors in book text show on cards (2014
