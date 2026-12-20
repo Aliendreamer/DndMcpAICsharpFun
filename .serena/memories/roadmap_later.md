@@ -346,3 +346,9 @@ Other open follow-ups at that time: ~~monster lore paragraph not attached to Mon
 chunks come from the extractor; the other 18 books still hold MinerU-made chunks. Run Admin ▸ Books "Ingest text" for
 every book (one at a time — the extractor runs one job at a time; ~1-2 min CPU + a short GPU embedding each, so warn
 the owner first), then a reference eval. Watch for books where the reader misses many headings (text runs glue).
+
+38. LANGFUSE MCP FOR CLAUDE CODE (owner, 2026-12-20): configure the Langfuse skill (`.claude/skills/langfuse`,
+installed 2026-12-20 from github.com/langfuse/skills) and add the self-hosted Langfuse MCP server
+(`http://langfuse.pcc.localhost/api/public/mcp`, project `devinfra`, Basic auth with the project keys from devinfra
+`docker/config.conf`) to Claude Code, so traces, scores and datasets can be read from a session. Decide where the keys
+live (not in a committed file). Needs devinfra `obs` + `llmtrace` running.
