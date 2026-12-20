@@ -70,12 +70,6 @@ file sealed class FakeEntityRetrievalService : IEntityRetrievalService
     }
 }
 
-/// <summary>
-/// Always returns a "Warlock" class entity regardless of the query — simulates the corpus
-/// containing some class but never the one actually requested (e.g. Barbarian/Fighter absent).
-/// Used to prove the exact-name-match-or-skip fix: the wrong-named candidate must never be
-/// silently used to ground advice.
-/// </summary>
 /// <summary>The canned class lookup of <see cref="FakeEntityRetrievalService"/>, plus a warlock spell list
 /// with one spell per level 1 to 9, filtered by the query's spell level like the real list.</summary>
 file sealed class FakeSpellListRetrievalService : IEntityRetrievalService
@@ -100,6 +94,12 @@ file sealed class FakeSpellListRetrievalService : IEntityRetrievalService
     }
 }
 
+/// <summary>
+/// Always returns a "Warlock" class entity regardless of the query — simulates the corpus
+/// containing some class but never the one actually requested (e.g. Barbarian/Fighter absent).
+/// Used to prove the exact-name-match-or-skip fix: the wrong-named candidate must never be
+/// silently used to ground advice.
+/// </summary>
 file sealed class FakeWrongClassEntityRetrievalService : IEntityRetrievalService
 {
     public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) =>

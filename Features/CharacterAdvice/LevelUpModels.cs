@@ -28,7 +28,9 @@ public enum OpenChoiceKind { AbilityScoreOrFeat, Subclass, Spells, ClassSpecific
 
 /// <summary>An open decision the level unlocks, plus its real cited options. For ClassSpecific
 /// (invocations/metamagic/etc.) Options may be empty — the choice is surfaced, not optimized.</summary>
-public sealed record OpenChoice(OpenChoiceKind Kind, string Label, IReadOnlyList<CitedOption> Options, string? Key = null);
+public sealed record OpenChoice(OpenChoiceKind Kind, string Label, IReadOnlyList<CitedOption> Options,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Key = null);
 
 public sealed record FeatureGain(string Name, string Source);
 

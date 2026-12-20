@@ -100,6 +100,13 @@ public class LevelUpPlannerTests
     }
 
     [Fact]
+    public void OpenChoice_without_key_serializes_no_key_property()
+    {
+        var json = JsonSerializer.Serialize(new OpenChoice(OpenChoiceKind.Spells, "New level-2 spells", []));
+        json.Should().NotContainEquivalentOf("\"key\"");
+    }
+
+    [Fact]
     public void Planner_warlock_14_to_15_has_arcanum_choice()
     {
         var sheet = new CharacterSheet { Constitution = 14 };
