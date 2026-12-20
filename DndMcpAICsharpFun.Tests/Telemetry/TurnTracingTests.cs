@@ -118,6 +118,50 @@ public sealed class TurnTracingTests : IDisposable
     }
 
     [Fact]
+    public void Experiment_attributes_on_root_and_children()
+    {
+        var experiment = new ExperimentContext("eval-41", "eval-41 · reference · m", "ds1", "ref.x");
+        using var turn = TurnTracing.StartTurn("eval turn", "q", new TraceGrouping("eval-41", "7", ["eval"], experiment), true);
+        using var child = Other.StartActivity("child");
+        var rootId = turn!.Activity.SpanId.ToHexString();
+        turn.RootSpanId.Should().Be(rootId);
+        foreach (var span in new[] { turn.Activity, child! })
+        {
+            span.GetTagItem("langfuse.experiment.id").Should().Be("eval-41");
+            span.GetTagItem("langfuse.experiment.name").Should().Be("eval-41 · reference · m");
+            span.GetTagItem("langfuse.experiment.dataset.id").Should().Be("ds1");
+            span.GetTagItem("langfuse.experiment.item.id").Should().Be("ref.x");
+            span.GetTagItem("langfuse.experiment.item.root_observation_id").Should().Be(rootId);
+        }
+    }
+
+    [Fact]
+    public void No_experiment_attributes_without_context()
+    {
+        using var turn = TurnTracing.StartTurn("chat turn", "q", TurnTracing.Chat(5, DateTimeOffset.UtcNow), true);
+        using var child = Other.StartActivity("child");
+        foreach (var span in new[] { turn!.Activity, child! })
+            span.TagObjects.Select(t => t.Key).Should().NotContain(k => k.StartsWith("langfuse.experiment"));
+    }
+
+    [Fact]
+    public void Root_io_setters_write_root_only()
+    {
+        using var turn = TurnTracing.StartTurn("eval turn", "q", Group("s"), true);
+        using var before = Other.StartActivity("before");
+        turn!.SetInput("q");
+        turn.SetOutput("a");
+        turn.SetExpectedOutput("e");
+        using var after = Other.StartActivity("after");
+        turn.Activity.GetTagItem("langfuse.observation.input").Should().Be("q");
+        turn.Activity.GetTagItem("langfuse.observation.output").Should().Be("a");
+        turn.Activity.GetTagItem("langfuse.experiment.item.expected_output").Should().Be("e");
+        foreach (var span in new[] { before!, after! })
+            span.TagObjects.Select(t => t.Key).Should().NotContain(
+                ["langfuse.observation.input", "langfuse.observation.output", "langfuse.experiment.item.expected_output"]);
+    }
+
+    [Fact]
     public void Chat_grouping_is_user_and_utc_day()
     {
         var g = TurnTracing.Chat(7, DateTimeOffset.Parse("2026-12-21T23:30:00Z"));

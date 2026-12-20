@@ -4,7 +4,10 @@ using System.Globalization;
 namespace DndMcpAICsharpFun.Infrastructure.Telemetry;
 
 /// <summary>How Langfuse groups a trace: the session, the user and the tags.</summary>
-public sealed record TraceGrouping(string SessionId, string UserId, IReadOnlyList<string> Tags);
+public sealed record TraceGrouping(string SessionId, string UserId, IReadOnlyList<string> Tags, ExperimentContext? Experiment = null);
+
+/// <summary>The Langfuse v4 experiment an eval turn belongs to: the run, its dataset and the dataset item (the case).</summary>
+public sealed record ExperimentContext(string Id, string Name, string DatasetId, string ItemId);
 
 /// <summary>
 /// One trace per question. <see cref="StartTurn"/> opens a new root span on the AI source and keeps its grouping in an
@@ -17,6 +20,14 @@ public static class TurnTracing
     public const string TagsKey = "langfuse.trace.tags";
     public const string TraceNameKey = "langfuse.trace.name";
     public const string ObservationTypeKey = "langfuse.observation.type";
+    public const string ExperimentIdKey = "langfuse.experiment.id";
+    public const string ExperimentNameKey = "langfuse.experiment.name";
+    public const string ExperimentDatasetIdKey = "langfuse.experiment.dataset.id";
+    public const string ExperimentItemIdKey = "langfuse.experiment.item.id";
+    public const string ExperimentItemRootKey = "langfuse.experiment.item.root_observation_id";
+    public const string ExperimentItemExpectedOutputKey = "langfuse.experiment.item.expected_output";
+    public const string ObservationInputKey = "langfuse.observation.input";
+    public const string ObservationOutputKey = "langfuse.observation.output";
 
     private const int MaxNameLength = 200;
     private static readonly ActivitySource Source = new(AiTelemetry.SourceName);
@@ -49,6 +60,7 @@ public static class TurnTracing
     {
         var outer = Activity.Current;
         Activity.Current = null;
+        CurrentGrouping.Value = null; // a new turn must not be stamped with an outer turn's grouping
         var activity = Source.StartActivity(spanName, ActivityKind.Internal, parentContext: default);
         if (activity is null)
         {
@@ -62,8 +74,8 @@ public static class TurnTracing
         var name = includeText && trimmed.Length > 0 ? trimmed : spanName;
         activity.SetTag(TraceNameKey, name);
         activity.SetTag(ObservationTypeKey, "chain");
-        Stamp(activity, grouping, name);
         CurrentGrouping.Value = (activity, grouping, name);
+        Stamp(activity, grouping, name);
         return new TurnScope(activity, outer);
     }
 
@@ -73,6 +85,19 @@ public static class TurnTracing
         if (activity.GetTagItem(SessionKey) is null) activity.SetTag(SessionKey, grouping.SessionId);
         if (activity.GetTagItem(UserKey) is null) activity.SetTag(UserKey, grouping.UserId);
         if (activity.GetTagItem(TagsKey) is null) activity.SetTag(TagsKey, grouping.Tags.ToArray());
+        if (grouping.Experiment is { } experiment && CurrentGrouping.Value is { } held)
+        {
+            SetIfAbsent(activity, ExperimentIdKey, experiment.Id);
+            SetIfAbsent(activity, ExperimentNameKey, experiment.Name);
+            SetIfAbsent(activity, ExperimentDatasetIdKey, experiment.DatasetId);
+            SetIfAbsent(activity, ExperimentItemIdKey, experiment.ItemId);
+            SetIfAbsent(activity, ExperimentItemRootKey, held.Root.SpanId.ToHexString());
+        }
+    }
+
+    private static void SetIfAbsent(Activity activity, string key, string value)
+    {
+        if (activity.GetTagItem(key) is null) activity.SetTag(key, value);
     }
 }
 
@@ -83,7 +108,19 @@ public sealed class TurnScope(Activity activity, Activity? outer) : IDisposable
 
     public ActivityTraceId TraceId => Activity.TraceId;
 
+    /// <summary>The root span's id in hex, the id Langfuse's experiment item points at.</summary>
+    public string RootSpanId => Activity.SpanId.ToHexString();
+
     public void SetStatus(ActivityStatusCode code) => Activity.SetStatus(code);
+
+    /// <summary>Root span only: the question, as the experiment item's input.</summary>
+    public void SetInput(string text) => Activity.SetTag(TurnTracing.ObservationInputKey, text);
+
+    /// <summary>Root span only: the answer, as the experiment item's output.</summary>
+    public void SetOutput(string text) => Activity.SetTag(TurnTracing.ObservationOutputKey, text);
+
+    /// <summary>Root span only: the case's expected answer.</summary>
+    public void SetExpectedOutput(string text) => Activity.SetTag(TurnTracing.ExperimentItemExpectedOutputKey, text);
 
     public void Dispose()
     {
