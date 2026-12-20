@@ -161,6 +161,9 @@ public sealed class BookAdminService(
         if (action == BookAction.RenderPages && BooksAdminEndpoints.ExtractorPdfPath(record, ingestionOptions.Value.BooksPath) is null)
             return new BookActionResult(false, "The book has no PDF file on disk.");
 
+        if (action == BookAction.RenderPages && jobs.RenderAll is not null)
+            return new BookActionResult(false, "Rendering all pages is running; try again when it ends.");
+
         if (!jobs.TryStart(bookId, action))
             return new BookActionResult(false, "Another action is already running for this book.");
 
@@ -299,6 +302,9 @@ public sealed class BookAdminService(
     public async Task<BookActionResult> RenderAllAsync(long actingUserId, CancellationToken ct = default)
     {
         if (!await ActorActiveAsync(actingUserId, ct)) return InactiveActor;
+        // The extractor runs one render job at a time, so a single-book render and Render all cannot overlap.
+        if (jobs.Snapshot().Values.Any(j => j.Action == BookAction.RenderPages))
+            return new BookActionResult(false, "A book's page render is running; try again when it ends.");
         if (!jobs.TryStartRenderAll()) return new BookActionResult(false, "Rendering is already running.");
         var watching = false;
         try
@@ -321,7 +327,7 @@ public sealed class BookAdminService(
                 var status = await extractor.StartRenderPagesAsync(paths, ct);
                 jobs.ReportRenderAll(status.BooksDone, status.BooksTotal, status.CurrentBook);
                 watching = true;
-                _ = WatchRenderAllAsync();
+                _ = WatchRenderAllAsync(status.StartedAt);
                 return new BookActionResult(true, $"Rendering pages for {paths.Count} books.");
             }
             catch (HttpRequestException ex)
@@ -358,12 +364,12 @@ public sealed class BookAdminService(
         }
         if (!status.Running || !jobs.TryStartRenderAll()) return;
         jobs.ReportRenderAll(status.BooksDone, status.BooksTotal, status.CurrentBook);
-        _ = WatchRenderAllAsync();
+        _ = WatchRenderAllAsync(status.StartedAt);
     }
 
     // Runs on its own, outliving any page; ends the held slot on every path.
     // The loop outlives the scoped service, so it may only touch singletons (jobs, time, logger) and the extractor client.
-    private async Task WatchRenderAllAsync()
+    private async Task WatchRenderAllAsync(double? startedAt)
     {
         try
         {
@@ -376,7 +382,7 @@ public sealed class BookAdminService(
                 {
                     status = await extractor.GetRenderPagesStatusAsync(CancellationToken.None);
                 }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or Polly.Timeout.TimeoutRejectedException)
                 {
                     failures++;
                     logger.LogWarning(ex, "Render all: status read {Count} of {Max} failed", failures, MaxRenderAllPollFailures);
@@ -390,6 +396,12 @@ public sealed class BookAdminService(
                 {
                     jobs.ReportRenderAll(status.BooksDone, status.BooksTotal, status.CurrentBook);
                     continue;
+                }
+                // A restarted extractor reports a fresh, idle status; that is not a finished run.
+                if (startedAt is not null && status.StartedAt != startedAt)
+                {
+                    jobs.EndRenderAll(false, "The book extractor restarted; rendering stopped.");
+                    return;
                 }
                 jobs.EndRenderAll(status.Failed == 0,
                     $"Rendered {status.Rendered}, skipped {status.Skipped}, failed {status.Failed}.");

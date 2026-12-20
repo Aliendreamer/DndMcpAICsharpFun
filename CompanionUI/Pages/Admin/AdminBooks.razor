@@ -24,7 +24,7 @@
     <div class="admin-toolbar">
         <h1>Books</h1>
         <div class="builds-actions">
-            <button type="button" class="btn btn--ghost" disabled="@(Jobs.RenderAll is not null || _loadError is not null)" @onclick="RenderAllAsync">Render all pages</button>
+            <button type="button" class="btn btn--ghost" disabled="@(Jobs.RenderAll is not null || _renderAllStarting || _loadError is not null)" @onclick="RenderAllAsync">Render all pages</button>
             <button type="button" class="btn btn--primary" disabled="@(_loadError is not null)" @onclick="OpenRegister">Register book</button>
         </div>
     </div>
@@ -116,6 +116,7 @@
                                     <div class="builds-actions">
                                         @foreach (var a in BooksTabModel.ActionsFor(row))
                                         {
+                                            if (a == BookAction.RenderPages && Jobs.RenderAll is not null) continue;
                                             <button type="button" class="btn btn--ghost" @onclick="() => RunAsync(row, a)">@BooksTabModel.Label(a)</button>
                                         }
                                         @if (row.Running is null)
@@ -265,6 +266,7 @@
 
     private RenderAllState? _seenRenderAll;
     private bool _adoptTried;
+    private bool _renderAllStarting;
 
     private string? _toast;
     private ToastKind _toastKind;
@@ -295,6 +297,7 @@
         _edition = BookEditionFilter.TryParse(EditionParam, out var edition) ? edition : null;
         _page = Math.Max(1, PageParam);
         await ReloadAsync();
+        StateHasChanged(); // show the table before the extractor is asked
         await AdoptRenderAllOnceAsync();
     }
 
@@ -569,7 +572,8 @@
 
     private async Task RenderAllAsync()
     {
-        if (Jobs.RenderAll is not null) return;
+        if (Jobs.RenderAll is not null || _renderAllStarting) return;
+        _renderAllStarting = true;
         try
         {
             var result = await Books.RenderAllAsync(await ActingUserIdAsync());
@@ -579,6 +583,10 @@
         {
             Log.LogWarning(ex, "Rendering all pages failed");
             ShowToast("Rendering pages failed unexpectedly.", ToastKind.Error);
+        }
+        finally
+        {
+            _renderAllStarting = false;
         }
     }
 

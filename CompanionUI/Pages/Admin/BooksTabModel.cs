@@ -58,6 +58,8 @@ public static class BooksTabModel
     {
         if (row.Running is { } job)
         {
+            var bareNote = job.Done == 0 && job.Total == 0 && !string.IsNullOrWhiteSpace(job.Note);
+            if (bareNote) return $"Running: {Label(job.Action)} - {job.Note}";
             var progress = job.Total > 0 ? $"{job.Done}/{job.Total}" : job.Done.ToString(CultureInfo.InvariantCulture);
             var note = string.IsNullOrWhiteSpace(job.Note) ? "" : $" - {job.Note}";
             return $"Running: {Label(job.Action)} ({progress}){note}";

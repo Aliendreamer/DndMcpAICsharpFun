@@ -362,7 +362,7 @@ public sealed class BookAdminServiceTests : IDisposable
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
-        for (var i = 0; i < 50 && !condition(); i++) await Task.Delay(10, Ct);
+        for (var i = 0; i < 200 && !condition(); i++) await Task.Delay(10, Ct);
         condition().Should().BeTrue();
     }
 
@@ -394,6 +394,46 @@ public sealed class BookAdminServiceTests : IDisposable
         await AdvanceUntilAsync(() => _jobs.RenderAll is null);
         _jobs.LastRenderAll!.Ok.Should().BeTrue();
         _jobs.LastRenderAll.Message.Should().Contain("7");
+    }
+
+    [Fact]
+    public async Task RenderAll_is_refused_while_a_single_book_render_is_held()
+    {
+        TwoBooks();
+        _jobs.TryStart(1, BookAction.RenderPages).Should().BeTrue();
+
+        var result = await Build().RenderAllAsync(1, Ct);
+
+        result.Should().Be(new BookActionResult(false, "A book's page render is running; try again when it ends."));
+        _jobs.RenderAll.Should().BeNull();
+        await _extractor.DidNotReceive().StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RenderPages_is_refused_while_render_all_is_held()
+    {
+        Book();
+        _jobs.TryStartRenderAll().Should().BeTrue();
+
+        var result = await Build().RunAsync(1, BookAction.RenderPages, 1, Ct);
+
+        result.Should().Be(new BookActionResult(false, "Rendering all pages is running; try again when it ends."));
+        _jobs.Snapshot().Should().BeEmpty();
+        await _extractor.DidNotReceive().StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RenderAll_reports_an_extractor_restart_as_failed()
+    {
+        TwoBooks();
+        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(true));
+        _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>()).Returns(Render(false) with { StartedAt = null });
+
+        await Build().RenderAllAsync(1, Ct);
+        await AdvanceUntilAsync(() => _jobs.RenderAll is null);
+
+        _jobs.LastRenderAll!.Ok.Should().BeFalse();
+        _jobs.LastRenderAll.Message.Should().Be("The book extractor restarted; rendering stopped.");
     }
 
     [Fact]

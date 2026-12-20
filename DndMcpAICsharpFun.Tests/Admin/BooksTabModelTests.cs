@@ -66,6 +66,9 @@ public sealed class BooksTabModelTests
         var running = new BookJobState(BookAction.RenderPages, DateTimeOffset.UnixEpoch, 12, 0, "PHB");
         BooksTabModel.StateText(Row(running: running)).Should().Be("Running: Render pages (12) - PHB");
 
+        var noCount = new BookJobState(BookAction.IngestText, DateTimeOffset.UnixEpoch, 0, 0, "Reading PDF");
+        BooksTabModel.StateText(Row(running: noCount)).Should().Be("Running: Ingest text - Reading PDF");
+
         var withTotal = new BookJobState(BookAction.IngestText, DateTimeOffset.UnixEpoch, 5, 20, null);
         BooksTabModel.StateText(Row(running: withTotal)).Should().Be("Running: Ingest text (5/20)");
     }
