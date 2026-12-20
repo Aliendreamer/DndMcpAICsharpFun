@@ -13,7 +13,7 @@ public sealed class IngestionQueueWorkerTests
         var orchestrator = Substitute.For<IBlockIngestionOrchestrator>();
         // Signal the moment the worker dispatches, instead of racing a fixed Task.Delay (COR-08).
         var dispatched = new TaskCompletionSource();
-        orchestrator.IngestBlocksAsync(42, Arg.Any<CancellationToken>())
+        orchestrator.IngestBlocksAsync(42, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
             .Returns(_ => { dispatched.TrySetResult(); return Task.CompletedTask; });
         var services = new ServiceCollection();
         services.AddSingleton(orchestrator);
@@ -35,7 +35,7 @@ public sealed class IngestionQueueWorkerTests
         try { await run; } catch (OperationCanceledException) { }
         await worker.StopAsync(CancellationToken.None);
 
-        await orchestrator.Received(1).IngestBlocksAsync(42, Arg.Any<CancellationToken>());
+        await orchestrator.Received(1).IngestBlocksAsync(42, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>());
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public sealed class IngestionQueueWorkerTests
         var orchestrator = Substitute.For<IBlockIngestionOrchestrator>();
         var dispatched = new TaskCompletionSource();
         var completionGate = new TaskCompletionSource();
-        orchestrator.IngestBlocksAsync(42, Arg.Any<CancellationToken>())
+        orchestrator.IngestBlocksAsync(42, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
             .Returns(_ => { dispatched.TrySetResult(); return completionGate.Task; });
 
         var services = new ServiceCollection();
@@ -79,7 +79,7 @@ public sealed class IngestionQueueWorkerTests
     {
         var orchestrator = Substitute.For<IBlockIngestionOrchestrator>();
         var dispatched = new TaskCompletionSource();
-        orchestrator.IngestBlocksAsync(42, Arg.Any<CancellationToken>())
+        orchestrator.IngestBlocksAsync(42, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
             .Returns(_ => { dispatched.TrySetResult(); return Task.CompletedTask; });
 
         var services = new ServiceCollection();

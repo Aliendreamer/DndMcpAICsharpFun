@@ -27,7 +27,7 @@ public sealed partial class BlockIngestionOrchestrator(
     private const int MaxBlockChars = 800;
     private const int SplitOverlapChars = 100;
 
-    public async Task IngestBlocksAsync(int recordId, CancellationToken cancellationToken = default)
+    public async Task IngestBlocksAsync(int recordId, CancellationToken cancellationToken = default, IProgress<BookJobProgress>? progress = null)
     {
         var record = await tracker.GetByIdAsync(recordId, cancellationToken);
         if (record is null)
@@ -45,6 +45,7 @@ public sealed partial class BlockIngestionOrchestrator(
                 : record.FileHash;
             await tracker.MarkHashAsync(recordId, hash, cancellationToken);
 
+            progress?.Report(new BookJobProgress(0, 0, "reading PDF"));
             var extraction = await blockExtractor.ExtractBlocksAsync(record.FilePath, cancellationToken);
 
             var bookmarks = bookmarkReader.ReadBookmarks(record.FilePath);
@@ -118,6 +119,7 @@ public sealed partial class BlockIngestionOrchestrator(
                     .ToList();
                 await vectorStore.UpsertBlocksAsync(points, cancellationToken);
                 LogBatch(logger, i + batch.Count, chunks.Count, recordId);
+                progress?.Report(new BookJobProgress(i + batch.Count, chunks.Count, null));
             }
 
             await tracker.MarkJsonIngestedAsync(recordId, chunks.Count, cancellationToken);

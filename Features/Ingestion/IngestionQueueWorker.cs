@@ -56,7 +56,7 @@ public sealed partial class IngestionQueueWorker(
                 {
                     case IngestionWorkType.IngestBlocks:
                         var blockOrchestrator = scope.ServiceProvider.GetRequiredService<IBlockIngestionOrchestrator>();
-                        await blockOrchestrator.IngestBlocksAsync(item.BookId, stoppingToken);
+                        await blockOrchestrator.IngestBlocksAsync(item.BookId, stoppingToken, new BookJobProgressReporter(jobs, item.BookId));
                         // The block orchestrator records its own failures (MarkFailedAsync) and returns normally,
                         // so the outcome is read back from the book's status rather than inferred from an exception.
                         var ingestTracker = scope.ServiceProvider.GetRequiredService<IIngestionTracker>();

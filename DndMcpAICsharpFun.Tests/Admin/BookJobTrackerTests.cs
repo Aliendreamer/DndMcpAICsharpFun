@@ -129,7 +129,7 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
     {
         var id = await NewBookAsync();
         var orchestrator = Substitute.For<IBlockIngestionOrchestrator>();
-        orchestrator.IngestBlocksAsync(id, Arg.Any<CancellationToken>())
+        orchestrator.IngestBlocksAsync(id, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
             .Returns(_ => Task.FromException(new InvalidOperationException("parse exploded")));
         var services = new ServiceCollection();
         services.AddSingleton<IDbContextFactory<DndMcpAICsharpFun.Infrastructure.Persistence.AppDbContext>>(new TestDb(pg));
@@ -163,7 +163,7 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
     {
         var id = await NewBookAsync();
         var orchestrator = Substitute.For<IBlockIngestionOrchestrator>();
-        orchestrator.IngestBlocksAsync(id, Arg.Any<CancellationToken>()).Returns(async _ =>
+        orchestrator.IngestBlocksAsync(id, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>()).Returns(async _ =>
         {
             // What BlockIngestionOrchestrator does on failure: mark the record Failed and return normally.
             await using var db = pg.NewContext();
@@ -197,7 +197,7 @@ public sealed class BookJobTrackerTests(PostgresFixture pg) : IAsyncLifetime
         var id = await NewBookAsync();
         var started = new TaskCompletionSource();
         var orchestrator = Substitute.For<IBlockIngestionOrchestrator>();
-        orchestrator.IngestBlocksAsync(id, Arg.Any<CancellationToken>()).Returns(async ci =>
+        orchestrator.IngestBlocksAsync(id, Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>()).Returns(async ci =>
         {
             started.TrySetResult();
             await Task.Delay(Timeout.Infinite, ci.Arg<CancellationToken>());

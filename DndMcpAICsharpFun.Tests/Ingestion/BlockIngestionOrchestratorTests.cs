@@ -1,3 +1,5 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Embedding;
 using DndMcpAICsharpFun.Features.Ingestion;
@@ -154,6 +156,60 @@ public sealed class BlockIngestionOrchestratorTests
         // Ingested via the fallback (not marked failed with the old bookmark error).
         await tracker.Received(1).MarkJsonIngestedAsync(bookId, Arg.Is<int>(n => n >= 1), Arg.Any<CancellationToken>());
         await tracker.DidNotReceive().MarkFailedAsync(bookId, Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task IngestBlocksAsync_reports_reading_then_chunks()
+    {
+        const int bookId = 42;
+        var record = new IngestionRecord
+        {
+            Id = bookId, FilePath = "/books/x.pdf", FileName = "x.pdf", FileHash = "hash42",
+            DisplayName = "No-Bookmark Book", Version = "5e",
+        };
+        var tracker = Substitute.For<IIngestionTracker>();
+        tracker.GetByIdAsync(bookId, Arg.Any<CancellationToken>()).Returns(record);
+
+        var blocks = new List<PdfBlock> { new(new string('a', 60), PageNumber: 1, Order: 1) };
+        var headings = new List<PdfStructureItem> { new("section_header", "Monsters", 1, 1) };
+        var blockExtractor = Substitute.For<IPdfBlockExtractor>();
+        blockExtractor.ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new PdfExtraction(blocks, headings)));
+        var bookmarkReader = Substitute.For<IPdfBookmarkReader>();
+        bookmarkReader.ReadBookmarks(Arg.Any<string>()).Returns(new List<PdfBookmark>());
+        var embedding = Substitute.For<IEmbeddingService>();
+        embedding.EmbedAsync(Arg.Any<IList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult<IList<float[]>>(
+                ((IList<string>)ci[0]).Select(_ => new float[] { 0.1f }).ToList()));
+        var bm25Stats = Substitute.For<IBm25CorpusStats>();
+        bm25Stats.ReadAsync(Arg.Any<CancellationToken>())
+            .Returns(new Bm25GlobalStats(1, 1, new Dictionary<string, long>()));
+
+        var upserted = 0;
+        var vectorStore = Substitute.For<IVectorStoreService>();
+        vectorStore.UpsertBlocksAsync(Arg.Any<IList<(BlockChunk Chunk, float[] Vector, SparseVector Sparse, string FileHash)>>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                upserted += ((IList<(BlockChunk Chunk, float[] Vector, SparseVector Sparse, string FileHash)>)ci[0]).Count;
+                return Task.CompletedTask;
+            });
+
+        var sut = new BlockIngestionOrchestrator(
+            tracker, bookmarkReader, blockExtractor, embedding, vectorStore, bm25Stats,
+            NullLogger<BlockIngestionOrchestrator>.Instance);
+
+        var reports = new List<BookJobProgress>();
+        await sut.IngestBlocksAsync(bookId, TestContext.Current.CancellationToken, new RecordingProgress(reports));
+
+        reports.Should().NotBeEmpty();
+        reports[0].Should().Be(new BookJobProgress(0, 0, "reading PDF"));
+        reports[^1].Done.Should().Be(reports[^1].Total);
+        reports[^1].Total.Should().Be(upserted);
+    }
+
+    private sealed class RecordingProgress(List<BookJobProgress> sink) : IProgress<BookJobProgress>
+    {
+        public void Report(BookJobProgress value) => sink.Add(value);
     }
 
     private static async Task<IList<(BlockChunk Chunk, float[] Vector, SparseVector Sparse, string FileHash)>>
