@@ -86,13 +86,13 @@ internal sealed partial class EvalRunWorker(
                     Detail = EvalDetailCap.Cap(result.Runs.Select(s => s.Detail ?? new RunDetail([], string.Empty)).ToList()),
                 };
                 await runs.AddCaseResultAsync(request.RunId, row, CancellationToken.None);
-                await langfuse.CaseGradedAsync(request.RunId, request.Set, row, linked.Token);
+                await langfuse.CaseGradedAsync(request.RunId, request.Set, row, result.Runs.FirstOrDefault()?.RootSpanId, linked.Token);
                 done++;
                 if (result.Passed)
                     passed++;
                 infra += infraRuns;
                 service.ReportCase(done, count, result.Passed);
-            }, tagFor: c => new EvalTurnTag($"eval-{request.RunId}", c.Id, request.Set.ToString().ToLowerInvariant()));
+            }, tagFor: c => new EvalTurnTag($"eval-{request.RunId}", c.Id, request.Set.ToString().ToLowerInvariant(), LangfuseEvalSink.ExpectedText(c)));
         }
         catch (OperationCanceledException) when (linked.IsCancellationRequested)
         {

@@ -4,6 +4,8 @@ using System.Text.Json;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Chat;
 
+using DndMcpAICsharpFun.Features.Eval;
+using DndMcpAICsharpFun.Infrastructure.Langfuse;
 using DndMcpAICsharpFun.Infrastructure.Ollama;
 using DndMcpAICsharpFun.Infrastructure.Telemetry;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
@@ -21,7 +23,7 @@ public sealed record EvalTurnRequest(
     string? Session = null, string? CaseId = null, string? Set = null);
 
 /// <summary>How an eval turn is grouped in Langfuse.</summary>
-public sealed record EvalTraceTag(string Session, string CaseId, string Set);
+public sealed record EvalTraceTag(string Session, string CaseId, string Set, string? Expected = null);
 
 public sealed record EvalTurnResponse(
     string Model,
@@ -48,7 +50,8 @@ public interface IEvalTurnRunner
 }
 
 public sealed class DndChatEvalTurnRunner(
-    DndChatService chat, DbSessionContext session, IConfiguration? configuration = null) : IEvalTurnRunner
+    DndChatService chat, DbSessionContext session, LangfuseDatasetIds datasetIds, IOptions<OllamaOptions> ollama,
+    IConfiguration? configuration = null) : IEvalTurnRunner
 {
     // Eval turns (HTTP endpoints and the run worker) act as the resolved user, not in system mode.
     public async Task<ChatTurnResult> RunAsync(
@@ -60,14 +63,48 @@ public sealed class DndChatEvalTurnRunner(
             messages.Add(new ChatMessage(ToRole(m.Role) ?? ChatRole.User, m.Text));
         messages.Add(new ChatMessage(ChatRole.User, prompt));
         using var scope = session.RunAsUser(userId);
-        // One trace per eval question; a call without a tag is grouped under the ad-hoc session.
+        var includeText = configuration?.GetSection("OpenTelemetry").GetValue<bool>("AiSensitiveData") ?? false;
+        using var span = await BeginTurnAsync(prompt, userId, tag, includeText, ct);
+        var turn = await chat.RunTurnAsync(messages, userId, allowWebSearch, ct);
+        return EndTurn(span, turn, includeText);
+    }
+
+    /// <summary>
+    /// Opens the turn's root span. One trace per eval question; a call without a tag is grouped under the ad-hoc session.
+    /// With a tag the turn is also a Langfuse experiment item: the session is the experiment, the case is the dataset item.
+    /// </summary>
+    internal async Task<TurnScope?> BeginTurnAsync(
+        string prompt, long userId, EvalTraceTag? tag, bool includeText, CancellationToken ct)
+    {
         var grouping = tag is null
             ? new TraceGrouping("eval-adhoc", userId.ToString(CultureInfo.InvariantCulture), ["eval"])
-            : TurnTracing.Eval(tag.Session, tag.CaseId, tag.Set, userId);
-        var includeText = configuration?.GetSection("OpenTelemetry").GetValue<bool>("AiSensitiveData") ?? false;
-        using var span = TurnTracing.StartTurn("eval turn", prompt, grouping, includeText);
-        var turn = await chat.RunTurnAsync(messages, userId, allowWebSearch, ct);
-        return turn with { TraceId = span?.TraceId.ToHexString() };
+            : TurnTracing.Eval(tag.Session, tag.CaseId, tag.Set, userId) with
+            {
+                Experiment = new ExperimentContext(
+                    tag.Session,
+                    $"{tag.Session} \u00b7 {tag.Set} \u00b7 {ollama.Value.ChatModel}",
+                    await datasetIds.ResolveAsync(LangfuseEvalSink.DatasetName(tag.Set), ct),
+                    tag.CaseId),
+            };
+        var span = TurnTracing.StartTurn("eval turn", prompt, grouping, includeText);
+        if (span is not null)
+        {
+            if (includeText)
+                span.SetInput(prompt);
+            if (tag?.Expected is { } expected)
+                span.SetExpectedOutput(expected);
+        }
+
+        return span;
+    }
+
+    /// <summary>Sets the answer on the root span (only with the sensitive-data switch on) and returns the result with its trace and root span ids.</summary>
+    internal static ChatTurnResult EndTurn(TurnScope? span, ChatTurnResult turn, bool includeText)
+    {
+        if (includeText)
+            span?.SetOutput(turn.Text);
+        return turn with { TraceId = span?.TraceId.ToHexString(), RootSpanId = span?.RootSpanId };
+
     }
 
     /// <summary>"user"/"assistant" (case-insensitive) to a chat role; null for anything else.</summary>

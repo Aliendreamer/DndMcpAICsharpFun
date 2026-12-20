@@ -6,9 +6,9 @@ using DndMcpAICsharpFun.Infrastructure.Langfuse;
 namespace DndMcpAICsharpFun.Features.Eval;
 
 /// <summary>
-/// Sends an eval run to Langfuse: one dataset per eval set (<c>dnd-eval-{set}</c>), a dataset run <c>eval-{runId}</c>,
-/// and the <c>passed</c> / <c>outcome</c> scores on each case's trace. Never throws; after the first failure in a run it
-/// logs one warning and skips the rest of that run's calls. Nothing sensitive (prompts, keys) is logged.
+/// Sends an eval run to Langfuse: one dataset per eval set (<c>dnd-eval-{set}</c>), and the <c>passed</c> / <c>outcome</c>
+/// scores on each case's trace (on the item's root observation when known). The run itself is recorded by the traces as an
+/// experiment. Never throws; after the first failure in a run it logs one warning and skips the rest of that run's calls. Nothing sensitive (prompts, keys) is logged.
 /// </summary>
 internal sealed partial class LangfuseEvalSink(Func<ILangfuseApi> apiFactory, ILogger<LangfuseEvalSink> log)
 {
@@ -28,23 +28,30 @@ internal sealed partial class LangfuseEvalSink(Func<ILangfuseApi> apiFactory, IL
 
     private RunState State(long runId) => _runs.GetOrAdd(runId, _ => new RunState(apiFactory()));
 
-    internal static string DatasetName(EvalSet set) => $"dnd-eval-{set.ToString().ToLowerInvariant()}";
+    internal static string DatasetName(EvalSet set) => DatasetName(set.ToString());
 
-    internal static string RunName(long runId) => $"eval-{runId}";
+    /// <summary>The dataset for a set name in any case.</summary>
+    internal static string DatasetName(string set) => $"dnd-eval-{set.ToLowerInvariant()}";
+
+    /// <summary>
+    /// The case's expected answer as one text. First variant per fact: the item shows the main expected fact;
+    /// the app's grader holds the full set.
+    /// </summary>
+    internal static string ExpectedText(EvalCase c) =>
+        string.Join("\n", c.AnswerFacts.Select(f => f.Variants.FirstOrDefault() ?? string.Empty));
 
     public async Task StartRunAsync(long runId, EvalSet set, IReadOnlyList<EvalCase> cases, CancellationToken ct)
     {
         var dataset = DatasetName(set);
         foreach (var c in cases)
         {
-            // First variant per fact: the item shows the main expected fact; the app's grader holds the full set.
-            var expected = string.Join("\n", c.AnswerFacts.Select(f => f.Variants.FirstOrDefault() ?? string.Empty));
+            var expected = ExpectedText(c);
             if (!await TryAsync(runId, ct, api => api.UpsertDatasetItemAsync(dataset, c.Id, c.Prompt, expected, ct)))
                 return;
         }
     }
 
-    public async Task CaseGradedAsync(long runId, EvalSet set, EvalCaseResult result, CancellationToken ct)
+    public async Task CaseGradedAsync(long runId, EvalSet set, EvalCaseResult result, string? rootSpanId, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(result.TraceId))
             return;
@@ -53,9 +60,9 @@ internal sealed partial class LangfuseEvalSink(Func<ILangfuseApi> apiFactory, IL
         var cut = label.IndexOf(':', StringComparison.Ordinal);
         var outcome = cut >= 0 ? label[..cut] : label;
 
-        if (!await TryAsync(runId, ct, api => api.ScoreAsync(traceId, "passed", result.Passed ? 1 : 0, ct)))
+        if (!await TryAsync(runId, ct, api => api.ScoreAsync(traceId, "passed", result.Passed ? 1 : 0, ct, rootSpanId)))
             return;
-        await TryAsync(runId, ct, api => api.ScoreAsync(traceId, "outcome", outcome, ct));
+        await TryAsync(runId, ct, api => api.ScoreAsync(traceId, "outcome", outcome, ct, rootSpanId));
     }
 
     /// <summary>Forgets the run's failure flag once it has ended.</summary>

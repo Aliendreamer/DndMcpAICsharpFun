@@ -44,7 +44,7 @@ internal static class FullChainRunner
             {
                 if (ci == 0 && r == 0 && preflight is not null)
                 {
-                    scores.Add(Attribution.Score(c, preflight) with { TraceId = preflight.TraceId });
+                    scores.Add(Attribution.Score(c, preflight) with { TraceId = preflight.TraceId, RootSpanId = preflight.RootSpanId });
                     continue;
                 }
 
@@ -53,7 +53,7 @@ internal static class FullChainRunner
                 {
                     var turn = await TakeTurnAsync(c, client, tagFor, ct);
                     if (model == "unknown") model = turn.Model;
-                    scores.Add(Attribution.Score(c, turn) with { TraceId = turn.TraceId });
+                    scores.Add(Attribution.Score(c, turn) with { TraceId = turn.TraceId, RootSpanId = turn.RootSpanId });
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {

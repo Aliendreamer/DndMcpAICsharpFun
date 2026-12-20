@@ -15,7 +15,8 @@ public sealed record ChatTurnResult(
     IReadOnlyList<AskedBook>? AskedBooks = null,
     IReadOnlyList<ChatSource>? Sources = null,
     IReadOnlyList<string>? Cards = null,
-    string? TraceId = null);
+    string? TraceId = null,
+    string? RootSpanId = null);
 
 public static class ChatTurnTraceBuilder
 {

@@ -3,7 +3,7 @@ namespace DndMcpAICsharpFun.Features.Eval.Runner;
 internal enum RunOutcome { Pass, WrongTool, BindError, WrongToolData, WrongAnswer, InfraError }
 
 /// <param name="Reason">"not-offered"/"not-chosen" for WrongTool, or the error text.</param>
-internal sealed record RunScore(RunOutcome Outcome, string? Reason, long LatencyMs, RunDetail? Detail = null, string? TraceId = null);
+internal sealed record RunScore(RunOutcome Outcome, string? Reason, long LatencyMs, RunDetail? Detail = null, string? TraceId = null, string? RootSpanId = null);
 
 /// <summary>What the model actually did in one run: tools it called and (truncated) reply text.</summary>
 /// <param name="AppSearched">The model called no tool; the chat searched for it and asked again.</param>

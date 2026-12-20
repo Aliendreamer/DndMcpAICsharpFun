@@ -139,6 +139,23 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Tag_carries_expected_facts_and_root_span_id_reaches_the_scores()
+    {
+        WriteCases(1);
+        var api = new LangfuseEvalSinkTests.RecordingApi();
+        _worker = new EvalRunWorker(
+            _svc, _repo, new EvalReportImporter(_repo, Options.Create(new EvalOptions { CasesDir = _dir, ReportsDir = _dir }), NullLogger<EvalReportImporter>.Instance),
+            _provider.GetRequiredService<IServiceScopeFactory>(), new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance), _clock, NullLogger<EvalRunWorker>.Instance);
+        _client.OnTurn = (_, _, _) => Task.FromResult(Pass() with { TraceId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", RootSpanId = "bbbbbbbbbbbbbbbb" });
+        var req = await StartAsync();
+
+        await _worker.ExecuteRunAsync(req, Ct);
+
+        _client.Tags.Single()!.Expected.Should().Be("x");
+        api.Calls.Should().Contain("score:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:passed:1@bbbbbbbbbbbbbbbb");
+    }
+
+    [Fact]
     public async Task Completed_run_stores_passed_total_and_one_case_row_per_question()
     {
         WriteCases(3);

@@ -27,9 +27,9 @@ public sealed class LangfuseEvalSinkTests
             return Throw ? throw new HttpRequestException("down") : Task.CompletedTask;
         }
 
-        public Task ScoreAsync(string traceId, string name, double value, CancellationToken ct, string? observationId = null) => Record($"score:{traceId}:{name}:{value}");
+        public Task ScoreAsync(string traceId, string name, double value, CancellationToken ct, string? observationId = null) => Record($"score:{traceId}:{name}:{value}{(observationId is null ? "" : "@" + observationId)}");
 
-        public Task ScoreAsync(string traceId, string name, string category, CancellationToken ct, string? observationId = null) => Record($"score:{traceId}:{name}:{category}");
+        public Task ScoreAsync(string traceId, string name, string category, CancellationToken ct, string? observationId = null) => Record($"score:{traceId}:{name}:{category}{(observationId is null ? "" : "@" + observationId)}");
 
         public Task UpsertDatasetItemAsync(string dataset, string itemId, string input, string? expected, CancellationToken ct) =>
             Record($"item:{dataset}:{itemId}:{input}:{expected}");
@@ -79,11 +79,22 @@ public sealed class LangfuseEvalSinkTests
         var api = new RecordingApi();
         var sink = new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance);
 
-        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("c", true, "pass", "t1"), Ct);
-        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("d", false, "wrong-tool:x", "t2"), Ct);
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("c", true, "pass", "t1"), null, Ct);
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("d", false, "wrong-tool:x", "t2"), null, Ct);
 
         api.Calls.Should().Contain("score:t1:passed:1").And.Contain("score:t1:outcome:pass");
         api.Calls.Should().Contain("score:t2:passed:0").And.Contain("score:t2:outcome:wrong-tool");
+    }
+
+    [Fact]
+    public async Task Scores_carry_the_root_span_id_when_known()
+    {
+        var api = new RecordingApi();
+        var sink = new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance);
+
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("c", true, "pass", "t1"), "root1", Ct);
+
+        api.Calls.Should().Equal("score:t1:passed:1@root1", "score:t1:outcome:pass@root1");
     }
 
     [Fact]
@@ -92,7 +103,7 @@ public sealed class LangfuseEvalSinkTests
         var api = new RecordingApi();
         var sink = new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance);
 
-        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("c", true, "pass", null), Ct);
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("c", true, "pass", null), null, Ct);
 
         api.Calls.Should().BeEmpty();
     }
@@ -105,8 +116,8 @@ public sealed class LangfuseEvalSinkTests
         var sink = new LangfuseEvalSink(api, log);
 
         await sink.StartRunAsync(41, EvalSet.Reference, [Case("a", "p"), Case("b", "p")], Ct);
-        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("a", true, "pass", "t1"), Ct);
-        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("b", true, "pass", "t2"), Ct);
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("a", true, "pass", "t1"), null, Ct);
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("b", true, "pass", "t2"), null, Ct);
 
         api.Calls.Should().HaveCount(1);
         log.Warnings.Should().Be(1);
@@ -120,7 +131,7 @@ public sealed class LangfuseEvalSinkTests
         var sink = new LangfuseEvalSink(api, log);
 
         await sink.StartRunAsync(41, EvalSet.Reference, [Case("a", "p"), Case("b", "p")], Ct);
-        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("a", true, "pass", "t1"), Ct);
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("a", true, "pass", "t1"), null, Ct);
 
         api.Calls.Should().HaveCount(1);
         log.Warnings.Should().Be(1);
@@ -133,7 +144,7 @@ public sealed class LangfuseEvalSinkTests
         var sink = new LangfuseEvalSink(() => { resolved++; return new RecordingApi(); }, NullLogger<LangfuseEvalSink>.Instance);
 
         await sink.StartRunAsync(1, EvalSet.Core, [Case("a", "p")], Ct);
-        await sink.CaseGradedAsync(1, EvalSet.Core, Result("a", true, "pass", "t"), Ct);
+        await sink.CaseGradedAsync(1, EvalSet.Core, Result("a", true, "pass", "t"), null, Ct);
         sink.EndRun(1);
         await sink.StartRunAsync(2, EvalSet.Core, [Case("a", "p")], Ct);
 
@@ -148,7 +159,7 @@ public sealed class LangfuseEvalSinkTests
         var act = async () =>
         {
             await sink.StartRunAsync(1, EvalSet.Core, [Case("a", "p")], Ct);
-            await sink.CaseGradedAsync(1, EvalSet.Core, Result("a", true, "pass", "t"), Ct);
+            await sink.CaseGradedAsync(1, EvalSet.Core, Result("a", true, "pass", "t"), null, Ct);
         };
 
         await act.Should().NotThrowAsync();

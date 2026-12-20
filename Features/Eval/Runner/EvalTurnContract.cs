@@ -6,10 +6,10 @@ internal sealed record AskedBookDto(string Key, string Title, string EntityId);
 
 internal sealed record TurnDto(
     string Model, string Text, List<string> OfferedTools, List<ToolCallDto> ToolCalls, long LatencyMs,
-    List<AskedBookDto>? AskedBooks = null, string? TraceId = null);
+    List<AskedBookDto>? AskedBooks = null, string? TraceId = null, string? RootSpanId = null);
 
-/// <summary>Where an eval turn is grouped in Langfuse: the session, the case and the set (lower-case).</summary>
-internal sealed record EvalTurnTag(string Session, string CaseId, string Set);
+/// <summary>Where an eval turn is grouped in Langfuse: the session, the case and the set (lower-case), and the case's expected answer text.</summary>
+internal sealed record EvalTurnTag(string Session, string CaseId, string Set, string? Expected = null);
 
 internal interface IEvalTurnClient
 {
