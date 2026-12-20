@@ -27,15 +27,14 @@ public sealed class LangfuseEvalSinkTests
             return Throw ? throw new HttpRequestException("down") : Task.CompletedTask;
         }
 
-        public Task ScoreAsync(string traceId, string name, double value, CancellationToken ct) => Record($"score:{traceId}:{name}:{value}");
+        public Task ScoreAsync(string traceId, string name, double value, CancellationToken ct, string? observationId = null) => Record($"score:{traceId}:{name}:{value}");
 
-        public Task ScoreAsync(string traceId, string name, string category, CancellationToken ct) => Record($"score:{traceId}:{name}:{category}");
+        public Task ScoreAsync(string traceId, string name, string category, CancellationToken ct, string? observationId = null) => Record($"score:{traceId}:{name}:{category}");
 
         public Task UpsertDatasetItemAsync(string dataset, string itemId, string input, string? expected, CancellationToken ct) =>
             Record($"item:{dataset}:{itemId}:{input}:{expected}");
 
-        public Task LinkDatasetRunItemAsync(string dataset, string runName, string itemId, string traceId, CancellationToken ct) =>
-            Record($"link:{dataset}:{runName}:{itemId}:{traceId}");
+        public Task<string?> GetDatasetIdAsync(string name, CancellationToken ct) => Task.FromResult<string?>(null);
 
         public Task<int> DeleteTracesOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct) => Task.FromResult(0);
     }
@@ -85,17 +84,6 @@ public sealed class LangfuseEvalSinkTests
 
         api.Calls.Should().Contain("score:t1:passed:1").And.Contain("score:t1:outcome:pass");
         api.Calls.Should().Contain("score:t2:passed:0").And.Contain("score:t2:outcome:wrong-tool");
-    }
-
-    [Fact]
-    public async Task Graded_case_links_dataset_run()
-    {
-        var api = new RecordingApi();
-        var sink = new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance);
-
-        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("ref.spell.fireball", true, "pass", "t1"), Ct);
-
-        api.Calls.Should().Contain("link:dnd-eval-reference:eval-41:ref.spell.fireball:t1");
     }
 
     [Fact]

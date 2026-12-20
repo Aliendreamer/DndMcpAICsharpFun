@@ -1,9 +1,11 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 
 using zborek.Langfuse.Client;
+using zborek.Langfuse.Models.Core;
 using zborek.Langfuse.Models.Dataset;
 using zborek.Langfuse.Models.Score;
 using zborek.Langfuse.Models.Trace;
@@ -21,11 +23,11 @@ public sealed class LangfuseApi(ILangfuseClient sdk, HttpClient http) : ILangfus
     private const int PageSize = 1000;
     private const int MaxIterations = 100;
 
-    public Task ScoreAsync(string traceId, string name, double value, CancellationToken ct) =>
-        sdk.CreateScoreAsync(new ScoreCreateRequest { TraceId = traceId, Name = name, Value = value, DataType = ScoreDataType.Numeric }, ct);
+    public Task ScoreAsync(string traceId, string name, double value, CancellationToken ct, string? observationId = null) =>
+        sdk.CreateScoreAsync(new ScoreCreateRequest { TraceId = traceId, ObservationId = observationId, Name = name, Value = value, DataType = ScoreDataType.Numeric }, ct);
 
-    public Task ScoreAsync(string traceId, string name, string category, CancellationToken ct) =>
-        sdk.CreateScoreAsync(new ScoreCreateRequest { TraceId = traceId, Name = name, Value = category, DataType = ScoreDataType.Categorical }, ct);
+    public Task ScoreAsync(string traceId, string name, string category, CancellationToken ct, string? observationId = null) =>
+        sdk.CreateScoreAsync(new ScoreCreateRequest { TraceId = traceId, ObservationId = observationId, Name = name, Value = category, DataType = ScoreDataType.Categorical }, ct);
 
     public async Task UpsertDatasetItemAsync(string dataset, string itemId, string input, string? expected, CancellationToken ct)
     {
@@ -34,11 +36,16 @@ public sealed class LangfuseApi(ILangfuseClient sdk, HttpClient http) : ILangfus
         await sdk.CreateDatasetItemAsync(new CreateDatasetItemRequest { DatasetName = dataset, Id = itemId, Input = input, ExpectedOutput = expected }, ct);
     }
 
-    public async Task LinkDatasetRunItemAsync(string dataset, string runName, string itemId, string traceId, CancellationToken ct)
+    public async Task<string?> GetDatasetIdAsync(string name, CancellationToken ct)
     {
-        // Langfuse resolves the dataset from the item id, so the dataset name is not sent.
-        using var response = await http.PostAsJsonAsync("/api/public/dataset-run-items", new { runName, datasetItemId = itemId, traceId }, ct);
-        response.EnsureSuccessStatusCode();
+        try
+        {
+            return (await sdk.GetDatasetAsync(name, ct)).Id;
+        }
+        catch (LangfuseApiException ex) when (ex.StatusCode == (int)HttpStatusCode.NotFound)
+        {
+            return null;
+        }
     }
 
     public async Task<int> DeleteTracesOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct)

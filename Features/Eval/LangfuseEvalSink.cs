@@ -55,9 +55,7 @@ internal sealed partial class LangfuseEvalSink(Func<ILangfuseApi> apiFactory, IL
 
         if (!await TryAsync(runId, ct, api => api.ScoreAsync(traceId, "passed", result.Passed ? 1 : 0, ct)))
             return;
-        if (!await TryAsync(runId, ct, api => api.ScoreAsync(traceId, "outcome", outcome, ct)))
-            return;
-        await TryAsync(runId, ct, api => api.LinkDatasetRunItemAsync(DatasetName(set), RunName(runId), result.CaseId, traceId, ct));
+        await TryAsync(runId, ct, api => api.ScoreAsync(traceId, "outcome", outcome, ct));
     }
 
     /// <summary>Forgets the run's failure flag once it has ended.</summary>

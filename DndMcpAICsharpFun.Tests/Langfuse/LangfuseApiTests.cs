@@ -6,6 +6,8 @@ using System.Text;
 using DndMcpAICsharpFun.Infrastructure.Langfuse;
 
 using zborek.Langfuse.Client;
+using zborek.Langfuse.Models.Core;
+using zborek.Langfuse.Models.Dataset;
 using zborek.Langfuse.Models.Score;
 using zborek.Langfuse.Models.Trace;
 
@@ -76,11 +78,32 @@ public class LangfuseApiTests
     }
 
     [Fact]
-    public async Task LinkDatasetRunItem_posts_to_the_rest_api()
+    public async Task Score_with_observation_id_puts_it_in_the_request()
     {
-        var handler = new FakeHandler();
-        await Api(handler, Substitute.For<ILangfuseClient>()).LinkDatasetRunItemAsync("ds", "run", "item", "tr", CancellationToken.None);
+        var sdk = Substitute.For<ILangfuseClient>();
+        var api = Api(new FakeHandler(), sdk);
 
-        handler.Calls.Should().ContainSingle(c => c.Path == "/api/public/dataset-run-items" && c.Body.Contains("\"datasetItemId\":\"item\""));
+        await api.ScoreAsync("tr", "passed", 1, CancellationToken.None, "obs1");
+        await api.ScoreAsync("tr", "outcome", "ok", CancellationToken.None, "obs1");
+        await api.ScoreAsync("tr", "other", 0, CancellationToken.None);
+
+        await sdk.Received(2).CreateScoreAsync(Arg.Is<ScoreCreateRequest>(r => r.ObservationId == "obs1"), Arg.Any<CancellationToken>());
+        await sdk.Received(1).CreateScoreAsync(Arg.Is<ScoreCreateRequest>(r => r.Name == "other" && r.ObservationId == null), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetDatasetId_returns_the_sdk_dataset_id_and_null_on_404()
+    {
+        var sdk = Substitute.For<ILangfuseClient>();
+        sdk.GetDatasetAsync("known", Arg.Any<CancellationToken>()).Returns(new DatasetModel { Id = "d-1", Name = "known" });
+        sdk.GetDatasetAsync("missing", Arg.Any<CancellationToken>())
+            .Returns<DatasetModel>(_ => throw new LangfuseApiException(404, "{}", "not found"));
+        sdk.GetDatasetAsync("broken", Arg.Any<CancellationToken>())
+            .Returns<DatasetModel>(_ => throw new LangfuseApiException(500, "{}", "boom"));
+        var api = Api(new FakeHandler(), sdk);
+
+        (await api.GetDatasetIdAsync("known", CancellationToken.None)).Should().Be("d-1");
+        (await api.GetDatasetIdAsync("missing", CancellationToken.None)).Should().BeNull();
+        await api.Invoking(a => a.GetDatasetIdAsync("broken", CancellationToken.None)).Should().ThrowAsync<LangfuseApiException>();
     }
 }
