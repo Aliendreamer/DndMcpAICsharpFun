@@ -14,6 +14,7 @@ public static class OverrideMerger
     public const string UnappliedCheck = "override-unapplied";
     private const string FieldsPrefix = "fields.";
     public const string RelatedLoreField = "relatedLore";
+    public const string TypeField = "type";
 
     /// <summary>
     /// Re-applies the overrides and approvals to entities that already hold an earlier application (the current canonical
@@ -192,7 +193,7 @@ public static class OverrideMerger
     /// </summary>
     public static bool ValidatePath(EntityEnvelope e, string field)
     {
-        if (field is "name" or "canonicalText" or RelatedLoreField) return true;
+        if (field is "name" or "canonicalText" or RelatedLoreField or TypeField) return true;
         if (!field.StartsWith(FieldsPrefix, StringComparison.Ordinal)) return false;
         var segments = field[FieldsPrefix.Length..].Split('.');
         if (segments.Any(s => s.Length == 0)) return false;
@@ -274,6 +275,7 @@ public static class OverrideMerger
         {
             case "name": return JsonValue.Create(e.Name);
             case "canonicalText": return JsonValue.Create(e.CanonicalText);
+            case TypeField: return JsonValue.Create(e.Type.ToString());
             case RelatedLoreField:
                 return e.RelatedLore is null ? null : new JsonArray([.. e.RelatedLore.Select(s => (JsonNode?)JsonValue.Create(s))]);
         }
@@ -299,9 +301,9 @@ public static class OverrideMerger
     public static bool TryGetValue(EntityEnvelope e, string field, out JsonElement value)
     {
         value = default;
-        if (field is "name" or "canonicalText")
+        if (field is "name" or "canonicalText" or TypeField)
         {
-            value = JsonDocument.Parse(JsonValue.Create(field == "name" ? e.Name : e.CanonicalText)!.ToJsonString()).RootElement.Clone();
+            value = JsonDocument.Parse(GetCurrent(e, field)!.ToJsonString()).RootElement.Clone();
             return true;
         }
         if (field == RelatedLoreField)
@@ -361,6 +363,21 @@ public static class OverrideMerger
                 return field == "name"
                     ? e with { Name = value.GetString()! }
                     : e with { CanonicalText = value.GetString()! };
+            case TypeField:
+                if (value.ValueKind != JsonValueKind.String)
+                {
+                    why = $"value must be a string, got {value.ValueKind}";
+                    return null;
+                }
+                var typeName = value.GetString();
+                // Enum.TryParse also accepts numeric text ("7"); only names are allowed.
+                if (string.IsNullOrEmpty(typeName) || !char.IsLetter(typeName[0])
+                    || !Enum.TryParse<EntityType>(typeName, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
+                {
+                    why = $"unknown entity type '{value.GetString()}'";
+                    return null;
+                }
+                return e with { Type = parsed };
             case RelatedLoreField:
                 if (value.ValueKind != JsonValueKind.Array || value.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.String))
                 {

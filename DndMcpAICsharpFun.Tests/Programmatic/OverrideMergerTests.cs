@@ -33,6 +33,54 @@ public class OverrideMergerTests
         again.Disposition.Should().Be(EntityDisposition.Accepted);
     }
 
+    private static EntityEnvelope SubclassCompanions() => Grell() with { Id = "tce.subclass.beast-master-companions", Type = EntityType.Subclass };
+
+    [Fact]
+    public void Type_override_sets_the_entity_type()
+    {
+        var e = SubclassCompanions();
+        var r = OverrideMerger.TrySet(e, "type", J("\"Rule\""), out var why);
+        r.Should().NotBeNull(why);
+        r!.Type.Should().Be(EntityType.Rule);
+        r.Id.Should().Be(e.Id);
+        r.CanonicalText.Should().Be(e.CanonicalText);
+    }
+
+    [Fact]
+    public void Type_override_ignores_case()
+    {
+        OverrideMerger.TrySet(SubclassCompanions(), "type", J("\"rule\""), out _)!.Type.Should().Be(EntityType.Rule);
+    }
+
+    [Theory]
+    [InlineData("\"Wizardry\"")]
+    [InlineData("\"7\"")]
+    [InlineData("7")]
+    public void Type_override_refuses_unknown_type(string value)
+    {
+        OverrideMerger.TrySet(SubclassCompanions(), "type", J(value), out var why).Should().BeNull();
+        why.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public void Type_override_reads_current_type()
+    {
+        OverrideMerger.GetValue(SubclassCompanions(), "type")!.Value.GetString().Should().Be("Subclass");
+    }
+
+    [Fact]
+    public void Applying_a_type_override_file_changes_the_type_and_reapply_is_stable()
+    {
+        var ov = new FieldOverride("tce.subclass.beast-master-companions", "type", J("\"Rule\""), J("\"Subclass\""), "not a subclass", At);
+        var o = new EntityOverrides([ov], []);
+        var once = OverrideMerger.Apply([SubclassCompanions()], o).Entities.Single();
+        once.Type.Should().Be(EntityType.Rule);
+        once.Checks.Should().NotContain(c => c.Name == OverrideMerger.DriftCheck);
+        var again = OverrideMerger.Reapply([once], o).Entities.Single();
+        again.Type.Should().Be(EntityType.Rule);
+        again.Checks.Should().NotContain(c => c.Name == OverrideMerger.DriftCheck);
+    }
+
     private const string StatLines = "Armor Class 12 natural armor hit points sixty";
     private const string LoreLines = "Grells hunt in the dark caverns beneath the mountains of the north.\nThey paralyze prey with tentacles before devouring every last morsel.";
     private const string RescueIdValue = "mm14.lore.grell-trimmed";
