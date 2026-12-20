@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change block-direct-embedding. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: IPdfBlockExtractor produces ordered text blocks per page
 The system SHALL provide an `IPdfBlockExtractor` interface with a method `ExtractBlocks(string filePath) → IEnumerable<PdfBlock>` whose default implementation uses PdfPig's `NearestNeighbourWordExtractor`, `DocstrumBoundingBoxes` page segmenter, and `UnsupervisedReadingOrderDetector` to produce an ordered sequence of blocks for every page in the PDF. Each `PdfBlock` SHALL carry `Text`, `PageNumber` (1-based), `Order` (within-page reading-order index, 0-based), and a normalised `BoundingBox` (X, Y, Width, Height in PDF user units).
 
@@ -34,11 +36,28 @@ The `PdfBlock` type SHALL be a `sealed record` with the fields `string Text`, `i
 - **WHEN** two `PdfBlock` instances are constructed with the same `Text`, `PageNumber`, `Order`, and `BoundingBox`
 - **THEN** they compare equal under `record` value equality
 
-### Requirement: Block extraction is performed by docling-serve
-The system SHALL extract layout-aware blocks from PDFs by delegating to the docling-serve sidecar. There is no runtime selector — `IPdfBlockExtractor` is bound to `DoclingBlockExtractor` unconditionally. Reading order is supplied by docling-serve; PdfPig and the legacy Docstrum / RecursiveXYCut segmenters are no longer used during ingestion.
+### Requirement: Blocks come from the book extractor
 
-#### Scenario: IPdfBlockExtractor resolves to DoclingBlockExtractor
+The system SHALL bind `IPdfStructureConverter` to the converter that runs the book extractor's blocks job. There is no
+MinerU converter, no conversion cache and no source setting.
 
-- **WHEN** the application's DI container resolves `IPdfBlockExtractor`
-- **THEN** the returned instance is `DoclingBlockExtractor`, which delegates to `IDoclingPdfConverter`
+#### Scenario: Ingest text uses the extractor
 
+- **WHEN** an admin ingests a book's text
+- **THEN** the blocks come from the extractor's blocks job, and chunking, section mapping and embedding are unchanged
+
+#### Scenario: Extractor busy
+
+- **WHEN** the extractor is running another job
+- **THEN** block ingestion fails with "The book extractor is busy; try again when its current job ends." and the
+  book's existing chunks are unchanged
+
+#### Scenario: Page progress
+
+- **WHEN** the blocks job is running
+- **THEN** Admin ▸ Books shows "reading PDF" with pages done of total
+
+#### Scenario: Existing chunks stay
+
+- **WHEN** MinerU is removed
+- **THEN** books ingested earlier keep their prose chunks until they are re-ingested
