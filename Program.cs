@@ -61,6 +61,7 @@ builder.Services.AddObservability(builder.Configuration);
 builder.Services.AddDice();
 builder.Services.AddBookLibrary();
 builder.Services.AddNews(builder.Configuration);
+builder.Services.AddLangfuseApi(builder.Configuration);
 builder.Services.AddLevelUp();
 
 // Companion UI: persistence, chat, auth, rate limiting, Blazor, and the loopback MCP client.
