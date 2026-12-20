@@ -132,6 +132,12 @@ public sealed class DndChatService(
 
         History.Add(new ChatMessage(ChatRole.User, userMessage));
         await PersistAsync("user", userMessage);
+        // One trace per question; a turn without a known user gets no root span.
+        using var turnSpan = userId is { } traceUser
+            ? DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.StartTurn(
+                "chat turn", userMessage, DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.Chat(traceUser, DateTimeOffset.UtcNow))
+            : null;
+        var traceId = turnSpan?.TraceId.ToHexString(); // Task 3 persists this
         try
         {
             var state = _notesState;

@@ -21,10 +21,12 @@ public sealed class NamedEntityBackstopChatClient(
     IChatClient inner,
     Func<string, CancellationToken, Task<IReadOnlyList<NamedMatch>>> namedEntityIds,
     int maxChars = 14000,
-    ILogger<NamedEntityBackstopChatClient>? logger = null) : DelegatingChatClient(inner)
+    ILogger<NamedEntityBackstopChatClient>? logger = null,
+    bool sensitiveData = false) : DelegatingChatClient(inner)
 {
     internal const string CallId = "app-backstop-get_entity";
     private const string ToolName = "get_entity";
+    private static readonly System.Diagnostics.ActivitySource Source = new(DndMcpAICsharpFun.Infrastructure.AiTelemetry.SourceName);
 
     /// <summary>ChatOptions.AdditionalProperties key holding a List&lt;ChatMessage&gt; the client adds its pair to, for the turn trace.</summary>
     internal const string AddedKey = "dnd.backstop.added";
@@ -143,7 +145,13 @@ public sealed class NamedEntityBackstopChatClient(
                 text = snapshot.Text;
             else
             {
-                var raw = (await tool.InvokeAsync(new AIFunctionArguments(CallArguments(id, section, includeLore)), ct))?.ToString();
+                var callArgs = CallArguments(id, section, includeLore);
+                using var span = Source.StartActivity(ToolName);
+                span?.SetTag("langfuse.observation.type", "tool");
+                span?.SetTag("gen_ai.tool.name", ToolName);
+                if (sensitiveData) span?.SetTag("gen_ai.tool.call.arguments", System.Text.Json.JsonSerializer.Serialize(callArgs));
+                var raw = (await tool.InvokeAsync(new AIFunctionArguments(callArgs), ct))?.ToString();
+                if (sensitiveData) span?.SetTag("gen_ai.tool.call.result", raw);
                 text = string.IsNullOrWhiteSpace(raw) || raw.StartsWith("Entity not found", StringComparison.OrdinalIgnoreCase)
                     ? null
                     : raw.Length > maxChars ? raw[..Math.Max(0, maxChars - 1)] + "…" : raw;

@@ -1,0 +1,131 @@
+using System.Diagnostics;
+
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Features.Chat;
+using DndMcpAICsharpFun.Features.Retrieval.Entities;
+using DndMcpAICsharpFun.Infrastructure;
+using DndMcpAICsharpFun.Infrastructure.Telemetry;
+
+using Microsoft.Extensions.AI;
+
+using Xunit;
+
+namespace DndMcpAICsharpFun.Tests.Telemetry;
+
+public sealed class TurnTracingTests : IDisposable
+{
+    private static readonly ActivitySource Other = new("TurnTracingTests.Other");
+    private readonly ActivityListener _listener;
+    private readonly List<Activity> _started = [];
+
+    public TurnTracingTests()
+    {
+        _listener = new ActivityListener
+        {
+            ShouldListenTo = s => s.Name == AiTelemetry.SourceName || s.Name == "TurnTracingTests.Other",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStarted = a => { lock (_started) _started.Add(a); new TraceGroupingProcessor().OnStart(a); },
+        };
+        ActivitySource.AddActivityListener(_listener);
+    }
+
+    public void Dispose() => _listener.Dispose();
+
+    private static TraceGrouping Group(string session) => new(session, "1", ["t"]);
+
+    [Fact]
+    public void StartTurn_names_trace_after_question_trimmed_to_200()
+    {
+        using var turn = TurnTracing.StartTurn("chat turn", new string('q', 250), Group("s"));
+        turn.Should().NotBeNull();
+        turn!.GetTagItem("langfuse.trace.name").Should().Be(new string('q', 200));
+        turn.GetTagItem("langfuse.observation.type").Should().Be("chain");
+        turn.Parent.Should().BeNull();
+    }
+
+    [Fact]
+    public void Child_spans_get_grouping_attributes()
+    {
+        using var turn = TurnTracing.StartTurn("chat turn", "hi", Group("sess-child"));
+        using var child = Other.StartActivity("child");
+        child!.GetTagItem("langfuse.session.id").Should().Be("sess-child");
+        child.GetTagItem("langfuse.user.id").Should().Be("1");
+        child.GetTagItem("langfuse.trace.tags").Should().BeEquivalentTo(new[] { "t" });
+        child.TraceId.Should().Be(turn!.TraceId);
+    }
+
+    [Fact]
+    public void Chat_grouping_is_user_and_utc_day()
+    {
+        var g = TurnTracing.Chat(7, DateTimeOffset.Parse("2026-12-21T23:30:00Z"));
+        g.SessionId.Should().Be("chat-7-2026-12-21");
+        g.UserId.Should().Be("7");
+        g.Tags.Should().Equal("chat");
+    }
+
+    [Fact]
+    public void Eval_grouping_tags_case_and_set()
+    {
+        var g = TurnTracing.Eval("eval-41", "ref.spell.fireball", "reference", 3);
+        g.SessionId.Should().Be("eval-41");
+        g.UserId.Should().Be("3");
+        g.Tags.Should().Equal("eval", "case:ref.spell.fireball", "set:reference");
+    }
+
+    [Fact]
+    public async Task Concurrent_turns_do_not_share_grouping()
+    {
+        static async Task<string?> Run(string session)
+        {
+            using var turn = TurnTracing.StartTurn("chat turn", "q", Group(session));
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+            using var child = Other.StartActivity("c");
+            return child!.GetTagItem("langfuse.session.id") as string;
+        }
+        var results = await Task.WhenAll(Task.Run(() => Run("A")), Task.Run(() => Run("B")));
+        results.Should().Equal("A", "B");
+    }
+
+    [Fact]
+    public void Grouping_cleared_after_turn()
+    {
+        var turn = TurnTracing.StartTurn("chat turn", "q", Group("s"));
+        TurnTracing.Current.Should().NotBeNull();
+        turn!.Dispose();
+        TurnTracing.Current.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Backstop_addition_is_a_get_entity_span()
+    {
+        var tool = AIFunctionFactory.Create((string id, string? section = null, bool includeLore = false) => "{\"id\":\"" + id + "\"}", "get_entity");
+        List<ChatMessage> messages =
+        [
+            new(ChatRole.User, "What does Devour Intellect do?"),
+            new(ChatRole.Assistant, [new FunctionCallContent("c1", "search_entities", new Dictionary<string, object?>())]),
+            new(ChatRole.Tool, [new FunctionResultContent("c1", "nothing")]),
+        ];
+        var client = new NamedEntityBackstopChatClient(
+            new NullClient(),
+            (_, _) => Task.FromResult<IReadOnlyList<NamedMatch>>([new NamedMatch("zz99.monster.unique-turn-test", 1, null)]),
+            sensitiveData: true);
+
+        await client.GetResponseAsync(messages, new ChatOptions { Tools = [tool] }, TestContext.Current.CancellationToken);
+
+        Activity span;
+        lock (_started) span = _started.Single(a => a.OperationName == "get_entity" && (a.GetTagItem("gen_ai.tool.call.arguments") as string)?.Contains("unique-turn-test") == true);
+        span.GetTagItem("langfuse.observation.type").Should().Be("tool");
+        span.GetTagItem("gen_ai.tool.call.result").Should().NotBeNull();
+    }
+
+    private sealed class NullClient : IChatClient
+    {
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")));
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
+    }
+}

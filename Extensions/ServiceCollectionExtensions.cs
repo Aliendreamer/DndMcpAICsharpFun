@@ -379,7 +379,8 @@ internal static class ServiceCollectionExtensions
                         !ctx.Request.Path.StartsWithSegments("/health") && !ctx.Request.Path.StartsWithSegments("/ready")
                         && !ctx.Request.Path.StartsWithSegments("/metrics"))
                     .AddHttpClientInstrumentation()
-                    .AddSource(AiTelemetry.SourceName);
+                    .AddSource(AiTelemetry.SourceName)
+                    .AddProcessor<DndMcpAICsharpFun.Infrastructure.Telemetry.TraceGroupingProcessor>();
                 if (otlp is not null) tracing.AddOtlpExporter(o => o.Endpoint = otlp);
             });
 

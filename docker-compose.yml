@@ -31,6 +31,7 @@ services:
       - BookExtractor__ServiceUrl=http://book-extractor:8000
       - Postgres__Host=postgres
       - OpenTelemetry__OtlpEndpoint=http://otel-collector:4317
+      - OpenTelemetry__AiSensitiveData=true
       - Langfuse__PublicUrl=http://langfuse.pcc.localhost
       - Langfuse__ApiUrl=http://langfuse-web:3000
       - Langfuse__PublicKey=${LANGFUSE_PUBLIC_KEY:-}

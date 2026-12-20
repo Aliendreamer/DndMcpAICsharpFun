@@ -147,7 +147,7 @@ internal static class ChatExtensions
             })
             // Directly outside the closing message so that message stays last on the request.
             .Use(c => namedEntityId is null ? c : new NamedEntityBackstopChatClient(
-                c, namedEntityId, entityMaxChars, loggerFactory?.CreateLogger<NamedEntityBackstopChatClient>()))
+                c, namedEntityId, entityMaxChars, loggerFactory?.CreateLogger<NamedEntityBackstopChatClient>(), aiSensitiveData))
             // Innermost, so every request that ends in tool results (each tool round) carries the closing message.
             .Use(c => new Features.Chat.AnswerFromResultsChatClient(c))
             // Beneath function invocation on purpose: FunctionInvokingChatClient finds its ActivitySource through
