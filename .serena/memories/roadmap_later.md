@@ -95,14 +95,14 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     Goblin Shortbow). (3) Campaign + Hero pages ✅ DONE 2026-12-11 (archived `campaign-hero-pages`, with the chat
     scroll and phone input fixes). Game table + Scratchpad ✅ DONE 2026-12-11 (archived `game-table-scratchpad`: fight first, tabbed
     dice/encounter/log, one-tap dice, add-to-fight on request, party once, numbered copies, monster AC, campaign
-    edition). Left: the encounter theme is an exact monster keyword ("goblin" found nothing for a level 3 party).
+    edition). ✅ 2026-12-20 encounter theme matches name/type/tags by words (`small-leftovers-dec20`).
     Review page: owner said it was fine; only fixed 2026-12-11 (7927d20e): click the page image for full size, no
     sideways scroll on a phone. **REDESIGN FINISHED. NEXT: nothing queued — ask the owner.**
     Detour ✅ DONE 2026-12-11 (archived `level-up-spell-lists`): level-up and build advice offer only spells the class
     can learn; the subclass is asked for once, from the full list. Left in the planner: slow (embedding searches);
-    the same feat from several books is listed repeatedly; Warlock level 11+ Mystic Arcanum not covered;
+    ✅ 2026-12-20 duplicate feats (fixed 12-11/12) and Warlock Mystic Arcanum pick (`small-leftovers-dec20`);
     "Beast Master Companions" is stored as a Ranger subclass (data noise).
-    Small leftovers of (1): identical-looking rows in entry search; a new book shows in the library up to 1 h late.
+    Small leftovers of (1): identical-looking rows in entry search; ✅ 2026-12-20 a new book shows in the library at once (`small-leftovers-dec20`).
 
 3. LATER — TRY THE NEW QWEN AS CHAT MODEL (owner, 2026-12-11): mistral (`ministral-3-text:8b`) stays for now; a newer
     Qwen should fit the owner's 8 GB card. Check the exact model and size first, then compare with the full-chain eval
