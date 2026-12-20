@@ -98,13 +98,11 @@ public sealed class HeroRepository(
         await using var db = await dbf.CreateDbContextAsync();
         var ownerId = await db.Campaigns.AsNoTracking()
             .Where(c => c.Id == campaignId).Select(c => c.UserId).SingleAsync();
-        var hero = new Hero(0, campaignId, name, time.GetUtcNow().UtcDateTime) { UserId = ownerId };
-        db.Heroes.Add(hero);
-        await db.SaveChangesAsync();
-        db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, "Created", 0, time.GetUtcNow().UtcDateTime, new CharacterSheet()));
-        await db.SaveChangesAsync();
-        live?.CampaignChanged(campaignId, CampaignPart.Party, hero.Id);
-        return hero.Id;
+        var heroId = await AddHeroWithFirstSnapshotAsync(db,
+            () => new Hero(0, campaignId, name, time.GetUtcNow().UtcDateTime) { UserId = ownerId },
+            id => new HeroSnapshot(0, id, 0, "Created", 0, time.GetUtcNow().UtcDateTime, new CharacterSheet()));
+        live?.CampaignChanged(campaignId, CampaignPart.Party, heroId);
+        return heroId;
     }
 
     /// <summary>Creates a hero with no campaign, owned by <paramref name="userId"/>, plus its first snapshot.</summary>
@@ -113,12 +111,29 @@ public sealed class HeroRepository(
     {
         await using var db = await dbf.CreateDbContextAsync();
         var now = time.GetUtcNow().UtcDateTime;
-        var hero = new Hero(0, null, name, now) { UserId = userId, PracticeEdition = edition, BuildId = buildId };
-        db.Heroes.Add(hero);
-        await db.SaveChangesAsync();
-        db.HeroSnapshots.Add(new HeroSnapshot(0, hero.Id, 0, snapshotLabel, sheet.Level, now, sheet));
-        await db.SaveChangesAsync();
-        return hero.Id;
+        return await AddHeroWithFirstSnapshotAsync(db,
+            () => new Hero(0, null, name, now) { UserId = userId, PracticeEdition = edition, BuildId = buildId },
+            id => new HeroSnapshot(0, id, 0, snapshotLabel, sheet.Level, now, sheet));
+    }
+
+    /// <summary>Saves the hero and its first snapshot in one transaction: the snapshot needs the hero's generated id, so
+    /// it is two saves, and a failure of the second must not leave a hero without a snapshot.</summary>
+    private static async Task<long> AddHeroWithFirstSnapshotAsync(AppDbContext db, Func<Hero> newHero, Func<long, HeroSnapshot> newSnapshot)
+    {
+        // The context retries on failure, which forbids a raw user-initiated transaction outside an execution strategy.
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            db.ChangeTracker.Clear(); // a retry starts from nothing: the rolled-back rows are gone
+            var hero = newHero();
+            db.Heroes.Add(hero);
+            await db.SaveChangesAsync();
+            db.HeroSnapshots.Add(newSnapshot(hero.Id));
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return hero.Id;
+        });
     }
 
     /// <summary>Links (or, with null, unlinks) the hero's followed build; false when the hero is not owned by

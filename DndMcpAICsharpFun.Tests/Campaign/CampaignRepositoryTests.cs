@@ -21,6 +21,19 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
+    public async Task CreatePracticeAsync_leaves_no_hero_behind_when_the_first_snapshot_cannot_be_saved()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+
+        // A null label breaks the snapshot's NOT NULL column after the hero row has gone in.
+        var act = async () => await _heroes.CreatePracticeAsync(1, "Orphan", DndVersion.Edition2014, new CharacterSheet(), null!);
+
+        await act.Should().ThrowAsync<DbUpdateException>();
+        await using var db = pg.NewContext();
+        (await db.Heroes.AnyAsync(TestContext.Current.CancellationToken)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task CreateAndGetAll_ReturnsOnlyUserCampaigns()
     {
         using var _ = pg.Session.RunAsUser(1);
