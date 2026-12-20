@@ -1,7 +1,7 @@
 # langfuse-traces Specification
 
 ## Purpose
-TBD - created by archiving change langfuse-chat-traces. Update Purpose after archive.
+Each chat question and eval turn becomes one Langfuse trace that admins can open from the app, and in-app eval runs send per-case scores, a dataset per set and a dataset run per run.
 
 ## Requirements
 
