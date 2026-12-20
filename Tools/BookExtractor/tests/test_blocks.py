@@ -158,3 +158,50 @@ def test_drop_cap_opening_is_joined():
     joined = " ".join(i["text"] for i in texts(items, "text"))
     assert "MAGiC is everywhere" in joined
     assert "AGiC is everywhere" not in joined.replace("MAGiC is everywhere", "")
+
+
+FOOT = "86 CHAPTER 2 | DUNGEON MASTER'S TOOLS"
+
+
+def test_running_foot_dropped():
+    a, y = prose(10, 50, 100, 1)
+    foot = line(FOOT, 50, 500, 1, w=200)  # mid-page, so the edge filter does not catch it
+    items = build_blocks([page(1, [*a, foot])], "t")
+    assert "CHAPTER 2 |" not in " ".join(i["text"] for i in items)
+
+
+def test_running_foot_glued_to_body_line_stripped():
+    a, y = prose(10, 50, 100, 1)
+    a[9] = line("the end of the template. " + FOOT + " DIAgRAm 2.1: Cone Template", 50, a[9].box[1], 1, w=230)
+    items = build_blocks([page(1, a)], "t")
+    alltext = " ".join(i["text"] for i in items)
+    assert "CHAPTER 2 |" not in alltext and "86 " not in alltext
+    assert "the end of the template. DIAgRAm 2.1: Cone Template" in alltext
+
+
+def test_mirrored_running_foot_stripped():
+    a, y = prose(10, 50, 100, 1)
+    a[9] = line("the end of the template. CHAPTER 2 | DUNGEON MASTER'S TOOLS 87", 50, a[9].box[1], 1, w=230)
+    alltext = " ".join(i["text"] for i in build_blocks([page(1, a)], "t"))
+    assert "CHAPTER 2" not in alltext and "87" not in alltext and "the end of the template." in alltext
+
+
+def test_paragraph_gap_starts_new_item():
+    a, y = prose(5, 50, 100, 1)
+    b, _ = prose(5, 50, y + 15, 1)  # a gap of 19 points, 1.9 line heights
+    items = texts(build_blocks([page(1, [*a, *b])], "t"), "text")
+    assert len(items) == 2 and items[1]["text"].startswith(PROSE[0])
+
+
+def test_table_rows_stay_together():
+    rows = [line(f"{i + 1} Row {i} entry", 50, 100 + 14 * i, 1, w=120) for i in range(8)]
+    assert len(texts(build_blocks([page(1, rows)], "t"), "text")) == 1
+
+
+def test_column_change_starts_new_item():
+    left = [line(f"Left column sentence number {i} is plain body text of a fair length.", 50, 100 + 14 * i, 1, w=230)
+            for i in range(8)]
+    right = [line(f"Right column sentence number {i} is plain body text of a fair length.", 340, 100 + 14 * i, 1,
+                  w=230) for i in range(8)]
+    items = texts(build_blocks([page(1, [*left, *right])], "t"), "text")
+    assert len(items) == 2 and items[1]["text"].startswith("Right column sentence number 0")
