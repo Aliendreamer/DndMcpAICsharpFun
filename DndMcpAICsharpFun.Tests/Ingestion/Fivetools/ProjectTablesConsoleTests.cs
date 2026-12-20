@@ -75,7 +75,7 @@ public class ProjectTablesConsoleTests
             res.Skipped.Should().BeFalse();
             var reloaded = await new CanonicalJsonLoader().LoadAsync(canon, TestContext.Current.CancellationToken);
             var ids = reloaded.Tables.Select(t => t.Id).ToList();
-            ids.Should().Contain("scag.table.existing-minerU", "existing tables are preserved, not wiped");
+            ids.Should().Contain("scag.table.existing-parsed", "existing tables are preserved, not wiped");
             ids.Should().Contain("scag.table.storm-sorcery-spells", "subclass-spells are added");
         }
         finally { Directory.Delete(dir, true); }
@@ -146,7 +146,7 @@ public class ProjectTablesConsoleTests
             var canon = Path.Combine(dir, "canonical.json");
             File.WriteAllText(canon, """
             {"schemaVersion":"1","book":{"sourceBook":"SCAG","edition":"Edition2014","fileHash":"x","displayName":"Sword Coast Adventurer's Guide"},
-             "entities":[],"tables":[{"id":"scag.table.existing-minerU","name":"Existing","columns":["a","b"],"rows":[]}]}
+             "entities":[],"tables":[{"id":"scag.table.existing-parsed","name":"Existing","columns":["a","b"],"rows":[]}]}
             """);
             return (dir, fiveDir, canon);
         }

@@ -42,7 +42,7 @@ public sealed class BlockIngestionOrchestratorTests
         blockExtractor
             .ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
             .Returns(Task.FromException<PdfExtraction>(
-                new HttpRequestException("Connection refused to http://mineru:8000")));
+                new HttpRequestException("Connection refused to http://book-extractor:8000")));
 
         // Bookmarks must be non-empty so we get past the bookmark guard.
         var bookmarkReader = Substitute.For<IPdfBookmarkReader>();
@@ -63,7 +63,7 @@ public sealed class BlockIngestionOrchestratorTests
         // The failure message must mention the unreachable service so operators know where to look.
         await tracker.Received(1).MarkFailedAsync(
             bookId,
-            "Block ingestion failed: Connection refused to http://mineru:8000",
+            "Block ingestion failed: Connection refused to http://book-extractor:8000",
             Arg.Any<CancellationToken>());
     }
 
