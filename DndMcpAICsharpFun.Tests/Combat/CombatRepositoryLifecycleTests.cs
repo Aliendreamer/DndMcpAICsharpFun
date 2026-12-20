@@ -87,6 +87,32 @@ public sealed class CombatRepositoryLifecycleTests(PostgresFixture pg) : IAsyncL
     }
 
     [Fact]
+    public async Task StartAsync_lets_a_failure_other_than_the_start_race_propagate()
+    {
+        var (userId, campaignId) = await SeedAsync();
+        using var _ = pg.Session.RunAsUser(userId);
+
+        // A null name is a NOT NULL violation, not a lost race: it must not look like "a fight is already running".
+        var act = async () => await _repo.StartAsync(userId, campaignId, null!, DndVersion.Edition2014);
+
+        await act.Should().ThrowAsync<DbUpdateException>();
+    }
+
+    [Fact]
+    public async Task Concurrent_starts_leave_one_active_combat_and_the_rest_get_null()
+    {
+        var (userId, campaignId) = await SeedAsync();
+        using var _ = pg.Session.RunAsUser(userId);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 6)
+            .Select(i => _repo.StartAsync(userId, campaignId, $"Race {i}", DndVersion.Edition2014)));
+
+        results.Count(r => r is not null).Should().Be(1);
+        await using var db = pg.NewContext();
+        (await db.Combats.CountAsync(c => c.Status == CombatStatus.Active, TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
+    [Fact]
     public async Task Database_rejects_a_second_active_combat_for_the_same_campaign()
     {
         var (userId, campaignId) = await SeedAsync();

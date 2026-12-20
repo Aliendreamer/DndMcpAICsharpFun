@@ -7,6 +7,8 @@ using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.EntityFrameworkCore;
 
+using Npgsql;
+
 namespace DndMcpAICsharpFun.Features.Combat;
 
 /// <summary>
@@ -157,10 +159,15 @@ public sealed class CombatRepository(
         {
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             // Lost a concurrent-start race: the DB unique index rejected the second Active combat.
             // Honor the same contract as the pre-check — no new active combat was created.
+            return null;
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
+        {
+            // The row-level rules refused the insert (a role changed since the check above): the same quiet "not allowed".
             return null;
         }
         Announce(campaignId);
