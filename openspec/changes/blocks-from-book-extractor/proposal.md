@@ -8,8 +8,8 @@ extractor path and test it on one book. MinerU is removed in a later change, onl
 
 ## What Changes
 
-- The book extractor gets a **blocks** job: the book's pieces in reading order (heading with level, text, sidebar text,
-  table as row-per-line text), each with its page, run through the existing `/jobs` pattern with page progress.
+- The book extractor gets a **blocks** job: the book's pieces in reading order (heading with level, text, sidebar text, table rows as
+  lines of text), each with its page, run through the existing `/jobs` pattern with page progress.
 - A new `BookExtractorStructureConverter` implements `IPdfStructureConverter` from that output. Chunking, TOC mapping,
   embedding and search are unchanged.
 - A setting `Ingestion:BlockSource` (`MinerU` | `BookExtractor`, default `MinerU`) picks the source. Rollback =

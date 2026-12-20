@@ -22,12 +22,12 @@ Non-goals: removing MinerU (step 2), new chunking, re-ingesting other books.
 ## Decisions
 
 1. **Job, not a sync call.** `POST /jobs` takes a `kind` (`entities` default, `blocks`). The blocks result is
-   `{ "items": [ { "type": "section_header" | "text" | "table", "text", "page", "level"? } ] }` with 1-based pages.
+   `{ "items": [ { "type": "section_header" | "text", "text", "page", "level"? } ] }` with 1-based pages.
    Reuses polling, progress and the one-job-at-a-time guard.
 2. **Pieces.** Reading order from the existing page reader/layout; headings by the font-size levels the extractor
    already computes (`level` 1..n); a paragraph = consecutive lines of one block joined with hyphen repair; sidebars and
-   margin notes become their own `text` items (prose search wants them, unlike entity extraction); tables become one
-   `table` item, one row per line, cells separated by ` | `. Running heads/page numbers are dropped (edge noise).
+   margin notes become their own `text` items (prose search wants them, unlike entity extraction); table rows stay in reading
+   order as lines of a `text` item (the extractor has no general table finder; found while planning). Running heads/page numbers are dropped (edge noise).
 3. **No new cache.** The extractor keeps its own OCR page cache; the blocks pass itself is CPU-only and re-runs.
 4. **Busy extractor.** If the extractor answers 409, block ingest fails with "The book extractor is busy; try again
    when its current job ends." (Claude's call; the job tracker already shows what runs.)
