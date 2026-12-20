@@ -14,6 +14,8 @@ public sealed class LangfuseCleanupWorker(
     private static readonly TimeSpan StartDelay = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan Interval = TimeSpan.FromHours(24);
 
+    private const int MaxRetentionDays = 36500;
+
     private int _passes;
 
     /// <summary>How many passes have finished, failed or not (a signal for tests).</summary>
@@ -41,15 +43,23 @@ public sealed class LangfuseCleanupWorker(
     /// <summary>One pass: delete everything older than now minus the retention.</summary>
     public async Task RunOnceAsync(CancellationToken ct)
     {
+        var days = options.Value.RetentionDays;
+        if (days is < 1 or > MaxRetentionDays)
+        {
+            log.LogWarning("Langfuse cleanup skipped: Langfuse:RetentionDays must be between 1 and {Max}", MaxRetentionDays);
+            return;
+        }
+
         try
         {
-            var cutoff = clock.GetUtcNow().AddDays(-options.Value.RetentionDays);
+            var cutoff = clock.GetUtcNow().AddDays(-days);
             using var scope = scopes.CreateScope();
             var api = scope.ServiceProvider.GetRequiredService<ILangfuseApi>();
             var deleted = await api.DeleteTracesOlderThanAsync(cutoff, ct);
             log.LogInformation("Langfuse cleanup deleted {Count} traces older than {Cutoff:O}", deleted, cutoff);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        // A timeout is an OperationCanceledException too; only the stopping token means shutdown.
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             log.LogWarning("Langfuse cleanup failed ({Error}); will try again next run", ex.GetType().Name);
         }
