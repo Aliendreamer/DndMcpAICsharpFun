@@ -123,7 +123,7 @@
 **Files:**
 - Modify: `Infrastructure/Ingestion/IngestionOptions.cs` (add `BlockSource BlockSource { get; set; } = BlockSource.MinerU;` and `enum BlockSource { MinerU, BookExtractor }` in the same namespace)
 - Modify: `Extensions/ServiceCollectionExtensions.cs:218-229` (bind `IPdfStructureConverter` by the setting; MinerU branch stays wrapped in `PdfConversionDiskCache`; the extractor branch is not cached)
-- Modify: `docker-compose.yml` (app env `Ingestion__BlockSource: ${DND_BLOCK_SOURCE:-MinerU}`)
+- Modify: `docker-compose.yml` (app environment list entry `- Ingestion__BlockSource=${DND_BLOCK_SOURCE:-MinerU}`, next to `Ingestion__BooksPath`)
 - Test: `DndMcpAICsharpFun.Tests/Ingestion/BlockSourceRegistrationTests.cs`
 
 **Interfaces:**
