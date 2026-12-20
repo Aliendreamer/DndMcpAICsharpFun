@@ -39,6 +39,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<SeededBuildSlug> SeededBuildSlugs => Set<SeededBuildSlug>();
     public DbSet<Bastion> Bastions => Set<Bastion>();
     public DbSet<BastionHero> BastionHeroes => Set<BastionHero>();
+    public DbSet<HeroAuraState> HeroAuraStates => Set<HeroAuraState>();
     public DbSet<BastionTurn> BastionTurns => Set<BastionTurn>();
     public DbSet<ViewAsSession> ViewAsSessions => Set<ViewAsSession>();
     public DbSet<DndMcpAICsharpFun.Features.Eval.EvalRun> EvalRuns => Set<DndMcpAICsharpFun.Features.Eval.EvalRun>();
@@ -185,6 +186,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(h => h.UserId);
             e.HasOne<PopularBuild>().WithMany().HasForeignKey(h => h.BuildId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(h => h.BuildId);
+        });
+
+        modelBuilder.Entity<HeroAuraState>(e =>
+        {
+            e.HasKey(a => a.HeroId);
+            e.HasIndex(a => a.CampaignId);
+            e.HasOne<Hero>().WithMany().HasForeignKey(a => a.HeroId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Campaign>().WithMany().HasForeignKey(a => a.CampaignId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<HeroSnapshot>(e =>

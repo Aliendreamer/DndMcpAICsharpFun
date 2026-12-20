@@ -64,6 +64,7 @@ public sealed class UserPurgeService(
         typeof(SeededBuildSlug), // shared build catalog bookkeeping
         typeof(Eval.EvalRun), // admin eval history (StartedByUserId is only an audit pointer, no personal data)
         typeof(Eval.EvalCaseResult), // rows of an eval run
+        typeof(HeroAuraState), // two flags per hero, no user id; removed with its hero or campaign (cascade)
     };
 
     /// <summary>

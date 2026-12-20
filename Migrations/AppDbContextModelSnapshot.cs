@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220163435_AddTraceIds";
+    public override string LastMigrationId => "20261220205417_AddHeroAuraStates";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -485,6 +485,27 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId");
 
                 b.ToTable("Heroes");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.HeroAuraState", b =>
+            {
+                b.Property<long>("HeroId")
+                    .HasColumnType("bigint");
+
+                b.Property<bool>("AuraOn")
+                    .HasColumnType("boolean");
+
+                b.Property<long>("CampaignId")
+                    .HasColumnType("bigint");
+
+                b.Property<bool>("InAura")
+                    .HasColumnType("boolean");
+
+                b.HasKey("HeroId");
+
+                b.HasIndex("CampaignId");
+
+                b.ToTable("HeroAuraStates");
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.HeroSnapshot", b =>
@@ -1209,6 +1230,21 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("BuildId")
                     .OnDelete(DeleteBehavior.SetNull);
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.HeroAuraState", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
+                    .WithMany()
+                    .HasForeignKey("CampaignId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("DndMcpAICsharpFun.Domain.Hero", null)
+                    .WithMany()
+                    .HasForeignKey("HeroId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.McpApiKey", b =>
