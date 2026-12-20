@@ -50,11 +50,15 @@ public partial class _20261220205417_AddHeroAuraStates : Migration
         migrationBuilder.Sql("""ALTER TABLE "HeroAuraStates" ENABLE ROW LEVEL SECURITY;""");
         migrationBuilder.Sql("""ALTER TABLE "HeroAuraStates" FORCE ROW LEVEL SECURITY;""");
 
-        // The hero's current campaign (null for a practice hero or a missing hero), so a row left behind by a hero that
+        // The hero's current campaign (null for a practice hero, a missing hero, or when the caller neither owns the hero nor
+        // has a role in its campaign: it must not leak a campaign id), so a row left behind by a hero that
         // moved can still be read, replaced or removed by someone who may change the hero where it is now.
         migrationBuilder.Sql("""
             CREATE FUNCTION app_aura_hero_campaign(hid bigint) RETURNS bigint LANGUAGE sql STABLE SECURITY DEFINER
-            SET search_path = public, pg_temp AS $fn$SELECT h."CampaignId" FROM public."Heroes" h WHERE h."Id" = hid$fn$;
+            SET search_path = public, pg_temp AS $fn$
+                SELECT h."CampaignId" FROM public."Heroes" h
+                 WHERE h."Id" = hid AND (h."UserId" = app_user_id() OR app_campaign_role(h."CampaignId") IS NOT NULL)
+            $fn$;
             """);
 
         // Owner and Co-DM change any hero of a live campaign; a Player only a hero they own. The hero must be in the campaign.

@@ -207,6 +207,104 @@ public sealed class HeroAuraRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Public_campaign_viewer_who_is_not_a_member_cannot_set()
+    {
+        var c = await pg.CampaignAsync(OwnerId, "Open", isPublic: true);
+        var hero = await HeroAsync(c, PlayerId);
+        using var _ = pg.Session.RunAsUser(StrangerId);
+
+        (await Repo().SetAsync(c, hero, true, null, Ct)).Should().BeFalse();
+
+        (await RowCountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Hero_campaign_lookup_hides_the_campaign_from_outsiders()
+    {
+        var (c, own, _) = await WorldAsync();
+
+        async Task<long?> Lookup(long user)
+        {
+            using var _ = pg.Session.RunAsUser(user);
+            await using var db = new TestDb(pg).CreateDbContext();
+            return await db.Database.SqlQuery<long?>($"SELECT app_aura_hero_campaign({own}) AS \"Value\"").SingleAsync(Ct);
+        }
+
+        (await Lookup(StrangerId)).Should().BeNull();
+        (await Lookup(ViewerId)).Should().Be(c);
+        (await Lookup(PlayerId)).Should().Be(c);
+    }
+
+    [Fact]
+    public async Task Rls_refuses_re_pointing_an_existing_row()
+    {
+        var (c, own, _) = await WorldAsync();
+        var elsewhere = await pg.CampaignAsync(OwnerId, "Elsewhere");
+        var foreign = await HeroAsync(elsewhere, OwnerId);
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        await Repo().SetAsync(c, own, true, null, Ct);
+
+        async Task Refused(Func<DndMcpAICsharpFun.Infrastructure.Persistence.AppDbContext, Task<int>> update)
+        {
+            await using var db = new TestDb(pg).CreateDbContext();
+            try { await update(db); } catch (Npgsql.PostgresException) { }
+        }
+
+        await Refused(db => db.Database.ExecuteSqlAsync($"UPDATE \"HeroAuraStates\" SET \"CampaignId\" = {elsewhere}", Ct));
+        await Refused(db => db.Database.ExecuteSqlAsync($"UPDATE \"HeroAuraStates\" SET \"HeroId\" = {foreign}", Ct));
+
+        await using var check = pg.NewContext();
+        var row = await check.HeroAuraStates.SingleAsync(Ct);
+        (row.HeroId, row.CampaignId).Should().Be((own, c));
+    }
+
+    [Fact]
+    public async Task Deleting_the_hero_removes_its_row()
+    {
+        var (c, own, _) = await WorldAsync();
+        using (pg.Session.RunAsUser(OwnerId))
+            await Repo().SetAsync(c, own, true, null, Ct);
+
+        await using var db = pg.NewContext();
+        await db.Heroes.Where(h => h.Id == own).ExecuteDeleteAsync(Ct);
+
+        (await RowCountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Deleting_the_campaign_removes_its_rows()
+    {
+        var (c, own, _) = await WorldAsync();
+        using (pg.Session.RunAsUser(OwnerId))
+            await Repo().SetAsync(c, own, true, null, Ct);
+
+        await using var db = pg.NewContext();
+        await db.Campaigns.Where(x => x.Id == c).ExecuteDeleteAsync(Ct);
+
+        (await RowCountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Dm_of_the_new_campaign_sets_state_after_the_hero_moves()
+    {
+        var (c, own, _) = await WorldAsync();
+        using (pg.Session.RunAsUser(OwnerId))
+            await Repo().SetAsync(c, own, true, false, Ct);
+        var next = await pg.CampaignAsync(OwnerId, "Next");
+        await pg.MemberAsync(next, CoDmId, CampaignRole.CoDm);
+        await using (var db = pg.NewContext())
+            await db.Heroes.Where(h => h.Id == own).ExecuteUpdateAsync(s => s.SetProperty(h => h.CampaignId, next), Ct);
+
+        using var _ = pg.Session.RunAsUser(CoDmId);
+        (await Repo().SetAsync(next, own, true, null, Ct)).Should().BeTrue();
+
+        await using var check = pg.NewContext();
+        var row = await check.HeroAuraStates.SingleAsync(Ct);
+        row.CampaignId.Should().Be(next);
+        (row.InAura, row.AuraOn).Should().Be((true, true));
+    }
+
+    [Fact]
     public async Task Announces_party_after_commit()
     {
         var (c, own, _) = await WorldAsync();
