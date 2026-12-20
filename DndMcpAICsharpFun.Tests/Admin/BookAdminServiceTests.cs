@@ -347,6 +347,148 @@ public sealed class BookAdminServiceTests : IDisposable
         await _extractor.Received(1).StartRenderPagesAsync(Arg.Is<IReadOnlyList<string>>(p => p.Count == 2), Arg.Any<CancellationToken>());
     }
 
+    private static RenderPagesStatus RenderProgress(bool running, int done, int total, int rendered = 0) =>
+        new(running, done, total, "b1.pdf", rendered, 0, 0, new Dictionary<string, string>(), 1, null);
+
+    private async Task AdvanceUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 50 && !condition(); i++)
+        {
+            _clock.Advance(TimeSpan.FromSeconds(30));
+            await Task.Delay(10, Ct);
+        }
+        condition().Should().BeTrue();
+    }
+
+    private void TwoBooks()
+    {
+        var a = Book(1);
+        var b = Book(2);
+        _tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([a, b]);
+    }
+
+    [Fact]
+    public async Task RenderAll_holds_the_slot_and_ends_when_the_extractor_finishes()
+    {
+        TwoBooks();
+        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(true));
+        _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>())
+            .Returns(RenderProgress(true, 1, 2), Render(false, rendered: 7));
+        var svc = Build();
+
+        (await svc.RenderAllAsync(1, Ct)).Ok.Should().BeTrue();
+        _jobs.RenderAll.Should().NotBeNull();
+
+        _clock.Advance(TimeSpan.FromSeconds(30));
+        await AdvanceUntilAsync(() => _jobs.RenderAll is { BooksDone: 1 } || _jobs.RenderAll is null);
+        _jobs.RenderAll!.BooksDone.Should().Be(1);
+
+        await AdvanceUntilAsync(() => _jobs.RenderAll is null);
+        _jobs.LastRenderAll!.Ok.Should().BeTrue();
+        _jobs.LastRenderAll.Message.Should().Contain("7");
+    }
+
+    [Fact]
+    public async Task RenderAll_polls_every_30_seconds()
+    {
+        TwoBooks();
+        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(true));
+        _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>()).Returns(Render(true));
+
+        await Build().RenderAllAsync(1, Ct);
+
+        _clock.Advance(TimeSpan.FromSeconds(29));
+        await Task.Delay(50, Ct);
+        await _extractor.DidNotReceive().GetRenderPagesStatusAsync(Arg.Any<CancellationToken>());
+
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await Task.Delay(50, Ct);
+        await _extractor.Received(1).GetRenderPagesStatusAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task A_second_RenderAll_is_refused()
+    {
+        TwoBooks();
+        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(true));
+        var svc = Build();
+
+        (await svc.RenderAllAsync(1, Ct)).Ok.Should().BeTrue();
+        var second = await svc.RenderAllAsync(1, Ct);
+
+        second.Should().Be(new BookActionResult(false, "Rendering is already running."));
+        await _extractor.Received(1).StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RenderAll_start_failure_releases_the_slot()
+    {
+        TwoBooks();
+        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns<RenderPagesStatus>(_ => throw new HttpRequestException("down"));
+
+        var result = await Build().RenderAllAsync(1, Ct);
+
+        result.Ok.Should().BeFalse();
+        _jobs.RenderAll.Should().BeNull();
+        _jobs.LastRenderAll!.Ok.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RenderAll_ends_after_three_failed_status_reads()
+    {
+        TwoBooks();
+        _extractor.StartRenderPagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Render(true));
+        _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>())
+            .Returns<RenderPagesStatus>(_ => throw new HttpRequestException("down"));
+
+        await Build().RenderAllAsync(1, Ct);
+
+        for (var i = 0; i < 2; i++)
+        {
+            _clock.Advance(TimeSpan.FromSeconds(30));
+            await Task.Delay(50, Ct);
+        }
+        _jobs.RenderAll.Should().NotBeNull();
+
+        await AdvanceUntilAsync(() => _jobs.RenderAll is null);
+        _jobs.LastRenderAll!.Ok.Should().BeFalse();
+        await _extractor.Received(3).GetRenderPagesStatusAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Adopt_holds_and_watches_a_running_render()
+    {
+        _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>()).Returns(RenderProgress(true, 1, 3));
+        var svc = Build();
+
+        await svc.AdoptRunningRenderAllAsync(Ct);
+        await svc.AdoptRunningRenderAllAsync(Ct);
+
+        _jobs.RenderAll.Should().NotBeNull();
+        _jobs.RenderAll!.BooksTotal.Should().Be(3);
+        await _extractor.Received(1).GetRenderPagesStatusAsync(Arg.Any<CancellationToken>());
+        _extractor.ClearReceivedCalls();
+
+        _clock.Advance(TimeSpan.FromSeconds(30));
+        await Task.Delay(50, Ct);
+        await _extractor.Received(1).GetRenderPagesStatusAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Adopt_does_nothing_when_idle_or_unreachable()
+    {
+        var svc = Build();
+        _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>()).Returns(Render(false));
+        await svc.AdoptRunningRenderAllAsync(Ct);
+        _jobs.RenderAll.Should().BeNull();
+
+        _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>())
+            .Returns<RenderPagesStatus>(_ => throw new HttpRequestException("down"));
+        await svc.AdoptRunningRenderAllAsync(Ct);
+        _jobs.RenderAll.Should().BeNull();
+    }
+
     [Fact]
     public async Task Delete_removes_the_book_and_ends_the_job()
     {

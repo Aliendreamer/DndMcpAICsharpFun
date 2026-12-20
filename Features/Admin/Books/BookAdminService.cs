@@ -78,6 +78,8 @@ public sealed class BookAdminService(
         await status.IsActiveAsync(actingUserId, ct);
 
     private static readonly TimeSpan RenderPollInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan RenderAllPollInterval = TimeSpan.FromSeconds(30);
+    private const int MaxRenderAllPollFailures = 3;
     public const string CacheName = "book-admin";
     private static readonly TimeSpan FailedLookupMemory = TimeSpan.FromSeconds(30);
     private const int UnknownPageCount = -1;
@@ -290,26 +292,111 @@ public sealed class BookAdminService(
         }
     }
 
-    /// <summary>Starts the page render for every book with a PDF (the extractor runs it in the background).</summary>
+    /// <summary>
+    /// Starts the page render for every book with a PDF (the extractor runs it in the background). The job is held
+    /// in <see cref="BookJobTracker"/> and watched here every 30 s, so it outlives the page; a second start is refused.
+    /// </summary>
     public async Task<BookActionResult> RenderAllAsync(long actingUserId, CancellationToken ct = default)
     {
         if (!await ActorActiveAsync(actingUserId, ct)) return InactiveActor;
-        var records = await tracker.GetAllAsync(int.MaxValue, 0, ct);
-        var paths = records
-            .Where(r => r.Status is not (IngestionStatus.Failed or IngestionStatus.Duplicate))
-            .Select(r => BooksAdminEndpoints.ExtractorPdfPath(r, ingestionOptions.Value.BooksPath))
-            .OfType<string>()
-            .Distinct()
-            .ToList();
-        if (paths.Count == 0) return new BookActionResult(false, "No book has a PDF on disk.");
+        if (!jobs.TryStartRenderAll()) return new BookActionResult(false, "Rendering is already running.");
+        var watching = false;
         try
         {
-            await extractor.StartRenderPagesAsync(paths, ct);
-            return new BookActionResult(true, $"Rendering pages for {paths.Count} books.");
+            var records = await tracker.GetAllAsync(int.MaxValue, 0, ct);
+            var paths = records
+                .Where(r => r.Status is not (IngestionStatus.Failed or IngestionStatus.Duplicate))
+                .Select(r => BooksAdminEndpoints.ExtractorPdfPath(r, ingestionOptions.Value.BooksPath))
+                .OfType<string>()
+                .Distinct()
+                .ToList();
+            if (paths.Count == 0)
+            {
+                const string none = "No book has a PDF on disk.";
+                jobs.EndRenderAll(false, none);
+                return new BookActionResult(false, none);
+            }
+            try
+            {
+                var status = await extractor.StartRenderPagesAsync(paths, ct);
+                jobs.ReportRenderAll(status.BooksDone, status.BooksTotal, status.CurrentBook);
+                watching = true;
+                _ = WatchRenderAllAsync();
+                return new BookActionResult(true, $"Rendering pages for {paths.Count} books.");
+            }
+            catch (HttpRequestException ex)
+            {
+                var message = $"Book extractor unavailable: {ex.Message}";
+                jobs.EndRenderAll(false, message);
+                return new BookActionResult(false, message);
+            }
         }
-        catch (HttpRequestException ex)
+        finally
         {
-            return new BookActionResult(false, $"Book extractor unavailable: {ex.Message}");
+            // Anything unexpected before the watch loop owns the slot must not leave it held.
+            if (!watching && jobs.RenderAll is not null) jobs.EndRenderAll(false, "Render all could not start.");
+        }
+    }
+
+    /// <summary>
+    /// When the page opens after a restart or in another session: if the extractor is still rendering and nothing is
+    /// held here, hold the job and watch it. Silent when the extractor cannot be reached.
+    /// </summary>
+    public async Task AdoptRunningRenderAllAsync(CancellationToken ct = default)
+    {
+        if (jobs.RenderAll is not null) return;
+        RenderPagesStatus status;
+        try
+        {
+            status = await extractor.GetRenderPagesStatusAsync(ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return;
+        }
+        if (!status.Running || !jobs.TryStartRenderAll()) return;
+        jobs.ReportRenderAll(status.BooksDone, status.BooksTotal, status.CurrentBook);
+        _ = WatchRenderAllAsync();
+    }
+
+    // Runs on its own, outliving any page; ends the held slot on every path.
+    private async Task WatchRenderAllAsync()
+    {
+        try
+        {
+            var failures = 0;
+            while (true)
+            {
+                await Task.Delay(RenderAllPollInterval, time, CancellationToken.None);
+                RenderPagesStatus status;
+                try
+                {
+                    status = await extractor.GetRenderPagesStatusAsync(CancellationToken.None);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                {
+                    failures++;
+                    logger.LogWarning(ex, "Render all: status read {Count} of {Max} failed", failures, MaxRenderAllPollFailures);
+                    if (failures < MaxRenderAllPollFailures) continue;
+                    jobs.EndRenderAll(false, "Lost contact with the book extractor; rendering may still be running.");
+                    return;
+                }
+
+                failures = 0;
+                if (status.Running)
+                {
+                    jobs.ReportRenderAll(status.BooksDone, status.BooksTotal, status.CurrentBook);
+                    continue;
+                }
+                jobs.EndRenderAll(status.Failed == 0,
+                    $"Rendered {status.Rendered}, skipped {status.Skipped}, failed {status.Failed}.");
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Watching the render-all job failed");
+            jobs.EndRenderAll(false, "Watching the render failed.");
         }
     }
 
