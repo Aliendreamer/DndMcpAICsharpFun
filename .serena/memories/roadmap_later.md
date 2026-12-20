@@ -125,7 +125,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     monster keyword ("goblin" found nothing for a level 3 party). Owner: "we should improve this later". Not scoped;
     brainstorm first (what a good result shows; environment/theme coherence; cards like chat-answer-cards; reroll).
 
-7. LATER — TRY Qwen4-35B-A3B AS THE LOCAL CHAT MODEL (owner, 2026-12-12): a post claims it runs with its full
+7. LATER — TRY Qwen4-35B-A3B AS THE LOCAL CHAT MODEL (also: llama-server `--cpu-moe` + turbo3 KV route, Gemma-4-26B-A4B / Qwen3-30B-A3B; plain Ollama qwen3:30b-a3b was too slow on 8 GB) (owner, 2026-12-12): a post claims it runs with its full
     1M-token context on one RTX 3060 (12 GB VRAM, 16 GB RAM) — an MoE with ~3B active params. Owner's card has 8 GB
     VRAM shared with the display/games (see memory: warn before GPU runs), so check fit (quant, offload, context
     actually needed ~32-64k) before any run. Measure with the model-eval skill against the qwen3:8b pins (reference
@@ -237,23 +237,10 @@ the owner first), then a reference eval. Watch for books where the reader misses
 
 41. LATER — CLOUD REASONING BACKEND (hybrid, optional): GLM-5.2 via z.ai/Together/OpenRouter only if a local model is
 too weak for recommendation turns; decide all-local vs hybrid by testing on real rules tasks.
-42. LATER — LOCAL MoE VIA llama-server (`--cpu-moe`, turbo3 KV): Gemma-4-26B-A4B or Qwen3-30B-A3B; plain
-`qwen3:30b-a3b` in Ollama was too slow on 8 GB. Related to 3 and 7.
-43. ARCANE FORGE IDEAS (arcane-forge.net), not brainstormed; lead pick is (1)+(2) as one brainstorm: (1) buff and rider
+42. ARCANE FORGE IDEAS (arcane-forge.net), not brainstormed; lead pick is (1)+(2) as one brainstorm: (1) buff and rider
 toggles on the hero sheet (Bless, Hex, Smite) with live to-hit and damage; (2) concentration and condition tracking
 (warn that casting X drops concentration on Y); (3) spell loadouts per hero; (4) hero JSON export and import;
 (5) Discord roll webhook (low). Skip the homebrew workshop.
-44. RETRIEVAL RERANKING AND SECTION-SCOPING — the next retrieval lever against the 8B model's grounding ceiling.
-45. SESSION PREP FROM CHAT: the chat model failed the 4-parameter `prep_session` tool call (arguments fail binding) —
-found with qwen3; re-check with ministral, then fix the binding or simplify the call.
-46. NPC v2: setting-aware names and hooks via `ask_setting_lore`.
-47. DMG OBJECT RESIDUALS: tighten `StatBlockScanner` / `IsObjectStatBlock` (hand-correctable in canonical JSON).
-48. LEVEL-UP MINORS: HP gain at least 1 (very low CON); show the `DipValidity` failed-prerequisite reason.
-49. DEFERRED: openspec `table-name-from-heading` (homebrew-only, moot for official books) and the homebrew table junk filter.
-50. EXTRACTION RESIDUE: GGR has 4 magic-item stat-line names that bypass the name gate; Sea Elf, Aarakocra, Kenku stay
-Monster (reprints).
-51. LIVE-HOST SMOKES NEVER RUN: reground endpoint (`?judge=true`), dedup endpoints, encounter build-then-rate chat,
-level-up chat recommendation.
-52. MINOR UX: removing the current combatant leaves no highlight until the next advance.
-53. CHECK: SCAG chapter 4 (classes) extraction botch (2026-07-16) — probably resolved by programmatic extraction; confirm
-and close.
+43. RETRIEVAL RERANKING AND SECTION-SCOPING — the next retrieval lever against the 8B model's grounding ceiling.
+44. CHECK: SESSION PREP FROM CHAT — `prep_session` (4 arguments) failed to bind with qwen3; never tried with ministral. Ask the chat to prep a session once; close if it works.
+45. NPC v2: setting-aware names and hooks via `ask_setting_lore`.
