@@ -9,6 +9,13 @@
                 "postgres-mcp",
                 "--access-mode=unrestricted"
             ]
+        },
+        "langfuse": {
+            "type": "http",
+            "url": "http://langfuse.pcc.localhost/api/public/mcp",
+            "headers": {
+                "Authorization": "Basic ${LANGFUSE_MCP_AUTH}"
+            }
         }
     }
 }
