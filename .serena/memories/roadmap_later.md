@@ -86,7 +86,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 
 ## Owner-requested LATER items (added 2026-11-08). Not started; pick up after the current extraction review work.
 
-1. ✅ SHIPPED 2026-12-02 (`chat-source-pages`: source chips per answer, saved with it, BookPagePanel reader via /books/{key}/pages/{page}/image + /books/{key}/pdf). F2 book titles also fixed (9033fc96). Original note: SOURCE PAGE LINKS IN THE CHAT UI (owner idea, 2026-11-28): under each answer, show the book pages the tool results came from as quick links (open the book/page image) so a user can check the answer fast. Results already carry book + printed page (F6); search_dnd results lack them (F2). Needs: collect cited entities/blocks per turn, page-image or PDF viewer route, UI chips. Brainstorm first.
+1. ✅ DONE 2026-12-02 — chat source chips per answer, saved with it, BookPagePanel page reader; book titles fixed (archive: chat-source-pages)
 
 2. APP REDESIGN (owner, started 2026-12-10): keep OUR theme (no new colours), sidebar layout. Three parts:
     (1) ✅ DONE 2026-12-11 library + in-app book reader (archived `book-library-reader`). (2) ✅ DONE
@@ -108,23 +108,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     Qwen should fit the owner's 8 GB card. Check the exact model and size first, then compare with the full-chain eval
     (dev-flow chat-model gate); ask the owner before the GPU run.
 
-4. ✅ DONE (archived `2026-12-12-popular-builds` + `2026-12-15-hero-from-build`; owner confirmed 2026-12-20) — FLAVOUR BUILDS FROM ONLINE (owner, 2026-12-11): themed character builds found on the web, e.g. a
-    swashbuckler. Owner wants (a) a BASE LIST of such builds to start from, and (b) a SYNC that finds new ones later.
-    2026-12-11 owner: wants this plus ONE news page, but "we don't want to make the app too heavy". GPU busy (owner
-    is training a model): no chat, eval or extraction runs until the owner says so.
-    Not scoped; brainstorm first (sources and their terms of use, 2014 vs 2024, how often the sync runs and whether the
-    owner approves new builds, how it joins recommend_build/search_web). NEXT UP (owner "yes" 2026-12-11).
-    News page ✅ DONE 2026-12-11 (archived `news-page`): `/news` reads dndbeyond.com/posts.rss on open, FusionCache 3 h,
-    last good list kept in memory only (lost on restart). Tags are keyword guesses (WoW posts tagged "New book").
-    2026-12-12 BRAINSTORM (owner): becomes a "Popular builds" page — list with info, source URL, progression TABLE
-    (notable levels only) + "how it works"; filter by class, edition AND tags (multiple free tags, e.g. "video game"
-    + "BG3"; other D&D-based RPGs like earlier BG games too). Admin adds/edits by hand. NO SYNC (option 2
-    "suggestions from the news feed" maybe later; full auto-sync rejected as overstretch). Starting list ~12 2014 +
-    ~7 2024 incl. BG3-popular builds (tabletop-legal versions with a note on game differences) — owner OK'd list.
-    Popular builds ✅ BUILT 2026-12-12 (openspec `popular-builds`, commits 3a8a3e60..9d0643e9): `/builds` page, 19 seeded
-    builds from `Data/popular-builds.json`, admin add/edit/delete; seeded slugs remembered in `SeededBuildSlugs` so
-    admin deletes/renames stick (owner) — NEVER change a slug in the file. Left: chat/recommend_build don't use builds;
-    sources are approximate for a few builds; Kalashtar (ERLW) named in Bear-barian. Archived 2026-12-12.
+4. ✅ DONE 2026-12-15 — popular flavour builds base list, builds page with admin edit, hero created from a build (archive: 2026-12-12-popular-builds, 2026-12-15-hero-from-build). Left: chat/recommend_build don't use builds.
 
 5. LATER — PRACTICE HEROES OUTSIDE CAMPAIGNS (owner, 2026-12-12): build a hero with no campaign, as an experiment,
     and take it to level 10 / 16 / 20 "to see how it looks". Today heroes live under a campaign
@@ -154,68 +138,20 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     would need a client swap), tool-calling support, compose/PCC wiring, and GPU fit on the 8 GB shared card. Same eval
     gate as above; warn before any GPU run.
 
-8. ✅ DONE 2026-12-13 (archived `openspec/changes/archive/2026-12-13-bastions`: Bastion planner + campaign Bastion turns, `Features/Bastions/`, dmg24 basic facilities from 5etools). Original: BASTIONS (owner, 2026-12-12): https://rpgbot.net/2024-dnd/bastions/ — the 2024 DMG Bastion rules
-    (a hero's base from level 5: special facilities by level, hirelings, Bastion turns and orders). Use the RPGBOT guide
-    as a learning source (see 21) for which facilities are strong and why. The facilities are already structured data in
-    the corpus (BastionFacility entities, dmg24). Not scoped yet — brainstorm first; possible shape: a Bastion tab on a
-    2024 hero (facilities allowed at its level, picks, orders per turn) or a chat tool. Link with practice heroes (5).
-    WHAT WE KNOW (checked 2026-12-12): dmg24 canonical has all 29 XDMG special facilities with structured fields
-    (level, prerequisite, space, hirelings, orders, entries) + the rules as Lore (Gaining a Bastion, Bastion Turns,
-    Facility Space, Basic Facilities, Hirelings, Orders, Bastion Events, Fall of a Bastion, Bastion Tracker…).
-    GAPS vs 5etools bastions.json (53): the 6 XDMG BASIC facilities are not entities (only prose); `facilityType`
-    (basic/special) not filled; 8 FRHoF + 10 EFA facilities missing because those books aren't in the corpus (see 22).
-    Fix path when this starts: fill facilityType + add the 6 basic facilities from 5etools (owner rule: JSON is base).
+8. ✅ DONE 2026-12-13 — Bastion planner and campaign Bastion turns, dmg24 basic facilities from 5etools (archive: openspec/changes/archive/2026-12-13-bastions)
 
 9. LATER — DESIGN-PATTERN REVIEW (owner, 2026-12-13): check which design patterns the codebase actually uses (data
     sources + FusionCache, pure engines over cached data, repositories via IDbContextFactory, Blazor page/component
     split, hand-added JSON + fill-fields) and whether they are applied consistently across features (LevelUp,
     Bastions, CharacterAdvice, Encounters…). Refactor later only where it pays off. Not scoped — brainstorm first.
 
-10. ✅ DONE 2026-12-14 (3 changes archived; follow-up 17 done 2026-12-19). USER ADMINISTRATION (owner, 2026-12-13): admins (realm role `dnd-admin`) need to manage users from the app —
-create, disable and delete users (today accounts are created in Keycloak's admin console, not in the app). Likely via
-the Keycloak admin REST API with a service account; also decide what happens to a deleted user's campaigns/heroes/
-Bastions/keys. Ties in with 19 campaign members. Own openspec change; start with a brainstorm.
-ALSO (owner, same day): figure out WHAT ADMINS CAN DO in the app overall — there is no admin area in the UI today (book
-admin like register/ingest/render-pages/fill-fields/project-structured exists only as /admin HTTP endpoints, the Review
-page is the only admin-ish screen). Decide the admin area's scope: users (above), books (register, ingest, re-embed,
-render pages, status), eval runs, etc. Brainstorm this together with user administration.
+10. ✅ DONE 2026-12-14 — admin area, Keycloak user admin (soft delete, 6-month purge), Admin ▸ Eval tab (archive: remove-legacy-llm-extraction, admin-area-and-users, eval-tab). Parked minors: two weak tests; imported run with infra errors can set the imported "full" size.
 
-STATUS 2026-12-13: split into 3 changes. (1) remove-legacy-llm-extraction — DONE, archived. (2) admin-area-and-users —
-DONE, archived 2026-12-14 (Users / Books=/admin/library / Review / Maintenance tabs; soft delete + purge after 6 months;
-Keycloak service account on dnd-web; Mailpit in the PCC stack now, Resend later; paged lists Users 15 / Books 50 + ETag
-on GET /admin/books). Follow-up = 17 profile policy + Keycloak theme. (3) eval-tab — DONE, archived 2026-12-14: public /quality page (tiles, run-order
-chart vs 90% goal, paged run table, failed questions) + Admin ▸ Eval (start/cancel one run at a time, import JSON reports);
-runs in Postgres EvalRuns/EvalCaseResults; runner core shared in Features/Eval/Runner. Live check: core run 3/3 then
-cancelled, stored Cancelled. Parked minors: two weak tests (case-file independence, unique-violation catch); an imported
-run with infra errors can set the imported "full" size. ALL 3 ADMIN-SPLIT CHANGES DONE.
+11. ✅ DONE 2026-12-19 — admin look-only view as a user: cookie principal, DB read-only, notice to the user (archive: view-as-user)
 
-11. ✅ DONE 2026-12-19 (archived `view-as-user`: look-only app cookie as the user, DB read-only, notice to the user, live-checked). "VIEW AS USER" (owner, 2026-12-13): admin sees the app exactly as a chosen user does, LOOK-ONLY (no writes), with a
-banner "Viewing as <user> — Exit" and every use logged. Own change, AFTER 19 campaign members (little to view before
-that). Acting as the user (writes) was explicitly not chosen.
+12. ✅ DONE 2026-12-15 — hero from a build with drift reminders; off-build picks need a confirm (archive: hero-from-build)
 
-12. ✅ DONE 2026-12-15 (archived `hero-from-build`; off-build picks need a confirm, the hero shows on/off build).
-Original note: HERO FROM A BUILD + DRIFT REMINDERS (owner, 2026-12-13): create a hero directly from a popular/recommended build
-(Builds page → "Create hero from this build"), the hero remembers its build; when the hero levels up in a way that
-starts to differ from the build's plan (class/subclass/feat/ASI/spell choices), show a reminder ("your build planned X
-at level N"). Owner said "forcing reminders" — clarify in the brainstorm how pushy (banner, level-up dialog warning,
-or blocking). Own change; brainstorm first.
-
-13. ✅ DONE (all parts: live pages, live fight view, dice box, live book job progress, browser click-through; last part 2026-12-20). Original: REAL-TIME INFO VIA SIGNALR (owner, 2026-12-14): the app needs live updates, not reload-to-see. Use SignalR
-(a hub on the single host) for: campaign invites/role changes/removals reaching the invitee at once; campaign changes
-(party, notes, log, Bastion turns) appearing for every member on open pages; the part-2 live Game table (initiative,
-HP, dice); admin job progress (book actions, eval runs) without polling. Blazor Server already rides SignalR, so this is
-an app-level event hub + per-campaign groups; access to a group goes through CampaignAccess (members only, public
-campaigns read-only). Depends on campaign-members. Brainstorm first; likely folds into or precedes the part-2 live table.
-
-13 STATUS 2026-12-17: 3 parts. Part 1 live pages ✅ DONE, archived `live-campaign-pages`. Part 2 = players' live fight
-view ✅ DONE 2026-12-18, archived `live-fight-view` (Akka.NET: one table actor per campaign, a persistent fight actor
-while a fight runs, rows synced in the background; no new SQL functions; live browser check still owed). Part 3 = rolls
-that need the DM's OK: NEXT. Live admin job progress is in none of the parts.
-13 UPDATE 2026-12-19: part 3 ✅ DONE, archived `table-dice-box` (shared dice box, DM-allowed rerolls, live-checked).
-LEFT (checked 2026-12-19): (a) ✅ DONE 2026-12-20 (`live-book-job-progress`: server-held Render all, 30 s watch, every Books page follows, no double start; extract/ingest-text numbers; browser-checked) live BOOK job progress — eval already pushes via Eval.Changed to every admin; Admin ▸ Books
-"Render all" polls every 2 s only on the starting page, ingest/extract statuses need a reload; (b) ✅ DONE 2026-12-19 browser click-through of the live
-fight view: start/add/hit/show-all/end all reach the player live; hidden fighter absent, monster HP shown as
-Unhurt/Bloodied, players-only name used, numbers only with "Show players everything".
+13. ✅ DONE 2026-12-20 — SignalR live pages, live fight view (Akka actors), dice box, live book job progress (archive: live-campaign-pages, live-fight-view, table-dice-box, live-book-job-progress)
 
 14. TABLE STATE FOR ROLL BONUSES (owner, 2026-12-19): the dice box says "bonus unknown" (never guess) when a hero has
 a modifier that depends on things the app does not track. Add that state so these count properly:
@@ -230,74 +166,19 @@ Code: `Features/Dice/RollBonuses.cs` (`UncountedSaveFeatures`, `Dueling`). Alrea
 Soul/Disciplined Survivor, Resilient (from level history), save items, Slippery Mind. Remaining two need new table
 state — brainstorm first.
 
-15. ✅ DONE 2026-12-20 (archived `openspec/changes/archive/2026-12-20-langfuse-chat-traces`, spec
-`langfuse-traces`): self-hosted Langfuse in devinfra (`obs` + `llmtrace`); one trace per chat question and eval turn;
-admin "Open trace" links; eval scores, a dataset per set and a dataset run per in-app run; 30-day cleanup. Live check run 91 =
-66/71. Follow-up = item 38. Original ask: LANGFUSE — LLM TRACE VIEWER (owner, 2026-12-19): add Langfuse, a recorder + web UI for LLM apps ("the browser's
-Network tab, but for what the model was asked and what it did"). One trace per chat question, e.g.:
-  Trace "Can a wizard cast Fireball as a bonus action?" 2.4s
-  ├─ Qdrant search 0.1s → 5 chunks (PHB p.241, p.202 …)   ← which text it retrieved
-  ├─ LLM call #1 (Ministral) 0.9s → tool call lookup_spell("Fireball")  (full prompt · output · tokens in/out)
-  ├─ Tool lookup_spell 0.05s → {casting_time: "1 action", …}
-  └─ LLM call #2 (Ministral) 1.3s → "No. Fireball takes an action …"
-Starting point: the app already sends OTel GenAI traces (chat, tools, embeddings) to the PCC collector → Tempo
-(meai-adoption, 2026-12-06), and Langfuse accepts OTLP, so this may be mostly a second collector exporter plus a
-self-hosted Langfuse in the PCC stack (it needs its own Postgres/ClickHouse/Redis/S3-style store — check weight).
-Brainstorm first: self-hosted vs cloud (privacy: prompts hold users' heroes/notes), whether to record full prompt
-text (OTel sensitive-data switch), Qdrant retrieval spans (may need our own span), eval runs as traces/datasets,
-retention. Own change.
+15. ✅ DONE 2026-12-20 — self-hosted Langfuse: trace per chat/eval turn, Open trace links, eval scores, datasets, 30-day cleanup (archive: openspec/changes/archive/2026-12-20-langfuse-chat-traces)
 
-16. ✅ DONE 2026-12-20 (openspec blocks-from-book-extractor): prose blocks come from the book extractor's blocks job; MinerU, its disk cache (19 files) and HtmlTableParser removed. XGE compared: 186 vs 146 pages, eval 65/71 both; other 18 books keep their MinerU-made chunks until re-ingested. Known gap: headings the reader misses (commas, very tall) leave text runs glued (e.g. XGE "Training" after a table). ORIGINAL: BLOCKS FROM THE BOOK-EXTRACTOR, RETIRE MINERU (owner, 2026-12-19): today MinerU's only job is the prose chunks
-(`dnd_blocks`): Admin ▸ Books "Ingest blocks" → IngestionQueueWorker → BlockIngestionOrchestrator → MinerU (via
-PdfConversionDiskCache, `books/conversion-cache/*.mineru.json`, 27 MB). Entities no longer touch it (Python
-`Tools/BookExtractor`, no LLM; old MinerU+LLM entity pipeline removed in 8cd81960). The extractor already reads every
-page (text layer or own OCR), orders two columns, knows headings by size, finds sidebars and tables, and measures
-coverage; world types (Rule/Lore/Location/Plane/Faction/God) already carry prose into `dnd_entities`. Missing: a
-"blocks" output (ordered lines grouped under headings, tables whole) and the C# block path calling it. Steps: add the
-output → point block ingestion at it → re-ingest one book both ways + chat eval (rules/lore retrieval must not drop;
-MinerU was kept in 2026-07 because markitdown lost on columns/tables) → then remove MinerU (converter, options, compose
-service, config, cache). Brainstorm first; own change. Until then MinerU is live, not dead code.
-13 BRAINSTORM 2026-12-15, OWNER DECIDED:
-- Players get a read-only fight view: round, order, conditions, heroes' real HP, monsters' rough state only; plus a DM
-  checkbox to show everything (monster HP/AC).
-- Players handle their own hero in the fight: initiative, own HP, "End my turn". They never change a monster's HP.
-- Rolls need the DM's decision: player picks spell/skill/attack, DM sees it live; choice becomes final when the player
-  says so or the DM locks it; after the roll the DM says OK, allows a reroll, or sets a fixed result.
-- The same roll approval works anywhere on the Game table, not only in fights; the DM can also ask a player for a check.
-PROPOSED BY CLAUDE, shown to the owner, not objected to but not explicitly confirmed: hidden fighters (ambush) stay
-hidden even with show-all; states Unhurt/Hurt/Bloodied/Down; viewers see what players see; others see "is casting..."
-until decided; DM-set results marked in the log, original roll visible to that player + DM; the free dice roller stays
-without approval; DM applies damage with a button; spell slots not spent automatically.
+16. ✅ DONE 2026-12-20 — prose blocks from the book extractor's blocks job; MinerU and its cache removed; other 18 books keep MinerU chunks until re-ingested (see 37) (archive: blocks-from-book-extractor)
 
-17. DONE 2026-12-19 (archived 2026-12-19-keycloak-profile-theme-devinfra): realm profile username+email (admin-only edit), dnd login/email theme, sidebar Change password (kc_action), app moved to devinfra (data copied), MinerU removed from devinfra. Follow-up DONE same day (archived dnd-app-on-traefik): app also at http://dnd.pcc.localhost via Traefik; set-password mail returns there. ORIGINAL: USER PROFILE POLICY + KEYCLOAK THEME (owner, 2026-12-14): own spec. Trigger: app-created users hit Keycloak
-VERIFY_PROFILE (first/last name required) after setting their password. Decide what profile data we want, what is
-required vs optional, what users may edit themselves (name, email, password, display name?) and where (app vs Keycloak
-account console), what admins set at creation; then the Keycloak realm user-profile config to match; plus a custom
-Keycloak login/account THEME matching the app's look (sign-in, set-password, reset, verify-profile, emails). Realm
-changes live in devinfra (`~/projects/scriptsRepo/docker`: keycloak/Dnd-realm.json + apply-dnd-realm.sh, themes in keycloak-themes/dnd).
-STATUS 2026-12-19: IN PROGRESS, openspec change keycloak-profile-theme-devinfra (change-password link done; theme + infra move being applied).
+17. ✅ DONE 2026-12-19 — realm profile username+email, dnd Keycloak theme, Change password link, app also at dnd.pcc.localhost (archive: 2026-12-19-keycloak-profile-theme-devinfra, dnd-app-on-traefik)
 
 18. RUN SESSION PAGE + CAMPAIGN HANDLING REDESIGN (owner, 2026-12-13): owner wants to redesign the "▶ Run session" page
 (opened from a campaign) and how campaigns are handled overall; owner will explain what bothers them after 20 is done.
 Start with a full brainstorm (likely ties in with 19 campaign members).
 
-19. ✅ DONE 2026-12-15 (archived `campaign-members`: roles Co-DM/Player/Viewer, invite by exact email, Postgres RLS;
-the DM's end-of-fight HP is saved on every hero). Part 2 = the live game table, see 13. Same day also archived:
-`merge-quality-into-admin-eval` (/quality folded into Admin ▸ Eval) and `book-languages`.
-Original note: CAMPAIGN MEMBERS — PLAYERS JOIN A DM'S CAMPAIGN (owner, 2026-12-13; its OWN openspec change): today every campaign,
-hero and Bastion belongs to one account and every page checks "is this yours?". Wanted: users connected to a campaign so
-the campaign's dropdowns (Party heroes, Bastions tab "Add Bastion") list the members' heroes and Bastions. Needs: owner
-(DM) + player members, invite/add (Keycloak username or invite link), access rules per page (what a player sees and may
-change: party, notes, shared Bastion turns), players link their own hero/Bastion into the DM's campaign. The campaign
-Bastions tab (built 2026-12-13, owner-only dropdowns) is designed to extend to members. Start with a full brainstorm.
+19. ✅ DONE 2026-12-15 — campaign members: Co-DM/Player/Viewer roles, invite by exact email, Postgres RLS (archive: campaign-members)
 
-20. ✅ DONE 2026-12-13 (archived `library-page-prerender`: 4,949 pages in 5m29s; auto-render on register; 5,093 cached on 2026-12-19). LIBRARY PAGES — RENDER ONCE, REUSE FOREVER (owner, 2026-12-13): the reader draws each page image from the PDF on first
-open (~0.5–1 s a page; the extractor's /page-image runs them one after another, so a 4-page spread of unseen pages takes
-~2 s) and caches the JPEG in the named volume `book_extractor_cache` (/cache, survives rebuilds; only 105 of ~5000 pages
-cached on 2026-12-13). Owner: do it ONE time and reuse — no work on each start. Plan: a one-off admin job (e.g.
-`POST /admin/books/{id}/render-pages`, or all books) that renders every missing page into the cache with a process pool
-(12 cores, ≈5 min CPU, ≈2.5 GB), run once now and once when a new book is registered; plus render uncached pages in
-parallel (process pool, not the GIL-bound thread pool). Measured: cached page 0.02 s, uncached 0.6–1.0 s (330 MB DMG24 PDF).
+20. ✅ DONE 2026-12-13 — library pages pre-rendered once, auto-render on register; 5,093 pages cached (archive: library-page-prerender)
 
 21. LATER — LEARNING SOURCES (owner, 2026-12-12): add sites like https://rpgbot.net/2024-dnd/2024-dnd-meta/ and
     D&D Beyond as sources the app learns from (meta, builds, optimisation advice). Not scoped; brainstorm first
@@ -326,55 +207,28 @@ parallel (process pool, not the GIL-bound thread pool). Measured: cached page 0.
 24. Standalone desktop app — a separate desktop client (owner, 2026-11-08); brainstorm together with the mobile app (shared client? MAUI covers both).
 25. Standalone mobile app — a separate mobile client for the companion (not just the responsive Blazor UI). Needs brainstorming: platform (.NET MAUI vs PWA vs native), offline needs, which features (chat, heroes, campaigns, review?), auth against this host.
 26. MCP OAUTH + MCP EVENTS (owner, 2026-12-05; LATER, after the personal-key parity work): (i) replace/augment personal MCP keys with the MCP spec's OAuth authorization flow (client opens a browser login); (ii) "MCP events" — owner pointed at https://github.com/dotnet/extensions. A 2026-12-05 check found NO MCP-events feature in that repo's README/src top level (not exhaustive: Libraries/ + Microsoft.Extensions.AI not opened); the C# MCP SDK (modelcontextprotocol/csharp-sdk) has ModelContextProtocol.Extensions.Tasks (long-running tool calls with status polling) and an identity-assertion auth grant. Confirm with the owner what "events" means (server→client notifications? Tasks?) before designing.
-27. ✅ SHIPPED 2026-12-05 as two changes (archived 2026-12-05-edition-aware-companion-tools + 2026-12-05-mcp-full-parity): every companion tool honours the edition (2024 NPCs/multiclass/slots/crafting/breath; class tables projected for phb14+phb24), and personal MCP keys (page /mcp-access, X-Mcp-Api-Key, revocable, session bound to the key) give an MCP caller all 20 chat tools with an explicit "2014"/"2024" edition (required on core-book tools; plan_downtime optional). Eval after: reference 63/71, cross-check 50/53. Next MCP work = 26. ORIGINAL NOTE — MCP enhancement — improve the MCP server/tools surface (/mcp). IN BRAINSTORM 2026-12-05: owner wants FULL PARITY ("it should do everything we can do") — expose all 14 chat-only companion tools over MCP; per-user identity via PERSONAL MCP KEYS (option A; OAuth deferred to 26). Needs brainstorming: which tools to add/change, external-client use (Claude Desktop etc.), auth, tool quality (= null optional params rule, routing).
+27. ✅ DONE 2026-12-05 — every companion tool honours the edition; personal MCP keys give all 20 chat tools over MCP (archive: 2026-12-05-edition-aware-companion-tools, 2026-12-05-mcp-full-parity)
 
-28. ✅ DONE 2026-12-05 as a GUARD ONLY (owner dropped the full freeze: no Frozen flag, overrides files stay, review page unchanged): `extract-programmatic` returns 409 when books/canonical/<slug>.json exists unless ?force=true (archived `2026-12-05-extract-programmatic-reextract-guard`). "Frozen" = canonical file exists; all 19 books protected. Original note: "Finalize a book" step (owner, 2026-11-08): once a book is extracted AND its review (overrides + approvals) is finished, merge the overrides into the canonical file and treat that one file as final — no more re-extraction of that book, no second overrides file. Exact shape (separate step/file, how to lock a book against re-extract) to be discussed with the owner AFTER the review is done. Until then overrides live in books/canonical/<book>.overrides.json and must be committed.
-   Owner rule: extraction is a ONE-TIME job per book — `extract-programmatic` runs only when the book has no canonical file yet; an existing (reviewed) book is never re-extracted. (Decide with owner whether any explicit escape hatch is allowed.)
+28. ✅ DONE 2026-12-05 — guard only: extract-programmatic returns 409 when the canonical file exists unless ?force=true (archive: 2026-12-05-extract-programmatic-reextract-guard)
 
-29. ✅ DONE (confirmed 2026-12-20 from EvalRuns: latest full runs 2026-12-05 ministral-3-text:8b — reference 68/71 = 95.8%, cross-check 50/53 = 94.3%; both over 90). CHAT QUALITY GOAL: RAISED TO 90% on both sets (owner 2026-12-05, "keep our excellence"; FullModeRunner.GoalPercent=90). 2026-12-05: reference 63/71 (89%, just under), cross-check 50/53 (94%); remaining misses mostly 8B model reading → a better local model is the next lever. ORIGINAL: at least 80% of the full-chain eval cases pass (owner, 2026-11-25; start 10/34 = 29%). Run with `Tools/ModelEval/run-full.sh` (one command, GPU ~15-20 min for the core set; ask the owner before a run). DONE 2026-11-25: 50 reference + 50 cross-check questions (topics from Sage Advice, EN World, Sly Flourish, DM Dave, Tribality; facts from our books), `run-full.sh --set reference|crosscheck|all`.
-   Next levers after chat-tool-reach: search_dnd must surface an exactly NAMED entity (misses seen: "Mastiff armor class", "Cat armor class", "Contingency school of magic"); search_dnd results carry no source book/page for citations; force a search when the model answers without one; spell text renders "Range: point" for Touch/Self (SpellCanonicalTextRenderer; needs a re-ingest).
-30. ✅ DONE (by `2026-12-03-chat-edition-aware`, `2026-12-05-edition-aware-companion-tools` and siblings; checked 2026-12-20: 2024 indexed = 14,128 blocks + 3,719 entities; edition required as "2014"/"2024" on search + encounter tools) — EDITION FILTERS FOR 2024 (owner, 2026-11-25): every indexed book is 2014 (51,743 blocks, 11,754 entities), so the edition/version/category parameters were removed from the chat and MCP search tools (they only ever returned nothing). When the first 2024 book is added, bring edition filtering back: accept "2014"/"2024", reject anything else explicitly (Enum.TryParse accepts the bare number 2014 as a bogus enum value), and include encounters (rate/build_encounter are fixed to 2014 rules).
+29. ✅ DONE 2026-12-20 (confirmed from EvalRuns) — chat quality goal 90% met: reference 68/71 = 95.8%, cross-check 50/53 = 94.3% (no archive; eval work)
+30. ✅ DONE 2026-12-05 — edition filters for 2024 back, "2014"/"2024" required on search and encounter tools (archive: 2026-12-03-chat-edition-aware, 2026-12-05-edition-aware-companion-tools)
 
-31. ✅ SHIPPED 2026-12-05 `entity-related-lore` (archived 2026-12-05-entity-related-lore): every non-Lore entity carries `relatedLore` (6594 entities, same book; exact → family (Monster only) → follow-on; cap 6; `lore-link-by-page` is ADVISORY, never blocks Accepted). Qdrant payload `related_lore`; `POST /admin/books/{id}/sync-related-lore` (payload only) + `apply-overrides?reingest=false` refresh links with no GPU. `get_entity(includeLore)` + "Lore available" offer line; lore pages are source chips. Eval lore 6/6. DEFERRED: (a) named-entity backstop never passes includeLore and the closing "answer from results" nudge discourages the follow-up call; (b) search_dnd/search_lore entity hits carry no lore offer; (c) batched lore fetch still pulls full payloads (no field selector); (d) weakest links: ftd category lore ("Ancient Dragons") on every dragon, ggr faction→Map/Adventures lore. RANKING GAP seen same day: `search_entities "basilisk"` ranked mm24 Lore "Basilisk" first in a 2014 chat. FIXED (owner option A, archived 2026-12-05-edition-ordered-lore): Lore slots ordered by the chat's edition. Case still fails: the same-named 2014 LORE now takes the first (wide-text) slot and the 2014 stat block gets a 248-char snippet without the DC. Option B then SHIPPED same day (archived 2026-12-05-named-entry-before-lore): an exact-named non-Lore entry moves ahead of same-named Lore with full text (3000). Reference lore+monster 16/16. Same day also done: GWM "-5 penalty" (canonicalText + fields.entries overrides; served text renders from entries), passive Perception for bulette/bag-jelly/young-emerald-dragon, mm24 last 8 review items (7 declined, githyanki sidebar approved) → 0 NeedsReview in all books. The "51 stat-block tails" were already waived after 5etools verification (2026-11-08).
+31. ✅ DONE 2026-12-05 — every non-Lore entity carries relatedLore, get_entity(includeLore), named entry ranks before same-named Lore (archive: 2026-12-05-entity-related-lore, edition-ordered-lore, named-entry-before-lore). Left: backstop never passes includeLore; batched lore fetch pulls full payloads; weak ftd/ggr links.
 
-32. ✅ DONE 2026-12-05 (archived 2026-12-05-small-leftovers-dec05): formula HP/AC served as printed (hp.special / ac[].special; 34 CR-less summons: tce 16, phb24 14, erlw 2, ftd 2 — "Steel Defender HP 2" bug); backstop fetches lore on lore questions (whole-word phrase list, LoreQuestions.cs); search_dnd entity hits carry the lore offer (search_lore is prose-only). Found NOT needed: stale OpportunityAttack test (already passing), PB-vs-CR (555 printed PBs all match; 2014 prints none).
-33. ✅ SHIPPED 2026-12-05 (owner option a; archived 2026-12-05-level-up-without-hero): plan_level_up takes className+currentLevel(+subclass) without a hero (CON-less HP note, no dips without ability scores); an unknown/foreign hero id no longer throws (falls back to class+level with a note, or tells the model to retry); router: plan_level_up moved to the character-resolution group (the "my" signal sent level-up questions there and hid it). Live: rogue 2→3 answered via plan_level_up; the 8B still sometimes picks search/ask_rules for fighter 4→5 (answer right).
+32. ✅ DONE 2026-12-05 — formula HP/AC served as printed, backstop fetches lore on lore questions, search_dnd lore offer (archive: 2026-12-05-small-leftovers-dec05)
+33. ✅ DONE 2026-12-05 — plan_level_up works from className+currentLevel without a hero; router fix (archive: 2026-12-05-level-up-without-hero)
 34. DEFERRED (owner 2026-12-05): VOICE — MEAI Realtime / speech-to-text / text-to-speech, "if we ever want to have voice in the app" (talk to the companion at the table). Realtime needs a model that supports live audio (cloud, e.g. OpenAI realtime); local Ollama does not.
 35. DEFERRED (owner 2026-12-05, "put in roadmap, maybe in future"): Microsoft.Extensions.AI `SemanticRoutingChatClient` (pick a MODEL by example phrases: small model for easy questions, big for hard) and `FailoverChatClient` (try the next model when one fails). Both need a second chat model first.
-36. DONE 2026-12-06 (meai-adoption archived; owner 2026-12-05 picked from MEAI table 1: #2 OpenTelemetry, #3 logging, #4 caching, #5 ConfigureOptions, #6 structured output, #8 chat reducer vs our notes, #11 delegating clients for backstop/edition pinning; step by step): dotnet/extensions parts — recommended UseOpenTelemetry on the chat client (Grafana traces/tokens) + Microsoft.Extensions.Http.Resilience for Ollama/Qdrant HttpClients; then upgrade Microsoft.Extensions.AI 9.7 → current and drop the unused Microsoft.Extensions.AI.Ollama preview package; maybe AI.Evaluation (needs a strong judge), HybridCache, Compliance.Redaction. No MCP-events feature in that repo.
-
-Other open follow-ups at that time: ~~monster lore paragraph not attached to Monster entities~~ (done, item 31); ~~passive Perception~~ (done); ~~PB-vs-CR~~ (not needed); ~~stat-block end cutting~~ (waived after 5etools check); level-up coach without a hero (item 33); C# typed God/Faction/Location/Plane/Feat/Background records vs programmatic keys; ~~stale ManualCasesTests~~; ~~TCE monster field accuracy~~ (item 32); local chat-model upgrade (strongest lever for chat quality).
+36. ✅ DONE 2026-12-06 — dotnet/extensions adoption (OTel, logging, FusionCache, options, structured output, delegating clients) (archive: 2026-12-06-meai-adoption). Left: C# typed God/Faction/Location/Plane/Feat/Background records vs programmatic keys; local chat-model upgrade (see 3, 7).
 
 37. RE-INGEST ALL BOOKS' TEXT WITH THE BOOK EXTRACTOR (owner, 2026-12-20): after roadmap 16 only Xanathar's prose
 chunks come from the extractor; the other 18 books still hold MinerU-made chunks. Run Admin ▸ Books "Ingest text" for
 every book (one at a time — the extractor runs one job at a time; ~1-2 min CPU + a short GPU embedding each, so warn
 the owner first), then a reference eval. Watch for books where the reader misses many headings (text runs glue).
 
-38. ✅ DONE 2026-12-20 (archived `openspec/changes/archive/2026-12-20-langfuse-mcp-claude-code`): `.mcp.json` server
-`langfuse` whose `headersHelper` reads the keys from devinfra `config.conf` on each connect (dev only, owner's call;
-prod key handling later); read tools (list/get/query/render/load) allowed in `.claude/settings.json`, writes prompt.
-Live: getHealth OK (Langfuse 4.101.0), listScores returns run-91 `passed`/`outcome`. Original ask: LANGFUSE MCP FOR
-CLAUDE CODE (owner, 2026-12-20): configure the Langfuse skill (`.claude/skills/langfuse`,
-installed 2026-12-20 from github.com/langfuse/skills) and add the self-hosted Langfuse MCP server
-(`http://langfuse.pcc.localhost/api/public/mcp`, project `devinfra`, Basic auth with the project keys from devinfra
-`docker/config.conf`) to Claude Code, so traces, scores and datasets can be read from a session. Decide where the keys
-live (not in a committed file). Needs devinfra `obs` + `llmtrace` running.
+38. ✅ DONE 2026-12-20 — `.mcp.json` langfuse server with headersHelper from devinfra config.conf; read tools allowed (archive: openspec/changes/archive/2026-12-20-langfuse-mcp-claude-code)
 
-39. ✅ DONE 2026-12-20 (archived `openspec/changes/archive/2026-12-20-eval-runs-as-experiments`): every eval turn with a
-session is a v4 experiment through span attributes stamped by `TraceGroupingProcessor` (id = session, name
-`<session> · <set> · <model>`, dataset id looked up by name with a 3 s timeout + FusionCache, item id = case id,
-input/output/expected on the root); in-app scores on the item root observation; `dataset-run-items` call removed.
-Live: console runs `eval-console-20261220-194714` / `-195410` listed by `listExperiments` with the dataset linked.
-Follow-up = item 40. Original: EVAL RUNS AS LANGFUSE V4 EXPERIMENTS (found 2026-12-20 while doing 38): the app's eval sink
-(`Features/Eval/LangfuseEvalSink.cs`) links each case to a dataset run `eval-<runId>` with `POST
-/api/public/dataset-run-items` (200 OK), but devinfra Langfuse is v4 `events_only`: `listDatasetRuns`/`getDatasetRun`
-are refused ("use the experiments tools") and `listExperiments` from 2026-12-20 returns nothing, so run 91 doesn't show
-as an experiment. Find the v4 way to record an experiment run (Langfuse docs / `getV4MigrationData`), then change the
-sink. Scores and dataset items already work.
+39. ✅ DONE 2026-12-20 — eval turns recorded as Langfuse v4 experiments via span attributes, scores on the item root (archive: openspec/changes/archive/2026-12-20-eval-runs-as-experiments)
 
-40. ✅ DONE 2026-12-20: root cause = devinfra collector `tail_sampling/genai` decides 60 s after a trace's first span arrives and kept only traces with a `gen_ai.operation.name` span; the cold turn's first model span ended at 78 s (Tempo trace fcbce894…), so the trace was dropped. Fix in scriptsRepo `docker/otel/config.yaml` (uncommitted there, owner's tree): second policy `langfuse-labelled` keeps traces with `langfuse.session.id`/`langfuse.trace.name` on any span (the app stamps every turn span). Verified with synthetic OTLP traces: labelled 80 s trace arrived whole, unlabelled control dropped. Original: COLD-START TURN TRACE LOST (found 2026-12-20 during 39's live check): the first eval turn after an app restart
-(96 s, model loading cold) never reached Langfuse — none of its spans (root, HTTP, embeddings) from 19:47–19:48:50,
-while warm turns right after and a warm rerun (all ~17 s) arrived complete. Collector and Langfuse worker logged no
-errors. Suspects: the OTel batch exporter/collector dropping or timing out a batch held during the long turn, or
-Langfuse ingestion of a long-running root. Reproduce: restart the app, run 3 `--manual` cases, check
-`listObservations` for the first turn's window.
+40. ✅ DONE 2026-12-20 — cold-turn trace lost because collector tail sampling dropped it; new langfuse-labelled policy in scriptsRepo docker/otel/config.yaml (no archive)
