@@ -2067,6 +2067,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .bookreader-contents-item:hover { background: var(--surface-2); }
 .bookreader-contents-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bookreader-contents-type { flex: none; font-size: var(--fs-xs); color: var(--muted); }
+.bookreader-contents-page { flex: none; font-size: var(--fs-xs); color: var(--muted); }
 .bookreader-contents-note { padding: var(--s3); color: var(--muted); font-size: var(--fs-sm); }
 
 /* narrow screens: one page at a time, and the contents cover the pages */

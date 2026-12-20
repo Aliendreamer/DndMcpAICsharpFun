@@ -23,6 +23,7 @@
                     <button type="button" class="bookreader-contents-item" @onclick="() => Choose(entry.PdfPage)">
                         <span class="bookreader-contents-name">@entry.Name</span>
                         <span class="bookreader-contents-type">@entry.Type</span>
+                        <span class="bookreader-contents-page">@BookEntryText.PageLabel(entry.PdfPage)</span>
                     </button>
                 }
             }
