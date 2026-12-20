@@ -41,7 +41,7 @@ public sealed partial class ProgrammaticExtractionQueue(
                 LogStarted(logger, bookId);
                 var sw = Stopwatch.StartNew();
                 var runner = scope.ServiceProvider.GetRequiredService<IProgrammaticExtractionRunner>();
-                await runner.RunAsync(bookId, stoppingToken);
+                await runner.RunAsync(bookId, stoppingToken, new BookJobProgressReporter(jobs, bookId));
                 LogCompleted(logger, bookId, sw.ElapsedMilliseconds);
                 await jobs.CompleteAsync(bookId, BookAction.ExtractEntities,
                     $"Finished in {sw.Elapsed.TotalSeconds:F1} s", CancellationToken.None);

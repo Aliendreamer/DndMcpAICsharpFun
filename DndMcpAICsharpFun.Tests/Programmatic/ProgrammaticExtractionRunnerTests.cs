@@ -204,6 +204,26 @@ public class ProgrammaticExtractionRunnerTests : IDisposable
         await _ingestion.DidNotReceiveWithAnyArgs().IngestEntitiesAsync(default, TestContext.Current.CancellationToken);
     }
 
+    private sealed class Recorder : IProgress<DndMcpAICsharpFun.Features.Ingestion.BookJobProgress>
+    {
+        public List<DndMcpAICsharpFun.Features.Ingestion.BookJobProgress> Items { get; } = [];
+        public void Report(DndMcpAICsharpFun.Features.Ingestion.BookJobProgress value) => Items.Add(value);
+    }
+
+    [Fact]
+    public async Task Each_status_read_reports_pages()
+    {
+        _client.GetStatusAsync("job1", Arg.Any<CancellationToken>())
+            .Returns(new ExtractorJobStatus("running", 1, 2, null), new ExtractorJobStatus("done", 2, 2, null));
+        var progress = new Recorder();
+
+        await Runner().RunAsync(1, CancellationToken.None, progress);
+
+        progress.Items.Should().Equal(
+            new DndMcpAICsharpFun.Features.Ingestion.BookJobProgress(1, 2, null),
+            new DndMcpAICsharpFun.Features.Ingestion.BookJobProgress(2, 2, null));
+    }
+
     [Fact]
     public async Task Timeout_keeps_old_files()
     {

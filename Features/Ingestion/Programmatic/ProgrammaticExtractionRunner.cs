@@ -34,7 +34,7 @@ public sealed class PostSwapIngestionException(int bookId, Exception inner) : Po
 
 public interface IProgrammaticExtractionRunner
 {
-    Task<ProgrammaticRunResult> RunAsync(int bookId, CancellationToken ct);
+    Task<ProgrammaticRunResult> RunAsync(int bookId, CancellationToken ct, IProgress<BookJobProgress>? progress = null);
 }
 
 /// <summary>
@@ -58,7 +58,7 @@ public sealed partial class ProgrammaticExtractionRunner(
     ILogger<ProgrammaticExtractionRunner> logger,
     Action<string>? deleteFile = null) : IProgrammaticExtractionRunner
 {
-    public async Task<ProgrammaticRunResult> RunAsync(int bookId, CancellationToken ct)
+    public async Task<ProgrammaticRunResult> RunAsync(int bookId, CancellationToken ct, IProgress<BookJobProgress>? progress = null)
     {
         var record = await tracker.GetByIdAsync(bookId, ct)
                      ?? throw new InvalidOperationException($"No ingestion record {bookId}");
@@ -70,7 +70,7 @@ public sealed partial class ProgrammaticExtractionRunner(
         var jobId = await client.SubmitAsync(pdfPath, slug, ct);
         LogSubmitted(logger, bookId, jobId);
 
-        await WaitForJobAsync(jobId, opts, ct);
+        await WaitForJobAsync(jobId, opts, progress, ct);
         var result = await client.GetResultAsync(jobId, ct);
 
         var (sourceBook, edition) = BookMetadataDeriver.Derive(record, registry);
@@ -213,12 +213,13 @@ public sealed partial class ProgrammaticExtractionRunner(
         return warnings;
     }
 
-    private async Task WaitForJobAsync(string jobId, BookExtractorOptions opts, CancellationToken ct)
+    private async Task WaitForJobAsync(string jobId, BookExtractorOptions opts, IProgress<BookJobProgress>? progress, CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();
         while (true)
         {
             var status = await client.GetStatusAsync(jobId, ct);
+            progress?.Report(new BookJobProgress(status.PagesDone, status.PagesTotal, null));
             switch (status.Status)
             {
                 case "done":
