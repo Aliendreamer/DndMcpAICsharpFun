@@ -403,19 +403,6 @@ public sealed class BookAdminService(
         }
     }
 
-    /// <summary>The extractor's render progress, or null when it cannot be reached.</summary>
-    public async Task<RenderPagesStatus?> RenderStatusAsync(CancellationToken ct = default)
-    {
-        try
-        {
-            return await extractor.GetRenderPagesStatusAsync(ct);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            return null;
-        }
-    }
-
     public async Task<BookActionResult> DeleteAsync(int bookId, long actingUserId, CancellationToken ct = default)
     {
         if (!await ActorActiveAsync(actingUserId, ct)) return InactiveActor;

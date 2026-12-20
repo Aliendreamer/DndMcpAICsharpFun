@@ -14,6 +14,14 @@ public sealed class BooksTabModelTests
         new(1, "Player's Handbook", "phb14", "PHB", 322, 400, IngestionStatus.EntitiesIngested, hasFile, canExtract,
             last, at, ok, message, running);
 
+    [Theory]
+    [InlineData(2, 5, "phb.pdf", "Rendering pages: book 2 of 5 (phb.pdf)")]
+    [InlineData(2, 5, null, "Rendering pages: book 2 of 5")]
+    [InlineData(2, 5, " ", "Rendering pages: book 2 of 5")]
+    [InlineData(0, 0, null, "Rendering pages...")]
+    public void RenderAllText_shows_book_progress(int done, int total, string? current, string expected) =>
+        BooksTabModel.RenderAllText(new RenderAllState(DateTimeOffset.UnixEpoch, done, total, current)).Should().Be(expected);
+
     [Fact]
     public void ExtractEntities_is_offered_only_for_programmatic_books()
     {

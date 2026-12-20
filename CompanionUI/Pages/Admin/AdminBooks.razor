@@ -24,7 +24,7 @@
     <div class="admin-toolbar">
         <h1>Books</h1>
         <div class="builds-actions">
-            <button type="button" class="btn btn--ghost" disabled="@(_renderAllRunning || _loadError is not null)" @onclick="RenderAllAsync">Render all pages</button>
+            <button type="button" class="btn btn--ghost" disabled="@(Jobs.RenderAll is not null || _loadError is not null)" @onclick="RenderAllAsync">Render all pages</button>
             <button type="button" class="btn btn--primary" disabled="@(_loadError is not null)" @onclick="OpenRegister">Register book</button>
         </div>
     </div>
@@ -46,9 +46,9 @@
     {
         <div class="toast @ToastClass" role="@(_toastKind == ToastKind.Error ? "alert" : "status")">@_toast</div>
     }
-    @if (_renderStatus is not null)
+    @if (Jobs.RenderAll is { } renderAll)
     {
-        <p class="muted"><span class="spinner"></span> @_renderStatus</p>
+        <p class="muted"><span class="spinner"></span> @BooksTabModel.RenderAllText(renderAll)</p>
     }
 
     <div class="admin-body">
@@ -263,8 +263,8 @@
     private BookRow? _coverageFor;
     private BookCoverage? _coverage;
 
-    private bool _renderAllRunning;
-    private string? _renderStatus;
+    private RenderAllState? _seenRenderAll;
+    private bool _adoptTried;
 
     private string? _toast;
     private ToastKind _toastKind;
@@ -295,6 +295,7 @@
         _edition = BookEditionFilter.TryParse(EditionParam, out var edition) ? edition : null;
         _page = Math.Max(1, PageParam);
         await ReloadAsync();
+        await AdoptRenderAllOnceAsync();
     }
 
     private async Task NavigateTo(string? search, DndVersion? edition, int page)
@@ -340,9 +341,31 @@
         _ = InvokeAsync(async () =>
         {
             if (_disposed) return;
+            var now = Jobs.RenderAll;
+            var ended = _seenRenderAll is not null && now is null ? Jobs.LastRenderAll : null;
+            _seenRenderAll = now;
+            if (ended is not null)
+                ShowToast(ended.Message, ended.Ok ? ToastKind.Success : ToastKind.Error);
             await ReloadAsync();
             StateHasChanged();
         });
+    }
+
+    // After the first good load: pick up a run the extractor already has going (for example after an app restart).
+    private async Task AdoptRenderAllOnceAsync()
+    {
+        if (_adoptTried || !_loaded || _loadError is not null) return;
+        _adoptTried = true;
+        _seenRenderAll = Jobs.RenderAll;
+        if (_seenRenderAll is not null) return;
+        try
+        {
+            await Books.AdoptRunningRenderAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Adopting a running render-all failed");
+        }
     }
 
     private async Task ReloadAsync()
@@ -546,33 +569,16 @@
 
     private async Task RenderAllAsync()
     {
-        if (_renderAllRunning) return;
-        _renderAllRunning = true; // before the first await, so a double click cannot start two runs
+        if (Jobs.RenderAll is not null) return;
         try
         {
             var result = await Books.RenderAllAsync(await ActingUserIdAsync());
             ShowToast(result.Message, result.Ok ? ToastKind.Success : ToastKind.Error);
-            if (!result.Ok) return;
-
-            while (!_disposed)
-            {
-                var status = await Books.RenderStatusAsync();
-                if (status is null || !status.Running) break;
-                _renderStatus = $"Rendering pages: book {status.BooksDone} of {status.BooksTotal}" +
-                                (status.CurrentBook is null ? "" : $" ({status.CurrentBook})");
-                StateHasChanged();
-                await Task.Delay(TimeSpan.FromSeconds(2));
-            }
         }
         catch (Exception ex)
         {
             Log.LogWarning(ex, "Rendering all pages failed");
             ShowToast("Rendering pages failed unexpectedly.", ToastKind.Error);
-        }
-        finally
-        {
-            _renderStatus = null;
-            _renderAllRunning = false;
         }
     }
 

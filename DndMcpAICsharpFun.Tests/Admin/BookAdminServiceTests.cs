@@ -646,13 +646,6 @@ public sealed class BookAdminServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task RenderStatus_is_null_when_the_extractor_times_out()
-    {
-        _extractor.GetRenderPagesStatusAsync(Arg.Any<CancellationToken>()).Returns<RenderPagesStatus>(_ => throw new TaskCanceledException("timeout"));
-        (await Build().RenderStatusAsync(Ct)).Should().BeNull();
-    }
-
-    [Fact]
     public async Task A_failed_page_count_lookup_is_remembered_briefly()
     {
         var phb = Book(1);

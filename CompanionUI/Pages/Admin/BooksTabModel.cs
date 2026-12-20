@@ -28,6 +28,13 @@ public static class BooksTabModel
         return actions;
     }
 
+    /// <summary>The progress line of the server-held Render all run.</summary>
+    public static string RenderAllText(RenderAllState s) =>
+        s.BooksTotal == 0
+            ? "Rendering pages..."
+            : $"Rendering pages: book {s.BooksDone} of {s.BooksTotal}" +
+              (string.IsNullOrWhiteSpace(s.CurrentBook) ? "" : $" ({s.CurrentBook})");
+
     /// <summary>The delete confirmation: the typed text, trimmed, must equal the display name exactly (case-sensitive).</summary>
     public static bool DeleteConfirmMatches(string? typed, string displayName) =>
         string.Equals(typed?.Trim(), displayName.Trim(), StringComparison.Ordinal);
