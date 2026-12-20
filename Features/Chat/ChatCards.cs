@@ -50,6 +50,16 @@ public static partial class ChatCards
                 {
                     foreach (var e in rows.EnumerateArray()) Add(fromCall, e);
                 }
+                else if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("groups", out var groups)
+                         && groups.ValueKind == JsonValueKind.Array)
+                {
+                    // a built encounter: its monsters are nested in groups[].monster
+                    foreach (var g in groups.EnumerateArray())
+                    {
+                        if (g.ValueKind == JsonValueKind.Object && g.TryGetProperty("monster", out var monster))
+                            Add(fromCall, monster, EntityType.Monster);
+                    }
+                }
                 else
                 {
                     Add(fromCall, root);
@@ -130,13 +140,13 @@ public static partial class ChatCards
 
     private static List<Match> Words(string text) => [.. WordRx().Matches(text).Cast<Match>()];
 
-    private static void Add(List<Entry> entries, JsonElement e)
+    private static void Add(List<Entry> entries, JsonElement e, EntityType? defaultType = null)
     {
         if (e.ValueKind != JsonValueKind.Object) return;
         var name = Str(e, "name");
         if (string.IsNullOrWhiteSpace(name)) return;
         name = TagRx().Replace(name, "");
-        EntityType? type = Str(e, "type") is { } t && Enum.TryParse<EntityType>(t, true, out var parsed) ? parsed : null;
+        EntityType? type = Str(e, "type") is { } t && Enum.TryParse<EntityType>(t, true, out var parsed) ? parsed : defaultType;
         var sourceBook = Str(e, "sourceBook");
         var edition = EditionOrder.Parse(Str(e, "edition")) ?? BookCatalog.EditionOf(sourceBook);
         var id = Str(e, "id");

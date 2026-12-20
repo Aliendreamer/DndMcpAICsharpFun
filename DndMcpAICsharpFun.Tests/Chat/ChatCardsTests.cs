@@ -218,4 +218,30 @@ public sealed class ChatCardsTests
         ChatCards.Of(m).Should().Equal("a");
         ChatCards.Of(new ChatMessage(ChatRole.User, "y")).Should().BeEmpty();
     }
+
+    private static ToolCallTrace EncounterCall(params DndMcpAICsharpFun.Features.Encounters.MonsterCount[] groups)
+    {
+        var view = new DndMcpAICsharpFun.Features.Encounters.BuiltEncounterView(
+            DndMcpAICsharpFun.Features.Encounters.Difficulty.Medium, 200, 400, true, null, [3, 3, 3], groups);
+        return new ToolCallTrace("build_encounter", "{}",
+            System.Text.Json.JsonSerializer.Serialize(view, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)), null);
+    }
+
+    [Fact]
+    public void Encounter_monsters_get_cards()
+    {
+        var call = EncounterCall(
+            new(new("mm14.monster.goblin", "Goblin", 0.25, 50), 4),
+            new(new("mm14.monster.hobgoblin", "Hobgoblin", 0.5, 100), 1));
+        Pick("Four Goblin scouts follow a Hobgoblin captain.", call)
+            .Should().Equal("mm14.monster.goblin", "mm14.monster.hobgoblin");
+    }
+
+    [Fact]
+    public void Encounter_group_without_monster_is_skipped()
+    {
+        var call = new ToolCallTrace("build_encounter", "{}",
+            """{"difficulty":"Medium","groups":[{"count":2},{"monster":null,"count":1},{"monster":{"id":"mm14.monster.goblin","name":"Goblin"},"count":3}]}""", null);
+        Pick("The Goblin hides.", call).Should().Equal("mm14.monster.goblin");
+    }
 }
