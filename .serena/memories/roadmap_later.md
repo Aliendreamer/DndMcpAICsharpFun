@@ -206,11 +206,7 @@ Start with a full brainstorm (likely ties in with 19 campaign members).
 35. DEFERRED (owner 2026-12-05, "put in roadmap, maybe in future"): Microsoft.Extensions.AI `SemanticRoutingChatClient` (pick a MODEL by example phrases: small model for easy questions, big for hard) and `FailoverChatClient` (try the next model when one fails). Both need a second chat model first.
 36. ✅ DONE 2026-12-06 — dotnet/extensions adoption (OTel, logging, FusionCache, options, structured output, delegating clients) (archive: 2026-12-06-meai-adoption). Left: C# typed God/Faction/Location/Plane/Feat/Background records vs programmatic keys; local chat-model upgrade (see 3, 7).
 
-37. RE-INGEST ALL BOOKS' TEXT WITH THE BOOK EXTRACTOR (owner, 2026-12-20): after roadmap 16 only Xanathar's prose
-chunks come from the extractor; the other 18 books still hold MinerU-made chunks. Run Admin ▸ Books "Ingest text" for
-every book (one at a time — the extractor runs one job at a time; ~1-2 min CPU + a short GPU embedding each, so warn
-the owner first), then a reference eval. Watch for books where the reader misses many headings (text runs glue).
-
+37. ✅ DONE 2026-12-21 — all 19 books' prose chunks now come from the book extractor (17 re-ingested tonight, ~1 min each). VRGR's bookmark pages didn't line up (6 chunks): the heading TOC is now used whenever bookmarks place under half the chunks (`adbba015`) → 1962. Reference eval after: 65/71, same as the two runs before.
 38. ✅ DONE 2026-12-20 — `.mcp.json` langfuse server with headersHelper from devinfra config.conf; read tools allowed (archive: openspec/changes/archive/2026-12-20-langfuse-mcp-claude-code)
 
 39. ✅ DONE 2026-12-20 — eval turns recorded as Langfuse v4 experiments via span attributes, scores on the item root (archive: openspec/changes/archive/2026-12-20-eval-runs-as-experiments)
