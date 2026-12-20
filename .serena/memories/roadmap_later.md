@@ -241,3 +241,9 @@ toggles on the hero sheet (Bless, Hex, Smite) with live to-hit and damage; (2) c
 (5) Discord roll webhook (low). Skip the homebrew workshop.
 42. CHECK: SESSION PREP FROM CHAT — `prep_session` (4 arguments) failed to bind with qwen3; never tried with ministral. Ask the chat to prep a session once; close if it works.
 43. NPC v2: setting-aware names and hooks via `ask_setting_lore`.
+
+44. COMPONENT TESTS FOR THE BLAZOR PAGES (owner, 2026-12-20). The project has no component-test setup (no bUnit), so page
+decisions — what a role sees, switches and buttons, refusal and look-only handling, live reloads keeping unsaved
+edits — are only checked by hand in the browser. Add bUnit to the test stack (Directory.Packages.props +
+Directory.Build.targets) and cover the pages with the most rules first: DiceBox (Dueling tick box), AuraPanel,
+CampaignTable, the fight tracker, Campaign members/invites. Found during roadmap 14.
