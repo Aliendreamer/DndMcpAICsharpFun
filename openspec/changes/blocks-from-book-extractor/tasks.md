@@ -20,6 +20,6 @@
 
 ## 5. Retire MinerU
 
-- [ ] 5.1 Remove MinerU converter, options, disk cache, HtmlTableParser, BlockSource setting, ConversionCacheDirectory, their tests and DI; extractor converter is the only IPdfStructureConverter
-- [ ] 5.2 Remove the 19 files in books/conversion-cache and the compose/.http/docs/skill mentions
-- [ ] 5.3 Full suite green; rebuild; Admin ▸ Books "Ingest text" still works on Xanathar's
+- [x] 5.1 Remove MinerU converter, options, disk cache, HtmlTableParser, BlockSource setting, ConversionCacheDirectory, their tests and DI; extractor converter is the only IPdfStructureConverter
+- [x] 5.2 Remove the 19 files in books/conversion-cache and the compose/.http/docs/skill mentions
+- [x] 5.3 Full suite green; rebuild; Admin ▸ Books "Ingest text" still works on Xanathar's

@@ -244,7 +244,7 @@ Brainstorm first: self-hosted vs cloud (privacy: prompts hold users' heroes/note
 text (OTel sensitive-data switch), Qdrant retrieval spans (may need our own span), eval runs as traces/datasets,
 retention. Own change.
 
-16. BLOCKS FROM THE BOOK-EXTRACTOR, RETIRE MINERU (owner, 2026-12-19): today MinerU's only job is the prose chunks
+16. ✅ DONE 2026-12-20 (openspec blocks-from-book-extractor): prose blocks come from the book extractor's blocks job; MinerU, its disk cache (19 files) and HtmlTableParser removed. XGE compared: 186 vs 146 pages, eval 65/71 both; other 18 books keep their MinerU-made chunks until re-ingested. Known gap: headings the reader misses (commas, very tall) leave text runs glued (e.g. XGE "Training" after a table). ORIGINAL: BLOCKS FROM THE BOOK-EXTRACTOR, RETIRE MINERU (owner, 2026-12-19): today MinerU's only job is the prose chunks
 (`dnd_blocks`): Admin ▸ Books "Ingest blocks" → IngestionQueueWorker → BlockIngestionOrchestrator → MinerU (via
 PdfConversionDiskCache, `books/conversion-cache/*.mineru.json`, 27 MB). Entities no longer touch it (Python
 `Tools/BookExtractor`, no LLM; old MinerU+LLM entity pipeline removed in 8cd81960). The extractor already reads every
