@@ -12,6 +12,9 @@ namespace DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 /// </summary>
 public static partial class LeadInLore
 {
+    /// <summary>The name an approval lists in <c>WaivedChecks</c> to overrule this rule. Not a real check name.</summary>
+    public const string WaiverName = "lead-in";
+
     [GeneratedRegex(
         @"\b(the following|here are|here's what you need to know|following (section|table|subsections?)|sections that follow" +
         @"|this (section|chapter|appendix) (presents|provides|offers|contains|describes|includes)|(are|is) presented" +

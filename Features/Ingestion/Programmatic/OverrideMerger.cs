@@ -171,12 +171,14 @@ public static class OverrideMerger
         // A recorded decline outranks every check and any approval.
         if (declined)
             return e with { Disposition = EntityDisposition.Declined, NeedsReview = false };
-        // The lead-in rule is a text heuristic: a recorded approval outranks it, no approval leaves it declining.
+        var waived = approval?.WaivedChecks ?? [];
+        // The lead-in rule is a text heuristic: only an approval that lists the lead-in waiver outranks it
+        // (older approvals predate the rule). The waiver is not a check name, so the check filter below never matches it.
+        var leadInWaived = waived.Contains(LeadInLore.WaiverName, StringComparer.Ordinal);
+        if (!leadInWaived && LeadInLore.Is(e))
+            return e with { Disposition = EntityDisposition.Declined, NeedsReview = false };
         // An approval waives only the failed checks it recorded at approval time (sticky, per check name),
         // and never an unresolved override drift or an override that could not be applied.
-        if (approval is null && LeadInLore.Is(e))
-            return e with { Disposition = EntityDisposition.Declined, NeedsReview = false };
-        var waived = approval?.WaivedChecks ?? [];
         var open = e.Checks
             .Where(c => !c.Passed && !AlwaysAdvisory.Contains(c.Name)
                 && (!IsWaivable(c.Name) || !waived.Contains(c.Name, StringComparer.Ordinal)))

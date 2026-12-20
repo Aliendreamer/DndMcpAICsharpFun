@@ -65,13 +65,19 @@ public class LeadInLoreTests
 
     private static EntityEnvelope Passing() => Lore(EntityType.Lore, TransmutedSpell) with { Checks = [new EntityCheck("table-cut", true, "ok")] };
 
-    private static Approval Approved() => new("bgg.lore.x", "reviewed", DateTimeOffset.UnixEpoch, []);
+    private static Approval Approved(params string[] waived) => new("bgg.lore.x", "reviewed", DateTimeOffset.UnixEpoch, waived);
+
+    [Fact]
+    public void Approval_without_lead_in_waiver_keeps_lead_in_declined()
+    {
+        OverrideMerger.SetDisposition(Passing(), Approved("text-complete")).Disposition.Should().Be(EntityDisposition.Declined);
+    }
 
     [Fact]
     public void Approval_outranks_lead_in_rule()
     {
         LeadInLore.Is(Passing()).Should().BeTrue();
-        var e = OverrideMerger.SetDisposition(Passing(), Approved());
+        var e = OverrideMerger.SetDisposition(Passing(), Approved(LeadInLore.WaiverName));
         e.Disposition.Should().Be(EntityDisposition.Accepted);
         e.NeedsReview.Should().BeFalse();
     }
