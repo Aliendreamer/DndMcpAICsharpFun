@@ -110,21 +110,25 @@
         if (_busy) return;
         _busy = true;
         _message = null;
+        var refused = false; // only then are the checkboxes recreated, so a good toggle keeps keyboard focus
         try
         {
             var done = await Auras.SetAsync(CampaignId, heroId, inAura, auraOn, CancellationToken.None);
             if (!done)
             {
+                refused = true;
                 if (Session.IsReadOnly) await OnLookOnly.InvokeAsync();
                 else _message = AuraPanelRules.RefusedText;
             }
         }
         catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
         {
+            refused = true;
             await OnLookOnly.InvokeAsync();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            refused = true;
             Log.LogWarning(ex, "Changing an aura switch in campaign {CampaignId} failed", CampaignId);
             _message = AuraPanelRules.RefusedText;
         }
@@ -135,7 +139,7 @@
         }
         finally
         {
-            _epoch++; // new checkbox elements, so a refused click does not stay ticked
+            if (refused) _epoch++; // new checkbox elements, so a refused click does not stay ticked
             _busy = false;
         }
     }

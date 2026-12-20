@@ -310,6 +310,15 @@ public sealed class RollBonusesTests
     }
 
     [Fact]
+    public void Aura_of_a_low_charisma_paladin_is_plus_one_not_negative()
+    {
+        // Charisma 8 and 9 give a modifier of -1; the aura's minimum is +1.
+        var b = RollBonuses.For(Sheet(), DndVersion.Edition2014, WisSave, null, aura: new AuraSource("Sir Pal", -1));
+        b.Value.Should().Be(1);
+        b.Parts.Should().Contain(p => p.StartsWith("Aura (Sir Pal)") && p.EndsWith("+1"));
+    }
+
+    [Fact]
     public void Paladin_save_is_known_without_aura_input()
     {
         var s = Sheet(5, "Paladin");

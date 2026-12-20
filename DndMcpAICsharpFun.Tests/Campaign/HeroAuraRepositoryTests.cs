@@ -207,6 +207,36 @@ public sealed class HeroAuraRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_hero_that_moves_away_and_back_does_not_get_its_old_row_again()
+    {
+        var (c, own, _) = await WorldAsync();
+        using (pg.Session.RunAsUser(OwnerId))
+            await Repo().SetAsync(c, own, true, false, Ct);
+        var next = await pg.CampaignAsync(OwnerId, "Next");
+        await using (var db = pg.NewContext())
+        {
+            await db.Heroes.Where(h => h.Id == own).ExecuteUpdateAsync(s => s.SetProperty(h => h.CampaignId, next), Ct);
+            await db.Heroes.Where(h => h.Id == own).ExecuteUpdateAsync(s => s.SetProperty(h => h.CampaignId, c), Ct);
+        }
+
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        (await Repo().ForCampaignAsync(c, Ct)).Should().NotContainKey(own);
+        (await RowCountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Saving_a_hero_without_a_campaign_change_keeps_its_row()
+    {
+        var (c, own, _) = await WorldAsync();
+        using (pg.Session.RunAsUser(OwnerId))
+            await Repo().SetAsync(c, own, true, false, Ct);
+        await using (var db = pg.NewContext())
+            await db.Heroes.Where(h => h.Id == own).ExecuteUpdateAsync(s => s.SetProperty(h => h.Name, "Renamed"), Ct);
+
+        (await RowCountAsync()).Should().Be(1);
+    }
+
+    [Fact]
     public async Task Public_campaign_viewer_who_is_not_a_member_cannot_set()
     {
         var c = await pg.CampaignAsync(OwnerId, "Open", isPublic: true);

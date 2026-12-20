@@ -83,6 +83,26 @@ public partial class _20261220205417_AddHeroAuraStates : Migration
             migrationBuilder.Sql($"GRANT EXECUTE ON FUNCTION {fn} TO dnd_app;");
         }
 
+        // A hero that changes campaign starts afresh there: its old row is removed whichever path moved it (the checked
+        // SECURITY DEFINER functions or a plain update), so moving back never brings an old state back. SECURITY DEFINER so
+        // the delete passes row-level security for whoever moved the hero.
+        migrationBuilder.Sql("""
+            CREATE FUNCTION app_aura_clear_on_move() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path = public, pg_temp AS $fn$
+            BEGIN
+                IF OLD."CampaignId" IS DISTINCT FROM NEW."CampaignId" THEN
+                    DELETE FROM public."HeroAuraStates" WHERE "HeroId" = NEW."Id";
+                END IF;
+                RETURN NULL;
+            END
+            $fn$;
+            """);
+        migrationBuilder.Sql("REVOKE ALL ON FUNCTION app_aura_clear_on_move() FROM PUBLIC;");
+        migrationBuilder.Sql("""
+            CREATE TRIGGER "Heroes_clear_aura_on_move" AFTER UPDATE OF "CampaignId" ON "Heroes"
+            FOR EACH ROW EXECUTE FUNCTION app_aura_clear_on_move();
+            """);
+
         const string manage = """
             app_aura_writable("HeroId", "CampaignId") OR app_aura_writable("HeroId", app_aura_hero_campaign("HeroId"))
             """;
@@ -107,6 +127,9 @@ public partial class _20261220205417_AddHeroAuraStates : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.Sql("""DROP TRIGGER IF EXISTS "Heroes_clear_aura_on_move" ON "Heroes";""");
+        migrationBuilder.Sql("DROP FUNCTION IF EXISTS app_aura_clear_on_move();");
+
         migrationBuilder.DropTable(
             name: "HeroAuraStates");
 
