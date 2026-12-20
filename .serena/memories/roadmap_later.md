@@ -140,11 +140,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 
 8. ✅ DONE 2026-12-13 — Bastion planner and campaign Bastion turns, dmg24 basic facilities from 5etools (archive: openspec/changes/archive/2026-12-13-bastions)
 
-9. LATER — DESIGN-PATTERN REVIEW (owner, 2026-12-13): check which design patterns the codebase actually uses (data
-    sources + FusionCache, pure engines over cached data, repositories via IDbContextFactory, Blazor page/component
-    split, hand-added JSON + fill-fields) and whether they are applied consistently across features (LevelUp,
-    Bastions, CharacterAdvice, Encounters…). Refactor later only where it pays off. Not scoped — brainstorm first.
-
+9. ✅ DONE 2026-12-21 — design-pattern review: `docs/audits/2026-12-21-design-patterns.md`. Fixed the bugs it found (stale Bastion/weapon caches + class re-warm after a book change, hero+snapshot in one transaction, fight start reads only 23505 as a lost race); ranked items 2–9 stay in the doc for when that code is next touched.
 10. ✅ DONE 2026-12-14 — admin area, Keycloak user admin (soft delete, 6-month purge), Admin ▸ Eval tab (archive: remove-legacy-llm-extraction, admin-area-and-users, eval-tab). Parked minors: two weak tests; imported run with infra errors can set the imported "full" size.
 
 11. ✅ DONE 2026-12-19 — admin look-only view as a user: cookie principal, DB read-only, notice to the user (archive: view-as-user)
