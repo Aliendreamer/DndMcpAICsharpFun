@@ -17,26 +17,35 @@ public static class LangfuseExtensions
     {
         services.AddOptions<LangfuseOptions>().Bind(config.GetSection(LangfuseOptions.Section));
         var bound = config.GetSection(LangfuseOptions.Section).Get<LangfuseOptions>() ?? new LangfuseOptions();
+        if (!bound.HasApiKeys || string.IsNullOrWhiteSpace(bound.ApiUrl))
+        {
+            // Keys without an ApiUrl count as not configured: nothing of the SDK is registered.
+            services.AddSingleton<ILangfuseApi>(sp =>
+            {
+                if (bound.HasApiKeys)
+                {
+                    sp.GetRequiredService<ILogger<NoOpLangfuseApi>>()
+                        .LogWarning("Langfuse keys are set but Langfuse:ApiUrl is empty; Langfuse API calls are off");
+                }
+
+                return new NoOpLangfuseApi();
+            });
+            return services;
+        }
+
+        // Url is the bare host: the SDK adds /api/public/... to every path itself.
         services.AddLangfuse(c =>
         {
-            if (!string.IsNullOrWhiteSpace(bound.ApiUrl))
-            {
-                c.Url = bound.ApiUrl;
-            }
-
-            c.PublicKey = bound.PublicKey ?? string.Empty;
-            c.SecretKey = bound.SecretKey ?? string.Empty;
+            c.Url = bound.ApiUrl;
+            c.PublicKey = bound.PublicKey!;
+            c.SecretKey = bound.SecretKey!;
         });
         services.AddHttpClient(LangfuseApi.ClientName, (sp, client) =>
                 LangfuseApi.Configure(client, sp.GetRequiredService<IOptions<LangfuseOptions>>().Value))
             .AddDndResilience(TimeSpan.FromSeconds(30));
-        services.AddSingleton<NoOpLangfuseApi>();
-        services.AddTransient<ILangfuseApi>(sp =>
-            sp.GetRequiredService<IOptions<LangfuseOptions>>().Value.HasApiKeys
-                ? new LangfuseApi(
-                    sp.GetRequiredService<zborek.Langfuse.Client.ILangfuseClient>(),
-                    sp.GetRequiredService<IHttpClientFactory>().CreateClient(LangfuseApi.ClientName))
-                : sp.GetRequiredService<NoOpLangfuseApi>());
+        services.AddTransient<ILangfuseApi>(sp => new LangfuseApi(
+            sp.GetRequiredService<zborek.Langfuse.Client.ILangfuseClient>(),
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(LangfuseApi.ClientName)));
         return services;
     }
 }

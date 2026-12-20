@@ -156,6 +156,7 @@ public sealed class FullContainerScopeValidationTests
         services.AddDice();
         services.AddBookLibrary();
         services.AddNews(config);
+        services.AddLangfuseApi(config);
         services.AddLevelUp();
 
         // Companion-layer service registrations.

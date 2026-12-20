@@ -36,14 +36,15 @@ public sealed class LangfuseApi(ILangfuseClient sdk, HttpClient http) : ILangfus
 
     public async Task LinkDatasetRunItemAsync(string dataset, string runName, string itemId, string traceId, CancellationToken ct)
     {
+        // Langfuse resolves the dataset from the item id, so the dataset name is not sent.
         using var response = await http.PostAsJsonAsync("/api/public/dataset-run-items", new { runName, datasetItemId = itemId, traceId }, ct);
         response.EnsureSuccessStatusCode();
     }
 
     public async Task<int> DeleteTracesOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct)
     {
-        // Deleting is asynchronous on Langfuse's side, so a page read right after a delete can still list the same
-        // traces: remember what was sent, skip it, and stop as soon as a page brings nothing new.
+        // Langfuse deletes asynchronously, so page 1 can repeat ids already sent: skip them and stop when a page has
+        // nothing new; whatever is still left is picked up by the next daily run.
         var sent = new HashSet<string>();
         var to = Uri.EscapeDataString(cutoff.UtcDateTime.ToString("O"));
         for (var i = 0; i < MaxIterations; i++)

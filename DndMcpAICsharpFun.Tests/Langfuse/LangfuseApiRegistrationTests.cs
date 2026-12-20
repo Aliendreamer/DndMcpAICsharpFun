@@ -6,6 +6,8 @@ using DndMcpAICsharpFun.Infrastructure.Langfuse;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
+using zborek.Langfuse.Client;
+
 namespace DndMcpAICsharpFun.Tests.Langfuse;
 
 public class LangfuseApiRegistrationTests
@@ -45,5 +47,63 @@ public class LangfuseApiRegistrationTests
     {
         new LangfuseOptions().TraceUrl("abc").Should().BeNull();
         new LangfuseOptions { PublicUrl = "http://x" }.TraceUrl(null).Should().BeNull();
+    }
+
+    [Fact]
+    public void Keys_without_ApiUrl_resolve_NoOp()
+    {
+        using var sp = Build(new() { ["Langfuse:PublicKey"] = "pk", ["Langfuse:SecretKey"] = "sk" });
+        sp.GetRequiredService<ILangfuseApi>().Should().BeOfType<NoOpLangfuseApi>();
+        sp.GetService<ILangfuseClient>().Should().BeNull();
+    }
+
+    [Fact]
+    public void Empty_keys_register_no_sdk_and_validate_on_build()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Langfuse:ApiUrl"] = "http://langfuse-web:3000" }).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddLangfuseApi(config);
+        using var sp = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        sp.GetRequiredService<ILangfuseApi>().Should().BeOfType<NoOpLangfuseApi>();
+        sp.GetService<ILangfuseClient>().Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Sdk_score_call_goes_to_api_public_scores_under_the_configured_host()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Langfuse:PublicKey"] = "pk",
+            ["Langfuse:SecretKey"] = "sk",
+            ["Langfuse:ApiUrl"] = "http://langfuse-web:3000",
+        }).Build();
+        var handler = new CapturingHandler();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddLangfuseApi(config);
+        services.ConfigureHttpClientDefaults(b => b.ConfigurePrimaryHttpMessageHandler(() => handler));
+        using var sp = services.BuildServiceProvider();
+
+        await sp.GetRequiredService<ILangfuseApi>().ScoreAsync("tr", "passed", 1, CancellationToken.None);
+
+        handler.Uris.Should().Contain("http://langfuse-web:3000/api/public/scores");
+        handler.Auth.Should().Be("Basic cGs6c2s=");
+    }
+
+    private sealed class CapturingHandler : HttpMessageHandler
+    {
+        public List<string> Uris { get; } = [];
+        public string? Auth { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Uris.Add(request.RequestUri!.ToString());
+            Auth = request.Headers.Authorization?.ToString();
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"successes":[],"errors":[]}""", System.Text.Encoding.UTF8, "application/json"),
+            });
+        }
     }
 }
