@@ -144,3 +144,17 @@ def test_section_without_chapter_is_level_two_chapter_is_one():
     b, _ = prose(8, 50, 190, 1)
     items = build_blocks([page(1, [*a, h, *b])], "t")
     assert [(x["text"], x["level"]) for x in texts(items, "section_header")] == [("Arcane Study", 2)]
+
+
+def test_drop_cap_opening_is_joined():
+    from bookextractor.model import Fragment
+    def dline(text, box, pg):
+        return Line(text, box, box[3] - box[1], pg, frags=[Fragment(text, 0.99, box)])
+    a, y = prose(8, 50, 200, 1)
+    cap = dline("M", (50, 100, 100, 190), 1)
+    rest = dline("AGiC is everywhere", (110, 100, 400, 114), 1)
+    known = dline("magic is everywhere", (50, y + 5, 300, y + 19), 1)
+    items = build_blocks([page(1, [cap, rest, *a, known])], "test-book")
+    joined = " ".join(i["text"] for i in texts(items, "text"))
+    assert "MAGiC is everywhere" in joined
+    assert "AGiC is everywhere" not in joined.replace("MAGiC is everywhere", "")

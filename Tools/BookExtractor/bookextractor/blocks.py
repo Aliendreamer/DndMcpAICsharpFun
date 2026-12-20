@@ -9,9 +9,10 @@ Text breaks at a heading and at a page, so a chunk's page number stays right.
 """
 from __future__ import annotations
 
-from .assemble import book_context
+from .assemble import _restore_drop_caps, book_context
 from .layout import join_hyphens, reading_order
 from .model import Line, Page
+from .names import build_vocabulary
 from .pages import classify_page
 from .parsers.sections import chapter_titles, read_sections
 
@@ -22,10 +23,14 @@ def _key(l: Line) -> tuple:
 def build_blocks(pages: list[Page], book_slug: str) -> list[dict]:
     by_number = {p.number: p for p in pages}
     ctx = book_context(book_slug, by_number)
+    kinds = {p.number: classify_page(p) for p in pages}
+    ordered = {p.number: reading_order(p) for p in pages if kinds[p.number] in ("rules", "art")}
+    listed = [l.text for p in pages if kinds[p.number] in ("index", "toc") for l in p.lines]
+    vocab = build_vocabulary((l.text for p in pages if kinds[p.number] == "rules" for l in ordered[p.number]), listed)
     body: list[Line] = []
     for p in pages:
-        if classify_page(p) in ("rules", "art"):
-            body.extend(join_hyphens(reading_order(p)))
+        if p.number in ordered:
+            body.extend(join_hyphens(_restore_drop_caps(ordered[p.number], vocab)))
     if not body:
         return []
 
