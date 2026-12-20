@@ -1,3 +1,6 @@
+> **Revision (owner, 2026-12-20):** the env var / `~/.zshrc` steps below were replaced by a `headersHelper` in
+> `.mcp.json` that reads `config.conf` directly. Steps that mention `LANGFUSE_MCP_AUTH` are superseded.
+
 # Langfuse MCP for Claude Code Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
@@ -6,8 +9,8 @@
 **Goal:** Claude Code sessions in this repo get the self-hosted Langfuse MCP tools (`mcp__langfuse__*`) with no key in
 any committed file; reads run without a prompt, writes prompt.
 
-**Architecture:** A committed `.mcp.json` HTTP entry whose Basic-auth header expands `${LANGFUSE_MCP_AUTH}` from the
-shell; the owner's `~/.zshrc` builds that value from devinfra `config.conf`. Permission prefix rules allow read verbs
+**Architecture:** A committed `.mcp.json` HTTP entry whose `headersHelper` builds the Basic-auth header from devinfra
+`config.conf` on each connect (owner revision 2026-12-20: no shell env var). Permission prefix rules allow read verbs
 only. Docs and two skills explain it.
 
 **Tech Stack:** Claude Code `.mcp.json` / `settings.json`, Langfuse MCP server (`/api/public/mcp`, v0.4.0-unstable),
@@ -18,11 +21,10 @@ markdownlint via pnpm.
 ## Global Constraints
 
 - MCP URL exactly `http://langfuse.pcc.localhost/api/public/mcp`; server name exactly `langfuse`.
-- Header exactly `"Authorization": "Basic ${LANGFUSE_MCP_AUTH}"`; no `pk-lf-`/`sk-lf-` value in any tracked file.
-- Never print a key or the full `LANGFUSE_MCP_AUTH` into the transcript; verify by prefix only.
+- Auth comes from a `headersHelper` reading `~/projects/scriptsRepo/docker/config.conf`; no `pk-lf-`/`sk-lf-` value in any tracked file.
+- Never print a key or the full header into the transcript; verify by prefix only.
 - `.claude/settings.json` is write-protected in the sandbox and needs the owner's approval of the exact diff before the
   edit (memory: edit settings directly, ask first; do not use the update-config skill).
-- `~/.zshrc` is the owner's file: give the line, do not edit it.
 - Markdown edits to `CLAUDE.md` must pass `pnpm lint:md` with `0 error(s)`.
 - Claude Code docs (code.claude.com/docs/en/permissions.md): allow rules `mcp__<server>__<prefix>*` are supported;
   unanchored `mcp__*` approves nothing. Unset `${VAR}` in `.mcp.json` is sent literally (server fails auth, others fine).

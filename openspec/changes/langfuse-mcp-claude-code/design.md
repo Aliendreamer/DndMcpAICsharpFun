@@ -26,12 +26,13 @@ file. Reads don't prompt; writes do.
 
 ## Decisions
 
-- **Committed `.mcp.json` + `${LANGFUSE_MCP_AUTH}` expansion (owner's pick, option 1).**
-  - Considered: `claude mcp add --scope local`, which keeps the header in `~/.claude.json` but isn't reproducible from
-    the repo.
-  - Considered: a stdio wrapper script that reads `config.conf`, an extra moving part.
-- **The env var holds the base64 `public:secret` pair**, not the two keys, because the header needs that exact value.
-  The shell line picks each key by name from `config.conf` (order-independent); see plan.md Task 1 Step 3.
+- **Committed `.mcp.json` + a `headersHelper` that reads devinfra `config.conf` (owner, 2026-12-20).** The owner
+  first picked an env var expanded in a static header (option 1), then chose to skip the shell line: "just read it from
+  the scripts repo, it is development; prod comes later". Claude Code runs the helper on each connect (10 s timeout,
+  only after the project trust dialog) and uses its stdout JSON as headers. It picks each key by name, so key order
+  in the file doesn't matter.
+  - Considered: `${LANGFUSE_MCP_AUTH}` from `~/.zshrc` (an extra manual step), `claude mcp add --scope local` (not
+    reproducible from the repo).
 - **Permission allow-list by tool-name prefix:**
   - Allowed: `mcp__langfuse__list*`, `get*`, `query*`, `render*`, `load*`.
   - Not allowed (still prompt): create, update, upsert, batch, delete, attach, detach, set, run, test, convert, save,
@@ -43,11 +44,11 @@ file. Reads don't prompt; writes do.
 
 ## Risks / Trade-offs
 
-- [Env var missing at Claude start → `langfuse` server fails to connect] → The CLAUDE.md line says how to set it; the
-  failure is visible in `/mcp`, and other servers are unaffected.
+- [`config.conf` missing or moved → empty keys → `langfuse` fails auth] → Visible in `/mcp`; other servers unaffected.
+  The path is dev-only by the owner's choice; prod needs its own key handling.
 - [Server is "unstable" and tool names may change] → The skill and model-eval tell sessions to discover tools at the
   start; the prefix allow-list survives renames within the same verbs.
-- [Key rotation in devinfra] → The shell line re-reads `config.conf` on every new shell; restart Claude.
+- [Key rotation in devinfra] → The helper re-reads `config.conf` on every connect.
 
 ## Migration Plan
 

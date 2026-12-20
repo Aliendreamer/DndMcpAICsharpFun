@@ -82,11 +82,7 @@ Observability is provided by the shared **devinfra** infra stack in `~/projects/
 
 > **Note:** The `/metrics` endpoint is guarded by the admin API key (SEC-09, `AdminApiKeyMiddleware` covers both `/admin` and `/metrics`) — scrapers must send `X-Admin-Api-Key`. It can be disabled by setting `OpenTelemetry:Enabled: false` in configuration.
 
-**Langfuse from Claude Code.** `.mcp.json` has a `langfuse` HTTP server (`http://langfuse.pcc.localhost/api/public/mcp`) that reads `LANGFUSE_MCP_AUTH`. Export it before starting Claude Code (restart after setting it; without it only this server fails auth):
-
-```bash
-export LANGFUSE_MCP_AUTH=$(c=~/projects/scriptsRepo/docker/config.conf; printf '%s:%s' "$(sed -n 's/^LANGFUSE_PUBLIC_KEY=//p' $c)" "$(sed -n 's/^LANGFUSE_SECRET_KEY=//p' $c)" | base64 -w0)
-```
+**Langfuse from Claude Code.** `.mcp.json` has a `langfuse` HTTP server (`http://langfuse.pcc.localhost/api/public/mcp`). Its `headersHelper` builds the Basic auth header from the project keys in devinfra's `docker/config.conf` on each connect (dev only; nothing secret is committed). Claude Code runs the helper only after the project's trust dialog is accepted.
 
 Read tools (`list`, `get`, `query`, `render`, `load`) run without prompts; writes prompt. Langfuse v4 `events_only` refuses the dataset-run tools, so use `listExperiments`.
 

@@ -11,9 +11,8 @@ refused them), so wiring it into Claude Code lets a session check eval results a
 ## What Changes
 
 - `.mcp.json` (committed) gains an HTTP MCP server `langfuse` at `http://langfuse.pcc.localhost/api/public/mcp`. Its
-  `Authorization: Basic ${LANGFUSE_MCP_AUTH}` header is expanded from the environment, so no key is committed.
-- The owner adds one `~/.zshrc` line that builds `LANGFUSE_MCP_AUTH` from devinfra's `docker/config.conf`, which stays
-  the only place the keys are written down.
+  `headersHelper` builds the Basic auth header from devinfra's `docker/config.conf` on each connect, so no key is
+  committed and nothing has to be exported (owner, 2026-12-20: dev only; revisit for prod).
 - `.claude/settings.json` lets the Langfuse MCP's read tools run without a prompt. Write and delete tools still prompt.
 - Docs: a CLAUDE.md Observability line, a wiring note in the `langfuse` skill's `SOURCE.md`, and the `model-eval` skill
   checks eval scores through the MCP first, with the app-log check as the fallback.
@@ -33,6 +32,6 @@ None.
 - Files: `.mcp.json`, `.claude/settings.json`, `CLAUDE.md`, `.claude/skills/langfuse/SOURCE.md`,
   `.claude/skills/model-eval/SKILL.md`.
 - No app code, HTTP endpoints, packages or migrations change.
-- Needs devinfra `obs` + `llmtrace` running, and a Claude Code restart after the env var is set.
+- Needs devinfra `obs` + `llmtrace` running and `~/projects/scriptsRepo` checked out; picked up on the next Claude Code start.
 - Out of scope: the app's eval dataset runs don't show up as v4 experiments (`listExperiments` is empty for
   2026-12-20). That is an app change for a separate roadmap item.
