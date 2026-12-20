@@ -33,28 +33,33 @@ public class LangfuseApiTests
         new(sdk, new HttpClient(handler) { BaseAddress = new Uri("http://langfuse") });
 
     [Fact]
-    public async Task DeleteTracesOlderThan_pages_until_none_left()
+    public async Task DeleteTracesOlderThan_pages_by_cursor_and_deletes_distinct_ids_once()
     {
-        var handler = new FakeHandler("""{"data":[{"id":"t1"},{"id":"t2"}]}""", """{"data":[{"id":"t3"}]}""", """{"data":[]}""");
+        var handler = new FakeHandler(
+            """{"data":[{"id":"o1","traceId":"t1"},{"id":"o2","traceId":"t1"},{"id":"o3","traceId":"t2"}],"meta":{"cursor":"c2"}}""",
+            """{"data":[{"id":"o4","traceId":"t2"},{"id":"o5","traceId":"t3"}],"meta":{}}""");
         var sdk = Substitute.For<ILangfuseClient>();
 
         var deleted = await Api(handler, sdk).DeleteTracesOlderThanAsync(DateTimeOffset.UtcNow, CancellationToken.None);
 
         deleted.Should().Be(3);
-        await sdk.Received(2).DeleteTraceManyAsync(Arg.Any<DeleteTraceManyRequest>(), Arg.Any<CancellationToken>());
+        await sdk.Received(1).DeleteTraceManyAsync(
+            Arg.Is<DeleteTraceManyRequest>(r => r.TraceIds.SequenceEqual(new[] { "t1", "t2", "t3" })), Arg.Any<CancellationToken>());
+        handler.Calls.Should().HaveCount(2);
+        handler.Calls[0].Path.Should().Contain("v2/observations").And.Contain("toStartTime=").And.NotContain("cursor=");
+        handler.Calls[1].Path.Should().Contain("cursor=c2");
     }
 
     [Fact]
-    public async Task DeleteTracesOlderThan_counts_a_repeated_page_once_and_ends()
+    public async Task DeleteTracesOlderThan_with_no_observations_deletes_nothing()
     {
-        var page = """{"data":[{"id":"t1"},{"id":"t2"}]}""";
-        var handler = new FakeHandler(page, page);
+        var handler = new FakeHandler("""{"data":[],"meta":{}}""");
         var sdk = Substitute.For<ILangfuseClient>();
 
         var deleted = await Api(handler, sdk).DeleteTracesOlderThanAsync(DateTimeOffset.UtcNow, CancellationToken.None);
 
-        deleted.Should().Be(2);
-        await sdk.Received(1).DeleteTraceManyAsync(Arg.Any<DeleteTraceManyRequest>(), Arg.Any<CancellationToken>());
+        deleted.Should().Be(0);
+        await sdk.DidNotReceive().DeleteTraceManyAsync(Arg.Any<DeleteTraceManyRequest>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
