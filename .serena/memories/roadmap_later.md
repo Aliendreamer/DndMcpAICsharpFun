@@ -341,3 +341,8 @@ parallel (process pool, not the GIL-bound thread pool). Measured: cached page 0.
 36. DONE 2026-12-06 (meai-adoption archived; owner 2026-12-05 picked from MEAI table 1: #2 OpenTelemetry, #3 logging, #4 caching, #5 ConfigureOptions, #6 structured output, #8 chat reducer vs our notes, #11 delegating clients for backstop/edition pinning; step by step): dotnet/extensions parts — recommended UseOpenTelemetry on the chat client (Grafana traces/tokens) + Microsoft.Extensions.Http.Resilience for Ollama/Qdrant HttpClients; then upgrade Microsoft.Extensions.AI 9.7 → current and drop the unused Microsoft.Extensions.AI.Ollama preview package; maybe AI.Evaluation (needs a strong judge), HybridCache, Compliance.Redaction. No MCP-events feature in that repo.
 
 Other open follow-ups at that time: ~~monster lore paragraph not attached to Monster entities~~ (done, item 31); ~~passive Perception~~ (done); ~~PB-vs-CR~~ (not needed); ~~stat-block end cutting~~ (waived after 5etools check); level-up coach without a hero (item 33); C# typed God/Faction/Location/Plane/Feat/Background records vs programmatic keys; ~~stale ManualCasesTests~~; ~~TCE monster field accuracy~~ (item 32); local chat-model upgrade (strongest lever for chat quality).
+
+37. RE-INGEST ALL BOOKS' TEXT WITH THE BOOK EXTRACTOR (owner, 2026-12-20): after roadmap 16 only Xanathar's prose
+chunks come from the extractor; the other 18 books still hold MinerU-made chunks. Run Admin ▸ Books "Ingest text" for
+every book (one at a time — the extractor runs one job at a time; ~1-2 min CPU + a short GPU embedding each, so warn
+the owner first), then a reference eval. Watch for books where the reader misses many headings (text runs glue).
