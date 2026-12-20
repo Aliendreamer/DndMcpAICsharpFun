@@ -1,4 +1,4 @@
-# .gitignore — DndMcpAICsharpFun (.NET 10 + Blazor + Docker + pnpm)
+# .gitignore — DndMcpAICsharpFun (.NET 11 + Blazor + Docker + pnpm)
 # Trimmed from the stock `dotnet new gitignore`; only rules relevant to this repo remain.
 
 # --- Project data (books/ PDFs are ignored; canonical + conversion-cache JSON are tracked) ---
@@ -63,7 +63,6 @@ __pycache__/
 *.pyc
 .worktrees/
 .superpowers/
-.claude/scheduled_tasks.lock
 # Playwright MCP writes snapshots/console/screenshots here — never commit
 .playwright-mcp/
 # Live-smoke screenshots saved to the repo root (transient UI-verification artifacts)
@@ -92,3 +91,11 @@ Tools/BookExtractor/.venv/
 
 # ModelEval aieval trend stores and HTML (regenerable)
 Tools/ModelEval/reports/aieval/
+
+# Editor and local Claude Code files
+.idea/
+.claude/settings.local.json
+.claude/launch.json
+.claude/loop.md
+.claude/output-styles/
+.claude/scheduled_tasks.lock
