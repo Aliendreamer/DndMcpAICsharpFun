@@ -18,8 +18,41 @@ public sealed class ClassDataWarmup(
         ["Artificer", "Bard", "Cleric", "Druid", "Paladin", "Ranger", "Sorcerer", "Warlock", "Wizard"];
     private static readonly string[] FightingStyleClasses = ["Fighter", "Paladin", "Ranger"];
 
+    private CancellationToken _hostStopping;
+    private int _rewarmRunning;
+    private int _rewarmAgain;
+
+    /// <summary>Loads everything again in the background, after a book change emptied the cache. Needs no signed-in user
+    /// (like the start-up run). Calls that arrive while a run is going cause one more run after it. Failures are logged,
+    /// never thrown.</summary>
+    public void Rewarm()
+    {
+        Volatile.Write(ref _rewarmAgain, 1);
+        if (Interlocked.CompareExchange(ref _rewarmRunning, 1, 0) != 0) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (Interlocked.Exchange(ref _rewarmAgain, 0) == 1 && !_hostStopping.IsCancellationRequested)
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    await WarmAsync(scope.ServiceProvider.GetRequiredService<IClassDataSource>(), _hostStopping);
+                }
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning(ex, "Class data re-warm after a book change failed");
+            }
+            finally
+            {
+                Volatile.Write(ref _rewarmRunning, 0);
+            }
+        });
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        _hostStopping = stoppingToken;
         try
         {
             await Task.Delay(startDelay ?? DefaultDelay, stoppingToken);

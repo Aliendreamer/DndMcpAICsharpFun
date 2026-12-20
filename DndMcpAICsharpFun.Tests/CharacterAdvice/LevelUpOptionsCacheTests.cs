@@ -64,6 +64,8 @@ public sealed class LevelUpOptionsCacheTests : IDisposable
         var services = new ServiceCollection();
         services.AddFusionCache(EntityOptionProvider.CacheName);
         services.AddFusionCache(LevelUpServiceCollectionExtensions.CacheName);
+        services.AddFusionCache(DndMcpAICsharpFun.Features.Bastions.BastionServiceCollectionExtensions.CacheName);
+        services.AddFusionCache(DndMcpAICsharpFun.Features.Dice.WeaponLookup.CacheName);
         _sp = services.BuildServiceProvider();
         _cache = _sp.GetRequiredService<IFusionCacheProvider>().GetCache(EntityOptionProvider.CacheName);
         _jobs = new BookJobTracker(_sp.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
@@ -163,6 +165,50 @@ public sealed class LevelUpOptionsCacheTests : IDisposable
         await source.GetClassAsync("Zzz", DndVersion.Edition2014, ct);
 
         store.FullListQueries.Count.Should().Be(firstRead * 2);
+    }
+
+    [Theory]
+    [InlineData(DndMcpAICsharpFun.Features.Bastions.BastionServiceCollectionExtensions.CacheName)]
+    [InlineData(DndMcpAICsharpFun.Features.Dice.WeaponLookup.CacheName)]
+    public async Task Book_change_clears_the_bastion_and_weapon_caches(string cacheName)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var cache = _sp.GetRequiredService<IFusionCacheProvider>().GetCache(cacheName);
+        await cache.SetAsync("k", 1, token: ct);
+
+        _invalidator.Invalidate();
+
+        (await cache.TryGetAsync<int>("k", token: ct)).HasValue.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Book_change_starts_the_class_data_warm_up_again()
+    {
+        var warmed = new TaskCompletionSource();
+        var services = new ServiceCollection();
+        services.AddScoped<IClassDataSource>(_ => new WarmSignalSource(warmed));
+        using var sp = services.BuildServiceProvider();
+        var warmup = new ClassDataWarmup(sp.GetRequiredService<IServiceScopeFactory>(), NullLogger<ClassDataWarmup>.Instance);
+        var invalidator = new LevelUpOptionsInvalidator(_sp.GetRequiredService<IFusionCacheProvider>(), _jobs, warmup);
+
+        invalidator.Invalidate();
+
+        await warmed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    private sealed class WarmSignalSource(TaskCompletionSource signal) : IClassDataSource
+    {
+        public Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct)
+        {
+            signal.TrySetResult();
+            return Task.FromResult<ClassData?>(null);
+        }
+
+        public Task<DndMcpAICsharpFun.Domain.Entities.Fields.SubclassFields?> GetSubclassAsync(string subclass, DndVersion edition, CancellationToken ct) =>
+            Task.FromResult<DndMcpAICsharpFun.Domain.Entities.Fields.SubclassFields?>(null);
+
+        public Task<IReadOnlyList<CitedOption>> OptionsAsync(ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<CitedOption>>([]);
     }
 
     [Fact]
