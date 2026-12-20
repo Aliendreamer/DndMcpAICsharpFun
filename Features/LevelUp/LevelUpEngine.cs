@@ -244,6 +244,10 @@ public sealed partial class LevelUpEngine(
             Add(Make("spells", OpenChoiceKind.Spells, $"New spells ({spellCount})", spellCount, all)
                 with { Taken = [.. sheet.SpellsKnown] });
         }
+        if (MysticArcanum.SpellLevelAt(className, classLevel) is { } arcanumLevel)
+            Add(Make(MysticArcanum.ChoiceKey, OpenChoiceKind.Spells, $"Mystic Arcanum: one level-{arcanumLevel} spell", 1,
+                    await Opts(ChoiceListKind.Spell, arcanumLevel))
+                with { Taken = [.. sheet.SpellsKnown] });
 
         // What the level gives: the class features plus the subclass's own features at this class level (the existing
         // subclass, or the one picked in this very step).
@@ -334,7 +338,7 @@ public sealed partial class LevelUpEngine(
             foreach (var given in Split(step.Choices[c.Key]))
                 if (c.Taken!.Contains(given, StringComparer.OrdinalIgnoreCase))
                     throw new ArgumentException(
-                        c.Key is "spells" or "cantrips"
+                        c.Key is "spells" or "cantrips" or MysticArcanum.ChoiceKey
                             ? $"{given} is already known; pick another."
                             : $"{given} is already granted by your background or species; pick another.");
         }
@@ -924,6 +928,7 @@ public sealed partial class LevelUpEngine(
 
             case "cantrips":
             case "spells":
+            case MysticArcanum.ChoiceKey:
                 foreach (var s in Split(value)) AddUnique(w.SpellsKnown, s);
                 break;
 

@@ -197,7 +197,7 @@
     private static string SourceTag(string? source) => string.IsNullOrWhiteSpace(source) ? "" : $"({source})";
 
     private static string TakenLabel(StepChoice c) =>
-        c.Key is "spells" or "cantrips" ? " (already known)" : " (from background or species)";
+        c.Key is "spells" or "cantrips" or MysticArcanum.ChoiceKey ? " (already known)" : " (from background or species)";
 
     private bool Capped(string ability, int amount, int cap) =>
         Scores is not null && Scores.TryGetValue(ability, out var score) && score + amount > cap;

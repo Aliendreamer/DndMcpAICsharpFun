@@ -36,7 +36,7 @@ public sealed class LevelUpEngineTests
             {
                 if (e.GetProperty("type").GetString() != "Class") continue;
                 var name = e.GetProperty("name").GetString()!;
-                if (name is not ("Fighter" or "Wizard" or "Sorcerer" or "Rogue" or "Cleric")) continue;
+                if (name is not ("Fighter" or "Wizard" or "Sorcerer" or "Rogue" or "Cleric" or "Warlock")) continue;
                 var fields = e.GetProperty("fields").Deserialize<ClassFields>()!;
                 _classes[(name, edition)] = new ClassData(name, edition, fields, Table(name, edition));
             }
@@ -678,6 +678,65 @@ public sealed class LevelUpEngineTests
         var plan = await Engine().PlanStepAsync(Sheet("Sorcerer", "Draconic Sorcery", 1), "Sorcerer", DndVersion.Edition2024, Ct);
 
         plan.Choices.Single(c => c.Key == "spells").Count.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData("Warlock", 11, 6)]
+    [InlineData("Warlock", 13, 7)]
+    [InlineData("Warlock", 15, 8)]
+    [InlineData("Warlock", 17, 9)]
+    [InlineData("Warlock", 12, null)]
+    [InlineData("Wizard", 11, null)]
+    public void MysticArcanum_SpellLevelAt(string cls, int level, int? expected) =>
+        MysticArcanum.SpellLevelAt(cls, level).Should().Be(expected);
+
+    [Fact]
+    public async Task Warlock_11_offers_mystic_arcanum_level_6()
+    {
+        var plan = await Engine().PlanStepAsync(Sheet("Warlock", "Fiend", 10), "Warlock", DndVersion.Edition2014, Ct);
+
+        var c = plan.Choices.Should().ContainSingle(x => x.Key == "mysticArcanum").Subject;
+        c.Kind.Should().Be(OpenChoiceKind.Spells);
+        c.Count.Should().Be(1);
+        c.Options.Should().NotBeEmpty().And.OnlyContain(o => o.Name.StartsWith("Spell 6."));
+    }
+
+    [Fact]
+    public async Task Warlock_13_2024_offers_level_7()
+    {
+        var plan = await Engine().PlanStepAsync(Sheet("Warlock", "Fiend", 12), "Warlock", DndVersion.Edition2024, Ct);
+
+        plan.Choices.Single(x => x.Key == "mysticArcanum").Options.Should().OnlyContain(o => o.Name.StartsWith("Spell 7."));
+    }
+
+    [Fact]
+    public async Task Warlock_12_has_no_arcanum()
+    {
+        var plan = await Engine().PlanStepAsync(Sheet("Warlock", "Fiend", 11), "Warlock", DndVersion.Edition2014, Ct);
+
+        plan.Choices.Should().NotContain(x => x.Key == "mysticArcanum");
+    }
+
+    [Fact]
+    public async Task Mystic_arcanum_pick_is_saved_as_known_spell()
+    {
+        var hero = Sheet("Warlock", "Fiend", 10);
+        hero.Baseline = Sheet("Warlock", "Fiend", 10);
+        var result = await Engine().ApplyStepAsync(hero,
+            Step("Warlock", ("mysticArcanum", "Spell 6.2")), DndVersion.Edition2014, Ct);
+
+        result.Sheet.SpellsKnown.Should().Contain("Spell 6.2");
+    }
+
+    [Fact]
+    public async Task Mystic_arcanum_refuses_a_known_spell()
+    {
+        var hero = Sheet("Warlock", "Fiend", 10);
+        hero.SpellsKnown = ["Spell 6.2"];
+
+        var act = () => Engine().ApplyStepAsync(hero, Step("Warlock", ("mysticArcanum", "Spell 6.2")), DndVersion.Edition2014, Ct);
+
+        (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("Spell 6.2 is already known");
     }
 
     [Fact]
