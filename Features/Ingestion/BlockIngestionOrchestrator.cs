@@ -71,15 +71,20 @@ public sealed partial class BlockIngestionOrchestrator(
             var chunks = BuildChunks(extraction.Blocks, tocMap, record, version);
 
             // The bookmark TOC (from PdfPig) and the blocks (from the book extractor) are independent page sources;
-            // when they don't align, every block misses its section and chunks is empty. Rebuild from the
-            // same-source heading TOC before giving up. Guarded on bookmarks.Count > 0 so the already
-            // bookmarkless path (tocMap is already heading-derived) never rebuilds redundantly.
-            if (chunks.Count == 0 && extraction.Headings.Count > 0 && bookmarks.Count > 0)
+            // when they don't align, blocks miss their section. VRGR (2026-12-21) kept 6 chunks of ~1,400 this way,
+            // so it is not enough to rebuild only when nothing matched: rebuild from the same-source heading TOC
+            // and use it whenever the bookmarks place under half as many chunks. Guarded on bookmarks.Count > 0
+            // so the bookmarkless path (tocMap is already heading-derived) never rebuilds redundantly.
+            if (extraction.Headings.Count > 0 && bookmarks.Count > 0)
             {
-                LogBookmarkTocFallback(logger, record.DisplayName, recordId, extraction.Headings.Count);
-                var headingTocMap = new TocCategoryMap(
-                    FullCoverageHeadingTocMapper.Map(extraction.Headings, record.DisplayName));
-                chunks = BuildChunks(extraction.Blocks, headingTocMap, record, version);
+                var headingChunks = BuildChunks(extraction.Blocks,
+                    new TocCategoryMap(FullCoverageHeadingTocMapper.Map(extraction.Headings, record.DisplayName)),
+                    record, version);
+                if (PreferHeadingToc(chunks.Count, headingChunks.Count))
+                {
+                    LogBookmarkTocFallback(logger, record.DisplayName, recordId, extraction.Headings.Count);
+                    chunks = headingChunks;
+                }
             }
 
             if (chunks.Count == 0)
@@ -175,6 +180,11 @@ public sealed partial class BlockIngestionOrchestrator(
             pos = Math.Max(pos + 1, end - SplitOverlapChars);
         }
     }
+
+    /// <summary>True when the book's own headings place more than twice as many chunks as its bookmarks:
+    /// the bookmarks' pages don't line up with the extractor's (the old rule fired only at zero).</summary>
+    internal static bool PreferHeadingToc(int bookmarkChunks, int headingChunks) =>
+        headingChunks > 0 && bookmarkChunks * 2 < headingChunks;
 
     internal static List<BlockChunk> BuildChunks(
         IReadOnlyList<PdfBlock> blocks,
