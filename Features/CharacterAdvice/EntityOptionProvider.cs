@@ -77,7 +77,8 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval, IFus
             if (Pick(rows) is { } hit) return hit;
         }
         // No payload field holds a lower-cased name, so a name in any other case is found in the type's whole listing.
-        return Pick(await ListFullCachedAsync(baseQuery, ct));
+        // The key is one per type and edition: the typed name is left out, so every name that falls through shares it.
+        return Pick(await ListFullCachedAsync(baseQuery with { QueryText = type.ToString() }, ct));
 
         EntityEnvelope? Pick(IReadOnlyList<EntityEnvelope> rows) => rows
             .Where(r => r.Type == type

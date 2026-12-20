@@ -8,6 +8,7 @@ using DndMcpAICsharpFun.Features.Admin.Books;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
+using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -62,6 +63,7 @@ public sealed class LevelUpOptionsCacheTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddFusionCache(EntityOptionProvider.CacheName);
+        services.AddFusionCache(LevelUpServiceCollectionExtensions.CacheName);
         _sp = services.BuildServiceProvider();
         _cache = _sp.GetRequiredService<IFusionCacheProvider>().GetCache(EntityOptionProvider.CacheName);
         _jobs = new BookJobTracker(_sp.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
@@ -112,4 +114,90 @@ public sealed class LevelUpOptionsCacheTests : IDisposable
 
         store.FullListQueries.Count.Should().Be(firstRead * 2);
     }
+
+    /// <summary>Lists nothing; for a Subclass type listing without a name filter it returns a subclass stored in lower case.</summary>
+    private sealed class FallbackStore : IEntityRetrievalService
+    {
+        public List<EntitySearchQuery> FullListQueries { get; } = [];
+
+        public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct) => Task.FromResult<EntityFullResult?>(null);
+
+        public Task<IList<EntitySearchResult>> SearchAsync(EntitySearchQuery query, CancellationToken ct) =>
+            throw new InvalidOperationException("no embedding search expected");
+
+        public Task<IList<EntityDiagnosticResult>> SearchDiagnosticAsync(EntitySearchQuery query, CancellationToken ct) =>
+            throw new InvalidOperationException("no embedding search expected");
+
+        public Task<EntitySetResult> ListAsync(EntitySearchQuery query, int cap, CancellationToken ct) =>
+            Task.FromResult(new EntitySetResult(0, 0, []));
+
+        public Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery query, CancellationToken ct)
+        {
+            lock (FullListQueries) FullListQueries.Add(query);
+            if (query.Type != EntityType.Subclass || query.Name is not null)
+                return Task.FromResult<IReadOnlyList<EntityEnvelope>>([]);
+            using var doc = JsonDocument.Parse("""{"className":"Ranger"}""");
+            IReadOnlyList<EntityEnvelope> found =
+            [
+                new EntityEnvelope("phb14.subclass.hunter", EntityType.Subclass, "hunter", "PHB", query.Edition ?? "Edition2014", 93,
+                    new FirstAppearance("PHB", query.Edition ?? "Edition2014", 93), [], [], "", doc.RootElement.Clone()),
+            ];
+            return Task.FromResult(found);
+        }
+    }
+
+    [Fact]
+    public async Task Book_change_clears_class_data_cache()
+    {
+        var store = new FallbackStore();
+        var levelUpCache = _sp.GetRequiredService<IFusionCacheProvider>().GetCache(LevelUpServiceCollectionExtensions.CacheName);
+        var source = new ClassDataSource(store, null!, levelUpCache);
+        var ct = TestContext.Current.CancellationToken;
+
+        (await source.GetClassAsync("Zzz", DndVersion.Edition2014, ct)).Should().BeNull();
+        var firstRead = store.FullListQueries.Count;
+        await source.GetClassAsync("Zzz", DndVersion.Edition2014, ct);
+        store.FullListQueries.Count.Should().Be(firstRead);
+
+        _invalidator.Invalidate();
+        await source.GetClassAsync("Zzz", DndVersion.Edition2014, ct);
+
+        store.FullListQueries.Count.Should().Be(firstRead * 2);
+    }
+
+    [Fact]
+    public async Task Names_that_fall_through_share_one_whole_type_listing()
+    {
+        var store = new FallbackStore();
+        var provider = new EntityOptionProvider(store, _cache);
+        var ct = TestContext.Current.CancellationToken;
+
+        await provider.FindExactAsync(EntityType.Subclass, "foo", "Edition2014", ct);
+        await provider.FindExactAsync(EntityType.Subclass, "bar", "Edition2014", ct);
+
+        store.FullListQueries.Count(q => q.Name is null).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Lower_case_class_name_finds_the_class()
+    {
+        var advice = await PlanForClass(Service(new RangerStore()), "ranger");
+
+        advice.Candidates.Should().ContainSingle(c => string.Equals(c.ClassName, "Ranger", StringComparison.OrdinalIgnoreCase))
+            .Which.Delta.NewClassLevel.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task Lower_case_stored_subclass_name_is_found_by_the_fallback()
+    {
+        var provider = new EntityOptionProvider(new FallbackStore(), _cache);
+
+        var hit = await provider.FindExactAsync(EntityType.Subclass, "Hunter", "Edition2014", TestContext.Current.CancellationToken);
+
+        hit.Should().NotBeNull();
+        hit!.Id.Should().Be("phb14.subclass.hunter");
+    }
+
+    private static Task<LevelUpAdvice> PlanForClass(LevelUpAdviceService service, string className) => service.PlanForClassAsync(
+        className, 2, null, DndVersion.Edition2014, null, considerDip: false, TestContext.Current.CancellationToken);
 }
