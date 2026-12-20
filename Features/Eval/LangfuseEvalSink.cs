@@ -10,9 +10,23 @@ namespace DndMcpAICsharpFun.Features.Eval;
 /// and the <c>passed</c> / <c>outcome</c> scores on each case's trace. Never throws; after the first failure in a run it
 /// logs one warning and skips the rest of that run's calls. Nothing sensitive (prompts, keys) is logged.
 /// </summary>
-internal sealed partial class LangfuseEvalSink(ILangfuseApi api, ILogger<LangfuseEvalSink> log)
+internal sealed partial class LangfuseEvalSink(Func<ILangfuseApi> apiFactory, ILogger<LangfuseEvalSink> log)
 {
-    private readonly ConcurrentDictionary<long, bool> _failedRuns = new();
+    /// <summary>The API instance for one run (resolved once, dropped at <see cref="EndRun"/>) and whether it has failed.</summary>
+    private sealed class RunState(ILangfuseApi api)
+    {
+        public ILangfuseApi Api { get; } = api;
+
+        public volatile bool Failed;
+    }
+
+    private readonly ConcurrentDictionary<long, RunState> _runs = new();
+
+    public LangfuseEvalSink(ILangfuseApi api, ILogger<LangfuseEvalSink> log) : this(() => api, log)
+    {
+    }
+
+    private RunState State(long runId) => _runs.GetOrAdd(runId, _ => new RunState(apiFactory()));
 
     internal static string DatasetName(EvalSet set) => $"dnd-eval-{set.ToString().ToLowerInvariant()}";
 
@@ -23,8 +37,9 @@ internal sealed partial class LangfuseEvalSink(ILangfuseApi api, ILogger<Langfus
         var dataset = DatasetName(set);
         foreach (var c in cases)
         {
+            // First variant per fact: the item shows the main expected fact; the app's grader holds the full set.
             var expected = string.Join("\n", c.AnswerFacts.Select(f => f.Variants.FirstOrDefault() ?? string.Empty));
-            if (!await TryAsync(runId, () => api.UpsertDatasetItemAsync(dataset, c.Id, c.Prompt, expected, ct)))
+            if (!await TryAsync(runId, ct, api => api.UpsertDatasetItemAsync(dataset, c.Id, c.Prompt, expected, ct)))
                 return;
         }
     }
@@ -38,33 +53,46 @@ internal sealed partial class LangfuseEvalSink(ILangfuseApi api, ILogger<Langfus
         var cut = label.IndexOf(':', StringComparison.Ordinal);
         var outcome = cut >= 0 ? label[..cut] : label;
 
-        if (!await TryAsync(runId, () => api.ScoreAsync(traceId, "passed", result.Passed ? 1 : 0, ct)))
+        if (!await TryAsync(runId, ct, api => api.ScoreAsync(traceId, "passed", result.Passed ? 1 : 0, ct)))
             return;
-        if (!await TryAsync(runId, () => api.ScoreAsync(traceId, "outcome", outcome, ct)))
+        if (!await TryAsync(runId, ct, api => api.ScoreAsync(traceId, "outcome", outcome, ct)))
             return;
-        await TryAsync(runId, () => api.LinkDatasetRunItemAsync(DatasetName(set), RunName(runId), result.CaseId, traceId, ct));
+        await TryAsync(runId, ct, api => api.LinkDatasetRunItemAsync(DatasetName(set), RunName(runId), result.CaseId, traceId, ct));
     }
 
     /// <summary>Forgets the run's failure flag once it has ended.</summary>
-    public void EndRun(long runId) => _failedRuns.TryRemove(runId, out _);
+    public void EndRun(long runId) => _runs.TryRemove(runId, out _);
 
-    private async Task<bool> TryAsync(long runId, Func<Task> call)
+    private async Task<bool> TryAsync(long runId, CancellationToken ct, Func<ILangfuseApi, Task> call)
     {
-        if (_failedRuns.ContainsKey(runId))
+        RunState state;
+        try
+        {
+            state = State(runId);
+        }
+        catch (Exception ex)
+        {
+            LogFailed(log, runId, ex.GetType().Name);
+            return false;
+        }
+
+        if (state.Failed)
             return false;
         try
         {
-            await call();
+            await call(state.Api);
             return true;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            if (_failedRuns.TryAdd(runId, true))
-                LogFailed(log, runId, ex.GetType().Name);
+            // the run itself was cancelled
             return false;
         }
-        catch (OperationCanceledException)
+        catch (Exception ex)
         {
+            // includes HttpClient/Polly timeouts (TaskCanceledException, TimeoutRejectedException) while the run is still live
+            state.Failed = true;
+            LogFailed(log, runId, ex.GetType().Name);
             return false;
         }
     }

@@ -17,10 +17,13 @@ public sealed class LangfuseEvalSinkTests
     {
         public List<string> Calls { get; } = [];
         public bool Throw { get; set; }
+        public bool Timeout { get; set; }
 
         private Task Record(string call)
         {
             Calls.Add(call);
+            if (Timeout)
+                throw new TaskCanceledException("timeout");
             return Throw ? throw new HttpRequestException("down") : Task.CompletedTask;
         }
 
@@ -119,6 +122,34 @@ public sealed class LangfuseEvalSinkTests
 
         api.Calls.Should().HaveCount(1);
         log.Warnings.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Timeout_while_run_is_live_counts_as_failure()
+    {
+        var api = new RecordingApi { Timeout = true };
+        var log = new CountingLogger();
+        var sink = new LangfuseEvalSink(api, log);
+
+        await sink.StartRunAsync(41, EvalSet.Reference, [Case("a", "p"), Case("b", "p")], Ct);
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("a", true, "pass", "t1"), Ct);
+
+        api.Calls.Should().HaveCount(1);
+        log.Warnings.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Api_is_resolved_once_per_run_and_released_at_end()
+    {
+        var resolved = 0;
+        var sink = new LangfuseEvalSink(() => { resolved++; return new RecordingApi(); }, NullLogger<LangfuseEvalSink>.Instance);
+
+        await sink.StartRunAsync(1, EvalSet.Core, [Case("a", "p")], Ct);
+        await sink.CaseGradedAsync(1, EvalSet.Core, Result("a", true, "pass", "t"), Ct);
+        sink.EndRun(1);
+        await sink.StartRunAsync(2, EvalSet.Core, [Case("a", "p")], Ct);
+
+        resolved.Should().Be(2);
     }
 
     [Fact]

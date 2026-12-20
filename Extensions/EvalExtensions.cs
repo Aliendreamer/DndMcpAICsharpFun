@@ -12,7 +12,9 @@ internal static class EvalExtensions
         services.AddSingleton<EvalReportImporter>();
         services.AddScoped<IEvalTurnClient, InProcessEvalTurnClient>();
         services.AddSingleton<EvalRunService>();
-        services.AddSingleton<Features.Eval.LangfuseEvalSink>();
+        services.AddSingleton(sp => new Features.Eval.LangfuseEvalSink(
+            () => sp.GetRequiredService<Infrastructure.Langfuse.ILangfuseApi>(),
+            sp.GetRequiredService<ILogger<Features.Eval.LangfuseEvalSink>>()));
         services.AddHostedService(sp => ActivatorUtilities.CreateInstance<EvalRunWorker>(sp));
         return services;
     }
