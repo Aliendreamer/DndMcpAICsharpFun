@@ -2,6 +2,7 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Features.Eval;
 using DndMcpAICsharpFun.Features.Eval.Runner;
+using DndMcpAICsharpFun.Infrastructure.Langfuse;
 using DndMcpAICsharpFun.Infrastructure.Ollama;
 using DndMcpAICsharpFun.Tests.Admin;
 using DndMcpAICsharpFun.Tests.Persistence;
@@ -25,6 +26,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
     private EvalRunService _svc = null!;
     private EvalRunWorker _worker = null!;
     private FakeClient _client = null!;
+    private readonly ILangfuseApi _langfuse = new NoOpLangfuseApi();
     private ServiceProvider _provider = null!;
 
     private sealed class FakeClient : IEvalTurnClient
@@ -61,7 +63,8 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         services.AddSingleton<IEvalTurnClient>(_client);
         _provider = services.BuildServiceProvider();
         _worker = new EvalRunWorker(
-            _svc, _repo, importer, _provider.GetRequiredService<IServiceScopeFactory>(), _clock, NullLogger<EvalRunWorker>.Instance);
+            _svc, _repo, importer, _provider.GetRequiredService<IServiceScopeFactory>(),
+            new LangfuseEvalSink(_langfuse, NullLogger<LangfuseEvalSink>.Instance), _clock, NullLogger<EvalRunWorker>.Instance);
     }
 
     public async ValueTask DisposeAsync()
@@ -100,6 +103,25 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
 
     private static string ReportJson() =>
         """{"mode":"full","model":"m1","utcTimestamp":"2026-11-25T13:51:04Z","seed":1,"books":[],"caseSetHash":"abc","cases":[{"id":"a","category":"rules","tag":"manual","passes":1,"runs":1,"passed":true,"outcomes":["pass"]}],"passedByCategory":{},"totalByCategory":{},"infraErrors":0}""";
+
+    [Fact]
+    public async Task Langfuse_down_logs_once_and_run_completes()
+    {
+        WriteCases(3);
+        var api = new LangfuseEvalSinkTests.RecordingApi { Throw = true };
+        var log = new LangfuseEvalSinkTests.CountingLogger();
+        _worker = new EvalRunWorker(
+            _svc, _repo, new EvalReportImporter(_repo, Options.Create(new EvalOptions { CasesDir = _dir, ReportsDir = _dir }), NullLogger<EvalReportImporter>.Instance),
+            _provider.GetRequiredService<IServiceScopeFactory>(), new LangfuseEvalSink(api, log), _clock, NullLogger<EvalRunWorker>.Instance);
+        _client.OnTurn = (_, _, _) => Task.FromResult(Pass() with { TraceId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" });
+        var req = await StartAsync();
+
+        await _worker.ExecuteRunAsync(req, Ct);
+
+        (await OnlyRun()).Status.Should().Be(EvalRunStatus.Completed);
+        log.Warnings.Should().Be(1);
+        api.Calls.Should().HaveCount(1);
+    }
 
     [Fact]
     public async Task Worker_stores_case_trace_id()

@@ -1,0 +1,137 @@
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Features.Eval;
+using DndMcpAICsharpFun.Features.Eval.Runner;
+using DndMcpAICsharpFun.Infrastructure.Langfuse;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace DndMcpAICsharpFun.Tests.Eval;
+
+public sealed class LangfuseEvalSinkTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    internal sealed class RecordingApi : ILangfuseApi
+    {
+        public List<string> Calls { get; } = [];
+        public bool Throw { get; set; }
+
+        private Task Record(string call)
+        {
+            Calls.Add(call);
+            return Throw ? throw new HttpRequestException("down") : Task.CompletedTask;
+        }
+
+        public Task ScoreAsync(string traceId, string name, double value, CancellationToken ct) => Record($"score:{traceId}:{name}:{value}");
+
+        public Task ScoreAsync(string traceId, string name, string category, CancellationToken ct) => Record($"score:{traceId}:{name}:{category}");
+
+        public Task UpsertDatasetItemAsync(string dataset, string itemId, string input, string? expected, CancellationToken ct) =>
+            Record($"item:{dataset}:{itemId}:{input}:{expected}");
+
+        public Task LinkDatasetRunItemAsync(string dataset, string runName, string itemId, string traceId, CancellationToken ct) =>
+            Record($"link:{dataset}:{runName}:{itemId}:{traceId}");
+
+        public Task<int> DeleteTracesOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct) => Task.FromResult(0);
+    }
+
+    internal sealed class CountingLogger : ILogger<LangfuseEvalSink>
+    {
+        public int Warnings;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+                Warnings++;
+        }
+    }
+
+    private static EvalCase Case(string id, string prompt) =>
+        new(id, "spell", "manual", prompt, ["get_entity"], null, [new Fact(["3d6"]), new Fact(["fire"])]);
+
+    private static EvalCaseResult Result(string id, bool passed, string outcome, string? trace) =>
+        new() { CaseId = id, Category = "spell", Tag = "manual", Passed = passed, Outcomes = [outcome], TraceId = trace };
+
+    [Fact]
+    public async Task Start_upserts_one_item_per_case_into_set_dataset()
+    {
+        var api = new RecordingApi();
+        var sink = new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance);
+
+        await sink.StartRunAsync(41, EvalSet.Reference, [Case("ref.spell.fireball", "What is fireball?"), Case("b", "q2")], Ct);
+
+        api.Calls.Should().Equal(
+            "item:dnd-eval-reference:ref.spell.fireball:What is fireball?:3d6\nfire",
+            "item:dnd-eval-reference:b:q2:3d6\nfire");
+    }
+
+    [Fact]
+    public async Task Graded_case_sends_passed_and_outcome_scores()
+    {
+        var api = new RecordingApi();
+        var sink = new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance);
+
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("c", true, "pass", "t1"), Ct);
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("d", false, "wrong-tool:x", "t2"), Ct);
+
+        api.Calls.Should().Contain("score:t1:passed:1").And.Contain("score:t1:outcome:pass");
+        api.Calls.Should().Contain("score:t2:passed:0").And.Contain("score:t2:outcome:wrong-tool");
+    }
+
+    [Fact]
+    public async Task Graded_case_links_dataset_run()
+    {
+        var api = new RecordingApi();
+        var sink = new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance);
+
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("ref.spell.fireball", true, "pass", "t1"), Ct);
+
+        api.Calls.Should().Contain("link:dnd-eval-reference:eval-41:ref.spell.fireball:t1");
+    }
+
+    [Fact]
+    public async Task Case_without_trace_id_sends_nothing()
+    {
+        var api = new RecordingApi();
+        var sink = new LangfuseEvalSink(api, NullLogger<LangfuseEvalSink>.Instance);
+
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("c", true, "pass", null), Ct);
+
+        api.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Failure_logs_once_and_skips_the_rest_of_the_run()
+    {
+        var api = new RecordingApi { Throw = true };
+        var log = new CountingLogger();
+        var sink = new LangfuseEvalSink(api, log);
+
+        await sink.StartRunAsync(41, EvalSet.Reference, [Case("a", "p"), Case("b", "p")], Ct);
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("a", true, "pass", "t1"), Ct);
+        await sink.CaseGradedAsync(41, EvalSet.Reference, Result("b", true, "pass", "t2"), Ct);
+
+        api.Calls.Should().HaveCount(1);
+        log.Warnings.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task NoOp_api_when_keys_missing_makes_no_calls()
+    {
+        var sink = new LangfuseEvalSink(new NoOpLangfuseApi(), NullLogger<LangfuseEvalSink>.Instance);
+
+        var act = async () =>
+        {
+            await sink.StartRunAsync(1, EvalSet.Core, [Case("a", "p")], Ct);
+            await sink.CaseGradedAsync(1, EvalSet.Core, Result("a", true, "pass", "t"), Ct);
+        };
+
+        await act.Should().NotThrowAsync();
+    }
+}

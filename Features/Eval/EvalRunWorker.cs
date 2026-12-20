@@ -11,6 +11,7 @@ internal sealed partial class EvalRunWorker(
     EvalRunRepository runs,
     EvalReportImporter importer,
     IServiceScopeFactory scopes,
+    LangfuseEvalSink langfuse,
     TimeProvider time,
     ILogger<EvalRunWorker> log) : BackgroundService
 {
@@ -68,11 +69,13 @@ internal sealed partial class EvalRunWorker(
             total = cases.Count;
             hash = CaseSetHasher.Hash(cases, []);
 
+            await langfuse.StartRunAsync(request.RunId, request.Set, cases, linked.Token);
+
             await FullChainRunner.RunAsync(cases, 1, client, linked.Token, async (_, count, result) =>
             {
                 var outcomes = result.Runs.Select(EvalReport.Label).ToList();
                 var infraRuns = result.Runs.Count(s => s.Outcome == RunOutcome.InfraError);
-                await runs.AddCaseResultAsync(request.RunId, new EvalCaseResult
+                var row = new EvalCaseResult
                 {
                     CaseId = result.Case.Id,
                     Category = result.Case.Category,
@@ -81,7 +84,9 @@ internal sealed partial class EvalRunWorker(
                     Outcomes = outcomes,
                     TraceId = result.Runs.FirstOrDefault()?.TraceId,
                     Detail = EvalDetailCap.Cap(result.Runs.Select(s => s.Detail ?? new RunDetail([], string.Empty)).ToList()),
-                }, CancellationToken.None);
+                };
+                await runs.AddCaseResultAsync(request.RunId, row, CancellationToken.None);
+                await langfuse.CaseGradedAsync(request.RunId, request.Set, row, linked.Token);
                 done++;
                 if (result.Passed)
                     passed++;
@@ -102,6 +107,7 @@ internal sealed partial class EvalRunWorker(
         }
         finally
         {
+            langfuse.EndRun(request.RunId);
             try
             {
                 await runs.FinishRunAsync(
