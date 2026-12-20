@@ -42,7 +42,6 @@ public class EntityBookDeletionTests
             entityStore,
             Substitute.For<IBm25CorpusStats>(),
             Options.Create(new EntityIngestionOptions { CanonicalDirectory = canonicalDir }),
-            DndMcpAICsharpFun.Tests.Library.TestLibraryInvalidator.Create(),
             NullLogger<BookDeletionService>.Instance);
 
         var result = await svc.DeleteBookAsync(7, CancellationToken.None);
@@ -79,7 +78,6 @@ public class EntityBookDeletionTests
         var svc = new BookDeletionService(
             tracker, blockStore, entityStore, Substitute.For<IBm25CorpusStats>(),
             Options.Create(new EntityIngestionOptions { CanonicalDirectory = canonicalDir }),
-            DndMcpAICsharpFun.Tests.Library.TestLibraryInvalidator.Create(),
             NullLogger<BookDeletionService>.Instance);
 
         var result = await svc.DeleteBookAsync(8, CancellationToken.None);

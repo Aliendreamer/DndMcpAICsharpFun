@@ -37,7 +37,6 @@ public sealed class RemovedLegacyRoutesTests
         builder.Services.AddSingleton(Substitute.For<IIngestionQueue>());
         builder.Services.AddSingleton(Substitute.For<IBookDeletionService>());
         builder.Services.AddSingleton(new BookSourceRegistry(TestPaths.RepoFile("5etools/books.json")));
-        builder.Services.AddSingleton(DndMcpAICsharpFun.Tests.Library.TestLibraryInvalidator.Create());
         builder.Services.AddScoped<BookRegistrationService>();
         builder.Services.Configure<AdminOptions>(o => o.ApiKey = AdminKey);
         builder.Services.Configure<IngestionOptions>(o => o.BooksPath = Path.GetTempPath());

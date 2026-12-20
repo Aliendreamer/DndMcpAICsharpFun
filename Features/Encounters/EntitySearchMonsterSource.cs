@@ -30,7 +30,7 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
     {
         var themed = !string.IsNullOrWhiteSpace(theme);
         var query = new EntitySearchQuery(
-            QueryText: theme ?? "monster",
+            QueryText: themed ? theme!.Trim() : "monster",
             Type: EntityType.Monster,
             SourceBook: null,
             Edition: ed.ToString(),
@@ -41,21 +41,25 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
             CrNumericGte: crGte,
             SpellLevel: null,
             DamageType: null,
-            TopK: themed ? limit * 4 : limit,
+            TopK: limit,
             Srd: srdOnly ? true : null);
 
-        var hits = await search.SearchDiagnosticAsync(query, ct);
+        // A themed search lists every monster in the CR band by payload filter (no embedding, so no semantic
+        // TopK cap) and matches the theme app-side; the unthemed search stays a semantic top-K.
+        IEnumerable<(string Id, string Name, JsonElement Fields)> candidates = themed
+            ? (await search.ListFullAsync(query, ct)).Select(e => (e.Id, e.Name, e.Fields))
+            : (await search.SearchDiagnosticAsync(query, ct)).Select(h => (h.Id, h.Name, h.Fields));
 
         var monsters = new List<MonsterRef>();
-        foreach (var hit in hits)
+        foreach (var (id, name, fields) in candidates)
         {
-            if (themed && !MonsterTheme.ThemeMatches(theme!, hit.Name, hit.Fields))
+            if (themed && !MonsterTheme.ThemeMatches(theme!, name, fields))
                 continue; // theme is matched app-side: monsters carry no keywords to filter on
 
             if (monsters.Count >= limit)
                 break;
 
-            if (!MonsterCr.TryRead(hit.Fields, out var cr))
+            if (!MonsterCr.TryRead(fields, out var cr))
                 continue; // no usable CR on this entity — skip rather than fail the whole search
 
             int xp;
@@ -68,10 +72,10 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
                 continue; // CR outside the standard 0..30 table — skip rather than throw mid-search
             }
 
-            var initMod = MonsterDex.TryReadModifier(hit.Fields, out var m) ? m : 0;
-            MonsterHp.TryRead(hit.Fields, out var avgHp, out var hpFormula);
-            int? ac = MonsterAc.TryRead(hit.Fields, out var acValue) ? acValue : null;
-            monsters.Add(new MonsterRef(hit.Id, hit.Name, cr, xp, initMod, avgHp, hpFormula, ac));
+            var initMod = MonsterDex.TryReadModifier(fields, out var m) ? m : 0;
+            MonsterHp.TryRead(fields, out var avgHp, out var hpFormula);
+            int? ac = MonsterAc.TryRead(fields, out var acValue) ? acValue : null;
+            monsters.Add(new MonsterRef(id, name, cr, xp, initMod, avgHp, hpFormula, ac));
         }
 
         return monsters;
@@ -79,22 +83,64 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
 }
 
 /// <summary>
-/// App-side encounter theme match: a case-insensitive contains on the monster's name, creature type
-/// and type tags. <c>Fields.type</c> is either a plain string or <c>{"type":..., "tags":[...]}</c>.
+/// App-side encounter theme match: any theme word (3+ letters, singular or as typed) that starts a word in the
+/// monster's name, creature type or type tags, case-insensitive. <c>Fields.type</c> is either a plain string or <c>{"type":..., "tags":[...]}</c>.
 /// </summary>
 internal static class MonsterTheme
 {
     public static bool ThemeMatches(string theme, string name, JsonElement fields)
     {
-        var t = theme.Trim();
-        if (t.Length == 0)
-            return true;
+        var words = ThemeWords(theme);
+        if (words.Count == 0)
+            return true; // no word of 3+ letters: counts as no theme
 
-        var needles = t.Length > 3 && t.EndsWith('s') ? new[] { t, t[..^1] } : new[] { t };
         foreach (var text in Texts(name, fields))
-            foreach (var n in needles)
-                if (text.Contains(n, StringComparison.OrdinalIgnoreCase))
-                    return true;
+            if (words.Any(w => StartsAWord(text, w)))
+                return true;
+        return false;
+    }
+
+    /// <summary>Words of 3+ letters, each in its singular form and unchanged ("wolves" gives wolf and wolves).</summary>
+    private static List<string> ThemeWords(string theme)
+    {
+        var words = new List<string>();
+        foreach (var raw in theme.Split(
+                     [.. theme.Where(c => !char.IsLetter(c)).Distinct()], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (raw.Length < 3)
+                continue;
+            words.Add(raw);
+            var singular = Singular(raw);
+            if (!string.Equals(singular, raw, StringComparison.OrdinalIgnoreCase))
+                words.Add(singular);
+        }
+        return words;
+    }
+
+    private static string Singular(string w)
+    {
+        if (w.EndsWith("ies", StringComparison.OrdinalIgnoreCase) && w.Length > 3)
+            return w[..^3] + "y";
+        if (w.EndsWith("ves", StringComparison.OrdinalIgnoreCase) && w.Length > 3)
+            return w[..^3] + "f";
+        if (w.Length > 3 && w.EndsWith('s'))
+            return w[..^1];
+        return w;
+    }
+
+    /// <summary>True when <paramref name="word"/> occurs at the start of a word in <paramref name="text"/>.</summary>
+    private static bool StartsAWord(string text, string word)
+    {
+        var from = 0;
+        while (from <= text.Length - word.Length)
+        {
+            var i = text.IndexOf(word, from, StringComparison.OrdinalIgnoreCase);
+            if (i < 0)
+                return false;
+            if (i == 0 || !char.IsLetter(text[i - 1]))
+                return true;
+            from = i + 1;
+        }
         return false;
     }
 

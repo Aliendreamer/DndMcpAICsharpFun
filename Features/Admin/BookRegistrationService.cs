@@ -23,7 +23,6 @@ public sealed partial class BookRegistrationService(
     IIngestionTracker tracker,
     BookSourceRegistry registry,
     IOptions<IngestionOptions> ingestionOptions,
-    LibraryListInvalidator library,
     ILogger<BookRegistrationService> logger)
 {
     public async Task<BookRegistrationResult> RegisterAsync(
@@ -163,7 +162,6 @@ public sealed partial class BookRegistrationService(
         };
 
         var created = await tracker.CreateAsync(record, ct);
-        library.Invalidate();
         LogBookRegistered(logger, created.DisplayName, created.Id, originalFileName);
         var suggestions = fivetoolsSourceKey is null
             ? registry.SuggestByName(displayName)

@@ -6,8 +6,16 @@ using Microsoft.EntityFrameworkCore;
 namespace DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
 public sealed class IngestionTracker(
-    IDbContextFactory<AppDbContext> dbf, TimeProvider time, IBookListInvalidator? listInvalidator = null) : IIngestionTracker
+    IDbContextFactory<AppDbContext> dbf, TimeProvider time, IEnumerable<IBookListInvalidator>? listInvalidators = null) : IIngestionTracker
 {
+    private void InvalidateLists()
+    {
+        if (listInvalidators is null)
+            return;
+        foreach (var invalidator in listInvalidators)
+            invalidator.Invalidate();
+    }
+
     public async Task<IngestionRecord?> GetByHashAsync(string hash, CancellationToken ct = default)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
@@ -26,7 +34,7 @@ public sealed class IngestionTracker(
         record.CreatedAt = time.GetUtcNow().UtcDateTime;
         db.IngestionRecords.Add(record);
         await db.SaveChangesAsync(ct);
-        listInvalidator?.Invalidate();
+        InvalidateLists();
         return record;
     }
 
@@ -135,7 +143,7 @@ public sealed class IngestionTracker(
         var deleted = await db.IngestionRecords
             .Where(r => r.Id == id && r.Status != IngestionStatus.Processing)
             .ExecuteDeleteAsync(ct);
-        if (deleted > 0) listInvalidator?.Invalidate();
+        if (deleted > 0) InvalidateLists();
         return deleted > 0;
     }
 

@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Features.Admin.Books;
+using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
 using ZiggyCreatures.Caching.Fusion;
 
@@ -8,7 +9,7 @@ namespace DndMcpAICsharpFun.Features.Library;
 /// Drops the Library page's cached book list so a registered, deleted or re-ingested book shows at once.
 /// It also clears the list whenever a book job ends (a record changed).
 /// </summary>
-public sealed class LibraryListInvalidator
+public sealed class LibraryListInvalidator : IBookListInvalidator
 {
     private readonly IFusionCache _cache;
 

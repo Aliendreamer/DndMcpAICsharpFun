@@ -74,7 +74,7 @@ public sealed class IngestionTrackerPagingTests(PostgresFixture pg) : IAsyncLife
             TimeProvider.System, NullLogger<DndMcpAICsharpFun.Features.Admin.Books.BookJobTracker>.Instance);
         var listCache = new DndMcpAICsharpFun.Features.Admin.Books.BookListCache(
             new FusionCache(new FusionCacheOptions()), jobs);
-        var tracker = new IngestionTracker(new TestDb(pg), TimeProvider.System, listCache);
+        var tracker = new IngestionTracker(new TestDb(pg), TimeProvider.System, [listCache]);
         var query = new BookListQuery(null, null, 1, 50);
         Task<BookRecordPage> List() => listCache.GetOrAddAsync(query, token => tracker.GetPageAsync(query, token), Ct);
 
