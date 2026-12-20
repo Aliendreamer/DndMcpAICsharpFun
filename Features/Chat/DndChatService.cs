@@ -28,7 +28,8 @@ public sealed class DndChatService(
     DbSessionContext session,
     ILogger<DndChatService>? logger = null,
     ConversationNotesWriter? notesWriter = null,
-    IBookVersions? bookVersions = null)
+    IBookVersions? bookVersions = null,
+    IConfiguration? configuration = null)
 {
     // think-on reasoning cost grows with prompt size, so only the most recent window of
     // History is sent to the model; the full conversation is still loaded/displayed/persisted.
@@ -54,6 +55,10 @@ public sealed class DndChatService(
     private int _notesStarts;
     private Task? _notesTask;
     private readonly SemaphoreSlim _notesLock = new(1, 1);
+
+    // Question text goes in the trace name only with the same switch that records prompt text.
+    private bool IncludeTraceText =>
+        configuration?.GetSection("OpenTelemetry").GetValue<bool>("AiSensitiveData") ?? false;
 
     /// <summary>The current conversation notes, or null when none are written yet.</summary>
     internal string? Notes => _notesState?.Text;
@@ -132,11 +137,10 @@ public sealed class DndChatService(
 
         History.Add(new ChatMessage(ChatRole.User, userMessage));
         await PersistAsync("user", userMessage);
-        // One trace per question; a turn without a known user gets no root span.
-        using var turnSpan = userId is { } traceUser
-            ? DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.StartTurn(
-                "chat turn", userMessage, DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.Chat(traceUser, DateTimeOffset.UtcNow))
-            : null;
+        // One trace per question; a turn without a known user is grouped under user "unknown".
+        using var turnSpan = DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.StartTurn(
+            "chat turn", userMessage, DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.Chat(userId, DateTimeOffset.UtcNow),
+            IncludeTraceText);
         var traceId = turnSpan?.TraceId.ToHexString(); // Task 3 persists this
         try
         {
@@ -162,6 +166,7 @@ public sealed class DndChatService(
         }
         catch (Exception)
         {
+            turnSpan?.SetStatus(ActivityStatusCode.Error);
             // Failure (including a model timeout, which is not the caller leaving) is surfaced to the
             // caller (UI banner); no assistant bubble is injected.
             return false;
@@ -538,17 +543,25 @@ public sealed class DndChatService(
             var started = ++_notesStarts;
             var covered = _notLoadedMessages + end;
             var bound = NotesWaitBound;
-            _notesTask = Task.Run(async () =>
+            var grouping = DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.Chat(userId, DateTimeOffset.UtcNow);
+            // The notes work must not join the question's trace: no flow of Activity.Current or the turn's grouping.
+            using (ExecutionContext.SuppressFlow())
             {
-                try
+                _notesTask = Task.Run(async () =>
                 {
-                    await WriteNotesAsync();
-                }
-                catch (Exception ex)
-                {
-                    logger?.LogWarning(ex, "Writing conversation notes failed.");
-                }
-            });
+                    using var notesSpan = DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.StartTurn(
+                        "conversation notes", "", grouping, includeText: false);
+                    try
+                    {
+                        await WriteNotesAsync();
+                    }
+                    catch (Exception ex)
+                    {
+                        notesSpan?.SetStatus(ActivityStatusCode.Error);
+                        logger?.LogWarning(ex, "Writing conversation notes failed.");
+                    }
+                });
+            }
 
             async Task WriteNotesAsync()
             {

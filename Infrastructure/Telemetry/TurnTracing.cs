@@ -26,22 +26,28 @@ public static class TurnTracing
     public static TraceGrouping? Current =>
         CurrentGrouping.Value is { Root.IsStopped: false } held ? held.Grouping : null;
 
-    public static TraceGrouping Chat(long userId, DateTimeOffset now) =>
-        new($"chat-{userId.ToString(CultureInfo.InvariantCulture)}-{now.UtcDateTime:yyyy-MM-dd}",
-            userId.ToString(CultureInfo.InvariantCulture), ["chat"]);
+    /// <summary>Chat grouping; a null user is <c>unknown</c>.</summary>
+    public static TraceGrouping Chat(long? userId, DateTimeOffset now)
+    {
+        var user = userId?.ToString(CultureInfo.InvariantCulture) ?? "unknown";
+        return new($"chat-{user}-{now.UtcDateTime:yyyy-MM-dd}", user, ["chat"]);
+    }
 
     public static TraceGrouping Eval(string session, string caseId, string set, long userId) =>
         new(session, userId.ToString(CultureInfo.InvariantCulture), ["eval", $"case:{caseId}", $"set:{set}"]);
 
-    /// <summary>Null when nothing listens to the AI source. Dispose the result to end the turn.</summary>
-    public static Activity? StartTurn(string spanName, string question, TraceGrouping grouping)
+    /// <summary>
+    /// Null when nothing listens to the AI source. Dispose the result to end the turn. The trace is named after the
+    /// question only when <paramref name="includeText"/> (the sensitive-data switch) is on; otherwise after the span.
+    /// </summary>
+    public static Activity? StartTurn(string spanName, string question, TraceGrouping grouping, bool includeText)
     {
         // A new root: a Blazor circuit's leftover Activity.Current must not become its parent.
         var activity = Source.StartActivity(spanName, ActivityKind.Internal, parentContext: default);
         if (activity is null) return null;
 
         var trimmed = question.Length > MaxNameLength ? question[..MaxNameLength] : question;
-        activity.SetTag(TraceNameKey, trimmed);
+        activity.SetTag(TraceNameKey, includeText && trimmed.Length > 0 ? trimmed : spanName);
         activity.SetTag(ObservationTypeKey, "chain");
         Stamp(activity, grouping);
         CurrentGrouping.Value = (activity, grouping);

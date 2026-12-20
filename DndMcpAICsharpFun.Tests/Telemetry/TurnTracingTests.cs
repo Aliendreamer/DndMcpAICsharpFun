@@ -37,7 +37,7 @@ public sealed class TurnTracingTests : IDisposable
     [Fact]
     public void StartTurn_names_trace_after_question_trimmed_to_200()
     {
-        using var turn = TurnTracing.StartTurn("chat turn", new string('q', 250), Group("s"));
+        using var turn = TurnTracing.StartTurn("chat turn", new string('q', 250), Group("s"), true);
         turn.Should().NotBeNull();
         turn!.GetTagItem("langfuse.trace.name").Should().Be(new string('q', 200));
         turn.GetTagItem("langfuse.observation.type").Should().Be("chain");
@@ -45,9 +45,41 @@ public sealed class TurnTracingTests : IDisposable
     }
 
     [Fact]
+    public void Flag_off_names_trace_after_span_and_keeps_question_out_of_tags()
+    {
+        using var turn = TurnTracing.StartTurn("chat turn", "secret question", Group("s"), false);
+        turn!.GetTagItem("langfuse.trace.name").Should().Be("chat turn");
+        turn.TagObjects.Select(t => t.Value?.ToString()).Should().NotContain(v => v != null && v.Contains("secret"));
+    }
+
+    [Fact]
+    public void Null_user_is_unknown()
+    {
+        var g = TurnTracing.Chat(null, DateTimeOffset.Parse("2026-12-21T10:00:00Z"));
+        g.SessionId.Should().Be("chat-unknown-2026-12-21");
+        g.UserId.Should().Be("unknown");
+    }
+
+    [Fact]
+    public async Task Work_started_with_suppressed_flow_gets_its_own_trace_and_keeps_grouping()
+    {
+        using var turn = TurnTracing.StartTurn("chat turn", "q", Group("s"), false);
+        Task<Activity?> work;
+        using (ExecutionContext.SuppressFlow())
+            work = Task.Run(() =>
+            {
+                using var root = TurnTracing.StartTurn("conversation notes", "", TurnTracing.Chat(5, DateTimeOffset.UtcNow), false);
+                return root;
+            });
+        var notes = await work;
+        notes!.TraceId.Should().NotBe(turn!.TraceId);
+        notes.GetTagItem("langfuse.session.id").Should().BeOfType<string>().Which.Should().StartWith("chat-5-");
+    }
+
+    [Fact]
     public void Child_spans_get_grouping_attributes()
     {
-        using var turn = TurnTracing.StartTurn("chat turn", "hi", Group("sess-child"));
+        using var turn = TurnTracing.StartTurn("chat turn", "hi", Group("sess-child"), true);
         using var child = Other.StartActivity("child");
         child!.GetTagItem("langfuse.session.id").Should().Be("sess-child");
         child.GetTagItem("langfuse.user.id").Should().Be("1");
@@ -78,7 +110,7 @@ public sealed class TurnTracingTests : IDisposable
     {
         static async Task<string?> Run(string session)
         {
-            using var turn = TurnTracing.StartTurn("chat turn", "q", Group(session));
+            using var turn = TurnTracing.StartTurn("chat turn", "q", Group(session), false);
             await Task.Delay(50, TestContext.Current.CancellationToken);
             using var child = Other.StartActivity("c");
             return child!.GetTagItem("langfuse.session.id") as string;
@@ -90,7 +122,7 @@ public sealed class TurnTracingTests : IDisposable
     [Fact]
     public void Grouping_cleared_after_turn()
     {
-        var turn = TurnTracing.StartTurn("chat turn", "q", Group("s"));
+        var turn = TurnTracing.StartTurn("chat turn", "q", Group("s"), true);
         TurnTracing.Current.Should().NotBeNull();
         turn!.Dispose();
         TurnTracing.Current.Should().BeNull();

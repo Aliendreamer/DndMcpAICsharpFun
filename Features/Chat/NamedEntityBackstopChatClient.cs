@@ -150,7 +150,16 @@ public sealed class NamedEntityBackstopChatClient(
                 span?.SetTag("langfuse.observation.type", "tool");
                 span?.SetTag("gen_ai.tool.name", ToolName);
                 if (sensitiveData) span?.SetTag("gen_ai.tool.call.arguments", System.Text.Json.JsonSerializer.Serialize(callArgs));
-                var raw = (await tool.InvokeAsync(new AIFunctionArguments(callArgs), ct))?.ToString();
+                string? raw;
+                try
+                {
+                    raw = (await tool.InvokeAsync(new AIFunctionArguments(callArgs), ct))?.ToString();
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    span?.SetStatus(System.Diagnostics.ActivityStatusCode.Error);
+                    throw;
+                }
                 if (sensitiveData) span?.SetTag("gen_ai.tool.call.result", raw);
                 text = string.IsNullOrWhiteSpace(raw) || raw.StartsWith("Entity not found", StringComparison.OrdinalIgnoreCase)
                     ? null
