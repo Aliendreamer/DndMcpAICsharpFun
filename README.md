@@ -176,9 +176,9 @@ This decrypts `Config/appsettings.Production.json` (which contains the admin API
 
 Sign-in is the Keycloak realm `Dnd` in the devinfra stack (`~/projects/scriptsRepo/docker`):
 
-1. Bring up the devinfra stack: `devinfra up proxy postgres postgres-ext-init dnd-app-role-init qdrant ollama keycloak-db-init keycloak mailpit searxng` (add `obs` for traces and metrics, `tools` for pgAdmin). The realm imports from `docker/keycloak/Dnd-realm.json` (login and email theme `dnd`; the realm profile is username and email only); the `Dnd` realm's public address is `http://localhost:8180/realms/Dnd` (admin console at `http://keycloak.pcc.localhost`); in Docker the app reaches it through `Keycloak__BackchannelUrl`. On a brand-new stack, run `dnd-app-role-init` again after the app's first start (it creates the `dnd` database).
+1. Bring up the devinfra stack: `devinfra up proxy postgres postgres-ext-init dnd-app-role-init qdrant ollama keycloak-db-init keycloak mailpit searxng` (add `obs` for traces and metrics, `tools` for pgAdmin). The realm imports from `docker/keycloak/Dnd-realm.json` (login and email theme `dnd`; the realm profile is username and email only); the `Dnd` realm's public address is `http://localhost:8180/realms/Dnd` (admin console at `http://keycloak.pcc.localhost`); in Docker the app reaches it through `Keycloak:BackchannelUrl`. On a brand-new stack, run `dnd-app-role-init` again after the app's first start (it creates the `dnd` database).
 2. Create the first admin account in the Keycloak admin console (realm `Dnd`, realm role `dnd-admin`); after that, create and manage accounts in the app under **Admin ▸ Users**. On a realm imported before the app's user administration existed, run `docker/keycloak/apply-dnd-realm.sh` in `~/projects/scriptsRepo` once (it enables the `dnd-web` service account and points the realm's mail at Mailpit).
-3. Set `DND_KEYCLOAK_CLIENT_SECRET` in `.env` and set the same value as the secret of the `dnd-web` client in the realm.
+3. Set `Keycloak:ClientSecret` in `Config/appsettings.Development.json` and set the same value as the secret of the `dnd-web` client in the realm. Every setting lives in `Config/appsettings*.json` (git-crypt); there is no `.env`.
 
 ### Ollama chat model (qwen3:8b)
 

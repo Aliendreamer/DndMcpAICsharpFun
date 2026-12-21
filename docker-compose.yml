@@ -17,65 +17,12 @@ services:
       dockerfile: Dockerfile
     ports:
       - "5101:5101"
+    # Every setting, secrets included, comes from the git-crypt Config/appsettings.json and
+    # Config/appsettings.Development.json, mounted below (a change needs a restart, not a rebuild). No .env, no injection.
     environment:
-      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
-      # Admin/Mcp/McpClient API keys come from the (git-crypt) Config/appsettings.{env}.json —
-      # no env injection, no .env file. Prod overrides via appsettings.Production.json.
-      - Qdrant__Host=qdrant
-      - Ollama__BaseUrl=http://ollama:11434
-      - Ingestion__BooksPath=/books
-      - Eval__CasesDir=/app/eval/cases
-      - Eval__ReportsDir=/app/eval/reports
-      - SearXNG__Url=http://searxng.pcc.localhost
-      - McpClient__Url=http://localhost:5101/mcp
-      - BookExtractor__ServiceUrl=http://book-extractor:8000
-      - Postgres__Host=postgres
-      - OpenTelemetry__OtlpEndpoint=http://otel-collector:4317
-      - OpenTelemetry__AiSensitiveData=true
-      - Langfuse__Enabled=true
-      - Langfuse__PublicUrl=http://langfuse.pcc.localhost
-      - Langfuse__ApiUrl=http://langfuse-web:3000
-      - Langfuse__PublicKey=${LANGFUSE_PUBLIC_KEY:-}
-      - Langfuse__SecretKey=${LANGFUSE_SECRET_KEY:-}
-      - Postgres__Password=${POSTGRES_PASSWORD:-dnd}
-      - Postgres__AppUser=dnd_app
-      # Login cookies survive rebuilds: Data Protection keys live on a named volume, not in the container.
-      - DataProtection__KeysPath=/dp-keys
-      # Keycloak client secret comes from .env (DND_KEYCLOAK_CLIENT_SECRET) and must match the dnd-web client secret in the realm.
-      - Keycloak__ClientSecret=${DND_KEYCLOAK_CLIENT_SECRET}
-      # Server-to-server Keycloak calls go here; the public Authority (localhost:8180) is only for browsers/token issuer.
-      - Keycloak__BackchannelUrl=http://keycloak.pcc.localhost
-      - Keycloak__AppBaseUrl=http://dnd.pcc.localhost/
-      # Reranker model lives in its own subdir of the shared ONNX volume (matches the
-      # ms-marco-MiniLM-L-6-v2/ layout below) so it never collides with the aidoctor
-      # stack's multilingual-e5-large/ model in the same volume.
-      - Reranker__ModelPath=models/ms-marco-MiniLM-L-6-v2
-      # How much of a long entity a search shows: Pieces (app picks), Whole (whole text up to
-      # Retrieval__EntityWholeMaxChars; raise with a bigger model context), ModelPicks (parts list + get_entity part).
-      - Retrieval__EntityText=${ENTITY_TEXT:-Whole}
-      - Retrieval__EntityWholeMaxChars=${ENTITY_WHOLE_MAX_CHARS:-14000}
-      # The chat model's context; whole entries need ~12k (about 6.2 GB VRAM for qwen3:8b). Raise with the hardware.
-      - Ollama__ChatContextTokens=${CHAT_CONTEXT_TOKENS:-12288}
-      # Chat model and its sampling. ministral-3-text:8b is the Ministral 3 8B Q4_K_M GGUF built text-only with
-      # `ollama create` (Tools/ModelEval/chat-model/create-ministral-3-text.sh; the ministral-3:8b tag carries a vision part that half-spills to CPU). Eval 2026-11-30:
-      # 98/112 in 17 min vs qwen3:8b 103/112 in 53 min. Back to qwen3 (its model-card sampling):
-      # CHAT_MODEL=qwen3:8b CHAT_TEMPERATURE=0.6 CHAT_TOP_P=0.95 CHAT_TOP_K=20 docker compose -f docker-compose.yml up -d app
-      - Ollama__ChatModel=${CHAT_MODEL:-ministral-3-text:8b}
-      # Which server the chat model runs on: Ollama (default) or OpenAI = any OpenAI-compatible server (/v1/chat/completions,
-      # e.g. Strata serving Qwen4-35B-A3B: CHAT_PROVIDER=OpenAI CHAT_BASE_URL=http://host:port CHAT_MODEL=<served name>).
-      # Embeddings and ingestion stay on Ollama. The Ollama__Chat* lines above are the fallback when these are unset.
-      - ChatModel__Provider=${CHAT_PROVIDER:-Ollama}
-      - ChatModel__BaseUrl=${CHAT_BASE_URL:-http://ollama:11434}
-      - ChatModel__Model=${CHAT_MODEL:-ministral-3-text:8b}
-      - ChatModel__ApiKey=${CHAT_API_KEY:-}
-      # OpenAI provider only: none|minimal|low|medium|high|xhigh sent as reasoning_effort; empty sends nothing.
-      - ChatModel__ReasoningEffort=${CHAT_REASONING_EFFORT:-}
-      - Ollama__ChatTemperature=${CHAT_TEMPERATURE:-0.15}
-      - Ollama__ChatTopP=${CHAT_TOP_P:-1}
-      - Ollama__ChatTopK=${CHAT_TOP_K:-40}
-      # Ollama 0.32.10+ dropped its 1.1 default; without it qwen3 answers took about twice as long.
-      - Ollama__ChatRepeatPenalty=${CHAT_REPEAT_PENALTY:-1.1}
+      - ASPNETCORE_ENVIRONMENT=Development
     volumes:
+      - ./Config:/app/Config:ro
       - ./books:/books
       - dp_keys:/dp-keys
       - ./5etools:/app/5etools:ro

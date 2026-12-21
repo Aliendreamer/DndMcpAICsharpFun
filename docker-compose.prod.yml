@@ -16,25 +16,16 @@ services:
       dockerfile: Dockerfile
     ports:
       - "5101:5101"
+    # Every setting, secrets included, comes from the git-crypt Config/appsettings.json and
+    # Config/appsettings.Production.json, mounted below (a change needs a restart, not a rebuild). No .env, no injection.
     environment:
-      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
-      # Admin/Mcp/McpClient API keys come from the (git-crypt) Config/appsettings.Production.json —
-      # no env injection. (Injecting an unset ${ADMIN_API_KEY} would override those to an empty
-      # string and break auth, so it's deliberately omitted.)
-      - Qdrant__Host=qdrant
-      - Ollama__BaseUrl=http://ollama:11434
-      - Ingestion__BooksPath=/books
-      - SearXNG__Url=http://searxng:8080
-      - McpClient__Url=http://localhost:5101/mcp
-      - BookExtractor__ServiceUrl=http://book-extractor:8000
-      - Postgres__Host=postgres
-      - Postgres__Password=${POSTGRES_PASSWORD}
-      - Postgres__AppUser=dnd_app
+      - ASPNETCORE_ENVIRONMENT=Production
     volumes:
       # 5etools data is required for import/backfill/enrichment; without it those paths silently
       # no-op (COR-23). Mount the repo's 5etools/ read-only into the image's expected location.
       - books_data:/books
       - ./5etools:/app/5etools:ro
+      - ./Config:/app/Config:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:5101/health"]
       interval: 15s
