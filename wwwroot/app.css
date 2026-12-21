@@ -55,6 +55,9 @@ button { font-family: var(--font-body); }
 .btn.btn--primary { background:var(--ember); color:#221803; box-shadow:0 0 22px -8px rgba(232,182,90,.55); }
 .btn.btn--ghost { background:transparent; color:var(--arcane); border-color:var(--border); }
 .btn.btn--danger { background:transparent; color:var(--hp); border-color:var(--border); }
+/* transparent buttons: brightness alone shows nothing, so hover lights the border and fills the background */
+.btn.btn--ghost:hover:not(:disabled) { filter:none; background:rgba(139,124,246,.22); border-color:var(--arcane); color:#fff; }
+.btn.btn--danger:hover:not(:disabled) { filter:none; background:rgba(229,72,77,.22); border-color:var(--hp); color:#fff; }
 
 input[type=text], input[type=number], input[type=password], input[type=email], input:not([type]), select, textarea {
   font-family:var(--font-body); font-size:var(--fs-sm); color:var(--text);
