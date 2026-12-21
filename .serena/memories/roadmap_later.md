@@ -165,7 +165,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 
 18. RUN SESSION PAGE + CAMPAIGN HANDLING REDESIGN (owner, 2026-12-13): owner wants to redesign the "▶ Run session" page
 (opened from a campaign) and how campaigns are handled overall; owner will explain what bothers them after 20 is done.
-Start with a full brainstorm (likely ties in with 19 campaign members).
+Start with a full brainstorm (likely ties in with 19 campaign members). OWNER 2026-12-21: discuss later.
 
 19. ✅ DONE 2026-12-15 — campaign members: Co-DM/Player/Viewer roles, invite by exact email, Postgres RLS (archive: campaign-members)
 
