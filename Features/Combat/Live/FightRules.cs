@@ -9,6 +9,18 @@ namespace DndMcpAICsharpFun.Features.Combat.Live;
 public static class FightRules
 {
     public const int MaxPlayerNameLength = 100;
+    public const int MaxConcentrationLength = 100;
+
+    /// <summary>A condition that breaks concentration the moment a fighter gains it.</summary>
+    public static bool EndsConcentration(Condition condition) =>
+        condition is Condition.Incapacitated or Condition.Paralyzed or Condition.Petrified or Condition.Stunned or Condition.Unconscious;
+
+    /// <summary>The Constitution save DC after damage: half the damage rounded down, at least 10; 2024 caps it at 30.</summary>
+    public static int ConcentrationSaveDc(int damage, DndVersion edition)
+    {
+        var dc = Math.Max(10, Math.Max(0, damage) / 2);
+        return edition == DndVersion.Edition2024 ? Math.Min(30, dc) : dc;
+    }
 
     private static readonly (FightRefusal, FightChanged?) Unchanged = (FightRefusal.None, null);
 
@@ -18,18 +30,22 @@ public static class FightRules
             SetInitiative c => DecideInitiative(state, caller, c),
             AdjustHp c => DecideAdjustHp(state, caller, c),
             EndMyTurn c => DecideEndMyTurn(state, caller, c),
+            SetConcentration c => DecideConcentration(state, caller, c),
             _ when !IsDm(caller) => (FightRefusal.NotAllowed, null),
             SetMaxHp c => DecideSetMaxHp(state, c),
-            ToggleCondition c => DecideConditions(state, c.FighterId, timers =>
+            ToggleCondition c => DecideConditions(state, c.FighterId, c.Condition, timers =>
             {
                 var existing = timers.FirstOrDefault(t => t.Condition == c.Condition);
-                if (existing is not null) timers.Remove(existing);
-                else timers.Add(new ConditionTimer(c.Condition, null));
+                if (existing is not null) { timers.Remove(existing); return false; }
+                timers.Add(new ConditionTimer(c.Condition, null));
+                return true;
             }),
-            SetConditionRounds c => DecideConditions(state, c.FighterId, timers =>
+            SetConditionRounds c => DecideConditions(state, c.FighterId, c.Condition, timers =>
             {
+                var found = false;
                 for (var i = 0; i < timers.Count; i++)
-                    if (timers[i].Condition == c.Condition) timers[i] = timers[i] with { RoundsRemaining = c.Rounds };
+                    if (timers[i].Condition == c.Condition) { timers[i] = timers[i] with { RoundsRemaining = c.Rounds }; found = true; }
+                return found;
             }),
             RemoveFighter c => DecideRemove(state, c),
             MoveFighter c => DecideMove(state, c),
@@ -90,6 +106,9 @@ public static class FightRules
     /// <summary>The DM always; a Player on their own fighter.</summary>
     public static bool MayChangeHp(FightCaller caller, Fighter fighter) => IsDm(caller) || OwnsFighter(caller, fighter);
 
+    /// <summary>The DM always; a Player on their own fighter (whenever, not only before the first turn: concentration starts mid-fight).</summary>
+    public static bool MaySetConcentration(FightCaller caller, Fighter fighter) => IsDm(caller) || OwnsFighter(caller, fighter);
+
     /// <summary>Only a Player, on their own fighter, while it is that fighter's turn (the DM uses next turn).</summary>
     public static bool MayEndTurn(FightState state, FightCaller caller, Fighter fighter) =>
         OwnsFighter(caller, fighter) && CurrentId(state) == fighter.Id;
@@ -125,7 +144,8 @@ public static class FightRules
         var hp = (long)f.CurrentHp + c.Delta;
         if (f.MaxHp > 0) hp = Math.Min(hp, f.MaxHp);
         hp = Math.Clamp(hp, 0, int.MaxValue);
-        return Changed(f, f with { CurrentHp = (int)hp });
+        // Dropping to 0 breaks concentration.
+        return Changed(f, f with { CurrentHp = (int)hp, Concentration = hp == 0 ? null : f.Concentration });
     }
 
     private static (FightRefusal, FightChanged?) DecideSetMaxHp(FightState state, SetMaxHp c)
@@ -137,13 +157,24 @@ public static class FightRules
         return Changed(f, f with { MaxHp = max, CurrentHp = current });
     }
 
+    // The change says whether the touched condition is now on the fighter; one that ends concentration then ends it.
     private static (FightRefusal, FightChanged?) DecideConditions(
-        FightState state, long fighterId, Action<List<ConditionTimer>> change)
+        FightState state, long fighterId, Condition touched, Func<List<ConditionTimer>, bool> change)
     {
         if (Find(state, fighterId) is not { } f) return (FightRefusal.Invalid, null);
         var timers = f.Conditions.ToList();
-        change(timers);
-        return Changed(f, f with { Conditions = timers });
+        var present = change(timers);
+        var concentration = present && EndsConcentration(touched) ? null : f.Concentration;
+        return Changed(f, f with { Conditions = timers, Concentration = concentration });
+    }
+
+    private static (FightRefusal, FightChanged?) DecideConcentration(FightState state, FightCaller caller, SetConcentration c)
+    {
+        if (Find(state, c.FighterId) is not { } f) return (Unknown(caller), null);
+        if (!MaySetConcentration(caller, f)) return (FightRefusal.NotAllowed, null);
+        var spell = string.IsNullOrWhiteSpace(c.Spell) ? null : c.Spell.Trim();
+        if (spell is { Length: > MaxConcentrationLength }) return (FightRefusal.Invalid, null);
+        return Changed(f, f with { Concentration = spell });
     }
 
     private static (FightRefusal, FightChanged?) DecideField(FightState state, long fighterId, Func<Fighter, Fighter> change) =>

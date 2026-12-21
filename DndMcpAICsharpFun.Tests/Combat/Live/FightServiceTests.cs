@@ -200,6 +200,37 @@ public sealed class FightServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Concentration_goes_through_the_service_with_the_role_checked_each_call()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign);
+        await fight.HeroAsync("Mira", 30, 30);
+        await fight.StartFightAsync();
+        await fight.AskAsync<FightReply>(new AddParty(campaign, FightHarness.Dm));
+        await fight.AskAsync<FightReply>(new AddFighter(campaign, FightHarness.Dm, "Orc", 15, false, null, false));
+        var state = await fight.FightAsync();
+        long mira = Named(state, "Mira").Id, orc = Named(state, "Orc").Id;
+
+        using (fight.AsUser(CampaignAccessWorld.OwnerId))
+        {
+            (await fight.Service.SetConcentrationAsync(campaign, CampaignAccessWorld.OwnerId, orc, "Hex")).Should().Be(FightRefusal.None);
+            (await fight.Service.SetConcentrationAsync(campaign, CampaignAccessWorld.OwnerId, mira, new string('x', 101))).Should().Be(FightRefusal.Invalid);
+        }
+        using var _ = fight.AsUser(CampaignAccessWorld.PlayerId);
+
+        (await fight.Service.SetConcentrationAsync(campaign, CampaignAccessWorld.PlayerId, mira, "Bless")).Should().Be(FightRefusal.None);
+        (await fight.Service.SetConcentrationAsync(campaign, CampaignAccessWorld.PlayerId, orc, "Hex")).Should().Be(FightRefusal.NotAllowed);
+        (await fight.Service.SetConcentrationAsync(campaign, CampaignAccessWorld.ViewerId, mira, "Hex")).Should().Be(FightRefusal.NotAllowed);
+
+        var held = await fight.FightAsync();
+        Named(held, "Mira").Concentration.Should().Be("Bless");
+        Named(held, "Orc").Concentration.Should().Be("Hex");
+        var view = (await fight.Service.GetForPlayerAsync(campaign, CampaignAccessWorld.PlayerId))!;
+        view.Fighters.Single(f => f.Id == mira).Concentration.Should().Be("Bless");
+        view.Fighters.Single(f => f.Id == orc).Concentration.Should().BeNull();
+    }
+
+    [Fact]
     public async Task A_player_made_viewer_is_refused_at_once()
     {
         var campaign = await CampaignAsync();

@@ -63,6 +63,10 @@ public sealed class FightService(
         return reply.Refusal;
     }
 
+    /// <summary>Sets or clears (null or blank) what a fighter concentrates on; the DM for any fighter, a player for their own hero.</summary>
+    public Task<FightRefusal> SetConcentrationAsync(long campaignId, long userId, long fighterId, string? spell) =>
+        SendAsync(campaignId, userId, new SetConcentration(fighterId, spell));
+
     public Task<FightRefusal> StartAsync(long campaignId, long userId, string name, DndVersion edition) =>
         DmChangeAsync(campaignId, userId, (caller, deadline) => new StartFight(campaignId, caller, name, edition, deadline));
 
@@ -161,6 +165,7 @@ public sealed class FightService(
             Ac = f.Ac,
             Conditions = [.. f.Conditions],
             AddedOrder = f.AddedOrder,
+            Concentration = f.Concentration,
         }).ToList();
         return new DmFight(combat, combatants);
     }

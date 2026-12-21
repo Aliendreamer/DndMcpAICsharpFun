@@ -33,6 +33,9 @@ public sealed class Combatant
     /// <summary>Kept from players until the DM shows it.</summary>
     public bool Hidden { get; set; }
 
+    /// <summary>The spell this combatant concentrates on, if any (at most 100 characters).</summary>
+    public string? Concentration { get; set; }
+
     [NotMapped]
     public IReadOnlyList<ConditionTimer> Conditions
     {

@@ -28,4 +28,7 @@ public sealed record SetPlayerName(long FighterId, string? Name) : FightCommand;
 
 public sealed record SetHidden(long FighterId, bool Hidden) : FightCommand;
 
+/// <summary>The spell the fighter concentrates on; null or blank ends it.</summary>
+public sealed record SetConcentration(long FighterId, string? Spell) : FightCommand;
+
 public sealed record SetShowAll(bool On) : FightCommand;

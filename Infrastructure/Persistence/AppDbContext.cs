@@ -360,6 +360,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.ConditionsJson).HasColumnType("text");
             e.Property(x => x.PlayerName).HasMaxLength(100);
             e.Property(x => x.Hidden).HasDefaultValue(false);
+            e.Property(x => x.Concentration).HasMaxLength(100);
             e.Ignore(x => x.Conditions);
             e.HasIndex(x => x.CombatId);
             e.HasOne<Combat>()

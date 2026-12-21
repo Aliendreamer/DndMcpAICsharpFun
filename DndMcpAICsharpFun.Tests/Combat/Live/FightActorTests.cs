@@ -443,6 +443,7 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
             Check($"{f.Name} addedOrder", row.AddedOrder, f.AddedOrder);
             Check($"{f.Name} hidden", row.Hidden, f.Hidden);
             Check($"{f.Name} playerName", string.IsNullOrWhiteSpace(row.PlayerName) ? null : row.PlayerName, f.PlayerName);
+            Check($"{f.Name} concentration", row.Concentration, f.Concentration);
             Check($"{f.Name} conditions", string.Join(",", row.Conditions), string.Join(",", f.Conditions));
         }
         Check("round", combat!.Round, state.Round);
@@ -484,6 +485,9 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         await Send(new SetConditionRounds(cid, Condition.Blinded, 1));
         await Send(new MoveFighter(bob, Up: true));
         await Send(new SetPlayerName(cid, "  A stranger  "));
+        await Send(new SetConcentration(bob, "  Bless "));
+        await Send(new SetConcentration(ann, "Hex"));
+        await Send(new SetConcentration(ann, null));
         await Send(new SetHidden(cid, true));
         await Send(new SetHidden(bob, true));
         await Send(new SetHidden(bob, false));
@@ -499,6 +503,8 @@ public sealed class FightActorTests(PostgresFixture pg) : IAsyncLifetime
         Named(held, "Ann").Conditions.Should().Equal(new ConditionTimer(Condition.Prone, 1));
         Named(held, "Cid").Conditions.Should().BeEmpty("a condition that reached 0 rounds expired");
         held.Fighters.Should().NotContain(f => f.Id == dax);
+        Named(held, "Bob").Concentration.Should().Be("Bless");
+        Named(held, "Ann").Concentration.Should().BeNull();
 
         var last = "";
         try
