@@ -53,6 +53,12 @@ public sealed class EncounterMathTests
         EncounterMath.Multiplier(2, 6, DndVersion.Edition2014).Should().Be(1.0);  // >=6 PCs: 1.5 -> prev step 1.0
     }
 
+    [Theory]
+    [InlineData(1, 6, 0.5)] // a large party against one monster
+    [InlineData(15, 2, 5.0)] // a small party against fifteen or more
+    public void Multiplier_2014_has_the_ends_beyond_the_by_count_table(int count, int party, double mult) =>
+        EncounterMath.Multiplier(count, party, DndVersion.Edition2014).Should().Be(mult);
+
     [Fact]
     public void Multiplier_2024_is_always_one() =>
         EncounterMath.Multiplier(5, 4, DndVersion.Edition2024).Should().Be(1.0);

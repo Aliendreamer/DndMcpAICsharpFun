@@ -39,7 +39,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
         var campaignId = await _campaigns.CreateAsync(userId, "Camp", "");
         var heroId = await _heroes.CreateAsync(campaignId, "Aria");
         await _heroes.SaveSnapshotAsync(userId, heroId, 1, "S1",
-            new CharacterSheet { MaxHitPoints = 12, CurrentHitPoints = 9, ArmorClass = 15 });
+            new CharacterSheet { MaxHitPoints = 12, CurrentHitPoints = 9, ArmorClass = 15, Initiative = 3 });
         var combatId = (await _combats.StartAsync(userId, campaignId, "Fight", DndVersion.Edition2014))!.Value;
 
         await NewService().DraftPartyAsync(combatId, campaignId, userId);
@@ -53,6 +53,7 @@ public sealed class CombatServiceDraftingTests(PostgresFixture pg) : IAsyncLifet
         aria.CurrentHp.Should().Be(9);
         aria.Ac.Should().Be(15);
         aria.InitiativeRoll.Should().BeNull();
+        aria.InitiativeModifier.Should().Be(3);
     }
 
     [Fact]

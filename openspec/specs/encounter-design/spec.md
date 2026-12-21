@@ -33,7 +33,7 @@ math SHALL be a pure function of its inputs with no I/O.
 #### Scenario: Party-size multiplier shift (2014)
 
 - **WHEN** the 2014 party has fewer than 3 or 6-or-more characters
-- **THEN** the effective multiplier SHALL shift one band up (fewer than 3) or one band down (6 or more) from the by-count multiplier
+- **THEN** the effective multiplier SHALL shift one step up (fewer than 3) or one step down (6 or more) from the by-count multiplier along 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, so a large party against a single monster gets 0.5 and a small party against fifteen or more gets 5
 
 ### Requirement: Assessor rates a given encounter
 

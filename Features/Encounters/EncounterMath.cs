@@ -108,9 +108,10 @@ public static class EncounterMath
     ];
 
     /// <summary>
-    /// 2014 monster-count multiplier steps (DMG p.82), in ascending order.
+    /// 2014 monster-count multiplier steps (DMG p.82), in ascending order. The ends (0.5 and 5) are reached only
+    /// through the party-size shift.
     /// </summary>
-    private static readonly double[] Multiplier2014Steps = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0];
+    private static readonly double[] Multiplier2014Steps = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0];
 
     /// <summary>
     /// Looks up the standard XP award for a given Challenge Rating (0, 1/8, 1/4, 1/2, 1..30).
@@ -183,12 +184,12 @@ public static class EncounterMath
 
         var baseIndex = monsterCount switch
         {
-            <= 1 => 0,
-            2 => 1,
-            >= 3 and <= 6 => 2,
-            >= 7 and <= 10 => 3,
-            >= 11 and <= 14 => 4,
-            _ => 5
+            <= 1 => 1,
+            2 => 2,
+            >= 3 and <= 6 => 3,
+            >= 7 and <= 10 => 4,
+            >= 11 and <= 14 => 5,
+            _ => 6
         };
 
         var shift = partySize < 3 ? 1 : partySize >= 6 ? -1 : 0;

@@ -37,6 +37,8 @@ public sealed partial class CombatService(
                 Name = hero.Name,
                 IsPlayer = true,
                 InitiativeRoll = null,
+                // Breaks ties on the rolled total; it cannot be edited afterwards.
+                InitiativeModifier = sheet?.Initiative ?? 0,
                 MaxHp = sheet?.MaxHitPoints ?? 0,
                 CurrentHp = sheet?.CurrentHitPoints ?? 0,
                 Ac = sheet?.ArmorClass,
