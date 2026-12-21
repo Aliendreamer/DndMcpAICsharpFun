@@ -163,6 +163,25 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_note_boxes_stop_at_the_repository_limits()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        await new NoteRepository(new TestDb(pg), TimeProvider.System).CreateAsync(OwnerId, c, "t", "c");
+        var cut = RenderDetail(c, OwnerId);
+        cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.NotesTab).Click();
+        cut.WaitForAssertion(() => cut.Find(".note-card button.note-edit"), TimeSpan.FromSeconds(10));
+
+        cut.Find(".note-card button.note-edit").Click();
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "+ Add Note").Click();
+
+        cut.FindAll("textarea").Select(t => t.GetAttribute("maxlength")).Should()
+            .Equal($"{HistoryRepository.BodyMax}", $"{HistoryRepository.BodyMax}");
+        cut.FindAll("input[placeholder=Title]").Select(t => t.GetAttribute("maxlength")).Should()
+            .Equal($"{HistoryRepository.TitleMax}", $"{HistoryRepository.TitleMax}");
+    }
+
+    [Fact]
     public async Task The_owner_removing_a_member_asks_first_and_then_removes_them()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);

@@ -14,6 +14,20 @@ namespace DndMcpAICsharpFun.Features.Campaigns;
 /// </summary>
 public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, ILiveAnnouncer? live = null)
 {
+    // A note is as large as a history entry.
+    public const int TitleMax = HistoryRepository.TitleMax;
+    public const int ContentMax = HistoryRepository.BodyMax;
+
+    public const string TitleTooLong = HistoryRepository.TitleTooLong;
+    public const string ContentTooLong = "Keep the note to 20,000 characters.";
+
+    /// <summary>The sentence telling what to shorten, or null when the lengths are acceptable.</summary>
+    public static string? Validate(string title, string content)
+    {
+        if (title.Length > TitleMax) return TitleTooLong;
+        return content.Length > ContentMax ? ContentTooLong : null;
+    }
+
     /// <summary>The user's own notes in the campaign; nobody else's are readable.</summary>
     public async Task<List<Note>> GetByCampaignAsync(long campaignId, long userId)
     {
@@ -25,9 +39,13 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
             .ToListAsync();
     }
 
-    /// <summary>The new note's id, or null when the user may not write notes there (Viewer, non-member, archived).</summary>
+    /// <summary>
+    /// The new note's id, or null when the text is too long or the user may not write notes there (Viewer, non-member,
+    /// archived).
+    /// </summary>
     public async Task<long?> CreateAsync(long userId, long campaignId, string title, string content)
     {
+        if (Validate(title, content) is not null) return null;
         await using var db = await dbf.CreateDbContextAsync();
         var now = time.GetUtcNow().UtcDateTime;
         var note = new Note
@@ -52,9 +70,13 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
         return note.Id;
     }
 
-    /// <summary>Only the author edits a note; false when it is not theirs, not visible to them, or the campaign is frozen.</summary>
+    /// <summary>
+    /// Only the author edits a note; false when the text is too long, the note is not theirs or not visible to them, or the
+    /// campaign is frozen.
+    /// </summary>
     public async Task<bool> UpdateAsync(long id, long campaignId, long userId, string title, string content)
     {
+        if (Validate(title, content) is not null) return false;
         await using var db = await dbf.CreateDbContextAsync();
         var now = time.GetUtcNow().UtcDateTime;
         try

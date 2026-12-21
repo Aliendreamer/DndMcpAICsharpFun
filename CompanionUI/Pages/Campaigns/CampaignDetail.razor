@@ -223,8 +223,8 @@ else
                 <div class="note-card" @key="note.Id">
                     @if (_editingNoteId == note.Id)
                     {
-                        <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" />
-                        <textarea @bind="_editContent" @bind:event="oninput" placeholder="Write a note..." rows="3"></textarea>
+                        <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" maxlength="@NoteRepository.TitleMax" />
+                        <textarea @bind="_editContent" @bind:event="oninput" placeholder="Write a note..." rows="3" maxlength="@NoteRepository.ContentMax"></textarea>
                         @if (!string.IsNullOrEmpty(_editNoteError))
                         {
                             <p class="error">@_editNoteError</p>
@@ -258,8 +258,8 @@ else
         @if (_showAddNote && _model.CanWriteNotes)
         {
             <div class="add-note-form">
-                <input @bind="_noteTitle" placeholder="Title" />
-                <textarea @bind="_noteContent" placeholder="Write a note..." rows="3"></textarea>
+                <input @bind="_noteTitle" placeholder="Title" maxlength="@NoteRepository.TitleMax" />
+                <textarea @bind="_noteContent" placeholder="Write a note..." rows="3" maxlength="@NoteRepository.ContentMax"></textarea>
                 @if (!string.IsNullOrEmpty(_addNoteError))
                 {
                     <p class="error">@_addNoteError</p>
@@ -779,6 +779,11 @@ else
             _addNoteError = "Title is required.";
             return;
         }
+        if (NoteRepository.Validate(_noteTitle.Trim(), _noteContent.Trim()) is { } problem)
+        {
+            _addNoteError = problem;
+            return;
+        }
         await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim());
         await LoadNotesAsync();
         CancelAddNote();
@@ -814,6 +819,11 @@ else
         if (string.IsNullOrWhiteSpace(_editTitle))
         {
             _editNoteError = "Title is required.";
+            return;
+        }
+        if (NoteRepository.Validate(_editTitle.Trim(), _editContent.Trim()) is { } problem)
+        {
+            _editNoteError = problem;
             return;
         }
         var saved = await NoteRepo.UpdateAsync(noteId, Id, _userId, _editTitle.Trim(), _editContent.Trim());

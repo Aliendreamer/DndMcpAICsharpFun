@@ -74,6 +74,25 @@ public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_over_long_note_is_refused_on_create_and_update()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var c = await pg.CampaignAsync(1);
+        var longest = new string('x', HistoryRepository.BodyMax);
+        var tooLong = longest + "x";
+        var longTitle = new string('t', HistoryRepository.TitleMax + 1);
+
+        (await _repo.CreateAsync(1, c, "t", tooLong)).Should().BeNull();
+        (await _repo.CreateAsync(1, c, longTitle, "c")).Should().BeNull();
+        var id = await _repo.CreateAsync(1, c, "t", longest);
+        id.Should().NotBeNull();
+        (await _repo.UpdateAsync(id!.Value, c, 1, "t", tooLong)).Should().BeFalse();
+        (await _repo.UpdateAsync(id.Value, c, 1, longTitle, "c")).Should().BeFalse();
+
+        (await _repo.GetByCampaignAsync(c, 1)).Should().ContainSingle().Which.Content.Should().Be(longest);
+    }
+
+    [Fact]
     public async Task Deleting_the_campaign_removes_its_notes()
     {
         using var _ = pg.Session.RunAsUser(1);

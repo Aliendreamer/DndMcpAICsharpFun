@@ -23,7 +23,7 @@
             <div class="add-history-form">
                 <input @bind="_addTitle" @bind:event="oninput" placeholder="Title" maxlength="@HistoryRepository.TitleMax" />
                 <input type="date" @bind="_addDate" />
-                <textarea @bind="_addBody" @bind:event="oninput" placeholder="What happened..." rows="6"></textarea>
+                <textarea @bind="_addBody" @bind:event="oninput" placeholder="What happened..." rows="6" maxlength="@HistoryRepository.BodyMax"></textarea>
                 <div class="history-actions">
                     <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="AddAsync">Save</button>
                     <button type="button" class="btn btn--ghost" @onclick="CancelAdd">Cancel</button>
@@ -44,7 +44,7 @@
                 {
                     <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" maxlength="@HistoryRepository.TitleMax" />
                     <input type="date" @bind="_editDate" />
-                    <textarea @bind="_editBody" @bind:event="oninput" rows="6"></textarea>
+                    <textarea @bind="_editBody" @bind:event="oninput" rows="6" maxlength="@HistoryRepository.BodyMax"></textarea>
                     <div class="history-actions">
                         <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="() => SaveEditAsync(entry.Id)">Save</button>
                         <button type="button" class="btn btn--ghost" @onclick="CancelEdit">Cancel</button>

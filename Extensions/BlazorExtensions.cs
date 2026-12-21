@@ -6,10 +6,18 @@ namespace DndMcpAICsharpFun.Extensions;
 
 internal static class BlazorExtensions
 {
+    /// <summary>
+    /// The largest message a page may send over its circuit. A text box sends its whole value at once, and a character can
+    /// take 6 bytes as JSON, so this covers the largest text field (20,000 characters) twice over.
+    /// </summary>
+    internal const long CircuitMaxMessageBytes = 256 * 1024;
+
     internal static IServiceCollection AddDndBlazor(this IServiceCollection services)
     {
         services.AddRazorComponents()
-            .AddInteractiveServerComponents();
+            .AddInteractiveServerComponents()
+            // The Blazor circuit only; our own hubs keep their limits.
+            .AddHubOptions(o => o.MaximumReceiveMessageSize = CircuitMaxMessageBytes);
         // Root-level Task<AuthenticationState> so interactive pages (their own render root) can take it as a [CascadingParameter].
         services.AddCascadingAuthenticationState();
         // Open circuits re-check once a minute that the user is still Active (disabled/deleted users are signed out).

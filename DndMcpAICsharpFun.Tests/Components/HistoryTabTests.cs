@@ -86,6 +86,23 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_add_and_edit_boxes_stop_at_the_repository_limits()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedAsync(c, "Old", new DateOnly(2020, 1, 1));
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+
+        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        cut.Find(".history-card button.note-edit").Click();
+
+        cut.FindAll("textarea").Select(t => t.GetAttribute("maxlength")).Should()
+            .Equal($"{HistoryRepository.BodyMax}", $"{HistoryRepository.BodyMax}");
+        cut.FindAll("input[placeholder=Title]").Select(t => t.GetAttribute("maxlength")).Should()
+            .Equal($"{HistoryRepository.TitleMax}", $"{HistoryRepository.TitleMax}");
+    }
+
+    [Fact]
     public async Task The_body_is_plain_text_with_its_line_breaks()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
