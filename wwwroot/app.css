@@ -2363,3 +2363,7 @@ polyline.quality-line { fill: none; }
 .admin-recent-views { flex-shrink: 0; margin-top: var(--s4); }
 .admin-recent-views .recent-views-list { max-height: 30vh; overflow-y: auto; }
 .inline-form { display: inline; margin: 0; }
+
+.hero-tile { display: flex; flex-direction: column; gap: var(--s1); }
+.hero-tile .hero-export { align-self: flex-start; }
+.hero-import input[type=file] { display: none; }

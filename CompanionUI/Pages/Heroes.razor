@@ -4,12 +4,16 @@
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.JSInterop
 @using DndMcpAICsharpFun.Features.Campaigns
 @attribute [Authorize]
 @using DndMcpAICsharpFun.Features.PopularBuilds
 @inject HeroRepository HeroRepo
 @inject PopularBuildRepository BuildRepo
 @inject BuildFollowService BuildFollow
+@inject HeroTransferService Transfer
+@inject IJSRuntime Js
 
 <PageTitle>Heroes</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
@@ -18,7 +22,14 @@
     <div class="heroes-head">
         <h1>All Heroes</h1>
         <a class="btn btn--primary" href="/heroes/new">New practice hero</a>
+        <label class="btn btn--ghost hero-import">@ImportLabel
+            <InputFile OnChange="ImportAsync" accept=".json" />
+        </label>
     </div>
+    @if (_importError is not null)
+    {
+        <p class="error">@_importError</p>
+    }
 
     @if (_heroes is null)
     {
@@ -39,6 +50,7 @@
                 @foreach (var h in practice)
                 {
                     var sheet = h.Hero.LatestSnapshot?.Sheet;
+                    <div class="hero-tile">
                     <a class="entity-card" href="/heroes/@h.Hero.Id">
                         <span class="entity-card-name">@h.Hero.Name</span>
                         <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
@@ -52,6 +64,8 @@
                             <span class="entity-card-meta">@marker</span>
                         }
                     </a>
+                    <button type="button" class="btn btn--ghost hero-export" @onclick="() => ExportAsync(h.Hero.Id)">@ExportLabel</button>
+                    </div>
                 }
             </div>
         }
@@ -65,6 +79,7 @@
                 @foreach (var h in inCampaigns)
                 {
                     var sheet = h.Hero.LatestSnapshot?.Sheet;
+                    <div class="hero-tile">
                     <a class="entity-card" href="/campaigns/@h.Hero.CampaignId/heroes/@h.Hero.Id">
                         <span class="entity-card-name">@h.Hero.Name</span>
                         <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
@@ -78,6 +93,8 @@
                             <span class="entity-card-meta">@marker</span>
                         }
                     </a>
+                    <button type="button" class="btn btn--ghost hero-export" @onclick="() => ExportAsync(h.Hero.Id)">@ExportLabel</button>
+                    </div>
                 }
             </div>
         }
@@ -86,7 +103,15 @@
 
 
 @code {
+    public const string ExportLabel = "Export JSON";
+    public const string ImportLabel = "Import JSON";
+    public const string DownloadFunction = "downloadTextFile";
+    public const string ExportFailedError = "That hero could not be exported.";
+    public const string ImportReadError = "The file could not be read.";
+
     private List<HeroWithCampaign>? _heroes;
+    private long _userId;
+    private string? _importError;
     private Dictionary<int, PopularBuild> _builds = [];
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
@@ -94,11 +119,59 @@
     protected override async Task OnInitializedAsync()
     {
         var state = await AuthState;
-        var userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-        var heroes = await HeroRepo.GetAllByUserAsync(userId);
+        _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var heroes = await HeroRepo.GetAllByUserAsync(_userId);
         var ids = heroes.Where(h => h.Hero.BuildId is not null).Select(h => h.Hero.BuildId!.Value).Distinct().ToList();
         _builds = ids.Count == 0 ? new Dictionary<int, PopularBuild>() : new Dictionary<int, PopularBuild>(await BuildRepo.GetManyAsync(ids));
         _heroes = heroes;
+    }
+
+    private async Task ExportAsync(long heroId)
+    {
+        _importError = null;
+        var export = await Transfer.ExportAsync(_userId, heroId);
+        if (export is null)
+        {
+            _importError = ExportFailedError;
+            return;
+        }
+        try
+        {
+            await Js.InvokeVoidAsync(DownloadFunction, export.FileName, export.Json);
+        }
+        catch (JSDisconnectedException)
+        {
+            // the circuit is gone; there is no browser left to download to
+        }
+    }
+
+    private async Task ImportAsync(InputFileChangeEventArgs e)
+    {
+        _importError = null;
+        string json;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(HeroJson.MaxFileBytes);
+            using var reader = new StreamReader(stream);
+            json = await reader.ReadToEndAsync();
+        }
+        catch (IOException)
+        {
+            _importError = HeroJson.TooBigError;
+            return;
+        }
+        var result = await Transfer.ImportAsync(_userId, json);
+        if (result.Error is not null)
+        {
+            _importError = result.Error;
+            return;
+        }
+        await LoadAsync();
     }
 
     private string? MarkerFor(HeroWithCampaign h)

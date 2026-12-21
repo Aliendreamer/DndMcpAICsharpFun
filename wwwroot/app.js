@@ -91,3 +91,15 @@ window.copyToClipboard = async (text) => {
         return false;
     }
 };
+
+// Heroes page: offers a text file (an exported hero) as a download.
+window.downloadTextFile = (fileName, text) => {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+};
