@@ -72,7 +72,12 @@
     [Parameter, EditorRequired] public EntryCard Card { get; set; } = default!;
     [Parameter] public EventCallback<ChatSource> OnPage { get; set; }
 
+    /// <summary>Start with the body showing (a parent that has its own toggle).</summary>
+    [Parameter] public bool InitiallyOpen { get; set; }
+
     private bool _open;
+
+    protected override void OnInitialized() => _open = InitiallyOpen;
 
     private void Toggle() => _open = !_open;
 }

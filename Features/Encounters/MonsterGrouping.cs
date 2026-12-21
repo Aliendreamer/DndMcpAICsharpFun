@@ -36,6 +36,15 @@ public static class MonsterGrouping
         return order.Select(id => new MonsterCount(byId[id].Monster, byId[id].Count)).ToList();
     }
 
+    /// <summary>A challenge rating as the stat blocks print it: 1/8, 1/4, 1/2 or a whole number.</summary>
+    public static string CrText(double cr) => cr switch
+    {
+        0.125 => "1/8",
+        0.25 => "1/4",
+        0.5 => "1/2",
+        _ => cr.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
+    };
+
     /// <summary>Renders the grouped counts as "1× Hobgoblin, 8× Goblin".</summary>
     public static string Describe(IReadOnlyList<MonsterRef> monsters) =>
         string.Join(", ", Group(monsters).Select(g => $"{g.Count}× {g.Monster.Name}"));

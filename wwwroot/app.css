@@ -1611,7 +1611,18 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .encounter-party .enc-field { flex: 1 1 90px; }
 .encounter-controls .enc-field { flex: 1 1 110px; }
 .encounter-controls .enc-field-wide { flex: 2 1 180px; }
+.encounter-build-row { display: flex; gap: var(--s3); }
+.encounter-build-row .btn { flex: 1 1 0; justify-content: center; min-height: 44px; }
 .encounter-build { justify-content: center; min-height: 44px; }
+.encounter-monsters { display: flex; flex-direction: column; gap: var(--s1); max-height: 14rem; overflow-y: auto; min-height: 0; }
+.encounter-monster { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); min-width: 0; }
+.encounter-monster-head {
+    display: flex; align-items: baseline; gap: var(--s2); width: 100%; text-align: left;
+    background: none; border: 0; color: var(--text); font-size: var(--fs-sm); padding: var(--s1) var(--s2); cursor: pointer;
+}
+.encounter-monster.open > .encounter-monster-head .entry-card-chevron { transform: rotate(90deg); }
+.encounter-monster-line { font-family: var(--font-data); overflow-wrap: anywhere; }
+.encounter-monster > .muted { padding: 0 var(--s2) var(--s1); }
 
 .encounter-result {
     display: flex; flex-direction: column; gap: var(--s2);

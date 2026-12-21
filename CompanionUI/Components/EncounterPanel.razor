@@ -1,6 +1,8 @@
 @inject DndMcpAICsharpFun.Features.Encounters.EncounterDesignService EncounterSvc
 @inject DndMcpAICsharpFun.Features.Campaigns.CampaignLogRepository LogRepo
+@inject DndMcpAICsharpFun.Features.Chat.ChatCardLoader CardLoader
 @using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Chat
 @using DndMcpAICsharpFun.Features.Encounters
 @using DndMcpAICsharpFun.Features.Campaigns
 
@@ -37,13 +39,30 @@
             </label>
         }
 
+        <label class="enc-field">
+            Environment
+            <select @bind="_environment" class="encounter-environment">
+                <option value="">Any</option>
+                @foreach (var env in Environments)
+                {
+                    <option value="@env">@Title(env)</option>
+                }
+            </select>
+        </label>
+
         <label class="enc-field enc-field-wide">
             Theme
             <input type="text" @bind="Theme" @bind:event="oninput" @bind:after="NotifyTheme" placeholder="undead, if you like" />
         </label>
     </div>
 
-    <button type="button" class="btn btn--primary encounter-build" disabled="@_building" @onclick="BuildAsync">@(_building ? "Building…" : "Build")</button>
+    <div class="encounter-build-row">
+        <button type="button" class="btn btn--primary encounter-build" disabled="@_building" @onclick="BuildAsync">@(_building ? "Building…" : "Build")</button>
+        @if (_built is not null)
+        {
+            <button type="button" class="btn encounter-reroll" disabled="@_building" @onclick="BuildAsync">Reroll</button>
+        }
+    </div>
 
     @if (_error is not null)
     {
@@ -63,7 +82,38 @@
                 <p>
                     <strong>@a.Difficulty</strong> · Total XP @a.TotalMonsterXp · Adjusted XP @a.AdjustedXp
                 </p>
-                <p>Monsters: @MonsterGrouping.Describe(a.Monsters)</p>
+                @if (_built.Environment is { } usedEnvironment)
+                {
+                    <p class="encounter-environment-used">Environment: <strong>@Title(usedEnvironment)</strong></p>
+                }
+                <div class="encounter-monsters">
+                    @foreach (var g in MonsterGrouping.Group(a.Monsters))
+                    {
+                        var id = g.Monster.Id;
+                        var open = _open.Contains(id);
+                        <div class="encounter-monster @(open ? "open" : "")" @key="id">
+                            <button type="button" class="encounter-monster-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleAsync(id)">
+                                <span class="entry-card-chevron" aria-hidden="true">▸</span>
+                                <span class="encounter-monster-line">@MonsterLine(g)</span>
+                            </button>
+                            @if (open)
+                            {
+                                @if (_cards.TryGetValue(id, out var card))
+                                {
+                                    <EntryCardView Card="card" InitiallyOpen="true" />
+                                }
+                                else if (_missing.Contains(id))
+                                {
+                                    <p class="muted">No stat block found for this monster.</p>
+                                }
+                                else
+                                {
+                                    <p class="muted">Loading…</p>
+                                }
+                            }
+                        </div>
+                    }
+                </div>
                 @if (!_built.FullyMatched && !string.IsNullOrWhiteSpace(_built.Note))
                 {
                     <p class="muted">@_built.Note</p>
@@ -130,6 +180,43 @@
     private bool _saved;
     private BuiltEncounter? _built;
     private string? _error;
+    private string _environment = "";
+
+    // 5etools' lowercase environment names; "" is Any.
+    private static readonly string[] Environments =
+        ["arctic", "coastal", "desert", "forest", "grassland", "hill", "mountain", "swamp", "underdark", "underwater", "urban"];
+
+    // Monster cards load only when a row is opened, once per id (the stat blocks do not change between builds).
+    private readonly HashSet<string> _open = [];
+    private readonly HashSet<string> _missing = [];
+    private readonly Dictionary<string, EntryCard> _cards = new(StringComparer.Ordinal);
+
+    private static string Title(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+    private static string MonsterLine(MonsterCount g)
+    {
+        var m = g.Monster;
+        var line = $"{g.Count}× {m.Name} · CR {MonsterGrouping.CrText(m.Cr)}";
+        if (m.Ac is { } ac) line += $" · AC {ac}";
+        if (m.AverageHp > 0) line += $" · HP {m.AverageHp}";
+        return line;
+    }
+
+    private async Task ToggleAsync(string id)
+    {
+        if (!_open.Remove(id))
+        {
+            _open.Add(id);
+            if (!_cards.ContainsKey(id) && !_missing.Contains(id))
+            {
+                // Show the row now; the card follows (the loader gives an empty result rather than throwing).
+                StateHasChanged();
+                var loaded = await CardLoader.LoadAsync([id], default);
+                if (loaded.TryGetValue(id, out var card)) _cards[id] = card;
+                else _missing.Add(id);
+            }
+        }
+    }
 
     private Task NotifyTheme() => ThemeChanged.InvokeAsync(Theme);
 
@@ -148,8 +235,10 @@
                 string.IsNullOrWhiteSpace(Theme) ? null : Theme,
                 crLte: null,
                 crGte: null,
-                default);
+                default,
+                environment: string.IsNullOrEmpty(_environment) ? null : _environment);
             _error = null;
+            _open.Clear();
             _added = false;
             _saved = false;
         }

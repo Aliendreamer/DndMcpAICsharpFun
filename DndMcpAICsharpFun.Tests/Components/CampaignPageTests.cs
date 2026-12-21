@@ -9,6 +9,7 @@ using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
@@ -297,6 +298,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new WeaponLookup(search, _cache));
         _ctx.Services.AddSingleton(new HeroAuraRepository(db, _live));
         _ctx.Services.AddSingleton(new CampaignLogRepository(db, TimeProvider.System, pg.Gate, null, pg.Session));
+        _ctx.Services.AddSingleton(new ChatCardLoader(search, Microsoft.Extensions.Logging.Abstractions.NullLogger<ChatCardLoader>.Instance));
         _ctx.Services.AddSingleton(sp => new EncounterDesignService(
             assessor, new EncounterGenerator(new NoMonsters(), assessor), sp.GetRequiredService<HeroRepository>(),
             sp.GetRequiredService<CampaignRepository>(), search));
