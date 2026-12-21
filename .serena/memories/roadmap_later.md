@@ -220,7 +220,7 @@ toggles on the hero sheet (Bless, Hex, Smite) with live to-hit and damage; (2) c
 (warn that casting X drops concentration on Y); (3) spell loadouts per hero; (4) hero JSON export and import;
 (5) Discord roll webhook (low). Skip the homebrew workshop.
 42. ✅ DONE 2026-12-21 — session prep from chat: ministral binds all 4 `prep_session` arguments; the router now offers the tool for "prep my next session" wording too (372877f7).
-43. NPC v2: setting-aware names and hooks via `ask_setting_lore`.
+43. ✅ DONE 2026-12-21 — NPC v2: `generate_npc`/`generate_npc_party` take optional `setting`/`campaignId` and return cited setting passages (same access rule as `ask_setting_lore`; `9de9163f`, `a74d51af`). Live chat check pending (app on ministral).
 
 44. COMPONENT TESTS FOR THE BLAZOR PAGES (owner, 2026-12-20). The project has no component-test setup (no bUnit), so page
 decisions — what a role sees, switches and buttons, refusal and look-only handling, live reloads keeping unsaved
