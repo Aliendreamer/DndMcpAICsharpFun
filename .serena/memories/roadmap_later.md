@@ -108,7 +108,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
 
 4. ✅ DONE 2026-12-15 — popular flavour builds base list, builds page with admin edit, hero created from a build (archive: 2026-12-12-popular-builds, 2026-12-15-hero-from-build). Left: chat/recommend_build don't use builds.
 
-5. LATER — PRACTICE HEROES OUTSIDE CAMPAIGNS (owner, 2026-12-12): build a hero with no campaign, as an experiment,
+5. ✅ DONE (found closed 2026-12-21: shipped as archived `2026-12-13-practice-heroes` + `2026-12-15-hero-from-build`; /heroes, /heroes/new, practice level-up) — PRACTICE HEROES OUTSIDE CAMPAIGNS (owner, 2026-12-12): build a hero with no campaign, as an experiment,
     and take it to level 10 / 16 / 20 "to see how it looks". Today heroes live under a campaign
     (`/campaigns/{cid}/heroes/{id}`, snapshots, Level-up planner tab). Natural link: "try this build" from /builds.
     Not scoped; brainstorm first. Also open from the same day: extend all 19 builds' tables to level 20 (proposed);
@@ -188,7 +188,7 @@ Start with a full brainstorm (likely ties in with 19 campaign members).
 
 24. Standalone desktop app — a separate desktop client (owner, 2026-11-08); brainstorm together with the mobile app (shared client? MAUI covers both).
 25. Standalone mobile app — a separate mobile client for the companion (not just the responsive Blazor UI). Needs brainstorming: platform (.NET MAUI vs PWA vs native), offline needs, which features (chat, heroes, campaigns, review?), auth against this host.
-26. MCP OAUTH + MCP EVENTS (owner, 2026-12-05; LATER, after the personal-key parity work): (i) replace/augment personal MCP keys with the MCP spec's OAuth authorization flow (client opens a browser login); (ii) "MCP events" — owner pointed at https://github.com/dotnet/extensions. A 2026-12-05 check found NO MCP-events feature in that repo's README/src top level (not exhaustive: Libraries/ + Microsoft.Extensions.AI not opened); the C# MCP SDK (modelcontextprotocol/csharp-sdk) has ModelContextProtocol.Extensions.Tasks (long-running tool calls with status polling) and an identity-assertion auth grant. Confirm with the owner what "events" means (server→client notifications? Tasks?) before designing.
+26. MCP OAUTH + MCP EVENTS (owner, 2026-12-05; LATER, after the personal-key parity work): (i) ✅ DONE as roadmap 3 (2026-12-08, MCP clients sign in through Keycloak, `/.well-known/oauth-protected-resource`); only (ii) is open — replace/augment personal MCP keys with the MCP spec's OAuth authorization flow (client opens a browser login); (ii) "MCP events" — owner pointed at https://github.com/dotnet/extensions. A 2026-12-05 check found NO MCP-events feature in that repo's README/src top level (not exhaustive: Libraries/ + Microsoft.Extensions.AI not opened); the C# MCP SDK (modelcontextprotocol/csharp-sdk) has ModelContextProtocol.Extensions.Tasks (long-running tool calls with status polling) and an identity-assertion auth grant. Confirm with the owner what "events" means (server→client notifications? Tasks?) before designing.
 27. ✅ DONE 2026-12-05 — every companion tool honours the edition; personal MCP keys give all 20 chat tools over MCP (archive: 2026-12-05-edition-aware-companion-tools, 2026-12-05-mcp-full-parity)
 
 28. ✅ DONE 2026-12-05 — guard only: extract-programmatic returns 409 when the canonical file exists unless ?force=true (archive: 2026-12-05-extract-programmatic-reextract-guard)
