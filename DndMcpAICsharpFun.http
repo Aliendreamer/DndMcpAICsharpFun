@@ -20,6 +20,8 @@ GET {{baseUrl}}/health/ready
 # All admin requests require X-Admin-Api-Key header.
 # All /admin/* routes also carry a generous secondary fixed-window rate limit (default 120
 # req/min per caller; RateLimit:AdminMcpRequestsPerMinute) — 429 if exceeded.
+# Wrong or missing X-Admin-Api-Key is limited per address too, on /admin/* and /metrics (same number,
+# budget of its own): past it every request from that address gets 429 for the rest of the minute.
 # Lifecycle: register (multipart upload) → ingest-blocks (no-LLM end-to-end) → optional delete.
 
 ### Admin Books — Register a PDF (stays Pending; call /ingest-blocks to process)

@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Tests.Persistence;
@@ -192,5 +193,42 @@ public sealed class McpAuthMiddlewareTests(PostgresFixture pg) : IAsyncLifetime
 
         (await CallAsync("anything")).StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
         (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task ParallelWrongGuesses_GetNoMoreThanTheBudget()
+    {
+        var responses = await Task.WhenAll(
+            Enumerable.Range(0, RateLimitExtensions.DefaultAdminMcpPerMinute * 2).Select(i => CallAsync($"dndmcp_guess-{i}")));
+
+        responses.Count(r => r.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            .Should().Be(RateLimitExtensions.DefaultAdminMcpPerMinute);
+        responses.Count(r => r.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            .Should().Be(RateLimitExtensions.DefaultAdminMcpPerMinute);
+    }
+
+    [Fact]
+    public async Task RightKeys_NeverUseUpTheBudget()
+    {
+        using var asUser = pg.Session.RunAsUser(_user);
+        var (_, plaintext) = await _repo.CreateAsync(_user, "laptop");
+
+        for (var i = 0; i <= RateLimitExtensions.DefaultAdminMcpPerMinute; i++)
+        {
+            (await CallAsync(Shared)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+            (await CallAsync(plaintext)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
+    public async Task TheBudget_ComesBackAfterAMinute()
+    {
+        for (var i = 0; i < RateLimitExtensions.DefaultAdminMcpPerMinute; i++)
+            await CallAsync($"dndmcp_guess-{i}");
+        (await CallAsync(Shared)).StatusCode.Should().Be(System.Net.HttpStatusCode.TooManyRequests);
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+
+        (await CallAsync(Shared)).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
     }
 }

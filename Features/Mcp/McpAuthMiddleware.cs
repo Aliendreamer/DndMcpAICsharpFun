@@ -1,9 +1,7 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
-using System.Threading.RateLimiting;
 
 using DndMcpAICsharpFun.Domain;
-using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Auth;
 
 using Microsoft.AspNetCore.Authentication;
@@ -23,35 +21,17 @@ public sealed class McpAuthMiddleware(
 
     // Refused requests never reach the rate limiter (it runs after this, to know the caller), so failed guesses have
     // their own budget per address. An address that used it up is turned away before its key is looked at.
-    private readonly PartitionedRateLimiter<string> _failures = PartitionedRateLimiter.Create<string, string>(address =>
-        RateLimitPartition.GetFixedWindowLimiter(address, _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = config?.GetValue<int?>("RateLimit:AdminMcpRequestsPerMinute")
-                ?? RateLimitExtensions.DefaultAdminMcpPerMinute,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-        }));
+    private readonly FailedKeyBudget _failures = new(config, time);
 
-    private static string Address(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-
-    private void CountFailure(HttpContext ctx) => _failures.AttemptAcquire(Address(ctx)).Dispose();
-
-    private void Refuse(HttpContext ctx)
-    {
-        CountFailure(ctx);
-        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-    }
+    private static void Refuse(HttpContext ctx) => ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
 
     public async Task InvokeAsync(HttpContext ctx)
     {
-        // Asking for 0 permits takes nothing: it only says whether any are left.
-        using (var left = _failures.AttemptAcquire(Address(ctx), 0))
+        var giveBack = _failures.TryReserve(ctx);
+        if (giveBack is null)
         {
-            if (!left.IsAcquired)
-            {
-                ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-                return;
-            }
+            ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            return;
         }
 
         // Auth runs on every request; identity is never cached across requests, so a revoked key stops working at once.
@@ -59,7 +39,7 @@ public sealed class McpAuthMiddleware(
         var presented = ctx.Request.Headers.TryGetValue(HeaderName, out var key) ? key.ToString() : "";
         if (!ctx.Request.Headers.ContainsKey(HeaderName))
         {
-            await AuthenticateBearerAsync(ctx);
+            await AuthenticateBearerAsync(ctx, giveBack);
             return;
         }
 
@@ -74,6 +54,7 @@ public sealed class McpAuthMiddleware(
                 System.Text.Encoding.UTF8.GetBytes(presented),
                 System.Text.Encoding.UTF8.GetBytes(_apiKey)))
         {
+            giveBack();
             ctx.Items[McpCaller.ItemKey] = new McpCallerInfo(McpCallerKind.Service, null);
             ctx.User = Principal("mcp-service");
             await next(ctx);
@@ -93,6 +74,7 @@ public sealed class McpAuthMiddleware(
             return;
         }
 
+        giveBack();
         // A key whose LastUsedAt is under a minute old needs no UPDATE: one round trip for a fresh key.
         if (personal.LastUsedAt is not { } last || time.GetUtcNow() - last >= McpApiKeyRepository.TouchInterval)
             await keys.TouchAsync(personal.Id);
@@ -103,14 +85,13 @@ public sealed class McpAuthMiddleware(
 
     // No key header: a Keycloak access token (audience = the MCP resource) maps to a local user by `sub`.
     // Anything else gets the SDK challenge: 401 + WWW-Authenticate: Bearer resource_metadata="...".
-    private async Task AuthenticateBearerAsync(HttpContext ctx)
+    private async Task AuthenticateBearerAsync(HttpContext ctx, Action giveBack)
     {
         var result = await ctx.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
         var principal = result.Succeeded ? result.Principal : null;
         var sub = principal?.FindFirstValue("sub");
         if (principal is null || string.IsNullOrEmpty(sub))
         {
-            CountFailure(ctx);
             await ctx.ChallengeAsync(McpAuthenticationDefaults.AuthenticationScheme);
             return;
         }
@@ -126,6 +107,7 @@ public sealed class McpAuthMiddleware(
             Refuse(ctx);
             return;
         }
+        giveBack();
         var userId = upsert.UserId;
         ctx.Items[McpCaller.ItemKey] = new McpCallerInfo(McpCallerKind.User, userId);
         ctx.User = Principal($"mcp-user:{userId}");

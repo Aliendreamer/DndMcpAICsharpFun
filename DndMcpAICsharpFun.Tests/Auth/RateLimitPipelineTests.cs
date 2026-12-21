@@ -3,6 +3,7 @@ using System.Net;
 using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Extensions;
+using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Tests.Live;
@@ -67,6 +68,7 @@ public sealed class RateLimitPipelineTests(PostgresFixture pg) : IAsyncLifetime
         s.AddAntiforgery();
         s.AddSingleton(TimeProvider.System);
         s.AddSingleton(Options.Create(new McpOptions { ApiKey = Shared }));
+        s.AddSingleton(Options.Create(new AdminOptions { ApiKey = "admin-secret" }));
         s.AddHttpContextAccessor();
         s.AddScoped<IMcpCaller, McpCaller>();
         s.AddSingleton(new McpApiKeyRepository(new TestDb(pg), TimeProvider.System, pg.Session));
@@ -81,6 +83,8 @@ public sealed class RateLimitPipelineTests(PostgresFixture pg) : IAsyncLifetime
             return next(ctx);
         });
         _app.UseDndMiddleware();
+        _app.MapAdminMiddleware();
+        _app.MapGet("/metrics", () => "ok");
         _app.MapGet("/page", () => "ok").RequireRateLimiting("global");
         _app.MapGet("/_blazor/{**rest}", () => "ok").RequireRateLimiting("global");
         _app.MapGet("/mcp", () => "ok").RequireRateLimiting("adminMcp");
@@ -185,5 +189,15 @@ public sealed class RateLimitPipelineTests(PostgresFixture pg) : IAsyncLifetime
         // once an address is out of guesses the key is not even looked at
         (await GetAsync("/mcp", key: Shared)).Should().Be(HttpStatusCode.TooManyRequests);
         (await GetAsync("/mcp", address: Elsewhere, key: "wrong")).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Guesses_at_the_mcp_key_do_not_spend_the_admin_keys_budget()
+    {
+        for (var i = 0; i < McpBudget; i++) await GetAsync("/mcp", key: $"guess-{i}");
+
+        (await GetAsync("/mcp", key: Shared)).Should().Be(HttpStatusCode.TooManyRequests);
+        // no admin key sent: 401 says the admin guard still had an attempt to give
+        (await GetAsync("/metrics")).Should().Be(HttpStatusCode.Unauthorized);
     }
 }

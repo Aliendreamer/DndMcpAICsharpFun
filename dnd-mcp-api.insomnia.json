@@ -38,7 +38,7 @@
       "_type": "request_group",
       "parentId": "wrk_dnd_mcp",
       "name": "Admin — Books",
-      "description": "All /admin/* routes carry a generous secondary fixed-window rate limit (default 120 req/min per caller; RateLimit:AdminMcpRequestsPerMinute) on top of the X-Admin-Api-Key gate — 429 if exceeded."
+      "description": "All /admin/* routes carry a generous secondary fixed-window rate limit (default 120 req/min per caller; RateLimit:AdminMcpRequestsPerMinute) on top of the X-Admin-Api-Key gate — 429 if exceeded. Wrong or missing X-Admin-Api-Key is limited per address too, on /admin/* and /metrics (same number, budget of its own): past it every request from that address gets 429 for the rest of the minute."
     },
     {
       "_id": "fld_qdrant",
