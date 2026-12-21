@@ -19,5 +19,5 @@ listed for the morning.
 5. **Reroll** = build again with the same inputs; the generator is already randomised by its source order — add a
    shuffle of candidates (seeded per click) so two clicks differ. No per-monster swap (cost: a user who likes one
    monster rerolls the whole set).
-6. **Scope:** chat `build_encounter` tool unchanged; no "take a scratch encounter to a campaign" (needs a campaign
+6. **Scope:** chat `build_encounter` tool and session prep unchanged — shuffle and the automatic environment are opt-in (`variety`), set only by the panel (review ruling, `a1dac602`); no "take a scratch encounter to a campaign" (needs a campaign
    picker; Game table already adds to its fight).

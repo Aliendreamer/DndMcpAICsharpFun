@@ -116,7 +116,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     /news; Polygon (blocks bots) and Bell of Lost Souls (mostly Warhammer) removed by owner. Builds tables run to level
     20 ✅; a stacked /builds layout was tried and REVERTED (owner: side-by-side is clearer). Archive both pending "commit".
 
-6. LATER — SCRATCHPAD ENCOUNTER RESULT IS TOO THIN (owner, 2026-12-12, screenshot of /scratch): "Build" for 4 heroes
+6. ✅ DONE 2026-12-21 (archived `2026-12-21-scratch-encounter-result`) — monsters carry 5etools environments; the encounter panel (Scratchpad + Game table) keeps one terrain, has an Environment choice, compact monster cards (expand → full card) and Reroll; chat build_encounter unchanged. Was: SCRATCHPAD ENCOUNTER RESULT IS TOO THIN (owner, 2026-12-12, screenshot of /scratch): "Build" for 4 heroes
     level 5, Medium, 2024 shows only one line — "Medium · Total XP 4100 · Adjusted XP 4100 / Monsters: 1× Mammoth,
     1× Giant Shark" — an odd mix (a shark on land, no theme), no monster cards/stats, no reroll/swap, no way to take it
     to a fight or campaign, and the right panel leaves most of the screen empty. Known related gap: Theme is an exact
