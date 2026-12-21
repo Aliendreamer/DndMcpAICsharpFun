@@ -248,8 +248,12 @@ CampaignTable, the fight tracker, Campaign members/invites. Found during roadmap
 45. ENCOUNTER TREASURE / REWARDS (owner, 2026-12-21): the Encounter builder also gives the reward for an encounter,
 reusing as much as possible. Found 2026-12-21, what exists: 5etools `5etools/loot.json` has every treasure table for
 both editions (DMG + XDMG): individual treasure and hoards by challenge band (0-4, 5-10, 11-16, 17+), gemstones, art
-objects, Magic Item Tables A-I (2014) and the 2024 tables by rarity/theme, plus FTD dragon hoards; none are loaded
-yet (StructuredTables holds only PHB/XPHB class tables and 5 XDMG Bastion tables; dmg14 canonical has 0 tables).
+objects, Magic Item Tables A-I (2014) and the 2024 tables by rarity/theme, plus FTD dragon hoards. In Qdrant the
+DMG 2014 tables exist only as Lore TEXT (chat can find them), scattered under odd ids: Magic Item Tables B-I have
+their own entries, but Table A and the hoard tables sit in `dmg14.lore.gp-pp`, `gp-pp-trimmed`, `potions-trimmed`,
+the individual-treasure tables in `identifying-a-magic-item-trimmed`, and at least one row is lost (Hoard 11-16 jumps
+from 07-09 to 11-12). Nothing is structured (StructuredTables: only PHB/XPHB class tables + 5 XDMG Bastion tables), so
+rolling needs rows from 5etools loot.json; the Lore text stays for chat.
 Magic item entries are fine: dmg14 275 and dmg24 348 MagicItem entities, all with rarity. Reuse: the encounter's
 CR band, the server dice (`CryptoRandomSource`), magic item entities for the rolled names (links to their entries),
 the saved encounter (keep the reward with it), the advisor pattern (model may theme it, code rolls). The Magic
