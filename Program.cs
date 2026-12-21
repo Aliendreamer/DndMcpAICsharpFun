@@ -76,19 +76,7 @@ builder.Services.AddEvalRuns();
 builder.Services.AddDndChat(builder.Configuration);
 builder.Services.AddDndAuthentication(builder.Configuration);
 builder.Services.AddDndRateLimiting(builder.Configuration);
-// Behind a TLS-terminating reverse proxy: honour forwarded headers so the real client IP and the
-// HTTPS scheme are used by rate limiting, auth cookies, and logging. Trusted proxies come from
-// ForwardedHeaders:KnownProxies (empty by default → the platform's loopback proxy).
-builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>
-{
-    o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
-        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
-    o.KnownIPNetworks.Clear();
-    o.KnownProxies.Clear();
-    foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
-        if (System.Net.IPAddress.TryParse(proxy, out var ip))
-            o.KnownProxies.Add(ip);
-});
+builder.Services.AddDndForwardedHeaders(builder.Configuration);
 builder.Services.AddDndBlazor();
 builder.Services.AddLiveUpdates();
 
