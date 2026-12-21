@@ -170,7 +170,7 @@ public sealed class EquipmentCatalog(
             // An unnamed code ("XYZ", "$Q") is not a word the player can read.
             if (bare.Length > 0 && bare.All(c => !char.IsLower(c)) && bare.Length <= 4) return Wondrous(fields) ? WondrousCategory : null;
             var word = bare.Split('(')[0].Trim();
-            if (word.Length > 0) return TitleCase(word);
+            if (word.Length > 0) return BookTitle.Case(word);
         }
         return Wondrous(fields) ? WondrousCategory : null;
     }
@@ -185,16 +185,13 @@ public sealed class EquipmentCatalog(
         var rarity = String(fields, "rarity")?.Trim();
         return string.IsNullOrEmpty(rarity) || string.Equals(rarity, "none", StringComparison.OrdinalIgnoreCase)
             ? "Mundane"
-            : TitleCase(rarity);
+            : BookTitle.Case(rarity);
     }
 
     private static string? String(JsonElement fields, string name) =>
         fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
             ? v.GetString()
             : null;
-
-    internal static string TitleCase(string s) => string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-        .Select(w => char.ToUpperInvariant(w[0]) + w[1..].ToLowerInvariant()));
 }
 
 /// <summary>The proficiency pick lists, derived from the catalog: nothing is named in code but the group names the books

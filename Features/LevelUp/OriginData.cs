@@ -182,7 +182,7 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
                 var text = p.Name.Split('|')[0];
                 var parts = text.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length == 0) continue;
-                return parts.Length == 1 ? TitleCase(parts[0]) : $"{TitleCase(parts[0])} ({TitleCase(parts[1])})";
+                return parts.Length == 1 ? BookTitle.Case(parts[0]) : $"{BookTitle.Case(parts[0])} ({BookTitle.Case(parts[1])})";
             }
         }
         return null;
@@ -290,7 +290,7 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
             if (el.ValueKind != JsonValueKind.Object) continue;
             foreach (var p in el.EnumerateObject())
                 if (p.Value.ValueKind == JsonValueKind.True && !p.Name.StartsWith("any", StringComparison.OrdinalIgnoreCase))
-                    result.Add(TitleCase(p.Name));
+                    result.Add(BookTitle.Case(p.Name));
         }
         return result;
     }
@@ -326,7 +326,7 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
                 {
                     var count = p.Value.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 1;
                     List<string> names = p.Value.TryGetProperty("from", out var f) && f.ValueKind == JsonValueKind.Array
-                        ? [.. f.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => TitleCase(e.GetString()!))]
+                        ? [.. f.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => BookTitle.Case(e.GetString()!))]
                         : [];
                     result.Add(new OpenGrant(kind, count, names.Count > 0 ? $"from: {string.Join(", ", names)}" : "",
                         names.Count > 0 ? names : null));
@@ -335,7 +335,4 @@ public sealed class RetrievalOriginData(IEntityRetrievalService retrieval) : IOr
         }
         return result;
     }
-
-    private static string TitleCase(string s) => string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-        .Select(w => w is "of" or "the" ? w : char.ToUpperInvariant(w[0]) + w[1..]));
 }

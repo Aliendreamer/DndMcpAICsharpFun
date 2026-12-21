@@ -416,18 +416,6 @@ public sealed class LevelUpEngineTests
     }
 
     [Fact]
-    public void UnarmoredClass_BarbarianAddsCon_MonkAddsWis_OthersDexOnly()
-    {
-        var s = new CharacterSheet { Dexterity = 14, Constitution = 16, Wisdom = 12 };
-        s.SetSingleClass("Fighter", "", 1);
-        LevelUpEngine.UnarmoredClass(s).Should().Be(12);
-        s.SetSingleClass("Barbarian", "", 1);
-        LevelUpEngine.UnarmoredClass(s).Should().Be(15);
-        s.SetSingleClass("Monk", "", 1);
-        LevelUpEngine.UnarmoredClass(s).Should().Be(13);
-    }
-
-    [Fact]
     public async Task Replay_PracticeHero_AlwaysWorksOutSpeedInitiativeAc()
     {
         var engine = Engine();

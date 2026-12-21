@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
+using DndMcpAICsharpFun.Tests.Resolution;
 using DndMcpAICsharpFun.Tests;
 
 using Microsoft.EntityFrameworkCore;
@@ -95,7 +96,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         var svc = BuildService();
 
         // Act
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014, TestContext.Current.CancellationToken);
+        var fact = await svc.ResolveOwnedAsync(pg, snapshotId, "breath weapon", DndVersion.Edition2014);
 
         // Assert value contains the key substrings
         fact.Confidence.Should().Be("ok");
@@ -126,7 +127,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         var svc = BuildService();
 
         // Act
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014, TestContext.Current.CancellationToken);
+        var fact = await svc.ResolveOwnedAsync(pg, snapshotId, "breath weapon", DndVersion.Edition2014);
 
         // Assert
         fact.Confidence.Should().Be("ok");
@@ -147,7 +148,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         var svc = BuildService();
 
         // Act
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014, TestContext.Current.CancellationToken);
+        var fact = await svc.ResolveOwnedAsync(pg, snapshotId, "breath weapon", DndVersion.Edition2014);
 
         // Assert
         fact.Confidence.Should().Be("ok");
@@ -181,7 +182,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         var svc = BuildService();
 
         // Act
-        var fact = await svc.ResolveAsync(snapshotId, "breath weapon", DndVersion.Edition2014, TestContext.Current.CancellationToken);
+        var fact = await svc.ResolveOwnedAsync(pg, snapshotId, "breath weapon", DndVersion.Edition2014);
 
         // Assert
         fact.Confidence.Should().Be("needsReview");
@@ -214,7 +215,7 @@ public sealed class CharacterResolutionIntegrationTests(PostgresFixture pg) : IA
         var svc = BuildService();
 
         // Act
-        var act = async () => await svc.ResolveAsync(snapshotId, "fireball", DndVersion.Edition2014);
+        var act = async () => await svc.ResolveOwnedAsync(pg, snapshotId, "fireball", DndVersion.Edition2014);
 
         // Assert
         await act.Should().ThrowAsync<NotSupportedException>()

@@ -41,20 +41,6 @@ public sealed class CharacterResolutionService(
         MulticlassSpellcasting.SpellcastingAbility(c.Class)
         ?? (MulticlassSpellcasting.Classify(c) == CasterType.Third ? MulticlassSpellcasting.SpellcastingAbility(c.Subclass) : null);
 
-    public async Task<ResolvedFact> ResolveAsync(
-        long heroSnapshotId,
-        string feature,
-        DndVersion edition,
-        CancellationToken ct = default)
-    {
-        var snapshot = await heroes.GetSnapshotAsync(heroSnapshotId);
-        if (snapshot is null)
-            throw new InvalidOperationException("snapshot not found");
-
-        // Internal, non-user path: no campaign to read the edition from, so the caller states it.
-        return await ResolveForSheetAsync(snapshot.Sheet, feature, edition, ct);
-    }
-
     /// <summary>
     /// User-scoped resolution: loads the snapshot only if it belongs to a campaign owned by
     /// <paramref name="userId"/>, throwing <see cref="UnauthorizedAccessException"/> otherwise.

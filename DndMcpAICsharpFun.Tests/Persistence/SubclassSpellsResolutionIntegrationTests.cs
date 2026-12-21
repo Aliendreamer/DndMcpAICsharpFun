@@ -6,6 +6,7 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
+using DndMcpAICsharpFun.Tests.Resolution;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,7 +42,7 @@ public sealed class SubclassSpellsResolutionIntegrationTests(PostgresFixture pg)
         var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 2).Select(s => s.Id).FirstAsync(TestContext.Current.CancellationToken);
 
         var svc = new CharacterResolutionService(dbf, new HeroRepository(dbf, TimeProvider.System, pg.Gate));
-        var fact = await svc.ResolveAsync(snapId, "subclass spells", DndVersion.Edition2014, TestContext.Current.CancellationToken);
+        var fact = await svc.ResolveOwnedAsync(pg, snapId, "subclass spells", DndVersion.Edition2014);
 
         fact.Confidence.Should().Be("ok");
         fact.Value.Should().Contain("bless").And.Contain("cure wounds")
@@ -72,7 +73,7 @@ public sealed class SubclassSpellsResolutionIntegrationTests(PostgresFixture pg)
         var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 20).Select(s => s.Id).FirstAsync(TestContext.Current.CancellationToken);
 
         var svc = new CharacterResolutionService(dbf, new HeroRepository(dbf, TimeProvider.System, pg.Gate));
-        var fact = await svc.ResolveAsync(snapId, "subclass spells", DndVersion.Edition2014, TestContext.Current.CancellationToken);
+        var fact = await svc.ResolveOwnedAsync(pg, snapId, "subclass spells", DndVersion.Edition2014);
 
         fact.Confidence.Should().Be("needsReview");
         fact.Components.Should().ContainSingle(c => c.Label == "Life Domain" && c.Value.Contains("ambiguous"));

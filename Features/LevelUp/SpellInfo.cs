@@ -43,7 +43,7 @@ public sealed class SpellInfoService(IEntityRetrievalService retrieval, IFusionC
     private async Task<EntityEnvelope?> FindAsync(string name, DndVersion edition, CancellationToken ct)
     {
         var ed = edition.ToString();
-        foreach (var candidate in new[] { name, TitleCase(name) }.Distinct(StringComparer.Ordinal))
+        foreach (var candidate in new[] { name, BookTitle.Case(name) }.Distinct(StringComparer.Ordinal))
         {
             var rows = await retrieval.ListFullAsync(
                 new EntitySearchQuery(candidate, EntityType.Spell, null, ed, null, null, null, null, null, null, null, 5) with { Name = candidate }, ct);
@@ -58,9 +58,6 @@ public sealed class SpellInfoService(IEntityRetrievalService retrieval, IFusionC
         }
         return null;
     }
-
-    private static string TitleCase(string s) => string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-        .Select(w => char.ToUpperInvariant(w[0]) + w[1..].ToLowerInvariant()));
 
     private static readonly Dictionary<string, string> Schools = new(StringComparer.OrdinalIgnoreCase)
     {

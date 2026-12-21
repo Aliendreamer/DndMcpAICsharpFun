@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -71,7 +72,7 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval, IFus
         var baseQuery = new EntitySearchQuery(
             QueryText: trimmed, Type: type, SourceBook: null, Edition: edition, BookType: null, SettingTag: null,
             Keyword: null, CrNumericLte: null, CrNumericGte: null, SpellLevel: null, DamageType: null, TopK: 5);
-        foreach (var candidate in new[] { trimmed, TitleCase(trimmed) }.Distinct(StringComparer.Ordinal))
+        foreach (var candidate in new[] { trimmed, BookTitle.Case(trimmed) }.Distinct(StringComparer.Ordinal))
         {
             var rows = await ListFullCachedAsync(baseQuery with { QueryText = candidate, Name = candidate }, ct);
             if (Pick(rows) is { } hit) return hit;
@@ -88,9 +89,6 @@ public sealed class EntityOptionProvider(IEntityRetrievalService retrieval, IFus
             .ThenBy(r => r.Id, StringComparer.Ordinal)
             .FirstOrDefault();
     }
-
-    private static string TitleCase(string s) => string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-        .Select(w => char.ToUpperInvariant(w[0]) + w[1..].ToLowerInvariant()));
 
     private Task<EntitySetResult> ListCachedAsync(EntitySearchQuery query, int cap, CancellationToken ct) =>
         CachedAsync($"set:{cap}:{JsonSerializer.Serialize(query, JsonOpts)}",

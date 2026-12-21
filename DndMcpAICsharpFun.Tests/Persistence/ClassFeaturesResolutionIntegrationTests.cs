@@ -6,6 +6,7 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
+using DndMcpAICsharpFun.Tests.Resolution;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -42,7 +43,7 @@ public sealed class ClassFeaturesResolutionIntegrationTests(PostgresFixture pg) 
         var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 1).Select(s => s.Id).FirstAsync(TestContext.Current.CancellationToken);
 
         var svc = new CharacterResolutionService(dbf, new HeroRepository(dbf, TimeProvider.System, pg.Gate));
-        var fact = await svc.ResolveAsync(snapId, "class features", DndVersion.Edition2014, TestContext.Current.CancellationToken);
+        var fact = await svc.ResolveOwnedAsync(pg, snapId, "class features", DndVersion.Edition2014);
 
         fact.Confidence.Should().Be("ok");
         fact.Value.Should().Contain("Extra Attack").And.Contain("Ability Score Improvement");
@@ -73,7 +74,7 @@ public sealed class ClassFeaturesResolutionIntegrationTests(PostgresFixture pg) 
         var snapId = await db.HeroSnapshots.Where(s => s.HeroId == 10).Select(s => s.Id).FirstAsync(TestContext.Current.CancellationToken);
 
         var svc = new CharacterResolutionService(dbf, new HeroRepository(dbf, TimeProvider.System, pg.Gate));
-        var fact = await svc.ResolveAsync(snapId, "class features", DndVersion.Edition2014, TestContext.Current.CancellationToken);
+        var fact = await svc.ResolveOwnedAsync(pg, snapId, "class features", DndVersion.Edition2014);
 
         fact.Confidence.Should().Be("needsReview");
         fact.Components.Should().ContainSingle(c => c.Label == "Fighter" && c.Value.Contains("ambiguous"));

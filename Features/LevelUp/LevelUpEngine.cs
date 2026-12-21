@@ -134,7 +134,7 @@ public sealed partial class LevelUpEngine(
         {
             var taken = sheet.SkillProficiencies.Concat(sheet.Origin?.Skills ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             Add(Make("skills", OpenChoiceKind.ClassSpecific, $"Choose {skillCount} class skills", skillCount,
-                [.. skillFrom.Select(s => new CitedOption(s.ToLowerInvariant(), TitleCase(s), $"{cd.Name} class skills"))])
+                [.. skillFrom.Select(s => new CitedOption(s.ToLowerInvariant(), BookTitle.Case(s), $"{cd.Name} class skills"))])
                 with { Taken = taken });
         }
 
@@ -146,7 +146,7 @@ public sealed partial class LevelUpEngine(
                 var owned = sheet.SkillProficiencies.Concat(sheet.Origin?.Skills ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 Add(Make("multiclassSkills", OpenChoiceKind.ClassSpecific,
                     $"Choose {skillPick.Count} skill{(skillPick.Count == 1 ? "" : "s")} (multiclassing into {cd.Name})", skillPick.Count,
-                    [.. skillPick.From.Select(s => new CitedOption(s.ToLowerInvariant(), TitleCase(s), $"{cd.Name} multiclass skills"))])
+                    [.. skillPick.From.Select(s => new CitedOption(s.ToLowerInvariant(), BookTitle.Case(s), $"{cd.Name} multiclass skills"))])
                     with { Taken = owned });
             }
             var toolCount = multiclass.ToolPicks.Sum(p => p.Count);
@@ -310,7 +310,7 @@ public sealed partial class LevelUpEngine(
                 AddPick("maneuvers", "Maneuvers", classLevel <= 3 ? 3 : 2, await Opts(ChoiceListKind.Maneuver));
             else if (marker.Contains("Expertise", StringComparison.OrdinalIgnoreCase))
             {
-                var names = sheet.SkillProficiencies.Concat(sheet.Level == 0 ? skillFrom.Select(TitleCase) : [])
+                var names = sheet.SkillProficiencies.Concat(sheet.Level == 0 ? skillFrom.Select(BookTitle.Case) : [])
                     .Distinct(StringComparer.OrdinalIgnoreCase);
                 Add(Make("expertise", OpenChoiceKind.ClassSpecific, "Expertise", 2,
                     [.. names.Select(n => new CitedOption(n.ToLowerInvariant(), n, "Your skill proficiencies"))]) with
@@ -342,9 +342,6 @@ public sealed partial class LevelUpEngine(
         }
         return (0, []);
     }
-
-    private static string TitleCase(string s) => string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-        .Select(w => w == "of" ? w : char.ToUpperInvariant(w[0]) + w[1..]));
 
     // ---------------------------------------------------------------- apply
 
@@ -902,7 +899,7 @@ public sealed partial class LevelUpEngine(
     {
         foreach (var armor in gained.Armor) AddUnique(w.ArmorProficiencies, Cap(armor));
         foreach (var weapon in gained.Weapons) AddUnique(w.WeaponProficiencies, Cap(weapon));
-        foreach (var tool in gained.Tools) AddUnique(w.ToolProficiencies, TitleCase(tool));
+        foreach (var tool in gained.Tools) AddUnique(w.ToolProficiencies, BookTitle.Case(tool));
 
         static string Cap(string s) => char.ToUpperInvariant(s[0]) + s[1..];
     }
@@ -923,21 +920,6 @@ public sealed partial class LevelUpEngine(
         w.ArmorClass = ac + acItems.Sum(i => i.Amount);
         if (acItems.Count > 0 && ValueBreakdown.ArmorClassTextWithItems(w, acItems) is { } acText) breakdowns["ac"] = acText;
         return acItems.Sum(i => i.Amount);
-    }
-
-    /// <summary>AC with no armor: 10 + DEX; a Barbarian adds CON, a Monk adds WIS (the better one counts).</summary>
-    internal static int UnarmoredClass(CharacterSheet s)
-    {
-        var dex = CharacterSheet.Modifier(s.Dexterity);
-        var best = 10 + dex;
-        foreach (var c in s.Classes)
-        {
-            if (string.Equals(c.Class, "Barbarian", StringComparison.OrdinalIgnoreCase))
-                best = Math.Max(best, 10 + dex + CharacterSheet.Modifier(s.Constitution));
-            else if (string.Equals(c.Class, "Monk", StringComparison.OrdinalIgnoreCase))
-                best = Math.Max(best, 10 + dex + CharacterSheet.Modifier(s.Wisdom));
-        }
-        return best;
     }
 
     private async Task ApplyChoiceAsync(
@@ -1247,9 +1229,9 @@ public sealed partial class LevelUpEngine(
             {
                 var raw = e.GetString()!;
                 var name = raw.Equals("shield", StringComparison.OrdinalIgnoreCase) ? "Shields"
-                    : property == "weapons" && raw is not ("simple" or "martial") ? TitleCase(raw)
-                    : property == "tools" ? TitleCase(raw)
-                    : TitleCase(raw) + suffix;
+                    : property == "weapons" && raw is not ("simple" or "martial") ? BookTitle.Case(raw)
+                    : property == "tools" ? BookTitle.Case(raw)
+                    : BookTitle.Case(raw) + suffix;
                 AddUnique(list, name);
             }
         }

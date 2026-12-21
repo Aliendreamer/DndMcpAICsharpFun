@@ -159,7 +159,7 @@ public sealed partial class ClassDataSource(
     {
         var edName = edition.ToString();
         var trimmed = name.Trim();
-        foreach (var candidate in new[] { trimmed, TitleCase(trimmed) }.Distinct(StringComparer.Ordinal))
+        foreach (var candidate in new[] { trimmed, BookTitle.Case(trimmed) }.Distinct(StringComparer.Ordinal))
         {
             var rows = await retrieval.ListFullAsync(Query(candidate, type, edName, 5) with { Name = candidate }, ct);
             var hit = rows
@@ -184,9 +184,6 @@ public sealed partial class ClassDataSource(
             .ThenBy(r => r.Id, StringComparer.Ordinal)
             .FirstOrDefault();
     }
-
-    private static string TitleCase(string s) => string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-        .Select(w => char.ToUpperInvariant(w[0]) + w[1..].ToLowerInvariant()));
 
     private static EntitySearchQuery Query(string text, EntityType? type, string edition, int topK) =>
         new(text, type, null, edition, null, null, null, null, null, null, null, topK);
