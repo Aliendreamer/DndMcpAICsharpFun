@@ -457,10 +457,12 @@ else
             Nav.NavigateTo("/campaigns");
             return;
         }
-        _model = new CampaignDetailModel(access, new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc), _userId, Log);
-        await _model.LoadMembersAsync(CancellationToken.None);
+        // The form state goes in before the first await: the page renders at every await, and an empty book list
+        // there flashed the red "No rulebooks" warning on every open.
         _edition = _campaign.Edition;
         _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
+        _model = new CampaignDetailModel(access, new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc), _userId, Log);
+        await _model.LoadMembersAsync(CancellationToken.None);
         await LoadHeroesAsync();
         await LoadNotesAsync();
         await LoadBastionsAsync();

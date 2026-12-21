@@ -341,9 +341,10 @@ public sealed class PartyTests(PostgresFixture pg) : IAsyncLifetime
 
         result.Error.Should().BeNull();
         var proposal = result.Proposals.Should().ContainSingle().Which;
-        proposal.Monsters.Select(m => (m.Name, m.Count)).Should().Equal(("Ghoul", 2), ("Zombie", 3));
+        // TargetFit then raises the strongest monster until the party's Hard band is reached.
+        proposal.Monsters.Select(m => (m.Name, m.Count)).Should().Equal(("Ghoul", 7), ("Zombie", 3));
         proposal.Dropped.Should().Be(1);
-        proposal.Rating.TotalXp.Should().Be(2 * 50 + 3 * 50);
+        proposal.Rating.TotalXp.Should().Be(7 * 50 + 3 * 50);
         var prompt = chat.Prompts.Single();
         prompt.Should().Contain("Monsters: none yet").And.Contain("Brann").And.Contain("AC 18").And.Contain("HP 44")
             .And.Contain("Longsword: +6 to hit, 1d8+3").And.Contain("blessed").And.Contain("concentrating on Bless")
