@@ -35,7 +35,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
         public double? CapturedCrLte { get; private set; }
 
         public Task<IReadOnlyList<MonsterRef>> FindAsync(
-            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct)
+            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct, string? environment = null)
         {
             CapturedCrGte = crGte;
             CapturedCrLte = crLte;
@@ -47,7 +47,7 @@ public sealed class EncounterDesignServiceTests(PostgresFixture pg) : IAsyncLife
     private sealed class PoolMonsterSource(IReadOnlyList<MonsterRef> pool) : IEncounterMonsterSource
     {
         public Task<IReadOnlyList<MonsterRef>> FindAsync(
-            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct) =>
+            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct, string? environment = null) =>
             Task.FromResult(pool);
     }
 

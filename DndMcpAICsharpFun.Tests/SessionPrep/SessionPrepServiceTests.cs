@@ -25,7 +25,7 @@ public sealed class SessionPrepServiceTests(PostgresFixture pg) : IAsyncLifetime
     private sealed class PoolMonsterSource(IReadOnlyList<MonsterRef> pool) : IEncounterMonsterSource
     {
         public Task<IReadOnlyList<MonsterRef>> FindAsync(
-            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct) =>
+            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct, string? environment = null) =>
             Task.FromResult(pool);
     }
 

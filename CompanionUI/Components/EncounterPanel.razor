@@ -189,6 +189,7 @@
     // Monster cards load only when a row is opened, once per id (the stat blocks do not change between builds).
     private readonly HashSet<string> _open = [];
     private readonly HashSet<string> _missing = [];
+    private readonly HashSet<string> _loading = [];
     private readonly Dictionary<string, EntryCard> _cards = new(StringComparer.Ordinal);
 
     private static string Title(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
@@ -207,13 +208,23 @@
         if (!_open.Remove(id))
         {
             _open.Add(id);
-            if (!_cards.ContainsKey(id) && !_missing.Contains(id))
+            // A miss is never kept: the loader gives an empty result for a failed or timed-out load too, so opening
+            // the row again tries again. A second open during a load does not start a second load.
+            _missing.Remove(id);
+            if (!_cards.ContainsKey(id) && _loading.Add(id))
             {
-                // Show the row now; the card follows (the loader gives an empty result rather than throwing).
+                // Show the row now; the card follows.
                 StateHasChanged();
-                var loaded = await CardLoader.LoadAsync([id], default);
-                if (loaded.TryGetValue(id, out var card)) _cards[id] = card;
-                else _missing.Add(id);
+                try
+                {
+                    var loaded = await CardLoader.LoadAsync([id], default);
+                    if (loaded.TryGetValue(id, out var card)) _cards[id] = card;
+                    else _missing.Add(id);
+                }
+                finally
+                {
+                    _loading.Remove(id);
+                }
             }
         }
     }
@@ -236,7 +247,8 @@
                 crLte: null,
                 crGte: null,
                 default,
-                environment: string.IsNullOrEmpty(_environment) ? null : _environment);
+                environment: string.IsNullOrEmpty(_environment) ? null : _environment,
+                variety: true);
             _error = null;
             _open.Clear();
             _added = false;

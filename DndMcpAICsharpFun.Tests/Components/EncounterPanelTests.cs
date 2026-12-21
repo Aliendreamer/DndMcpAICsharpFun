@@ -42,6 +42,9 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     {
         public List<(DndVersion Edition, string? Theme)> Calls { get; } = [];
 
+        /// <summary>What the source returns; tests swap it to give a later build different monsters.</summary>
+        public IReadOnlyList<MonsterRef> Pool { get; set; } = All;
+
         private static readonly IReadOnlyList<MonsterRef> All =
         [
             Mon("Goblin", 0.25, 50, 15, 7, "forest"),
@@ -53,10 +56,10 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         ];
 
         public Task<IReadOnlyList<MonsterRef>> FindAsync(
-            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct)
+            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct, string? environment = null)
         {
             lock (Calls) Calls.Add((ed, theme));
-            return Task.FromResult(All);
+            return Task.FromResult(Pool);
         }
     }
 
@@ -64,9 +67,13 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     {
         public int Loads;
 
+        /// <summary>Makes the first lookup find nothing, like a failed or timed-out load.</summary>
+        public bool FailFirst { get; set; }
+
         public Task<EntityFullResult?> GetByIdAsync(string id, CancellationToken ct)
         {
-            Interlocked.Increment(ref Loads);
+            if (Interlocked.Increment(ref Loads) == 1 && FailFirst)
+                return Task.FromResult<EntityFullResult?>(null);
             using var doc = JsonDocument.Parse("""{"size":["S"],"type":"humanoid","ac":[15],"hp":{"average":7,"formula":"2d6"},"cr":"1/4"}""");
             var envelope = new EntityEnvelope(id, EntityType.Monster, "Goblin", "MM", "Edition2024", 1,
                 new FirstAppearance("MM", "Edition2024", 1), [], [], "", doc.RootElement.Clone());
@@ -132,8 +139,20 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         lines.Should().OnlyHaveUniqueItems();
         lines.Should().OnlyContain(l => Regex.IsMatch(l, @"^\d+× .+ · CR [\d/.]+ · AC \d+ · HP \d+$"));
         lines.Count.Should().Be(MonsterNames(cut).Distinct().Count());
-        if (lines.Any(l => l.Contains(" Goblin ")))
-            lines.Should().Contain(l => Regex.IsMatch(l, @"^\d+× Goblin · CR 1/4 · AC 15 · HP 7$"));    }
+    }
+
+    [Fact]
+    public void A_goblin_card_line_shows_count_cr_ac_and_hp()
+    {
+        var (source, _) = Setup();
+        source.Pool = [Mon("Goblin", 0.25, 50, 15, 7, "forest")];
+        var cut = Render();
+
+        Build(cut);
+
+        cut.FindAll(".encounter-monster-line").Select(l => l.TextContent.Trim()).Should()
+            .ContainSingle().Which.Should().MatchRegex(@"^\d+× Goblin · CR 1/4 · AC 15 · HP 7$");
+    }
 
     [Fact]
     public void The_chosen_environment_reaches_the_builder_and_is_named_in_the_result()
@@ -159,17 +178,20 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find("input[type=text]").Input("wild");
         Build(cut);
         source.Calls.Should().HaveCount(1);
+        MonsterNames(cut).Should().NotContain("Ogre");
 
+        // Only the second build can produce an Ogre.
+        source.Pool = [Mon("Ogre", 2, 450, 11, 59, "forest")];
         cut.Find("button.encounter-reroll").Click();
 
         cut.WaitForAssertion(() =>
         {
             source.Calls.Should().HaveCount(2);
             cut.Find("button.encounter-reroll").HasAttribute("disabled").Should().BeFalse();
+            MonsterNames(cut).Should().Equal("Ogre");
         }, TimeSpan.FromSeconds(10));
         source.Calls.Distinct().Should().ContainSingle().Which.Should().Be((DndVersion.Edition2024, "wild"));
         cut.Find(".encounter-environment-used").TextContent.Should().Contain("Forest");
-        MonsterNames(cut).Should().OnlyContain(n => n == "Goblin" || n == "Wolf" || n == "Dire Wolf");
     }
 
     [Fact]
@@ -230,5 +252,23 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.FindAll(".encounter-monster .entry-card-body").Should().ContainSingle(), TimeSpan.FromSeconds(10));
 
         store.Loads.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_failed_card_load_is_tried_again_when_the_row_is_reopened()
+    {
+        var (_, store) = Setup();
+        store.FailFirst = true;
+        var cut = Render();
+        cut.Find("select.encounter-environment").Change("forest");
+        Build(cut);
+
+        cut.FindAll(".encounter-monster-head").First().Click();
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("No stat block found"), TimeSpan.FromSeconds(10));
+        cut.FindAll(".encounter-monster-head").First().Click(); // close
+        cut.FindAll(".encounter-monster-head").First().Click(); // open again: loads again
+
+        cut.WaitForAssertion(() => cut.FindAll(".encounter-monster .entry-card-body").Should().ContainSingle(), TimeSpan.FromSeconds(10));
+        store.Loads.Should().Be(2);
     }
 }

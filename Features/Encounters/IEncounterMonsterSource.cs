@@ -17,5 +17,6 @@ public interface IEncounterMonsterSource
         string? theme,
         bool srdOnly,
         int limit,
-        CancellationToken ct);
+        CancellationToken ct,
+        string? environment = null);
 }

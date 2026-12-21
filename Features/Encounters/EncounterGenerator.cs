@@ -56,6 +56,10 @@ public sealed class EncounterGenerator(
     /// <summary>How many candidates to request from the source per build.</summary>
     private const int CandidateLimit = 50;
 
+    /// <summary>The larger pool fetched when an environment is to be picked automatically (cut back to
+    /// <see cref="CandidateLimit"/> afterwards).</summary>
+    private const int AutoPoolLimit = 200;
+
     /// <summary>
     /// Builds an encounter for <paramref name="partyLevels"/> toward <paramref name="target"/>.
     /// </summary>
@@ -70,7 +74,8 @@ public sealed class EncounterGenerator(
         double? crLte,
         double? crGte,
         CancellationToken ct,
-        string? environment = null)
+        string? environment = null,
+        bool variety = false)
     {
         ArgumentNullException.ThrowIfNull(partyLevels);
         if (partyLevels.Count == 0)
@@ -134,16 +139,23 @@ public sealed class EncounterGenerator(
             }
         }
 
-        // Shuffled per build so a rebuild (Reroll) differs; the greedy fit below is order-sensitive only on ties.
-        IReadOnlyList<MonsterRef> candidates = Shuffled(
-            await source.FindAsync(ed, effectiveCrGte, effectiveCrLte, theme, srdOnly: false, CandidateLimit, ct));
+        // The environment is passed to the source so it filters before its own cut. With variety (the panel) and no
+        // asked environment, a larger pool is fetched so an automatic environment has candidates to group.
+        var askedEnvironment = string.IsNullOrWhiteSpace(environment) ? null : environment.Trim();
+        var fetchLimit = variety && askedEnvironment is null ? AutoPoolLimit : CandidateLimit;
+        IReadOnlyList<MonsterRef> candidates = await source.FindAsync(
+            ed, effectiveCrGte, effectiveCrLte, theme, srdOnly: false, fetchLimit, ct, askedEnvironment);
 
-        // One terrain per encounter: the asked environment, else a shared one picked at random.
+        // Variety: shuffled per build so a rebuild (Reroll) differs; the greedy fit below is order-sensitive only on ties.
+        if (variety)
+            candidates = Shuffled(candidates);
+
+        // One terrain per encounter: the asked environment, else (variety only) a shared one picked at random.
         string? usedEnvironment = null;
         var hasTheme = !string.IsNullOrWhiteSpace(theme);
-        if (!string.IsNullOrWhiteSpace(environment))
+        if (askedEnvironment is not null)
         {
-            usedEnvironment = environment.Trim();
+            usedEnvironment = askedEnvironment;
             candidates = [.. candidates.Where(c => Lists(c, usedEnvironment))];
 
             if (candidates.Count == 0)
@@ -158,12 +170,15 @@ public sealed class EncounterGenerator(
                     usedEnvironment);
             }
         }
-        else if (candidates.Count > 0)
+        else if (variety && candidates.Count > 0)
         {
             usedEnvironment = PickEnvironment(candidates, partyLevels, effectiveTarget, ed);
             if (usedEnvironment is not null)
                 candidates = [.. candidates.Where(c => Lists(c, usedEnvironment))];
         }
+
+        if (candidates.Count > CandidateLimit)
+            candidates = [.. candidates.Take(CandidateLimit)];
 
         if (hasTheme && candidates.Count == 0)
         {

@@ -87,7 +87,7 @@ public sealed class McpCampaignAccessTests(PostgresFixture pg) : IAsyncLifetime
     private sealed class EmptyMonsterSource : IEncounterMonsterSource
     {
         public Task<IReadOnlyList<MonsterRef>> FindAsync(
-            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct) =>
+            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct, string? environment = null) =>
             Task.FromResult<IReadOnlyList<MonsterRef>>([]);
     }
 

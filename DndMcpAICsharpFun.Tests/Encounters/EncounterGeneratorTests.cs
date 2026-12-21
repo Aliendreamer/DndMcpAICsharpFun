@@ -21,7 +21,7 @@ public sealed class EncounterGeneratorTests
         public int? CapturedLimit { get; private set; }
 
         public Task<IReadOnlyList<MonsterRef>> FindAsync(
-            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct)
+            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct, string? environment = null)
         {
             CapturedEdition = ed;
             CapturedCrGte = crGte;
@@ -48,7 +48,7 @@ public sealed class EncounterGeneratorTests
         public double? CapturedCrLte { get; private set; }
 
         public Task<IReadOnlyList<MonsterRef>> FindAsync(
-            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct)
+            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct, string? environment = null)
         {
             CapturedCrLte = crLte;
             IReadOnlyList<MonsterRef> pool = crLte >= gateCrLte

@@ -26,8 +26,10 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
         string? theme,
         bool srdOnly,
         int limit,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? environment = null)
     {
+        var withEnvironment = !string.IsNullOrWhiteSpace(environment);
         var themed = !string.IsNullOrWhiteSpace(theme);
         var query = new EntitySearchQuery(
             QueryText: themed ? theme!.Trim() : "monster",
@@ -46,7 +48,9 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
 
         // A themed search lists every monster in the CR band by payload filter (no embedding, so no semantic
         // TopK cap) and matches the theme app-side; the unthemed search stays a semantic top-K.
-        IEnumerable<(string Id, string Name, JsonElement Fields)> candidates = themed
+        // An asked environment is matched app-side too, so the whole CR band is listed (not a semantic top-K) and
+        // the filter runs before the limit.
+        IEnumerable<(string Id, string Name, JsonElement Fields)> candidates = themed || withEnvironment
             ? (await search.ListFullAsync(query, ct)).Select(e => (e.Id, e.Name, e.Fields))
             : (await search.SearchDiagnosticAsync(query, ct)).Select(h => (h.Id, h.Name, h.Fields));
 
@@ -55,6 +59,10 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
         {
             if (themed && !MonsterTheme.ThemeMatches(theme!, name, fields))
                 continue; // theme is matched app-side: monsters carry no keywords to filter on
+
+            if (withEnvironment
+                && !MonsterEnvironments.Read(fields).Any(e => e.Equals(environment!.Trim(), StringComparison.OrdinalIgnoreCase)))
+                continue; // not in the asked environment: dropped before the limit counts it
 
             if (monsters.Count >= limit)
                 break;
