@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Components.Web;
 
 namespace DndMcpAICsharpFun.Tests.Components;
 
-/// <summary>The Encounter builder page's tab strip: Dice first, Encounter second.</summary>
+/// <summary>The Encounter builder page's tab strip: Build first, My encounters second.</summary>
 public sealed class ScratchTabsTests : IDisposable
 {
     private readonly BunitContext _ctx = new();
@@ -23,38 +23,38 @@ public sealed class ScratchTabsTests : IDisposable
             .Add(c => c.SelectedChanged, EventCallback.Factory.Create<ScratchTab>(this, changed)));
 
     [Fact]
-    public void Dice_is_first_and_the_selected_tab_is_marked()
+    public void Build_is_first_and_the_selected_tab_is_marked()
     {
-        var cut = Render(ScratchTab.Dice, _ => { });
+        var cut = Render(ScratchTab.Build, _ => { });
 
-        cut.FindAll("button[role=tab]").Select(t => t.TextContent.Trim()).Should().Equal("Dice", "Encounter");
-        cut.Find("#tab-dice").GetAttribute("aria-selected").Should().Be("true");
-        cut.Find("#tab-encounter").GetAttribute("aria-selected").Should().Be("false");
-        cut.Find("#tab-encounter").GetAttribute("aria-controls").Should().Be("panel-encounter");
+        cut.FindAll("button[role=tab]").Select(t => t.TextContent.Trim()).Should().Equal("Build", "My encounters");
+        cut.Find("#tab-build").GetAttribute("aria-selected").Should().Be("true");
+        cut.Find("#tab-library").GetAttribute("aria-selected").Should().Be("false");
+        cut.Find("#tab-library").GetAttribute("aria-controls").Should().Be("panel-library");
     }
 
     [Fact]
     public void A_click_switches_the_tab_and_tells_the_page()
     {
         ScratchTab? seen = null;
-        var cut = Render(ScratchTab.Dice, t => seen = t);
+        var cut = Render(ScratchTab.Build, t => seen = t);
 
-        cut.Find("#tab-encounter").Click();
+        cut.Find("#tab-library").Click();
 
-        seen.Should().Be(ScratchTab.Encounter);
-        cut.Find("#tab-encounter").GetAttribute("aria-selected").Should().Be("true");
-        cut.Find("#tab-dice").GetAttribute("aria-selected").Should().Be("false");
+        seen.Should().Be(ScratchTab.Library);
+        cut.Find("#tab-library").GetAttribute("aria-selected").Should().Be("true");
+        cut.Find("#tab-build").GetAttribute("aria-selected").Should().Be("false");
     }
 
     [Fact]
     public void Arrow_keys_move_between_the_tabs()
     {
         ScratchTab? seen = null;
-        var cut = Render(ScratchTab.Dice, t => seen = t);
+        var cut = Render(ScratchTab.Build, t => seen = t);
 
         cut.Find("[role=tablist]").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
-        seen.Should().Be(ScratchTab.Encounter);
+        seen.Should().Be(ScratchTab.Library);
         cut.Find("[role=tablist]").KeyDown(new KeyboardEventArgs { Key = "ArrowLeft" });
-        seen.Should().Be(ScratchTab.Dice);
+        seen.Should().Be(ScratchTab.Build);
     }
 }

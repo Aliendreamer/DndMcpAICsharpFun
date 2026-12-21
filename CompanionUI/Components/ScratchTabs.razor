@@ -1,4 +1,4 @@
-@* The Encounter builder page's tab strip: Dice and Encounter. Arrow keys, Home and End move between the tabs. *@
+@* The Encounter builder page's tab strip: Build and My encounters. Arrow keys, Home and End move between the tabs. *@
 @using DndMcpAICsharpFun.CompanionUI.Live
 
 <div class="scratch-tabs" role="tablist" aria-label="Encounter builder sections" @onkeydown="Key">
@@ -16,7 +16,7 @@
     [Parameter] public ScratchTab Selected { get; set; }
     [Parameter] public EventCallback<ScratchTab> SelectedChanged { get; set; }
 
-    private static readonly (ScratchTab Tab, string Text)[] Tabs = [(ScratchTab.Dice, "Dice"), (ScratchTab.Encounter, "Encounter")];
+    private static readonly (ScratchTab Tab, string Text)[] Tabs = [(ScratchTab.Build, "Build"), (ScratchTab.Library, "My encounters")];
 
     private async Task SelectAsync(ScratchTab tab)
     {
@@ -27,8 +27,8 @@
 
     private Task Key(KeyboardEventArgs e) => e.Key switch
     {
-        "ArrowLeft" or "Home" => SelectAsync(ScratchTab.Dice),
-        "ArrowRight" or "End" => SelectAsync(ScratchTab.Encounter),
+        "ArrowLeft" or "Home" => SelectAsync(ScratchTab.Build),
+        "ArrowRight" or "End" => SelectAsync(ScratchTab.Library),
         _ => Task.CompletedTask,
     };
 }

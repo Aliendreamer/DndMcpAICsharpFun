@@ -8,13 +8,13 @@ public sealed class ScratchEditionMemory
 {
     public DndVersion Edition { get; set; } = DndVersion.Edition2014;
 
-    /// <summary>The page tab last open (Dice or Encounter), kept for the circuit.</summary>
-    public ScratchTab Tab { get; set; } = ScratchTab.Dice;
+    /// <summary>The page tab last open (Build or My encounters), kept for the circuit.</summary>
+    public ScratchTab Tab { get; set; } = ScratchTab.Build;
 }
 
-/// <summary>The two tabs of the Encounter builder page.</summary>
+/// <summary>The two tabs of the Encounter builder page: dice and the encounter being built, then the saved encounters.</summary>
 public enum ScratchTab
 {
-    Dice,
-    Encounter
+    Build,
+    Library
 }

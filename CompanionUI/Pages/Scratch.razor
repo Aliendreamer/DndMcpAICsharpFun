@@ -23,22 +23,13 @@
     <ScratchTabs @bind-Selected="Memory.Tab" />
 
     @* Both tabs stay mounted (the inactive one is hidden), so a tab switch keeps the dice and the half-built encounter. *@
-    <div role="tabpanel" id="panel-dice" aria-labelledby="tab-dice" class="scratch-tabpanel scratch-tabpanel--dice" hidden="@(Memory.Tab != ScratchTab.Dice)">
-        <section class="scratch-card scratch-dice">
-            <DiceBox Mode="DiceBoxMode.Scratch" UserId="_userId" CanRoll="true" Edition="Memory.Edition" EditionChanged="e => Memory.Edition = e" />
-        </section>
-    </div>
+    <div role="tabpanel" id="panel-build" aria-labelledby="tab-build" class="scratch-tabpanel" hidden="@(Memory.Tab != ScratchTab.Build)">
+        <div class="scratch-layout scratch-layout--build">
+            <section class="scratch-card scratch-dice">
+                <DiceBox Mode="DiceBoxMode.Scratch" UserId="_userId" CanRoll="true" Edition="Memory.Edition" EditionChanged="e => Memory.Edition = e" />
+            </section>
 
-    <div role="tabpanel" id="panel-encounter" aria-labelledby="tab-encounter" class="scratch-tabpanel" hidden="@(Memory.Tab != ScratchTab.Encounter)">
-        <div class="scratch-layout scratch-layout--encounter">
-            <div class="scratch-col">
-                <section class="scratch-card scratch-library">
-                    <EncounterLibraryPanel @ref="_library" UserId="_userId" LoadedId="_loadedId" OnLoad="LoadAsync" OnRenamed="Renamed" OnDeleted="Deleted"
-                                           OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
-                </section>
-            </div>
-
-            <section class="scratch-card">
+            <section class="scratch-card scratch-encounter">
                 <EncounterPanel @ref="_panel" CampaignId="0" UserId="_userId" PartyLevels="_partyLevels" @bind-Theme="_theme">
                     <Actions>
                         <EncounterSaveBar State="context" UserId="_userId" LoadedId="_loadedId" LoadedName="@_loadedName"
@@ -57,6 +48,13 @@
                 </EncounterPanel>
             </section>
         </div>
+    </div>
+
+    <div role="tabpanel" id="panel-library" aria-labelledby="tab-library" class="scratch-tabpanel" hidden="@(Memory.Tab != ScratchTab.Library)">
+        <section class="scratch-card scratch-library">
+            <EncounterLibraryPanel @ref="_library" UserId="_userId" LoadedId="_loadedId" OnLoad="LoadAsync" OnRenamed="Renamed" OnDeleted="Deleted"
+                                   OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
+        </section>
     </div>
 </div>
 
@@ -85,6 +83,8 @@
         _partySize = Math.Clamp(e.PartyLevels.Count, 1, 10);
         _partyLevel = Math.Clamp(e.PartyLevels.Count == 0 ? 1 : e.PartyLevels.Max(), 1, 20);
         if (_panel is not null) await _panel.LoadAsync(e);
+        // Loading an encounter opens it in Build, next to the advisor.
+        Memory.Tab = ScratchTab.Build;
     }
 
     private async Task SavedAsync((long Id, string Name) saved)
