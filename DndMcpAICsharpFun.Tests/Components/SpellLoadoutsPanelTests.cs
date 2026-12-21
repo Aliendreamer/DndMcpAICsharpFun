@@ -203,3 +203,17 @@ public sealed class SpellLoadoutsPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll(".chip--marked").Select(c => c.TextContent.Trim()).Should().Equal("Fireball");
     }
 }
+
+public sealed class LoadoutPageRulesTests
+{
+    [Fact]
+    public void Panel_gets_the_latest_sheets_spells_and_no_write_on_an_old_snapshot()
+    {
+        var latest = new CharacterSheet { SpellsKnown = ["Fireball", "Shield"] };
+        CompanionUI.Pages.Campaigns.HeroPageRules.LoadoutKnownSpells(latest).Should().Equal("Fireball", "Shield");
+        CompanionUI.Pages.Campaigns.HeroPageRules.LoadoutKnownSpells(null).Should().BeEmpty();
+        CompanionUI.Pages.Campaigns.HeroPageRules.CanWriteLoadouts(true, false).Should().BeTrue();
+        CompanionUI.Pages.Campaigns.HeroPageRules.CanWriteLoadouts(true, true).Should().BeFalse();
+        CompanionUI.Pages.Campaigns.HeroPageRules.CanWriteLoadouts(false, false).Should().BeFalse();
+    }
+}

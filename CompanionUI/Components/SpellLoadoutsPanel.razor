@@ -142,8 +142,10 @@
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Keep what is on show; the next change reads again.
+            // Show nothing rather than stale loadouts and marks; the next change reads again.
             Log.LogWarning(ex, "Reading the spell loadouts of hero {HeroId} failed", HeroId);
+            _loadouts = [];
+            await OnActiveChanged.InvokeAsync([]);
             return;
         }
 

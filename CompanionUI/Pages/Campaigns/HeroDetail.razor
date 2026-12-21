@@ -460,7 +460,7 @@ else
                         {
                             <p><b>Spells</b></p>
                             <SpellChips Spells="sheet.SpellsKnown" Prepared="_prepared" ReadOnly="true" OnOpen="OpenSpellAsync" />
-                            <SpellLoadoutsPanel @ref="_loadoutsPanel" HeroId="_hero!.Id" Known="sheet.SpellsKnown" CanWrite="OwnerButtons"
+                            <SpellLoadoutsPanel @ref="_loadoutsPanel" HeroId="_hero!.Id" Known="HeroPageRules.LoadoutKnownSpells(_hero.LatestSnapshot?.Sheet)" CanWrite="HeroPageRules.CanWriteLoadouts(OwnerButtons, _viewingSnapshot is not null)"
                                                 OnActiveChanged="spells => _prepared = spells"
                                                 OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
                         }
@@ -1117,6 +1117,7 @@ else
         _loadedHeroId = HeroId;
         _heroReads.Supersede(); // a live read of the hero shown before this one is stale
         _hero = null;
+        _prepared = [];
         _notFound = false;
         _life.StopLeaving();
         _leftCampaign = false;

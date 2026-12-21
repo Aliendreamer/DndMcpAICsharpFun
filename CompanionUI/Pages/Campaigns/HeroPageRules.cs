@@ -1,3 +1,5 @@
+using DndMcpAICsharpFun.Domain;
+
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 
 public enum ReviewOutcome { Show, HeroChanged, Failed }
@@ -14,6 +16,12 @@ public static class HeroPageRules
     /// <summary>What a finished build review does: show, say it was dropped because the hero changed, or say it failed.</summary>
     public static ReviewOutcome ReviewOutcomeFor(long? startedFor, long? current, bool failed) =>
         startedFor != current ? ReviewOutcome.HeroChanged : failed ? ReviewOutcome.Failed : ReviewOutcome.Show;
+
+    /// <summary>The spells the loadouts panel offers: always the latest sheet's, also while an old snapshot is viewed.</summary>
+    public static IReadOnlyList<string> LoadoutKnownSpells(CharacterSheet? latest) => latest?.SpellsKnown ?? [];
+
+    /// <summary>Loadouts are written only by the owner and only against the latest sheet, never while an old snapshot is shown.</summary>
+    public static bool CanWriteLoadouts(bool ownerButtons, bool viewingOldSnapshot) => ownerButtons && !viewingOldSnapshot;
 
     public static bool ShowOwnerOnlyButtons(long heroUserId, long viewerId, bool canEdit) =>
         canEdit && heroUserId == viewerId;
