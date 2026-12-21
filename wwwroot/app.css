@@ -2366,4 +2366,7 @@ polyline.quality-line { fill: none; }
 
 .hero-tile { display: flex; flex-direction: column; gap: var(--s1); }
 .hero-tile .hero-export { align-self: flex-start; }
-.hero-import input[type=file] { display: none; }
+.hero-import { position: relative; }
+.hero-import input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; overflow: hidden; }
+.hero-import:focus-within { outline: 2px solid var(--arcane); outline-offset: 2px; }
+.heroes-page > p.error { color: var(--hp); }

@@ -22,8 +22,8 @@
     <div class="heroes-head">
         <h1>All Heroes</h1>
         <a class="btn btn--primary" href="/heroes/new">New practice hero</a>
-        <label class="btn btn--ghost hero-import">@ImportLabel
-            <InputFile OnChange="ImportAsync" accept=".json" />
+        <label class="btn btn--ghost hero-import" for="@ImportInputId">@ImportLabel
+            <InputFile id="@ImportInputId" OnChange="ImportAsync" accept=".json" />
         </label>
     </div>
     @if (_importError is not null)
@@ -51,19 +51,19 @@
                 {
                     var sheet = h.Hero.LatestSnapshot?.Sheet;
                     <div class="hero-tile">
-                    <a class="entity-card" href="/heroes/@h.Hero.Id">
-                        <span class="entity-card-name">@h.Hero.Name</span>
-                        <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
-                        @if (sheet is { MaxHitPoints: > 0 })
-                        {
-                            <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
-                        }
-                        <span class="entity-card-meta">Practice · @(h.Hero.PracticeEdition is { } ed ? BuildEdition.Text(ed) : "")</span>
-                        @if (MarkerFor(h) is { } marker)
-                        {
-                            <span class="entity-card-meta">@marker</span>
-                        }
-                    </a>
+                        <a class="entity-card" href="/heroes/@h.Hero.Id">
+                            <span class="entity-card-name">@h.Hero.Name</span>
+                            <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
+                            @if (sheet is { MaxHitPoints: > 0 })
+                            {
+                                <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
+                            }
+                            <span class="entity-card-meta">Practice · @(h.Hero.PracticeEdition is { } ed ? BuildEdition.Text(ed) : "")</span>
+                            @if (MarkerFor(h) is { } marker)
+                            {
+                                <span class="entity-card-meta">@marker</span>
+                            }
+                        </a>
                     <button type="button" class="btn btn--ghost hero-export" @onclick="() => ExportAsync(h.Hero.Id)">@ExportLabel</button>
                     </div>
                 }
@@ -80,19 +80,19 @@
                 {
                     var sheet = h.Hero.LatestSnapshot?.Sheet;
                     <div class="hero-tile">
-                    <a class="entity-card" href="/campaigns/@h.Hero.CampaignId/heroes/@h.Hero.Id">
-                        <span class="entity-card-name">@h.Hero.Name</span>
-                        <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
-                        @if (sheet is { MaxHitPoints: > 0 })
-                        {
-                            <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
-                        }
-                        <span class="entity-card-meta">@h.CampaignName</span>
-                        @if (MarkerFor(h) is { } marker)
-                        {
-                            <span class="entity-card-meta">@marker</span>
-                        }
-                    </a>
+                        <a class="entity-card" href="/campaigns/@h.Hero.CampaignId/heroes/@h.Hero.Id">
+                            <span class="entity-card-name">@h.Hero.Name</span>
+                            <span class="entity-card-line">@HeroSummary.ClassLine(sheet)</span>
+                            @if (sheet is { MaxHitPoints: > 0 })
+                            {
+                                <span class="entity-card-stats">HP @sheet.CurrentHitPoints / @sheet.MaxHitPoints · AC @sheet.ArmorClass</span>
+                            }
+                            <span class="entity-card-meta">@h.CampaignName</span>
+                            @if (MarkerFor(h) is { } marker)
+                            {
+                                <span class="entity-card-meta">@marker</span>
+                            }
+                        </a>
                     <button type="button" class="btn btn--ghost hero-export" @onclick="() => ExportAsync(h.Hero.Id)">@ExportLabel</button>
                     </div>
                 }
@@ -107,6 +107,7 @@
     public const string ImportLabel = "Import JSON";
     public const string DownloadFunction = "downloadTextFile";
     public const string ExportFailedError = "That hero could not be exported.";
+    public const string ImportInputId = "hero-import-input";
     public const string ImportReadError = "The file could not be read.";
 
     private List<HeroWithCampaign>? _heroes;
@@ -163,6 +164,11 @@
         catch (IOException)
         {
             _importError = HeroJson.TooBigError;
+            return;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _importError = ImportReadError;
             return;
         }
         var result = await Transfer.ImportAsync(_userId, json);
