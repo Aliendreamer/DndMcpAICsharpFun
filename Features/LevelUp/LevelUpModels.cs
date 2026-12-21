@@ -25,7 +25,16 @@ public sealed record PendingChoice(int Level, string Key);
 /// <summary>The sheet rebuilt from its level history, plus what could not be applied.</summary>
 public sealed record ReplayResult(
     CharacterSheet Sheet, IReadOnlyList<DroppedChoice> Dropped,
-    IReadOnlyList<PendingChoice> Pending, IReadOnlyList<string> Warnings);
+    IReadOnlyList<PendingChoice> Pending, IReadOnlyList<string> Warnings)
+{
+    /// <summary>Classes of recorded steps that are not on file: their levels are missing from the sheet, so it must
+    /// not be saved.</summary>
+    public IReadOnlyList<string> MissingClasses { get; init; } = [];
+}
+
+/// <summary>A save was refused because a class in the hero's history is not on file.</summary>
+public sealed class ClassNotOnFileException(string className)
+    : ArgumentException($"{className} isn't in the books on file right now, so nothing was saved. Try again later.");
 
 /// <summary>A class the hero could take a level in, and why not when it is closed ("needs Charisma 13").</summary>
 public sealed record ClassOption(string Class, bool Allowed, string Reason);

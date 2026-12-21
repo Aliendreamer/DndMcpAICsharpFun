@@ -66,6 +66,14 @@ public sealed class CharacterSheet : IJsonOnDeserialized
     /// that needs attunement gives its bonuses only while it is listed here.</summary>
     public List<string> AttunedItems { get; set; } = [];
     public const int MaxAttunedItems = 3;
+
+    /// <summary>How many items the hero may be attuned to: three, more for an Artificer of level 10 (four), 14 (five) or
+    /// 18 (six), and four for a 2024 Thief from level 13 (Use Magic Device).</summary>
+    public int AttunementLimit(DndVersion edition) => Classes.Aggregate(MaxAttunedItems, (limit, c) => Math.Max(limit,
+        string.Equals(c.Class, "Artificer", StringComparison.OrdinalIgnoreCase)
+            ? c.Level switch { >= 18 => 6, >= 14 => 5, >= 10 => 4, _ => MaxAttunedItems }
+            : edition == DndVersion.Edition2024 && c.Level >= 13
+                && string.Equals(c.Subclass, "Thief", StringComparison.OrdinalIgnoreCase) ? 4 : MaxAttunedItems));
     public Dictionary<string, string> ResolvedChoices { get; set; } = new();
 
     public WornArmor WornArmor { get; set; } = new();

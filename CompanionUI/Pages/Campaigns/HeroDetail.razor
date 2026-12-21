@@ -567,7 +567,7 @@ else
             <div class="sheet-col">
             @* Equipment *@
             <div class="sheet-section">
-                <h3>Equipment @if (AttunedCount(readOnly ? sheet : _editSheet) > 0 || !readOnly) { <span class="attune-count">Attuned @AttunedCount(readOnly ? sheet : _editSheet) / @CharacterSheet.MaxAttunedItems</span> }</h3>
+                <h3>Equipment @if (AttunedCount(readOnly ? sheet : _editSheet) > 0 || !readOnly) { <span class="attune-count">Attuned @AttunedCount(readOnly ? sheet : _editSheet) / @((readOnly ? sheet : _editSheet).AttunementLimit(_edition))</span> }</h3>
                 @if (readOnly)
                 {
                     @if (sheet.Equipment.Count == 0)
@@ -1457,6 +1457,10 @@ else
             _critique = null;
             _critiqueError = null;
             Nav.NavigateTo(target, replace: true);
+        }
+        catch (DndMcpAICsharpFun.Features.LevelUp.ClassNotOnFileException ex)
+        {
+            _saveError = ex.Message;
         }
         catch (Exception ex)
         {

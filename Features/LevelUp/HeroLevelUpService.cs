@@ -44,7 +44,7 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
                 && (await classes.OptionsAsync(kind, "", 0, edition, ct)).Count == 0)
                 throw new ArgumentException("Feat data isn't loaded yet — try again in a moment");
 
-        var result = await engine.ApplyStepAsync(await PrepareAsync(sheet, edition, ct), step, edition, ct);
+        var result = Complete(await engine.ApplyStepAsync(await PrepareAsync(sheet, edition, ct), step, edition, ct));
         // A practice hero that was at full health stays at full health at the new maximum. A campaign hero's
         // current hit points belong to the table and are never touched.
         if (practice && sheet.CurrentHitPoints == sheet.MaxHitPoints)
@@ -59,7 +59,7 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
     /// <summary>A practice hero's edited sheet (its equipment or attunement changed) replayed, so every value the engine works
     /// out, magic item bonuses included, is current. Hand edits the sheet carries are kept. Nothing is saved.</summary>
     public async Task<CharacterSheet> RecomputeAsync(CharacterSheet edited, DndVersion edition, CancellationToken ct) =>
-        (await engine.ReplayAsync(await PrepareAsync(Copy(edited), edition, ct), edition, ct)).Sheet;
+        Complete(await engine.ReplayAsync(await PrepareAsync(Copy(edited), edition, ct), edition, ct)).Sheet;
 
     /// <summary>The classes the hero may take its next level in, with the reason a closed one is closed.</summary>
     public async Task<IReadOnlyList<ClassOption>> ClassOptionsAsync(long heroId, long userId, CancellationToken ct)
@@ -159,11 +159,16 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
     private async Task SaveEditedAsync(
         long heroId, long userId, CharacterSheet before, ReplayResult result, string label = "Edited classes")
     {
+        Complete(result);
         var practice = (await heroes.GetVisibleAsync(heroId, userId))?.Hero.CampaignId is null;
         if (practice && before.CurrentHitPoints == before.MaxHitPoints)
             result.Sheet.CurrentHitPoints = result.Sheet.MaxHitPoints;
         await heroes.SaveSnapshotAsync(userId, heroId, 0, label, result.Sheet);
     }
+
+    /// <summary>A replay that skipped the levels of a class is refused before anything is saved.</summary>
+    private static ReplayResult Complete(ReplayResult result) =>
+        result.MissingClasses is [var missing, ..] ? throw new ClassNotOnFileException(missing) : result;
 
     private async Task<(CharacterSheet Sheet, DndVersion Edition)> LoadAsync(long heroId, long userId)
     {

@@ -31,7 +31,25 @@ public sealed partial class LevelUpEngine(
     /// <param name="Informational">Plan notes that only explain a count; replay does not repeat them as warnings.</param>
     private sealed record PlanContext(StepPlan Plan, ClassData? Data, int Faces, IReadOnlySet<string>? Informational = null);
 
-    private sealed record AbilityIncrease(string Key, int Amount, bool Epic, string Source = "");
+    /// <param name="Cap">The highest score this increase can reach.</param>
+    private sealed record AbilityIncrease(string Key, int Amount, int Cap, string Source = "");
+
+    private const int ScoreCap = 20;
+    private const int EpicBoonCap = 30;
+
+    // The level 20 class features that raise two scores by 4. PHB 2014 Primal Champion: "Your maximum for those scores
+    // is now 24"; PHB 2024 Primal Champion and Body and Mind: "to a maximum of 25".
+    private static IEnumerable<AbilityIncrease> Capstone(string feature, DndVersion edition)
+    {
+        var cap = edition == DndVersion.Edition2024 ? 25 : 24;
+        string[] keys = feature switch
+        {
+            "Primal Champion" => ["STR", "CON"],
+            "Body and Mind" when edition == DndVersion.Edition2024 => ["DEX", "WIS"],
+            _ => [],
+        };
+        return keys.Select(k => new AbilityIncrease(k, 4, cap, feature));
+    }
 
     // ---------------------------------------------------------------- planning
 
@@ -488,6 +506,7 @@ public sealed partial class LevelUpEngine(
         var increases = new List<(int Level, AbilityIncrease Inc)>();
         var hpLevels = new List<(int Faces, bool First, int? Roll)>();
         var hpClasses = new List<string>();
+        var missingClasses = new List<string>();
         // Feats the history gave the hero (and the origin feat): the ones whose books add hit points per level.
         var featsTaken = new List<string>();
         if (!isBaseline && !string.IsNullOrWhiteSpace(w.Origin?.OriginFeat)) featsTaken.Add(w.Origin!.OriginFeat!);
@@ -529,6 +548,7 @@ public sealed partial class LevelUpEngine(
 
             if (ctx.Data is null)
             {
+                if (!missingClasses.Contains(step.Class, StringComparer.OrdinalIgnoreCase)) missingClasses.Add(step.Class);
                 warnings.AddRange(plan.Notes);
                 continue;
             }
@@ -547,7 +567,10 @@ public sealed partial class LevelUpEngine(
             hpClasses.Add(cl.Class);
             step.HpGain = firstLevel ? ctx.Faces : roll ?? ctx.Faces / 2 + 1;
             foreach (var f in plan.Features)
+            {
                 AddFeature(w, f.Name, string.IsNullOrEmpty(f.Source) ? $"{cl.Class} {cl.Level}" : $"{f.Source}, {cl.Class} {cl.Level}");
+                increases.AddRange(Capstone(f.Name, edition).Select(inc => (level, inc)));
+            }
             if (level == 1 && !isBaseline) AddStartingProficiencies(w, ctx.Data);
 
             var dueKeys = plan.Choices.Select(c => c.Key).ToHashSet();
@@ -584,10 +607,9 @@ public sealed partial class LevelUpEngine(
         foreach (var (level, inc) in increases)
         {
             if (!totals.ContainsKey(inc.Key)) continue;
-            var cap = inc.Epic ? 30 : 20;
             var wanted = totals[inc.Key] + inc.Amount;
-            if (wanted > cap) warnings.Add($"Level {level}: {inc.Key} is capped at {cap}.");
-            totals[inc.Key] = Math.Max(totals[inc.Key], Math.Min(cap, wanted));
+            if (wanted > inc.Cap) warnings.Add($"Level {level}: {inc.Key} is capped at {inc.Cap}.");
+            totals[inc.Key] = Math.Max(totals[inc.Key], Math.Min(inc.Cap, wanted));
         }
         w.Strength = totals["STR"]; w.Dexterity = totals["DEX"]; w.Constitution = totals["CON"];
         w.Intelligence = totals["INT"]; w.Wisdom = totals["WIS"]; w.Charisma = totals["CHA"];
@@ -644,7 +666,7 @@ public sealed partial class LevelUpEngine(
         w.Derived = HandEditSync.Snapshot(w);
         w.Derived.Breakdowns = breakdowns;
         w.Derived.ItemArmorClass = itemAc;
-        return new ReplayResult(w, dropped, pending, warnings);
+        return new ReplayResult(w, dropped, pending, warnings) { MissingClasses = missingClasses };
     }
 
     // ---------------------------------------------------------------- multiclass
@@ -865,7 +887,7 @@ public sealed partial class LevelUpEngine(
         var t = new Dictionary<string, int>(totals);
         foreach (var (_, inc) in increases)
             if (t.TryGetValue(inc.Key, out var current))
-                t[inc.Key] = Math.Max(current, Math.Min(inc.Epic ? 30 : 20, current + inc.Amount));
+                t[inc.Key] = Math.Max(current, Math.Min(inc.Cap, current + inc.Amount));
         return new CharacterSheet
         {
             Strength = t["STR"], Dexterity = t["DEX"], Constitution = t["CON"],
@@ -971,7 +993,7 @@ public sealed partial class LevelUpEngine(
                     AddFeature(w, feat, $"{(epic ? "Epic Boon" : "Feat")}, {source}");
                     featsTaken.Add(feat);
                 }
-                foreach (var (key, amount) in incs) increases.Add((level, new AbilityIncrease(key, amount, epic, feat is null ? "ASI" : $"{feat} feat")));
+                foreach (var (key, amount) in incs) increases.Add((level, new AbilityIncrease(key, amount, epic ? EpicBoonCap : ScoreCap, feat is null ? "ASI" : $"{feat} feat")));
                 break;
 
             case "skills":
@@ -1152,28 +1174,29 @@ public sealed partial class LevelUpEngine(
         var total = w.Level - (w.Baseline?.Level ?? 0);
         int HistoryLevels(ClassLevel cl) => cl.Level - baselineClasses
             .Where(b => string.Equals(b.Class, cl.Class, StringComparison.OrdinalIgnoreCase)).Sum(b => b.Level);
-        async Task<int> Bonus(Domain.Entities.EntityType type, string name, int levels)
+        async Task<int> Bonus(Domain.Entities.EntityType type, string name, int levels, int characterLevels)
         {
             if (string.IsNullOrWhiteSpace(name)) return 0;
             var found = await data.GetHpPerLevelAsync(type, name.Trim(), edition, ct);
             if (found is null || found.Amount == 0) return 0;
-            var times = string.Equals(found.Per, "class", StringComparison.OrdinalIgnoreCase) ? levels : total;
+            var times = string.Equals(found.Per, "class", StringComparison.OrdinalIgnoreCase) ? levels : characterLevels;
             sources?.Add((name.Trim(), found.Amount, times));
             return found.Amount * times;
         }
 
         var extra = 0;
-        foreach (var feat in feats) extra += await Bonus(Domain.Entities.EntityType.Feat, feat, total);
+        // A feat the history gave counts every level, the imported ones too ("twice your level when you gain this feat").
+        foreach (var feat in feats) extra += await Bonus(Domain.Entities.EntityType.Feat, feat, w.Level, w.Level);
         if (w.Origin is { } origin && !string.IsNullOrWhiteSpace(origin.Species))
         {
             // The species as the creator writes it: "Dwarf" or "Dwarf (Hill Dwarf)" (species and subrace).
             var open = origin.Species.IndexOf(" (", StringComparison.Ordinal);
             var species = open < 0 ? origin.Species : origin.Species[..open];
-            extra += await Bonus(Domain.Entities.EntityType.Race, species, total);
+            extra += await Bonus(Domain.Entities.EntityType.Race, species, total, total);
             if (open >= 0 && origin.Species.EndsWith(')'))
-                extra += await Bonus(Domain.Entities.EntityType.Subrace, origin.Species[(open + 2)..^1], total);
+                extra += await Bonus(Domain.Entities.EntityType.Subrace, origin.Species[(open + 2)..^1], total, total);
         }
-        foreach (var cl in w.Classes) extra += await Bonus(Domain.Entities.EntityType.Subclass, cl.Subclass, Math.Max(0, HistoryLevels(cl)));
+        foreach (var cl in w.Classes) extra += await Bonus(Domain.Entities.EntityType.Subclass, cl.Subclass, Math.Max(0, HistoryLevels(cl)), total);
         return extra;
     }
 

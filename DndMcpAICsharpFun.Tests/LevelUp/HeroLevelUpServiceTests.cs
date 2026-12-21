@@ -258,6 +258,38 @@ public sealed class HeroLevelUpServiceTests(PostgresFixture pg) : IAsyncLifetime
         (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(2);
     }
 
+    /// <summary>A Fighter 1 / Wizard 1 hero while the Wizard is not on file (book deleted or mid re-extraction).</summary>
+    private async Task<long> HeroWithAClassNotOnFileAsync()
+    {
+        var id = await PracticeHeroAsync();
+        var sheet = await LatestAsync(id);
+        sheet.LevelHistory.Add(new LevelStep { Level = 2, Class = "Wizard", ClassLevel = 1 });
+        sheet.Classes.Add(new ClassLevel { Class = "Wizard", Level = 1 });
+        sheet.MaxHitPoints = 17;
+        await _heroes.SaveSnapshotAsync(1, id, 2, "Level 2 (Wizard 1)", sheet);
+        return id;
+    }
+
+    [Fact]
+    public async Task AReplayWithAClassNotOnFile_IsRefused_AndNothingSaved()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var id = await HeroWithAClassNotOnFileAsync();
+        var sheet = await LatestAsync(id);
+        var before = (await _heroes.GetSnapshotsAsync(1, id)).Count;
+
+        var acts = new Func<Task>[]
+        {
+            () => Service().CommitStepAsync(id, 1, 2, Fighter(), Ct),
+            () => Service().SetHpRollAsync(id, 1, 2, 3, 2, Ct),
+            () => Service().RecomputeAsync(sheet, DndVersion.Edition2014, Ct),
+        };
+
+        foreach (var act in acts)
+            (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain("Wizard isn't in the books on file");
+        (await _heroes.GetSnapshotsAsync(1, id)).Should().HaveCount(before);
+    }
+
     [Fact]
     public async Task Commit_ExpectedLevelMismatch_RefusedAndNothingSaved()
     {

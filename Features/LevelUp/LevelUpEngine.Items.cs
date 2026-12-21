@@ -3,7 +3,7 @@ using DndMcpAICsharpFun.Domain;
 namespace DndMcpAICsharpFun.Features.LevelUp;
 
 /// <summary>The magic item bonuses of a practice hero: every equipment item is looked up in the books; an item that needs
-/// attunement counts only while the hero is attuned to it (three items at most). The bonuses come from the item records,
+/// attunement counts only while the hero is attuned to it (<see cref="CharacterSheet.AttunementLimit"/> items at most). The bonuses come from the item records,
 /// never from a table in code.</summary>
 public sealed partial class LevelUpEngine
 {
@@ -54,9 +54,10 @@ public sealed partial class LevelUpEngine
                 warnings.Add($"{restriction} It is not attuned.");
                 continue;
             }
-            if (attuned.Count >= CharacterSheet.MaxAttunedItems)
+            var limit = w.AttunementLimit(edition);
+            if (attuned.Count >= limit)
             {
-                warnings.Add($"{owned} is not attuned: a hero can be attuned to {CharacterSheet.MaxAttunedItems} items at most.");
+                warnings.Add($"{owned} is not attuned: a hero can be attuned to {limit} items at most.");
                 continue;
             }
             attuned.Add(owned);
@@ -156,9 +157,8 @@ public sealed partial class LevelUpEngine
         if (!bonuses.RequiresAttunement) return $"{owned.Trim()} does not need attunement.";
         if (bonuses.AttuneRestriction(HeroClasses(sheet), IsSpellcaster(sheet)) is { } restriction) return restriction;
         var standing = sheet.AttunedItems.Count(a => sheet.Equipment.Any(e => SameName(e, a)));
-        return standing >= CharacterSheet.MaxAttunedItems
-            ? $"The hero is already attuned to {CharacterSheet.MaxAttunedItems} items; end one attunement first."
-            : null;
+        var limit = sheet.AttunementLimit(edition);
+        return standing >= limit ? $"The hero is already attuned to {limit} items; end one attunement first." : null;
     }
 
     /// <summary>Attunes the hero to (or releases it from) an equipment item and replays. A refused attunement throws
