@@ -2,6 +2,7 @@
 @inject DndMcpAICsharpFun.Features.Encounters.EncounterDesignService EncounterSvc
 @inject DndMcpAICsharpFun.Features.Encounters.MonsterCatalog Catalog
 @inject DndMcpAICsharpFun.Features.Encounters.EncounterAdvisor Advisor
+@inject DndMcpAICsharpFun.Features.Encounters.PartyService PartyLookup
 @inject DndMcpAICsharpFun.Features.Campaigns.CampaignLogRepository LogRepo
 @inject DndMcpAICsharpFun.Features.Chat.ChatCardLoader CardLoader
 @using DndMcpAICsharpFun.Domain
@@ -14,6 +15,16 @@
     @if (ShowTitle)
     {
         <h2 class="panel-title">Encounter</h2>
+    }
+
+    @if (PartyEntries is null && _campaignEntries.Count > 0)
+    {
+        <ul class="party-lines" aria-label="The party">
+            @foreach (var h in _campaignEntries)
+            {
+                <li class="party-line" @key="h.Hero.HeroId"><strong>@h.Hero.Name</strong> · @h.Hero.Summary</li>
+            }
+        </ul>
     }
 
     @if (PartyInputs is not null)
@@ -58,6 +69,17 @@
         </label>
 
         <label class="enc-field">
+            Theme
+            <select @bind="Theme" @bind:after="ThemePickedAsync" class="encounter-theme">
+                <option value="">Any</option>
+                @foreach (var t in ThemeChoices)
+                {
+                    <option value="@t">@Title(t)</option>
+                }
+            </select>
+        </label>
+
+        <label class="enc-field">
             CR from
             <select @bind="_crMin" class="encounter-cr-min">
                 <option value="">Any</option>
@@ -87,10 +109,6 @@
     }
 
     <div class="encounter-fill-row">
-        <label class="enc-field enc-field-wide">
-            Theme (for Fill)
-            <input type="text" class="encounter-theme" @bind="Theme" @bind:event="oninput" @bind:after="NotifyTheme" placeholder="undead, if you like" />
-        </label>
         <button type="button" class="btn encounter-fill" disabled="@_building" @onclick="FillAsync">@(_building ? "Filling…" : _filled ? "Fill again" : "Fill for me")</button>
     </div>
 
@@ -148,6 +166,52 @@
             </div>
         }
 
+        @if (ShowAdvisor)
+        {
+            <div class="enc-advisor" role="group" aria-label="Advisor">
+                <h3 class="enc-advisor-title">Advisor</h3>
+                <div class="enc-advisor-row">
+                    <input type="text" class="enc-request" aria-label="Ask the advisor for changes" placeholder="deadly undead ambush, make it Deadly, more undead…"
+                           maxlength="300" @bind="_request" @bind:event="oninput" @onkeydown="RequestKey" />
+                    <button type="button" class="btn enc-suggest" disabled="@(_advising || !CanSuggest)" @onclick="SuggestAsync">Suggest</button>
+                    <button type="button" class="btn enc-comment" disabled="@(_advising || !CanComment)" title="@(CanComment ? null : "Add a monster to get a comment")" @onclick="CommentAsync">Comment</button>
+                </div>
+                @if (_advising)
+                {
+                    <p class="muted enc-advisor-busy" role="status">Thinking…</p>
+                }
+                @if (_advisorError is not null)
+                {
+                    <p class="error enc-advisor-error" role="alert">@_advisorError</p>
+                }
+                @if (_comment is not null)
+                {
+                    <p class="enc-comment-text">@_comment</p>
+                }
+                @if (_proposals.Count > 0)
+                {
+                    <ol class="enc-proposals">
+                        @foreach (var (p, i) in _proposals.Select((p, i) => (p, i)))
+                        {
+                            var index = i;
+                            <li class="enc-proposal">
+                                <div class="enc-proposal-head">
+                                    <strong>@p.Title</strong>
+                                    <button type="button" class="btn btn--primary enc-apply" @onclick="() => Apply(index)">Apply</button>
+                                </div>
+                                <div class="enc-proposal-changes">@string.Join(", ", p.ChangeTexts)</div>
+                                <div class="enc-proposal-rating"><strong>@p.Rating.Band</strong> · Adjusted XP @p.Rating.AdjustedXp · @p.Rating.RoomText</div>
+                                @if (p.Note.Length > 0)
+                                {
+                                    <div class="muted">@p.Note</div>
+                                }
+                            </li>
+                        }
+                    </ol>
+                }
+            </div>
+        }
+
         @if (Rating() is { } r)
         {
             <div class="encounter-rating" aria-live="polite">
@@ -174,52 +238,6 @@
         }
     </div>
 
-    @if (ShowAdvisor && _lines.Count > 0)
-    {
-        <div class="enc-advisor">
-            <div class="enc-advisor-row">
-                <strong>Advisor</strong>
-                <button type="button" class="btn enc-comment" disabled="@(_advising || !CanAdvise)" @onclick="CommentAsync">Comment</button>
-                <input type="text" class="enc-request" aria-label="Ask the advisor for changes" placeholder="make it Deadly, more undead…"
-                       maxlength="300" @bind="_request" @bind:event="oninput" @onkeydown="RequestKey" />
-                <button type="button" class="btn enc-suggest" disabled="@(_advising || !CanAdvise)" @onclick="SuggestAsync">Suggest</button>
-            </div>
-            @if (_advising)
-            {
-                <p class="muted enc-advisor-busy" role="status">Thinking…</p>
-            }
-            @if (_advisorError is not null)
-            {
-                <p class="error enc-advisor-error" role="alert">@_advisorError</p>
-            }
-            @if (_comment is not null)
-            {
-                <p class="enc-comment-text">@_comment</p>
-            }
-            @if (_proposals.Count > 0)
-            {
-                <ol class="enc-proposals">
-                    @foreach (var (p, i) in _proposals.Select((p, i) => (p, i)))
-                    {
-                        var index = i;
-                        <li class="enc-proposal">
-                            <div class="enc-proposal-head">
-                                <strong>@p.Title</strong>
-                                <button type="button" class="btn btn--primary enc-apply" @onclick="() => Apply(index)">Apply</button>
-                            </div>
-                            <div class="enc-proposal-changes">@string.Join(", ", p.ChangeTexts)</div>
-                            <div class="enc-proposal-rating"><strong>@p.Rating.Band</strong> · Adjusted XP @p.Rating.AdjustedXp · @p.Rating.RoomText</div>
-                            @if (p.Note.Length > 0)
-                            {
-                                <div class="muted">@p.Note</div>
-                            }
-                        </li>
-                    }
-                </ol>
-            }
-        </div>
-    }
-
     @if (Current() is { } built)
     {
         @if (AddToFight is not null)
@@ -234,7 +252,7 @@
 
         @if (Actions is not null && Rating() is not null)
         {
-            <div class="encounter-actions">@Actions(new EncounterPanelState(built, _difficulty, EffectiveEdition, string.IsNullOrWhiteSpace(Theme) ? null : Theme))</div>
+            <div class="encounter-actions">@Actions(new EncounterPanelState(built, _difficulty, EffectiveEdition, string.IsNullOrWhiteSpace(Theme) ? null : Theme, PartyEntries?.Select(e => e.Hero.HeroId).ToList()))</div>
         }
 
         @if (CampaignId > 0 && Rating() is not null)
@@ -263,6 +281,9 @@
     /// <summary>The rules year; when set it is used and the year select is hidden.</summary>
     [Parameter] public DndVersion? Edition { get; set; }
     [Parameter] public RenderFragment? PartyInputs { get; set; }
+    /// <summary>The real heroes the page picked (with their Bless and concentration switches); null on the Game table, where
+    /// the party is the campaign's heroes. Their total levels are <see cref="PartyLevels"/>.</summary>
+    [Parameter] public IReadOnlyList<PartyEntry>? PartyEntries { get; set; }
     /// <summary>
     /// Adds the encounter to the fight (second argument: roll monster HP; third: hide the monsters from players);
     /// returns whether it was added.
@@ -307,6 +328,8 @@
     // The party of a campaign with no explicit levels, read from its heroes.
     private IReadOnlyList<int> _resolvedParty = [];
     private bool _partyTried;
+    private bool _entriesTried;
+    private IReadOnlyList<PartyEntry> _campaignEntries = [];
     private string? _partyNote;
 
     // The model advisor.
@@ -341,7 +364,24 @@
         }
     }
 
-    private bool CanAdvise => Rating() is not null;
+    private IReadOnlyList<PartyEntry> ShownEntries => PartyEntries ?? _campaignEntries;
+
+    private bool CanComment => Rating() is not null;
+
+    private bool CanSuggest => EffectiveParty.Count > 0;
+
+    private IEnumerable<string> ThemeChoices
+    {
+        get
+        {
+            var types = MonsterFilter.Types(_all);
+            var theme = Theme.Trim();
+            return theme.Length > 0 && !types.Contains(theme, StringComparer.OrdinalIgnoreCase) ? [.. types, theme] : types;
+        }
+    }
+
+    /// <summary>The theme as a creature type for the monster list; a saved free-text theme that is no type filters nothing.</summary>
+    private string? ThemeType => MonsterFilter.Types(_all).FirstOrDefault(t => t.Equals(Theme.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private static string Title(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
@@ -353,7 +393,7 @@
     private string? Environment() => !string.IsNullOrEmpty(_environment) ? _environment : _usedEnvironment;
 
     private IReadOnlyList<MonsterRef> Filtered() =>
-        MonsterFilter.Apply(_all, string.IsNullOrEmpty(_environment) ? null : _environment, ParseCr(_crMin), ParseCr(_crMax), null);
+        MonsterFilter.Apply(_all, string.IsNullOrEmpty(_environment) ? null : _environment, ParseCr(_crMin), ParseCr(_crMax), null, ThemeType);
 
     private static string MonsterLine(EncounterMonster m)
     {
@@ -406,6 +446,18 @@
             catch (Exception)
             {
                 _partyNote = "The party could not be read, so the encounter is not rated.";
+            }
+        }
+        if (PartyEntries is null && CampaignId > 0 && !_entriesTried)
+        {
+            _entriesTried = true;
+            try
+            {
+                _campaignEntries = [.. (await PartyLookup.CampaignHeroesAsync(CampaignId, UserId, default)).Select(h => new PartyEntry(h))];
+            }
+            catch (Exception)
+            {
+                _campaignEntries = [];
             }
         }
     }
@@ -521,6 +573,12 @@
 
     private Task NotifyTheme() => ThemeChanged.InvokeAsync(Theme);
 
+    private async Task ThemePickedAsync()
+    {
+        await NotifyTheme();
+        _advisorError = null;
+    }
+
     /// <summary>Shows a saved encounter as the panel's list: its monsters and options (the rating follows the party).</summary>
     public async Task LoadAsync(SavedEncounterView saved)
     {
@@ -596,12 +654,22 @@
 
     private AdvisorContext? BuildAdvisorContext()
     {
-        var rating = Rating();
-        return rating is null
-            ? null
-            : new AdvisorContext(
-                EffectiveParty, EffectiveEdition, Environment(), string.IsNullOrWhiteSpace(Theme) ? null : Theme.Trim(),
-                rating.Target, [.. _lines], rating);
+        var party = EffectiveParty;
+        if (party.Count == 0) return null;
+        LiveRating rating;
+        try
+        {
+            // With no monsters yet the rating is only the party's band starts (what Suggest needs).
+            rating = Rating() ?? LiveRating.Compute(party, [], EffectiveEdition, _difficulty);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+        var details = ShownEntries.Count > 0 ? PartyRules.AdvisorLines(ShownEntries) : null;
+        return new AdvisorContext(
+            party, EffectiveEdition, Environment(), string.IsNullOrWhiteSpace(Theme) ? null : Theme.Trim(),
+            rating.Target, [.. _lines], rating, details);
     }
 
     private Task CommentAsync() => AdviseAsync(async (ctx, ct) =>
@@ -620,7 +688,7 @@
 
     private async Task RequestKey(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter" && !_advising && CanAdvise) await SuggestAsync();
+        if (e.Key == "Enter" && !_advising && CanSuggest) await SuggestAsync();
     }
 
     private async Task AdviseAsync(Func<AdvisorContext, CancellationToken, Task> ask)

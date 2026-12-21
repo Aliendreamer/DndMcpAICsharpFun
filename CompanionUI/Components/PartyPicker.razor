@@ -1,0 +1,196 @@
+@* The party of the Encounter builder: a quick party (a count and one level) or real heroes. A real hero brings the latest
+   sheet's level, AC, hit points, weapon attack, spell DC and attuned items; Bless and "Concentrating on…" are page-only
+   switches (never saved to the hero). The database decides which heroes are readable; nothing here bypasses it. *@
+@using DndMcpAICsharpFun.Features.Encounters
+@inject PartyService Party
+
+<div class="party-picker">
+    <div class="party-mode" role="radiogroup" aria-label="Party">
+        <label><input type="radio" name="party-mode" class="party-mode-quick" checked="@(!_real)" @onchange="() => SetModeAsync(false)" /> Quick party</label>
+        <label><input type="radio" name="party-mode" class="party-mode-real" checked="@_real" @onchange="() => SetModeAsync(true)" /> Real heroes</label>
+    </div>
+
+    @if (!_real)
+    {
+        <div class="encounter-party">
+            <label class="enc-field">
+                Heroes
+                <input type="number" class="party-size" min="1" max="10" @bind="_size" @bind:event="oninput" @bind:after="EmitAsync" />
+            </label>
+            <label class="enc-field">
+                Level
+                <input type="number" class="party-level" min="1" max="20" @bind="_level" @bind:event="oninput" @bind:after="EmitAsync" />
+            </label>
+        </div>
+    }
+    else
+    {
+        <div class="encounter-party">
+            <label class="enc-field enc-field-wide">
+                Add a hero
+                <select class="party-add-hero" @key="_epoch" @onchange="AddHeroAsync">
+                    <option value="">Choose a hero…</option>
+                    @foreach (var c in _choices.Where(c => _entries.All(e => e.Hero.HeroId != c.HeroId)))
+                    {
+                        <option value="@c.HeroId">@c.Label</option>
+                    }
+                </select>
+            </label>
+            <label class="enc-field enc-field-wide">
+                Add all heroes of a campaign
+                <select class="party-add-campaign" @key="_epoch" @onchange="AddCampaignAsync">
+                    <option value="">Choose a campaign…</option>
+                    @foreach (var c in _campaigns)
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </label>
+        </div>
+        @if (_message is not null)
+        {
+            <p class="muted party-message" role="status">@_message</p>
+        }
+        @if (_entries.Count == 0)
+        {
+            <p class="muted party-empty">Pick at least one hero to rate the encounter.</p>
+        }
+        else
+        {
+            <ul class="party-heroes">
+                @foreach (var entry in _entries)
+                {
+                    var id = entry.Hero.HeroId;
+                    <li class="party-hero" @key="id">
+                        <div class="party-hero-head">
+                            <Chip Text="@entry.Hero.Label" OnRemove="() => RemoveAsync(id)" />
+                        </div>
+                        <div class="party-hero-line muted">@entry.Hero.Summary</div>
+                        <div class="party-hero-switches">
+                            <label><input type="checkbox" class="party-bless" checked="@entry.Blessed" @onchange="e => SetBlessAsync(id, (bool)e.Value!)" /> Bless</label>
+                            <input type="text" class="party-concentrating" aria-label="Concentrating on, @entry.Hero.Name" placeholder="Concentrating on…"
+                                   maxlength="@PartyRules.MaxConcentrationChars" value="@entry.Concentrating" @onchange="e => SetConcentrationAsync(id, e.Value?.ToString())" />
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    /// <summary>The party changed: one level per hero, and the real heroes (null for a quick party).</summary>
+    [Parameter] public EventCallback<PartySelection> OnChanged { get; set; }
+
+    private bool _real;
+    private int _size = 4;
+    private int _level = 1;
+    private int _epoch;
+    private string? _message;
+    private List<PartyEntry> _entries = [];
+    private IReadOnlyList<PartyChoice> _choices = [];
+    private IReadOnlyList<PartyCampaign> _campaigns = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _choices = await Party.MyHeroesAsync(UserId);
+            _campaigns = await Party.CampaignsAsync(UserId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _message = "Your heroes could not be read. Try again in a moment.";
+        }
+        await EmitAsync();
+    }
+
+    /// <summary>The current party as the rating and the advisor take it.</summary>
+    public PartySelection Selection => _real
+        ? new PartySelection(PartyRules.Levels(_entries), [.. _entries])
+        : new PartySelection(Enumerable.Repeat(Math.Clamp(_level, 1, 20), Math.Clamp(_size, 1, PartyRules.MaxHeroes)).ToList(), null);
+
+    private Task EmitAsync() => OnChanged.InvokeAsync(Selection);
+
+    private async Task SetModeAsync(bool real)
+    {
+        _real = real;
+        _message = null;
+        await EmitAsync();
+    }
+
+    /// <summary>Shows a saved encounter's party: its heroes the user can still read, else its levels as a quick party.</summary>
+    public async Task RestoreAsync(IReadOnlyList<int> levels, IReadOnlyList<long>? heroIds)
+    {
+        _message = null;
+        var found = heroIds is { Count: > 0 } ? await Party.ByIdsAsync(UserId, heroIds, default) : [];
+        if (found.Count > 0)
+        {
+            _real = true;
+            _entries = [.. found.Select(h => new PartyEntry(h))];
+            if (found.Count < heroIds!.Count) _message = "Some heroes of this encounter are no longer available to you.";
+        }
+        else
+        {
+            _real = false;
+            _entries = [];
+            _size = Math.Clamp(levels.Count, 1, PartyRules.MaxHeroes);
+            _level = Math.Clamp(levels.Count == 0 ? 1 : levels.Max(), 1, 20);
+            if (heroIds is { Count: > 0 }) _message = "The heroes of this encounter are not available to you; its levels are used.";
+        }
+        _epoch++;
+        await EmitAsync();
+        StateHasChanged();
+    }
+
+    private async Task AddHeroAsync(ChangeEventArgs e)
+    {
+        _epoch++;
+        if (!long.TryParse(e.Value?.ToString(), out var id)) return;
+        await AddAsync(await Party.ByIdsAsync(UserId, [id], default));
+    }
+
+    private async Task AddCampaignAsync(ChangeEventArgs e)
+    {
+        _epoch++;
+        if (!long.TryParse(e.Value?.ToString(), out var id)) return;
+        await AddAsync(await Party.CampaignHeroesAsync(id, UserId, default));
+    }
+
+    private async Task AddAsync(IReadOnlyList<PartyHero> heroes)
+    {
+        _message = null;
+        foreach (var h in heroes.Where(h => _entries.All(x => x.Hero.HeroId != h.HeroId)))
+        {
+            if (_entries.Count >= PartyRules.MaxHeroes)
+            {
+                _message = $"A party has at most {PartyRules.MaxHeroes} heroes.";
+                break;
+            }
+            _entries.Add(new PartyEntry(h));
+        }
+        if (heroes.Count == 0) _message = "No heroes there that you can read.";
+        await EmitAsync();
+    }
+
+    private async Task RemoveAsync(long id)
+    {
+        _entries.RemoveAll(e => e.Hero.HeroId == id);
+        _message = null;
+        await EmitAsync();
+    }
+
+    private async Task SetBlessAsync(long id, bool on) => await ReplaceAsync(id, e => e with { Blessed = on });
+
+    private async Task SetConcentrationAsync(long id, string? text) =>
+        await ReplaceAsync(id, e => e with { Concentrating = PartyRules.CleanConcentration(text) });
+
+    private async Task ReplaceAsync(long id, Func<PartyEntry, PartyEntry> change)
+    {
+        var i = _entries.FindIndex(e => e.Hero.HeroId == id);
+        if (i < 0) return;
+        _entries[i] = change(_entries[i]);
+        await EmitAsync();
+    }
+}

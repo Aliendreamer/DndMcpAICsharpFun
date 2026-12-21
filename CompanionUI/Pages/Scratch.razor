@@ -30,20 +30,13 @@
             </section>
 
             <section class="scratch-card scratch-encounter">
-                <EncounterPanel @ref="_panel" CampaignId="0" UserId="_userId" PartyLevels="_partyLevels" @bind-Theme="_theme">
+                <EncounterPanel @ref="_panel" CampaignId="0" UserId="_userId" PartyLevels="_party.Levels" PartyEntries="_party.Entries" @bind-Theme="_theme">
                     <Actions>
                         <EncounterSaveBar State="context" UserId="_userId" LoadedId="_loadedId" LoadedName="@_loadedName"
                                           OnSaved="SavedAsync" OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
                     </Actions>
                     <PartyInputs>
-                        <label class="enc-field">
-                            Heroes
-                            <input type="number" min="1" max="10" @bind="_partySize" @bind:event="oninput" />
-                        </label>
-                        <label class="enc-field">
-                            Level
-                            <input type="number" min="1" max="20" @bind="_partyLevel" @bind:event="oninput" />
-                        </label>
+                        <PartyPicker @ref="_picker" UserId="_userId" OnChanged="PartyChanged" />
                     </PartyInputs>
                 </EncounterPanel>
             </section>
@@ -61,8 +54,8 @@
 
 @code {
     private long _userId;
-    private int _partySize = 4;
-    private int _partyLevel = 1;
+    private PartySelection _party = new([1, 1, 1, 1], null);
+    private PartyPicker? _picker;
     private string _theme = "";
     private EncounterPanel? _panel;
     private EncounterLibraryPanel? _library;
@@ -70,8 +63,7 @@
     private long? _loadedId;
     private string? _loadedName;
 
-    private IReadOnlyList<int> _partyLevels =>
-        Enumerable.Repeat(Math.Clamp(_partyLevel, 1, 20), Math.Clamp(_partySize, 1, 10)).ToList();
+    private void PartyChanged(PartySelection selection) => _party = selection;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -79,9 +71,8 @@
     {
         _loadedId = e.Id;
         _loadedName = e.Name;
-        // The quick party follows the encounter: one level for everyone (the highest of a mixed party).
-        _partySize = Math.Clamp(e.PartyLevels.Count, 1, 10);
-        _partyLevel = Math.Clamp(e.PartyLevels.Count == 0 ? 1 : e.PartyLevels.Max(), 1, 20);
+        // The party follows the encounter: its heroes the user can still read, else its levels.
+        if (_picker is not null) await _picker.RestoreAsync(e.PartyLevels, e.PartyHeroIds);
         if (_panel is not null) await _panel.LoadAsync(e);
         // Loading an encounter opens it in Build, next to the advisor.
         Memory.Tab = ScratchTab.Build;

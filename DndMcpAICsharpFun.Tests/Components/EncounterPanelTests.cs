@@ -129,6 +129,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
             assessor, new EncounterGenerator(source, assessor), null!, null!, store));
         _ctx.Services.AddSingleton(new MonsterCatalog(source, new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions())));
         _ctx.Services.AddSingleton(new EncounterAdvisor(Chat));
+        _ctx.Services.AddSingleton(Encounters.PartyTests.ServiceFor(pg));
         _ctx.Services.AddSingleton(new CampaignLogRepository(new TestDb(pg), TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new ChatCardLoader(store, NullLogger<ChatCardLoader>.Instance));
         return (source, store);
@@ -240,7 +241,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find("button.encounter-fill").TextContent.Trim().Should().Be("Fill for me");
 
         cut.Find("select.encounter-environment").Change("forest");
-        cut.Find("input.encounter-theme").Input("wild");
+        cut.Find("select.encounter-theme").Change("wild");
         Build(cut);
         source.Calls.Should().HaveCount(1);
         MonsterNames(cut).Should().NotContain("Ogre");
@@ -513,6 +514,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find(".encounter-rating-line").TextContent.Should().Contain("Total XP 200");
         cut.Markup.Should().Contain("rate the encounter");
         cut.FindAll(".enc-advisor button.enc-comment").Single().HasAttribute("disabled").Should().BeTrue();
+        cut.FindAll(".enc-advisor button.enc-suggest").Single().HasAttribute("disabled").Should().BeTrue("no party, nothing to rate for");
     }
 
     [Fact]

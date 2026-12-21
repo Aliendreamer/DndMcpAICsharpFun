@@ -305,6 +305,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
             sp.GetRequiredService<CampaignRepository>(), search));
         _ctx.Services.AddSingleton(new MonsterCatalog(new NoMonsters(), new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions())));
         _ctx.Services.AddSingleton(new EncounterAdvisor(new EncounterPanelTests.ScriptedChat()));
+        _ctx.Services.AddSingleton(Encounters.PartyTests.ServiceFor(pg));
         var cut = _ctx.Render<CampaignTable>(p => p.Add(c => c.Id, campaign));
         cut.WaitForAssertion(() => cut.Find(".campaign-table"), TimeSpan.FromSeconds(10));
         return cut;
