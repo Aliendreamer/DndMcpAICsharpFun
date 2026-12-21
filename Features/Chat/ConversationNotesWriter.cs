@@ -1,13 +1,16 @@
 using System.Text;
 
+using DndMcpAICsharpFun.Infrastructure.Chat;
+
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Options;
 
 namespace DndMcpAICsharpFun.Features.Chat;
 
 /// <summary>
 /// Folds new conversation turns into a short running set of notes with one think-off model call.
 /// </summary>
-public sealed partial class ConversationNotesWriter(IChatClient chatClient)
+public sealed partial class ConversationNotesWriter(IChatClient chatClient, IOptions<ChatModelOptions>? chatModel = null)
 {
     internal const string NotesSystem =
         "You keep short notes for a D&D assistant about one player's conversation. Return the updated notes only.";
@@ -47,8 +50,10 @@ public sealed partial class ConversationNotesWriter(IChatClient chatClient)
         var options = new ChatOptions
         {
             MaxOutputTokens = 400,
-            RawRepresentationFactory = _ => new OllamaSharp.Models.Chat.ChatRequest { Think = false },
         };
+        // `think` is an Ollama request field; an OpenAI-compatible server gets no such field (its reasoning is the server's setting).
+        if (chatModel?.Value.Provider is null or ChatProvider.Ollama)
+            options.RawRepresentationFactory = _ => new OllamaSharp.Models.Chat.ChatRequest { Think = false };
 
         var response = await chatClient.GetResponseAsync(
             [new ChatMessage(ChatRole.System, NotesSystem), new ChatMessage(ChatRole.User, ask)],

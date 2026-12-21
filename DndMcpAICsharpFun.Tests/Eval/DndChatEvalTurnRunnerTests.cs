@@ -6,7 +6,7 @@ using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Infrastructure;
 using DndMcpAICsharpFun.Infrastructure.Langfuse;
-using DndMcpAICsharpFun.Infrastructure.Ollama;
+using DndMcpAICsharpFun.Infrastructure.Chat;
 using DndMcpAICsharpFun.Infrastructure.Telemetry;
 
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
@@ -67,7 +67,7 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
 
     private static DndChatEvalTurnRunner Runner() =>
         new(null!, null!, new LangfuseDatasetIds(new StubApi("ds-123"), new OneCache()),
-            Options.Create(new OllamaOptions { ChatModel = "qwen" }));
+            Options.Create(new ChatModelOptions { Model = "qwen" }));
 
     [Fact]
     public async Task Tagged_turn_is_an_experiment_item_with_text_when_sensitive_is_on()
@@ -130,7 +130,7 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
     public async Task Cold_async_dataset_lookup_still_leaves_the_root_span_ambient_for_the_turn()
     {
         var runner = new DndChatEvalTurnRunner(null!, null!, new LangfuseDatasetIds(new StubApi("ds-9", yield: true), new OneCache()),
-            Options.Create(new OllamaOptions { ChatModel = "qwen" }));
+            Options.Create(new ChatModelOptions { Model = "qwen" }));
         var tag = new EvalTraceTag("eval-3", "c1", "core");
 
         // The same sequence RunAsync uses: await the lookup, then begin the span in this flow.
@@ -150,7 +150,7 @@ public sealed class DndChatEvalTurnRunnerTests : IDisposable
         var runner = new DndChatEvalTurnRunner(
             null!, new DbSessionContext(NullLogger<DbSessionContext>.Instance),
             new LangfuseDatasetIds(new StubApi("ds-7", yield: true), new OneCache()),
-            Options.Create(new OllamaOptions { ChatModel = "qwen" }), null,
+            Options.Create(new ChatModelOptions { Model = "qwen" }), null,
             (_, _, _, _) =>
             {
                 current = Activity.Current;

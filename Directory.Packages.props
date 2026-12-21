@@ -5,6 +5,7 @@
 
   <ItemGroup Label="AI/Ollama">
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.Evaluation" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.Evaluation.Reporting" Version="11.0.1" />
     <PackageVersion Include="zborek.LangfuseDotnet" Version="0.17.0" />

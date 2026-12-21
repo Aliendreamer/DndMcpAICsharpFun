@@ -6,7 +6,7 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Chat;
-using DndMcpAICsharpFun.Infrastructure.Ollama;
+using DndMcpAICsharpFun.Infrastructure.Chat;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -62,7 +62,7 @@ public sealed class EvalAdminEndpointsTests
         builder.Services.AddSingleton(runner);
         builder.Services.AddSingleton<IEvalUserResolver>(new FakeUsers(testUser));
         builder.Services.Configure<AdminOptions>(o => o.ApiKey = ValidKey);
-        builder.Services.Configure<OllamaOptions>(o => o.ChatModel = "qwen-test");
+        builder.Services.Configure<ChatModelOptions>(o => o.Model = "qwen-test");
         var app = builder.Build();
         app.UseWhen(
             static ctx => ctx.Request.Path.StartsWithSegments("/admin"),

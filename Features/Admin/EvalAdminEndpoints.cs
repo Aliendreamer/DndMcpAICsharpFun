@@ -5,7 +5,7 @@ using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Eval;
 using DndMcpAICsharpFun.Infrastructure.Langfuse;
-using DndMcpAICsharpFun.Infrastructure.Ollama;
+using DndMcpAICsharpFun.Infrastructure.Chat;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Infrastructure.Telemetry;
 
@@ -53,27 +53,27 @@ public sealed class DndChatEvalTurnRunner : IEvalTurnRunner
     private readonly DndChatService _chat;
     private readonly DbSessionContext _session;
     private readonly LangfuseDatasetIds _datasetIds;
-    private readonly IOptions<OllamaOptions> _ollama;
+    private readonly IOptions<ChatModelOptions> _chatModel;
     private readonly IConfiguration? _configuration;
     private readonly Func<IReadOnlyList<ChatMessage>, long, bool, CancellationToken, Task<ChatTurnResult>> _runTurn;
 
     public DndChatEvalTurnRunner(
-        DndChatService chat, DbSessionContext session, LangfuseDatasetIds datasetIds, IOptions<OllamaOptions> ollama,
+        DndChatService chat, DbSessionContext session, LangfuseDatasetIds datasetIds, IOptions<ChatModelOptions> chatModel,
         IConfiguration? configuration = null)
-        : this(chat, session, datasetIds, ollama, configuration, (messages, user, web, token) => chat.RunTurnAsync(messages, user, web, token))
+        : this(chat, session, datasetIds, chatModel, configuration, (messages, user, web, token) => chat.RunTurnAsync(messages, user, web, token))
     {
     }
 
     /// <summary>Test seam: the chat turn is a delegate so RunAsync can be exercised without the chat stack.</summary>
     internal DndChatEvalTurnRunner(
-        DndChatService chat, DbSessionContext session, LangfuseDatasetIds datasetIds, IOptions<OllamaOptions> ollama,
+        DndChatService chat, DbSessionContext session, LangfuseDatasetIds datasetIds, IOptions<ChatModelOptions> chatModel,
         IConfiguration? configuration,
         Func<IReadOnlyList<ChatMessage>, long, bool, CancellationToken, Task<ChatTurnResult>> runTurn)
     {
         _chat = chat;
         _session = session;
         _datasetIds = datasetIds;
-        _ollama = ollama;
+        _chatModel = chatModel;
         _configuration = configuration;
         _runTurn = runTurn;
     }
@@ -102,7 +102,7 @@ public sealed class DndChatEvalTurnRunner : IEvalTurnRunner
             ? null
             : new ExperimentContext(
                 tag.Session,
-                $"{tag.Session} \u00b7 {tag.Set} \u00b7 {_ollama.Value.ChatModel}",
+                $"{tag.Session} \u00b7 {tag.Set} \u00b7 {_chatModel.Value.Model}",
                 await _datasetIds.ResolveAsync(LangfuseEvalSink.DatasetName(tag.Set), ct),
                 tag.CaseId);
 
@@ -171,7 +171,7 @@ public static class EvalAdminEndpoints
             EvalTurnRequest? body,
             IEvalTurnRunner runner,
             IEvalUserResolver users,
-            IOptions<OllamaOptions> ollama,
+            IOptions<ChatModelOptions> chatModel,
             CancellationToken ct) =>
         {
             if (body is null || string.IsNullOrWhiteSpace(body.Prompt))
@@ -209,7 +209,7 @@ public static class EvalAdminEndpoints
             }
 
             return Results.Ok(new EvalTurnResponse(
-                ollama.Value.ChatModel,
+                chatModel.Value.Model,
                 turn.Text, turn.OfferedTools, turn.ToolCalls, turn.LatencyMs, turn.AskedBooks, turn.TraceId));
         });
 

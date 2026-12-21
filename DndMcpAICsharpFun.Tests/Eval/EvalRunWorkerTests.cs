@@ -3,7 +3,7 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.Features.Eval;
 using DndMcpAICsharpFun.Features.Eval.Runner;
 using DndMcpAICsharpFun.Infrastructure.Langfuse;
-using DndMcpAICsharpFun.Infrastructure.Ollama;
+using DndMcpAICsharpFun.Infrastructure.Chat;
 using DndMcpAICsharpFun.Tests.Admin;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -58,7 +58,7 @@ public sealed class EvalRunWorkerTests(PostgresFixture pg) : IAsyncLifetime
         var importer = new EvalReportImporter(_repo, options, NullLogger<EvalReportImporter>.Instance);
         _svc = new EvalRunService(
             _repo, importer, _status, options,
-            Options.Create(new OllamaOptions { ChatModel = "test-model" }), _clock, NullLogger<EvalRunService>.Instance);
+            Options.Create(new ChatModelOptions { Model = "test-model" }), _clock, NullLogger<EvalRunService>.Instance);
         var services = new ServiceCollection();
         services.AddSingleton<IEvalTurnClient>(_client);
         _provider = services.BuildServiceProvider();

@@ -61,6 +61,13 @@ services:
       # 98/112 in 17 min vs qwen3:8b 103/112 in 53 min. Back to qwen3 (its model-card sampling):
       # CHAT_MODEL=qwen3:8b CHAT_TEMPERATURE=0.6 CHAT_TOP_P=0.95 CHAT_TOP_K=20 docker compose -f docker-compose.yml up -d app
       - Ollama__ChatModel=${CHAT_MODEL:-ministral-3-text:8b}
+      # Which server the chat model runs on: Ollama (default) or OpenAI = any OpenAI-compatible server (/v1/chat/completions,
+      # e.g. Strata serving Qwen4-35B-A3B: CHAT_PROVIDER=OpenAI CHAT_BASE_URL=http://host:port CHAT_MODEL=<served name>).
+      # Embeddings and ingestion stay on Ollama. The Ollama__Chat* lines above are the fallback when these are unset.
+      - ChatModel__Provider=${CHAT_PROVIDER:-Ollama}
+      - ChatModel__BaseUrl=${CHAT_BASE_URL:-http://ollama:11434}
+      - ChatModel__Model=${CHAT_MODEL:-ministral-3-text:8b}
+      - ChatModel__ApiKey=${CHAT_API_KEY:-}
       - Ollama__ChatTemperature=${CHAT_TEMPERATURE:-0.15}
       - Ollama__ChatTopP=${CHAT_TOP_P:-1}
       - Ollama__ChatTopK=${CHAT_TOP_K:-40}

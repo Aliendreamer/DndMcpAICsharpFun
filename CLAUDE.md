@@ -35,6 +35,8 @@ One `AppDbContext` on PostgreSQL (Npgsql), connection from the `Postgres` sectio
 
 Persistence tests use a **real Postgres** Testcontainer (`postgres:18-alpine`, Respawn per test) and the auth tests a **Keycloak** Testcontainer (realm `Dnd`), so **Docker must be running**. There is no SQLite anywhere. Blazor components are tested with bUnit under `DndMcpAICsharpFun.Tests/Components/`.
 
+> The chat model's provider is chosen by `ChatModel:Provider` (`Ollama` by default; `OpenAI` = any OpenAI-compatible server such as Strata, with `ChatModel:BaseUrl`, `Model`, `ApiKey`; unset keys fall back to `Ollama:*`); embeddings and ingestion always stay on Ollama.
+>
 > The chat is an MCP **client** of this host's own MCP server over loopback (`McpClient:Url`), initialised lazily to avoid a startup deadlock. `Mcp:ApiKey` and `McpClient:ApiKey` must match.
 
 ### Sign-in

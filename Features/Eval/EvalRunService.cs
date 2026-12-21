@@ -3,7 +3,7 @@ using System.Threading.Channels;
 
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Eval.Runner;
-using DndMcpAICsharpFun.Infrastructure.Ollama;
+using DndMcpAICsharpFun.Infrastructure.Chat;
 
 using Microsoft.Extensions.Options;
 
@@ -18,7 +18,7 @@ internal sealed partial class EvalRunService(
     EvalReportImporter importer,
     UserStatusCache status,
     IOptions<EvalOptions> options,
-    IOptions<OllamaOptions> ollama,
+    IOptions<ChatModelOptions> chatModel,
     TimeProvider time,
     ILogger<EvalRunService> log)
 {
@@ -97,7 +97,7 @@ internal sealed partial class EvalRunService(
         try
         {
             var startedAt = time.GetUtcNow();
-            var runId = await runs.CreateRunAsync(set, EvalRunSource.App, ollama.Value.ChatModel, actingUserId, startedAt, ct);
+            var runId = await runs.CreateRunAsync(set, EvalRunSource.App, chatModel.Value.Model, actingUserId, startedAt, ct);
             createdRunId = runId;
             cts = new CancellationTokenSource();
             lock (_gate)

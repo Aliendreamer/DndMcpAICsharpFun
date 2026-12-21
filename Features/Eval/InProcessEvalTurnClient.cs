@@ -1,6 +1,6 @@
 using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Eval.Runner;
-using DndMcpAICsharpFun.Infrastructure.Ollama;
+using DndMcpAICsharpFun.Infrastructure.Chat;
 
 using Microsoft.Extensions.Options;
 
@@ -8,7 +8,7 @@ namespace DndMcpAICsharpFun.Features.Eval;
 
 /// <summary>Runs eval turns through the chat in this process, as the seeded <c>eval</c> user, with web search off.</summary>
 internal sealed class InProcessEvalTurnClient(
-    IEvalTurnRunner runner, IEvalUserResolver users, IOptions<OllamaOptions> ollama) : IEvalTurnClient
+    IEvalTurnRunner runner, IEvalUserResolver users, IOptions<ChatModelOptions> chatModel) : IEvalTurnClient
 {
     private long? _userId;
 
@@ -23,7 +23,7 @@ internal sealed class InProcessEvalTurnClient(
         var turn = await runner.RunAsync(prompt, _userId.Value, allowWebSearch: false, ct, messages, tag is null ? null : new(tag.Session, tag.CaseId, tag.Set, tag.Expected));
 
         return new TurnDto(
-            ollama.Value.ChatModel,
+            chatModel.Value.Model,
             turn.Text,
             [.. turn.OfferedTools],
             [.. turn.ToolCalls.Select(t => new ToolCallDto(t.Name, t.ArgumentsJson, t.Result, t.Error, t.ByApp))],

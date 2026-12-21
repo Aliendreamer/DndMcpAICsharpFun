@@ -4,7 +4,7 @@ using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Eval;
 using DndMcpAICsharpFun.Features.Eval.Runner;
-using DndMcpAICsharpFun.Infrastructure.Ollama;
+using DndMcpAICsharpFun.Infrastructure.Chat;
 
 using Microsoft.Extensions.Options;
 
@@ -23,7 +23,7 @@ public sealed class InProcessEvalTurnClientTests
             .ReturnsForAnyArgs(turn ?? new ChatTurnResult("answer", ["get_entity"], [], 5));
         var users = Substitute.For<IEvalUserResolver>();
         users.ResolveTestUserAsync(Arg.Any<CancellationToken>()).Returns(userId);
-        var client = new InProcessEvalTurnClient(runner, users, Options.Create(new OllamaOptions { ChatModel = "test-model" }));
+        var client = new InProcessEvalTurnClient(runner, users, Options.Create(new ChatModelOptions { Model = "test-model" }));
         return (client, runner);
     }
 
@@ -44,6 +44,19 @@ public sealed class InProcessEvalTurnClientTests
         dto.LatencyMs.Should().Be(1234);
         dto.ToolCalls.Should().ContainSingle().Which.Should().Be(new ToolCallDto("get_entity", "{}", "res", null, true));
         dto.AskedBooks.Should().ContainSingle().Which.Should().Be(new AskedBookDto("phb14", "PHB", "e1"));
+    }
+
+    [Theory]
+    [InlineData(ChatProvider.Ollama, "ministral-3-text:8b")]
+    [InlineData(ChatProvider.OpenAI, "qwen4-35b-a3b")]
+    public async Task Reports_the_model_of_the_chosen_provider(ChatProvider provider, string model)
+    {
+        var (_, runner) = Build();
+        var users = Substitute.For<IEvalUserResolver>();
+        users.ResolveTestUserAsync(Arg.Any<CancellationToken>()).Returns(9L);
+        var client = new InProcessEvalTurnClient(runner, users, Options.Create(new ChatModelOptions { Provider = provider, Model = model }));
+
+        (await client.RunAsync("q", Ct)).Model.Should().Be(model);
     }
 
     [Fact]

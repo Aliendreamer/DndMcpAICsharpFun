@@ -6,12 +6,19 @@ using DndMcpAICsharpFun.Features.Npc;
 using DndMcpAICsharpFun.Features.Rules;
 using DndMcpAICsharpFun.Features.SessionPrep;
 using DndMcpAICsharpFun.Infrastructure;
+using DndMcpAICsharpFun.Infrastructure.Chat;
 using DndMcpAICsharpFun.Infrastructure.Http;
 
 using Microsoft.Extensions.AI;
 
+using Microsoft.Extensions.Options;
+
 using OllamaSharp;
 using OllamaSharp.Models;
+using OpenAI;
+
+using System.ClientModel;
+using System.ClientModel.Primitives;
 
 namespace DndMcpAICsharpFun.Extensions;
 
@@ -35,8 +42,23 @@ internal static class ChatExtensions
             .BindConfiguration("McpClient")
             .ValidateOnStart();
 
-        var baseUrl = config["Ollama:BaseUrl"] ?? "http://ollama:11434";
-        var chatModel = config["Ollama:ChatModel"] ?? "qwen3:8b";
+        // The chat provider (Ollama by default, or any OpenAI-compatible server) and model come from "ChatModel", falling
+        // back to the older Ollama:* keys. Embeddings and ingestion stay on Ollama regardless.
+        var chat = ChatModelOptions.FromConfiguration(config);
+        services.AddOptions<ChatModelOptions>()
+            .Configure(o =>
+            {
+                var r = ChatModelOptions.FromConfiguration(config);
+                o.Provider = r.Provider;
+                o.BaseUrl = r.BaseUrl;
+                o.Model = r.Model;
+                o.ApiKey = r.ApiKey;
+                o.ContextTokens = r.ContextTokens;
+                o.InvalidProviderText = r.InvalidProviderText;
+            })
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<ChatModelOptions>, ChatModelOptionsValidator>();
+        var baseUrl = chat.BaseUrl;
         services.AddOptions<ChatPersonaOptions>()
             .BindConfiguration("Chat");
         services.AddSingleton<PersonaProvider>();
@@ -77,10 +99,12 @@ internal static class ChatExtensions
                     // The whole list: the backstop skips rule and lore pages itself but still reads them for the edition check.
                     return await lookup.FindMatchesAsync(q, null, t, oneWordHeadings: false);
                 };
-            return BuildChatClient(chatHttp, chatModel, config.GetValue("Ollama:ChatContextTokens", 12288), sampling,
+            var chatOptions = sp.GetRequiredService<IOptions<ChatModelOptions>>().Value;
+            return BuildChatClient(chatHttp, chatOptions.Model, chatOptions.ContextTokens, sampling,
                 sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(), namedEntityId,
                 sp.GetService<Microsoft.Extensions.Options.IOptions<Features.Retrieval.RetrievalOptions>>()?.Value.EntityWholeMaxChars ?? 14000,
-                config.GetSection("OpenTelemetry").Get<Infrastructure.OpenTelemetryOptions>()?.AiSensitiveData ?? false);
+                config.GetSection("OpenTelemetry").Get<Infrastructure.OpenTelemetryOptions>()?.AiSensitiveData ?? false,
+                chatOptions.Provider, chatOptions.ApiKey, chatOptions.BaseUrl);
         });
         // chat-query-router: pre-LLM tool-set narrowing. Options bind from "ChatQueryRouter"
         // (env overrides live; appsettings git-crypt-masked). ExemplarIndex is a singleton so the
@@ -125,10 +149,11 @@ internal static class ChatExtensions
         HttpClient http, string model, int contextTokens, ChatSampling? sampling = null,
         Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null,
         Func<string, CancellationToken, Task<IReadOnlyList<Features.Retrieval.Entities.NamedMatch>>>? namedEntityId = null, int entityMaxChars = 14000,
-        bool aiSensitiveData = false)
+        bool aiSensitiveData = false, ChatProvider provider = ChatProvider.Ollama, string? apiKey = null, string? baseUrl = null)
     {
         var s = sampling ?? new ChatSampling();
-        IChatClient inner = new OllamaApiClient(http, model);
+        var openAi = provider == ChatProvider.OpenAI;
+        IChatClient inner = openAi ? BuildOpenAiClient(http, model, apiKey, baseUrl ?? http.BaseAddress?.ToString()) : new OllamaApiClient(http, model);
         return inner.AsBuilder()
             // Outermost: FunctionInvokingChatClient invokes the functions in the options it receives, so pinning must
             // run before it for the pinned wrappers (not the raw tools) to be both offered and invoked on every round.
@@ -136,12 +161,17 @@ internal static class ChatExtensions
             .UseFunctionInvocation(loggerFactory, f => f.MaximumIterationsPerRequest = MaxToolRounds)
             .ConfigureOptions(o =>
             {
-                o.AddOllamaOption(OllamaOption.NumCtx, contextTokens);
-                o.AddOllamaOption(OllamaOption.MinP, 0f);
-                o.AddOllamaOption(OllamaOption.RepeatPenalty, s.RepeatPenalty);
+                // num_ctx, min_p, repeat_penalty and top_k are Ollama request options; an OpenAI-compatible server sizes
+                // its own context and has no such fields on /v1/chat/completions, so they are not sent there.
+                if (!openAi)
+                {
+                    o.AddOllamaOption(OllamaOption.NumCtx, contextTokens);
+                    o.AddOllamaOption(OllamaOption.MinP, 0f);
+                    o.AddOllamaOption(OllamaOption.RepeatPenalty, s.RepeatPenalty);
+                    o.TopK ??= s.TopK;
+                }
                 o.Temperature ??= s.Temperature;
                 o.TopP ??= s.TopP;
-                o.TopK ??= s.TopK;
                 o.Seed ??= s.Seed;
                 o.MaxOutputTokens ??= s.MaxOutputTokens;
             })
@@ -155,5 +185,19 @@ internal static class ChatExtensions
             // final request (sampling options, closing message) per model call.
             .UseAiTelemetry(loggerFactory, aiSensitiveData)
             .Build();
+    }
+
+    /// <summary>
+    /// A client for any OpenAI-compatible server: <c>{baseUrl}/v1/chat/completions</c> over the pooled factory client, so the
+    /// resilience pipeline and error-body logging apply. The key is optional (many local servers ignore it); it is never logged.
+    /// </summary>
+    internal static IChatClient BuildOpenAiClient(HttpClient http, string model, string? apiKey, string? baseUrl)
+    {
+        var root = (baseUrl ?? throw new InvalidOperationException("ChatModel:BaseUrl is required for the OpenAI provider.")).TrimEnd('/');
+        if (root.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)) root = root[..^3];
+        var client = new OpenAIClient(
+            new ApiKeyCredential(string.IsNullOrWhiteSpace(apiKey) ? "none" : apiKey),
+            new OpenAIClientOptions { Endpoint = new Uri(root + "/v1"), Transport = new HttpClientPipelineTransport(http) });
+        return client.GetChatClient(model).AsIChatClient();
     }
 }
