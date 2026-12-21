@@ -15,6 +15,8 @@
     {
         <p class="error" role="alert">@_message</p>
     }
+    @if (_total > 0 || !string.IsNullOrWhiteSpace(_filter))
+    {
     <div class="enc-lib-bar">
         <input type="search" class="enc-lib-filter" aria-label="@EncounterLibraryRules.FilterLabel" placeholder="@EncounterLibraryRules.FilterLabel"
                maxlength="@EncounterLibraryRepository.MaxNameLength" value="@_filter" @oninput="OnFilterInput" />
@@ -24,6 +26,7 @@
             <button type="button" class="btn btn--ghost" disabled="@(_busy || _page * EncounterLibraryRepository.PageSize >= _total)" @onclick="NextAsync">@EncounterLibraryRules.NextText</button>
         </span>
     </div>
+    }
     @if (_items.Count == 0)
     {
         <p class="muted enc-lib-empty">@(string.IsNullOrWhiteSpace(_filter) ? EncounterLibraryRules.LibraryEmpty : EncounterLibraryRules.NoMatch)</p>

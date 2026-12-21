@@ -59,7 +59,7 @@ button { font-family: var(--font-body); }
 .btn.btn--ghost:hover:not(:disabled) { filter:none; background:rgba(139,124,246,.22); border-color:var(--arcane); color:#fff; }
 .btn.btn--danger:hover:not(:disabled) { filter:none; background:rgba(229,72,77,.22); border-color:var(--hp); color:#fff; }
 
-input[type=text], input[type=number], input[type=password], input[type=email], input:not([type]), select, textarea {
+input[type=text], input[type=number], input[type=password], input[type=email], input[type=search], input:not([type]), select, textarea {
   font-family:var(--font-body); font-size:var(--fs-sm); color:var(--text);
   background:var(--surface-2); border:1px solid var(--border); border-radius:var(--r-sm);
   padding:8px 10px; }
@@ -2397,14 +2397,16 @@ polyline.quality-line { fill: none; }
 
 /* ---- Encounter builder: tabs, manual monster picker, chosen list, live rating, advisor ---- */
 .scratch-tabs { flex: none; display: flex; gap: var(--s1); border-bottom: 1px solid var(--border); }
-.scratch-tab { min-height: 40px; padding: 0 var(--s4); background: transparent; border: 1px solid transparent; border-bottom: 0; border-radius: var(--r-md) var(--r-md) 0 0; color: var(--muted); font-weight: 600; cursor: pointer; box-shadow: none; }
+.scratch-tab { min-height: 44px; padding: 0 var(--s5); font-size: var(--fs-md); background: transparent; border: 1px solid transparent; border-bottom: 0; border-radius: var(--r-md) var(--r-md) 0 0; color: var(--muted); font-weight: 600; cursor: pointer; box-shadow: none; }
 .scratch-tab:hover { color: var(--text); }
 .scratch-tab.active { background: var(--surface); border-color: var(--border); color: var(--ember); }
 .scratch-tabpanel { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .scratch-tabpanel[hidden] { display: none; }
 .scratch-layout--build { flex: 1 1 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
 .scratch-layout--build .scratch-card { min-height: 0; overflow: auto; }
-#panel-library .scratch-library { flex: 1 1 0; max-width: 60rem; }
+#panel-library .scratch-library { flex: 0 1 auto; max-height: 100%; width: 100%; max-width: 72rem; }
+.enc-lib-filter { min-height: 40px; }
+.enc-lib-empty { margin: var(--s4) 0; padding: var(--s5); text-align: center; border: 1px dashed var(--border); border-radius: var(--r-md); }
 .encounter-panel { display: flex; flex-direction: column; gap: var(--s3); }
 .monster-picker { display: flex; flex-direction: column; gap: var(--s1); }
 .monster-picker .enc-field { width: 100%; }
