@@ -117,6 +117,7 @@ public sealed class CharacterSheet : IJsonOnDeserialized
 
     void IJsonOnDeserialized.OnDeserialized()
     {
+        Classes ??= []; // a file may say "Classes": null
         // Tolerant migration: legacy single-class snapshots have flat "Class"/"Level" and no "Classes".
         // Back-fill a one-entry list, only when Classes is empty AND a flat class name was present.
         if (Classes.Count == 0 && !string.IsNullOrWhiteSpace(_legacyClass))

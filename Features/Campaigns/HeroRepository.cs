@@ -49,6 +49,9 @@ public sealed class HeroRepository(
         return hero;
     }
 
+    /// <summary>True when <paramref name="userId"/> is the user this request or circuit runs as.</summary>
+    public bool IsSessionUser(long userId) => access.IsSessionUser(userId);
+
     /// <summary>The snapshots of a hero owned by <paramref name="userId"/>; empty for another user's hero.</summary>
     public async Task<List<HeroSnapshotMeta>> GetSnapshotsAsync(long userId, long heroId)
     {

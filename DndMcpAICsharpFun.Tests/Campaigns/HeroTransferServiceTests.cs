@@ -119,4 +119,15 @@ public sealed class HeroTransferServiceTests(PostgresFixture pg) : IAsyncLifetim
         using (pg.Session.RunAsUser(CampaignAccessWorld.PlayerId))
             (await Service().ExportAsync(CampaignAccessWorld.PlayerId, pip)).Should().NotBeNull();
     }
+
+    [Fact]
+    public async Task Export_for_a_user_who_is_not_the_session_user_is_null()
+    {
+        var a = await _users.CreateAsync("a", TestContext.Current.CancellationToken);
+        var b = await _users.CreateAsync("b", TestContext.Current.CancellationToken);
+        using var _ = pg.Session.RunAsUser(a);
+        var heroId = await _heroes.CreatePracticeAsync(a, "Mine", DndVersion.Edition2014, Sheet());
+        (await Service().ExportAsync(b, heroId)).Should().BeNull();
+        (await Service().ExportAsync(a, heroId)).Should().NotBeNull();
+    }
 }

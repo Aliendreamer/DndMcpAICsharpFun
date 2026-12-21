@@ -139,4 +139,91 @@ public sealed class HeroJsonTests
     [InlineData(41)]
     public void Armor_class_out_of_range_is_refused(int ac) =>
         Read(File(f => f["sheet"]!["ArmorClass"] = ac)).Error.Should().Be(HeroJson.ArmorClassError);
+
+    [Fact] public void Null_literal_file_is_refused() =>
+        HeroJson.Read("null").Error.Should().Be(HeroJson.WrongFormatError);
+
+    [Fact] public void Null_sheet_is_refused() =>
+        Read(File(f => f["sheet"] = null)).Error.Should().Be(HeroJson.SheetMissingError);
+
+    [Fact]
+    public void Null_classes_gives_a_message_not_an_exception()
+    {
+        var read = Read(File(f => f["sheet"]!["Classes"] = null));
+        read.Error.Should().Be(HeroJson.LevelError);
+    }
+
+    [Fact]
+    public void Huge_class_levels_do_not_overflow()
+    {
+        var o = File(f =>
+        {
+            var classes = f["sheet"]!["Classes"]!.AsArray();
+            classes[0]!["Level"] = int.MaxValue;
+            classes.Add(new JsonObject { ["Class"] = "Fighter", ["Level"] = int.MaxValue, ["Subclass"] = "" });
+        });
+        Read(o).Error.Should().Be(HeroJson.LevelError);
+    }
+
+    [Fact]
+    public void Null_list_becomes_empty_and_null_string_becomes_blank()
+    {
+        var read = Read(File(f => { f["sheet"]!["SpellsKnown"] = null; f["sheet"]!["Race"] = null; f["sheet"]!["WornArmor"] = null; f["sheet"]!["ResolvedChoices"] = null; }));
+        read.Error.Should().BeNull();
+        read.Sheet!.SpellsKnown.Should().BeEmpty();
+        read.Sheet.Race.Should().Be("");
+        read.Sheet.WornArmor.Should().NotBeNull();
+        read.Sheet.ResolvedChoices.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Null_list_element_is_refused() =>
+        Read(File(f => f["sheet"]!["Equipment"] = new JsonArray("Rope", null))).Error
+            .Should().Be(HeroJson.BrokenListError + "Equipment");
+
+    [Fact]
+    public void Null_map_value_is_refused() =>
+        Read(File(f => f["sheet"]!["ResolvedChoices"] = new JsonObject { ["a"] = null })).Error
+            .Should().Be(HeroJson.BrokenListError + "ResolvedChoices");
+
+    [Fact]
+    public void Null_feature_in_list_and_null_class_name_are_handled()
+    {
+        Read(File(f => f["sheet"]!["Features"] = new JsonArray((JsonNode?)null))).Error.Should().Be(HeroJson.BrokenListError + "Features");
+        var ok = Read(File(f => f["sheet"]!["Classes"]![0]!["Class"] = null));
+        ok.Error.Should().BeNull();
+        ok.Sheet!.Classes[0].Class.Should().Be("");
+    }
+
+    [Theory]
+    [InlineData("SpellSlots", 8, 1)]
+    [InlineData("UsedSpellSlots", 9, 100)]
+    [InlineData("SpellSlotAdjustment", 9, -100)]
+    [InlineData("SpellSlots", 9, -1)]
+    public void Bad_slot_arrays_are_refused(string prop, int length, int value)
+    {
+        var arr = new JsonArray();
+        for (var i = 0; i < length; i++) arr.Add(value);
+        Read(File(f => f["sheet"]![prop] = arr)).Error.Should().Be(HeroJson.SlotsError);
+    }
+
+    [Fact]
+    public void Null_slot_array_is_refused() =>
+        Read(File(f => f["sheet"]!["SpellSlots"] = null)).Error.Should().Be(HeroJson.SlotsError);
+
+    [Fact]
+    public void Negative_adjustments_are_allowed()
+    {
+        var arr = new JsonArray(-3, 0, 0, 0, 0, 0, 0, 0, 99);
+        Read(File(f => f["sheet"]!["SpellSlotAdjustment"] = arr)).Error.Should().BeNull();
+    }
+
+    [Fact]
+    public void Size_limit_counts_utf8_bytes()
+    {
+        // Under the limit in characters, over it in bytes.
+        var text = new string('é', HeroJson.MaxFileBytes / 2 + 1);
+        text.Length.Should().BeLessThan(HeroJson.MaxFileBytes);
+        HeroJson.Read(text).Error.Should().Be(HeroJson.TooBigError);
+    }
 }

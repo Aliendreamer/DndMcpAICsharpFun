@@ -18,6 +18,7 @@ public sealed class HeroTransferService(HeroRepository heroes)
 
     public async Task<HeroExport?> ExportAsync(long userId, long heroId)
     {
+        if (!heroes.IsSessionUser(userId)) return null;
         var found = await heroes.GetForUserAsync(heroId, userId);
         if (found is not { } f || f.Hero.LatestSnapshot is not { } snapshot) return null;
         return new HeroExport(Slug(f.Hero.Name) + FileSuffix, HeroJson.Write(f.Hero.Name, f.Edition, snapshot.Sheet));

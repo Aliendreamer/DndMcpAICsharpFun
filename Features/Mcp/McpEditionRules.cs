@@ -43,6 +43,9 @@ public sealed class McpEditionRules(CampaignRepository campaigns, HeroRepository
         "plan_downtime",
     };
 
+    public const string Edition2014Text = "2014";
+    public const string Edition2024Text = "2024";
+
     /// <summary>Only JSON strings "2014" / "2024"; never numbers and never enum names.</summary>
     public static bool TryParse(JsonElement? value, out DndVersion edition, out string? error)
     {
@@ -58,8 +61,8 @@ public sealed class McpEditionRules(CampaignRepository campaigns, HeroRepository
         {
             switch (v.GetString())
             {
-                case "2014": edition = DndVersion.Edition2014; return true;
-                case "2024": edition = DndVersion.Edition2024; return true;
+                case Edition2014Text: edition = DndVersion.Edition2014; return true;
+                case Edition2024Text: edition = DndVersion.Edition2024; return true;
             }
         }
 
