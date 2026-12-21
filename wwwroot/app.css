@@ -2410,7 +2410,9 @@ polyline.quality-line { fill: none; }
 .encounter-panel { display: flex; flex-direction: column; gap: var(--s3); }
 .monster-picker { display: flex; flex-direction: column; gap: var(--s1); }
 .monster-picker .enc-field { width: 100%; }
-.monster-picker-input { width: 100%; min-height: 40px; }
+.monster-picker-input { width: 100%; min-height: 40px; padding-right: 2.25rem; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23e6e6f0' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.85rem center; }
 .monster-picker-list { list-style: none; margin: 0; padding: 0; max-height: 14rem; overflow-y: auto; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); }
 .monster-option { padding: var(--s1) var(--s2); font-size: var(--fs-sm); cursor: pointer; }
 .monster-option.active { background: rgba(139,124,246,.25); color: #fff; }
