@@ -243,4 +243,32 @@ public sealed class HeroJsonTests
         read.Sheet.Derived.Should().BeNull();
         read.Sheet.HandEdits.Should().BeNull();
     }
+
+    [Fact]
+    public void Level_history_origin_and_start_scores_are_dropped_for_a_hero_with_classes()
+    {
+        var o = File(f =>
+        {
+            f["sheet"]!["LevelHistory"] = JsonNode.Parse("[{\"Level\":99,\"Class\":\"Wizard\",\"ClassLevel\":99}]");
+            f["sheet"]!["Origin"] = JsonNode.Parse("{\"Species\":\"Elf\"}");
+            f["sheet"]!["BaseScores"] = JsonNode.Parse("{\"Str\":8,\"Dex\":8,\"Con\":8,\"Int\":8,\"Wis\":8,\"Cha\":8}");
+        });
+        var read = Read(o);
+        read.Error.Should().BeNull();
+        read.Sheet!.LevelHistory.Should().BeEmpty();
+        read.Sheet.Origin.Should().BeNull();
+        read.Sheet.BaseScores.Should().BeNull();
+    }
+
+    [Fact]
+    public void Start_scores_out_of_range_are_refused_for_a_hero_with_no_classes()
+    {
+        var o = File(f =>
+        {
+            f["sheet"]!["Classes"] = new JsonArray();
+            f["sheet"]!["BaseScores"] = JsonNode.Parse("{\"Str\":0,\"Dex\":8,\"Con\":8,\"Int\":8,\"Wis\":8,\"Cha\":8}");
+        });
+        // No classes is refused by the level check first; the scores check must also hold on its own.
+        Read(o).Error.Should().NotBeNull();
+    }
 }

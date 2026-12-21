@@ -86,6 +86,10 @@ public static class HeroJson
             sheet.Baseline = null;
             sheet.HandEdits = null;
             sheet.Derived = null;
+            sheet.LevelHistory = [];
+            // With classes but no history, a kept origin or starting scores would make the replay rebuild the hero from
+            // level 0 and wipe its classes; without them the hero levels up from its sheet like one made before histories.
+            if (sheet.Classes.Count > 0) { sheet.Origin = null; sheet.BaseScores = null; }
             return new HeroImport(name, edition, sheet, null);
         }
         catch (JsonException) { return Refuse(NotJsonError); }
@@ -101,6 +105,8 @@ public static class HeroJson
         if (s.Level is < MinLevel or > MaxLevel) return LevelError;
         int[] scores = [s.Strength, s.Dexterity, s.Constitution, s.Intelligence, s.Wisdom, s.Charisma];
         if (scores.Any(v => v is < MinAbility or > MaxAbility)) return AbilityError;
+        if (s.BaseScores is { } b && new[] { b.Str, b.Dex, b.Con, b.Int, b.Wis, b.Cha }.Any(v => v is < MinAbility or > MaxAbility))
+            return AbilityError;
         if (s.MaxHitPoints < MinMaxHitPoints) return HitPointsError;
         if (s.ArmorClass is < MinArmorClass or > MaxArmorClass) return ArmorClassError;
         if (!SlotsOk(s.SpellSlots, 0) || !SlotsOk(s.UsedSpellSlots, 0) || !SlotsOk(s.SpellSlotAdjustment, -MaxSlots))
