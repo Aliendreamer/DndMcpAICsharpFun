@@ -1437,7 +1437,8 @@ public sealed class DndChatServiceTests : IDisposable
 
         tool.JsonSchema.TryGetProperty("properties", out var props);
         props.TryGetProperty("userId", out _).Should().BeFalse();
-        props.TryGetProperty("campaignId", out _).Should().BeFalse();
+        props.TryGetProperty("setting", out _).Should().BeTrue();   // optional setting lore (roadmap 43)
+        props.TryGetProperty("campaignId", out _).Should().BeTrue();
 
         var result = await tool.InvokeAsync(
             ToArgs(new { concept = "a shifty dockworker", archetype = "Spy", maxCr = (double?)null }),
@@ -1458,7 +1459,7 @@ public sealed class DndChatServiceTests : IDisposable
         var tool = client.LastOptions!.Tools!.OfType<AIFunction>().Single(t => t.Name == "generate_npc_party");
 
         tool.JsonSchema.TryGetProperty("properties", out var props);
-        props.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("theme");
+        props.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("theme", "setting", "campaignId");
         props.TryGetProperty("theme", out var themeSchema).Should().BeTrue();
         themeSchema.GetProperty("type").GetString().Should().Be("string");
         props.TryGetProperty("userId", out _).Should().BeFalse();
@@ -1501,6 +1502,10 @@ public sealed class DndChatServiceTests : IDisposable
         ["ask_setting_lore", "campaignId"],
         ["ask_rules", "ruleTopics"],
         ["generate_npc", "maxCr"],
+        ["generate_npc", "setting"],
+        ["generate_npc", "campaignId"],
+        ["generate_npc_party", "setting"],
+        ["generate_npc_party", "campaignId"],
         ["recommend_build", "targetLevel"],
     ];
 
@@ -2043,8 +2048,8 @@ public sealed class DndChatServiceTests : IDisposable
         string[] Params(string n) => tools[n].JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToArray();
 
         Params("calculate_crafting").Should().BeEquivalentTo("marketValue", "rarity", "crafters");
-        Params("generate_npc").Should().BeEquivalentTo("concept", "archetype", "maxCr");
-        Params("generate_npc_party").Should().BeEquivalentTo("theme");
+        Params("generate_npc").Should().BeEquivalentTo("concept", "archetype", "maxCr", "setting", "campaignId");
+        Params("generate_npc_party").Should().BeEquivalentTo("theme", "setting", "campaignId");
         Params("recommend_build").Should().BeEquivalentTo("className", "concept", "targetLevel");
         Params("multiclass_prerequisites").Should().BeEquivalentTo("heroSnapshotId", "targetClass");
     }

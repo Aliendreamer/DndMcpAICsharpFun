@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.Encounters;      // MonsterCr
+using DndMcpAICsharpFun.Features.Lore;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 
 namespace DndMcpAICsharpFun.Features.Npc;
@@ -14,8 +15,47 @@ namespace DndMcpAICsharpFun.Features.Npc;
 /// a miss (or a CR over maxCr) yields the not-in-corpus flag + the archetype menu. Not ownership-gated;
 /// does NOT call an LLM — the persona invents the flavour around the returned numbers.
 /// </summary>
-public sealed class NpcGenerationService(IEntityRetrievalService retrieval)
+public sealed class NpcGenerationService(IEntityRetrievalService retrieval, SettingLoreService? lore = null)
 {
+    /// <summary>Like <see cref="GenerateAsync"/>, plus cited setting passages when a setting or campaign is given.</summary>
+    public async Task<GeneratedNpc> GenerateWithSettingAsync(
+        long userId, string? setting, long? campaignId,
+        string concept, string archetype, double? maxCr, DndVersion edition, CancellationToken ct)
+    {
+        var npc = await GenerateAsync(concept, archetype, maxCr, edition, ct);
+        var passages = await FetchLoreAsync(userId, setting, campaignId,
+            $"names, peoples, factions and places for {concept}", ct);
+        return passages is null ? npc : npc with { SettingLore = passages };
+    }
+
+    /// <summary>Like <see cref="GeneratePartyAsync"/>, plus cited setting passages (fetched once for the party).</summary>
+    public async Task<GeneratedNpcParty> GeneratePartyWithSettingAsync(
+        long userId, string? setting, long? campaignId, string theme, DndVersion edition, CancellationToken ct)
+    {
+        var party = await GeneratePartyAsync(theme, edition, ct);
+        var passages = await FetchLoreAsync(userId, setting, campaignId,
+            $"names, peoples, factions and places for {theme}", ct);
+        return passages is null ? party : party with { SettingLore = passages };
+    }
+
+    // Same access rule as ask_setting_lore: a campaign the caller can't use falls back to the books alone.
+    private async Task<SettingLoreResult?> FetchLoreAsync(
+        long userId, string? setting, long? campaignId, string question, CancellationToken ct)
+    {
+        if (lore is null || (string.IsNullOrWhiteSpace(setting) && campaignId is null))
+            return null;
+        if (campaignId is not { } id)
+            return await lore.AskAsync(setting, question, ct);
+        try
+        {
+            return await lore.AskForUserAsync(userId, id, question, version: null, ct);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return await lore.AskAsync(setting, question, ct);
+        }
+    }
+
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
     /// <summary>The edition's Monster Manual book key (mm14 "MM", mm24 "XMM"): an exact-name match

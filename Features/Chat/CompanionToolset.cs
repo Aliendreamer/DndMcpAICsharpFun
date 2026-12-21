@@ -348,8 +348,10 @@ public sealed class CompanionToolset(
                 "campaign or character."));
 
         toolList.Add(AIFunctionFactory.Create(
-            (string concept, string archetype, double? maxCr = null, CancellationToken toolCt = default) =>
-                npcGenerationService.GenerateAsync(concept, archetype, maxCr, edition, toolCt),
+            (string concept, string archetype, double? maxCr = null, string? setting = null,
+                long? campaignId = null, CancellationToken toolCt = default) =>
+                npcGenerationService.GenerateWithSettingAsync(
+                    uid, setting, campaignId, concept, archetype, maxCr, edition, toolCt),
             name: "generate_npc",
             description: "Generate an NPC for a scene from a concept (e.g. 'a shifty Sharn dockworker'). " +
                 "YOU pick the stat-block archetype that best fits the concept and pass it as archetype " +
@@ -359,18 +361,25 @@ public sealed class CompanionToolset(
                 "from the returned block and CITE it (source book) — NEVER invent stat numbers. If the " +
                 "result says the archetype is not in the corpus (archetypeInCorpus false), pick a different " +
                 "one from availableArchetypes and call again. Optional maxCr caps the archetype's power. " +
+                "Pass setting (e.g. Eberron) or a campaignId of a campaign the user runs or plays in — never make " +
+                "one up — to also get cited setting passages: take the NPC's name style, ties and hook from them " +
+                "and cite each; never invent world lore. " +
                 "Not tied to any campaign or character."));
 
         toolList.Add(AIFunctionFactory.Create(
-            (string theme, CancellationToken toolCt) =>
-                npcGenerationService.GeneratePartyAsync(theme, edition, toolCt),
+            (string theme, string? setting = null, long? campaignId = null, CancellationToken toolCt = default) =>
+                npcGenerationService.GeneratePartyWithSettingAsync(
+                    uid, setting, campaignId, theme, edition, toolCt),
             name: "generate_npc_party",
             description: "Generate a themed CAST of NPCs for a scene from a single theme string (e.g. " +
                 "'a Sharn heist crew', 'a temple cult', 'the city watch'). Returns an ENSEMBLE — a leader plus " +
                 "supporting members — each anchored to a REAL Monster stat block (CR/HP/abilities + rendered " +
                 "block). Compose each member's name, personality, and hook to fit the theme, but take ALL " +
                 "mechanical stats from the returned blocks and CITE them (source book); NEVER invent stat " +
-                "numbers. If a member says archetypeInCorpus false, drop or replace it. Not tied to any " +
+                "numbers. If a member says archetypeInCorpus false, drop or replace it. " +
+                "Pass setting (e.g. Eberron) or a campaignId of a campaign the user runs or plays in — never make " +
+                "one up — to also get cited setting passages: take the names, ties and hooks from them " +
+                "and cite each; never invent world lore. Not tied to any " +
                 "campaign or character."));
 
         toolList.Add(AIFunctionFactory.Create(
