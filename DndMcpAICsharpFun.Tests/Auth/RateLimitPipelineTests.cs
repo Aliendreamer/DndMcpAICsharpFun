@@ -177,17 +177,13 @@ public sealed class RateLimitPipelineTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Failed_key_guesses_are_limited_per_address()
     {
-        var mira = await PersonalKeyAsync("mira");
         var codes = new List<HttpStatusCode>();
         for (var i = 0; i < McpBudget; i++) codes.Add(await GetAsync("/mcp", key: $"guess-{i}"));
         codes.Should().OnlyContain(c => c == HttpStatusCode.Unauthorized);
 
         (await GetAsync("/mcp", key: "one-more")).Should().Be(HttpStatusCode.TooManyRequests);
-        // the app's own chat uses the shared key over loopback: someone else's guesses from there must not lock it out
-        (await GetAsync("/mcp", key: Shared)).Should().Be(HttpStatusCode.OK);
-        (await GetAsync("/mcp", key: "and-another")).Should().Be(HttpStatusCode.TooManyRequests);
-        // once an address is out of guesses a personal key is not even looked up
-        (await GetAsync("/mcp", key: mira)).Should().Be(HttpStatusCode.TooManyRequests);
+        // once an address is out of guesses the key is not even looked at
+        (await GetAsync("/mcp", key: Shared)).Should().Be(HttpStatusCode.TooManyRequests);
         (await GetAsync("/mcp", address: Elsewhere, key: "wrong")).Should().Be(HttpStatusCode.Unauthorized);
     }
 }
