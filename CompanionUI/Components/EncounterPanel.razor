@@ -102,6 +102,19 @@
         </label>
     </div>
 
+    @if (BudgetBands() is { Count: > 0 } budget)
+    {
+        <div class="encounter-budget" aria-label="Party budget">
+            <p class="encounter-budget-title">Party budget <span class="muted">(XP where each band starts · the strongest CR that fits as 1, 2 or 4 monsters)</span></p>
+            <ul class="encounter-budget-list">
+                @foreach (var b in budget)
+                {
+                    <li class="encounter-budget-band @(b.Band == _difficulty ? "target" : "")"><strong>@BandName(b.Band)</strong> <span class="budget-xp">@PartyBudgetGuide.XpText(b.Xp) XP</span> <span class="muted">@string.Join(" · ", b.Examples.Select(e => e.Text))</span></li>
+                }
+            </ul>
+        </div>
+    }
+
     <MonsterPicker Monsters="Filtered()" Loading="_catalogLoading" OnPick="AddMonsterAsync" />
     @if (_catalogError is not null)
     {
@@ -403,6 +416,17 @@
         if (m.AverageHp > 0) line += $" · HP {m.AverageHp}";
         return line;
     }
+
+    private IReadOnlyList<BudgetBand> BudgetBands()
+    {
+        try { return PartyBudgetGuide.For(EffectiveParty, EffectiveEdition); }
+        catch (ArgumentOutOfRangeException) { return []; }
+    }
+
+    // 2024 names its bands Low, Moderate and High.
+    private string BandName(Difficulty band) => EffectiveEdition == DndVersion.Edition2024
+        ? band switch { Difficulty.Easy => "Low", Difficulty.Medium => "Moderate", Difficulty.Hard => "High", _ => band.ToString() }
+        : band.ToString();
 
     private LiveRating? Rating()
     {
