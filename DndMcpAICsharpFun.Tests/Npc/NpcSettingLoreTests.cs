@@ -97,7 +97,7 @@ public sealed class NpcSettingLoreTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(1);
         long foreign;
         using (pg.Session.RunAsUser(2))
-            foreign = await _campaigns.CreateAsync(2, "Other", "d", setting: "Eberron");
+            foreign = await _campaigns.CreateAsync(2, "Other", "d", setting: "Ravenloft");
         var rag = Rag();
         var svc = new NpcGenerationService(EchoSearch(), new SettingLoreService(_campaigns, rag));
 
@@ -106,7 +106,30 @@ public sealed class NpcSettingLoreTests(PostgresFixture pg) : IAsyncLifetime
 
         npc.SettingLore.Should().NotBeNull();
         npc.SettingLore!.Passages.Should().HaveCount(1);
-        await rag.Received(1).SearchAsync(Arg.Any<RetrievalQuery>(), Arg.Any<CancellationToken>());
+        // The passed setting's books were used; nothing of the foreign campaign (Ravenloft) was read.
+        await rag.Received(1).SearchAsync(
+            Arg.Is<RetrievalQuery>(q => q.SourceKeys != null
+                && q.SourceKeys.Contains("ERLW") && !q.SourceKeys.Contains("VRGR")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Owned_campaign_without_a_setting_argument_uses_the_campaigns_setting()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var own = await _campaigns.CreateAsync(1, "Mine", "d", setting: "Ravenloft");
+        var rag = Rag();
+        var svc = new NpcGenerationService(EchoSearch(), new SettingLoreService(_campaigns, rag));
+
+        var npc = await svc.GenerateWithSettingAsync(1, null, own, "a dockworker", "Spy", null,
+            DndVersion.Edition2014, CancellationToken.None);
+
+        npc.SettingLore.Should().NotBeNull();
+        npc.SettingLore!.Setting.Should().Be("Ravenloft");
+        await rag.Received(1).SearchAsync(
+            Arg.Is<RetrievalQuery>(q => q.SourceKeys != null
+                && q.SourceKeys.Contains("VRGR") && !q.SourceKeys.Contains("ERLW")),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
