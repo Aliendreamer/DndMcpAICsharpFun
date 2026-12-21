@@ -5,16 +5,38 @@ using DndMcpAICsharpFun.Features.Dice;
 
 namespace DndMcpAICsharpFun.Features.Encounters;
 
-/// <summary>One round of a simulated fight: its number and what happened, in order.</summary>
-public sealed record SimulatedRound(int Number, IReadOnlyList<string> Events)
+/// <summary>One attack in a simulated fight: the d20, the total to-hit (with Bless), the target's AC, the damage and the
+/// target's HP after it.</summary>
+public sealed record SimulatedAttack(
+    string Actor, bool ActorIsHero, string Target, int D20, int Bless, int ToHit, int TargetAc, bool Hit, bool Crit,
+    int Damage, int TargetHp, int TargetMaxHp)
 {
+    public int Total => D20 + ToHit + Bless;
+    public bool Downed => Hit && TargetHp == 0;
+
+    public string Text => !Hit
+        ? $"{Actor} misses {Target}"
+        : $"{Actor} {(Crit ? "crits" : "hits")} {Target} for {Damage} ({Target} {TargetHp}/{TargetMaxHp}){(Downed ? $", {Target} is down" : "")}";
+}
+
+/// <summary>One combatant's place in the initiative order: the d20 plus the modifier.</summary>
+public sealed record SimulatedInitiative(string Name, bool IsHero, int D20, int Modifier)
+{
+    public int Total => D20 + Modifier;
+}
+
+/// <summary>One round of a simulated fight: its number and every attack, in initiative order.</summary>
+public sealed record SimulatedRound(int Number, IReadOnlyList<SimulatedAttack> Attacks)
+{
+    public IReadOnlyList<string> Events => [.. Attacks.Select(a => a.Text)];
     public string Text => $"Round {Number} — {string.Join(" · ", Events)}";
 }
 
 /// <summary>A simulated fight: the rounds, the one-line result, whether the round cap ended it, who won (null: nobody yet, or
 /// nothing could be played) and the heroes that went down.</summary>
 public sealed record FightSimulation(
-    IReadOnlyList<SimulatedRound> Rounds, string Summary, bool Capped, bool? PartyWon = null, IReadOnlyList<string>? HeroesDown = null);
+    IReadOnlyList<SimulatedRound> Rounds, string Summary, bool Capped, bool? PartyWon = null, IReadOnlyList<string>? HeroesDown = null,
+    IReadOnlyList<SimulatedInitiative>? Initiative = null);
 
 /// <summary>Many simulated fights of the same encounter: how often each side won, the average length of a party win and how
 /// often each hero went down (each as a share of <see cref="Runs"/>).</summary>
@@ -72,6 +94,7 @@ public static partial class FightSimulator
         public bool Blessed { get; } = blessed;
         public IReadOnlyList<Swing> Swings { get; } = swings;
         public int Roll { get; set; }
+        public int RollD20 { get; set; }
         public int DownRound { get; set; }
         public bool Standing => Hp > 0;
     }
@@ -102,7 +125,11 @@ public static partial class FightSimulator
         if (heroes.Count == 0) return new FightSimulation([], "No hero has a readable weapon attack, HP and AC to play: " + string.Join(", ", left), false);
 
         List<Unit> all = [.. heroes, .. monsters];
-        foreach (var u in all) u.Roll = rng.Next(1, D20 + 1) + u.Init;
+        foreach (var u in all)
+        {
+            u.RollD20 = rng.Next(1, D20 + 1);
+            u.Roll = u.RollD20 + u.Init;
+        }
         // Highest first; on a tie the order they were listed in (heroes first).
         var order = all.Select((u, i) => (u, i)).OrderByDescending(x => x.u.Roll).ThenBy(x => x.i).Select(x => x.u).ToList();
 
@@ -111,7 +138,7 @@ public static partial class FightSimulator
         while (heroes.Any(h => h.Standing) && monsters.Any(m => m.Standing) && round < MaxRounds)
         {
             round++;
-            var events = new List<string>();
+            var events = new List<SimulatedAttack>();
             foreach (var actor in order)
             {
                 if (!actor.Standing) continue;
@@ -129,7 +156,8 @@ public static partial class FightSimulator
         var capped = heroes.Any(h => h.Standing) && monsters.Any(m => m.Standing);
         bool? partyWon = capped ? null : heroes.Any(h => h.Standing);
         return new FightSimulation(rounds, Summary(round, capped, heroes, monsters, left), capped, partyWon,
-            [.. heroes.Where(h => h.DownRound > 0).Select(h => h.Name)]);
+            [.. heroes.Where(h => h.DownRound > 0).Select(h => h.Name)],
+            [.. order.Select(u => new SimulatedInitiative(u.Name, u.Hero, u.RollD20, u.Init))]);
     }
 
     /// <summary>Plays the same encounter <paramref name="runs"/> times; null when nothing can be played.</summary>
@@ -153,23 +181,18 @@ public static partial class FightSimulator
             wins.Count == 0 ? null : wins.Average(w => (double)w.Rounds.Count), downs);
     }
 
-    private static string Attack(Unit actor, Swing swing, Unit target, int round, IRandomSource rng)
+    private static SimulatedAttack Attack(Unit actor, Swing swing, Unit target, int round, IRandomSource rng)
     {
         var d20 = rng.Next(1, D20 + 1);
         var bless = actor.Blessed ? rng.Next(1, BlessDie + 1) : 0;
         var crit = d20 == D20;
         var hit = d20 != 1 && (crit || d20 + swing.ToHit + bless >= target.Ac);
-        if (!hit) return $"{actor.Name} misses {target.Name}";
+        if (!hit) return new SimulatedAttack(actor.Name, actor.Hero, target.Name, d20, bless, swing.ToHit, target.Ac, false, false, 0, target.Hp, target.MaxHp);
 
         var damage = Math.Max(0, swing.Dice is { } dice ? Roll(dice, crit, rng) : (int)Math.Round(swing.Average * (crit ? 2 : 1), MidpointRounding.AwayFromZero));
         target.Hp = Math.Max(0, target.Hp - damage);
-        var text = $"{actor.Name} {(crit ? "crits" : "hits")} {target.Name} for {damage} ({target.Name} {target.Hp}/{target.MaxHp})";
-        if (target.Hp == 0)
-        {
-            target.DownRound = round;
-            text += $", {target.Name} is down";
-        }
-        return text;
+        if (target.Hp == 0) target.DownRound = round;
+        return new SimulatedAttack(actor.Name, actor.Hero, target.Name, d20, bless, swing.ToHit, target.Ac, true, crit, damage, target.Hp, target.MaxHp);
     }
 
     /// <summary>Rolls "1d8+3 + 1d6"; a critical hit rolls every damage die twice.</summary>

@@ -265,12 +265,53 @@
                         <p class="encounter-sim-summary"><strong>@sim.Summary</strong></p>
                         @if (sim.Rounds.Count > 0)
                         {
-                            <ol class="encounter-sim-log" aria-label="Simulated fight, round by round">
-                                @foreach (var sr in sim.Rounds)
-                                {
-                                    <li @key="sr.Number">@sr.Text</li>
-                                }
-                            </ol>
+                            <button type="button" class="btn btn--ghost encounter-sim-open" @onclick="() => _simOpen = true">Show the fight (@sim.Rounds.Count @(sim.Rounds.Count == 1 ? "round" : "rounds"))</button>
+                        }
+                        @if (_simOpen && sim.Rounds.Count > 0)
+                        {
+                            <div class="spell-backdrop" @onclick="() => _simOpen = false" @onkeydown="SimKey">
+                                <div class="spell-dialog sim-dialog" role="dialog" aria-modal="true" aria-labelledby="sim-title" tabindex="-1" @onclick:stopPropagation="true">
+                                    <div class="spell-dialog-head">
+                                        <h3 id="sim-title">Simulated fight</h3>
+                                        <button type="button" class="spell-close" aria-label="Close" @onclick="() => _simOpen = false">×</button>
+                                    </div>
+                                    <p class="sim-result"><strong>@sim.Summary</strong></p>
+                                    @if (sim.Initiative is { Count: > 0 } init)
+                                    {
+                                        <h4 class="sim-h">Initiative</h4>
+                                        <ol class="sim-init">
+                                            @foreach (var c in init)
+                                            {
+                                                <li class="@(c.IsHero ? "sim-hero" : "sim-foe")"><span class="sim-name">@c.Name</span> <span class="sim-num">@c.Total</span> <span class="muted">(d20 @c.D20 @Signed(c.Modifier))</span></li>
+                                            }
+                                        </ol>
+                                    }
+                                    <div class="encounter-sim-log" aria-label="Simulated fight, round by round">
+                                        @foreach (var sr in sim.Rounds)
+                                        {
+                                            <section class="sim-round" @key="sr.Number">
+                                                <h4 class="sim-h">Round @sr.Number</h4>
+                                                <table class="sim-table">
+                                                    <thead><tr><th>Attacker</th><th>Target</th><th>Roll</th><th>vs AC</th><th>Result</th><th>Target HP</th></tr></thead>
+                                                    <tbody>
+                                                        @foreach (var a in sr.Attacks)
+                                                        {
+                                                            <tr class="@(a.ActorIsHero ? "sim-hero" : "sim-foe") @(a.Downed ? "sim-down" : "")">
+                                                                <td class="sim-name">@a.Actor</td>
+                                                                <td>@a.Target</td>
+                                                                <td class="sim-num" title="@RollTitle(a)">@RollText(a)</td>
+                                                                <td class="sim-num">@a.TargetAc</td>
+                                                                <td class="@(a.Hit ? "sim-hit" : "sim-miss")">@ResultText(a)</td>
+                                                                <td class="sim-num">@a.TargetHp/@a.TargetMaxHp@(a.Downed ? " · down" : "")</td>
+                                                            </tr>
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            </section>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
                         }
                     }
                 </div>
@@ -478,6 +519,26 @@
 
     private string SimulationKey() =>
         string.Join('|', _lines.Select(l => $"{l.Id}x{l.Count}")) + "/" + string.Join(',', EffectiveParty) + "/" + string.Join(',', ShownEntries.Select(e => $"{e.Hero.HeroId}{e.Blessed}"));
+
+    private bool _simOpen;
+
+    private static string Signed(int n) => n >= 0 ? $"+ {n}" : $"− {-n}";
+
+    private static string RollTitle(SimulatedAttack a) => $"d20 {a.D20} {Signed(a.ToHit)}" + (a.Bless > 0 ? $" + Bless {a.Bless}" : "");
+
+    private static string RollText(SimulatedAttack a) => a.D20 switch
+    {
+        20 => "nat 20",
+        1 => "nat 1",
+        _ => a.Total.ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    private static string ResultText(SimulatedAttack a) => !a.Hit ? "Miss" : $"{(a.Crit ? "Crit" : "Hit")} {a.Damage}";
+
+    private void SimKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") _simOpen = false;
+    }
 
     private void Simulate()
     {

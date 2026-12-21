@@ -226,12 +226,17 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find("button.encounter-simulate").Click();
 
         cut.Find(".encounter-sim-summary").TextContent.Should().MatchRegex("wins in round|Still going");
-        cut.FindAll(".encounter-sim-log li").Should().NotBeEmpty();
+        cut.FindAll(".encounter-sim-log").Should().BeEmpty("the rounds open in a popup");
+        cut.Find("button.encounter-sim-open").Click();
+        cut.Find(".sim-dialog .sim-init li").Should().NotBeNull();
+        cut.FindAll(".sim-dialog .sim-table tbody tr").Should().NotBeEmpty();
+        cut.Find(".sim-dialog .spell-close").Click();
+        cut.FindAll(".sim-dialog").Should().BeEmpty();
         cut.Find("button.encounter-simulate").TextContent.Should().Contain("Simulate again");
 
         cut.Find("button.enc-count-up").Click();
 
-        cut.FindAll(".encounter-sim-log").Should().BeEmpty("the monsters changed since it was played");
+        cut.FindAll("button.encounter-sim-open").Should().BeEmpty("the monsters changed since it was played");
     }
 
     private static string[] MonsterNames(IRenderedComponent<EncounterPanel> cut) =>

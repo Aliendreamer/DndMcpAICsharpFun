@@ -2458,6 +2458,22 @@ polyline.quality-line { fill: none; }
 .encounter-sim-buttons .btn { min-height: 34px; padding: 0 var(--s3); font-size: var(--fs-sm); }
 .encounter-sim-odds { margin-top: var(--s1) !important; }
 .encounter-sim-log { margin: var(--s1, 4px) 0 0; padding-left: 0; list-style: none; max-height: 9rem; overflow-y: auto; font-size: var(--fs-sm); display: flex; flex-direction: column; gap: var(--s1, 4px); }
+.encounter-sim-open { min-height: 30px; padding: 0 var(--s3); font-size: var(--fs-sm); margin-top: var(--s1); }
+.sim-dialog { max-width: 900px; max-height: 85vh; }
+.sim-dialog .encounter-sim-log { max-height: none; overflow: visible; display: block; }
+.sim-result { margin: var(--s2) 0; }
+.sim-h { margin: var(--s3) 0 var(--s1); font-size: var(--fs-md); color: var(--ember); }
+.sim-init { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: var(--fs-sm); }
+.sim-init li { padding: 2px var(--s2); border: 1px solid var(--border); border-radius: var(--r-pill); }
+.sim-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.sim-table th { text-align: left; font-weight: 600; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 4px var(--s2); border-bottom: 1px solid var(--border); }
+.sim-table td { padding: 4px var(--s2); border-bottom: 1px solid rgba(255,255,255,.05); }
+.sim-num { font-variant-numeric: tabular-nums; font-family: var(--font-data); }
+.sim-hero .sim-name { color: #9fd4ff; }
+.sim-foe .sim-name { color: #ffb38a; }
+.sim-hit { color: var(--text); font-weight: 600; }
+.sim-miss { color: var(--muted); }
+.sim-down td { background: rgba(229,72,77,.12); }
 .encounter-estimate-notes { max-height: 4.5em; overflow-y: auto; }
 .enc-advisor { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--border); border-radius: var(--r-md); }
 .enc-advisor-title { margin: 0; font-size: var(--fs-md, 1rem); }
