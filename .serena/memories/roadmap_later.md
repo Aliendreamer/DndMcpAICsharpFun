@@ -135,6 +135,14 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     offload), whether it speaks the API the chat uses (MEAI IChatClient over Ollama today; an OpenAI-compatible endpoint
     would need a client swap), tool-calling support, compose/PCC wiring, and GPU fit on the 8 GB shared card. Same eval
     gate as above; warn before any GPU run.
+    RECON 2026-12-21 (web search, unverified self-reported numbers; owner to confirm which ones they meant):
+    GPU here = RTX 5070 Laptop (Blackwell), 8 GB. Candidates: (a) Strata — https://stratallm.org/ , MIT, MoE expert
+    offload across VRAM/RAM/NVMe with expert prefetch, claims 12-18 tok/s on a 125B MoE; (b) Basalt for Blackwell —
+    https://hoangyell.com/basalt-blackwell-inference-explained/ (repo jesdga95/basalt): hot experts in VRAM, cold in
+    pinned RAM then SSD — matches this card; (c) Basalt by goodmai — https://github.com/goodmai/basalt — Mac/MLX only,
+    NOT usable here. Open questions for the brainstorm: does (a)/(b) expose an OpenAI-compatible API with tool calls
+    (the chat uses MEAI IChatClient over Ollama), does it run in Docker on WSL2 with the CUDA toolkit we have, and which
+    Qwen MoE fits 8 GB VRAM + RAM.
 
 8. ✅ DONE 2026-12-13 — Bastion planner and campaign Bastion turns, dmg24 basic facilities from 5etools (archive: openspec/changes/archive/2026-12-13-bastions)
 
