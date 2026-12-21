@@ -1,0 +1,378 @@
+using System.Security.Claims;
+
+using AwesomeAssertions;
+
+using Bunit;
+using Bunit.TestDoubles;
+
+using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Bastions;
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Members;
+using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Dice;
+using DndMcpAICsharpFun.Features.Encounters;
+using DndMcpAICsharpFun.Features.Retrieval.Entities;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
+using DndMcpAICsharpFun.Tests.Combat.Live;
+using DndMcpAICsharpFun.Tests.Persistence;
+
+using Microsoft.AspNetCore.Components;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+using NSubstitute;
+
+using ZiggyCreatures.Caching.Fusion;
+
+using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
+
+using CampaignsPage = DndMcpAICsharpFun.CompanionUI.Pages.Campaigns.Campaigns;
+
+namespace DndMcpAICsharpFun.Tests.Components;
+
+/// <summary>
+/// The campaign pages (members, invites, Game table) rendered over the real repositories, services and row-level security:
+/// which panels and buttons each role gets.
+/// </summary>
+[Collection("postgres")]
+public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private static CancellationToken Ct => Xunit.TestContext.Current.CancellationToken;
+
+    private readonly BunitContext _ctx = new();
+    private readonly FusionCache _cache = new(new FusionCacheOptions());
+    private readonly Combat.Live.RecordingAnnouncer _live = new();
+    private FightHarness? _fight;
+
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        _ctx.Dispose(); // the page goes first, then the fight and the cache it talks to
+        if (_fight is not null) await _fight.DisposeAsync();
+        _cache.Dispose();
+    }
+
+    private void SignIn(long user)
+    {
+        var auth = _ctx.AddAuthorization();
+        auth.SetAuthorized($"user{user}");
+        auth.SetClaims(new Claim(ClaimTypes.NameIdentifier, user.ToString()));
+    }
+
+    private void RegisterRepositories()
+    {
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ctx.Services.AddLogging();
+        var db = new TestDb(pg);
+        var campaigns = new CampaignRepository(db, TimeProvider.System, pg.Gate, pg.Session, null, _live);
+        var heroes = new HeroRepository(db, TimeProvider.System, pg.Gate);
+        _ctx.Services.AddSingleton(campaigns);
+        _ctx.Services.AddSingleton(heroes);
+        _ctx.Services.AddSingleton(new NoteRepository(db, TimeProvider.System));
+        _ctx.Services.AddSingleton(pg.Gate);
+        _ctx.Services.AddSingleton(new CampaignMemberService(db, pg.Gate, _live));
+        _ctx.Services.AddSingleton(TimeProvider.System);
+        _ctx.Services.AddSingleton(pg.Session);
+        // The Bastions tab is only there for a 2024 campaign with Bastions; these worlds are 2014, so the service is never called.
+        _ctx.Services.AddSingleton(new BastionService(null!, null!, null!, null!, TimeProvider.System, null!));
+    }
+
+    private static string[] Tabs(IRenderedComponent<CampaignDetail> cut) =>
+        [.. cut.FindAll("button.page-tab").Select(t => t.TextContent.Trim())];
+
+    private IRenderedComponent<CampaignDetail> RenderDetail(long campaign, long user)
+    {
+        SignIn(user);
+        RegisterRepositories();
+        var cut = _ctx.Render<CampaignDetail>(p => p.Add(c => c.Id, campaign));
+        cut.WaitForAssertion(() => cut.Find(".campaign-detail"), TimeSpan.FromSeconds(10));
+        return cut;
+    }
+
+    private static void OpenMembers(IRenderedComponent<CampaignDetail> cut)
+    {
+        cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.MembersTab).Click();
+        cut.WaitForAssertion(() => cut.Find(".members-tab"), TimeSpan.FromSeconds(10));
+    }
+
+    private static AngleSharp.Dom.IElement MemberRow(IRenderedComponent<CampaignDetail> cut, string roleLabel) =>
+        cut.FindAll("li.member-row").Single(r => r.QuerySelector(".role-chip")!.TextContent.Trim() == roleLabel);
+
+    /// <summary>The invite list names the campaign's owner, so their account has to exist.</summary>
+    private async Task SeedOwnerAccountAsync()
+    {
+        await using var db = pg.NewContext();
+        db.Users.Add(new User(OwnerId, "Gale"));
+        await db.SaveChangesAsync(Ct);
+    }
+
+    private async Task<CampaignRole> RoleOfAsync(long campaign, long user)
+    {
+        await using var db = pg.NewContext();
+        return await db.CampaignMembers.Where(m => m.CampaignId == campaign && m.UserId == user).Select(m => m.Role).SingleAsync(Ct);
+    }
+
+    private async Task<MembershipStatus?> StatusOfAsync(long campaign, long user)
+    {
+        await using var db = pg.NewContext();
+        return await db.CampaignMembers.Where(m => m.CampaignId == campaign && m.UserId == user)
+            .Select(m => (MembershipStatus?)m.Status).SingleOrDefaultAsync(Ct);
+    }
+
+    // ---- campaign members ----
+
+    [Fact]
+    public async Task The_owner_sees_the_invite_form_and_every_member_with_role_and_remove_controls_except_their_own_row()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = RenderDetail(c, OwnerId);
+        OpenMembers(cut);
+
+        cut.FindAll(".invite-form input[type=email]").Should().ContainSingle();
+        cut.FindAll(".invite-form button").Should().ContainSingle(b => b.TextContent == "Invite");
+        cut.FindAll("li.member-row").Should().HaveCount(4);
+        MemberRow(cut, "Owner").QuerySelectorAll("select, button").Should().BeEmpty();
+        foreach (var role in new[] { "Co-DM", "Player", "Viewer" })
+        {
+            var row = MemberRow(cut, role);
+            row.QuerySelectorAll("select").Should().ContainSingle();
+            row.QuerySelectorAll("button").Should().ContainSingle(b => b.TextContent == "Remove");
+        }
+    }
+
+    [Fact]
+    public async Task The_owner_changing_a_role_saves_it()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId);
+        OpenMembers(cut);
+
+        MemberRow(cut, "Player").QuerySelector("select")!.Change(nameof(CampaignRole.Viewer));
+
+        // The list is read again after the save: the Player row is gone and the former Player is a second Viewer.
+        cut.WaitForAssertion(() => cut.FindAll("li.member-row .role-chip").Count(r => r.TextContent.Trim() == "Viewer").Should().Be(2), TimeSpan.FromSeconds(10));
+        (await RoleOfAsync(c, PlayerId)).Should().Be(CampaignRole.Viewer);
+    }
+
+    [Fact]
+    public async Task The_owner_removing_a_member_asks_first_and_then_removes_them()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId);
+        OpenMembers(cut);
+
+        MemberRow(cut, "Viewer").QuerySelectorAll("button").Single(b => b.TextContent == "Remove").Click();
+        cut.WaitForAssertion(() => MemberRow(cut, "Viewer").QuerySelectorAll("button").Should().Contain(b => b.TextContent == "Confirm remove"), TimeSpan.FromSeconds(10));
+        (await StatusOfAsync(c, ViewerId)).Should().Be(MembershipStatus.Accepted, "nothing is removed before the question is answered");
+
+        MemberRow(cut, "Viewer").QuerySelectorAll("button").Single(b => b.TextContent == "Confirm remove").Click();
+
+        cut.WaitForAssertion(() => cut.FindAll("li.member-row").Should().HaveCount(3), TimeSpan.FromSeconds(10));
+        (await StatusOfAsync(c, ViewerId)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_co_dm_sees_the_member_list_but_has_no_way_to_change_it()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(CoDmId);
+
+        var cut = RenderDetail(c, CoDmId);
+        OpenMembers(cut);
+
+        cut.FindAll("li.member-row").Should().HaveCount(4);
+        cut.Find("ul.member-list").QuerySelectorAll("select, button").Should().BeEmpty();
+        cut.FindAll(".invite-form").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_archived_campaign_gives_the_owner_no_invite_form_and_no_member_controls()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: true);
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = RenderDetail(c, OwnerId);
+        OpenMembers(cut);
+
+        cut.FindAll("li.member-row").Should().HaveCount(4);
+        cut.FindAll(".invite-form").Should().BeEmpty();
+        cut.Find("ul.member-list").QuerySelectorAll("select, button").Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(PlayerId, false)]
+    [InlineData(ViewerId, false)]
+    [InlineData(StrangerId, true)]
+    public async Task A_player_a_viewer_and_a_public_visitor_have_no_members_tab(long who, bool isPublic)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic, archived: false);
+        using var user = pg.Session.RunAsUser(who);
+
+        var cut = RenderDetail(c, who);
+
+        Tabs(cut).Should().NotContain(CampaignDetailModel.MembersTab);
+        cut.FindAll("li.member-row").Should().BeEmpty();
+        cut.FindAll(".invite-form").Should().BeEmpty();
+    }
+
+    // ---- invites on the Campaigns page ----
+
+    private IRenderedComponent<CampaignsPage> RenderCampaigns(long user)
+    {
+        SignIn(user);
+        RegisterRepositories();
+        var cut = _ctx.Render<CampaignsPage>();
+        cut.WaitForAssertion(() => cut.Find(".campaigns-page .page-tabs"), TimeSpan.FromSeconds(10));
+        return cut;
+    }
+
+    [Fact]
+    public async Task An_invitee_sees_accept_and_decline_on_the_invites_tab_and_accepting_joins_the_campaign()
+    {
+        await SeedOwnerAccountAsync();
+        var c = await pg.CampaignAsync(OwnerId, "Dragon Heist");
+        await pg.MemberAsync(c, StrangerId, CampaignRole.Player, MembershipStatus.Invited);
+        using var user = pg.Session.RunAsUser(StrangerId);
+        var cut = RenderCampaigns(StrangerId);
+
+        cut.FindAll("button.page-tab").Single(t => t.TextContent.Contains(CampaignsPageModel.InvitesTab)).Click();
+
+        cut.WaitForAssertion(() => cut.Find(".campaign-card h3").TextContent.Should().Contain("Dragon Heist"), TimeSpan.FromSeconds(10));
+        cut.FindAll(".campaign-card-actions button").Select(b => b.TextContent.Trim()).Should().Equal("Accept", "Decline");
+
+        cut.FindAll(".campaign-card-actions button").Single(b => b.TextContent.Trim() == "Accept").Click();
+
+        cut.WaitForAssertion(() => cut.FindAll(".campaign-card").Should().BeEmpty(), TimeSpan.FromSeconds(10));
+        (await StatusOfAsync(c, StrangerId)).Should().Be(MembershipStatus.Accepted);
+    }
+
+    [Fact]
+    public async Task An_invitee_in_a_look_only_view_is_refused_and_the_invite_stays()
+    {
+        await SeedOwnerAccountAsync();
+        var c = await pg.CampaignAsync(OwnerId, "Dragon Heist");
+        await pg.MemberAsync(c, StrangerId, CampaignRole.Player, MembershipStatus.Invited);
+        using (pg.Session.RunAsUser(StrangerId, readOnly: true))
+        {
+            var cut = RenderCampaigns(StrangerId);
+            cut.FindAll("button.page-tab").Single(t => t.TextContent.Contains(CampaignsPageModel.InvitesTab)).Click();
+            cut.WaitForAssertion(() => cut.FindAll(".campaign-card").Should().ContainSingle(), TimeSpan.FromSeconds(10));
+
+            cut.FindAll(".campaign-card-actions button").Single(b => b.TextContent.Trim() == "Accept").Click();
+
+            // The Campaigns page model catches the refusal and says it as the page's notice (the bar is for refusals that reach the page).
+            cut.WaitForAssertion(() => cut.Find("div.campaigns-page > p.muted").TextContent.Should().Be(LookOnlyException.Text), TimeSpan.FromSeconds(10));
+        }
+        (await StatusOfAsync(c, StrangerId)).Should().Be(MembershipStatus.Invited);
+    }
+
+    // ---- the Game table ----
+
+    private sealed class NoMonsters : IEncounterMonsterSource
+    {
+        public Task<IReadOnlyList<MonsterRef>> FindAsync(
+            DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<MonsterRef>>([]);
+    }
+
+    private async Task<IRenderedComponent<CampaignTable>> RenderTableAsync(long campaign, long user)
+    {
+        var fight = _fight = await FightHarness.StartAsync(pg, campaign);
+        SignIn(user);
+        RegisterRepositories();
+        var db = new TestDb(pg);
+        var search = Substitute.For<IEntityRetrievalService>();
+        var assessor = new EncounterAssessor();
+        _ctx.Services.AddSingleton(fight.Service);
+        _ctx.Services.AddSingleton(fight.Rolls);
+        _ctx.Services.AddSingleton(new CombatRepository(db, TimeProvider.System, pg.Gate, null, pg.Session));
+        _ctx.Services.AddSingleton(new WeaponLookup(search, _cache));
+        _ctx.Services.AddSingleton(new HeroAuraRepository(db, _live));
+        _ctx.Services.AddSingleton(new CampaignLogRepository(db, TimeProvider.System, pg.Gate, null, pg.Session));
+        _ctx.Services.AddSingleton(sp => new EncounterDesignService(
+            assessor, new EncounterGenerator(new NoMonsters(), assessor), sp.GetRequiredService<HeroRepository>(),
+            sp.GetRequiredService<CampaignRepository>(), search));
+        var cut = _ctx.Render<CampaignTable>(p => p.Add(c => c.Id, campaign));
+        cut.WaitForAssertion(() => cut.Find(".campaign-table"), TimeSpan.FromSeconds(10));
+        return cut;
+    }
+
+    private static string[] TableTabs(IRenderedComponent<CampaignTable> cut) =>
+        [.. cut.FindAll("button.page-tab").Select(t => t.TextContent.Trim())];
+
+    [Theory]
+    [InlineData(OwnerId)]
+    [InlineData(CoDmId)]
+    public async Task The_game_table_gives_a_dm_the_tracker_the_encounter_builder_the_dice_and_the_log(long dm)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(dm);
+
+        var cut = await RenderTableAsync(c, dm);
+
+        TableTabs(cut).Should().Equal("Fight", "Dice", "Encounter", "Log");
+        cut.FindAll(".table-fight .initiative-tracker:not(.player-fight)").Should().ContainSingle();
+        cut.FindAll(".table-fight .player-fight").Should().BeEmpty();
+        cut.FindAll(".pane-encounter").Should().ContainSingle();
+        cut.FindAll(".pane-dice").Should().ContainSingle();
+        cut.FindAll(".pane-log").Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(PlayerId, false)]
+    [InlineData(ViewerId, false)]
+    [InlineData(StrangerId, true)]
+    public async Task The_game_table_gives_everyone_else_the_masked_fight_the_dice_and_the_log_but_no_dm_tools(long who, bool isPublic)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic, archived: false);
+        using var user = pg.Session.RunAsUser(who);
+
+        var cut = await RenderTableAsync(c, who);
+
+        TableTabs(cut).Should().Equal("Fight", "Dice", "Log");
+        cut.FindAll(".table-fight .player-fight").Should().ContainSingle();
+        cut.FindAll(".table-fight .initiative-tracker:not(.player-fight)").Should().BeEmpty();
+        cut.FindAll(".pane-encounter").Should().BeEmpty();
+        cut.FindAll(".pane-dice").Should().ContainSingle();
+        cut.FindAll(".pane-log").Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task An_archived_campaign_leaves_the_game_table_read_only_with_only_the_log()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: true);
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = await RenderTableAsync(c, OwnerId);
+
+        cut.Find("p.error").TextContent.Should().Be(CampaignDetailModel.ArchivedBanner);
+        TableTabs(cut).Should().Equal("Log");
+        cut.FindAll(".table-fight").Should().BeEmpty();
+        cut.FindAll(".pane-dice").Should().BeEmpty();
+        cut.FindAll(".pane-encounter").Should().BeEmpty();
+        cut.FindAll(".pane-log").Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_stranger_to_a_private_campaign_is_sent_back_to_the_campaigns_list()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(StrangerId);
+        _fight = await FightHarness.StartAsync(pg, c);
+        SignIn(StrangerId);
+        RegisterRepositories();
+
+        var cut = _ctx.Render<CampaignTable>(p => p.Add(x => x.Id, c));
+
+        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
+        cut.WaitForAssertion(() => nav.Uri.Should().EndWith("/campaigns"), TimeSpan.FromSeconds(10));
+        cut.FindAll(".campaign-table").Should().BeEmpty();
+    }
+}
