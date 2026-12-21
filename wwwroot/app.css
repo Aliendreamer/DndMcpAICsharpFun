@@ -2315,8 +2315,15 @@ polyline.quality-line { fill: none; }
 .dice-section .dice-picker { margin-top: 0; align-items: stretch; }
 .dice-section .dice-picker[aria-label="Pick dice"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--s2); }
 .die-pick { display: flex; align-items: stretch; gap: 2px; min-width: 0; }
-.die-pick button { flex: 0 0 auto; }
-.die-pick input { flex: 1 1 0; width: 0; min-width: 48px; min-height: 44px; text-align: center; font-family: var(--font-data); }
+.die-count { position: relative; flex: 1 1 0; min-width: 84px; display: flex; }
+.die-count input { flex: 1 1 auto; width: 0; min-height: 48px; padding-right: 30px; text-align: center; font-family: var(--font-data); font-size: 1.15em; font-weight: 700; -moz-appearance: textfield; appearance: textfield; }
+.die-count input::-webkit-outer-spin-button, .die-count input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.die-arrows { position: absolute; top: 3px; right: 3px; bottom: 3px; width: 24px; display: flex; flex-direction: column; gap: 2px; }
+.dice-picker .die-arrows button { flex: 1 1 0; min-height: 0; min-width: 0; padding: 0; box-shadow: none; border: 0; border-radius: var(--r-sm); background: var(--surface); color: var(--muted); font-size: 9px; line-height: 1; cursor: pointer; }
+.dice-picker .die-arrows button:hover:not(:disabled) { background: rgba(139,124,246,.25); color: #fff; }
+.dice-picker .die-arrows button:disabled { opacity: .3; cursor: not-allowed; }
+.die-pick .die-name { flex: 0 0 3.2em; align-self: center; font-family: var(--font-data); font-weight: 700; color: var(--text); }
+.die-pick--on .die-name { color: var(--ember); }
 .dice-section .dice-picker select, .dice-section .dice-field input, .dice-section .dice-field select { min-height: 44px; width: 100%; min-width: 0; }
 .dice-hero { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .dice-check, .aura-switch { display: flex; align-items: center; gap: 8px; min-height: 44px; }

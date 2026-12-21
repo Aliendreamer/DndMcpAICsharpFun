@@ -55,13 +55,18 @@
             @foreach (var size in DiceExpression.Dice)
             {
                 var s = size;
-                <div class="die-pick">
-                    <button type="button" aria-label="Add one d@(s), now @_state.Picker.Count(s)" aria-pressed="@(_state.Picker.Count(s) > 0 ? "true" : "false")"
-                            @onclick="() => _state.Picker.Add(s, 1)">d@(s)</button>
-                    <input @key="(s, _countEpoch)" type="number" min="0" max="@DicePool.MaxPerSize" inputmode="numeric" aria-label="Number of d@(s)"
-                           value="@_state.Picker.Count(s)" @onchange="e => SetCount(s, e)" />
-                    <button type="button" aria-label="Remove one d@(s)" disabled="@(_state.Picker.Count(s) == 0)"
-                            @onclick="() => _state.Picker.Add(s, -1)">−</button>
+                <div class="die-pick @(_state.Picker.Count(s) > 0 ? "die-pick--on" : "")">
+                    <span class="die-name" aria-hidden="true">d@(s)</span>
+                    <div class="die-count">
+                        <input @key="(s, _countEpoch)" type="number" min="0" max="@DicePool.MaxPerSize" inputmode="numeric" aria-label="Number of d@(s)"
+                               value="@_state.Picker.Count(s)" @onchange="e => SetCount(s, e)" />
+                        <div class="die-arrows">
+                            <button type="button" aria-label="Add one d@(s), now @_state.Picker.Count(s)" aria-pressed="@(_state.Picker.Count(s) > 0 ? "true" : "false")"
+                                    @onclick="() => _state.Picker.Add(s, 1)">▲</button>
+                            <button type="button" aria-label="Remove one d@(s)" disabled="@(_state.Picker.Count(s) == 0)"
+                                    @onclick="() => _state.Picker.Add(s, -1)">▼</button>
+                        </div>
+                    </div>
                 </div>
             }
         </div>
