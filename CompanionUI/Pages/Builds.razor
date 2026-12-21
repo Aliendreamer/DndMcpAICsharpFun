@@ -113,13 +113,13 @@
                 {
                     <div class="builds-row" @key="row">
                         <label>Level
-                            <input type="number" min="1" max="20" @bind="row.Level" />
+                            <span class="num-field"><input type="number" min="1" max="20" @bind="row.Level" /><NumberArrows /></span>
                         </label>
                         <label>Class
                             <input type="text" @bind="row.Class" @bind:event="oninput" />
                         </label>
                         <label>Class level
-                            <input type="number" min="1" max="20" @bind="row.ClassLevel" />
+                            <span class="num-field"><input type="number" min="1" max="20" @bind="row.ClassLevel" /><NumberArrows /></span>
                         </label>
                         <label class="builds-row-gains">Gains
                             <input type="text" @bind="row.Gains" @bind:event="oninput" />

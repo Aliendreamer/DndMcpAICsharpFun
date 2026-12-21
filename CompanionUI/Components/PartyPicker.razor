@@ -15,11 +15,11 @@
         <div class="encounter-party">
             <label class="enc-field">
                 Heroes
-                <input type="number" class="party-size" min="1" max="10" @bind="_size" @bind:event="oninput" @bind:after="EmitAsync" />
+                <span class="num-field"><input type="number" class="party-size" min="1" max="10" @bind="_size" @bind:event="oninput" @bind:after="EmitAsync" /><NumberArrows /></span>
             </label>
             <label class="enc-field">
                 Level
-                <input type="number" class="party-level" min="1" max="20" @bind="_level" @bind:event="oninput" @bind:after="EmitAsync" />
+                <span class="num-field"><input type="number" class="party-level" min="1" max="20" @bind="_level" @bind:event="oninput" @bind:after="EmitAsync" /><NumberArrows /></span>
             </label>
         </div>
     }

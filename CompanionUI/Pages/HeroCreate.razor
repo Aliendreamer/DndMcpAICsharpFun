@@ -175,7 +175,7 @@
                     {
                         var idx = i;
                         <label>@Abilities[idx]
-                            <input type="number" min="1" max="20" @bind="_scores[idx]" @bind:after="ReplanAsync" />
+                            <span class="num-field"><input type="number" min="1" max="20" @bind="_scores[idx]" @bind:after="ReplanAsync" /><NumberArrows /></span>
                         </label>
                     }
                 </div>

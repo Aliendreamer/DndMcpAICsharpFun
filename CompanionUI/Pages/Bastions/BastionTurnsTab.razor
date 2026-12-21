@@ -106,16 +106,16 @@
                                 }
                                 else if (option.CostGp is null)
                                 {
-                                    <label>GP <input type="number" min="0" aria-label="Gold to spend" disabled="@_busy" @bind="d.Gp" /></label>
+                                    <label>GP <span class="num-field"><input type="number" min="0" aria-label="Gold to spend" disabled="@_busy" @bind="d.Gp" /><NumberArrows Label="Gold to spend" /></span></label>
                                 }
                                 @if (MakesThings(option))
                                 {
                                     <label>Produces <input aria-label="Produces" disabled="@_busy" @bind="d.ProduceName" maxlength="80" /></label>
-                                    <label>Qty <input type="number" min="1" class="bastion-qty" aria-label="Quantity" disabled="@_busy" @bind="d.Quantity" /></label>
+                                    <label>Qty <span class="num-field"><input type="number" min="1" class="bastion-qty" aria-label="Quantity" disabled="@_busy" @bind="d.Quantity" /><NumberArrows Label="Quantity" /></span></label>
                                 }
                                 @if (option.Order == BastionOrder.Trade)
                                 {
-                                    <label>Gold earned <input type="number" min="0" aria-label="Gold earned" disabled="@_busy" @bind="d.GoldIn" /></label>
+                                    <label>Gold earned <span class="num-field"><input type="number" min="0" aria-label="Gold earned" disabled="@_busy" @bind="d.GoldIn" /><NumberArrows Label="Gold earned" /></span></label>
                                 }
                             </div>
                         }
@@ -192,7 +192,7 @@
             @if (CanAct)
             {
                 <div class="bastion-row">
-                    <label>Spend from Stores (GP) <input type="number" min="1" aria-label="GP to spend from the Stores" disabled="@_busy" @bind="_spend" /></label>
+                    <label>Spend from Stores (GP) <span class="num-field"><input type="number" min="1" aria-label="GP to spend from the Stores" disabled="@_busy" @bind="_spend" /><NumberArrows Label="GP to spend from the Stores" /></span></label>
                     <button type="button" disabled="@(_busy || _spend is null)" @onclick="SpendAsync">Spend</button>
                 </div>
                 <p class="muted">A hero's sheet has no gold, so spending takes the gold out of the Stores and notes it in History.</p>

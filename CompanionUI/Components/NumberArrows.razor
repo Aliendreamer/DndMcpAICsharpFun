@@ -1,0 +1,14 @@
+@* The ▲▼ pair of a number field (see wwwroot/num-field.js: one delegated click handler steps the input next to it and
+   raises input/change, so every Blazor binding sees it). Render it right after the <span class="num-field"><input type="number"><NumberArrows /></span> inside
+   <span class="num-field">. Keyboard users keep the arrow keys in the input, so the buttons stay out of the tab order. *@
+<span class="num-arrows" aria-hidden="false">
+    <button type="button" tabindex="-1" data-step="1" aria-label="@("Increase" + Suffix)">▲</button>
+    <button type="button" tabindex="-1" data-step="-1" aria-label="@("Decrease" + Suffix)">▼</button>
+</span>
+
+@code {
+    /// <summary>The field's name, appended to the button labels ("Increase Level").</summary>
+    [Parameter] public string? Label { get; set; }
+
+    private string Suffix => string.IsNullOrWhiteSpace(Label) ? "" : " " + Label;
+}

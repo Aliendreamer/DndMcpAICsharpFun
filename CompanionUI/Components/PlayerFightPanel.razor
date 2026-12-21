@@ -47,10 +47,10 @@
 
                     @if (f.CanSetInitiative)
                     {
-                        <input type="number" class="pf-init-input" placeholder="–" value="@f.Initiative"
+                        <span class="num-field num-field--compact"><input type="number" class="pf-init-input" placeholder="–" value="@f.Initiative"
                                aria-label="Initiative for @(f.Name)" disabled="@_busy"
                                @oninput="() => BeginTyping(fighter, PlayerField.Initiative)" @onblur="EndTypingAsync"
-                               @onchange="e => SetInitiativeAsync(fighter, e.Value?.ToString())" />
+                               @onchange="e => SetInitiativeAsync(fighter, e.Value?.ToString())" /><NumberArrows /></span>
                     }
                     else
                     {
@@ -111,10 +111,10 @@
                         <div class="pf-act">
                             @if (f.CanChangeHp)
                             {
-                                <input type="number" class="c-amount pf-amount" min="1" value="@AmountOf(f.Id)"
+                                <span class="num-field num-field--compact"><input type="number" class="c-amount pf-amount" min="1" value="@AmountOf(f.Id)"
                                        aria-label="Amount for @(f.Name)" disabled="@_busy"
                                        @oninput="() => BeginTyping(fighter, PlayerField.Amount)" @onblur="EndTypingAsync"
-                                       @onchange="e => SetAmountAsync(fighter, e.Value?.ToString())" />
+                                       @onchange="e => SetAmountAsync(fighter, e.Value?.ToString())" /><NumberArrows /></span>
                                 <button type="button" class="btn pf-btn" disabled="@_busy" aria-label="Hit @(f.Name)"
                                         @onclick="() => AdjustAsync(fighter, true)">Hit</button>
                                 <button type="button" class="btn pf-btn" disabled="@_busy" aria-label="Heal @(f.Name)"

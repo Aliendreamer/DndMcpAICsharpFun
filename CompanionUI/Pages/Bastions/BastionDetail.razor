@@ -198,7 +198,7 @@ else
                         @if (_editMode)
                         {
                             <div class="bastion-row">
-                                <label>Turn length (days) <input type="number" min="@BastionService.MinTurnDays" max="@BastionService.MaxTurnDays" aria-label="Turn length in days" @bind="ctx.Draft.TurnDays" /></label>
+                                <label>Turn length (days) <span class="num-field"><input type="number" min="@BastionService.MinTurnDays" max="@BastionService.MaxTurnDays" aria-label="Turn length in days" @bind="ctx.Draft.TurnDays" /><NumberArrows Label="Turn length in days" /></span></label>
                             </div>
                         }
                         @if (ctx.Draft.CampaignId is not null)

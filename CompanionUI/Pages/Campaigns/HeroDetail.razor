@@ -156,7 +156,7 @@ else
         @if (_editMode && _showSavePrompt)
         {
             <div class="save-prompt">
-                <label>Session # <input type="number" @bind="_sessionNumber" /></label>
+                <label>Session # <span class="num-field"><input type="number" @bind="_sessionNumber" /><NumberArrows /></span></label>
                 <label>Label <input @bind="_sessionLabel" placeholder="e.g. After Session 3" /></label>
                 @if (!string.IsNullOrEmpty(_saveError)) { <p class="error">@_saveError</p> }
                 <div class="save-prompt-buttons">
@@ -254,7 +254,7 @@ else
                                             <option value="@cls">@cls</option>
                                         }
                                     </select>
-                                    <input type="number" min="1" @bind="_editSheet.Classes[idx].Level" />
+                                    <span class="num-field"><input type="number" min="1" @bind="_editSheet.Classes[idx].Level" /><NumberArrows /></span>
                                     <input placeholder="Subclass" @bind="_editSheet.Classes[idx].Subclass" />
                                     <button type="button" @onclick="() => RemoveClass(idx)">Remove</button>
                                     @if (idx > 0)
@@ -304,7 +304,7 @@ else
                         }
                         else
                         {
-                            <label>XP <input type="number" @bind="_editSheet.ExperiencePoints" /></label>
+                            <label>XP <span class="num-field"><input type="number" @bind="_editSheet.ExperiencePoints" /><NumberArrows /></span></label>
                         }
                     </div>
                 }
@@ -366,12 +366,12 @@ else
                     else
                     {
                     <div class="ability-grid">
-                        <label>STR <input type="number" @bind="_editSheet.Strength" /></label>
-                        <label>DEX <input type="number" @bind="_editSheet.Dexterity" /></label>
-                        <label>CON <input type="number" @bind="_editSheet.Constitution" /></label>
-                        <label>INT <input type="number" @bind="_editSheet.Intelligence" /></label>
-                        <label>WIS <input type="number" @bind="_editSheet.Wisdom" /></label>
-                        <label>CHA <input type="number" @bind="_editSheet.Charisma" /></label>
+                        <label>STR <span class="num-field"><input type="number" @bind="_editSheet.Strength" /><NumberArrows /></span></label>
+                        <label>DEX <span class="num-field"><input type="number" @bind="_editSheet.Dexterity" /><NumberArrows /></span></label>
+                        <label>CON <span class="num-field"><input type="number" @bind="_editSheet.Constitution" /><NumberArrows /></span></label>
+                        <label>INT <span class="num-field"><input type="number" @bind="_editSheet.Intelligence" /><NumberArrows /></span></label>
+                        <label>WIS <span class="num-field"><input type="number" @bind="_editSheet.Wisdom" /><NumberArrows /></span></label>
+                        <label>CHA <span class="num-field"><input type="number" @bind="_editSheet.Charisma" /><NumberArrows /></span></label>
                     </div>
                     }
                 }
@@ -399,16 +399,16 @@ else
                         }
                         else
                         {
-                            <label>Max HP <input type="number" @bind="_editSheet.MaxHitPoints" /></label>
+                            <label>Max HP <span class="num-field"><input type="number" @bind="_editSheet.MaxHitPoints" /><NumberArrows /></span></label>
                         }
-                        <label>Current HP <input type="number" @bind="_editSheet.CurrentHitPoints" /></label>
+                        <label>Current HP <span class="num-field"><input type="number" @bind="_editSheet.CurrentHitPoints" /><NumberArrows /></span></label>
                         @if (BasicsManaged)
                         {
                             <div class="slot-box"><span class="muted">AC<InfoTip Label="@($"AC {CurrentAc}")" Text="@Breakdown.ArmorClassText(_editSheet)" /></span><b class="data">@CurrentAc</b></div>
                         }
                         else
                         {
-                            <label>AC <input type="number" @bind="_editSheet.ArmorClass" /></label>
+                            <label>AC <span class="num-field"><input type="number" @bind="_editSheet.ArmorClass" /><NumberArrows /></span></label>
                         }
                         <label>Armor
                             <select @bind="_editSheet.WornArmor.ArmorName">
@@ -422,7 +422,7 @@ else
                         <label class="checkbox-label">Shield <input type="checkbox" disabled="@(BasicsManaged && !_editSheet.WornArmor.Shield && !Breakdown.HasShield(_editSheet.Equipment))" @bind="_editSheet.WornArmor.Shield" /></label>
                         @if (!BasicsManaged)
                         {
-                            <label>Armor Magic Bonus <input type="number" @bind="_editSheet.WornArmor.MagicBonus" /></label>
+                            <label>Armor Magic Bonus <span class="num-field"><input type="number" @bind="_editSheet.WornArmor.MagicBonus" /><NumberArrows /></span></label>
                         }
                         @if (BasicsManaged)
                         {
@@ -431,8 +431,8 @@ else
                         }
                         else
                         {
-                            <label>Speed <input type="number" @bind="_editSheet.Speed" /></label>
-                            <label>Initiative <input type="number" @bind="_editSheet.Initiative" /></label>
+                            <label>Speed <span class="num-field"><input type="number" @bind="_editSheet.Speed" /><NumberArrows /></span></label>
+                            <label>Initiative <span class="num-field"><input type="number" @bind="_editSheet.Initiative" /><NumberArrows /></span></label>
                         }
                         <span class="prof-bonus-readout"><b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(_editSheet.Level) (auto, from level)</span>
                     </div>
@@ -479,8 +479,8 @@ else
                         {
                         <div class="edit-grid">
                             <label>Casting Ability <input @bind="_editSheet.SpellcastingAbility" /></label>
-                            <label>Save DC <input type="number" @bind="_editSheet.SpellSaveDC" /></label>
-                            <label>Attack Bonus <input type="number" @bind="_editSheet.SpellAttackBonus" /></label>
+                            <label>Save DC <span class="num-field"><input type="number" @bind="_editSheet.SpellSaveDC" /><NumberArrows /></span></label>
+                            <label>Attack Bonus <span class="num-field"><input type="number" @bind="_editSheet.SpellAttackBonus" /><NumberArrows /></span></label>
                         </div>
                         }
                         <div class="slot-grid">

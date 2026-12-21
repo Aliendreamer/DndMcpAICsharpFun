@@ -66,10 +66,10 @@
                 var canUp = idx > 0 && CombatantOrder.AreTied(c, ordered[idx - 1]);
                 var canDown = idx < ordered.Count - 1 && CombatantOrder.AreTied(c, ordered[idx + 1]);
                 <li class="@RowClass(isCurrent, isDown)" @key="c.Id">
-                    <input type="number" class="c-init" placeholder="–" value="@c.InitiativeRoll"
+                    <span class="num-field num-field--compact"><input type="number" class="c-init" placeholder="–" value="@c.InitiativeRoll"
                            aria-label="Initiative for @(c.Name)"
                            @oninput="BeginTyping" @onblur="EndTypingAsync"
-                           @onchange="e => SetInitiativeAsync(combatant, e.Value?.ToString())" />
+                           @onchange="e => SetInitiativeAsync(combatant, e.Value?.ToString())" /><NumberArrows /></span>
 
                     <div class="c-main">
                         <span class="c-name">@c.Name @if (c.Hidden) { <span class="badge c-hidden-tag">Hidden</span> }</span>
@@ -122,9 +122,9 @@
                     </div>
 
                     <div class="c-act">
-                        <input type="number" class="c-amount" min="1" value="@HpAmount(c)" aria-label="Amount for @(c.Name)"
+                        <span class="num-field num-field--compact"><input type="number" class="c-amount" min="1" value="@HpAmount(c)" aria-label="Amount for @(c.Name)"
                                @oninput="BeginTyping" @onblur="EndTypingAsync"
-                               @onchange="e => SetHpAmount(combatant, e.Value?.ToString())" />
+                               @onchange="e => SetHpAmount(combatant, e.Value?.ToString())" /><NumberArrows /></span>
                         <button type="button" class="btn c-act-btn" @onclick="() => AdjustHpAsync(combatant, -HpAmount(combatant))">Hit</button>
                         <button type="button" class="btn c-act-btn" @onclick="() => AdjustHpAsync(combatant, HpAmount(combatant))">Heal</button>
                         <button type="button" class="btn c-more-btn" aria-expanded="@(isOpen ? "true" : "false")"
@@ -139,11 +139,11 @@
                                 var cond = t.Condition;
                                 <span class="chip cond-chip">
                                     @cond
-                                    <input type="number" class="cond-rounds" min="1" placeholder="∞"
+                                    <span class="num-field num-field--compact"><input type="number" class="cond-rounds" min="1" placeholder="∞"
                                            aria-label="Rounds of @(cond) on @(c.Name)"
                                            value="@t.RoundsRemaining"
                                            @oninput="BeginTyping" @onblur="EndTypingAsync"
-                                           @onchange="e => SetConditionRoundsAsync(combatant, cond, e.Value?.ToString())" />
+                                           @onchange="e => SetConditionRoundsAsync(combatant, cond, e.Value?.ToString())" /><NumberArrows /></span>
                                     <button type="button" class="cond-remove" aria-label="Remove @(cond) from @(c.Name)"
                                             @onclick="() => ToggleConditionAsync(combatant, cond)">✕</button>
                                 </span>
@@ -156,9 +156,9 @@
                         <div class="c-more">
                             <label class="c-more-field">
                                 Max HP
-                                <input type="number" class="c-maxhp" value="@c.MaxHp"
+                                <span class="num-field"><input type="number" class="c-maxhp" value="@c.MaxHp"
                                        @oninput="BeginTyping" @onblur="EndTypingAsync"
-                                       @onchange="e => SetMaxHpAsync(combatant, e.Value?.ToString())" />
+                                       @onchange="e => SetMaxHpAsync(combatant, e.Value?.ToString())" /><NumberArrows /></span>
                             </label>
                             <label class="c-more-field c-more-name">
                                 Name for players
@@ -217,8 +217,8 @@
                         <div class="hp-review-row" @key="c.Id">
                             <span class="hp-review-name">@c.Name</span>
                             <span class="muted">now @c.CurrentHp</span>
-                            <input type="number" class="hp-review-input" aria-label="Approved HP for @(c.Name)"
-                                   value="@_review.HpFor(c)" @onchange="e => SetApprovedHp(reviewed, e.Value?.ToString())" />
+                            <span class="num-field"><input type="number" class="hp-review-input" aria-label="Approved HP for @(c.Name)"
+                                   value="@_review.HpFor(c)" @onchange="e => SetApprovedHp(reviewed, e.Value?.ToString())" /><NumberArrows /></span>
                         </div>
                     }
                 </div>
@@ -235,7 +235,7 @@
                 {
                     <div class="fight-add">
                         <input type="text" class="fight-add-name" maxlength="@FightRules.MaxPlayerNameLength" @bind="_manualName" @bind:event="oninput" @onblur="FlushLiveAsync" placeholder="Name" />
-                        <input type="number" class="fight-add-hp" @bind="_manualHp" @bind:event="oninput" placeholder="HP" aria-label="HP" />
+                        <span class="num-field"><input type="number" class="fight-add-hp" @bind="_manualHp" @bind:event="oninput" placeholder="HP" aria-label="HP" /><NumberArrows Label="HP" /></span>
                         <input type="text" class="fight-add-player-name" maxlength="@FightRules.MaxPlayerNameLength"
                                @bind="_manualPlayerName" @bind:event="oninput" placeholder="Name for players (optional)"
                                aria-label="Name for players (optional)" />

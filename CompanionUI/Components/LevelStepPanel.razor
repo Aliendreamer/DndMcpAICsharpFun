@@ -18,8 +18,8 @@
             </select>
             @if (rolled)
             {
-                <input type="number" min="1" max="@Plan.HitDie" aria-label="@($"Hit die roll, 1 to {Plan.HitDie}")" value="@rollText" disabled="@Disabled"
-                       @onchange="e => SetHpRoll(e.Value?.ToString())" />
+                <span class="num-field"><input type="number" min="1" max="@Plan.HitDie" aria-label="@($"Hit die roll, 1 to {Plan.HitDie}")" value="@rollText" disabled="@Disabled"
+                       @onchange="e => SetHpRoll(e.Value?.ToString())" /><NumberArrows /></span>
                 <span class="muted level-prereq">d@(Plan.HitDie): 1 to @Plan.HitDie</span>
             }
         </div>

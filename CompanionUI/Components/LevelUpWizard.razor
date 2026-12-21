@@ -29,7 +29,7 @@
         {
             <div class="levelup-wizard-controls">
                 <label>Take the hero to level
-                    <input type="number" min="@(_sheet.Level + 1)" max="@LevelUpEngine.MaxLevel" @bind="_target" disabled="@(Locked || _pending.Count > 0)" />
+                    <span class="num-field"><input type="number" min="@(_sheet.Level + 1)" max="@LevelUpEngine.MaxLevel" @bind="_target" disabled="@(Locked || _pending.Count > 0)" /><NumberArrows /></span>
                 </label>
             </div>
             @if (_targetError is not null)
@@ -192,8 +192,8 @@
                             </select>
                             @if (step.HpRoll is not null)
                             {
-                                <input type="number" min="1" aria-label="@($"Hit die roll of level {step.Level}")" value="@step.HpRoll" disabled="@Locked"
-                                       @onchange="e => ChangeHpRollAsync(step, e.Value?.ToString())" />
+                                <span class="num-field"><input type="number" min="1" aria-label="@($"Hit die roll of level {step.Level}")" value="@step.HpRoll" disabled="@Locked"
+                                       @onchange="e => ChangeHpRollAsync(step, e.Value?.ToString())" /><NumberArrows /></span>
                             }
                         }
                         else
