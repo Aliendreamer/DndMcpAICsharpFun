@@ -143,6 +143,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     NOT usable here. Open questions for the brainstorm: does (a)/(b) expose an OpenAI-compatible API with tool calls
     (the chat uses MEAI IChatClient over Ollama), does it run in Docker on WSL2 with the CUDA toolkit we have, and which
     Qwen MoE fits 8 GB VRAM + RAM.
+    OWNER 2026-12-21: try Strata (stratallm.org); GPU run allowed now.
 
 8. ✅ DONE 2026-12-13 — Bastion planner and campaign Bastion turns, dmg24 basic facilities from 5etools (archive: openspec/changes/archive/2026-12-13-bastions)
 
@@ -173,6 +174,7 @@ Start with a full brainstorm (likely ties in with 19 campaign members).
 21. LATER — LEARNING SOURCES (owner, 2026-12-12): add sites like https://rpgbot.net/2024-dnd/2024-dnd-meta/ and
     D&D Beyond as sources the app learns from (meta, builds, optimisation advice). Not scoped; brainstorm first
     (terms of use, what is stored — links/summaries vs text, how it reaches chat/search).
+    OWNER 2026-12-21: live web search only — store nothing; search_web looks rpgbot / D&D Beyond up when asked.
 
 22. 5ETOOLS BOOKS NOT IN THE CORPUS (owner list, 2026-12-06; sizes ≈ tokens of 5etools text):
     Forgotten Realms: Adventures in Faerûn (2025) 141k · The Book of Many Things 96k · Mythic Odysseys of Theros 91k (also
@@ -193,14 +195,19 @@ Start with a full brainstorm (likely ties in with 19 campaign members).
     (268-page fan-made DMs Guild book, ~348 stat blocks, unofficial, no 5etools data).
     First check every new PDF is the real book (page count, contents).
 23. UNREGISTERED PDFs IN books/ (owner, 2026-12-05): five PDFs sit in books/ but were never registered/ingested — Mythic Odysseys of Theros + Magic Items by Rarity (owner: "probably yes", likely worth registering + extracting; Theros 5etools key MOT), Player's Basic Rules + Dungeon Master's Basic Rules + System Reference Document (owner: "mostly noise" — overlap the PHB/DMG; decide, probably skip). Review each, then use the book-ingestion skill for the keepers. (Same day: 25 duplicate PDF copies + dead Marker caches deleted.)
+    OWNER 2026-12-21: register only Magic Items by Rarity; skip Basic Rules, SRD and both Theros files.
 
 24. Standalone desktop app — a separate desktop client (owner, 2026-11-08); brainstorm together with the mobile app (shared client? MAUI covers both).
+    OWNER 2026-12-21: later (with 25).
+
 25. Standalone mobile app — a separate mobile client for the companion (not just the responsive Blazor UI). Needs brainstorming: platform (.NET MAUI vs PWA vs native), offline needs, which features (chat, heroes, campaigns, review?), auth against this host.
 26. MCP OAUTH + MCP EVENTS (owner, 2026-12-05; LATER, after the personal-key parity work): (i) ✅ DONE as roadmap 3 (2026-12-08, MCP clients sign in through Keycloak, `/.well-known/oauth-protected-resource`); only (ii) is open — replace/augment personal MCP keys with the MCP spec's OAuth authorization flow (client opens a browser login); (ii) "MCP events" — owner pointed at https://github.com/dotnet/extensions. A 2026-12-05 check found NO MCP-events feature in that repo's README/src top level (not exhaustive: Libraries/ + Microsoft.Extensions.AI not opened); the C# MCP SDK (modelcontextprotocol/csharp-sdk) has ModelContextProtocol.Extensions.Tasks (long-running tool calls with status polling) and an identity-assertion auth grant. Confirm with the owner what "events" means (server→client notifications? Tasks?) before designing. RECON 2026-12-21: the likely match is the MCP Tasks extension (SEP-2663,
 https://modelcontextprotocol.io/seps/2663-tasks-extension), C# package `ModelContextProtocol.Extensions.Tasks`
 (`WithTasks()` on the server builder; tasks/get, tasks/update, tasks/cancel; server pushes `notifications/tasks`
 status updates). Needs MCP protocol 2026-07-28 = C# SDK v2+. Fit here: long tools (session prep, encounter builds,
 eval runs) could run as tasks with progress instead of blocking. Owner to confirm this is what "events" meant.
+    OWNER 2026-12-21: (ii) = the MCP Tasks extension; design it.
+
 27. ✅ DONE 2026-12-05 — every companion tool honours the edition; personal MCP keys give all 20 chat tools over MCP (archive: 2026-12-05-edition-aware-companion-tools, 2026-12-05-mcp-full-parity)
 
 28. ✅ DONE 2026-12-05 — guard only: extract-programmatic returns 409 when the canonical file exists unless ?force=true (archive: 2026-12-05-extract-programmatic-reextract-guard)
@@ -229,7 +236,7 @@ eval runs) could run as tasks with progress instead of blocking. Owner to confir
 tick boxes in the dice box (server-rolled, named in the result), and concentration per fighter in the running fight
 (replace asks first, save DC after damage, ends at 0 HP/incapacitated; players see it on player fighters only). (4) ✅ DONE 2026-12-21 (archive 2026-12-21-hero-json-export-import): Export/Import JSON on /heroes; imports become practice
 heroes, validated, without edit/level history. (3) ✅ DONE 2026-12-21 (archive 2026-12-21-spell-loadouts): named spell loadouts per hero (table + FORCE RLS,
-owner writes), active one marked prepared on the hero page. Still open: (5) Discord roll webhook (low). Skip the homebrew workshop.
+owner writes), active one marked prepared on the hero page. Still open: (5) Discord roll webhook — DROPPED by owner 2026-12-21. Skip the homebrew workshop.
 42. ✅ DONE 2026-12-21 — session prep from chat: ministral binds all 4 `prep_session` arguments; the router now offers the tool for "prep my next session" wording too (372877f7).
 43. ✅ DONE 2026-12-21 — NPC v2: `generate_npc`/`generate_npc_party` take optional `setting`/`campaignId` and return cited setting passages (same access rule as `ask_setting_lore`; `9de9163f`, `a74d51af`). Live chat check pending (app on ministral).
 
