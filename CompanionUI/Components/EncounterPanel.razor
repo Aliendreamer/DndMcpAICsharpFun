@@ -209,8 +209,8 @@
                             <option value="@GroupSize.Many">Many, weaker</option>
                         </select>
                     </label>
-                    <button type="button" class="btn enc-suggest" disabled="@(_advising || !CanSuggest)" @onclick="SuggestAsync">Suggest</button>
-                    <button type="button" class="btn enc-comment" disabled="@(_advising || !CanComment)" title="@(CanComment ? null : "Add a monster to get a comment")" @onclick="CommentAsync">Comment</button>
+                    <button type="button" class="btn btn--primary enc-suggest" disabled="@(_advising || !CanSuggest)" @onclick="SuggestAsync">Suggest</button>
+                    <button type="button" class="btn btn--ghost enc-comment" disabled="@(_advising || !CanComment)" title="@(CanComment ? null : "Add a monster to get a comment")" @onclick="CommentAsync">Comment</button>
                 </div>
                 @if (_advising)
                 {
