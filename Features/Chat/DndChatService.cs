@@ -75,12 +75,6 @@ public sealed class DndChatService(
 
     public List<ChatMessage> History { get; } = [];
 
-    /// <summary>
-    /// Populate <see cref="History"/> from the signed-in user's persisted chat turns,
-    /// so the conversation is replayed when the page is (re)opened. No-op if already loaded
-    /// or if there is no authenticated user. Caps replay to the most recent turns to bound
-    /// the LLM context window.
-    /// </summary>
     private const string Greeting = "Hello, adventurer! Ask me anything about D&D rules, spells, monsters, and lore.";
 
     /// <summary>Opens an empty conversation on screen; the greeting is never saved.</summary>
@@ -108,6 +102,12 @@ public sealed class DndChatService(
         return History.Count;
     }
 
+    /// <summary>
+    /// Populate <see cref="History"/> from the signed-in user's persisted chat turns,
+    /// so the conversation is replayed when the page is (re)opened. No-op if already loaded
+    /// or if there is no authenticated user. Caps replay to the most recent turns to bound
+    /// the LLM context window.
+    /// </summary>
     public async Task LoadHistoryAsync(int maxTurns = 40)
     {
         if (History.Count > 0) return;
