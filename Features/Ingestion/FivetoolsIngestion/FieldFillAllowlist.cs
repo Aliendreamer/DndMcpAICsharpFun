@@ -49,6 +49,10 @@ public static class FieldFillAllowlist
         // The fighting-style codes a class takes ("FS:F"), read by the level-up engine.
         "optionalfeatureProgression");
 
+    /// <summary>The only field filled onto a <c>programmatic</c> Monster: its environments, which the encounter
+    /// builder uses to keep a fight to one terrain.</summary>
+    private static readonly IReadOnlySet<string> MonsterProgrammaticFields = Set("environment");
+
     public static IReadOnlySet<string>? For(EntityType type) => Map.TryGetValue(type, out var s) ? s : null;
 
     /// <summary>The allowlist for a programmatic entity of <paramref name="type"/>: the progression subset for
@@ -57,6 +61,8 @@ public static class FieldFillAllowlist
     public static IReadOnlySet<string>? ForProgrammatic(EntityType type) =>
         type is EntityType.Class or EntityType.Subclass && Map.TryGetValue(type, out var s)
             ? s.Where(ProgressionSubset.Contains).ToFrozenSet()
+            : type == EntityType.Monster
+                ? MonsterProgrammaticFields // only the terrain; trait/sense/language tags would change embeddings and search
             : type is EntityType.Race or EntityType.Subrace or EntityType.Background or EntityType.Feat or EntityType.Lore or EntityType.MagicItem
                 ? For(type)
                 : null;

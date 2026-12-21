@@ -75,7 +75,7 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
             var initMod = MonsterDex.TryReadModifier(fields, out var m) ? m : 0;
             MonsterHp.TryRead(fields, out var avgHp, out var hpFormula);
             int? ac = MonsterAc.TryRead(fields, out var acValue) ? acValue : null;
-            monsters.Add(new MonsterRef(id, name, cr, xp, initMod, avgHp, hpFormula, ac));
+            monsters.Add(new MonsterRef(id, name, cr, xp, initMod, avgHp, hpFormula, ac, MonsterEnvironments.Read(fields)));
         }
 
         return monsters;
@@ -251,6 +251,21 @@ internal static class MonsterHp
         if (hpEl.TryGetProperty("formula", out var fEl) && fEl.ValueKind == JsonValueKind.String)
             formula = fEl.GetString();
         return true;
+    }
+}
+
+/// <summary>Reads a monster's environments from its entity fields (<c>environment</c>, a list of strings);
+/// empty when missing or not a list.</summary>
+internal static class MonsterEnvironments
+{
+    public static IReadOnlyList<string> Read(JsonElement fields)
+    {
+        if (fields.ValueKind != JsonValueKind.Object
+            || !fields.TryGetProperty("environment", out var list) || list.ValueKind != JsonValueKind.Array)
+            return [];
+        return [.. list.EnumerateArray()
+            .Where(e => e.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(e.GetString()))
+            .Select(e => e.GetString()!)];
     }
 }
 

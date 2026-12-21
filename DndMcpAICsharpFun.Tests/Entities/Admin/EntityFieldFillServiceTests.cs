@@ -415,6 +415,13 @@ public sealed class EntityFieldFillServiceTests : IDisposable
     }
 
     [Fact]
+    public void FieldFillAllowlist_Monster_ProgrammaticGetsOnlyEnvironment()
+    {
+        Assert.Equal(new[] { "environment" }, FieldFillAllowlist.ForProgrammatic(EntityType.Monster)!.ToArray());
+        Assert.Contains("traitTags", FieldFillAllowlist.For(EntityType.Monster)!);
+    }
+
+    [Fact]
     public void FieldFillAllowlist_MagicItem_CoversTheBonusFields_ForProgrammaticToo()
     {
         foreach (var name in new[] { "bonusAc", "bonusSpellAttack", "bonusSpellSaveDc", "bonusSavingThrow", "bonusAbilityCheck",

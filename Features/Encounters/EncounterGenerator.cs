@@ -13,7 +13,8 @@ public sealed record BuiltEncounter(
     EncounterAssessment Assessment,
     bool FullyMatched,
     string? Note,
-    IReadOnlyList<int> PartyLevels);
+    IReadOnlyList<int> PartyLevels,
+    [property: System.Text.Json.Serialization.JsonIgnore] string? Environment = null);
 
 /// <summary>
 /// Builds an encounter toward a target difficulty band by greedily adding monster candidates and
@@ -23,8 +24,32 @@ public sealed record BuiltEncounter(
 /// multiplier (which can jump the assessed band the moment a new monster is added) into the
 /// stopping condition itself, instead of requiring the caller to reason about it separately.
 /// </summary>
-public sealed class EncounterGenerator(IEncounterMonsterSource source, EncounterAssessor assessor)
+public sealed class EncounterGenerator(
+    IEncounterMonsterSource source, EncounterAssessor assessor, Features.Dice.IRandomSource? random = null)
 {
+    private readonly Features.Dice.IRandomSource _random = random ?? new Features.Dice.CryptoRandomSource();
+
+    /// <summary>An environment needs this many fitting candidates before it is picked automatically.</summary>
+    private const int MinCandidatesForAutoEnvironment = 3;
+
+    private static bool IsAutoEnvironmentEligible(string env) =>
+        !env.Equals("underwater", StringComparison.OrdinalIgnoreCase)
+        && !env.StartsWith("planar", StringComparison.OrdinalIgnoreCase);
+
+    private static bool Lists(MonsterRef m, string env) =>
+        m.Environments?.Any(e => e.Equals(env, StringComparison.OrdinalIgnoreCase)) == true;
+
+    private List<T> Shuffled<T>(IEnumerable<T> items)
+    {
+        var list = items.ToList();
+        for (var i = list.Count - 1; i > 0; i--)
+        {
+            var j = _random.Next(0, i + 1);
+            (list[i], list[j]) = (list[j], list[i]);
+        }
+        return list;
+    }
+
     /// <summary>Hard cap on monsters in a generated encounter — bounds the greedy loop.</summary>
     private const int MaxMonsters = 15;
 
@@ -44,7 +69,8 @@ public sealed class EncounterGenerator(IEncounterMonsterSource source, Encounter
         string? theme,
         double? crLte,
         double? crGte,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? environment = null)
     {
         ArgumentNullException.ThrowIfNull(partyLevels);
         if (partyLevels.Count == 0)
@@ -108,14 +134,43 @@ public sealed class EncounterGenerator(IEncounterMonsterSource source, Encounter
             }
         }
 
-        var candidates = await source.FindAsync(ed, effectiveCrGte, effectiveCrLte, theme, srdOnly: false, CandidateLimit, ct);
+        // Shuffled per build so a rebuild (Reroll) differs; the greedy fit below is order-sensitive only on ties.
+        IReadOnlyList<MonsterRef> candidates = Shuffled(
+            await source.FindAsync(ed, effectiveCrGte, effectiveCrLte, theme, srdOnly: false, CandidateLimit, ct));
 
-        if (!string.IsNullOrWhiteSpace(theme) && candidates.Count == 0)
+        // One terrain per encounter: the asked environment, else a shared one picked at random.
+        string? usedEnvironment = null;
+        var hasTheme = !string.IsNullOrWhiteSpace(theme);
+        if (!string.IsNullOrWhiteSpace(environment))
+        {
+            usedEnvironment = environment.Trim();
+            candidates = [.. candidates.Where(c => Lists(c, usedEnvironment))];
+
+            if (candidates.Count == 0)
+            {
+                return new BuiltEncounter(
+                    assessor.Assess(partyLevels, [], ed),
+                    FullyMatched: false,
+                    hasTheme
+                        ? $"No monsters match \"{theme!.Trim()}\" in the {usedEnvironment} environment at this level."
+                        : $"No monsters live in the {usedEnvironment} environment at this level.",
+                    partyLevels,
+                    usedEnvironment);
+            }
+        }
+        else if (candidates.Count > 0)
+        {
+            usedEnvironment = PickEnvironment(candidates, partyLevels, effectiveTarget, ed);
+            if (usedEnvironment is not null)
+                candidates = [.. candidates.Where(c => Lists(c, usedEnvironment))];
+        }
+
+        if (hasTheme && candidates.Count == 0)
         {
             return new BuiltEncounter(
                 assessor.Assess(partyLevels, [], ed),
                 FullyMatched: false,
-                $"No monsters match \"{theme.Trim()}\" at this level.",
+                $"No monsters match \"{theme!.Trim()}\" at this level.",
                 partyLevels);
         }
 
@@ -196,6 +251,27 @@ public sealed class EncounterGenerator(IEncounterMonsterSource source, Encounter
                 : $"Only {candidates.Count} candidate(s) in CR [{effectiveCrGte:0.###}, {effectiveCrLte:0.###}]; " +
                   $"best achievable is {current.Difficulty} with {selected.Count} monster(s).";
 
-        return new BuiltEncounter(current, fullyMatched, note, partyLevels);
+        return new BuiltEncounter(current, fullyMatched, note, partyLevels, usedEnvironment);
+    }
+
+    /// <summary>Picks, at random, an environment (never underwater or planar) that at least three candidates
+    /// list and that fit the budget on their own; null when none qualifies.</summary>
+    private string? PickEnvironment(
+        IReadOnlyList<MonsterRef> candidates, IReadOnlyList<int> partyLevels, Difficulty target, DndVersion ed)
+    {
+        var fitting = candidates
+            .Where(c => assessor.Assess(partyLevels, [c], ed).Difficulty <= target)
+            .ToList();
+
+        var qualifying = fitting
+            .SelectMany(c => (c.Environments ?? []).Select(e => e.Trim().ToLowerInvariant()).Distinct())
+            .Where(e => e.Length > 0 && IsAutoEnvironmentEligible(e))
+            .GroupBy(e => e)
+            .Where(g => g.Count() >= MinCandidatesForAutoEnvironment)
+            .Select(g => g.Key)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        return qualifying.Count == 0 ? null : qualifying[_random.Next(0, qualifying.Count)];
     }
 }

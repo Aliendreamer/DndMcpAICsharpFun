@@ -57,10 +57,11 @@ public sealed class EncounterDesignService(
         string? theme,
         double? crLte,
         double? crGte,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? environment = null)
     {
         var party = await ResolvePartyAsync(userId, campaignId, partyLevels, ct);
-        return await generator.BuildAsync(party, target, ed, theme, crLte, crGte, ct);
+        return await generator.BuildAsync(party, target, ed, theme, crLte, crGte, ct, environment);
     }
 
     /// <summary>
