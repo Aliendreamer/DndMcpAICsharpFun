@@ -202,7 +202,6 @@ public sealed class PartyPickerTests(PostgresFixture pg) : IAsyncLifetime
         cut.Markup.Should().NotContain("(for Fill)");
         cut.Find("select.encounter-theme").Change("undead");
 
-        cut.Find("input.monster-picker-input").Click();
         cut.FindAll(".monster-option").Select(o => o.TextContent.Split(" ·")[0]).Should().Equal("Zombie", "Ghoul");
     }
 

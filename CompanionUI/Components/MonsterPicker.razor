@@ -1,36 +1,32 @@
-@* "Add monster": a combobox over the monsters that match the filters. Typing narrows by name; Up and Down move, Enter adds,
-   Esc closes. A list of options (not a datalist) so every row shows name, CR, XP, AC and HP and the pick is the exact monster. *@
+@* "Monsters": the always-visible list of the monsters that match the filters (name, CR, XP, AC, HP), sorted by CR then name.
+   A click adds one; the filter box narrows by name, Up and Down move, Enter adds, Esc clears the filter. The list scrolls inside. *@
 @using DndMcpAICsharpFun.Features.Encounters
 
 <div class="monster-picker">
-    <label class="enc-field enc-field-wide" for="@_inputId">
-        Add monster
-        <input id="@_inputId" type="text" class="monster-picker-input" role="combobox" autocomplete="off" spellcheck="false"
-               aria-autocomplete="list" aria-expanded="@(_open ? "true" : "false")" aria-controls="@_listId"
-               aria-activedescendant="@(_open && _shown.Count > 0 ? OptionId(_active) : null)"
-               placeholder="@Placeholder" value="@_query"
-               @oninput="OnInput" @onfocus="Open" @onclick="Open" @onblur="Close" @onkeydown="OnKey" />
-    </label>
-    @if (_open)
-    {
-        <ul id="@_listId" class="monster-picker-list" role="listbox" aria-label="Monsters that match the filters">
-            @if (_shown.Count == 0)
-            {
-                <li class="monster-picker-empty" role="presentation">@(Loading ? "Loading monsters…" : "No monster matches the filters.")</li>
-            }
-            @for (var i = 0; i < _shown.Count; i++)
-            {
-                var index = i;
-                var m = _shown[i];
-                <li id="@OptionId(i)" class="monster-option @(i == _active ? "active" : "")" role="option" aria-selected="@(i == _active ? "true" : "false")"
-                    @onmousedown="() => Pick(m)" @onmousedown:preventDefault="true" @onmouseover="() => _active = index">@MonsterFilter.Label(m)</li>
-            }
-            @if (_more > 0)
-            {
-                <li class="monster-picker-empty" role="presentation">@_more more. Keep typing to narrow the list.</li>
-            }
-        </ul>
-    }
+    <div class="monster-picker-head">
+        <label class="monster-picker-title" for="@_inputId">Monsters <span class="muted">(@_total match the filters; click one to add it)</span></label>
+        <input id="@_inputId" type="search" class="monster-picker-input" autocomplete="off" spellcheck="false"
+               aria-controls="@_listId" aria-activedescendant="@(_shown.Count > 0 ? OptionId(_active) : null)"
+               placeholder="@Placeholder" value="@_query" @oninput="OnInput" @onkeydown="OnKey" />
+    </div>
+    <div id="@_listId" class="monster-picker-list" role="listbox" aria-label="Monsters that match the filters">
+        <div class="monster-picker-cols" aria-hidden="true"><span>Name</span><span>CR</span><span>XP</span><span>AC</span><span>HP</span><span></span></div>
+        @if (_shown.Count == 0)
+        {
+            <p class="monster-picker-empty">@(Loading ? "Loading monsters…" : "No monster matches the filters.")</p>
+        }
+        @for (var i = 0; i < _shown.Count; i++)
+        {
+            var index = i;
+            var m = _shown[i];
+            <div id="@OptionId(i)" class="monster-option @(i == _active ? "active" : "")" role="option" aria-selected="@(i == _active ? "true" : "false")"
+                 title="Add @m.Name" @onclick="() => Pick(m)" @onmouseover="() => _active = index"><span class="mo-name">@m.Name</span><span class="mo-sep"> · CR </span><span class="mo-cell">@MonsterGrouping.CrText(m.Cr)</span><span class="mo-sep"> · XP </span><span class="mo-cell">@m.Xp.ToString(System.Globalization.CultureInfo.InvariantCulture)</span>@if (m.Ac is { } ac){<span class="mo-sep"> · AC </span><span class="mo-cell">@ac</span>}else{<span class="mo-cell"></span>}@if (m.AverageHp > 0){<span class="mo-sep"> · HP </span><span class="mo-cell">@m.AverageHp</span>}else{<span class="mo-cell"></span>}<span class="mo-add" aria-hidden="true"></span></div>
+        }
+        @if (_more > 0)
+        {
+            <p class="monster-picker-empty">@_more more. Type a name to narrow the list.</p>
+        }
+    </div>
 </div>
 
 @code {
@@ -38,13 +34,13 @@
     [Parameter] public IReadOnlyList<MonsterRef> Monsters { get; set; } = [];
     [Parameter] public bool Loading { get; set; }
     [Parameter] public EventCallback<MonsterRef> OnPick { get; set; }
-    [Parameter] public string Placeholder { get; set; } = "Choose a monster (or type to narrow)";
+    [Parameter] public string Placeholder { get; set; } = "Filter by name";
 
     private static int _next;
     private readonly string _inputId = $"monster-picker-{Interlocked.Increment(ref _next)}";
     private string _listId => _inputId + "-list";
     private string _query = "";
-    private bool _open;
+    private int _total;
     private int _active;
     private List<MonsterRef> _shown = [];
     private int _more;
@@ -58,21 +54,13 @@
         var matching = MonsterFilter.Apply(Monsters, null, null, null, _query);
         _shown = [.. matching.Take(MonsterFilter.ShownMax)];
         _more = Math.Max(0, matching.Count - _shown.Count);
+        _total = matching.Count;
         _active = Math.Clamp(_active, 0, Math.Max(0, _shown.Count - 1));
     }
-
-    private void Open()
-    {
-        _open = true;
-        Refresh();
-    }
-
-    private void Close() => _open = false;
 
     private void OnInput(ChangeEventArgs e)
     {
         _query = e.Value?.ToString() ?? "";
-        _open = true;
         _active = 0;
         Refresh();
     }
@@ -82,28 +70,24 @@
         switch (e.Key)
         {
             case "ArrowDown":
-                _open = true;
-                Refresh();
                 if (_shown.Count > 0) _active = (_active + 1) % _shown.Count;
                 break;
             case "ArrowUp":
-                _open = true;
-                Refresh();
                 if (_shown.Count > 0) _active = (_active - 1 + _shown.Count) % _shown.Count;
                 break;
             case "Enter":
-                if (_open && _shown.Count > 0) await Pick(_shown[_active]);
+                if (_shown.Count > 0) await Pick(_shown[_active]);
                 break;
             case "Escape":
-                _open = false;
+                _query = "";
+                _active = 0;
+                Refresh();
                 break;
         }
     }
 
     private async Task Pick(MonsterRef m)
     {
-        _query = "";
-        _open = false;
         _active = 0;
         Refresh();
         await OnPick.InvokeAsync(m);

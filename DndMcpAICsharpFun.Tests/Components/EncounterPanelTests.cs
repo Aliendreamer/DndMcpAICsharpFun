@@ -344,7 +344,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
     private static void OpenPicker(IRenderedComponent<EncounterPanel> cut)
     {
-        cut.Find("input.monster-picker-input").Click();
+        // The list is always shown; wait for the catalog to load.
         cut.WaitForAssertion(() => cut.FindAll(".monster-option").Should().NotBeEmpty(), Wait);
     }
 
@@ -354,7 +354,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     private static void PickByName(IRenderedComponent<EncounterPanel> cut, string name)
     {
         OpenPicker(cut);
-        cut.FindAll(".monster-option").Single(o => o.TextContent.StartsWith(name + " ·")).MouseDown();
+        cut.FindAll(".monster-option").Single(o => o.TextContent.StartsWith(name + " ·")).Click();
     }
 
     private static string Count(IRenderedComponent<EncounterPanel> cut, int row = 0) =>
@@ -410,7 +410,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public void The_picker_works_from_the_keyboard()
+    public void The_monster_list_works_from_the_keyboard()
     {
         Setup();
         var cut = Render();
@@ -425,12 +425,12 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         input.KeyDown(new KeyboardEventArgs { Key = "Enter" });
 
         cut.Find(".encounter-monster-line").TextContent.Should().StartWith("Goblin");
-        cut.FindAll(".monster-option").Should().BeEmpty("a pick closes the list");
+        cut.FindAll(".monster-option").Should().HaveCount(6, "the list stays open after a pick");
 
-        input.Click();
-        cut.FindAll(".monster-option").Should().NotBeEmpty();
+        cut.Find("input.monster-picker-input").Input("wolf");
+        cut.FindAll(".monster-option").Should().HaveCount(2);
         cut.Find("input.monster-picker-input").KeyDown(new KeyboardEventArgs { Key = "Escape" });
-        cut.FindAll(".monster-option").Should().BeEmpty();
+        cut.FindAll(".monster-option").Should().HaveCount(6, "Esc clears the filter");
     }
 
     [Fact]
