@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 
+using DndMcpAICsharpFun.Features.Auth.ViewAs;
+
 namespace DndMcpAICsharpFun.Features.Live;
 
 /// <summary>One open hub connection: who it is, which campaigns it joined, and how to close it.</summary>
-public sealed class LiveConnection(string connectionId, long userId, bool isAdmin, Action abort, long? viewingAdminId = null)
+public sealed class LiveConnection(string connectionId, long userId, bool isAdmin, Action abort, ViewInfo? view = null)
 {
     private readonly HashSet<long> _campaigns = [];
 
@@ -13,11 +15,8 @@ public sealed class LiveConnection(string connectionId, long userId, bool isAdmi
 
     public bool IsAdmin { get; } = isAdmin;
 
-    /// <summary>
-    /// Whose account must stay Active for the connection to stay open. In a look-only view <see cref="UserId"/> is the
-    /// viewed user (who may be disabled) and this is the admin.
-    /// </summary>
-    public long StatusUserId => viewingAdminId ?? UserId;
+    /// <summary>The look-only view this connection belongs to (<see cref="UserId"/> is then the viewed user), or null.</summary>
+    public ViewInfo? View { get; } = view;
 
     public void Abort() => abort();
 

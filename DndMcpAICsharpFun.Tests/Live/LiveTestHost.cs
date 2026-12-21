@@ -45,8 +45,8 @@ public sealed class HeaderAuthHandler(
         if (Request.Headers.TryGetValue("X-Test-View-By", out var admin))
         {
             identity.AddClaim(new Claim(ViewingPrincipal.ViewBy, admin.ToString()));
-            identity.AddClaim(new Claim(ViewingPrincipal.ViewId, "1"));
-            identity.AddClaim(new Claim(ViewingPrincipal.ViewUntil, DateTimeOffset.UtcNow.AddMinutes(30).ToString("O")));
+            identity.AddClaim(new Claim(ViewingPrincipal.ViewId, Request.Headers["X-Test-View-Id"].ToString()));
+            identity.AddClaim(new Claim(ViewingPrincipal.ViewUntil, Request.Headers["X-Test-View-Until"].ToString()));
         }
         return Task.FromResult(AuthenticateResult.Success(
             new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
@@ -119,6 +119,8 @@ public sealed class LiveTestHost : IAsyncDisposable
                         new UserRepository(new TestDb(pg), TimeProvider.System), new FusionCache(new FusionCacheOptions()));
                     s.AddSingleton<ILiveAccessCheck>(Access);
                     s.AddSingleton<UserStatusCache>(Status);
+                    s.AddSingleton(new UserRepository(new TestDb(pg), TimeProvider.System));
+                    s.AddSingleton(new ViewAsRepository(new TestDb(pg), pg.Session, time, new FusionCache(new FusionCacheOptions())));
                     s.AddSingleton<ITableNotifier, NoTableNotifier>();
                     s.AddLiveUpdates();
                 })
@@ -134,7 +136,7 @@ public sealed class LiveTestHost : IAsyncDisposable
     }
 
     /// <summary>A hub client signed in as the user (or not signed in when null), with an optional Origin header.</summary>
-    public (HubConnection Connection, Inbox Inbox) Client(long? userId, bool admin = false, string? origin = null, string baseUrl = "http://localhost", long? viewedBy = null)
+    public (HubConnection Connection, Inbox Inbox) Client(long? userId, bool admin = false, string? origin = null, string baseUrl = "http://localhost", ViewInfo? view = null)
     {
         var inbox = new Inbox();
         var connection = new HubConnectionBuilder()
@@ -144,7 +146,12 @@ public sealed class LiveTestHost : IAsyncDisposable
                 o.HttpMessageHandlerFactory = _ => Server.CreateHandler();
                 if (userId is { } id) o.Headers["X-Test-User"] = id.ToString();
                 if (admin) o.Headers["X-Test-Admin"] = "1";
-                if (viewedBy is { } by) o.Headers["X-Test-View-By"] = by.ToString();
+                if (view is not null)
+                {
+                    o.Headers["X-Test-View-By"] = view.AdminId.ToString();
+                    o.Headers["X-Test-View-Id"] = view.ViewId.ToString();
+                    o.Headers["X-Test-View-Until"] = view.Until.ToString("O");
+                }
                 if (origin is not null) o.Headers["Origin"] = origin;
             })
             .Build();

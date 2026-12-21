@@ -1,4 +1,5 @@
 using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Features.Combat.Live;
 
 using Microsoft.AspNetCore.SignalR;
@@ -16,6 +17,8 @@ public sealed partial class LiveWorker(
     IHubContext<LiveHub> hub,
     ILiveAccessCheck access,
     UserStatusCache status,
+    UserRepository users,
+    ViewAsRepository views,
     ITableNotifier tables,
     TimeProvider time,
     ILogger<LiveWorker> log) : BackgroundService
@@ -153,16 +156,19 @@ public sealed partial class LiveWorker(
         }
     }
 
-    /// <summary>Closes the connections of users who are no longer active, and checks every joined campaign again.</summary>
+    /// <summary>
+    /// Closes the connections of users who are no longer active and of views that may not go on, and checks every joined
+    /// campaign again.
+    /// </summary>
     internal async Task SweepAsync(CancellationToken ct)
     {
         foreach (var connection in connections.All())
         {
             try
             {
-                if (!await IsStillActiveAsync(connection, ct))
+                if (!await MayStayOpenAsync(connection, ct))
                 {
-                    LogClosedInactive(log, connection.StatusUserId);
+                    LogClosedInactive(log, connection.UserId);
                     connection.Abort();
                     continue;
                 }
@@ -177,16 +183,20 @@ public sealed partial class LiveWorker(
         }
     }
 
-    private async Task<bool> IsStillActiveAsync(LiveConnection connection, CancellationToken ct)
+    // A view is judged by the view's own rules (a disabled target stays viewable). Only reads: ending the record is left to
+    // the cookie and circuit checks.
+    private async Task<bool> MayStayOpenAsync(LiveConnection connection, CancellationToken ct)
     {
         try
         {
-            return await status.IsActiveAsync(connection.StatusUserId, ct);
+            if (connection.View is not { } view) return await status.IsActiveAsync(connection.UserId, ct);
+            return await ViewingPrincipal.CheckAsync(view, connection.UserId, users, status, views, time.GetUtcNow(), ct)
+                == ViewCheck.Ok;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             // Cannot tell: leave the connection open and look again at the next sweep.
-            LogStatusUnreadable(log, connection.StatusUserId, ex);
+            LogStatusUnreadable(log, connection.UserId, ex);
             return true;
         }
     }
@@ -212,6 +222,6 @@ public sealed partial class LiveWorker(
     [LoggerMessage(Level = LogLevel.Warning, Message = "The status of user {UserId} could not be read; their live connection stays open until the next sweep")]
     private static partial void LogStatusUnreadable(ILogger logger, long userId, Exception ex);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Closed the live connection of inactive user {UserId}")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Closed the live connection of user {UserId}: inactive, or their view ended")]
     private static partial void LogClosedInactive(ILogger logger, long userId);
 }

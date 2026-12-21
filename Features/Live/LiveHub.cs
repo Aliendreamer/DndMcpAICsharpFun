@@ -23,7 +23,7 @@ public sealed partial class LiveHub(LiveConnections connections, ILiveAccessChec
             return;
         }
 
-        connections.Add(new LiveConnection(Context.ConnectionId, userId.Value, isAdmin, Context.Abort, view?.AdminId));
+        connections.Add(new LiveConnection(Context.ConnectionId, userId.Value, isAdmin, Context.Abort, view));
         await Groups.AddToGroupAsync(Context.ConnectionId, LiveConnections.UserGroup(userId.Value));
         await base.OnConnectedAsync();
     }

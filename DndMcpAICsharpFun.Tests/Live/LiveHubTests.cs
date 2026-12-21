@@ -2,6 +2,7 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -321,11 +322,23 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_view_connection_is_closed_by_the_admins_status_and_not_the_viewed_users(bool adminDisabled)
+    [InlineData(ViewChange.TargetDisabled, true)]
+    [InlineData(ViewChange.AdminDisabled, false)]
+    [InlineData(ViewChange.TargetDeleted, false)]
+    [InlineData(ViewChange.TimeLimit, false)]
+    [InlineData(ViewChange.RecordEnded, false)]
+    public async Task The_sweep_closes_a_view_connection_exactly_when_the_view_may_not_go_on(ViewChange change, bool stays)
     {
-        var (view, _) = _host.Client(_member, viewedBy: _owner);
+        var row = new ViewAsSession { AdminUserId = _owner, TargetUserId = _member, StartedAt = _host.Time.GetUtcNow() };
+        await using (var db = pg.NewContext())
+        {
+            db.ViewAsSessions.Add(row);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        // The sweep advances the clock by a minute: only the time-limit case runs out before that.
+        var until = _host.Time.GetUtcNow() + (change == ViewChange.TimeLimit ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(30));
+        var (view, _) = _host.Client(_member, view: new ViewInfo(_owner, row.Id, until));
         await using var viewing = view;
         await view.StartAsync(Ct);
         // A plain connection of a disabled user: when it closes, the sweep has run.
@@ -339,12 +352,44 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
 
         var users = new UserRepository(new TestDb(pg), TimeProvider.System);
         await users.SetStatusAsync(_stranger, UserStatus.Disabled, null, null, Ct);
-        await users.SetStatusAsync(adminDisabled ? _owner : _member, UserStatus.Disabled, null, null, Ct);
+        switch (change)
+        {
+            case ViewChange.TargetDisabled:
+                await users.SetStatusAsync(_member, UserStatus.Disabled, null, null, Ct);
+                break;
+            case ViewChange.AdminDisabled:
+                await users.SetStatusAsync(_owner, UserStatus.Disabled, null, null, Ct);
+                break;
+            case ViewChange.TargetDeleted:
+                await users.SetStatusAsync(_member, UserStatus.Deleted, null, null, Ct);
+                break;
+            case ViewChange.RecordEnded:
+                await using (var db = pg.NewContext())
+                    await db.ViewAsSessions.Where(v => v.Id == row.Id)
+                        .ExecuteUpdateAsync(s => s.SetProperty(v => v.EndedAt, _host.Time.GetUtcNow()), Ct);
+                break;
+        }
+
         _host.Time.Advance(LiveWorker.SweepInterval);
         await controlClosed.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
         for (var i = 0; i < 20 && view.State == HubConnectionState.Connected; i++) await Task.Delay(50, Ct);
 
-        view.State.Should().Be(adminDisabled ? HubConnectionState.Disconnected : HubConnectionState.Connected);
+        view.State.Should().Be(stays ? HubConnectionState.Connected : HubConnectionState.Disconnected);
+        // the sweep only reads: ending the record is left to the cookie and circuit checks
+        if (change != ViewChange.RecordEnded)
+        {
+            await using var check = pg.NewContext();
+            (await check.ViewAsSessions.AsNoTracking().SingleAsync(v => v.Id == row.Id, Ct)).EndedAt.Should().BeNull();
+        }
+    }
+
+    public enum ViewChange
+    {
+        TargetDisabled,
+        AdminDisabled,
+        TargetDeleted,
+        TimeLimit,
+        RecordEnded,
     }
 
     [Fact]
