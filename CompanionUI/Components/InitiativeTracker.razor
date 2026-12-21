@@ -490,6 +490,8 @@
             _combat = combat;
             _combatants = combatants;
             _history = history;
+            // A typed replacement waits for a yes only while a spell is still held.
+            foreach (var held in combatants.Where(x => x.Concentration is null)) _pendingConc.Remove(held.Id);
             // What was open belongs to the fight it was opened on: a read showing no fight or another one drops it.
             if (FightTrackerRules.ResetsRowState(_shownCombatId, combat?.Id))
             {
@@ -604,7 +606,7 @@
         await ChangeAsync(new AdjustHp(c.Id, delta), c.Id);
         // Shown only when the fighter still concentrates after the hit: at 0 HP the fight ended it, and nothing is rolled.
         var after = _combatants.FirstOrDefault(x => x.Id == c.Id)?.Concentration;
-        if (_error is null && FightTrackerRules.ConcentrationSaveDc(before, after, delta, Edition) is { } dc) _dc[c.Id] = dc;
+        if (_error is null && FightTrackerRules.ConcentrationSaveDc(before, after, delta, _combat?.Edition ?? Edition) is { } dc) _dc[c.Id] = dc;
     }
 
     // Saved when the field is left or Enter is pressed. A different spell over a held one asks first; a blank clears.

@@ -71,13 +71,13 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new CombatRepository(new TestDb(pg), TimeProvider.System, pg.Gate, null, pg.Session));
     }
 
-    private IRenderedComponent<InitiativeTracker> RenderTracker(FightHarness fight, long campaign, long user)
+    private IRenderedComponent<InitiativeTracker> RenderTracker(FightHarness fight, long campaign, long user, DndVersion edition = DndVersion.Edition2014)
     {
         Register(fight);
         return _ctx.Render<InitiativeTracker>(p => p
             .Add(c => c.CampaignId, campaign)
             .Add(c => c.UserId, user)
-            .Add(c => c.Edition, DndVersion.Edition2014));
+            .Add(c => c.Edition, edition));
     }
 
     private IRenderedComponent<PlayerFightPanel> RenderPlayerPanel(FightHarness fight, long campaign, long user)
@@ -451,5 +451,44 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.FindAll("li.pf-row").Should().HaveCount(1), TimeSpan.FromSeconds(10));
         cut.Markup.Should().NotContain("Secret Spell");
         cut.FindAll("input.c-concentration").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_save_dc_uses_the_fights_edition_not_the_pages()
+    {
+        var (fight, campaign) = await FightAsync(); // the fight runs under 2014 (no cap)
+        using var user = fight.AsUser(OwnerId);
+        var id = await FighterIdAsync(fight, RealName);
+        (await fight.Service.SetConcentrationAsync(campaign, OwnerId, id, "Bless")).Should().Be(FightRefusal.None);
+        var cut = RenderTracker(fight, campaign, OwnerId, DndVersion.Edition2024); // the campaign is now 2024
+        WaitForRows(cut, 2);
+
+        TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change("70");
+        TrackerRow(cut, RealName).QuerySelector("button.c-act-btn")!.Click();
+
+        cut.WaitForAssertion(
+            () => TrackerRow(cut, RealName).QuerySelector(".c-conc-dc")!.TextContent.Should().Contain("Concentration save DC 35"),
+            TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_pending_name_goes_when_the_held_spell_is_gone()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var id = await FighterIdAsync(fight, RealName);
+        (await fight.Service.SetConcentrationAsync(campaign, OwnerId, id, "Bless")).Should().Be(FightRefusal.None);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Haste");
+        cut.WaitForAssertion(() => TrackerRow(cut, RealName).QuerySelector(".c-conc-confirm").Should().NotBeNull(), TimeSpan.FromSeconds(10));
+        (await fight.Service.SetConcentrationAsync(campaign, OwnerId, id, null)).Should().Be(FightRefusal.None);
+
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+
+        cut.WaitForAssertion(
+            () => TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.GetAttribute("value").Should().BeNullOrEmpty(),
+            TimeSpan.FromSeconds(10));
+        TrackerRow(cut, RealName).QuerySelector(".c-conc-confirm").Should().BeNull();
     }
 }

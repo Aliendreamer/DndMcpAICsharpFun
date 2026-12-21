@@ -221,6 +221,7 @@
             _view = view;
             PlayerFightPanelRules.ForgetOldFight(_amounts, view);
             PlayerFightPanelRules.ForgetOldFight(_pending, view);
+            foreach (var f in view?.Fighters ?? []) if (f.Concentration is null) _pending.Remove(f.Id);
             if (!PlayerFightPanelRules.KeepsTyping(_typing, view)) _typing = null;
             if (FightTrackerRules.ClearedByGoodRead(_error)) _error = null;
         }
