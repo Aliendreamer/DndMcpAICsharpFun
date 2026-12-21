@@ -36,7 +36,8 @@ public sealed class EntityIngestionOrchestrator(
     IEmbeddingService embeddings,
     IEntityVectorStore store,
     IOptions<EntityIngestionOptions> options,
-    ILogger<EntityIngestionOrchestrator> logger) : IEntityIngestionOrchestrator
+    ILogger<EntityIngestionOrchestrator> logger,
+    IEnumerable<IBookListInvalidator>? invalidators = null) : IEntityIngestionOrchestrator
 {
     private readonly EntityIngestionOptions _opts = options.Value;
 
@@ -137,6 +138,7 @@ public sealed class EntityIngestionOrchestrator(
                 record.FileHash, renderedEnvelopes.Select(e => e.Id).ToList(), ct);
 
         await tracker.MarkEntitiesIngestedAsync(bookId, points.Count, ct);
+        InvalidateCaches();
         logger.LogInformation(
             "Entity ingestion complete: book {BookId}, {Count} entities " +
             "(matched5etools={Matched}, unmatched={Unmatched})",
@@ -173,6 +175,7 @@ public sealed class EntityIngestionOrchestrator(
         if (envelope.Disposition == EntityDisposition.Ungrounded)
         {
             await store.DeleteByIdsAsync([entityId], ct);
+            InvalidateCaches();
             logger.LogWarning(
                 "Reindex of Ungrounded entity {EntityId} (book {BookId}) converted to a delete — " +
                 "fabrications are never (re-)indexed into dnd_entities",
@@ -184,6 +187,7 @@ public sealed class EntityIngestionOrchestrator(
         if (envelope.DataSource == DataSources.Programmatic && envelope.Disposition != EntityDisposition.Accepted)
         {
             await store.DeleteByIdsAsync([entityId], ct);
+            InvalidateCaches();
             logger.LogInformation(
                 "Reindex of non-Accepted programmatic entity {EntityId} (book {BookId}) converted to a delete",
                 entityId, bookId);
@@ -223,6 +227,7 @@ public sealed class EntityIngestionOrchestrator(
 
         // Upsert only this one point — DO NOT call DeleteByFileHashExceptAsync.
         await store.UpsertAsync([point], ct);
+        InvalidateCaches();
 
         logger.LogInformation(
             "Single-entity reindex complete: book {BookId}, entity {EntityId}",
@@ -235,6 +240,12 @@ public sealed class EntityIngestionOrchestrator(
     // (single entity). The batch caller pre-fetches `existingQdrant` for all entity ids in
     // one round trip; the single-entity caller fetches it lazily only when there is no
     // 5etools match — both preserved exactly as before factoring.
+
+    private void InvalidateCaches()
+    {
+        foreach (var invalidator in invalidators ?? [])
+            invalidator.Invalidate();
+    }
 
     private async Task<IReadOnlyDictionary<string, EntityEnvelope>> BuildFivetoolsIndexAsync(
         IngestionRecord record, string warningMessage, CancellationToken ct)

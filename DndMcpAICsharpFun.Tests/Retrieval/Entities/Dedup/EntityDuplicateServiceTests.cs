@@ -76,4 +76,16 @@ public sealed class EntityDuplicateServiceTests
         store.Ids.Should().Contain(phbId);
         store.Ids.Should().NotContain(xgeId);
     }
+
+    [Fact]
+    public async Task CompactAsync_with_apply_true_drops_the_entity_caches()
+    {
+        var (store, _, _, _) = await SeedAsync();
+        var invalidator = Substitute.For<DndMcpAICsharpFun.Features.Ingestion.Tracking.IBookListInvalidator>();
+        var service = new EntityDuplicateService(store, new FakeBookTypeLookup(), [invalidator]);
+
+        await service.CompactAsync(apply: true, TestContext.Current.CancellationToken);
+
+        invalidator.Received(1).Invalidate();
+    }
 }

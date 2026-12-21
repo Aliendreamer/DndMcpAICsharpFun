@@ -43,14 +43,17 @@ public class FivetoolsIngestionServiceTests
                 Array.Empty<string>(), "", default, "5etools"),
         };
 
+        var invalidator = Substitute.For<DndMcpAICsharpFun.Features.Ingestion.Tracking.IBookListInvalidator>();
         var service = new FivetoolsIngestionService(store, embeddings, dispatcher,
             Microsoft.Extensions.Options.Options.Create(new DndMcpAICsharpFun.Features.Ingestion.Entities.EntityIngestionOptions
             {
                 CanonicalDirectory = Path.Combine(Path.GetTempPath(), "__no_canonical_" + Guid.NewGuid().ToString("N")),
             }),
-            NullLogger<FivetoolsIngestionService>.Instance);
+            NullLogger<FivetoolsIngestionService>.Instance, [invalidator]);
 
         await service.IngestEnvelopesAsync(envelopes, CancellationToken.None);
+
+        invalidator.Received(1).Invalidate();
 
         await store.Received(1).UpsertAsync(
             Arg.Is<IList<EntityPoint>>(pts => pts.Count == 1 && pts[0].Envelope.Name == "Wizard"),

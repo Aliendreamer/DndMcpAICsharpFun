@@ -65,7 +65,32 @@ public sealed class ReindexEntityTests : IDisposable
 
         return new EntityIngestionOrchestrator(
             tracker, loader, dispatcher, refResolver, embeddings, store, opts,
-            NullLogger<EntityIngestionOrchestrator>.Instance);
+            NullLogger<EntityIngestionOrchestrator>.Instance, [_invalidator]);
+    }
+
+    private readonly IBookListInvalidator _invalidator = Substitute.For<IBookListInvalidator>();
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Writing_entities_drops_the_entity_caches(bool wholeBook)
+    {
+        var record = new IngestionRecord
+        {
+            Id = 42,
+            DisplayName = "needs-review-book",
+            FileHash = "cafebabe",
+            FilePath = "/tmp/fake.pdf",
+            FileName = "fake.pdf",
+            Version = "Edition2014",
+            Status = IngestionStatus.EntitiesIngested,
+        };
+        var sut = BuildOrchestrator(new RecordingEntityVectorStore(), record);
+
+        if (wholeBook) await sut.IngestEntitiesAsync(42, CancellationToken.None);
+        else await sut.ReindexEntityAsync(42, "needs-review-book.spell.fireball", CancellationToken.None);
+
+        _invalidator.Received().Invalidate();
     }
 
     // ── Tests ─────────────────────────────────────────────────────────────────

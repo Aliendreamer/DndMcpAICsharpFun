@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Features.Embedding;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Entities.CanonicalText;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
+using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
 
 using Microsoft.Extensions.Logging;
@@ -25,7 +26,8 @@ public sealed class FivetoolsIngestionService(
     IEmbeddingService embeddings,
     EntityCanonicalTextDispatcher dispatcher,
     IOptions<EntityIngestionOptions> entityOptions,
-    ILogger<FivetoolsIngestionService> logger)
+    ILogger<FivetoolsIngestionService> logger,
+    IEnumerable<IBookListInvalidator>? invalidators = null)
 {
     public async Task<FivetoolsImportResult> ImportAllAsync(CancellationToken ct = default)
     {
@@ -116,6 +118,8 @@ public sealed class FivetoolsIngestionService(
             .ToList();
 
         await store.UpsertAsync(points, ct);
+        foreach (var invalidator in invalidators ?? [])
+            invalidator.Invalidate();
         logger.LogInformation("5etools import: upserted {Count} entities", points.Count);
         return new FivetoolsImportResult(envelopes.Count, points.Count, skippedProgrammatic, skippedExisting, bookList);
     }

@@ -1,10 +1,12 @@
+using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.VectorStore.Entities;
 
 namespace DndMcpAICsharpFun.Features.Retrieval.Entities.Dedup;
 
 /// <summary>Scans the whole entity corpus for duplicates (by <see cref="EntityDedupKey"/>) and
 /// can compact them by deleting the losers as chosen by <see cref="DuplicateResolver"/>.</summary>
-public sealed class EntityDuplicateService(IEntityVectorStore store, IBookTypeLookup bookTypeLookup)
+public sealed class EntityDuplicateService(
+    IEntityVectorStore store, IBookTypeLookup bookTypeLookup, IEnumerable<IBookListInvalidator>? invalidators = null)
 {
     public async Task<DuplicateReport> FindDuplicatesAsync(CancellationToken ct = default)
     {
@@ -16,7 +18,11 @@ public sealed class EntityDuplicateService(IEntityVectorStore store, IBookTypeLo
     {
         var (groups, loserIds) = await BuildGroupsAsync(ct);
         if (apply && loserIds.Count > 0)
+        {
             await store.DeleteByIdsAsync(loserIds, ct);
+            foreach (var invalidator in invalidators ?? [])
+                invalidator.Invalidate();
+        }
         return Report(groups);
     }
 

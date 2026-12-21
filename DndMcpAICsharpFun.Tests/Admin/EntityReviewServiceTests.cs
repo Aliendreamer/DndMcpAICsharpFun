@@ -589,7 +589,7 @@ public sealed class EntityReviewServiceTests : IDisposable
 
     // ── R20: the legacy HTTP triage skips programmatic entities ────────────────
 
-    private NeedsReviewService Legacy() => new(_loader, _writer, _ingestion, _tracker,
+    private NeedsReviewService Legacy() => new(_loader, _writer, _ingestion, _tracker, _locks,
         Options.Create(new EntityExtractionOptions { CanonicalDirectory = _dir }));
 
     [Fact]

@@ -350,13 +350,16 @@ public static partial class BooksAdminEndpoints
         int id,
         [FromServices] IIngestionTracker tracker,
         [FromServices] EntityFieldFillService fill,
+        [FromServices] Features.Ingestion.Programmatic.CanonicalBookLocks locks,
         CancellationToken ct)
     {
         var record = await tracker.GetByIdAsync(id, ct);
         if (record is null)
             return Results.NotFound($"Book with id {id} not found");
 
-        var result = await fill.FillAsync(record, ct);
+        FieldFillResult result;
+        using (await locks.AcquireAsync(EntityIdSlug.BookSlug(record), ct))
+            result = await fill.FillAsync(record, ct);
         if (result.HasSourceKey && result.CanonicalPath is not null && !File.Exists(result.CanonicalPath))
             return Results.Conflict($"No canonical file found for book {id}; run extraction first.");
 

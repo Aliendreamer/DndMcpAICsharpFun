@@ -244,7 +244,9 @@ public sealed class BookAdminService(
 
     private async Task<BookActionResult> FillFieldsAsync(IngestionRecord record, CancellationToken ct)
     {
-        var result = await fieldFill.FillAsync(record, ct);
+        FieldFillResult result;
+        using (await locks.AcquireAsync(EntityIdSlug.BookSlug(record), ct))
+            result = await fieldFill.FillAsync(record, ct);
         if (!result.HasSourceKey)
             return new BookActionResult(true, "No 5etools source key; nothing to fill.");
         if (result.CanonicalPath is not null && !File.Exists(result.CanonicalPath))

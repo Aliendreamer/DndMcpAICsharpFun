@@ -27,7 +27,7 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         HttpClient Client,
         IIngestionTracker Tracker,
         IIngestionQueue Queue,
-        IBookDeletionService DeletionService)> BuildClientAsync()
+        IBookDeletionService DeletionService)> BuildClientAsync(Action<IServiceCollection>? configure = null)
     {
         var tracker = Substitute.For<IIngestionTracker>();
         var queue = Substitute.For<IIngestionQueue>();
@@ -47,6 +47,8 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         builder.Services.Configure<AdminOptions>(o => o.ApiKey = "test-key");
         Directory.CreateDirectory(_booksDir);
         builder.Services.Configure<IngestionOptions>(o => o.BooksPath = _booksDir);
+
+        configure?.Invoke(builder.Services);
 
         var app = builder.Build();
         app.MapGroup("/admin").MapBooksAdmin();
@@ -75,6 +77,29 @@ public sealed class BooksAdminEndpointsTests : IDisposable
         };
 
     // POST /admin/books/register
+    [Fact]
+    public async Task FillFields_WaitsForTheBookLock()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var locks = new DndMcpAICsharpFun.Features.Ingestion.Programmatic.CanonicalBookLocks();
+        var fill = new DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion.EntityFieldFillService(
+            new DndMcpAICsharpFun.Features.Entities.CanonicalJsonLoader(),
+            new DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.CanonicalJsonWriter(), _booksDir, _booksDir);
+        var (client, tracker, _, _) = await BuildClientAsync(s => s.AddSingleton(locks).AddSingleton(fill));
+        var record = MakeRecord();
+        record.FivetoolsSourceKey = "PHB";
+        tracker.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(record);
+
+        Task<HttpResponseMessage> request;
+        using (await locks.AcquireAsync("phb14", ct))
+        {
+            request = client.PostAsync("/admin/books/1/fill-fields", null, ct);
+            await Task.Delay(500, ct);
+            Assert.False(request.IsCompleted);
+        }
+        await request.WaitAsync(TimeSpan.FromSeconds(10), ct);
+    }
+
     [Fact]
     public async Task RegisterBook_ValidPdf_Returns201()
     {

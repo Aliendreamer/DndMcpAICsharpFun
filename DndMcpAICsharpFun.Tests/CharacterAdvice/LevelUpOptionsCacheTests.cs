@@ -66,6 +66,7 @@ public sealed class LevelUpOptionsCacheTests : IDisposable
         services.AddFusionCache(LevelUpServiceCollectionExtensions.CacheName);
         services.AddFusionCache(DndMcpAICsharpFun.Features.Bastions.BastionServiceCollectionExtensions.CacheName);
         services.AddFusionCache(DndMcpAICsharpFun.Features.Dice.WeaponLookup.CacheName);
+        services.AddFusionCache(DndMcpAICsharpFun.Features.Encounters.MonsterCatalog.CacheName);
         _sp = services.BuildServiceProvider();
         _cache = _sp.GetRequiredService<IFusionCacheProvider>().GetCache(EntityOptionProvider.CacheName);
         _jobs = new BookJobTracker(_sp.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
@@ -194,6 +195,23 @@ public sealed class LevelUpOptionsCacheTests : IDisposable
         invalidator.Invalidate();
 
         await warmed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Book_change_makes_the_monster_list_read_its_source_again()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var source = Substitute.For<DndMcpAICsharpFun.Features.Encounters.IEncounterMonsterSource>();
+        source.ListAllAsync(Arg.Any<DndVersion>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<DndMcpAICsharpFun.Features.Encounters.MonsterRef>>([]));
+        var catalog = new DndMcpAICsharpFun.Features.Encounters.MonsterCatalog(source,
+            _sp.GetRequiredService<IFusionCacheProvider>().GetCache(DndMcpAICsharpFun.Features.Encounters.MonsterCatalog.CacheName));
+
+        await catalog.GetAsync(DndVersion.Edition2014, ct);
+        _invalidator.Invalidate();
+        await catalog.GetAsync(DndVersion.Edition2014, ct);
+
+        await source.Received(2).ListAllAsync(DndVersion.Edition2014, Arg.Any<CancellationToken>());
     }
 
     private sealed class WarmSignalSource(TaskCompletionSource signal) : IClassDataSource

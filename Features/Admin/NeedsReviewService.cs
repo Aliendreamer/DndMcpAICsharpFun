@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
+using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
 using Microsoft.Extensions.Options;
@@ -48,6 +49,7 @@ public sealed class NeedsReviewService(
     CanonicalJsonWriter writer,
     IEntityIngestionOrchestrator orchestrator,
     IIngestionTracker tracker,
+    CanonicalBookLocks locks,
     IOptions<EntityExtractionOptions> options)
 {
     private readonly EntityExtractionOptions _opts = options.Value;
@@ -166,8 +168,7 @@ public sealed class NeedsReviewService(
                 throw new ProgrammaticEntityReviewException(entityId);
 
             // Found the entity — patch and reindex.
-            var patched = await writer.PatchEntityAsync(
-                path, entityId, applyName, applyFields, loader, ct);
+            var patched = await PatchLockedAsync(path, entityId, applyName, applyFields, ct);
             if (!patched) return false; // should not happen, but guard
 
             // Find the owning book record for the reindex call.
@@ -220,7 +221,7 @@ public sealed class NeedsReviewService(
 
             foreach (var id in toAccept)
             {
-                var patched = await writer.PatchEntityAsync(path, id, null, null, loader, ct);
+                var patched = await PatchLockedAsync(path, id, null, null, ct);
                 if (!patched) continue;
 
                 if (bookId.HasValue)
@@ -234,6 +235,14 @@ public sealed class NeedsReviewService(
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────
+
+    // Under the book's lock: the writer rewrites the whole file, and so do the review page and extraction.
+    private async Task<bool> PatchLockedAsync(
+        string path, string entityId, string? name, JsonElement? fields, CancellationToken ct)
+    {
+        using var _ = await locks.AcquireAsync(BookSlugFromPath(path), ct);
+        return await writer.PatchEntityAsync(path, entityId, name, fields, loader, ct);
+    }
 
     private async Task<int?> FindBookIdForSlugAsync(string slug, CancellationToken ct)
     {

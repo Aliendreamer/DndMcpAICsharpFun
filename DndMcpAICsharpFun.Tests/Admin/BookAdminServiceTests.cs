@@ -36,6 +36,7 @@ public sealed class BookAdminServiceTests : IDisposable
     private readonly IBookExtractorClient _extractor = Substitute.For<IBookExtractorClient>();
     private readonly IBookDeletionService _deletion = Substitute.For<IBookDeletionService>();
     private readonly FakeUserStatus _status = new();
+    private readonly CanonicalBookLocks _locks = new();
     private readonly ServiceProvider _sp;
     private readonly BookJobTracker _jobs;
 
@@ -67,7 +68,7 @@ public sealed class BookAdminServiceTests : IDisposable
         return new BookAdminService(
             _tracker, _jobs, _queue, _extractQueue, _applier, fill, loader,
             Substitute.For<IEntityVectorStore>(), new StructuredFactProjector(Substitute.For<IDbContextFactory<AppDbContext>>()),
-            new CanonicalBookLocks(), _extractor, _deletion, coverage, registration,
+            _locks, _extractor, _deletion, coverage, registration,
             Options.Create(new IngestionOptions { BooksPath = _dir }),
             Options.Create(new EntityIngestionOptions { CanonicalDirectory = canonical }),
             Options.Create(new EntityExtractionOptions { CanonicalDirectory = canonical }),
@@ -257,6 +258,21 @@ public sealed class BookAdminServiceTests : IDisposable
         var result = await Build().RunAsync(1, BookAction.FillFields, 1, Ct);
         result.Ok.Should().BeFalse();
         _jobs.Snapshot().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task FillFields_waits_for_the_book_lock()
+    {
+        Book();
+        var svc = Build();
+        Task run;
+        using (await _locks.AcquireAsync("phb14", Ct))
+        {
+            run = svc.RunAsync(1, BookAction.FillFields, 1, Ct);
+            await Task.Delay(300, Ct);
+            run.IsCompleted.Should().BeFalse();
+        }
+        await run.WaitAsync(TimeSpan.FromSeconds(10), Ct);
     }
 
     [Fact]

@@ -6,6 +6,7 @@ using DndMcpAICsharpFun.Features.Admin;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.Entities;
 using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
+using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 
 using Microsoft.Extensions.Options;
@@ -54,12 +55,33 @@ public sealed class NeedsReviewServiceTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
+    private readonly CanonicalBookLocks _locks = new();
+
     private NeedsReviewService BuildSut() => new(
         _loader,
         _writer,
         _orchestrator,
         _tracker,
+        _locks,
         Options.Create(new EntityExtractionOptions { CanonicalDirectory = _dir }));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Patching_waits_for_the_book_lock(bool bulk)
+    {
+        var sut = BuildSut();
+        Task patch;
+        using (await _locks.AcquireAsync("needs-review-book", TestContext.Current.CancellationToken))
+        {
+            patch = bulk
+                ? sut.BulkAcceptAsync(null, null, CancellationToken.None)
+                : sut.ResolveAsync("needs-review-book.spell.fireball", "accept", null, null, CancellationToken.None);
+            await Task.Delay(300, TestContext.Current.CancellationToken);
+            patch.IsCompleted.Should().BeFalse();
+        }
+        await patch.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
 
     // ── List tests ────────────────────────────────────────────────────────────
 

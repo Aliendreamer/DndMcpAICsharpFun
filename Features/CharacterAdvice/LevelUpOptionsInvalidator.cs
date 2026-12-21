@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.Features.Admin.Books;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Dice;
+using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Features.LevelUp;
 
@@ -9,8 +10,8 @@ using ZiggyCreatures.Caching.Fusion;
 namespace DndMcpAICsharpFun.Features.CharacterAdvice;
 
 /// <summary>
-/// Drops the level-up option listings when a book is registered or deleted, and whenever a book job ends
-/// (its outcome may have changed the entities).
+/// Drops the caches read from entities when a book is registered or deleted, when a book job ends and when entities
+/// are written (review saves, imports, duplicate compaction).
 /// </summary>
 public sealed class LevelUpOptionsInvalidator : IBookListInvalidator
 {
@@ -18,6 +19,7 @@ public sealed class LevelUpOptionsInvalidator : IBookListInvalidator
     private readonly IFusionCache _classData;
     private readonly IFusionCache _bastions;
     private readonly IFusionCache _weapons;
+    private readonly IFusionCache _monsters;
     private readonly ClassDataWarmup? _warmup;
 
     public LevelUpOptionsInvalidator(IFusionCacheProvider provider, BookJobTracker jobs, ClassDataWarmup? warmup = null)
@@ -26,6 +28,7 @@ public sealed class LevelUpOptionsInvalidator : IBookListInvalidator
         _classData = provider.GetCache(LevelUpServiceCollectionExtensions.CacheName);
         _bastions = provider.GetCache(BastionServiceCollectionExtensions.CacheName);
         _weapons = provider.GetCache(WeaponLookup.CacheName);
+        _monsters = provider.GetCache(MonsterCatalog.CacheName);
         _warmup = warmup;
         jobs.Ended += Invalidate;
     }
@@ -40,6 +43,7 @@ public sealed class LevelUpOptionsInvalidator : IBookListInvalidator
         _classData.Clear(allowFailSafe: false);
         _bastions.Clear(allowFailSafe: false);
         _weapons.Clear(allowFailSafe: false);
+        _monsters.Clear(allowFailSafe: false);
         _warmup?.Rewarm();
     }
 }

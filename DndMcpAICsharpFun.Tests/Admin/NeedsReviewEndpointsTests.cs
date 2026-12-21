@@ -79,7 +79,8 @@ public sealed class NeedsReviewEndpointsTests
                 CanonicalDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()),
             });
 
-        return new NeedsReviewService(loader, writer, orchestrator, tracker, options);
+        return new NeedsReviewService(loader, writer, orchestrator, tracker,
+            new DndMcpAICsharpFun.Features.Ingestion.Programmatic.CanonicalBookLocks(), options);
     }
 
     // ── Tests: auth ───────────────────────────────────────────────────────────
