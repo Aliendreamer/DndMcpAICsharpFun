@@ -1,7 +1,7 @@
 ## 1. Scratchpad dice and layout
 - [x] 1.1 DiceBox campaign-less mode on /scratch; remove DiceRollerPanel there; compact field widths
 ## 2. Encounter library
-- [ ] 2.1 Tables, RLS, repository, live announce; save/list/rename/delete; use in campaign (snapshot); links both ways
+- [x] 2.1 Tables, RLS, repository, live announce; save/list/rename/delete; use in campaign (snapshot); links both ways
 ## 3. Real-hero party
 - [ ] 3.1 Party picker (my heroes / a campaign's heroes / quick party); book rating from real levels
 ## 4. Fight estimate

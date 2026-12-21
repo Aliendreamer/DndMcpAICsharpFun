@@ -40,7 +40,8 @@ public sealed class LiveReloadPlanTests
         TablePlan.For(Of(CampaignPart.Log)).Should().Be(new TablePlan(false, false, true, false, true));
         TablePlan.For(Of(CampaignPart.Combat)).Should().Be(new TablePlan(false, false, false, true));
         TablePlan.For(Of(CampaignPart.Notes)).Should().Be(default(TablePlan));
-        TablePlan.For(Of(null)).Should().Be(new TablePlan(true, true, true, true, true));
+        TablePlan.For(Of(null)).Should().Be(new TablePlan(true, true, true, true, true, true));
+        TablePlan.For(Of(CampaignPart.Encounters, 4)).Should().Be(new TablePlan(false, false, false, false, false, true));
         TablePlan.For(Of(CampaignPart.Settings)).Should().Be(new TablePlan(true, true, false, false, true));
         TablePlan.For(Of(CampaignPart.Members)).Should().Be(new TablePlan(true, false, true, true, true));
         TablePlan.For(Of(CampaignPart.Deleted)).Should().Be(new TablePlan(true, false, false, false, false));

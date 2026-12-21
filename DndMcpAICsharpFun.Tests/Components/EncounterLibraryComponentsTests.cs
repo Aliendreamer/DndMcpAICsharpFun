@@ -1,0 +1,284 @@
+using AwesomeAssertions;
+
+using Bunit;
+
+using DndMcpAICsharpFun.CompanionUI.Components;
+using DndMcpAICsharpFun.CompanionUI.Live;
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Encounters;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
+using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
+
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
+
+namespace DndMcpAICsharpFun.Tests.Components;
+
+/// <summary>The encounter library panels (save bar, My encounters, the campaign's list) over the real repository and row-level security.</summary>
+[Collection("postgres")]
+public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private static CancellationToken Ct => Xunit.TestContext.Current.CancellationToken;
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+
+    private readonly BunitContext _ctx = new();
+
+    public async ValueTask InitializeAsync() => await pg.ResetAsync();
+
+    public ValueTask DisposeAsync()
+    {
+        _ctx.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    private EncounterLibraryRepository Repo() => new(new TestDb(pg), TimeProvider.System, new RecordingAnnouncer());
+
+    private void Services()
+    {
+        _ctx.Services.AddLogging();
+        _ctx.Services.AddSingleton(Repo());
+        _ctx.Services.AddSingleton(pg.Session);
+    }
+
+    private static EncounterMonster Goblins => new("goblin", "Goblin", 3, 0.25, 50, 2, 7, "2d6", 15);
+
+    private static EncounterDraft Draft(string name) =>
+        new(name, DndVersion.Edition2014, [Goblins, new("wolf", "Wolf", 1, 0.25, 50)], Difficulty.Hard, Difficulty.Medium, 300, 600, "forest", "beasts", [3, 3, 3, 3]);
+
+    private static EncounterPanelState State() => new(
+        new BuiltEncounter(
+            new EncounterAssessment(Difficulty.Medium, 300, 600, [], EncounterMonster.Flatten([Goblins])), true, null, [3, 3], "forest"),
+        Difficulty.Hard, DndVersion.Edition2014, "beasts");
+
+    private async Task<long> SaveAsync(long user, string name)
+    {
+        using var _ = pg.Session.RunAsUser(user);
+        return (await Repo().SaveAsync(user, Draft(name), Ct)).Id!.Value;
+    }
+
+    // The panels re-render after their own reads; an element found before one is stale, so the action is tried again.
+    private static void Retry(IRenderedComponent<EncounterLibraryPanel> cut, Action act) => cut.WaitForAssertion(act, Wait);
+
+    [Fact]
+    public async Task Save_bar_keeps_the_built_encounter_under_a_name()
+    {
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        Services();
+        (long Id, string Name)? saved = null;
+        var cut = _ctx.Render<EncounterSaveBar>(p => p
+            .Add(c => c.State, State()).Add(c => c.UserId, OwnerId)
+            .Add(c => c.OnSaved, EventCallback.Factory.Create<(long Id, string Name)>(this, s => saved = s)));
+
+        cut.Find("button.enc-save-open").Click();
+        cut.Find("input.enc-save-name").Input("  Goblin ambush ");
+        cut.Find("button.enc-save-ok").Click();
+
+        cut.WaitForAssertion(() => saved.Should().NotBeNull(), Wait);
+        saved!.Value.Name.Should().Be("Goblin ambush");
+        var row = (await Repo().ListAsync(OwnerId, Ct)).Single();
+        row.Name.Should().Be("Goblin ambush");
+        row.Target.Should().Be(Difficulty.Hard);
+        row.Rated.Should().Be(Difficulty.Medium);
+        row.Environment.Should().Be("forest");
+        row.PartyLevels.Should().Equal(3, 3);
+        row.Monsters.Should().ContainSingle().Which.Should().Be(Goblins);
+        cut.Find(".enc-save-message").TextContent.Should().Be(EncounterLibraryRules.SavedText);
+    }
+
+    [Fact]
+    public async Task Save_bar_shows_a_refusal_and_updates_a_loaded_encounter()
+    {
+        var id = await SaveAsync(OwnerId, "Taken");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        Services();
+        var cut = _ctx.Render<EncounterSaveBar>(p => p
+            .Add(c => c.State, State()).Add(c => c.UserId, OwnerId).Add(c => c.LoadedId, id).Add(c => c.LoadedName, "Taken"));
+
+        cut.Find("button.enc-save-open").Click();
+        cut.Find("input.enc-save-name").Input("taken");
+        cut.Find("button.enc-save-ok").Click();
+        cut.WaitForAssertion(() => cut.Find(".enc-save-message").TextContent.Should().Be(EncounterLibraryRepository.NameTaken), Wait);
+
+        cut.Find("button.enc-save-cancel").Click();
+        cut.Find("button.enc-save-update").TextContent.Should().Contain("Taken");
+        cut.Find("button.enc-save-update").Click();
+        cut.WaitForAssertion(() => cut.Find(".enc-save-message").TextContent.Should().Be(EncounterLibraryRules.UpdatedText), Wait);
+        (await Repo().ListAsync(OwnerId, Ct)).Single().Monsters.Should().ContainSingle().Which.Count.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task Save_bar_in_a_look_only_view_asks_the_page_for_its_bar()
+    {
+        using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
+        Services();
+        var looked = false;
+        var cut = _ctx.Render<EncounterSaveBar>(p => p
+            .Add(c => c.State, State()).Add(c => c.UserId, OwnerId)
+            .Add(c => c.OnLookOnly, EventCallback.Factory.Create(this, () => looked = true)));
+
+        cut.Find("button.enc-save-open").Click();
+        cut.Find("input.enc-save-name").Input("Mine");
+        cut.Find("button.enc-save-ok").Click();
+
+        cut.WaitForAssertion(() => looked.Should().BeTrue(), Wait);
+        (await Repo().ListAsync(OwnerId, Ct)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Library_lists_encounters_with_their_links_and_loads_one()
+    {
+        var used = await SaveAsync(OwnerId, "Used one");
+        await SaveAsync(OwnerId, "Fresh");
+        var c = await pg.CampaignAsync(OwnerId, "Dragon heist");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        await Repo().UseInCampaignAsync(OwnerId, used, c, Ct);
+        Services();
+        SavedEncounterView? loaded = null;
+        var cut = _ctx.Render<EncounterLibraryPanel>(p => p
+            .Add(x => x.UserId, OwnerId)
+            .Add(x => x.OnLoad, EventCallback.Factory.Create<SavedEncounterView>(this, v => loaded = v)));
+
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().HaveCount(2), Wait);
+        var rows = cut.FindAll("li.enc-lib-row");
+        rows[0].TextContent.Should().Contain("Fresh").And.Contain("Not used yet");
+        rows[1].TextContent.Should().Contain("Used one").And.Contain("Used in: Dragon heist").And.Contain("3× Goblin, 1× Wolf");
+
+        Retry(cut, () => cut.Find("button[aria-label='Load Used one']").Click());
+        loaded.Should().NotBeNull();
+        loaded!.Id.Should().Be(used);
+        loaded.Monsters.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Library_renames_with_a_refusal_for_a_taken_name_and_deletes_after_a_confirm()
+    {
+        await SaveAsync(OwnerId, "One");
+        await SaveAsync(OwnerId, "Two");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        Services();
+        (long Id, string Name)? renamed = null;
+        long? deleted = null;
+        var cut = _ctx.Render<EncounterLibraryPanel>(p => p
+            .Add(x => x.UserId, OwnerId)
+            .Add(x => x.OnRenamed, EventCallback.Factory.Create<(long Id, string Name)>(this, r => renamed = r))
+            .Add(x => x.OnDeleted, EventCallback.Factory.Create<long>(this, d => deleted = d)));
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().HaveCount(2), Wait);
+
+        Retry(cut, () => cut.Find("button[aria-label='Rename One']").Click());
+        Retry(cut, () => cut.Find(".enc-lib-edit input").Input("two"));
+        Retry(cut, () => cut.Find(".enc-lib-edit button").Click());
+        cut.WaitForAssertion(() => cut.Find("p.error").TextContent.Should().Be(EncounterLibraryRepository.NameTaken), Wait);
+
+        Retry(cut, () => cut.Find(".enc-lib-edit input").Input("Three"));
+        Retry(cut, () => cut.Find(".enc-lib-edit button").Click());
+        cut.WaitForAssertion(() => renamed.Should().NotBeNull(), Wait);
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row b.enc-lib-name").Select(n => n.TextContent).Should().Equal("Three", "Two"), Wait);
+
+        Retry(cut, () => cut.Find("button[aria-label='Delete Two']").Click());
+        cut.FindAll("li.enc-lib-row").Should().HaveCount(2, "nothing is deleted before the confirm");
+        Retry(cut, () => cut.Find(".enc-lib-confirm button").Click());
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().ContainSingle(), Wait);
+        deleted.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Library_uses_an_encounter_in_a_campaign_the_user_runs_and_shows_the_link()
+    {
+        var run = await pg.CampaignAsync(OwnerId, "Run");
+        var play = await pg.CampaignAsync(PlayerId, "Play");
+        await pg.MemberAsync(play, OwnerId, CampaignRole.Player);
+        await SaveAsync(OwnerId, "One");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        Services();
+        var cut = _ctx.Render<EncounterLibraryPanel>(p => p.Add(x => x.UserId, OwnerId));
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().ContainSingle(), Wait);
+
+        Retry(cut, () => cut.Find("button[aria-label='Use in campaign… One']").Click());
+        cut.FindAll(".enc-lib-use option").Select(o => o.TextContent).Should().Equal("Run");
+        Retry(cut, () => cut.Find(".enc-lib-use button:not(.btn--ghost)").Click());
+
+        cut.WaitForAssertion(() => cut.Find(".enc-lib-used").TextContent.Should().Be("Used in: Run"), Wait);
+        (await Repo().ListForCampaignAsync(run, Ct)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Campaign_list_shows_the_copies_with_their_source_and_adds_to_the_fight()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var kept = await SaveAsync(OwnerId, "Kept");
+        var gone = await SaveAsync(OwnerId, "Gone");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        await Repo().UseInCampaignAsync(OwnerId, kept, c, Ct);
+        await Repo().UseInCampaignAsync(OwnerId, gone, c, Ct);
+        await Repo().DeleteAsync(gone, Ct);
+        Services();
+        CampaignEncounterView? added = null;
+        var options = (RollHp: false, Hidden: false);
+        var cut = _ctx.Render<CampaignEncountersPanel>(p => p
+            .Add(x => x.CampaignId, c).Add(x => x.UserId, OwnerId)
+            .Add(x => x.AddToFight, (CampaignEncounterView e, bool rollHp, bool hidden) =>
+            {
+                added = e;
+                options = (rollHp, hidden);
+                return Task.FromResult(true);
+            }));
+
+        cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().HaveCount(2), Wait);
+        cut.Find("li.camp-enc-row:has(button[aria-label='Add to fight Kept']) .camp-enc-source").TextContent.Should().StartWith("from encounter Kept");
+        cut.Find("li.camp-enc-row:has(button[aria-label='Add to fight Gone']) .camp-enc-source").TextContent.Should().StartWith("from a deleted encounter");
+
+        cut.Find("label.camp-enc-opt:contains('Roll HP') input").Change(true);
+        cut.Find("button[aria-label='Add to fight Kept']").Click();
+
+        cut.WaitForAssertion(() => added.Should().NotBeNull(), Wait);
+        added!.Name.Should().Be("Kept");
+        EncounterMonster.Flatten(added.Monsters).Should().HaveCount(4);
+        options.Should().Be((true, false));
+    }
+
+    [Fact]
+    public async Task Campaign_list_adds_from_my_encounters_and_removes()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SaveAsync(CoDmId, "Mine");
+        using var _ = pg.Session.RunAsUser(CoDmId);
+        Services();
+        var cut = _ctx.Render<CampaignEncountersPanel>(p => p.Add(x => x.CampaignId, c).Add(x => x.UserId, CoDmId));
+        cut.WaitForAssertion(() => cut.Find(".camp-enc-empty"), Wait);
+
+        cut.Find(".camp-enc-mine button").Click();
+        cut.WaitForAssertion(() => cut.FindAll(".camp-enc-mine option").Select(o => o.TextContent).Should().Equal("Mine"), Wait);
+        cut.Find(".camp-enc-mine button:not(.btn--ghost)").Click();
+        cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().ContainSingle(), Wait);
+
+        cut.Find("button[aria-label='Remove Mine']").Click();
+        cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().BeEmpty(), Wait);
+        (await Repo().ListAsync(CoDmId, Ct)).Should().ContainSingle("the saved encounter stays");
+    }
+
+    [Fact]
+    public async Task Campaign_list_for_a_player_shows_nothing_and_a_refusal_is_a_message()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using (pg.Session.RunAsUser(OwnerId))
+        {
+            var id = (await Repo().SaveAsync(OwnerId, Draft("Secret"), Ct)).Id!.Value;
+            await Repo().UseInCampaignAsync(OwnerId, id, c, Ct);
+        }
+        await SaveAsync(PlayerId, "Players own");
+
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        Services();
+        var cut = _ctx.Render<CampaignEncountersPanel>(p => p.Add(x => x.CampaignId, c).Add(x => x.UserId, PlayerId));
+        cut.WaitForAssertion(() => cut.Find(".camp-enc-empty"), Wait);
+        cut.FindAll("li.camp-enc-row").Should().BeEmpty();
+
+        cut.Find(".camp-enc-mine button").Click();
+        cut.WaitForAssertion(() => cut.Find(".camp-enc-mine button:not(.btn--ghost)"), Wait);
+        cut.Find(".camp-enc-mine button:not(.btn--ghost)").Click();
+        cut.WaitForAssertion(() => cut.Find("p.error").TextContent.Should().Be(EncounterLibraryRepository.CampaignNotAllowed), Wait);
+    }
+}

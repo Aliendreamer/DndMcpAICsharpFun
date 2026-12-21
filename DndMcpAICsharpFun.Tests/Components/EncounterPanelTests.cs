@@ -124,6 +124,42 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.FindAll(".encounter-monster").Should().NotBeEmpty(), TimeSpan.FromSeconds(10));
     }
 
+    [Fact]
+    public void A_page_can_put_actions_under_a_built_encounter()
+    {
+        Setup();
+        DndMcpAICsharpFun.CompanionUI.Live.EncounterPanelState? seen = null;
+        var cut = _ctx.Render<EncounterPanel>(p => p
+            .Add(c => c.UserId, OwnerId).Add(c => c.PartyLevels, [5, 5, 5, 5]).Add(c => c.Edition, DndVersion.Edition2024)
+            .Add(c => c.Actions, (DndMcpAICsharpFun.CompanionUI.Live.EncounterPanelState state) =>
+                (Microsoft.AspNetCore.Components.RenderFragment)(b => { seen = state; b.AddMarkupContent(0, "<i class='extra'>x</i>"); })));
+        cut.FindAll(".extra").Should().BeEmpty("nothing is built yet");
+
+        Build(cut);
+
+        cut.Find(".encounter-actions .extra");
+        seen!.Edition.Should().Be(DndVersion.Edition2024);
+        seen.Target.Should().Be(Difficulty.Medium);
+        seen.ToDraft("N").Monsters.Sum(m => m.Count).Should().Be(seen.Built.Assessment.Monsters.Count);
+    }
+
+    [Fact]
+    public async Task A_saved_encounter_loads_back_as_the_result()
+    {
+        Setup();
+        var cut = Render();
+        var saved = new SavedEncounterView(
+            7, "Ambush", DndVersion.Edition2024, [new EncounterMonster("goblin", "Goblin", 3, 0.25, 50, 0, 7, null, 15)],
+            Difficulty.Deadly, Difficulty.Hard, 150, 300, "desert", "raiders", [4, 4], DateTime.UtcNow, DateTime.UtcNow, []);
+
+        await cut.InvokeAsync(() => cut.Instance.LoadAsync(saved));
+
+        cut.Find(".encounter-result").TextContent.Should().Contain("Hard").And.Contain("Total XP 150");
+        cut.Find(".encounter-monster-line").TextContent.Should().Contain("3× Goblin");
+        cut.Find(".encounter-environment-used").TextContent.Should().Contain("Desert");
+        cut.Find("select.encounter-environment").GetAttribute("value").Should().Be("desert");
+    }
+
     private static string[] MonsterNames(IRenderedComponent<EncounterPanel> cut) =>
         [.. cut.FindAll(".encounter-monster-line").Select(l => Regex.Replace(l.TextContent.Trim(), @"^\d+× | · CR.*$", ""))];
 

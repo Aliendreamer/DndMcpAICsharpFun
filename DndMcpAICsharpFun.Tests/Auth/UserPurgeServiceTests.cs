@@ -85,6 +85,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         db.McpApiKeys.Add(new McpApiKey { UserId = userId, Name = "k", KeyHash = $"hash-{userId}", Prefix = "dndmcp_", CreatedAt = _clock.GetUtcNow() });
         db.BookReadingPositions.Add(new BookReadingPosition { UserId = userId, BookKey = "phb", PdfPage = 3, UpdatedAt = now });
+        db.SavedEncounters.Add(new global::DndMcpAICsharpFun.Features.Encounters.SavedEncounter { UserId = userId, Name = "Ambush", CreatedAt = now, UpdatedAt = now });
         await db.SaveChangesAsync(Ct);
     }
 
@@ -112,6 +113,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         await db.McpApiKeys.CountAsync(x => x.UserId == userId),
         await db.BookReadingPositions.CountAsync(x => x.UserId == userId),
         await db.CampaignMembers.CountAsync(x => x.UserId == userId),
+        await db.SavedEncounters.CountAsync(x => x.UserId == userId),
     ];
 
     [Fact]

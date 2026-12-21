@@ -19,12 +19,12 @@ public readonly record struct CampaignPagePlan(bool Access, bool Campaign, bool 
 }
 
 /// <summary>What the Game table reads again for one live change.</summary>
-public readonly record struct TablePlan(bool Access, bool Campaign, bool Log, bool Tracker, bool Rolls = false)
+public readonly record struct TablePlan(bool Access, bool Campaign, bool Log, bool Tracker, bool Rolls = false, bool Encounters = false)
 {
-    // Rolls: the box and history for a roll, and the picker's heroes and role for a settings, member or party change.
+    // Encounters: the DM's list of encounters kept in the campaign. Rolls: the box and history for a roll, and the picker's heroes and role for a settings, member or party change.
     public static TablePlan For(LiveChange change) => change.Part switch
     {
-        null => new(true, true, true, true, true),
+        null => new(true, true, true, true, true, true),
         CampaignPart.Members => new(true, false, true, true, true),
         CampaignPart.Settings => new(true, true, false, false, true),
         CampaignPart.Deleted => new(true, false, false, false),
@@ -32,6 +32,7 @@ public readonly record struct TablePlan(bool Access, bool Campaign, bool Log, bo
         CampaignPart.Combat => new(false, false, false, true),
         CampaignPart.Rolls => new(false, false, true, false, true), // the Log tab lists Roll entries
         CampaignPart.Party => new(false, false, false, false, true),
+        CampaignPart.Encounters => new(false, false, false, false, false, true), // the campaign's saved encounters list
         _ => default,
     };
 }

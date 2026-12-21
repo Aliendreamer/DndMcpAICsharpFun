@@ -1,0 +1,61 @@
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Encounters;
+
+namespace DndMcpAICsharpFun.CompanionUI.Live;
+
+/// <summary>What the encounter panel shows right now, handed to the actions the page puts under the result.</summary>
+public sealed record EncounterPanelState(BuiltEncounter Built, Difficulty Target, DndVersion Edition, string? Theme)
+{
+    /// <summary>The encounter as the library keeps it.</summary>
+    public EncounterDraft ToDraft(string name) => new(
+        name, Edition, EncounterMonster.From(Built.Assessment.Monsters), Target, Built.Assessment.Difficulty,
+        Built.Assessment.TotalMonsterXp, Built.Assessment.AdjustedXp, Built.Environment, Theme, Built.PartyLevels);
+}
+
+/// <summary>The words and one-line summaries of the encounter library panels.</summary>
+public static class EncounterLibraryRules
+{
+    public const string LibraryTitle = "My encounters";
+    public const string LibraryEmpty = "Nothing saved yet. Build an encounter, then use Save.";
+    public const string SaveText = "Save…";
+    public const string SaveConfirmText = "Save";
+    public const string CancelText = "Cancel";
+    public const string NameLabel = "Encounter name";
+    public const string SavedText = "Saved.";
+    public const string UpdatedText = "Updated.";
+    public const string LoadText = "Load";
+    public const string RenameText = "Rename";
+    public const string DeleteText = "Delete";
+    public const string DeleteConfirmText = "Delete this encounter? Copies kept in campaigns stay.";
+    public const string UseText = "Use in campaign…";
+    public const string UseConfirmText = "Add";
+    public const string CampaignLabel = "Campaign";
+    public const string NoCampaigns = "You do not run a live campaign yet.";
+    public const string NotUsed = "Not used yet";
+    public const string FailedText = "The encounter could not be changed. Try again.";
+
+    public const string CampaignTitle = "Campaign encounters";
+    public const string CampaignEmpty = "None kept in this campaign yet.";
+    public const string AddToFightText = "Add to fight";
+    public const string RemoveText = "Remove";
+    public const string FromMineText = "Add from my encounters…";
+    public const string FromDeleted = "from a deleted encounter";
+    public const string RollHpText = "Roll HP";
+    public const string HiddenText = "Hidden";
+
+    public static string UpdateText(string name) => $"Update “{name}”";
+
+    public static string UsedIn(IReadOnlyList<EncounterUse> uses) =>
+        uses.Count == 0 ? NotUsed : "Used in: " + string.Join(", ", uses.Select(u => u.CampaignName));
+
+    public static string FromSource(string? sourceName) => sourceName is null ? FromDeleted : $"from encounter {sourceName}";
+
+    /// <summary>"Hard · 3× Goblin, 1× Wolf".</summary>
+    public static string Summary(Difficulty rated, IReadOnlyList<EncounterMonster> monsters) =>
+        $"{rated} · " + string.Join(", ", monsters.Select(m => $"{m.Count}× {m.Name}"));
+
+    public static string PartyText(IReadOnlyList<int> levels) =>
+        levels.Count == 0 ? "" : levels.Distinct().Count() == 1
+            ? $"{levels.Count} × level {levels[0]}"
+            : $"{levels.Count} heroes, levels {string.Join("/", levels)}";
+}

@@ -67,6 +67,8 @@ else
                     <div class="table-pane pane-encounter">
                         <EncounterPanel CampaignId="Id" UserId="_userId" OnSaved="RefreshLog" ShowTitle="false"
                                         Edition="_campaign.Edition" AddToFight="AddToFightAsync" @bind-Theme="_theme" />
+                        <CampaignEncountersPanel @ref="_campaignEncounters" CampaignId="Id" UserId="_userId" AddToFight="AddSavedToFightAsync"
+                                                 OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
                     </div>
                 }
                 @if (_model.ShowLog)
@@ -92,6 +94,7 @@ else
     private PlayerFightPanel? _playerFight;
     private DiceBox? _diceBox;
     private AuraPanel? _auraPanel;
+    private CampaignEncountersPanel? _campaignEncounters;
     private CampaignLogEntry? _newestRoll;
     private long? _seenRollId;
     private string? _tab;
@@ -171,6 +174,7 @@ else
         // A panel the role no longer has is gone from the page: never call a reference to it (a role can swap back and forth).
         if (!_model.ShowFight) _tracker = null;
         if (!_model.ShowPlayerFight) _playerFight = null;
+        if (!_model.ShowEncounter) _campaignEncounters = null;
         if (!_model.ShowDice)
         {
             _diceBox = null;
@@ -183,6 +187,8 @@ else
             if (campaign is not null && _campaignReads.Accept(ticket)) _campaign = campaign;
         }
         if (plan.Log && _model.ShowLog) await RefreshLog();
+        // The list of encounters kept here follows other DMs' saves; the panel keeps its options and picker.
+        if (plan.Encounters && _model.ShowEncounter && _campaignEncounters is not null) await _campaignEncounters.ReloadFromLiveAsync();
         // A roll reads only the rolls; a role, hero or edition change reads the picker's heroes again. The picker itself stays.
         if (plan.Rolls && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFromLiveAsync(heroes: change.Part is null or CampaignPart.Party);
         // The aura switches follow a party change (and a catch-up); other parts do not touch them.
@@ -195,6 +201,12 @@ else
     {
         if (_log is not null)
             await _log.RefreshAsync();
+    }
+
+    private async Task<bool> AddSavedToFightAsync(CampaignEncounterView saved, bool rollHp, bool hidden)
+    {
+        if (_tracker is null) return false;
+        return await _tracker.AddMonstersAsync(EncounterMonster.Flatten(saved.Monsters), rollHp, saved.Name, hidden);
     }
 
     private async Task<bool> AddToFightAsync(BuiltEncounter built, bool rollHp, bool hidden)

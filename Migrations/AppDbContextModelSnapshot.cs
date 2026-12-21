@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221045618_AddHeroSpellLoadouts";
+    public override string LastMigrationId => "20261221101408_AddEncounterLibrary";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1109,6 +1109,144 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Combatants");
             });
 
+        modelBuilder.Entity("DndMcpAICsharpFun.Features.Encounters.CampaignEncounter", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTime>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long?>("AddedByUserId")
+                    .HasColumnType("bigint");
+
+                b.Property<int>("AdjustedXp")
+                    .HasColumnType("integer");
+
+                b.Property<long>("CampaignId")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("Edition")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("Environment")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<string>("Monsters")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)");
+
+                b.Property<string>("PartyLevels")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Rated")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<long?>("SourceEncounterId")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("Target")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("Theme")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<int>("TotalXp")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CampaignId");
+
+                b.HasIndex("SourceEncounterId");
+
+                b.ToTable("CampaignEncounters");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Features.Encounters.SavedEncounter", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<int>("AdjustedXp")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Edition")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("Environment")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<string>("Monsters")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)");
+
+                b.Property<string>("PartyLevels")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Rated")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("Target")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("Theme")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<int>("TotalXp")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("UserId")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId", "Name")
+                    .IsUnique();
+
+                b.ToTable("SavedEncounters");
+            });
+
         modelBuilder.Entity("DndMcpAICsharpFun.Features.Eval.EvalCaseResult", b =>
             {
                 var id = b.Property<long>("Id")
@@ -1330,6 +1468,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("CombatId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Features.Encounters.CampaignEncounter", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
+                    .WithMany()
+                    .HasForeignKey("CampaignId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("DndMcpAICsharpFun.Features.Encounters.SavedEncounter", null)
+                    .WithMany()
+                    .HasForeignKey("SourceEncounterId")
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Features.Eval.EvalCaseResult", b =>

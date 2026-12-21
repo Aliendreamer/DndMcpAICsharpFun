@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
@@ -35,6 +36,7 @@ public sealed class UserPurgeService(
         typeof(CampaignLogEntry),
         typeof(Combat.Combat),
         typeof(Bastion),
+        typeof(SavedEncounter),
         typeof(Hero),
         typeof(Campaign),
         typeof(CampaignMember),
@@ -65,6 +67,7 @@ public sealed class UserPurgeService(
         typeof(Eval.EvalRun), // admin eval history (StartedByUserId is only an audit pointer, no personal data)
         typeof(Eval.EvalCaseResult), // rows of an eval run
         typeof(HeroAuraState), // two flags per hero, no user id; removed with its hero or campaign (cascade)
+        typeof(CampaignEncounter), // a copy kept in a campaign: no user id (the adder is a nulled pointer); removed with its campaign (cascade)
         typeof(HeroSpellLoadout), // spell names per hero, no user id; removed with its hero (cascade)
     };
 
@@ -124,6 +127,10 @@ public sealed class UserPurgeService(
 
             await db.ChatTurns.Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
             await db.ChatNotes.Where(n => n.UserId == userId).ExecuteDeleteAsync(ct);
+            // Saved encounters go; the copies kept in campaigns stay (their link to the source is cleared).
+            await db.SavedEncounters.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.CampaignEncounters.Where(x => x.AddedByUserId == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.AddedByUserId, (long?)null), ct);
             // Private and DM-only notes go; notes shared with Everyone (and log lines) stay in campaigns that outlive the user.
             await db.Notes.Where(n => n.UserId == userId && n.Visibility != NoteVisibility.Everyone).ExecuteDeleteAsync(ct);
 

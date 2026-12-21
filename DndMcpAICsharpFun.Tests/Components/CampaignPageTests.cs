@@ -296,6 +296,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(fight.Rolls);
         _ctx.Services.AddSingleton(new CombatRepository(db, TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new WeaponLookup(search, _cache));
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Encounters.EncounterLibraryRepository(db, TimeProvider.System, _live));
         _ctx.Services.AddSingleton(new HeroAuraRepository(db, _live));
         _ctx.Services.AddSingleton(new CampaignLogRepository(db, TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new ChatCardLoader(search, Microsoft.Extensions.Logging.Abstractions.NullLogger<ChatCardLoader>.Instance));

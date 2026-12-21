@@ -1,0 +1,214 @@
+@* The user's saved encounters: load one back into the encounter panel, rename, delete (with a confirm) or use it in a
+   campaign they run. The list scrolls inside; a change of the list never touches a name being typed in another row
+   (one row is edited at a time and the rows are keyed). Row-level security decides who may do what. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Encounters
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
+@inject EncounterLibraryRepository Repo
+@inject DbSessionContext Session
+@inject ILogger<EncounterLibraryPanel> Log
+
+<section class="enc-lib" aria-label="@EncounterLibraryRules.LibraryTitle">
+    <h2 class="panel-title">@EncounterLibraryRules.LibraryTitle</h2>
+    @if (_message is not null)
+    {
+        <p class="error" role="alert">@_message</p>
+    }
+    @if (_items.Count == 0)
+    {
+        <p class="muted enc-lib-empty">@EncounterLibraryRules.LibraryEmpty</p>
+    }
+    <ul class="enc-lib-list">
+        @foreach (var item in _items)
+        {
+            var e = item;
+            <li @key="e.Id" class="enc-lib-row @(e.Id == LoadedId ? "loaded" : "")">
+                @if (_renamingId == e.Id)
+                {
+                    <div class="enc-lib-edit">
+                        <input type="text" aria-label="@EncounterLibraryRules.NameLabel" maxlength="@EncounterLibraryRepository.MaxNameLength"
+                               @bind="_renameText" @bind:event="oninput" />
+                        <button type="button" class="btn" disabled="@_busy" @onclick="() => RenameAsync(e.Id)">@EncounterLibraryRules.SaveConfirmText</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="() => _renamingId = null">@EncounterLibraryRules.CancelText</button>
+                    </div>
+                }
+                else
+                {
+                    <b class="enc-lib-name">@e.Name</b>
+                }
+                <span class="enc-lib-summary muted">@EncounterLibraryRules.Summary(e.Rated, e.Monsters) · @EncounterLibraryRules.PartyText(e.PartyLevels) · @(e.Edition == Domain.DndVersion.Edition2024 ? "2024" : "2014")</span>
+                <span class="enc-lib-used muted">@EncounterLibraryRules.UsedIn(e.UsedIn)</span>
+                @if (_confirmDeleteId == e.Id)
+                {
+                    <span class="enc-lib-confirm" role="alert">
+                        @EncounterLibraryRules.DeleteConfirmText
+                        <button type="button" class="btn" disabled="@_busy" @onclick="() => DeleteAsync(e.Id)">@EncounterLibraryRules.DeleteText</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="() => _confirmDeleteId = null">@EncounterLibraryRules.CancelText</button>
+                    </span>
+                }
+                else if (_useId == e.Id)
+                {
+                    <span class="enc-lib-use">
+                        @if (_campaigns.Count == 0)
+                        {
+                            <span class="muted">@EncounterLibraryRules.NoCampaigns</span>
+                        }
+                        else
+                        {
+                            <select aria-label="@EncounterLibraryRules.CampaignLabel" @bind="_useCampaignId">
+                                @foreach (var c in _campaigns)
+                                {
+                                    <option value="@c.Id">@c.Name</option>
+                                }
+                            </select>
+                            <button type="button" class="btn" disabled="@_busy" @onclick="() => UseAsync(e.Id)">@EncounterLibraryRules.UseConfirmText</button>
+                        }
+                        <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="() => _useId = null">@EncounterLibraryRules.CancelText</button>
+                    </span>
+                }
+                else
+                {
+                    <span class="enc-lib-actions">
+                        <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.LoadText @e.Name" @onclick="() => OnLoad.InvokeAsync(e)">@EncounterLibraryRules.LoadText</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.RenameText @e.Name" @onclick="() => OpenRename(e)">@EncounterLibraryRules.RenameText</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.UseText @e.Name" @onclick="() => OpenUse(e)">@EncounterLibraryRules.UseText</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.DeleteText @e.Name" @onclick="() => _confirmDeleteId = e.Id">@EncounterLibraryRules.DeleteText</button>
+                    </span>
+                }
+            </li>
+        }
+    </ul>
+</section>
+
+@code {
+    private IReadOnlyList<SavedEncounterView> _items = [];
+    private IReadOnlyList<CampaignChoice> _campaigns = [];
+    private long? _renamingId;
+    private string _renameText = "";
+    private long? _confirmDeleteId;
+    private long? _useId;
+    private long _useCampaignId;
+    private string? _message;
+    private bool _busy;
+    private bool _disposed;
+
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    /// <summary>The encounter the panel was loaded from (marked in the list).</summary>
+    [Parameter] public long? LoadedId { get; set; }
+    [Parameter] public EventCallback<SavedEncounterView> OnLoad { get; set; }
+    [Parameter] public EventCallback<(long Id, string Name)> OnRenamed { get; set; }
+    [Parameter] public EventCallback<long> OnDeleted { get; set; }
+    /// <summary>A change was refused while an admin is only looking: the page shows its Look only bar.</summary>
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    /// <summary>Reads the list again (after a save elsewhere on the page). A row being edited stays open.</summary>
+    public async Task ReloadAsync()
+    {
+        if (_disposed) return;
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _items = await Repo.ListAsync(UserId, CancellationToken.None);
+            _campaigns = await Repo.DmCampaignsAsync(UserId, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Reading the encounter library failed");
+            _items = [];
+            _campaigns = [];
+        }
+    }
+
+    private void OpenRename(SavedEncounterView e)
+    {
+        _confirmDeleteId = null;
+        _useId = null;
+        _renameText = e.Name;
+        _renamingId = e.Id;
+    }
+
+    private void OpenUse(SavedEncounterView e)
+    {
+        _renamingId = null;
+        _confirmDeleteId = null;
+        _useCampaignId = _campaigns.Count > 0 ? _campaigns[0].Id : 0;
+        _useId = e.Id;
+    }
+
+    private Task RenameAsync(long id)
+    {
+        var name = _renameText.Trim();
+        return RunAsync(async () =>
+        {
+            var r = await Repo.RenameAsync(id, _renameText, CancellationToken.None);
+            if (r.Error is null)
+            {
+                _renamingId = null;
+                await OnRenamed.InvokeAsync((id, name));
+            }
+            return r;
+        });
+    }
+
+    private Task DeleteAsync(long id) => RunAsync(async () =>
+    {
+        var r = await Repo.DeleteAsync(id, CancellationToken.None);
+        if (r.Error is null)
+        {
+            _confirmDeleteId = null;
+            await OnDeleted.InvokeAsync(id);
+        }
+        return r;
+    });
+
+    private Task UseAsync(long id) => RunAsync(async () =>
+    {
+        var r = await Repo.UseInCampaignAsync(UserId, id, _useCampaignId, CancellationToken.None);
+        if (r.Error is null) _useId = null;
+        return r;
+    });
+
+    private async Task RunAsync(Func<Task<EncounterResult>> write)
+    {
+        if (_busy) return;
+        _busy = true;
+        _message = null;
+        try
+        {
+            var result = await write();
+            if (result.Error is not null)
+            {
+                if (Session.IsReadOnly) await OnLookOnly.InvokeAsync();
+                else _message = result.Error;
+            }
+        }
+        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
+        {
+            await OnLookOnly.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Changing the encounter library failed");
+            _message = EncounterLibraryRules.FailedText;
+        }
+
+        try
+        {
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public void Dispose() => _disposed = true;
+}

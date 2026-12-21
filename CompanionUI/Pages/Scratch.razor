@@ -5,6 +5,8 @@
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
 @using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Encounters
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
 @inject ScratchEditionMemory Memory
 @attribute [Authorize]
 
@@ -14,16 +16,27 @@
 <div class="scratch-page">
     <div class="scratch-head">
         <h1>Scratchpad</h1>
-        <p class="muted">Quick rolls and encounter math — nothing here is saved.</p>
+        <p class="muted">Quick rolls and encounter math. Rolls are not saved; encounters are only kept when you Save them.</p>
     </div>
 
     <div class="scratch-layout">
-        <section class="scratch-card">
-            <DiceBox Mode="DiceBoxMode.Scratch" UserId="_userId" CanRoll="true" Edition="Memory.Edition" EditionChanged="e => Memory.Edition = e" />
-        </section>
+        <div class="scratch-col">
+            <section class="scratch-card scratch-dice">
+                <DiceBox Mode="DiceBoxMode.Scratch" UserId="_userId" CanRoll="true" Edition="Memory.Edition" EditionChanged="e => Memory.Edition = e" />
+            </section>
+
+            <section class="scratch-card scratch-library">
+                <EncounterLibraryPanel @ref="_library" UserId="_userId" LoadedId="_loadedId" OnLoad="LoadAsync" OnRenamed="Renamed" OnDeleted="Deleted"
+                                       OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
+            </section>
+        </div>
 
         <section class="scratch-card">
-            <EncounterPanel CampaignId="0" UserId="_userId" PartyLevels="_partyLevels" @bind-Theme="_theme">
+            <EncounterPanel @ref="_panel" CampaignId="0" UserId="_userId" PartyLevels="_partyLevels" @bind-Theme="_theme">
+                <Actions>
+                    <EncounterSaveBar State="context" UserId="_userId" LoadedId="_loadedId" LoadedName="@_loadedName"
+                                      OnSaved="SavedAsync" OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
+                </Actions>
                 <PartyInputs>
                     <label class="enc-field">
                         Heroes
@@ -45,11 +58,45 @@
     private int _partySize = 4;
     private int _partyLevel = 1;
     private string _theme = "";
+    private EncounterPanel? _panel;
+    private EncounterLibraryPanel? _library;
+    // The library encounter the panel shows (so Save can Update it); a new Build keeps it until the user saves elsewhere.
+    private long? _loadedId;
+    private string? _loadedName;
 
     private IReadOnlyList<int> _partyLevels =>
         Enumerable.Repeat(Math.Clamp(_partyLevel, 1, 20), Math.Clamp(_partySize, 1, 10)).ToList();
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private async Task LoadAsync(SavedEncounterView e)
+    {
+        _loadedId = e.Id;
+        _loadedName = e.Name;
+        // The quick party follows the encounter: one level for everyone (the highest of a mixed party).
+        _partySize = Math.Clamp(e.PartyLevels.Count, 1, 10);
+        _partyLevel = Math.Clamp(e.PartyLevels.Count == 0 ? 1 : e.PartyLevels.Max(), 1, 20);
+        if (_panel is not null) await _panel.LoadAsync(e);
+    }
+
+    private async Task SavedAsync((long Id, string Name) saved)
+    {
+        _loadedId = saved.Id;
+        _loadedName = saved.Name;
+        if (_library is not null) await _library.ReloadAsync();
+    }
+
+    private void Renamed((long Id, string Name) renamed)
+    {
+        if (renamed.Id == _loadedId) _loadedName = renamed.Name;
+    }
+
+    private void Deleted(long id)
+    {
+        if (id != _loadedId) return;
+        _loadedId = null;
+        _loadedName = null;
+    }
 
     protected override async Task OnInitializedAsync()
     {

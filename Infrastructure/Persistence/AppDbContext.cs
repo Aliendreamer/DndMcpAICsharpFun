@@ -3,6 +3,7 @@ using System.Text.Json;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Encounters;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -41,10 +42,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<BastionHero> BastionHeroes => Set<BastionHero>();
     public DbSet<HeroAuraState> HeroAuraStates => Set<HeroAuraState>();
     public DbSet<HeroSpellLoadout> HeroSpellLoadouts => Set<HeroSpellLoadout>();
+    public DbSet<SavedEncounter> SavedEncounters => Set<SavedEncounter>();
+    public DbSet<CampaignEncounter> CampaignEncounters => Set<CampaignEncounter>();
     public DbSet<BastionTurn> BastionTurns => Set<BastionTurn>();
     public DbSet<ViewAsSession> ViewAsSessions => Set<ViewAsSession>();
     public DbSet<DndMcpAICsharpFun.Features.Eval.EvalRun> EvalRuns => Set<DndMcpAICsharpFun.Features.Eval.EvalRun>();
     public DbSet<DndMcpAICsharpFun.Features.Eval.EvalCaseResult> EvalCaseResults => Set<DndMcpAICsharpFun.Features.Eval.EvalCaseResult>();
+
+    private static Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<List<T>, string> JsonList<T>() =>
+        new(v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+            v => JsonSerializer.Deserialize<List<T>>(v, (JsonSerializerOptions?)null) ?? new List<T>());
+
+    private static ValueComparer<List<T>> ListComparer<T>() =>
+        new((a, b) => a != null && b != null && a.SequenceEqual(b),
+            v => v.Aggregate(0, (acc, s) => HashCode.Combine(acc, s)),
+            v => v.ToList());
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -212,6 +224,35 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                     (a, b) => a != null && b != null && a.SequenceEqual(b),
                     v => v.Aggregate(0, (acc, s) => HashCode.Combine(acc, s)),
                     v => v.ToList()));
+        });
+
+        modelBuilder.Entity<SavedEncounter>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.Edition).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Target).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Rated).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Environment).HasMaxLength(32);
+            e.Property(x => x.Theme).HasMaxLength(200);
+            e.HasIndex(x => new { x.UserId, x.Name }).IsUnique();
+            e.Property(x => x.Monsters).HasColumnType("jsonb").HasConversion(JsonList<EncounterMonster>()).Metadata.SetValueComparer(ListComparer<EncounterMonster>());
+            e.Property(x => x.PartyLevels).HasColumnType("jsonb").HasConversion(JsonList<int>()).Metadata.SetValueComparer(ListComparer<int>());
+        });
+
+        modelBuilder.Entity<CampaignEncounter>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.Edition).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Target).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Rated).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Environment).HasMaxLength(32);
+            e.Property(x => x.Theme).HasMaxLength(200);
+            e.HasIndex(x => x.CampaignId);
+            e.HasIndex(x => x.SourceEncounterId);
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<SavedEncounter>().WithMany().HasForeignKey(x => x.SourceEncounterId).OnDelete(DeleteBehavior.SetNull);
+            e.Property(x => x.Monsters).HasColumnType("jsonb").HasConversion(JsonList<EncounterMonster>()).Metadata.SetValueComparer(ListComparer<EncounterMonster>());
+            e.Property(x => x.PartyLevels).HasColumnType("jsonb").HasConversion(JsonList<int>()).Metadata.SetValueComparer(ListComparer<int>());
         });
 
         modelBuilder.Entity<HeroSnapshot>(e =>

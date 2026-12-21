@@ -27,6 +27,7 @@ internal static class DatabaseExtensions
         services.AddSingleton<DndMcpAICsharpFun.Features.Campaigns.HeroTransferService>();
         services.AddSingleton<HeroAuraRepository>();
         services.AddSingleton<HeroSpellLoadoutRepository>();
+        services.AddSingleton<DndMcpAICsharpFun.Features.Encounters.EncounterLibraryRepository>();
         services.AddSingleton<McpApiKeyRepository>();
         services.AddFusionCache(DndMcpAICsharpFun.Features.Auth.ViewAs.ViewAsRepository.CacheName)
             .WithDefaultEntryOptions(o => o.Duration = TimeSpan.FromSeconds(30));

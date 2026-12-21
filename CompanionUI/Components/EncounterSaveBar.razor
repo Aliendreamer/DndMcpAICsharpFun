@@ -1,0 +1,97 @@
+@* Under the encounter panel's result: keeps the built encounter in the user's library (Save…, and Update when the
+   encounter came from the library). The database decides; this only asks for a name and shows the refusal. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Encounters
+@inject EncounterLibraryRepository Repo
+@inject ILogger<EncounterSaveBar> Log
+
+<div class="enc-save">
+    @if (_open)
+    {
+        <input type="text" class="enc-save-name" aria-label="@EncounterLibraryRules.NameLabel" placeholder="@EncounterLibraryRules.NameLabel"
+               maxlength="@EncounterLibraryRepository.MaxNameLength" @bind="_name" @bind:event="oninput" />
+        <button type="button" class="btn btn--primary enc-save-ok" disabled="@_busy" @onclick="SaveAsync">@EncounterLibraryRules.SaveConfirmText</button>
+        <button type="button" class="btn btn--ghost enc-save-cancel" disabled="@_busy" @onclick="Close">@EncounterLibraryRules.CancelText</button>
+    }
+    else
+    {
+        <button type="button" class="btn enc-save-open" disabled="@_busy" @onclick="Open">@EncounterLibraryRules.SaveText</button>
+        @if (LoadedId is { } && !string.IsNullOrEmpty(LoadedName))
+        {
+            <button type="button" class="btn enc-save-update" disabled="@_busy" @onclick="UpdateAsync">@EncounterLibraryRules.UpdateText(LoadedName!)</button>
+        }
+    }
+    @if (_message is not null)
+    {
+        <span class="@(_failed ? "error" : "muted") enc-save-message" role="@(_failed ? "alert" : "status")">@_message</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public EncounterPanelState State { get; set; } = default!;
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    /// <summary>The library encounter the panel was loaded from, if the result is still that encounter's.</summary>
+    [Parameter] public long? LoadedId { get; set; }
+    [Parameter] public string? LoadedName { get; set; }
+    /// <summary>An encounter was saved or updated (its id): the page reads the list again and remembers it as the loaded one.</summary>
+    [Parameter] public EventCallback<(long Id, string Name)> OnSaved { get; set; }
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    private bool _open;
+    private bool _busy;
+    private bool _failed;
+    private string _name = "";
+    private string? _message;
+
+    private void Open()
+    {
+        _name = "";
+        _message = null;
+        _open = true;
+    }
+
+    private void Close() => _open = false;
+
+    private Task SaveAsync() => RunAsync(
+        () => Repo.SaveAsync(UserId, State.ToDraft(_name), CancellationToken.None), _name.Trim(), EncounterLibraryRules.SavedText);
+
+    private Task UpdateAsync() => RunAsync(
+        () => Repo.UpdateAsync(LoadedId!.Value, State.ToDraft(LoadedName!), CancellationToken.None), LoadedName!, EncounterLibraryRules.UpdatedText);
+
+    private async Task RunAsync(Func<Task<EncounterResult>> write, string name, string done)
+    {
+        if (_busy) return;
+        _busy = true;
+        _message = null;
+        _failed = false;
+        try
+        {
+            var result = await write();
+            if (result.Error is not null)
+            {
+                _failed = true;
+                _message = result.Error;
+            }
+            else
+            {
+                _open = false;
+                _message = done;
+                await OnSaved.InvokeAsync((result.Id!.Value, name));
+            }
+        }
+        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
+        {
+            await OnLookOnly.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Saving an encounter to the library failed");
+            _failed = true;
+            _message = EncounterLibraryRules.FailedText;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

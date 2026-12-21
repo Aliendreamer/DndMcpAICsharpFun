@@ -5,6 +5,7 @@
 @using DndMcpAICsharpFun.Features.Chat
 @using DndMcpAICsharpFun.Features.Encounters
 @using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.CompanionUI.Live
 
 <div class="encounter-panel">
     @if (ShowTitle)
@@ -131,6 +132,11 @@
             </div>
         }
 
+        @if (Actions is not null && a.Monsters.Count > 0)
+        {
+            <div class="encounter-actions">@Actions(new EncounterPanelState(_built, _difficulty, Edition ?? _edition, string.IsNullOrWhiteSpace(Theme) ? null : Theme))</div>
+        }
+
         @if (CampaignId > 0 && a.Monsters.Count > 0)
         {
             @if (_saved)
@@ -163,6 +169,8 @@
     /// </summary>
     [Parameter] public Func<BuiltEncounter, bool, bool, Task<bool>>? AddToFight { get; set; }
     [Parameter] public bool ShowTitle { get; set; } = true;
+    /// <summary>Extra actions under a built encounter (the Scratchpad's Save…); handed what the panel shows.</summary>
+    [Parameter] public RenderFragment<EncounterPanelState>? Actions { get; set; }
     /// <summary>The theme text, two-way so the page can name a fight after it.</summary>
     [Parameter] public string Theme { get; set; } = "";
     [Parameter] public EventCallback<string> ThemeChanged { get; set; }
@@ -230,6 +238,24 @@
     }
 
     private Task NotifyTheme() => ThemeChanged.InvokeAsync(Theme);
+
+    /// <summary>Shows a saved encounter as the panel's result: its monsters and rating as saved, and its options.</summary>
+    public async Task LoadAsync(SavedEncounterView saved)
+    {
+        _difficulty = saved.Target;
+        if (Edition is null) _edition = saved.Edition;
+        _environment = saved.Environment ?? "";
+        Theme = saved.Theme ?? "";
+        await NotifyTheme();
+        _built = new BuiltEncounter(
+            new EncounterAssessment(saved.Rated, saved.TotalXp, saved.AdjustedXp, [], EncounterMonster.Flatten(saved.Monsters)),
+            true, null, saved.PartyLevels, saved.Environment);
+        _error = null;
+        _open.Clear();
+        _added = false;
+        _saved = false;
+        StateHasChanged();
+    }
 
     private async Task BuildAsync()
     {
