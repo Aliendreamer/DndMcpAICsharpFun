@@ -410,6 +410,26 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public void Clear_empties_the_list_and_keeps_the_filters()
+    {
+        Setup();
+        var cut = Render();
+        cut.Find("button.encounter-clear").HasAttribute("disabled").Should().BeTrue();
+        cut.WaitForAssertion(() => cut.FindAll(".monster-option").Should().NotBeEmpty(), Wait);
+        cut.Find("select.encounter-environment").Change("desert");
+        PickByName(cut, "Jackal");
+        PickByName(cut, "Mummy");
+        cut.FindAll(".encounter-monster-line").Should().HaveCount(2);
+
+        cut.Find("button.encounter-clear").Click();
+
+        cut.FindAll(".encounter-monster-line").Should().BeEmpty();
+        cut.Find(".encounter-empty").Should().NotBeNull();
+        cut.Find("select.encounter-environment").GetAttribute("value").Should().Be("desert");
+        cut.Find("button.encounter-clear").HasAttribute("disabled").Should().BeTrue();
+    }
+
+    [Fact]
     public void The_monster_list_works_from_the_keyboard()
     {
         Setup();

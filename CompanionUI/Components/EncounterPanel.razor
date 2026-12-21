@@ -110,6 +110,7 @@
 
     <div class="encounter-fill-row">
         <button type="button" class="btn encounter-fill" disabled="@_building" @onclick="FillAsync">@(_building ? "Filling…" : _filled ? "Fill again" : "Fill for me")</button>
+        <button type="button" class="btn btn--ghost encounter-clear" disabled="@(_building || _lines.Count == 0)" @onclick="Clear">Clear</button>
     </div>
 
     @if (_error is not null)
@@ -534,6 +535,19 @@
         // Typing is allowed; anything that is not a whole number of 1 or more falls back to 1, and the box is redrawn.
         var typed = int.TryParse(e.Value?.ToString(), out var n) ? n : 1;
         _lines[i] = _lines[i] with { Count = Math.Clamp(typed, 1, ProposalResolver.MaxCount) };
+        _countEpoch++;
+        ListChanged();
+    }
+
+    /// <summary>Empties the monster list (filters, party and theme stay).</summary>
+    private void Clear()
+    {
+        if (_lines.Count == 0) return;
+        _lines.Clear();
+        _open.Clear();
+        _fillNote = null;
+        _usedEnvironment = null;
+        _filled = false;
         _countEpoch++;
         ListChanged();
     }
