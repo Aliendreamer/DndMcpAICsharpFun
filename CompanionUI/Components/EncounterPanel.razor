@@ -251,7 +251,15 @@
                     {
                         <p class="muted encounter-estimate-notes">@est.NotesText</p>
                     }
-                    <button type="button" class="btn encounter-simulate" @onclick="Simulate">@(ShownSimulation is null ? "Simulate one fight" : "Simulate again")</button>
+                    <div class="encounter-sim-buttons">
+                        <button type="button" class="btn btn--ghost encounter-simulate" @onclick="Simulate">@(ShownSimulation is null ? "Simulate one fight" : "Simulate again")</button>
+                        <button type="button" class="btn btn--ghost encounter-simulate-many" @onclick="SimulateMany">Simulate @FightRuns fights</button>
+                    </div>
+                    @if (ShownOdds is { } odds)
+                    {
+                        <p class="encounter-sim-odds"><strong>@odds.Runs fights:</strong> @odds.ResultText</p>
+                        <p class="muted encounter-sim-downs">@odds.DownText</p>
+                    }
                     @if (ShownSimulation is { } sim)
                     {
                         <p class="encounter-sim-summary"><strong>@sim.Summary</strong></p>
@@ -476,6 +484,19 @@
         _simulation = FightSimulator.Run(ShownEntries, EffectiveParty, _lines, _offences, Dice);
         _simulationKey = SimulationKey();
     }
+
+    // Enough fights for a percentage worth reading; each is a few dozen dice, so this stays instant.
+    private const int FightRuns = 100;
+    private FightOdds? _odds;
+    private string? _oddsKey;
+
+    private void SimulateMany()
+    {
+        _odds = FightSimulator.RunMany(ShownEntries, EffectiveParty, _lines, _offences, Dice, FightRuns);
+        _oddsKey = SimulationKey();
+    }
+
+    private FightOdds? ShownOdds => _odds is not null && _oddsKey == SimulationKey() ? _odds : null;
 
     /// <summary>The simulated fight, unless the monsters or the party changed since it was played.</summary>
     private FightSimulation? ShownSimulation => _simulation is not null && _simulationKey == SimulationKey() ? _simulation : null;

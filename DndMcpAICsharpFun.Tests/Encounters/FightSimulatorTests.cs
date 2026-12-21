@@ -105,4 +105,36 @@ public sealed class FightSimulatorTests
     {
         FightSimulator.Run([Hero()], [5], [], Offence(), new Faces()).Should().BeNull();
     }
+
+    [Fact]
+    public void Many_fights_count_wins_rounds_and_downs()
+    {
+        // Every die shows its maximum: initiative 20 each (hero first), every hit crits; the hero (crit 2d8+3 = 19) drops the goblin in round 1.
+        var odds = FightSimulator.RunMany([Hero()], [5], [Goblin()], Offence(), new Max(), 10)!;
+
+        odds.Runs.Should().Be(10);
+        odds.PartyWins.Should().Be(10);
+        odds.MonsterWins.Should().Be(0);
+        odds.AverageWinRounds.Should().Be(1);
+        odds.ResultText.Should().Be("Party wins 100% (about 1 round) · monsters win 0%");
+        odds.DownText.Should().Be("No hero went down in any fight.");
+    }
+
+    [Fact]
+    public void Fights_that_never_end_count_as_still_going()
+    {
+        // Every die shows 1: the hero always misses (nat 1) and the goblin always misses too, so every fight hits the round cap.
+        var odds = FightSimulator.RunMany([Hero()], [5], [Goblin()], Offence(), new Faces(), 4)!;
+        odds.Undecided.Should().Be(4);
+        odds.ResultText.Should().Contain("still going after 20 rounds 100%");
+    }
+
+    [Fact]
+    public void Many_fights_need_something_to_play() =>
+        FightSimulator.RunMany([Hero()], [5], [], Offence(), new Faces(), 5).Should().BeNull();
+
+    private sealed class Max : IRandomSource
+    {
+        public int Next(int minInclusive, int maxExclusive) => maxExclusive - 1;
+    }
 }

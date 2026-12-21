@@ -2454,7 +2454,9 @@ polyline.quality-line { fill: none; }
 .encounter-estimate { padding: var(--s2) var(--s3); border: 1px dashed var(--border); border-radius: var(--r-md); font-size: var(--fs-sm); }
 .encounter-estimate p { margin: 0; }
 .encounter-estimate-title { font-weight: 600; color: var(--text-muted, inherit); }
-.encounter-simulate { margin-top: var(--s1, 4px); }
+.encounter-sim-buttons { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) 0 var(--s1); }
+.encounter-sim-buttons .btn { min-height: 34px; padding: 0 var(--s3); font-size: var(--fs-sm); }
+.encounter-sim-odds { margin-top: var(--s1) !important; }
 .encounter-sim-log { margin: var(--s1, 4px) 0 0; padding-left: 0; list-style: none; max-height: 9rem; overflow-y: auto; font-size: var(--fs-sm); display: flex; flex-direction: column; gap: var(--s1, 4px); }
 .encounter-estimate-notes { max-height: 4.5em; overflow-y: auto; }
 .enc-advisor { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--border); border-radius: var(--r-md); }

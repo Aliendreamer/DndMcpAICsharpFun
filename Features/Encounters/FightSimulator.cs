@@ -11,8 +11,33 @@ public sealed record SimulatedRound(int Number, IReadOnlyList<string> Events)
     public string Text => $"Round {Number} — {string.Join(" · ", Events)}";
 }
 
-/// <summary>A simulated fight: the rounds, the one-line result and whether the round cap ended it.</summary>
-public sealed record FightSimulation(IReadOnlyList<SimulatedRound> Rounds, string Summary, bool Capped);
+/// <summary>A simulated fight: the rounds, the one-line result, whether the round cap ended it, who won (null: nobody yet, or
+/// nothing could be played) and the heroes that went down.</summary>
+public sealed record FightSimulation(
+    IReadOnlyList<SimulatedRound> Rounds, string Summary, bool Capped, bool? PartyWon = null, IReadOnlyList<string>? HeroesDown = null);
+
+/// <summary>Many simulated fights of the same encounter: how often each side won, the average length of a party win and how
+/// often each hero went down (each as a share of <see cref="Runs"/>).</summary>
+public sealed record FightOdds(int Runs, int PartyWins, int MonsterWins, int Undecided, double? AverageWinRounds,
+    IReadOnlyList<(string Hero, int Downs)> HeroDowns)
+{
+    private string Pct(int n) => $"{Math.Round(100.0 * n / Runs, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)}%";
+
+    public string ResultText
+    {
+        get
+        {
+            var win = $"Party wins {Pct(PartyWins)}";
+            if (AverageWinRounds is { } r) win += $" (about {r.ToString("0.#", CultureInfo.InvariantCulture)} {(r == 1 ? "round" : "rounds")})";
+            var text = $"{win} · monsters win {Pct(MonsterWins)}";
+            return Undecided > 0 ? $"{text} · still going after {FightSimulator.MaxRounds} rounds {Pct(Undecided)}" : text;
+        }
+    }
+
+    public string DownText => HeroDowns.Count == 0 || HeroDowns.All(h => h.Downs == 0)
+        ? "No hero went down in any fight."
+        : "Hero down at least once: " + string.Join(", ", HeroDowns.Where(h => h.Downs > 0).Select(h => $"{h.Hero} {Pct(h.Downs)}"));
+}
 
 /// <summary>
 /// Plays ONE fight round by round with real dice from an <see cref="IRandomSource"/> (a fixed source in tests). Nothing is
@@ -102,7 +127,30 @@ public static partial class FightSimulator
         }
 
         var capped = heroes.Any(h => h.Standing) && monsters.Any(m => m.Standing);
-        return new FightSimulation(rounds, Summary(round, capped, heroes, monsters, left), capped);
+        bool? partyWon = capped ? null : heroes.Any(h => h.Standing);
+        return new FightSimulation(rounds, Summary(round, capped, heroes, monsters, left), capped, partyWon,
+            [.. heroes.Where(h => h.DownRound > 0).Select(h => h.Name)]);
+    }
+
+    /// <summary>Plays the same encounter <paramref name="runs"/> times; null when nothing can be played.</summary>
+    public static FightOdds? RunMany(
+        IReadOnlyList<PartyEntry>? entries, IReadOnlyList<int> levels, IReadOnlyList<EncounterMonster> lines,
+        IReadOnlyDictionary<string, MonsterOffence> offences, IRandomSource rng, int runs)
+    {
+        if (runs < 1) throw new ArgumentOutOfRangeException(nameof(runs), runs, "At least one fight.");
+        var results = new List<FightSimulation>(runs);
+        for (var i = 0; i < runs; i++)
+        {
+            if (Run(entries, levels, lines, offences, rng) is not { Rounds.Count: > 0 } sim) return null;
+            results.Add(sim);
+        }
+        var wins = results.Where(r => r.PartyWon == true).ToList();
+        var names = results.SelectMany(r => r.HeroesDown ?? []).Distinct().Order(StringComparer.Ordinal).ToList();
+        var downs = names
+            .Select(n => (n, results.Count(r => r.HeroesDown?.Contains(n) == true)))
+            .OrderByDescending(x => x.Item2).ToList();
+        return new FightOdds(runs, wins.Count, results.Count(r => r.PartyWon == false), results.Count(r => r.PartyWon is null),
+            wins.Count == 0 ? null : wins.Average(w => (double)w.Rounds.Count), downs);
     }
 
     private static string Attack(Unit actor, Swing swing, Unit target, int round, IRandomSource rng)
