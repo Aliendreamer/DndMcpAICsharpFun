@@ -1,8 +1,28 @@
 {
     "vscode-graphql-execution.showExecCodelens": false,
     "python.terminal.useEnvFile": true,
+    // Empty placeholder files the Claude Code sandbox creates while it runs commands.
+    // Remove an entry here if you ever create the real file.
     "files.exclude": {
+        ".bashrc": true,
+        ".bash_profile": true,
+        ".profile": true,
+        ".zshrc": true,
+        ".zprofile": true,
+        ".gitconfig": true,
+        ".ripgreprc": true,
+        ".gitmodules": true,
+        ".idea": true,
+        ".mcp.json": false,
+        ".claude/agents": true,
+        ".claude/commands": true,
+        ".claude/hooks": true,
+        ".claude/launch.json": true,
         ".claude/loop.md": true,
-        ".claude/output-styles": true
+        ".claude/output-styles": true,
+        ".claude/routines": true,
+        ".claude/scheduled_tasks.json": true,
+        ".claude/settings.local.json": true,
+        ".claude/workflows": true
     }
 }
