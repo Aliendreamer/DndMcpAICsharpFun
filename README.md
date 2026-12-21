@@ -192,6 +192,10 @@ ollama pull qwen3:8b
 
 No external API key is required. The model is configured via `Ollama.ChatModel` in `Config/appsettings.json`.
 
+### Web search sites (SearXNG)
+
+The chat's web search (only when you ask for one) asks SearXNG once per site listed in `SearXNG:AllowedDomains` and merges the results by rank; nothing from those pages is stored. Entries are trimmed, lower-cased and stripped of `www.`, scheme and path. An empty list runs one unscoped query. Example: `"AllowedDomains": ["rpgbot.net", "dndbeyond.com"]` (or `SearXNG__AllowedDomains__0=rpgbot.net`).
+
 ### 2. Start the stack
 
 ```bash
