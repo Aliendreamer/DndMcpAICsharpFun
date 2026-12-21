@@ -217,6 +217,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         var cut = RenderDetail(c, who);
 
+        Tabs(cut).Should().Contain(CampaignDetailModel.PartyTab, "the page is loaded and has its tabs");
         Tabs(cut).Should().NotContain(CampaignDetailModel.MembersTab);
         cut.FindAll("li.member-row").Should().BeEmpty();
         cut.FindAll(".invite-form").Should().BeEmpty();

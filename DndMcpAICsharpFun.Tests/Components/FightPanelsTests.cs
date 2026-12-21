@@ -179,7 +179,11 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         var (fight, campaign) = await FightAsync();
         using var user = fight.AsUser(PlayerId);
         var cut = RenderTracker(fight, campaign, PlayerId);
-        cut.WaitForAssertion(() => cut.Find(".fight-empty").TextContent.Should().Contain("No fight running"), TimeSpan.FromSeconds(10));
+        // The empty panel is also what shows while the first read runs; the read is done once the page has rendered again.
+        cut.WaitForAssertion(() => cut.RenderCount.Should().BeGreaterThanOrEqualTo(2), TimeSpan.FromSeconds(10));
+        (await fight.Service.GetForDmAsync(campaign, PlayerId)).Should().BeNull("a player has no DM view of the fight");
+        cut.Find(".fight-empty").TextContent.Should().Contain("No fight running");
+        cut.FindAll("li.combatant").Should().BeEmpty();
 
         cut.Find("button.btn--primary").Click(); // "Start fight"
 
@@ -265,11 +269,16 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.ArchivedAt, now), Xunit.TestContext.Current.CancellationToken);
         }
         using var user = fight.AsUser(PlayerId);
+        // The fight still runs, but the archived campaign hands the player nothing.
+        (await fight.FightAsync()).Name.Should().Be("Ambush");
+        (await fight.Service.GetForPlayerAsync(campaign, PlayerId)).Should().BeNull();
 
         Register(fight);
         var cut = _ctx.Render<PlayerFightPanel>(p => p.Add(c => c.CampaignId, campaign).Add(c => c.UserId, PlayerId));
 
-        cut.WaitForAssertion(() => cut.Find(".fight-empty").TextContent.Should().Contain(PlayerFightPanelRules.NoFightText), TimeSpan.FromSeconds(10));
+        // The empty panel is also what shows while the first read runs; the read is done once the page has rendered again.
+        cut.WaitForAssertion(() => cut.RenderCount.Should().BeGreaterThanOrEqualTo(2), TimeSpan.FromSeconds(10));
+        cut.Find(".fight-empty").TextContent.Should().Contain(PlayerFightPanelRules.NoFightText);
         cut.FindAll("li.pf-row").Should().BeEmpty();
     }
 }
