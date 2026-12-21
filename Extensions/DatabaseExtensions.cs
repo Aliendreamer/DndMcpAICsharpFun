@@ -45,6 +45,7 @@ internal static class DatabaseExtensions
         services.AddHttpContextAccessor();
         services.AddScoped<IMcpCaller, McpCaller>();
         services.AddSingleton<NoteRepository>();
+        services.AddSingleton<HistoryRepository>();
         services.AddSingleton<CampaignLogRepository>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Combat.CombatRepository>();
         services.AddSingleton<ChatRepository>();

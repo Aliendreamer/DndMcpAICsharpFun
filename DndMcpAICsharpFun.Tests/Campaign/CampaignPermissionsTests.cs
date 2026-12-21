@@ -89,4 +89,21 @@ public sealed class CampaignPermissionsTests
         CampaignPermissions.CanAddLogEntry(v, CampaignLogKind.Roll, false, RowOwner.OtherMember, false).Should().BeFalse();
         CampaignPermissions.CanReadLogEntry(v, hidden: true).Should().BeFalse();
     }
+
+    [Fact]
+    public void History_is_read_by_any_role_or_admin_and_written_by_dm_of_a_live_campaign()
+    {
+        foreach (var role in Enum.GetValues<CampaignRole>())
+            CampaignPermissions.CanReadHistory(As(role)).Should().BeTrue($"{role} reads");
+        CampaignPermissions.CanReadHistory(Admin).Should().BeTrue();
+        CampaignPermissions.CanReadHistory(new CampaignViewer(null, false)).Should().BeFalse();
+
+        foreach (var role in Enum.GetValues<CampaignRole>())
+        {
+            var dm = role is CampaignRole.Owner or CampaignRole.CoDm;
+            CampaignPermissions.CanWriteHistory(As(role), archived: false).Should().Be(dm, $"{role} writes");
+            CampaignPermissions.CanWriteHistory(As(role), archived: true).Should().BeFalse($"{role} archived");
+        }
+        CampaignPermissions.CanWriteHistory(Admin, false).Should().BeFalse();
+    }
 }

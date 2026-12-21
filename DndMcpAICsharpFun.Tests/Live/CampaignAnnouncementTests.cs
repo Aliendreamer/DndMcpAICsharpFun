@@ -50,6 +50,8 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
 
     private NoteRepository Notes() => new(new TestDb(pg), TimeProvider.System, _live);
 
+    private HistoryRepository History() => new(new TestDb(pg), TimeProvider.System, _live);
+
     private CampaignLogRepository Log() => new(new TestDb(pg), TimeProvider.System, pg.Gate, _live);
 
     private static (long, CampaignPart, long?) Msg(long campaign, CampaignPart part, long? item = null) => (campaign, part, item);
@@ -507,6 +509,46 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
             (await Notes().UpdateAsync(note, c, ViewerId, "x", "x")).Should().BeFalse();
             (await Notes().DeleteAsync(note, c, ViewerId)).Should().BeFalse();
         }
+
+        _live.Campaigns.Should().BeEmpty();
+    }
+
+    // ---- History ----
+
+    [Fact]
+    public async Task History_add_update_delete_announce_History_once_each()
+    {
+        var c = await pg.CampaignAsync(OwnerId);
+        var day = new DateOnly(2026, 3, 1);
+        using (pg.Session.RunAsUser(OwnerId))
+        {
+            var id = (await History().AddAsync(OwnerId, c, "t", day, "b"))!.Value;
+            (await History().UpdateAsync(id, c, "t2", day, "b")).Should().BeTrue();
+            (await History().DeleteAsync(id, c)).Should().BeTrue();
+        }
+
+        _live.Campaigns.Should().Equal(Msg(c, CampaignPart.History), Msg(c, CampaignPart.History), Msg(c, CampaignPart.History));
+    }
+
+    [Fact]
+    public async Task Refused_history_writes_announce_nothing()
+    {
+        var c = await pg.CampaignAsync(OwnerId);
+        await pg.MemberAsync(c, PlayerId, CampaignRole.Player);
+        var day = new DateOnly(2026, 3, 1);
+        long id;
+        using (pg.Session.RunAsUser(OwnerId))
+            id = (await History().AddAsync(OwnerId, c, "t", day, "b"))!.Value;
+        _live.Campaigns.Clear();
+
+        using (pg.Session.RunAsUser(PlayerId))
+        {
+            (await History().AddAsync(PlayerId, c, "t", day, "b")).Should().BeNull();
+            (await History().UpdateAsync(id, c, "x", day, "x")).Should().BeFalse();
+            (await History().DeleteAsync(id, c)).Should().BeFalse();
+        }
+        using (pg.Session.RunAsUser(OwnerId))
+            (await History().AddAsync(OwnerId, c, "", day, "b")).Should().BeNull();
 
         _live.Campaigns.Should().BeEmpty();
     }

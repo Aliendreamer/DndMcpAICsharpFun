@@ -118,6 +118,13 @@ public static class CampaignPermissions
         };
     }
 
+    /// <summary>History is readable by every member, public watchers included, and by admin.</summary>
+    public static bool CanReadHistory(CampaignViewer v) => v.IsAdmin || v.Role is not null;
+
+    /// <summary>History is written (added, edited, deleted) by Owner and Co-DM of a live campaign.</summary>
+    public static bool CanWriteHistory(CampaignViewer v, bool archived) =>
+        !archived && v.Role is CampaignRole.Owner or CampaignRole.CoDm;
+
     /// <summary>Reveal and delete are for Owner and Co-DM of a live campaign.</summary>
     public static bool CanChangeLogEntry(CampaignViewer v, bool archived) =>
         !archived && v.Role is CampaignRole.Owner or CampaignRole.CoDm;
