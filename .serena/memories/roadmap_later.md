@@ -220,7 +220,7 @@ toggles on the hero sheet (Bless, Hex, Smite) with live to-hit and damage; (2) c
 42. ✅ DONE 2026-12-21 — session prep from chat: ministral binds all 4 `prep_session` arguments; the router now offers the tool for "prep my next session" wording too (372877f7).
 43. ✅ DONE 2026-12-21 — NPC v2: `generate_npc`/`generate_npc_party` take optional `setting`/`campaignId` and return cited setting passages (same access rule as `ask_setting_lore`; `9de9163f`, `a74d51af`). Live chat check pending (app on ministral).
 
-44. COMPONENT TESTS FOR THE BLAZOR PAGES (owner, 2026-12-20). The project has no component-test setup (no bUnit), so page
+44. ✅ DONE 2026-12-21 — bUnit in the test stack; 41 component tests for DiceBox, AuraPanel, the fight tracker and player panel, the Game table and campaign members/invites, all through real services under RLS (`1b349ff9`, `c31c85e5`, `5f1af4b0`, `50ccf7e9`). Was: COMPONENT TESTS FOR THE BLAZOR PAGES (owner, 2026-12-20). The project has no component-test setup (no bUnit), so page
 decisions — what a role sees, switches and buttons, refusal and look-only handling, live reloads keeping unsaved
 edits — are only checked by hand in the browser. Add bUnit to the test stack (Directory.Packages.props +
 Directory.Build.targets) and cover the pages with the most rules first: DiceBox (Dueling tick box), AuraPanel,
