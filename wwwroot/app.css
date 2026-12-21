@@ -2493,10 +2493,10 @@ polyline.quality-line { fill: none; }
 .enc-advisor-row .enc-field { flex-direction: row; align-items: center; gap: var(--s2); flex: 0 0 auto; }
 .enc-advisor-row .btn { min-height: 40px; }
 /* Comment sits next to the gold Suggest: a filled purple button, not a faint outline. */
-.enc-advisor-row .enc-comment { background: rgba(139,124,246,.22); border-color: var(--arcane); color: #fff; }
-.enc-advisor-row .enc-comment:hover:not(:disabled) { background: rgba(139,124,246,.38); }
+.enc-advisor-row .btn.enc-comment { background: var(--arcane); border-color: var(--arcane); color: #fff; box-shadow: 0 0 22px -8px rgba(139,124,246,.7); }
+.enc-advisor-row .btn.enc-comment:hover:not(:disabled) { background: var(--arcane); filter: brightness(1.15); color: #fff; }
 .enc-advisor-row .btn:focus-visible { outline: 2px solid var(--arcane); outline-offset: 2px; }
-.enc-advisor-row .enc-comment:disabled { opacity: .55; cursor: default; }
+.enc-advisor-row .btn.enc-comment:disabled { opacity: .6; cursor: default; box-shadow: none; }
 .enc-advisor-busy { display: inline-flex; align-items: center; gap: var(--s2); }
 .enc-advisor-busy::before { content: ""; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--arcane); border-radius: 50%; animation: enc-spin .8s linear infinite; }
 @keyframes enc-spin { to { transform: rotate(360deg); } }
