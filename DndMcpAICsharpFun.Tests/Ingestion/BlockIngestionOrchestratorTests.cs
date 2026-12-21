@@ -163,8 +163,12 @@ public sealed class BlockIngestionOrchestratorTests
         const int bookId = 42;
         var record = new IngestionRecord
         {
-            Id = bookId, FilePath = "/books/x.pdf", FileName = "x.pdf", FileHash = "hash42",
-            DisplayName = "No-Bookmark Book", Version = "5e",
+            Id = bookId,
+            FilePath = "/books/x.pdf",
+            FileName = "x.pdf",
+            FileHash = "hash42",
+            DisplayName = "No-Bookmark Book",
+            Version = "5e",
         };
         var tracker = Substitute.For<IIngestionTracker>();
         tracker.GetByIdAsync(bookId, Arg.Any<CancellationToken>()).Returns(record);
@@ -281,8 +285,12 @@ public sealed class BlockIngestionOrchestratorTests
     {
         var record = new IngestionRecord
         {
-            Id = 5, FilePath = "/books/test.pdf", FileName = "test.pdf", FileHash = "abc123",
-            DisplayName = "Test Book", Version = "5e",
+            Id = 5,
+            FilePath = "/books/test.pdf",
+            FileName = "test.pdf",
+            FileHash = "abc123",
+            DisplayName = "Test Book",
+            Version = "5e",
         };
         var tracker = Substitute.For<IIngestionTracker>();
         tracker.GetByIdAsync(5, Arg.Any<CancellationToken>()).Returns(record);
@@ -306,5 +314,88 @@ public sealed class BlockIngestionOrchestratorTests
 
         await vectorStore.DidNotReceive().DeleteBlocksByHashAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
         await tracker.Received(1).MarkFailedAsync(5, "The book extractor is busy; try again when its current job ends.", Arg.Any<CancellationToken>());
+    }
+
+    private static IngestionRecord IngestedRecord() => new()
+    {
+        Id = 5,
+        FilePath = "/books/test.pdf",
+        FileName = "test.pdf",
+        FileHash = "abc123",
+        DisplayName = "Test Book",
+        Version = "5e",
+        ChunkCount = 3,
+    };
+
+    private static BlockIngestionOrchestrator ReingestSut(
+        IIngestionTracker tracker, IPdfBlockExtractor blockExtractor, IVectorStoreService vectorStore,
+        IEmbeddingService embedding, IBm25CorpusStats bm25)
+    {
+        tracker.GetByIdAsync(5, Arg.Any<CancellationToken>()).Returns(IngestedRecord());
+        var bookmarkReader = Substitute.For<IPdfBookmarkReader>();
+        bookmarkReader.ReadBookmarks(Arg.Any<string>()).Returns(new List<PdfBookmark> { new("Intro", 1) });
+        return new BlockIngestionOrchestrator(tracker, bookmarkReader, blockExtractor, embedding, vectorStore, bm25,
+            NullLogger<BlockIngestionOrchestrator>.Instance);
+    }
+
+    private static IPdfBlockExtractor Extracting(params PdfBlock[] blocks)
+    {
+        var extractor = Substitute.For<IPdfBlockExtractor>();
+        extractor
+            .ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
+            .Returns(Task.FromResult(new PdfExtraction(blocks, [])));
+        return extractor;
+    }
+
+    private static PdfBlock ProseBlock() =>
+        new("The wizard studies the ancient tome and learns a new spell from it.", 1, 0);
+
+    [Fact]
+    public async Task IngestBlocksAsync_EmbeddingThrows_KeepsTheOldBlocksAndStatistics()
+    {
+        var vectorStore = Substitute.For<IVectorStoreService>();
+        var bm25 = Substitute.For<IBm25CorpusStats>();
+        var embedding = Substitute.For<IEmbeddingService>();
+        embedding.EmbedAsync(Arg.Any<IList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<IList<float[]>>(new HttpRequestException("ollama is down")));
+        var sut = ReingestSut(Substitute.For<IIngestionTracker>(), Extracting(ProseBlock()), vectorStore, embedding, bm25);
+
+        await sut.IngestBlocksAsync(5, TestContext.Current.CancellationToken);
+
+        await vectorStore.DidNotReceive().DeleteBlocksByHashAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await bm25.DidNotReceiveWithAnyArgs().ApplyBookAsync(default!, default!, default, default, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task IngestBlocksAsync_NoChunks_KeepsTheOldBlocks()
+    {
+        var vectorStore = Substitute.For<IVectorStoreService>();
+        var sut = ReingestSut(Substitute.For<IIngestionTracker>(), Extracting(), vectorStore,
+            Substitute.For<IEmbeddingService>(), Substitute.For<IBm25CorpusStats>());
+
+        await sut.IngestBlocksAsync(5, TestContext.Current.CancellationToken);
+
+        await vectorStore.DidNotReceive().DeleteBlocksByHashAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task IngestBlocksAsync_TimeoutOrCancel_MarksFailedAndRethrows(bool timeout)
+    {
+        Exception thrown = timeout ? new Polly.Timeout.TimeoutRejectedException() : new OperationCanceledException();
+        var tracker = Substitute.For<IIngestionTracker>();
+        var extractor = Substitute.For<IPdfBlockExtractor>();
+        extractor
+            .ExtractBlocksAsync(Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<BookJobProgress>?>())
+            .Returns(Task.FromException<PdfExtraction>(thrown));
+        var sut = ReingestSut(tracker, extractor, Substitute.For<IVectorStoreService>(),
+            Substitute.For<IEmbeddingService>(), Substitute.For<IBm25CorpusStats>());
+
+        var act = () => sut.IngestBlocksAsync(5, TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<Exception>();
+        // Not the job's token: that one is what was just cancelled.
+        await tracker.Received(1).MarkFailedAsync(5, Arg.Any<string>(), Arg.Is<CancellationToken>(t => !t.CanBeCanceled));
     }
 }

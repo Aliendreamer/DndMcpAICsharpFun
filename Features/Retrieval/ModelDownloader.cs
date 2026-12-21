@@ -47,17 +47,29 @@ public static class ModelDownloader
 
         var total = response.Content.Headers.ContentLength;
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        await using var file = File.Create(destPath);
 
-        var buffer = new byte[81920];
-        long downloaded = 0;
-        int read;
-        while ((read = await stream.ReadAsync(buffer, ct)) > 0)
+        // The final name appears only when the file is whole: a partial one would be taken as cached.
+        var partPath = destPath + ".tmp";
+        try
         {
-            await file.WriteAsync(buffer.AsMemory(0, read), ct);
-            downloaded += read;
-            if (total.HasValue)
-                logger.LogDebug("Downloading {Label}: {Pct}%", label, downloaded * 100 / total.Value);
+            await using (var file = File.Create(partPath))
+            {
+                var buffer = new byte[81920];
+                long downloaded = 0;
+                int read;
+                while ((read = await stream.ReadAsync(buffer, ct)) > 0)
+                {
+                    await file.WriteAsync(buffer.AsMemory(0, read), ct);
+                    downloaded += read;
+                    if (total.HasValue)
+                        logger.LogDebug("Downloading {Label}: {Pct}%", label, downloaded * 100 / total.Value);
+                }
+            }
+            File.Move(partPath, destPath);
+        }
+        finally
+        {
+            File.Delete(partPath);
         }
     }
 }

@@ -27,6 +27,11 @@ internal static class WebApplicationExtensions
             await owner.Database.MigrateAsync();
         await DbRoleGuard.EnsureSafeAsync(pg, CancellationToken.None);
 
+        // Nothing is running yet (one copy of the app), so a book left Processing would stay refused for good.
+        await scope.ServiceProvider
+            .GetRequiredService<DndMcpAICsharpFun.Features.Ingestion.Tracking.IIngestionTracker>()
+            .FailInterruptedAsync(CancellationToken.None);
+
         var seeder = scope.ServiceProvider
             .GetRequiredService<DndMcpAICsharpFun.Features.Resolution.MulticlassSlotTableSeeder>();
         await seeder.SeedAsync(CancellationToken.None);

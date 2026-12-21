@@ -10,6 +10,7 @@ using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.VectorStore;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
 using DndMcpAICsharpFun.Infrastructure.Search;
+
 using Polly.Timeout;
 
 namespace DndMcpAICsharpFun.Features.Ingestion;
@@ -62,9 +63,6 @@ public sealed partial class BlockIngestionOrchestrator(
                     FullCoverageHeadingTocMapper.Map(extraction.Headings, record.DisplayName));
             }
 
-            if (record.ChunkCount.HasValue)
-                await vectorStore.DeleteBlocksByHashAsync(hash, cancellationToken);
-
             var version = Enum.TryParse<DndVersion>(record.Version, ignoreCase: true, out var v)
                 ? v : DndVersion.Edition2014;
 
@@ -109,23 +107,35 @@ public sealed partial class BlockIngestionOrchestrator(
                     termDf[term] = termDf.TryGetValue(term, out var c) ? c + 1 : 1;
             }
 
+            // Everything is embedded before the old blocks go, so a failure here leaves the book as it was.
+            var batches = new List<(List<BlockChunk> Chunks, List<string> Texts, IList<float[]> Vectors)>();
+            var embedded = 0;
+            foreach (var batch in chunks.Chunk(EmbedBatchSize))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var batchTexts = batch.Select(static c => c.Text).ToList();
+                batches.Add((batch.ToList(), batchTexts, await embedding.EmbedAsync(batchTexts, cancellationToken)));
+                embedded += batch.Length;
+                progress?.Report(new BookJobProgress(embedded, chunks.Count, null));
+            }
+
             await bm25Stats.ApplyBookAsync(hash, termDf, chunks.Count, totalTokens, cancellationToken);
             var stats = await bm25Stats.ReadAsync(cancellationToken);
 
-            for (var i = 0; i < chunks.Count; i += EmbedBatchSize)
+            if (record.ChunkCount.HasValue)
+                await vectorStore.DeleteBlocksByHashAsync(hash, cancellationToken);
+
+            var done = 0;
+            foreach (var (batch, batchTexts, vectors) in batches)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var batch = chunks.Skip(i).Take(EmbedBatchSize).ToList();
-                var batchTexts = batch.Select(static c => c.Text).ToList();
-                var vectors = await embedding.EmbedAsync(batchTexts, cancellationToken);
                 var sparseVectors = Bm25Vectorizer.ComputeDocVectors(batchTexts, stats);
                 var points = batch
                     .Zip(vectors, static (chunk, vec) => (chunk, vec))
                     .Zip(sparseVectors, (t, sparse) => (t.chunk, t.vec, sparse, hash))
                     .ToList();
                 await vectorStore.UpsertBlocksAsync(points, cancellationToken);
-                LogBatch(logger, i + batch.Count, chunks.Count, recordId);
-                progress?.Report(new BookJobProgress(i + batch.Count, chunks.Count, null));
+                done += batch.Count;
+                LogBatch(logger, done, chunks.Count, recordId);
             }
 
             await tracker.MarkJsonIngestedAsync(recordId, chunks.Count, cancellationToken);
@@ -133,6 +143,8 @@ public sealed partial class BlockIngestionOrchestrator(
         }
         catch (Exception ex) when (ex is OperationCanceledException or TimeoutRejectedException)
         {
+            // The caller still sees the exception; without this the book stays Processing.
+            await tracker.MarkFailedAsync(recordId, IngestionTracker.InterruptedError, CancellationToken.None);
             throw;
         }
         catch (BookExtractorBusyException ex)

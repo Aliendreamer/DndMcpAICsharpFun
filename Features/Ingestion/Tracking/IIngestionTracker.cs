@@ -16,6 +16,8 @@ public interface IIngestionTracker
     Task<BookRecordPage> GetPageAsync(BookListQuery query, CancellationToken ct = default);
     Task<IngestionRecord?> GetByIdAsync(int id, CancellationToken ct = default);
     Task MarkDuplicateAsync(int id, CancellationToken ct = default);
+    /// <summary>Fails every record still Processing: the run that set it is gone. Returns how many.</summary>
+    Task<int> FailInterruptedAsync(CancellationToken ct = default);
     Task<bool> DeleteAsync(int id, CancellationToken ct = default);
     Task RecordLastActionAsync(int id, BookAction action, bool ok, string message, CancellationToken ct = default);
 }

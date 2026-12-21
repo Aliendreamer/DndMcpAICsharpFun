@@ -1,3 +1,5 @@
+using AwesomeAssertions;
+
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Tests.Persistence;
 
@@ -109,6 +111,23 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
         Assert.NotNull(updated);
         Assert.Equal(IngestionStatus.Failed, updated.Status);
         Assert.Equal("LLM timeout", updated.Error);
+    }
+
+    [Fact]
+    public async Task FailInterruptedAsync_FailsOnlyTheProcessingRecords()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tracker = _fixture.CreateTracker();
+        var stuck = await tracker.CreateAsync(TrackerFixture.SampleRecord(), ct);
+        await tracker.MarkHashAsync(stuck.Id, "stuck-hash", ct);
+        var waiting = await tracker.CreateAsync(TrackerFixture.SampleRecord(), ct);
+
+        (await tracker.FailInterruptedAsync(ct)).Should().Be(1);
+
+        var after = await _fixture.CreateTracker().GetByIdAsync(stuck.Id, ct);
+        after!.Status.Should().Be(IngestionStatus.Failed);
+        after.Error.Should().Contain("interrupted");
+        (await _fixture.CreateTracker().GetByIdAsync(waiting.Id, ct))!.Status.Should().Be(IngestionStatus.Pending);
     }
 
     [Fact]

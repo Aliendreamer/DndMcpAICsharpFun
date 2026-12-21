@@ -8,6 +8,8 @@ namespace DndMcpAICsharpFun.Features.Ingestion.Tracking;
 public sealed class IngestionTracker(
     IDbContextFactory<AppDbContext> dbf, TimeProvider time, IEnumerable<IBookListInvalidator>? listInvalidators = null) : IIngestionTracker
 {
+    public const string InterruptedError = "Ingestion was interrupted. Run it again.";
+
     private void InvalidateLists()
     {
         if (listInvalidators is null)
@@ -127,6 +129,16 @@ public sealed class IngestionTracker(
             .Take(Math.Max(1, query.PageSize))
             .ToListAsync(ct);
         return new BookRecordPage(items, total);
+    }
+
+    public async Task<int> FailInterruptedAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        return await db.IngestionRecords
+            .Where(r => r.Status == IngestionStatus.Processing)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Status, IngestionStatus.Failed)
+                .SetProperty(r => r.Error, InterruptedError), ct);
     }
 
     public async Task MarkDuplicateAsync(int id, CancellationToken ct = default)
