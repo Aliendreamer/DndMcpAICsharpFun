@@ -143,7 +143,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     NOT usable here. Open questions for the brainstorm: does (a)/(b) expose an OpenAI-compatible API with tool calls
     (the chat uses MEAI IChatClient over Ollama), does it run in Docker on WSL2 with the CUDA toolkit we have, and which
     Qwen MoE fits 8 GB VRAM + RAM.
-    OWNER 2026-12-21: try Strata (stratallm.org); GPU run allowed now.
+    OWNER 2026-12-21: try Strata (stratallm.org); GPU run allowed now. TRIED 2026-12-21: image ghcr.io/niko1221/strata:latest-cuda13 (engine 0.1.84; 0.2.20-cuda13 fails on 8 GB: 'not enough VRAM'), Qwen3.6-35B-A3B UD-Q4_K_XL, 16k context, KV q4_0, no draft layer, no vision: loads (7.3 GB VRAM), OpenAI tool calls work, but ~13 tok/s and a 4.9k-token prompt took 69 s and spent all 300 tokens thinking; the app talks only Ollama (needs an OpenAI client), and Strata fills the GPU so Ollama embeddings can't share it. No eval run.
 
 8. ✅ DONE 2026-12-13 — Bastion planner and campaign Bastion turns, dmg24 basic facilities from 5etools (archive: openspec/changes/archive/2026-12-13-bastions)
 
