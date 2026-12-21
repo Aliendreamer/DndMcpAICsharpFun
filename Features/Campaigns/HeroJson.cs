@@ -81,7 +81,12 @@ public static class HeroJson
             if (sheet is null) return Refuse(SheetBadError);
 
             var problem = Normalize(sheet) ?? CheckSheet(sheet);
-            return problem is null ? new HeroImport(name, edition, sheet, null) : Refuse(problem);
+            if (problem is not null) return Refuse(problem);
+            // An imported hero starts with no edit history: the level-up replay builds its own on the first level.
+            sheet.Baseline = null;
+            sheet.HandEdits = null;
+            sheet.Derived = null;
+            return new HeroImport(name, edition, sheet, null);
         }
         catch (JsonException) { return Refuse(NotJsonError); }
         catch (InvalidOperationException) { return Refuse(SheetBadError); }

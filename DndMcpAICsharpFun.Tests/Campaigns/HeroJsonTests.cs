@@ -38,6 +38,7 @@ public sealed class HeroJsonTests
         read.Error.Should().BeNull();
         read.Name.Should().Be("Aria");
         read.Edition.Should().Be(DndVersion.Edition2024);
+        // The edit history (Baseline, HandEdits, Derived) is dropped on import; Good() has none, so the rest is equal.
         JsonSerializer.Serialize(read.Sheet).Should().Be(JsonSerializer.Serialize(sheet));
     }
 
@@ -225,5 +226,21 @@ public sealed class HeroJsonTests
         var text = new string('é', HeroJson.MaxFileBytes / 2 + 1);
         text.Length.Should().BeLessThan(HeroJson.MaxFileBytes);
         HeroJson.Read(text).Error.Should().Be(HeroJson.TooBigError);
+    }
+
+    [Fact]
+    public void Edit_history_is_dropped_on_import()
+    {
+        var o = File(f =>
+        {
+            f["sheet"]!["Baseline"] = JsonNode.Parse("{\"SpellSlots\":[1],\"Race\":\"Elf\"}");
+            f["sheet"]!["Derived"] = JsonNode.Parse("{\"SpellSlots\":[1]}");
+            f["sheet"]!["HandEdits"] = JsonNode.Parse("{}");
+        });
+        var read = Read(o);
+        read.Error.Should().BeNull();
+        read.Sheet!.Baseline.Should().BeNull();
+        read.Sheet.Derived.Should().BeNull();
+        read.Sheet.HandEdits.Should().BeNull();
     }
 }
