@@ -619,13 +619,14 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.FindAll(".enc-proposal").Should().HaveCount(2), Wait);
         var first = cut.FindAll(".enc-proposal")[0];
-        first.TextContent.Should().Contain("Heavier").And.Contain("+2 Mummy").And.Contain("Easy").And.Contain("Adjusted XP 2100");
+        // The model's +2 Mummy alone is Easy; the app sets the counts so the proposal lands on the Medium target.
+        first.TextContent.Should().Contain("Heavier").And.Contain("+2 Mummy").And.Contain("counts set by the app to reach Medium")
+            .And.Contain("Medium · Adjusted XP 3500");
         cut.FindAll(".enc-proposal")[1].TextContent.Should().Contain("+6 Wolf").And.NotContain("Imaginary");
 
         cut.FindAll("button.enc-apply")[0].Click();
 
-        Count(cut).Should().Be("3");
-        cut.Find(".encounter-rating-line").TextContent.Should().Contain("Total XP 2100");
+        cut.Find(".encounter-rating-line").TextContent.Should().Contain("Medium").And.Contain("Adjusted XP 3500");
         cut.FindAll(".enc-proposal").Should().BeEmpty("the list changed, so the old proposals are gone");
     }
 

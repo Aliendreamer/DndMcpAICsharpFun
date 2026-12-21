@@ -73,6 +73,9 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
     {
         var ask = (request ?? "").Trim();
         if (ask.Length > 300) ask = ask[..300];
+        // A band named in the request ("make it deadly") wins over the Target select.
+        if (TargetFit.FromRequest(ask, ctx.Edition) is { } asked && asked != ctx.Target)
+            ctx = ctx with { Target = asked, Rating = LiveRating.Compute(ctx.Party, EncounterMonster.Flatten(ctx.Monsters), ctx.Edition, asked) };
         var prompt = new StringBuilder().Append(Describe(ctx))
             .Append("\nRequest: ").Append(ask.Length == 0 ? "suggest better options" : ask)
             .Append("\nCandidate monsters (name, CR):\n").Append(Candidates(pool, ctx));
@@ -81,7 +84,8 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
 
         var raw = Parse(text!);
         if (raw is null) return new AdvisorSuggestions([], Unreadable);
-        var proposals = ProposalResolver.Resolve(raw, ctx.Monsters, pool, ctx.Party, ctx.Edition, ctx.Target);
+        var proposals = ProposalResolver.Resolve(raw, ctx.Monsters, pool, ctx.Party, ctx.Edition, ctx.Target)
+            .Select(p => TargetFit.Fit(p, ctx.Party, ctx.Edition, ctx.Target)).ToList();
         return proposals.Count == 0 ? new AdvisorSuggestions([], NothingUsable) : new AdvisorSuggestions(proposals, null);
     }
 
@@ -122,6 +126,7 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
         sb.Append("Environment: ").Append(string.IsNullOrWhiteSpace(c.Environment) ? "any" : c.Environment).Append('\n');
         if (!string.IsNullOrWhiteSpace(c.Theme)) sb.Append("Theme: ").Append(c.Theme.Trim()).Append('\n');
         sb.Append("Target difficulty: ").Append(c.Target).Append('\n');
+        if (Aim(c) is { } aim) sb.Append(aim).Append('\n');
         sb.Append(c.Monsters.Count == 0 ? "Monsters: none yet\n" : "Monsters:\n");
         foreach (var m in c.Monsters)
         {
@@ -144,12 +149,37 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
         return sb.ToString();
     }
 
-    /// <summary>The candidate names: only those the party could face (CR up to the top band's XP), thinned evenly if too many.</summary>
+    /// <summary>"Aim for adjusted XP 4800 to 7599 (Medium). Sizes that fit: 1 × CR 8 · 2 × CR 4 · 4 × CR 2": the target in numbers.</summary>
+    internal static string? Aim(AdvisorContext c)
+    {
+        var bands = PartyBudgetGuide.For(c.Party, c.Edition);
+        var i = bands.ToList().FindIndex(b => b.Band == c.Rating.Target);
+        if (i < 0) return null;
+        var upTo = i + 1 < bands.Count ? $" to {bands[i + 1].Xp - 1}" : " or more";
+        var sizes = bands[i].Examples.Count > 0 ? ". Sizes that fit: " + string.Join(" · ", bands[i].Examples.Select(e => e.Text)) : "";
+        return $"Aim for adjusted XP {bands[i].Xp}{upTo} ({c.Rating.Target}){sizes}. Pick monsters strong enough for that; the app sets the final counts.";
+    }
+
+    /// <summary>The fewest candidates worth narrowing to; below this the wider list is kept.</summary>
+    private const int MinCandidates = 10;
+
+    /// <summary>
+    /// The candidate names: monsters strong enough for the target (from a quarter of the 4-monster example's XP up to
+    /// the 1-monster example's CR), else every monster the party could face; thinned evenly if too many.
+    /// </summary>
     internal static string Candidates(IReadOnlyList<MonsterRef> pool, AdvisorContext ctx)
     {
         var top = ctx.Rating.Boundaries.Count > 0 ? ctx.Rating.Boundaries[^1].MinXp : int.MaxValue;
         var cap = EncounterMath.HighestCrAtOrBelowXp(top);
         var usable = pool.Where(m => m.Cr <= cap).ToList();
+        var band = PartyBudgetGuide.For(ctx.Party, ctx.Edition).FirstOrDefault(b => b.Band == ctx.Rating.Target);
+        if (band is { Examples.Count: > 0 })
+        {
+            var hi = band.Examples.Max(e => e.Cr);
+            var minXp = EncounterMath.CrToXp(band.Examples.Min(e => e.Cr)) / 4;
+            var fitting = usable.Where(m => m.Cr <= hi && m.Xp >= minXp).ToList();
+            if (fitting.Count >= MinCandidates) usable = fitting;
+        }
         if (usable.Count == 0) usable = [.. pool];
         if (usable.Count > MaxCandidates)
         {
