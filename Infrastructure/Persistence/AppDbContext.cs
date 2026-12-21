@@ -40,6 +40,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Bastion> Bastions => Set<Bastion>();
     public DbSet<BastionHero> BastionHeroes => Set<BastionHero>();
     public DbSet<HeroAuraState> HeroAuraStates => Set<HeroAuraState>();
+    public DbSet<HeroSpellLoadout> HeroSpellLoadouts => Set<HeroSpellLoadout>();
     public DbSet<BastionTurn> BastionTurns => Set<BastionTurn>();
     public DbSet<ViewAsSession> ViewAsSessions => Set<ViewAsSession>();
     public DbSet<DndMcpAICsharpFun.Features.Eval.EvalRun> EvalRuns => Set<DndMcpAICsharpFun.Features.Eval.EvalRun>();
@@ -194,6 +195,23 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(a => a.CampaignId);
             e.HasOne<Hero>().WithMany().HasForeignKey(a => a.HeroId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Campaign>().WithMany().HasForeignKey(a => a.CampaignId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<HeroSpellLoadout>(e =>
+        {
+            e.Property(l => l.Name).HasMaxLength(60);
+            e.HasIndex(l => new { l.HeroId, l.Name }).IsUnique();
+            e.HasIndex(l => l.HeroId).IsUnique().HasFilter("\"IsActive\"").HasDatabaseName("UX_HeroSpellLoadouts_OneActive");
+            e.HasOne<Hero>().WithMany().HasForeignKey(l => l.HeroId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(l => l.Spells)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                    v => JsonSerializer.Deserialize<List<string>>(v, (JsonSerializerOptions?)null) ?? new List<string>())
+                .Metadata.SetValueComparer(new ValueComparer<List<string>>(
+                    (a, b) => a != null && b != null && a.SequenceEqual(b),
+                    v => v.Aggregate(0, (acc, s) => HashCode.Combine(acc, s)),
+                    v => v.ToList()));
         });
 
         modelBuilder.Entity<HeroSnapshot>(e =>

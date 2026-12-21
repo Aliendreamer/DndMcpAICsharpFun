@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221035536_FighterConcentration";
+    public override string LastMigrationId => "20261221045618_AddHeroSpellLoadouts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -542,6 +542,45 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("HeroId");
 
                 b.ToTable("HeroSnapshots");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.HeroSpellLoadout", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("HeroId")
+                    .HasColumnType("bigint");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)");
+
+                b.Property<string>("Spells")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.HasKey("Id");
+
+                b.HasIndex("HeroId")
+                    .IsUnique()
+                    .HasDatabaseName("UX_HeroSpellLoadouts_OneActive")
+                    .HasFilter("\"IsActive\"");
+
+                b.HasIndex("HeroId", "Name")
+                    .IsUnique();
+
+                b.ToTable("HeroSpellLoadouts");
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.IngestionRecord", b =>
@@ -1244,6 +1283,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
+                b.HasOne("DndMcpAICsharpFun.Domain.Hero", null)
+                    .WithMany()
+                    .HasForeignKey("HeroId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.HeroSpellLoadout", b =>
+            {
                 b.HasOne("DndMcpAICsharpFun.Domain.Hero", null)
                     .WithMany()
                     .HasForeignKey("HeroId")
