@@ -281,4 +281,175 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find(".fight-empty").TextContent.Should().Contain(PlayerFightPanelRules.NoFightText);
         cut.FindAll("li.pf-row").Should().BeEmpty();
     }
+
+    // ---- concentration ----
+
+    private static async Task<long> FighterIdAsync(FightHarness fight, string name) =>
+        (await fight.FightAsync()).Fighters.Single(f => f.Name == name).Id;
+
+    private static async Task<string?> ConcentrationOfAsync(FightHarness fight, string name) =>
+        (await fight.FightAsync()).Fighters.Single(f => f.Name == name).Concentration;
+
+    [Fact]
+    public async Task A_dm_sets_what_a_fighter_concentrates_on()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+
+        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Hold Person");
+
+        await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, RealName) == "Hold Person", "concentration saved");
+        cut.WaitForAssertion(
+            () => TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.GetAttribute("value").Should().Be("Hold Person"),
+            TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_second_spell_asks_first_and_is_sent_only_on_yes()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var id = await FighterIdAsync(fight, RealName);
+        (await fight.Service.SetConcentrationAsync(campaign, OwnerId, id, "Bless")).Should().Be(FightRefusal.None);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+
+        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Haste");
+
+        cut.WaitForAssertion(
+            () => TrackerRow(cut, RealName).QuerySelector(".c-conc-confirm")!.TextContent.Should().Contain("Casting Haste ends concentration on Bless"),
+            TimeSpan.FromSeconds(10));
+        (await ConcentrationOfAsync(fight, RealName)).Should().Be("Bless", "nothing is sent before the answer");
+
+        TrackerRow(cut, RealName).QuerySelector("button.c-conc-no")!.Click();
+        cut.WaitForAssertion(() => TrackerRow(cut, RealName).QuerySelector(".c-conc-confirm").Should().BeNull());
+        (await ConcentrationOfAsync(fight, RealName)).Should().Be("Bless");
+
+        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Haste");
+        cut.WaitForAssertion(() => TrackerRow(cut, RealName).QuerySelector("button.c-conc-yes").Should().NotBeNull());
+        TrackerRow(cut, RealName).QuerySelector("button.c-conc-yes")!.Click();
+
+        await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, RealName) == "Haste", "replaced");
+        cut.WaitForAssertion(() => TrackerRow(cut, RealName).QuerySelector(".c-conc-confirm").Should().BeNull(), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Clearing_concentration_needs_no_question()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var id = await FighterIdAsync(fight, RealName);
+        (await fight.Service.SetConcentrationAsync(campaign, OwnerId, id, "Bless")).Should().Be(FightRefusal.None);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+
+        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("");
+
+        await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, RealName) is null, "cleared");
+    }
+
+    [Fact]
+    public async Task Damage_to_a_concentrating_fighter_shows_the_save_dc_and_the_next_change_clears_it()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var id = await FighterIdAsync(fight, RealName);
+        (await fight.Service.SetConcentrationAsync(campaign, OwnerId, id, "Bless")).Should().Be(FightRefusal.None);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+
+        TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change("24");
+        TrackerRow(cut, RealName).QuerySelector("button.c-act-btn")!.Click(); // Hit
+
+        cut.WaitForAssertion(
+            () => TrackerRow(cut, RealName).QuerySelector(".c-conc-dc")!.TextContent.Should().Contain("Concentration save DC 12"),
+            TimeSpan.FromSeconds(10));
+
+        TrackerRow(cut, RealName).QuerySelectorAll("button.c-act-btn")[1].Click(); // Heal
+        cut.WaitForAssertion(() => TrackerRow(cut, RealName).QuerySelector(".c-conc-dc").Should().BeNull(), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Damage_that_ends_concentration_at_zero_hp_shows_no_dc()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var id = await FighterIdAsync(fight, RealName);
+        (await fight.Service.SetConcentrationAsync(campaign, OwnerId, id, "Bless")).Should().Be(FightRefusal.None);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+
+        TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change(SecretHp.ToString());
+        TrackerRow(cut, RealName).QuerySelector("button.c-act-btn")!.Click();
+
+        await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, RealName) is null, "ended at 0 HP");
+        cut.WaitForAssertion(() => TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.GetAttribute("value").Should().BeNullOrEmpty(),
+            TimeSpan.FromSeconds(10));
+        TrackerRow(cut, RealName).QuerySelector(".c-conc-dc").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_name_being_typed_is_not_replaced_by_a_live_reload()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Input("Blu");
+        var id = await FighterIdAsync(fight, RealName);
+        (await fight.Service.SendAsync(campaign, OwnerId, new AdjustHp(id, -5))).Should().Be(FightRefusal.None);
+
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+
+        TrackerRow(cut, RealName).QuerySelector(".c-hp-text")!.TextContent.Should().Contain($"{SecretHp} ", "the reload waits while a name is typed");
+        TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.Change("Bless");
+        await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, RealName) == "Bless", "typed name saved");
+    }
+
+    [Fact]
+    public async Task A_player_sets_and_clears_their_own_heros_concentration_and_has_no_control_on_others()
+    {
+        var (fight, campaign) = await FightAsync();
+        await AddPartyAsync(fight, campaign);
+        using (fight.AsUser(OwnerId))
+        {
+            var brom = await FighterIdAsync(fight, "Brom");
+            (await fight.Service.SetConcentrationAsync(campaign, OwnerId, brom, "Bane")).Should().Be(FightRefusal.None);
+        }
+        using var user = fight.AsUser(PlayerId);
+        var cut = RenderPlayerPanel(fight, campaign, PlayerId);
+        cut.WaitForAssertion(() => cut.FindAll("li.pf-row").Should().HaveCount(3), TimeSpan.FromSeconds(10));
+
+        PanelRow(cut, "Brom").QuerySelector("input.c-concentration").Should().BeNull();
+        PanelRow(cut, "Brom").QuerySelector(".pf-conc")!.TextContent.Should().Contain("Bane");
+        PanelRow(cut, PlayerName).QuerySelector("input.c-concentration").Should().BeNull();
+
+        PanelRow(cut, "Mira").QuerySelector("input.c-concentration")!.Change("Bless");
+        await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, "Mira") == "Bless", "player set it");
+
+        cut.WaitForAssertion(() => PanelRow(cut, "Mira").QuerySelector("input.c-concentration")!.GetAttribute("value").Should().Be("Bless"),
+            TimeSpan.FromSeconds(10));
+        PanelRow(cut, "Mira").QuerySelector("input.c-concentration")!.Change("");
+        await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, "Mira") is null, "player cleared it");
+    }
+
+    [Fact]
+    public async Task A_monsters_concentration_is_not_shown_to_players()
+    {
+        var (fight, campaign) = await FightAsync();
+        using (fight.AsUser(OwnerId))
+        {
+            var id = await FighterIdAsync(fight, RealName);
+            (await fight.Service.SetConcentrationAsync(campaign, OwnerId, id, "Secret Spell")).Should().Be(FightRefusal.None);
+        }
+        using var user = fight.AsUser(PlayerId);
+
+        var cut = RenderPlayerPanel(fight, campaign, PlayerId);
+
+        cut.WaitForAssertion(() => cut.FindAll("li.pf-row").Should().HaveCount(1), TimeSpan.FromSeconds(10));
+        cut.Markup.Should().NotContain("Secret Spell");
+        cut.FindAll("input.c-concentration").Should().BeEmpty();
+    }
 }

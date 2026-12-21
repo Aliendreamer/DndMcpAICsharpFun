@@ -1699,6 +1699,11 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .c-hidden-tag { margin-left: var(--s1); vertical-align: middle; }
 .c-player-name { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .c-sub { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
+.c-conc { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; }
+.c-concentration { width: 11rem; max-width: 100%; font-size: var(--fs-sm); padding: 0 var(--s1); }
+.c-conc-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1); font-size: var(--fs-sm); }
+.c-conc-dc { white-space: nowrap; }
+.pf-conc { font-style: italic; }
 
 .c-hp { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
 .c-hp-text { font-family: var(--font-data); font-size: var(--fs-md); font-weight: 600; color: var(--text); white-space: nowrap; }

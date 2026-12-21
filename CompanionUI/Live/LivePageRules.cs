@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Combat.Live;
@@ -109,6 +110,31 @@ public static class FightTrackerRules
     public const string DefaultFightName = "New fight";
     public const string NameHintText = "Players see this name.";
     public const string NamePlaceholder = "Fight name";
+    public const string ConcentrationPlaceholder = "Concentrating on…";
+    public const string ConcentrationLabel = "Concentration";
+    public const string ConfirmYes = "Yes";
+    public const string ConfirmNo = "No";
+
+    /// <summary>The question before a second spell replaces the first.</summary>
+    public static string ReplaceConcentrationText(string newSpell, string oldSpell) =>
+        $"Casting {newSpell} ends concentration on {oldSpell}";
+
+    /// <summary>The notice after damage to a fighter who kept concentrating.</summary>
+    public static string ConcentrationDcText(int dc) => $"Concentration save DC {dc}";
+
+    /// <summary>What was typed, trimmed; null when blank (blank clears).</summary>
+    public static string? ConcentrationFrom(string? raw) => string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+
+    /// <summary>True when the new name replaces a different one: that asks first. Clearing, a first spell or the same name never asks.</summary>
+    public static bool AsksBeforeReplacing(string? current, string? typed) =>
+        ConcentrationFrom(typed) is { } t && ConcentrationFrom(current) is { } c && t != c;
+
+    /// <summary>
+    /// The save DC to show after damage: the fighter held concentration before the change and still holds it after (a drop
+    /// to 0 HP ended it, so nothing is shown). Null otherwise.
+    /// </summary>
+    public static int? ConcentrationSaveDc(string? before, string? after, int hpChange, DndVersion edition) =>
+        hpChange < 0 && before is not null && after is not null ? FightRules.ConcentrationSaveDc(-hpChange, edition) : null;
 
     /// <summary>
     /// The name of a fight started by adding a built encounter. Players see a fight's name, so a hidden encounter's theme

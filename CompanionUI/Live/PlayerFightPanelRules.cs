@@ -4,8 +4,8 @@ using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 namespace DndMcpAICsharpFun.CompanionUI.Live;
 
-/// <summary>The two number fields a player can type in.</summary>
-public enum PlayerField { Initiative, Amount }
+/// <summary>The fields a player can type in.</summary>
+public enum PlayerField { Initiative, Amount, Concentration }
 
 /// <summary>The field being typed in: which one, on which fighter.</summary>
 public readonly record struct TypingIn(long FighterId, PlayerField Field);
@@ -76,7 +76,7 @@ public static class PlayerFightPanelRules
     /// <summary>A half-typed number is over when that very field (of that fighter) is no longer shown.</summary>
     public static bool KeepsTyping(TypingIn? typing, PlayerFightView? view) =>
         typing is { } t && view is not null && view.Fighters.Any(f => f.Id == t.FighterId
-            && (t.Field == PlayerField.Initiative ? f.CanSetInitiative : f.CanChangeHp));
+            && (t.Field switch { PlayerField.Initiative => f.CanSetInitiative, PlayerField.Concentration => f.IsMine, _ => f.CanChangeHp }));
 
     /// <summary>The command for "End my turn": the round that was on screen when the row was drawn, not when the press is handled.</summary>
     public static EndMyTurn EndTurn(PlayerFighter f, int drawnRound) => new(f.Id, drawnRound);
@@ -96,7 +96,7 @@ public static class PlayerFightPanelRules
         view is null && error != FightTrackerRules.ReadFailedText;
 
     /// <summary>Typed amounts belong to the fight they were typed in: fighters are new rows in a new fight.</summary>
-    public static void ForgetOldFight(Dictionary<long, int> amounts, PlayerFightView? view)
+    public static void ForgetOldFight<T>(Dictionary<long, T> amounts, PlayerFightView? view)
     {
         var ids = view?.Fighters.Select(f => f.Id).ToHashSet() ?? [];
         foreach (var id in amounts.Keys.Where(id => !ids.Contains(id)).ToList()) amounts.Remove(id);

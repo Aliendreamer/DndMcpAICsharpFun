@@ -63,6 +63,29 @@
                         {
                             <span class="c-sub">@ac</span>
                         }
+                        @if (f.IsMine)
+                        {
+                            <span class="c-conc">
+                                <input type="text" class="c-concentration" maxlength="@FightRules.MaxConcentrationLength"
+                                       placeholder="@FightTrackerRules.ConcentrationPlaceholder"
+                                       aria-label="@FightTrackerRules.ConcentrationLabel of @(f.Name)" disabled="@_busy"
+                                       value="@ConcentrationText(f)"
+                                       @oninput="() => BeginTyping(fighter, PlayerField.Concentration)" @onblur="EndTypingAsync"
+                                       @onchange="e => SetConcentrationAsync(fighter, e.Value?.ToString())" />
+                            </span>
+                            @if (_pending.TryGetValue(f.Id, out var pending) && f.Concentration is { } current)
+                            {
+                                <span class="c-conc-confirm" role="alert">
+                                    @FightTrackerRules.ReplaceConcentrationText(pending, current)
+                                    <button type="button" class="btn c-conc-yes" disabled="@_busy" @onclick="() => ConfirmConcentrationAsync(fighter, true)">@FightTrackerRules.ConfirmYes</button>
+                                    <button type="button" class="btn c-conc-no" disabled="@_busy" @onclick="() => ConfirmConcentrationAsync(fighter, false)">@FightTrackerRules.ConfirmNo</button>
+                                </span>
+                            }
+                        }
+                        else if (f.Concentration is { } held)
+                        {
+                            <span class="c-sub pf-conc">@FightTrackerRules.ConcentrationLabel: @held</span>
+                        }
                     </div>
 
                     <div class="c-hp pf-hp">
@@ -121,6 +144,10 @@
 
     // The number field being typed in, from the first key until the number is saved, the field is left, or the field is gone.
     private TypingIn? _typing;
+
+    // A typed concentration name waiting for the player's yes (it replaces a held one).
+    private readonly Dictionary<long, string> _pending = new();
+    private string? ConcentrationText(PlayerFighter f) => _pending.TryGetValue(f.Id, out var p) ? p : f.Concentration;
 
     private readonly Dictionary<long, int> _amounts = new();
     private int AmountOf(long id) => _amounts.TryGetValue(id, out var n) ? n : 1;
@@ -193,6 +220,7 @@
             if (PlayerFightPanelRules.TurnMoved(_view, view)) _scrollCurrent = true;
             _view = view;
             PlayerFightPanelRules.ForgetOldFight(_amounts, view);
+            PlayerFightPanelRules.ForgetOldFight(_pending, view);
             if (!PlayerFightPanelRules.KeepsTyping(_typing, view)) _typing = null;
             if (FightTrackerRules.ClearedByGoodRead(_error)) _error = null;
         }
@@ -245,6 +273,26 @@
         RunAsync(() => PlayerFightPanelRules.InitiativeCommand(f, raw) is { } command
             ? Fights.SendAsync(CampaignId, UserId, command)
             : Task.FromResult(FightRefusal.None));
+
+    // A different spell over a held one asks first; a blank clears. Saved when the field is left or Enter is pressed.
+    private Task SetConcentrationAsync(PlayerFighter f, string? raw)
+    {
+        if (FightTrackerRules.AsksBeforeReplacing(f.Concentration, raw))
+        {
+            _pending[f.Id] = FightTrackerRules.ConcentrationFrom(raw)!;
+            return EndTypingAsync();
+        }
+        _pending.Remove(f.Id);
+        return RunAsync(() => Fights.SetConcentrationAsync(CampaignId, UserId, f.Id, FightTrackerRules.ConcentrationFrom(raw)));
+    }
+
+    private Task ConfirmConcentrationAsync(PlayerFighter f, bool yes)
+    {
+        _pending.Remove(f.Id, out var spell);
+        return yes
+            ? RunAsync(() => Fights.SetConcentrationAsync(CampaignId, UserId, f.Id, spell))
+            : RunAsync(() => Task.FromResult(FightRefusal.None));
+    }
 
     private Task AdjustAsync(PlayerFighter f, bool hit) =>
         RunAsync(() => Fights.SendAsync(CampaignId, UserId, new AdjustHp(f.Id, PlayerFightPanelRules.Delta(hit, AmountOf(f.Id)))));

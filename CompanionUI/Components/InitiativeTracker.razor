@@ -87,6 +87,26 @@
                                 <span>Monster</span>
                             }
                         </span>
+                        <span class="c-conc">
+                            <input type="text" class="c-concentration" maxlength="@FightRules.MaxConcentrationLength"
+                                   placeholder="@FightTrackerRules.ConcentrationPlaceholder"
+                                   aria-label="@FightTrackerRules.ConcentrationLabel of @(c.Name)"
+                                   value="@ConcentrationText(c)"
+                                   @oninput="BeginTypingText" @onblur="EndTypingAsync"
+                                   @onchange="e => SetConcentrationAsync(combatant, e.Value?.ToString())" />
+                            @if (_dc.TryGetValue(c.Id, out var dc))
+                            {
+                                <span class="badge c-conc-dc" role="status">@FightTrackerRules.ConcentrationDcText(dc)</span>
+                            }
+                        </span>
+                        @if (_pendingConc.TryGetValue(c.Id, out var pending) && c.Concentration is { } current)
+                        {
+                            <span class="c-conc-confirm" role="alert">
+                                @FightTrackerRules.ReplaceConcentrationText(pending, current)
+                                <button type="button" class="btn c-conc-yes" @onclick="() => ConfirmConcentrationAsync(combatant, true)">@FightTrackerRules.ConfirmYes</button>
+                                <button type="button" class="btn c-conc-no" @onclick="() => ConfirmConcentrationAsync(combatant, false)">@FightTrackerRules.ConfirmNo</button>
+                            </span>
+                        }
                     </div>
 
                     <div class="c-hp">
@@ -282,6 +302,11 @@
         if (int.TryParse(raw, out var hp)) _review.Set(c.Id, hp);
     }
 
+    // Concentration: a typed name waiting for the DM's yes, and the save DC shown after damage (both local to this page).
+    private readonly Dictionary<long, string> _pendingConc = new();
+    private readonly Dictionary<long, int> _dc = new();
+    private string? ConcentrationText(Combatant c) => _pendingConc.TryGetValue(c.Id, out var p) ? p : c.Concentration;
+
     private readonly Dictionary<long, int> _hpAmount = new();
     private int HpAmount(Combatant c) => _hpAmount.TryGetValue(c.Id, out var n) ? n : 1;
     private void SetHpAmount(Combatant c, string? raw) => _hpAmount[c.Id] = int.TryParse(raw, out var n) && n > 0 ? n : 1;
@@ -471,6 +496,8 @@
                 _openRow = null;
                 _conditionMenuFor = null;
                 _hpAmount.Clear();
+                _pendingConc.Clear();
+                _dc.Clear();
                 _shownCombatId = combat?.Id;
             }
             if (FightTrackerRules.ClosesReview(_ending, _reviewCombatId, combat?.Id))
@@ -529,8 +556,13 @@
         return refusal == FightRefusal.None;
     }
 
-    private Task ChangeAsync(FightCommand command) =>
-        RunAsync(async () => Apply(await Fights.SendAsync(CampaignId, UserId, command)));
+    // fighterId: the next change to that fighter takes its save-DC notice away.
+    private Task ChangeAsync(FightCommand command, long? fighterId = null) =>
+        RunAsync(async () =>
+        {
+            if (fighterId is { } id) _dc.Remove(id);
+            Apply(await Fights.SendAsync(CampaignId, UserId, command));
+        });
 
     private Task StartAsync() => GuardedAsync(async () =>
     {
@@ -566,19 +598,46 @@
     });
 
     // Applied by the fight to the HP it holds now, so a change by another DM since this screen was drawn is not lost.
-    private Task AdjustHpAsync(Combatant c, int delta) => ChangeAsync(new AdjustHp(c.Id, delta));
+    private async Task AdjustHpAsync(Combatant c, int delta)
+    {
+        var before = c.Concentration;
+        await ChangeAsync(new AdjustHp(c.Id, delta), c.Id);
+        // Shown only when the fighter still concentrates after the hit: at 0 HP the fight ended it, and nothing is rolled.
+        var after = _combatants.FirstOrDefault(x => x.Id == c.Id)?.Concentration;
+        if (_error is null && FightTrackerRules.ConcentrationSaveDc(before, after, delta, Edition) is { } dc) _dc[c.Id] = dc;
+    }
+
+    // Saved when the field is left or Enter is pressed. A different spell over a held one asks first; a blank clears.
+    private async Task SetConcentrationAsync(Combatant c, string? raw)
+    {
+        if (FightTrackerRules.AsksBeforeReplacing(c.Concentration, raw))
+        {
+            _pendingConc[c.Id] = FightTrackerRules.ConcentrationFrom(raw)!;
+            _typingText = false;
+            return;
+        }
+        _pendingConc.Remove(c.Id);
+        await ChangeAsync(new SetConcentration(c.Id, FightTrackerRules.ConcentrationFrom(raw)), c.Id);
+    }
+
+    private async Task ConfirmConcentrationAsync(Combatant c, bool yes)
+    {
+        _pendingConc.Remove(c.Id, out var spell);
+        if (yes) await ChangeAsync(new SetConcentration(c.Id, spell), c.Id);
+        else await RunAsync(() => Task.CompletedTask);
+    }
 
     private Task SetMaxHpAsync(Combatant c, string? raw) =>
         // Text that is not a number changes nothing; the error, the typing flag and the screen are still refreshed.
-        int.TryParse(raw, out var maxHp) ? ChangeAsync(new SetMaxHp(c.Id, maxHp)) : RunAsync(() => Task.CompletedTask);
+        int.TryParse(raw, out var maxHp) ? ChangeAsync(new SetMaxHp(c.Id, maxHp), c.Id) : RunAsync(() => Task.CompletedTask);
 
     private Task SetInitiativeAsync(Combatant c, string? raw) =>
-        ChangeAsync(new SetInitiative(c.Id, int.TryParse(raw, out var v) ? v : null));
+        ChangeAsync(new SetInitiative(c.Id, int.TryParse(raw, out var v) ? v : null), c.Id);
 
-    private Task ToggleConditionAsync(Combatant c, Condition cond) => ChangeAsync(new ToggleCondition(c.Id, cond));
+    private Task ToggleConditionAsync(Combatant c, Condition cond) => ChangeAsync(new ToggleCondition(c.Id, cond), c.Id);
 
     private Task SetConditionRoundsAsync(Combatant c, Condition cond, string? raw) =>
-        ChangeAsync(new SetConditionRounds(c.Id, cond, int.TryParse(raw, out var n) && n > 0 ? n : null));
+        ChangeAsync(new SetConditionRounds(c.Id, cond, int.TryParse(raw, out var n) && n > 0 ? n : null), c.Id);
 
     private Task RemoveAsync(Combatant c) => RunAsync(async () =>
     {
@@ -587,12 +646,12 @@
         if (_conditionMenuFor == c.Id) _conditionMenuFor = null;
     });
 
-    private Task MoveAsync(Combatant c, bool up) => ChangeAsync(new MoveFighter(c.Id, up));
+    private Task MoveAsync(Combatant c, bool up) => ChangeAsync(new MoveFighter(c.Id, up), c.Id);
 
     // Saved when the field is left or Enter is pressed; the fight trims it and an empty name clears it.
-    private Task SetPlayerNameAsync(Combatant c, string? name) => ChangeAsync(new SetPlayerName(c.Id, name));
+    private Task SetPlayerNameAsync(Combatant c, string? name) => ChangeAsync(new SetPlayerName(c.Id, name), c.Id);
 
-    private Task SetHiddenAsync(Combatant c, bool hidden) => ChangeAsync(new SetHidden(c.Id, hidden));
+    private Task SetHiddenAsync(Combatant c, bool hidden) => ChangeAsync(new SetHidden(c.Id, hidden), c.Id);
 
     private Task SetShowAllAsync(bool on) => ChangeAsync(new SetShowAll(on));
 
