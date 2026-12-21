@@ -30,6 +30,11 @@ public sealed class ChatModelOptions
 
     public int ContextTokens { get; set; } = 12288;
 
+    /// <summary>OpenAI provider only: sent as <c>reasoning_effort</c> on every chat request. Empty sends nothing.</summary>
+    public string? ReasoningEffort { get; set; }
+
+    public static readonly string[] ReasoningEfforts = ["none", "minimal", "low", "medium", "high", "xhigh"];
+
     /// <summary>The unparsed <c>ChatModel:Provider</c> text when it is not a known provider; the validator reports it.</summary>
     internal string? InvalidProviderText { get; set; }
 
@@ -42,6 +47,7 @@ public sealed class ChatModelOptions
             BaseUrl = Pick(section["BaseUrl"], config["Ollama:BaseUrl"]) ?? "http://ollama:11434",
             Model = Pick(section["Model"], config["Ollama:ChatModel"]) ?? "qwen3:8b",
             ApiKey = section["ApiKey"],
+            ReasoningEffort = section["ReasoningEffort"]?.Trim(),
             ContextTokens = int.TryParse(section["ContextTokens"], out var ctx) && ctx > 0
                 ? ctx
                 : config.GetValue("Ollama:ChatContextTokens", 12288),
@@ -72,6 +78,9 @@ public sealed class ChatModelOptionsValidator : IValidateOptions<ChatModelOption
             errors.Add("ChatModel:BaseUrl must be an absolute URL.");
         if (string.IsNullOrWhiteSpace(options.Model))
             errors.Add("ChatModel:Model is required.");
+        if (!string.IsNullOrWhiteSpace(options.ReasoningEffort)
+            && !ChatModelOptions.ReasoningEfforts.Contains(options.ReasoningEffort.Trim(), StringComparer.OrdinalIgnoreCase))
+            errors.Add($"ChatModel:ReasoningEffort '{options.ReasoningEffort}' is not one of: {string.Join(", ", ChatModelOptions.ReasoningEfforts)} (or empty).");
         if (options.ContextTokens is < 2048 or > 1_048_576)
             errors.Add("ChatModel:ContextTokens must be between 2048 and 1048576.");
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);

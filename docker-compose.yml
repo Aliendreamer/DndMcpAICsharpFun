@@ -68,6 +68,8 @@ services:
       - ChatModel__BaseUrl=${CHAT_BASE_URL:-http://ollama:11434}
       - ChatModel__Model=${CHAT_MODEL:-ministral-3-text:8b}
       - ChatModel__ApiKey=${CHAT_API_KEY:-}
+      # OpenAI provider only: none|minimal|low|medium|high|xhigh sent as reasoning_effort; empty sends nothing.
+      - ChatModel__ReasoningEffort=${CHAT_REASONING_EFFORT:-}
       - Ollama__ChatTemperature=${CHAT_TEMPERATURE:-0.15}
       - Ollama__ChatTopP=${CHAT_TOP_P:-1}
       - Ollama__ChatTopK=${CHAT_TOP_K:-40}

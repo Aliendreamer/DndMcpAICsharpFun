@@ -53,6 +53,7 @@ internal static class ChatExtensions
                 o.BaseUrl = r.BaseUrl;
                 o.Model = r.Model;
                 o.ApiKey = r.ApiKey;
+                o.ReasoningEffort = r.ReasoningEffort;
                 o.ContextTokens = r.ContextTokens;
                 o.InvalidProviderText = r.InvalidProviderText;
             })
@@ -104,7 +105,7 @@ internal static class ChatExtensions
                 sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>(), namedEntityId,
                 sp.GetService<Microsoft.Extensions.Options.IOptions<Features.Retrieval.RetrievalOptions>>()?.Value.EntityWholeMaxChars ?? 14000,
                 config.GetSection("OpenTelemetry").Get<Infrastructure.OpenTelemetryOptions>()?.AiSensitiveData ?? false,
-                chatOptions.Provider, chatOptions.ApiKey, chatOptions.BaseUrl);
+                chatOptions.Provider, chatOptions.ApiKey, chatOptions.BaseUrl, chatOptions.ReasoningEffort);
         });
         // chat-query-router: pre-LLM tool-set narrowing. Options bind from "ChatQueryRouter"
         // (env overrides live; appsettings git-crypt-masked). ExemplarIndex is a singleton so the
@@ -149,7 +150,8 @@ internal static class ChatExtensions
         HttpClient http, string model, int contextTokens, ChatSampling? sampling = null,
         Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null,
         Func<string, CancellationToken, Task<IReadOnlyList<Features.Retrieval.Entities.NamedMatch>>>? namedEntityId = null, int entityMaxChars = 14000,
-        bool aiSensitiveData = false, ChatProvider provider = ChatProvider.Ollama, string? apiKey = null, string? baseUrl = null)
+        bool aiSensitiveData = false, ChatProvider provider = ChatProvider.Ollama, string? apiKey = null, string? baseUrl = null,
+        string? reasoningEffort = null)
     {
         var s = sampling ?? new ChatSampling();
         var openAi = provider == ChatProvider.OpenAI;
@@ -169,6 +171,17 @@ internal static class ChatExtensions
                     o.AddOllamaOption(OllamaOption.MinP, 0f);
                     o.AddOllamaOption(OllamaOption.RepeatPenalty, s.RepeatPenalty);
                     o.TopK ??= s.TopK;
+                }
+                else if (!string.IsNullOrWhiteSpace(reasoningEffort))
+                {
+                    // `reasoning_effort` for every OpenAI-compatible request (chat and notes writer); a factory a caller set wins.
+                    var effort = reasoningEffort.Trim().ToLowerInvariant();
+#pragma warning disable OPENAI001 // reasoning_effort is marked evaluation-only in the OpenAI SDK; no stable alternative
+                    o.RawRepresentationFactory ??= _ => new OpenAI.Chat.ChatCompletionOptions
+                    {
+                        ReasoningEffortLevel = new OpenAI.Chat.ChatReasoningEffortLevel(effort),
+                    };
+#pragma warning restore OPENAI001
                 }
                 o.Temperature ??= s.Temperature;
                 o.TopP ??= s.TopP;

@@ -62,4 +62,20 @@ public sealed class ChatModelOptionsTests
         result.Failed.Should().BeTrue();
         result.FailureMessage.Should().Contain("ChatModel:Provider").And.Contain("OpenAI");
     }
+
+    [Theory]
+    [InlineData("none", true)]
+    [InlineData("HIGH", true)]
+    [InlineData("xhigh", true)]
+    [InlineData("", true)]
+    [InlineData("max", false)]
+    public void Reasoning_effort_must_be_a_known_level_or_empty(string effort, bool ok)
+    {
+        var o = ChatModelOptions.FromConfiguration(Config(("ChatModel:ReasoningEffort", effort)));
+
+        var result = new ChatModelOptionsValidator().Validate(null, o);
+
+        result.Succeeded.Should().Be(ok);
+        if (!ok) result.FailureMessage.Should().Contain("ReasoningEffort").And.Contain("xhigh");
+    }
 }
