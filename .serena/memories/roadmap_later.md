@@ -219,7 +219,7 @@ eval runs) could run as tasks with progress instead of blocking. Owner to confir
 
 32. ✅ DONE 2026-12-05 — formula HP/AC served as printed, backstop fetches lore on lore questions, search_dnd lore offer (archive: 2026-12-05-small-leftovers-dec05)
 33. ✅ DONE 2026-12-05 — plan_level_up works from className+currentLevel without a hero; router fix (archive: 2026-12-05-level-up-without-hero)
-34. DEFERRED (owner 2026-12-05): VOICE — MEAI Realtime / speech-to-text / text-to-speech, "if we ever want to have voice in the app" (talk to the companion at the table). Realtime needs a model that supports live audio (cloud, e.g. OpenAI realtime); local Ollama does not.
+34. DROPPED by owner 2026-12-21. Was: VOICE — MEAI Realtime / speech-to-text / text-to-speech, "if we ever want to have voice in the app" (talk to the companion at the table). Realtime needs a model that supports live audio (cloud, e.g. OpenAI realtime); local Ollama does not.
 35. DEFERRED (owner 2026-12-05, "put in roadmap, maybe in future"): Microsoft.Extensions.AI `SemanticRoutingChatClient` (pick a MODEL by example phrases: small model for easy questions, big for hard) and `FailoverChatClient` (try the next model when one fails). Both need a second chat model first.
 36. ✅ DONE 2026-12-06 — dotnet/extensions adoption (OTel, logging, FusionCache, options, structured output, delegating clients) (archive: 2026-12-06-meai-adoption). Left: C# typed God/Faction/Location/Plane/Feat/Background records vs programmatic keys; local chat-model upgrade (see 3, 7).
 
