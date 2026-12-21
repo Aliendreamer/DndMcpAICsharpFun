@@ -15,9 +15,18 @@
     {
         <p class="error" role="alert">@_message</p>
     }
+    <div class="enc-lib-bar">
+        <input type="search" class="enc-lib-filter" aria-label="@EncounterLibraryRules.FilterLabel" placeholder="@EncounterLibraryRules.FilterLabel"
+               maxlength="@EncounterLibraryRepository.MaxNameLength" value="@_filter" @oninput="OnFilterInput" />
+        <span class="enc-lib-pager">
+            <button type="button" class="btn btn--ghost" disabled="@(_busy || _page <= 1)" @onclick="PreviousAsync">@EncounterLibraryRules.PreviousText</button>
+            <span class="muted enc-lib-range" aria-live="polite">@EncounterLibraryRules.PageRange((_page - 1) * EncounterLibraryRepository.PageSize, _items.Count, _total)</span>
+            <button type="button" class="btn btn--ghost" disabled="@(_busy || _page * EncounterLibraryRepository.PageSize >= _total)" @onclick="NextAsync">@EncounterLibraryRules.NextText</button>
+        </span>
+    </div>
     @if (_items.Count == 0)
     {
-        <p class="muted enc-lib-empty">@EncounterLibraryRules.LibraryEmpty</p>
+        <p class="muted enc-lib-empty">@(string.IsNullOrWhiteSpace(_filter) ? EncounterLibraryRules.LibraryEmpty : EncounterLibraryRules.NoMatch)</p>
     }
     <ul class="enc-lib-list">
         @foreach (var item in _items)
@@ -92,6 +101,12 @@
     private string? _message;
     private bool _busy;
     private bool _disposed;
+    private string _filter = "";
+    private int _page = 1;
+    private int _total;
+    private CancellationTokenSource? _debounce;
+
+    private const int DebounceMs = 300;
 
     [Parameter, EditorRequired] public long UserId { get; set; }
     /// <summary>The encounter the panel was loaded from (marked in the list).</summary>
@@ -116,15 +131,60 @@
     {
         try
         {
-            _items = await Repo.ListAsync(UserId, CancellationToken.None);
+            var page = await Repo.ListPageAsync(UserId, _filter, _page, EncounterLibraryRepository.PageSize, CancellationToken.None);
+            if (page.Items.Count == 0 && _page > 1 && page.Total > 0)
+            {
+                // The last row of this page went away: step back to the last page that exists.
+                _page = (page.Total + EncounterLibraryRepository.PageSize - 1) / EncounterLibraryRepository.PageSize;
+                page = await Repo.ListPageAsync(UserId, _filter, _page, EncounterLibraryRepository.PageSize, CancellationToken.None);
+            }
+
+            _items = page.Items;
+            _total = page.Total;
             _campaigns = await Repo.DmCampaignsAsync(UserId, CancellationToken.None);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogWarning(ex, "Reading the encounter library failed");
             _items = [];
+            _total = 0;
             _campaigns = [];
         }
+    }
+
+    /// <summary>Typing narrows the list from the first page, after a short pause so each key is not a query.</summary>
+    private async Task OnFilterInput(ChangeEventArgs e)
+    {
+        _filter = e.Value?.ToString() ?? "";
+        _debounce?.Cancel();
+        _debounce?.Dispose();
+        var cts = _debounce = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(DebounceMs, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return; // a newer keystroke took over
+        }
+
+        if (_disposed) return;
+        _page = 1;
+        await LoadAsync();
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_page <= 1) return;
+        _page--;
+        await LoadAsync();
+    }
+
+    private async Task NextAsync()
+    {
+        if (_page * EncounterLibraryRepository.PageSize >= _total) return;
+        _page++;
+        await LoadAsync();
     }
 
     private void OpenRename(SavedEncounterView e)
@@ -210,5 +270,10 @@
         }
     }
 
-    public void Dispose() => _disposed = true;
+    public void Dispose()
+    {
+        _disposed = true;
+        _debounce?.Cancel();
+        _debounce?.Dispose();
+    }
 }

@@ -2373,6 +2373,10 @@ polyline.quality-line { fill: none; }
 .enc-lib { display: flex; flex-direction: column; gap: var(--s2); min-height: 0; flex: 1 1 auto; }
 .enc-lib-list, .camp-enc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); min-height: 0; overflow-y: auto; }
 .enc-lib-list { flex: 1 1 0; }
+.enc-lib-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.enc-lib-filter { flex: 1 1 10rem; min-width: 0; }
+.enc-lib-pager { display: flex; align-items: center; gap: var(--s1); }
+.camp-enc-filter { flex: 1 1 8rem; min-width: 0; }
 .camp-enc-list { max-height: 14rem; }
 .enc-lib-row, .camp-enc-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s2); font-size: var(--fs-sm); padding: var(--s1) var(--s2); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); }
 .enc-lib-row.loaded { border-color: rgba(232,182,90,.55); }

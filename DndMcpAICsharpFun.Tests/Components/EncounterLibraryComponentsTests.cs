@@ -62,6 +62,72 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
     // The panels re-render after their own reads; an element found before one is stale, so the action is tried again.
     private static void Retry(IRenderedComponent<EncounterLibraryPanel> cut, Action act) => cut.WaitForAssertion(act, Wait);
 
+    private async Task SaveManyAsync(int n)
+    {
+        for (var i = 1; i <= n; i++) await SaveAsync(OwnerId, $"Enc {i:00}");
+    }
+
+    private IRenderedComponent<EncounterLibraryPanel> RenderLibrary()
+    {
+        Services();
+        return _ctx.Render<EncounterLibraryPanel>(p => p.Add(c => c.UserId, OwnerId));
+    }
+
+    [Fact]
+    public async Task Library_shows_a_page_with_its_count_and_pages_with_next_and_previous()
+    {
+        await SaveManyAsync(25);
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderLibrary();
+
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Count.Should().Be(20), Wait);
+        cut.Find(".enc-lib-range").TextContent.Should().Be("1–20 of 25");
+        cut.Find("li.enc-lib-row .enc-lib-name").TextContent.Should().Be("Enc 25");
+        cut.FindAll("button").Single(b => b.TextContent == "Previous").HasAttribute("disabled").Should().BeTrue();
+
+        cut.FindAll("button").Single(b => b.TextContent == "Next").Click();
+        cut.WaitForAssertion(() => cut.Find(".enc-lib-range").TextContent.Should().Be("21–25 of 25"), Wait);
+        cut.FindAll("li.enc-lib-row").Count.Should().Be(5);
+        cut.FindAll("button").Single(b => b.TextContent == "Next").HasAttribute("disabled").Should().BeTrue();
+
+        cut.FindAll("button").Single(b => b.TextContent == "Previous").Click();
+        cut.WaitForAssertion(() => cut.Find(".enc-lib-range").TextContent.Should().Be("1–20 of 25"), Wait);
+    }
+
+    [Fact]
+    public async Task Library_filter_narrows_the_list_and_says_when_nothing_matches()
+    {
+        await SaveManyAsync(25);
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderLibrary();
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Count.Should().Be(20), Wait);
+
+        cut.Find("input.enc-lib-filter").Input("enc 07");
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Count.Should().Be(1), Wait);
+        cut.Find(".enc-lib-range").TextContent.Should().Be("1–1 of 1");
+
+        cut.Find("input.enc-lib-filter").Input("nope");
+        cut.WaitForAssertion(() => cut.Find(".enc-lib-empty").TextContent.Should().Be(EncounterLibraryRules.NoMatch), Wait);
+        cut.Find(".enc-lib-range").TextContent.Should().Be("0 of 0");
+    }
+
+    [Fact]
+    public async Task Library_steps_back_a_page_when_deleting_the_last_row_of_the_last_page()
+    {
+        await SaveManyAsync(21);
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderLibrary();
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Count.Should().Be(20), Wait);
+        cut.FindAll("button").Single(b => b.TextContent == "Next").Click();
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Count.Should().Be(1), Wait);
+
+        cut.FindAll("li.enc-lib-row button").Single(b => b.TextContent == "Delete").Click();
+        Retry(cut, () => cut.FindAll("li.enc-lib-row button").Single(b => b.TextContent == "Delete" && b.ClassList.Contains("btn") && !b.ClassList.Contains("btn--ghost")).Click());
+
+        cut.WaitForAssertion(() => cut.Find(".enc-lib-range").TextContent.Should().Be("1–20 of 20"), Wait);
+        cut.FindAll("li.enc-lib-row").Count.Should().Be(20);
+    }
+
     [Fact]
     public async Task Save_bar_keeps_the_built_encounter_under_a_name()
     {
@@ -78,7 +144,7 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
 
         cut.WaitForAssertion(() => saved.Should().NotBeNull(), Wait);
         saved!.Value.Name.Should().Be("Goblin ambush");
-        var row = (await Repo().ListAsync(OwnerId, Ct)).Single();
+        var row = (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Single();
         row.Name.Should().Be("Goblin ambush");
         row.Target.Should().Be(Difficulty.Hard);
         row.Rated.Should().Be(Difficulty.Medium);
@@ -106,7 +172,7 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         cut.Find("button.enc-save-update").TextContent.Should().Contain("Taken");
         cut.Find("button.enc-save-update").Click();
         cut.WaitForAssertion(() => cut.Find(".enc-save-message").TextContent.Should().Be(EncounterLibraryRules.UpdatedText), Wait);
-        (await Repo().ListAsync(OwnerId, Ct)).Single().Monsters.Should().ContainSingle().Which.Count.Should().Be(3);
+        (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Single().Monsters.Should().ContainSingle().Which.Count.Should().Be(3);
     }
 
     [Fact]
@@ -124,7 +190,7 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         cut.Find("button.enc-save-ok").Click();
 
         cut.WaitForAssertion(() => looked.Should().BeTrue(), Wait);
-        (await Repo().ListAsync(OwnerId, Ct)).Should().BeEmpty();
+        (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Should().BeEmpty();
     }
 
     [Fact]
@@ -256,7 +322,7 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
 
         cut.Find("button[aria-label='Remove Mine']").Click();
         cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().BeEmpty(), Wait);
-        (await Repo().ListAsync(CoDmId, Ct)).Should().ContainSingle("the saved encounter stays");
+        (await Repo().ListPageAsync(CoDmId, null, 1, 100, Ct)).Items.Should().ContainSingle("the saved encounter stays");
     }
 
     [Fact]

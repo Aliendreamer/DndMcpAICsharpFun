@@ -47,20 +47,28 @@
         {
             <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="OpenPicker">@EncounterLibraryRules.FromMineText</button>
         }
-        else if (_mine.Count == 0)
-        {
-            <span class="muted">@EncounterLibraryRules.LibraryEmpty</span>
-            <button type="button" class="btn btn--ghost" @onclick="() => _picking = false">@EncounterLibraryRules.CancelText</button>
-        }
         else
         {
-            <select aria-label="@EncounterLibraryRules.LibraryTitle" @bind="_pickId">
-                @foreach (var m in _mine)
-                {
-                    <option value="@m.Id">@m.Name</option>
-                }
-            </select>
-            <button type="button" class="btn" disabled="@_busy" @onclick="UseAsync">@EncounterLibraryRules.UseConfirmText</button>
+            <input type="search" class="camp-enc-filter" aria-label="@EncounterLibraryRules.FilterLabel" placeholder="@EncounterLibraryRules.FilterLabel"
+                   maxlength="@EncounterLibraryRepository.MaxNameLength" @bind="_pickFilter" @bind:event="oninput" @bind:after="RefreshPickerAsync" />
+            @if (_mine.Count == 0)
+            {
+                <span class="muted">@(string.IsNullOrWhiteSpace(_pickFilter) ? EncounterLibraryRules.LibraryEmpty : EncounterLibraryRules.NoMatch)</span>
+            }
+            else
+            {
+                <select aria-label="@EncounterLibraryRules.LibraryTitle" @bind="_pickId">
+                    @foreach (var m in _mine)
+                    {
+                        <option value="@m.Id">@m.Name</option>
+                    }
+                </select>
+                <button type="button" class="btn" disabled="@_busy" @onclick="UseAsync">@EncounterLibraryRules.UseConfirmText</button>
+            }
+            @if (_mineTotal > _mine.Count)
+            {
+                <span class="muted">@EncounterLibraryRules.ShowingFirst(_mine.Count, _mineTotal)</span>
+            }
             <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="() => _picking = false">@EncounterLibraryRules.CancelText</button>
         }
     </div>
@@ -72,6 +80,8 @@
     private bool _rollHp;
     private bool _hidden;
     private bool _picking;
+    private string _pickFilter = "";
+    private int _mineTotal;
     private long _pickId;
     private string? _message;
     private bool _busy;
@@ -110,18 +120,28 @@
 
     private async Task OpenPicker()
     {
+        _pickFilter = "";
+        await RefreshPickerAsync();
+        _picking = true;
+    }
+
+    /// <summary>The picker shows the first page of the user's encounters matching the filter box (typing narrows it).</summary>
+    private async Task RefreshPickerAsync()
+    {
         try
         {
-            _mine = await Repo.ListAsync(UserId, CancellationToken.None);
+            var page = await Repo.ListPageAsync(UserId, _pickFilter, 1, EncounterLibraryRepository.PageSize, CancellationToken.None);
+            _mine = page.Items;
+            _mineTotal = page.Total;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogWarning(ex, "Reading the encounter library failed");
             _mine = [];
+            _mineTotal = 0;
         }
 
         _pickId = _mine.Count > 0 ? _mine[0].Id : 0;
-        _picking = true;
     }
 
     private Task UseAsync() => RunAsync(async () =>

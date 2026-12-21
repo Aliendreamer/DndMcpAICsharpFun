@@ -56,6 +56,76 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
+    public async Task Page_is_newest_change_first_with_the_total_and_an_empty_page_past_the_end()
+    {
+        for (var i = 1; i <= 25; i++) await SaveAs(OwnerId, $"Enc {i:00}");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+
+        var first = await Repo().ListPageAsync(OwnerId, null, 1, R.PageSize, Ct);
+        first.Total.Should().Be(25);
+        first.Items.Should().HaveCount(20);
+        first.Items[0].Name.Should().Be("Enc 25");
+        first.Items[19].Name.Should().Be("Enc 06");
+        var second = await Repo().ListPageAsync(OwnerId, null, 2, R.PageSize, Ct);
+        second.Items.Select(e => e.Name).Should().Equal("Enc 05", "Enc 04", "Enc 03", "Enc 02", "Enc 01");
+        var beyond = await Repo().ListPageAsync(OwnerId, null, 9, R.PageSize, Ct);
+        beyond.Items.Should().BeEmpty();
+        beyond.Total.Should().Be(25);
+
+        await Repo().RenameAsync(first.Items[19].Id, "Enc 06 renamed", Ct);
+        (await Repo().ListPageAsync(OwnerId, null, 1, R.PageSize, Ct)).Items[0].Name.Should().Be("Enc 06 renamed", "an edit moves it to the front");
+    }
+
+    [Fact]
+    public async Task Page_filter_is_a_case_blind_contains_and_percent_and_underscore_are_plain()
+    {
+        await SaveAs(OwnerId, "Goblin Ambush");
+        await SaveAs(OwnerId, "goblin lair");
+        await SaveAs(OwnerId, "100% wolves");
+        await SaveAs(OwnerId, "a_b");
+        await SaveAs(OwnerId, "axb");
+        await SaveAs(OwnerId, "back\\slash");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+
+        var gob = await Repo().ListPageAsync(OwnerId, "  GOBLIN ", 1, 20, Ct);
+        gob.Items.Select(e => e.Name).Should().BeEquivalentTo("Goblin Ambush", "goblin lair");
+        gob.Total.Should().Be(2);
+        (await Repo().ListPageAsync(OwnerId, "%", 1, 20, Ct)).Items.Select(e => e.Name).Should().Equal("100% wolves");
+        (await Repo().ListPageAsync(OwnerId, "_", 1, 20, Ct)).Items.Select(e => e.Name).Should().Equal("a_b");
+        (await Repo().ListPageAsync(OwnerId, "\\", 1, 20, Ct)).Items.Select(e => e.Name).Should().Equal("back\\slash");
+        (await Repo().ListPageAsync(OwnerId, "zzz", 1, 20, Ct)).Total.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Page_never_shows_another_users_encounters()
+    {
+        await SaveAs(OwnerId, "Mine");
+        await SaveAs(CoDmId, "Theirs");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+
+        var page = await Repo().ListPageAsync(OwnerId, null, 1, 20, Ct);
+        page.Items.Select(e => e.Name).Should().Equal("Mine");
+        page.Total.Should().Be(1);
+        (await Repo().ListPageAsync(CoDmId, null, 1, 20, Ct)).Total.Should().Be(0, "row-level security hides rows from other users even when asked for");
+    }
+
+    [Fact]
+    public async Task Page_loads_used_in_only_for_the_encounters_on_it()
+    {
+        var c1 = await pg.CampaignAsync(OwnerId, "Alpha");
+        var old = await SaveAs(OwnerId, "Old");
+        var recent = await SaveAs(OwnerId, "Recent");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        await Repo().UseInCampaignAsync(OwnerId, old, c1, Ct);
+        await Repo().UseInCampaignAsync(OwnerId, recent, c1, Ct);
+
+        var page = await Repo().ListPageAsync(OwnerId, null, 1, 1, Ct);
+        page.Items.Should().ContainSingle().Which.Name.Should().Be("Recent");
+        page.Items[0].UsedIn.Should().ContainSingle().Which.CampaignName.Should().Be("Alpha");
+        page.Total.Should().Be(2);
+    }
+
+    [Fact]
     public async Task Owner_saves_lists_updates_renames_and_deletes()
     {
         using var _ = pg.Session.RunAsUser(OwnerId);
@@ -63,7 +133,7 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
         var made = await Repo().SaveAsync(OwnerId, Draft("  Ambush  "), Ct);
         made.Error.Should().BeNull();
         var id = made.Id!.Value;
-        var list = await Repo().ListAsync(OwnerId, Ct);
+        var list = (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items;
         var view = list.Should().ContainSingle().Which;
         view.Name.Should().Be("Ambush");
         view.Edition.Should().Be(DndVersion.Edition2014);
@@ -80,7 +150,7 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
         (await Repo().RenameAsync(id, "Night ambush", Ct)).Error.Should().BeNull();
         var changed = Draft("Night ambush", Goblins(5));
         (await Repo().UpdateAsync(id, changed with { Rated = Difficulty.Deadly }, Ct)).Error.Should().BeNull();
-        var after = (await Repo().ListAsync(OwnerId, Ct)).Single();
+        var after = (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Single();
         after.Name.Should().Be("Night ambush");
         after.Rated.Should().Be(Difficulty.Deadly);
         after.Monsters.Should().ContainSingle().Which.Count.Should().Be(5);
@@ -158,7 +228,7 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
         var id = await SaveAs(OwnerId);
         using var _ = pg.Session.RunAsUser(StrangerId);
 
-        (await Repo().ListAsync(OwnerId, Ct)).Should().BeEmpty();
+        (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Should().BeEmpty();
         (await Repo().RenameAsync(id, "Mine now", Ct)).Error.Should().Be(R.NotFound);
         (await Repo().UpdateAsync(id, Draft("Mine now"), Ct)).Error.Should().Be(R.NotFound);
         (await Repo().DeleteAsync(id, Ct)).Error.Should().Be(R.NotFound);
@@ -295,7 +365,7 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
         await Repo().UseInCampaignAsync(OwnerId, id, c2, Ct);
         await Repo().UseInCampaignAsync(OwnerId, id, c2, Ct);
 
-        var list = await Repo().ListAsync(OwnerId, Ct);
+        var list = (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items;
         list.Single(e => e.Name == "Ambush").UsedIn.Select(u => u.CampaignName).Should().Equal("Alpha", "Zeta");
         list.Single(e => e.Name == "Unused").UsedIn.Should().BeEmpty();
         var copy = (await Repo().ListForCampaignAsync(c1, Ct)).Single();
@@ -303,7 +373,7 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
         copy.SourceName.Should().Be("Ambush");
 
         await Repo().DeleteAsync(id, Ct);
-        (await Repo().ListAsync(OwnerId, Ct)).Single().UsedIn.Should().BeEmpty();
+        (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Single().UsedIn.Should().BeEmpty();
         (await Repo().ListForCampaignAsync(c1, Ct)).Single().SourceName.Should().BeNull();
     }
 
@@ -339,7 +409,7 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
             await db.CampaignMembers.Where(m => m.CampaignId == c && m.UserId == CoDmId)
                 .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, CampaignRole.Player), Ct);
         using var __ = pg.Session.RunAsUser(CoDmId);
-        (await Repo().ListAsync(CoDmId, Ct)).Single().UsedIn.Should().BeEmpty("a Player cannot see the campaign's copies");
+        (await Repo().ListPageAsync(CoDmId, null, 1, 100, Ct)).Items.Single().UsedIn.Should().BeEmpty("a Player cannot see the campaign's copies");
         (await Repo().ListForCampaignAsync(c, Ct)).Should().BeEmpty();
     }
 
@@ -467,6 +537,6 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
         (await RowsAsync()).Should().Be(1);
         (await CopiesAsync()).Should().Be(1);
         _live.Campaigns.Should().BeEmpty();
-        (await Repo().ListAsync(OwnerId, Ct)).Should().ContainSingle("reading still works");
+        (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Should().ContainSingle("reading still works");
     }
 }

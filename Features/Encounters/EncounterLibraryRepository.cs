@@ -27,6 +27,9 @@ public sealed record EncounterUse(long CampaignId, string CampaignName);
 /// <summary>A campaign the user can add encounters to (Owner or Co-DM, not archived).</summary>
 public sealed record CampaignChoice(long Id, string Name);
 
+/// <summary>One page of saved encounters and how many match in all.</summary>
+public sealed record EncounterPage(IReadOnlyList<SavedEncounterView> Items, int Total);
+
 /// <summary>One saved encounter as the library shows it, with the campaigns the reader can see it used in.</summary>
 public sealed record SavedEncounterView(
     long Id,
@@ -101,12 +104,30 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
 
     // ---- the user's library ----
 
-    /// <summary>The user's encounters by name, each with the campaigns (the reader can see) that use it.</summary>
-    public async Task<IReadOnlyList<SavedEncounterView>> ListAsync(long userId, CancellationToken ct)
+    /// <summary>The page size the library and pickers use.</summary>
+    public const int PageSize = 20;
+
+    /// <summary>
+    /// One page of the user's encounters, newest change first, optionally those whose name contains the filter (case
+    /// ignored; % and _ are plain characters). Only this page's encounters get their "used in" campaigns, in one query.
+    /// A page past the end is empty; <see cref="EncounterPage.Total"/> counts every match.
+    /// </summary>
+    public async Task<EncounterPage> ListPageAsync(long userId, string? nameFilter, int page, int pageSize, CancellationToken ct)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
         await using var db = await dbf.CreateDbContextAsync(ct);
-        var rows = await db.SavedEncounters.AsNoTracking().Where(e => e.UserId == userId)
-            .OrderBy(e => e.Name).ThenBy(e => e.Id).ToListAsync(ct);
+        var query = db.SavedEncounters.AsNoTracking().Where(e => e.UserId == userId);
+        var filter = nameFilter?.Trim();
+        if (!string.IsNullOrEmpty(filter))
+        {
+            var pattern = "%" + filter.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            query = query.Where(e => EF.Functions.ILike(e.Name, pattern, "\\"));
+        }
+
+        var total = await query.CountAsync(ct);
+        var rows = await query.OrderByDescending(e => e.UpdatedAt).ThenByDescending(e => e.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         var ids = rows.Select(r => r.Id).ToList();
         var uses = ids.Count == 0
             ? []
@@ -114,11 +135,12 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
                      join c in db.Campaigns.AsNoTracking() on ce.CampaignId equals c.Id
                      where ce.SourceEncounterId != null && ids.Contains(ce.SourceEncounterId.Value)
                      select new { Source = ce.SourceEncounterId!.Value, CampaignId = c.Id, c.Name }).ToListAsync(ct);
-        return rows.Select(r => new SavedEncounterView(
+        var items = rows.Select(r => new SavedEncounterView(
             r.Id, r.Name, r.Edition, r.Monsters, r.Target, r.Rated, r.TotalXp, r.AdjustedXp, r.Environment, r.Theme,
             r.PartyLevels, r.CreatedAt, r.UpdatedAt,
             uses.Where(u => u.Source == r.Id).GroupBy(u => u.CampaignId)
                 .Select(g => new EncounterUse(g.Key, g.First().Name)).OrderBy(u => u.CampaignName, StringComparer.OrdinalIgnoreCase).ToList())).ToList();
+        return new EncounterPage(items, total);
     }
 
     public Task<EncounterResult> SaveAsync(long userId, EncounterDraft draft, CancellationToken ct) =>

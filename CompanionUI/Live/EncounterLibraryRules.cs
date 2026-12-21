@@ -15,8 +15,19 @@ public sealed record EncounterPanelState(BuiltEncounter Built, Difficulty Target
 /// <summary>The words and one-line summaries of the encounter library panels.</summary>
 public static class EncounterLibraryRules
 {
+    /// <summary>"21–40 of 57" for the page that starts after <paramref name="skipped"/> rows and shows <paramref name="shown"/>.</summary>
+    public static string PageRange(int skipped, int shown, int total) =>
+        shown == 0 ? $"0 of {total}" : $"{skipped + 1}–{skipped + shown} of {total}";
+
+    /// <summary>The picker shows only the first page; the filter reaches the rest.</summary>
+    public static string ShowingFirst(int shown, int total) => $"First {shown} of {total}. Type to narrow.";
+
     public const string LibraryTitle = "My encounters";
     public const string LibraryEmpty = "Nothing saved yet. Build an encounter, then use Save.";
+    public const string FilterLabel = "Filter by name";
+    public const string NoMatch = "No encounter matches that name.";
+    public const string PreviousText = "Previous";
+    public const string NextText = "Next";
     public const string SaveText = "Save…";
     public const string SaveConfirmText = "Save";
     public const string CancelText = "Cancel";
