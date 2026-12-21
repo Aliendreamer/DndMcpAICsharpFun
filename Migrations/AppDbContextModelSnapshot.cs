@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221101408_AddEncounterLibrary";
+    public override string LastMigrationId => "20261221120640_AddEncounterPartyHeroes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1211,6 +1211,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(80)
                     .HasColumnType("character varying(80)");
+
+                b.Property<string>("PartyHeroIds")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
 
                 b.Property<string>("PartyLevels")
                     .IsRequired()

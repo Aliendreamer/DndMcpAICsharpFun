@@ -284,6 +284,8 @@ internal static class ServiceCollectionExtensions
             sp.GetRequiredService<ZiggyCreatures.Caching.Fusion.IFusionCacheProvider>()
                 .GetCache(DndMcpAICsharpFun.Features.Encounters.MonsterCatalog.CacheName)));
         services.AddScoped<DndMcpAICsharpFun.Features.Encounters.EncounterAdvisor>();
+        // The real heroes of the Encounter builder's party (and the Game table's hero lines).
+        services.AddScoped<DndMcpAICsharpFun.Features.Encounters.PartyService>();
 
         return services;
     }

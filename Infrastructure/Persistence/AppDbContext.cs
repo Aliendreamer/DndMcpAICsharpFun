@@ -237,6 +237,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(x => new { x.UserId, x.Name }).IsUnique();
             e.Property(x => x.Monsters).HasColumnType("jsonb").HasConversion(JsonList<EncounterMonster>()).Metadata.SetValueComparer(ListComparer<EncounterMonster>());
             e.Property(x => x.PartyLevels).HasColumnType("jsonb").HasConversion(JsonList<int>()).Metadata.SetValueComparer(ListComparer<int>());
+            e.Property(x => x.PartyHeroIds).HasColumnType("jsonb").HasConversion(JsonList<long>()).Metadata.SetValueComparer(ListComparer<long>());
         });
 
         modelBuilder.Entity<CampaignEncounter>(e =>

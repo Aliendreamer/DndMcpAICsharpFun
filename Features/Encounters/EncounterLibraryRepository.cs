@@ -19,7 +19,8 @@ public sealed record EncounterDraft(
     int AdjustedXp,
     string? Environment,
     string? Theme,
-    IReadOnlyList<int> PartyLevels);
+    IReadOnlyList<int> PartyLevels,
+    IReadOnlyList<long>? PartyHeroIds = null);
 
 /// <summary>A campaign an encounter is used in.</summary>
 public sealed record EncounterUse(long CampaignId, string CampaignName);
@@ -45,7 +46,8 @@ public sealed record SavedEncounterView(
     IReadOnlyList<int> PartyLevels,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    IReadOnlyList<EncounterUse> UsedIn);
+    IReadOnlyList<EncounterUse> UsedIn,
+    IReadOnlyList<long>? PartyHeroIds = null);
 
 /// <summary>One encounter kept in a campaign. <see cref="SourceEncounterId"/> is null when the source was deleted.</summary>
 public sealed record CampaignEncounterView(
@@ -139,7 +141,8 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
             r.Id, r.Name, r.Edition, r.Monsters, r.Target, r.Rated, r.TotalXp, r.AdjustedXp, r.Environment, r.Theme,
             r.PartyLevels, r.CreatedAt, r.UpdatedAt,
             uses.Where(u => u.Source == r.Id).GroupBy(u => u.CampaignId)
-                .Select(g => new EncounterUse(g.Key, g.First().Name)).OrderBy(u => u.CampaignName, StringComparer.OrdinalIgnoreCase).ToList())).ToList();
+                .Select(g => new EncounterUse(g.Key, g.First().Name)).OrderBy(u => u.CampaignName, StringComparer.OrdinalIgnoreCase).ToList(),
+            r.PartyHeroIds)).ToList();
         return new EncounterPage(items, total);
     }
 
@@ -352,6 +355,7 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
         row.Environment = Clip(d.Environment, 32);
         row.Theme = Clip(d.Theme, 200);
         row.PartyLevels = [.. d.PartyLevels];
+        row.PartyHeroIds = [.. (d.PartyHeroIds ?? []).Distinct().Take(MaxPartySize)];
     }
 
     private static string? Clip(string? text, int max)

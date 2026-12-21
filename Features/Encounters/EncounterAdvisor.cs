@@ -17,7 +17,8 @@ public sealed record AdvisorContext(
     string? Theme,
     Difficulty Target,
     IReadOnlyList<EncounterMonster> Monsters,
-    LiveRating Rating);
+    LiveRating Rating,
+    IReadOnlyList<string>? PartyDetails = null);
 
 /// <summary>A comment, or the reason there is none.</summary>
 public sealed record AdvisorComment(string? Text, string? Error);
@@ -46,11 +47,11 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
 
     internal const string CommentSystem =
         "You advise a D&D dungeon master on one encounter. Use only the numbers you are given; never calculate XP or difficulty yourself. " +
-        "Write 2 to 4 plain sentences about tactics, how the encounter fits the party's level and the theme or environment. No lists, no markdown.";
+        "Write 2 to 4 plain sentences about tactics, how the encounter fits the party's level, their armor class, hit points, weapon attacks and spell save DCs, any buffs or concentration, and the theme or environment. No lists, no markdown.";
 
     internal const string SuggestSystem =
         "You advise a D&D dungeon master on one encounter. Propose 2 or 3 different changes to the monster list that fit the request. " +
-        "Use only monster names from the candidate list or from the current encounter. Never calculate XP or difficulty. " +
+        "Use only monster names from the candidate list or from the current encounter; when the encounter has no monsters yet, every proposal adds some. Take the party's armor class, hit points, attacks and buffs into account. Never calculate XP or difficulty. " +
         "Answer with JSON only, in this shape: " +
         "{\"proposals\":[{\"title\":\"short title\",\"note\":\"one sentence on why\",\"changes\":[{\"op\":\"add\",\"monster\":\"Name\",\"count\":2},{\"op\":\"remove\",\"monster\":\"Name\"},{\"op\":\"set\",\"monster\":\"Name\",\"count\":3}]}]}";
 
@@ -115,10 +116,12 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
         var sb = new StringBuilder();
         sb.Append("Rules: ").Append(c.Edition == DndVersion.Edition2024 ? "2024" : "2014").Append('\n');
         sb.Append("Party: ").Append(c.Party.Count).Append(" heroes, levels ").Append(string.Join(", ", c.Party)).Append('\n');
+        if (c.PartyDetails is { Count: > 0 })
+            foreach (var line in c.PartyDetails) sb.Append("- ").Append(line).Append('\n');
         sb.Append("Environment: ").Append(string.IsNullOrWhiteSpace(c.Environment) ? "any" : c.Environment).Append('\n');
         if (!string.IsNullOrWhiteSpace(c.Theme)) sb.Append("Theme: ").Append(c.Theme.Trim()).Append('\n');
         sb.Append("Target difficulty: ").Append(c.Target).Append('\n');
-        sb.Append("Monsters:\n");
+        sb.Append(c.Monsters.Count == 0 ? "Monsters: none yet\n" : "Monsters:\n");
         foreach (var m in c.Monsters)
         {
             sb.Append("- ").Append(m.Count).Append("x ").Append(m.Name).Append(", CR ").Append(MonsterGrouping.CrText(m.Cr))
@@ -128,6 +131,11 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
             sb.Append('\n');
         }
         var r = c.Rating;
+        if (c.Monsters.Count == 0)
+        {
+            sb.Append("Band starts for this party (computed by the app, adjusted XP): ").Append(r.BoundaryText).Append('\n');
+            return sb.ToString();
+        }
         sb.Append("Rating (computed by the app): ").Append(r.Band).Append("; total ").Append(r.TotalXp).Append(" XP, multiplier ")
             .Append(r.Multiplier.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)).Append(", adjusted ")
             .Append(r.AdjustedXp).Append(" XP; band starts for this party: ").Append(r.BoundaryText).Append('\n');

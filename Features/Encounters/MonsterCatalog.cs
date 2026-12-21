@@ -48,17 +48,23 @@ public static class MonsterFilter
         [.. monsters.SelectMany(m => m.Environments ?? [])
             .Select(e => e.Trim().ToLowerInvariant()).Where(e => e.Length > 0).Distinct().Order(StringComparer.Ordinal)];
 
+    /// <summary>The creature types present in the monsters (lowercase, sorted): the theme choices.</summary>
+    public static IReadOnlyList<string> Types(IEnumerable<MonsterRef> monsters) =>
+        [.. monsters.Select(m => m.CreatureType?.Trim().ToLowerInvariant()).Where(t => !string.IsNullOrEmpty(t)).Distinct().Order(StringComparer.Ordinal)!];
+
     /// <summary>
     /// The monsters matching every filter that is set: an environment (empty or null is Any), a CR range
     /// (inclusive, either end open) and a name text (every word of it must start a word of the name or be inside it).
     /// </summary>
     public static IReadOnlyList<MonsterRef> Apply(
-        IEnumerable<MonsterRef> monsters, string? environment, double? crMin, double? crMax, string? name)
+        IEnumerable<MonsterRef> monsters, string? environment, double? crMin, double? crMax, string? name, string? creatureType = null)
     {
+        var kind = string.IsNullOrWhiteSpace(creatureType) ? null : creatureType.Trim();
         var env = string.IsNullOrWhiteSpace(environment) ? null : environment.Trim();
         var words = (name ?? "").Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
         return [.. monsters
             .Where(m => env is null || (m.Environments?.Any(e => e.Equals(env, StringComparison.OrdinalIgnoreCase)) ?? false))
+            .Where(m => kind is null || string.Equals(m.CreatureType, kind, StringComparison.OrdinalIgnoreCase))
             .Where(m => crMin is null || m.Cr >= crMin)
             .Where(m => crMax is null || m.Cr <= crMax)
             .Where(m => words.All(w => m.Name.Contains(w, StringComparison.OrdinalIgnoreCase)))

@@ -39,6 +39,9 @@ public sealed class SavedEncounter
     public string? Theme { get; set; }
     /// <summary>The party it was rated for: one level per hero.</summary>
     public List<int> PartyLevels { get; set; } = [];
+    /// <summary>The real heroes the party was made of (their total levels are in <see cref="PartyLevels"/>); empty for a quick party.
+    /// Loading restores those the reader can still read.</summary>
+    public List<long> PartyHeroIds { get; set; } = [];
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

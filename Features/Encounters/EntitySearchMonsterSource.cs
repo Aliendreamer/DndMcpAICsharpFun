@@ -35,7 +35,7 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
             var initMod = MonsterDex.TryReadModifier(e.Fields, out var m) ? m : 0;
             MonsterHp.TryRead(e.Fields, out var avgHp, out var hpFormula);
             int? ac = MonsterAc.TryRead(e.Fields, out var acValue) ? acValue : null;
-            monsters.Add(new MonsterRef(e.Id, e.Name, cr, xp, initMod, avgHp, hpFormula, ac, MonsterEnvironments.Read(e.Fields)));
+            monsters.Add(new MonsterRef(e.Id, e.Name, cr, xp, initMod, avgHp, hpFormula, ac, MonsterEnvironments.Read(e.Fields), MonsterTypes.Read(e.Fields)));
         }
         return monsters;
     }
@@ -104,7 +104,7 @@ public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : 
             var initMod = MonsterDex.TryReadModifier(fields, out var m) ? m : 0;
             MonsterHp.TryRead(fields, out var avgHp, out var hpFormula);
             int? ac = MonsterAc.TryRead(fields, out var acValue) ? acValue : null;
-            monsters.Add(new MonsterRef(id, name, cr, xp, initMod, avgHp, hpFormula, ac, MonsterEnvironments.Read(fields)));
+            monsters.Add(new MonsterRef(id, name, cr, xp, initMod, avgHp, hpFormula, ac, MonsterEnvironments.Read(fields), MonsterTypes.Read(fields)));
         }
 
         return monsters;
@@ -285,6 +285,23 @@ internal static class MonsterHp
 
 /// <summary>Reads a monster's environments from its entity fields (<c>environment</c>, a list of strings);
 /// empty when missing or not a list.</summary>
+/// <summary>Reads a monster's creature type from its entity fields (<c>type</c> is a string or <c>{"type":..., "tags":[...]}</c>),
+/// lowercase; null when it names none (a <c>{"choose":[...]}</c> type has no single answer).</summary>
+internal static class MonsterTypes
+{
+    public static string? Read(JsonElement fields)
+    {
+        if (fields.ValueKind != JsonValueKind.Object || !fields.TryGetProperty("type", out var type)) return null;
+        var text = type.ValueKind switch
+        {
+            JsonValueKind.String => type.GetString(),
+            JsonValueKind.Object when type.TryGetProperty("type", out var inner) && inner.ValueKind == JsonValueKind.String => inner.GetString(),
+            _ => null,
+        };
+        return string.IsNullOrWhiteSpace(text) ? null : text.Trim().ToLowerInvariant();
+    }
+}
+
 internal static class MonsterEnvironments
 {
     public static IReadOnlyList<string> Read(JsonElement fields)
