@@ -5,8 +5,8 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Entities;
 using DndMcpAICsharpFun.Features.Resolution;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
-using DndMcpAICsharpFun.Tests.Resolution;
 using DndMcpAICsharpFun.Tests;
+using DndMcpAICsharpFun.Tests.Resolution;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
