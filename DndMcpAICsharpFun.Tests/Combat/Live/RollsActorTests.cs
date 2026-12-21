@@ -712,4 +712,58 @@ public sealed class RollsActorTests(PostgresFixture pg) : IAsyncLifetime
         entry.Should().BeGreaterThan(0);
         fight.Logs.Items.Select(i => i.Message).Should().NotContain(m => m.Contains("Free roll") || m.Contains("17"));
     }
+
+    private static RollRequest Buffed(long hero, RollPurposeKind kind, string name, params RollBuff[] buffs) =>
+        D20(hero, new RollPurpose(kind, name)) with { Buffs = new HashSet<RollBuff>(buffs) };
+
+    [Fact]
+    public async Task Bless_on_a_save_rolls_one_d4_and_a_reroll_rerolls_it()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(10, 3, 12, 4));
+        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: PlainSheet());
+
+        var entry = await RollAsPlayerAsync(fight, campaign, Buffed(hero, RollPurposeKind.Save, "Wisdom", RollBuff.Bless));
+
+        var first = PayloadOf(await EntryAsync(fight, campaign, entry));
+        first.Buffs.Should().Equal(new BuffDieLog(RollBuff.Bless, 3));
+        first.Total.Should().Be(10 + 3 + first.Bonus!.Value);
+
+        (await AllowAsync(fight, campaign, entry)).Should().Be(RollRefusal.None);
+        using (fight.AsUser(Player))
+            (await fight.Rolls.RerollAsync(campaign, Player, entry)).Refusal.Should().Be(RollRefusal.None);
+        var again = PayloadOf(await EntryAsync(fight, campaign, entry));
+        again.Buffs.Should().Equal(new BuffDieLog(RollBuff.Bless, 4));
+        again.Total.Should().Be(12 + 4 + again.Bonus!.Value);
+        again.Rerolled.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_buff_that_does_not_apply_or_is_a_free_roll_adds_nothing()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(10, 11));
+        var hero = await fight.HeroAsync("Mira", 10, 10, userId: Player, sheet: PlainSheet());
+
+        var save = await RollAsPlayerAsync(fight, campaign, Buffed(hero, RollPurposeKind.Save, "Wisdom", RollBuff.Hex, RollBuff.HuntersMark));
+        var free = await RollAsPlayerAsync(fight, campaign, D20(hero) with { Buffs = new HashSet<RollBuff> { RollBuff.Bless } });
+
+        PayloadOf(await EntryAsync(fight, campaign, save)).Buffs.Should().BeNullOrEmpty();
+        PayloadOf(await EntryAsync(fight, campaign, free)).Buffs.Should().BeNullOrEmpty();
+        PayloadOf(await EntryAsync(fight, campaign, free)).Dice.Should().Equal(11);
+    }
+
+    [Fact]
+    public async Task The_DM_gets_no_buffs()
+    {
+        var campaign = await CampaignAsync();
+        await using var fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(14, 3));
+        using var _ = fight.AsUser(Owner);
+
+        var outcome = await fight.Rolls.RollAsync(campaign, Owner, DmRoll() with { Buffs = new HashSet<RollBuff> { RollBuff.Bless } });
+
+        var payload = PayloadOf(await EntryAsync(fight, campaign, outcome.EntryId!.Value));
+        payload.Buffs.Should().BeNullOrEmpty();
+        payload.Total.Should().Be(14);
+    }
 }

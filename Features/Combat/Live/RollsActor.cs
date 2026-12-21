@@ -22,7 +22,7 @@ public sealed partial class RollsActor : ReceiveActor
 
     // A player's latest roll (user id → log entry id), what rolling it again needs, and the entries with an unused allowance.
     private readonly Dictionary<long, long> _latest = [];
-    private readonly Dictionary<long, (DicePool Pool, RollLogPayload Payload)> _again = [];
+    private readonly Dictionary<long, (DicePool Pool, RollLogPayload Payload, IReadOnlyList<RollBuff>? Buffs)> _again = [];
     private readonly HashSet<long> _allowed = [];
 
     public RollsActor(long campaignId, FightServices svc)
@@ -49,7 +49,7 @@ public sealed partial class RollsActor : ReceiveActor
                 return;
             }
 
-            var result = _svc.Dice.Roll(message.Pool);
+            var result = _svc.Dice.Roll(message.Pool, message.Buffs);
             var id = await _svc.Logs.AddTableRollAsync(_campaignId, message.Caller.UserId, result, message.Payload, message.Label);
 
             // Only a player's roll can be rerolled; their newer roll takes the place of the older one. A user who now
@@ -62,7 +62,7 @@ public sealed partial class RollsActor : ReceiveActor
             if (message.Caller.Role == CampaignRole.Player)
             {
                 _latest[message.Caller.UserId] = id;
-                _again[id] = (message.Pool, message.Payload);
+                _again[id] = (message.Pool, message.Payload, message.Buffs);
             }
 
             _svc.Live.CampaignChanged(_campaignId, CampaignPart.Rolls, id);
@@ -113,7 +113,7 @@ public sealed partial class RollsActor : ReceiveActor
                 return;
             }
 
-            var result = _svc.Dice.Roll(again.Pool);
+            var result = _svc.Dice.Roll(again.Pool, again.Buffs);
             // No row changed: the DM deleted the entry meanwhile. Nothing to spend, nothing to announce.
             if (!await _svc.Logs.UpdateTableRollAsync(message.EntryId, _campaignId, result, again.Payload))
             {

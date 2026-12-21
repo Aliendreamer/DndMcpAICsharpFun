@@ -12,4 +12,5 @@ public sealed record RollResult(
 public sealed record RolledDie(int Size, int Face, bool Kept);
 
 /// <summary>A pool roll: every die rolled (d20 first, then sizes ascending) and the total of the kept ones plus the bonus.</summary>
-public sealed record PoolResult(DicePool Pool, IReadOnlyList<RolledDie> Dice, int Bonus, int Total);
+/// <summary><paramref name="Buffs"/> holds the buff dice of the roll (null for none); <paramref name="Total"/> already includes them.</summary>
+public sealed record PoolResult(DicePool Pool, IReadOnlyList<RolledDie> Dice, int Bonus, int Total, IReadOnlyList<BuffRoll>? Buffs = null);

@@ -113,6 +113,8 @@ public static class DiceBoxRules
         var text = string.Join(" + ", parts);
         if (!payload.BonusUnknown && payload.Bonus is { } bonus and not 0)
             text += bonus > 0 ? $" + {bonus}" : $" - {-bonus}";
+        if (payload.Buffs is { Count: > 0 } buffs)
+            text += string.Concat(buffs.Select(b => $" + {RollBuffs.Text(b.Buff, b.Face)}"));
         text += $" = {payload.Total}";
         return payload.BonusUnknown ? $"{text}, {BonusUnknownText}" : text;
     }

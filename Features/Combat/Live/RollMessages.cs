@@ -12,7 +12,7 @@ public interface IRollMessage : ITableMessage
 /// rolls the faces itself. Answers <see cref="RollReply"/>.</summary>
 public sealed record RollDice(
     long CampaignId, FightCaller Caller, DicePool Pool, RollLogPayload Payload, string Label,
-    DateTimeOffset? Deadline = null) : IRollMessage, IExpiring;
+    DateTimeOffset? Deadline = null, IReadOnlyList<RollBuff>? Buffs = null) : IRollMessage, IExpiring;
 
 /// <summary>The DM lets a player roll their latest roll again, once. Answers <see cref="RollReply"/>.</summary>
 public sealed record AllowReroll(long CampaignId, FightCaller Caller, long EntryId, DateTimeOffset? Deadline = null)

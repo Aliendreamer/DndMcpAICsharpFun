@@ -14,7 +14,7 @@ namespace DndMcpAICsharpFun.Features.Dice;
 public enum RollRefusal { None, NotAllowed, NotYourHero, NoReroll, Invalid, LookOnly }
 
 /// <summary>What a page asks for. It holds no faces and no total: only the server rolls.</summary>
-public sealed record RollRequest(IReadOnlyDictionary<int, int> Counts, RollMode Mode, RollPurpose Purpose, long? HeroId, bool? OneWeaponInHand = null);
+public sealed record RollRequest(IReadOnlyDictionary<int, int> Counts, RollMode Mode, RollPurpose Purpose, long? HeroId, bool? OneWeaponInHand = null, IReadOnlySet<RollBuff>? Buffs = null);
 
 public sealed record RollOutcome(RollRefusal Refusal, long? EntryId);
 
@@ -66,11 +66,15 @@ public sealed class RollService(
         if (!DicePool.TryCreate(request.Counts, request.Mode, prepared.Bonus ?? 0, out var pool, out _))
             return Refused(RollRefusal.Invalid);
 
+        // Only a player's roll for a hero and a purpose the buff touches gets its die; the DM and free rolls get none.
+        var buffs = !isDm && request.HeroId is not null
+            ? RollBuffs.Applicable(request.Buffs, purpose.Kind)
+            : [];
         var payload = new RollLogPayload(
             string.Empty, string.Empty, 0, [], [], request.Mode.ToString(),
             Roller: prepared.Roller, Purpose: prepared.Purpose, BonusUnknown: prepared.Bonus is null, HeroId: request.HeroId);
         var reply = await AskAsync<RollReply>(
-            new RollDice(campaignId, new FightCaller(userId, info.Role), pool, payload, prepared.Label, deadline), deadline);
+            new RollDice(campaignId, new FightCaller(userId, info.Role), pool, payload, prepared.Label, deadline, buffs), deadline);
         return new RollOutcome(reply.Refusal, reply.EntryId);
     }
 

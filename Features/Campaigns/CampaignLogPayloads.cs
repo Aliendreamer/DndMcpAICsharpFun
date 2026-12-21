@@ -1,3 +1,5 @@
+using DndMcpAICsharpFun.Features.Dice;
+
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
 public sealed record RollLogPayload(
@@ -13,10 +15,14 @@ public sealed record RollLogPayload(
     int? Bonus = null,
     bool BonusUnknown = false,
     bool Rerolled = false,
-    long? HeroId = null);
+    long? HeroId = null,
+    IReadOnlyList<BuffDieLog>? Buffs = null);
 
 /// <summary>One die of a table roll in the log; <c>Kept</c> is false for the d20 that advantage or disadvantage dropped.</summary>
 public sealed record RolledDieLog(int Size, int Face, bool Kept);
+
+/// <summary>One buff die of a table roll (Bless, Bane, Hex, Hunter's Mark) with its face; a reroll reads it to know the buffs.</summary>
+public sealed record BuffDieLog(RollBuff Buff, int Face);
 
 public sealed record EncounterMonsterLog(string Id, string Name, double Cr, int Xp);
 

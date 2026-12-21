@@ -29,7 +29,7 @@ public sealed class DiceRoller(IRandomSource rng)
         return new RollResult(e, new[] { a, b }, new[] { kept }, e.Modifier, total2, breakdown2);
     }
 
-    public PoolResult Roll(DicePool pool)
+    public PoolResult Roll(DicePool pool, IReadOnlyList<RollBuff>? buffs = null)
     {
         var dice = new List<RolledDie>(pool.DiceCount + 1);
         foreach (var (size, count) in pool.Counts.OrderBy(c => c.Key != DicePool.D20).ThenBy(c => c.Key))
@@ -48,7 +48,19 @@ public sealed class DiceRoller(IRandomSource rng)
                 dice.Add(new RolledDie(size, rng.Next(1, size + 1), true));
         }
 
-        return new PoolResult(pool, dice, pool.Bonus, dice.Where(d => d.Kept).Sum(d => d.Face) + pool.Bonus);
+        var total = dice.Where(d => d.Kept).Sum(d => d.Face) + pool.Bonus;
+        if (buffs is not { Count: > 0 }) return new PoolResult(pool, dice, pool.Bonus, total);
+
+        // The buff dice come after the pool's, one each, and advantage never doubles them.
+        var rolled = new List<BuffRoll>(buffs.Count);
+        foreach (var buff in buffs)
+        {
+            var (size, sign) = RollBuffs.Die(buff);
+            var face = rng.Next(1, size + 1);
+            rolled.Add(new BuffRoll(buff, face));
+            total += sign * face;
+        }
+        return new PoolResult(pool, dice, pool.Bonus, total, rolled);
     }
 
     private static string FormatModifier(int modifier) =>

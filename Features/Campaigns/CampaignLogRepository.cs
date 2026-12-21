@@ -92,7 +92,7 @@ public sealed class CampaignLogRepository(
         return payload with
         {
             Expression = expression,
-            Breakdown = $"{expression} → [{faces}]{bonus} = {result.Total}",
+            Breakdown = $"{expression} → [{faces}]{bonus}{BuffText(result)} = {result.Total}",
             Total = result.Total,
             Dice = result.Dice.Select(d => d.Face).ToList(),
             Kept = result.Dice.Where(d => d.Kept).Select(d => d.Face).ToList(),
@@ -100,8 +100,12 @@ public sealed class CampaignLogRepository(
             Pool = result.Dice.Select(d => new RolledDieLog(d.Size, d.Face, d.Kept)).ToList(),
             Bonus = result.Bonus,
             Rerolled = rerolled,
+            Buffs = result.Buffs?.Select(b => new BuffDieLog(b.Buff, b.Face)).ToList(),
         };
     }
+
+    private static string BuffText(PoolResult result) =>
+        result.Buffs is { Count: > 0 } buffs ? string.Concat(buffs.Select(b => $" + {RollBuffs.Text(b.Buff, b.Face)}")) : string.Empty;
 
     public async Task<long> AddRollAsync(long userId, long campaignId, RollResult roll, string? label, bool hidden = false)
     {
