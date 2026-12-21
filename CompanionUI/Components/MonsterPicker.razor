@@ -1,6 +1,9 @@
 @* "Monsters": the always-visible list of the monsters that match the filters (name, CR, XP, AC, HP), sorted by CR then name.
-   A click adds one; the filter box narrows by name, Up and Down move, Enter adds, Esc clears the filter. The list scrolls inside. *@
+   A click adds one; the filter box narrows by name, Up and Down move, Enter adds, Esc clears the filter. Every match can be
+   scrolled to: the list is virtualized, so only the rows in view are drawn however many monsters match. *@
 @using DndMcpAICsharpFun.Features.Encounters
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+@inject IJSRuntime JS
 
 <div class="monster-picker">
     <div class="monster-picker-head">
@@ -15,17 +18,10 @@
         {
             <p class="monster-picker-empty">@(Loading ? "Loading monsters…" : "No monster matches the filters.")</p>
         }
-        @for (var i = 0; i < _shown.Count; i++)
-        {
-            var index = i;
-            var m = _shown[i];
-            <div id="@OptionId(i)" class="monster-option @(i == _active ? "active" : "")" role="option" aria-selected="@(i == _active ? "true" : "false")"
-                 title="Add @m.Name" @onclick="() => Pick(m)" @onmouseover="() => _active = index"><span class="mo-name">@m.Name</span><span class="mo-sep"> · CR </span><span class="mo-cell">@MonsterGrouping.CrText(m.Cr)</span><span class="mo-sep"> · XP </span><span class="mo-cell">@m.Xp.ToString(System.Globalization.CultureInfo.InvariantCulture)</span>@if (m.Ac is { } ac){<span class="mo-sep"> · AC </span><span class="mo-cell">@ac</span>}else{<span class="mo-cell"></span>}@if (m.AverageHp > 0){<span class="mo-sep"> · HP </span><span class="mo-cell">@m.AverageHp</span>}else{<span class="mo-cell"></span>}<span class="mo-add" aria-hidden="true"></span></div>
-        }
-        @if (_more > 0)
-        {
-            <p class="monster-picker-empty">@_more more. Type a name to narrow the list.</p>
-        }
+        <Virtualize Items="_rows" ItemSize="RowHeight" OverscanCount="10" Context="row">
+            <div id="@OptionId(row.Index)" class="monster-option @(row.Index == _active ? "active" : "")" role="option" aria-selected="@(row.Index == _active ? "true" : "false")"
+                 title="Add @row.Monster.Name" @onclick="() => Pick(row.Monster)"><span class="mo-name">@row.Monster.Name</span><span class="mo-sep"> · CR </span><span class="mo-cell">@MonsterGrouping.CrText(row.Monster.Cr)</span><span class="mo-sep"> · XP </span><span class="mo-cell">@row.Monster.Xp.ToString(System.Globalization.CultureInfo.InvariantCulture)</span>@if (row.Monster.Ac is { } ac){<span class="mo-sep"> · AC </span><span class="mo-cell">@ac</span>}else{<span class="mo-cell"></span>}@if (row.Monster.AverageHp > 0){<span class="mo-sep"> · HP </span><span class="mo-cell">@row.Monster.AverageHp</span>}else{<span class="mo-cell"></span>}<span class="mo-add" aria-hidden="true"></span></div>
+        </Virtualize>
     </div>
 </div>
 
@@ -43,7 +39,12 @@
     private int _total;
     private int _active;
     private List<MonsterRef> _shown = [];
-    private int _more;
+    private List<Row> _rows = [];
+
+    /// <summary>The row height in pixels; must match <c>.monster-option</c>'s height in app.css.</summary>
+    private const float RowHeight = 36;
+
+    private sealed record Row(int Index, MonsterRef Monster);
 
     private string OptionId(int i) => $"{_inputId}-opt-{i}";
 
@@ -52,8 +53,8 @@
     private void Refresh()
     {
         var matching = MonsterFilter.Apply(Monsters, null, null, null, _query);
-        _shown = [.. matching.Take(MonsterFilter.ShownMax)];
-        _more = Math.Max(0, matching.Count - _shown.Count);
+        _shown = [.. matching];
+        _rows = [.. _shown.Select((m, i) => new Row(i, m))];
         _total = matching.Count;
         _active = Math.Clamp(_active, 0, Math.Max(0, _shown.Count - 1));
     }
@@ -71,9 +72,11 @@
         {
             case "ArrowDown":
                 if (_shown.Count > 0) _active = (_active + 1) % _shown.Count;
+                await ShowActiveAsync();
                 break;
             case "ArrowUp":
                 if (_shown.Count > 0) _active = (_active - 1 + _shown.Count) % _shown.Count;
+                await ShowActiveAsync();
                 break;
             case "Enter":
                 if (_shown.Count > 0) await Pick(_shown[_active]);
@@ -84,6 +87,13 @@
                 Refresh();
                 break;
         }
+    }
+
+    // The active row may not be drawn yet (virtualized), so the list scrolls by row position, not to an element.
+    private async Task ShowActiveAsync()
+    {
+        try { await JS.InvokeVoidAsync("scrollListRowIntoView", _listId, _active, RowHeight); }
+        catch (JSDisconnectedException) { }
     }
 
     private async Task Pick(MonsterRef m)

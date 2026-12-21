@@ -33,9 +33,6 @@ public static class MonsterFilter
     /// <summary>The challenge ratings of the range selects: 0, 1/8, 1/4, 1/2, then 1 to 30.</summary>
     public static readonly IReadOnlyList<double> CrSteps = [0, 0.125, 0.25, 0.5, .. Enumerable.Range(1, 30).Select(i => (double)i)];
 
-    /// <summary>The longest list the picker shows at once; the rest is reached by typing.</summary>
-    public const int ShownMax = 60;
-
     /// <summary>One entry per name and CR (the same creature printed in several books), sorted by CR then name.</summary>
     public static IReadOnlyList<MonsterRef> Distinct(IEnumerable<MonsterRef> monsters) =>
         [.. monsters

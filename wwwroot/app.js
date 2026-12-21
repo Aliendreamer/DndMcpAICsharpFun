@@ -18,6 +18,17 @@ window.scrollCurrentFighter = () => {
     if (row) row.scrollIntoView({ block: "nearest" });
 };
 
+// A virtualized list (the encounter builder's monsters): keep row `index` in view. The row may not be drawn yet, so
+// scroll by position; rows sit under a sticky header of the list's first child.
+window.scrollListRowIntoView = (listId, index, rowHeight) => {
+    const list = document.getElementById(listId);
+    if (!list) return;
+    const head = list.firstElementChild ? list.firstElementChild.offsetHeight : 0;
+    const top = head + index * rowHeight;
+    if (top - head < list.scrollTop) list.scrollTop = top - head;
+    else if (top + rowHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + rowHeight - list.clientHeight;
+};
+
 // The book reader: one arrow-key listener and the narrow-screen flag, shared by the keys and the toolbar buttons.
 window.bookReader = (() => {
     const query = window.matchMedia("(max-width: 820px)");
