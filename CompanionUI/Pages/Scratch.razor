@@ -1,3 +1,4 @@
+@page "/encounter-builder"
 @page "/scratch"
 @inherits ViewAwareComponent
 @rendermode InteractiveServer
@@ -10,12 +11,12 @@
 @inject ScratchEditionMemory Memory
 @attribute [Authorize]
 
-<PageTitle>Scratchpad</PageTitle>
+<PageTitle>Encounter builder</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 
 <div class="scratch-page">
     <div class="scratch-head">
-        <h1>Scratchpad</h1>
+        <h1>Encounter builder</h1>
         <p class="muted">Quick rolls and encounter math. Rolls are not saved; encounters are only kept when you Save them.</p>
     </div>
 
