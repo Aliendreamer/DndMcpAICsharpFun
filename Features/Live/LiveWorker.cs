@@ -162,7 +162,7 @@ public sealed partial class LiveWorker(
             {
                 if (!await IsStillActiveAsync(connection, ct))
                 {
-                    LogClosedInactive(log, connection.UserId);
+                    LogClosedInactive(log, connection.StatusUserId);
                     connection.Abort();
                     continue;
                 }
@@ -181,12 +181,12 @@ public sealed partial class LiveWorker(
     {
         try
         {
-            return await status.IsActiveAsync(connection.UserId, ct);
+            return await status.IsActiveAsync(connection.StatusUserId, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             // Cannot tell: leave the connection open and look again at the next sweep.
-            LogStatusUnreadable(log, connection.UserId, ex);
+            LogStatusUnreadable(log, connection.StatusUserId, ex);
             return true;
         }
     }

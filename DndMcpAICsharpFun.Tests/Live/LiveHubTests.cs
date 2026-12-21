@@ -320,6 +320,33 @@ public sealed class LiveHubTests(PostgresFixture pg) : IAsyncLifetime
         await closed.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_view_connection_is_closed_by_the_admins_status_and_not_the_viewed_users(bool adminDisabled)
+    {
+        var (view, _) = _host.Client(_member, viewedBy: _owner);
+        await using var viewing = view;
+        await view.StartAsync(Ct);
+        // A plain connection of a disabled user: when it closes, the sweep has run.
+        var (control, _) = await ConnectAsync(_stranger);
+        var controlClosed = new TaskCompletionSource();
+        control.Closed += _ =>
+        {
+            controlClosed.TrySetResult();
+            return Task.CompletedTask;
+        };
+
+        var users = new UserRepository(new TestDb(pg), TimeProvider.System);
+        await users.SetStatusAsync(_stranger, UserStatus.Disabled, null, null, Ct);
+        await users.SetStatusAsync(adminDisabled ? _owner : _member, UserStatus.Disabled, null, null, Ct);
+        _host.Time.Advance(LiveWorker.SweepInterval);
+        await controlClosed.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        for (var i = 0; i < 20 && view.State == HubConnectionState.Connected; i++) await Task.Delay(50, Ct);
+
+        view.State.Should().Be(adminDisabled ? HubConnectionState.Disconnected : HubConnectionState.Connected);
+    }
+
     [Fact]
     public async Task Join_IsCappedPerConnection()
     {

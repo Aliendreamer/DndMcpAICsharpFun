@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Threading.Channels;
 
 using DndMcpAICsharpFun.Features.Auth;
+using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Live;
@@ -40,6 +41,13 @@ public sealed class HeaderAuthHandler(
         identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, id.ToString()));
         if (Request.Headers.ContainsKey("X-Test-Admin"))
             identity.AddClaim(new Claim(ClaimTypes.Role, KeycloakSignIn.AdminRole));
+        // A look-only view: the user above is the viewed one, this header names the admin.
+        if (Request.Headers.TryGetValue("X-Test-View-By", out var admin))
+        {
+            identity.AddClaim(new Claim(ViewingPrincipal.ViewBy, admin.ToString()));
+            identity.AddClaim(new Claim(ViewingPrincipal.ViewId, "1"));
+            identity.AddClaim(new Claim(ViewingPrincipal.ViewUntil, DateTimeOffset.UtcNow.AddMinutes(30).ToString("O")));
+        }
         return Task.FromResult(AuthenticateResult.Success(
             new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
     }
@@ -126,7 +134,7 @@ public sealed class LiveTestHost : IAsyncDisposable
     }
 
     /// <summary>A hub client signed in as the user (or not signed in when null), with an optional Origin header.</summary>
-    public (HubConnection Connection, Inbox Inbox) Client(long? userId, bool admin = false, string? origin = null, string baseUrl = "http://localhost")
+    public (HubConnection Connection, Inbox Inbox) Client(long? userId, bool admin = false, string? origin = null, string baseUrl = "http://localhost", long? viewedBy = null)
     {
         var inbox = new Inbox();
         var connection = new HubConnectionBuilder()
@@ -136,6 +144,7 @@ public sealed class LiveTestHost : IAsyncDisposable
                 o.HttpMessageHandlerFactory = _ => Server.CreateHandler();
                 if (userId is { } id) o.Headers["X-Test-User"] = id.ToString();
                 if (admin) o.Headers["X-Test-Admin"] = "1";
+                if (viewedBy is { } by) o.Headers["X-Test-View-By"] = by.ToString();
                 if (origin is not null) o.Headers["Origin"] = origin;
             })
             .Build();

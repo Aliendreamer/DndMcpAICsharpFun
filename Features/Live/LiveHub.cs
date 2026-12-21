@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.Features.Auth.ViewAs;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.AspNetCore.SignalR;
@@ -12,14 +13,17 @@ public sealed partial class LiveHub(LiveConnections connections, ILiveAccessChec
 {
     public override async Task OnConnectedAsync()
     {
-        var (userId, isAdmin, _) = DbSessionPrincipal.From(Context.User ?? new System.Security.Claims.ClaimsPrincipal());
-        if (userId is null)
+        var user = Context.User ?? new System.Security.Claims.ClaimsPrincipal();
+        var (userId, isAdmin, readOnly) = DbSessionPrincipal.From(user);
+        var view = readOnly ? ViewingPrincipal.Read(user) : null;
+        // A view whose claims do not parse is refused.
+        if (userId is null || (readOnly && view is null))
         {
             Context.Abort();
             return;
         }
 
-        connections.Add(new LiveConnection(Context.ConnectionId, userId.Value, isAdmin, Context.Abort));
+        connections.Add(new LiveConnection(Context.ConnectionId, userId.Value, isAdmin, Context.Abort, view?.AdminId));
         await Groups.AddToGroupAsync(Context.ConnectionId, LiveConnections.UserGroup(userId.Value));
         await base.OnConnectedAsync();
     }
