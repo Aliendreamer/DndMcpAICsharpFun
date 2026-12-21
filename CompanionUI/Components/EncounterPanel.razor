@@ -187,8 +187,28 @@
             <div class="enc-advisor" role="group" aria-label="Advisor">
                 <h3 class="enc-advisor-title">Advisor</h3>
                 <div class="enc-advisor-row">
-                    <input type="text" class="enc-request" aria-label="Ask the advisor for changes" placeholder="deadly undead ambush, make it Deadly, more undead…"
+                    <input type="text" class="enc-request" aria-label="Ask the advisor for changes" placeholder="undead ambush in a crypt, a dragon's lair, more flyers…"
                            maxlength="300" @bind="_request" @bind:event="oninput" @onkeydown="RequestKey" />
+                    <label class="enc-field enc-aim">
+                        Aim
+                        <select @bind="_aim" class="enc-aim-select" aria-label="Difficulty the suggestions aim for">
+                            <option value="@Difficulty.Easy">@BandName(Difficulty.Easy)</option>
+                            <option value="@Difficulty.Medium">@BandName(Difficulty.Medium)</option>
+                            <option value="@Difficulty.Hard">@BandName(Difficulty.Hard)</option>
+                            @if (EffectiveEdition == DndVersion.Edition2014)
+                            {
+                                <option value="@Difficulty.Deadly">Deadly</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="enc-field enc-size">
+                        Monsters
+                        <select @bind="_size" class="enc-size-select" aria-label="Fewer stronger or more weaker monsters">
+                            <option value="@GroupSize.Any">Any mix</option>
+                            <option value="@GroupSize.Few">Few, strong</option>
+                            <option value="@GroupSize.Many">Many, weaker</option>
+                        </select>
+                    </label>
                     <button type="button" class="btn enc-suggest" disabled="@(_advising || !CanSuggest)" @onclick="SuggestAsync">Suggest</button>
                     <button type="button" class="btn enc-comment" disabled="@(_advising || !CanComment)" title="@(CanComment ? null : "Add a monster to get a comment")" @onclick="CommentAsync">Comment</button>
                 </div>
@@ -430,6 +450,9 @@
     private CancellationTokenSource _cts = new();
     private bool _advising;
     private string _request = "";
+    // What Suggest aims for (its own choice, Medium by default) and how many monsters it prefers.
+    private Difficulty _aim = Difficulty.Medium;
+    private GroupSize _size = GroupSize.Any;
     private string? _comment;
     private string? _advisorError;
     private IReadOnlyList<EncounterProposal> _proposals = [];
@@ -660,6 +683,7 @@
     private async Task EditionChangedAsync()
     {
         if (_edition == DndVersion.Edition2024 && _difficulty == Difficulty.Deadly) _difficulty = Difficulty.Hard;
+        if (_edition == DndVersion.Edition2024 && _aim == Difficulty.Deadly) _aim = Difficulty.Hard;
         await LoadCatalogAsync();
         ListChanged();
     }
@@ -867,6 +891,14 @@
 
     private Task SuggestAsync() => AdviseAsync(async (ctx, ct) =>
     {
+        // Suggest aims at its own dropdown, not the Target select.
+        var aim = EffectiveEdition == DndVersion.Edition2024 && _aim == Difficulty.Deadly ? Difficulty.Hard : _aim;
+        ctx = ctx with
+        {
+            Target = aim,
+            Rating = LiveRating.Compute(ctx.Party, EncounterMonster.Flatten(ctx.Monsters), ctx.Edition, aim),
+            Size = _size,
+        };
         var r = await Advisor.SuggestAsync(ctx, _request, Filtered(), ct);
         _proposals = r.Proposals;
         _advisorError = r.Error;

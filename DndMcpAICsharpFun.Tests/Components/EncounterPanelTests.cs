@@ -631,6 +631,21 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public void Suggest_aims_at_its_own_dropdown_not_the_target_select()
+    {
+        Setup();
+        Chat.Answer = """{"proposals":[{"title":"Heavier","note":"More mummies.","changes":[{"op":"add","monster":"Mummy","count":1}]}]}""";
+        var cut = Render();
+        PickByName(cut, "Mummy");
+        cut.Find("select.enc-aim-select").Change(Difficulty.Hard.ToString());
+
+        cut.Find("button.enc-suggest").Click();
+
+        cut.WaitForAssertion(() => cut.Find(".enc-proposal").TextContent.Should().Contain("counts set by the app to reach Hard"), Wait);
+        cut.Find("select.encounter-target").GetAttribute("value").Should().Be(Difficulty.Medium.ToString(), "the Target select is untouched");
+    }
+
+    [Fact]
     public void Unusable_model_output_shows_a_friendly_message()
     {
         Setup();

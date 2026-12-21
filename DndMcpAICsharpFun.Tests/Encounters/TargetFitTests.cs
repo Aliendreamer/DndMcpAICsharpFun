@@ -67,21 +67,35 @@ public sealed class TargetFitTests
         fitted.ChangeTexts[^1].Should().StartWith("counts set by the app; still");
     }
 
-    [Theory]
-    [InlineData("deadly undead ambush", DndVersion.Edition2014, Difficulty.Deadly)]
-    [InlineData("make it HARD please", DndVersion.Edition2014, Difficulty.Hard)]
-    [InlineData("an easy warm-up, no wait, medium", DndVersion.Edition2014, Difficulty.Medium)]
-    [InlineData("deadly sky ambush", DndVersion.Edition2024, Difficulty.Hard)]
-    [InlineData("a moderate fight", DndVersion.Edition2024, Difficulty.Medium)]
-    public void The_request_names_the_band(string request, DndVersion ed, Difficulty expected) =>
-        TargetFit.FromRequest(request, ed).Should().Be(expected);
+    [Fact]
+    public void Few_strong_stops_at_two_monsters()
+    {
+        var p = Proposal(Difficulty.Deadly, Line(Troll, 1));
 
-    [Theory]
-    [InlineData("draconian sky settings encounter")]
-    [InlineData("hardened soldiers")]
-    [InlineData("")]
-    public void A_request_without_a_band_keeps_the_select(string request) =>
-        TargetFit.FromRequest(request, DndVersion.Edition2014).Should().BeNull();
+        var fitted = TargetFit.Fit(p, TenthLevel, DndVersion.Edition2014, Difficulty.Deadly, GroupSize.Few);
+
+        fitted.Monsters.Sum(l => l.Count).Should().Be(TargetFit.FewMax);
+    }
+
+    [Fact]
+    public void Many_weaker_adds_the_weakest_monster_first()
+    {
+        var p = Proposal(Difficulty.Medium, Line(Troll, 1), Line(Spider, 1));
+
+        var fitted = TargetFit.Fit(p, TenthLevel, DndVersion.Edition2014, Difficulty.Medium, GroupSize.Many);
+
+        fitted.Rating.Band.Should().Be(Difficulty.Medium);
+        fitted.Monsters.Single(l => l.Name == "Giant Spider").Count.Should().BeGreaterThan(1);
+        fitted.Monsters.Single(l => l.Name == "Troll").Count.Should().Be(1);
+    }
+
+    [Fact]
+    public void The_advisor_is_told_the_group_size()
+    {
+        EncounterAdvisor.SizeText(GroupSize.Few).Should().Contain("2 at most");
+        EncounterAdvisor.SizeText(GroupSize.Many).Should().Contain("5 or more");
+        EncounterAdvisor.SizeText(GroupSize.Any).Should().BeNull();
+    }
 
     [Fact]
     public void The_advisor_is_told_the_target_in_numbers()
@@ -91,6 +105,18 @@ public sealed class TargetFitTests
 
         EncounterAdvisor.Aim(ctx).Should().Be(
             "Aim for adjusted XP 4800 to 7599 (Medium). Sizes that fit: 1 × CR 8 · 2 × CR 4 · 4 × CR 2. Pick monsters strong enough for that; the app sets the final counts.");
+    }
+
+    [Fact]
+    public void Few_strong_candidates_are_the_big_ones_and_many_weaker_the_small_ones()
+    {
+        var small = Enumerable.Range(0, 12).Select(i => new MonsterRef($"s{i}", $"Small {i}", 1, 200)).ToList();
+        var big = Enumerable.Range(0, 12).Select(i => new MonsterRef($"b{i}", $"Big {i}", 7, 2900)).ToList();
+        static AdvisorContext Ctx(GroupSize size) => new(TenthLevel, DndVersion.Edition2014, null, null, Difficulty.Medium, [],
+            LiveRating.Compute(TenthLevel, [], DndVersion.Edition2014, Difficulty.Medium), Size: size);
+
+        EncounterAdvisor.Candidates([.. small, .. big], Ctx(GroupSize.Few)).Should().Contain("Big 0").And.NotContain("Small 0");
+        EncounterAdvisor.Candidates([.. small, .. big], Ctx(GroupSize.Many)).Should().Contain("Small 0").And.NotContain("Big 0");
     }
 
     [Fact]

@@ -1,21 +1,25 @@
-using System.Text.RegularExpressions;
-
 using DndMcpAICsharpFun.Domain;
 
 namespace DndMcpAICsharpFun.Features.Encounters;
 
 /// <summary>
 /// Brings an advisor proposal into the target band by changing monster counts only (the model picks monsters; the
-/// app does the math). Raises the count of the strongest monster that does not overshoot the target, or lowers counts
-/// while the encounter is above it. Pure.
+/// app does the math). Raises a count without overshooting the target (the strongest monster first, the weakest first
+/// for <see cref="GroupSize.Many"/>; at most <see cref="FewMax"/> monsters for <see cref="GroupSize.Few"/>), or lowers
+/// counts while the encounter is above it. Pure.
 /// </summary>
-public static partial class TargetFit
+public static class TargetFit
 {
     /// <summary>The most monsters a fitted proposal may hold.</summary>
     public const int MaxMonsters = 20;
+    /// <summary>The most monsters "few, strong" allows.</summary>
+    public const int FewMax = 2;
+    /// <summary>The fewest monsters "many, weaker" asks the model for.</summary>
+    public const int ManyMin = 5;
     private const int MaxSteps = 60;
 
-    public static EncounterProposal Fit(EncounterProposal p, IReadOnlyList<int> party, DndVersion ed, Difficulty target)
+    public static EncounterProposal Fit(
+        EncounterProposal p, IReadOnlyList<int> party, DndVersion ed, Difficulty target, GroupSize size = GroupSize.Any)
     {
         var lines = p.Monsters.ToList();
         var rating = p.Rating;
@@ -23,7 +27,7 @@ public static partial class TargetFit
         var changed = false;
         for (var step = 0; step < MaxSteps && rating.Band != goal; step++)
         {
-            var next = rating.Band < goal ? Raise(lines, party, ed, target, goal) : Lower(lines, party, ed, target, goal);
+            var next = rating.Band < goal ? Raise(lines, party, ed, target, goal, size) : Lower(lines, party, ed, target, goal);
             if (next is null) break;
             (lines, rating) = next.Value;
             changed = true;
@@ -35,12 +39,14 @@ public static partial class TargetFit
         return p with { Monsters = lines, Rating = rating, ChangeTexts = [.. p.ChangeTexts, note] };
     }
 
-    // +1 of the strongest monster whose extra copy keeps the encounter at or below the goal band.
+    // +1 of a monster whose extra copy keeps the encounter at or below the goal band.
     private static (List<EncounterMonster>, LiveRating)? Raise(
-        List<EncounterMonster> lines, IReadOnlyList<int> party, DndVersion ed, Difficulty target, Difficulty goal)
+        List<EncounterMonster> lines, IReadOnlyList<int> party, DndVersion ed, Difficulty target, Difficulty goal, GroupSize size)
     {
-        if (lines.Sum(l => l.Count) >= MaxMonsters) return null;
-        foreach (var i in Enumerable.Range(0, lines.Count).OrderByDescending(i => lines[i].Xp))
+        if (lines.Sum(l => l.Count) >= (size == GroupSize.Few ? FewMax : MaxMonsters)) return null;
+        var order = Enumerable.Range(0, lines.Count);
+        order = size == GroupSize.Many ? order.OrderBy(i => lines[i].Xp) : order.OrderByDescending(i => lines[i].Xp);
+        foreach (var i in order)
         {
             if (lines[i].Count >= ProposalResolver.MaxCount) continue;
             var tried = lines.ToList();
@@ -66,27 +72,4 @@ public static partial class TargetFit
         return null;
     }
 
-    /// <summary>
-    /// The difficulty a request names ("make it deadly", "a hard fight", 2024's low/moderate/high), the last one
-    /// mentioned; null when it names none. 2024 has no Deadly: it reads as Hard (High).
-    /// </summary>
-    public static Difficulty? FromRequest(string? request, DndVersion ed)
-    {
-        if (string.IsNullOrWhiteSpace(request)) return null;
-        Difficulty? found = null;
-        foreach (Match m in DifficultyWord().Matches(request))
-        {
-            found = m.Value.ToLowerInvariant() switch
-            {
-                "easy" or "low" => Difficulty.Easy,
-                "medium" or "moderate" => Difficulty.Medium,
-                "hard" or "high" or "tough" => Difficulty.Hard,
-                _ => ed == DndVersion.Edition2024 ? Difficulty.Hard : Difficulty.Deadly,
-            };
-        }
-        return found;
-    }
-
-    [GeneratedRegex(@"\b(easy|low|medium|moderate|hard|high|tough|deadly|lethal)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex DifficultyWord();
 }
