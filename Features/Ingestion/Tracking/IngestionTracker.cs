@@ -73,18 +73,6 @@ public sealed class IngestionTracker(
                 .SetProperty(r => r.LastActionMessage, message), ct);
     }
 
-    public async Task ResetForReingestionAsync(int id, CancellationToken ct = default)
-    {
-        await using var db = await dbf.CreateDbContextAsync(ct);
-        await db.IngestionRecords
-            .Where(r => r.Id == id)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(r => r.Status, IngestionStatus.Pending)
-                .SetProperty(r => r.Error, (string?)null)
-                .SetProperty(r => r.ChunkCount, (int?)null)
-                .SetProperty(r => r.IngestedAt, (DateTime?)null), ct);
-    }
-
     public async Task<IList<IngestionRecord>> GetPendingAndFailedAsync(CancellationToken ct = default)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);

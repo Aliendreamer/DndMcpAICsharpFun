@@ -131,25 +131,6 @@ public sealed class IngestionTrackerTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ResetForReingestionAsync_ResetsStatusToPending()
-    {
-        var writer = _fixture.CreateTracker();
-        var created = await writer.CreateAsync(TrackerFixture.SampleRecord(), TestContext.Current.CancellationToken);
-        var failer = _fixture.CreateTracker();
-        await failer.MarkFailedAsync(created.Id, "some error", TestContext.Current.CancellationToken);
-
-        var resetter = _fixture.CreateTracker();
-        await resetter.ResetForReingestionAsync(created.Id, TestContext.Current.CancellationToken);
-
-        var reader = _fixture.CreateTracker();
-        var updated = await reader.GetByIdAsync(created.Id, TestContext.Current.CancellationToken);
-        Assert.NotNull(updated);
-        Assert.Equal(IngestionStatus.Pending, updated.Status);
-        Assert.Null(updated.Error);
-        Assert.Null(updated.ChunkCount);
-    }
-
-    [Fact]
     public async Task DeleteAsync_RemovesRecord()
     {
         var writer = _fixture.CreateTracker();

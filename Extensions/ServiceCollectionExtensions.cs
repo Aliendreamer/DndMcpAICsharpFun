@@ -315,14 +315,8 @@ internal static class ServiceCollectionExtensions
             .BindConfiguration("EntityExtraction")
             .ValidateDataAnnotations()
             .ValidateOnStart();
-        // Unkeyed fallback registration on the player-facing "ollama" client (nothing resolves it as of
-        // 2026-12-06; the ambient IChatClient is the chat-UI transient from AddDndChat, registered later).
-        services.AddSingleton<IChatClient>(sp => sp.GetRequiredService<OllamaApiClient>());
         services.AddSingleton<EntitySchemaProvider>();
         services.AddSingleton<CanonicalJsonWriter>();
-        services.AddSingleton<EntityNameIndex>(_ =>
-            new EntityNameIndex(
-                configuration["EntityExtraction:FivetoolsDataDirectory"] ?? "5etools"));
         services.AddSingleton<IReadOnlyDictionary<EntityType, EntityBackfillService>>(sp =>
         {
             var registry = sp.GetRequiredService<BookSourceRegistry>();
