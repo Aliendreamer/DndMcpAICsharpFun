@@ -216,8 +216,8 @@ Start with a full brainstorm (likely ties in with 19 campaign members).
 41. ARCANE FORGE IDEAS (arcane-forge.net). (1)+(2) ✅ DONE 2026-12-21 (archive 2026-12-21-buffs-and-concentration): Bless/Bane/Hex/Hunter's Mark
 tick boxes in the dice box (server-rolled, named in the result), and concentration per fighter in the running fight
 (replace asks first, save DC after damage, ends at 0 HP/incapacitated; players see it on player fighters only). (4) ✅ DONE 2026-12-21 (archive 2026-12-21-hero-json-export-import): Export/Import JSON on /heroes; imports become practice
-heroes, validated, without edit/level history. Still open: (3) spell loadouts per hero;
-(5) Discord roll webhook (low). Skip the homebrew workshop.
+heroes, validated, without edit/level history. (3) ✅ DONE 2026-12-21 (archive 2026-12-21-spell-loadouts): named spell loadouts per hero (table + FORCE RLS,
+owner writes), active one marked prepared on the hero page. Still open: (5) Discord roll webhook (low). Skip the homebrew workshop.
 42. ✅ DONE 2026-12-21 — session prep from chat: ministral binds all 4 `prep_session` arguments; the router now offers the tool for "prep my next session" wording too (372877f7).
 43. ✅ DONE 2026-12-21 — NPC v2: `generate_npc`/`generate_npc_party` take optional `setting`/`campaignId` and return cited setting passages (same access rule as `ask_setting_lore`; `9de9163f`, `a74d51af`). Live chat check pending (app on ministral).
 
