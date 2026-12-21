@@ -106,8 +106,11 @@ public sealed class CampaignMembersMigrationTests(PostgresFixture pg) : IAsyncLi
         }
 
         await using var verify = NewContext();
-        var note = await verify.Notes.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
-        note.Visibility.Should().Be(NoteVisibility.Dms);
+        // The Visibility column is gone from the model, so read this migration's column by raw SQL.
+        var visibility = await verify.Database
+            .SqlQuery<string>($"""SELECT "Visibility" AS "Value" FROM "Notes" """)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        visibility.Should().Be("Dms");
     }
 
     [Fact]
@@ -133,27 +136,6 @@ public sealed class CampaignMembersMigrationTests(PostgresFixture pg) : IAsyncLi
 
         tables.Should().BeEmpty();
         columns.Should().BeEmpty();
-    }
-
-    [Theory]
-    [InlineData(NoteVisibility.Private)]
-    [InlineData(NoteVisibility.Dms)]
-    [InlineData(NoteVisibility.Everyone)]
-    public async Task A_saved_note_keeps_the_visibility_it_was_given(NoteVisibility visibility)
-    {
-        await pg.ResetAsync();
-        long id;
-        await using (var db = pg.NewContext())
-        {
-            var note = new Note { UserId = 1, CampaignId = 1, Title = "t", Content = "c", Visibility = visibility, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
-            db.Notes.Add(note);
-            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-            id = note.Id;
-        }
-
-        await using var verify = pg.NewContext();
-        (await verify.Notes.AsNoTracking().SingleAsync(n => n.Id == id, TestContext.Current.CancellationToken))
-            .Visibility.Should().Be(visibility);
     }
 
     [Fact]

@@ -135,22 +135,19 @@ public sealed class RlsHardeningTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Admin_reads_shared_notes_but_never_private_ones()
+    public async Task Admin_never_reads_notes()
     {
         await using (var db = pg.NewContext())
             await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO "Notes" ("UserId","CampaignId","Title","Content","CreatedAt","UpdatedAt","Visibility")
-                VALUES ({A},{_campaignId},'private','x',now(),now(),'Private'),
-                       ({A},{_campaignId},'dms','x',now(),now(),'Dms'),
-                       ({A},{_campaignId},'all','x',now(),now(),'Everyone')
+                INSERT INTO "Notes" ("UserId","CampaignId","Title","Content","CreatedAt","UpdatedAt")
+                VALUES ({A},{_campaignId},'one','x',now(),now()),
+                       ({A},{_campaignId},'two','x',now(),now())
                 """, Ct);
 
         using var _ = pg.Session.RunAsUser(Admin, isAdmin: true);
         await using var admin = new TestDb(pg).CreateDbContext();
 
-        var titles = await admin.Notes.Select(n => n.Title).ToListAsync(Ct);
-
-        titles.Should().BeEquivalentTo(["dms", "all"]);
+        (await admin.Notes.Select(n => n.Title).ToListAsync(Ct)).Should().BeEmpty();
     }
 
     [Fact]

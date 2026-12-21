@@ -116,16 +116,6 @@ public sealed class CampaignDetailPageTests
     }
 
     [Fact]
-    public void Note_editor_has_three_visibilities_defaulting_by_role()
-    {
-        CampaignDetailModel.NoteVisibilities.Select(CampaignDetailModel.VisibilityLabel)
-            .Should().Equal("Private", "DMs", "Everyone");
-        Model(CampaignRole.Owner).DefaultNoteVisibility.Should().Be(NoteVisibility.Dms);
-        Model(CampaignRole.CoDm).DefaultNoteVisibility.Should().Be(NoteVisibility.Dms);
-        Model(CampaignRole.Player).DefaultNoteVisibility.Should().Be(NoteVisibility.Private);
-    }
-
-    [Fact]
     public void Table_page_everyone_sees_the_dice_tab_and_only_roles_that_roll_get_a_picker()
     {
         new CampaignTableModel(Access(CampaignRole.Player)).Tabs.Should().Equal("Fight", "Dice", "Log");

@@ -84,17 +84,11 @@ public static class CampaignPermissions
         }
     }
 
-    /// <summary>An author reads their own note; Dms notes go to Owner/Co-DM; Everyone notes to every role; admin reads all but Private.</summary>
-    public static bool CanReadNote(CampaignViewer v, NoteVisibility vis, RowOwner author)
+    /// <summary>A note is private to its writer: only the author reads it, and only while Owner, Co-DM or Player. Admins read none.</summary>
+    public static bool CanReadNote(CampaignViewer v, RowOwner author)
     {
-        var role = v.Role;
-        var member = role is not null;
-        var dm = role is CampaignRole.Owner or CampaignRole.CoDm;
-        var mine = author == RowOwner.Self || (author == RowOwner.CampaignOwner && role == CampaignRole.Owner);
-        return (v.IsAdmin && vis != NoteVisibility.Private)
-               || (mine && member)
-               || (vis == NoteVisibility.Dms && dm)
-               || (vis == NoteVisibility.Everyone && member);
+        var mine = author == RowOwner.Self || (author == RowOwner.CampaignOwner && v.Role == CampaignRole.Owner);
+        return mine && v.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
     }
 
     /// <summary>Notes are written only by their author, who must be Owner, Co-DM or Player, in a live campaign.</summary>

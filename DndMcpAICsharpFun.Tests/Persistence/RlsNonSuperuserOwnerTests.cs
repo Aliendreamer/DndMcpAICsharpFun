@@ -88,12 +88,12 @@ public sealed class RlsNonSuperuserOwnerTests(PostgresFixture pg) : IAsyncLifeti
                 VALUES ({id},1,'Owner','Accepted',now(),now()), ({id},2,'Player','Accepted',now(),now())
                 """, Ct);
             await seed.Database.ExecuteSqlAsync($"""
-                INSERT INTO "Notes" ("UserId","CampaignId","Title","Content","CreatedAt","UpdatedAt","Visibility")
-                VALUES (1,{id},'dm only','x',now(),now(),'Dms')
+                INSERT INTO "Notes" ("UserId","CampaignId","Title","Content","CreatedAt","UpdatedAt")
+                VALUES (1,{id},'dm only','x',now(),now())
                 """, Ct);
         }
 
-        // The helpers read CampaignMembers as the owner role; a Player sees the campaign but not the DMs note.
+        // The helpers read CampaignMembers as the owner role; a Player sees the campaign but not another member's note.
         using (session.RunAsUser(2))
         {
             await using var db = AppContext(session);

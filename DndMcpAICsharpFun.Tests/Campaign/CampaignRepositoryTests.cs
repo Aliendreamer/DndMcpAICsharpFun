@@ -283,13 +283,12 @@ public sealed class CampaignRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var notes = new NoteRepository(new TestDb(pg), TimeProvider.System);
         using (pg.Session.RunAsUser(CampaignAccessWorld.OwnerId))
         {
-            await notes.CreateAsync(CampaignAccessWorld.OwnerId, c, "dm", "secret", NoteVisibility.Dms);
-            await notes.CreateAsync(CampaignAccessWorld.OwnerId, c, "mine", "secret", NoteVisibility.Private);
-            await notes.CreateAsync(CampaignAccessWorld.OwnerId, c, "shared", "hello", NoteVisibility.Everyone);
+            await notes.CreateAsync(CampaignAccessWorld.OwnerId, c, "dm", "secret");
+            await notes.CreateAsync(CampaignAccessWorld.OwnerId, c, "mine", "secret");
         }
 
         using var _ = pg.Session.RunAsUser(CampaignAccessWorld.StrangerId);
-        (await notes.GetByCampaignAsync(c, CampaignAccessWorld.StrangerId)).Select(n => n.Title).Should().Equal("shared");
+        (await notes.GetByCampaignAsync(c, CampaignAccessWorld.StrangerId)).Should().BeEmpty();
         await using var db = await ((IDbContextFactory<AppDbContext>)new TestDb(pg)).CreateDbContextAsync(TestContext.Current.CancellationToken);
         (await db.CampaignMembers.Where(m => m.CampaignId == c).ToListAsync(TestContext.Current.CancellationToken)).Should().BeEmpty();
     }

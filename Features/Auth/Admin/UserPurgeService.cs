@@ -67,6 +67,7 @@ public sealed class UserPurgeService(
         typeof(Eval.EvalRun), // admin eval history (StartedByUserId is only an audit pointer, no personal data)
         typeof(Eval.EvalCaseResult), // rows of an eval run
         typeof(HeroAuraState), // two flags per hero, no user id; removed with its hero or campaign (cascade)
+        typeof(CampaignHistoryEntry), // the writer is a nulled pointer (CreatedByUserId); the entries stay and go with their campaign (cascade)
         typeof(CampaignEncounter), // a copy kept in a campaign: no user id (the adder is a nulled pointer); removed with its campaign (cascade)
         typeof(HeroSpellLoadout), // spell names per hero, no user id; removed with its hero (cascade)
     };
@@ -131,8 +132,10 @@ public sealed class UserPurgeService(
             await db.SavedEncounters.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.CampaignEncounters.Where(x => x.AddedByUserId == userId)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.AddedByUserId, (long?)null), ct);
-            // Private and DM-only notes go; notes shared with Everyone (and log lines) stay in campaigns that outlive the user.
-            await db.Notes.Where(n => n.UserId == userId && n.Visibility != NoteVisibility.Everyone).ExecuteDeleteAsync(ct);
+            // Notes are private to their writer, so all of them go; log lines and history entries stay in campaigns that outlive the user.
+            await db.Notes.Where(n => n.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.CampaignHistoryEntries.Where(x => x.CreatedByUserId == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedByUserId, (long?)null), ct);
 
             // Each campaign the user owns: archived while other members remain, deleted when nobody else is in it.
             var owned = await db.Campaigns.Where(c => c.UserId == userId).Select(c => c.Id).ToListAsync(ct);

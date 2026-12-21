@@ -275,7 +275,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Purge_deletes_owner_dm_and_private_notes_keeps_everyone()
+    public async Task Purge_deletes_all_the_purged_users_notes_and_keeps_other_users_notes()
     {
         var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
         var player = await _repo.CreateLinkedAsync("kc-p", "pip", null, Ct);
@@ -283,10 +283,11 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         var now = DateTime.UtcNow;
         await using (var seed = pg.NewContext())
         {
-            foreach (var v in new[] { NoteVisibility.Dms, NoteVisibility.Private, NoteVisibility.Everyone })
-                seed.Notes.Add(new Note { UserId = purged, CampaignId = campaign, Title = v.ToString(), Content = "c", Visibility = v, CreatedAt = now, UpdatedAt = now });
-            seed.Notes.Add(new Note { UserId = player, CampaignId = campaign, Title = "mine", Content = "c", Visibility = NoteVisibility.Private, CreatedAt = now, UpdatedAt = now });
+            foreach (var title in new[] { "one", "two", "three" })
+                seed.Notes.Add(new Note { UserId = purged, CampaignId = campaign, Title = title, Content = "c", CreatedAt = now, UpdatedAt = now });
+            seed.Notes.Add(new Note { UserId = player, CampaignId = campaign, Title = "mine", Content = "c", CreatedAt = now, UpdatedAt = now });
             seed.CampaignLogEntries.Add(new CampaignLogEntry { UserId = purged, CampaignId = campaign, Kind = CampaignLogKind.Roll, PayloadJson = "{}", CreatedAt = now });
+            seed.CampaignHistoryEntries.Add(new CampaignHistoryEntry { CampaignId = campaign, Title = "Session 1", Body = "b", SessionDate = DateOnly.FromDateTime(now), CreatedByUserId = purged, CreatedAt = now, UpdatedAt = now });
             await seed.SaveChangesAsync(Ct);
         }
 
@@ -294,7 +295,9 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
 
         await using var db = pg.NewContext();
         (await db.Notes.Where(n => n.CampaignId == campaign).Select(n => n.Title).ToListAsync(Ct))
-            .Should().BeEquivalentTo(["Everyone", "mine"]);
+            .Should().BeEquivalentTo(["mine"]);
+        (await db.CampaignHistoryEntries.Where(x => x.CampaignId == campaign).Select(x => x.CreatedByUserId).ToListAsync(Ct))
+            .Should().Equal([(long?)null]);
         (await db.CampaignLogEntries.CountAsync(x => x.CampaignId == campaign, Ct)).Should().Be(1);
     }
 

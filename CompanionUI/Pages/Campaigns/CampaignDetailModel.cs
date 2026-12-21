@@ -85,7 +85,6 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     private CampaignAccessInfo _access = access;
 
     public static readonly CampaignRole[] InviteRoles = [CampaignRole.CoDm, CampaignRole.Player, CampaignRole.Viewer];
-    public static readonly NoteVisibility[] NoteVisibilities = [NoteVisibility.Private, NoteVisibility.Dms, NoteVisibility.Everyone];
 
     public IReadOnlyList<MemberView> Members { get; private set; } = [];
     public IReadOnlyList<Hero> PracticeHeroes { get; private set; } = [];
@@ -197,17 +196,6 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public bool CanOpenTable => _access.CanSee;
 
     public string CreateHeroHref => $"/heroes/new?campaign={_access.CampaignId}";
-
-    public NoteVisibility DefaultNoteVisibility =>
-        NoteRepository.DefaultVisibilityFor(_access.Role ?? CampaignRole.Player);
-
-    public static string VisibilityLabel(NoteVisibility visibility) => visibility switch
-    {
-        NoteVisibility.Private => "Private",
-        NoteVisibility.Dms => "DMs",
-        NoteVisibility.Everyone => "Everyone",
-        _ => throw new ArgumentOutOfRangeException(nameof(visibility)),
-    };
 
     public static string RoleLabel(CampaignRole role) => CampaignsPageModel.RoleChip(role);
 

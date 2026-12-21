@@ -101,7 +101,7 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
         var c = await pg.CampaignAsync(1);
         var repo = new NoteRepository(_db, _time);
 
-        await repo.CreateAsync(1, c, "Session 1", "text", NoteVisibility.Dms);
+        await repo.CreateAsync(1, c, "Session 1", "text");
 
         var note = (await repo.GetByCampaignAsync(c, 1)).Single();
         IsStamp(note.CreatedAt);
@@ -113,10 +113,10 @@ public sealed class ClockStampTests(PostgresFixture pg) : IAsyncLifetime
     {
         using var _ = pg.Session.RunAsUser(1);
         var c = await pg.CampaignAsync(1);
-        var id = await new NoteRepository(_db, TimeProvider.System).CreateAsync(1, c, "A", "b", NoteVisibility.Dms);
+        var id = await new NoteRepository(_db, TimeProvider.System).CreateAsync(1, c, "A", "b");
         var repo = new NoteRepository(_db, _time);
 
-        await repo.UpdateAsync(id!.Value, c, 1, "A2", "b2", NoteVisibility.Dms);
+        await repo.UpdateAsync(id!.Value, c, 1, "A2", "b2");
 
         var note = (await repo.GetByCampaignAsync(c, 1)).Single();
         IsStamp(note.UpdatedAt);

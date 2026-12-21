@@ -250,36 +250,35 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
 
     // ---- notes ----
 
-    public static TheoryData<MatrixViewer, NoteVisibility, RowOwner, CampaignAction, bool> NoteCases()
+    public static TheoryData<MatrixViewer, RowOwner, CampaignAction, bool> NoteCases()
     {
-        var data = new TheoryData<MatrixViewer, NoteVisibility, RowOwner, CampaignAction, bool>();
+        var data = new TheoryData<MatrixViewer, RowOwner, CampaignAction, bool>();
         foreach (var who in Enum.GetValues<MatrixViewer>())
-            foreach (var vis in Enum.GetValues<NoteVisibility>())
-                foreach (var author in AllRows)
-                    foreach (var action in Enum.GetValues<CampaignAction>())
-                        foreach (var archived in new[] { false, true })
-                            if (Possible(who, author))
-                                data.Add(who, vis, author, action, archived);
+            foreach (var author in AllRows)
+                foreach (var action in Enum.GetValues<CampaignAction>())
+                    foreach (var archived in new[] { false, true })
+                        if (Possible(who, author))
+                            data.Add(who, author, action, archived);
 
         return data;
     }
 
     [Theory]
     [MemberData(nameof(NoteCases))]
-    public async Task Note_policy_matches_oracle(MatrixViewer who, NoteVisibility vis, RowOwner author, CampaignAction action, bool archived)
+    public async Task Note_policy_matches_oracle(MatrixViewer who, RowOwner author, CampaignAction action, bool archived)
     {
         var w = _world!;
         var c = CampaignOf(who, archived);
         var t = Target(who, author);
         var now = Now;
-        var noteId = w.Notes.GetValueOrDefault((c, t, vis));
+        var noteId = w.Notes.GetValueOrDefault((c, t));
 
         Func<AppDbContext, Task<int>> run = action switch
         {
             CampaignAction.Read => async db => await db.Notes.AnyAsync(x => x.Id == noteId, Ct) ? 1 : 0,
             CampaignAction.Create => async db =>
             {
-                db.Notes.Add(new Note { UserId = t, CampaignId = c, Title = "n", Content = "n", CreatedAt = now, UpdatedAt = now, Visibility = vis });
+                db.Notes.Add(new Note { UserId = t, CampaignId = c, Title = "n", Content = "n", CreatedAt = now, UpdatedAt = now });
                 return await db.SaveChangesAsync(Ct);
             }
             ,
@@ -290,10 +289,10 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
 
         var v = ViewerOf(who);
         var expected = action == CampaignAction.Read
-            ? CampaignPermissions.CanReadNote(v, vis, author)
+            ? CampaignPermissions.CanReadNote(v, author)
             : CampaignPermissions.CanWriteNote(v, author, archived);
 
-        (await RunAsync(who, run)).Should().Be(expected, $"{who} {action} {vis} note by {author}, archived={archived}");
+        (await RunAsync(who, run)).Should().Be(expected, $"{who} {action} note by {author}, archived={archived}");
     }
 
     // ---- campaign log ----
@@ -416,7 +415,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         long p = w.Campaigns[(false, false)], pa = w.Campaigns[(false, true)], q = w.Campaigns[(true, false)], v = w.ViewerCampaign;
         long heroPA = w.Heroes[(pa, PlayerId)], bastionPA = w.Bastions[(pa, PlayerId)];
         long heroP = w.Heroes[(p, PlayerId)], bastionP = w.Bastions[(p, PlayerId)], ownerHeroP = w.Heroes[(p, OwnerId)];
-        long noteP = w.Notes[(p, PlayerId, NoteVisibility.Everyone)];
+        long noteP = w.Notes[(p, PlayerId)];
 
         Func<AppDbContext, Task<int>> run = what switch
         {
@@ -501,7 +500,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         });
 
         campaigns.Should().Be(5);
-        notes.Should().Be(4 * 4 * 3);
+        notes.Should().Be(4 * 4);
         (await RunSystemAsync(d => d.Heroes.Where(x => x.CampaignId == p)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "x"), Ct))).Should().BeTrue();
     }
@@ -514,7 +513,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         public Dictionary<(long Campaign, long User), long> Heroes { get; } = [];
         public Dictionary<(long Campaign, long User), long> Bastions { get; } = [];
         public Dictionary<(long Campaign, long User), long> Turns { get; } = [];
-        public Dictionary<(long Campaign, long User, NoteVisibility Visibility), long> Notes { get; } = [];
+        public Dictionary<(long Campaign, long User), long> Notes { get; } = [];
         public Dictionary<(long Campaign, bool Hidden), long> Logs { get; } = [];
         public Dictionary<long, long> Combats { get; } = [];
         public long ViewerCampaign { get; set; }
@@ -549,13 +548,10 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
 
                     var turn = new BastionTurn { BastionId = bastion.Id, Number = 1, Day = 1, CreatedAt = now };
                     db.BastionTurns.Add(turn);
-                    foreach (var vis in Enum.GetValues<NoteVisibility>())
-                    {
-                        var note = new Note { UserId = u, CampaignId = c, Title = $"{vis}", Content = "x", CreatedAt = now, UpdatedAt = now, Visibility = vis };
-                        db.Notes.Add(note);
-                        await db.SaveChangesAsync(Ct);
-                        world.Notes[(c, u, vis)] = note.Id;
-                    }
+                    var note = new Note { UserId = u, CampaignId = c, Title = $"Note {u}", Content = "x", CreatedAt = now, UpdatedAt = now };
+                    db.Notes.Add(note);
+                    await db.SaveChangesAsync(Ct);
+                    world.Notes[(c, u)] = note.Id;
 
                     await db.SaveChangesAsync(Ct);
                     world.Turns[(c, u)] = turn.Id;

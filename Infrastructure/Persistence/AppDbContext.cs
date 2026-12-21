@@ -44,6 +44,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<HeroSpellLoadout> HeroSpellLoadouts => Set<HeroSpellLoadout>();
     public DbSet<SavedEncounter> SavedEncounters => Set<SavedEncounter>();
     public DbSet<CampaignEncounter> CampaignEncounters => Set<CampaignEncounter>();
+    public DbSet<CampaignHistoryEntry> CampaignHistoryEntries => Set<CampaignHistoryEntry>();
     public DbSet<BastionTurn> BastionTurns => Set<BastionTurn>();
     public DbSet<ViewAsSession> ViewAsSessions => Set<ViewAsSession>();
     public DbSet<DndMcpAICsharpFun.Features.Eval.EvalRun> EvalRuns => Set<DndMcpAICsharpFun.Features.Eval.EvalRun>();
@@ -328,9 +329,20 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<Note>(e =>
         {
             e.HasIndex(n => n.CampaignId);
-            // No model default: Private is the enum's zero value, so EF would omit it from INSERTs and let a
-            // column default turn a private note into a DMs note. The Dms default lives only in the migration.
-            e.Property(n => n.Visibility).HasConversion<string>().HasMaxLength(16);
+        });
+
+        modelBuilder.Entity<CampaignHistoryEntry>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(120);
+            e.Property(x => x.Body).HasColumnType("text");
+            e.HasIndex(x => new { x.CampaignId, x.SessionDate, x.Id }).IsDescending(false, true, true);
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_CampaignHistoryEntries_Title", "char_length(\"Title\") BETWEEN 1 AND 120");
+                t.HasCheckConstraint("CK_CampaignHistoryEntries_Body", "char_length(\"Body\") <= 20000");
+            });
         });
 
         modelBuilder.Entity<CampaignMember>(e =>

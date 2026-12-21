@@ -27,20 +27,13 @@ public sealed class CampaignPermissionsTests
     }
 
     [Fact]
-    public void Viewer_reads_only_everyone_notes()
+    public void Nobody_reads_another_members_note_and_a_viewer_reads_none()
     {
-        var v = As(CampaignRole.Viewer);
-
-        CampaignPermissions.CanReadNote(v, NoteVisibility.Everyone, RowOwner.OtherMember).Should().BeTrue();
-        CampaignPermissions.CanReadNote(v, NoteVisibility.Dms, RowOwner.OtherMember).Should().BeFalse();
-        CampaignPermissions.CanReadNote(v, NoteVisibility.Private, RowOwner.OtherMember).Should().BeFalse();
-    }
-
-    [Fact]
-    public void Owner_cannot_read_codm_private_note()
-    {
-        CampaignPermissions.CanReadNote(As(CampaignRole.Owner), NoteVisibility.Private, RowOwner.OtherMember).Should().BeFalse();
-        CampaignPermissions.CanReadNote(As(CampaignRole.Owner), NoteVisibility.Dms, RowOwner.OtherMember).Should().BeTrue();
+        foreach (var role in new[] { CampaignRole.Owner, CampaignRole.CoDm, CampaignRole.Player, CampaignRole.Viewer })
+            CampaignPermissions.CanReadNote(As(role), RowOwner.OtherMember).Should().BeFalse($"{role} other's note");
+        CampaignPermissions.CanReadNote(As(CampaignRole.Viewer), RowOwner.Self).Should().BeFalse();
+        foreach (var role in new[] { CampaignRole.Owner, CampaignRole.CoDm, CampaignRole.Player })
+            CampaignPermissions.CanReadNote(As(role), RowOwner.Self).Should().BeTrue($"{role} own note");
     }
 
     [Fact]
@@ -79,8 +72,7 @@ public sealed class CampaignPermissionsTests
                     CampaignPermissions.Allows(Admin, table, action, row, false).Should().BeFalse($"{table} {action} {row}");
             }
 
-        CampaignPermissions.CanReadNote(Admin, NoteVisibility.Dms, RowOwner.OtherMember).Should().BeTrue();
-        CampaignPermissions.CanReadNote(Admin, NoteVisibility.Private, RowOwner.OtherMember).Should().BeFalse();
+        CampaignPermissions.CanReadNote(Admin, RowOwner.OtherMember).Should().BeFalse();
         CampaignPermissions.CanReadLogEntry(Admin, hidden: true).Should().BeTrue();
         CampaignPermissions.CanWriteNote(Admin, RowOwner.Self, false).Should().BeFalse();
         CampaignPermissions.CanAddLogEntry(Admin, CampaignLogKind.Roll, false, RowOwner.Self, false).Should().BeFalse();

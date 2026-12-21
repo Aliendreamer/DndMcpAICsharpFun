@@ -220,14 +220,6 @@ else
                     {
                         <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" />
                         <textarea @bind="_editContent" @bind:event="oninput" placeholder="Write a note..." rows="3"></textarea>
-                        <label>Visible to
-                            <select @bind="_editVisibility">
-                                @foreach (var v in CampaignDetailModel.NoteVisibilities)
-                                {
-                                    <option value="@v">@CampaignDetailModel.VisibilityLabel(v)</option>
-                                }
-                            </select>
-                        </label>
                         @if (!string.IsNullOrEmpty(_editNoteError))
                         {
                             <p class="error">@_editNoteError</p>
@@ -239,7 +231,6 @@ else
                     {
                         <div class="note-head">
                             <strong>@note.Title</strong>
-                            <span class="chip">@CampaignDetailModel.VisibilityLabel(note.Visibility)</span>
                             @if (_model.CanWriteNotes && note.UserId == _userId)
                             {
                                 <span class="note-actions">
@@ -264,14 +255,6 @@ else
             <div class="add-note-form">
                 <input @bind="_noteTitle" placeholder="Title" />
                 <textarea @bind="_noteContent" placeholder="Write a note..." rows="3"></textarea>
-                <label>Visible to
-                    <select @bind="_noteVisibility">
-                        @foreach (var v in CampaignDetailModel.NoteVisibilities)
-                        {
-                            <option value="@v">@CampaignDetailModel.VisibilityLabel(v)</option>
-                        }
-                    </select>
-                </label>
                 @if (!string.IsNullOrEmpty(_addNoteError))
                 {
                     <p class="error">@_addNoteError</p>
@@ -426,8 +409,6 @@ else
     private long _addHeroId;
     private string _inviteEmail = "";
     private CampaignRole _inviteRole = CampaignRole.Player;
-    private NoteVisibility _noteVisibility;
-    private NoteVisibility _editVisibility;
     private List<Hero> _heroes = [];
     private long _userId;
     private DndVersion _edition;
@@ -471,7 +452,6 @@ else
             return;
         }
         _model = new CampaignDetailModel(access, new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc), _userId, Log);
-        _noteVisibility = _model.DefaultNoteVisibility;
         await _model.LoadMembersAsync(CancellationToken.None);
         _edition = _campaign.Edition;
         _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
@@ -778,7 +758,6 @@ else
 
     private void BeginAddNote()
     {
-        _noteVisibility = _model!.DefaultNoteVisibility;
         _showAddNote = true;
     }
 
@@ -791,7 +770,7 @@ else
             _addNoteError = "Title is required.";
             return;
         }
-        await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim(), _noteVisibility);
+        await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim());
         await LoadNotesAsync();
         CancelAddNote();
     });
@@ -808,7 +787,6 @@ else
         _editingNoteId = note.Id;
         _editTitle = note.Title;
         _editContent = note.Content;
-        _editVisibility = note.Visibility;
         _editNoteError = "";
     }
 
@@ -829,7 +807,7 @@ else
             _editNoteError = "Title is required.";
             return;
         }
-        var saved = await NoteRepo.UpdateAsync(noteId, Id, _userId, _editTitle.Trim(), _editContent.Trim(), _editVisibility);
+        var saved = await NoteRepo.UpdateAsync(noteId, Id, _userId, _editTitle.Trim(), _editContent.Trim());
         if (!saved)
         {
             // Deleted or changed in another tab: the form and what was typed stay, and the note says why it was not saved.

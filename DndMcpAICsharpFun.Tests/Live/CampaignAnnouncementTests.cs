@@ -482,8 +482,8 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         long note;
         using (pg.Session.RunAsUser(PlayerId))
         {
-            note = (await Notes().CreateAsync(PlayerId, c, "t", "body", NoteVisibility.Private))!.Value;
-            (await Notes().UpdateAsync(note, c, PlayerId, "t2", "body", NoteVisibility.Everyone)).Should().BeTrue();
+            note = (await Notes().CreateAsync(PlayerId, c, "t", "body"))!.Value;
+            (await Notes().UpdateAsync(note, c, PlayerId, "t2", "body")).Should().BeTrue();
             (await Notes().DeleteAsync(note, c, PlayerId)).Should().BeTrue();
         }
 
@@ -498,13 +498,13 @@ public sealed class CampaignAnnouncementTests(PostgresFixture pg) : IAsyncLifeti
         await pg.MemberAsync(c, ViewerId, CampaignRole.Viewer);
         long note;
         using (pg.Session.RunAsUser(PlayerId))
-            note = (await Notes().CreateAsync(PlayerId, c, "t", "b", NoteVisibility.Everyone))!.Value;
+            note = (await Notes().CreateAsync(PlayerId, c, "t", "b"))!.Value;
         _live.Campaigns.Clear();
 
         using (pg.Session.RunAsUser(ViewerId))
         {
-            (await Notes().CreateAsync(ViewerId, c, "t", "b", NoteVisibility.Private)).Should().BeNull();
-            (await Notes().UpdateAsync(note, c, ViewerId, "x", "x", NoteVisibility.Private)).Should().BeFalse();
+            (await Notes().CreateAsync(ViewerId, c, "t", "b")).Should().BeNull();
+            (await Notes().UpdateAsync(note, c, ViewerId, "x", "x")).Should().BeFalse();
             (await Notes().DeleteAsync(note, c, ViewerId)).Should().BeFalse();
         }
 

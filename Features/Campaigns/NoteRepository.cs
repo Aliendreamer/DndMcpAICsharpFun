@@ -9,28 +9,24 @@ using Npgsql;
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
 /// <summary>
-/// Notes scoped to a campaign. Row-level security decides who reads a note (its author; Dms notes for Owner and Co-DM;
-/// Everyone notes for every role) and only the author, as Owner, Co-DM or Player of a live campaign, writes it.
+/// Notes scoped to a campaign and private to their writer. Row-level security lets only the author, as Owner, Co-DM or
+/// Player, read one (admins included read none) and write it while the campaign is live.
 /// </summary>
 public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, ILiveAnnouncer? live = null)
 {
-    /// <summary>Who reads a new note unless the author picks otherwise: the DMs for Owner and Co-DM, only the author for a Player.</summary>
-    public static NoteVisibility DefaultVisibilityFor(CampaignRole role) =>
-        role is CampaignRole.Owner or CampaignRole.CoDm ? NoteVisibility.Dms : NoteVisibility.Private;
-
-    /// <summary>The notes the user may read in the campaign; a Private note is returned only to its author.</summary>
+    /// <summary>The user's own notes in the campaign; nobody else's are readable.</summary>
     public async Task<List<Note>> GetByCampaignAsync(long campaignId, long userId)
     {
         await using var db = await dbf.CreateDbContextAsync();
         return await db.Notes.AsNoTracking()
-            .Where(n => n.CampaignId == campaignId && (n.Visibility != NoteVisibility.Private || n.UserId == userId))
+            .Where(n => n.CampaignId == campaignId && n.UserId == userId)
             .OrderByDescending(n => n.UpdatedAt)
             .ThenByDescending(n => n.Id)
             .ToListAsync();
     }
 
     /// <summary>The new note's id, or null when the user may not write notes there (Viewer, non-member, archived).</summary>
-    public async Task<long?> CreateAsync(long userId, long campaignId, string title, string content, NoteVisibility visibility)
+    public async Task<long?> CreateAsync(long userId, long campaignId, string title, string content)
     {
         await using var db = await dbf.CreateDbContextAsync();
         var now = time.GetUtcNow().UtcDateTime;
@@ -40,7 +36,6 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
             CampaignId = campaignId,
             Title = title,
             Content = content,
-            Visibility = visibility,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -58,7 +53,7 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
     }
 
     /// <summary>Only the author edits a note; false when it is not theirs, not visible to them, or the campaign is frozen.</summary>
-    public async Task<bool> UpdateAsync(long id, long campaignId, long userId, string title, string content, NoteVisibility visibility)
+    public async Task<bool> UpdateAsync(long id, long campaignId, long userId, string title, string content)
     {
         await using var db = await dbf.CreateDbContextAsync();
         var now = time.GetUtcNow().UtcDateTime;
@@ -69,7 +64,6 @@ public sealed class NoteRepository(IDbContextFactory<AppDbContext> dbf, TimeProv
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(n => n.Title, title)
                     .SetProperty(n => n.Content, content)
-                    .SetProperty(n => n.Visibility, visibility)
                     .SetProperty(n => n.UpdatedAt, now)) > 0;
             if (updated) live?.CampaignChanged(campaignId, CampaignPart.Notes);
             return updated;
