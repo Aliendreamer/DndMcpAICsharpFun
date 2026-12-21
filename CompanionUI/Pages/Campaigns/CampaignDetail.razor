@@ -209,9 +209,14 @@ else
                 </div>
             </div>
         }
+        else if (ActiveTab == CampaignDetailModel.HistoryTab)
+        {
+            <HistoryTab @ref="_historyTab" CampaignId="Id" UserId="_userId" CanWrite="_model.CanWriteHistory" />
+        }
         else if (ActiveTab == CampaignDetailModel.NotesTab)
         {
         <div class="campaign-tab">
+        <p class="muted notes-hint">@CampaignDetailModel.NotesHintText</p>
         <div class="notes-list">
             @foreach (var note in _notes)
             {
@@ -399,6 +404,7 @@ else
     [Parameter] public long Id { get; set; }
 
     private string _tab = CampaignDetailModel.PartyTab;
+    private HistoryTab? _historyTab;
 
     private bool BastionsAvailable => _model?.BastionsAvailable ?? false;
 
@@ -541,6 +547,7 @@ else
         }
         if (plan.Notes) await LoadNotesAsync();
         if (plan.Bastions) await LoadBastionsAsync(keepForms: true);
+        if (plan.History && _historyTab is not null) await _historyTab.ReloadFromLiveAsync();
     }
 
     private void CloseFormsTheRoleNoLongerAllows()

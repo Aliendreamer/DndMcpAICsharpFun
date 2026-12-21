@@ -39,6 +39,28 @@ public sealed class CampaignDetailPageTests
     }
 
     [Fact]
+    public void Tabs_run_party_history_notes_and_the_notes_tab_is_for_writers_only()
+    {
+        Model(CampaignRole.Owner).Tabs.Take(3).Should().Equal(CampaignDetailModel.PartyTab, CampaignDetailModel.HistoryTab, CampaignDetailModel.NotesTab);
+        Model(CampaignRole.Player).Tabs.Should().Contain(CampaignDetailModel.NotesTab);
+        Model(CampaignRole.Viewer).Tabs.Should().Contain(CampaignDetailModel.HistoryTab).And.NotContain(CampaignDetailModel.NotesTab);
+        Model(CampaignRole.Viewer, isPublic: true, member: false).Tabs.Should().NotContain(CampaignDetailModel.NotesTab);
+        Model(null, admin: true).Tabs.Should().Contain(CampaignDetailModel.HistoryTab).And.NotContain(CampaignDetailModel.NotesTab);
+    }
+
+    [Fact]
+    public void History_is_written_by_owner_and_co_dm_of_a_live_campaign_only()
+    {
+        Model(CampaignRole.Owner).CanWriteHistory.Should().BeTrue();
+        Model(CampaignRole.CoDm).CanWriteHistory.Should().BeTrue();
+        Model(CampaignRole.Player).CanWriteHistory.Should().BeFalse();
+        Model(CampaignRole.Viewer).CanWriteHistory.Should().BeFalse();
+        Model(null, admin: true).CanWriteHistory.Should().BeFalse();
+        Model(CampaignRole.Owner, archived: true).CanWriteHistory.Should().BeFalse();
+        Model(CampaignRole.Owner, archived: true).CanReadHistory.Should().BeTrue();
+    }
+
+    [Fact]
     public void Owner_only_hero_buttons_show_for_the_heros_owner_who_may_edit()
     {
         HeroPageRules.ShowOwnerOnlyButtons(7, 7, true).Should().BeTrue();

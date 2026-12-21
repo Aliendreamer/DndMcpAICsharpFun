@@ -1,0 +1,219 @@
+using AwesomeAssertions;
+
+using Bunit;
+
+using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
+using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
+
+namespace DndMcpAICsharpFun.Tests.Components;
+
+/// <summary>The History tab over the real repository and row-level security: who sees which controls, paging, live reloads.</summary>
+[Collection("postgres")]
+public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private readonly BunitContext _ctx = new();
+    private readonly RecordingAnnouncer _live = new();
+
+    public async ValueTask InitializeAsync()
+    {
+        await pg.ResetAsync();
+        // the entries name their writer, so the owner's account has to exist
+        await using var db = pg.NewContext();
+        db.Users.Add(new DndMcpAICsharpFun.Domain.User(OwnerId, "Gale"));
+        await db.SaveChangesAsync(Xunit.TestContext.Current.CancellationToken);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _ctx.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    private HistoryRepository Repo() => new(new TestDb(pg), TimeProvider.System, _live);
+
+    private IRenderedComponent<HistoryTab> Render(long campaign, long user, bool canWrite)
+    {
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ctx.Services.AddLogging();
+        _ctx.Services.AddSingleton(Repo());
+        _ctx.Services.AddSingleton(TimeProvider.System);
+        var cut = _ctx.Render<HistoryTab>(p => p
+            .Add(c => c.CampaignId, campaign)
+            .Add(c => c.UserId, user)
+            .Add(c => c.CanWrite, canWrite));
+        cut.WaitForAssertion(
+            () => (cut.FindAll(".history-card").Count > 0 || cut.Markup.Contains(CampaignDetailModel.HistoryEmptyText)).Should().BeTrue(),
+            TimeSpan.FromSeconds(10));
+        return cut;
+    }
+
+    private async Task<long> SeedAsync(long campaign, string title, DateOnly date, string body = "text")
+    {
+        using var user = pg.Session.RunAsUser(OwnerId);
+        return (await Repo().AddAsync(OwnerId, campaign, title, date, body))!.Value;
+    }
+
+    private static string[] Titles(IRenderedComponent<HistoryTab> cut) =>
+        [.. cut.FindAll(".history-card .history-head strong").Select(t => t.TextContent.Trim())];
+
+    private static void Click(IRenderedComponent<HistoryTab> cut, string selector, string text) =>
+        cut.FindAll(selector).Single(b => b.TextContent.Trim() == text).Click();
+
+    [Fact]
+    public async Task A_dm_adds_an_entry_with_todays_date_and_it_shows_first()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedAsync(c, "Old", new DateOnly(2020, 1, 1));
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+
+        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        cut.Find(".add-history-form input[type=date]").GetAttribute("value").Should()
+            .Be(DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd"));
+        cut.Find(".add-history-form input[placeholder=Title]").Input("Session one");
+        cut.Find(".add-history-form textarea").Input("The party met.");
+        Click(cut, ".add-history-form button", "Save");
+
+        cut.WaitForAssertion(() => Titles(cut).Should().Equal("Session one", "Old"), TimeSpan.FromSeconds(10));
+        cut.FindAll(".add-history-form").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_body_is_plain_text_with_its_line_breaks()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        const string body = "first line\n\n<script>alert(1)</script>\nlast";
+        await SeedAsync(c, "T", new DateOnly(2024, 5, 1), body);
+        using var user = pg.Session.RunAsUser(PlayerId);
+
+        var cut = Render(c, PlayerId, canWrite: false);
+
+        cut.Find(".history-body").TextContent.Should().Be(body);
+        cut.FindAll(".history-body script, script").Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(PlayerId)]
+    [InlineData(ViewerId)]
+    public async Task A_player_and_a_viewer_read_entries_and_have_no_buttons(long who)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedAsync(c, "Shown", new DateOnly(2024, 5, 1));
+        using var user = pg.Session.RunAsUser(who);
+
+        var cut = Render(c, who, canWrite: false);
+
+        Titles(cut).Should().Equal("Shown");
+        cut.FindAll("button").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Show_older_appends_the_next_page()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        for (var i = 0; i < 25; i++) await SeedAsync(c, $"E{i:00}", new DateOnly(2024, 1, 1).AddDays(i));
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+
+        Titles(cut).Should().HaveCount(HistoryRepository.PageSize);
+        Titles(cut)[0].Should().Be("E24");
+
+        Click(cut, "button", CampaignDetailModel.ShowOlderText);
+
+        cut.WaitForAssertion(() => Titles(cut).Should().HaveCount(25), TimeSpan.FromSeconds(10));
+        Titles(cut)[^1].Should().Be("E00");
+        cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == CampaignDetailModel.ShowOlderText);
+    }
+
+    [Fact]
+    public async Task Deleting_asks_first_and_then_removes_the_entry()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedAsync(c, "Doomed", new DateOnly(2024, 5, 1));
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+
+        cut.Find("button.note-del").Click();
+        cut.Markup.Should().Contain(CampaignDetailModel.DeleteHistoryConfirmText);
+        Titles(cut).Should().Equal("Doomed");
+
+        Click(cut, "button", "Confirm delete");
+
+        cut.WaitForAssertion(() => cut.FindAll(".history-card").Should().BeEmpty(), TimeSpan.FromSeconds(10));
+        cut.Markup.Should().Contain(CampaignDetailModel.HistoryEmptyText);
+    }
+
+    [Fact]
+    public async Task A_live_change_keeps_the_text_in_the_add_form_and_refreshes_the_list()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        cut.Find(".add-history-form input[placeholder=Title]").Input("Half written");
+        cut.Find(".add-history-form textarea").Input("still typing");
+
+        await SeedAsync(c, "From the other DM", new DateOnly(2024, 6, 1));
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+
+        Titles(cut).Should().Equal("From the other DM");
+        cut.Find(".add-history-form input[placeholder=Title]").GetAttribute("value").Should().Be("Half written");
+        cut.Find(".add-history-form textarea").GetAttribute("value").Should().Be("still typing");
+    }
+
+    [Fact]
+    public async Task A_live_change_keeps_an_entry_being_edited()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedAsync(c, "Mine", new DateOnly(2024, 5, 1));
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+        cut.Find("button.note-edit").Click();
+        cut.Find(".history-card input[placeholder=Title]").Input("Mine, edited");
+
+        await SeedAsync(c, "Other", new DateOnly(2024, 6, 1));
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+
+        cut.FindAll(".history-card").Should().HaveCount(2);
+        cut.Find(".history-card input[placeholder=Title]").GetAttribute("value").Should().Be("Mine, edited");
+    }
+
+    [Fact]
+    public async Task A_player_writing_straight_to_the_repository_is_refused_and_nothing_is_announced()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var id = await SeedAsync(c, "Real", new DateOnly(2024, 5, 1));
+        _live.Campaigns.Clear();
+        using var user = pg.Session.RunAsUser(PlayerId);
+
+        (await Repo().AddAsync(PlayerId, c, "Forged", new DateOnly(2024, 5, 2), "x")).Should().BeNull();
+        (await Repo().UpdateAsync(id, c, "Forged", new DateOnly(2024, 5, 2), "x")).Should().BeFalse();
+        (await Repo().DeleteAsync(id, c)).Should().BeFalse();
+
+        _live.Campaigns.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Saving_an_entry_deleted_elsewhere_says_so()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var id = await SeedAsync(c, "Gone soon", new DateOnly(2024, 5, 1));
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+        cut.Find("button.note-edit").Click();
+        (await Repo().DeleteAsync(id, c)).Should().BeTrue();
+
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+        cut.FindAll(".history-card input[placeholder=Title]").Should().ContainSingle("the open edit stays");
+        Click(cut, ".history-card button", "Save");
+
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain(CampaignDetailModel.HistoryGoneText), TimeSpan.FromSeconds(10));
+    }
+}

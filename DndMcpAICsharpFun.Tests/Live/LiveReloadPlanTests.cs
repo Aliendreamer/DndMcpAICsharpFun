@@ -13,7 +13,15 @@ public sealed class LiveReloadPlanTests
     public void Campaign_page_catch_up_reloads_everything()
     {
         var plan = CampaignPagePlan.For(Of(null));
-        plan.Should().Be(new CampaignPagePlan(true, true, true, true, true, true));
+        plan.Should().Be(new CampaignPagePlan(true, true, true, true, true, true, true));
+    }
+
+    [Fact]
+    public void Campaign_page_reloads_history_for_a_history_change_and_a_member_change()
+    {
+        CampaignPagePlan.For(Of(CampaignPart.History)).Should().Be(new CampaignPagePlan(false, false, false, false, false, false, true));
+        CampaignPagePlan.For(Of(CampaignPart.Members)).History.Should().BeTrue();
+        CampaignPagePlan.For(Of(CampaignPart.Notes)).History.Should().BeFalse();
     }
 
     [Fact]

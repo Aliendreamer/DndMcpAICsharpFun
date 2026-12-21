@@ -77,6 +77,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public const string FailureNotice = "Something went wrong — try again.";
 
     public const string PartyTab = "Party";
+    public const string HistoryTab = "History";
     public const string NotesTab = "Notes";
     public const string BastionsTab = "Bastions";
     public const string MembersTab = "Members";
@@ -154,6 +155,13 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
 
     public const string NoteGoneText = "That note was removed or changed, so it couldn't be saved.";
 
+    public const string AddHistoryText = "+ Add entry";
+    public const string ShowOlderText = "Show older";
+    public const string HistoryEmptyText = "No history yet.";
+    public const string DeleteHistoryConfirmText = "Delete this entry for good?";
+    public const string HistoryGoneText = "That entry was removed or changed, so it couldn't be saved.";
+    public const string NotesHintText = "Only you see your notes.";
+
     /// <summary>
     /// The notes read again, plus the note being edited when it is no longer there (deleted in another tab): the open form
     /// stays, and saving it says the note is gone.
@@ -189,6 +197,14 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
 
     public bool CanWriteNotes => CampaignPermissions.CanWriteNote(_access.Viewer, RowOwner.Self, _access.IsArchived);
 
+    /// <summary>Notes are private to their writer: only an Owner, Co-DM or Player has the tab (never a Viewer, a public watcher or an admin-only reader).</summary>
+    public bool CanSeeNotes => _access.Role is CampaignRole.Owner or CampaignRole.CoDm or CampaignRole.Player;
+
+    /// <summary>History is written by the Owner and Co-DMs of a live campaign; everyone who sees the campaign reads it.</summary>
+    public bool CanWriteHistory => CampaignPermissions.CanWriteHistory(_access.Viewer, _access.IsArchived);
+
+    public bool CanReadHistory => CampaignPermissions.CanReadHistory(_access.Viewer);
+
     /// <summary>Any member but the Owner may leave, even from an archived campaign.</summary>
     public bool CanLeave => _access.IsMember && _access.Role != CampaignRole.Owner;
 
@@ -203,7 +219,9 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     {
         get
         {
-            var tabs = new List<string> { PartyTab, NotesTab };
+            var tabs = new List<string> { PartyTab };
+            if (CanReadHistory) tabs.Add(HistoryTab);
+            if (CanSeeNotes) tabs.Add(NotesTab);
             if (BastionsAvailable) tabs.Add(BastionsTab);
             if (CanSeeMembers) tabs.Add(MembersTab);
             if (CanEditSettings) tabs.Add(SettingsTab);

@@ -1,0 +1,320 @@
+@* The campaign's history: session write-ups, newest session first, 20 at a time. Everyone who sees the campaign reads it;
+   only the Owner and Co-DMs of a live campaign write (CanWrite hides the controls, the database decides). The text is shown
+   as plain text with its line breaks, never as markup. The page's live callback calls ReloadFromLiveAsync: the list is read
+   again, and an open add form or an entry being edited keeps its text. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Campaigns
+@inject HistoryRepository Repo
+@inject TimeProvider Time
+@inject ILogger<HistoryTab> Log
+
+<div class="campaign-tab history-tab">
+    @if (!string.IsNullOrEmpty(_message))
+    {
+        <p class="error" role="alert">@_message</p>
+    }
+
+    @if (CanWrite)
+    {
+        @if (_showAdd)
+        {
+            <div class="add-history-form">
+                <input @bind="_addTitle" @bind:event="oninput" placeholder="Title" maxlength="@HistoryRepository.TitleMax" />
+                <input type="date" @bind="_addDate" />
+                <textarea @bind="_addBody" @bind:event="oninput" placeholder="What happened..." rows="6"></textarea>
+                <div class="history-actions">
+                    <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="AddAsync">Save</button>
+                    <button type="button" class="btn btn--ghost" @onclick="CancelAdd">Cancel</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <button type="button" @onclick="BeginAdd">@CampaignDetailModel.AddHistoryText</button>
+        }
+    }
+
+    <div class="history-list">
+        @foreach (var entry in _entries)
+        {
+            <div class="history-card" @key="entry.Id">
+                @if (_editingId == entry.Id)
+                {
+                    <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" maxlength="@HistoryRepository.TitleMax" />
+                    <input type="date" @bind="_editDate" />
+                    <textarea @bind="_editBody" @bind:event="oninput" rows="6"></textarea>
+                    <div class="history-actions">
+                        <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="() => SaveEditAsync(entry.Id)">Save</button>
+                        <button type="button" class="btn btn--ghost" @onclick="CancelEdit">Cancel</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="history-head">
+                        <strong>@entry.Title</strong>
+                        <span class="history-date">@entry.SessionDate.ToString("yyyy-MM-dd")</span>
+                        @if (CanWrite)
+                        {
+                            <span class="note-actions">
+                                @if (_deleteId == entry.Id)
+                                {
+                                    <span class="muted">@CampaignDetailModel.DeleteHistoryConfirmText</span>
+                                    <button type="button" class="btn btn--danger" @onclick="() => DeleteAsync(entry.Id)">Confirm delete</button>
+                                    <button type="button" class="btn btn--ghost" @onclick="() => _deleteId = null">Cancel</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="note-edit" title="Edit" @onclick="() => BeginEdit(entry)">✎</button>
+                                    <button type="button" class="note-del" title="Delete" @onclick="() => _deleteId = entry.Id">✕</button>
+                                }
+                            </span>
+                        }
+                    </div>
+                    <p class="history-body">@entry.Body</p>
+                }
+            </div>
+        }
+        @if (_loaded && _entries.Count == 0)
+        {
+            <p class="muted">@CampaignDetailModel.HistoryEmptyText</p>
+        }
+        @if (_hasOlder)
+        {
+            <button type="button" class="btn btn--ghost history-older" disabled="@_busy" @onclick="ShowOlderAsync">@CampaignDetailModel.ShowOlderText</button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter] public bool CanWrite { get; set; }
+    [Parameter] public long UserId { get; set; }
+
+    private List<CampaignHistoryEntry> _entries = [];
+    private bool _hasOlder;
+    private bool _loaded;
+    private bool _busy;
+    private bool _disposed;
+    private string? _message;
+    private readonly LatestRead _reads = new();
+
+    private bool _showAdd;
+    private string _addTitle = "";
+    private string _addBody = "";
+    private DateOnly _addDate;
+
+    private CampaignHistoryEntry? _editing;
+    private long? _editingId;
+    private string _editTitle = "";
+    private string _editBody = "";
+    private DateOnly _editDate;
+
+    private long? _deleteId;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    protected override void OnParametersSet()
+    {
+        // The role no longer allows writing: open forms and questions close.
+        if (CanWrite) return;
+        _showAdd = false;
+        _addTitle = _addBody = "";
+        _editing = null;
+        _editingId = null;
+        _deleteId = null;
+    }
+
+    /// <summary>A live change: read the entries again as this page's user. Called only from the page's callback. An open form keeps its text.</summary>
+    public async Task ReloadFromLiveAsync()
+    {
+        if (_disposed) return;
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    // Reads as many entries as are showing (at least the first page), so a reload never drops "older" pages already open.
+    private async Task LoadAsync()
+    {
+        var ticket = _reads.Begin();
+        var want = Math.Max(_entries.Count, HistoryRepository.PageSize);
+        var list = new List<CampaignHistoryEntry>();
+        var more = false;
+        try
+        {
+            HistoryCursor? cursor = null;
+            do
+            {
+                var page = await Repo.ListPageAsync(CampaignId, cursor);
+                list.AddRange(page.Entries);
+                more = page.HasOlder;
+                cursor = list.Count > 0 ? new HistoryCursor(list[^1].SessionDate, list[^1].Id) : null;
+            }
+            while (more && list.Count < want);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Reading the history of campaign {CampaignId} failed", CampaignId);
+            _message = CampaignDetailModel.FailureNotice;
+            _loaded = true;
+            return;
+        }
+
+        if (!_reads.Accept(ticket)) return;
+        // the entry being edited stays when it was deleted elsewhere: saving it says so
+        if (_editing is not null && list.All(e => e.Id != _editing.Id))
+        {
+            list.Add(_editing);
+            list = [.. list.OrderByDescending(e => e.SessionDate).ThenByDescending(e => e.Id)];
+        }
+        _entries = list;
+        _hasOlder = more;
+        _loaded = true;
+    }
+
+    private async Task ShowOlderAsync()
+    {
+        if (_entries.Count == 0) return;
+        var last = _entries[^1];
+        _busy = true;
+        try
+        {
+            var page = await Repo.ListPageAsync(CampaignId, new HistoryCursor(last.SessionDate, last.Id));
+            var known = _entries.Select(e => e.Id).ToHashSet();
+            _entries = [.. _entries, .. page.Entries.Where(e => !known.Contains(e.Id))];
+            _hasOlder = page.HasOlder;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Fail(ex, "reading older entries");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void BeginAdd()
+    {
+        _message = null;
+        _addDate = DateOnly.FromDateTime(Time.GetLocalNow().DateTime);
+        _showAdd = true;
+    }
+
+    private void CancelAdd()
+    {
+        _showAdd = false;
+        _addTitle = _addBody = "";
+        _message = null;
+    }
+
+    private async Task AddAsync()
+    {
+        if (!CanWrite) return;
+        if (HistoryRepository.Validate(_addTitle, _addBody) is { } problem)
+        {
+            _message = problem;
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var id = await Repo.AddAsync(UserId, CampaignId, _addTitle.Trim(), _addDate, _addBody);
+            if (id is null)
+            {
+                _message = CampaignDetailModel.FailureNotice;
+                return;
+            }
+            _message = null;
+            CancelAdd();
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Fail(ex, "adding an entry");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void BeginEdit(CampaignHistoryEntry entry)
+    {
+        _message = null;
+        _deleteId = null;
+        _editing = entry;
+        _editingId = entry.Id;
+        _editTitle = entry.Title;
+        _editDate = entry.SessionDate;
+        _editBody = entry.Body;
+    }
+
+    private void CancelEdit()
+    {
+        _editing = null;
+        _editingId = null;
+        _message = null;
+    }
+
+    private async Task SaveEditAsync(long id)
+    {
+        if (!CanWrite) return;
+        if (HistoryRepository.Validate(_editTitle, _editBody) is { } problem)
+        {
+            _message = problem;
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var saved = await Repo.UpdateAsync(id, CampaignId, _editTitle.Trim(), _editDate, _editBody);
+            if (!saved)
+            {
+                _message = CampaignDetailModel.HistoryGoneText;
+                await LoadAsync();
+                return;
+            }
+            CancelEdit();
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Fail(ex, "saving an entry");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(long id)
+    {
+        if (!CanWrite) return;
+        _busy = true;
+        try
+        {
+            _deleteId = null;
+            if (!await Repo.DeleteAsync(id, CampaignId)) _message = CampaignDetailModel.FailureNotice;
+            if (_editingId == id) CancelEdit();
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Fail(ex, "deleting an entry");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Fail(Exception ex, string action)
+    {
+        Log.LogWarning(ex, "History of campaign {CampaignId}: {Action} failed", CampaignId, action);
+        _message = LookOnlyText.For(ex, CampaignDetailModel.FailureNotice);
+    }
+
+    public void Dispose() => _disposed = true;
+}

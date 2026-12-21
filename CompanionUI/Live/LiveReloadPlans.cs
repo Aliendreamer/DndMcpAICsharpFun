@@ -3,17 +3,18 @@ using DndMcpAICsharpFun.Features.Live;
 namespace DndMcpAICsharpFun.CompanionUI.Live;
 
 /// <summary>What the campaign page reads again for one live change. A catch-up (no part) reads everything.</summary>
-public readonly record struct CampaignPagePlan(bool Access, bool Campaign, bool Members, bool Heroes, bool Notes, bool Bastions)
+public readonly record struct CampaignPagePlan(bool Access, bool Campaign, bool Members, bool Heroes, bool Notes, bool Bastions, bool History = false)
 {
     public static CampaignPagePlan For(LiveChange change) => change.Part switch
     {
-        null => new(true, true, true, true, true, true),
-        CampaignPart.Members => new(true, false, true, true, true, true),
+        null => new(true, true, true, true, true, true, true),
+        CampaignPart.Members => new(true, false, true, true, true, true, true), // a role change may open or close History and Notes
         CampaignPart.Settings => new(true, true, false, true, false, true), // heroes: the add-hero picker follows the edition
         CampaignPart.Deleted => new(true, false, false, false, false, false),
         CampaignPart.Party => new(false, false, false, true, false, true), // a level-up changes the Bastion slot counts
         CampaignPart.Notes => new(false, false, false, false, true, false),
         CampaignPart.Bastions => new(false, false, false, false, false, true),
+        CampaignPart.History => new(false, false, false, false, false, false, true),
         _ => default, // the log and the fight are not on this page
     };
 }

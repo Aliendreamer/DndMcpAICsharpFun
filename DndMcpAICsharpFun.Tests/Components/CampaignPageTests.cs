@@ -73,6 +73,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(campaigns);
         _ctx.Services.AddSingleton(heroes);
         _ctx.Services.AddSingleton(new NoteRepository(db, TimeProvider.System));
+        _ctx.Services.AddSingleton(new HistoryRepository(db, TimeProvider.System, _live));
         _ctx.Services.AddSingleton(pg.Gate);
         _ctx.Services.AddSingleton(new CampaignMemberService(db, pg.Gate, _live));
         _ctx.Services.AddSingleton(TimeProvider.System);
@@ -222,6 +223,50 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         Tabs(cut).Should().NotContain(CampaignDetailModel.MembersTab);
         cut.FindAll("li.member-row").Should().BeEmpty();
         cut.FindAll(".invite-form").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_owner_has_history_between_party_and_notes_and_the_notes_are_private_with_a_hint_and_no_visibility_select()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = RenderDetail(c, OwnerId);
+
+        Tabs(cut).Take(3).Should().Equal(CampaignDetailModel.PartyTab, CampaignDetailModel.HistoryTab, CampaignDetailModel.NotesTab);
+        cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.NotesTab).Click();
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain(CampaignDetailModel.NotesHintText), TimeSpan.FromSeconds(10));
+        cut.FindAll("select").Should().BeEmpty();
+        cut.Markup.Should().NotContain("Visible to");
+    }
+
+    [Theory]
+    [InlineData(ViewerId, false)]
+    [InlineData(StrangerId, true)]
+    public async Task A_viewer_and_a_public_visitor_read_history_and_have_no_notes_tab(long who, bool isPublic)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic, archived: false);
+        using var user = pg.Session.RunAsUser(who);
+
+        var cut = RenderDetail(c, who);
+
+        Tabs(cut).Should().Contain(CampaignDetailModel.HistoryTab).And.NotContain(CampaignDetailModel.NotesTab);
+        cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.HistoryTab).Click();
+        cut.WaitForAssertion(() => cut.Find(".history-tab"), TimeSpan.FromSeconds(10));
+        cut.FindAll("button").Where(b => b.TextContent.Trim() == CampaignDetailModel.AddHistoryText).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_archived_campaign_shows_history_without_the_add_button()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: true);
+        using var user = pg.Session.RunAsUser(OwnerId);
+
+        var cut = RenderDetail(c, OwnerId);
+        cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.HistoryTab).Click();
+
+        cut.WaitForAssertion(() => cut.Find(".history-tab"), TimeSpan.FromSeconds(10));
+        cut.FindAll("button").Where(b => b.TextContent.Trim() == CampaignDetailModel.AddHistoryText).Should().BeEmpty();
     }
 
     // ---- invites on the Campaigns page ----
