@@ -42,8 +42,28 @@ public sealed class McpAuthMiddleware(
         ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
     }
 
+    private bool IsSharedKey(string presented) =>
+        !string.IsNullOrEmpty(_apiKey) &&
+        CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.UTF8.GetBytes(presented),
+            System.Text.Encoding.UTF8.GetBytes(_apiKey));
+
     public async Task InvokeAsync(HttpContext ctx)
     {
+        // Auth runs on every request; identity is never cached across requests, so a revoked key stops working at once.
+        // A key header always decides on its own: a bad key is 401 even when a valid bearer token rides along.
+        var presented = ctx.Request.Headers.TryGetValue(HeaderName, out var key) ? key.ToString() : "";
+
+        // Checked before the failure budget: the app's own chat uses this key over loopback, and another caller's bad
+        // guesses from that address must not lock it out.
+        if (IsSharedKey(presented))
+        {
+            ctx.Items[McpCaller.ItemKey] = new McpCallerInfo(McpCallerKind.Service, null);
+            ctx.User = Principal("mcp-service");
+            await next(ctx);
+            return;
+        }
+
         // Asking for 0 permits takes nothing: it only says whether any are left.
         using (var left = _failures.AttemptAcquire(Address(ctx), 0))
         {
@@ -54,9 +74,6 @@ public sealed class McpAuthMiddleware(
             }
         }
 
-        // Auth runs on every request; identity is never cached across requests, so a revoked key stops working at once.
-        // A key header always decides on its own: a bad key is 401 even when a valid bearer token rides along.
-        var presented = ctx.Request.Headers.TryGetValue(HeaderName, out var key) ? key.ToString() : "";
         if (!ctx.Request.Headers.ContainsKey(HeaderName))
         {
             await AuthenticateBearerAsync(ctx);
@@ -66,17 +83,6 @@ public sealed class McpAuthMiddleware(
         if (presented.Length == 0)
         {
             Refuse(ctx);
-            return;
-        }
-
-        if (!string.IsNullOrEmpty(_apiKey) &&
-            CryptographicOperations.FixedTimeEquals(
-                System.Text.Encoding.UTF8.GetBytes(presented),
-                System.Text.Encoding.UTF8.GetBytes(_apiKey)))
-        {
-            ctx.Items[McpCaller.ItemKey] = new McpCallerInfo(McpCallerKind.Service, null);
-            ctx.User = Principal("mcp-service");
-            await next(ctx);
             return;
         }
 
