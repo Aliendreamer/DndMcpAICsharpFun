@@ -72,8 +72,11 @@ public static class PartyRules
     public static string Label(string name, string classes, int level, string? campaign) =>
         $"{name} — {(classes.Length == 0 ? "no class" : classes)} {level} ({(string.IsNullOrWhiteSpace(campaign) ? "no campaign" : campaign)})";
 
+    /// <summary>A hero's level as encounter math accepts it: a blank or hand-edited sheet can hold 0 or more than 20.</summary>
+    public static int ClampLevel(int level) => Math.Clamp(level, 1, 20);
+
     /// <summary>The total level of each picked hero, which the XP thresholds use.</summary>
-    public static IReadOnlyList<int> Levels(IEnumerable<PartyEntry> party) => [.. party.Select(p => Math.Clamp(p.Hero.Level, 1, 20))];
+    public static IReadOnlyList<int> Levels(IEnumerable<PartyEntry> party) => [.. party.Select(p => ClampLevel(p.Hero.Level))];
 
     public static string? CleanConcentration(string? text)
     {
@@ -109,7 +112,7 @@ public sealed class PartyService(HeroRepository heroes, CampaignRepository campa
         return [.. mine.Select(h =>
         {
             var sheet = h.Hero.LatestSnapshot?.Sheet;
-            var level = Math.Clamp(sheet is { Level: > 0 } ? sheet.Level : h.Hero.LatestSnapshot?.Level ?? 1, 1, 20);
+            var level = PartyRules.ClampLevel(sheet is { Level: > 0 } ? sheet.Level : h.Hero.LatestSnapshot?.Level ?? 1);
             return new PartyChoice(h.Hero.Id, PartyRules.Label(h.Hero.Name, ClassText(sheet), level, h.CampaignName), level);
         })];
     }
@@ -147,7 +150,7 @@ public sealed class PartyService(HeroRepository heroes, CampaignRepository campa
     public async Task<PartyHero> BuildAsync(Hero hero, string? campaignName, DndVersion edition, CancellationToken ct)
     {
         var sheet = hero.LatestSnapshot?.Sheet;
-        var level = Math.Clamp(sheet is { Level: > 0 } ? sheet.Level : hero.LatestSnapshot?.Level ?? 1, 1, 20);
+        var level = PartyRules.ClampLevel(sheet is { Level: > 0 } ? sheet.Level : hero.LatestSnapshot?.Level ?? 1);
         if (sheet is null)
             return new PartyHero(hero.Id, hero.Name, "", level, null, null, null, null, [], campaignName, edition);
 

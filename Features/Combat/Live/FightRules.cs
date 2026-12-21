@@ -173,7 +173,7 @@ public static class FightRules
         if (Find(state, c.FighterId) is not { } f) return (Unknown(caller), null);
         if (!MaySetConcentration(caller, f)) return (FightRefusal.NotAllowed, null);
         var spell = string.IsNullOrWhiteSpace(c.Spell) ? null : c.Spell.Trim();
-        if (spell is { Length: > MaxConcentrationLength }) return (FightRefusal.Invalid, null);
+        if (spell is { Length: > MaxConcentrationLength } || HasNul(spell)) return (FightRefusal.Invalid, null);
         return Changed(f, f with { Concentration = spell });
     }
 
@@ -183,9 +183,12 @@ public static class FightRules
     private static (FightRefusal, FightChanged?) DecidePlayerName(FightState state, SetPlayerName c)
     {
         var name = string.IsNullOrWhiteSpace(c.Name) ? null : c.Name.Trim();
-        if (name is { Length: > MaxPlayerNameLength }) return (FightRefusal.Invalid, null);
+        if (name is { Length: > MaxPlayerNameLength } || HasNul(name)) return (FightRefusal.Invalid, null);
         return DecideField(state, c.FighterId, f => f with { PlayerName = name });
     }
+
+    // Postgres cannot store U+0000; accepted here it would keep the fight's rows, and so its end, from ever being written.
+    private static bool HasNul(string? text) => text?.Contains('\0') == true;
 
     private static (FightRefusal, FightChanged?) DecideRemove(FightState state, RemoveFighter c)
     {

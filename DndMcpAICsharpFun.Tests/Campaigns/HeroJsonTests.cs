@@ -43,6 +43,14 @@ public sealed class HeroJsonTests
     }
 
     [Fact]
+    public void A_nul_character_in_the_name_or_the_sheet_is_refused()
+    {
+        Read(File(f => f["name"] = "a\0b")).Error.Should().NotBeNull();
+        Read(File(f => f["sheet"]!["Race"] = "El\0f")).Error.Should().NotBeNull();
+        Read(File(f => f["sheet"]!["SpellsKnown"] = new JsonArray("Shi\0eld"))).Error.Should().NotBeNull();
+    }
+
+    [Fact]
     public void Extra_properties_are_ignored()
     {
         var o = File(f => { f["userId"] = 99; f["campaignId"] = 5; f["sheet"]!["userId"] = 7; });

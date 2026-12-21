@@ -77,6 +77,21 @@ public sealed class HeroSpellLoadoutRepositoryTests(PostgresFixture pg) : IAsync
     }
 
     [Fact]
+    public async Task Setting_the_same_spells_again_succeeds()
+    {
+        var (_, hero) = await WorldAsync();
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var id = (await Repo().CreateAsync(hero, "Dungeon", ["Bless"], Ct)).Id!.Value;
+
+        _live.Campaigns.Clear();
+
+        var again = await Repo().SetSpellsAsync(id, ["bless"], Ct);
+
+        again.Error.Should().BeNull();
+        _live.Campaigns.Should().BeEmpty("nothing changed");
+    }
+
+    [Fact]
     public async Task Name_limits()
     {
         var (_, hero) = await WorldAsync();

@@ -42,6 +42,7 @@ public static class HeroJson
     public const string SlotsError = "Spell slots must be 9 values from 0 to 99 (adjustments from -99 to 99).";
     public const int SlotCount = 9, MaxSlots = 99;
     public const string ArmorClassError = "Armor class must be between 1 and 40.";
+    public const string NulError = "The file holds a character that cannot be saved.";
 
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
@@ -75,6 +76,7 @@ public static class HeroJson
             if (!root.TryGetProperty("sheet", out var sheetEl) || sheetEl.ValueKind is JsonValueKind.Null)
                 return Refuse(SheetMissingError);
             if (sheetEl.ValueKind != JsonValueKind.Object) return Refuse(SheetBadError);
+            if (name.Contains('\0') || HasNul(sheetEl)) return Refuse(NulError);
             CharacterSheet? sheet;
             try { sheet = sheetEl.Deserialize<CharacterSheet>(); }
             catch (JsonException) { return Refuse(SheetBadError); }
@@ -161,6 +163,15 @@ public static class HeroJson
         }
         return null;
     }
+
+    /// <summary>True when any text or key in the element holds U+0000, which Postgres cannot store.</summary>
+    private static bool HasNul(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.String => e.GetString()!.Contains('\0'),
+        JsonValueKind.Array => e.EnumerateArray().Any(HasNul),
+        JsonValueKind.Object => e.EnumerateObject().Any(p => p.Name.Contains('\0') || HasNul(p.Value)),
+        _ => false,
+    };
 
     private static bool TryString(JsonElement obj, string prop, out string? value)
     {

@@ -450,6 +450,13 @@ public sealed class FightRulesTests
     }
 
     [Fact]
+    public void A_nul_character_in_a_player_name_or_a_concentration_is_Invalid()
+    {
+        Refused(S(F(1)), Dm, new SetPlayerName(1, "a\0b"), FightRefusal.Invalid);
+        Refused(S(F(1)), Dm, new SetConcentration(1, "Hex\0"), FightRefusal.Invalid);
+    }
+
+    [Fact]
     public void Hidden_and_show_all_are_set_by_the_dm()
     {
         var s = Run(S(F(1)), Dm, new SetHidden(1, true));

@@ -92,7 +92,7 @@ public sealed class EncounterDesignService(
             // A hero with no snapshot at all (never actually observed in practice — creation
             // always writes an initial snapshot) defaults to level 1 rather than being skipped,
             // so a mid-party gap can't silently shrink the party size used for XP budgeting.
-            var levels = partyHeroes.Select(h => h.LatestSnapshot?.Level ?? 1).ToList();
+            var levels = partyHeroes.Select(h => PartyRules.ClampLevel(h.LatestSnapshot?.Level ?? 1)).ToList();
 
             // An owned campaign with zero heroes is not a valid party. Left unchecked, the pure
             // math downstream (EncounterMath.PartyBudget([]) is all-zero, and Classify's >=

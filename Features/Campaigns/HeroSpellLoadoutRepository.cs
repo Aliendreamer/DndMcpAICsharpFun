@@ -104,6 +104,8 @@ public sealed class HeroSpellLoadoutRepository(IDbContextFactory<AppDbContext> d
             if (spellError is not null) return Fail(spellError);
             var row = await db.HeroSpellLoadouts.FirstOrDefaultAsync(l => l.Id == loadoutId, ct);
             if (row is null) return Fail(NotFound);
+            // Unchanged spells write nothing, and 0 rows below would read as a refusal. No Id: nothing to announce.
+            if (row.Spells.SequenceEqual(stored)) return new LoadoutResult(null, null);
             row.Spells = stored;
             var n = await db.SaveChangesAsync(ct);
             return n == 0 ? Fail(NotAllowed) : new LoadoutResult(loadoutId, null);
