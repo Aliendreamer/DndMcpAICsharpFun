@@ -26,7 +26,7 @@ services:
       - Ingestion__BooksPath=/books
       - Eval__CasesDir=/app/eval/cases
       - Eval__ReportsDir=/app/eval/reports
-      - SearXNG__Url=http://searxng:8080
+      - SearXNG__Url=http://searxng.pcc.localhost
       - McpClient__Url=http://localhost:5101/mcp
       - BookExtractor__ServiceUrl=http://book-extractor:8000
       - Postgres__Host=postgres
