@@ -81,9 +81,6 @@ public sealed class RateLimitPipelineTests(PostgresFixture pg) : IAsyncLifetime
             return next(ctx);
         });
         _app.UseDndMiddleware();
-        _app.UseWhen(
-            ctx => ctx.Request.Path.StartsWithSegments("/mcp"),
-            branch => branch.UseMiddleware<McpAuthMiddleware>());
         _app.MapGet("/page", () => "ok").RequireRateLimiting("global");
         _app.MapGet("/_blazor/{**rest}", () => "ok").RequireRateLimiting("global");
         _app.MapGet("/mcp", () => "ok").RequireRateLimiting("adminMcp");
