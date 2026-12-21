@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Threading.RateLimiting;
 
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Extensions;
 using DndMcpAICsharpFun.Features.Auth;
 
 using Microsoft.AspNetCore.Authentication;
@@ -13,13 +15,45 @@ using ModelContextProtocol.AspNetCore.Authentication;
 namespace DndMcpAICsharpFun.Features.Mcp;
 
 public sealed class McpAuthMiddleware(
-    RequestDelegate next, IOptions<McpOptions> options, McpApiKeyRepository keys, TimeProvider time, UserStatusCache status)
+    RequestDelegate next, IOptions<McpOptions> options, McpApiKeyRepository keys, TimeProvider time, UserStatusCache status,
+    IConfiguration? config = null)
 {
     private const string HeaderName = "X-Mcp-Api-Key";
     private readonly string _apiKey = options.Value.ApiKey;
 
+    // Refused requests never reach the rate limiter (it runs after this, to know the caller), so failed guesses have
+    // their own budget per address. An address that used it up is turned away before its key is looked at.
+    private readonly PartitionedRateLimiter<string> _failures = PartitionedRateLimiter.Create<string, string>(address =>
+        RateLimitPartition.GetFixedWindowLimiter(address, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = config?.GetValue<int?>("RateLimit:AdminMcpRequestsPerMinute")
+                ?? RateLimitExtensions.DefaultAdminMcpPerMinute,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
+
+    private static string Address(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    private void CountFailure(HttpContext ctx) => _failures.AttemptAcquire(Address(ctx)).Dispose();
+
+    private void Refuse(HttpContext ctx)
+    {
+        CountFailure(ctx);
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+    }
+
     public async Task InvokeAsync(HttpContext ctx)
     {
+        // Asking for 0 permits takes nothing: it only says whether any are left.
+        using (var left = _failures.AttemptAcquire(Address(ctx), 0))
+        {
+            if (!left.IsAcquired)
+            {
+                ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                return;
+            }
+        }
+
         // Auth runs on every request; identity is never cached across requests, so a revoked key stops working at once.
         // A key header always decides on its own: a bad key is 401 even when a valid bearer token rides along.
         var presented = ctx.Request.Headers.TryGetValue(HeaderName, out var key) ? key.ToString() : "";
@@ -31,7 +65,7 @@ public sealed class McpAuthMiddleware(
 
         if (presented.Length == 0)
         {
-            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            Refuse(ctx);
             return;
         }
 
@@ -49,13 +83,13 @@ public sealed class McpAuthMiddleware(
         var personal = await keys.FindActiveByPlaintextAsync(presented);
         if (personal is null)
         {
-            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            Refuse(ctx);
             return;
         }
 
         if (!await status.IsActiveAsync(personal.UserId, ctx.RequestAborted))
         {
-            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            Refuse(ctx);
             return;
         }
 
@@ -76,6 +110,7 @@ public sealed class McpAuthMiddleware(
         var sub = principal?.FindFirstValue("sub");
         if (principal is null || string.IsNullOrEmpty(sub))
         {
+            CountFailure(ctx);
             await ctx.ChallengeAsync(McpAuthenticationDefaults.AuthenticationScheme);
             return;
         }
@@ -88,7 +123,7 @@ public sealed class McpAuthMiddleware(
             ctx.RequestAborted);
         if (upsert.Status != UserStatus.Active)
         {
-            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            Refuse(ctx);
             return;
         }
         var userId = upsert.UserId;

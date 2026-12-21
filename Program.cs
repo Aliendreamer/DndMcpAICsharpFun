@@ -120,12 +120,8 @@ app.UseSerilogRequestLogging(o =>
 
 // Forwarded headers must run first so downstream middleware sees the real client IP/scheme.
 app.UseForwardedHeaders();
-// Companion UI middleware: static files, rate limiter, cookie auth, antiforgery.
+// Cookie auth, the /mcp key check, the rate limiter, authorization and antiforgery.
 app.UseDndMiddleware();
-// MCP — guard /mcp with key check, then map the MCP endpoint
-app.UseWhen(
-    ctx => ctx.Request.Path.StartsWithSegments("/mcp"),
-    branch => branch.UseMiddleware<McpAuthMiddleware>());
 // After auth: every request below runs its database work as the caller (personal MCP key or signed-in user).
 app.UseMiddleware<DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.DbSessionMiddleware>();
 // The live-update hub (/hubs): signed-in users from the app's own address only.

@@ -1,5 +1,6 @@
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Auth.ViewAs;
+using DndMcpAICsharpFun.Features.Mcp;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -22,8 +23,13 @@ internal static class AppExtensions
 
     internal static WebApplication UseDndMiddleware(this WebApplication app)
     {
-        app.UseRateLimiter();
         app.UseAuthentication();
+        // MCP callers: guard /mcp with a key or token check.
+        app.UseWhen(
+            static ctx => ctx.Request.Path.StartsWithSegments("/mcp"),
+            static branch => branch.UseMiddleware<McpAuthMiddleware>());
+        // After both sign-ins, so a known caller gets their own budget; before authorization, so refused requests count.
+        app.UseRateLimiter();
         app.UseAuthorization();
         app.UseAntiforgery();
         return app;

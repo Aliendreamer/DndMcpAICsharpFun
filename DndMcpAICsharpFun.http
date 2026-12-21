@@ -345,7 +345,9 @@ Accept: application/json
 # heroSnapshotId's campaign supplies it; optional on ask_setting_lore, search_lore, get_entity,
 # search_web, plan_downtime. Missing/invalid -> tool error result. Revoking a key applies on the very next request.
 # /mcp also carries the same generous secondary fixed-window rate limit as /admin (default 120
-# req/min per caller; RateLimit:AdminMcpRequestsPerMinute) — 429 if exceeded.
+# req/min per caller: each personal-key or bearer user has their own; RateLimit:AdminMcpRequestsPerMinute).
+# The shared Mcp:ApiKey (the app's own chat) has 1200 (RateLimit:McpServiceRequestsPerMinute). Refused
+# keys and tokens are limited per address (120). 429 if exceeded.
 #
 # The transport is stateless: there is no Mcp-Session-Id and no handshake is required. Every request
 # carries its own X-Mcp-Api-Key and is authorised on its own, so tools/list and tools/call can be sent directly.
