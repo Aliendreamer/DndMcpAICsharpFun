@@ -104,9 +104,7 @@ F4. SCORING: accept "doesn't appear in" / "does not appear in" in the not-found 
     ✅ 2026-12-20 "Beast Master Companions" is now a Rule via a new `type` override (`leftovers-dec20b`).
     Small leftovers of (1): ✅ 2026-12-20 entry search rows show their page (`leftovers-dec20b`); ✅ 2026-12-20 a new book shows in the library at once (`small-leftovers-dec20`).
 
-3. LATER — TRY THE NEW QWEN AS CHAT MODEL (owner, 2026-12-11): mistral (`ministral-3-text:8b`) stays for now; a newer
-    Qwen should fit the owner's 8 GB card. Check the exact model and size first, then compare with the full-chain eval
-    (dev-flow chat-model gate); ask the owner before the GPU run.
+3. ✅ DONE 2026-12-21 — tried `qwen3.5:9b` (q4_K_M 6.6 GB; 15% spills to CPU at 16k context; newest Qwen with a ~8B size on Ollama). Reference 67/71 in ~28 min vs ministral 65/71 in ~18; cross-check 51/53 in ~20 min vs ministral 51/53 in ~10. Same quality within noise, half the speed: ministral stays. Reports `20261221-003651`, `20261221-005700` (qwen), `20261221-010716` (ministral cross-check).
 
 4. ✅ DONE 2026-12-15 — popular flavour builds base list, builds page with admin edit, hero created from a build (archive: 2026-12-12-popular-builds, 2026-12-15-hero-from-build). Left: chat/recommend_build don't use builds.
 
