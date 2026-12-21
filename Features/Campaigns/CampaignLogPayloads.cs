@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 using DndMcpAICsharpFun.Features.Dice;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
@@ -22,7 +24,7 @@ public sealed record RollLogPayload(
 public sealed record RolledDieLog(int Size, int Face, bool Kept);
 
 /// <summary>One buff die of a table roll (Bless, Bane, Hex, Hunter's Mark) with its face; a reroll reads it to know the buffs.</summary>
-public sealed record BuffDieLog(RollBuff Buff, int Face);
+public sealed record BuffDieLog([property: JsonConverter(typeof(JsonStringEnumConverter))] RollBuff Buff, int Face);
 
 public sealed record EncounterMonsterLog(string Id, string Name, double Cr, int Xp);
 
