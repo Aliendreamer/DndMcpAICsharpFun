@@ -208,15 +208,22 @@ public sealed class QdrantEntityVectorStore(
         var total = await client.CountAsync(_collection, filter, cancellationToken: ct);
 
         var rows = new List<EntitySearchHit>();
-        if (cap > 0)
+        // Read in pages: one reply holding thousands of entity texts would pass the gRPC message limit.
+        PointId? offset = null;
+        var left = cap;
+        while (left > 0)
         {
             var page = await client.ScrollAsync(
-                _collection, filter, limit: (uint)cap, payloadSelector: true, cancellationToken: ct);
+                _collection, filter, offset: offset, limit: (uint)Math.Min(left, 1000),
+                payloadSelector: true, cancellationToken: ct);
             foreach (var p in page.Result)
             {
                 var env = ToEnvelope(p.Payload);
                 if (env is not null) rows.Add(new EntitySearchHit(env, 0f, p.Id.Uuid));
             }
+            left -= page.Result.Count;
+            offset = page.NextPageOffset;
+            if (offset is null) break;
         }
 
         return ((int)total, rows);

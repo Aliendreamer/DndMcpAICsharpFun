@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
@@ -19,7 +20,7 @@ namespace DndMcpAICsharpFun.Features.LevelUp;
 /// edition (else null); the progression table is read from the structured tables of the edition; every answer is
 /// cached (key <c>levelup:{kind}:{edition}:{class}:{level}</c>), a missing class only for five minutes.
 /// </summary>
-public sealed class ClassDataSource(
+public sealed partial class ClassDataSource(
     IEntityRetrievalService retrieval,
     IDbContextFactory<AppDbContext> dbf,
     IFusionCache cache,
@@ -30,9 +31,6 @@ public sealed class ClassDataSource(
 
     private readonly TimeSpan _missingDuration = missingDuration ?? MissingDuration;
 
-    // Two embedding searches at most (400, then 800), not four: each costs a round trip to the embedding model.
-    private const int InvocationTopK = 400;
-    private const int InvocationMaxTopK = 800;
     private static readonly JsonSerializerOptions WebOpts = new(JsonSerializerDefaults.Web);
     private static readonly JsonSerializerOptions PlainOpts = new();
 
@@ -301,30 +299,25 @@ public sealed class ClassDataSource(
             .Select(r => new CitedOption(r.Id, r.Name, r.SourceBook))];
     }
 
-    // Lore entities with fields.category "Eldritch Invocations". Retrieval cannot filter on a payload category and a
-    // set listing is capped (200) below the size of an edition's Lore, so the lore hits for the category name are
-    // fetched with a growing TopK until the count of category matches stops growing (or the search returns fewer
-    // hits than asked for, i.e. the corpus is exhausted), then filtered here.
+    // The book's own sentence for an invocation that can be taken again (2024 Agonizing Blast and others).
+    [GeneratedRegex(@"gain\s+this\s+invocation\s+more\s+than\s+once", RegexOptions.IgnoreCase)]
+    private static partial Regex RepeatableInvocation();
+
+    // Lore entities with fields.category "Eldritch Invocations", by a full structured listing (a ranked search is
+    // clamped to Retrieval:MaxTopK).
     private async Task<IReadOnlyList<CitedOption>> InvocationsAsync(string edition, CancellationToken ct)
     {
-        List<EntityDiagnosticResult> matches = [];
-        for (var topK = InvocationTopK; topK <= InvocationMaxTopK; topK *= 2)
-        {
-            var hits = await retrieval.SearchDiagnosticAsync(
-                Query(ClassSpecificOptions.InvocationCategory, EntityType.Lore, edition, topK), ct);
-            var found = hits
-                .Where(h => string.Equals(h.Edition, edition, StringComparison.OrdinalIgnoreCase)
-                    && HasCategory(h.Fields, ClassSpecificOptions.InvocationCategory))
-                .ToList();
-            var grew = found.Count > matches.Count;
-            matches = found;
-            if (hits.Count < topK || !grew) break;
-        }
+        var matches = await retrieval.ListFullAsync(
+            Query(ClassSpecificOptions.InvocationCategory, EntityType.Lore, edition, 0)
+                with { FieldsCategory = ClassSpecificOptions.InvocationCategory }, ct);
         return [.. matches
+            .Where(h => string.Equals(h.Edition, edition, StringComparison.OrdinalIgnoreCase)
+                && HasCategory(h.Fields, ClassSpecificOptions.InvocationCategory))
             .OrderBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(h => h.SourceBook, StringComparer.OrdinalIgnoreCase)
             .DistinctBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(h => new CitedOption(h.Id, h.Name, h.SourceBook))];
+            .Select(h => new CitedOption(h.Id, h.Name, h.SourceBook,
+                Repeatable: RepeatableInvocation().IsMatch(h.CanonicalText)))];
     }
 
     // Feat entities whose fields.category is the code ("O" = origin). Same growing-TopK approach as the invocations;
@@ -380,7 +373,9 @@ public sealed class ClassDataSource(
                 .Where(f => string.Equals(f.Category, "FS", StringComparison.OrdinalIgnoreCase))
                 .Select(f => f.Option)];
 
-        var codes = FightingStyleCodes((await GetClassAsync(className, edition, ct))?.Fields);
+        // The name is a class, or the subclass whose own table gives the style (College of Swords).
+        var codes = FightingStyleCodes((await GetClassAsync(className, edition, ct))?.Fields.OptionalfeatureProgression
+            ?? (await GetSubclassAsync(className, edition, ct))?.OptionalfeatureProgression);
         if (codes.Count == 0) return [];
         var hits = await NamedLoreAsync(ClassSpecificOptions.Names(ChoiceListKind.FightingStyle, edition), ed, "Fighting Style Options", ct);
         return [.. hits
@@ -390,11 +385,11 @@ public sealed class ClassDataSource(
             .DistinctBy(o => o.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary>The "FS:x" codes of a class's 5etools <c>optionalfeatureProgression</c> (e.g. "FS:F" for the Fighter).</summary>
-    internal static HashSet<string> FightingStyleCodes(ClassFields? fields)
+    /// <summary>The "FS:x" codes of a 5etools <c>optionalfeatureProgression</c> (e.g. "FS:F" for the Fighter).</summary>
+    internal static HashSet<string> FightingStyleCodes(JsonElement? optionalfeatureProgression)
     {
         var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (fields?.OptionalfeatureProgression is not { ValueKind: JsonValueKind.Array } progression) return codes;
+        if (optionalfeatureProgression is not { ValueKind: JsonValueKind.Array } progression) return codes;
         foreach (var entry in progression.EnumerateArray())
             foreach (var code in FeatureTypes(entry))
                 if (code.StartsWith("FS:", StringComparison.OrdinalIgnoreCase)) codes.Add(code);

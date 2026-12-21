@@ -16,7 +16,9 @@ public static class FieldFillAllowlist
                 // Which optional features (fighting styles: "FS:F"...) the class picks, read by the level-up engine.
                 "optionalfeatureProgression"),
             [EntityType.Subclass] = Set("subclassFeatures", "subclassTableGroups", "spellcastingAbility", "casterProgression",
-                "cantripProgression", "spellsKnownProgression"),
+                "cantripProgression", "spellsKnownProgression",
+                // Which optional features (maneuvers "MV:B", fighting styles) the subclass picks.
+                "optionalfeatureProgression"),
             [EntityType.Spell] = Set("level", "school", "range", "components", "duration", "time", "classes"),
             [EntityType.Monster] = Set("environment", "traitTags", "senseTags", "languageTags"),
             // Origin grants the hero creator reads (granted and open proficiencies, feat picks, speed, ability bonuses).
@@ -46,7 +48,7 @@ public static class FieldFillAllowlist
         "multiclassing", "primaryAbility",
         // The class table columns (Sneak Attack dice and the like), read by the hero summary.
         "classTableGroups",
-        // The fighting-style codes a class takes ("FS:F"), read by the level-up engine.
+        // The optional features a class or subclass picks ("FS:F", "MV:B"), read by the level-up engine.
         "optionalfeatureProgression");
 
     /// <summary>The only field filled onto a <c>programmatic</c> Monster: its environments, which the encounter

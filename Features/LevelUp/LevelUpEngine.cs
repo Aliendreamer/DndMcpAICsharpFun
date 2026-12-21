@@ -140,6 +140,17 @@ public sealed partial class LevelUpEngine(
         var epicBoon = edition == DndVersion.Edition2024
             && (classLevel == 19 || delta.FeaturesGained.Any(f => f.Name.Contains("Epic Boon", StringComparison.OrdinalIgnoreCase)));
 
+        // The picks the subclass's own table gives (Battle Master maneuvers), also for a subclass picked in this step.
+        // Added first, so it decides the count where a feature name would ask for the same pick.
+        var subName = !string.IsNullOrWhiteSpace(existing?.Subclass) ? existing!.Subclass : chosen;
+        foreach (var (code, count) in SubclassPicks(spellSub, classLevel))
+        {
+            if (code.StartsWith("MV:", StringComparison.OrdinalIgnoreCase))
+                AddPick("maneuvers", "Maneuvers", count, await Opts(ChoiceListKind.Maneuver));
+            else if (code.StartsWith("FS:", StringComparison.OrdinalIgnoreCase))
+                AddPick("fightingStyle", "Fighting Style", count, await Opts(ChoiceListKind.FightingStyle, 0, subName));
+        }
+
         foreach (var open in delta.OpenChoices)
         {
             switch (open.Kind)
@@ -172,7 +183,7 @@ public sealed partial class LevelUpEngine(
 
         var invocationDiff = Diff(r => r.InvocationsKnown);
         if (invocationDiff > 0)
-            Add(Make("invocations", OpenChoiceKind.ClassSpecific, "Eldritch Invocation", invocationDiff, await Opts(ChoiceListKind.Invocation)));
+            AddPick("invocations", "Eldritch Invocation", invocationDiff, await Opts(ChoiceListKind.Invocation));
 
         // 2024 Weapon Mastery: the class table's column says how many kinds are known (the new ones this level);
         // there are no weapon-property entities to cite, so the picks are typed. Without the column the pick is
@@ -262,25 +273,36 @@ public sealed partial class LevelUpEngine(
         var plan = new StepPlan(totalLevel, className, classLevel, hp, gains, choices, notes, faces);
         return new PlanContext(plan, cd, faces, informational);
 
+        // A named option the hero already has is shown as taken and refused, unless it can be taken again.
+        void AddPick(string key, string label, int count, IReadOnlyList<CitedOption> options) =>
+            Add(Make(key, OpenChoiceKind.ClassSpecific, label, count, options) with { Taken = OwnedFeats(sheet, options) });
+
         async Task AddClassSpecificAsync(string marker)
         {
             if (marker.Contains("Invocation", StringComparison.OrdinalIgnoreCase)) return; // table-driven above
             if (marker.Contains("Fighting Style", StringComparison.OrdinalIgnoreCase))
-                Add(Make("fightingStyle", OpenChoiceKind.ClassSpecific, "Fighting Style", 1, await Opts(ChoiceListKind.FightingStyle)));
+                AddPick("fightingStyle", "Fighting Style", 1, await Opts(ChoiceListKind.FightingStyle));
             else if (marker.Contains("Metamagic", StringComparison.OrdinalIgnoreCase))
             {
                 var first = ClassFeatureRefParser.Parse(cd.Fields.ClassFeatures, "classFeature")
                     .Where(f => f.Name.Contains("Metamagic", StringComparison.OrdinalIgnoreCase)).Select(f => f.Level).DefaultIfEmpty(classLevel).Min();
-                Add(Make("metamagic", OpenChoiceKind.ClassSpecific, "Metamagic", edition == DndVersion.Edition2024 || classLevel == first ? 2 : 1, await Opts(ChoiceListKind.Metamagic)));
+                AddPick("metamagic", "Metamagic", edition == DndVersion.Edition2024 || classLevel == first ? 2 : 1, await Opts(ChoiceListKind.Metamagic));
             }
             else if (marker.Contains("Maneuver", StringComparison.OrdinalIgnoreCase))
-                Add(Make("maneuvers", OpenChoiceKind.ClassSpecific, "Maneuvers", classLevel <= 3 ? 3 : 2, await Opts(ChoiceListKind.Maneuver)));
+                AddPick("maneuvers", "Maneuvers", classLevel <= 3 ? 3 : 2, await Opts(ChoiceListKind.Maneuver));
             else if (marker.Contains("Expertise", StringComparison.OrdinalIgnoreCase))
             {
                 var names = sheet.SkillProficiencies.Concat(sheet.Level == 0 ? skillFrom.Select(TitleCase) : [])
                     .Distinct(StringComparer.OrdinalIgnoreCase);
                 Add(Make("expertise", OpenChoiceKind.ClassSpecific, "Expertise", 2,
-                    [.. names.Select(n => new CitedOption(n.ToLowerInvariant(), n, "Your skill proficiencies"))]));
+                    [.. names.Select(n => new CitedOption(n.ToLowerInvariant(), n, "Your skill proficiencies"))]) with
+                {
+                    Taken =
+                    [
+                        .. sheet.Features.Where(f => f.Name.StartsWith(ExpertisePrefix, StringComparison.OrdinalIgnoreCase))
+                            .Select(f => f.Name[ExpertisePrefix.Length..]),
+                    ],
+                });
             }
         }
     }
@@ -325,23 +347,7 @@ public sealed partial class LevelUpEngine(
                 throw new ArgumentException($"{c.Label} needs {c.Count} pick(s), got {given}.");
         }
 
-        foreach (var c in plan.Choices.Where(c => c.Taken is { Count: > 0 }))
-        {
-            if (c.Key is "asi" or "epicBoon")
-            {
-                // A feat the hero already has can only be picked again when the corpus says it is repeatable.
-                if (TryParseAsi(step.Choices[c.Key], c.Key == "epicBoon", out var pickedFeat, out _, out _, out _)
-                    && pickedFeat is not null && c.Taken!.Contains(pickedFeat, StringComparer.OrdinalIgnoreCase))
-                    throw new ArgumentException($"{pickedFeat} is already on the hero and can't be taken again; pick another.");
-                continue;
-            }
-            foreach (var given in Split(step.Choices[c.Key]))
-                if (c.Taken!.Contains(given, StringComparer.OrdinalIgnoreCase))
-                    throw new ArgumentException(
-                        c.Key is "spells" or "cantrips" or MysticArcanum.ChoiceKey
-                            ? $"{given} is already known; pick another."
-                            : $"{given} is already granted by your background or species; pick another.");
-        }
+        RefuseRepeatedPicks(plan.Choices, step.Choices);
 
         var next = Clone(sheet);
         next.LevelHistory.Add(new LevelStep
@@ -361,6 +367,65 @@ public sealed partial class LevelUpEngine(
     }
 
     // ---------------------------------------------------------------- replay
+
+    /// <summary>Refuses a pick the hero already has, and the same pick twice in one answer. New answers only: a replay
+    /// keeps what was saved.</summary>
+    private void RefuseRepeatedPicks(IReadOnlyList<StepChoice> choices, IReadOnlyDictionary<string, string> answers)
+    {
+        foreach (var c in choices)
+        {
+            if (c.Key is "asi" or "epicBoon")
+            {
+                // A feat the hero already has can only be picked again when the corpus says it is repeatable.
+                if (c.Taken is not null
+                    && TryParseAsi(answers[c.Key], c.Key == "epicBoon", out var pickedFeat, out _, out _, out _)
+                    && pickedFeat is not null && c.Taken.Contains(pickedFeat, StringComparer.OrdinalIgnoreCase))
+                    throw new ArgumentException($"{pickedFeat} is already on the hero and can't be taken again; pick another.");
+                continue;
+            }
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var given in Split(answers[c.Key]))
+            {
+                if (c.Taken?.Contains(given, StringComparer.OrdinalIgnoreCase) == true)
+                    throw new ArgumentException(c.Key switch
+                    {
+                        "spells" or "cantrips" or MysticArcanum.ChoiceKey => $"{given} is already known; pick another.",
+                        "skills" or "multiclassSkills" => $"{given} is already granted by your background or species; pick another.",
+                        _ => $"{given} is already on the hero; pick another.",
+                    });
+                if (!seen.Add(given)) throw new ArgumentException($"{given} is picked twice; pick another.");
+            }
+        }
+    }
+
+    /// <summary>The new picks a subclass's <c>optionalfeatureProgression</c> gives at <paramref name="classLevel"/>, by
+    /// feature type code. The table holds the total known at each level, so the pick is the difference.</summary>
+    private static IEnumerable<(string Code, int Count)> SubclassPicks(Domain.Entities.Fields.SubclassFields? sub, int classLevel)
+    {
+        if (sub?.OptionalfeatureProgression is not { ValueKind: JsonValueKind.Array } entries) yield break;
+        foreach (var entry in entries.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("progression", out var progression)) continue;
+            var count = Total(progression, classLevel) - Total(progression, classLevel - 1);
+            if (count <= 0) continue;
+            foreach (var code in ClassDataSource.FeatureTypes(entry))
+                yield return (code, count);
+        }
+
+        // 5etools writes the totals by level as {"3": 3, "7": 5} or as one number per level.
+        static int Total(JsonElement progression, int level)
+        {
+            if (progression.ValueKind == JsonValueKind.Array)
+                return level >= 1 && level <= progression.GetArrayLength() ? progression[level - 1].GetInt32() : 0;
+            if (progression.ValueKind != JsonValueKind.Object) return 0;
+            return progression.EnumerateObject()
+                .Select(p => (Level: int.TryParse(p.Name, out var l) ? l : int.MaxValue, Value: p.Value.GetInt32()))
+                .Where(p => p.Level <= level)
+                .OrderBy(p => p.Level)
+                .Select(p => p.Value)
+                .LastOrDefault();
+        }
+    }
 
     public async Task<ReplayResult> ReplayAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct)
     {
@@ -696,6 +761,8 @@ public sealed partial class LevelUpEngine(
                 throw new ArgumentException($"{c.Label} needs {c.Count} pick(s), got {count}.");
         }
 
+        RefuseRepeatedPicks(plan.Choices, given);
+
         var w = Clone(sheet);
         var step = w.LevelHistory.First(s => s.Level == level);
         foreach (var (key, value) in given) step.Choices[key] = value;
@@ -939,7 +1006,7 @@ public sealed partial class LevelUpEngine(
                 {
                     if (!w.SkillProficiencies.Contains(s, StringComparer.OrdinalIgnoreCase))
                         dropped.Add(new DroppedChoice(level, choice.Key, s, "Expertise needs a skill the hero is proficient in"));
-                    else AddFeature(w, $"Expertise: {s}", source);
+                    else AddFeature(w, $"{ExpertisePrefix}{s}", source);
                 }
                 break;
 
@@ -983,6 +1050,7 @@ public sealed partial class LevelUpEngine(
     }
 
     internal const string WeaponMasteryPrefix = "Weapon Mastery: ";
+    private const string ExpertisePrefix = "Expertise: ";
 
     private static void AddFeature(CharacterSheet w, string name, string description)
     {

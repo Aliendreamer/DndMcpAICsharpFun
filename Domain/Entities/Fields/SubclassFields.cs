@@ -15,4 +15,6 @@ public sealed record SubclassFields(
     [property: JsonPropertyName("spellsKnownProgression")] JsonElement? SpellsKnownProgression = null,
     [property: JsonPropertyName("subclassTableGroups")] JsonElement? SubclassTableGroups = null,
     // Hand-added: {"amount": N, "per": "class"} extra hit points per level in the subclass's class (Draconic Bloodline).
-    [property: JsonPropertyName("hpPerLevel")] JsonElement? HpPerLevel = null);
+    [property: JsonPropertyName("hpPerLevel")] JsonElement? HpPerLevel = null,
+    // The optional features the subclass picks, as totals known by class level (Battle Master maneuvers "MV:B").
+    [property: JsonPropertyName("optionalfeatureProgression")] JsonElement? OptionalfeatureProgression = null);

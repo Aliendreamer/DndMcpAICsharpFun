@@ -21,6 +21,10 @@
     },
     "spellcastingAbility": { "type": ["null", "string"] },
     "casterProgression": { "type": ["null", "string"] },
+    "optionalfeatureProgression": {
+      "type": ["array", "null"],
+      "items": { "type": "object", "additionalProperties": true }
+    },
     "additionalSpells": {
       "type": ["array", "null"],
       "items": { "type": "object", "additionalProperties": true }

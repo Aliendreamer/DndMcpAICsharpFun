@@ -83,9 +83,18 @@ public sealed partial class EntityRetrievalService(
 
     public async Task<IReadOnlyList<EntityEnvelope>> ListFullAsync(EntitySearchQuery q, CancellationToken ct)
     {
-        var (_, hits) = await store.ListByFilterAsync(BuildFilters(q), FullListMaxScan, ct);
-        return [.. hits.Select(h => h.Envelope)];
+        // The category is not a payload field, so every entity of the other filters is read and matched here; an
+        // edition's Lore is far larger than the ordinary listing bound.
+        var cap = q.FieldsCategory is null ? FullListMaxScan : int.MaxValue;
+        var (_, hits) = await store.ListByFilterAsync(BuildFilters(q), cap, ct);
+        return [.. hits.Select(h => h.Envelope).Where(e => q.FieldsCategory is null || HasCategory(e.Fields, q.FieldsCategory))];
     }
+
+    private static bool HasCategory(JsonElement fields, string category) =>
+        fields.ValueKind == JsonValueKind.Object
+        && fields.TryGetProperty("category", out var c)
+        && c.ValueKind == JsonValueKind.String
+        && string.Equals(c.GetString(), category, StringComparison.OrdinalIgnoreCase);
 
     public async Task<EntitySetResult> ListAsync(EntitySearchQuery q, int cap, CancellationToken ct)
     {

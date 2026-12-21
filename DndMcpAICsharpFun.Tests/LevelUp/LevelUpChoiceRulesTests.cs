@@ -1,0 +1,149 @@
+using System.Text.Json;
+
+using AwesomeAssertions;
+
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities.Fields;
+using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.LevelUp;
+
+namespace DndMcpAICsharpFun.Tests.LevelUp;
+
+/// <summary>The class-specific picks: the ones a subclass gives by its optionalfeatureProgression, and picks the hero
+/// already has.</summary>
+public sealed class LevelUpChoiceRulesTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    // The progression as 5etools class-fighter.json has it for the Battle Master.
+    private const string BattleMaster =
+        """{"className":"Fighter","optionalfeatureProgression":[{"name":"Maneuvers","featureType":["MV:B"],"progression":{"3":3,"7":5,"10":7,"15":9}}]}""";
+
+    private static readonly IReadOnlyList<CitedOption> Maneuvers =
+        [.. new[] { "Parry", "Rally", "Riposte", "Trip Attack", "Ambush", "Brace" }.Select(n => new CitedOption(n, n, "PHB"))];
+
+    private static SubclassFields Sub(string json) => JsonSerializer.Deserialize<SubclassFields>(json)!;
+
+    private static (LevelUpEngine Engine, MulticlassEngineTests.FakeClassData Data) Engine()
+    {
+        var data = new MulticlassEngineTests.FakeClassData();
+        data.Subclasses["Battle Master"] = Sub(BattleMaster);
+        data.Options[ChoiceListKind.Subclass] = [new("sub.bm", "Battle Master", "PHB"), new("sub.champion", "Champion", "PHB")];
+        data.Options[ChoiceListKind.Maneuver] = Maneuvers;
+        return (new LevelUpEngine(data, new LevelUpPlanner()), data);
+    }
+
+    private static CharacterSheet Sheet(string cls, string subclass, int level, params string[] features)
+    {
+        var s = new CharacterSheet { Strength = 15, Dexterity = 14, Constitution = 14, Intelligence = 10, Wisdom = 10, Charisma = 16 };
+        s.SetSingleClass(cls, subclass, level);
+        s.Features = [.. features.Select(n => new CharacterFeature { Name = n, Description = "earlier" })];
+        // An imported hero levels up from a copy of its sheet, as HeroLevelUpService prepares it.
+        s.Baseline = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(s));
+        return s;
+    }
+
+    private static LevelStep Step(string cls, params (string Key, string Value)[] choices)
+    {
+        var step = new LevelStep { Class = cls };
+        foreach (var (k, v) in choices) step.Choices[k] = v;
+        return step;
+    }
+
+    [Fact]
+    public async Task BattleMaster_PickedInThisStep_AsksForThreeManeuvers()
+    {
+        var plan = await Engine().Engine.PlanStepAsync(
+            Sheet("Fighter", "", 2), "Fighter", DndVersion.Edition2014, Ct, chosenSubclass: "Battle Master");
+
+        var choice = plan.Choices.Should().ContainSingle(c => c.Key == "maneuvers").Subject;
+        choice.Count.Should().Be(3);
+        choice.Options.Should().HaveCount(6);
+    }
+
+    [Theory]
+    [InlineData(6, 2)]  // level 7: 5 known in total
+    [InlineData(9, 2)]  // level 10: 7
+    [InlineData(14, 2)] // level 15: 9
+    public async Task BattleMaster_LaterLevels_AskForTheDifference(int level, int count)
+    {
+        var plan = await Engine().Engine.PlanStepAsync(
+            Sheet("Fighter", "Battle Master", level), "Fighter", DndVersion.Edition2014, Ct);
+
+        plan.Choices.Single(c => c.Key == "maneuvers").Count.Should().Be(count);
+    }
+
+    [Fact]
+    public async Task BattleMaster_ALevelWithNoNewManeuver_AsksNothing()
+    {
+        var plan = await Engine().Engine.PlanStepAsync(
+            Sheet("Fighter", "Battle Master", 3), "Fighter", DndVersion.Edition2014, Ct);
+
+        plan.Choices.Should().NotContain(c => c.Key == "maneuvers");
+    }
+
+    [Fact]
+    public async Task ASubclassFightingStyleRow_AsksForAStyle_ListedForTheSubclass()
+    {
+        var (engine, data) = Engine();
+        data.Subclasses["College of Swords"] = Sub(
+            """{"className":"Bard","optionalfeatureProgression":[{"name":"Fighting Style","featureType":["FS:B"],"progression":{"3":1}}]}""");
+
+        var plan = await engine.PlanStepAsync(
+            Sheet("Bard", "", 2), "Bard", DndVersion.Edition2014, Ct, chosenSubclass: "College of Swords");
+
+        plan.Choices.Single(c => c.Key == "fightingStyle").Count.Should().Be(1);
+    }
+
+    private static CharacterSheet Rogue5()
+    {
+        var s = Sheet("Rogue", "Thief", 5, "Expertise: Stealth", "Expertise: Perception");
+        s.SkillProficiencies = ["Stealth", "Perception", "Acrobatics", "Insight"];
+        s.Baseline!.SkillProficiencies = [.. s.SkillProficiencies];
+        return s;
+    }
+
+    [Theory]
+    [InlineData("Stealth,Acrobatics")]  // Stealth has Expertise already
+    [InlineData("Insight,Insight")]     // the same pick twice
+    public async Task APickTheHeroAlreadyHas_IsRefused(string picks)
+    {
+        var act = () => Engine().Engine.ApplyStepAsync(Rogue5(), Step("Rogue", ("expertise", picks)), DndVersion.Edition2014, Ct);
+
+        await act.Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
+    public async Task AKnownInvocation_IsRefused_UnlessItCanBeTakenMoreThanOnce()
+    {
+        var (engine, data) = Engine();
+        data.Options[ChoiceListKind.Invocation] =
+            [new("inv.a", "Agonizing Blast", "XPHB", Repeatable: true), new("inv.d", "Devil's Sight", "XPHB"), new("inv.m", "Mask", "XPHB")];
+        var sheet = Sheet("Warlock", "", 1, "Agonizing Blast", "Devil's Sight"); // Warlock 2 gives 2 invocations (fake table)
+        var spell = ("spells", "Spell 1.1");
+
+        var refused = () => engine.ApplyStepAsync(sheet, Step("Warlock", spell, ("invocations", "Devil's Sight,Mask")), DndVersion.Edition2014, Ct);
+        await refused.Should().ThrowAsync<ArgumentException>().WithMessage("*Devil's Sight*");
+
+        var again = await engine.ApplyStepAsync(
+            sheet, Step("Warlock", spell, ("invocations", "Agonizing Blast,Mask")), DndVersion.Edition2014, Ct);
+        again.Sheet.LevelHistory.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task AnsweringAnOwedChoice_WithAPickTheHeroHas_IsRefused()
+    {
+        var sheet = new CharacterSheet
+        {
+            BaseScores = new AbilityScores(15, 14, 14, 10, 10, 10),
+            Origin = new HeroOrigin { Species = "Human", Background = "Soldier" },
+        };
+        sheet.LevelHistory.Add(new LevelStep { Level = 1, Class = "Rogue", Choices = { ["skills"] = "Stealth,Perception,Acrobatics,Insight", ["expertise"] = "Stealth,Perception" } });
+        for (var level = 2; level <= 6; level++) sheet.LevelHistory.Add(new LevelStep { Level = level, Class = "Rogue" });
+
+        var act = () => Engine().Engine.AnswerStepAsync(
+            sheet, 6, new Dictionary<string, string> { ["expertise"] = "Stealth,Insight" }, DndVersion.Edition2014, Ct);
+
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*Stealth*");
+    }
+}

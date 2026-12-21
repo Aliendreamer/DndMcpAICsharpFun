@@ -415,6 +415,13 @@ public sealed class EntityFieldFillServiceTests : IDisposable
     }
 
     [Fact]
+    public void FieldFillAllowlist_Subclass_CoversTheOptionalFeaturePicks_ForProgrammaticToo()
+    {
+        Assert.Contains("optionalfeatureProgression", FieldFillAllowlist.For(EntityType.Subclass)!);
+        Assert.Contains("optionalfeatureProgression", FieldFillAllowlist.ForProgrammatic(EntityType.Subclass)!);
+    }
+
+    [Fact]
     public void FieldFillAllowlist_Monster_ProgrammaticGetsOnlyEnvironment()
     {
         Assert.Equal(new[] { "environment" }, FieldFillAllowlist.ForProgrammatic(EntityType.Monster)!.ToArray());

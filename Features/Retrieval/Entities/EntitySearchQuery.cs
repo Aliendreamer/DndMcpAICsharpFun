@@ -20,6 +20,8 @@ public sealed record EntitySearchQuery(
     bool? BasicRules2024 = null,
     // spell-class-join: restrict to spells this class can cast (resolved via SpellClassIndex).
     string? CastableByClass = null,
+    // Restrict a full listing (ListFullAsync) to entities whose fields.category is this; not a payload field.
+    string? FieldsCategory = null,
     // race-ability-filter: restrict to races that boost this ability (fixed or choosable).
     string? AbilityBonus = null,
     // race-damage-defense-filter: restrict to races that resist / are immune to a damage type.

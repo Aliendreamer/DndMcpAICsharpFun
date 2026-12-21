@@ -51,8 +51,14 @@ public sealed class MulticlassEngineTests
         public Task<ClassData?> GetClassAsync(string className, DndVersion edition, CancellationToken ct) =>
             Task.FromResult(_classes.GetValueOrDefault((className, edition)));
 
+        /// <summary>Subclasses on file, by name; empty = none.</summary>
+        public Dictionary<string, SubclassFields> Subclasses { get; } = [];
+
+        /// <summary>Option lists that replace the built-in ones of a kind.</summary>
+        public Dictionary<ChoiceListKind, IReadOnlyList<CitedOption>> Options { get; } = [];
+
         public Task<SubclassFields?> GetSubclassAsync(string subclass, DndVersion edition, CancellationToken ct) =>
-            Task.FromResult<SubclassFields?>(null);
+            Task.FromResult(Subclasses.GetValueOrDefault(subclass));
 
         /// <summary>The books' hand-added hpPerLevel fields, by (type, name); empty = none on file.</summary>
         public Dictionary<(DndMcpAICsharpFun.Domain.Entities.EntityType, string), HpPerLevel> HpBonuses { get; } = [];
@@ -88,7 +94,7 @@ public sealed class MulticlassEngineTests
                 ChoiceListKind.Spell => [.. Enumerable.Range(1, 4).Select(i => new CitedOption($"s{spellLevel}-{i}", $"Spell {spellLevel}.{i}", "PHB"))],
                 _ => [],
             };
-            return Task.FromResult(list);
+            return Task.FromResult(Options.GetValueOrDefault(kind) ?? list);
         }
     }
 

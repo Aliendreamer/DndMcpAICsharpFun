@@ -23,6 +23,9 @@ namespace DndMcpAICsharpFun.Tests.LevelUp;
 internal sealed class FakeLevelUpRetrieval : IEntityRetrievalService
 {
     public List<EntityDiagnosticResult> Entities { get; } = [];
+    private const int MaxTopK = 20;
+    /// <summary>The canonical text of an entity, by id; empty when none was given.</summary>
+    public Dictionary<string, string> Texts { get; } = [];
     /// <summary>Every read of the store so far, embedding searches and payload listings alike.</summary>
     public int DiagnosticCalls => _diagnosticCalls;
     /// <summary>Embedding (ranked) searches so far.</summary>
@@ -58,7 +61,7 @@ internal sealed class FakeLevelUpRetrieval : IEntityRetrievalService
         Interlocked.Increment(ref _listCalls);
         if (Throw) throw new InvalidOperationException("retrieval down");
         return Task.FromResult<IReadOnlyList<EntityEnvelope>>([.. Matching(query).Select(e => new EntityEnvelope(
-            e.Id, e.Type, e.Name, e.SourceBook, e.Edition, 1, new FirstAppearance(e.SourceBook, e.Edition, 1), [], [], "", e.Fields))]);
+            e.Id, e.Type, e.Name, e.SourceBook, e.Edition, 1, new FirstAppearance(e.SourceBook, e.Edition, 1), [], [], Texts.GetValueOrDefault(e.Id, ""), e.Fields))]);
     }
 
     private int _listCalls;
@@ -72,7 +75,8 @@ internal sealed class FakeLevelUpRetrieval : IEntityRetrievalService
         Interlocked.Increment(ref _diagnosticCalls);
         if (Throw) throw new InvalidOperationException("retrieval down");
         IList<EntityDiagnosticResult> hits = [.. Entities.Where(e =>
-            (query.Type is null || e.Type == query.Type) && (query.Edition is null || e.Edition == query.Edition)).Take(query.TopK)];
+            (query.Type is null || e.Type == query.Type) && (query.Edition is null || e.Edition == query.Edition))
+            .Take(Math.Min(query.TopK, MaxTopK))]; // the real service clamps a ranked search to Retrieval:MaxTopK
         return Task.FromResult(hits);
     }
 }
@@ -234,6 +238,37 @@ public sealed class ClassDataSourceTests(PostgresFixture pg) : IAsyncLifetime
         await source.OptionsAsync(ChoiceListKind.EpicBoon, "Fighter", 0, DndVersion.Edition2024, ct);
 
         fake.DiagnosticCalls.Should().Be(warmed);
+    }
+
+    [Fact]
+    public async Task Invocations_AreAllOffered_PastTheSearchClamp()
+    {
+        var fake = new FakeLevelUpRetrieval();
+        for (var i = 1; i <= 40; i++)
+            fake.Add(EntityType.Lore, $"Invocation {i:00}", "Edition2014", """{"category":"Eldritch Invocations"}""");
+        fake.Add(EntityType.Lore, "Some Other Lore", "Edition2014", """{"category":"Adventure Types"}""");
+
+        var options = await Source(fake).OptionsAsync(
+            ChoiceListKind.Invocation, "Warlock", 0, DndVersion.Edition2014, TestContext.Current.CancellationToken);
+
+        options.Should().HaveCount(40);
+        fake.EmbeddingCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AnInvocationWhoseTextSaysSo_IsRepeatable()
+    {
+        var fake = new FakeLevelUpRetrieval();
+        fake.Add(EntityType.Lore, "Agonizing Blast", "Edition2024", """{"category":"Eldritch Invocations"}""", "XPHB");
+        fake.Add(EntityType.Lore, "Devil's Sight", "Edition2024", """{"category":"Eldritch Invocations"}""", "XPHB");
+        // As books/canonical/phb24.json prints it.
+        fake.Texts["xphb.lore.agonizing-blast"] = "Repeatable. You can gain this invocation more than once.";
+
+        var options = await Source(fake).OptionsAsync(
+            ChoiceListKind.Invocation, "Warlock", 0, DndVersion.Edition2024, TestContext.Current.CancellationToken);
+
+        options.Single(o => o.Name == "Agonizing Blast").Repeatable.Should().BeTrue();
+        options.Single(o => o.Name == "Devil's Sight").Repeatable.Should().BeFalse();
     }
 
     [Fact]
