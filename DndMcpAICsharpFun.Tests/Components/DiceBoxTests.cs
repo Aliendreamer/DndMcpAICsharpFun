@@ -251,4 +251,60 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
 
         box.WaitForAssertion(() => IsTicked(box, RollBuff.Hex).Should().BeTrue(), TimeSpan.FromSeconds(10));
     }
+
+    private async Task<(FightHarness Fight, IRenderedComponent<DiceBox> Box)> OpenScratchAsync()
+    {
+        // The user has a hero in a campaign and a second one in another; the box lists both, no campaign is involved.
+        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await HeroAsync(pg, campaign, PlayerId, "Mira", DuelistSheet());
+        var other = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await HeroAsync(pg, other, PlayerId, "Tolk", PlainSheet());
+        var weapons = Weapons();
+        var fight = _fight = await FightHarness.StartAsync(pg, campaign, random: new ScriptedRandom(4, 9), weapons: weapons);
+
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ctx.Services.AddLogging();
+        _ctx.Services.AddSingleton(new HeroRepository(new TestDb(pg), TimeProvider.System, pg.Gate));
+        _ctx.Services.AddSingleton(weapons);
+        _ctx.Services.AddSingleton(fight.Rolls);
+
+        var box = _ctx.Render<DiceBox>(p => p
+            .Add(c => c.Mode, DiceBoxMode.Scratch)
+            .Add(c => c.UserId, PlayerId)
+            .Add(c => c.CanRoll, true)
+            .Add(c => c.Edition, DndVersion.Edition2014));
+        box.WaitForAssertion(() => box.FindAll("select option").Should().Contain(o => o.TextContent.Trim() == $"{Longsword} damage"), TimeSpan.FromSeconds(10));
+        return (fight, box);
+    }
+
+    [Fact]
+    public async Task The_scratchpad_box_lists_the_users_own_heroes_and_the_edition()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (_, box) = await OpenScratchAsync();
+
+        var labels = box.FindAll("select option").Select(o => o.TextContent.Trim()).ToList();
+        labels.Should().Contain(l => l.StartsWith("Mira")).And.Contain(l => l.StartsWith("Tolk")).And.Contain("2014").And.Contain("2024");
+    }
+
+    [Fact]
+    public async Task A_scratchpad_roll_shows_in_the_history_and_is_neither_saved_nor_announced()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (fight, box) = await OpenScratchAsync();
+        fight.Announcer.Clear();
+        box.Find("button[aria-label^='Add one d20']").Click();
+
+        box.Find("button.dice-roll").Click();
+
+        box.WaitForAssertion(() => box.Find(".dice-total").TextContent.Should().Be("4"), TimeSpan.FromSeconds(10));
+        box.FindAll("li.dice-history-item").Should().HaveCount(1);
+        (await fight.ExecuteScalarAsync("SELECT count(*) FROM \"CampaignLogEntries\"")).Should().Be(0);
+        fight.Announcer.Items.Should().BeEmpty();
+
+        // The newest roll can be rolled again with fresh server faces; it replaces that roll.
+        box.Find("button.dice-history-btn").Click();
+        box.WaitForAssertion(() => box.Find(".dice-total").TextContent.Should().Be("9"), TimeSpan.FromSeconds(10));
+        box.FindAll("li.dice-history-item").Should().HaveCount(1);
+    }
 }

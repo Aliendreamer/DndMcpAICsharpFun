@@ -4,6 +4,8 @@
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
+@using DndMcpAICsharpFun.CompanionUI.Live
+@inject ScratchEditionMemory Memory
 @attribute [Authorize]
 
 <PageTitle>Scratchpad</PageTitle>
@@ -12,12 +14,12 @@
 <div class="scratch-page">
     <div class="scratch-head">
         <h1>Scratchpad</h1>
-        <p class="muted">Quick dice and encounter math — nothing here is saved to a campaign.</p>
+        <p class="muted">Quick rolls and encounter math — nothing here is saved.</p>
     </div>
 
     <div class="scratch-layout">
         <section class="scratch-card">
-            <DiceRollerPanel CampaignId="0" UserId="_userId" />
+            <DiceBox Mode="DiceBoxMode.Scratch" UserId="_userId" CanRoll="true" Edition="Memory.Edition" EditionChanged="e => Memory.Edition = e" />
         </section>
 
         <section class="scratch-card">

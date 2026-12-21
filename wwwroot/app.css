@@ -1510,7 +1510,7 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     grid-template-columns: 5rem minmax(0, 1fr) 6rem minmax(0, 2fr) auto;
 }
 
-/* surface: table (CampaignTable.razor + DiceRollerPanel/EncounterPanel/InitiativeTracker/CampaignLog) and Scratchpad (Scratch.razor) */
+/* surface: table (CampaignTable.razor + EncounterPanel/InitiativeTracker/CampaignLog) and Scratchpad (Scratch.razor) */
 
 /* two pages that fill .main-content: the window never scrolls, only the inner lists do */
 .campaign-table, .scratch-page {
@@ -1535,6 +1535,14 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     font-size: var(--fs-sm); color: var(--muted);
 }
 .enc-field input, .enc-field select { width: 100%; min-width: 0; min-height: 40px; }
+/* scratchpad: a number is a few digits, never a full row; selects take their content's width */
+.scratch-card .enc-field input[type=number] { width: 100%; max-width: 7rem; }
+.scratch-card .enc-field select { width: auto; max-width: 100%; }
+.scratch-card .encounter-party .enc-field { flex: 0 0 auto; }
+.scratch-card .encounter-controls .enc-field { flex: 0 1 auto; }
+.scratch-card .encounter-controls .enc-field-wide { flex: 1 1 12rem; }
+.dice-section .dice-edition { flex: 0 0 auto; }
+.dice-section .dice-edition select { width: auto; max-width: 100%; }
 
 /* ---- layout: fight on the left, tabbed tools on the right ---- */
 .table-layout {
@@ -1568,13 +1576,8 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 }
 
 /* ---- Dice panel ---- */
-.dice-roller-panel, .encounter-panel, .campaign-log { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.encounter-panel, .campaign-log { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
 
-.dice-result-latest {
-    display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-height: 64px;
-    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md);
-    padding: var(--s2) var(--s4);
-}
 .dice-total {
     font-family: var(--font-data); font-size: var(--fs-2xl); font-weight: 600; line-height: 1.1; color: var(--ember);
     text-shadow: 0 0 24px rgba(232,182,90,.55);
@@ -1582,46 +1585,12 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .dice-breakdown { font-family: var(--font-data); color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .dice-idle { color: var(--muted); font-size: var(--fs-md); }
 
-.dice-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
-.dice-die-btn {
-    display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0;
-    font-family: var(--font-data); font-size: var(--fs-lg); font-weight: 600; color: var(--text);
-    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer;
-    transition: filter .12s ease, border-color .12s ease;
-}
-.dice-die-btn:hover { border-color: var(--arcane); filter: brightness(1.12); }
-
-.dice-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2); }
-.dice-step-btn, .dice-adv-btn, .dice-typed-roll {
-    display: inline-flex; align-items: center; justify-content: center; min-height: 40px;
-    font-size: var(--fs-sm); font-weight: 600; color: var(--text); cursor: pointer;
-    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md);
-}
-.dice-step-btn { width: 40px; padding: 0; }
-.dice-adv-btn { padding: 0 var(--s4); }
-.dice-adv-btn.active { background: var(--arcane); border-color: var(--arcane); color: #0E1018; }
-.dice-step-btn:disabled, .dice-adv-btn:disabled { opacity: .4; cursor: not-allowed; }
-.dice-typed-roll { padding: 0 var(--s4); background: var(--ember); border-color: transparent; color: #221803; }
-.dice-count-value { font-family: var(--font-data); font-size: var(--fs-sm); color: var(--muted); min-width: 56px; text-align: center; line-height: 40px; }
-
 .dice-field {
     display: flex; flex-direction: column; gap: var(--s1); flex: 1 1 120px; min-width: 0;
     font-size: var(--fs-sm); color: var(--muted);
 }
 .dice-field input { width: 100%; min-width: 0; min-height: 40px; font-family: var(--font-data); }
 .dice-field input[type=text] { font-family: var(--font-body); }
-.dice-label-select { width: 100%; min-width: 0; min-height: 40px; }
-
-.dice-typed { color: var(--arcane); font-size: var(--fs-sm); }
-.dice-typed > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
-.dice-typed-row { display: flex; gap: var(--s2); margin-top: var(--s2); }
-.dice-typed-input { flex: 1 1 0; min-width: 0; min-height: 40px; font-family: var(--font-data); }
-
-.dice-recent-list {
-    list-style: none; display: flex; flex-direction: column; gap: var(--s1);
-    color: var(--muted); font-size: var(--fs-xs); font-family: var(--font-data);
-}
-.dice-recent-list > li { overflow-wrap: anywhere; }
 
 /* ---- Encounter panel ---- */
 .encounter-party, .encounter-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3); }

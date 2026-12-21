@@ -18,6 +18,9 @@ public sealed record RollRequest(IReadOnlyDictionary<int, int> Counts, RollMode 
 
 public sealed record RollOutcome(RollRefusal Refusal, long? EntryId);
 
+/// <summary>A roll made off the table: kept nowhere, so it has no id.</summary>
+public sealed record UnsavedRollOutcome(RollRefusal Refusal, CampaignLogEntry? Entry);
+
 /// <summary>The table's rolls as the reader may see them; <paramref name="RerollAllowedFor"/> holds the entries with an unused allowance.</summary>
 public sealed record TableRolls(
     IReadOnlyList<CampaignLogEntry> History, IReadOnlySet<long> RerollAllowedFor, IReadOnlySet<long> AllowableIds);
@@ -76,6 +79,60 @@ public sealed class RollService(
         var reply = await AskAsync<RollReply>(
             new RollDice(campaignId, new FightCaller(userId, info.Role), pool, payload, prepared.Label, deadline, buffs), deadline);
         return new RollOutcome(reply.Refusal, reply.EntryId);
+    }
+
+
+    /// <summary>
+    /// A roll off the table (the scratchpad): the caller's own hero (any campaign or none) or a free roll, bonuses by
+    /// <paramref name="edition"/>. The faces come from the server's random source; nothing is saved, no actor is asked and
+    /// nothing is announced. The entry returned is only for the page to show; its id is 0 and it exists nowhere else.
+    /// </summary>
+    public async Task<UnsavedRollOutcome> RollUnsavedAsync(long userId, RollRequest request, DndVersion edition, bool rerolled = false)
+    {
+        var purpose = request.Purpose;
+        if (purpose.Name is { Length: > MaxPurposeLength } || purpose.Kind == RollPurposeKind.Dm) return new(RollRefusal.Invalid, null);
+
+        Prepared prepared;
+        Hero? hero = null;
+        if (request.HeroId is not { } heroId)
+        {
+            if (purpose.Kind != RollPurposeKind.Free) return new(RollRefusal.Invalid, null);
+            prepared = new Prepared(RollRefusal.None, 0, (await users.GetAsync(userId, CancellationToken.None))?.Username, null, FreeRollLabel);
+        }
+        else
+        {
+            hero = (await heroes.GetAllByUserAsync(userId)).Select(h => h.Hero).FirstOrDefault(h => h.Id == heroId && h.UserId == userId);
+            if (hero is null) return new(RollRefusal.NotYourHero, null);
+            if (purpose.Kind == RollPurposeKind.Free) prepared = new Prepared(RollRefusal.None, 0, hero.Name, null, FreeRollLabel);
+            else if (!RollBonuses.HasKnownName(purpose)) return new(RollRefusal.Invalid, null);
+            else
+            {
+                var text = PurposeText(purpose);
+                prepared = new Prepared(RollRefusal.None, await BonusAsync(hero, edition, null, purpose, request.OneWeaponInHand), hero.Name, text, text);
+            }
+        }
+
+        if (!DicePool.TryCreate(request.Counts, request.Mode, prepared.Bonus ?? 0, out var pool, out _))
+            return new(RollRefusal.Invalid, null);
+
+        var buffs = hero is not null ? RollBuffs.Applicable(request.Buffs, purpose.Kind) : [];
+        var payload = new RollLogPayload(
+            string.Empty, string.Empty, 0, [], [], request.Mode.ToString(),
+            Roller: prepared.Roller, Purpose: prepared.Purpose, BonusUnknown: prepared.Bonus is null, HeroId: request.HeroId);
+
+        PoolResult result;
+        using (var scope = scopes.CreateScope())
+            result = scope.ServiceProvider.GetRequiredService<DiceRoller>().Roll(pool, buffs);
+
+        var entry = new CampaignLogEntry
+        {
+            UserId = userId,
+            Kind = CampaignLogKind.Roll,
+            Label = prepared.Label,
+            CreatedAt = clock.GetUtcNow().UtcDateTime,
+            PayloadJson = System.Text.Json.JsonSerializer.Serialize(CampaignLogRepository.PayloadWithResult(payload, result, rerolled)),
+        };
+        return new UnsavedRollOutcome(RollRefusal.None, entry);
     }
 
     /// <summary>The DM lets the player reroll their latest roll once. Owner and Co-DM only.</summary>
@@ -155,7 +212,7 @@ public sealed class RollService(
         if (!RollBonuses.HasKnownName(purpose)) return Fail(RollRefusal.Invalid); // only the DM writes free text
 
         var text = PurposeText(purpose);
-        var bonus = await BonusAsync(hero, info, purpose, request.OneWeaponInHand);
+        var bonus = await BonusAsync(hero, info.Edition, info, purpose, request.OneWeaponInHand);
         return new Prepared(RollRefusal.None, bonus, hero.Name, text, text);
     }
 
@@ -181,11 +238,11 @@ public sealed class RollService(
         }
     }
 
-    private async Task<int?> BonusAsync(Hero hero, CampaignAccessInfo info, RollPurpose purpose, bool? oneWeaponInHand)
+    // info is null off the table (the scratchpad): there is no campaign, so no paladin's aura covers the hero.
+    private async Task<int?> BonusAsync(Hero hero, DndVersion edition, CampaignAccessInfo? info, RollPurpose purpose, bool? oneWeaponInHand)
     {
-        var edition = info.Edition;
         if (hero.LatestSnapshot?.Sheet is not { } sheet) return null;
-        var aura = purpose.Kind == RollPurposeKind.Save ? await AuraAsync(info, hero.UserId, hero) : null;
+        var aura = purpose.Kind == RollPurposeKind.Save && info is not null ? await AuraAsync(info, hero.UserId, hero) : null;
 
         WeaponInfo? weapon = null;
         if (purpose.Kind is RollPurposeKind.WeaponAttack or RollPurposeKind.WeaponDamage)

@@ -40,6 +40,17 @@
 
     @if (CanRoll)
     {
+        @if (Mode == DiceBoxMode.Scratch)
+        {
+            <label class="dice-field dice-edition">
+                Rules
+                <select @onchange="OnEditionAsync">
+                    <option value="@DndVersion.Edition2014" selected="@(Edition != DndVersion.Edition2024)">2014</option>
+                    <option value="@DndVersion.Edition2024" selected="@(Edition == DndVersion.Edition2024)">2024</option>
+                </select>
+            </label>
+        }
+
         <div class="dice-picker" role="group" aria-label="Pick dice">
             @foreach (var size in DiceExpression.Dice)
             {
@@ -62,7 +73,7 @@
                     disabled="@(!_state.Picker.CanUseMode)" @onclick="() => _state.Picker.SetMode(_state.Picker.Mode == RollMode.Disadvantage ? RollMode.Normal : RollMode.Disadvantage)">Disadvantage</button>
         </div>
 
-        @if (DiceBoxRules.IsDm(Role))
+        @if (DiceBoxRules.IsDm(Role) && Mode == DiceBoxMode.Table)
         {
             <label class="dice-field">
                 For (shown as DM)
@@ -79,14 +90,14 @@
                     <select @onchange="OnHero">
                         @foreach (var hero in _heroes)
                         {
-                            <option value="@hero.Id" selected="@(hero.Id == _state.Picker.HeroId)">@hero.Name</option>
+                            <option value="@hero.Id" selected="@(hero.Id == _state.Picker.HeroId)">@HeroLabel(hero)</option>
                         }
                     </select>
                 </label>
             }
             else if (_heroes.Count == 1)
             {
-                <p class="dice-hero">Rolling for @_heroes[0].Name</p>
+                <p class="dice-hero">Rolling for @HeroLabel(_heroes[0])</p>
             }
             <label class="dice-field">
                 For
@@ -137,16 +148,16 @@
             var line = DiceBoxRules.HistoryLine(e);
             <li @key="e.Id" class="dice-history-item">
                 <span class="dice-history-text">@line</span>
-                @if (_state.Allowed.Contains(e.Id))
+                @if (Mode == DiceBoxMode.Table && _state.Allowed.Contains(e.Id))
                 {
                     <span class="dice-allowed">reroll allowed</span>
                 }
-                @if (DiceBoxRules.CanAllow(Role, e, _state.AllowableIds, _state.Allowed))
+                @if (Mode == DiceBoxMode.Table && DiceBoxRules.CanAllow(Role, e, _state.AllowableIds, _state.Allowed))
                 {
                     <button type="button" class="dice-history-btn" aria-label="@(DiceBoxRules.AllowRerollText): @line" disabled="@_busy"
                             @onclick="() => AllowAsync(e.Id)">@DiceBoxRules.AllowRerollText</button>
                 }
-                @if (CanRoll && DiceBoxRules.CanReroll(UserId, e, _state.Allowed))
+                @if (CanRoll && (Mode == DiceBoxMode.Scratch ? ReferenceEquals(e, _state.Newest) && _lastRequest is not null : DiceBoxRules.CanReroll(UserId, e, _state.Allowed)))
                 {
                     <button type="button" class="dice-history-btn" aria-label="@(DiceBoxRules.RerollText): @line" disabled="@_busy"
                             @onclick="() => RerollAsync(e.Id)">@DiceBoxRules.RerollText</button>
@@ -179,14 +190,26 @@
     // A new key makes the count inputs new elements, so a typed value the clamp changed is shown as the count that stands.
     private int _countEpoch;
 
+    private const int ScratchHistoryCap = 20;
+    private readonly List<CampaignLogEntry> _local = [];
+    private RollRequest? _lastRequest;
+    private Dictionary<long, string> _campaignNames = [];
+
+    private string HeroLabel(Hero hero) =>
+        Mode == DiceBoxMode.Scratch && _campaignNames.TryGetValue(hero.Id, out var campaign) ? $"{hero.Name} ({campaign})" : hero.Name;
+
     private static readonly IReadOnlyList<RollPurpose> FreeOnly = [new RollPurpose(RollPurposeKind.Free, null)];
 
-    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    /// <summary>Table: the campaign's shared box. Scratch: the user's own heroes, rolls kept only in this page, nothing saved.</summary>
+    [Parameter] public DiceBoxMode Mode { get; set; }
+    [Parameter] public long CampaignId { get; set; }
     [Parameter, EditorRequired] public long UserId { get; set; }
     [Parameter] public CampaignRole? Role { get; set; }
     /// <summary>Owner, Co-DM and Player have the picker; a Viewer sees the box and the history only.</summary>
     [Parameter] public bool CanRoll { get; set; }
     [Parameter] public DndVersion Edition { get; set; }
+    /// <summary>Scratch mode: the user picked another rules edition.</summary>
+    [Parameter] public EventCallback<DndVersion> EditionChanged { get; set; }
     /// <summary>The newest roll changed (also on the first read); the table page shows its total on the Dice tab.</summary>
     [Parameter] public EventCallback<CampaignLogEntry?> OnNewest { get; set; }
 
@@ -256,6 +279,11 @@
 
     private async Task LoadRollsAsync()
     {
+        if (Mode == DiceBoxMode.Scratch)
+        {
+            await ShowAsync(_state.ApplyLocal(_local));
+            return;
+        }
         TableRolls? rolls;
         try
         {
@@ -277,7 +305,11 @@
             _message ??= UnreachableText;
             return;
         }
-        var animate = _state.ApplyReload(rolls);
+        await ShowAsync(_state.ApplyReload(rolls));
+    }
+
+    private async Task ShowAsync(bool animate)
+    {
         var signature = _state.Newest is { } n ? DiceBoxRules.Signature(n) : null;
         if (signature != _drawnSignature)
         {
@@ -296,11 +328,21 @@
         _heroes = [];
         _choices = [];
         _sheets = [];
-        if (!CanRoll || DiceBoxRules.IsDm(Role)) return;
+        _campaignNames = [];
+        if (!CanRoll || Mode == DiceBoxMode.Table && DiceBoxRules.IsDm(Role)) return;
 
         try
         {
-            _heroes = (await HeroRepo.GetByCampaignAsync(CampaignId, UserId)).Where(h => h.UserId == UserId).ToList();
+            if (Mode == DiceBoxMode.Scratch)
+            {
+                var own = (await HeroRepo.GetAllByUserAsync(UserId)).Where(h => h.Hero.UserId == UserId).ToList();
+                _heroes = [.. own.Select(h => h.Hero)];
+                _campaignNames = own.Where(h => h.CampaignName is not null).ToDictionary(h => h.Hero.Id, h => h.CampaignName!);
+            }
+            else
+            {
+                _heroes = (await HeroRepo.GetByCampaignAsync(CampaignId, UserId)).Where(h => h.UserId == UserId).ToList();
+            }
             foreach (var hero in _heroes)
             {
                 if (hero.LatestSnapshot?.Sheet is not { } sheet)
@@ -347,11 +389,37 @@
 
     private Task RollAsync() => RunAsync(async () =>
     {
+        if (Mode == DiceBoxMode.Scratch) return await RollLocalAsync(_state.Picker.ToRequest(false, AsksDueling), reroll: false);
         var outcome = await Rolls.RollAsync(CampaignId, UserId, _state.Picker.ToRequest(DiceBoxRules.IsDm(Role), AsksDueling));
         return outcome.Refusal;
     });
 
-    private Task RerollAsync(long entryId) => RunAsync(async () => (await Rolls.RerollAsync(CampaignId, UserId, entryId)).Refusal);
+    private Task RerollAsync(long entryId) => RunAsync(async () =>
+        Mode == DiceBoxMode.Scratch && _lastRequest is { } again
+            ? await RollLocalAsync(again, reroll: true)
+            : (await Rolls.RerollAsync(CampaignId, UserId, entryId)).Refusal);
+
+    // The scratchpad's roll: the server rolls the faces, the page keeps the result (newest first) and nothing else.
+    private async Task<RollRefusal> RollLocalAsync(RollRequest request, bool reroll)
+    {
+        var outcome = await Rolls.RollUnsavedAsync(UserId, request, Edition, reroll);
+        if (outcome.Entry is not { } entry) return outcome.Refusal;
+        if (reroll && _local.Count > 0) _local[0] = entry;
+        else _local.Insert(0, entry);
+        if (_local.Count > ScratchHistoryCap) _local.RemoveRange(ScratchHistoryCap, _local.Count - ScratchHistoryCap);
+        _lastRequest = request;
+        return RollRefusal.None;
+    }
+
+    private async Task OnEditionAsync(ChangeEventArgs e)
+    {
+        var edition = e.Value?.ToString() == nameof(DndVersion.Edition2024) ? DndVersion.Edition2024 : DndVersion.Edition2014;
+        if (edition == Edition) return;
+        Edition = edition;
+        _paramKey = (Role, CanRoll, Edition);
+        await LoadHeroesAsync();
+        await EditionChanged.InvokeAsync(edition);
+    }
 
     private Task AllowAsync(long entryId) => RunAsync(() => Rolls.AllowRerollAsync(CampaignId, UserId, entryId));
 

@@ -40,7 +40,7 @@ public sealed class CampaignLogRepository(
             Label = label,
             Hidden = false,
             CreatedAt = time.GetUtcNow().UtcDateTime,
-            PayloadJson = JsonSerializer.Serialize(WithResult(payload, result, rerolled: false)),
+            PayloadJson = JsonSerializer.Serialize(PayloadWithResult(payload, result, rerolled: false)),
         };
         db.CampaignLogEntries.Add(entry);
         await db.SaveChangesAsync();
@@ -53,7 +53,7 @@ public sealed class CampaignLogRepository(
     {
         using var _ = SystemMode();
         await using var db = await dbf.CreateDbContextAsync();
-        var json = JsonSerializer.Serialize(WithResult(payload, result, rerolled: true));
+        var json = JsonSerializer.Serialize(PayloadWithResult(payload, result, rerolled: true));
         var changed = await db.CampaignLogEntries
             .Where(x => x.Id == entryId && x.CampaignId == campaignId && x.Kind == CampaignLogKind.Roll)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.PayloadJson, json));
@@ -81,7 +81,7 @@ public sealed class CampaignLogRepository(
 
     /// <summary>The payload with the dice, bonus and total of <paramref name="result"/>, and the old fields filled so
     /// readers that know only those keep working.</summary>
-    private static RollLogPayload WithResult(RollLogPayload payload, PoolResult result, bool rerolled)
+    public static RollLogPayload PayloadWithResult(RollLogPayload payload, PoolResult result, bool rerolled)
     {
         var bonus = result.Bonus switch { 0 => string.Empty, > 0 => $"+{result.Bonus}", _ => result.Bonus.ToString() };
         var parts = result.Pool.Counts
