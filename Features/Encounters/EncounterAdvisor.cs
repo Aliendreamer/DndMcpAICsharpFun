@@ -18,7 +18,8 @@ public sealed record AdvisorContext(
     Difficulty Target,
     IReadOnlyList<EncounterMonster> Monsters,
     LiveRating Rating,
-    IReadOnlyList<string>? PartyDetails = null);
+    IReadOnlyList<string>? PartyDetails = null,
+    FightEstimate? Estimate = null);
 
 /// <summary>A comment, or the reason there is none.</summary>
 public sealed record AdvisorComment(string? Text, string? Error);
@@ -47,7 +48,7 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
 
     internal const string CommentSystem =
         "You advise a D&D dungeon master on one encounter. Use only the numbers you are given; never calculate XP or difficulty yourself. " +
-        "Write 2 to 4 plain sentences about tactics, how the encounter fits the party's level, their armor class, hit points, weapon attacks and spell save DCs, any buffs or concentration, and the theme or environment. No lists, no markdown.";
+        "Write 2 to 4 plain sentences about tactics, how the encounter fits the party's level, their armor class, hit points, weapon attacks and spell save DCs, any buffs or concentration, the fight estimate when given, and the theme or environment. No lists, no markdown.";
 
     internal const string SuggestSystem =
         "You advise a D&D dungeon master on one encounter. Propose 2 or 3 different changes to the monster list that fit the request. " +
@@ -139,6 +140,7 @@ public sealed partial class EncounterAdvisor(IChatClient chat, ILogger<Encounter
         sb.Append("Rating (computed by the app): ").Append(r.Band).Append("; total ").Append(r.TotalXp).Append(" XP, multiplier ")
             .Append(r.Multiplier.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)).Append(", adjusted ")
             .Append(r.AdjustedXp).Append(" XP; band starts for this party: ").Append(r.BoundaryText).Append('\n');
+        if (c.Estimate is { } e) sb.Append(e.AdvisorText).Append('\n');
         return sb.ToString();
     }
 

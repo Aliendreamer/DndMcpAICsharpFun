@@ -64,6 +64,7 @@ internal static class ChatExtensions
             .BindConfiguration("Chat");
         services.AddSingleton<PersonaProvider>();
         services.AddScoped<ChatCardLoader>();
+        services.AddScoped<Features.Encounters.MonsterOffenceLoader>();
         services.AddHttpContextAccessor();
         services.AddSingleton<McpToolsProvider>();
         services.AddSingleton<IMcpToolsProvider>(sp => sp.GetRequiredService<McpToolsProvider>());

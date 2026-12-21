@@ -39,6 +39,15 @@ internal sealed class LongswordStore : IEntityRetrievalService
         Task.FromResult<IList<EntityDiagnosticResult>>([]);
 }
 
+internal static class SheetTestExtensions
+{
+    public static CharacterSheet WithFeature(this CharacterSheet sheet, string name)
+    {
+        sheet.Features.Add(new CharacterFeature { Name = name });
+        return sheet;
+    }
+}
+
 /// <summary>The party of the Encounter builder: real levels, hero lines from the sheet, and what row-level security shows.</summary>
 [Collection("postgres")]
 public sealed class PartyTests(PostgresFixture pg) : IAsyncLifetime
@@ -129,6 +138,37 @@ public sealed class PartyTests(PostgresFixture pg) : IAsyncLifetime
         line.Items.Should().Equal("Ring of Protection");
         line.Label.Should().Be("Brann — Fighter 5 (World)");
         line.Summary.Should().Contain("AC 18").And.Contain("HP 44").And.Contain("Longsword: +6 to hit, 1d8+3").And.Contain("Ring of Protection");
+    }
+
+    [Fact]
+    public async Task A_hero_carries_the_numbers_the_fight_estimate_reads()
+    {
+        var hero = new Hero(9, null, "Brann", DateTime.UtcNow) { UserId = OwnerId, LatestSnapshot = new HeroSnapshot(1, 9, 0, "", 5, DateTime.UtcNow, Fighter()) };
+        var line = await Service().BuildAsync(hero, "World", DndVersion.Edition2014, Ct);
+
+        line.WeaponToHit.Should().Be(6);
+        line.WeaponDamageAverage.Should().Be(7.5);
+        line.WeaponDamageDice.Should().Be("1d8+3");
+        line.AttacksPerRound.Should().Be(1, "the sheet lists no Extra Attack");
+        line.SpellSaveDc.Should().BeNull();
+        line.SpellAttack.Should().BeNull();
+
+        var caster = new Hero(10, null, "Sela", DateTime.UtcNow) { UserId = OwnerId, LatestSnapshot = new HeroSnapshot(1, 10, 0, "", 3, DateTime.UtcNow, Cleric()) };
+        var c = await Service().BuildAsync(caster, null, DndVersion.Edition2014, Ct);
+        c.SpellSaveDc.Should().Be(14);
+        c.SpellAttack.Should().Be(6);
+        c.WeaponToHit.Should().BeNull("no weapon is known: never guessed");
+        c.WeaponDamageAverage.Should().BeNull();
+    }
+
+    [Fact]
+    public void Extra_attack_on_the_sheet_gives_more_attacks_and_a_fighter_gets_a_third_at_11()
+    {
+        var sheet = Fighter(11);
+        PartyService.AttacksFor(sheet).Should().Be(1);
+        sheet.Features.Add(new CharacterFeature { Name = "Extra Attack" });
+        PartyService.AttacksFor(sheet).Should().Be(3);
+        PartyService.AttacksFor(Fighter(5).WithFeature("Extra Attack")).Should().Be(2);
     }
 
     [Fact]

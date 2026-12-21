@@ -15,7 +15,8 @@ public sealed record PartyCampaign(long Id, string Name);
 /// <summary>
 /// A hero as the party shows it, read from the latest sheet: level, AC, hit points, the main weapon's attack and damage,
 /// the spell DC and attack of a caster and the attuned items. A number the sheet cannot give is null or says "unknown"
-/// (never guessed).
+/// (never guessed). The numeric fields (to-hit, average damage per hit and its dice text, spell DC and attack, attacks per round, initiative bonus) follow the
+/// same rules as the text lines and feed the fight estimate; <see cref="AttacksPerRound"/> is 1 unless the sheet lists Extra Attack.
 /// </summary>
 public sealed record PartyHero(
     long HeroId,
@@ -28,7 +29,14 @@ public sealed record PartyHero(
     string? Caster,
     IReadOnlyList<string> Items,
     string? CampaignName,
-    DndVersion Edition)
+    DndVersion Edition,
+    int? WeaponToHit = null,
+    double? WeaponDamageAverage = null,
+    int? SpellSaveDc = null,
+    int? SpellAttack = null,
+    int AttacksPerRound = 1,
+    string? WeaponDamageDice = null,
+    int InitiativeMod = 0)
 {
     /// <summary>"Aria — Fighter 5 (World)".</summary>
     public string Label => PartyRules.Label(Name, Classes, Level, CampaignName);
@@ -144,23 +152,56 @@ public sealed class PartyService(HeroRepository heroes, CampaignRepository campa
             return new PartyHero(hero.Id, hero.Name, "", level, null, null, null, null, [], campaignName, edition);
 
         string? weapon = null;
+        int? toHit = null;
+        double? damage = null;
+        string? diceText = null;
         try
         {
             var known = await weapons.ForEquipmentAsync(sheet.Equipment, edition, ct);
-            if (known.Count > 0) weapon = WeaponText(sheet, edition, known[0]);
+            if (known.Count > 0)
+            {
+                weapon = WeaponText(sheet, edition, known[0]);
+                (toHit, damage, diceText) = WeaponNumbers(sheet, edition, known[0]);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             weapon = null; // the weapon list could not be read: no weapon shown rather than a guessed one
         }
 
-        var caster = string.IsNullOrWhiteSpace(sheet.SpellcastingAbility)
-            ? null
-            : $"spell DC {sheet.SpellSaveDC}, spell attack {PartyRules.Signed(sheet.SpellAttackBonus)}";
+        var casts = !string.IsNullOrWhiteSpace(sheet.SpellcastingAbility);
+        var caster = casts
+            ? $"spell DC {sheet.SpellSaveDC}, spell attack {PartyRules.Signed(sheet.SpellAttackBonus)}"
+            : null;
         return new PartyHero(
             hero.Id, hero.Name, ClassText(sheet), level,
             sheet.ArmorClass > 0 ? sheet.ArmorClass : null, sheet.MaxHitPoints > 0 ? sheet.MaxHitPoints : null,
-            weapon, caster, [.. sheet.AttunedItems], campaignName, edition);
+            weapon, caster, [.. sheet.AttunedItems], campaignName, edition,
+            toHit, damage, casts ? sheet.SpellSaveDC : null, casts ? sheet.SpellAttackBonus : null, AttacksFor(sheet),
+            diceText, sheet.Dexterity > 0 ? CharacterSheet.Modifier(sheet.Dexterity) : 0);
+    }
+
+    private const string ExtraAttackPrefix = "Extra Attack";
+    private const int FighterThirdAttackLevel = 11;
+    private const int FighterFourthAttackLevel = 20;
+
+    /// <summary>One attack, two with Extra Attack on the sheet; a Fighter has three from level 11 and four from level 20.</summary>
+    internal static int AttacksFor(CharacterSheet sheet)
+    {
+        if (!sheet.Features.Any(f => f.Name.StartsWith(ExtraAttackPrefix, StringComparison.OrdinalIgnoreCase))) return 1;
+        var fighter = sheet.Classes.FirstOrDefault(c => string.Equals(c.Class, "Fighter", StringComparison.OrdinalIgnoreCase))?.Level ?? 0;
+        return fighter >= FighterFourthAttackLevel ? 4 : fighter >= FighterThirdAttackLevel ? 3 : 2;
+    }
+
+    /// <summary>The weapon's to-hit and average damage per hit (dice average plus the flat bonus); each null when the sheet cannot give it.</summary>
+    internal static (int? ToHit, double? Damage, string? Dice) WeaponNumbers(CharacterSheet sheet, DndVersion edition, WeaponInfo weapon)
+    {
+        var attack = RollBonuses.For(sheet, edition, new RollPurpose(RollPurposeKind.WeaponAttack, weapon.Name), weapon).Value;
+        var bonus = RollBonuses.For(sheet, edition, new RollPurpose(RollPurposeKind.WeaponDamage, weapon.Name), weapon, oneWeaponInHand: null).Value;
+        var dice = DiceAverage.Of(weapon.DamageDice);
+        var known = dice is not null && bonus is not null;
+        return (attack, known ? dice!.Value + bonus!.Value : null,
+            known ? weapon.DamageDice + (bonus == 0 ? "" : bonus > 0 ? $"+{bonus}" : bonus!.Value.ToString(CultureInfo.InvariantCulture)) : null);
     }
 
     private static string ClassText(CharacterSheet? sheet) =>
