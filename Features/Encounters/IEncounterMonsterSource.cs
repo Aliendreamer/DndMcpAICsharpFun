@@ -19,4 +19,11 @@ public interface IEncounterMonsterSource
         int limit,
         CancellationToken ct,
         string? environment = null);
+
+    /// <summary>
+    /// Every monster of the edition with a usable CR, with its environments: the list the manual picker offers.
+    /// The default asks <see cref="FindAsync"/> for a large unthemed set; the production source lists the store.
+    /// </summary>
+    Task<IReadOnlyList<MonsterRef>> ListAllAsync(DndVersion ed, CancellationToken ct) =>
+        FindAsync(ed, 0, 30, null, false, 5000, ct);
 }

@@ -71,6 +71,10 @@ public sealed class EncounterDesignService(
     /// mismatched or absent campaign never reveals another user's heroes; otherwise a clear
     /// <see cref="ArgumentException"/> tells the caller to supply one or the other.
     /// </summary>
+    public Task<IReadOnlyList<int>> ResolvePartyForUserAsync(
+        long userId, long? campaignId, IReadOnlyList<int>? partyLevels, CancellationToken ct) =>
+        ResolvePartyAsync(userId, campaignId, partyLevels, ct);
+
     private async Task<IReadOnlyList<int>> ResolvePartyAsync(
         long userId, long? campaignId, IReadOnlyList<int>? partyLevels, CancellationToken ct)
     {

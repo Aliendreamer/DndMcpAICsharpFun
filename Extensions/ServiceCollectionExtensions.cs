@@ -276,6 +276,14 @@ internal static class ServiceCollectionExtensions
             DndMcpAICsharpFun.Features.Encounters.EntitySearchMonsterSource>();
         services.AddScoped<DndMcpAICsharpFun.Features.Encounters.EncounterGenerator>();
         services.AddScoped<DndMcpAICsharpFun.Features.Encounters.EncounterDesignService>();
+        // The manual picker's monster list per edition (a full entity-store scan, so it is cached) and the model advisor.
+        services.AddFusionCache(DndMcpAICsharpFun.Features.Encounters.MonsterCatalog.CacheName)
+            .WithDefaultEntryOptions(o => o.Duration = DndMcpAICsharpFun.Features.Encounters.MonsterCatalog.CacheDuration);
+        services.AddScoped(sp => new DndMcpAICsharpFun.Features.Encounters.MonsterCatalog(
+            sp.GetRequiredService<DndMcpAICsharpFun.Features.Encounters.IEncounterMonsterSource>(),
+            sp.GetRequiredService<ZiggyCreatures.Caching.Fusion.IFusionCacheProvider>()
+                .GetCache(DndMcpAICsharpFun.Features.Encounters.MonsterCatalog.CacheName)));
+        services.AddScoped<DndMcpAICsharpFun.Features.Encounters.EncounterAdvisor>();
 
         return services;
     }

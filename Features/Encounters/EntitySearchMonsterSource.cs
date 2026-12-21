@@ -19,6 +19,27 @@ namespace DndMcpAICsharpFun.Features.Encounters;
 /// </remarks>
 public sealed class EntitySearchMonsterSource(IEntityRetrievalService search) : IEncounterMonsterSource
 {
+    /// <summary>Every monster of the edition (the structured filter lists them all, no semantic top-K), CR 0 to 30.</summary>
+    public async Task<IReadOnlyList<MonsterRef>> ListAllAsync(DndVersion ed, CancellationToken ct)
+    {
+        var query = new EntitySearchQuery(
+            QueryText: "monster", Type: EntityType.Monster, SourceBook: null, Edition: ed.ToString(), BookType: null,
+            SettingTag: null, Keyword: null, CrNumericLte: 30, CrNumericGte: 0, SpellLevel: null, DamageType: null, TopK: 5000);
+        var monsters = new List<MonsterRef>();
+        foreach (var e in await search.ListFullAsync(query, ct))
+        {
+            if (!MonsterCr.TryRead(e.Fields, out var cr)) continue;
+            int xp;
+            try { xp = EncounterMath.CrToXp(cr); }
+            catch (ArgumentOutOfRangeException) { continue; }
+            var initMod = MonsterDex.TryReadModifier(e.Fields, out var m) ? m : 0;
+            MonsterHp.TryRead(e.Fields, out var avgHp, out var hpFormula);
+            int? ac = MonsterAc.TryRead(e.Fields, out var acValue) ? acValue : null;
+            monsters.Add(new MonsterRef(e.Id, e.Name, cr, xp, initMod, avgHp, hpFormula, ac, MonsterEnvironments.Read(e.Fields)));
+        }
+        return monsters;
+    }
+
     public async Task<IReadOnlyList<MonsterRef>> FindAsync(
         DndVersion ed,
         double crGte,
