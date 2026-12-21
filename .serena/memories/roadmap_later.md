@@ -171,7 +171,7 @@ Start with a full brainstorm (likely ties in with 19 campaign members).
 
 20. ✅ DONE 2026-12-13 — library pages pre-rendered once, auto-render on register; 5,093 pages cached (archive: library-page-prerender)
 
-21. LATER — LEARNING SOURCES (owner, 2026-12-12): add sites like https://rpgbot.net/2024-dnd/2024-dnd-meta/ and
+21. ✅ DONE 2026-12-21 — web search asks SearXNG once per site in `SearXNG:AllowedDomains` (appsettings; owner adds rpgbot.net, dndbeyond.com, …), merged round-robin; nothing stored; search_web still only on request (4693644e). Was: LEARNING SOURCES (owner, 2026-12-12): add sites like https://rpgbot.net/2024-dnd/2024-dnd-meta/ and
     D&D Beyond as sources the app learns from (meta, builds, optimisation advice). Not scoped; brainstorm first
     (terms of use, what is stored — links/summaries vs text, how it reaches chat/search).
     OWNER 2026-12-21: live web search only — store nothing; search_web looks rpgbot / D&D Beyond up when asked.
@@ -206,7 +206,7 @@ https://modelcontextprotocol.io/seps/2663-tasks-extension), C# package `ModelCon
 (`WithTasks()` on the server builder; tasks/get, tasks/update, tasks/cancel; server pushes `notifications/tasks`
 status updates). Needs MCP protocol 2026-07-28 = C# SDK v2+. Fit here: long tools (session prep, encounter builds,
 eval runs) could run as tasks with progress instead of blocking. Owner to confirm this is what "events" meant.
-    OWNER 2026-12-21: (ii) = the MCP Tasks extension; design it.
+    OWNER 2026-12-21: (ii) = the MCP Tasks extension. WAIT until the C# SDK supports server push / progress (today polling only, no progress text). When built: in-memory task store (1 h retention, lost on restart), tasks for prep_session, build_encounter, recommend_build, plus NEW admin-only MCP tools for eval runs and book jobs.
 
 27. ✅ DONE 2026-12-05 — every companion tool honours the edition; personal MCP keys give all 20 chat tools over MCP (archive: 2026-12-05-edition-aware-companion-tools, 2026-12-05-mcp-full-parity)
 
