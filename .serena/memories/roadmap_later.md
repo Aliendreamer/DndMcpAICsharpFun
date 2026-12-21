@@ -245,3 +245,13 @@ decisions — what a role sees, switches and buttons, refusal and look-only hand
 edits — are only checked by hand in the browser. Add bUnit to the test stack (Directory.Packages.props +
 Directory.Build.targets) and cover the pages with the most rules first: DiceBox (Dueling tick box), AuraPanel,
 CampaignTable, the fight tracker, Campaign members/invites. Found during roadmap 14.
+45. ENCOUNTER TREASURE / REWARDS (owner, 2026-12-21): the Encounter builder also gives the reward for an encounter,
+reusing as much as possible. Found 2026-12-21, what exists: 5etools `5etools/loot.json` has every treasure table for
+both editions (DMG + XDMG): individual treasure and hoards by challenge band (0-4, 5-10, 11-16, 17+), gemstones, art
+objects, Magic Item Tables A-I (2014) and the 2024 tables by rarity/theme, plus FTD dragon hoards; none are loaded
+yet (StructuredTables holds only PHB/XPHB class tables and 5 XDMG Bastion tables; dmg14 canonical has 0 tables).
+Magic item entries are fine: dmg14 275 and dmg24 348 MagicItem entities, all with rarity. Reuse: the encounter's
+CR band, the server dice (`CryptoRandomSource`), magic item entities for the rolled names (links to their entries),
+the saved encounter (keep the reward with it), the advisor pattern (model may theme it, code rolls). The Magic
+Items by Rarity book (22) is text only and badly read (columns merged, every chunk titled "Common Items Uncommon
+Items"); the 5etools tables make it unnecessary for this.
