@@ -93,12 +93,14 @@ public sealed class BuildCritiqueService(HeroRepository heroes, IEntityRetrieval
         {
             var mod = CharacterSheet.Modifier(score);
             var pb = sheet.ProficiencyBonus;
-            var dc = 8 + pb + mod;
-            if (sheet.SpellSaveDC != 0 && sheet.SpellSaveDC != dc)
+            // What the engine last wrote for this very score is right: it counts the magic items too.
+            var written = sheet.Derived is { } d && DerivedScore(d, ability) == score ? d : null;
+            var dc = 8 + pb + mod + sheet.SpellSaveDcAdjustment;
+            if (sheet.SpellSaveDC != 0 && sheet.SpellSaveDC != dc && sheet.SpellSaveDC != written?.SpellSaveDC)
                 findings.Add(new(CritiqueKind.StatConsistency,
                     $"Your recorded spell save DC is {sheet.SpellSaveDC}, but {ability} {CharacterSheet.ModifierStr(score)} + proficiency +{pb} computes {dc}.", null));
-            var atk = pb + mod;
-            if (sheet.SpellAttackBonus != 0 && sheet.SpellAttackBonus != atk)
+            var atk = pb + mod + sheet.SpellAttackAdjustment;
+            if (sheet.SpellAttackBonus != 0 && sheet.SpellAttackBonus != atk && sheet.SpellAttackBonus != written?.SpellAttackBonus)
                 findings.Add(new(CritiqueKind.StatConsistency,
                     $"Your recorded spell attack bonus is +{sheet.SpellAttackBonus}, but computes +{atk}.", null));
         }
@@ -111,8 +113,13 @@ public sealed class BuildCritiqueService(HeroRepository heroes, IEntityRetrieval
         var slotSource = MulticlassSpellcasting.ResolveSlotSource(sheet.Classes, edition);
         if (slotSource.Kind != MulticlassSpellcasting.SlotKind.None)
         {
+            // As the engine builds the one slot array: the table, plus pact slots, plus the typed adjustments.
             var computedSlots = MulticlassSlotTableSeeder.SlotsForCasterLevel(slotSource, edition);
-            if (!SlotsMatch(sheet.SpellSlots, computedSlots))
+            if (MulticlassSpellcasting.WarlockPact(sheet.Classes) is { } pact) computedSlots[pact.SlotLevel - 1] += pact.SlotCount;
+            for (var i = 0; i < computedSlots.Length && i < sheet.SpellSlotAdjustment?.Length; i++)
+                computedSlots[i] = Math.Max(0, computedSlots[i] + sheet.SpellSlotAdjustment[i]);
+            if (!SlotsMatch(sheet.SpellSlots, computedSlots)
+                && !(sheet.Derived?.SpellSlots is { } wrote && SlotsMatch(sheet.SpellSlots, wrote)))
                 findings.Add(new(CritiqueKind.StatConsistency,
                     "Your recorded spell slots don't match your caster level's slots.", null));
         }
@@ -144,6 +151,17 @@ public sealed class BuildCritiqueService(HeroRepository heroes, IEntityRetrieval
         "intelligence" => s.Intelligence,
         "wisdom" => s.Wisdom,
         "charisma" => s.Charisma,
+        _ => null,
+    };
+
+    private static int? DerivedScore(DerivedValues d, string ability) => ability.ToLowerInvariant() switch
+    {
+        "strength" => d.Str,
+        "dexterity" => d.Dex,
+        "constitution" => d.Con,
+        "intelligence" => d.Int,
+        "wisdom" => d.Wis,
+        "charisma" => d.Cha,
         _ => null,
     };
 

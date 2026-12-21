@@ -8,6 +8,7 @@ public static class SavingThrowProficiencies
 {
     private static readonly Dictionary<string, (string, string)> Map = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["Artificer"] = ("Constitution", "Intelligence"),
         ["Barbarian"] = ("Strength", "Constitution"),
         ["Bard"] = ("Dexterity", "Charisma"),
         ["Cleric"] = ("Wisdom", "Charisma"),

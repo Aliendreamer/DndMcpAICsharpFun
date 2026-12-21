@@ -69,6 +69,22 @@ public sealed class ResolveSpellSaveDcTests(PostgresFixture pg) : IAsyncLifetime
         fact.Components.Should().Contain(c => c.Label == "Wizard save DC" && c.Value == "13"); // 8+3+2
     }
 
+    [Theory]
+    [InlineData("Fighter", "Eldritch Knight")]
+    [InlineData("Rogue", "Arcane Trickster")]
+    public async Task A_third_caster_subclass_reports_its_dc(string cls, string subclass)
+    {
+        var sheet = new CharacterSheet
+        {
+            Classes = [new() { Class = cls, Subclass = subclass, Level = 7 }],
+            Intelligence = 16, // +3, proficiency +3
+        };
+
+        var fact = await ResolveSpellSaveDcForSheet(sheet);
+
+        fact.Components.Should().ContainSingle(c => c.Value == "14");
+    }
+
     [Fact]
     public async Task Non_caster_reports_needs_review()
     {

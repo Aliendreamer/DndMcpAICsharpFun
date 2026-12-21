@@ -2,6 +2,8 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Domain.Entities.Fields;
+using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Ingestion.FivetoolsIngestion;
 using DndMcpAICsharpFun.Features.Resolution;
@@ -76,6 +78,35 @@ public sealed class SpellCountResolutionIntegrationTests(PostgresFixture pg) : I
         var component = fact.Components.First(c => c.Label == "Paladin");
         component.Value.Should().Contain("5 prepared"); // 2 + 6/2 = 5
         component.Provenance.Should().BeNull(); // prepared = computed = no provenance
+    }
+
+    [Theory] // THIRD caster: the counts come from the subclass table; Arcane Trickster also has Mage Hand
+    [InlineData("Fighter", "Eldritch Knight", "4 known, 2 cantrips")]
+    [InlineData("Rogue", "Arcane Trickster", "4 known, 3 cantrips")]
+    public async Task Third_caster_reads_the_subclass_table(string cls, string subclass, string expected)
+    {
+        var dbf = DbFactory();
+        var classes = NSubstitute.Substitute.For<IClassDataSource>();
+        // The first levels of cantripProgression and spellsKnownProgression in books/canonical/phb14.json.
+        var fields = System.Text.Json.JsonSerializer.Deserialize<SubclassFields>(
+            """{"className":"x","cantripProgression":[0,0,2,2,2],"spellsKnownProgression":[0,0,3,4,4]}""")!;
+        NSubstitute.SubstituteExtensions.Returns(
+            classes.GetSubclassAsync(subclass, DndVersion.Edition2014, NSubstitute.Arg.Any<CancellationToken>()),
+            Task.FromResult<SubclassFields?>(fields));
+        var sheet = new CharacterSheet { Classes = [new ClassLevel { Class = cls, Subclass = subclass, Level = 4 }] };
+        await using (var db = pg.NewContext())
+        {
+            db.HeroSnapshots.Add(new HeroSnapshot(0, 9, 1, "H", 4, DateTime.UtcNow, sheet));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+        await using var read = pg.NewContext();
+        var snapId = await read.HeroSnapshots.Where(s => s.HeroId == 9).Select(s => s.Id).FirstAsync(TestContext.Current.CancellationToken);
+
+        var fact = await new CharacterResolutionService(dbf, new HeroRepository(dbf, TimeProvider.System, pg.Gate), classes)
+            .ResolveAsync(snapId, "spell count", DndVersion.Edition2014, TestContext.Current.CancellationToken);
+
+        fact.Components.Single().Value.Should().Be(expected);
+        fact.Confidence.Should().Be("ok");
     }
 
     [Fact] // NON-caster: no fabricated number

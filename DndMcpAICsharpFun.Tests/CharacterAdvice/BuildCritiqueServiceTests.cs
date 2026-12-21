@@ -299,6 +299,58 @@ public sealed class BuildCritiqueServiceTests(PostgresFixture pg) : IAsyncLifeti
             && f.Observation.Contains("spell slots"));
     }
 
+    private async Task<IReadOnlyList<CritiqueFinding>> StatFindingsAsync(CharacterSheet sheet)
+    {
+        var (snapshotId, ownerUserId) = await SeedOwnedSnapshotAsync(sheet);
+        var service = BuildService(out _);
+        using var ownerScope = pg.Session.RunAsUser(ownerUserId);
+        var c = await service.CritiqueForUserAsync(snapshotId, ownerUserId, TestContext.Current.CancellationToken);
+        return [.. c.Findings.Where(f => f.Kind == CritiqueKind.StatConsistency)];
+    }
+
+    [Fact] // the engine adds pact slots into the one slot array
+    public async Task WarlockBard_PactAndTableSlots_areNotAMismatch()
+    {
+        var sheet = new CharacterSheet
+        {
+            Classes = [new ClassLevel { Class = "Warlock", Level = 2 }, new ClassLevel { Class = "Bard", Level = 3 }],
+            Charisma = 16,
+            SpellSlots = [6, 2, 0, 0, 0, 0, 0, 0, 0],
+        };
+
+        (await StatFindingsAsync(sheet)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task StoredHandAdjustments_areNotAMismatch()
+    {
+        var sheet = new CharacterSheet
+        {
+            Classes = [new ClassLevel { Class = "Cleric", Level = 3 }], // PB +2, WIS +3: DC 13, attack +5
+            Wisdom = 16, SpellcastingAbility = "Wisdom",
+            SpellSaveDC = 14, SpellSaveDcAdjustment = 1,
+            SpellAttackBonus = 6, SpellAttackAdjustment = 1,
+            SpellSlots = [5, 2, 0, 0, 0, 0, 0, 0, 0], SpellSlotAdjustment = [1, 0, 0, 0, 0, 0, 0, 0, 0],
+        };
+
+        (await StatFindingsAsync(sheet)).Should().BeEmpty();
+    }
+
+    [Fact] // a +DC item: the sheet holds what the engine wrote
+    public async Task ValuesTheEngineWrote_withItems_areNotAMismatch()
+    {
+        var sheet = new CharacterSheet
+        {
+            Classes = [new ClassLevel { Class = "Cleric", Level = 3 }],
+            Wisdom = 16, SpellcastingAbility = "Wisdom",
+            SpellSaveDC = 15, SpellAttackBonus = 7,
+            SpellSlots = [4, 2, 0, 0, 0, 0, 0, 0, 0],
+            Derived = new DerivedValues { Wis = 16, SpellSaveDC = 15, SpellAttackBonus = 7 },
+        };
+
+        (await StatFindingsAsync(sheet)).Should().BeEmpty();
+    }
+
     [Fact] // (C) ability misalignment
     public async Task CasterHighestAbilityNotCastingAbility_isFlagged()
     {

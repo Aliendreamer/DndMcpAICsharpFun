@@ -32,7 +32,8 @@ public sealed class SessionPrepService(
 
         var npc = await npcs.GenerateAsync(concept: theme, archetype: npcArchetype, maxCr: null, edition, ct);
 
-        var hooks = await lore.AskForUserAsync(userId, campaignId, LoreQuestion(theme), edition, ct);
+        // No edition filter: the setting books on file are 2014 books, which a 2024 campaign uses too.
+        var hooks = await lore.AskForUserAsync(userId, campaignId, LoreQuestion(theme), version: null, ct);
 
         return new SessionPrepPacket(theme, encounter, npc, hooks);
     }

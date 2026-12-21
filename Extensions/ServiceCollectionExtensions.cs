@@ -172,7 +172,7 @@ internal static class ServiceCollectionExtensions
 
         services.AddSingleton<CanonicalJsonLoader>();
         services.AddSingleton<DndMcpAICsharpFun.Features.Resolution.StructuredFactProjector>();
-        services.AddSingleton<DndMcpAICsharpFun.Features.Resolution.CharacterResolutionService>();
+        services.AddScoped<DndMcpAICsharpFun.Features.Resolution.CharacterResolutionService>(); // reads the scoped class data
         services.AddSingleton<DndMcpAICsharpFun.Features.Resolution.MulticlassSlotTableSeeder>();
         services.AddSingleton<EntityCanonicalTextDispatcher>();
         services.AddSingleton<EntityReferenceResolver>();

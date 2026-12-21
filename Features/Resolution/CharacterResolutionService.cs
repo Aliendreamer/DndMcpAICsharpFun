@@ -31,9 +31,15 @@ public sealed record ResolvedFact(
 /// </summary>
 public sealed class CharacterResolutionService(
     IDbContextFactory<AppDbContext> dbf,
-    HeroRepository heroes)
+    HeroRepository heroes,
+    IClassDataSource? classes = null)
 {
     private static readonly JsonSerializerOptions JsonOpts = new();
+
+    // The casting ability of the class, or of an Eldritch Knight / Arcane Trickster, whose class has none.
+    private static string? CastingAbility(ClassLevel c) =>
+        MulticlassSpellcasting.SpellcastingAbility(c.Class)
+        ?? (MulticlassSpellcasting.Classify(c) == CasterType.Third ? MulticlassSpellcasting.SpellcastingAbility(c.Subclass) : null);
 
     public async Task<ResolvedFact> ResolveAsync(
         long heroSnapshotId,
@@ -332,7 +338,7 @@ public sealed class CharacterResolutionService(
         var components = new List<ResolvedComponent>();
         foreach (var c in sheet.Classes)
         {
-            var ability = MulticlassSpellcasting.SpellcastingAbility(c.Class);
+            var ability = CastingAbility(c);
             if (ability is null) continue;
             var score = ability switch
             {
@@ -498,6 +504,18 @@ public sealed class CharacterResolutionService(
         {
             if (string.IsNullOrWhiteSpace(c.Class)) continue;
 
+            // A third caster's counts are in its subclass, not in the class table.
+            if (MulticlassSpellcasting.Classify(c) == CasterType.Third)
+            {
+                var counts = await ThirdCasterCountsAsync(c, edition, ct);
+                if (counts is null) confidence = "needsReview";
+                else contributed = true;
+                var text = counts ?? "spell counts not on file";
+                components.Add(new ResolvedComponent(c.Class, text, null));
+                rendered.Add($"{c.Class}: {text}");
+                continue;
+            }
+
             // Load the class table row (needed for the known-caster read + cantrips).
             var suffix = $".table.{EntityIdSlug.Slug(c.Class)}";
             var tables = await TablesBySuffix(db, suffix, edition).Take(2).ToListAsync(ct);
@@ -566,6 +584,19 @@ public sealed class CharacterResolutionService(
             return new ResolvedFact("spell count",
                 components.Count > 0 ? string.Join(" | ", rendered) : "no classes", components, "needsReview");
         return new ResolvedFact("spell count", string.Join(" | ", rendered), components, confidence);
+    }
+
+    // Null when the subclass carries no counts, or the class is below the level that starts casting.
+    private async Task<string?> ThirdCasterCountsAsync(ClassLevel c, DndVersion edition, CancellationToken ct)
+    {
+        if (classes is null) return null;
+        var table = SubclassSpellTable.From(await classes.GetSubclassAsync(c.Subclass, edition, ct), edition);
+        if (table is null || table.SpellsKnown(c.Level) == 0) return null;
+        var cantrips = table.CantripsKnown(c.Level);
+        // The table's Arcane Trickster count leaves out Mage Hand ("mage hand and two other cantrips").
+        if (cantrips > 0 && c.Subclass.Equals("Arcane Trickster", StringComparison.OrdinalIgnoreCase)) cantrips++;
+        var label = edition == DndVersion.Edition2024 ? "prepared" : "known";
+        return $"{table.SpellsKnown(c.Level)} {label}, {cantrips} cantrips";
     }
 
     private async Task<ResolvedFact> ResolveSubclassSpellsAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct)

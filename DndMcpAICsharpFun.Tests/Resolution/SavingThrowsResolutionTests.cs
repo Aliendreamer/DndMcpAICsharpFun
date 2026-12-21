@@ -32,6 +32,16 @@ public sealed class SavingThrowsResolutionTests
         fact.Components.First(c => c.Label == "Wisdom").Value.Should().NotContain("proficient");
     }
 
+    [Fact] // tce Artificer: "Saving Throws: Constitution, Intelligence"
+    public void Artificer_is_proficient_in_constitution_and_intelligence()
+    {
+        var fact = CharacterResolutionService.ResolveSavingThrows(Sheet(("Artificer", 1)));
+
+        fact.Confidence.Should().Be("ok");
+        fact.Components.Where(c => c.Value.Contains("proficient")).Select(c => c.Label)
+            .Should().Equal("Constitution", "Intelligence");
+    }
+
     [Fact]
     public void Unknown_starting_class_is_needsReview()
     {
