@@ -307,4 +307,21 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         box.WaitForAssertion(() => box.Find(".dice-total").TextContent.Should().Be("9"), TimeSpan.FromSeconds(10));
         box.FindAll("li.dice-history-item").Should().HaveCount(1);
     }
+
+    [Fact]
+    public async Task Two_scratchpad_rolls_both_show_and_clear_dice_still_works()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (_, box) = await OpenScratchAsync();
+        box.Find("button[aria-label^='Add one d20']").Click();
+
+        box.Find("button.dice-roll").Click();
+        box.WaitForAssertion(() => box.FindAll("li.dice-history-item").Should().HaveCount(1), TimeSpan.FromSeconds(10));
+        box.Find("button.dice-roll").Click();
+
+        // Unsaved rolls carry their own ids: a second roll must not crash the history's keyed list.
+        box.WaitForAssertion(() => box.FindAll("li.dice-history-item").Should().HaveCount(2), TimeSpan.FromSeconds(10));
+        box.FindAll("button").Single(b => b.TextContent == "Clear dice").Click();
+        box.Find("input[aria-label='Number of d20']").GetAttribute("value").Should().Be("0");
+    }
 }

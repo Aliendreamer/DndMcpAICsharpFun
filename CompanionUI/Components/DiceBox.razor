@@ -405,12 +405,24 @@
             : (await Rolls.RerollAsync(CampaignId, UserId, entryId)).Refusal);
 
     // The scratchpad's roll: the server rolls the faces, the page keeps the result (newest first) and nothing else.
+    private long _localIds;
+
     private async Task<RollRefusal> RollLocalAsync(RollRequest request, bool reroll)
     {
         var outcome = await Rolls.RollUnsavedAsync(UserId, request, Edition, reroll);
         if (outcome.Entry is not { } entry) return outcome.Refusal;
-        if (reroll && _local.Count > 0) _local[0] = entry;
-        else _local.Insert(0, entry);
+        // Unsaved rolls have no database id; each gets its own negative one so the history's @key stays unique
+        // (a reroll keeps the id of the roll it replaces).
+        if (reroll && _local.Count > 0)
+        {
+            entry.Id = _local[0].Id;
+            _local[0] = entry;
+        }
+        else
+        {
+            entry.Id = --_localIds;
+            _local.Insert(0, entry);
+        }
         if (_local.Count > ScratchHistoryCap) _local.RemoveRange(ScratchHistoryCap, _local.Count - ScratchHistoryCap);
         _lastRequest = request;
         return RollRefusal.None;
