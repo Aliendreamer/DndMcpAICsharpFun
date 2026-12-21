@@ -14,6 +14,8 @@ using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Tests.Persistence;
 
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -55,6 +57,8 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
             Mon("Jackal", 0.125, 25, 12, 3, "desert"),
         ];
 
+        public Task<IReadOnlyList<MonsterRef>> ListAllAsync(DndVersion ed, CancellationToken ct) => Task.FromResult(Pool);
+
         public Task<IReadOnlyList<MonsterRef>> FindAsync(
             DndVersion ed, double crGte, double crLte, string? theme, bool srdOnly, int limit, CancellationToken ct, string? environment = null)
         {
@@ -93,6 +97,27 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
             Task.FromResult<IList<EntityDiagnosticResult>>([]);
     }
 
+    /// <summary>The advisor's model: tests set <see cref="Answer"/> to what it should say.</summary>
+    internal sealed class ScriptedChat : IChatClient
+    {
+        public string Answer { get; set; } = "";
+        public int Calls;
+
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref Calls);
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, Answer)));
+        }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
+    }
+
+    private readonly ScriptedChat Chat = new();
+
     private (RecordingSource Source, MonsterStore Store) Setup()
     {
         var source = new RecordingSource();
@@ -102,6 +127,8 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(new EncounterDesignService(
             assessor, new EncounterGenerator(source, assessor), null!, null!, store));
+        _ctx.Services.AddSingleton(new MonsterCatalog(source, new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions())));
+        _ctx.Services.AddSingleton(new EncounterAdvisor(Chat));
         _ctx.Services.AddSingleton(new CampaignLogRepository(new TestDb(pg), TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new ChatCardLoader(store, NullLogger<ChatCardLoader>.Instance));
         return (source, store);
@@ -120,7 +147,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
     private static void Build(IRenderedComponent<EncounterPanel> cut)
     {
-        cut.Find("button.encounter-build").Click();
+        cut.Find("button.encounter-fill").Click();
         cut.WaitForAssertion(() => cut.FindAll(".encounter-monster").Should().NotBeEmpty(), TimeSpan.FromSeconds(10));
     }
 
@@ -154,17 +181,19 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         await cut.InvokeAsync(() => cut.Instance.LoadAsync(saved));
 
-        cut.Find(".encounter-result").TextContent.Should().Contain("Hard").And.Contain("Total XP 150");
-        cut.Find(".encounter-monster-line").TextContent.Should().Contain("3× Goblin");
+        // The rating is the live one for the party shown (four level 5s in 2024: 150 XP is below Easy), not the saved one.
+        cut.Find(".encounter-result").TextContent.Should().Contain("Total XP 150").And.Contain("Trivial");
+        cut.Find(".encounter-monster-line").TextContent.Should().Contain("Goblin");
+        cut.Find("input.enc-count-input").GetAttribute("value").Should().Be("3");
         cut.Find(".encounter-environment-used").TextContent.Should().Contain("Desert");
         cut.Find("select.encounter-environment").GetAttribute("value").Should().Be("desert");
     }
 
     private static string[] MonsterNames(IRenderedComponent<EncounterPanel> cut) =>
-        [.. cut.FindAll(".encounter-monster-line").Select(l => Regex.Replace(l.TextContent.Trim(), @"^\d+× | · CR.*$", ""))];
+        [.. cut.FindAll(".encounter-monster-line").Select(l => Regex.Replace(l.TextContent.Trim(), @" · CR.*$", ""))];
 
     [Fact]
-    public void A_build_shows_one_card_per_monster_with_count_cr_ac_and_hp()
+    public void A_fill_shows_one_row_per_monster_with_cr_ac_and_hp()
     {
         Setup();
         var cut = Render();
@@ -173,7 +202,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         var lines = cut.FindAll(".encounter-monster-line").Select(l => l.TextContent.Trim()).ToList();
         lines.Should().OnlyHaveUniqueItems();
-        lines.Should().OnlyContain(l => Regex.IsMatch(l, @"^\d+× .+ · CR [\d/.]+ · AC \d+ · HP \d+$"));
+        lines.Should().OnlyContain(l => Regex.IsMatch(l, @"^.+ · CR [\d/.]+ · AC \d+ · HP \d+$"));
         lines.Count.Should().Be(MonsterNames(cut).Distinct().Count());
     }
 
@@ -187,7 +216,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         Build(cut);
 
         cut.FindAll(".encounter-monster-line").Select(l => l.TextContent.Trim()).Should()
-            .ContainSingle().Which.Should().MatchRegex(@"^\d+× Goblin · CR 1/4 · AC 15 · HP 7$");
+            .ContainSingle().Which.Should().MatchRegex(@"^Goblin · CR 1/4 · AC 15 · HP 7$");
     }
 
     [Fact]
@@ -204,26 +233,26 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public void Reroll_builds_again_with_the_same_inputs_and_keeps_the_environment()
+    public void Fill_again_builds_again_with_the_same_inputs_and_keeps_the_environment()
     {
         var (source, _) = Setup();
         var cut = Render();
-        cut.FindAll("button.encounter-reroll").Should().BeEmpty();
+        cut.Find("button.encounter-fill").TextContent.Trim().Should().Be("Fill for me");
 
         cut.Find("select.encounter-environment").Change("forest");
-        cut.Find("input[type=text]").Input("wild");
+        cut.Find("input.encounter-theme").Input("wild");
         Build(cut);
         source.Calls.Should().HaveCount(1);
         MonsterNames(cut).Should().NotContain("Ogre");
 
         // Only the second build can produce an Ogre.
         source.Pool = [Mon("Ogre", 2, 450, 11, 59, "forest")];
-        cut.Find("button.encounter-reroll").Click();
+        cut.Find("button.encounter-fill").Click();
 
         cut.WaitForAssertion(() =>
         {
             source.Calls.Should().HaveCount(2);
-            cut.Find("button.encounter-reroll").HasAttribute("disabled").Should().BeFalse();
+            cut.Find("button.encounter-fill").HasAttribute("disabled").Should().BeFalse();
             MonsterNames(cut).Should().Equal("Ogre");
         }, TimeSpan.FromSeconds(10));
         source.Calls.Distinct().Should().ContainSingle().Which.Should().Be((DndVersion.Edition2024, "wild"));
@@ -231,7 +260,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public void Reroll_resets_the_added_state_for_the_new_result()
+    public void Fill_again_resets_the_added_state_for_the_new_result()
     {
         var (source, _) = Setup();
         var cut = Render(add: (_, _, _) => Task.FromResult(true));
@@ -240,7 +269,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find("button.encounter-add-btn").Click();
         cut.WaitForAssertion(() => cut.Find("button.encounter-add-btn").TextContent.Trim().Should().Be("Added"), TimeSpan.FromSeconds(10));
 
-        cut.Find("button.encounter-reroll").Click();
+        cut.Find("button.encounter-fill").Click();
 
         cut.WaitForAssertion(() =>
         {
@@ -250,7 +279,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Reroll_resets_the_saved_state_for_the_new_result()
+    public async Task Fill_again_resets_the_saved_state_for_the_new_result()
     {
         var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var user = pg.Session.RunAsUser(OwnerId);
@@ -261,7 +290,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save to log").Click();
         cut.WaitForAssertion(() => cut.Markup.Should().Contain("Saved to the log."), TimeSpan.FromSeconds(10));
 
-        cut.Find("button.encounter-reroll").Click();
+        cut.Find("button.encounter-fill").Click();
 
         cut.WaitForAssertion(() =>
         {
@@ -306,5 +335,240 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.FindAll(".encounter-monster .entry-card-body").Should().ContainSingle(), TimeSpan.FromSeconds(10));
         store.Loads.Should().Be(2);
+    }
+
+    // ---- manual picker, chosen list, live rating, advisor ----
+
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+
+    private static void OpenPicker(IRenderedComponent<EncounterPanel> cut)
+    {
+        cut.Find("input.monster-picker-input").Click();
+        cut.WaitForAssertion(() => cut.FindAll(".monster-option").Should().NotBeEmpty(), Wait);
+    }
+
+    private static string[] Options(IRenderedComponent<EncounterPanel> cut) =>
+        [.. cut.FindAll(".monster-option").Select(o => o.TextContent.Trim())];
+
+    private static void PickByName(IRenderedComponent<EncounterPanel> cut, string name)
+    {
+        OpenPicker(cut);
+        cut.FindAll(".monster-option").Single(o => o.TextContent.StartsWith(name + " ·")).MouseDown();
+    }
+
+    private static string Count(IRenderedComponent<EncounterPanel> cut, int row = 0) =>
+        cut.FindAll("input.enc-count-input")[row].GetAttribute("value")!;
+
+    [Fact]
+    public void The_picker_lists_the_monsters_that_match_the_filters_sorted_by_cr_then_name()
+    {
+        Setup();
+        var cut = Render();
+
+        OpenPicker(cut);
+
+        Options(cut).Should().Equal(
+            "Jackal · CR 1/8 · XP 25 · AC 12 · HP 3",
+            "Goblin · CR 1/4 · XP 50 · AC 15 · HP 7",
+            "Scorpion · CR 1/4 · XP 50 · AC 11 · HP 5",
+            "Wolf · CR 1/4 · XP 50 · AC 13 · HP 11",
+            "Dire Wolf · CR 1 · XP 200 · AC 14 · HP 37",
+            "Mummy · CR 3 · XP 700 · AC 11 · HP 58");
+
+        cut.Find("select.encounter-environment").Change("desert");
+        Options(cut).Select(o => o.Split(" ·")[0]).Should().Equal("Jackal", "Scorpion", "Mummy");
+
+        cut.Find("select.encounter-cr-min").Change("0.25");
+        Options(cut).Select(o => o.Split(" ·")[0]).Should().Equal("Scorpion", "Mummy");
+
+        cut.Find("select.encounter-cr-max").Change("0.5");
+        Options(cut).Select(o => o.Split(" ·")[0]).Should().Equal("Scorpion");
+    }
+
+    [Fact]
+    public void The_environment_choices_are_the_ones_the_data_has()
+    {
+        Setup();
+        var cut = Render();
+        cut.WaitForAssertion(() =>
+            cut.FindAll("select.encounter-environment option").Select(o => o.GetAttribute("value")).Should().Equal("", "desert", "forest"), Wait);
+    }
+
+    [Fact]
+    public void Typing_narrows_the_list_by_name()
+    {
+        Setup();
+        var cut = Render();
+        OpenPicker(cut);
+
+        cut.Find("input.monster-picker-input").Input("wolf");
+
+        Options(cut).Select(o => o.Split(" ·")[0]).Should().Equal("Wolf", "Dire Wolf");
+        cut.Find("input.monster-picker-input").Input("zzz");
+        cut.Find(".monster-picker-empty").TextContent.Should().Contain("No monster matches");
+    }
+
+    [Fact]
+    public void The_picker_works_from_the_keyboard()
+    {
+        Setup();
+        var cut = Render();
+        OpenPicker(cut);
+        var input = cut.Find("input.monster-picker-input");
+
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        cut.Find(".monster-option.active").TextContent.Should().StartWith("Goblin");
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
+        cut.Find(".monster-option.active").TextContent.Should().StartWith("Jackal");
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        input.KeyDown(new KeyboardEventArgs { Key = "Enter" });
+
+        cut.Find(".encounter-monster-line").TextContent.Should().StartWith("Goblin");
+        cut.FindAll(".monster-option").Should().BeEmpty("a pick closes the list");
+
+        input.Click();
+        cut.FindAll(".monster-option").Should().NotBeEmpty();
+        cut.Find("input.monster-picker-input").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        cut.FindAll(".monster-option").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Adding_removing_and_counting_monsters_updates_the_rating()
+    {
+        Setup();
+        var cut = Render();
+        cut.Find(".encounter-empty");
+
+        PickByName(cut, "Mummy");
+
+        // Four level 5 heroes, 2024: Easy starts at 2000, Medium at 3000, High at 4400. One mummy is 700.
+        cut.Find(".encounter-rating-line").TextContent.Should().Contain("Trivial").And.Contain("Total XP 700").And.Contain("Adjusted XP 700");
+        cut.Find(".encounter-thresholds").TextContent.Should().Contain("Easy 2000").And.Contain("Medium 3000").And.Contain("Hard 4400");
+        cut.Find("button.enc-count-down").HasAttribute("disabled").Should().BeTrue("the count stops at 1; the cross removes");
+
+        cut.Find("input.enc-count-input").Change("3");
+        cut.Find(".encounter-rating-line").TextContent.Should().Contain("Easy").And.Contain("Total XP 2100");
+        cut.Find(".encounter-room").TextContent.Should().Be("+900 XP to Medium");
+        cut.Find(".enc-xp").TextContent.Should().Be("2100 XP");
+
+        cut.Find("button.enc-count-up").Click();
+        Count(cut).Should().Be("4");
+        cut.Find("button.enc-count-down").Click();
+        cut.Find("button.enc-count-down").Click();
+        Count(cut).Should().Be("2");
+        cut.Find(".encounter-room").TextContent.Should().Be("+1600 XP to Medium");
+
+        PickByName(cut, "Goblin");
+        cut.FindAll(".encounter-monster").Should().HaveCount(2);
+        PickByName(cut, "Mummy");
+        Count(cut).Should().Be("3", "picking a monster already in the list adds one");
+
+        cut.FindAll("button.enc-remove")[0].Click();
+        cut.FindAll(".encounter-monster").Should().ContainSingle();
+        cut.FindAll("button.enc-remove")[0].Click();
+        cut.Find(".encounter-empty");
+        cut.FindAll(".encounter-rating").Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("0", "1")]
+    [InlineData("-4", "1")]
+    [InlineData("abc", "1")]
+    [InlineData("7", "7")]
+    [InlineData("9999", "50")]
+    public void A_typed_count_is_kept_within_one_and_the_most(string typed, string expected)
+    {
+        Setup();
+        var cut = Render();
+        PickByName(cut, "Goblin");
+
+        cut.Find("input.enc-count-input").Change(typed);
+
+        Count(cut).Should().Be(expected);
+    }
+
+    [Fact]
+    public void Fill_puts_a_list_you_can_edit()
+    {
+        Setup();
+        var cut = Render();
+        Build(cut);
+        var before = cut.FindAll(".encounter-monster").Count;
+
+        cut.FindAll("button.enc-count-up")[0].Click();
+        cut.Find(".encounter-rating").TextContent.Should().Contain("Total XP");
+        cut.FindAll("button.enc-remove")[0].Click();
+
+        cut.FindAll(".encounter-monster").Count.Should().Be(before - 1);
+    }
+
+    [Fact]
+    public void The_game_table_style_panel_without_a_party_still_lists_and_totals()
+    {
+        Setup();
+        var cut = _ctx.Render<EncounterPanel>(p => p.Add(c => c.UserId, OwnerId).Add(c => c.Edition, DndVersion.Edition2024));
+
+        PickByName(cut, "Dire Wolf");
+
+        cut.Find(".encounter-rating-line").TextContent.Should().Contain("Total XP 200");
+        cut.Markup.Should().Contain("rate the encounter");
+        cut.FindAll(".enc-advisor button.enc-comment").Single().HasAttribute("disabled").Should().BeTrue();
+    }
+
+    [Fact]
+    public void Comment_shows_the_models_note()
+    {
+        Setup();
+        Chat.Answer = "The mummy's rot is rough on a level 5 party.";
+        var cut = Render();
+        PickByName(cut, "Mummy");
+
+        cut.Find("button.enc-comment").Click();
+
+        cut.WaitForAssertion(() => cut.Find(".enc-comment-text").TextContent.Should().Be("The mummy's rot is rough on a level 5 party."), Wait);
+        Chat.Calls.Should().Be(1);
+        cut.FindAll(".enc-advisor-busy").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Suggest_shows_rated_proposals_and_apply_changes_the_list()
+    {
+        Setup();
+        Chat.Answer = """
+            {"proposals":[
+              {"title":"Heavier","note":"Two more mummies.","changes":[{"op":"add","monster":"Mummy","count":2}]},
+              {"title":"Pack","note":"Wolves.","changes":[{"op":"add","monster":"Wolf","count":6},{"op":"add","monster":"Imaginary","count":1}]}
+            ]}
+            """;
+        var cut = Render();
+        PickByName(cut, "Mummy");
+        cut.Find("input.enc-request").Input("make it harder");
+
+        cut.Find("button.enc-suggest").Click();
+
+        cut.WaitForAssertion(() => cut.FindAll(".enc-proposal").Should().HaveCount(2), Wait);
+        var first = cut.FindAll(".enc-proposal")[0];
+        first.TextContent.Should().Contain("Heavier").And.Contain("+2 Mummy").And.Contain("Easy").And.Contain("Adjusted XP 2100");
+        cut.FindAll(".enc-proposal")[1].TextContent.Should().Contain("+6 Wolf").And.NotContain("Imaginary");
+
+        cut.FindAll("button.enc-apply")[0].Click();
+
+        Count(cut).Should().Be("3");
+        cut.Find(".encounter-rating-line").TextContent.Should().Contain("Total XP 2100");
+        cut.FindAll(".enc-proposal").Should().BeEmpty("the list changed, so the old proposals are gone");
+    }
+
+    [Fact]
+    public void Unusable_model_output_shows_a_friendly_message()
+    {
+        Setup();
+        Chat.Answer = "Sorry, I would rather chat.";
+        var cut = Render();
+        PickByName(cut, "Mummy");
+
+        cut.Find("button.enc-suggest").Click();
+
+        cut.WaitForAssertion(() => cut.Find(".enc-advisor-error").TextContent.Should().Be(EncounterAdvisor.Unreadable), Wait);
+        cut.FindAll(".enc-proposal").Should().BeEmpty();
     }
 }

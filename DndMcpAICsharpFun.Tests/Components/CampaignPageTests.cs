@@ -303,6 +303,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(sp => new EncounterDesignService(
             assessor, new EncounterGenerator(new NoMonsters(), assessor), sp.GetRequiredService<HeroRepository>(),
             sp.GetRequiredService<CampaignRepository>(), search));
+        _ctx.Services.AddSingleton(new MonsterCatalog(new NoMonsters(), new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions())));
+        _ctx.Services.AddSingleton(new EncounterAdvisor(new EncounterPanelTests.ScriptedChat()));
         var cut = _ctx.Render<CampaignTable>(p => p.Add(c => c.Id, campaign));
         cut.WaitForAssertion(() => cut.Find(".campaign-table"), TimeSpan.FromSeconds(10));
         return cut;

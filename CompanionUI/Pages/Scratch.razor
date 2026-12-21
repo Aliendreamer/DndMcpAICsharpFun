@@ -17,39 +17,46 @@
 <div class="scratch-page">
     <div class="scratch-head">
         <h1>Encounter builder</h1>
-        <p class="muted">Quick rolls and encounter math. Rolls are not saved; encounters are only kept when you Save them.</p>
+        <p class="muted">Quick rolls and encounter building. Rolls are not saved; encounters are only kept when you Save them.</p>
     </div>
 
-    <div class="scratch-layout">
-        <div class="scratch-col">
-            <section class="scratch-card scratch-dice">
-                <DiceBox Mode="DiceBoxMode.Scratch" UserId="_userId" CanRoll="true" Edition="Memory.Edition" EditionChanged="e => Memory.Edition = e" />
-            </section>
+    <ScratchTabs @bind-Selected="Memory.Tab" />
 
-            <section class="scratch-card scratch-library">
-                <EncounterLibraryPanel @ref="_library" UserId="_userId" LoadedId="_loadedId" OnLoad="LoadAsync" OnRenamed="Renamed" OnDeleted="Deleted"
-                                       OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
+    @* Both tabs stay mounted (the inactive one is hidden), so a tab switch keeps the dice and the half-built encounter. *@
+    <div role="tabpanel" id="panel-dice" aria-labelledby="tab-dice" class="scratch-tabpanel scratch-tabpanel--dice" hidden="@(Memory.Tab != ScratchTab.Dice)">
+        <section class="scratch-card scratch-dice">
+            <DiceBox Mode="DiceBoxMode.Scratch" UserId="_userId" CanRoll="true" Edition="Memory.Edition" EditionChanged="e => Memory.Edition = e" />
+        </section>
+    </div>
+
+    <div role="tabpanel" id="panel-encounter" aria-labelledby="tab-encounter" class="scratch-tabpanel" hidden="@(Memory.Tab != ScratchTab.Encounter)">
+        <div class="scratch-layout scratch-layout--encounter">
+            <div class="scratch-col">
+                <section class="scratch-card scratch-library">
+                    <EncounterLibraryPanel @ref="_library" UserId="_userId" LoadedId="_loadedId" OnLoad="LoadAsync" OnRenamed="Renamed" OnDeleted="Deleted"
+                                           OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
+                </section>
+            </div>
+
+            <section class="scratch-card">
+                <EncounterPanel @ref="_panel" CampaignId="0" UserId="_userId" PartyLevels="_partyLevels" @bind-Theme="_theme">
+                    <Actions>
+                        <EncounterSaveBar State="context" UserId="_userId" LoadedId="_loadedId" LoadedName="@_loadedName"
+                                          OnSaved="SavedAsync" OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
+                    </Actions>
+                    <PartyInputs>
+                        <label class="enc-field">
+                            Heroes
+                            <input type="number" min="1" max="10" @bind="_partySize" @bind:event="oninput" />
+                        </label>
+                        <label class="enc-field">
+                            Level
+                            <input type="number" min="1" max="20" @bind="_partyLevel" @bind:event="oninput" />
+                        </label>
+                    </PartyInputs>
+                </EncounterPanel>
             </section>
         </div>
-
-        <section class="scratch-card">
-            <EncounterPanel @ref="_panel" CampaignId="0" UserId="_userId" PartyLevels="_partyLevels" @bind-Theme="_theme">
-                <Actions>
-                    <EncounterSaveBar State="context" UserId="_userId" LoadedId="_loadedId" LoadedName="@_loadedName"
-                                      OnSaved="SavedAsync" OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
-                </Actions>
-                <PartyInputs>
-                    <label class="enc-field">
-                        Heroes
-                        <input type="number" min="1" max="10" @bind="_partySize" @bind:event="oninput" />
-                    </label>
-                    <label class="enc-field">
-                        Level
-                        <input type="number" min="1" max="20" @bind="_partyLevel" @bind:event="oninput" />
-                    </label>
-                </PartyInputs>
-            </EncounterPanel>
-        </section>
     </div>
 </div>
 

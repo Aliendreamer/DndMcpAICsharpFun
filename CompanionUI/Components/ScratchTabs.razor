@@ -1,0 +1,34 @@
+@* The Encounter builder page's tab strip: Dice and Encounter. Arrow keys, Home and End move between the tabs. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+
+<div class="scratch-tabs" role="tablist" aria-label="Encounter builder sections" @onkeydown="Key">
+    @foreach (var (tab, text) in Tabs)
+    {
+        var t = tab;
+        var on = Selected == t;
+        <button type="button" role="tab" id="tab-@(t.ToString().ToLowerInvariant())" class="scratch-tab @(on ? "active" : "")"
+                aria-selected="@(on ? "true" : "false")" aria-controls="panel-@(t.ToString().ToLowerInvariant())"
+                tabindex="@(on ? 0 : -1)" @onclick="() => SelectAsync(t)">@text</button>
+    }
+</div>
+
+@code {
+    [Parameter] public ScratchTab Selected { get; set; }
+    [Parameter] public EventCallback<ScratchTab> SelectedChanged { get; set; }
+
+    private static readonly (ScratchTab Tab, string Text)[] Tabs = [(ScratchTab.Dice, "Dice"), (ScratchTab.Encounter, "Encounter")];
+
+    private async Task SelectAsync(ScratchTab tab)
+    {
+        if (tab == Selected) return;
+        Selected = tab;
+        await SelectedChanged.InvokeAsync(tab);
+    }
+
+    private Task Key(KeyboardEventArgs e) => e.Key switch
+    {
+        "ArrowLeft" or "Home" => SelectAsync(ScratchTab.Dice),
+        "ArrowRight" or "End" => SelectAsync(ScratchTab.Encounter),
+        _ => Task.CompletedTask,
+    };
+}

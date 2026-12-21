@@ -7,4 +7,14 @@ namespace DndMcpAICsharpFun.CompanionUI.Live;
 public sealed class ScratchEditionMemory
 {
     public DndVersion Edition { get; set; } = DndVersion.Edition2014;
+
+    /// <summary>The page tab last open (Dice or Encounter), kept for the circuit.</summary>
+    public ScratchTab Tab { get; set; } = ScratchTab.Dice;
+}
+
+/// <summary>The two tabs of the Encounter builder page.</summary>
+public enum ScratchTab
+{
+    Dice,
+    Encounter
 }

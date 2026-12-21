@@ -1,4 +1,7 @@
+@implements IDisposable
 @inject DndMcpAICsharpFun.Features.Encounters.EncounterDesignService EncounterSvc
+@inject DndMcpAICsharpFun.Features.Encounters.MonsterCatalog Catalog
+@inject DndMcpAICsharpFun.Features.Encounters.EncounterAdvisor Advisor
 @inject DndMcpAICsharpFun.Features.Campaigns.CampaignLogRepository LogRepo
 @inject DndMcpAICsharpFun.Features.Chat.ChatCardLoader CardLoader
 @using DndMcpAICsharpFun.Domain
@@ -20,12 +23,15 @@
 
     <div class="encounter-controls">
         <label class="enc-field">
-            Difficulty
-            <select @bind="_difficulty">
+            Target
+            <select @bind="_difficulty" @bind:after="Touch" class="encounter-target">
                 <option value="@Difficulty.Easy">Easy</option>
                 <option value="@Difficulty.Medium">Medium</option>
                 <option value="@Difficulty.Hard">Hard</option>
-                <option value="@Difficulty.Deadly">Deadly</option>
+                @if (EffectiveEdition == DndVersion.Edition2014)
+                {
+                    <option value="@Difficulty.Deadly">Deadly</option>
+                }
             </select>
         </label>
 
@@ -33,7 +39,7 @@
         {
             <label class="enc-field">
                 Rules
-                <select @bind="_edition">
+                <select @bind="_edition" @bind:after="EditionChangedAsync" class="encounter-rules">
                     <option value="@DndVersion.Edition2014">2014</option>
                     <option value="@DndVersion.Edition2024">2024</option>
                 </select>
@@ -44,85 +50,179 @@
             Environment
             <select @bind="_environment" class="encounter-environment">
                 <option value="">Any</option>
-                @foreach (var env in Environments)
+                @foreach (var env in EnvironmentChoices)
                 {
                     <option value="@env">@Title(env)</option>
                 }
             </select>
         </label>
 
-        <label class="enc-field enc-field-wide">
-            Theme
-            <input type="text" @bind="Theme" @bind:event="oninput" @bind:after="NotifyTheme" placeholder="undead, if you like" />
+        <label class="enc-field">
+            CR from
+            <select @bind="_crMin" class="encounter-cr-min">
+                <option value="">Any</option>
+                @foreach (var cr in MonsterFilter.CrSteps)
+                {
+                    <option value="@CrValue(cr)">@MonsterGrouping.CrText(cr)</option>
+                }
+            </select>
+        </label>
+
+        <label class="enc-field">
+            to
+            <select @bind="_crMax" class="encounter-cr-max">
+                <option value="">Any</option>
+                @foreach (var cr in MonsterFilter.CrSteps)
+                {
+                    <option value="@CrValue(cr)">@MonsterGrouping.CrText(cr)</option>
+                }
+            </select>
         </label>
     </div>
 
-    <div class="encounter-build-row">
-        <button type="button" class="btn btn--primary encounter-build" disabled="@_building" @onclick="BuildAsync">@(_building ? "Building…" : "Build")</button>
-        @if (_built is not null)
-        {
-            <button type="button" class="btn encounter-reroll" disabled="@_building" @onclick="BuildAsync">Reroll</button>
-        }
+    <MonsterPicker Monsters="Filtered()" Loading="_catalogLoading" OnPick="AddMonsterAsync" />
+    @if (_catalogError is not null)
+    {
+        <p class="error" role="alert">@_catalogError</p>
+    }
+
+    <div class="encounter-fill-row">
+        <label class="enc-field enc-field-wide">
+            Theme (for Fill)
+            <input type="text" class="encounter-theme" @bind="Theme" @bind:event="oninput" @bind:after="NotifyTheme" placeholder="undead, if you like" />
+        </label>
+        <button type="button" class="btn encounter-fill" disabled="@_building" @onclick="FillAsync">@(_building ? "Filling…" : _filled ? "Fill again" : "Fill for me")</button>
     </div>
 
     @if (_error is not null)
     {
-        <p class="error">@_error</p>
+        <p class="error" role="alert">@_error</p>
     }
 
-    @if (_built is not null)
-    {
-        var a = _built.Assessment;
-        <div class="encounter-result">
-            @if (a.Monsters.Count == 0)
-            {
-                <p>No monsters fit. Try another theme, or leave it empty.</p>
-            }
-            else
-            {
-                <p>
-                    <strong>@a.Difficulty</strong> · Total XP @a.TotalMonsterXp · Adjusted XP @a.AdjustedXp
-                </p>
-                @if (_built.Environment is { } usedEnvironment)
+    <div class="encounter-result">
+        @if (_lines.Count == 0)
+        {
+            <p class="muted encounter-empty">No monsters yet. Add one above, or let Fill choose some.</p>
+        }
+        else
+        {
+            <div class="encounter-monsters">
+                @foreach (var line in _lines)
                 {
-                    <p class="encounter-environment-used">Environment: <strong>@Title(usedEnvironment)</strong></p>
-                }
-                <div class="encounter-monsters">
-                    @foreach (var g in MonsterGrouping.Group(a.Monsters))
-                    {
-                        var id = g.Monster.Id;
-                        var open = _open.Contains(id);
-                        <div class="encounter-monster @(open ? "open" : "")" @key="id">
+                    var id = line.Id;
+                    var open = _open.Contains(id);
+                    <div class="encounter-monster @(open ? "open" : "")" @key="id">
+                        <div class="enc-row">
                             <button type="button" class="encounter-monster-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleAsync(id)">
                                 <span class="entry-card-chevron" aria-hidden="true">▸</span>
-                                <span class="encounter-monster-line">@MonsterLine(g)</span>
+                                <span class="encounter-monster-line">@MonsterLine(line)</span>
                             </button>
-                            @if (open)
-                            {
-                                @if (_cards.TryGetValue(id, out var card))
-                                {
-                                    <EntryCardView Card="card" InitiallyOpen="true" />
-                                }
-                                else if (_missing.Contains(id))
-                                {
-                                    <p class="muted">No stat block found for this monster.</p>
-                                }
-                                else
-                                {
-                                    <p class="muted">Loading…</p>
-                                }
-                            }
+                            <div class="die-count enc-count">
+                                <input @key="(id, _countEpoch)" type="number" min="1" max="@ProposalResolver.MaxCount" inputmode="numeric"
+                                       class="enc-count-input" aria-label="Number of @line.Name" value="@line.Count" @onchange="e => SetCount(id, e)" />
+                                <div class="die-arrows">
+                                    <button type="button" class="enc-count-up" aria-label="Add one @line.Name" @onclick="() => Change(id, 1)">▲</button>
+                                    <button type="button" class="enc-count-down" aria-label="Remove one @line.Name" disabled="@(line.Count <= 1)" @onclick="() => Change(id, -1)">▼</button>
+                                </div>
+                            </div>
+                            <span class="enc-xp">@(line.Count * line.Xp) XP</span>
+                            <button type="button" class="enc-remove" aria-label="Remove @line.Name from the encounter" @onclick="() => Remove(id)">✕</button>
                         </div>
-                    }
-                </div>
-                @if (!_built.FullyMatched && !string.IsNullOrWhiteSpace(_built.Note))
-                {
-                    <p class="muted">@_built.Note</p>
+                        @if (open)
+                        {
+                            @if (_cards.TryGetValue(id, out var card))
+                            {
+                                <EntryCardView Card="card" InitiallyOpen="true" />
+                            }
+                            else if (_missing.Contains(id))
+                            {
+                                <p class="muted">No stat block found for this monster.</p>
+                            }
+                            else
+                            {
+                                <p class="muted">Loading…</p>
+                            }
+                        }
+                    </div>
                 }
+            </div>
+        }
+
+        @if (Rating() is { } r)
+        {
+            <div class="encounter-rating" aria-live="polite">
+                <p class="encounter-rating-line">
+                    <strong class="encounter-band">@r.Band</strong>
+                    · Total XP @r.TotalXp · ×@r.Multiplier.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) · Adjusted XP @r.AdjustedXp
+                </p>
+                <p class="encounter-room">@r.RoomText</p>
+                <p class="muted encounter-thresholds">Party thresholds: @r.BoundaryText</p>
+            </div>
+        }
+        else if (_lines.Count > 0)
+        {
+            <p class="encounter-rating-line">Total XP @_lines.Sum(l => l.Count * l.Xp)</p>
+            <p class="muted">@(_partyNote ?? "Set the party's levels to rate the encounter.")</p>
+        }
+        @if (_fillNote is not null)
+        {
+            <p class="muted">@_fillNote</p>
+        }
+        @if (Environment() is { } usedEnvironment && _lines.Count > 0)
+        {
+            <p class="encounter-environment-used">Environment: <strong>@Title(usedEnvironment)</strong></p>
+        }
+    </div>
+
+    @if (ShowAdvisor && _lines.Count > 0)
+    {
+        <div class="enc-advisor">
+            <div class="enc-advisor-row">
+                <strong>Advisor</strong>
+                <button type="button" class="btn enc-comment" disabled="@(_advising || !CanAdvise)" @onclick="CommentAsync">Comment</button>
+                <input type="text" class="enc-request" aria-label="Ask the advisor for changes" placeholder="make it Deadly, more undead…"
+                       maxlength="300" @bind="_request" @bind:event="oninput" @onkeydown="RequestKey" />
+                <button type="button" class="btn enc-suggest" disabled="@(_advising || !CanAdvise)" @onclick="SuggestAsync">Suggest</button>
+            </div>
+            @if (_advising)
+            {
+                <p class="muted enc-advisor-busy" role="status">Thinking…</p>
+            }
+            @if (_advisorError is not null)
+            {
+                <p class="error enc-advisor-error" role="alert">@_advisorError</p>
+            }
+            @if (_comment is not null)
+            {
+                <p class="enc-comment-text">@_comment</p>
+            }
+            @if (_proposals.Count > 0)
+            {
+                <ol class="enc-proposals">
+                    @foreach (var (p, i) in _proposals.Select((p, i) => (p, i)))
+                    {
+                        var index = i;
+                        <li class="enc-proposal">
+                            <div class="enc-proposal-head">
+                                <strong>@p.Title</strong>
+                                <button type="button" class="btn btn--primary enc-apply" @onclick="() => Apply(index)">Apply</button>
+                            </div>
+                            <div class="enc-proposal-changes">@string.Join(", ", p.ChangeTexts)</div>
+                            <div class="enc-proposal-rating"><strong>@p.Rating.Band</strong> · Adjusted XP @p.Rating.AdjustedXp · @p.Rating.RoomText</div>
+                            @if (p.Note.Length > 0)
+                            {
+                                <div class="muted">@p.Note</div>
+                            }
+                        </li>
+                    }
+                </ol>
             }
         </div>
+    }
 
-        @if (AddToFight is not null && a.Monsters.Count > 0)
+    @if (Current() is { } built)
+    {
+        @if (AddToFight is not null)
         {
             <div class="encounter-add">
                 <label class="encounter-roll-hp"><input type="checkbox" @bind="_rollHp" /> Roll monster HP</label>
@@ -132,12 +232,12 @@
             </div>
         }
 
-        @if (Actions is not null && a.Monsters.Count > 0)
+        @if (Actions is not null && Rating() is not null)
         {
-            <div class="encounter-actions">@Actions(new EncounterPanelState(_built, _difficulty, Edition ?? _edition, string.IsNullOrWhiteSpace(Theme) ? null : Theme))</div>
+            <div class="encounter-actions">@Actions(new EncounterPanelState(built, _difficulty, EffectiveEdition, string.IsNullOrWhiteSpace(Theme) ? null : Theme))</div>
         }
 
-        @if (CampaignId > 0 && a.Monsters.Count > 0)
+        @if (CampaignId > 0 && Rating() is not null)
         {
             @if (_saved)
             {
@@ -164,17 +264,20 @@
     [Parameter] public DndVersion? Edition { get; set; }
     [Parameter] public RenderFragment? PartyInputs { get; set; }
     /// <summary>
-    /// Adds a built encounter to the fight (second argument: roll monster HP; third: hide the monsters from players);
+    /// Adds the encounter to the fight (second argument: roll monster HP; third: hide the monsters from players);
     /// returns whether it was added.
     /// </summary>
     [Parameter] public Func<BuiltEncounter, bool, bool, Task<bool>>? AddToFight { get; set; }
     [Parameter] public bool ShowTitle { get; set; } = true;
-    /// <summary>Extra actions under a built encounter (the Scratchpad's Save…); handed what the panel shows.</summary>
+    /// <summary>Whether the model advisor (Comment, Suggest) is offered.</summary>
+    [Parameter] public bool ShowAdvisor { get; set; } = true;
+    /// <summary>Extra actions under the encounter (the Encounter builder's Save…); handed what the panel shows.</summary>
     [Parameter] public RenderFragment<EncounterPanelState>? Actions { get; set; }
     /// <summary>The theme text, two-way so the page can name a fight after it.</summary>
     [Parameter] public string Theme { get; set; } = "";
     [Parameter] public EventCallback<string> ThemeChanged { get; set; }
 
+    private readonly List<EncounterMonster> _lines = [];
     private Difficulty _difficulty = Difficulty.Medium;
     private DndVersion _edition = DndVersion.Edition2014;
     private string _label = "";
@@ -183,32 +286,211 @@
     // Off by default and off again after each add: it applies only to the monsters of one add to the fight.
     private bool _addHidden;
     private bool _building;
+    private bool _filled;
     private bool _adding;
     private bool _added;
     private bool _saved;
-    private BuiltEncounter? _built;
     private string? _error;
+    private string? _fillNote;
     private string _environment = "";
+    private string? _usedEnvironment;
+    private string _crMin = "";
+    private string _crMax = "";
+    private int _countEpoch;
 
-    // 5etools' lowercase environment names; "" is Any.
-    private static readonly string[] Environments =
+    // The picker's data: every monster of the edition, read once per edition (cached by the catalog).
+    private IReadOnlyList<MonsterRef> _all = [];
+    private DndVersion? _loadedEdition;
+    private bool _catalogLoading;
+    private string? _catalogError;
+
+    // The party of a campaign with no explicit levels, read from its heroes.
+    private IReadOnlyList<int> _resolvedParty = [];
+    private bool _partyTried;
+    private string? _partyNote;
+
+    // The model advisor.
+    private CancellationTokenSource _cts = new();
+    private bool _advising;
+    private string _request = "";
+    private string? _comment;
+    private string? _advisorError;
+    private IReadOnlyList<EncounterProposal> _proposals = [];
+
+    // 5etools' lowercase environment names; used until the data names its own.
+    private static readonly string[] FallbackEnvironments =
         ["arctic", "coastal", "desert", "forest", "grassland", "hill", "mountain", "swamp", "underdark", "underwater", "urban"];
 
-    // Monster cards load only when a row is opened, once per id (the stat blocks do not change between builds).
+    // Monster cards load only when a row is opened, once per id (the stat blocks do not change).
     private readonly HashSet<string> _open = [];
     private readonly HashSet<string> _missing = [];
     private readonly HashSet<string> _loading = [];
     private readonly Dictionary<string, EntryCard> _cards = new(StringComparer.Ordinal);
 
+    private DndVersion EffectiveEdition => Edition ?? _edition;
+
+    private IReadOnlyList<int> EffectiveParty => PartyLevels is { Count: > 0 } ? PartyLevels : _resolvedParty;
+
+    private IEnumerable<string> EnvironmentChoices
+    {
+        get
+        {
+            var fromData = MonsterFilter.Environments(_all);
+            var names = fromData.Count > 0 ? fromData : FallbackEnvironments;
+            return _environment.Length > 0 && !names.Contains(_environment) ? [.. names, _environment] : names;
+        }
+    }
+
+    private bool CanAdvise => Rating() is not null;
+
     private static string Title(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
-    private static string MonsterLine(MonsterCount g)
+    private static string CrValue(double cr) => cr.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static double? ParseCr(string v) =>
+        double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null;
+
+    private string? Environment() => !string.IsNullOrEmpty(_environment) ? _environment : _usedEnvironment;
+
+    private IReadOnlyList<MonsterRef> Filtered() =>
+        MonsterFilter.Apply(_all, string.IsNullOrEmpty(_environment) ? null : _environment, ParseCr(_crMin), ParseCr(_crMax), null);
+
+    private static string MonsterLine(EncounterMonster m)
     {
-        var m = g.Monster;
-        var line = $"{g.Count}× {m.Name} · CR {MonsterGrouping.CrText(m.Cr)}";
+        var line = $"{m.Name} · CR {MonsterGrouping.CrText(m.Cr)}";
         if (m.Ac is { } ac) line += $" · AC {ac}";
         if (m.AverageHp > 0) line += $" · HP {m.AverageHp}";
         return line;
+    }
+
+    private LiveRating? Rating()
+    {
+        var party = EffectiveParty;
+        if (party.Count == 0 || _lines.Count == 0) return null;
+        try
+        {
+            return LiveRating.Compute(party, EncounterMonster.Flatten(_lines), EffectiveEdition, _difficulty);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The encounter as the fight, the log and the library take it; null with no monsters.</summary>
+    private BuiltEncounter? Current()
+    {
+        if (_lines.Count == 0) return null;
+        var party = EffectiveParty;
+        if (Rating() is { } r) return new BuiltEncounter(r.Assessment, true, null, party, Environment());
+        var flat = EncounterMonster.Flatten(_lines);
+        var total = flat.Sum(m => m.Xp);
+        return new BuiltEncounter(new EncounterAssessment(Difficulty.Trivial, total, total, [], flat), true, null, party, Environment());
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EffectiveEdition != _loadedEdition) await LoadCatalogAsync();
+        if (PartyLevels is not { Count: > 0 } && CampaignId > 0 && !_partyTried)
+        {
+            _partyTried = true;
+            try
+            {
+                _resolvedParty = await EncounterSvc.ResolvePartyForUserAsync(UserId, CampaignId, null, default);
+                _partyNote = null;
+            }
+            catch (ArgumentException)
+            {
+                _partyNote = "Add heroes with a level to the campaign to rate the encounter.";
+            }
+            catch (Exception)
+            {
+                _partyNote = "The party could not be read, so the encounter is not rated.";
+            }
+        }
+    }
+
+    private async Task LoadCatalogAsync()
+    {
+        var ed = EffectiveEdition;
+        _loadedEdition = ed;
+        _catalogLoading = true;
+        _catalogError = null;
+        try
+        {
+            _all = await Catalog.GetAsync(ed, default);
+            if (_all.Count == 0) _catalogError = "No monsters were found for these rules.";
+        }
+        catch (Exception)
+        {
+            _all = [];
+            _catalogError = "The monster list could not be loaded. Try again in a moment.";
+        }
+        finally
+        {
+            _catalogLoading = false;
+        }
+    }
+
+    private async Task EditionChangedAsync()
+    {
+        if (_edition == DndVersion.Edition2024 && _difficulty == Difficulty.Deadly) _difficulty = Difficulty.Hard;
+        await LoadCatalogAsync();
+        ListChanged();
+    }
+
+    private void Touch()
+    {
+        _added = false;
+        _saved = false;
+    }
+
+    /// <summary>The monster list changed: what was added, saved or advised about the old list no longer applies.</summary>
+    private void ListChanged()
+    {
+        Touch();
+        _comment = null;
+        _advisorError = null;
+        _proposals = [];
+    }
+
+    private Task AddMonsterAsync(MonsterRef m)
+    {
+        var i = _lines.FindIndex(l => l.Id == m.Id);
+        if (i >= 0)
+            _lines[i] = _lines[i] with { Count = Math.Min(ProposalResolver.MaxCount, _lines[i].Count + 1) };
+        else
+            _lines.Add(new EncounterMonster(m.Id, m.Name, 1, m.Cr, m.Xp, m.InitiativeModifier, m.AverageHp, m.HpFormula, m.Ac));
+        _countEpoch++;
+        ListChanged();
+        return Task.CompletedTask;
+    }
+
+    private void Change(string id, int delta)
+    {
+        var i = _lines.FindIndex(l => l.Id == id);
+        if (i < 0) return;
+        _lines[i] = _lines[i] with { Count = Math.Clamp(_lines[i].Count + delta, 1, ProposalResolver.MaxCount) };
+        _countEpoch++;
+        ListChanged();
+    }
+
+    private void SetCount(string id, ChangeEventArgs e)
+    {
+        var i = _lines.FindIndex(l => l.Id == id);
+        if (i < 0) return;
+        // Typing is allowed; anything that is not a whole number of 1 or more falls back to 1, and the box is redrawn.
+        var typed = int.TryParse(e.Value?.ToString(), out var n) ? n : 1;
+        _lines[i] = _lines[i] with { Count = Math.Clamp(typed, 1, ProposalResolver.MaxCount) };
+        _countEpoch++;
+        ListChanged();
+    }
+
+    private void Remove(string id)
+    {
+        if (_lines.RemoveAll(l => l.Id == id) == 0) return;
+        _open.Remove(id);
+        ListChanged();
     }
 
     private async Task ToggleAsync(string id)
@@ -239,56 +521,72 @@
 
     private Task NotifyTheme() => ThemeChanged.InvokeAsync(Theme);
 
-    /// <summary>Shows a saved encounter as the panel's result: its monsters and rating as saved, and its options.</summary>
+    /// <summary>Shows a saved encounter as the panel's list: its monsters and options (the rating follows the party).</summary>
     public async Task LoadAsync(SavedEncounterView saved)
     {
         _difficulty = saved.Target;
         if (Edition is null) _edition = saved.Edition;
         _environment = saved.Environment ?? "";
+        _usedEnvironment = null;
         Theme = saved.Theme ?? "";
         await NotifyTheme();
-        _built = new BuiltEncounter(
-            new EncounterAssessment(saved.Rated, saved.TotalXp, saved.AdjustedXp, [], EncounterMonster.Flatten(saved.Monsters)),
-            true, null, saved.PartyLevels, saved.Environment);
+        _lines.Clear();
+        _lines.AddRange(saved.Monsters.Where(m => m.Count > 0));
         _error = null;
+        _fillNote = null;
         _open.Clear();
-        _added = false;
-        _saved = false;
+        _countEpoch++;
+        ListChanged();
+        if (EffectiveEdition != _loadedEdition) await LoadCatalogAsync();
         StateHasChanged();
     }
 
-    private async Task BuildAsync()
+    /// <summary>"Fill for me": the old random build, put into the list so it can be edited.</summary>
+    private async Task FillAsync()
     {
         if (_building) return;
+        var min = ParseCr(_crMin);
+        var max = ParseCr(_crMax);
+        if (min is not null && max is not null && min > max)
+        {
+            _error = "CR from is above CR to.";
+            return;
+        }
         _building = true;
         try
         {
-            _built = await EncounterSvc.BuildForUserAsync(
+            var built = await EncounterSvc.BuildForUserAsync(
                 UserId,
                 CampaignId,
                 partyLevels: PartyLevels,
                 _difficulty,
-                Edition ?? _edition,
+                EffectiveEdition,
                 string.IsNullOrWhiteSpace(Theme) ? null : Theme,
-                crLte: null,
-                crGte: null,
+                crLte: max,
+                crGte: min,
                 default,
                 environment: string.IsNullOrEmpty(_environment) ? null : _environment,
                 variety: true);
             _error = null;
+            _lines.Clear();
+            _lines.AddRange(EncounterMonster.From(built.Assessment.Monsters));
+            _usedEnvironment = string.IsNullOrEmpty(_environment) ? built.Environment : null;
+            if (PartyLevels is not { Count: > 0 }) _resolvedParty = built.PartyLevels;
+            _fillNote = _lines.Count == 0
+                ? "No monsters fit. Try another theme, or leave it empty."
+                : !built.FullyMatched && !string.IsNullOrWhiteSpace(built.Note) ? built.Note : null;
+            _filled = true;
             _open.Clear();
-            _added = false;
-            _saved = false;
+            _countEpoch++;
+            ListChanged();
         }
         catch (ArgumentOutOfRangeException ex) when (ex.ParamName == "levels")
         {
             _error = "Every hero needs a level first. Open the hero and save their sheet.";
-            _built = null;
         }
         catch (Exception ex)
         {
             _error = ex.Message;
-            _built = null;
         }
         finally
         {
@@ -296,14 +594,75 @@
         }
     }
 
+    private AdvisorContext? BuildAdvisorContext()
+    {
+        var rating = Rating();
+        return rating is null
+            ? null
+            : new AdvisorContext(
+                EffectiveParty, EffectiveEdition, Environment(), string.IsNullOrWhiteSpace(Theme) ? null : Theme.Trim(),
+                rating.Target, [.. _lines], rating);
+    }
+
+    private Task CommentAsync() => AdviseAsync(async (ctx, ct) =>
+    {
+        var r = await Advisor.CommentAsync(ctx, ct);
+        _comment = r.Text;
+        _advisorError = r.Error;
+    });
+
+    private Task SuggestAsync() => AdviseAsync(async (ctx, ct) =>
+    {
+        var r = await Advisor.SuggestAsync(ctx, _request, Filtered(), ct);
+        _proposals = r.Proposals;
+        _advisorError = r.Error;
+    });
+
+    private async Task RequestKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !_advising && CanAdvise) await SuggestAsync();
+    }
+
+    private async Task AdviseAsync(Func<AdvisorContext, CancellationToken, Task> ask)
+    {
+        if (_advising || BuildAdvisorContext() is not { } ctx) return;
+        _advising = true;
+        _advisorError = null;
+        _comment = null;
+        _proposals = [];
+        try
+        {
+            await ask(ctx, _cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // The page went away.
+        }
+        finally
+        {
+            _advising = false;
+        }
+    }
+
+    private void Apply(int index)
+    {
+        if (index < 0 || index >= _proposals.Count) return;
+        var chosen = _proposals[index];
+        _lines.Clear();
+        _lines.AddRange(chosen.Monsters);
+        _open.RemoveWhere(id => _lines.All(l => l.Id != id));
+        _countEpoch++;
+        ListChanged();
+    }
+
     private async Task AddAsync()
     {
-        if (_built is null || AddToFight is null || _adding || _added) return;
+        if (Current() is not { } built || AddToFight is null || _adding || _added) return;
         _adding = true;
         _error = null;
         try
         {
-            _added = await AddToFight(_built, _rollHp, _addHidden);
+            _added = await AddToFight(built, _rollHp, _addHidden);
             // The fight panel shows the cause, but on a phone it is on another tab.
             if (!_added) _error = "Could not add it to the fight. Try again.";
             // Only after a successful add: a retry after a failure must not show the monsters' real names.
@@ -321,17 +680,17 @@
 
     private async Task SaveAsync()
     {
-        if (_built is null) return;
+        if (Current() is not { } built) return;
 
-        var a = _built.Assessment;
+        var a = built.Assessment;
         var payload = new EncounterLogPayload(
             a.Difficulty.ToString(),
             a.TotalMonsterXp,
             a.AdjustedXp,
-            _built.PartyLevels,
+            built.PartyLevels,
             a.Monsters.Select(m => new EncounterMonsterLog(m.Id, m.Name, m.Cr, m.Xp)).ToList(),
-            _built.FullyMatched,
-            _built.Note);
+            built.FullyMatched,
+            built.Note);
 
         try
         {
@@ -351,5 +710,11 @@
         {
             _error = LookOnlyText.For(ex, ex.Message);
         }
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
     }
 }

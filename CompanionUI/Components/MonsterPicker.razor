@@ -1,0 +1,111 @@
+@* "Add monster": a combobox over the monsters that match the filters. Typing narrows by name; Up and Down move, Enter adds,
+   Esc closes. A list of options (not a datalist) so every row shows name, CR, XP, AC and HP and the pick is the exact monster. *@
+@using DndMcpAICsharpFun.Features.Encounters
+
+<div class="monster-picker">
+    <label class="enc-field enc-field-wide" for="@_inputId">
+        Add monster
+        <input id="@_inputId" type="text" class="monster-picker-input" role="combobox" autocomplete="off" spellcheck="false"
+               aria-autocomplete="list" aria-expanded="@(_open ? "true" : "false")" aria-controls="@_listId"
+               aria-activedescendant="@(_open && _shown.Count > 0 ? OptionId(_active) : null)"
+               placeholder="@Placeholder" value="@_query"
+               @oninput="OnInput" @onfocus="Open" @onclick="Open" @onblur="Close" @onkeydown="OnKey" />
+    </label>
+    @if (_open)
+    {
+        <ul id="@_listId" class="monster-picker-list" role="listbox" aria-label="Monsters that match the filters">
+            @if (_shown.Count == 0)
+            {
+                <li class="monster-picker-empty" role="presentation">@(Loading ? "Loading monsters…" : "No monster matches the filters.")</li>
+            }
+            @for (var i = 0; i < _shown.Count; i++)
+            {
+                var index = i;
+                var m = _shown[i];
+                <li id="@OptionId(i)" class="monster-option @(i == _active ? "active" : "")" role="option" aria-selected="@(i == _active ? "true" : "false")"
+                    @onmousedown="() => Pick(m)" @onmousedown:preventDefault="true" @onmouseover="() => _active = index">@MonsterFilter.Label(m)</li>
+            }
+            @if (_more > 0)
+            {
+                <li class="monster-picker-empty" role="presentation">@_more more. Keep typing to narrow the list.</li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    /// <summary>The monsters that match the filters (not yet the typed name), sorted by CR then name.</summary>
+    [Parameter] public IReadOnlyList<MonsterRef> Monsters { get; set; } = [];
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public EventCallback<MonsterRef> OnPick { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "Type a name or choose from the list";
+
+    private static int _next;
+    private readonly string _inputId = $"monster-picker-{Interlocked.Increment(ref _next)}";
+    private string _listId => _inputId + "-list";
+    private string _query = "";
+    private bool _open;
+    private int _active;
+    private List<MonsterRef> _shown = [];
+    private int _more;
+
+    private string OptionId(int i) => $"{_inputId}-opt-{i}";
+
+    protected override void OnParametersSet() => Refresh();
+
+    private void Refresh()
+    {
+        var matching = MonsterFilter.Apply(Monsters, null, null, null, _query);
+        _shown = [.. matching.Take(MonsterFilter.ShownMax)];
+        _more = Math.Max(0, matching.Count - _shown.Count);
+        _active = Math.Clamp(_active, 0, Math.Max(0, _shown.Count - 1));
+    }
+
+    private void Open()
+    {
+        _open = true;
+        Refresh();
+    }
+
+    private void Close() => _open = false;
+
+    private void OnInput(ChangeEventArgs e)
+    {
+        _query = e.Value?.ToString() ?? "";
+        _open = true;
+        _active = 0;
+        Refresh();
+    }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                _open = true;
+                Refresh();
+                if (_shown.Count > 0) _active = (_active + 1) % _shown.Count;
+                break;
+            case "ArrowUp":
+                _open = true;
+                Refresh();
+                if (_shown.Count > 0) _active = (_active - 1 + _shown.Count) % _shown.Count;
+                break;
+            case "Enter":
+                if (_open && _shown.Count > 0) await Pick(_shown[_active]);
+                break;
+            case "Escape":
+                _open = false;
+                break;
+        }
+    }
+
+    private async Task Pick(MonsterRef m)
+    {
+        _query = "";
+        _open = false;
+        _active = 0;
+        Refresh();
+        await OnPick.InvokeAsync(m);
+    }
+}
