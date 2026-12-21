@@ -81,6 +81,33 @@ public sealed class DndChatService(
     /// or if there is no authenticated user. Caps replay to the most recent turns to bound
     /// the LLM context window.
     /// </summary>
+    private const string Greeting = "Hello, adventurer! Ask me anything about D&D rules, spells, monsters, and lore.";
+
+    /// <summary>Opens an empty conversation on screen; the greeting is never saved.</summary>
+    public void AddGreeting() => AddUnsaved(ChatRole.Assistant, Greeting);
+
+    // Shown on screen only, so it must not count towards the persisted messages the notes cover.
+    private const string UnsavedKey = "unsaved";
+
+    private void AddUnsaved(ChatRole role, string text) =>
+        History.Add(new ChatMessage(role, text)
+        {
+            AdditionalProperties = new AdditionalPropertiesDictionary { [UnsavedKey] = true },
+        });
+
+    private static bool IsSaved(ChatMessage message) =>
+        message.AdditionalProperties?.ContainsKey(UnsavedKey) != true;
+
+    /// <summary>The History index where the messages after the first <paramref name="saved"/> persisted ones start.</summary>
+    private int IndexAfter(int saved)
+    {
+        if (saved <= 0) return 0;
+        var seen = 0;
+        for (var i = 0; i < History.Count; i++)
+            if (IsSaved(History[i]) && seen++ == saved) return i;
+        return History.Count;
+    }
+
     public async Task LoadHistoryAsync(int maxTurns = 40)
     {
         if (History.Count > 0) return;
@@ -131,8 +158,8 @@ public sealed class DndChatService(
         if (!rateLimiter.TryAcquire(ip))
         {
             const string limited = "You're sending messages too quickly. Please wait a moment.";
-            History.Add(new ChatMessage(ChatRole.User, userMessage));
-            History.Add(new ChatMessage(ChatRole.Assistant, limited));
+            AddUnsaved(ChatRole.User, userMessage);
+            AddUnsaved(ChatRole.Assistant, limited);
             return true;
         }
 
@@ -153,7 +180,7 @@ public sealed class DndChatService(
             var state = _notesState;
             var turn = await RunTurnAsync(
                 History, userId, allowWebSearch, ct,
-                notes: state?.Text, coveredMessages: (state?.CoveredMessages ?? 0) - _notLoadedMessages);
+                notes: state?.Text, coveredMessages: IndexAfter((state?.CoveredMessages ?? 0) - _notLoadedMessages));
             var reply = turn.Text;
             var assistant = new ChatMessage(ChatRole.Assistant, reply);
             if (turn.Sources is { Count: > 0 } sources)
@@ -542,7 +569,7 @@ public sealed class DndChatService(
             if ((_notLoadedUserPrompts + History.Count(m => m.Role == ChatRole.User)) % NotesEvery != 0) return;
 
             var state = _notesState;
-            var start = Math.Max(0, (state?.CoveredMessages ?? 0) - _notLoadedMessages);
+            var start = IndexAfter((state?.CoveredMessages ?? 0) - _notLoadedMessages);
             var end = History.Count - 2 * NotesKeepExchanges;
             if (end <= start) return;
 
@@ -550,7 +577,7 @@ public sealed class DndChatService(
             var previous = state?.Text;
             var generation = _notesGeneration;
             var started = ++_notesStarts;
-            var covered = _notLoadedMessages + end;
+            var covered = _notLoadedMessages + History.Take(end).Count(IsSaved);
             var bound = NotesWaitBound;
             var grouping = DndMcpAICsharpFun.Infrastructure.Telemetry.TurnTracing.Chat(userId, Now());
             // Own trace: StartTurn sets the question's span aside and starts a new root. The execution context still

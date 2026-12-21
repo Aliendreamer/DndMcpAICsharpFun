@@ -296,6 +296,10 @@ internal static class ServiceCollectionExtensions
         services.AddOptions<SearXNGOptions>()
             .BindConfiguration("SearXNG")
             .ValidateDataAnnotations()
+            // A value without a scheme parses the host name as one and only fails at the first search.
+            .Validate(o => Uri.TryCreate(o.Url, UriKind.Absolute, out var url)
+                           && (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps),
+                "SearXNG:Url must be an absolute http or https address.")
             .ValidateOnStart();
         services.AddHttpClient<SearXNGClient>((sp, client) =>
         {

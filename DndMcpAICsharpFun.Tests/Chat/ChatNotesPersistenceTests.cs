@@ -184,6 +184,29 @@ public sealed class ChatNotesPersistenceTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task The_unsaved_greeting_does_not_make_the_notes_skip_a_saved_message()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var first = NewService();
+        first.AddGreeting();
+        for (var i = 1; i <= 5; i++)
+            await first.SendAsync($"note p{i}", false, CancellationToken.None);
+        await first.NotesTask!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        // Same page: the window after the notes starts at the fourth prompt.
+        await first.SendAsync("note p6", false, CancellationToken.None);
+        _client.LastMessages!.Where(m => m.Role == ChatRole.User).Select(m => m.Text)
+            .Should().Equal("note p4", "note p5", "note p6");
+
+        var reloaded = NewService();
+        await reloaded.LoadHistoryAsync();
+        await reloaded.SendAsync("note p7", false, CancellationToken.None);
+
+        _client.LastMessages!.Where(m => m.Role == ChatRole.User).Select(m => m.Text)
+            .Should().Equal("note p4", "note p5", "note p6", "note p7");
+    }
+
+    [Fact]
     public async Task Clear_deletes_the_notes()
     {
         using var _ = pg.Session.RunAsUser(1);

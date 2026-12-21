@@ -166,9 +166,7 @@
     {
         await ChatService.LoadHistoryAsync();
         if (ChatService.History.Count == 0)
-            ChatService.History.Add(new ChatMessage(
-                ChatRole.Assistant,
-                "Hello, adventurer! Ask me anything about D&D rules, spells, monsters, and lore."));
+            ChatService.AddGreeting();
 
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
         if (string.IsNullOrEmpty(_input) && query.TryGetValue("prompt", out var seeded))
@@ -245,9 +243,7 @@
             return;
         }
         _sendError = null;
-        ChatService.History.Add(new ChatMessage(
-            ChatRole.Assistant,
-            "Hello, adventurer! Ask me anything about D&D rules, spells, monsters, and lore."));
+        ChatService.AddGreeting();
         _scrollRequired = true;
     }
 
