@@ -1,0 +1,155 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+using DndMcpAICsharpFun.Features.Dice;
+
+namespace DndMcpAICsharpFun.Features.Encounters;
+
+/// <summary>One round of a simulated fight: its number and what happened, in order.</summary>
+public sealed record SimulatedRound(int Number, IReadOnlyList<string> Events)
+{
+    public string Text => $"Round {Number} — {string.Join(" · ", Events)}";
+}
+
+/// <summary>A simulated fight: the rounds, the one-line result and whether the round cap ended it.</summary>
+public sealed record FightSimulation(IReadOnlyList<SimulatedRound> Rounds, string Summary, bool Capped);
+
+/// <summary>
+/// Plays ONE fight round by round with real dice from an <see cref="IRandomSource"/> (a fixed source in tests). Nothing is
+/// saved or logged; no fight actor is involved. Same per-attacker numbers as <see cref="FightEstimate"/>:
+/// initiative is d20 + the modifier (a hero's Dexterity modifier from the sheet, else 0; a monster's from its data), then each
+/// combatant in order makes its attacks: d20 (+1d4 for a Blessed hero) against the target's AC; a natural 1 misses and a natural 20
+/// hits and doubles the damage dice. Damage is rolled from the dice text when it is known, else the average rounded.
+/// Monsters focus the hero with the lowest current HP, heroes the monster with the lowest current HP (everyone is in reach).
+/// A hero whose weapon attack, HP or AC cannot be read is left out and named in the summary. It stops when a side has no one
+/// standing or after <see cref="MaxRounds"/> rounds.
+/// </summary>
+public static partial class FightSimulator
+{
+    public const int MaxRounds = 20;
+    private const int D20 = 20;
+    private const int BlessDie = 4;
+
+    [GeneratedRegex(@"(\d+)d(\d+)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex DiceTerm();
+
+    [GeneratedRegex(@"([+\-\u2212])\s*(\d+)(?!\s*d\d)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex FlatTerm();
+
+    private sealed class Unit(string name, bool hero, int hp, int ac, int init, bool blessed, IReadOnlyList<Swing> swings)
+    {
+        public string Name { get; } = name;
+        public bool Hero { get; } = hero;
+        public int Hp { get; set; } = hp;
+        public int MaxHp { get; } = hp;
+        public int Ac { get; } = ac;
+        public int Init { get; } = init;
+        public bool Blessed { get; } = blessed;
+        public IReadOnlyList<Swing> Swings { get; } = swings;
+        public int Roll { get; set; }
+        public int DownRound { get; set; }
+        public bool Standing => Hp > 0;
+    }
+
+    private sealed record Swing(int ToHit, double Average, string? Dice);
+
+    /// <summary>The simulated fight, or null when there is nothing to play (no monsters or no party).</summary>
+    public static FightSimulation? Run(
+        IReadOnlyList<PartyEntry>? entries, IReadOnlyList<int> levels, IReadOnlyList<EncounterMonster> lines,
+        IReadOnlyDictionary<string, MonsterOffence> offences, IRandomSource rng)
+    {
+        if (FightEstimate.Build(entries, levels, lines, offences) is not { } scenario) return null;
+
+        var left = new List<string>();
+        var heroes = new List<Unit>();
+        foreach (var f in scenario.Party)
+        {
+            if (f.ToHit is not { } toHit || f.Damage is not { } avg || f.Hp is not { } hp || f.Ac is not { } ac)
+            {
+                left.Add(f.Name);
+                continue;
+            }
+            heroes.Add(new Unit(f.Name, true, hp, ac, f.Init, f.Blessed,
+                [.. Enumerable.Repeat(new Swing(toHit, avg, f.Dice), f.Attacks)]));
+        }
+        var monsters = scenario.Foes.Select(f => new Unit(f.Name, false, f.Hp, f.Ac, f.Init, false,
+            [.. f.Attacks.Select(a => new Swing(a.ToHit, a.Damage, a.Dice))])).ToList();
+        if (heroes.Count == 0) return new FightSimulation([], "No hero has a readable weapon attack, HP and AC to play: " + string.Join(", ", left), false);
+
+        List<Unit> all = [.. heroes, .. monsters];
+        foreach (var u in all) u.Roll = rng.Next(1, D20 + 1) + u.Init;
+        // Highest first; on a tie the order they were listed in (heroes first).
+        var order = all.Select((u, i) => (u, i)).OrderByDescending(x => x.u.Roll).ThenBy(x => x.i).Select(x => x.u).ToList();
+
+        var rounds = new List<SimulatedRound>();
+        var round = 0;
+        while (heroes.Any(h => h.Standing) && monsters.Any(m => m.Standing) && round < MaxRounds)
+        {
+            round++;
+            var events = new List<string>();
+            foreach (var actor in order)
+            {
+                if (!actor.Standing) continue;
+                foreach (var swing in actor.Swings)
+                {
+                    var foes = actor.Hero ? monsters : heroes;
+                    var target = foes.Where(t => t.Standing).OrderBy(t => t.Hp).FirstOrDefault();
+                    if (target is null) break;
+                    events.Add(Attack(actor, swing, target, round, rng));
+                }
+            }
+            rounds.Add(new SimulatedRound(round, events));
+        }
+
+        var capped = heroes.Any(h => h.Standing) && monsters.Any(m => m.Standing);
+        return new FightSimulation(rounds, Summary(round, capped, heroes, monsters, left), capped);
+    }
+
+    private static string Attack(Unit actor, Swing swing, Unit target, int round, IRandomSource rng)
+    {
+        var d20 = rng.Next(1, D20 + 1);
+        var bless = actor.Blessed ? rng.Next(1, BlessDie + 1) : 0;
+        var crit = d20 == D20;
+        var hit = d20 != 1 && (crit || d20 + swing.ToHit + bless >= target.Ac);
+        if (!hit) return $"{actor.Name} misses {target.Name}";
+
+        var damage = Math.Max(0, swing.Dice is { } dice ? Roll(dice, crit, rng) : (int)Math.Round(swing.Average * (crit ? 2 : 1), MidpointRounding.AwayFromZero));
+        target.Hp = Math.Max(0, target.Hp - damage);
+        var text = $"{actor.Name} {(crit ? "crits" : "hits")} {target.Name} for {damage} ({target.Name} {target.Hp}/{target.MaxHp})";
+        if (target.Hp == 0)
+        {
+            target.DownRound = round;
+            text += $", {target.Name} is down";
+        }
+        return text;
+    }
+
+    /// <summary>Rolls "1d8+3 + 1d6"; a critical hit rolls every damage die twice.</summary>
+    internal static int Roll(string dice, bool crit, IRandomSource rng)
+    {
+        var total = 0;
+        foreach (Match m in DiceTerm().Matches(dice))
+        {
+            var count = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * (crit ? 2 : 1);
+            var die = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+            for (var i = 0; i < count; i++) total += rng.Next(1, die + 1);
+        }
+        foreach (Match m in FlatTerm().Matches(dice))
+        {
+            var n = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+            total += m.Groups[1].Value == "+" ? n : -n;
+        }
+        return total;
+    }
+
+    private static string Summary(int round, bool capped, List<Unit> heroes, List<Unit> monsters, List<string> left)
+    {
+        var downed = heroes.Where(h => h.DownRound > 0).OrderBy(h => h.DownRound).ToList();
+        var result = capped
+            ? $"Still going after {MaxRounds} rounds"
+            : heroes.Any(h => h.Standing) ? $"Party wins in round {round}" : $"Monsters win in round {round}";
+        var down = downed.Count == 0 ? "no hero went down" : string.Join(", ", downed.Select(h => $"{h.Name} down in round {h.DownRound}"));
+        var text = $"{result}; {down}";
+        return left.Count > 0 ? $"{text}. Left out (attack, HP or AC unknown): {string.Join(", ", left)}" : text;
+    }
+}

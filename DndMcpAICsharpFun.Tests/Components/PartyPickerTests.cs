@@ -167,6 +167,8 @@ public sealed class PartyPickerTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new EncounterAdvisor(chat));
         _ctx.Services.AddSingleton(new CampaignLogRepository(new TestDb(pg), TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new ChatCardLoader(null!, NullLogger<ChatCardLoader>.Instance));
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader(null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader>.Instance));
+        _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Dice.IRandomSource>(new DndMcpAICsharpFun.Features.Dice.CryptoRandomSource());
         _ctx.Services.AddSingleton(PartyTests.ServiceFor(pg));
         return chat;
     }

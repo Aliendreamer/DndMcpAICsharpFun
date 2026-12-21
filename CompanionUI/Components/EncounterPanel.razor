@@ -5,6 +5,8 @@
 @inject DndMcpAICsharpFun.Features.Encounters.PartyService PartyLookup
 @inject DndMcpAICsharpFun.Features.Campaigns.CampaignLogRepository LogRepo
 @inject DndMcpAICsharpFun.Features.Chat.ChatCardLoader CardLoader
+@inject DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader OffenceLoader
+@inject DndMcpAICsharpFun.Features.Dice.IRandomSource Dice
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Chat
 @using DndMcpAICsharpFun.Features.Encounters
@@ -236,6 +238,35 @@
                 <p class="encounter-room">@r.RoomText</p>
                 <p class="muted encounter-thresholds">Party thresholds: @r.BoundaryText</p>
             </div>
+            @if (Estimate() is { } est)
+            {
+                <div class="encounter-estimate" aria-live="polite" aria-label="Fight estimate">
+                    <p class="encounter-estimate-title">Fight estimate (rough)</p>
+                    <p class="encounter-estimate-verdict"><strong>@est.VerdictText</strong> · @est.RoundsText</p>
+                    @if (est.AtRiskText is { } risk)
+                    {
+                        <p class="encounter-estimate-risk">@risk</p>
+                    }
+                    @if (est.NotesText.Length > 0)
+                    {
+                        <p class="muted encounter-estimate-notes">@est.NotesText</p>
+                    }
+                    <button type="button" class="btn encounter-simulate" @onclick="Simulate">@(ShownSimulation is null ? "Simulate one fight" : "Simulate again")</button>
+                    @if (ShownSimulation is { } sim)
+                    {
+                        <p class="encounter-sim-summary"><strong>@sim.Summary</strong></p>
+                        @if (sim.Rounds.Count > 0)
+                        {
+                            <ol class="encounter-sim-log" aria-label="Simulated fight, round by round">
+                                @foreach (var sr in sim.Rounds)
+                                {
+                                    <li @key="sr.Number">@sr.Text</li>
+                                }
+                            </ol>
+                        }
+                    }
+                </div>
+            }
         }
         else if (_lines.Count > 0)
         {
@@ -364,6 +395,10 @@
     private readonly HashSet<string> _loading = [];
     private readonly Dictionary<string, EntryCard> _cards = new(StringComparer.Ordinal);
 
+    // The attack routines the fight estimate reads, loaded once per monster id; an id it could not read stays out (CR table).
+    private readonly Dictionary<string, MonsterOffence> _offences = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _offencesTried = new(StringComparer.Ordinal);
+
     private DndVersion EffectiveEdition => Edition ?? _edition;
 
     private IReadOnlyList<int> EffectiveParty => PartyLevels is { Count: > 0 } ? PartyLevels : _resolvedParty;
@@ -427,6 +462,37 @@
     private string BandName(Difficulty band) => EffectiveEdition == DndVersion.Edition2024
         ? band switch { Difficulty.Easy => "Low", Difficulty.Medium => "Moderate", Difficulty.Hard => "High", _ => band.ToString() }
         : band.ToString();
+
+    // One simulated fight, kept only on this page (never saved or logged); cleared when the encounter or the party changes.
+    private FightSimulation? _simulation;
+
+    private string? _simulationKey;
+
+    private string SimulationKey() =>
+        string.Join('|', _lines.Select(l => $"{l.Id}x{l.Count}")) + "/" + string.Join(',', EffectiveParty) + "/" + string.Join(',', ShownEntries.Select(e => $"{e.Hero.HeroId}{e.Blessed}"));
+
+    private void Simulate()
+    {
+        _simulation = FightSimulator.Run(ShownEntries, EffectiveParty, _lines, _offences, Dice);
+        _simulationKey = SimulationKey();
+    }
+
+    /// <summary>The simulated fight, unless the monsters or the party changed since it was played.</summary>
+    private FightSimulation? ShownSimulation => _simulation is not null && _simulationKey == SimulationKey() ? _simulation : null;
+
+    private FightEstimate? Estimate() => FightEstimate.Compute(ShownEntries, EffectiveParty, _lines, _offences);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var missing = _lines.Select(l => l.Id).Where(_offencesTried.Add).ToList();
+        if (missing.Count == 0) return;
+        IReadOnlyDictionary<string, MonsterOffence> loaded;
+        try { loaded = await OffenceLoader.LoadAsync(missing, _cts.Token); }
+        catch (OperationCanceledException) { return; } // the panel was closed
+        if (loaded.Count == 0) return;
+        foreach (var (id, offence) in loaded) _offences[id] = offence;
+        StateHasChanged();
+    }
 
     private LiveRating? Rating()
     {
@@ -707,7 +773,7 @@
         var details = ShownEntries.Count > 0 ? PartyRules.AdvisorLines(ShownEntries) : null;
         return new AdvisorContext(
             party, EffectiveEdition, Environment(), string.IsNullOrWhiteSpace(Theme) ? null : Theme.Trim(),
-            rating.Target, [.. _lines], rating, details);
+            rating.Target, [.. _lines], rating, details, Estimate());
     }
 
     private Task CommentAsync() => AdviseAsync(async (ctx, ct) =>

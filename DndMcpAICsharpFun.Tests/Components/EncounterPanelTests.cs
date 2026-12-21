@@ -132,6 +132,8 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(Encounters.PartyTests.ServiceFor(pg));
         _ctx.Services.AddSingleton(new CampaignLogRepository(new TestDb(pg), TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new ChatCardLoader(store, NullLogger<ChatCardLoader>.Instance));
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader(new MonsterStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader>.Instance));
+        _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Dice.IRandomSource>(new DndMcpAICsharpFun.Features.Dice.CryptoRandomSource());
         return (source, store);
     }
 
@@ -188,6 +190,48 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find("input.enc-count-input").GetAttribute("value").Should().Be("3");
         cut.Find(".encounter-environment-used").TextContent.Should().Contain("Desert");
         cut.Find("select.encounter-environment").GetAttribute("value").Should().Be("desert");
+    }
+
+    private static SavedEncounterView Goblins(int count) => new(
+        7, "Ambush", DndVersion.Edition2024, [new EncounterMonster("goblin", "Goblin", count, 0.25, 50, 0, 7, null, 15)],
+        Difficulty.Medium, Difficulty.Medium, 50, 50, null, null, [5, 5, 5, 5], DateTime.UtcNow, DateTime.UtcNow, []);
+
+    [Fact]
+    public async Task The_fight_estimate_shows_under_the_rating_and_follows_the_monsters()
+    {
+        Setup();
+        var cut = Render();
+        await cut.InvokeAsync(() => cut.Instance.LoadAsync(Goblins(1)));
+
+        cut.WaitForAssertion(() => cut.Find(".encounter-estimate").TextContent.Should().Contain("Fight estimate (rough)"));
+        var before = cut.Find(".encounter-estimate-verdict").TextContent;
+        cut.Find(".encounter-estimate-verdict").TextContent.Should().Contain("Party wins");
+        cut.Find(".encounter-estimate-risk").TextContent.Should().Contain("Most at risk");
+        cut.Find(".encounter-estimate-notes").TextContent.Should().Contain("quick party");
+
+        for (var i = 0; i < 29; i++) cut.Find("button.enc-count-up").Click();
+
+        cut.WaitForAssertion(() => cut.Find(".encounter-estimate-verdict").TextContent.Should().NotBe(before));
+    }
+
+    [Fact]
+    public async Task Simulate_one_fight_shows_a_round_by_round_log_and_a_result_that_goes_when_the_monsters_change()
+    {
+        Setup();
+        var cut = Render();
+        await cut.InvokeAsync(() => cut.Instance.LoadAsync(Goblins(2)));
+        cut.WaitForAssertion(() => cut.Find("button.encounter-simulate"));
+        cut.FindAll(".encounter-sim-log").Should().BeEmpty();
+
+        cut.Find("button.encounter-simulate").Click();
+
+        cut.Find(".encounter-sim-summary").TextContent.Should().MatchRegex("wins in round|Still going");
+        cut.FindAll(".encounter-sim-log li").Should().NotBeEmpty();
+        cut.Find("button.encounter-simulate").TextContent.Should().Contain("Simulate again");
+
+        cut.Find("button.enc-count-up").Click();
+
+        cut.FindAll(".encounter-sim-log").Should().BeEmpty("the monsters changed since it was played");
     }
 
     private static string[] MonsterNames(IRenderedComponent<EncounterPanel> cut) =>
