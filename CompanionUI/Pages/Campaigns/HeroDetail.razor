@@ -459,7 +459,10 @@ else
                         @if (sheet.SpellsKnown.Count > 0)
                         {
                             <p><b>Spells</b></p>
-                            <SpellChips Spells="sheet.SpellsKnown" ReadOnly="true" OnOpen="OpenSpellAsync" />
+                            <SpellChips Spells="sheet.SpellsKnown" Prepared="_prepared" ReadOnly="true" OnOpen="OpenSpellAsync" />
+                            <SpellLoadoutsPanel @ref="_loadoutsPanel" HeroId="_hero!.Id" Known="sheet.SpellsKnown" CanWrite="OwnerButtons"
+                                                OnActiveChanged="spells => _prepared = spells"
+                                                OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
                         }
                     }
                     else
@@ -708,6 +711,8 @@ else
     private bool _linkingBuild;
     // False for a Viewer, in an archived campaign, or for another member's hero: the page reads only.
     private bool _canEdit;
+    private SpellLoadoutsPanel? _loadoutsPanel;
+    private IReadOnlyList<string> _prepared = [];
     private bool OwnerButtons => _hero is not null
         && DndMcpAICsharpFun.CompanionUI.Pages.Campaigns.HeroPageRules.ShowOwnerOnlyButtons(_hero.UserId, _userId, _canEdit);
 
@@ -911,6 +916,8 @@ else
             }
         }
         if (plan.Reload) await ReloadSameHeroAsync(prefetched, prefetchTicket);
+        // After the sheet: the panel's "known" spells and the loadouts follow the same change.
+        if (plan.Reload && _loadoutsPanel is not null) await _loadoutsPanel.ReloadFromLiveAsync();
     }
 
     // The hero left its campaign while edits or a level plan are open: nothing typed is dropped. From now on the page is a

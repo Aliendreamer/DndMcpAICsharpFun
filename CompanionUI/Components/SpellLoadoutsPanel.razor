@@ -1,0 +1,243 @@
+@* A hero's spell loadouts: named sets of the hero's known spells, one of them active (its spells are marked on the spell
+   list). The owner makes, edits, activates and deletes them; everyone who can read the hero sees them. The database decides
+   who may write (HeroSpellLoadoutRepository); CanWrite only hides the controls. The list is read again from the page's live
+   callback (ReloadFromLiveAsync) and never replaces a name or ticks being typed. *@
+@implements IDisposable
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.Features.Campaigns
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
+@inject HeroSpellLoadoutRepository Repo
+@inject DbSessionContext Session
+@inject ILogger<SpellLoadoutsPanel> Log
+
+@if (_loadouts.Count > 0 || CanWrite)
+{
+    <section class="loadouts" aria-label="@SpellLoadoutsPanelRules.Title">
+        <div class="loadouts-head">
+            <b>@SpellLoadoutsPanelRules.Title</b>
+            @if (CanWrite && !_editorOpen)
+            {
+                <button type="button" class="btn btn--ghost" disabled="@(_busy || Known.Count == 0)" @onclick="OpenNew">@SpellLoadoutsPanelRules.NewText</button>
+            }
+        </div>
+        @if (_message is not null)
+        {
+            <p class="error" role="alert">@_message</p>
+        }
+        @if (_loadouts.Count == 0)
+        {
+            <span class="muted">@SpellLoadoutsPanelRules.NoneText</span>
+        }
+        <ul class="loadout-list">
+            @foreach (var l in _loadouts)
+            {
+                var row = l;
+                <li @key="row.Id" class="loadout-row">
+                    <span class="loadout-name">@row.Name</span>
+                    @if (row.IsActive)
+                    {
+                        <span class="loadout-active">@SpellLoadoutsPanelRules.ActiveText</span>
+                    }
+                    <span class="loadout-spells">
+                        @foreach (var s in row.Spells)
+                        {
+                            @if (IsKnown(s))
+                            {
+                                <span class="loadout-spell">@s</span>
+                            }
+                            else
+                            {
+                                <s class="loadout-spell loadout-spell--gone" title="@SpellLoadoutsPanelRules.GoneTip">@s</s>
+                            }
+                        }
+                    </span>
+                    @if (CanWrite)
+                    {
+                        <span class="loadout-actions">
+                            @if (row.IsActive)
+                            {
+                                <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="DeactivateAsync">@SpellLoadoutsPanelRules.StopText</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@SpellLoadoutsPanelRules.UseText @row.Name" @onclick="() => ActivateAsync(row.Id)">@SpellLoadoutsPanelRules.UseText</button>
+                            }
+                            <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@SpellLoadoutsPanelRules.EditText @row.Name" @onclick="() => OpenEdit(row)">@SpellLoadoutsPanelRules.EditText</button>
+                            <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@SpellLoadoutsPanelRules.DeleteText @row.Name" @onclick="() => DeleteAsync(row.Id)">@SpellLoadoutsPanelRules.DeleteText</button>
+                        </span>
+                    }
+                </li>
+            }
+        </ul>
+        @if (CanWrite && _editorOpen)
+        {
+            <div class="loadout-editor">
+                <input type="text" aria-label="@SpellLoadoutsPanelRules.NameLabel" maxlength="@HeroSpellLoadoutRepository.MaxNameLength"
+                       placeholder="@SpellLoadoutsPanelRules.NameLabel" @bind="_name" @bind:event="oninput" />
+                <div class="loadout-picks">
+                    @foreach (var spell in Known)
+                    {
+                        var s = spell;
+                        <label class="loadout-pick">
+                            <input type="checkbox" checked="@_ticked.Contains(s)" @onchange="e => Tick(s, (bool)e.Value!)" />
+                            @s
+                        </label>
+                    }
+                </div>
+                <div class="loadout-editor-actions">
+                    <button type="button" class="btn" disabled="@_busy" @onclick="SaveAsync">@SpellLoadoutsPanelRules.SaveText</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="CloseEditor">@SpellLoadoutsPanelRules.CancelText</button>
+                </div>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private IReadOnlyList<SpellLoadoutView> _loadouts = [];
+    private readonly HashSet<string> _ticked = new(StringComparer.OrdinalIgnoreCase);
+    private string _name = "";
+    private long? _editingId; // null: a new loadout
+    private bool _editorOpen;
+    private string? _message;
+    private bool _busy;
+    private bool _disposed;
+
+    [Parameter, EditorRequired] public long HeroId { get; set; }
+    /// <summary>The hero's known spells (the latest sheet): what a loadout may hold and what is struck through when gone.</summary>
+    [Parameter] public IReadOnlyList<string> Known { get; set; } = [];
+    /// <summary>The viewer is the hero's owner and the campaign is live; only hides the controls, the database decides.</summary>
+    [Parameter] public bool CanWrite { get; set; }
+    /// <summary>The active loadout's spells (empty when none), after every read.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<string>> OnActiveChanged { get; set; }
+    /// <summary>A change was refused while an admin is only looking: the page shows its Look only bar.</summary>
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    private long _loadedFor = -1;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == HeroId) return;
+        _loadedFor = HeroId;
+        _editorOpen = false;
+        _message = null;
+        await LoadAsync();
+    }
+
+    /// <summary>A live change: read the loadouts again as this page's user. Called only from the page's callback. An open editor is kept.</summary>
+    public async Task ReloadFromLiveAsync()
+    {
+        if (_disposed) return;
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private bool IsKnown(string spell) => Known.Contains(spell, StringComparer.OrdinalIgnoreCase);
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _loadouts = await Repo.ListAsync(HeroId, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Keep what is on show; the next change reads again.
+            Log.LogWarning(ex, "Reading the spell loadouts of hero {HeroId} failed", HeroId);
+            return;
+        }
+
+        var active = _loadouts.FirstOrDefault(l => l.IsActive);
+        await OnActiveChanged.InvokeAsync(active?.Spells ?? []);
+    }
+
+    private void OpenNew()
+    {
+        _editingId = null;
+        _name = "";
+        _ticked.Clear();
+        _message = null;
+        _editorOpen = true;
+    }
+
+    private void OpenEdit(SpellLoadoutView row)
+    {
+        _editingId = row.Id;
+        _name = row.Name;
+        _ticked.Clear();
+        foreach (var s in row.Spells.Where(IsKnown)) _ticked.Add(s);
+        _message = null;
+        _editorOpen = true;
+    }
+
+    private void CloseEditor() => _editorOpen = false;
+
+    private void Tick(string spell, bool on)
+    {
+        if (on) _ticked.Add(spell);
+        else _ticked.Remove(spell);
+    }
+
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        var spells = Known.Where(_ticked.Contains).ToList();
+        LoadoutResult result;
+        if (_editingId is not { } id)
+        {
+            result = await Repo.CreateAsync(HeroId, _name, spells, CancellationToken.None);
+        }
+        else
+        {
+            var current = _loadouts.FirstOrDefault(l => l.Id == id);
+            result = current is not null && current.Name == _name.Trim()
+                ? new LoadoutResult(id, null)
+                : await Repo.RenameAsync(id, _name, CancellationToken.None);
+            if (result.Error is null) result = await Repo.SetSpellsAsync(id, spells, CancellationToken.None);
+        }
+
+        if (result.Error is null) _editorOpen = false;
+        return result;
+    });
+
+    private Task ActivateAsync(long id) => RunAsync(() => Repo.ActivateAsync(id, CancellationToken.None));
+
+    private Task DeactivateAsync() => RunAsync(() => Repo.DeactivateAsync(HeroId, CancellationToken.None));
+
+    private Task DeleteAsync(long id) => RunAsync(() => Repo.DeleteAsync(id, CancellationToken.None));
+
+    private async Task RunAsync(Func<Task<LoadoutResult>> write)
+    {
+        if (_busy) return;
+        _busy = true;
+        _message = null;
+        try
+        {
+            var result = await write();
+            if (result.Error is not null)
+            {
+                if (Session.IsReadOnly) await OnLookOnly.InvokeAsync();
+                else _message = result.Error;
+            }
+        }
+        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
+        {
+            await OnLookOnly.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Changing the spell loadouts of hero {HeroId} failed", HeroId);
+            _message = SpellLoadoutsPanelRules.FailedText;
+        }
+
+        try
+        {
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public void Dispose() => _disposed = true;
+}

@@ -9,11 +9,11 @@
             var name = Spells[idx];
             if (ReadOnly)
             {
-                <Chip Text="@name" OnOpen="() => OnOpen.InvokeAsync(name)" />
+                <Chip Text="@name" Marked="IsMarked(name)" OnOpen="() => OnOpen.InvokeAsync(name)" />
             }
             else
             {
-                <Chip Text="@name" OnOpen="() => OnOpen.InvokeAsync(name)" OnRemove="() => Spells.RemoveAt(idx)" />
+                <Chip Text="@name" Marked="IsMarked(name)" OnOpen="() => OnOpen.InvokeAsync(name)" OnRemove="() => Spells.RemoveAt(idx)" />
             }
         }
         @if (Spells.Count == 0)
@@ -48,6 +48,10 @@
     [Parameter] public IReadOnlyList<SpellOptionGroup> Groups { get; set; } = [];
     [Parameter] public bool ReadOnly { get; set; }
     [Parameter] public EventCallback<string> OnOpen { get; set; }
+    /// <summary>Spell names to mark (the active loadout's); a name the list does not hold marks nothing.</summary>
+    [Parameter] public IReadOnlyList<string>? Prepared { get; set; }
+
+    private bool IsMarked(string name) => Prepared?.Contains(name, StringComparer.OrdinalIgnoreCase) == true;
 
     private string _choice = "";
 

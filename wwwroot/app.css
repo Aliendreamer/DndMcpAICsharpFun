@@ -733,6 +733,20 @@ svg.icon { width: 1.25em; height: 1.25em; flex: 0 0 auto; }
     background: transparent; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; cursor: pointer; text-align: left;
 }
 .chip-text--button:hover { text-decoration: underline; }
+.chip--marked { border-color: var(--ember); color: var(--ember); font-weight: 600; }
+/* spell loadouts of the hero page (SpellLoadoutsPanel.razor): compact; the lists scroll inside */
+.loadouts { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; margin-top: var(--s2); }
+.loadouts-head { display: flex; align-items: center; gap: var(--s2); }
+.loadout-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); max-height: 9rem; overflow-y: auto; }
+.loadout-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2); font-size: var(--fs-sm); }
+.loadout-name { font-weight: 600; }
+.loadout-active { color: var(--ember); }
+.loadout-spells { display: flex; flex-wrap: wrap; gap: 4px 8px; color: var(--muted); min-width: 0; }
+.loadout-spell--gone { opacity: .6; }
+.loadout-actions { margin-left: auto; display: flex; gap: var(--s1); }
+.loadout-editor { display: flex; flex-direction: column; gap: var(--s1); }
+.loadout-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 2px var(--s2); max-height: 9rem; overflow-y: auto; font-size: var(--fs-sm); }
+.loadout-editor-actions { display: flex; gap: var(--s2); }
 .chip-text--button:focus-visible, .chip-x:focus-visible { outline: 2px solid var(--arcane); outline-offset: 1px; border-radius: var(--r-pill); }
 .chip-x {
     display: inline-flex; align-items: center; justify-content: center; flex: none;
