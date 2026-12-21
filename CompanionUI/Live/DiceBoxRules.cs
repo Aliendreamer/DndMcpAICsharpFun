@@ -236,10 +236,33 @@ public sealed class DicePicker
         }
         var purpose = HeroId is null ? new RollPurpose(RollPurposeKind.Free, null) : Purpose;
         // Asked: always true or false, never null (null makes the damage "bonus unknown"). Not asked: null.
-        return new RollRequest(counts, Mode, purpose, HeroId, asksDueling && HeroId is not null ? OneWeaponInHand : null);
+        var buffs = Buffable ? RollBuffs.Applicable(TickedBuffs(), purpose.Kind) : [];
+        return new RollRequest(counts, Mode, purpose, HeroId, asksDueling && HeroId is not null ? OneWeaponInHand : null,
+            buffs.Count > 0 ? buffs.ToHashSet() : null);
     }
 
     private readonly Dictionary<long, bool> _oneWeapon = [];
+    private readonly Dictionary<long, HashSet<RollBuff>> _buffs = [];
+
+    /// <summary>Buffs ride only on a roll for a hero; the DM and free rolls get none.</summary>
+    private bool Buffable => HeroId is not null && Purpose.Kind != RollPurposeKind.Dm;
+
+    /// <summary>The buffs the current purpose can take, in a fixed order; empty without a hero.</summary>
+    public IReadOnlyList<RollBuff> BuffChoices =>
+        Buffable ? Enum.GetValues<RollBuff>().Where(b => RollBuffs.AppliesTo(b, Purpose.Kind)).ToList() : [];
+
+    public bool IsBuffOn(RollBuff buff) => HeroId is { } id && _buffs.TryGetValue(id, out var set) && set.Contains(buff);
+
+    /// <summary>Remembered per hero on this page only, whatever the purpose; only applicable ones are sent.</summary>
+    public void SetBuff(RollBuff buff, bool on)
+    {
+        if (HeroId is not { } id) return;
+        if (!_buffs.TryGetValue(id, out var set)) _buffs[id] = set = [];
+        if (on) set.Add(buff);
+        else set.Remove(buff);
+    }
+
+    private IReadOnlySet<RollBuff>? TickedBuffs() => HeroId is { } id && _buffs.TryGetValue(id, out var set) ? set : null;
 
     /// <summary>The "One weapon in hand" choice for the current hero: ticked until unticked, kept per hero on this page only.</summary>
     public bool OneWeaponInHand

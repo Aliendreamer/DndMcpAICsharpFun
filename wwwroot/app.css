@@ -2330,6 +2330,8 @@ polyline.quality-line { fill: none; }
 .dice-hero { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .dice-check, .aura-switch { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .dice-check input, .aura-switch input { width: auto; min-height: 0; }
+.dice-buffs { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.dice-buffs .dice-check { min-height: 32px; }
 .aura-panel { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .aura-title { margin: 0; font-size: var(--fs-md); }
 .aura-list { margin: 0; padding: 0; list-style: none; max-height: 96px; overflow-y: auto; }

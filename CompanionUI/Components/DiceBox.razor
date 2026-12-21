@@ -108,6 +108,21 @@
             </label>
         }
 
+        @if (_state.Picker.BuffChoices.Count > 0)
+        {
+            <div class="dice-buffs" role="group" aria-label="Spell effects">
+                @foreach (var buff in _state.Picker.BuffChoices)
+                {
+                    var b = buff;
+                    <label class="dice-check">
+                        <input type="checkbox" checked="@_state.Picker.IsBuffOn(b)"
+                               @onchange="e => _state.Picker.SetBuff(b, (bool)e.Value!)" />
+                        @RollBuffs.Label(b)
+                    </label>
+                }
+            </div>
+        }
+
         <div class="dice-picker" role="group" aria-label="Roll">
             <button type="button" class="dice-roll" disabled="@(!_state.Picker.CanSubmit(_busy))" @onclick="RollAsync">@DiceBoxRules.RollText</button>
             <button type="button" disabled="@(_state.Picker.TotalDice == 0)" @onclick="_state.Picker.Clear">Clear dice</button>

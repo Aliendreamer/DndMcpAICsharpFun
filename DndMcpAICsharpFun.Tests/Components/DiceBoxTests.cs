@@ -174,4 +174,81 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         payload.Bonus.Should().Be(bonus);
         payload.BonusUnknown.Should().BeFalse();
     }
+
+    private static bool HasBuff(IRenderedComponent<DiceBox> box, RollBuff buff) =>
+        box.FindAll(".dice-buffs label").Any(l => l.TextContent.Trim() == RollBuffs.Label(buff));
+
+    private static void Tick(IRenderedComponent<DiceBox> box, RollBuff buff, bool on) =>
+        box.FindAll(".dice-buffs label").Single(l => l.TextContent.Trim() == RollBuffs.Label(buff))
+            .QuerySelector("input")!.Change(on);
+
+    private static bool IsTicked(IRenderedComponent<DiceBox> box, RollBuff buff) =>
+        box.FindAll(".dice-buffs label").Single(l => l.TextContent.Trim() == RollBuffs.Label(buff))
+            .QuerySelector("input")!.HasAttribute("checked");
+
+    [Fact]
+    public async Task Buff_boxes_show_only_for_a_purpose_they_apply_to()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (_, _, box) = await OpenAsync();
+
+        box.FindAll(".dice-buffs").Should().BeEmpty("a free roll takes no buff");
+        Pick(box, "Initiative");
+        box.FindAll(".dice-buffs").Should().BeEmpty();
+
+        var save = box.FindAll("select option").First(o => o.TextContent.Trim().EndsWith(" save")).TextContent.Trim();
+        Pick(box, save);
+        box.WaitForAssertion(() =>
+        {
+            HasBuff(box, RollBuff.Bless).Should().BeTrue();
+            HasBuff(box, RollBuff.Bane).Should().BeTrue();
+            HasBuff(box, RollBuff.Hex).Should().BeFalse();
+            HasBuff(box, RollBuff.HuntersMark).Should().BeFalse();
+        }, TimeSpan.FromSeconds(10));
+
+        Pick(box, $"{Longsword} damage");
+        box.WaitForAssertion(() =>
+        {
+            HasBuff(box, RollBuff.Hex).Should().BeTrue();
+            HasBuff(box, RollBuff.HuntersMark).Should().BeTrue();
+            HasBuff(box, RollBuff.Bless).Should().BeFalse();
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_ticked_buff_is_sent_and_remembered_when_the_purpose_changes_and_back()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (fight, campaign, box) = await OpenAsync();
+        var save = box.FindAll("select option").First(o => o.TextContent.Trim().EndsWith(" save")).TextContent.Trim();
+        Pick(box, save);
+        box.WaitForAssertion(() => HasBuff(box, RollBuff.Bless).Should().BeTrue(), TimeSpan.FromSeconds(10));
+        Tick(box, RollBuff.Bless, true);
+
+        Pick(box, $"{Longsword} damage");
+        Pick(box, save);
+        box.WaitForAssertion(() => IsTicked(box, RollBuff.Bless).Should().BeTrue(), TimeSpan.FromSeconds(10));
+
+        box.Find("button[aria-label^='Add one d20']").Click();
+        box.Find("button.dice-roll").Click();
+
+        box.WaitForAssertion(() => box.Find(".dice-total").Should().NotBeNull(), TimeSpan.FromSeconds(10));
+        var rolls = (await fight.Rolls.GetAsync(campaign, PlayerId))!;
+        var payload = JsonSerializer.Deserialize<RollLogPayload>(rolls.History.Single().PayloadJson)!;
+        payload.Buffs!.Select(b => b.Buff).Should().Equal(RollBuff.Bless);
+    }
+
+    [Fact]
+    public async Task A_live_reload_keeps_the_ticked_buffs()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (_, _, box) = await OpenAsync();
+        Pick(box, $"{Longsword} damage");
+        box.WaitForAssertion(() => HasBuff(box, RollBuff.Hex).Should().BeTrue(), TimeSpan.FromSeconds(10));
+        Tick(box, RollBuff.Hex, true);
+
+        await box.InvokeAsync(() => box.Instance.ReloadFromLiveAsync(true));
+
+        box.WaitForAssertion(() => IsTicked(box, RollBuff.Hex).Should().BeTrue(), TimeSpan.FromSeconds(10));
+    }
 }
