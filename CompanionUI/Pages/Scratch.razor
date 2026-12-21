@@ -33,7 +33,7 @@
                 <EncounterPanel @ref="_panel" CampaignId="0" UserId="_userId" PartyLevels="_party.Levels" PartyEntries="_party.Entries" @bind-Theme="_theme">
                     <Actions>
                         <EncounterSaveBar State="context" UserId="_userId" LoadedId="_loadedId" LoadedName="@_loadedName"
-                                          OnSaved="SavedAsync" OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
+                                          OnSaved="SavedAsync" OnUpdated="SavedAsync" OnStopEditing="StopEditing" OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
                     </Actions>
                     <PartyInputs>
                         <PartyPicker @ref="_picker" UserId="_userId" OnChanged="PartyChanged" />
@@ -59,7 +59,7 @@
     private string _theme = "";
     private EncounterPanel? _panel;
     private EncounterLibraryPanel? _library;
-    // The library encounter the panel shows (so Save can Update it); a new Build keeps it until the user saves elsewhere.
+    // The library encounter opened with Edit (so Save can Update it). Saving a new encounter never sets it.
     private long? _loadedId;
     private string? _loadedName;
 
@@ -80,9 +80,13 @@
 
     private async Task SavedAsync((long Id, string Name) saved)
     {
-        _loadedId = saved.Id;
-        _loadedName = saved.Name;
         if (_library is not null) await _library.ReloadAsync();
+    }
+
+    private void StopEditing()
+    {
+        _loadedId = null;
+        _loadedName = null;
     }
 
     private void Renamed((long Id, string Name) renamed)

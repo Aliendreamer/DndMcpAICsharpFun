@@ -33,9 +33,12 @@ public static class EncounterLibraryRules
     public const string SaveConfirmText = "Save";
     public const string CancelText = "Cancel";
     public const string NameLabel = "Encounter name";
-    public const string SavedText = "Saved.";
+    public const string SavedText = "Saved. Find it under My encounters.";
+    public const string SaveAsNewText = "Save as new…";
+    public const string StopEditingText = "Stop editing";
+    public const string EditingText = "Editing";
     public const string UpdatedText = "Updated.";
-    public const string LoadText = "Load";
+    public const string EditText = "Edit";
     public const string RenameText = "Rename";
     public const string DeleteText = "Delete";
     public const string DeleteConfirmText = "Delete this encounter? Copies kept in campaigns stay.";

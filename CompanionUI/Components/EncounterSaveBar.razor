@@ -1,5 +1,6 @@
-@* Under the encounter panel's result: keeps the built encounter in the user's library (Save…, and Update when the
-   encounter came from the library). The database decides; this only asks for a name and shows the refusal. *@
+@* Under the encounter panel's result: keeps the built encounter in the user's library. A new encounter has only Save…;
+   saving it does not tie the builder to it. Only an encounter opened with Edit in My encounters shows "Editing", Update,
+   Save as new… and Stop editing. The database decides; this only asks for a name and shows the refusal. *@
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Features.Encounters
 @inject EncounterLibraryRepository Repo
@@ -15,10 +16,16 @@
     }
     else
     {
-        <button type="button" class="btn enc-save-open" disabled="@_busy" @onclick="Open">@EncounterLibraryRules.SaveText</button>
-        @if (LoadedId is { } && !string.IsNullOrEmpty(LoadedName))
+        @if (Editing)
         {
-            <button type="button" class="btn enc-save-update" disabled="@_busy" @onclick="UpdateAsync">@EncounterLibraryRules.UpdateText(LoadedName!)</button>
+            <span class="enc-save-editing muted">@EncounterLibraryRules.EditingText <strong>“@LoadedName”</strong></span>
+            <button type="button" class="btn btn--primary enc-save-update" disabled="@_busy" @onclick="UpdateAsync">@EncounterLibraryRules.UpdateText(LoadedName!)</button>
+            <button type="button" class="btn enc-save-open" disabled="@_busy" @onclick="Open">@EncounterLibraryRules.SaveAsNewText</button>
+            <button type="button" class="btn btn--ghost enc-save-stop" disabled="@_busy" @onclick="StopEditingAsync">@EncounterLibraryRules.StopEditingText</button>
+        }
+        else
+        {
+            <button type="button" class="btn enc-save-open" disabled="@_busy" @onclick="Open">@EncounterLibraryRules.SaveText</button>
         }
     }
     @if (_message is not null)
@@ -33,8 +40,12 @@
     /// <summary>The library encounter the panel was loaded from, if the result is still that encounter's.</summary>
     [Parameter] public long? LoadedId { get; set; }
     [Parameter] public string? LoadedName { get; set; }
-    /// <summary>An encounter was saved or updated (its id): the page reads the list again and remembers it as the loaded one.</summary>
+    /// <summary>A new encounter was saved (its id): the page reads the list again; the builder stays unattached.</summary>
     [Parameter] public EventCallback<(long Id, string Name)> OnSaved { get; set; }
+    /// <summary>The encounter being edited was updated: the page reads the list again.</summary>
+    [Parameter] public EventCallback<(long Id, string Name)> OnUpdated { get; set; }
+    /// <summary>Stop editing: the builder keeps its monsters but is no longer tied to the saved encounter.</summary>
+    [Parameter] public EventCallback OnStopEditing { get; set; }
     [Parameter] public EventCallback OnLookOnly { get; set; }
 
     private bool _open;
@@ -50,15 +61,23 @@
         _open = true;
     }
 
+    private bool Editing => LoadedId is not null && !string.IsNullOrEmpty(LoadedName);
+
     private void Close() => _open = false;
 
+    private async Task StopEditingAsync()
+    {
+        _message = null;
+        await OnStopEditing.InvokeAsync();
+    }
+
     private Task SaveAsync() => RunAsync(
-        () => Repo.SaveAsync(UserId, State.ToDraft(_name), CancellationToken.None), _name.Trim(), EncounterLibraryRules.SavedText);
+        () => Repo.SaveAsync(UserId, State.ToDraft(_name), CancellationToken.None), _name.Trim(), EncounterLibraryRules.SavedText, OnSaved);
 
     private Task UpdateAsync() => RunAsync(
-        () => Repo.UpdateAsync(LoadedId!.Value, State.ToDraft(LoadedName!), CancellationToken.None), LoadedName!, EncounterLibraryRules.UpdatedText);
+        () => Repo.UpdateAsync(LoadedId!.Value, State.ToDraft(LoadedName!), CancellationToken.None), LoadedName!, EncounterLibraryRules.UpdatedText, OnUpdated);
 
-    private async Task RunAsync(Func<Task<EncounterResult>> write, string name, string done)
+    private async Task RunAsync(Func<Task<EncounterResult>> write, string name, string done, EventCallback<(long Id, string Name)> after)
     {
         if (_busy) return;
         _busy = true;
@@ -76,7 +95,7 @@
             {
                 _open = false;
                 _message = done;
-                await OnSaved.InvokeAsync((result.Id!.Value, name));
+                await after.InvokeAsync((result.Id!.Value, name));
             }
         }
         catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))

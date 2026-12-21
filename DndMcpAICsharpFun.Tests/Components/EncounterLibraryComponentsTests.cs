@@ -152,6 +152,8 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         row.PartyLevels.Should().Equal(3, 3);
         row.Monsters.Should().ContainSingle().Which.Should().Be(Goblins);
         cut.Find(".enc-save-message").TextContent.Should().Be(EncounterLibraryRules.SavedText);
+        cut.FindAll("button.enc-save-update").Should().BeEmpty("a new encounter is not being edited, so there is nothing to Update");
+        cut.FindAll(".enc-save-editing").Should().BeEmpty();
     }
 
     [Fact]
@@ -169,10 +171,27 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         cut.WaitForAssertion(() => cut.Find(".enc-save-message").TextContent.Should().Be(EncounterLibraryRepository.NameTaken), Wait);
 
         cut.Find("button.enc-save-cancel").Click();
+        cut.Find(".enc-save-editing").TextContent.Should().Contain("Editing").And.Contain("Taken");
+        cut.Find("button.enc-save-open").TextContent.Should().Be(EncounterLibraryRules.SaveAsNewText);
         cut.Find("button.enc-save-update").TextContent.Should().Contain("Taken");
         cut.Find("button.enc-save-update").Click();
         cut.WaitForAssertion(() => cut.Find(".enc-save-message").TextContent.Should().Be(EncounterLibraryRules.UpdatedText), Wait);
         (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Single().Monsters.Should().ContainSingle().Which.Count.Should().Be(3);
+    }
+
+    [Fact]
+    public void Save_bar_stop_editing_hands_the_builder_back()
+    {
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        Services();
+        var stopped = false;
+        var cut = _ctx.Render<EncounterSaveBar>(p => p
+            .Add(c => c.State, State()).Add(c => c.UserId, OwnerId).Add(c => c.LoadedId, 5L).Add(c => c.LoadedName, "Cats")
+            .Add(c => c.OnStopEditing, EventCallback.Factory.Create(this, () => stopped = true)));
+
+        cut.Find("button.enc-save-stop").Click();
+
+        stopped.Should().BeTrue();
     }
 
     [Fact]
@@ -212,7 +231,7 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         rows[0].TextContent.Should().Contain("Fresh").And.Contain("Not used yet");
         rows[1].TextContent.Should().Contain("Used one").And.Contain("Used in: Dragon heist").And.Contain("3× Goblin, 1× Wolf");
 
-        Retry(cut, () => cut.Find("button[aria-label='Load Used one']").Click());
+        Retry(cut, () => cut.Find("button[aria-label='Edit Used one']").Click());
         loaded.Should().NotBeNull();
         loaded!.Id.Should().Be(used);
         loaded.Monsters.Should().HaveCount(2);

@@ -82,7 +82,7 @@
                 else
                 {
                     <span class="enc-lib-actions">
-                        <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.LoadText @e.Name" @onclick="() => OnLoad.InvokeAsync(e)">@EncounterLibraryRules.LoadText</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.EditText @e.Name" @onclick="() => OnLoad.InvokeAsync(e)">@EncounterLibraryRules.EditText</button>
                         <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.RenameText @e.Name" @onclick="() => OpenRename(e)">@EncounterLibraryRules.RenameText</button>
                         <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.UseText @e.Name" @onclick="() => OpenUse(e)">@EncounterLibraryRules.UseText</button>
                         <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.DeleteText @e.Name" @onclick="() => _confirmDeleteId = e.Id">@EncounterLibraryRules.DeleteText</button>

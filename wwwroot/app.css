@@ -2378,6 +2378,8 @@ polyline.quality-line { fill: none; }
 .scratch-col .scratch-library { flex: 1 1 11rem; min-height: 8rem; display: flex; flex-direction: column; overflow: hidden; }
 .enc-save { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .enc-save-name { flex: 1 1 10rem; min-width: 0; min-height: 40px; }
+.enc-save-editing { flex: 1 1 100%; font-size: var(--fs-sm); }
+.enc-save-editing strong { color: var(--ember); }
 .enc-lib { display: flex; flex-direction: column; gap: var(--s2); min-height: 0; flex: 1 1 auto; }
 .enc-lib-list, .camp-enc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); min-height: 0; overflow-y: auto; }
 .enc-lib-list { flex: 1 1 0; }
@@ -2412,7 +2414,9 @@ polyline.quality-line { fill: none; }
 .scratch-tabpanel[hidden] { display: none; }
 .scratch-layout--build { flex: 1 1 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
 .scratch-layout--build .scratch-card { min-height: 0; overflow: auto; }
-#panel-library .scratch-library { flex: 0 1 auto; max-height: 100%; width: 100%; max-width: 72rem; }
+#panel-library .scratch-library { flex: 0 1 auto; max-height: 100%; width: 100%; max-width: 72rem; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+/* In the tab the list sizes to its rows (a 0 basis drew it 0 px tall) and scrolls once the tab is full. */
+#panel-library .enc-lib-list { flex: 0 1 auto; }
 .enc-lib-filter { min-height: 40px; }
 .enc-lib-empty { margin: var(--s4) 0; padding: var(--s5); text-align: center; border: 1px dashed var(--border); border-radius: var(--r-md); }
 .encounter-panel { display: flex; flex-direction: column; gap: var(--s3); }
