@@ -21,6 +21,7 @@ internal static class LevelChoices
     [
         new ManeuversChoice(),
         new FightingStyleChoice(),
+        new SubclassChoice(data),
         new MetamagicChoice(),
         new InvocationsChoice(),
     ];

@@ -179,9 +179,6 @@ public sealed partial class LevelUpEngine(
         {
             switch (open.Kind)
             {
-                case OpenChoiceKind.Subclass:
-                    Add(Make(ChoiceKeys.Subclass, OpenChoiceKind.Subclass, open.Label, 1, await Opts(ChoiceListKind.Subclass)));
-                    break;
                 case OpenChoiceKind.AbilityScoreOrFeat when !epicBoon:
                 {
                     var feats = await Opts(ChoiceListKind.Feat);
@@ -853,25 +850,6 @@ public sealed partial class LevelUpEngine(
         var source = $"{cl.Class} {cl.Level}";
         switch (choice.Key)
         {
-            case ChoiceKeys.Subclass:
-                if (choice.Options.Count > 0 && !choice.Options.Any(o => string.Equals(o.Name, value, StringComparison.OrdinalIgnoreCase)))
-                {
-                    dropped.Add(new DroppedChoice(level, choice.Key, value, $"{value} is not in the {Label(edition)} books on file"));
-                    return;
-                }
-                cl.Subclass = value;
-                // The generic "<Class> Subclass" placeholder is replaced by the chosen subclass. The subclass's own
-                // features of this level were already listed from the plan; the subclass shows once, with its source.
-                w.Features.RemoveAll(f => f.Name.EndsWith(" Subclass", StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(f.Description, source, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(f.Name, $"{cl.Class} Subclass", StringComparison.OrdinalIgnoreCase));
-                if (!w.Features.Any(f => string.Equals(f.Name, value, StringComparison.OrdinalIgnoreCase)))
-                {
-                    var sub = await data.GetSubclassAsync(value, edition, ct);
-                    AddFeature(w, value, string.IsNullOrEmpty(sub?.Source) ? $"Subclass, {source}" : $"{sub!.Source}, {source}");
-                }
-                break;
-
             case ChoiceKeys.Asi:
             case ChoiceKeys.EpicBoon:
                 var epic = choice.Key == ChoiceKeys.EpicBoon;

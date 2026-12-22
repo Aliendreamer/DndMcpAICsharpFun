@@ -25,6 +25,9 @@ internal sealed class ApplyContext
 
     public required List<DroppedChoice> Dropped { get; init; }
 
+    /// <summary>The edition as a reason names its books.</summary>
+    public string Books => Edition == DndVersion.Edition2024 ? "2024" : "2014";
+
     /// <summary>Where a pick came from, as features say it ("Fighter 3").</summary>
     public string Source => $"{ClassLevel.Class} {ClassLevel.Level}";
 }
