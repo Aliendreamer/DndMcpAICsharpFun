@@ -7,6 +7,7 @@
 @inject DndMcpAICsharpFun.Features.Chat.ChatCardLoader CardLoader
 @inject DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader OffenceLoader
 @inject DndMcpAICsharpFun.Features.Dice.IRandomSource Dice
+@inject ILogger<EncounterPanel> Log
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Chat
 @using DndMcpAICsharpFun.Features.Encounters
@@ -357,7 +358,7 @@
                 <label class="encounter-roll-hp"><input type="checkbox" @bind="_rollHp" /> Roll monster HP</label>
                 <label class="encounter-add-hidden"><input type="checkbox" @bind="_addHidden" /> Add hidden from players</label>
                 <button type="button" class="btn btn--primary encounter-add-btn"
-                        disabled="@(_adding || _added)" @onclick="AddAsync">@(_added ? "Added" : "Add to the fight")</button>
+                        disabled="@(_add.Busy || _added)" @onclick="AddAsync">@(_added ? "Added" : "Add to the fight")</button>
             </div>
         }
 
@@ -377,7 +378,7 @@
                 <div class="encounter-save-row">
                     <input type="text" class="encounter-save-label" @bind="_label" @bind:event="oninput" placeholder="Label (optional)" />
                     <label class="encounter-hidden"><input type="checkbox" @bind="_hidden" /> Hidden</label>
-                    <button type="button" class="btn btn--primary" disabled="@_saving" @onclick="SaveAsync">Save to log</button>
+                    <button type="button" class="btn btn--primary" disabled="@_save.Busy" @onclick="SaveAsync">Save to log</button>
                 </div>
             }
         }
@@ -418,10 +419,10 @@
     private bool _addHidden;
     private bool _building;
     private bool _filled;
-    private bool _adding;
+    private readonly UiAction _add = new();
     private bool _added;
     private bool _saved;
-    private bool _saving;
+    private readonly UiAction _save = new();
     private string? _error;
     private string? _fillNote;
     private string _environment = "";
@@ -992,31 +993,27 @@
 
     private async Task AddAsync()
     {
-        if (Current() is not { } built || AddToFight is null || _adding || _added) return;
-        _adding = true;
+        if (Current() is not { } built || AddToFight is null || _add.Busy || _added) return;
         _error = null;
-        try
+        var added = await _add.RunAsync(async () =>
         {
             _added = await AddToFight(built, _rollHp, _addHidden);
             // The fight panel shows the cause, but on a phone it is on another tab.
-            if (!_added) _error = "Could not add it to the fight. Try again.";
+            if (!_added) return "Could not add it to the fight. Try again.";
             // Only after a successful add: a retry after a failure must not show the monsters' real names.
-            else _addHidden = false;
-        }
-        catch (Exception ex)
-        {
-            _error = LookOnlyText.For(ex, ex.Message);
-        }
-        finally
-        {
-            _adding = false;
-        }
+            _addHidden = false;
+            return null;
+        }, Failure("Adding an encounter to the fight of campaign {CampaignId} failed"));
+        if (!added) _error = _add.Message;
     }
+
+    // Filling, adding and saving share the one error line.
+    private UiActionOptions Failure(string log) =>
+        new(ex => ex.Message, ex => Log.LogError(ex, log, CampaignId));
 
     private async Task SaveAsync()
     {
-        if (_saving || Current() is not { } built) return;
-        _saving = true;
+        if (_save.Busy || Current() is not { } built) return;
 
         var a = built.Assessment;
         var payload = new EncounterLogPayload(
@@ -1028,7 +1025,7 @@
             built.FullyMatched,
             built.Note);
 
-        try
+        var saved = await _save.RunAsync(async () =>
         {
             await LogRepo.AddEncounterAsync(
                 UserId,
@@ -1041,15 +1038,9 @@
             _label = "";
             _hidden = false;
             _error = null;
-        }
-        catch (Exception ex)
-        {
-            _error = LookOnlyText.For(ex, ex.Message);
-        }
-        finally
-        {
-            _saving = false;
-        }
+            return null;
+        }, Failure("Saving an encounter to the log of campaign {CampaignId} failed"));
+        if (!saved) _error = _save.Message;
     }
 
     public void Dispose()

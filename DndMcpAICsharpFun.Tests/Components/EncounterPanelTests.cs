@@ -692,6 +692,89 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     private static AngleSharp.Dom.IElement SaveButton(IRenderedComponent<EncounterPanel> cut) =>
         cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save to log");
 
+    private static AngleSharp.Dom.IElement AddButton(IRenderedComponent<EncounterPanel> cut) => cut.Find("button.encounter-add-btn");
+
+    [Fact]
+    public async Task A_second_press_while_adding_to_the_fight_adds_once()
+    {
+        Setup();
+        var gate = new TaskCompletionSource<bool>();
+        var calls = 0;
+        var cut = Render(add: (_, _, _) => { calls++; return gate.Task; });
+        Build(cut);
+
+        var first = AddButton(cut).ClickAsync(new());
+        var second = AddButton(cut).ClickAsync(new());
+        await cut.InvokeAsync(() => { });
+        calls.Should().Be(1);
+        AddButton(cut).HasAttribute("disabled").Should().BeTrue();
+        gate.SetResult(true);
+        await Task.WhenAll(first, second);
+
+        AddButton(cut).TextContent.Trim().Should().Be("Added");
+    }
+
+    [Theory]
+    [InlineData(false, "Could not add it to the fight. Try again.")]
+    [InlineData(true, "the table is gone")]
+    public async Task A_failed_add_to_the_fight_is_said_and_the_button_is_free_again(bool throws, string said)
+    {
+        Setup();
+        var cut = Render(add: (_, _, _) =>
+            throws ? Task.FromException<bool>(new InvalidOperationException("the table is gone")) : Task.FromResult(false));
+        Build(cut);
+
+        await AddButton(cut).ClickAsync(new());
+
+        cut.Find("p.error[role=alert]").TextContent.Should().Be(said);
+        AddButton(cut).HasAttribute("disabled").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_failed_save_is_said_and_the_button_saves_again()
+    {
+        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var gated = new GatedDbFactory(new TestDb(pg));
+        Setup(logDb: gated);
+        var saved = 0;
+        var cut = Render(campaign);
+        cut.Render(p => p.Add(c => c.OnSaved, () => saved++));
+        Build(cut);
+        gated.Fail();
+
+        await SaveButton(cut).ClickAsync(new());
+
+        cut.Find("p.error[role=alert]").TextContent.Should().Be("db down");
+        SaveButton(cut).HasAttribute("disabled").Should().BeFalse();
+        saved.Should().Be(0);
+
+        gated.Before = null;
+        await SaveButton(cut).ClickAsync(new());
+
+        cut.Markup.Should().Contain("Saved to the log.");
+        cut.FindAll("p.error").Should().BeEmpty();
+        saved.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task The_encounter_can_be_saved_while_it_is_being_added_to_the_fight()
+    {
+        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        Setup();
+        var gate = new TaskCompletionSource<bool>();
+        var cut = Render(campaign, add: (_, _, _) => gate.Task);
+        Build(cut);
+
+        var adding = AddButton(cut).ClickAsync(new());
+        await SaveButton(cut).ClickAsync(new());
+
+        cut.Markup.Should().Contain("Saved to the log.");
+        gate.SetResult(true);
+        await adding;
+    }
+
     [Fact]
     public void Fill_with_real_heroes_and_none_picked_asks_for_a_hero()
     {
