@@ -1262,12 +1262,10 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .campaign-tab > button { align-self: flex-start; width: auto; }
 
 /* members tab, banners and notices of the campaign page */
-.members-tab { min-height: 0; }
 .invite-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); max-width: 560px; }
 .invite-form input { flex: 1 1 220px; min-width: 0; }
 .member-list {
     list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2);
-    min-height: 0; max-height: calc(100vh - 360px); overflow-y: auto;
 }
 .member-row {
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3);
@@ -1358,18 +1356,14 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .add-note-form textarea { resize: vertical; }
 .notes-hint { margin: 0; font-size: var(--fs-sm); }
 
-/* Campaign history: the list scrolls inside the tab, the page keeps its height */
-.campaign-detail:has(> .history-tab) { flex: 1 1 0; min-height: 0; }
-.campaign-detail:has(> .history-tab) > :not(.history-tab) { flex-shrink: 0; }
-/* the tab itself scrolls only when the open form leaves the list less than its smallest height */
-.history-tab { flex: 1 1 0; min-height: 0; overflow-y: auto; }
-.history-tab > :not(.history-list) { flex-shrink: 0; }
-.history-list {
-    display: flex; flex-direction: column; gap: 10px; margin: 8px 0 16px;
-    min-height: 0; max-height: calc(100vh - 360px); overflow-y: auto;
-}
-/* on the campaign page the list takes what the tab has left (the hero page's list shares the rule above) */
-.history-tab .history-list { flex: 1 1 0; min-height: 8rem; max-height: none; margin-bottom: 0; }
+/* Campaign History and Members tabs: the list scrolls inside the tab, the page keeps its height */
+.campaign-detail:has(> :is(.history-tab, .members-tab)) { flex: 1 1 0; min-height: 0; }
+.campaign-detail:has(> :is(.history-tab, .members-tab)) > :not(.campaign-tab) { flex-shrink: 0; }
+/* the tab itself scrolls only when what is around the list leaves it less than its smallest height */
+:is(.history-tab, .members-tab) { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+:is(.history-tab, .members-tab) > * { flex-shrink: 0; }
+.history-tab > .campaign-history-list, .members-tab > .member-list { flex: 1 1 0; min-height: 8rem; overflow-y: auto; }
+.campaign-history-list { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 0; }
 .history-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s3) var(--s4); }
 .history-head { display: flex; align-items: center; gap: var(--s3); }
 .history-head .note-actions { margin-left: auto; align-items: center; }
