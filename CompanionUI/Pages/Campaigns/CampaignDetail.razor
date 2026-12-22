@@ -211,7 +211,7 @@ else
         }
         else if (ActiveTab == CampaignDetailModel.HistoryTab)
         {
-            <HistoryTab @ref="_historyTab" CampaignId="Id" UserId="_userId" CanWrite="_model.CanWriteHistory" />
+            <HistoryTab @ref="_historyTab" CampaignId="Id" UserId="_userId" CanWrite="_model.CanWriteHistory" Form="_historyForm" />
         }
         else if (ActiveTab == CampaignDetailModel.NotesTab)
         {
@@ -405,6 +405,7 @@ else
 
     private string _tab = CampaignDetailModel.PartyTab;
     private HistoryTab? _historyTab;
+    private readonly HistoryTab.AddForm _historyForm = new();
 
     private bool BastionsAvailable => _model?.BastionsAvailable ?? false;
 

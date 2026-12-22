@@ -19,12 +19,12 @@
 
     @if (CanWrite)
     {
-        @if (_showAdd)
+        @if (Form.Open)
         {
             <div class="add-history-form">
-                <input @bind="_addTitle" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@HistoryRepository.TitleMax" />
-                <input type="date" @bind="_addDate" aria-label="Session date" />
-                <textarea @bind="_addBody" @bind:event="oninput" placeholder="What happened..." aria-label="What happened" rows="6" maxlength="@HistoryRepository.BodyMax"></textarea>
+                <input @bind="Form.Title" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@HistoryRepository.TitleMax" />
+                <input type="date" @bind="Form.Date" aria-label="Session date" />
+                <textarea @bind="Form.Body" @bind:event="oninput" placeholder="What happened..." aria-label="What happened" rows="6" maxlength="@HistoryRepository.BodyMax"></textarea>
                 <div class="history-actions">
                     <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="AddAsync">Save</button>
                     <button type="button" class="btn btn--ghost" @onclick="CancelAdd">Cancel</button>
@@ -106,10 +106,16 @@
     private long? _keptId; // an entry only kept in the list because it is being edited
     private readonly LatestRead _reads = new();
 
-    private bool _showAdd;
-    private string _addTitle = "";
-    private string _addBody = "";
-    private DateOnly _addDate;
+    /// <summary>What the add form holds. The page keeps it, so the typed text is still there after a tab switch.</summary>
+    public sealed class AddForm
+    {
+        public bool Open { get; set; }
+        public string Title { get; set; } = "";
+        public string Body { get; set; } = "";
+        public DateOnly Date { get; set; }
+    }
+
+    [Parameter] public AddForm Form { get; set; } = new();
 
     private CampaignHistoryEntry? _editing;
     private long? _editingId;
@@ -125,8 +131,8 @@
     {
         // The role no longer allows writing: open forms and questions close.
         if (CanWrite) return;
-        _showAdd = false;
-        _addTitle = _addBody = "";
+        Form.Open = false;
+        Form.Title = Form.Body = "";
         StopEditing();
         _deleteId = null;
     }
@@ -199,8 +205,8 @@
     {
         _message = null;
         // asked before the form opens, so a late answer never replaces a date the user picked
-        _addDate = await TodayAsync();
-        _showAdd = CanWrite;
+        Form.Date = await TodayAsync();
+        Form.Open = CanWrite;
     }
 
     // The browser's own date; the server's when the script can't be asked.
@@ -220,15 +226,15 @@
 
     private void CancelAdd()
     {
-        _showAdd = false;
-        _addTitle = _addBody = "";
+        Form.Open = false;
+        Form.Title = Form.Body = "";
         _message = null;
     }
 
     private async Task AddAsync()
     {
         if (!CanWrite || _busy) return;
-        if (HistoryRepository.Validate(_addTitle, _addBody) is { } problem)
+        if (HistoryRepository.Validate(Form.Title, Form.Body) is { } problem)
         {
             _message = problem;
             return;
@@ -236,7 +242,7 @@
         _busy = true;
         try
         {
-            var id = await Repo.AddAsync(UserId, CampaignId, _addTitle.Trim(), _addDate, _addBody);
+            var id = await Repo.AddAsync(UserId, CampaignId, Form.Title.Trim(), Form.Date, Form.Body);
             if (id is null)
             {
                 _message = CampaignDetailModel.FailureNotice;

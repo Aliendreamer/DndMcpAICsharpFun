@@ -295,6 +295,31 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll("button").Where(b => b.TextContent.Trim() == CampaignDetailModel.AddHistoryText).Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task The_history_add_form_keeps_its_text_across_a_tab_switch()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId);
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        void Open(string tab) => cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == tab).Click();
+        Open(CampaignDetailModel.HistoryTab);
+        cut.WaitForAssertion(
+            () => cut.FindAll("button").Single(b => b.TextContent.Trim() == CampaignDetailModel.AddHistoryText), TimeSpan.FromSeconds(10));
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == CampaignDetailModel.AddHistoryText).Click();
+        cut.WaitForAssertion(() => cut.Find(".add-history-form"), TimeSpan.FromSeconds(10));
+        // The page may still re-render after opening: an element found before that is stale, so typing is tried again.
+        cut.WaitForAssertion(() => cut.Find(".add-history-form input[placeholder=Title]").Input("Session 7"), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() => cut.Find(".add-history-form textarea").Input("The bridge fell."), TimeSpan.FromSeconds(10));
+
+        Open(CampaignDetailModel.PartyTab);
+        Open(CampaignDetailModel.HistoryTab);
+
+        cut.WaitForAssertion(() => cut.Find(".add-history-form"), TimeSpan.FromSeconds(5));
+        cut.Find(".add-history-form input[placeholder=Title]").GetAttribute("value").Should().Be("Session 7");
+        cut.Find(".add-history-form textarea").GetAttribute("value").Should().Be("The bridge fell.");
+    }
+
     // ---- invites on the Campaigns page ----
 
     private IRenderedComponent<CampaignsPage> RenderCampaigns(long user)
