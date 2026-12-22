@@ -43,7 +43,7 @@
                 var asi = AsiFor(choice);
                 @if (choice.Key == ChoiceKeys.Asi)
                 {
-                    <select value="@asi.Mode" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Mode), e.Value?.ToString())">
+                    <select aria-label="@($"{choice.Label}: how")" value="@asi.Mode" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Mode), e.Value?.ToString())">
                         <option value="@AsiValue.ModeAbilities2">+2 to one ability</option>
                         <option value="@AsiValue.ModeAbilities11">+1 to two abilities</option>
                         <option value="@AsiValue.ModeFeat">A feat</option>
@@ -51,13 +51,13 @@
                 }
                 @if (choice.Key == ChoiceKeys.Asi && asi.Mode != AsiValue.ModeFeat)
                 {
-                    <select value="@asi.First" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.First), e.Value?.ToString())">
+                    <select aria-label="@($"{choice.Label}: first ability")" value="@asi.First" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.First), e.Value?.ToString())">
                         <option value="">Ability…</option>
                         @foreach (var ab in Abilities) { <option value="@ab" disabled="@Capped(ab, asi.Mode == AsiValue.ModeAbilities2 ? 2 : 1, 20)">@ab@(Capped(ab, asi.Mode == AsiValue.ModeAbilities2 ? 2 : 1, 20) ? " (at the cap)" : "")</option> }
                     </select>
                     @if (asi.Mode == AsiValue.ModeAbilities11)
                     {
-                        <select value="@asi.Second" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Second), e.Value?.ToString())">
+                        <select aria-label="@($"{choice.Label}: second ability")" value="@asi.Second" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Second), e.Value?.ToString())">
                             <option value="">Ability…</option>
                             @foreach (var ab in Abilities) { <option value="@ab" disabled="@Capped(ab, 1, 20)">@ab@(Capped(ab, 1, 20) ? " (at the cap)" : "")</option> }
                         </select>
@@ -68,7 +68,7 @@
                 {
                     @if (choice.Options.Count > 0)
                     {
-                        <select value="@asi.Feat" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Feat), e.Value?.ToString())">
+                        <select aria-label="@($"{choice.Label}: feat")" value="@asi.Feat" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Feat), e.Value?.ToString())">
                             <option value="">Choose…</option>
                             @foreach (var o in choice.Options) { <option value="@o.Name" disabled="@IsTaken(choice, o.Name)">@o.Name @SourceTag(o.Source)@(o.Prerequisite is null ? "" : $" - needs {o.Prerequisite}")@(IsTaken(choice, o.Name) ? " (already taken)" : "")</option> }
                         </select>
@@ -80,13 +80,13 @@
                     else
                     {
                         <span class="muted">Not in the books on file: type your pick</span>
-                        <input type="text" value="@asi.Feat" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Feat), e.Value?.ToString())" />
+                        <input type="text" aria-label="@($"{choice.Label}: feat")" value="@asi.Feat" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.Feat), e.Value?.ToString())" />
                     }
                     var picked = choice.Options.FirstOrDefault(o => string.Equals(o.Name, asi.Feat, StringComparison.OrdinalIgnoreCase));
                     var cap = choice.Key == "epicBoon" ? 30 : 20;
                     @if (picked is null)
                     {
-                        <select value="@asi.FeatAbility" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.FeatAbility), e.Value?.ToString())">
+                        <select aria-label="@($"{choice.Label}: ability increase")" value="@asi.FeatAbility" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.FeatAbility), e.Value?.ToString())">
                             <option value="">No ability increase</option>
                             @foreach (var ab in Abilities) { <option value="@ab" disabled="@Capped(ab, 1, cap)">+1 @ab@(Capped(ab, 1, cap) ? " (at the cap)" : "")</option> }
                         </select>
@@ -97,7 +97,7 @@
                         var fa = alternatives[altIndex - 1];
                         @if (alternatives.Count > 1)
                         {
-                            <select value="@altIndex" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.FeatAlt), e.Value?.ToString())">
+                            <select aria-label="@($"{choice.Label}: which ability increase")" value="@altIndex" disabled="@Disabled" @onchange="e => SetAsi(choice, nameof(AsiState.FeatAlt), e.Value?.ToString())">
                                 @for (var i = 0; i < alternatives.Count; i++) { <option value="@(i + 1)">@alternatives[i].Describe()</option> }
                             </select>
                         }
@@ -108,7 +108,7 @@
                         @for (var slot = 0; slot < (fa.ChooseFrom.Count > 0 ? fa.ChooseCount : 0); slot++)
                         {
                             var s = slot;
-                            <select value="@asi.PickAt(s)" disabled="@Disabled" @onchange="e => SetAsi(choice, PickField(s), e.Value?.ToString())">
+                            <select aria-label="@($"{choice.Label}: ability pick {s + 1}")" value="@asi.PickAt(s)" disabled="@Disabled" @onchange="e => SetAsi(choice, PickField(s), e.Value?.ToString())">
                                 <option value="">Choose an ability (+@fa.ChooseAmount)…</option>
                                 @foreach (var ab in fa.ChooseFrom) { <option value="@ab" disabled="@(Capped(ab, fa.ChooseAmount, cap) || (asi.PickAt(s) != ab && asi.Picks.Contains(ab)))">+@fa.ChooseAmount @ab@(Capped(ab, fa.ChooseAmount, cap) ? " (at the cap)" : "")</option> }
                             </select>
@@ -123,11 +123,11 @@
             else if (choice.Options.Count == 0)
             {
                 <span class="muted">Not in the books on file: type your pick@(choice.Count > 1 ? " (separate with commas)" : "")</span>
-                <input type="text" value="@Other(choice.Key)" disabled="@Disabled" @onchange="e => SetOther(choice, e.Value?.ToString())" />
+                <input type="text" aria-label="@choice.Label" value="@Other(choice.Key)" disabled="@Disabled" @onchange="e => SetOther(choice, e.Value?.ToString())" />
             }
             else if (choice.Count == 1)
             {
-                <select value="@PickedFirst(choice)" disabled="@Disabled" @onchange="e => PickSingle(choice, e.Value?.ToString())">
+                <select aria-label="@choice.Label" value="@PickedFirst(choice)" disabled="@Disabled" @onchange="e => PickSingle(choice, e.Value?.ToString())">
                     <option value="">Choose…</option>
                     @foreach (var o in choice.Options)
                     {

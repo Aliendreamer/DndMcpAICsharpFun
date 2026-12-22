@@ -91,6 +91,25 @@ public sealed class SpellLoadoutsPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task No_loadouts_yet_is_not_said_before_they_have_been_read()
+    {
+        var hero = await HeroAsync();
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var db = new GatedDbFactory(new TestDb(pg));
+        _ctx.Services.AddLogging();
+        _ctx.Services.AddSingleton(new HeroSpellLoadoutRepository(db, TimeProvider.System, new RecordingAnnouncer()));
+        _ctx.Services.AddSingleton(pg.Session);
+
+        var gate = db.Hold();
+        var cut = _ctx.Render<SpellLoadoutsPanel>(p => p.Add(c => c.HeroId, hero).Add(c => c.Known, Known).Add(c => c.CanWrite, true));
+        cut.Markup.Should().NotContain(SpellLoadoutsPanelRules.NoneText);
+
+        db.Before = null;
+        gate.SetResult();
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain(SpellLoadoutsPanelRules.NoneText), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task A_second_activation_moves_the_mark()
     {
         var hero = await HeroAsync();

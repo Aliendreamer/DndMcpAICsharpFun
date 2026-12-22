@@ -24,7 +24,7 @@
         {
             <p class="error" role="alert">@_message</p>
         }
-        @if (_loadouts.Count == 0)
+        @if (_loaded && _loadouts.Count == 0)
         {
             <span class="muted">@SpellLoadoutsPanelRules.NoneText</span>
         }
@@ -102,6 +102,7 @@
     private string? _message;
     private bool _busy;
     private bool _disposed;
+    private bool _loaded; // an empty list means nothing before a good read
 
     [Parameter, EditorRequired] public long HeroId { get; set; }
     /// <summary>The hero's known spells (the latest sheet): what a loadout may hold and what is struck through when gone.</summary>
@@ -121,6 +122,7 @@
         _loadedFor = HeroId;
         _editorOpen = false;
         _message = null;
+        _loaded = false;
         await LoadAsync();
     }
 
@@ -139,12 +141,14 @@
         try
         {
             _loadouts = await Repo.ListAsync(HeroId, CancellationToken.None);
+            _loaded = true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Show nothing rather than stale loadouts and marks; the next change reads again.
             Log.LogWarning(ex, "Reading the spell loadouts of hero {HeroId} failed", HeroId);
             _loadouts = [];
+            _loaded = false;
             await OnActiveChanged.InvokeAsync([]);
             return;
         }
