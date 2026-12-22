@@ -48,14 +48,14 @@ public sealed class HeroSpellLoadoutRepository(IDbContextFactory<AppDbContext> d
         return rows.Select(l => new SpellLoadoutView(l.Id, l.Name, l.Spells, l.IsActive)).ToList();
     }
 
-    public Task<LoadoutResult> CreateAsync(long heroId, string name, IReadOnlyList<string> spells, CancellationToken ct)
+    public async Task<LoadoutResult> CreateAsync(long heroId, string name, IReadOnlyList<string> spells, CancellationToken ct)
     {
+        var (trimmed, nameError) = CheckName(name);
+        if (nameError is not null) return Fail(nameError);
         string? error = null;
-        return SettleAsync(heroId, _write.RunInTransactionAsync(
+        return await SettleAsync(heroId, _write.RunInTransactionAsync(
             async db =>
             {
-                var (trimmed, nameError) = CheckName(name);
-                if (nameError is not null) return Stop(out error, nameError);
                 var (stored, spellError) = await CheckSpellsAsync(db, heroId, spells, ct);
                 if (spellError is not null) return Stop(out error, spellError);
 
@@ -77,14 +77,14 @@ public sealed class HeroSpellLoadoutRepository(IDbContextFactory<AppDbContext> d
     }
 
     public Task<LoadoutResult> RenameAsync(long loadoutId, string name, CancellationToken ct) =>
-        ForLoadoutAsync(loadoutId, heroId =>
+        ForLoadoutAsync(loadoutId, async heroId =>
         {
+            var (trimmed, nameError) = CheckName(name);
+            if (nameError is not null) return Fail(nameError);
             string? error = null;
-            return SettleAsync(heroId, _write.RunAsync(
+            return await SettleAsync(heroId, _write.RunAsync(
                 async db =>
                 {
-                    var (trimmed, nameError) = CheckName(name);
-                    if (nameError is not null) return Stop(out error, nameError);
                     var taken = await db.HeroSpellLoadouts.AnyAsync(
                         l => l.HeroId == heroId && l.Id != loadoutId && l.Name.ToLower() == trimmed.ToLower(), ct);
                     if (taken) return Stop(out error, NameTaken);

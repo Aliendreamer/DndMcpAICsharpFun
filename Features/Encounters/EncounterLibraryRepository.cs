@@ -143,14 +143,14 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
         return new EncounterPage(items, total);
     }
 
-    public Task<EncounterResult> SaveAsync(long userId, EncounterDraft draft, CancellationToken ct)
+    public async Task<EncounterResult> SaveAsync(long userId, EncounterDraft draft, CancellationToken ct)
     {
+        var (trimmed, invalid) = Check(draft);
+        if (invalid is not null) return Fail(invalid);
         string? error = null;
-        return SettleAsync(_write.RunInTransactionAsync(
+        return await SettleAsync(_write.RunInTransactionAsync(
             async db =>
             {
-                var (trimmed, invalid) = Check(draft);
-                if (invalid is not null) return Stop<Stored>(out error, invalid);
                 // One saver per user at a time, so the count below cannot be raced past the limit.
                 await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7001, {(int)userId})", ct);
                 var names = await db.SavedEncounters.Where(e => e.UserId == userId).Select(e => e.Name).ToListAsync(ct);
@@ -168,14 +168,14 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
     }
 
     /// <summary>Replaces an encounter's name, monsters and rating. The copies kept in campaigns do not change.</summary>
-    public Task<EncounterResult> UpdateAsync(long encounterId, EncounterDraft draft, CancellationToken ct)
+    public async Task<EncounterResult> UpdateAsync(long encounterId, EncounterDraft draft, CancellationToken ct)
     {
+        var (trimmed, invalid) = Check(draft);
+        if (invalid is not null) return Fail(invalid);
         string? error = null;
-        return SettleAsync(_write.RunAsync(
+        return await SettleAsync(_write.RunAsync(
             async db =>
             {
-                var (trimmed, invalid) = Check(draft);
-                if (invalid is not null) return Stop<Stored>(out error, invalid);
                 var row = await db.SavedEncounters.FirstOrDefaultAsync(e => e.Id == encounterId, ct);
                 if (row is null) return Stop<Stored>(out error, NotFound);
                 var taken = await db.SavedEncounters.AnyAsync(
@@ -189,14 +189,14 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
             TellUsers, ct), () => error);
     }
 
-    public Task<EncounterResult> RenameAsync(long encounterId, string name, CancellationToken ct)
+    public async Task<EncounterResult> RenameAsync(long encounterId, string name, CancellationToken ct)
     {
+        var (trimmed, invalid) = CheckName(name);
+        if (invalid is not null) return Fail(invalid);
         string? error = null;
-        return SettleAsync(_write.RunAsync(
+        return await SettleAsync(_write.RunAsync(
             async db =>
             {
-                var (trimmed, invalid) = CheckName(name);
-                if (invalid is not null) return Stop<Stored>(out error, invalid);
                 var owner = await db.SavedEncounters.AsNoTracking().Where(e => e.Id == encounterId)
                     .Select(e => (long?)e.UserId).FirstOrDefaultAsync(ct);
                 if (owner is null) return Stop<Stored>(out error, NotFound);
