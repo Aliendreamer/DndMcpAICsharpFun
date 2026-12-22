@@ -1512,6 +1512,10 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     grid-auto-rows: max-content; align-content: start; gap: var(--s3);
 }
 .map-list > p, .map-older { grid-column: 1 / -1; justify-self: start; }
+.map-add { align-self: flex-start; }
+.map-picker-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+.map-picker-head h3 { margin: 0; font-size: var(--fs-md); }
+.map-picker span.map-thumb { cursor: default; }
 .map-card {
     display: flex; flex-direction: column; gap: var(--s2); min-width: 0;
     padding: var(--s3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);

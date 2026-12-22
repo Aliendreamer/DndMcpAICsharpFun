@@ -13,6 +13,10 @@ public sealed class CampaignMapsModel(CampaignAccessInfo initial)
     public const string NotAllowedText = "You can't change this campaign's maps.";
     public const string ChangeRefusedText = "That change wasn't saved. The map may be gone, or you can't change it any more.";
     public const string RemoveConfirmText = "Remove this map from the campaign? It stays in its owner's library.";
+    public const string AddMapText = "+ Add map";
+    public const string PickerTitle = "Add from your library";
+    public const string LibraryEmptyText = "Your library is empty.";
+    public const string FullText = "A campaign holds at most 100 maps. Remove one first.";
 
     private readonly LatestRead _accessReads = new();
     private CampaignAccessInfo _access = initial;

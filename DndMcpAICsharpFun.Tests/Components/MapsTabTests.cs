@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using Bunit;
 using Bunit.TestDoubles;
 
+using DndMcpAICsharpFun.CompanionUI.Components;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
@@ -60,9 +61,10 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddLogging();
         _ctx.Services.AddSingleton(pg.Gate);
         _ctx.Services.AddSingleton(new MapRepository(_db, TimeProvider.System, _live));
+        var library = new MapLibraryRepository(_db, TimeProvider.System, _live);
+        _ctx.Services.AddSingleton(library);
         _ctx.Services.AddSingleton<IMapService>(new MapService(
-            _store, new MapImages(), new MapLibraryRepository(_db, TimeProvider.System, _live), pg.Session,
-            NullLogger<MapService>.Instance));
+            _store, new MapImages(), library, pg.Session, NullLogger<MapService>.Instance));
         return _ctx.Render<MapsTab>(p => p.Add(c => c.Id, campaign));
     }
 
@@ -125,6 +127,7 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
             .Equal("Visible", "On table");
         Card(cut, "Old crypt").QuerySelectorAll("button").Select(b => b.TextContent.Trim()).Should()
             .Contain("Remove").And.NotContain(["Rename", "Delete"]);
+        Button(cut, AddMapText);
         var image = Card(cut, "Old crypt").QuerySelector("img")!;
         image.GetAttribute("alt").Should().Be("Old crypt");
         image.GetAttribute("loading").Should().Be("lazy");
@@ -348,6 +351,274 @@ public sealed class MapsTabTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.Find(".look-only-bar").TextContent.Should().Contain(LookOnlyException.Text), Wait);
         (await MapWorld.RowsAsync(pg, c)).Should().ContainSingle();
+    }
+
+    // ----- adding from the library -----
+
+    private const string AddMapText = "+ Add map";
+
+    private static AngleSharp.Dom.IElement Button(IRenderedComponent<MapsTab> cut, string text) =>
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == text);
+
+    private static void OpenPicker(IRenderedComponent<MapsTab> cut)
+    {
+        Button(cut, AddMapText).Click();
+        cut.WaitForAssertion(
+            () => cut.FindAll(".map-picker .map-card, .map-picker .map-empty").Should().NotBeEmpty(), Wait);
+    }
+
+    private static void Done(IRenderedComponent<MapsTab> cut) => Button(cut, "Done").Click();
+
+    private static bool Added(IRenderedComponent<MapsTab> cut, string name) =>
+        Card(cut, name).QuerySelector(".map-added") is not null;
+
+    /// <summary>Maps in a user's library with these names, oldest first.</summary>
+    private async Task<List<LibraryMap>> OwnedAsync(long owner, params string[] names)
+    {
+        var rows = names.Select(name => MapWorld.NewRow(owner, name)).ToList();
+        await using var db = pg.NewContext();
+        foreach (var row in rows)
+        {
+            db.LibraryMaps.Add(row);
+            await db.SaveChangesAsync(Ct);
+        }
+        return rows;
+    }
+
+    [Theory]
+    [InlineData(OwnerId)]
+    [InlineData(CoDmId)]
+    public async Task A_dm_picks_from_the_own_library_and_added_maps_have_no_button(long who)
+    {
+        var c = await CampaignAsync();
+        await OwnedAsync(who == OwnerId ? CoDmId : OwnerId, "Someone else's");
+        var mine = await OwnedAsync(who, "Old crypt", "<b>Harbour</b>");
+        await MapWorld.LinkAsync(pg, c, mine[0].Id);
+        using var user = pg.Session.RunAsUser(who);
+        var cut = Render(c, who);
+
+        OpenPicker(cut);
+
+        Names(cut).Should().Equal("<b>Harbour</b>", "Old crypt");
+        cut.FindAll("b").Should().BeEmpty("a name is text, never markup");
+        cut.FindAll(".map-switch").Should().BeEmpty("the picker is in place of the list");
+        Added(cut, "Old crypt").Should().BeTrue();
+        Card(cut, "Old crypt").QuerySelector(".map-added")!.TextContent.Trim().Should().Be("Added");
+        Card(cut, "Old crypt").QuerySelectorAll("button").Should().BeEmpty();
+        Added(cut, "<b>Harbour</b>").Should().BeFalse();
+        var image = Card(cut, "Old crypt").QuerySelector("img")!;
+        image.GetAttribute("src").Should().Be(MapEndpoints.LibraryImageUrl(mine[0].Id, MapImageSize.Thumb));
+        image.GetAttribute("loading").Should().Be("lazy");
+    }
+
+    [Fact]
+    public async Task Add_marks_the_map_at_once_and_the_list_has_it_after_Done()
+    {
+        var c = await CampaignAsync();
+        await OwnedAsync(OwnerId, "Old crypt", "Harbour");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId);
+        OpenPicker(cut);
+
+        Press(cut, "Old crypt", "Add");
+
+        cut.WaitForAssertion(() => Added(cut, "Old crypt").Should().BeTrue(), Wait);
+        cut.WaitForAssertion(() => Button(cut, "Done").HasAttribute("disabled").Should().BeFalse(), Wait);
+        Added(cut, "Harbour").Should().BeFalse();
+        cut.FindAll("[role=alert]").Should().BeEmpty();
+        _live.Campaigns.Should().ContainSingle();
+
+        Done(cut);
+
+        cut.FindAll(".map-picker").Should().BeEmpty();
+        Names(cut).Should().Equal("Old crypt");
+        Ticked(cut, "Old crypt", "map-players").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Two_presses_on_Add_link_the_map_once_and_Done_waits_for_the_save()
+    {
+        var c = await CampaignAsync();
+        await OwnedAsync(OwnerId, "Old crypt");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId);
+        OpenPicker(cut);
+        var gate = _db.Hold();
+        var calls = _db.Calls;
+
+        Card(cut, "Old crypt").QuerySelector("button")!.Click();
+        Card(cut, "Old crypt").QuerySelector("button")!.Click(); // bUnit presses a disabled button too
+        await cut.InvokeAsync(() => { });
+
+        _db.Calls.Should().Be(calls + 1);
+        Button(cut, "Done").HasAttribute("disabled").Should().BeTrue("a refusal must still be seen");
+        _db.Before = null;
+        gate.SetResult();
+        cut.WaitForAssertion(() => Added(cut, "Old crypt").Should().BeTrue(), Wait);
+        (await MapWorld.RowsAsync(pg, c)).Should().ContainSingle();
+        _live.Campaigns.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Adding_a_map_that_is_in_the_campaign_by_now_just_marks_it()
+    {
+        var c = await CampaignAsync();
+        var mine = await OwnedAsync(OwnerId, "Old crypt");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId);
+        OpenPicker(cut);
+        await MapWorld.LinkAsync(pg, c, mine[0].Id);
+
+        Press(cut, "Old crypt", "Add");
+
+        cut.WaitForAssertion(() => Added(cut, "Old crypt").Should().BeTrue(), Wait);
+        cut.FindAll("[role=alert]").Should().BeEmpty();
+        (await MapWorld.RowsAsync(pg, c)).Should().ContainSingle();
+        _live.Campaigns.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_full_campaign_says_how_many_it_holds()
+    {
+        var c = await CampaignAsync();
+        await MapWorld.SeedAsync(pg, c, MapRepository.MaxPerCampaign);
+        await OwnedAsync(OwnerId, "One too many");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId);
+        OpenPicker(cut);
+
+        Press(cut, "One too many", "Add");
+
+        cut.WaitForAssertion(
+            () => cut.Find("[role=alert]").TextContent.Should()
+                .Be("A campaign holds at most 100 maps. Remove one first."),
+            Wait);
+        Added(cut, "One too many").Should().BeFalse();
+        (await MapWorld.RowsAsync(pg, c)).Should().HaveCount(MapRepository.MaxPerCampaign);
+    }
+
+    [Fact]
+    public async Task A_refused_add_says_so()
+    {
+        var c = await CampaignAsync();
+        await OwnedAsync(OwnerId, "Old crypt");
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId);
+        OpenPicker(cut);
+        await ArchiveAsync(c);
+
+        Press(cut, "Old crypt", "Add");
+
+        cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(CampaignMapsModel.ChangeRefusedText), Wait);
+        Added(cut, "Old crypt").Should().BeFalse();
+        (await MapWorld.RowsAsync(pg, c)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_add_in_a_look_only_view_shows_the_look_only_line()
+    {
+        var c = await CampaignAsync();
+        await OwnedAsync(OwnerId, "Old crypt");
+        using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
+        var cut = Render(c, OwnerId);
+        OpenPicker(cut);
+
+        Press(cut, "Old crypt", "Add");
+
+        cut.WaitForAssertion(() => cut.Find(".look-only-bar").TextContent.Should().Contain(LookOnlyException.Text), Wait);
+        (await MapWorld.RowsAsync(pg, c)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_empty_library_says_so_and_links_to_the_library()
+    {
+        var c = await CampaignAsync();
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId);
+
+        OpenPicker(cut);
+
+        var empty = cut.Find(".map-picker .map-empty");
+        empty.TextContent.Should().Contain("Your library is empty.");
+        empty.QuerySelector("a")!.GetAttribute("href").Should().Be("/maps");
+    }
+
+    [Theory]
+    [InlineData(CampaignRole.Player)]
+    [InlineData(CampaignRole.Viewer)]
+    public async Task The_picker_closes_when_the_role_is_lost_and_stays_closed(CampaignRole role)
+    {
+        var c = await CampaignAsync();
+        await SeedAsync(c, shown: true, "Harbour");
+        await OwnedAsync(CoDmId, "Mine");
+        using var user = pg.Session.RunAsUser(CoDmId);
+        var cut = Render(c, CoDmId);
+        OpenPicker(cut);
+
+        await SetRoleAsync(c, CoDmId, role);
+        await ReloadAsync(cut, CampaignPart.Members);
+
+        cut.FindAll(".map-picker").Should().BeEmpty();
+        Names(cut).Should().Equal("Harbour");
+        cut.FindAll("button").Should().ContainSingle().Which.ClassList.Should().Contain("map-thumb");
+
+        await SetRoleAsync(c, CoDmId, CampaignRole.CoDm);
+        await ReloadAsync(cut, CampaignPart.Members);
+
+        cut.FindAll(".map-picker").Should().BeEmpty();
+        Button(cut, AddMapText);
+    }
+
+    private async Task SetRoleAsync(long campaign, long user, CampaignRole role)
+    {
+        await using var db = pg.NewContext();
+        await db.CampaignMembers.Where(m => m.CampaignId == campaign && m.UserId == user)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, role), Ct);
+    }
+
+    [Fact]
+    public async Task A_live_change_keeps_the_picker_and_its_loaded_maps_and_moves_the_marks()
+    {
+        var c = await CampaignAsync();
+        var mine = await OwnedAsync(OwnerId, Numbered(30));
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId);
+        OpenPicker(cut);
+        Names(cut).Should().HaveCount(MapLibraryRepository.PageSize);
+        cut.Find("button.map-older").Click();
+        cut.WaitForAssertion(() => Names(cut).Should().HaveCount(30), Wait);
+        var picker = cut.FindComponent<MapPicker>().Instance;
+
+        await MapWorld.LinkAsync(pg, c, mine[2].Id);
+        await ReloadAsync(cut);
+
+        cut.FindComponent<MapPicker>().Instance.Should().BeSameAs(picker, "the list keeps its place");
+        Names(cut).Should().HaveCount(30);
+        cut.WaitForAssertion(() => Added(cut, "M02").Should().BeTrue(), Wait);
+
+        await using (var db = pg.NewContext())
+            await db.CampaignMaps.Where(m => m.CampaignId == c).ExecuteDeleteAsync(Ct);
+        await ReloadAsync(cut);
+
+        cut.WaitForAssertion(() => Added(cut, "M02").Should().BeFalse(), Wait);
+        Names(cut).Should().HaveCount(30);
+    }
+
+    [Fact]
+    public async Task A_picker_that_cannot_read_the_library_says_so()
+    {
+        var c = await CampaignAsync();
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId);
+        _db.Fail();
+
+        Button(cut, AddMapText).Click();
+
+        cut.WaitForAssertion(
+            () => cut.Find("[role=alert]").TextContent.Should().Be(CampaignDetailModel.FailureNotice), Wait);
+        cut.FindAll(".map-picker .map-empty").Should().BeEmpty("an unread library is not an empty one");
+        Done(cut);
+        cut.FindAll(".map-picker").Should().BeEmpty();
     }
 
     // ----- paging and live updates -----

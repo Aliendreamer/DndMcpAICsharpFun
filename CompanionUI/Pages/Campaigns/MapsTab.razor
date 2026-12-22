@@ -1,8 +1,9 @@
-@* The campaign's Maps tab: the library maps linked to the campaign. It listens for live changes itself. When the user
-   loses the campaign it empties itself; the page takes the user away. *@
+@* The campaign's Maps tab: the library maps linked to the campaign, or in their place the picker that adds more. It
+   listens for live changes itself. When the user loses the campaign it empties itself; the page takes the user away. *@
 @inherits ViewAwareComponent
 @implements IDisposable
 @using System.Security.Claims
+@using DndMcpAICsharpFun.CompanionUI.Components
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Campaigns
@@ -41,55 +42,67 @@ else
             <p class="error" role="alert">@_readError</p>
         }
 
-        <div class="map-list">
-            @foreach (var map in _maps)
+        @if (_picking && _model.CanWrite)
+        {
+            <MapPicker @ref="_picker" CampaignId="Id" UserId="_userId" OnAdded="LoadAsync" OnClose="() => _picking = false"
+                       OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
+        }
+        else
+        {
+            @if (_model.CanWrite)
             {
-                <div class="map-card" @key="map.MapId">
-                    <button type="button" class="map-thumb" title="Open @map.Name large" @ref="_thumbs[map.MapId]" @onclick="() => _openId = map.MapId">
-                        <img src="@MapEndpoints.ImageUrl(Id, map.MapId, MapImageSize.Thumb)" alt="@map.Name" loading="lazy"
-                             @onerror="() => _broken.Add(map.MapId)" @onload="() => _broken.Remove(map.MapId)" />
-                    </button>
-                    <span class="map-name">@map.Name</span>
-                    @if (_model.CanWrite)
-                    {
-                        <label class="map-switch">
-                            <input type="checkbox" class="map-players" checked="@map.ShownToPlayers"
-                                   @onchange="e => SwitchAsync(map.MapId, false, e.Value is true)" />
-                            Visible
-                        </label>
-                        <label class="map-switch">
-                            <input type="checkbox" class="map-ontable" checked="@map.OnTable"
-                                   @onchange="e => SwitchAsync(map.MapId, true, e.Value is true)" />
-                            On table
-                        </label>
-                        <span class="map-actions">
-                            @if (_removeId == map.MapId)
-                            {
-                                <span class="muted">@CampaignMapsModel.RemoveConfirmText</span>
-                                <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="() => RemoveAsync(map.MapId)">Confirm remove</button>
-                                <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _removeId = null">Cancel</button>
-                            }
-                            else
-                            {
-                                <button type="button" class="btn btn--danger" @onclick="() => _removeId = map.MapId">Remove</button>
-                            }
-                        </span>
-                    }
-                </div>
+                <button type="button" class="btn btn--primary map-add" @onclick="OpenPicker">@CampaignMapsModel.AddMapText</button>
             }
-            @if (_loaded && _maps.Count == 0)
-            {
-                <p class="muted map-empty">@_model.EmptyText</p>
-            }
-            else if (!_loaded && _readError is null)
-            {
-                <p class="muted">@PanelText.Loading</p>
-            }
-            @if (_hasOlder)
-            {
-                <button type="button" class="btn btn--ghost map-older" disabled="@_act.Busy" @onclick="ShowOlderAsync">@CampaignDetailModel.ShowOlderText</button>
-            }
-        </div>
+            <div class="map-list">
+                @foreach (var map in _maps)
+                {
+                    <div class="map-card" @key="map.MapId">
+                        <button type="button" class="map-thumb" title="Open @map.Name large" @ref="_thumbs[map.MapId]" @onclick="() => _openId = map.MapId">
+                            <img src="@MapEndpoints.ImageUrl(Id, map.MapId, MapImageSize.Thumb)" alt="@map.Name" loading="lazy"
+                                 @onerror="() => _broken.Add(map.MapId)" @onload="() => _broken.Remove(map.MapId)" />
+                        </button>
+                        <span class="map-name">@map.Name</span>
+                        @if (_model.CanWrite)
+                        {
+                            <label class="map-switch">
+                                <input type="checkbox" class="map-players" checked="@map.ShownToPlayers"
+                                       @onchange="e => SwitchAsync(map.MapId, false, e.Value is true)" />
+                                Visible
+                            </label>
+                            <label class="map-switch">
+                                <input type="checkbox" class="map-ontable" checked="@map.OnTable"
+                                       @onchange="e => SwitchAsync(map.MapId, true, e.Value is true)" />
+                                On table
+                            </label>
+                            <span class="map-actions">
+                                @if (_removeId == map.MapId)
+                                {
+                                    <span class="muted">@CampaignMapsModel.RemoveConfirmText</span>
+                                    <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="() => RemoveAsync(map.MapId)">Confirm remove</button>
+                                    <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _removeId = null">Cancel</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn btn--danger" @onclick="() => _removeId = map.MapId">Remove</button>
+                                }
+                            </span>
+                        }
+                    </div>
+                }
+                @if (_loaded && _maps.Count == 0)
+                {
+                    <p class="muted map-empty">@_model.EmptyText</p>
+                }
+                else if (!_loaded && _readError is null)
+                {
+                    <p class="muted">@PanelText.Loading</p>
+                }
+                @if (_hasOlder)
+                {
+                    <button type="button" class="btn btn--ghost map-older" disabled="@_act.Busy" @onclick="ShowOlderAsync">@CampaignDetailModel.ShowOlderText</button>
+                }
+            </div>
+        }
     </div>
 
     @if (_openId is { } openId && _maps.FirstOrDefault(m => m.MapId == openId) is { } open)
@@ -122,6 +135,8 @@ else
     private long? _openId;
     private long? _focusBack;
     private long? _removeId;
+    private bool _picking;
+    private MapPicker? _picker; // only while _picking
     private readonly HashSet<long> _broken = []; // thumbnails that did not load
     private readonly Dictionary<long, ElementReference> _thumbs = [];
 
@@ -179,14 +194,30 @@ else
             if (access is not null) _model.TryUpdate(access, ticket);
             CloseWhatTheRoleNoLongerAllows();
         }
-        if (plan.Maps) await LoadAsync();
+        if (plan.Maps)
+        {
+            await LoadAsync();
+            if (_picking && _picker is not null) await _picker.ReloadMarksFromLiveAsync();
+        }
     }
 
     private void CloseWhatTheRoleNoLongerAllows()
     {
         // Hidden maps go at once, not only when the next read succeeds.
         if (!_model!.ReadsHidden) _maps.RemoveAll(m => !m.ShownToPlayers);
-        if (!_model.CanWrite) _removeId = null;
+        if (!_model.CanWrite)
+        {
+            _removeId = null;
+            _picking = false; // a role that comes back does not open it again
+        }
+    }
+
+    private void OpenPicker()
+    {
+        _act.Clear();
+        _switch.Clear();
+        _removeId = null;
+        _picking = true;
     }
 
     // As many maps as were loaded before, and as far down as an open large picture, so a reload does not drop it.

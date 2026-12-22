@@ -88,8 +88,10 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(pg.Session);
         var maps = new MapRepository(db, TimeProvider.System, _live);
         _ctx.Services.AddSingleton(maps);
+        var library = new MapLibraryRepository(db, TimeProvider.System, _live);
+        _ctx.Services.AddSingleton(library);
         _ctx.Services.AddSingleton<IMapService>(new MapService(
-            new FakeMapImageStore(), new MapImages(), new MapLibraryRepository(db, TimeProvider.System, _live), pg.Session,
+            new FakeMapImageStore(), new MapImages(), library, pg.Session,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<MapService>.Instance));
         // No test gives a Bastion a facility, so the facility data is never asked.
         _ctx.Services.AddSingleton(new BastionService(
@@ -136,6 +138,29 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(c, ViewerId, CampaignDetailModel.TabHref(c, CampaignDetailModel.MapsTab));
 
         cut.WaitForAssertion(() => cut.Find(".maps-tab .map-empty"), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task The_owner_adds_a_library_map_on_the_maps_tab()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedOwnerAccountAsync(); // a library map belongs to a user
+        await using (var db = pg.NewContext())
+        {
+            db.LibraryMaps.Add(Maps.MapWorld.NewRow(OwnerId, "Old crypt"));
+            await db.SaveChangesAsync(Ct);
+        }
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId, CampaignDetailModel.TabHref(c, CampaignDetailModel.MapsTab));
+        cut.WaitForAssertion(() => cut.Find(".maps-tab .map-empty"), TimeSpan.FromSeconds(10));
+
+        cut.FindAll(".maps-tab button").Single(b => b.TextContent.Trim() == "+ Add map").Click();
+        cut.WaitForAssertion(() => cut.Find(".map-picker .map-card button"), TimeSpan.FromSeconds(10));
+        cut.Find(".map-picker .map-card button").Click();
+        cut.WaitForAssertion(() => cut.Find(".map-picker .map-added"), TimeSpan.FromSeconds(10));
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Done").Click();
+
+        cut.FindAll(".maps-tab .map-card .map-name").Select(n => n.TextContent.Trim()).Should().Equal("Old crypt");
     }
 
     private static void OpenMembers(IRenderedComponent<CampaignDetail> cut)

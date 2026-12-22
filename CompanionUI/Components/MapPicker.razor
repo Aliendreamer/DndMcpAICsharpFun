@@ -1,0 +1,159 @@
+@* The Maps tab's "+ Add map": the user's own library in place of the campaign's list. The library is read once and paged
+   on demand; a live change only moves the "Added" marks (ReloadMarksFromLiveAsync), so the list keeps its place. *@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Maps
+@inject MapLibraryRepository Library
+@inject MapRepository Maps
+@inject ILogger<MapPicker> Log
+
+<div class="map-picker-head">
+    <h3>@CampaignMapsModel.PickerTitle</h3>
+    @* Waits for a running add, so that its refusal is still seen. *@
+    <button type="button" class="btn btn--ghost" disabled="@_add.Busy" @onclick="() => OnClose.InvokeAsync()">Done</button>
+</div>
+<ActionMessage Of="_add" />
+<ActionMessage Of="_older" />
+@if ((_libraryError ?? _marksError) is { } error)
+{
+    <p class="error" role="alert">@error</p>
+}
+else if (_maps.Any(m => _broken.Contains(m.Id)))
+{
+    <p class="error" role="status">@MapService.StoreDown</p>
+}
+
+<div class="map-list map-picker">
+    @foreach (var map in _maps)
+    {
+        <div class="map-card" @key="map.Id">
+            <span class="map-thumb">
+                <img src="@MapEndpoints.LibraryImageUrl(map.Id, MapImageSize.Thumb)" alt="@map.Name" loading="lazy"
+                     @onerror="() => _broken.Add(map.Id)" @onload="() => _broken.Remove(map.Id)" />
+            </span>
+            <span class="map-name">@map.Name</span>
+            @if (_linked.Contains(map.Id))
+            {
+                <span class="muted map-added">Added</span>
+            }
+            else
+            {
+                <button type="button" class="btn btn--primary" aria-label="Add @map.Name" disabled="@_add.Busy" @onclick="() => AddAsync(map.Id)">Add</button>
+            }
+        </div>
+    }
+    @if (_loaded && _maps.Count == 0)
+    {
+        <p class="muted map-empty">@CampaignMapsModel.LibraryEmptyText <a href="/maps">Upload or draw a map</a>.</p>
+    }
+    else if (!_loaded && _libraryError is null)
+    {
+        <p class="muted">@PanelText.Loading</p>
+    }
+    @if (_hasOlder)
+    {
+        <button type="button" class="btn btn--ghost map-older" disabled="@_older.Busy" @onclick="ShowOlderAsync">@CampaignDetailModel.ShowOlderText</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    [Parameter, EditorRequired] public long UserId { get; set; }
+    /// <summary>A map is now in the campaign: the tab reads its list again.</summary>
+    [Parameter] public EventCallback OnAdded { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    /// <summary>A change was refused while an admin is only looking: the tab shows its Look only bar.</summary>
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    private readonly List<LibraryMapView> _maps = [];
+    private bool _hasOlder;
+    private bool _loaded;
+    private IReadOnlySet<long> _linked = new HashSet<long>();
+    private readonly LatestRead _markReads = new();
+    private string? _libraryError;
+    private string? _marksError; // cleared by the next good read of the marks
+    private readonly HashSet<long> _broken = []; // thumbnails that did not load
+
+    private readonly UiAction _add = new();
+    private readonly UiAction _older = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReadMarksAsync(); // first, so that no card offers a map the campaign has
+        try
+        {
+            await ReadPageAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning("Reading the map library failed ({Error})", ex.GetType().Name);
+            _libraryError = CampaignDetailModel.FailureNotice;
+        }
+    }
+
+    /// <summary>A live change: which maps the campaign has. Called only from the tab's live callback.</summary>
+    public async Task ReloadMarksFromLiveAsync()
+    {
+        await ReadMarksAsync();
+        StateHasChanged();
+    }
+
+    private async Task ReadMarksAsync()
+    {
+        var ticket = _markReads.Begin();
+        try
+        {
+            var linked = await Maps.LinkedMapIdsAsync(CampaignId, CancellationToken.None);
+            if (!_markReads.Accept(ticket)) return;
+            _linked = linked;
+            _marksError = null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning("Reading the maps of campaign {CampaignId} failed ({Error})", CampaignId, ex.GetType().Name);
+            _marksError = CampaignDetailModel.FailureNotice;
+        }
+    }
+
+    private async Task ReadPageAsync()
+    {
+        var page = await Library.ListPageAsync(UserId, _maps.Count > 0 ? _maps[^1].Id : null, CancellationToken.None);
+        _maps.AddRange(page.Maps);
+        _hasOlder = page.HasOlder;
+        _loaded = true;
+    }
+
+    private Task<bool> RunAsync(UiAction action, string what, Func<Task<string?>> work)
+    {
+        // one line at a time: an older message of another button goes
+        _add.Clear();
+        _older.Clear();
+        return action.RunAsync(work, new UiActionOptions(
+            CampaignDetailModel.FailureNotice,
+            ex => Log.LogWarning("Maps of campaign {CampaignId}: {Action} failed ({Error})", CampaignId, what, ex.GetType().Name))
+        {
+            OnLookOnly = () => OnLookOnly.InvokeAsync(),
+        });
+    }
+
+    private Task AddAsync(long mapId) => RunAsync(_add, "adding a map", async () =>
+    {
+        switch (await Maps.LinkAsync(UserId, CampaignId, mapId, CancellationToken.None))
+        {
+            case LinkMapResult.Full: return CampaignMapsModel.FullText;
+            case LinkMapResult.Refused: return CampaignMapsModel.ChangeRefusedText;
+        }
+
+        _markReads.Supersede(); // a read that started before the save does not know the map
+        _linked = new HashSet<long>(_linked) { mapId };
+        StateHasChanged();
+        await OnAdded.InvokeAsync();
+        return null;
+    });
+
+    private Task ShowOlderAsync() => RunAsync(_older, "reading older maps", async () =>
+    {
+        await ReadPageAsync();
+        return null;
+    });
+}
