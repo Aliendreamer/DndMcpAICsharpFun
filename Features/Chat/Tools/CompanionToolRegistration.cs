@@ -6,6 +6,11 @@ public static class CompanionToolRegistration
     public static IServiceCollection AddCompanionTools(this IServiceCollection services)
     {
         services.AddScoped<ToolEditions>();
+        services.AddScoped<CharacterFeatureTool>();
+        services.AddScoped<MulticlassTool>();
+        services.AddScoped<LevelUpTool>();
+        services.AddScoped<BuildRecommendationTool>();
+        services.AddScoped<BuildCritiqueTool>();
         services.AddScoped<CraftingTool>();
         return services;
     }

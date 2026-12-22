@@ -1,9 +1,7 @@
 using DndMcpAICsharpFun.Domain;
-using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Chat.Tools;
 using DndMcpAICsharpFun.Features.Downtime;
 using DndMcpAICsharpFun.Features.Encounters;
-using DndMcpAICsharpFun.Features.Resolution;
 
 using Microsoft.Extensions.AI;
 
@@ -15,19 +13,19 @@ namespace DndMcpAICsharpFun.Features.Chat;
 /// Scoped: several of the services it uses are scoped.
 /// </summary>
 public sealed class CompanionToolset(
-    CharacterResolutionService resolutionService,
+    CharacterFeatureTool characterFeatureTool,
+    MulticlassTool multiclassTool,
     EncounterDesignService encounterService,
-    LevelUpAdviceService levelUpService,
-    BuildRecommenderService buildRecommender,
-    BuildCritiqueService critiqueService,
+    LevelUpTool levelUpTool,
+    BuildRecommendationTool buildRecommendationTool,
+    BuildCritiqueTool buildCritiqueTool,
     DndMcpAICsharpFun.Features.Lore.SettingLoreService settingLoreService,
     DndMcpAICsharpFun.Features.Rules.RulesAdjudicationService rulesAdjudicationService,
     DowntimeService downtimeService,
     DndMcpAICsharpFun.Features.Npc.NpcGenerationService npcGenerationService,
     DndMcpAICsharpFun.Features.SessionPrep.SessionPrepService sessionPrepService,
     ToolEditions editions,
-    CraftingTool craftingTool,
-    DndMcpAICsharpFun.Features.LevelUp.IClassDataSource? classData = null)
+    CraftingTool craftingTool)
     : DndMcpAICsharpFun.Features.Mcp.ICompanionTools
 {
     /// <summary>
@@ -57,29 +55,9 @@ public sealed class CompanionToolset(
         var ctx = new CompanionToolContext(uid, edition, explicitEdition);
         var toolList = new List<AITool>();
 
-        toolList.Add(AIFunctionFactory.Create(
-            (long heroSnapshotId, string feature, CancellationToken toolCt) =>
-                resolutionService.ResolveForUserAsync(heroSnapshotId, uid, feature, toolCt),
-            name: "resolve_character_feature",
-            description: "Compute a character-specific, cited rule fact for a hero snapshot the " +
-                "signed-in user owns. Supported features: \"breath weapon\", \"spell slots\" " +
-                "(multiclass-aware combined caster level; Warlock pact reported separately), " +
-                "\"spell save dc\" (one value per caster class), \"spell attack\" (spell attack " +
-                "bonus per caster class), \"class features\" (base-class features by level + " +
-                "proficiency bonus, per class), \"subclass spells\" (spells a spellcasting " +
-                "subclass grants, up to the character's level). Returns the value plus the rule " +
-                "components and their source provenance."));
+        toolList.Add(characterFeatureTool.Create(ctx));
 
-        toolList.Add(AIFunctionFactory.Create(
-            (long heroSnapshotId, string targetClass, CancellationToken toolCt) =>
-                resolutionService.ResolveMulticlassValidityForUserAsync(
-                    heroSnapshotId, uid, targetClass, edition, classData, toolCt),
-            name: "multiclass_prerequisites",
-            description: "Check whether the signed-in user's hero snapshot may multiclass into a " +
-                "given class (targetClass, e.g. \"Rogue\"). Returns allowed/not-allowed with the " +
-                "failed ability-score prerequisite and the reduced proficiency subset the class " +
-                "grants. Works for any combination, caster or not. With heroSnapshotId 0 (no saved hero) it " +
-                "gives the class's general ability-score prerequisite."));
+        toolList.Add(multiclassTool.Create(ctx));
 
         toolList.Add(AIFunctionFactory.Create(
             async (MonsterQuantity[] monsters, long? campaignId = null, int[]? partyLevels = null,
@@ -120,79 +98,11 @@ public sealed class CompanionToolset(
                 "monsters' CR range; when omitted, a sensible CR ceiling/floor is derived from the " +
                 "target difficulty band."));
 
-        toolList.Add(AIFunctionFactory.Create(
-            async (long? heroSnapshotId = null, string? className = null, int? currentLevel = null,
-                string? subclass = null, string? targetClass = null, bool? considerDip = null,
-                CancellationToken toolCt = default) =>
-            {
-                string? notFoundNote = null;
-                // Without a hero, the class the model names as targetClass IS the class being levelled
-                // (the 8B model sends "level 2 rogue" as targetClass instead of className).
-                if (string.IsNullOrWhiteSpace(className) && !string.IsNullOrWhiteSpace(targetClass))
-                    className = targetClass;
-                if (heroSnapshotId is { } hid)
-                {
-                    try
-                    {
-                        return (object)await levelUpService.PlanForUserAsync(
-                            hid, uid, targetClass, considerDip ?? false, toolCt);
-                    }
-                    catch (UnauthorizedAccessException)
-                    {
-                        // Not found or not owned (the model often invents an id). Nothing of that hero was read;
-                        // fall back to the class/level plan, announced, or guide the model to supply them.
-                        if (string.IsNullOrWhiteSpace(className) || currentLevel is null)
-                            return $"No saved hero with id {hid}. Call plan_level_up again with className and currentLevel (and subclass if known), without heroSnapshotId.";
-                        notFoundNote = $"Hero snapshot {hid} was not found among your heroes, so this plan uses only the class and level.";
-                    }
-                }
+        toolList.Add(levelUpTool.Create(ctx));
 
-                var missing = new List<string>();
-                if (string.IsNullOrWhiteSpace(className)) missing.Add("className");
-                if (currentLevel is null) missing.Add("currentLevel");
-                if (missing.Count > 0)
-                    return $"plan_level_up needs a heroSnapshotId, or both className and currentLevel. Missing: {string.Join(", ", missing)}.";
-                if (currentLevel is < 1 or > 19)
-                    return "currentLevel must be between 1 and 19.";
-                return await levelUpService.PlanForClassAsync(
-                    className!, currentLevel!.Value, subclass, edition, targetClass, considerDip ?? false, toolCt,
-                    notFoundNote);
-            },
-            name: "plan_level_up",
-            description: "Plan the next level-up for a hero snapshot the signed-in user owns. " +
-                "Omit heroSnapshotId unless the user's own saved hero id is known; for a level/class the " +
-                "user just told you, pass className and currentLevel (1-19). Returns, " +
-                "for each way to advance (each existing class, plus legal new-class dips when considerDip " +
-                "is true), the rule-grounded delta (HP, proficiency bonus, spell-slot change, features " +
-                "gained) and the real cited options for each open choice (ability-score-or-feat, subclass, " +
-                "new spells). RECOMMEND a specific pick with reasons that reference the character's own " +
-                "sheet, but ONLY from the options returned here — never invent a feat, subclass, or spell. " +
-                "targetClass (optional) limits advice to one class."));
+        toolList.Add(buildRecommendationTool.Create(ctx));
 
-        toolList.Add(AIFunctionFactory.Create(
-            (string className, string concept, int? targetLevel = null, CancellationToken toolCt = default) =>
-                buildRecommender.RecommendBuildOptionsAsync(className, concept, targetLevel, edition, toolCt),
-            name: "recommend_build",
-            description: "Recommend a single-class D&D character build for a text concept (e.g. 'a tanky " +
-                "dwarf who controls the battlefield'). YOU pick the class that best fits the concept and " +
-                "pass it as className plus the concept; if the result says the class is not in the corpus " +
-                "(ClassInCorpus false), pick a different class from its availableClasses list and call again. " +
-                "Then recommend a subclass, key feats, and signature spells STRICTLY from the returned cited " +
-                "options, plus ability-score priorities from the returned save proficiencies / spellcasting " +
-                "ability, and explain why it fits the concept. Never invent a subclass, feat, or spell. " +
-                "Single-class only — if the concept implies multiclassing, recommend the primary class and " +
-                "note a dip direction."));
-
-        toolList.Add(AIFunctionFactory.Create(
-            (long heroSnapshotId, CancellationToken toolCt) =>
-                critiqueService.CritiqueForUserAsync(heroSnapshotId, uid, toolCt),
-            name: "critique_build",
-            description: "Review a hero snapshot the signed-in user owns and critique the build. Returns " +
-                "grounded findings — untaken choices (a subclass not chosen, class features not recorded), " +
-                "stat inconsistencies (recorded save DC/attack/slots vs computed), and ability misalignment. " +
-                "Frame these into a critique anchored to the findings; do NOT invent problems or free-judge. " +
-                "Where a finding suggests it, hand off: an untaken subclass/feature → suggest plan_level_up; " +
-                "an ability misalignment → suggest recommend_build."));
+        toolList.Add(buildCritiqueTool.Create(ctx));
 
         toolList.Add(AIFunctionFactory.Create(
             async (string question, string? setting = null, long? campaignId = null,
