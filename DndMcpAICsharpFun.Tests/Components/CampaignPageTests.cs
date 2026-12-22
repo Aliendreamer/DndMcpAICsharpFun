@@ -408,6 +408,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new CombatRepository(db, TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new WeaponLookup(search, _cache));
         _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Encounters.EncounterLibraryRepository(db, TimeProvider.System, _live));
+        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Maps.MapRepository(db, TimeProvider.System, _live));
         _ctx.Services.AddSingleton(new HeroAuraRepository(db, _live));
         _ctx.Services.AddSingleton(new CampaignLogRepository(db, TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new ChatCardLoader(search, Microsoft.Extensions.Logging.Abstractions.NullLogger<ChatCardLoader>.Instance));
@@ -425,7 +426,146 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     private static string[] TableTabs(IRenderedComponent<CampaignTable> cut) =>
-        [.. cut.FindAll("button.page-tab").Select(t => t.TextContent.Trim())];
+        [.. cut.FindAll(".table-side button.page-tab").Select(t => t.TextContent.Trim())];
+
+    private static string? Layout(IRenderedComponent<CampaignTable> cut, string attribute) =>
+        cut.Find(".table-layout").GetAttribute(attribute);
+
+    private static (string? Open, string? Main, string? Tool) OpenTabs(IRenderedComponent<CampaignTable> cut) =>
+        (Layout(cut, "data-tab"), Layout(cut, "data-main"), Layout(cut, "data-tool"));
+
+    // On the renderer's thread: the panels are still reading, and a click from outside would only be queued.
+    private static Task PressTab(IRenderedComponent<CampaignTable> cut, string row, string tab) =>
+        cut.InvokeAsync(() => cut.FindAll($"{row} button.page-tab").Single(t => t.GetAttribute("data-name") == tab).Click());
+
+    private static bool[] MapMarks(IRenderedComponent<CampaignTable> cut) =>
+        [.. cut.FindAll("button.page-tab[data-name=Map]").Select(t => t.QuerySelector(".page-tab-mark") is not null)];
+
+    private static Task ChangedAsync(IRenderedComponent<CampaignTable> cut, DndMcpAICsharpFun.Features.Live.CampaignPart part)
+    {
+        var live = cut.FindComponent<DndMcpAICsharpFun.CompanionUI.Components.LiveUpdates>().Instance;
+        return cut.InvokeAsync(() => live.OnChanged.InvokeAsync(new DndMcpAICsharpFun.CompanionUI.Live.LiveChange(part, null)));
+    }
+
+    private async Task<long> MapAsync(long campaign, bool onTable)
+    {
+        await using (var db = pg.NewContext())
+        {
+            // A map's row names its creator.
+            if (!await db.Users.AnyAsync(u => u.Id == OwnerId, Ct))
+            {
+                db.Users.Add(new User(OwnerId, "Gale"));
+                await db.SaveChangesAsync(Ct);
+            }
+        }
+        var row = (await Maps.MapWorld.SeedAsync(pg, campaign, 1, shown: true))[0];
+        if (onTable) await PutOnTableAsync(campaign, row.Id);
+        return row.Id;
+    }
+
+    private async Task PutOnTableAsync(long campaign, long mapId)
+    {
+        await using var db = pg.NewContext();
+        await db.CampaignMaps.Where(m => m.CampaignId == campaign && m.OnTable)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.OnTable, false), Ct);
+        await db.CampaignMaps.Where(m => m.Id == mapId).ExecuteUpdateAsync(s => s.SetProperty(m => m.OnTable, true), Ct);
+    }
+
+    private static void WaitForMapPanel(IRenderedComponent<CampaignTable> cut) =>
+        cut.WaitForAssertion(
+            () => cut.FindAll(".table-map-view img, .table-map-empty").Should().NotBeEmpty(), TimeSpan.FromSeconds(10));
+
+    [Theory]
+    [InlineData(OwnerId)]
+    [InlineData(PlayerId)]
+    [InlineData(ViewerId)]
+    public async Task The_game_table_opens_on_the_fight_and_a_tool_never_changes_the_main_tab(long who)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(who);
+        var cut = await RenderTableAsync(c, who);
+
+        OpenTabs(cut).Should().Be(("Fight", "Fight", "Dice"));
+        cut.FindAll(".table-main > .page-tabs button.page-tab").Select(t => t.TextContent.Trim()).Should().Equal("Fight", "Map");
+
+        await PressTab(cut, ".table-side", "Log");
+        OpenTabs(cut).Should().Be(("Log", "Fight", "Log"));
+        await PressTab(cut, ".table-main", "Map");
+        OpenTabs(cut).Should().Be(("Map", "Map", "Log"));
+        await PressTab(cut, ".table-side", "Dice");
+        OpenTabs(cut).Should().Be(("Dice", "Map", "Dice"));
+        await PressTab(cut, ".table-side", "Fight");
+        OpenTabs(cut).Should().Be(("Fight", "Fight", "Dice"));
+    }
+
+    [Theory]
+    [InlineData(OwnerId)]
+    [InlineData(PlayerId)]
+    public async Task A_new_map_marks_the_map_tab_and_leaves_the_open_tab_and_the_fight_alone(long who)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await MapAsync(c, onTable: true);
+        var next = await MapAsync(c, onTable: false);
+        using var user = pg.Session.RunAsUser(who);
+        var cut = await RenderTableAsync(c, who);
+        WaitForMapPanel(cut);
+        MapMarks(cut).Should().Equal([false, false], "the map the page opened with is not news");
+        // Text typed in the fight and not saved yet: the DM's fight name.
+        if (who == OwnerId)
+        {
+            cut.WaitForAssertion(() => cut.Find("input.fight-start-name"), TimeSpan.FromSeconds(10));
+            cut.Find("input.fight-start-name").Input("17");
+        }
+
+        await PutOnTableAsync(c, next);
+        await ChangedAsync(cut, DndMcpAICsharpFun.Features.Live.CampaignPart.Maps);
+
+        cut.Find(".table-map-view img").GetAttribute("src").Should().Contain($"/maps/{next}/");
+        MapMarks(cut).Should().Equal(true, true);
+        cut.Find("button.page-tab[data-name=Map] .pf-sr").TextContent.Should().Be("new");
+        OpenTabs(cut).Should().Be(("Fight", "Fight", "Dice"));
+        if (who == OwnerId)
+            cut.Find("input.fight-start-name").GetAttribute("value").Should().Be("17");
+
+        await PressTab(cut, ".table-main", "Map");
+
+        MapMarks(cut).Should().Equal(false, false);
+    }
+
+    [Fact]
+    public async Task The_dms_own_change_with_the_map_open_sets_no_mark()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await MapAsync(c, onTable: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = await RenderTableAsync(c, OwnerId);
+        WaitForMapPanel(cut);
+        await PressTab(cut, ".table-main", "Map");
+
+        cut.Find(".table-map-item input.map-ontable").Change(true);
+        cut.WaitForAssertion(() => cut.Find(".table-map-view img"), TimeSpan.FromSeconds(10));
+        await ChangedAsync(cut, DndMcpAICsharpFun.Features.Live.CampaignPart.Maps);
+
+        MapMarks(cut).Should().Equal(false, false);
+    }
+
+    [Fact]
+    public async Task A_player_who_becomes_co_dm_gets_the_maps_to_choose_from_at_once()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await MapAsync(c, onTable: false);
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var cut = await RenderTableAsync(c, PlayerId);
+        WaitForMapPanel(cut);
+        cut.FindAll(".table-map-item").Should().BeEmpty();
+
+        await using (var db = pg.NewContext())
+            await db.CampaignMembers.Where(m => m.CampaignId == c && m.UserId == PlayerId)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, CampaignRole.CoDm), Ct);
+        await ChangedAsync(cut, DndMcpAICsharpFun.Features.Live.CampaignPart.Members);
+
+        cut.WaitForAssertion(() => cut.FindAll(".table-map-item").Should().ContainSingle(), TimeSpan.FromSeconds(10));
+    }
 
     [Theory]
     [InlineData(OwnerId)]
@@ -437,7 +577,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         var cut = await RenderTableAsync(c, dm);
 
-        TableTabs(cut).Should().Equal("Fight", "Dice", "Encounter", "Log");
+        TableTabs(cut).Should().Equal("Fight", "Map", "Dice", "Encounter", "Log");
         cut.FindAll(".table-fight .initiative-tracker:not(.player-fight)").Should().ContainSingle();
         cut.FindAll(".table-fight .player-fight").Should().BeEmpty();
         cut.FindAll(".pane-encounter").Should().ContainSingle();
@@ -456,7 +596,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         var cut = await RenderTableAsync(c, who);
 
-        TableTabs(cut).Should().Equal("Fight", "Dice", "Log");
+        TableTabs(cut).Should().Equal("Fight", "Map", "Dice", "Log");
         cut.FindAll(".table-fight .player-fight").Should().ContainSingle();
         cut.FindAll(".table-fight .initiative-tracker:not(.player-fight)").Should().BeEmpty();
         cut.FindAll(".pane-encounter").Should().BeEmpty();
@@ -473,7 +613,11 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = await RenderTableAsync(c, OwnerId);
 
         cut.Find("p.error").TextContent.Should().Be(CampaignDetailModel.ArchivedBanner);
-        TableTabs(cut).Should().Equal("Log");
+        TableTabs(cut).Should().Equal("Map", "Log");
+        OpenTabs(cut).Should().Be(("Log", "Map", "Log"));
+        cut.FindAll(".table-main > .page-tabs").Should().BeEmpty();
+        cut.FindAll(".table-map").Should().ContainSingle();
+        cut.FindAll(".table-map input").Should().BeEmpty();
         cut.FindAll(".table-fight").Should().BeEmpty();
         cut.FindAll(".pane-dice").Should().BeEmpty();
         cut.FindAll(".pane-encounter").Should().BeEmpty();

@@ -140,12 +140,12 @@ public sealed class CampaignDetailPageTests
     [Fact]
     public void Table_page_everyone_sees_the_dice_tab_and_only_roles_that_roll_get_a_picker()
     {
-        new CampaignTableModel(Access(CampaignRole.Player)).Tabs.Should().Equal("Fight", "Dice", "Log");
-        new CampaignTableModel(Access(CampaignRole.Viewer)).Tabs.Should().Equal("Fight", "Dice", "Log");
+        new CampaignTableModel(Access(CampaignRole.Player)).Tabs.Should().Equal("Fight", "Map", "Dice", "Log");
+        new CampaignTableModel(Access(CampaignRole.Viewer)).Tabs.Should().Equal("Fight", "Map", "Dice", "Log");
         new CampaignTableModel(Access(CampaignRole.Viewer)).CanRoll.Should().BeFalse();
         new CampaignTableModel(Access(CampaignRole.Player)).CanRoll.Should().BeTrue();
         new CampaignTableModel(Access(CampaignRole.CoDm)).CanRoll.Should().BeTrue();
-        new CampaignTableModel(Access(CampaignRole.CoDm)).Tabs.Should().Equal("Fight", "Dice", "Encounter", "Log");
+        new CampaignTableModel(Access(CampaignRole.CoDm)).Tabs.Should().Equal("Fight", "Map", "Dice", "Encounter", "Log");
         new CampaignTableModel(Access(CampaignRole.Owner)).CanChangeLog.Should().BeTrue();
         new CampaignTableModel(Access(CampaignRole.Player)).CanChangeLog.Should().BeFalse();
     }
@@ -216,10 +216,10 @@ public sealed class CampaignDetailPageTests
     [Fact]
     public void Archived_campaign_table_has_no_dice_tab()
     {
-        new CampaignTableModel(Access(CampaignRole.Owner, archived: true)).Tabs.Should().Equal("Log");
-        new CampaignTableModel(Access(CampaignRole.CoDm, archived: true)).Tabs.Should().Equal("Log");
-        new CampaignTableModel(Access(null, archived: true, admin: true)).Tabs.Should().Equal("Log");
-        new CampaignTableModel(Access(CampaignRole.Player, archived: true)).Tabs.Should().Equal("Log");
+        new CampaignTableModel(Access(CampaignRole.Owner, archived: true)).Tabs.Should().Equal("Map", "Log");
+        new CampaignTableModel(Access(CampaignRole.CoDm, archived: true)).Tabs.Should().Equal("Map", "Log");
+        new CampaignTableModel(Access(null, archived: true, admin: true)).Tabs.Should().Equal("Map", "Log");
+        new CampaignTableModel(Access(CampaignRole.Player, archived: true)).Tabs.Should().Equal("Map", "Log");
         new CampaignTableModel(Access(CampaignRole.Player, archived: true)).ShowDice.Should().BeFalse();
     }
 

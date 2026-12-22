@@ -2,9 +2,9 @@
     @foreach (var tab in Tabs)
     {
         var isActive = tab == Active;
-        <button type="button" class="page-tab @(isActive ? "active" : "")"
+        <button type="button" class="page-tab @(isActive ? "active" : "")" data-name="@tab"
                 aria-current="@(isActive ? "true" : null)"
-                @onclick="() => ActiveChanged.InvokeAsync(tab)">@tab@if (Counts is not null && Counts.TryGetValue(tab, out var count)) { <span class="badge page-tab-badge">@count</span> }</button>
+                @onclick="() => ActiveChanged.InvokeAsync(tab)">@tab@if (Counts is not null && Counts.TryGetValue(tab, out var count)) { <span class="badge page-tab-badge">@count</span> }@if (Marked?.Contains(tab) == true) { <span class="page-tab-mark"><span class="pf-sr">new</span></span> }</button>
     }
 </div>
 
@@ -13,5 +13,7 @@
     [Parameter] public string Active { get; set; } = "";
     /// <summary>Optional number badge per tab name (e.g. pending invites).</summary>
     [Parameter] public IReadOnlyDictionary<string, int>? Counts { get; set; }
+    /// <summary>Optional tab names that get a "new" dot.</summary>
+    [Parameter] public IReadOnlyCollection<string>? Marked { get; set; }
     [Parameter] public EventCallback<string> ActiveChanged { get; set; }
 }

@@ -36,22 +36,35 @@ else
         {
             <p class="error" role="status">@CampaignDetailModel.ArchivedBanner</p>
         }
-        <div class="table-layout @(_model.HasFightArea ? "" : "no-fight") @(_model.ShowDice ? "" : "no-dice")" data-tab="@ActiveTab">
-            @if (_model.ShowFight)
-            {
-                <section class="table-fight">
-                    <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.Edition" OnLogChanged="RefreshLog" />
-                </section>
-            }
-            else if (_model.ShowPlayerFight)
-            {
-                <section class="table-fight">
-                    <PlayerFightPanel @ref="_playerFight" CampaignId="Id" UserId="_userId" />
-                </section>
-            }
+        <div class="table-layout" data-tab="@ActiveTab" data-main="@MainTab" data-tool="@ToolTab">
+            <div class="table-main">
+                @if (_model.HasFightArea)
+                {
+                    <PageTabs Tabs="CampaignTableModel.MainTabs" Active="@MainTab" ActiveChanged="SetTab" Marked="MarkedTabs" />
+                }
+                @if (_model.ShowFight)
+                {
+                    <section class="table-fight">
+                        <InitiativeTracker @ref="_tracker" CampaignId="Id" UserId="_userId" Edition="_campaign.Edition" OnLogChanged="RefreshLog" />
+                    </section>
+                }
+                else if (_model.ShowPlayerFight)
+                {
+                    <section class="table-fight">
+                        <PlayerFightPanel @ref="_playerFight" CampaignId="Id" UserId="_userId" />
+                    </section>
+                }
+                @if (_model.ShowMap)
+                {
+                    <section class="table-map">
+                        <TableMapPanel @ref="_mapPanel" CampaignId="Id" CanWrite="_model.CanWriteMaps" OnTableChanged="OnTableMap"
+                                       OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+                    </section>
+                }
+            </div>
 
             <aside class="table-side">
-                <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="SetTab" Counts="DiceBadge" />
+                <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="SetTab" Counts="DiceBadge" Marked="MarkedTabs" />
 
                 @if (_model.ShowDice)
                 {
@@ -98,7 +111,11 @@ else
     private EncounterPanel? _encounterPanel;
     private CampaignLogEntry? _newestRoll;
     private long? _seenRollId;
-    private string? _tab;
+    private TableMapPanel? _mapPanel;
+    private string? _tab; // the tab pressed last: on a narrow screen it is the one open
+    private string? _tool; // the tool last opened: what a wide screen shows beside the main area
+    private bool _mapOpen; // the main area's tab
+    private bool _mapMarked;
     private string _theme = "";
 
     // The newest total on the Dice tab while another tab is open; opening the tab marks the roll as seen.
@@ -115,7 +132,18 @@ else
         if (first || ActiveTab == CampaignTableModel.DiceTab) _seenRollId = roll?.Id;
     }
 
-    private string ActiveTab => _model is not null && _tab is not null && _model.Tabs.Contains(_tab) ? _tab : _model?.DefaultTab ?? CampaignTableModel.LogTab;
+    private string ActiveTab => _model is not null && _tab is not null && _model.Tabs.Contains(_tab) ? _tab
+        : _model?.HasFightArea == true ? MainTab : CampaignTableModel.LogTab;
+
+    private string MainTab => _model?.HasFightArea == true && !_mapOpen ? CampaignTableModel.FightTab : CampaignTableModel.MapTab;
+
+    private string ToolTab => _model is not null && _tool is not null && _model.Tabs.Contains(_tool) ? _tool
+        : _model?.ShowDice == true ? CampaignTableModel.DiceTab : CampaignTableModel.LogTab;
+
+    private IReadOnlyCollection<string>? MarkedTabs => _mapMarked ? [CampaignTableModel.MapTab] : null;
+
+    private void OnTableMap((long? Before, long? After) map) =>
+        _mapMarked = TableMapRules.Marks(_mapMarked, map.Before, map.After, MainTab == CampaignTableModel.MapTab);
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -133,10 +161,19 @@ else
         _model = new CampaignTableModel(access);
     }
 
-    // Opening another tab hides the fight on a phone: a number half typed there is over, so live updates may run again.
+    // Opening another tab hides the fight (a tool only on a phone): a number half typed there is over, so live updates may run again.
     private async Task SetTab(string tab)
     {
         _tab = tab;
+        if (CampaignTableModel.MainTabs.Contains(tab))
+        {
+            _mapOpen = tab == CampaignTableModel.MapTab;
+            if (_mapOpen) _mapMarked = false;
+        }
+        else
+        {
+            _tool = tab;
+        }
         if (tab == CampaignTableModel.DiceTab)
         {
             _seenRollId = _newestRoll?.Id;
@@ -202,6 +239,11 @@ else
         if (plan.Rolls && _model.ShowEncounter && _encounterPanel is not null && (change.Part is null or CampaignPart.Party)) await _encounterPanel.ReloadPartyAsync();
         if (plan.Tracker && _model.ShowFight && _tracker is not null) await _tracker.ReloadFromLiveAsync();
         else if (plan.Tracker && _model.ShowPlayerFight && _playerFight is not null) await _playerFight.ReloadFromLiveAsync();
+        if (plan.Map && _model.ShowMap && _mapPanel is not null)
+        {
+            StateHasChanged(); // the panel reads with the role the page has just read
+            await _mapPanel.ReloadFromLiveAsync();
+        }
     }
 
     private async Task RefreshLog()

@@ -1,0 +1,197 @@
+@using DndMcpAICsharpFun.CompanionUI.Live
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Domain
+@using DndMcpAICsharpFun.Features.Maps
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
+@inject MapRepository Maps
+@inject ILogger<TableMapPanel> Log
+
+<div class="table-map-panel">
+    <div class="table-map-head">
+        <span class="table-map-name">@_onTable?.Name</span>
+        @if (_onTable is not null)
+        {
+            <button type="button" class="btn btn--ghost table-map-size" @onclick="() => _full = !_full">@(_full ? "Fit" : "Full size")</button>
+        }
+        @if (CanWrite)
+        {
+            <a class="table-map-all" href="/campaigns/@CampaignId/maps">All maps</a>
+        }
+    </div>
+
+    @if (_onTable is { } broken && _broken.Contains(broken.Id) || CanWrite && _strip.Any(m => _broken.Contains(m.Id)))
+    {
+        <p class="error" role="status">@MapService.StoreDown</p>
+    }
+    <ActionMessage Of="_switch" />
+    <ActionMessage Of="_older" />
+    @if (_readError is not null)
+    {
+        <p class="error" role="alert">@_readError</p>
+    }
+
+    @* Full size scrolls inside this box, so it takes the keyboard then. *@
+    <div class="table-map-view @(_full ? "full" : "")" tabindex="@(_full ? "0" : null)">
+        @if (_onTable is { } map)
+        {
+            <img @key="map.Id" src="@MapEndpoints.ImageUrl(CampaignId, map.Id, MapImageSize.Full)" alt="@map.Name"
+                 @onerror="() => _broken.Add(map.Id)" @onload="() => _broken.Remove(map.Id)" />
+        }
+        else if (_loaded)
+        {
+            <p class="muted table-map-empty">@EmptyText</p>
+        }
+        else if (_readError is null)
+        {
+            <p class="muted">@PanelText.Loading</p>
+        }
+    </div>
+
+    @if (CanWrite && (_strip.Count > 0 || _hasOlder))
+    {
+        <div class="table-map-strip">
+            @foreach (var item in _strip)
+            {
+                <div class="table-map-item" @key="item.Id">
+                    <img src="@MapEndpoints.ImageUrl(CampaignId, item.Id, MapImageSize.Thumb)" alt="" loading="lazy"
+                         @onerror="() => _broken.Add(item.Id)" @onload="() => _broken.Remove(item.Id)" />
+                    <span class="map-name">@item.Name</span>
+                    <label class="map-switch">
+                        <input type="checkbox" class="map-ontable" checked="@item.OnTable" aria-label="On table: @item.Name"
+                               @onchange="e => SwitchAsync(item.Id, e.Value is true)" />
+                        On table
+                    </label>
+                </div>
+            }
+            @if (_hasOlder)
+            {
+                <button type="button" class="btn btn--ghost map-older" disabled="@_older.Busy" @onclick="ShowOlderAsync">@CampaignDetailModel.ShowOlderText</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private const string EmptyText = "No map is on the table.";
+
+    [Parameter, EditorRequired] public long CampaignId { get; set; }
+    /// <summary>The Owner and Co-DMs of a live campaign change the map on the table here.</summary>
+    [Parameter] public bool CanWrite { get; set; }
+    /// <summary>A live read found the table's map as before or changed; not raised for the panel's first read.</summary>
+    [Parameter] public EventCallback<(long? Before, long? After)> OnTableChanged { get; set; }
+    [Parameter] public EventCallback OnLookOnly { get; set; }
+
+    private CampaignMap? _onTable;
+    private List<CampaignMap> _strip = [];
+    private bool _hasOlder;
+    private bool _loaded;
+    private bool _readsStrip; // whether the reads so far asked for the maps to choose from
+    private bool _full;
+    private string? _readError; // cleared by the next good read
+    private int _want = MapRepository.PageSize;
+    private readonly LatestRead _reads = new();
+    private readonly HashSet<long> _broken = []; // maps whose picture did not load
+
+    private readonly UiAction _switch = new();
+    private readonly UiAction _older = new();
+    // A tick is never ignored: it waits its turn. Not disposed: a save still waiting when the page closes is finished.
+    private readonly SemaphoreSlim _switchSlot = new(1, 1);
+
+    protected override Task OnInitializedAsync()
+    {
+        _readsStrip = CanWrite;
+        return LoadAsync();
+    }
+
+    // A role that may no longer write loses the hidden maps at once; one that now may gets them.
+    protected override Task OnParametersSetAsync()
+    {
+        if (CanWrite == _readsStrip) return Task.CompletedTask;
+        _readsStrip = CanWrite;
+        if (CanWrite) return LoadAsync();
+        _strip = [];
+        _hasOlder = false;
+        return Task.CompletedTask;
+    }
+
+    public Task ReloadFromLiveAsync() => LoadAsync();
+
+    // As many maps to choose from as were loaded before.
+    private async Task LoadAsync()
+    {
+        var ticket = _reads.Begin();
+        var want = Math.Max(_strip.Count, _want);
+        var list = new List<CampaignMap>();
+        var more = false;
+        CampaignMap? onTable;
+        try
+        {
+            onTable = await Maps.OnTableAsync(CampaignId, CancellationToken.None);
+            if (CanWrite)
+            {
+                do
+                {
+                    var page = await Maps.ListPageAsync(CampaignId, list.Count > 0 ? list[^1].Id : null, CancellationToken.None);
+                    list.AddRange(page.Maps);
+                    more = page.HasOlder;
+                }
+                while (more && list.Count < want);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning("Reading the maps of campaign {CampaignId} failed ({Error})", CampaignId, ex.GetType().Name);
+            _readError = CampaignDetailModel.FailureNotice;
+            return;
+        }
+
+        if (!_reads.Accept(ticket)) return;
+        var (wasRead, before) = (_loaded, _onTable?.Id);
+        _readError = null;
+        _onTable = onTable;
+        _strip = list;
+        _hasOlder = more;
+        _loaded = true;
+        if (wasRead && before != onTable?.Id) await OnTableChanged.InvokeAsync((before, onTable?.Id));
+        StateHasChanged(); // a live read is not an event of this panel
+    }
+
+    private async Task<bool> RunAsync(UiAction action, string what, Func<Task<string?>> work, Func<Task>? after = null)
+    {
+        // one line at a time: an older message of another button goes
+        _switch.Clear();
+        _older.Clear();
+        return await action.RunAsync(work, new UiActionOptions(
+            CampaignDetailModel.FailureNotice,
+            ex => Log.LogWarning("Maps of campaign {CampaignId}: {Action} failed ({Error})", CampaignId, what, ex.GetType().Name))
+        {
+            After = after,
+            OnLookOnly = () => OnLookOnly.InvokeAsync(),
+        });
+    }
+
+    private async Task SwitchAsync(long mapId, bool onTable)
+    {
+        if (!CanWrite) return;
+        CampaignMapsModel.ShowSwitch(_strip, mapId, onTableBox: true, onTable);
+        await _switchSlot.WaitAsync();
+        try
+        {
+            await RunAsync(_switch, "switching a map", async () =>
+                await Maps.SetOnTableAsync(CampaignId, mapId, onTable, CancellationToken.None)
+                    ? null
+                    : CampaignMapsModel.ChangeRefusedText, after: LoadAsync);
+        }
+        finally
+        {
+            _switchSlot.Release();
+        }
+    }
+
+    private Task ShowOlderAsync() => RunAsync(_older, "reading older maps", async () =>
+    {
+        _want = _strip.Count + MapRepository.PageSize;
+        await LoadAsync();
+        return null;
+    });
+}

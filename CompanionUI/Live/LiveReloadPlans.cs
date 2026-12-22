@@ -20,20 +20,21 @@ public readonly record struct CampaignPagePlan(bool Access, bool Campaign, bool 
 }
 
 /// <summary>What the Game table reads again for one live change.</summary>
-public readonly record struct TablePlan(bool Access, bool Campaign, bool Log, bool Tracker, bool Rolls = false, bool Encounters = false)
+public readonly record struct TablePlan(bool Access, bool Campaign, bool Log, bool Tracker, bool Rolls = false, bool Encounters = false, bool Map = false)
 {
     // Encounters: the DM's list of encounters kept in the campaign. Rolls: the box and history for a roll, and the picker's heroes and role for a settings, member or party change.
     public static TablePlan For(LiveChange change) => change.Part switch
     {
-        null => new(true, true, true, true, true, true),
-        CampaignPart.Members => new(true, false, true, true, true),
-        CampaignPart.Settings => new(true, true, false, false, true),
+        null => new(true, true, true, true, true, true, true),
+        CampaignPart.Members => new(true, false, true, true, true, Map: true), // a role change opens or closes the hidden maps
+        CampaignPart.Settings => new(true, true, false, false, true, Map: true), // the public switch opens or closes the shown map
         CampaignPart.Deleted => new(true, false, false, false),
         CampaignPart.Log => new(false, false, true, false, true), // a revealed or deleted Roll entry changes the box too
         CampaignPart.Combat => new(false, false, false, true),
         CampaignPart.Rolls => new(false, false, true, false, true), // the Log tab lists Roll entries
         CampaignPart.Party => new(false, false, false, false, true),
         CampaignPart.Encounters => new(false, false, false, false, false, true), // the campaign's saved encounters list
+        CampaignPart.Maps => new(false, false, false, false, Map: true),
         _ => default,
     };
 }

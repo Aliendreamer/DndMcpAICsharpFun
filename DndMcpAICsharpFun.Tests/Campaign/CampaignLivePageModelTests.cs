@@ -63,7 +63,8 @@ public sealed class CampaignLivePageModelTests
 
         table.Update(Access(CampaignRole.Viewer));
         (table.ShowFight, table.ShowPlayerFight).Should().Be((false, true));
-        table.Tabs.Should().Equal(CampaignTableModel.FightTab, CampaignTableModel.DiceTab, CampaignTableModel.LogTab);
+        table.Tabs.Should().Equal(
+            CampaignTableModel.FightTab, CampaignTableModel.MapTab, CampaignTableModel.DiceTab, CampaignTableModel.LogTab);
     }
 
     [Fact]
@@ -72,7 +73,7 @@ public sealed class CampaignLivePageModelTests
         var table = new CampaignTableModel(Access(CampaignRole.Player, archived: true));
         table.ShowPlayerFight.Should().BeFalse();
         table.HasFightArea.Should().BeFalse();
-        table.Tabs.Should().Equal(CampaignTableModel.LogTab);
+        table.Tabs.Should().Equal(CampaignTableModel.MapTab, CampaignTableModel.LogTab);
     }
 
     [Fact]
@@ -86,7 +87,7 @@ public sealed class CampaignLivePageModelTests
         table.ShowFight.Should().BeFalse();
         table.ShowDice.Should().BeFalse();
         table.ArchivedNotice.Should().BeTrue();
-        table.Tabs.Should().Equal(CampaignTableModel.LogTab);
+        table.Tabs.Should().Equal(CampaignTableModel.MapTab, CampaignTableModel.LogTab);
     }
 
     [Fact]

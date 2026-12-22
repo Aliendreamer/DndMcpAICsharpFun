@@ -58,12 +58,16 @@ public sealed class LiveReloadPlanTests
         TablePlan.For(Of(CampaignPart.Log)).Should().Be(new TablePlan(false, false, true, false, true));
         TablePlan.For(Of(CampaignPart.Combat)).Should().Be(new TablePlan(false, false, false, true));
         TablePlan.For(Of(CampaignPart.Notes)).Should().Be(default(TablePlan));
-        TablePlan.For(Of(null)).Should().Be(new TablePlan(true, true, true, true, true, true));
+        TablePlan.For(Of(null)).Should().Be(new TablePlan(true, true, true, true, true, true, true));
         TablePlan.For(Of(CampaignPart.Encounters, 4)).Should().Be(new TablePlan(false, false, false, false, false, true));
-        TablePlan.For(Of(CampaignPart.Settings)).Should().Be(new TablePlan(true, true, false, false, true));
-        TablePlan.For(Of(CampaignPart.Members)).Should().Be(new TablePlan(true, false, true, true, true));
+        TablePlan.For(Of(CampaignPart.Settings)).Should().Be(new TablePlan(true, true, false, false, true, false, true));
+        TablePlan.For(Of(CampaignPart.Members)).Should().Be(new TablePlan(true, false, true, true, true, false, true));
         TablePlan.For(Of(CampaignPart.Deleted)).Should().Be(new TablePlan(true, false, false, false, false));
     }
+
+    [Fact]
+    public void Table_reads_the_map_again_for_maps_and_touches_nothing_else() =>
+        TablePlan.For(Of(CampaignPart.Maps)).Should().Be(new TablePlan(false, false, false, false, false, false, true));
 
     [Fact]
     public void Table_reloads_the_dice_box_for_rolls_and_for_changes_to_heroes_and_roles()

@@ -1520,7 +1520,27 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     display: grid; grid-template-columns: minmax(0, 1fr) 350px; grid-template-rows: minmax(360px, 1fr);
     gap: var(--s5);
 }
-.table-fight { display: flex; flex-direction: column; min-width: 0; min-height: 360px; }
+.table-main { display: flex; flex-direction: column; min-width: 0; min-height: 360px; }
+.table-main > .page-tabs { flex: none; margin-bottom: var(--s3); }
+.table-fight, .table-map { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; }
+.table-layout[data-main="Fight"] .table-map, .table-layout[data-main="Map"] .table-fight { display: none; }
+.page-tab-mark { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--ember); }
+.table-map-panel {
+    display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; gap: var(--s2); padding: var(--s3);
+    overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow);
+}
+.table-map-panel > p { margin: 0; }
+.table-map-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.table-map-name { flex: 1 1 8rem; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.table-map-view { flex: 1 1 0; min-width: 0; min-height: 10rem; overflow: hidden; display: flex; flex-direction: column; }
+.table-map-view img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.table-map-view.full { display: block; overflow: auto; }
+.table-map-view.full img { display: block; width: auto; height: auto; max-width: none; }
+.table-map-strip { flex: none; display: flex; gap: var(--s2); overflow-x: auto; }
+.table-map-strip > .map-older { flex: none; align-self: center; }
+.table-map-item { flex: 0 0 130px; display: flex; flex-direction: column; gap: var(--s1); min-width: 0; font-size: var(--fs-sm); }
+.table-map-item img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--ink); border: 1px solid var(--border); border-radius: var(--r-sm); }
+.table-map-item .map-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .table-side {
     display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow);
@@ -1531,18 +1551,15 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     display: none; flex: 1 1 0; min-height: 0; flex-direction: column; gap: var(--s3);
     padding: var(--s4); overflow-y: auto;
 }
-.table-layout[data-tab="Dice"] .pane-dice, .table-layout[data-tab="Fight"] .pane-dice,
-.table-layout[data-tab="Encounter"] .pane-encounter, .table-layout[data-tab="Log"] .pane-log { display: flex; }
+.table-layout[data-tool="Dice"] .pane-dice, .table-layout[data-tool="Encounter"] .pane-encounter,
+.table-layout[data-tool="Log"] .pane-log { display: flex; }
 
 @media (min-width: 821px) {
-    /* wide: the fight is always in view, so the Fight tab is not needed and the Dice tab is lit instead */
-    .table-side .page-tab:first-child { display: none; }
-    .table-layout[data-tab="Fight"] .table-side .page-tab:nth-child(2) { color: var(--ember); border-bottom-color: var(--ember); }
-    /* a Player or Viewer has no fight panel: the side panel takes the width and its first tab stays visible */
-    .table-layout.no-fight { grid-template-columns: minmax(0, 1fr); }
-    .table-layout.no-fight .table-side .page-tab:first-child { display: revert; }
-    /* a Viewer has no Dice tab: beside the fight the log takes its place */
-    .table-layout.no-dice[data-tab="Fight"] .pane-log { display: flex; }
+    /* wide: Fight and Map are tabs above the main area, and the open tool is lit beside it */
+    .table-side .page-tab[data-name="Fight"], .table-side .page-tab[data-name="Map"] { display: none; }
+    .table-layout[data-tool="Dice"] .table-side .page-tab[data-name="Dice"],
+    .table-layout[data-tool="Encounter"] .table-side .page-tab[data-name="Encounter"],
+    .table-layout[data-tool="Log"] .table-side .page-tab[data-name="Log"] { color: var(--ember); border-bottom-color: var(--ember); }
 }
 
 /* ---- Dice panel ---- */
@@ -1811,11 +1828,13 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 
     .table-layout { display: flex; flex-direction: column; gap: var(--s3); }
     .table-side { order: -1; flex: none; }
-    .table-fight { flex: 1 1 0; }
+    /* one row of tabs, the side panel's: it opens the main area or one tool */
+    .table-main { flex: 1 1 0; }
+    .table-main > .page-tabs { display: none; }
     .table-layout .table-pane { flex: 1 1 auto; }
-    .table-layout[data-tab="Fight"] .table-pane { display: none; }
-    .table-layout:not([data-tab="Fight"]) .table-fight { display: none; }
-    .table-layout:not([data-tab="Fight"]) .table-side { flex: 1 1 0; }
+    .table-layout[data-tab="Fight"] .table-pane, .table-layout[data-tab="Map"] .table-pane { display: none; }
+    .table-layout:not([data-tab="Fight"]):not([data-tab="Map"]) .table-main { display: none; }
+    .table-layout:not([data-tab="Fight"]):not([data-tab="Map"]) .table-side { flex: 1 1 0; }
 
     .combatant { grid-template-columns: 48px minmax(0, 1fr) 104px; gap: var(--s1) var(--s2); padding: var(--s2); }
     .c-act, .c-chips { grid-column: 1 / -1; }
@@ -2309,7 +2328,7 @@ polyline.quality-line { fill: none; }
 .dice-history-btn:focus-visible { outline: none; box-shadow: var(--ring); }
 .dice-history-btn:disabled { opacity: .45; cursor: not-allowed; }
 @media (min-width: 821px) {
-    .table-layout[data-tab="Fight"] .page-tab-badge { display: none; } /* the Dice pane is beside the fight here */
+    .table-layout[data-tool="Dice"] .page-tab-badge { display: none; } /* the Dice pane is beside the main area here */
 }
 
 /* look-only view: the banner, the user's notice and the refused-change line; never make the window scroll */

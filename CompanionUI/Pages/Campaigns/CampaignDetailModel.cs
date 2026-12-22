@@ -538,18 +538,22 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
     }
 
     public const string FightTab = "Fight";
+    public const string MapTab = "Map";
+    public static readonly string[] MainTabs = [FightTab, MapTab];
     public const string DiceTab = "Dice";
     public const string EncounterTab = "Encounter";
     public const string LogTab = "Log";
 
     public bool ArchivedNotice => access.IsArchived;
 
-    /// <summary>The fight and encounter tools write; a frozen (archived) campaign shows only the log.</summary>
+    /// <summary>The fight and encounter tools write; a frozen (archived) campaign shows only the map and the log.</summary>
     public bool ShowFight => access.Role is CampaignRole.Owner or CampaignRole.CoDm && !access.IsArchived;
     /// <summary>The masked fight for everyone else who can see a live campaign: players, viewers, public visitors.</summary>
     public bool ShowPlayerFight => access.CanSee && !access.IsArchived && !ShowFight;
-    /// <summary>Either fight panel is on the page, so the layout keeps its fight area and the Fight tab.</summary>
+    /// <summary>Either fight panel is on the page, so the main area has its Fight and Map tabs.</summary>
     public bool HasFightArea => ShowFight || ShowPlayerFight;
+    public bool ShowMap => access.CanSee;
+    public bool CanWriteMaps => CampaignPermissions.CanWriteMaps(access.Viewer, access.IsArchived);
     public bool ShowEncounter => ShowFight;
     /// <summary>Everyone who can see a live campaign watches the dice box (viewers too); an archived campaign has no Dice tab.</summary>
     public bool ShowDice => access.CanSee && !access.IsArchived;
@@ -566,6 +570,7 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
         {
             var tabs = new List<string>();
             if (HasFightArea) tabs.Add(FightTab);
+            if (ShowMap) tabs.Add(MapTab);
             if (ShowDice) tabs.Add(DiceTab);
             if (ShowEncounter) tabs.Add(EncounterTab);
             if (ShowLog) tabs.Add(LogTab);
@@ -573,7 +578,8 @@ public sealed class CampaignTableModel(CampaignAccessInfo initial)
         }
     }
 
-    public string DefaultTab => Tabs.Length > 0 ? Tabs[0] : LogTab;
+    /// <summary>The fight where there is one; an archived campaign opens on its log.</summary>
+    public string DefaultTab => HasFightArea ? FightTab : LogTab;
 }
 
 /// <summary>Who may act on a Bastion, from the Bastion's owner and the campaign it sits in (null: a practice Bastion). Mirrors the permission matrix.</summary>
