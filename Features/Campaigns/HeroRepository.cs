@@ -1,11 +1,10 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
-
-using Npgsql;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
@@ -13,6 +12,8 @@ namespace DndMcpAICsharpFun.Features.Campaigns;
 public sealed class HeroRepository(
     IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null)
 {
+    private readonly CampaignWriter _write = new(dbf, live);
+
     /// <summary>The campaign's heroes, empty when the caller has no role in it (nor admin).</summary>
     public async Task<List<Hero>> GetByCampaignAsync(long campaignId, long userId)
     {
@@ -153,19 +154,27 @@ public sealed class HeroRepository(
     }
 
     /// <summary>Tells the campaign's open pages that a hero changed; a practice hero (no campaign) is nobody else's business.</summary>
-    private void AnnounceParty(long? campaignId, long heroId)
+    private void AnnounceParty(long? campaignId, long heroId) => Tell(PartySignals(campaignId, heroId));
+
+    private void AnnounceHeroLeft(long? campaignId, long heroId) => Tell(HeroLeftSignals(campaignId, heroId));
+
+    private void Tell(IReadOnlyList<LiveSignal> signals)
     {
-        if (campaignId is { } id) live?.CampaignChanged(id, CampaignPart.Party, heroId);
+        if (live is null) return;
+        foreach (var signal in signals) signal.Send(live);
     }
+
+    private static IReadOnlyList<LiveSignal> PartySignals(long? campaignId, long heroId) =>
+        campaignId is { } id
+            ? [LiveSignal.Campaign(id, CampaignPart.Party, heroId)]
+            : LiveSignal.None("a practice hero is nobody else's business");
 
     /// <summary>A hero left its campaign (moved out or deleted): the party changed, and so did the Bastions, whose links to the
     /// hero went with it.</summary>
-    private void AnnounceHeroLeft(long? campaignId, long heroId)
-    {
-        if (campaignId is not { } id) return;
-        live?.CampaignChanged(id, CampaignPart.Party, heroId);
-        live?.CampaignChanged(id, CampaignPart.Bastions);
-    }
+    private static IReadOnlyList<LiveSignal> HeroLeftSignals(long? campaignId, long heroId) =>
+        campaignId is { } id
+            ? [.. PartySignals(id, heroId), LiveSignal.Campaign(id, CampaignPart.Bastions)]
+            : LiveSignal.None("a practice hero is nobody else's business");
 
     /// <summary>The campaign the hero is in, read before the write that may move or delete it; null when it is in none or
     /// the read fails (a lookup never fails the save). Skipped when no announcer is set.</summary>
@@ -253,27 +262,34 @@ public sealed class HeroRepository(
         if (target is not { CanUseInChat: true }) return MoveResult.NotFound;
         if (target.IsFrozen) return MoveResult.Frozen;
         if (target.Edition != hero.PracticeEdition) return MoveResult.EditionMismatch;
-        int rows;
-        try
-        {
-            rows = await db.Heroes
-                .Where(h => h.Id == heroId && h.UserId == userId && h.CampaignId == null)
-                .ExecuteUpdateAsync(u => u
-                    .SetProperty(h => h.CampaignId, campaignId)
-                    .SetProperty(h => h.PracticeEdition, (DndVersion?)null));
-        }
-        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
-        {
-            return MoveResult.NotFound;
-        }
-        if (rows == 1)
-        {
-            AnnounceParty(campaignId, heroId);
-            return MoveResult.Moved;
-        }
-        var stillThere = await db.Heroes.AsNoTracking().AnyAsync(h => h.Id == heroId && h.UserId == userId);
-        return stillThere ? MoveResult.AlreadyInCampaign : MoveResult.NotFound;
+        var notMoved = MoveResult.NotFound;
+        var result = await _write.RunAsync(
+            async write =>
+            {
+                var rows = await write.Heroes
+                    .Where(h => h.Id == heroId && h.UserId == userId && h.CampaignId == null)
+                    .ExecuteUpdateAsync(u => u
+                        .SetProperty(h => h.CampaignId, campaignId)
+                        .SetProperty(h => h.PracticeEdition, (DndVersion?)null));
+                if (rows == 1) return Change.Done(true);
+                var stillThere = await write.Heroes.AsNoTracking().AnyAsync(h => h.Id == heroId && h.UserId == userId);
+                notMoved = stillThere ? MoveResult.AlreadyInCampaign : MoveResult.NotFound;
+                return Change.Nothing<bool>();
+            },
+            _ => PartySignals(campaignId, heroId),
+            CancellationToken.None);
+        return Moved(result, notMoved);
     }
+
+    /// <summary>How a move ended: done, left as it was for <paramref name="notMoved"/>, or refused by the database.</summary>
+    private static MoveResult Moved(WriteResult<bool> result, MoveResult notMoved) => result switch
+    {
+        Saved<bool> => MoveResult.Moved,
+        NothingToChange => notMoved,
+        Refused { Constraint: null } => MoveResult.NotFound,
+        Refused refused => throw WriteRejected.By(refused.Constraint),
+        Conflict conflict => throw WriteRejected.By(conflict.Constraint),
+    };
 
     /// <summary>Takes the user's own hero out of its campaign back to practice, keeping the campaign's edition. Refused
     /// (<see cref="MoveResult.Frozen"/>) when the campaign is archived; not found when the hero is not the caller's, is
@@ -288,16 +304,15 @@ public sealed class HeroRepository(
         if (source.IsFrozen) return MoveResult.Frozen;
         if (!source.CanEdit(CampaignTable.Heroes, RowOwner.Self)) return MoveResult.NotFound;
         // One definer function re-checks the caller, leaves the hero's fights and foreign Bastion links, and returns it to practice.
-        try
-        {
-            var moved = await db.Database.SqlQuery<bool>($"SELECT app_return_hero({heroId}) AS \"Value\"").SingleAsync();
-            if (moved) AnnounceHeroLeft(campaignId, heroId);
-            return moved ? MoveResult.Moved : MoveResult.NotFound;
-        }
-        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
-        {
-            return MoveResult.NotFound;
-        }
+        var result = await _write.RunAsync(
+            async write =>
+            {
+                var moved = await write.Database.SqlQuery<bool>($"SELECT app_return_hero({heroId}) AS \"Value\"").SingleAsync();
+                return moved ? Change.Done(true) : Change.Nothing<bool>();
+            },
+            _ => HeroLeftSignals(campaignId, heroId),
+            CancellationToken.None);
+        return Moved(result, MoveResult.NotFound);
     }
 
     /// <summary>Adds a snapshot to a hero the caller may change: their own, or (as Co-DM) the Owner's party hero. Any
@@ -310,15 +325,23 @@ public sealed class HeroRepository(
             .Select(h => new { h.UserId, h.CampaignId }).FirstOrDefaultAsync();
         if (hero is null || !await CanChangeAsync(hero.UserId, hero.CampaignId, userId))
             throw new UnauthorizedAccessException("Hero not found");
-        try
+        var result = await _write.RunAsync(
+            async write =>
+            {
+                write.HeroSnapshots.Add(new HeroSnapshot(0, heroId, sessionNumber, sessionLabel, sheet.Level, time.GetUtcNow().UtcDateTime, sheet));
+                await write.SaveChangesAsync();
+                return Change.Done(true);
+            },
+            _ => PartySignals(hero.CampaignId, heroId),
+            CancellationToken.None);
+        switch (result)
         {
-            db.HeroSnapshots.Add(new HeroSnapshot(0, heroId, sessionNumber, sessionLabel, sheet.Level, time.GetUtcNow().UtcDateTime, sheet));
-            await db.SaveChangesAsync();
-            AnnounceParty(hero.CampaignId, heroId);
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
-        {
-            throw new UnauthorizedAccessException("Hero not found", e);
+            case Saved<bool>:
+                return;
+            case Refused { Constraint: null }:
+                throw new UnauthorizedAccessException("Hero not found");
+            default: // a foreign key or uniqueness rule
+                throw WriteRejected.By(result is Refused refused ? refused.Constraint : null);
         }
     }
 

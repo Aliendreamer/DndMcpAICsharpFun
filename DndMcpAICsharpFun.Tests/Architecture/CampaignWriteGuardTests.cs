@@ -2,14 +2,12 @@ using AwesomeAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Architecture;
 
-/// <summary>Campaign writes use <c>CampaignWriter</c>: no new hand-written refusal handling, and the list of old ones only gets shorter.</summary>
+/// <summary>Campaign writes use <c>CampaignWriter</c>: no hand-written refusal handling is allowed outside it.</summary>
 public sealed class CampaignWriteGuardTests
 {
-    /// <summary>Hand-written refusal handling still under <c>Features</c>: file to count. Remove or lower an entry when a file is converted.</summary>
-    private static readonly Dictionary<string, int> Listed = new(StringComparer.Ordinal)
-    {
-        ["Campaigns/HeroRepository.cs"] = 3,
-    };
+    /// <summary>Hand-written refusal handling allowed under <c>Features</c> (file to count): none. A write that really can't
+    /// use the shared steps is listed here with the reason.</summary>
+    private static readonly Dictionary<string, int> Listed = new(StringComparer.Ordinal);
 
     [Fact]
     public void NoNewHandWrittenRefusals() =>
