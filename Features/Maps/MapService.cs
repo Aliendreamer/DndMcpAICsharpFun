@@ -64,7 +64,7 @@ public sealed partial class MapService(
         long userId, long campaignId, string name, MapPicture picture, MapSource source, CancellationToken ct)
     {
         var image = new MapImageRef(campaignId, Guid.NewGuid());
-        var saved = false;
+        string refusal;
         try
         {
             await store.SaveAsync(image, picture, ct);
@@ -72,41 +72,43 @@ public sealed partial class MapService(
                 userId,
                 new NewMap(campaignId, name, image.ImageKey, picture.Full.Length, picture.Width, picture.Height, source),
                 ct);
-            saved = added is CampaignMap;
-            return added switch
-            {
-                CampaignMap => null,
-                MapRefused refused => refused.Reason ?? NotAllowed,
-            };
+            if (added is not MapRefused refused) return null;
+            refusal = refused.Reason ?? NotAllowed;
         }
         catch (MapStoreUnavailableException)
         {
-            return StoreDown;
+            refusal = StoreDown;
         }
-        finally
+        catch
         {
-            if (!saved) await RemoveUnusedAsync(image);
+            await RemoveUnusedAsync(image);
+            throw;
         }
+
+        // A lost commit that was tried again is refused by its own first row, which is stored.
+        return await RemoveUnusedAsync(image) ? null : refusal;
     }
 
     /// <summary>
     /// Removes the pictures of a map that was not saved, unless a row names them after all: a lost connection can hide
     /// a commit from the caller. It never throws, so that the first answer reaches the caller.
     /// </summary>
-    private async Task RemoveUnusedAsync(MapImageRef image)
+    /// <returns>True when a row names the pictures; false also when that could not be asked.</returns>
+    private async Task<bool> RemoveUnusedAsync(MapImageRef image)
     {
         try
         {
             using var _ = session.EnterSystemMode("check of an unsaved map picture");
-            if (await maps.ImageKeyInUseAsync(image.ImageKey, CancellationToken.None)) return;
+            if (await maps.ImageKeyInUseAsync(image.ImageKey, CancellationToken.None)) return true;
         }
         catch (Exception e)
         {
             LogKept(log, e.GetType().Name);
-            return;
+            return false;
         }
 
         await RemovePicturesAsync(image);
+        return false;
     }
 
     private async Task RemovePicturesAsync(MapImageRef image)

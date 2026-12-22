@@ -55,15 +55,22 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
             throw new InvalidOperationException("connection lost");
     }
 
-    private sealed class Intercepted(IDbContextFactory<AppDbContext> inner, PostgresFixture pg) : IDbContextFactory<AppDbContext>
+    /// <summary>The same, once, with an error the database is asked again after.</summary>
+    private sealed class LostOnceAfterCommit : DbTransactionInterceptor
     {
-        public AppDbContext CreateDbContext()
-        {
-            using var plain = inner.CreateDbContext();
-            return new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+        private int _lost;
+
+        public override Task TransactionCommittedAsync(
+            DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default) =>
+            Interlocked.Exchange(ref _lost, 1) == 0 ? throw new TimeoutException("connection lost") : Task.CompletedTask;
+    }
+
+    private sealed class Intercepted(PostgresFixture pg, IInterceptor lost) : IDbContextFactory<AppDbContext>
+    {
+        public AppDbContext CreateDbContext() =>
+            new(new DbContextOptionsBuilder<AppDbContext>()
                 .UseNpgsql(pg.AppConnectionString, o => o.EnableRetryOnFailure())
-                .AddInterceptors(new DbSessionInterceptor(pg.Session), new LostAfterCommit()).Options);
-        }
+                .AddInterceptors(new DbSessionInterceptor(pg.Session), lost).Options);
     }
 
     private MapService Service(IDbContextFactory<AppDbContext>? rows = null) =>
@@ -284,12 +291,29 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     public async Task Pictures_stay_when_the_row_was_stored_although_the_caller_saw_an_error()
     {
         var c = await CampaignAsync();
-        var rows = new Intercepted(new TestDb(pg), pg);
+        var rows = new Intercepted(pg, new LostAfterCommit());
 
         var upload = () => UploadAsAsync(OwnerId, c, "Crypt", Png(), Service(rows));
 
         (await upload.Should().ThrowAsync<InvalidOperationException>()).WithMessage("connection lost");
         (await MapWorld.RowsAsync(pg, c)).Should().ContainSingle();
+        _store.Calls.Should().Equal("save");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(99)]
+    public async Task A_lost_commit_that_is_tried_again_counts_as_saved(int before)
+    {
+        var c = await CampaignAsync();
+        await MapWorld.SeedAsync(pg, c, before);
+        var rows = new Intercepted(pg, new LostOnceAfterCommit());
+
+        (await UploadAsAsync(OwnerId, c, "Crypt", Png(), Service(rows))).Should().BeNull();
+
+        var all = await MapWorld.RowsAsync(pg, c);
+        all.Should().HaveCount(before + 1);
+        all[^1].ImageKey.Should().Be(_store.Saved.Single().ImageKey);
         _store.Calls.Should().Equal("save");
     }
 

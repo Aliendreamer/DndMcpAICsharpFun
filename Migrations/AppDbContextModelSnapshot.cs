@@ -410,6 +410,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("CreatedByUserId");
 
+                b.HasIndex("ImageKey")
+                    .IsUnique();
+
                 b.HasIndex("CampaignId", "Id");
 
                 b.ToTable("CampaignMaps", t =>

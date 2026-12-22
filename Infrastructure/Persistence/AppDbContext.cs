@@ -352,6 +352,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Source).HasConversion<string>().HasMaxLength(16);
             e.HasIndex(x => new { x.CampaignId, x.Id });
             e.HasIndex(x => x.CampaignId).IsUnique().HasFilter("\"OnTable\"").HasDatabaseName("IX_CampaignMaps_OnTable");
+            e.HasIndex(x => x.ImageKey).IsUnique();
             e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
             e.ToTable(t =>

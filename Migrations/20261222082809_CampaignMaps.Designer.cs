@@ -408,6 +408,9 @@ partial class _20261222082809_CampaignMaps
 
                 b.HasIndex("CreatedByUserId");
 
+                b.HasIndex("ImageKey")
+                    .IsUnique();
+
                 b.HasIndex("CampaignId", "Id");
 
                 b.ToTable("CampaignMaps", t =>

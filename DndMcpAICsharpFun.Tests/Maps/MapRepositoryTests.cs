@@ -431,6 +431,22 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_picture_belongs_to_one_map()
+    {
+        var c = await CampaignAsync();
+        var picture = Picture(c);
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        (await Repo().AddAsync(OwnerId, picture, Ct) is CampaignMap).Should().BeTrue();
+        _live.Campaigns.Clear();
+
+        var again = await Repo().AddAsync(OwnerId, picture, Ct);
+
+        (again is MapRefused { Reason: null }).Should().BeTrue();
+        (await RowsAsync(c)).Should().ContainSingle();
+        _live.Campaigns.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task The_cleanup_keys_are_refused_outside_system_mode()
     {
         await AddAsAsync(OwnerId, await CampaignAsync());

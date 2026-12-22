@@ -66,6 +66,12 @@ public partial class _20261222082809_CampaignMaps : Migration
             column: "CreatedByUserId");
 
         migrationBuilder.CreateIndex(
+            name: "IX_CampaignMaps_ImageKey",
+            table: "CampaignMaps",
+            column: "ImageKey",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
             name: "IX_CampaignMaps_OnTable",
             table: "CampaignMaps",
             column: "CampaignId",
