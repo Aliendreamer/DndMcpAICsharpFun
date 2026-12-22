@@ -107,6 +107,9 @@ skills, multiclass tools), `ExpertiseChoice`, `SpellPickChoice` (cantrips, spell
 - [ ] Remove `ApplyChoiceAsync`, `RefuseRepeatedPicks`, both count checks, `ClassSpecificKeys` and the engine's choice helpers.
   `ApplyStepAsync` and `AnswerStepAsync` share one method that calls `Refuse`. Texts of refusals stay as they are.
 - [ ] Verify: no `switch` on a key and no fallback left in the engine.
+- [ ] Last, own commit: a Weapon Mastery or a multiclass tool the hero already has is refused when it is typed. Today it is
+  accepted and a mastery is added twice. `Taken` holds what the hero has; the options stay as they are. In the recording
+  only `taken` lines of these two kinds are new. The contract test covers both (`HasTaken`).
 
 ### Task 4: The note for a missing number
 
@@ -123,6 +126,8 @@ skills, multiclass tools), `ExpertiseChoice`, `SpellPickChoice` (cantrips, spell
   Failing tests first: Rogue/Swashbuckler 13 (`Elegant Maneuver`) and Fighter/Cavalier 7 (`Warding Maneuver`), with the real
   entities, ask for no maneuvers and give no note; both could not be saved without two Battle Master maneuvers before.
 - [ ] In the recording only the Old Tactician walks lose their maneuvers and gain the note; every other walk is unchanged.
+- [ ] Own commit: `LevelChoices.Order` and the engine's `OrderBy` go; the order of `LevelChoices.All` is the order. It existed
+  only for maneuvers asked by a feature name. The recording is unchanged by this commit.
 
 ### Task 5: Finish (coordinator)
 
