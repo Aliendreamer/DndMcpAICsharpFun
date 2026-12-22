@@ -7,7 +7,7 @@ namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 public enum MapDrawState { Idle, Drawing, Drawn }
 
 /// <summary>
-/// The Maps tab's drawing: the prompt's fields, the picture that is not kept yet and the words around them. Used only
+/// The map library's drawing: the prompt's fields, the picture that is not kept yet and the words around them. Used only
 /// on the renderer's thread.
 /// </summary>
 public sealed class MapDrawModel

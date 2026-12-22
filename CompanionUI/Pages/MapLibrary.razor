@@ -1,0 +1,321 @@
+@page "/maps"
+@inherits ViewAwareComponent
+@implements IDisposable
+@rendermode InteractiveServer
+<SignedOutGuard />
+@using Microsoft.AspNetCore.Authorization
+@using System.Security.Claims
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Maps
+@using DndMcpAICsharpFun.Features.Maps.Generation
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
+@attribute [Authorize]
+@inject MapLibraryRepository Library
+@inject IMapService MapSvc
+@inject IMapGenerator Generator
+@inject ILogger<MapLibrary> Log
+
+<PageTitle>Maps</PageTitle>
+<LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
+
+<div class="maps-page">
+    <h1>Maps</h1>
+    <div class="campaign-maps">
+        @if (!MapSvc.StorageConfigured)
+        {
+            <p class="error" role="status">@CampaignMapsModel.NoStorageText</p>
+        }
+        else if (_maps.Any(m => _broken.Contains(m.Id)))
+        {
+            <p class="error" role="status">@MapService.StoreDown</p>
+        }
+
+        @if (MapSvc.StorageConfigured && Generator.Configured)
+        {
+            <MapDrawPanel Model="_draw" OnCreate="CreateAsync" />
+        }
+
+        @if (MapSvc.StorageConfigured)
+        {
+            <form class="map-upload" @onsubmit="UploadAsync">
+                <label>
+                    <span>Name</span>
+                    <input class="map-name-input" @bind="_name" @bind:event="oninput" maxlength="@MapLibraryRepository.NameMax" disabled="@_upload.Busy" />
+                </label>
+                <label>
+                    <span>File</span>
+                    <InputFile @key="_fileKey" OnChange="Picked" accept="image/png,image/jpeg,image/webp" disabled="@_upload.Busy" />
+                </label>
+                <button type="submit" class="btn btn--primary" disabled="@_upload.Busy">Upload a map</button>
+                @if (_upload.Busy)
+                {
+                    <span class="muted" role="status">@MapLibraryText.UploadingText</span>
+                }
+            </form>
+        }
+
+        <ActionMessage Of="_upload" />
+        <ActionMessage Of="_act" />
+        <ActionMessage Of="_draw.Drawing" />
+        <ActionMessage Of="_draw.Keeping" />
+        @if (_readError is not null)
+        {
+            <p class="error" role="alert">@_readError</p>
+        }
+
+        <div class="map-list">
+            @if (_draw.State != MapDrawState.Idle)
+            {
+                <MapDraftCard Model="_draw" OnStop="_draw.Stop" OnKeep="KeepAsync" OnTryAgain="TryAgainAsync" OnDiscard="_draw.Discard" />
+            }
+            @foreach (var map in _maps)
+            {
+                <div class="map-card" @key="map.Id">
+                    <button type="button" class="map-thumb" title="Open @map.Name large" @ref="_thumbs[map.Id]" @onclick="() => _openId = map.Id">
+                        <img src="@MapEndpoints.LibraryImageUrl(map.Id, MapImageSize.Thumb)" alt="@map.Name" loading="lazy"
+                             @onerror="() => _broken.Add(map.Id)" @onload="() => _broken.Remove(map.Id)" />
+                    </button>
+                    @if (_renameId == map.Id)
+                    {
+                        <form class="map-rename" @onsubmit="() => RenameAsync(map.Id)">
+                            <input class="map-rename-input" @bind="_renameText" @bind:event="oninput" maxlength="@MapLibraryRepository.NameMax" aria-label="New name" />
+                            <span class="map-actions">
+                                <button type="submit" class="btn btn--primary" disabled="@_act.Busy">Save</button>
+                                <button type="button" class="btn btn--ghost" @onclick="() => _renameId = null">Cancel</button>
+                            </span>
+                        </form>
+                    }
+                    else
+                    {
+                        <span class="map-name">@map.Name</span>
+                    }
+                    <span class="map-actions">
+                        @if (_deleteId == map.Id)
+                        {
+                            <span class="muted">@MapLibraryText.DeleteConfirmText</span>
+                            <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="() => DeleteAsync(map.Id)">Confirm delete</button>
+                            <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _deleteId = null">Cancel</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn--ghost" @onclick="() => BeginRename(map)">Rename</button>
+                            <button type="button" class="btn btn--danger" @onclick="() => _deleteId = map.Id">Delete</button>
+                        }
+                    </span>
+                </div>
+            }
+            @if (_loaded && _maps.Count == 0)
+            {
+                <p class="muted map-empty">@(MapSvc.StorageConfigured ? MapLibraryText.NoMapsUploadText : MapLibraryText.NoMapsText)</p>
+            }
+            else if (!_loaded && _readError is null)
+            {
+                <p class="muted">@PanelText.Loading</p>
+            }
+            @if (_hasOlder)
+            {
+                <button type="button" class="btn btn--ghost map-older" disabled="@_act.Busy" @onclick="ShowOlderAsync">@CampaignDetailModel.ShowOlderText</button>
+            }
+        </div>
+    </div>
+</div>
+
+@if (_openId is { } openId && _maps.FirstOrDefault(m => m.Id == openId) is { } open)
+{
+    <ModalDialog Label="@open.Name" Class="map-dialog" OnClose="CloseLarge">
+        <div class="spell-dialog-head">
+            <h3>@open.Name</h3>
+            <button type="button" class="btn btn--ghost" @onclick="CloseLarge">Close</button>
+        </div>
+        <img src="@MapEndpoints.LibraryImageUrl(open.Id, MapImageSize.Full)" alt="@open.Name" />
+    </ModalDialog>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private long _userId;
+
+    private List<LibraryMapView> _maps = [];
+    private bool _hasOlder;
+    private bool _loaded;
+    private string? _readError; // cleared by the next good read
+    private int _want = MapLibraryRepository.PageSize; // how many maps a read asks for
+    private readonly LatestRead _reads = new();
+
+    private string _name = "";
+    private IBrowserFile? _file;
+    private int _fileKey; // the browser keeps a picked file in its input: a new input forgets it
+
+    private long? _openId;
+    private long? _focusBack;
+    private long? _renameId;
+    private string _renameText = "";
+    private long? _deleteId;
+    private readonly HashSet<long> _broken = []; // thumbnails that did not load
+    private readonly Dictionary<long, ElementReference> _thumbs = [];
+
+    private readonly UiAction _upload = new();
+    private readonly UiAction _act = new(); // "Show older", rename and delete: one at a time
+    private readonly MapDrawModel _draw = new(); // has its own locks: a drawing takes minutes and blocks nothing else
+
+    public void Dispose() => _draw.Forget();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthState;
+        _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusBack is not { } id) return;
+        _focusBack = null;
+        if (!_thumbs.TryGetValue(id, out var thumb)) return;
+        try
+        {
+            await thumb.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+            Log.LogDebug("The focus could not be given back ({Error})", ex.GetType().Name);
+        }
+    }
+
+    // As many maps as were loaded before, and as far down as an open rename or large picture, so a reload drops neither.
+    private async Task LoadAsync()
+    {
+        var ticket = _reads.Begin();
+        var want = Math.Max(_maps.Count, _want);
+        var reach = Math.Min(_renameId ?? long.MaxValue, _openId ?? long.MaxValue);
+        var list = new List<LibraryMapView>();
+        var more = false;
+        try
+        {
+            do
+            {
+                var page = await Library.ListPageAsync(_userId, list.Count > 0 ? list[^1].Id : null, CancellationToken.None);
+                list.AddRange(page.Maps);
+                more = page.HasOlder;
+            }
+            while (more && (list.Count < want || list[^1].Id > reach));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning("Reading the map library failed ({Error})", ex.GetType().Name);
+            _readError = CampaignDetailModel.FailureNotice;
+            return;
+        }
+
+        if (!_reads.Accept(ticket)) return;
+        _readError = null;
+        _maps = list;
+        _hasOlder = more;
+        _loaded = true;
+        if (_maps.All(m => m.Id != _openId)) _openId = null;
+        if (_maps.All(m => m.Id != _renameId)) _renameId = null;
+        if (_maps.All(m => m.Id != _deleteId)) _deleteId = null;
+    }
+
+    private Task<bool> RunAsync(UiAction action, string what, Func<Task<string?>> work)
+    {
+        // one line at a time: an older message of another button goes
+        _upload.Clear();
+        _act.Clear();
+        _draw.Drawing.Clear();
+        _draw.Keeping.Clear();
+        return action.RunAsync(work, new UiActionOptions(
+            CampaignDetailModel.FailureNotice,
+            ex => Log.LogWarning("Map library: {Action} failed ({Error})", what, ex.GetType().Name))
+        {
+            OnLookOnly = () =>
+            {
+                LookOnlyMessage = LookOnlyException.Text;
+                return Task.CompletedTask;
+            },
+        });
+    }
+
+    private void Picked(InputFileChangeEventArgs e)
+    {
+        _file = e.FileCount > 0 ? e.File : null;
+        if (_file is not null && string.IsNullOrWhiteSpace(_name)) _name = MapLibraryText.NameFromFile(_file.Name);
+    }
+
+    private Task UploadAsync() => RunAsync(_upload, "uploading", async () =>
+    {
+        var (name, file) = (_name, _file);
+        if (MapLibraryRepository.ValidateName(name) is { } invalid) return invalid;
+        if (file is null) return MapLibraryText.NoFileText;
+        if (file.Size > MapImages.MaxBytes) return MapImages.TooManyBytes;
+
+        using var buffer = new MemoryStream();
+        try
+        {
+            await using var stream = file.OpenReadStream(MapImages.MaxBytes);
+            await stream.CopyToAsync(buffer);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning("Reading an uploaded map failed ({Error})", ex.GetType().Name);
+            return MapLibraryText.ReadFileFailedText;
+        }
+
+        if (await MapSvc.UploadAsync(_userId, name, buffer.ToArray(), CancellationToken.None) is { } refusal) return refusal;
+        _name = "";
+        _file = null;
+        _fileKey++;
+        await LoadAsync();
+        return null;
+    });
+
+    private void BeginRename(LibraryMapView map)
+    {
+        _act.Clear();
+        _deleteId = null;
+        _renameId = map.Id;
+        _renameText = map.Name;
+    }
+
+    private Task RenameAsync(long mapId) => RunAsync(_act, "renaming a map", async () =>
+    {
+        var name = _renameText;
+        if (MapLibraryRepository.ValidateName(name) is { } invalid) return invalid;
+        var saved = await Library.RenameAsync(_userId, mapId, name, CancellationToken.None);
+        if (saved && _renameId == mapId) _renameId = null;
+        await LoadAsync();
+        return saved ? null : MapLibraryText.ChangeRefusedText;
+    });
+
+    private Task DeleteAsync(long mapId) => RunAsync(_act, "deleting a map", async () =>
+    {
+        var deleted = await MapSvc.DeleteAsync(_userId, mapId, CancellationToken.None);
+        if (_deleteId == mapId) _deleteId = null;
+        await LoadAsync();
+        return deleted ? null : MapLibraryText.ChangeRefusedText;
+    });
+
+    private Task ShowOlderAsync() => RunAsync(_act, "reading older maps", async () =>
+    {
+        _want = _maps.Count + MapLibraryRepository.PageSize;
+        await LoadAsync();
+        return null;
+    });
+
+    private Task CreateAsync() => RunAsync(_draw.Drawing, "drawing a map", () => _draw.CreateAsync(DrawAsync));
+
+    private Task TryAgainAsync() => RunAsync(_draw.Drawing, "drawing a map", () => _draw.TryAgainAsync(DrawAsync));
+
+    private Task<MapDrawing> DrawAsync(MapRequest request, CancellationToken ct) =>
+        Generator.DrawAsync(_userId, request, ct);
+
+    private Task KeepAsync() => RunAsync(_draw.Keeping, "keeping a map", () => _draw.KeepAsync(
+        (name, picture) => MapSvc.KeepAsync(_userId, name, picture, CancellationToken.None), LoadAsync));
+
+    private void CloseLarge()
+    {
+        _focusBack = _openId;
+        _openId = null;
+    }
+}

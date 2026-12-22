@@ -7,7 +7,7 @@ using DndMcpAICsharpFun.Tests.TestDoubles;
 
 namespace DndMcpAICsharpFun.Tests.Components;
 
-/// <summary>The rules of a drawing on the Maps tab, without markup.</summary>
+/// <summary>The rules of a drawing on the map library page, without markup.</summary>
 public sealed class MapDrawModelTests
 {
     private readonly FakeMapGenerator _generator = new();
@@ -15,7 +15,7 @@ public sealed class MapDrawModelTests
 
     private static MapPicture Drawn() => new([1, 2, 3], [4], 8, 6);
 
-    private Task<MapDrawing> Draw(MapRequest request, CancellationToken ct) => _generator.DrawAsync(1, 2, request, ct);
+    private Task<MapDrawing> Draw(MapRequest request, CancellationToken ct) => _generator.DrawAsync(1, request, ct);
 
     [Fact]
     public async Task A_drawing_goes_from_idle_over_drawing_to_drawn()

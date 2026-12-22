@@ -19,7 +19,7 @@
         }
     </div>
 
-    @if (_onTable is { } broken && _broken.Contains(broken.Id) || CanWrite && _strip.Any(m => _broken.Contains(m.Id)))
+    @if (_onTable is { } broken && _broken.Contains(broken.MapId) || CanWrite && _strip.Any(m => _broken.Contains(m.MapId)))
     {
         <p class="error" role="status">@MapService.StoreDown</p>
     }
@@ -34,8 +34,8 @@
     <div class="table-map-view @(_full ? "full" : "")" tabindex="@(_full ? "0" : null)">
         @if (_onTable is { } map)
         {
-            <img @key="map.Id" src="@MapEndpoints.ImageUrl(CampaignId, map.Id, MapImageSize.Full)" alt="@map.Name"
-                 @onerror="() => _broken.Add(map.Id)" @onload="() => _broken.Remove(map.Id)" />
+            <img @key="map.MapId" src="@MapEndpoints.ImageUrl(CampaignId, map.MapId, MapImageSize.Full)" alt="@map.Name"
+                 @onerror="() => _broken.Add(map.MapId)" @onload="() => _broken.Remove(map.MapId)" />
         }
         else if (_loaded)
         {
@@ -52,13 +52,13 @@
         <div class="table-map-strip">
             @foreach (var item in _strip)
             {
-                <div class="table-map-item" @key="item.Id">
-                    <img src="@MapEndpoints.ImageUrl(CampaignId, item.Id, MapImageSize.Thumb)" alt="" loading="lazy"
-                         @onerror="() => _broken.Add(item.Id)" @onload="() => _broken.Remove(item.Id)" />
+                <div class="table-map-item" @key="item.MapId">
+                    <img src="@MapEndpoints.ImageUrl(CampaignId, item.MapId, MapImageSize.Thumb)" alt="" loading="lazy"
+                         @onerror="() => _broken.Add(item.MapId)" @onload="() => _broken.Remove(item.MapId)" />
                     <span class="map-name">@item.Name</span>
                     <label class="map-switch">
                         <input type="checkbox" class="map-ontable" checked="@item.OnTable" aria-label="On table: @item.Name"
-                               @onchange="e => SwitchAsync(item.Id, e.Value is true)" />
+                               @onchange="e => SwitchAsync(item.MapId, e.Value is true)" />
                         On table
                     </label>
                 </div>
@@ -81,8 +81,8 @@
     [Parameter] public EventCallback<(long? Before, long? After)> OnTableChanged { get; set; }
     [Parameter] public EventCallback OnLookOnly { get; set; }
 
-    private CampaignMap? _onTable;
-    private List<CampaignMap> _strip = [];
+    private CampaignMapView? _onTable;
+    private List<CampaignMapView> _strip = [];
     private bool _hasOlder;
     private bool _loaded;
     private bool _readsStrip; // whether the reads so far asked for the maps to choose from
@@ -121,9 +121,9 @@
     {
         var ticket = _reads.Begin();
         var want = Math.Max(_strip.Count, _want);
-        var list = new List<CampaignMap>();
+        var list = new List<CampaignMapView>();
         var more = false;
-        CampaignMap? onTable;
+        CampaignMapView? onTable;
         try
         {
             onTable = await Maps.OnTableAsync(CampaignId, CancellationToken.None);
@@ -131,7 +131,7 @@
             {
                 do
                 {
-                    var page = await Maps.ListPageAsync(CampaignId, list.Count > 0 ? list[^1].Id : null, CancellationToken.None);
+                    var page = await Maps.ListPageAsync(CampaignId, list.Count > 0 ? list[^1].LinkId : null, CancellationToken.None);
                     list.AddRange(page.Maps);
                     more = page.HasOlder;
                 }
@@ -146,13 +146,13 @@
         }
 
         if (!_reads.Accept(ticket)) return;
-        var (wasRead, before) = (_loaded, _onTable?.Id);
+        var (wasRead, before) = (_loaded, _onTable?.MapId);
         _readError = null;
         _onTable = onTable;
         _strip = list;
         _hasOlder = more;
         _loaded = true;
-        if (wasRead && before != onTable?.Id) await OnTableChanged.InvokeAsync((before, onTable?.Id));
+        if (wasRead && before != onTable?.MapId) await OnTableChanged.InvokeAsync((before, onTable?.MapId));
         StateHasChanged(); // a live read is not an event of this panel
     }
 

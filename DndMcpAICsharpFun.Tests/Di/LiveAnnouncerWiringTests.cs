@@ -38,6 +38,7 @@ public sealed class LiveAnnouncerWiringTests
         typeof(UserAdminService),
         typeof(UserPurgeService),
         typeof(MapRepository),
+        typeof(MapLibraryRepository),
     };
 
     private static ServiceProvider Build()

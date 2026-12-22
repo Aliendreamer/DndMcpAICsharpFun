@@ -3,11 +3,11 @@ using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 namespace DndMcpAICsharpFun.Features.Maps;
 
 /// <summary>
-/// Daily job: removes stored pictures older than seven days that no map names, such as those of a deleted campaign. When
+/// Daily job: removes stored pictures older than seven days that no map names, such as those of a deleted map. When
 /// the store or the rows cannot be read, it removes nothing.
 /// </summary>
 public sealed partial class MapImageCleanupWorker(
-    IMapImageStore store, MapRepository maps, DbSessionContext session, TimeProvider clock,
+    IMapImageStore store, MapLibraryRepository maps, DbSessionContext session, TimeProvider clock,
     ILogger<MapImageCleanupWorker> log, TimeSpan? startDelay = null) : BackgroundService
 {
     private static readonly TimeSpan DefaultStartDelay = TimeSpan.FromMinutes(10);

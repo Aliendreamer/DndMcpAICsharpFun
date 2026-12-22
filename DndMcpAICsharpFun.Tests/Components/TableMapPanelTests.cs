@@ -59,13 +59,13 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
         return cut;
     }
 
-    private async Task<CampaignMap> SeedAsync(long campaign, string name, bool shown = false, bool onTable = false)
+    private async Task<CampaignMapView> SeedAsync(long campaign, string name, bool shown = false, bool onTable = false)
     {
         var row = (await MapWorld.SeedAsync(pg, campaign, 1, shown || onTable))[0];
         await using var db = pg.NewContext();
-        await db.CampaignMaps.Where(m => m.Id == row.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(m => m.Name, name).SetProperty(m => m.OnTable, onTable), Ct);
-        row.Name = name;
+        await db.LibraryMaps.Where(m => m.Id == row.MapId).ExecuteUpdateAsync(s => s.SetProperty(m => m.Name, name), Ct);
+        await db.CampaignMaps.Where(m => m.Id == row.LinkId)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.OnTable, onTable), Ct);
         return row;
     }
 
@@ -75,7 +75,7 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
         await db.CampaignMaps.Where(m => m.CampaignId == campaign && m.OnTable)
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.OnTable, false), Ct);
         if (mapId is { } id)
-            await db.CampaignMaps.Where(m => m.Id == id)
+            await db.CampaignMaps.Where(m => m.CampaignId == campaign && m.MapId == id)
                 .ExecuteUpdateAsync(s => s.SetProperty(m => m.OnTable, true).SetProperty(m => m.ShownToPlayers, true), Ct);
     }
 
@@ -109,7 +109,7 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         var img = cut.Find(".table-map-view img");
         img.GetAttribute("alt").Should().Be("Crypt");
-        img.GetAttribute("src").Should().Be(MapEndpoints.ImageUrl(c, crypt.Id, MapImageSize.Full));
+        img.GetAttribute("src").Should().Be(MapEndpoints.ImageUrl(c, crypt.MapId, MapImageSize.Full));
         _changes.Should().BeEmpty("the first read is not news");
     }
 
@@ -261,17 +261,17 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
         await ReloadAsync(cut);
         _changes.Should().BeEmpty("nothing changed");
 
-        await PutOnTableAsync(c, harbour.Id);
+        await PutOnTableAsync(c, harbour.MapId);
         await ReloadAsync(cut);
 
         Shown(cut).Should().Be("Harbour");
-        _changes.Should().Equal((crypt.Id, harbour.Id));
+        _changes.Should().Equal((crypt.MapId, harbour.MapId));
 
         await PutOnTableAsync(c, null);
         await ReloadAsync(cut);
 
         cut.Find(".table-map-empty").Should().NotBeNull();
-        _changes[^1].Should().Be((harbour.Id, (long?)null));
+        _changes[^1].Should().Be((harbour.MapId, (long?)null));
     }
 
     [Fact]
@@ -287,7 +287,7 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.Markup.Should().Contain(MapService.StoreDown);
 
-        await PutOnTableAsync(c, harbour.Id);
+        await PutOnTableAsync(c, harbour.MapId);
         await ReloadAsync(cut);
         cut.Markup.Should().NotContain(MapService.StoreDown, "the other map has not failed");
     }

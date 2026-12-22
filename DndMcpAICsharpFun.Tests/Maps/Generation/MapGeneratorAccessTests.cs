@@ -29,13 +29,13 @@ public sealed class MapGeneratorAccessTests(PostgresFixture pg) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private MapService Service() => new(
-        _store, new MapImages(), new MapRepository(new TestDb(pg), TimeProvider.System, new RecordingAnnouncer()), pg.Gate,
-        pg.Session, NullLogger<MapService>.Instance);
+        _store, new MapImages(), new MapLibraryRepository(new TestDb(pg), TimeProvider.System), pg.Session,
+        NullLogger<MapService>.Instance);
 
-    private async Task<string> DrawAsync(DrawingRig rig, long who, long campaign)
+    private async Task<string> DrawAsync(DrawingRig rig, long who, long asUser)
     {
         using var _ = pg.Session.RunAsUser(who);
-        return await rig.Generator(Service()).DrawAsync(who, campaign, Request, Ct) switch
+        return await rig.Generator(Service()).DrawAsync(asUser, Request, Ct) switch
         {
             MapNotDrawn not => not.Reason,
             MapPicture => "a picture",
@@ -43,45 +43,39 @@ public sealed class MapGeneratorAccessTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(PlayerId, false, MapService.NotAllowed)]
-    [InlineData(ViewerId, false, MapService.NotAllowed)]
-    [InlineData(StrangerId, false, MapService.NotAllowed)]
-    [InlineData(OwnerId, true, MapService.NotAllowed)]
-    [InlineData(OwnerId, false, MapRepository.TooMany)]
-    public async Task A_player_a_viewer_an_archived_campaign_and_a_full_one_are_refused_before_anything_is_unloaded(
-        long who, bool archived, string sentence)
+    [InlineData(PlayerId, OwnerId, MapService.NotAllowed)]
+    [InlineData(OwnerId, OwnerId, MapLibraryRepository.TooMany)]
+    public async Task Another_users_library_and_a_full_one_are_refused_before_anything_is_unloaded(
+        long who, long asUser, string sentence)
     {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived);
-        await MapWorld.SeedAsync(pg, c, 100);
+        await MapWorld.LibraryAsync(pg, OwnerId, 200);
         using var rig = new DrawingRig();
 
-        (await DrawAsync(rig, who, c)).Should().Be(sentence);
+        (await DrawAsync(rig, who, asUser)).Should().Be(sentence);
 
         rig.Servers.Calls.Should().BeEmpty();
     }
 
     [Theory]
     [InlineData(OwnerId)]
-    [InlineData(CoDmId)]
-    public async Task Those_who_run_the_campaign_may_draw_and_nothing_is_saved(long who)
+    [InlineData(StrangerId)]
+    public async Task Any_user_may_draw_into_their_own_library_and_nothing_is_saved(long who)
     {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var rig = new DrawingRig();
 
-        (await DrawAsync(rig, who, c)).Should().Be("a picture");
+        (await DrawAsync(rig, who, who)).Should().Be("a picture");
 
-        (await MapWorld.RowsAsync(pg, c)).Should().BeEmpty();
+        (await MapWorld.LibraryRowsAsync(pg, who)).Should().BeEmpty();
         _store.Calls.Should().BeEmpty();
     }
 
     [Fact]
     public async Task A_look_only_view_throws()
     {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var rig = new DrawingRig();
         using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
 
-        var draw = () => rig.Generator(Service()).DrawAsync(OwnerId, c, Request, Ct);
+        var draw = () => rig.Generator(Service()).DrawAsync(OwnerId, Request, Ct);
 
         await draw.Should().ThrowExactlyAsync<LookOnlyException>();
         rig.Servers.Calls.Should().BeEmpty();

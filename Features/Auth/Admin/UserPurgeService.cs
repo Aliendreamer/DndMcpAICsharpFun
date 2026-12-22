@@ -37,6 +37,7 @@ public sealed class UserPurgeService(
         typeof(Combat.Combat),
         typeof(Bastion),
         typeof(SavedEncounter),
+        typeof(LibraryMap), // their links in every campaign cascade
         typeof(Hero),
         typeof(Campaign),
         typeof(CampaignMember),
@@ -70,7 +71,7 @@ public sealed class UserPurgeService(
         typeof(CampaignHistoryEntry), // the writer is a nulled pointer (CreatedByUserId); the entries stay and go with their campaign (cascade)
         typeof(CampaignEncounter), // a copy kept in a campaign: no user id (the adder is a nulled pointer); removed with its campaign (cascade)
         typeof(HeroSpellLoadout), // spell names per hero, no user id; removed with its hero (cascade)
-        typeof(CampaignMap), // the adder is a pointer nulled by its foreign key (CreatedByUserId); the maps go with their campaign (cascade)
+        typeof(CampaignMap), // no user id (the adder is a nulled pointer); removed with its library map or campaign (cascade)
     };
 
     /// <summary>
@@ -84,6 +85,7 @@ public sealed class UserPurgeService(
         var belonged = new Belonging([], []);
         var archivedCampaigns = new List<long>();
         var deletedCampaigns = new List<long>();
+        var mapCampaigns = new List<long>();
         await using var db = await dbf.CreateDbContextAsync(ct);
         var strategy = db.Database.CreateExecutionStrategy();
         var purged = await strategy.ExecuteAsync(async () =>
@@ -91,6 +93,7 @@ public sealed class UserPurgeService(
             belonged = new Belonging([], []);
             archivedCampaigns.Clear();
             deletedCampaigns.Clear();
+            mapCampaigns.Clear();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             var now = clock.GetUtcNow();
             var deleted = nameof(UserStatus.Deleted);
@@ -137,6 +140,12 @@ public sealed class UserPurgeService(
             await db.Notes.Where(n => n.UserId == userId).ExecuteDeleteAsync(ct);
             await db.CampaignHistoryEntries.Where(x => x.CreatedByUserId == userId)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedByUserId, (long?)null), ct);
+
+            // Their library goes, and with it the maps in every campaign; those campaigns are read first, to tell them.
+            mapCampaigns.AddRange(await db.CampaignMaps
+                .Where(l => db.LibraryMaps.Any(m => m.Id == l.MapId && m.UserId == userId))
+                .Select(l => l.CampaignId).Distinct().ToListAsync(ct));
+            await db.LibraryMaps.Where(m => m.UserId == userId).ExecuteDeleteAsync(ct);
 
             // Each campaign the user owns: archived while other members remain, deleted when nobody else is in it.
             var owned = await db.Campaigns.Where(c => c.UserId == userId).Select(c => c.Id).ToListAsync(ct);
@@ -191,6 +200,7 @@ public sealed class UserPurgeService(
             status.Evict(userId);
             log.LogInformation("Purged user {UserId}", userId);
             AnnouncePurge(belonged, archivedCampaigns, deletedCampaigns);
+            foreach (var campaignId in mapCampaigns) live?.CampaignChanged(campaignId, CampaignPart.Maps);
         }
 
         return purged;

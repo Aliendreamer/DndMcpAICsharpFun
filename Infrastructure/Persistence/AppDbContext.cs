@@ -45,6 +45,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<SavedEncounter> SavedEncounters => Set<SavedEncounter>();
     public DbSet<CampaignEncounter> CampaignEncounters => Set<CampaignEncounter>();
     public DbSet<CampaignHistoryEntry> CampaignHistoryEntries => Set<CampaignHistoryEntry>();
+    public DbSet<LibraryMap> LibraryMaps => Set<LibraryMap>();
     public DbSet<CampaignMap> CampaignMaps => Set<CampaignMap>();
     public DbSet<BastionTurn> BastionTurns => Set<BastionTurn>();
     public DbSet<ViewAsSession> ViewAsSessions => Set<ViewAsSession>();
@@ -346,20 +347,25 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             });
         });
 
-        modelBuilder.Entity<CampaignMap>(e =>
+        modelBuilder.Entity<LibraryMap>(e =>
         {
+            e.ToTable("Maps", t => t.HasCheckConstraint("CK_Maps_Name", "char_length(\"Name\") BETWEEN 1 AND 120"));
             e.Property(x => x.Name).HasMaxLength(120);
             e.Property(x => x.Source).HasConversion<string>().HasMaxLength(16);
-            e.HasIndex(x => new { x.CampaignId, x.Id });
-            e.HasIndex(x => x.CampaignId).IsUnique().HasFilter("\"OnTable\"").HasDatabaseName("IX_CampaignMaps_OnTable");
+            e.HasIndex(x => new { x.UserId, x.Id });
             e.HasIndex(x => x.ImageKey).IsUnique();
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CampaignMap>(e =>
+        {
+            e.HasIndex(x => new { x.CampaignId, x.Id });
+            e.HasIndex(x => new { x.CampaignId, x.MapId }).IsUnique();
+            e.HasIndex(x => x.CampaignId).IsUnique().HasFilter("\"OnTable\"").HasDatabaseName("IX_CampaignMaps_OnTable");
             e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
-            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
-            e.ToTable(t =>
-            {
-                t.HasCheckConstraint("CK_CampaignMaps_Name", "char_length(\"Name\") BETWEEN 1 AND 120");
-                t.HasCheckConstraint("CK_CampaignMaps_OnTableShown", "NOT \"OnTable\" OR \"ShownToPlayers\"");
-            });
+            e.HasOne<LibraryMap>().WithMany().HasForeignKey(x => x.MapId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.AddedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable(t => t.HasCheckConstraint("CK_CampaignMaps_OnTableShown", "NOT \"OnTable\" OR \"ShownToPlayers\""));
         });
 
         modelBuilder.Entity<CampaignMember>(e =>

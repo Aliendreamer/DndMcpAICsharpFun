@@ -14,7 +14,7 @@ public interface IMapGenerator
     bool Configured { get; }
 
     /// <summary>Never throws for a failed or stopped drawing; throws <c>LookOnlyException</c> in a look-only view.</summary>
-    Task<MapDrawing> DrawAsync(long userId, long campaignId, MapRequest request, CancellationToken ct);
+    Task<MapDrawing> DrawAsync(long userId, MapRequest request, CancellationToken ct);
 }
 
 /// <summary>
@@ -42,11 +42,11 @@ public sealed partial class MapGenerator(
 
     public bool Configured => options.Value.ImageServer is not null;
 
-    public async Task<MapDrawing> DrawAsync(long userId, long campaignId, MapRequest request, CancellationToken ct)
+    public async Task<MapDrawing> DrawAsync(long userId, MapRequest request, CancellationToken ct)
     {
         try
         {
-            if (await maps.WhyNotAddAsync(userId, campaignId, ct) is { } refusal) return new MapNotDrawn(refusal);
+            if (await maps.WhyNotAddAsync(userId, ct) is { } refusal) return new MapNotDrawn(refusal);
             var description = request.Description?.Trim() ?? "";
             if (description.Length == 0) return new MapNotDrawn(NoDescription);
             if (description.Length > MaxDescription) return new MapNotDrawn(DescriptionTooLong);

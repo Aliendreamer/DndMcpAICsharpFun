@@ -160,15 +160,15 @@ internal sealed class FakeMapService : IMapService
 
     public bool StorageConfigured => true;
 
-    public Task<string?> WhyNotAddAsync(long userId, long campaignId, CancellationToken ct) => Task.FromResult(Refusal);
+    public Task<string?> WhyNotAddAsync(long userId, CancellationToken ct) => Task.FromResult(Refusal);
 
-    public Task<string?> UploadAsync(long userId, long campaignId, string name, byte[] file, CancellationToken ct) =>
+    public Task<string?> UploadAsync(long userId, string name, byte[] file, CancellationToken ct) =>
         throw new NotSupportedException();
 
-    public Task<string?> KeepAsync(long userId, long campaignId, string name, MapPicture picture, CancellationToken ct) =>
+    public Task<string?> KeepAsync(long userId, string name, MapPicture picture, CancellationToken ct) =>
         throw new NotSupportedException();
 
-    public Task<bool> DeleteAsync(long campaignId, long mapId, CancellationToken ct) => throw new NotSupportedException();
+    public Task<bool> DeleteAsync(long userId, long mapId, CancellationToken ct) => throw new NotSupportedException();
 }
 
 /// <summary>The registrations of the app for drawing, over fake servers, with a real turn.</summary>

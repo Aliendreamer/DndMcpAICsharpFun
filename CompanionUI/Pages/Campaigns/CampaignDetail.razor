@@ -88,15 +88,13 @@ else
 
         <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="Open" />
 
-        @* once opened it stays, hidden behind the other tabs: a drawing or a typed prompt is not lost *@
-        @if (_mapsOpened)
+        @if (ActiveTab == CampaignDetailModel.MapsTab)
         {
-            <div class="campaign-tab maps-tab" hidden="@(ActiveTab != CampaignDetailModel.MapsTab)">
+            <div class="campaign-tab maps-tab">
                 <MapsTab Id="Id" />
             </div>
         }
-
-        @if (ActiveTab == CampaignDetailModel.PartyTab)
+        else if (ActiveTab == CampaignDetailModel.PartyTab)
         {
             <div class="entity-grid party-grid">
                 @foreach (var hero in _heroes)
@@ -415,13 +413,8 @@ else
     [SupplyParameterFromQuery(Name = "tab")] public string? FirstTab { get; set; }
 
     private string _tab = CampaignDetailModel.PartyTab;
-    private bool _mapsOpened;
 
-    private void Open(string tab)
-    {
-        _tab = tab;
-        _mapsOpened |= tab == CampaignDetailModel.MapsTab;
-    }
+    private void Open(string tab) => _tab = tab;
 
     private HistoryTab? _historyTab;
     private readonly HistoryTab.AddForm _historyForm = new();

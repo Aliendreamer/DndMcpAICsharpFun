@@ -7,128 +7,101 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DndMcpAICsharpFun.Features.Maps;
 
-/// <summary>One page of maps, newest first; <paramref name="HasOlder"/> says another page follows.</summary>
-public sealed record MapPage(IReadOnlyList<CampaignMap> Maps, bool HasOlder);
+/// <summary>A map as a campaign has it: the link and what it shows of the library map.</summary>
+public sealed class CampaignMapView
+{
+    public long LinkId { get; init; }
+    public long MapId { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public Guid ImageKey { get; init; }
+    public long OwnerUserId { get; init; }
+    public bool ShownToPlayers { get; set; }
+    public bool OnTable { get; set; }
+}
 
-/// <summary>A map about to be added; its pictures are already in the store under <paramref name="ImageKey"/>.</summary>
-public sealed record NewMap(
-    long CampaignId, string Name, Guid ImageKey, long Bytes, int Width, int Height, MapSource Source);
+/// <summary>One page of a campaign's maps, newest link first; <paramref name="HasOlder"/> says another page follows.</summary>
+public sealed record MapPage(IReadOnlyList<CampaignMapView> Maps, bool HasOlder);
 
-/// <summary>The map was not added; a null <paramref name="Reason"/> means the user may not add one there.</summary>
-public sealed record MapRefused(string? Reason);
-
-public readonly union AddMapResult(CampaignMap, MapRefused);
+public enum LinkMapResult { Added, AlreadyThere, Full, Refused }
 
 /// <summary>
-/// The rows of a campaign's maps. Row-level security decides who reads and writes (a hidden map only reaches the Owner
-/// and Co-DMs); a refusal returns false/null and announces nothing.
+/// The library maps linked to a campaign; every <c>mapId</c> is the library map's id. Row-level security decides who
+/// reads and writes (a hidden map only reaches the Owner and Co-DMs); a refusal returns false/null and announces nothing.
 /// </summary>
 public sealed class MapRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, ILiveAnnouncer? live = null)
 {
     private readonly CampaignWriter _write = new(dbf, live);
 
     public const int PageSize = 24;
-    public const int NameMax = 120;
     public const int MaxPerCampaign = 100;
 
-    public const string NameMissing = "Give the map a name.";
-    public const string NameTooLong = "Keep the name to 120 characters.";
-    public const string TooMany = "A campaign holds at most 100 maps. Delete one first.";
-
-    /// <summary>The sentence telling what to fix, or null when the name is acceptable.</summary>
-    public static string? ValidateName(string name)
-    {
-        var trimmed = name?.Trim() ?? "";
-        if (trimmed.Length == 0) return NameMissing;
-        return trimmed.Length > NameMax ? NameTooLong : null;
-    }
-
-    public async Task<MapPage> ListPageAsync(long campaignId, long? beforeId, CancellationToken ct)
+    /// <param name="beforeLinkId">The <see cref="CampaignMapView.LinkId"/> of the last map already read.</param>
+    public async Task<MapPage> ListPageAsync(long campaignId, long? beforeLinkId, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
-        var query = db.CampaignMaps.AsNoTracking().Where(m => m.CampaignId == campaignId);
-        if (beforeId is { } before) query = query.Where(m => m.Id < before);
+        var links = Links(db, campaignId);
+        if (beforeLinkId is { } before) links = links.Where(l => l.Id < before);
 
-        var rows = await query.OrderByDescending(m => m.Id).Take(PageSize + 1).ToListAsync(ct);
+        var rows = await Views(db, links.OrderByDescending(l => l.Id).Take(PageSize + 1))
+            .OrderByDescending(m => m.LinkId)
+            .ToListAsync(ct);
         return new MapPage(rows.Take(PageSize).ToList(), rows.Count > PageSize);
     }
 
-    public async Task<CampaignMap?> GetAsync(long campaignId, long mapId, CancellationToken ct)
+    public async Task<CampaignMapView?> GetAsync(long campaignId, long mapId, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
-        return await db.CampaignMaps.AsNoTracking()
-            .FirstOrDefaultAsync(m => m.Id == mapId && m.CampaignId == campaignId, ct);
+        return await Views(db, One(db, campaignId, mapId)).FirstOrDefaultAsync(ct);
     }
 
-    public async Task<CampaignMap?> OnTableAsync(long campaignId, CancellationToken ct)
+    public async Task<CampaignMapView?> OnTableAsync(long campaignId, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
-        return await db.CampaignMaps.AsNoTracking().FirstOrDefaultAsync(m => m.CampaignId == campaignId && m.OnTable, ct);
+        return await Views(db, Links(db, campaignId).Where(l => l.OnTable)).FirstOrDefaultAsync(ct);
     }
 
-    /// <summary>
-    /// Whether another map fits, so a full campaign is told before its picture is stored. It counts the rows the user can
-    /// read (all of them for the Owner and Co-DMs); <see cref="AddAsync"/> checks the limit again under a lock.
-    /// </summary>
-    public async Task<bool> HasRoomAsync(long campaignId, CancellationToken ct)
+    /// <summary>The maps already in the campaign, as far as the user may read them.</summary>
+    public async Task<IReadOnlySet<long>> LinkedMapIdsAsync(long campaignId, CancellationToken ct)
     {
         await using var db = await dbf.CreateDbContextAsync(ct);
-        return await db.CampaignMaps.CountAsync(m => m.CampaignId == campaignId, ct) < MaxPerCampaign;
+        return await Links(db, campaignId).Select(l => l.MapId).ToHashSetAsync(ct);
     }
 
-    /// <summary>Adds a hidden map.</summary>
-    public async Task<AddMapResult> AddAsync(long userId, NewMap map, CancellationToken ct)
+    /// <summary>Links one of the user's own maps, hidden. The database refuses another user's map.</summary>
+    public async Task<LinkMapResult> LinkAsync(long userId, long campaignId, long mapId, CancellationToken ct)
     {
-        if (ValidateName(map.Name) is { } invalid) return new MapRefused(invalid);
         var result = await _write.RunInTransactionAsync(
             async db =>
             {
-                await LockAsync(db, map.CampaignId, ct);
-                if (await db.CampaignMaps.CountAsync(m => m.CampaignId == map.CampaignId, ct) >= MaxPerCampaign)
-                    return Change.Nothing<CampaignMap>();
+                await LockAsync(db, campaignId, ct);
+                if (await One(db, campaignId, mapId).AnyAsync(ct)) return Change.Done(LinkMapResult.AlreadyThere);
+                if (await Links(db, campaignId).CountAsync(ct) >= MaxPerCampaign) return Change.Done(LinkMapResult.Full);
 
                 var now = time.GetUtcNow().UtcDateTime;
-                var row = new CampaignMap
+                db.CampaignMaps.Add(new CampaignMap
                 {
-                    CampaignId = map.CampaignId,
-                    Name = map.Name.Trim(),
-                    ImageKey = map.ImageKey,
-                    Bytes = map.Bytes,
-                    Width = map.Width,
-                    Height = map.Height,
-                    Source = map.Source,
-                    CreatedByUserId = userId,
-                    CreatedAt = now,
-                    UpdatedAt = now,
-                };
-                db.CampaignMaps.Add(row);
+                    CampaignId = campaignId, MapId = mapId, AddedByUserId = userId, AddedAt = now, UpdatedAt = now,
+                });
                 await db.SaveChangesAsync(ct);
-                return Change.Done(row);
+                return Change.Done(LinkMapResult.Added);
             },
-            _ => Changed(map.CampaignId),
+            answer => answer == LinkMapResult.Added ? Changed(campaignId) : [],
             ct);
 
         return result switch
         {
-            Saved<CampaignMap> saved => saved.Value,
-            NothingToChange => new MapRefused(TooMany),
-            _ => new MapRefused(null),
+            Saved<LinkMapResult> saved => saved.Value,
+            Conflict => LinkMapResult.AlreadyThere,
+            _ => LinkMapResult.Refused,
         };
     }
 
-    public async Task<bool> RenameAsync(long campaignId, long mapId, string name, CancellationToken ct)
-    {
-        if (ValidateName(name) is not null) return false;
-        var trimmed = name.Trim();
-        var now = time.GetUtcNow().UtcDateTime;
-        return await _write.RunAsync(
-            async db => Change.Rows(
-                await One(db, campaignId, mapId).ExecuteUpdateAsync(
-                    s => s.SetProperty(m => m.Name, trimmed).SetProperty(m => m.UpdatedAt, now), ct),
-                true),
+    /// <summary>Takes the map out of the campaign; it stays in its owner's library.</summary>
+    public async Task<bool> UnlinkAsync(long campaignId, long mapId, CancellationToken ct) =>
+        await _write.RunAsync(
+            async db => Change.Rows(await One(db, campaignId, mapId).ExecuteDeleteAsync(ct), true),
             _ => Changed(campaignId),
             ct) is Saved<bool>;
-    }
 
     /// <summary>Hiding a map also takes it off the table.</summary>
     public async Task<bool> SetShownAsync(long campaignId, long mapId, bool shown, CancellationToken ct)
@@ -166,7 +139,7 @@ public sealed class MapRepository(IDbContextFactory<AppDbContext> dbf, TimeProvi
             {
                 await LockAsync(db, campaignId, ct);
                 // The old one first: the unique index allows one map on the table at every moment.
-                await db.CampaignMaps.Where(m => m.CampaignId == campaignId && m.OnTable && m.Id != mapId)
+                await Links(db, campaignId).Where(m => m.OnTable && m.MapId != mapId)
                     .ExecuteUpdateAsync(s => s.SetProperty(m => m.OnTable, false).SetProperty(m => m.UpdatedAt, now), ct);
                 return Change.Rows(
                     await One(db, campaignId, mapId).ExecuteUpdateAsync(
@@ -180,58 +153,25 @@ public sealed class MapRepository(IDbContextFactory<AppDbContext> dbf, TimeProvi
             ct) is Saved<bool>;
     }
 
-    /// <summary>The deleted map's picture key (its pictures are the caller's to remove), or null when nothing was deleted.</summary>
-    public async Task<Guid?> DeleteAsync(long campaignId, long mapId, CancellationToken ct)
-    {
-        var result = await _write.RunInTransactionAsync(
-            async db =>
-            {
-                var key = await One(db, campaignId, mapId).Select(m => (Guid?)m.ImageKey).FirstOrDefaultAsync(ct);
-                if (key is not { } found) return Change.Rows(0, Guid.Empty);
-                return Change.Rows(await One(db, campaignId, mapId).ExecuteDeleteAsync(ct), found);
-            },
-            _ => Changed(campaignId),
-            ct);
-        return result is Saved<Guid> saved ? saved.Value : null;
-    }
-
-    /// <summary>The picture keys the rows name, for the cleanup of the store. Only in system mode.</summary>
-    public async Task<IReadOnlySet<Guid>> AllImageKeysAsync(CancellationToken ct)
-    {
-        await using var db = await SystemContextAsync(ct);
-        return await db.CampaignMaps.AsNoTracking().Select(m => m.ImageKey).ToHashSetAsync(ct);
-    }
-
-    /// <summary>Whether a row names this picture key. Only in system mode.</summary>
-    public async Task<bool> ImageKeyInUseAsync(Guid key, CancellationToken ct)
-    {
-        await using var db = await SystemContextAsync(ct);
-        return await db.CampaignMaps.AnyAsync(m => m.ImageKey == key, ct);
-    }
-
-    /// <summary>
-    /// A context that is sure to read every row. Any other session reads only some, and the pictures of the rest would
-    /// look unused, so the database is asked on the connection that then reads.
-    /// </summary>
-    private async Task<AppDbContext> SystemContextAsync(CancellationToken ct)
-    {
-        var db = await dbf.CreateDbContextAsync(ct);
-        try
-        {
-            await db.Database.OpenConnectionAsync(ct);
-            if (!await db.Database.SqlQuery<bool>($"""SELECT app_is_system() AS "Value" """).SingleAsync(ct))
-                throw new InvalidOperationException("Map picture keys are read in system mode only.");
-            return db;
-        }
-        catch
-        {
-            await db.DisposeAsync();
-            throw;
-        }
-    }
+    private static IQueryable<CampaignMap> Links(AppDbContext db, long campaignId) =>
+        db.CampaignMaps.AsNoTracking().Where(l => l.CampaignId == campaignId);
 
     private static IQueryable<CampaignMap> One(AppDbContext db, long campaignId, long mapId) =>
-        db.CampaignMaps.Where(m => m.Id == mapId && m.CampaignId == campaignId);
+        Links(db, campaignId).Where(l => l.MapId == mapId);
+
+    private static IQueryable<CampaignMapView> Views(AppDbContext db, IQueryable<CampaignMap> links) =>
+        links.Join(
+            db.LibraryMaps.AsNoTracking(), link => link.MapId, map => map.Id,
+            (link, map) => new CampaignMapView
+            {
+                LinkId = link.Id,
+                MapId = map.Id,
+                Name = map.Name,
+                ImageKey = map.ImageKey,
+                OwnerUserId = map.UserId,
+                ShownToPlayers = link.ShownToPlayers,
+                OnTable = link.OnTable,
+            });
 
     /// <summary>One at a time per campaign, until the transaction ends.</summary>
     private static Task LockAsync(AppDbContext db, long campaignId, CancellationToken ct) =>

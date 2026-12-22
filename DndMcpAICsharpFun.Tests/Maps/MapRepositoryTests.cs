@@ -2,6 +2,7 @@ using AwesomeAssertions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Campaigns.Members;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.Maps;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
@@ -14,6 +15,7 @@ using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
 namespace DndMcpAICsharpFun.Tests.Maps;
 
+/// <summary>The links between campaigns and library maps.</summary>
 [Collection("postgres")]
 public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
 {
@@ -22,32 +24,12 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     private readonly RecordingAnnouncer _live = new();
     private MapRepository Repo() => new(new TestDb(pg), TimeProvider.System, _live);
 
-    public async ValueTask InitializeAsync()
-    {
-        await pg.ResetAsync();
-        await using var db = pg.NewContext();
-        foreach (var id in new[] { OwnerId, CoDmId, PlayerId, ViewerId, StrangerId, AdminId })
-            db.Users.Add(new User(id, $"user{id}")
-            {
-                KeycloakSubject = $"sub-{id}", Email = $"user{id}@example.com", CreatedAt = DateTimeOffset.UtcNow,
-            });
-        await db.SaveChangesAsync(Ct);
-    }
+    public async ValueTask InitializeAsync() => await MapWorld.ResetAsync(pg);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private static NewMap Picture(long campaign, string name = "Crypt") =>
-        new(campaign, name, Guid.NewGuid(), 1234, 800, 600, MapSource.Uploaded);
-
     private Task<long> CampaignAsync(bool isPublic = false, bool archived = false) =>
         SeedCampaignAsync(pg, isPublic, archived);
-
-    private async Task<CampaignMap> AddAsAsync(long user, long campaign, string name = "Crypt")
-    {
-        using var _ = pg.Session.RunAsUser(user);
-        var result = await Repo().AddAsync(user, Picture(campaign, name), Ct);
-        return result is CampaignMap map ? map : throw new InvalidOperationException($"not added: {result}");
-    }
 
     private async Task<T> AsAsync<T>(long user, Func<MapRepository, Task<T>> act, bool admin = false)
     {
@@ -55,71 +37,147 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         return await act(Repo());
     }
 
-    /// <summary>Every row of the campaign, read past row-level security.</summary>
-    private async Task<List<CampaignMap>> RowsAsync(long campaign)
+    private async Task<long> LibraryMapAsync(long owner = OwnerId, string name = "Crypt")
     {
+        var map = (await MapWorld.LibraryAsync(pg, owner)).Single();
         await using var db = pg.NewContext();
-        return await db.CampaignMaps.AsNoTracking().Where(m => m.CampaignId == campaign).OrderBy(m => m.Id).ToListAsync(Ct);
+        await db.LibraryMaps.Where(m => m.Id == map.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.Name, name), Ct);
+        return map.Id;
     }
 
-    private async Task SeedRowsAsync(long campaign, int count)
+    /// <summary>A new map of the user's, linked by them.</summary>
+    private async Task<long> AddAsAsync(long user, long campaign, string name = "Crypt")
     {
-        await using var db = pg.NewContext();
-        for (var i = 0; i < count; i++)
-            db.CampaignMaps.Add(new CampaignMap
-            {
-                CampaignId = campaign, Name = $"m{i}", ImageKey = Guid.NewGuid(), Bytes = 1, Width = 1, Height = 1,
-                Source = MapSource.Uploaded, CreatedByUserId = OwnerId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
-            });
-        await db.SaveChangesAsync(Ct);
+        var map = await LibraryMapAsync(user, name);
+        (await AsAsync(user, r => r.LinkAsync(user, campaign, map, Ct))).Should().Be(LinkMapResult.Added);
+        return map;
     }
 
-    [Theory]
-    [InlineData(null, MapRepository.NameMissing)]
-    [InlineData("   ", MapRepository.NameMissing)]
-    public void ValidateName_asks_for_a_name(string? name, string expected) =>
-        MapRepository.ValidateName(name!).Should().Be(expected);
+    private Task<List<CampaignMapView>> RowsAsync(long campaign) => MapWorld.RowsAsync(pg, campaign);
 
-    [Fact]
-    public void ValidateName_allows_120_characters()
+    private static (long, CampaignPart, long?) Told(long campaign) => (campaign, CampaignPart.Maps, null);
+
+    private async Task SetAsync(long campaign, long user, CampaignRole role)
     {
-        MapRepository.ValidateName(new string('x', 120)).Should().BeNull();
-        MapRepository.ValidateName(new string('x', 121)).Should().Be("Keep the name to 120 characters.");
+        await using var db = pg.NewContext();
+        await db.CampaignMembers.Where(m => m.CampaignId == campaign && m.UserId == user)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, role), Ct);
     }
 
     [Fact]
-    public async Task A_new_map_is_hidden_and_keeps_what_was_read_from_the_picture()
+    public async Task A_linked_map_is_hidden_off_the_table_and_says_who_added_it()
     {
         var c = await CampaignAsync();
-        var picture = new NewMap(c, "  Harbour  ", Guid.NewGuid(), 42, 800, 600, MapSource.Generated);
+        var map = await LibraryMapAsync(CoDmId, "Old crypt");
 
-        using (pg.Session.RunAsUser(CoDmId))
-            (await Repo().AddAsync(CoDmId, picture, Ct) is CampaignMap).Should().BeTrue();
+        (await AsAsync(CoDmId, r => r.LinkAsync(CoDmId, c, map, Ct))).Should().Be(LinkMapResult.Added);
 
         var row = (await RowsAsync(c)).Should().ContainSingle().Subject;
-        row.Name.Should().Be("Harbour");
-        row.ImageKey.Should().Be(picture.ImageKey);
-        (row.Bytes, row.Width, row.Height, row.Source).Should().Be((42L, 800, 600, MapSource.Generated));
-        (row.ShownToPlayers, row.OnTable).Should().Be((false, false));
-        row.CreatedByUserId.Should().Be(CoDmId);
-        _live.Campaigns.Should().Equal((c, CampaignPart.Maps, (long?)null));
+        (row.MapId, row.Name, row.OwnerUserId, row.ShownToPlayers, row.OnTable)
+            .Should().Be((map, "Old crypt", CoDmId, false, false));
+        await using var db = pg.NewContext();
+        (await db.CampaignMaps.SingleAsync(Ct)).AddedByUserId.Should().Be(CoDmId);
+        _live.Campaigns.Should().Equal(Told(c));
+        (await AsAsync(CoDmId, r => r.LinkedMapIdsAsync(c, Ct))).Should().Equal(map);
     }
 
     [Fact]
-    public async Task Lists_newest_first_over_two_pages()
+    public async Task A_dm_cannot_link_someone_elses_map_or_one_that_does_not_exist()
     {
         var c = await CampaignAsync();
-        for (var i = 0; i < 30; i++) await AddAsAsync(OwnerId, c, $"M{i}");
+        var theirs = await LibraryMapAsync(OwnerId);
+
+        (await AsAsync(CoDmId, r => r.LinkAsync(CoDmId, c, theirs, Ct))).Should().Be(LinkMapResult.Refused);
+        (await AsAsync(CoDmId, r => r.LinkAsync(OwnerId, c, theirs, Ct))).Should().Be(LinkMapResult.Refused);
+        (await AsAsync(CoDmId, r => r.LinkAsync(CoDmId, c, theirs + 100, Ct))).Should().Be(LinkMapResult.Refused);
+
+        (await RowsAsync(c)).Should().BeEmpty();
+        _live.Campaigns.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_same_map_is_in_a_campaign_once()
+    {
+        var c = await CampaignAsync();
+        var map = await AddAsAsync(OwnerId, c);
+        _live.Campaigns.Clear();
+
+        (await AsAsync(OwnerId, r => r.LinkAsync(OwnerId, c, map, Ct))).Should().Be(LinkMapResult.AlreadyThere);
+
+        (await RowsAsync(c)).Should().ContainSingle();
+        _live.Campaigns.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Two_adds_of_the_same_map_at_once_make_one_link_and_no_error()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var c = await CampaignAsync();
+            var map = await LibraryMapAsync();
+            _live.Campaigns.Clear();
+
+            var results = await Task.WhenAll(
+                AsAsync(OwnerId, r => r.LinkAsync(OwnerId, c, map, Ct)),
+                AsAsync(OwnerId, r => r.LinkAsync(OwnerId, c, map, Ct)));
+
+            results.Should().BeEquivalentTo([LinkMapResult.Added, LinkMapResult.AlreadyThere]);
+            (await RowsAsync(c)).Should().ContainSingle();
+            _live.Campaigns.Should().Equal(Told(c));
+        }
+    }
+
+    [Fact]
+    public async Task One_map_lies_in_two_campaigns_with_its_own_switches_in_each()
+    {
+        var a = await CampaignAsync();
+        var b = await CampaignAsync();
+        var map = await AddAsAsync(OwnerId, a);
+        await AsAsync(OwnerId, r => r.LinkAsync(OwnerId, b, map, Ct));
+        _live.Campaigns.Clear();
+
+        (await AsAsync(OwnerId, r => r.SetOnTableAsync(a, map, true, Ct))).Should().BeTrue();
+
+        (await RowsAsync(a)).Single().Should().BeEquivalentTo(new { ShownToPlayers = true, OnTable = true });
+        (await RowsAsync(b)).Single().Should().BeEquivalentTo(new { ShownToPlayers = false, OnTable = false });
+        _live.Campaigns.Should().Equal(Told(a));
+    }
+
+    [Fact]
+    public async Task A_map_hidden_in_one_campaign_and_visible_in_another_does_not_reach_a_player_of_the_first()
+    {
+        var hiddenHere = await CampaignAsync();
+        var shownThere = await CampaignAsync();
+        var map = await AddAsAsync(OwnerId, hiddenHere);
+        await AsAsync(OwnerId, r => r.LinkAsync(OwnerId, shownThere, map, Ct));
+        await AsAsync(OwnerId, r => r.SetOnTableAsync(shownThere, map, true, Ct));
+        await using (var db = pg.NewContext())
+            await db.CampaignMembers.Where(m => m.CampaignId == shownThere && m.UserId == PlayerId)
+                .ExecuteDeleteAsync(Ct);
+
+        foreach (var campaign in new[] { hiddenHere, shownThere })
+        {
+            (await AsAsync(PlayerId, r => r.ListPageAsync(campaign, null, Ct))).Maps.Should().BeEmpty();
+            (await AsAsync(PlayerId, r => r.GetAsync(campaign, map, Ct))).Should().BeNull();
+            (await AsAsync(PlayerId, r => r.OnTableAsync(campaign, Ct))).Should().BeNull();
+        }
+    }
+
+    [Fact]
+    public async Task Lists_newest_link_first_over_two_pages()
+    {
+        var c = await CampaignAsync();
+        var rows = await MapWorld.SeedAsync(pg, c, 30);
 
         var first = await AsAsync(OwnerId, r => r.ListPageAsync(c, null, Ct));
-        var second = await AsAsync(OwnerId, r => r.ListPageAsync(c, first.Maps[^1].Id, Ct));
+        var second = await AsAsync(OwnerId, r => r.ListPageAsync(c, first.Maps[^1].LinkId, Ct));
 
         first.Maps.Should().HaveCount(24);
         first.HasOlder.Should().BeTrue();
-        first.Maps[0].Name.Should().Be("M29");
+        first.Maps[0].MapId.Should().Be(rows[^1].MapId);
         second.Maps.Should().HaveCount(6);
         second.HasOlder.Should().BeFalse();
-        second.Maps[^1].Name.Should().Be("M0");
+        second.Maps[^1].MapId.Should().Be(rows[0].MapId);
     }
 
     [Theory]
@@ -133,11 +191,11 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var c = await CampaignAsync(isPublic: true);
         var hidden = await AddAsAsync(OwnerId, c, "secret");
         var shown = await AddAsAsync(OwnerId, c, "open");
-        await AsAsync(OwnerId, r => r.SetShownAsync(c, shown.Id, true, Ct));
+        await AsAsync(OwnerId, r => r.SetShownAsync(c, shown, true, Ct));
 
         var page = await AsAsync(who, r => r.ListPageAsync(c, null, Ct), admin);
-        var secret = await AsAsync(who, r => r.GetAsync(c, hidden.Id, Ct), admin);
-        var open = await AsAsync(who, r => r.GetAsync(c, shown.Id, Ct), admin);
+        var secret = await AsAsync(who, r => r.GetAsync(c, hidden, Ct), admin);
+        var open = await AsAsync(who, r => r.GetAsync(c, shown, Ct), admin);
 
         page.Maps.Select(m => m.Name).Should().Equal("open");
         secret.Should().BeNull();
@@ -152,7 +210,7 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var hidden = await AddAsAsync(OwnerId, c);
 
         (await AsAsync(AdminId, r => r.ListPageAsync(c, null, Ct), admin: true)).Maps.Should().BeEmpty();
-        (await AsAsync(AdminId, r => r.GetAsync(c, hidden.Id, Ct), admin: true)).Should().BeNull();
+        (await AsAsync(AdminId, r => r.GetAsync(c, hidden, Ct), admin: true)).Should().BeNull();
     }
 
     [Fact]
@@ -160,90 +218,66 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     {
         var c = await CampaignAsync();
         var map = await AddAsAsync(OwnerId, c);
-        await AsAsync(OwnerId, r => r.SetOnTableAsync(c, map.Id, true, Ct));
+        await AsAsync(OwnerId, r => r.SetOnTableAsync(c, map, true, Ct));
 
         (await AsAsync(StrangerId, r => r.ListPageAsync(c, null, Ct))).Maps.Should().BeEmpty();
-        (await AsAsync(StrangerId, r => r.GetAsync(c, map.Id, Ct))).Should().BeNull();
+        (await AsAsync(StrangerId, r => r.GetAsync(c, map, Ct))).Should().BeNull();
         (await AsAsync(StrangerId, r => r.OnTableAsync(c, Ct))).Should().BeNull();
-        (await AsAsync(PlayerId, r => r.OnTableAsync(c, Ct)))!.Id.Should().Be(map.Id);
+        (await AsAsync(PlayerId, r => r.OnTableAsync(c, Ct)))!.MapId.Should().Be(map);
     }
 
     [Fact]
     public async Task A_campaign_holds_100_maps()
     {
         var c = await CampaignAsync();
-        await SeedRowsAsync(c, 99);
-        (await AsAsync(OwnerId, r => r.HasRoomAsync(c, Ct))).Should().BeTrue();
+        await MapWorld.SeedAsync(pg, c, 99);
         await AddAsAsync(OwnerId, c);
-        (await AsAsync(OwnerId, r => r.HasRoomAsync(c, Ct))).Should().BeFalse();
+        var next = await LibraryMapAsync();
         _live.Campaigns.Clear();
 
-        var refused = await AsAsync(OwnerId, async r => await r.AddAsync(OwnerId, Picture(c), Ct));
+        (await AsAsync(OwnerId, r => r.LinkAsync(OwnerId, c, next, Ct))).Should().Be(LinkMapResult.Full);
 
-        (refused is MapRefused { Reason: MapRepository.TooMany }).Should().BeTrue();
         (await RowsAsync(c)).Should().HaveCount(100);
         _live.Campaigns.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Two_uploads_at_99_maps_cannot_both_pass()
+    public async Task Two_adds_at_99_maps_cannot_both_pass()
     {
         var c = await CampaignAsync();
-        await SeedRowsAsync(c, 99);
+        await MapWorld.SeedAsync(pg, c, 99);
+        var mine = await LibraryMapAsync(OwnerId);
+        var theirs = await LibraryMapAsync(CoDmId);
 
         for (var round = 0; round < 5; round++)
         {
             var results = await Task.WhenAll(
-                AsAsync(OwnerId, async r => await r.AddAsync(OwnerId, Picture(c), Ct)),
-                AsAsync(CoDmId, async r => await r.AddAsync(CoDmId, Picture(c), Ct)));
+                AsAsync(OwnerId, r => r.LinkAsync(OwnerId, c, mine, Ct)),
+                AsAsync(CoDmId, r => r.LinkAsync(CoDmId, c, theirs, Ct)));
 
-            results.Count(x => x is CampaignMap).Should().Be(1);
-            results.Count(x => x is MapRefused { Reason: MapRepository.TooMany }).Should().Be(1);
-            var rows = await RowsAsync(c);
-            rows.Should().HaveCount(100);
+            results.Should().BeEquivalentTo([LinkMapResult.Added, LinkMapResult.Full]);
+            (await RowsAsync(c)).Should().HaveCount(100);
 
-            var last = rows[^1].Id;
             await using var db = pg.NewContext();
-            await db.CampaignMaps.Where(m => m.Id == last).ExecuteDeleteAsync(Ct);
+            await db.CampaignMaps.Where(l => l.MapId == mine || l.MapId == theirs).ExecuteDeleteAsync(Ct);
         }
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("long")]
-    public async Task A_bad_name_is_refused_with_its_sentence(string kind)
-    {
-        var c = await CampaignAsync();
-        var map = await AddAsAsync(OwnerId, c);
-        var name = kind == "" ? " " : new string('x', 121);
-        var sentence = kind == "" ? MapRepository.NameMissing : MapRepository.NameTooLong;
-        _live.Campaigns.Clear();
-
-        var added = await AsAsync(OwnerId, async r => await r.AddAsync(OwnerId, Picture(c, name), Ct));
-        var renamed = await AsAsync(OwnerId, r => r.RenameAsync(c, map.Id, name, Ct));
-
-        (added is MapRefused { Reason: var reason } && reason == sentence).Should().BeTrue();
-        renamed.Should().BeFalse();
-        (await RowsAsync(c)).Should().ContainSingle().Which.Name.Should().Be("Crypt");
-        _live.Campaigns.Should().BeEmpty();
-    }
-
     [Fact]
-    public async Task Rename_show_and_delete()
+    public async Task Show_and_unlink()
     {
         var c = await CampaignAsync();
         var map = await AddAsAsync(OwnerId, c);
         _live.Campaigns.Clear();
 
-        (await AsAsync(CoDmId, r => r.RenameAsync(c, map.Id, " Old crypt ", Ct))).Should().BeTrue();
-        (await AsAsync(CoDmId, r => r.SetShownAsync(c, map.Id, true, Ct))).Should().BeTrue();
-        var row = (await RowsAsync(c)).Single();
-        (row.Name, row.ShownToPlayers).Should().Be(("Old crypt", true));
-        row.UpdatedAt.Should().BeAfter(row.CreatedAt);
+        (await AsAsync(CoDmId, r => r.SetShownAsync(c, map, true, Ct))).Should().BeTrue();
+        (await RowsAsync(c)).Single().ShownToPlayers.Should().BeTrue();
 
-        (await AsAsync(CoDmId, r => r.DeleteAsync(c, map.Id, Ct))).Should().Be(map.ImageKey);
+        // A Co-DM takes out a map that is not theirs; it stays in its owner's library.
+        (await AsAsync(CoDmId, r => r.UnlinkAsync(c, map, Ct))).Should().BeTrue();
         (await RowsAsync(c)).Should().BeEmpty();
-        _live.Campaigns.Should().Equal(Enumerable.Repeat((c, CampaignPart.Maps, (long?)null), 3));
+        (await MapWorld.LibraryRowsAsync(pg)).Should().ContainSingle();
+        _live.Campaigns.Should().Equal(Told(c), Told(c));
     }
 
     [Fact]
@@ -254,12 +288,12 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var harbour = await AddAsAsync(OwnerId, c, "Harbour");
         _live.Campaigns.Clear();
 
-        (await AsAsync(OwnerId, r => r.SetOnTableAsync(c, crypt.Id, true, Ct))).Should().BeTrue();
-        (await AsAsync(OwnerId, r => r.SetOnTableAsync(c, harbour.Id, true, Ct))).Should().BeTrue();
+        (await AsAsync(OwnerId, r => r.SetOnTableAsync(c, crypt, true, Ct))).Should().BeTrue();
+        (await AsAsync(OwnerId, r => r.SetOnTableAsync(c, harbour, true, Ct))).Should().BeTrue();
 
         (await RowsAsync(c)).Select(m => (m.Name, m.ShownToPlayers, m.OnTable))
             .Should().Equal(("Old crypt", true, false), ("Harbour", true, true));
-        _live.Campaigns.Should().Equal(Enumerable.Repeat((c, CampaignPart.Maps, (long?)null), 2));
+        _live.Campaigns.Should().Equal(Told(c), Told(c));
     }
 
     [Fact]
@@ -267,9 +301,9 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     {
         var c = await CampaignAsync();
         var map = await AddAsAsync(OwnerId, c);
-        await AsAsync(OwnerId, r => r.SetOnTableAsync(c, map.Id, true, Ct));
+        await AsAsync(OwnerId, r => r.SetOnTableAsync(c, map, true, Ct));
 
-        (await AsAsync(OwnerId, r => r.SetOnTableAsync(c, map.Id, false, Ct))).Should().BeTrue();
+        (await AsAsync(OwnerId, r => r.SetOnTableAsync(c, map, false, Ct))).Should().BeTrue();
 
         var row = (await RowsAsync(c)).Single();
         (row.ShownToPlayers, row.OnTable).Should().Be((true, false));
@@ -280,9 +314,9 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     {
         var c = await CampaignAsync();
         var map = await AddAsAsync(OwnerId, c);
-        await AsAsync(OwnerId, r => r.SetOnTableAsync(c, map.Id, true, Ct));
+        await AsAsync(OwnerId, r => r.SetOnTableAsync(c, map, true, Ct));
 
-        (await AsAsync(OwnerId, r => r.SetShownAsync(c, map.Id, false, Ct))).Should().BeTrue();
+        (await AsAsync(OwnerId, r => r.SetShownAsync(c, map, false, Ct))).Should().BeTrue();
 
         var row = (await RowsAsync(c)).Single();
         (row.ShownToPlayers, row.OnTable).Should().Be((false, false));
@@ -299,8 +333,8 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         for (var round = 0; round < 10; round++)
         {
             var results = await Task.WhenAll(
-                AsAsync(OwnerId, r => r.SetOnTableAsync(c, a.Id, true, Ct)),
-                AsAsync(CoDmId, r => r.SetOnTableAsync(c, b.Id, true, Ct)));
+                AsAsync(OwnerId, r => r.SetOnTableAsync(c, a, true, Ct)),
+                AsAsync(CoDmId, r => r.SetOnTableAsync(c, b, true, Ct)));
 
             results.Should().Equal(true, true);
             (await RowsAsync(c)).Count(m => m.OnTable).Should().Be(1);
@@ -314,16 +348,15 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         var other = await CampaignAsync();
         var kept = await AddAsAsync(OwnerId, mine, "kept");
         var theirs = await AddAsAsync(OwnerId, other, "theirs");
-        await AsAsync(OwnerId, r => r.SetOnTableAsync(mine, kept.Id, true, Ct));
+        await AsAsync(OwnerId, r => r.SetOnTableAsync(mine, kept, true, Ct));
         _live.Campaigns.Clear();
 
         using var _ = pg.Session.RunAsUser(OwnerId);
-        (await Repo().GetAsync(mine, theirs.Id, Ct)).Should().BeNull();
-        (await Repo().RenameAsync(mine, theirs.Id, "x", Ct)).Should().BeFalse();
-        (await Repo().SetShownAsync(mine, theirs.Id, true, Ct)).Should().BeFalse();
-        (await Repo().SetOnTableAsync(mine, theirs.Id, true, Ct)).Should().BeFalse();
-        (await Repo().SetOnTableAsync(mine, theirs.Id, false, Ct)).Should().BeFalse();
-        (await Repo().DeleteAsync(mine, theirs.Id, Ct)).Should().BeNull();
+        (await Repo().GetAsync(mine, theirs, Ct)).Should().BeNull();
+        (await Repo().SetShownAsync(mine, theirs, true, Ct)).Should().BeFalse();
+        (await Repo().SetOnTableAsync(mine, theirs, true, Ct)).Should().BeFalse();
+        (await Repo().SetOnTableAsync(mine, theirs, false, Ct)).Should().BeFalse();
+        (await Repo().UnlinkAsync(mine, theirs, Ct)).Should().BeFalse();
 
         (await RowsAsync(other)).Single().Should().BeEquivalentTo(new { Name = "theirs", ShownToPlayers = false, OnTable = false });
         (await RowsAsync(mine)).Single().OnTable.Should().BeTrue("the refused change must not take the old one off");
@@ -339,8 +372,8 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     [InlineData(CoDmId, true)]
     public async Task A_refused_write_changes_nothing_and_tells_nobody(long who, bool archived)
     {
-        var c = await CampaignAsync(isPublic: false, archived: archived);
-        await SeedRowsAsync(c, 2);
+        var c = await CampaignAsync(archived: archived);
+        var seeded = await MapWorld.SeedAsync(pg, c, 2);
         await using (var db = pg.NewContext())
         {
             var first = await db.CampaignMaps.OrderBy(m => m.Id).FirstAsync(Ct);
@@ -349,18 +382,17 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         }
 
         var before = await RowsAsync(c);
-        var (onTable, hidden) = (before[0].Id, before[1].Id);
+        var own = await LibraryMapAsync(who);
 
         using var _ = pg.Session.RunAsUser(who, isAdmin: who == AdminId);
-        (await Repo().AddAsync(who, Picture(c), Ct) is MapRefused { Reason: null }).Should().BeTrue();
-        foreach (var id in new[] { onTable, hidden })
+        (await Repo().LinkAsync(who, c, own, Ct)).Should().Be(LinkMapResult.Refused);
+        foreach (var id in seeded.Select(m => m.MapId))
         {
-            (await Repo().RenameAsync(c, id, "x", Ct)).Should().BeFalse();
             (await Repo().SetShownAsync(c, id, true, Ct)).Should().BeFalse();
             (await Repo().SetShownAsync(c, id, false, Ct)).Should().BeFalse();
             (await Repo().SetOnTableAsync(c, id, true, Ct)).Should().BeFalse();
             (await Repo().SetOnTableAsync(c, id, false, Ct)).Should().BeFalse();
-            (await Repo().DeleteAsync(c, id, Ct)).Should().BeNull();
+            (await Repo().UnlinkAsync(c, id, Ct)).Should().BeFalse();
         }
 
         (await RowsAsync(c)).Should().BeEquivalentTo(before);
@@ -372,18 +404,18 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     {
         var c = await CampaignAsync();
         var map = await AddAsAsync(OwnerId, c);
+        var other = await LibraryMapAsync();
         var before = await RowsAsync(c);
         _live.Campaigns.Clear();
 
         using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        (await Repo().GetAsync(c, map.Id, Ct)).Should().NotBeNull();
+        (await Repo().GetAsync(c, map, Ct)).Should().NotBeNull();
         Func<Task>[] writes =
         [
-            async () => await Repo().AddAsync(OwnerId, Picture(c), Ct),
-            () => Repo().RenameAsync(c, map.Id, "x", Ct),
-            () => Repo().SetShownAsync(c, map.Id, true, Ct),
-            () => Repo().SetOnTableAsync(c, map.Id, true, Ct),
-            () => Repo().DeleteAsync(c, map.Id, Ct),
+            () => Repo().LinkAsync(OwnerId, c, other, Ct),
+            () => Repo().SetShownAsync(c, map, true, Ct),
+            () => Repo().SetOnTableAsync(c, map, true, Ct),
+            () => Repo().UnlinkAsync(c, map, Ct),
         ];
         foreach (var write in writes)
             await write.Should().ThrowExactlyAsync<LookOnlyException>();
@@ -393,88 +425,131 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Deleting_the_creator_keeps_the_map()
+    public async Task Deleting_the_account_of_who_added_a_map_keeps_the_link()
     {
         var c = await CampaignAsync();
-        var map = await AddAsAsync(CoDmId, c);
+        var map = await LibraryMapAsync(OwnerId);
+        await MapWorld.LinkAsync(pg, c, map, addedBy: CoDmId);
 
         await using (var db = pg.NewContext())
+        {
             await db.Users.Where(u => u.Id == CoDmId).ExecuteDeleteAsync(Ct);
-
-        var row = (await RowsAsync(c)).Should().ContainSingle().Subject;
-        row.Id.Should().Be(map.Id);
-        row.CreatedByUserId.Should().BeNull();
+            (await db.CampaignMaps.SingleAsync(Ct)).AddedByUserId.Should().BeNull();
+        }
     }
 
     [Fact]
-    public async Task Deleting_the_campaign_removes_its_maps()
+    public async Task Deleting_the_campaign_removes_its_links_and_keeps_the_maps()
     {
         using var _ = pg.Session.RunAsUser(OwnerId);
         var campaigns = new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
         var c = await campaigns.CreateAsync(OwnerId, "C", "");
-        await Repo().AddAsync(OwnerId, Picture(c), Ct);
+        var map = await LibraryMapAsync();
+        (await Repo().LinkAsync(OwnerId, c, map, Ct)).Should().Be(LinkMapResult.Added);
 
         (await campaigns.DeleteAsync(c, OwnerId)).Should().BeTrue();
 
         (await RowsAsync(c)).Should().BeEmpty();
-        (await Repo().AddAsync(OwnerId, Picture(c), Ct) is MapRefused { Reason: null }).Should().BeTrue();
+        (await MapWorld.LibraryRowsAsync(pg)).Should().ContainSingle();
+        (await Repo().LinkAsync(OwnerId, c, map, Ct)).Should().Be(LinkMapResult.Refused);
     }
 
-    [Fact]
-    public async Task The_cleanup_gets_every_key_in_system_mode()
-    {
-        var one = await AddAsAsync(OwnerId, await CampaignAsync());
-        var two = await AddAsAsync(OwnerId, await CampaignAsync(isPublic: true));
+    // ----- leaving -----
 
-        using var _ = pg.Session.EnterSystemMode("test");
-        (await Repo().AllImageKeysAsync(Ct)).Should().BeEquivalentTo([one.ImageKey, two.ImageKey]);
-    }
+    private CampaignMemberService Members() =>
+        new(new TestDb(pg), pg.Gate, _live);
 
-    [Fact]
-    public async Task A_picture_belongs_to_one_map()
+    private async Task<(long Campaign, long Theirs, long Mine)> CampaignWithTwoOwnersAsync(bool archived = false)
     {
         var c = await CampaignAsync();
-        var picture = Picture(c);
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        (await Repo().AddAsync(OwnerId, picture, Ct) is CampaignMap).Should().BeTrue();
-        _live.Campaigns.Clear();
-
-        var again = await Repo().AddAsync(OwnerId, picture, Ct);
-
-        (again is MapRefused { Reason: null }).Should().BeTrue();
-        (await RowsAsync(c)).Should().ContainSingle();
-        _live.Campaigns.Should().BeEmpty();
+        var theirs = await LibraryMapAsync(CoDmId, "theirs");
+        var mine = await LibraryMapAsync(OwnerId, "mine");
+        await MapWorld.LinkAsync(pg, c, theirs, onTable: true, addedBy: CoDmId);
+        await MapWorld.LinkAsync(pg, c, mine);
+        if (archived)
+        {
+            await using var db = pg.NewContext();
+            await db.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {c}""", Ct);
+        }
+        return (c, theirs, mine);
     }
 
-    [Fact]
-    public async Task The_cleanup_keys_are_refused_outside_system_mode()
+    [Theory]
+    [InlineData("leave")]
+    [InlineData("remove")]
+    [InlineData("viewer")]
+    public async Task A_member_who_goes_takes_their_maps_along(string how)
     {
-        await AddAsAsync(OwnerId, await CampaignAsync());
-        var none = () => Repo().AllImageKeysAsync(Ct);
-        var oneKey = () => Repo().ImageKeyInUseAsync(Guid.NewGuid(), Ct);
+        var (c, theirs, mine) = await CampaignWithTwoOwnersAsync();
 
-        await none.Should().ThrowExactlyAsync<InvalidOperationException>();
-        await oneKey.Should().ThrowExactlyAsync<InvalidOperationException>();
+        using (pg.Session.RunAsUser(how == "leave" ? CoDmId : OwnerId))
+        {
+            var done = how switch
+            {
+                "leave" => await Members().LeaveAsync(c, CoDmId, Ct),
+                "remove" => await Members().RemoveAsync(c, OwnerId, CoDmId, Ct),
+                _ => await Members().ChangeRoleAsync(c, OwnerId, CoDmId, CampaignRole.Viewer, Ct),
+            };
+            done.Should().BeTrue();
+        }
 
-        using var _ = pg.Session.RunAsUser(OwnerId);
-        await none.Should().ThrowExactlyAsync<InvalidOperationException>();
-        await oneKey.Should().ThrowExactlyAsync<InvalidOperationException>();
+        (await RowsAsync(c)).Select(m => m.MapId).Should().Equal(mine);
+        (await MapWorld.LibraryRowsAsync(pg, CoDmId)).Select(m => m.Id).Should().Equal(theirs);
     }
 
     [Fact]
-    public async Task The_database_holds_the_name_and_table_rules()
+    public async Task A_co_dm_who_becomes_a_player_keeps_their_maps_in_the_campaign()
+    {
+        var (c, theirs, mine) = await CampaignWithTwoOwnersAsync();
+
+        using (pg.Session.RunAsUser(OwnerId))
+            (await Members().ChangeRoleAsync(c, OwnerId, CoDmId, CampaignRole.Player, Ct)).Should().BeTrue();
+
+        (await RowsAsync(c)).Select(m => m.MapId).Should().Equal(theirs, mine);
+    }
+
+    [Fact]
+    public async Task Nothing_moves_in_an_archived_campaign()
+    {
+        var (c, theirs, mine) = await CampaignWithTwoOwnersAsync(archived: true);
+
+        using (pg.Session.RunAsUser(CoDmId))
+            (await Members().LeaveAsync(c, CoDmId, Ct)).Should().BeTrue();
+
+        (await RowsAsync(c)).Select(m => m.MapId).Should().Equal(theirs, mine);
+    }
+
+    // ----- what the database itself holds -----
+
+    [Fact]
+    public async Task The_database_holds_the_table_rules()
     {
         var c = await CampaignAsync();
-        await SeedRowsAsync(c, 2);
+        await MapWorld.SeedAsync(pg, c, 2);
         await using var db = pg.NewContext();
         var ids = await db.CampaignMaps.OrderBy(m => m.Id).Select(m => m.Id).ToListAsync(Ct);
 
-        var emptyName = () => db.Database.ExecuteSqlAsync($"""UPDATE "CampaignMaps" SET "Name" = '' WHERE "Id" = {ids[0]}""", Ct);
         var hiddenOnTable = () => db.Database.ExecuteSqlAsync($"""UPDATE "CampaignMaps" SET "OnTable" = TRUE WHERE "Id" = {ids[0]}""", Ct);
         var twoOnTable = () => db.Database.ExecuteSqlAsync($"""UPDATE "CampaignMaps" SET "OnTable" = TRUE, "ShownToPlayers" = TRUE WHERE "CampaignId" = {c}""", Ct);
 
-        (await emptyName.Should().ThrowAsync<Npgsql.PostgresException>()).Which.ConstraintName.Should().Be("CK_CampaignMaps_Name");
         (await hiddenOnTable.Should().ThrowAsync<Npgsql.PostgresException>()).Which.ConstraintName.Should().Be("CK_CampaignMaps_OnTableShown");
         (await twoOnTable.Should().ThrowAsync<Npgsql.PostgresException>()).Which.ConstraintName.Should().Be("IX_CampaignMaps_OnTable");
+    }
+
+    [Fact]
+    public async Task A_link_cannot_be_pointed_at_another_map_or_campaign()
+    {
+        var c = await CampaignAsync();
+        var other = await CampaignAsync();
+        var map = await AddAsAsync(OwnerId, c);
+        var hidden = await LibraryMapAsync(CoDmId);
+
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        await using var db = new TestDb(pg).CreateDbContext();
+        var repoint = () => db.Database.ExecuteSqlAsync($"""UPDATE "CampaignMaps" SET "MapId" = {hidden} WHERE "MapId" = {map}""", Ct);
+        var move = () => db.Database.ExecuteSqlAsync($"""UPDATE "CampaignMaps" SET "CampaignId" = {other} WHERE "MapId" = {map}""", Ct);
+
+        (await repoint.Should().ThrowAsync<Npgsql.PostgresException>()).Which.SqlState.Should().Be("42501");
+        (await move.Should().ThrowAsync<Npgsql.PostgresException>()).Which.SqlState.Should().Be("42501");
     }
 }

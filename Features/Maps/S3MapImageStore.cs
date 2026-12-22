@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 
 namespace DndMcpAICsharpFun.Features.Maps;
 
-/// <summary>Map pictures in an S3-compatible store (SeaweedFS), as <c>{campaignId}/{imageKey}/full.webp</c> and <c>thumb.webp</c>.</summary>
+/// <summary>Map pictures in an S3-compatible store (SeaweedFS), as <c>{userId}/{imageKey}/full.webp</c> and <c>thumb.webp</c>.</summary>
 public sealed partial class S3MapImageStore(IOptions<MapOptions> options, ILogger<S3MapImageStore> log)
     : IMapImageStore, IDisposable
 {
@@ -86,13 +86,13 @@ public sealed partial class S3MapImageStore(IOptions<MapOptions> options, ILogge
             {
                 var match = PictureName().Match(item.Key);
                 if (!match.Success
-                    || !long.TryParse(match.Groups[1].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var campaignId)
+                    || !long.TryParse(match.Groups[1].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var userId)
                     || item.LastModified is not { } modified)
                 {
                     continue;
                 }
 
-                var image = new MapImageRef(campaignId, Guid.ParseExact(match.Groups[2].Value, "N"));
+                var image = new MapImageRef(userId, Guid.ParseExact(match.Groups[2].Value, "N"));
                 var storedAt = new DateTimeOffset(modified.ToUniversalTime());
                 if (!found.TryGetValue(image, out var known) || storedAt > known)
                     found[image] = storedAt;
@@ -155,7 +155,7 @@ public sealed partial class S3MapImageStore(IOptions<MapOptions> options, ILogge
     private static string Name(MapImageRef image, MapImageSize size) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"{image.CampaignId}/{image.ImageKey:N}/{(size == MapImageSize.Full ? "full" : "thumb")}.webp");
+            $"{image.UserId}/{image.ImageKey:N}/{(size == MapImageSize.Full ? "full" : "thumb")}.webp");
 
     [GeneratedRegex(@"^([0-9]+)/([0-9a-f]{32})/(?:full|thumb)\.webp\z")]
     private static partial Regex PictureName();

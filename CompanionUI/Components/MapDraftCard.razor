@@ -1,4 +1,4 @@
-@* The map that is being drawn, or is drawn and not kept yet: the first card of the Maps tab's list. *@
+@* The map that is being drawn, or is drawn and not kept yet: the first card of the map library. *@
 @using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
 @using DndMcpAICsharpFun.Features.Maps
 @inject ILogger<MapDraftCard> Log
@@ -17,7 +17,7 @@
         <form class="map-draft-form" @onsubmit="OnKeep">
             <label>
                 <span>@MapDrawModel.NameLabel</span>
-                <input class="map-draft-name" @bind="Model.Name" @bind:event="oninput" maxlength="@MapRepository.NameMax" />
+                <input class="map-draft-name" @bind="Model.Name" @bind:event="oninput" maxlength="@MapLibraryRepository.NameMax" />
             </label>
             <span class="map-actions">
                 <button type="submit" class="btn btn--primary" disabled="@Model.Keeping.Busy">@MapDrawModel.KeepText</button>

@@ -2,48 +2,45 @@ using AwesomeAssertions;
 
 using Bunit;
 
-using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
+using DndMcpAICsharpFun.CompanionUI.Pages;
 using DndMcpAICsharpFun.Domain;
-using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.Maps;
 using DndMcpAICsharpFun.Features.Maps.Generation;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.Maps;
 
-using Microsoft.EntityFrameworkCore;
-
 using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
 namespace DndMcpAICsharpFun.Tests.Components;
 
-/// <summary>Describing a map on the Maps tab: the image model is a double the test ends by hand.</summary>
-public sealed partial class CampaignMapsPageTests
+/// <summary>Describing a map on the library page: the image model is a double the test ends by hand.</summary>
+public sealed partial class MapLibraryPageTests
 {
     private const string Description = "flooded crypt with a broken altar";
 
     private static MapPicture Drawn(params byte[] full) => new(full.Length > 0 ? full : [1, 2, 3], [4], 8, 6);
 
-    private IRenderedComponent<MapsTab> RenderDrawing(long campaign, long user = OwnerId)
+    private IRenderedComponent<MapLibrary> RenderDrawing(long user = OwnerId)
     {
         _generator.Configured = true;
-        return Render(campaign, user);
+        return Render(user);
     }
 
-    private static void Describe(IRenderedComponent<MapsTab> cut, string text = Description) =>
+    private static void Describe(IRenderedComponent<MapLibrary> cut, string text = Description) =>
         cut.Find("textarea.map-draw-text").Input(text);
 
-    private static void Create(IRenderedComponent<MapsTab> cut) => cut.Find("form.map-draw").Submit();
+    private static void Create(IRenderedComponent<MapLibrary> cut) => cut.Find("form.map-draw").Submit();
 
-    private static AngleSharp.Dom.IElement DraftButton(IRenderedComponent<MapsTab> cut, string text) =>
+    private static AngleSharp.Dom.IElement DraftButton(IRenderedComponent<MapLibrary> cut, string text) =>
         cut.FindAll(".map-draft button").Single(b => b.TextContent.Trim() == text);
 
-    private static void Keep(IRenderedComponent<MapsTab> cut) => cut.Find("form.map-draft-form").Submit();
+    private static void Keep(IRenderedComponent<MapLibrary> cut) => cut.Find("form.map-draft-form").Submit();
 
     // A press can be queued behind a render, so the drawing may start a moment later.
-    private void WaitForDrawing(IRenderedComponent<MapsTab> cut, int drawing) =>
+    private void WaitForDrawing(IRenderedComponent<MapLibrary> cut, int drawing) =>
         cut.WaitForAssertion(() => _generator.Drawings.Count.Should().BeGreaterThan(drawing), Wait);
 
-    private void End(IRenderedComponent<MapsTab> cut, MapDrawing result, int drawing = 0)
+    private void End(IRenderedComponent<MapLibrary> cut, MapDrawing result, int drawing = 0)
     {
         WaitForDrawing(cut, drawing);
         _generator.Drawings[drawing].Result.SetResult(result);
@@ -51,9 +48,9 @@ public sealed partial class CampaignMapsPageTests
             () => cut.Find("form.map-draw button[type=submit]").HasAttribute("disabled").Should().BeFalse(), Wait);
     }
 
-    private IRenderedComponent<MapsTab> WithPicture(long campaign)
+    private IRenderedComponent<MapLibrary> WithPicture()
     {
-        var cut = RenderDrawing(campaign);
+        var cut = RenderDrawing();
         Describe(cut);
         Create(cut);
         End(cut, Drawn());
@@ -61,45 +58,39 @@ public sealed partial class CampaignMapsPageTests
     }
 
     [Theory]
-    [InlineData(OwnerId, true)]
-    [InlineData(CoDmId, true)]
-    [InlineData(PlayerId, false)]
-    [InlineData(ViewerId, false)]
-    public async Task Only_the_dms_are_offered_a_drawing(long who, bool offered)
+    [InlineData(OwnerId)]
+    [InlineData(PlayerId)]
+    [InlineData(StrangerId)]
+    public void Every_user_is_offered_a_drawing(long who)
     {
-        var c = await CampaignAsync();
         using var user = pg.Session.RunAsUser(who);
 
-        var cut = RenderDrawing(c, who);
+        var cut = RenderDrawing(who);
 
-        cut.FindAll("form.map-draw").Should().HaveCount(offered ? 1 : 0);
+        cut.FindAll("form.map-draw").Should().ContainSingle();
     }
 
     [Theory]
-    [InlineData(false, true, false)]
-    [InlineData(true, false, false)]
-    [InlineData(true, true, true)]
-    public async Task No_prompt_without_an_image_server_without_storage_or_when_archived(
-        bool server, bool storage, bool archived)
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void No_prompt_without_an_image_server_or_without_storage(bool server, bool storage)
     {
         _store.IsConfigured = storage;
         _generator.Configured = server;
-        var c = await CampaignAsync(archived: archived);
         using var user = pg.Session.RunAsUser(OwnerId);
 
-        var cut = Render(c, OwnerId);
+        var cut = Render();
 
         cut.FindAll("form.map-draw").Should().BeEmpty();
-        cut.FindAll("form.map-upload").Should().HaveCount(storage && !archived ? 1 : 0);
+        cut.FindAll("form.map-upload").Should().HaveCount(storage ? 1 : 0);
     }
 
     [Fact]
-    public async Task The_prompt_has_labelled_fields_with_their_defaults_and_says_what_it_costs()
+    public void The_prompt_has_labelled_fields_with_their_defaults_and_says_what_it_costs()
     {
-        var c = await CampaignAsync();
         using var user = pg.Session.RunAsUser(OwnerId);
 
-        var cut = RenderDrawing(c);
+        var cut = RenderDrawing();
 
         var form = cut.Find("form.map-draw");
         form.QuerySelectorAll("label > span").Select(s => s.TextContent.Trim()).Should()
@@ -118,9 +109,8 @@ public sealed partial class CampaignMapsPageTests
     [Fact]
     public async Task Create_shows_the_drawing_card_and_then_the_picture()
     {
-        var c = await CampaignAsync();
         using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDrawing(c);
+        var cut = RenderDrawing();
         Describe(cut);
 
         Create(cut);
@@ -139,15 +129,14 @@ public sealed partial class CampaignMapsPageTests
         cut.FindAll(".map-draft button").Select(b => b.TextContent.Trim()).Should()
             .Contain(["Keep", "Try again", "Discard"]);
         cut.FindAll(".map-draft [role=status]").Should().BeEmpty();
-        (await MapWorld.RowsAsync(pg, c)).Should().BeEmpty("nothing is saved before Keep");
+        (await MapWorld.LibraryRowsAsync(pg)).Should().BeEmpty("nothing is saved before Keep");
     }
 
     [Fact]
-    public async Task The_drawn_picture_opens_large_and_gives_the_focus_back()
+    public void The_drawn_picture_opens_large_and_gives_the_focus_back()
     {
-        var c = await CampaignAsync();
         using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = WithPicture(c);
+        var cut = WithPicture();
 
         cut.Find(".map-draft button.map-thumb").Click();
         cut.Find(".map-dialog img").GetAttribute("src").Should().Be("data:image/webp;base64,AQID");
@@ -160,16 +149,13 @@ public sealed partial class CampaignMapsPageTests
     [Fact]
     public async Task The_rest_of_the_page_works_while_a_map_is_drawn()
     {
-        var c = await CampaignAsync();
-        await SeedAsync(c, shown: false, "Old crypt");
+        await SeedAsync(OwnerId, "Old crypt");
         using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDrawing(c);
+        var cut = RenderDrawing();
         Create(cut);
 
         WaitForDrawing(cut, 0);
         // On the renderer's thread: a render between finding a field and using it would drop the event.
-        await cut.InvokeAsync(() => Tick(cut, "Old crypt", "map-players", true));
-        cut.WaitForAssertion(() => _live.Campaigns.Should().HaveCount(1), Wait);
         await cut.InvokeAsync(() => Press(cut, "Old crypt", "Rename"));
         cut.WaitForAssertion(() => cut.Find("input.map-rename-input"), Wait);
         await cut.InvokeAsync(() => cut.Find("input.map-rename-input").Input("Deep crypt"));
@@ -185,9 +171,8 @@ public sealed partial class CampaignMapsPageTests
     [Fact]
     public async Task Stop_cancels_the_drawing_and_shows_no_picture_and_no_error()
     {
-        var c = await CampaignAsync();
         using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDrawing(c);
+        var cut = RenderDrawing();
         Create(cut);
 
         WaitForDrawing(cut, 0);
@@ -201,11 +186,10 @@ public sealed partial class CampaignMapsPageTests
     }
 
     [Fact]
-    public async Task A_map_that_is_not_drawn_says_why()
+    public void A_map_that_is_not_drawn_says_why()
     {
-        var c = await CampaignAsync();
         using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDrawing(c);
+        var cut = RenderDrawing();
         Create(cut);
 
         End(cut, new MapNotDrawn(MapGenerator.Busy));
@@ -217,7 +201,6 @@ public sealed partial class CampaignMapsPageTests
     [Fact]
     public async Task Keep_saves_once_with_the_typed_name_as_generated_and_the_card_goes()
     {
-        var c = await CampaignAsync();
         var gate = new TaskCompletionSource();
         var saving = new TaskCompletionSource();
         _store.OnSave = () =>
@@ -226,7 +209,7 @@ public sealed partial class CampaignMapsPageTests
             return gate.Task;
         };
         using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = WithPicture(c);
+        var cut = WithPicture();
         cut.Find("input.map-draft-name").Input("The drowned altar");
 
         Keep(cut);
@@ -238,33 +221,45 @@ public sealed partial class CampaignMapsPageTests
 
         cut.WaitForAssertion(() => Names(cut).Should().Equal("The drowned altar"), Wait);
         cut.FindAll(".map-draft").Should().BeEmpty();
-        var row = (await MapWorld.RowsAsync(pg, c)).Single();
-        (row.Source, row.ShownToPlayers).Should().Be((MapSource.Generated, false));
+        (await MapWorld.LibraryRowsAsync(pg)).Single().Source.Should().Be(MapSource.Generated);
         _store.Saved.Should().ContainSingle();
         cut.Find("textarea.map-draw-text").GetAttribute("value").Should().Be(Description);
     }
 
     [Fact]
-    public async Task A_refused_keep_says_why_and_the_picture_stays()
+    public void A_refused_keep_says_why_and_the_picture_stays()
     {
-        var c = await CampaignAsync();
         using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = WithPicture(c);
+        var cut = WithPicture();
         cut.Find("input.map-draft-name").Input("  ");
 
         Keep(cut);
 
-        cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(MapRepository.NameMissing), Wait);
+        cut.WaitForAssertion(
+            () => cut.Find("[role=alert]").TextContent.Should().Be(MapLibraryRepository.NameMissing), Wait);
         cut.FindAll(".map-draft img").Should().ContainSingle();
         _store.Saved.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Keep_in_a_look_only_view_shows_the_look_only_line()
+    public async Task A_library_that_is_full_at_keep_says_so_and_the_picture_stays()
     {
-        var c = await CampaignAsync();
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = WithPicture();
+        await MapWorld.LibraryAsync(pg, OwnerId, MapLibraryRepository.MaxPerUser);
+
+        Keep(cut);
+
+        cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().Be(MapLibraryRepository.TooMany), Wait);
+        cut.FindAll(".map-draft img").Should().ContainSingle();
+        _store.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Keep_in_a_look_only_view_shows_the_look_only_line()
+    {
         using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
-        var cut = WithPicture(c);
+        var cut = WithPicture();
 
         Keep(cut);
 
@@ -274,11 +269,10 @@ public sealed partial class CampaignMapsPageTests
     }
 
     [Fact]
-    public async Task Try_again_draws_the_same_choices_and_keeps_the_typed_name()
+    public void Try_again_draws_the_same_choices_and_keeps_the_typed_name()
     {
-        var c = await CampaignAsync();
         using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDrawing(c);
+        var cut = RenderDrawing();
         Describe(cut);
         cut.Find("select.map-draw-kind").Change(nameof(MapKind.Cave));
         cut.Find("select.map-draw-place").Change(nameof(MapPlace.Snow));
@@ -305,24 +299,22 @@ public sealed partial class CampaignMapsPageTests
     [Fact]
     public async Task Discard_saves_nothing_and_the_description_stays()
     {
-        var c = await CampaignAsync();
         using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = WithPicture(c);
+        var cut = WithPicture();
 
         DraftButton(cut, "Discard").Click();
 
         cut.FindAll(".map-draft").Should().BeEmpty();
         cut.Find("textarea.map-draw-text").GetAttribute("value").Should().Be(Description);
         _store.Calls.Should().BeEmpty();
-        (await MapWorld.RowsAsync(pg, c)).Should().BeEmpty();
+        (await MapWorld.LibraryRowsAsync(pg)).Should().BeEmpty();
     }
 
     [Fact]
     public async Task Leaving_the_page_cancels_and_a_late_picture_is_dropped()
     {
-        var c = await CampaignAsync();
         using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDrawing(c);
+        var cut = RenderDrawing();
         Create(cut);
         var drawing = _generator.Drawings.Single();
 
@@ -334,70 +326,17 @@ public sealed partial class CampaignMapsPageTests
         _ctx.Renderer.UnhandledException.IsCompleted.Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_lost_role_or_an_archived_campaign_cancels_and_removes_the_card(bool archive)
-    {
-        var c = await CampaignAsync();
-        using var user = pg.Session.RunAsUser(CoDmId);
-        var cut = RenderDrawing(c, CoDmId);
-        Create(cut);
-
-        await using (var db = pg.NewContext())
-        {
-            if (archive)
-                await db.Campaigns.Where(x => x.Id == c)
-                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.ArchivedAt, DateTime.UtcNow), Ct);
-            else
-                await db.CampaignMembers.Where(m => m.CampaignId == c && m.UserId == CoDmId)
-                    .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, CampaignRole.Player), Ct);
-        }
-        await ReloadAsync(cut, CampaignPart.Members);
-
-        _generator.Drawings.Single().Token.IsCancellationRequested.Should().BeTrue();
-        cut.FindAll(".map-draft").Should().BeEmpty();
-        cut.FindAll("form.map-draw").Should().BeEmpty();
-        _generator.Drawings.Single().Result.SetResult(Drawn());
-        await cut.InvokeAsync(() => { });
-        cut.FindAll(".map-draft").Should().BeEmpty();
-    }
-
     [Fact]
-    public async Task A_lost_role_forgets_a_drawn_picture()
+    public async Task A_later_read_keeps_the_card_the_typed_name_and_the_description()
     {
-        var c = await CampaignAsync();
-        using var user = pg.Session.RunAsUser(CoDmId);
-        var cut = RenderDrawing(c, CoDmId);
-        Create(cut);
-        End(cut, Drawn());
-
-        await using (var db = pg.NewContext())
-            await db.CampaignMembers.Where(m => m.CampaignId == c && m.UserId == CoDmId)
-                .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, CampaignRole.Player), Ct);
-        await ReloadAsync(cut, CampaignPart.Members);
-        cut.FindAll(".map-draft").Should().BeEmpty();
-
-        await using (var db = pg.NewContext())
-            await db.CampaignMembers.Where(m => m.CampaignId == c && m.UserId == CoDmId)
-                .ExecuteUpdateAsync(s => s.SetProperty(m => m.Role, CampaignRole.CoDm), Ct);
-        await ReloadAsync(cut, CampaignPart.Members);
-        cut.FindAll("form.map-draw").Should().ContainSingle();
-        cut.FindAll(".map-draft").Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_live_change_keeps_the_card_the_typed_name_and_the_description()
-    {
-        var c = await CampaignAsync();
         using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = WithPicture(c);
+        var cut = WithPicture();
         cut.Find("input.map-draft-name").Input("Half typed");
 
-        await SeedAsync(c, shown: true, "From the other DM");
-        await ReloadAsync(cut);
+        await cut.InvokeAsync(() => PickFile(cut, Png(), "harbour.png"));
+        await cut.InvokeAsync(() => Submit(cut));
 
-        Names(cut).Should().Equal("From the other DM");
+        cut.WaitForAssertion(() => Names(cut).Should().Equal("harbour"), Wait);
         cut.Find(".map-draft img").GetAttribute("src").Should().Be("data:image/webp;base64,AQID");
         cut.Find("input.map-draft-name").GetAttribute("value").Should().Be("Half typed");
         cut.Find("textarea.map-draw-text").GetAttribute("value").Should().Be(Description);

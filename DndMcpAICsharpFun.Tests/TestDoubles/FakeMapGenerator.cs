@@ -9,7 +9,7 @@ public sealed class FakeMapGenerator : IMapGenerator
 
     public List<Drawing> Drawings { get; } = [];
 
-    public Task<MapDrawing> DrawAsync(long userId, long campaignId, MapRequest request, CancellationToken ct)
+    public Task<MapDrawing> DrawAsync(long userId, MapRequest request, CancellationToken ct)
     {
         var drawing = new Drawing(request, ct, new TaskCompletionSource<MapDrawing>());
         Drawings.Add(drawing);

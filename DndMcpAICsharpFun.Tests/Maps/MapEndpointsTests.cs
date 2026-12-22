@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -68,6 +69,7 @@ public sealed class MapEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         builder.Services.AddSingleton(Substitute.For<IMcpCaller>());
         builder.Services.AddSingleton<IMapImageStore>(_store);
         builder.Services.AddSingleton(new MapRepository(new TestDb(pg), TimeProvider.System));
+        builder.Services.AddSingleton(new MapLibraryRepository(new TestDb(pg), TimeProvider.System));
         _app = builder.Build();
         _app.UseAuthentication();
         _app.UseRateLimiter();
@@ -80,13 +82,13 @@ public sealed class MapEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         return client;
     }
 
-    /// <summary>A map of a fresh campaign whose pictures are in the store.</summary>
+    /// <summary>A map of the Owner's, linked to a fresh campaign, whose pictures are in the store.</summary>
     private async Task<(long Campaign, long Map)> MapAsync(bool shown = false, bool isPublic = false)
     {
         var c = await SeedCampaignAsync(pg, isPublic, archived: false);
         var map = (await MapWorld.SeedAsync(pg, c, shown: shown)).Single();
-        _store.Put(new MapImageRef(c, map.ImageKey), DateTimeOffset.UtcNow, Full, Thumb);
-        return (c, map.Id);
+        _store.Put(new MapImageRef(OwnerId, map.ImageKey), DateTimeOffset.UtcNow, Full, Thumb);
+        return (c, map.MapId);
     }
 
     private static HttpRequestMessage With(string url, string etag)
@@ -230,6 +232,96 @@ public sealed class MapEndpointsTests(PostgresFixture pg) : IAsyncLifetime
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         _store.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_library_address_names_the_size() =>
+        MapEndpoints.LibraryImageUrl(7, MapImageSize.Thumb).Should().Be("/maps/7/image?size=thumb");
+
+    [Fact]
+    public async Task The_owner_reads_their_library_picture_with_the_same_headers()
+    {
+        var (_, m) = await MapAsync();
+        var client = await ClientAsync(OwnerId);
+        var url = MapEndpoints.LibraryImageUrl(m, MapImageSize.Thumb);
+
+        var response = await client.GetAsync(url, Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
+        response.Headers.GetValues("X-Content-Type-Options").Should().Equal("nosniff");
+        response.Headers.CacheControl!.Private.Should().BeTrue();
+        response.Headers.CacheControl.NoCache.Should().BeTrue();
+        (await response.Content.ReadAsByteArrayAsync(Ct)).Should().Equal(Thumb);
+        var again = await client.SendAsync(With(url, response.Headers.ETag!.Tag), Ct);
+        again.StatusCode.Should().Be(HttpStatusCode.NotModified);
+    }
+
+    [Theory]
+    [InlineData(CoDmId)]
+    [InlineData(PlayerId)]
+    [InlineData(StrangerId)]
+    [InlineData(AdminId)]
+    public async Task A_library_picture_is_not_found_for_anyone_else_also_when_the_map_is_shown_to_them(long who)
+    {
+        var (_, m) = await MapAsync(shown: true);
+        var client = await ClientAsync(who);
+
+        var other = await client.GetAsync(MapEndpoints.LibraryImageUrl(m, MapImageSize.Full), Ct);
+        var missing = await client.GetAsync(MapEndpoints.LibraryImageUrl(m + 100, MapImageSize.Full), Ct);
+
+        other.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        other.Headers.ETag.Should().BeNull();
+        missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        _store.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_map_visible_in_another_campaign_gives_no_picture_where_it_is_hidden()
+    {
+        var (c, m) = await MapAsync();
+        var other = await SeedCampaignAsync(pg, isPublic: true, archived: false);
+        await MapWorld.LinkAsync(pg, other, m, shown: true);
+        var client = await ClientAsync(PlayerId);
+
+        (await client.GetAsync(MapEndpoints.ImageUrl(c, m, MapImageSize.Full), Ct))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        _store.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_deleted_map_is_not_found_in_the_campaign_it_was_on_the_table_of()
+    {
+        var (c, m) = await MapAsync(shown: true);
+        var client = await ClientAsync(PlayerId);
+        await using (var db = pg.NewContext())
+            await db.LibraryMaps.Where(x => x.Id == m).ExecuteDeleteAsync(Ct);
+
+        (await client.GetAsync(MapEndpoints.ImageUrl(c, m, MapImageSize.Full), Ct))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Signed_out_gets_no_library_picture()
+    {
+        var (_, m) = await MapAsync();
+        var client = await ClientAsync(user: null);
+
+        (await client.GetAsync(MapEndpoints.LibraryImageUrl(m, MapImageSize.Full), Ct))
+            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        _store.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Library_pictures_share_the_limit()
+    {
+        var (_, m) = await MapAsync();
+        var client = await ClientAsync(OwnerId, limit: 2);
+        var url = MapEndpoints.LibraryImageUrl(m, MapImageSize.Thumb);
+
+        for (var i = 0; i < 2; i++)
+            (await client.GetAsync(url, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.GetAsync(url, Ct)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
     }
 
     [Fact]

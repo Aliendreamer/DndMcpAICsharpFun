@@ -1,84 +1,82 @@
 using DndMcpAICsharpFun.Domain;
-using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 namespace DndMcpAICsharpFun.Features.Maps;
 
-/// <summary>What the pages do to a campaign's maps beyond the rows: everything that also touches the picture store.</summary>
+/// <summary>What the pages do to a user's library beyond the rows: everything that also touches the picture store.</summary>
 public interface IMapService
 {
     bool StorageConfigured { get; }
 
     /// <summary>Null when the map was saved, else the sentence to show.</summary>
-    Task<string?> UploadAsync(long userId, long campaignId, string name, byte[] file, CancellationToken ct);
+    Task<string?> UploadAsync(long userId, string name, byte[] file, CancellationToken ct);
 
     /// <summary>Saves a drawn picture; answers as <see cref="UploadAsync"/> does.</summary>
-    Task<string?> KeepAsync(long userId, long campaignId, string name, MapPicture picture, CancellationToken ct);
+    Task<string?> KeepAsync(long userId, string name, MapPicture picture, CancellationToken ct);
 
-    Task<bool> DeleteAsync(long campaignId, long mapId, CancellationToken ct);
+    /// <summary>Deletes a map of the user's own, from every campaign too.</summary>
+    Task<bool> DeleteAsync(long userId, long mapId, CancellationToken ct);
 
     /// <summary>
-    /// Why this user cannot add a map now (role, archived, the campaign is full), without asking for a name; null when
-    /// they can. Throws <see cref="LookOnlyException"/> in a look-only view.
+    /// Why this user cannot add a map now (the library is full), without asking for a name; null when they can.
+    /// Throws <see cref="LookOnlyException"/> in a look-only view.
     /// </summary>
-    Task<string?> WhyNotAddAsync(long userId, long campaignId, CancellationToken ct);
+    Task<string?> WhyNotAddAsync(long userId, CancellationToken ct);
 }
 
 public sealed partial class MapService(
-    IMapImageStore store, MapImages images, MapRepository maps, CampaignAccess access, DbSessionContext session,
+    IMapImageStore store, MapImages images, MapLibraryRepository maps, DbSessionContext session,
     ILogger<MapService> log) : IMapService
 {
-    public const string NotAllowed = "You can't change this campaign's maps.";
+    public const string NotAllowed = "You can't change these maps.";
     public const string StoreDown = "Maps are not available right now. Try again later.";
 
     public bool StorageConfigured => store.IsConfigured;
 
-    public async Task<string?> UploadAsync(long userId, long campaignId, string name, byte[] file, CancellationToken ct)
+    public async Task<string?> UploadAsync(long userId, string name, byte[] file, CancellationToken ct)
     {
-        if (await RefusalAsync(userId, campaignId, name, ct) is { } refusal) return refusal;
+        if (await RefusalAsync(userId, name, ct) is { } refusal) return refusal;
         return await images.ReadAsync(file, ct) switch
         {
-            MapPicture picture => await SaveAsync(userId, campaignId, name, picture, MapSource.Uploaded, ct),
+            MapPicture picture => await SaveAsync(userId, name, picture, MapSource.Uploaded, ct),
             PictureRefused bad => bad.Reason,
         };
     }
 
-    public async Task<string?> KeepAsync(
-        long userId, long campaignId, string name, MapPicture picture, CancellationToken ct) =>
-        await RefusalAsync(userId, campaignId, name, ct)
-        ?? await SaveAsync(userId, campaignId, name, picture, MapSource.Generated, ct);
+    public async Task<string?> KeepAsync(long userId, string name, MapPicture picture, CancellationToken ct) =>
+        await RefusalAsync(userId, name, ct)
+        ?? await SaveAsync(userId, name, picture, MapSource.Generated, ct);
 
-    public async Task<bool> DeleteAsync(long campaignId, long mapId, CancellationToken ct)
+    public async Task<bool> DeleteAsync(long userId, long mapId, CancellationToken ct)
     {
-        if (await maps.DeleteAsync(campaignId, mapId, ct) is not { } key) return false;
-        await RemovePicturesAsync(new MapImageRef(campaignId, key));
+        if (await maps.DeleteAsync(userId, mapId, ct) is not { } key) return false;
+        await RemovePicturesAsync(new MapImageRef(userId, key));
         return true;
     }
 
     /// <summary>Why this user cannot add a map of this name now, before any picture is read or stored.</summary>
-    private async Task<string?> RefusalAsync(long userId, long campaignId, string name, CancellationToken ct) =>
-        MapRepository.ValidateName(name) ?? await WhyNotAddAsync(userId, campaignId, ct);
+    private async Task<string?> RefusalAsync(long userId, string name, CancellationToken ct) =>
+        MapLibraryRepository.ValidateName(name) ?? await WhyNotAddAsync(userId, ct);
 
-    public async Task<string?> WhyNotAddAsync(long userId, long campaignId, CancellationToken ct)
+    public async Task<string?> WhyNotAddAsync(long userId, CancellationToken ct)
     {
         if (session.IsReadOnly) throw new LookOnlyException();
-        var info = await access.ForAsync(campaignId, userId, ct);
-        if (info is null || !CampaignPermissions.CanWriteMaps(info.Viewer, info.IsArchived)) return NotAllowed;
-        // After the role: the count is right only for those who read every row.
-        return await maps.HasRoomAsync(campaignId, ct) ? null : MapRepository.TooMany;
+        // The database would refuse the row anyway; this spares the store.
+        if (session.Current?.UserId != userId) return NotAllowed;
+        return await maps.HasRoomAsync(userId, ct) ? null : MapLibraryRepository.TooMany;
     }
 
     private async Task<string?> SaveAsync(
-        long userId, long campaignId, string name, MapPicture picture, MapSource source, CancellationToken ct)
+        long userId, string name, MapPicture picture, MapSource source, CancellationToken ct)
     {
-        var image = new MapImageRef(campaignId, Guid.NewGuid());
+        var image = new MapImageRef(userId, Guid.NewGuid());
         string refusal;
         try
         {
             await store.SaveAsync(image, picture, ct);
             var added = await maps.AddAsync(
                 userId,
-                new NewMap(campaignId, name, image.ImageKey, picture.Full.Length, picture.Width, picture.Height, source),
+                new NewMap(name, image.ImageKey, picture.Full.Length, picture.Width, picture.Height, source),
                 ct);
             if (added is not MapRefused refused) return null;
             refusal = refused.Reason ?? NotAllowed;

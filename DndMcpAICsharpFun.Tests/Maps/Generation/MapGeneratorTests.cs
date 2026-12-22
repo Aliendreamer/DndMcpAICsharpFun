@@ -55,7 +55,7 @@ public sealed class MapGeneratorTests
     {
         using var rig = new DrawingRig();
 
-        var drawn = await rig.Generator().DrawAsync(1, 2, Request(shape: MapShape.Wide), Ct).WaitAsync(Soon, Ct);
+        var drawn = await rig.Generator().DrawAsync(1, Request(shape: MapShape.Wide), Ct).WaitAsync(Soon, Ct);
 
         var picture = drawn switch { MapPicture p => p, MapNotDrawn not => throw new InvalidOperationException(not.Reason) };
         (picture.Width, picture.Height).Should().Be((1216, 832));
@@ -77,8 +77,8 @@ public sealed class MapGeneratorTests
         var generator = rig.Generator();
         var request = Request("A tavern", MapKind.Building, MapShape.Tall);
 
-        (await ReasonAsync(generator.DrawAsync(1, 2, request, Ct))).Should().Be("a picture");
-        (await ReasonAsync(generator.DrawAsync(1, 2, request, Ct))).Should().Be("a picture");
+        (await ReasonAsync(generator.DrawAsync(1, request, Ct))).Should().Be("a picture");
+        (await ReasonAsync(generator.DrawAsync(1, request, Ct))).Should().Be("a picture");
 
         var (first, second) = (rig.Servers.Workflows.First(), rig.Servers.Workflows.Last());
         first.AsObject().Select(n => n.Key).Should().BeEquivalentTo("28", "30", "29", "27", "33", "13", "11", "3", "8", "9");
@@ -99,7 +99,7 @@ public sealed class MapGeneratorTests
     {
         using var rig = new DrawingRig();
 
-        (await ReasonAsync(rig.Generator().DrawAsync(1, 2, Request(description ?? new string('x', 501)), Ct)))
+        (await ReasonAsync(rig.Generator().DrawAsync(1, Request(description ?? new string('x', 501)), Ct)))
             .Should().Be(sentence);
 
         rig.Servers.Calls.Should().BeEmpty();
@@ -110,7 +110,7 @@ public sealed class MapGeneratorTests
     {
         using var rig = new DrawingRig();
 
-        (await ReasonAsync(rig.Generator().DrawAsync(1, 2, Request($"  {new string('x', 500)}\n"), Ct)))
+        (await ReasonAsync(rig.Generator().DrawAsync(1, Request($"  {new string('x', 500)}\n"), Ct)))
             .Should().Be("a picture");
     }
 
@@ -120,7 +120,7 @@ public sealed class MapGeneratorTests
         using var rig = new DrawingRig();
         rig.Maps.Refusal = MapService.NotAllowed;
 
-        (await ReasonAsync(rig.Generator().DrawAsync(1, 2, Request(""), Ct))).Should().Be(MapService.NotAllowed);
+        (await ReasonAsync(rig.Generator().DrawAsync(1, Request(""), Ct))).Should().Be(MapService.NotAllowed);
 
         rig.Servers.Calls.Should().BeEmpty();
     }
@@ -136,7 +136,7 @@ public sealed class MapGeneratorTests
             return FakeServers.Failed(id);
         };
 
-        (await ReasonAsync(rig.Generator().DrawAsync(1, 2, Request(), Ct))).Should().Be(MapGenerator.Failed);
+        (await ReasonAsync(rig.Generator().DrawAsync(1, Request(), Ct))).Should().Be(MapGenerator.Failed);
 
         (await (await chat.Task).WaitAsync(Soon, Ct)).Dispose();
         rig.Servers.ComfyCalls.Should().NotContain("comfy POST /interrupt").And.ContainInOrder(CleanUp);
@@ -157,7 +157,7 @@ public sealed class MapGeneratorTests
             throw new HttpRequestException("connection reset");
         };
 
-        (await ReasonAsync(rig.Generator().DrawAsync(1, 2, Request(), Ct))).Should().Be(MapGenerator.Failed);
+        (await ReasonAsync(rig.Generator().DrawAsync(1, Request(), Ct))).Should().Be(MapGenerator.Failed);
 
         waited.Should().BeTrue();
         (await chat!.WaitAsync(Soon, Ct)).Dispose();
@@ -174,7 +174,7 @@ public sealed class MapGeneratorTests
         using var rig = new DrawingRig(clock, configured);
         rig.Servers.NothingLoaded = true;
         rig.Servers.HistoryAnswer = _ => "{}";
-        var drawing = rig.Generator().DrawAsync(1, 2, Request(), Ct);
+        var drawing = rig.Generator().DrawAsync(1, Request(), Ct);
         await rig.Servers.Drawing.Task.WaitAsync(Soon, Ct);
         var chat = rig.Turn.EnterAsync(Ct).AsTask();
         chat.IsCompleted.Should().BeFalse();
@@ -193,7 +193,7 @@ public sealed class MapGeneratorTests
         using var rig = new DrawingRig(clock, 30);
         rig.Servers.NothingLoaded = true;
         rig.Servers.HistoryAnswer = _ => "{}";
-        var drawing = rig.Generator().DrawAsync(1, 2, Request(), Ct);
+        var drawing = rig.Generator().DrawAsync(1, Request(), Ct);
         await rig.Servers.Drawing.Task.WaitAsync(Soon, Ct);
 
         clock.Advance(TimeSpan.FromSeconds(31));
@@ -207,7 +207,7 @@ public sealed class MapGeneratorTests
         using var rig = new DrawingRig();
         rig.Servers.HistoryAnswer = _ => "{}";
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var drawing = rig.Generator().DrawAsync(1, 2, Request(), stop.Token);
+        var drawing = rig.Generator().DrawAsync(1, Request(), stop.Token);
         await rig.Servers.Drawing.Task.WaitAsync(Soon, Ct);
         var chat = rig.Turn.EnterAsync(Ct).AsTask();
         chat.IsCompleted.Should().BeFalse();
@@ -225,7 +225,7 @@ public sealed class MapGeneratorTests
         using var rig = new DrawingRig();
         using var answering = await rig.Turn.EnterAsync(Ct);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var drawing = rig.Generator().DrawAsync(1, 2, Request(), stop.Token);
+        var drawing = rig.Generator().DrawAsync(1, Request(), stop.Token);
         await UntilClosedAsync(rig);
 
         await stop.CancelAsync();
@@ -241,7 +241,7 @@ public sealed class MapGeneratorTests
         using var rig = new DrawingRig();
         rig.Servers.Down = true;
 
-        (await ReasonAsync(rig.Generator().DrawAsync(1, 2, Request(), Ct))).Should().Be(MapGenerator.ServerDown);
+        (await ReasonAsync(rig.Generator().DrawAsync(1, Request(), Ct))).Should().Be(MapGenerator.ServerDown);
 
         rig.Servers.Calls.Should().Equal("comfy GET /queue");
         ShouldBeOpen(rig);
@@ -254,15 +254,15 @@ public sealed class MapGeneratorTests
         rig.Servers.HistoryAnswer = _ => "{}";
         var generator = rig.Generator();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var first = generator.DrawAsync(1, 2, Request(), stop.Token);
+        var first = generator.DrawAsync(1, Request(), stop.Token);
         await rig.Servers.Drawing.Task.WaitAsync(Soon, Ct);
 
-        (await ReasonAsync(generator.DrawAsync(3, 4, Request(), Ct))).Should().Be(MapGenerator.Busy);
+        (await ReasonAsync(generator.DrawAsync(3, Request(), Ct))).Should().Be(MapGenerator.Busy);
 
         await stop.CancelAsync();
         (await ReasonAsync(first)).Should().Be(MapGenerator.Stopped);
         rig.Servers.HistoryAnswer = null;
-        (await ReasonAsync(generator.DrawAsync(3, 4, Request(), Ct))).Should().Be("a picture");
+        (await ReasonAsync(generator.DrawAsync(3, Request(), Ct))).Should().Be("a picture");
     }
 
     [Fact]
@@ -272,11 +272,11 @@ public sealed class MapGeneratorTests
         rig.EvalRunning = true;
         var generator = rig.Generator();
 
-        (await ReasonAsync(generator.DrawAsync(1, 2, Request(), Ct))).Should().Be(MapGenerator.EvalRunning);
+        (await ReasonAsync(generator.DrawAsync(1, Request(), Ct))).Should().Be(MapGenerator.EvalRunning);
         rig.Servers.Calls.Should().BeEmpty();
 
         rig.EvalRunning = false;
-        (await ReasonAsync(generator.DrawAsync(1, 2, Request(), Ct))).Should().Be("a picture");
+        (await ReasonAsync(generator.DrawAsync(1, Request(), Ct))).Should().Be("a picture");
     }
 
     [Fact]
@@ -286,7 +286,7 @@ public sealed class MapGeneratorTests
         // Before the drawing, then: the model still there, and back within 512 MiB.
         foreach (var free in new long[] { 800, 6500 }) rig.Servers.FreeMiB.Enqueue(free);
 
-        (await ReasonAsync(rig.Generator().DrawAsync(1, 2, Request(), Ct))).Should().Be("a picture");
+        (await ReasonAsync(rig.Generator().DrawAsync(1, Request(), Ct))).Should().Be("a picture");
 
         rig.Servers.ComfyCalls.Count(c => c == "comfy GET /system_stats").Should().Be(3);
     }
@@ -299,7 +299,7 @@ public sealed class MapGeneratorTests
         rig.Servers.NothingLoaded = true;
         rig.Servers.FreeMiB.Enqueue(800);
 
-        var drawing = rig.Generator().DrawAsync(1, 2, Request(), Ct);
+        var drawing = rig.Generator().DrawAsync(1, Request(), Ct);
         // The clock stands still until the card is asked back, so a busy machine cannot use up the drawing's own limit.
         while (!drawing.IsCompleted && !rig.Servers.ComfyCalls.Contains("comfy POST /free")) await Task.Delay(5, Ct);
         for (var i = 0; i < 60 && !drawing.IsCompleted; i++)
@@ -322,7 +322,7 @@ public sealed class MapGeneratorTests
         using var rig = new DrawingRig();
         rig.Servers.View = new byte[bytes];
 
-        (await ReasonAsync(rig.Generator().DrawAsync(1, 2, Request(), Ct))).Should().Be(MapGenerator.Failed);
+        (await ReasonAsync(rig.Generator().DrawAsync(1, Request(), Ct))).Should().Be(MapGenerator.Failed);
 
         ShouldBeOpen(rig);
     }
@@ -348,7 +348,7 @@ public sealed class MapGeneratorTests
         // A parser's error names what it could not read.
         if (outcome == "unreadable") rig.Servers.HistoryAnswer = _ => $$"""{"{{Secret}}":5}""";
 
-        var reason = await ReasonAsync(rig.Generator().DrawAsync(1, 2, Request($"A {Secret} crypt"), Ct));
+        var reason = await ReasonAsync(rig.Generator().DrawAsync(1, Request($"A {Secret} crypt"), Ct));
 
         reason.Should().Be(outcome == "success" ? "a picture" : MapGenerator.Failed);
         rig.Logs.Lines.Should().Contain(l => l.Category.StartsWith("System.Net.Http.HttpClient.comfyui"));
@@ -368,7 +368,7 @@ public sealed class MapGeneratorTests
         var generator = rig.Generator();
 
         generator.Configured.Should().BeFalse();
-        (await ReasonAsync(generator.DrawAsync(1, 2, Request(), Ct))).Should().Be(MapGenerator.ServerDown);
+        (await ReasonAsync(generator.DrawAsync(1, Request(), Ct))).Should().Be(MapGenerator.ServerDown);
         rig.Servers.Calls.Should().BeEmpty();
     }
 

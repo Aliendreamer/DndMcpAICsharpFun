@@ -15,7 +15,6 @@ using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Maps;
-using DndMcpAICsharpFun.Features.Maps.Generation;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.Combat.Live;
@@ -48,7 +47,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     private readonly BunitContext _ctx = new();
     private readonly FusionCache _cache = new(new FusionCacheOptions());
     private readonly Combat.Live.RecordingAnnouncer _live = new();
-    private readonly FakeMapGenerator _generator = new();
     private FightHarness? _fight;
 
     private GatedDbFactory _db = null!; // what the campaign pages read and write through
@@ -90,9 +88,9 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(pg.Session);
         var maps = new MapRepository(db, TimeProvider.System, _live);
         _ctx.Services.AddSingleton(maps);
-        _ctx.Services.AddSingleton<IMapService>(new MapService(new FakeMapImageStore(), new MapImages(), maps, pg.Gate,
-            pg.Session, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapService>.Instance));
-        _ctx.Services.AddSingleton<IMapGenerator>(_generator);
+        _ctx.Services.AddSingleton<IMapService>(new MapService(
+            new FakeMapImageStore(), new MapImages(), new MapLibraryRepository(db, TimeProvider.System, _live), pg.Session,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<MapService>.Instance));
         // No test gives a Bastion a facility, so the facility data is never asked.
         _ctx.Services.AddSingleton(new BastionService(
             new BastionRepository(db, TimeProvider.System, pg.Gate, _live), heroes, campaigns,
@@ -124,7 +122,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         OpenTab(cut, CampaignDetailModel.MapsTab);
 
-        cut.WaitForAssertion(() => cut.Find(".maps-tab:not([hidden]) .map-empty"), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() => cut.Find(".maps-tab .map-empty"), TimeSpan.FromSeconds(10));
         cut.FindAll(".party-grid").Should().BeEmpty();
         cut.FindAll(".campaign-tab").Should().ContainSingle("no other tab is drawn under the maps");
     }
@@ -137,29 +135,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         var cut = RenderDetail(c, ViewerId, CampaignDetailModel.TabHref(c, CampaignDetailModel.MapsTab));
 
-        cut.WaitForAssertion(() => cut.Find(".maps-tab:not([hidden]) .map-empty"), TimeSpan.FromSeconds(10));
-    }
-
-    [Fact]
-    public async Task A_drawing_goes_on_while_another_tab_is_open()
-    {
-        _generator.Configured = true;
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        using var user = pg.Session.RunAsUser(OwnerId);
-        var cut = RenderDetail(c, OwnerId);
-        OpenTab(cut, CampaignDetailModel.MapsTab);
-        cut.WaitForAssertion(() => cut.Find("textarea.map-draw-text"), TimeSpan.FromSeconds(10));
-        await cut.InvokeAsync(() => cut.Find("textarea.map-draw-text").Input("A flooded crypt"));
-        await cut.InvokeAsync(() => cut.Find("form.map-draw").Submit());
-        cut.WaitForAssertion(() => _generator.Drawings.Should().ContainSingle(), TimeSpan.FromSeconds(10));
-
-        OpenTab(cut, CampaignDetailModel.PartyTab);
-
-        cut.WaitForAssertion(() => cut.Find(".maps-tab").HasAttribute("hidden").Should().BeTrue(), TimeSpan.FromSeconds(10));
-        cut.FindAll(".party-grid").Should().ContainSingle();
-        _generator.Drawings.Single().Token.IsCancellationRequested.Should().BeFalse();
-        OpenTab(cut, CampaignDetailModel.MapsTab);
-        cut.WaitForAssertion(() => cut.Find(".maps-tab:not([hidden]) .map-draft"), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() => cut.Find(".maps-tab .map-empty"), TimeSpan.FromSeconds(10));
     }
 
     private static void OpenMembers(IRenderedComponent<CampaignDetail> cut)
@@ -504,8 +480,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
             }
         }
         var row = (await Maps.MapWorld.SeedAsync(pg, campaign, 1, shown: true))[0];
-        if (onTable) await PutOnTableAsync(campaign, row.Id);
-        return row.Id;
+        if (onTable) await PutOnTableAsync(campaign, row.MapId);
+        return row.MapId;
     }
 
     private async Task PutOnTableAsync(long campaign, long mapId)
@@ -513,7 +489,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = pg.NewContext();
         await db.CampaignMaps.Where(m => m.CampaignId == campaign && m.OnTable)
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.OnTable, false), Ct);
-        await db.CampaignMaps.Where(m => m.Id == mapId).ExecuteUpdateAsync(s => s.SetProperty(m => m.OnTable, true), Ct);
+        await db.CampaignMaps.Where(m => m.CampaignId == campaign && m.MapId == mapId).ExecuteUpdateAsync(s => s.SetProperty(m => m.OnTable, true), Ct);
     }
 
     private static void WaitForMapPanel(IRenderedComponent<CampaignTable> cut) =>

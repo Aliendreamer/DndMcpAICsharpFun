@@ -74,16 +74,14 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     private MapService Service(IDbContextFactory<AppDbContext>? rows = null) =>
-        new(_store, new MapImages(), new MapRepository(rows ?? new TestDb(pg), TimeProvider.System, _live), pg.Gate,
+        new(_store, new MapImages(), new MapLibraryRepository(rows ?? new TestDb(pg), TimeProvider.System, _live),
             pg.Session, _log);
 
-    private Task<long> CampaignAsync(bool archived = false) => SeedCampaignAsync(pg, isPublic: false, archived);
-
     private async Task<string?> UploadAsAsync(
-        long user, long campaign, string name, byte[] file, MapService? service = null, CancellationToken? ct = null)
+        long user, string name, byte[] file, MapService? service = null, CancellationToken? ct = null)
     {
         using var _ = pg.Session.RunAsUser(user);
-        return await (service ?? Service()).UploadAsync(user, campaign, name, file, ct ?? Ct);
+        return await (service ?? Service()).UploadAsync(user, name, file, ct ?? Ct);
     }
 
     private static byte[] Png(int width = 8, int height = 6)
@@ -94,22 +92,21 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
         return encoded.ToArray();
     }
 
-    private async Task ArchiveAsync(long campaign)
+    /// <summary>The account is closed while its upload runs, so the row is refused.</summary>
+    private async Task GoneAsync(long user)
     {
         await using var db = pg.NewContext();
-        await db.Database.ExecuteSqlAsync($"""UPDATE "Campaigns" SET "ArchivedAt" = now() WHERE "Id" = {campaign}""", Ct);
+        await db.Users.Where(u => u.Id == user).ExecuteDeleteAsync(Ct);
     }
 
     [Fact]
     public async Task An_upload_stores_the_pictures_and_then_the_row()
     {
-        var c = await CampaignAsync();
+        (await UploadAsAsync(PlayerId, " Crypt ", Png())).Should().BeNull();
 
-        (await UploadAsAsync(CoDmId, c, " Crypt ", Png())).Should().BeNull();
-
-        var row = (await MapWorld.RowsAsync(pg, c)).Should().ContainSingle().Subject;
+        var row = (await MapWorld.LibraryRowsAsync(pg, PlayerId)).Should().ContainSingle().Subject;
         var (image, stored) = _store.Stored.Should().ContainSingle().Subject;
-        image.Should().Be(new MapImageRef(c, row.ImageKey));
+        image.Should().Be(new MapImageRef(PlayerId, row.ImageKey));
         (row.Name, row.Source, row.Width, row.Height).Should().Be(("Crypt", MapSource.Uploaded, 8, 6));
         row.Bytes.Should().Be(stored.Picture.Full.Length);
         _store.Calls.Should().Equal("save");
@@ -118,40 +115,34 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Keeping_a_drawn_picture_takes_the_same_path()
     {
-        var c = await CampaignAsync();
         var picture = new MapPicture([1, 2, 3], [4], 16, 9);
 
         using (pg.Session.RunAsUser(OwnerId))
-            (await Service().KeepAsync(OwnerId, c, "Harbour", picture, Ct)).Should().BeNull();
+            (await Service().KeepAsync(OwnerId, "Harbour", picture, Ct)).Should().BeNull();
 
-        var row = (await MapWorld.RowsAsync(pg, c)).Single();
+        var row = (await MapWorld.LibraryRowsAsync(pg)).Single();
         (row.Source, row.Bytes, row.Width, row.Height).Should().Be((MapSource.Generated, 3L, 16, 9));
-        _store.Stored[new MapImageRef(c, row.ImageKey)].Picture.Should().BeSameAs(picture);
+        _store.Stored[new MapImageRef(OwnerId, row.ImageKey)].Picture.Should().BeSameAs(picture);
     }
 
     [Fact]
     public async Task The_name_is_checked_first()
     {
-        var c = await CampaignAsync();
-
         using var _ = pg.Session.RunAsUser(StrangerId, readOnly: true);
-        (await Service().UploadAsync(StrangerId, c, " ", Junk, Ct)).Should().Be(MapRepository.NameMissing);
-        (await Service().KeepAsync(StrangerId, c, new string('x', 121), new MapPicture([1], [2], 1, 1), Ct))
-            .Should().Be(MapRepository.NameTooLong);
+        (await Service().UploadAsync(StrangerId, " ", Junk, Ct)).Should().Be(MapLibraryRepository.NameMissing);
+        (await Service().KeepAsync(StrangerId, new string('x', 121), new MapPicture([1], [2], 1, 1), Ct))
+            .Should().Be(MapLibraryRepository.NameTooLong);
         _store.Calls.Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData(OwnerId)]
-    [InlineData(StrangerId)]
-    public async Task A_look_only_session_is_refused_before_the_database_is_asked(long who)
+    [Fact]
+    public async Task A_look_only_session_is_refused_before_the_database_is_asked()
     {
-        var c = await CampaignAsync(archived: true);
         var rows = new HookedDbFactory(new TestDb(pg), _ => { });
 
-        using var _ = pg.Session.RunAsUser(who, readOnly: true);
-        var upload = () => Service(rows).UploadAsync(who, c, "Crypt", Junk, Ct);
-        var keep = () => Service(rows).KeepAsync(who, c, "Crypt", new MapPicture([1], [2], 1, 1), Ct);
+        using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
+        var upload = () => Service(rows).UploadAsync(OwnerId, "Crypt", Junk, Ct);
+        var keep = () => Service(rows).KeepAsync(OwnerId, "Crypt", new MapPicture([1], [2], 1, 1), Ct);
 
         await upload.Should().ThrowExactlyAsync<LookOnlyException>();
         await keep.Should().ThrowExactlyAsync<LookOnlyException>();
@@ -159,71 +150,49 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
         _store.Calls.Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData(PlayerId, false)]
-    [InlineData(ViewerId, false)]
-    [InlineData(StrangerId, false)]
-    [InlineData(AdminId, false)]
-    [InlineData(OwnerId, true)]
-    [InlineData(CoDmId, true)]
-    public async Task Only_those_who_run_a_live_campaign_may_add(long who, bool archived)
-    {
-        var c = await CampaignAsync(archived);
-        await MapWorld.SeedAsync(pg, c, 100, shown: true);
-
-        (await UploadAsAsync(who, c, "Crypt", Junk)).Should().Be(MapService.NotAllowed);
-        _store.Calls.Should().BeEmpty();
-    }
-
     [Fact]
     public async Task Asking_as_another_user_is_refused()
     {
-        var c = await CampaignAsync();
-
         using var _ = pg.Session.RunAsUser(PlayerId);
-        (await Service().UploadAsync(OwnerId, c, "Crypt", Png(), Ct)).Should().Be(MapService.NotAllowed);
+        (await Service().UploadAsync(OwnerId, "Crypt", Png(), Ct)).Should().Be(MapService.NotAllowed);
+        (await Service().WhyNotAddAsync(OwnerId, Ct)).Should().Be(MapService.NotAllowed);
         _store.Calls.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task A_full_campaign_is_told_before_its_picture_is_read()
+    public async Task A_full_library_is_told_before_its_picture_is_read()
     {
-        var c = await CampaignAsync();
-        await MapWorld.SeedAsync(pg, c, 100);
+        await MapWorld.LibraryAsync(pg, OwnerId, 200);
 
-        (await UploadAsAsync(OwnerId, c, "Crypt", Junk)).Should().Be(MapRepository.TooMany);
+        (await UploadAsAsync(OwnerId, "Crypt", Junk)).Should().Be(MapLibraryRepository.TooMany);
         _store.Calls.Should().BeEmpty();
     }
 
     [Fact]
     public async Task A_bad_file_is_reported_as_a_bad_file_even_when_the_store_is_down()
     {
-        var c = await CampaignAsync();
         _store.FailSave = true;
 
-        (await UploadAsAsync(OwnerId, c, "Crypt", Junk)).Should().Be(MapImages.NotAPicture);
+        (await UploadAsAsync(OwnerId, "Crypt", Junk)).Should().Be(MapImages.NotAPicture);
         _store.Calls.Should().BeEmpty();
     }
 
     [Fact]
     public async Task A_store_that_is_down_adds_no_row()
     {
-        var c = await CampaignAsync();
         _store.FailSave = true;
 
-        (await UploadAsAsync(OwnerId, c, "Crypt", Png())).Should().Be(MapService.StoreDown);
+        (await UploadAsAsync(OwnerId, "Crypt", Png())).Should().Be(MapService.StoreDown);
 
-        (await MapWorld.RowsAsync(pg, c)).Should().BeEmpty();
-        _live.Campaigns.Should().BeEmpty();
+        (await MapWorld.LibraryRowsAsync(pg)).Should().BeEmpty();
     }
 
     [Fact]
     public async Task A_refused_row_takes_its_pictures_away()
     {
-        var c = await CampaignAsync();
-        _store.OnSave = () => ArchiveAsync(c);
+        _store.OnSave = () => GoneAsync(OwnerId);
 
-        (await UploadAsAsync(OwnerId, c, "Crypt", Png())).Should().Be(MapService.NotAllowed);
+        (await UploadAsAsync(OwnerId, "Crypt", Png())).Should().Be(MapService.NotAllowed);
 
         _store.Deleted.Should().Equal(_store.Saved);
         _store.Stored.Should().BeEmpty();
@@ -231,13 +200,12 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_campaign_that_filled_up_meanwhile_answers_so()
+    public async Task A_library_that_filled_up_meanwhile_answers_so()
     {
-        var c = await CampaignAsync();
-        await MapWorld.SeedAsync(pg, c, 99);
-        _store.OnSave = () => MapWorld.SeedAsync(pg, c);
+        await MapWorld.LibraryAsync(pg, OwnerId, 199);
+        _store.OnSave = () => MapWorld.LibraryAsync(pg);
 
-        (await UploadAsAsync(OwnerId, c, "Crypt", Png())).Should().Be(MapRepository.TooMany);
+        (await UploadAsAsync(OwnerId, "Crypt", Png())).Should().Be(MapLibraryRepository.TooMany);
 
         _store.Deleted.Should().Equal(_store.Saved);
     }
@@ -245,28 +213,26 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task A_cancelled_upload_takes_its_pictures_away()
     {
-        var c = await CampaignAsync();
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         _store.OnSave = cancel.CancelAsync;
 
-        var upload = () => UploadAsAsync(OwnerId, c, "Crypt", Png(), ct: cancel.Token);
+        var upload = () => UploadAsAsync(OwnerId, "Crypt", Png(), ct: cancel.Token);
 
         await upload.Should().ThrowAsync<OperationCanceledException>();
         _store.Deleted.Should().ContainSingle().Which.Should().Be(_store.Saved.Single());
-        (await MapWorld.RowsAsync(pg, c)).Should().BeEmpty();
+        (await MapWorld.LibraryRowsAsync(pg)).Should().BeEmpty();
     }
 
     [Fact]
     public async Task An_error_from_the_row_takes_the_pictures_away()
     {
-        var c = await CampaignAsync();
         // The repository opens one context for the room, then one for the row.
         var rows = new HookedDbFactory(new TestDb(pg), call =>
         {
             if (call == 2) throw new InvalidOperationException("db down");
         });
 
-        var upload = () => UploadAsAsync(OwnerId, c, "Crypt", Png(), Service(rows));
+        var upload = () => UploadAsAsync(OwnerId, "Crypt", Png(), Service(rows));
 
         (await upload.Should().ThrowAsync<InvalidOperationException>()).WithMessage("db down");
         _store.Deleted.Should().Equal(_store.Saved);
@@ -275,13 +241,12 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Pictures_stay_when_the_row_cannot_be_looked_for()
     {
-        var c = await CampaignAsync();
         var rows = new HookedDbFactory(new TestDb(pg), call =>
         {
             if (call >= 2) throw new InvalidOperationException($"db down {call}");
         });
 
-        var upload = () => UploadAsAsync(OwnerId, c, "Crypt", Png(), Service(rows));
+        var upload = () => UploadAsAsync(OwnerId, "Crypt", Png(), Service(rows));
 
         (await upload.Should().ThrowAsync<InvalidOperationException>()).WithMessage("db down 2");
         _store.Calls.Should().Equal("save");
@@ -290,28 +255,26 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Pictures_stay_when_the_row_was_stored_although_the_caller_saw_an_error()
     {
-        var c = await CampaignAsync();
         var rows = new Intercepted(pg, new LostAfterCommit());
 
-        var upload = () => UploadAsAsync(OwnerId, c, "Crypt", Png(), Service(rows));
+        var upload = () => UploadAsAsync(OwnerId, "Crypt", Png(), Service(rows));
 
         (await upload.Should().ThrowAsync<InvalidOperationException>()).WithMessage("connection lost");
-        (await MapWorld.RowsAsync(pg, c)).Should().ContainSingle();
+        (await MapWorld.LibraryRowsAsync(pg)).Should().ContainSingle();
         _store.Calls.Should().Equal("save");
     }
 
     [Theory]
     [InlineData(0)]
-    [InlineData(99)]
+    [InlineData(199)]
     public async Task A_lost_commit_that_is_tried_again_counts_as_saved(int before)
     {
-        var c = await CampaignAsync();
-        await MapWorld.SeedAsync(pg, c, before);
+        await MapWorld.LibraryAsync(pg, OwnerId, before);
         var rows = new Intercepted(pg, new LostOnceAfterCommit());
 
-        (await UploadAsAsync(OwnerId, c, "Crypt", Png(), Service(rows))).Should().BeNull();
+        (await UploadAsAsync(OwnerId, "Crypt", Png(), Service(rows))).Should().BeNull();
 
-        var all = await MapWorld.RowsAsync(pg, c);
+        var all = await MapWorld.LibraryRowsAsync(pg);
         all.Should().HaveCount(before + 1);
         all[^1].ImageKey.Should().Be(_store.Saved.Single().ImageKey);
         _store.Calls.Should().Equal("save");
@@ -320,11 +283,10 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task A_failed_removal_after_a_refusal_changes_no_answer_and_names_nothing()
     {
-        var c = await CampaignAsync();
-        _store.OnSave = () => ArchiveAsync(c);
+        _store.OnSave = () => GoneAsync(OwnerId);
         _store.FailDelete = true;
 
-        (await UploadAsAsync(OwnerId, c, "Secret lair", Png())).Should().Be(MapService.NotAllowed);
+        (await UploadAsAsync(OwnerId, "Secret lair", Png())).Should().Be(MapService.NotAllowed);
 
         var key = _store.Saved.Single().ImageKey;
         _log.Lines.Should().ContainSingle().Which.Should()
@@ -334,15 +296,14 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Delete_removes_the_row_first_and_then_the_pictures()
     {
-        var c = await CampaignAsync();
-        var map = (await MapWorld.SeedAsync(pg, c)).Single();
-        var image = new MapImageRef(c, map.ImageKey);
+        var map = (await MapWorld.LibraryAsync(pg)).Single();
+        var image = new MapImageRef(OwnerId, map.ImageKey);
         _store.Put(image, DateTimeOffset.UtcNow);
         var rowsAtRemoval = -1;
-        _store.OnDelete = async _ => rowsAtRemoval = (await MapWorld.RowsAsync(pg, c)).Count;
+        _store.OnDelete = async _ => rowsAtRemoval = (await MapWorld.LibraryRowsAsync(pg)).Count;
 
-        using (pg.Session.RunAsUser(CoDmId))
-            (await Service().DeleteAsync(c, map.Id, Ct)).Should().BeTrue();
+        using (pg.Session.RunAsUser(OwnerId))
+            (await Service().DeleteAsync(OwnerId, map.Id, Ct)).Should().BeTrue();
 
         rowsAtRemoval.Should().Be(0);
         _store.Deleted.Should().Equal(image);
@@ -352,14 +313,13 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task Delete_answers_true_when_only_the_store_fails()
     {
-        var c = await CampaignAsync();
-        var map = (await MapWorld.SeedAsync(pg, c)).Single();
+        var map = (await MapWorld.LibraryAsync(pg)).Single();
         _store.FailDelete = true;
 
         using (pg.Session.RunAsUser(OwnerId))
-            (await Service().DeleteAsync(c, map.Id, Ct)).Should().BeTrue();
+            (await Service().DeleteAsync(OwnerId, map.Id, Ct)).Should().BeTrue();
 
-        (await MapWorld.RowsAsync(pg, c)).Should().BeEmpty();
+        (await MapWorld.LibraryRowsAsync(pg)).Should().BeEmpty();
         _log.Lines.Should().ContainSingle().Which.Should()
             .NotContain(map.ImageKey.ToString("N")).And.NotContain(map.ImageKey.ToString());
     }
@@ -367,18 +327,20 @@ public sealed class MapServiceTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task A_refused_delete_leaves_the_store_alone()
     {
-        var c = await CampaignAsync();
-        var map = (await MapWorld.SeedAsync(pg, c, shown: true)).Single();
+        var map = (await MapWorld.LibraryAsync(pg)).Single();
 
-        using (pg.Session.RunAsUser(PlayerId))
-            (await Service().DeleteAsync(c, map.Id, Ct)).Should().BeFalse();
+        using (pg.Session.RunAsUser(CoDmId))
+        {
+            (await Service().DeleteAsync(CoDmId, map.Id, Ct)).Should().BeFalse();
+            (await Service().DeleteAsync(OwnerId, map.Id, Ct)).Should().BeFalse();
+        }
         using (pg.Session.RunAsUser(OwnerId, readOnly: true))
         {
-            var delete = () => Service().DeleteAsync(c, map.Id, Ct);
+            var delete = () => Service().DeleteAsync(OwnerId, map.Id, Ct);
             await delete.Should().ThrowExactlyAsync<LookOnlyException>();
         }
 
-        (await MapWorld.RowsAsync(pg, c)).Should().ContainSingle();
+        (await MapWorld.LibraryRowsAsync(pg)).Should().ContainSingle();
         _store.Calls.Should().BeEmpty();
     }
 

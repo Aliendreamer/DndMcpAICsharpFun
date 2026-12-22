@@ -41,7 +41,7 @@ public sealed class MapImageCleanupWorkerTests(PostgresFixture pg) : IAsyncLifet
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private MapImageCleanupWorker Worker(HookedDbFactory? rows = null, TimeSpan? startDelay = null) =>
-        new(_store, new MapRepository(rows ?? new HookedDbFactory(new TestDb(pg), _ => { }), _clock), pg.Session, _clock,
+        new(_store, new MapLibraryRepository(rows ?? new HookedDbFactory(new TestDb(pg), _ => { }), _clock), pg.Session, _clock,
             NullLogger<MapImageCleanupWorker>.Instance, startDelay);
 
     private MapImageRef Stored(long campaign, double daysOld, Guid? key = null)
@@ -60,16 +60,16 @@ public sealed class MapImageCleanupWorkerTests(PostgresFixture pg) : IAsyncLifet
     [Fact]
     public async Task Removes_only_old_pictures_that_no_map_names()
     {
-        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
-        var map = (await MapWorld.SeedAsync(pg, c)).Single();
-        var named = Stored(c, 30, map.ImageKey);
-        var old = Stored(c, 8);
-        var young = Stored(c, 6);
-        var ofAGoneCampaign = Stored(c + 1000, 8);
+        // A map that no campaign uses keeps its pictures.
+        var map = (await MapWorld.LibraryAsync(pg)).Single();
+        var named = Stored(OwnerId, 30, map.ImageKey);
+        var old = Stored(OwnerId, 8);
+        var young = Stored(OwnerId, 6);
+        var ofAGoneUser = Stored(OwnerId + 1000, 8);
 
         await Worker().RunOnceAsync(Ct);
 
-        _store.Deleted.Should().BeEquivalentTo([old, ofAGoneCampaign]);
+        _store.Deleted.Should().BeEquivalentTo([old, ofAGoneUser]);
         _store.Stored.Keys.Should().BeEquivalentTo([named, young]);
     }
 

@@ -8,12 +8,16 @@ namespace DndMcpAICsharpFun.Extensions;
 
 public static class MapExtensions
 {
-    /// <summary>Campaign maps: their rows, their pictures in the store, its cleanup, and drawing (section <c>MapGeneration</c>).</summary>
+    /// <summary>
+    /// Maps: the users' libraries, the campaigns' links, the pictures in the store, its cleanup, and drawing (section
+    /// <c>MapGeneration</c>).
+    /// </summary>
     public static IServiceCollection AddDndMaps(this IServiceCollection services, IConfiguration config)
     {
         services.AddOptions<MapOptions>().Bind(config.GetSection(MapOptions.Section));
         services.AddSingleton<MapImages>();
         services.AddSingleton<IMapImageStore, S3MapImageStore>();
+        services.AddSingleton<MapLibraryRepository>();
         services.AddSingleton<MapRepository>();
         services.AddSingleton<IMapService, MapService>();
         services.AddHostedService<MapImageCleanupWorker>();

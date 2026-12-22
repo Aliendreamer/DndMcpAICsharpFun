@@ -1,41 +1,72 @@
 using System.Globalization;
+using System.Security.Claims;
 
 using Microsoft.Net.Http.Headers;
 
 namespace DndMcpAICsharpFun.Features.Maps;
 
-/// <summary>The signed-in route behind every map picture.</summary>
+/// <summary>
+/// The signed-in routes behind every map picture: a map in the caller's own library, and a map a campaign has.
+/// </summary>
 public static class MapEndpoints
 {
     public static string ImageUrl(long campaignId, long mapId, MapImageSize size) =>
         string.Create(
             CultureInfo.InvariantCulture, $"/campaigns/{campaignId}/maps/{mapId}/image?size={SizeName(size)}");
 
+    public static string LibraryImageUrl(long mapId, MapImageSize size) =>
+        string.Create(CultureInfo.InvariantCulture, $"/maps/{mapId}/image?size={SizeName(size)}");
+
     internal static WebApplication MapMapImageEndpoints(this WebApplication app)
     {
-        app.MapGet("/campaigns/{campaignId:long}/maps/{mapId:long}/image", Image)
+        app.MapGet("/maps/{mapId:long}/image", LibraryImage)
+            .RequireAuthorization().RequireRateLimiting("mapImages");
+        app.MapGet("/campaigns/{campaignId:long}/maps/{mapId:long}/image", CampaignImage)
             .RequireAuthorization().RequireRateLimiting("mapImages");
         return app;
     }
 
     private static string SizeName(MapImageSize size) => size == MapImageSize.Full ? "full" : "thumb";
 
+    private static MapImageSize? Asked(string? size) => size switch
+    {
+        null or "full" => MapImageSize.Full,
+        "thumb" => MapImageSize.Thumb,
+        _ => null,
+    };
+
     // The row is read first, as the caller: without it there is no 304 and nothing is asked of the store.
-    private static async Task<IResult> Image(
+    private static async Task<IResult> LibraryImage(
+        long mapId, string? size, HttpContext ctx, MapLibraryRepository maps, IMapImageStore store, CancellationToken ct)
+    {
+        if (Asked(size) is not { } wanted) return Results.NotFound();
+        if (!long.TryParse(
+                ctx.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, NumberStyles.None, CultureInfo.InvariantCulture,
+                out var userId))
+        {
+            return Results.NotFound();
+        }
+
+        return await maps.GetAsync(userId, mapId, ct) is { } map
+            ? await PictureAsync(new MapImageRef(map.UserId, map.ImageKey), wanted, ctx, store, ct)
+            : Results.NotFound();
+    }
+
+    private static async Task<IResult> CampaignImage(
         long campaignId, long mapId, string? size, HttpContext ctx, MapRepository maps, IMapImageStore store,
         CancellationToken ct)
     {
-        MapImageSize? asked = size switch
-        {
-            null or "full" => MapImageSize.Full,
-            "thumb" => MapImageSize.Thumb,
-            _ => null,
-        };
-        if (asked is not { } wanted) return Results.NotFound();
-        if (await maps.GetAsync(campaignId, mapId, ct) is not { } map) return Results.NotFound();
+        if (Asked(size) is not { } wanted) return Results.NotFound();
+        return await maps.GetAsync(campaignId, mapId, ct) is { } map
+            ? await PictureAsync(new MapImageRef(map.OwnerUserId, map.ImageKey), wanted, ctx, store, ct)
+            : Results.NotFound();
+    }
 
+    private static async Task<IResult> PictureAsync(
+        MapImageRef image, MapImageSize wanted, HttpContext ctx, IMapImageStore store, CancellationToken ct)
+    {
         // The pictures under a key never change.
-        var tag = new EntityTagHeaderValue($"\"{map.ImageKey:N}-{SizeName(wanted)}\"");
+        var tag = new EntityTagHeaderValue($"\"{image.ImageKey:N}-{SizeName(wanted)}\"");
         if (ctx.Request.GetTypedHeaders().IfNoneMatch.Any(t => t.Compare(tag, useStrongComparison: false)))
         {
             SetHeaders(ctx.Response, tag);
@@ -45,7 +76,7 @@ public static class MapEndpoints
         Stream? picture;
         try
         {
-            picture = await store.OpenAsync(new MapImageRef(campaignId, map.ImageKey), wanted, ct);
+            picture = await store.OpenAsync(image, wanted, ct);
         }
         catch (MapStoreUnavailableException)
         {

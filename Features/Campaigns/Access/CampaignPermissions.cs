@@ -129,7 +129,10 @@ public static class CampaignPermissions
     public static bool CanReadMap(CampaignViewer v, bool shown) =>
         v.Role is CampaignRole.Owner or CampaignRole.CoDm || (shown && (v.IsAdmin || v.Role is not null));
 
-    /// <summary>Maps are written (added, renamed, switched, deleted) by Owner and Co-DM of a live campaign.</summary>
+    /// <summary>
+    /// A campaign's maps are written (linked from the writer's own library, switched, taken out) by Owner and Co-DM of a
+    /// live campaign. The library itself belongs to one user and knows no campaign roles.
+    /// </summary>
     public static bool CanWriteMaps(CampaignViewer v, bool archived) =>
         !archived && v.Role is CampaignRole.Owner or CampaignRole.CoDm;
 

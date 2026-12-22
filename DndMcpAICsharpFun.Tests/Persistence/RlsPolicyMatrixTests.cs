@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
+using DndMcpAICsharpFun.Tests.Maps;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -365,7 +366,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         (await RunAsync(who, run)).Should().Be(expected, $"{who} {action} {kind} hidden={hidden} by {author}, archived={archived}");
     }
 
-    // ---- maps ----
+    // ---- campaign maps: the links ----
 
     public static TheoryData<MatrixViewer, CampaignAction, bool, bool> MapCases()
     {
@@ -391,20 +392,23 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
 
         Func<AppDbContext, Task<int>> run = action switch
         {
-            CampaignAction.Read => async db => await db.CampaignMaps.AnyAsync(x => x.Id == mapId, Ct) ? 1 : 0,
+            CampaignAction.Read => async db => await db.CampaignMaps.AnyAsync(x => x.MapId == mapId, Ct) ? 1 : 0,
+            // A map of the viewer's own, so that only the campaign decides.
             CampaignAction.Create => async db =>
             {
+                var own = MapWorld.NewRow(me);
+                db.LibraryMaps.Add(own);
+                await db.SaveChangesAsync(Ct);
                 db.CampaignMaps.Add(new CampaignMap
                 {
-                    CampaignId = c, Name = "New", ImageKey = Guid.NewGuid(), Source = MapSource.Uploaded,
-                    ShownToPlayers = shown, CreatedByUserId = me, CreatedAt = now, UpdatedAt = now,
+                    CampaignId = c, MapId = own.Id, ShownToPlayers = shown, AddedByUserId = me, AddedAt = now, UpdatedAt = now,
                 });
                 return await db.SaveChangesAsync(Ct);
             }
             ,
-            CampaignAction.Change => db => db.CampaignMaps.Where(x => x.Id == mapId)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "Renamed"), Ct),
-            _ => db => db.CampaignMaps.Where(x => x.Id == mapId).ExecuteDeleteAsync(Ct),
+            CampaignAction.Change => db => db.CampaignMaps.Where(x => x.MapId == mapId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ShownToPlayers, shown), Ct),
+            _ => db => db.CampaignMaps.Where(x => x.MapId == mapId).ExecuteDeleteAsync(Ct),
         };
 
         var v = ViewerOf(who);
@@ -415,21 +419,71 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         (await RunAsync(who, run)).Should().Be(expected, $"{who} {action} map shown={shown}, archived={archived}");
     }
 
-    [Fact]
-    public async Task A_map_cannot_be_added_in_another_users_name()
+    [Theory]
+    [InlineData(MatrixViewer.Owner)]
+    [InlineData(MatrixViewer.CoDm)]
+    public async Task A_link_needs_an_own_map_and_an_own_name(MatrixViewer who)
     {
-        var c = CampaignOf(MatrixViewer.Owner, false);
+        var c = CampaignOf(who, false);
         var now = Now;
+        var theirs = (await MapWorld.LibraryAsync(pg, PlayerId)).Single().Id;
+        var mine = (await MapWorld.LibraryAsync(pg, UserOf(who))).Single().Id;
 
-        (await RunAsync(MatrixViewer.CoDm, async db =>
+        Func<long, long, Func<AppDbContext, Task<int>>> link = (map, by) => async db =>
         {
-            db.CampaignMaps.Add(new CampaignMap
-            {
-                CampaignId = c, Name = "New", ImageKey = Guid.NewGuid(), CreatedByUserId = OwnerId,
-                CreatedAt = now, UpdatedAt = now,
-            });
+            db.CampaignMaps.Add(new CampaignMap { CampaignId = c, MapId = map, AddedByUserId = by, AddedAt = now, UpdatedAt = now });
             return await db.SaveChangesAsync(Ct);
-        })).Should().BeFalse();
+        };
+
+        (await RunAsync(who, link(theirs, UserOf(who)))).Should().BeFalse("the map is another user's");
+        (await RunAsync(who, link(mine, PlayerId))).Should().BeFalse("the adder is the caller");
+        (await RunAsync(who, link(mine, UserOf(who)))).Should().BeTrue();
+    }
+
+    // ---- library maps ----
+
+    public static TheoryData<MatrixViewer, CampaignAction, bool, bool> LibraryCases() => MapCases();
+
+    /// <summary>The map is the Owner's and linked to one campaign; others read it through that link only.</summary>
+    [Theory]
+    [MemberData(nameof(LibraryCases))]
+    public async Task Library_map_policy_matches_oracle(MatrixViewer who, CampaignAction action, bool shown, bool archived)
+    {
+        var c = CampaignOf(who, archived);
+        var now = Now;
+        var mapId = _world!.Maps[(c, shown)];
+        var owns = UserOf(who) == OwnerId;
+
+        Func<AppDbContext, Task<int>> run = action switch
+        {
+            CampaignAction.Read => async db => await db.LibraryMaps.AnyAsync(x => x.Id == mapId, Ct) ? 1 : 0,
+            // In the Owner's name: only the Owner may.
+            CampaignAction.Create => async db =>
+            {
+                db.LibraryMaps.Add(MapWorld.NewRow(OwnerId));
+                return await db.SaveChangesAsync(Ct);
+            }
+            ,
+            CampaignAction.Change => db => db.LibraryMaps.Where(x => x.Id == mapId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "Renamed").SetProperty(x => x.UpdatedAt, now), Ct),
+            _ => db => db.LibraryMaps.Where(x => x.Id == mapId).ExecuteDeleteAsync(Ct),
+        };
+
+        var expected = action == CampaignAction.Read
+            ? owns || CampaignPermissions.CanReadMap(ViewerOf(who), shown)
+            : owns;
+
+        (await RunAsync(who, run)).Should().Be(expected, $"{who} {action} library map shown={shown}, archived={archived}");
+    }
+
+    [Fact]
+    public async Task A_map_that_no_campaign_uses_is_read_by_its_owner_only()
+    {
+        var map = (await MapWorld.LibraryAsync(pg, OwnerId)).Single().Id;
+
+        foreach (var who in Enum.GetValues<MatrixViewer>())
+            (await RunAsync(who, async db => await db.LibraryMaps.AnyAsync(x => x.Id == map, Ct) ? 1 : 0))
+                .Should().Be(who == MatrixViewer.Owner, $"{who}");
     }
 
     // ---- moves (WITH CHECK paths), reassignment and session rows ----
@@ -546,6 +600,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         (await db.Heroes.CountAsync(Ct)).Should().Be(0);
         (await db.Notes.CountAsync(Ct)).Should().Be(0);
         (await db.CampaignMaps.CountAsync(Ct)).Should().Be(0);
+        (await db.LibraryMaps.CountAsync(Ct)).Should().Be(0);
         (await db.Heroes.ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "x"), Ct)).Should().Be(0);
         (await db.Heroes.Where(x => x.Id == hero).ExecuteDeleteAsync(Ct)).Should().Be(0);
         db.Heroes.Add(new Hero(0, p, "Ghost", Now) { UserId = OwnerId });
@@ -658,12 +713,14 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
 
                 foreach (var shown in new[] { false, true })
                 {
-                    var map = new CampaignMap
+                    var map = MapWorld.NewRow(OwnerId);
+                    db.LibraryMaps.Add(map);
+                    await db.SaveChangesAsync(Ct);
+                    db.CampaignMaps.Add(new CampaignMap
                     {
-                        CampaignId = c, Name = "Map", ImageKey = Guid.NewGuid(), ShownToPlayers = shown,
-                        CreatedByUserId = OwnerId, CreatedAt = now, UpdatedAt = now,
-                    };
-                    db.CampaignMaps.Add(map);
+                        CampaignId = c, MapId = map.Id, ShownToPlayers = shown, AddedByUserId = OwnerId,
+                        AddedAt = now, UpdatedAt = now,
+                    });
                     await db.SaveChangesAsync(Ct);
                     world.Maps[(c, shown)] = map.Id;
                 }

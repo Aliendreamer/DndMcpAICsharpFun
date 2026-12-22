@@ -86,6 +86,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         db.McpApiKeys.Add(new McpApiKey { UserId = userId, Name = "k", KeyHash = $"hash-{userId}", Prefix = "dndmcp_", CreatedAt = _clock.GetUtcNow() });
         db.BookReadingPositions.Add(new BookReadingPosition { UserId = userId, BookKey = "phb", PdfPage = 3, UpdatedAt = now });
         db.SavedEncounters.Add(new global::DndMcpAICsharpFun.Features.Encounters.SavedEncounter { UserId = userId, Name = "Ambush", CreatedAt = now, UpdatedAt = now });
+        db.LibraryMaps.Add(Maps.MapWorld.NewRow(userId));
         await db.SaveChangesAsync(Ct);
     }
 
@@ -114,6 +115,7 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
         await db.BookReadingPositions.CountAsync(x => x.UserId == userId),
         await db.CampaignMembers.CountAsync(x => x.UserId == userId),
         await db.SavedEncounters.CountAsync(x => x.UserId == userId),
+        await db.LibraryMaps.CountAsync(x => x.UserId == userId),
     ];
 
     [Fact]
@@ -514,6 +516,32 @@ public sealed class UserPurgeServiceTests(PostgresFixture pg) : IAsyncLifetime
             Msg(deleted, CampaignPart.Deleted),
         ]);
         live.Invites.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Purge_removes_the_users_maps_from_other_campaigns_and_tells_them()
+    {
+        var (service, live) = ServiceWithLive();
+        var purged = await SeedDeletedUser("kc-a", _clock.GetUtcNow().AddDays(-1));
+        var other = await _repo.CreateLinkedAsync("kc-o", "olga", null, Ct);
+        // The user left this campaign while it was archived, or was never in it: only the map ties them to it.
+        var uses = await SeedCampaign(other);
+        var without = await SeedCampaign(other);
+        await using (var db = pg.NewContext())
+        {
+            var theirs = db.LibraryMaps.Add(Maps.MapWorld.NewRow(purged)).Entity;
+            var kept = db.LibraryMaps.Add(Maps.MapWorld.NewRow(other)).Entity;
+            await db.SaveChangesAsync(Ct);
+            await Maps.MapWorld.LinkAsync(pg, uses, theirs.Id, addedBy: purged);
+            await Maps.MapWorld.LinkAsync(pg, without, kept.Id, addedBy: other);
+        }
+
+        (await service.PurgeAsync(purged, Ct)).Should().BeTrue();
+
+        await using var after = pg.NewContext();
+        (await after.LibraryMaps.Select(m => m.UserId).ToListAsync(Ct)).Should().Equal(other);
+        (await after.CampaignMaps.Select(l => l.CampaignId).ToListAsync(Ct)).Should().Equal(without);
+        live.Campaigns.Should().Equal(Msg(uses, CampaignPart.Maps));
     }
 
     [Fact]

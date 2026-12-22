@@ -6,8 +6,8 @@ public enum MapImageSize
     Thumb,
 }
 
-/// <summary>The two stored pictures of one map.</summary>
-public readonly record struct MapImageRef(long CampaignId, Guid ImageKey);
+/// <summary>The two stored pictures of one map, under its owner's id.</summary>
+public readonly record struct MapImageRef(long UserId, Guid ImageKey);
 
 public sealed record StoredMapImage(MapImageRef Ref, DateTimeOffset StoredAt);
 
