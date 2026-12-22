@@ -11,7 +11,10 @@ public static class CompanionToolRegistration
         services.AddScoped<LevelUpTool>();
         services.AddScoped<BuildRecommendationTool>();
         services.AddScoped<BuildCritiqueTool>();
+        services.AddScoped<RateEncounterTool>();
+        services.AddScoped<BuildEncounterTool>();
         services.AddScoped<CraftingTool>();
+        services.AddScoped<SessionPrepTool>();
         return services;
     }
 }

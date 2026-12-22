@@ -1,7 +1,6 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Chat.Tools;
 using DndMcpAICsharpFun.Features.Downtime;
-using DndMcpAICsharpFun.Features.Encounters;
 
 using Microsoft.Extensions.AI;
 
@@ -15,7 +14,8 @@ namespace DndMcpAICsharpFun.Features.Chat;
 public sealed class CompanionToolset(
     CharacterFeatureTool characterFeatureTool,
     MulticlassTool multiclassTool,
-    EncounterDesignService encounterService,
+    RateEncounterTool rateEncounterTool,
+    BuildEncounterTool buildEncounterTool,
     LevelUpTool levelUpTool,
     BuildRecommendationTool buildRecommendationTool,
     BuildCritiqueTool buildCritiqueTool,
@@ -23,8 +23,7 @@ public sealed class CompanionToolset(
     DndMcpAICsharpFun.Features.Rules.RulesAdjudicationService rulesAdjudicationService,
     DowntimeService downtimeService,
     DndMcpAICsharpFun.Features.Npc.NpcGenerationService npcGenerationService,
-    DndMcpAICsharpFun.Features.SessionPrep.SessionPrepService sessionPrepService,
-    ToolEditions editions,
+    SessionPrepTool sessionPrepTool,
     CraftingTool craftingTool)
     : DndMcpAICsharpFun.Features.Mcp.ICompanionTools
 {
@@ -59,44 +58,9 @@ public sealed class CompanionToolset(
 
         toolList.Add(multiclassTool.Create(ctx));
 
-        toolList.Add(AIFunctionFactory.Create(
-            async (MonsterQuantity[] monsters, long? campaignId = null, int[]? partyLevels = null,
-                CancellationToken toolCt = default) =>
-                await encounterService.RateForUserAsync(
-                    uid, campaignId, partyLevels, monsters,
-                    await editions.ForAsync(ctx, campaignId), toolCt),
-            name: "rate_encounter",
-            description: "Rate a combat encounter's difficulty (Trivial/Easy/Medium/Hard/Deadly) " +
-                "for the signed-in user's party. The party comes from a campaign the user runs or plays in " +
-                "(campaignId) or an explicit partyLevels list (one level per party member); " +
-                "partyLevels overrides campaignId when supplied. " +
-                "monsters is a list of {name, quantity} pairs — name is an entity id or free-text " +
-                "name to look up, quantity is how many of it (e.g. eight goblins is one pair " +
-                "{name:\"goblin\", quantity:8})."));
+        toolList.Add(rateEncounterTool.Create(ctx));
 
-        toolList.Add(AIFunctionFactory.Create(
-            async (string difficulty, long? campaignId = null, string? theme = null,
-                double? maxCr = null, double? minCr = null, CancellationToken toolCt = default) =>
-            {
-                var built = await encounterService.BuildForUserAsync(
-                    uid, campaignId, partyLevels: null, ToolDifficulty.Parse(difficulty),
-                    await editions.ForAsync(ctx, campaignId),
-                    theme, crLte: maxCr, crGte: minCr, toolCt);
-                var a = built.Assessment;
-                return new BuiltEncounterView(
-                    a.Difficulty, a.TotalMonsterXp, a.AdjustedXp, built.FullyMatched, built.Note,
-                    built.PartyLevels, MonsterGrouping.Group(a.Monsters));
-            },
-            name: "build_encounter",
-            description: "Build a combat encounter for a target difficulty " +
-                "(Trivial/Easy/Medium/Hard/Deadly) and optional theme, for the signed-in user's " +
-                "party (from campaignId, a campaign the user runs or plays in). Builds swarms — a strong anchor plus " +
-                "multiples of cheaper monsters — returned grouped as {monster, count} (e.g. one " +
-                "hobgoblin leading eight goblins). Rated by the same math as rate_encounter, so a " +
-                "built encounter and a subsequent rate_encounter call agree on its difficulty. " +
-                "Optional maxCr/minCr constrain the candidate " +
-                "monsters' CR range; when omitted, a sensible CR ceiling/floor is derived from the " +
-                "target difficulty band."));
+        toolList.Add(buildEncounterTool.Create(ctx));
 
         toolList.Add(levelUpTool.Create(ctx));
 
@@ -194,24 +158,7 @@ public sealed class CompanionToolset(
                 "and cite each; never invent world lore. Not tied to any " +
                 "campaign or character."));
 
-        toolList.Add(AIFunctionFactory.Create(
-            async (long campaignId, string theme, string npcArchetype, string? difficulty = null,
-                CancellationToken toolCt = default) =>
-                await sessionPrepService.PrepForUserAsync(
-                    uid, campaignId, theme, ToolDifficulty.Parse(difficulty), npcArchetype,
-                    await editions.ForAsync(ctx, campaignId), toolCt),
-            name: "prep_session",
-            description: "Prep a game session for a campaign the user runs as DM or co-DM (campaignId). Pass a " +
-                "theme (e.g. 'Sharn intrigue'), an optional difficulty (Trivial/Easy/Medium/Hard/Deadly), " +
-                "and the NPC stat-block archetype you pick to fit the theme (e.g. Spy, Guard, Cult Fanatic). " +
-                "Returns a cohesive packet: an encounter built for the campaign's party, a grounded NPC, and " +
-                "setting lore hooks scoped to the campaign's world. The encounter is a party-appropriate " +
-                "baseline (built for the party's power level, not filtered by the narrative theme) — RE-SKIN " +
-                "it in your session outline to fit the theme (reflavor the monsters' names/descriptions), " +
-                "but keep their real stat blocks. Compose a session outline STRICTLY from " +
-                "the returned pieces — cite the encounter's monsters, the NPC's real stat block, and the " +
-                "lore hooks; if the NPC archetype isn't in the corpus (npc.archetypeInCorpus false), re-pick " +
-                "from npc.availableArchetypes. Never invent stat numbers or world lore."));
+        toolList.Add(sessionPrepTool.Create(ctx));
 
         return toolList;
     }
