@@ -43,7 +43,7 @@ else if (_model?.Hero is null)
 }
 else
 {
-    var sheet = EditMode ? _editSheet : (_model.ViewingSnapshot?.Sheet ?? _model.Hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
+    var sheet = EditMode ? EditSheet : (_model.ViewingSnapshot?.Sheet ?? _model.Hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
     var readOnly = !EditMode;
     <div class="hero-detail">
         <Breadcrumbs Items="Crumbs()" />
@@ -103,15 +103,15 @@ else
         <div class="hero-toolbar">
             @if (EditMode)
             {
-                @if (!_showSavePrompt)
+                @if (!_model.Editor.PromptOpen)
                 {
-                    <button type="button" class="btn-primary" @onclick="ShowSavePrompt">Save Character</button>
+                    <button type="button" class="btn-primary" @onclick="_model.Editor.ShowPrompt">Save Character</button>
                     <button type="button" @onclick="CancelEdit">Cancel</button>
                 }
             }
             else if (_model.CanEdit)
             {
-                <button type="button" disabled="@_enteringEdit" @onclick="OpenEdit">@(_enteringEdit ? "Loading…" : "Edit")</button>
+                <button type="button" disabled="@_model.Editor.Opening" @onclick="OpenEdit">@(_model.Editor.Opening ? "Loading…" : "Edit")</button>
                 @if (OwnerButtons && !_confirmDelete)
                 {
                     <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="StartDelete">Delete hero</button>
@@ -150,21 +150,21 @@ else
         {
             <p class="error" role="alert">@_model.LiveError</p>
         }
-        @if (EditMode && _showSavePrompt)
+        @if (EditMode && _model.Editor.PromptOpen)
         {
             <div class="save-prompt">
-                <label>Session # <span class="num-field"><input type="number" @bind="_sessionNumber" /><NumberArrows /></span></label>
-                <label>Label <input @bind="_sessionLabel" placeholder="e.g. After Session 3" /></label>
-                @if (!string.IsNullOrEmpty(_saveError)) { <p class="error">@_saveError</p> }
+                <label>Session # <span class="num-field"><input type="number" @bind="_model.Editor.SessionNumber" /><NumberArrows /></span></label>
+                <label>Label <input @bind="_model.Editor.SessionLabel" placeholder="e.g. After Session 3" /></label>
+                @if (!string.IsNullOrEmpty(_model.SaveError)) { <p class="error">@_model.SaveError</p> }
                 <div class="save-prompt-buttons">
                     <button type="button" disabled="@_model.Saving" @onclick="ConfirmSaveAsync">Save Snapshot</button>
-                    <button type="button" @onclick="HideSavePrompt">Cancel</button>
+                    <button type="button" @onclick="_model.Editor.HidePrompt">Cancel</button>
                 </div>
             </div>
         }
-        @if (EditMode && !_showSavePrompt && !string.IsNullOrEmpty(_saveError))
+        @if (EditMode && !_model.Editor.PromptOpen && !string.IsNullOrEmpty(_model.SaveError))
         {
-            <p class="error" role="alert">@_saveError</p>
+            <p class="error" role="alert">@_model.SaveError</p>
         }
         @if (_confirmDelete)
         {
@@ -216,24 +216,24 @@ else
                 else
                 {
                     <div class="edit-grid">
-                        @if (Managed)
+                        @if (_model.Editor.Managed)
                         {
-                            <div class="slot-box"><span class="muted">Race</span><b class="data">@_editSheet.Race</b></div>
+                            <div class="slot-box"><span class="muted">Race</span><b class="data">@EditSheet.Race</b></div>
                         }
                         else
                         {
-                            <label>Race <input @bind="_editSheet.Race" /></label>
+                            <label>Race <input @bind="EditSheet.Race" /></label>
                         }
-                        @if (_editSheet.LevelHistory.Count > 0)
+                        @if (EditSheet.LevelHistory.Count > 0)
                         {
                             <div class="class-rows">
                                 <b>Classes</b>
-                                <span>@string.Join(" / ", _editSheet.Classes.Select(c =>
+                                <span>@string.Join(" / ", EditSheet.Classes.Select(c =>
                                     string.IsNullOrEmpty(c.Subclass) ? $"{c.Class} {c.Level}" : $"{c.Class} {c.Level} ({c.Subclass})"))</span>
                                 <span class="muted">Change classes on the Level up tab.</span>
                                 <span class="derived-readout">
-                                    <b>Total level:</b> @_editSheet.Level &nbsp;
-                                    <b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(_editSheet.Level)
+                                    <b>Total level:</b> @EditSheet.Level &nbsp;
+                                    <b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(EditSheet.Level)
                                 </span>
                             </div>
                         }
@@ -241,53 +241,53 @@ else
                         {
                         <div class="class-rows">
                             <b>Classes</b>
-                            @for (int i = 0; i < _editSheet.Classes.Count; i++)
+                            @for (int i = 0; i < EditSheet.Classes.Count; i++)
                             {
                                 var idx = i;
                                 <div class="class-edit-row">
-                                    <select aria-label="@($"Class {idx + 1}")" @bind="_editSheet.Classes[idx].Class">
+                                    <select aria-label="@($"Class {idx + 1}")" @bind="EditSheet.Classes[idx].Class">
                                         @foreach (var cls in MulticlassRules.KnownClassesFor(_model.Edition))
                                         {
                                             <option value="@cls">@cls</option>
                                         }
                                     </select>
-                                    <span class="num-field"><input type="number" min="1" aria-label="@($"Level of class {idx + 1}")" @bind="_editSheet.Classes[idx].Level" /><NumberArrows /></span>
-                                    <input placeholder="Subclass" aria-label="@($"Subclass of class {idx + 1}")" @bind="_editSheet.Classes[idx].Subclass" />
-                                    <button type="button" @onclick="() => RemoveClass(idx)">Remove</button>
+                                    <span class="num-field"><input type="number" min="1" aria-label="@($"Level of class {idx + 1}")" @bind="EditSheet.Classes[idx].Level" /><NumberArrows /></span>
+                                    <input placeholder="Subclass" aria-label="@($"Subclass of class {idx + 1}")" @bind="EditSheet.Classes[idx].Subclass" />
+                                    <button type="button" @onclick="() => _model.Editor.RemoveClass(idx)">Remove</button>
                                     @if (idx > 0)
                                     {
-                                        var check = MulticlassRules.CanMulticlassInto(_editSheet.Classes[idx].Class, _editSheet, _rules);
+                                        var check = MulticlassRules.CanMulticlassInto(EditSheet.Classes[idx].Class, EditSheet, _model.Editor.Rules);
                                         <span class="advisory @(check.Allowed ? "advisory-ok" : "advisory-warn")">
                                             @(check.Allowed ? "✓ multiclass allowed" : $"⚠ {check.Reason}")
                                         </span>
-                                        var profs = _rules(_editSheet.Classes[idx].Class) is { } rule ? MulticlassRules.Proficiencies(rule) : [];
+                                        var profs = _model.Editor.Rules(EditSheet.Classes[idx].Class) is { } rule ? MulticlassRules.Proficiencies(rule) : [];
                                         <span class="advisory advisory-prof">
                                             @(profs.Count == 0 ? "" : $"grants: {string.Join(", ", profs)}")
                                         </span>
                                     }
                                 </div>
                             }
-                            <button type="button" @onclick="AddClass">+ Add class</button>
+                            <button type="button" @onclick="_model.AddClass">+ Add class</button>
                             <span class="derived-readout">
-                                <b>Total level:</b> @_editSheet.Level &nbsp;
-                                <b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(_editSheet.Level)
+                                <b>Total level:</b> @EditSheet.Level &nbsp;
+                                <b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(EditSheet.Level)
                             </span>
                         </div>
                         }
-                        @if (Managed)
+                        @if (_model.Editor.Managed)
                         {
-                            <div class="slot-box"><span class="muted">Background</span><b class="data">@_editSheet.Background</b></div>
+                            <div class="slot-box"><span class="muted">Background</span><b class="data">@EditSheet.Background</b></div>
                         }
                         else
                         {
-                            <label>Background <input @bind="_editSheet.Background" /></label>
+                            <label>Background <input @bind="EditSheet.Background" /></label>
                         }
                         <label>Alignment
-                            <select @bind="_editSheet.Alignment">
+                            <select @bind="EditSheet.Alignment">
                                 <option value="">Choose…</option>
-                                @if (_editSheet.Alignment.Length > 0 && DndMcpAICsharpFun.Domain.Alignments.Normalize(_editSheet.Alignment) is null)
+                                @if (EditSheet.Alignment.Length > 0 && DndMcpAICsharpFun.Domain.Alignments.Normalize(EditSheet.Alignment) is null)
                                 {
-                                    <option value="@_editSheet.Alignment">@_editSheet.Alignment</option>
+                                    <option value="@EditSheet.Alignment">@EditSheet.Alignment</option>
                                 }
                                 @foreach (var a in DndMcpAICsharpFun.Domain.Alignments.All)
                                 {
@@ -295,13 +295,13 @@ else
                                 }
                             </select>
                         </label>
-                        @if (Managed)
+                        @if (_model.Editor.Managed)
                         {
-                            <div class="slot-box"><span class="muted">XP<InfoTip Label="XP" Text="@Breakdown.Xp(_editSheet)" /></span><b class="data">@_editSheet.ExperiencePoints</b></div>
+                            <div class="slot-box"><span class="muted">XP<InfoTip Label="XP" Text="@Breakdown.Xp(EditSheet)" /></span><b class="data">@EditSheet.ExperiencePoints</b></div>
                         }
                         else
                         {
-                            <label>XP <span class="num-field"><input type="number" @bind="_editSheet.ExperiencePoints" /><NumberArrows /></span></label>
+                            <label>XP <span class="num-field"><input type="number" @bind="EditSheet.ExperiencePoints" /><NumberArrows /></span></label>
                         }
                     </div>
                 }
@@ -347,13 +347,13 @@ else
                 }
                 else
                 {
-                    @if (Managed)
+                    @if (_model.Editor.Managed)
                     {
                         <div class="ability-grid">
-                            @foreach (var (ab, val) in new[] { ("STR", _editSheet.Strength), ("DEX", _editSheet.Dexterity), ("CON", _editSheet.Constitution), ("INT", _editSheet.Intelligence), ("WIS", _editSheet.Wisdom), ("CHA", _editSheet.Charisma) })
+                            @foreach (var (ab, val) in new[] { ("STR", EditSheet.Strength), ("DEX", EditSheet.Dexterity), ("CON", EditSheet.Constitution), ("INT", EditSheet.Intelligence), ("WIS", EditSheet.Wisdom), ("CHA", EditSheet.Charisma) })
                             {
                                 <div class="ability-block">
-                                    <span class="ability-label">@ab<InfoTip Label="@($"{ab} {val}")" Text="@Breakdown.AbilityScore(_editSheet, ab)" /></span>
+                                    <span class="ability-label">@ab<InfoTip Label="@($"{ab} {val}")" Text="@Breakdown.AbilityScore(EditSheet, ab)" /></span>
                                     <span class="ability-score">@val</span>
                                     <span class="ability-mod">@CharacterSheet.ModifierStr(val)</span>
                                 </div>
@@ -363,12 +363,12 @@ else
                     else
                     {
                     <div class="ability-grid">
-                        <label>STR <span class="num-field"><input type="number" @bind="_editSheet.Strength" /><NumberArrows /></span></label>
-                        <label>DEX <span class="num-field"><input type="number" @bind="_editSheet.Dexterity" /><NumberArrows /></span></label>
-                        <label>CON <span class="num-field"><input type="number" @bind="_editSheet.Constitution" /><NumberArrows /></span></label>
-                        <label>INT <span class="num-field"><input type="number" @bind="_editSheet.Intelligence" /><NumberArrows /></span></label>
-                        <label>WIS <span class="num-field"><input type="number" @bind="_editSheet.Wisdom" /><NumberArrows /></span></label>
-                        <label>CHA <span class="num-field"><input type="number" @bind="_editSheet.Charisma" /><NumberArrows /></span></label>
+                        <label>STR <span class="num-field"><input type="number" @bind="EditSheet.Strength" /><NumberArrows /></span></label>
+                        <label>DEX <span class="num-field"><input type="number" @bind="EditSheet.Dexterity" /><NumberArrows /></span></label>
+                        <label>CON <span class="num-field"><input type="number" @bind="EditSheet.Constitution" /><NumberArrows /></span></label>
+                        <label>INT <span class="num-field"><input type="number" @bind="EditSheet.Intelligence" /><NumberArrows /></span></label>
+                        <label>WIS <span class="num-field"><input type="number" @bind="EditSheet.Wisdom" /><NumberArrows /></span></label>
+                        <label>CHA <span class="num-field"><input type="number" @bind="EditSheet.Charisma" /><NumberArrows /></span></label>
                     </div>
                     }
                 }
@@ -390,48 +390,48 @@ else
                 else
                 {
                     <div class="edit-grid">
-                        @if (Managed)
+                        @if (_model.Editor.Managed)
                         {
-                            <div class="slot-box"><span class="muted">Max HP<InfoTip Label="@($"Max HP {_editSheet.MaxHitPoints}")" Text="@Breakdown.MaxHp(_editSheet)" /></span><b class="data">@_editSheet.MaxHitPoints</b></div>
+                            <div class="slot-box"><span class="muted">Max HP<InfoTip Label="@($"Max HP {EditSheet.MaxHitPoints}")" Text="@Breakdown.MaxHp(EditSheet)" /></span><b class="data">@EditSheet.MaxHitPoints</b></div>
                         }
                         else
                         {
-                            <label>Max HP <span class="num-field"><input type="number" @bind="_editSheet.MaxHitPoints" /><NumberArrows /></span></label>
+                            <label>Max HP <span class="num-field"><input type="number" @bind="EditSheet.MaxHitPoints" /><NumberArrows /></span></label>
                         }
-                        <label>Current HP <span class="num-field"><input type="number" @bind="_editSheet.CurrentHitPoints" /><NumberArrows /></span></label>
-                        @if (BasicsManaged)
+                        <label>Current HP <span class="num-field"><input type="number" @bind="EditSheet.CurrentHitPoints" /><NumberArrows /></span></label>
+                        @if (_model.Editor.BasicsManaged)
                         {
-                            <div class="slot-box"><span class="muted">AC<InfoTip Label="@($"AC {CurrentAc}")" Text="@Breakdown.ArmorClassText(_editSheet)" /></span><b class="data">@CurrentAc</b></div>
+                            <div class="slot-box"><span class="muted">AC<InfoTip Label="@($"AC {_model.Editor.CurrentAc}")" Text="@Breakdown.ArmorClassText(EditSheet)" /></span><b class="data">@_model.Editor.CurrentAc</b></div>
                         }
                         else
                         {
-                            <label>AC <span class="num-field"><input type="number" @bind="_editSheet.ArmorClass" /><NumberArrows /></span></label>
+                            <label>AC <span class="num-field"><input type="number" @bind="EditSheet.ArmorClass" /><NumberArrows /></span></label>
                         }
                         <label>Armor
-                            <select @bind="_editSheet.WornArmor.ArmorName">
+                            <select @bind="EditSheet.WornArmor.ArmorName">
                                 <option value="">None</option>
-                                @foreach (var name in BasicsManaged ? Breakdown.ArmorOptions(_editSheet.Equipment, _editSheet.WornArmor.ArmorName) : ArmorCatalog.Names)
+                                @foreach (var name in _model.Editor.ArmorNames)
                                 {
                                     <option value="@name">@name</option>
                                 }
                             </select>
                         </label>
-                        <label class="checkbox-label">Shield <input type="checkbox" disabled="@(BasicsManaged && !_editSheet.WornArmor.Shield && !Breakdown.HasShield(_editSheet.Equipment))" @bind="_editSheet.WornArmor.Shield" /></label>
-                        @if (!BasicsManaged)
+                        <label class="checkbox-label">Shield <input type="checkbox" disabled="@(_model.Editor.ShieldLocked)" @bind="EditSheet.WornArmor.Shield" /></label>
+                        @if (!_model.Editor.BasicsManaged)
                         {
-                            <label>Armor Magic Bonus <span class="num-field"><input type="number" @bind="_editSheet.WornArmor.MagicBonus" /><NumberArrows /></span></label>
+                            <label>Armor Magic Bonus <span class="num-field"><input type="number" @bind="EditSheet.WornArmor.MagicBonus" /><NumberArrows /></span></label>
                         }
-                        @if (BasicsManaged)
+                        @if (_model.Editor.BasicsManaged)
                         {
-                            <div class="slot-box"><span class="muted">Speed<InfoTip Label="@($"speed {_editSheet.Speed} ft")" Text="@Breakdown.SpeedText(_editSheet)" /></span><b class="data">@_editSheet.Speed ft</b></div>
-                            <div class="slot-box"><span class="muted">Initiative<InfoTip Label="@($"initiative {CharacterSheet.ModifierStr(_editSheet.Dexterity)}")" Text="@Breakdown.InitiativeText(_editSheet)" /></span><b class="data">@CharacterSheet.ModifierStr(_editSheet.Dexterity)</b></div>
+                            <div class="slot-box"><span class="muted">Speed<InfoTip Label="@($"speed {EditSheet.Speed} ft")" Text="@Breakdown.SpeedText(EditSheet)" /></span><b class="data">@EditSheet.Speed ft</b></div>
+                            <div class="slot-box"><span class="muted">Initiative<InfoTip Label="@($"initiative {CharacterSheet.ModifierStr(EditSheet.Dexterity)}")" Text="@Breakdown.InitiativeText(EditSheet)" /></span><b class="data">@CharacterSheet.ModifierStr(EditSheet.Dexterity)</b></div>
                         }
                         else
                         {
-                            <label>Speed <span class="num-field"><input type="number" @bind="_editSheet.Speed" /><NumberArrows /></span></label>
-                            <label>Initiative <span class="num-field"><input type="number" @bind="_editSheet.Initiative" /><NumberArrows /></span></label>
+                            <label>Speed <span class="num-field"><input type="number" @bind="EditSheet.Speed" /><NumberArrows /></span></label>
+                            <label>Initiative <span class="num-field"><input type="number" @bind="EditSheet.Initiative" /><NumberArrows /></span></label>
                         }
-                        <span class="prof-bonus-readout"><b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(_editSheet.Level) (auto, from level)</span>
+                        <span class="prof-bonus-readout"><b>Prof. Bonus:</b> +@CharacterSheet.ProficiencyBonusForLevel(EditSheet.Level) (auto, from level)</span>
                     </div>
                 }
             </div>
@@ -464,38 +464,38 @@ else
                     }
                     else
                     {
-                        @if (Managed)
+                        @if (_model.Editor.Managed)
                         {
                             <div class="slot-grid">
-                                <div class="slot-box"><span class="muted">Casting ability<InfoTip Label="casting ability" Text="Set by the class that casts the spells." /></span><b class="slot-word">@_editSheet.SpellcastingAbility</b></div>
-                                <div class="slot-box"><span class="muted">Save DC<InfoTip Label="@($"Save DC {_editSheet.SpellSaveDC}")" Text="@Breakdown.SaveDc(_editSheet)" /></span><b class="data">@_editSheet.SpellSaveDC</b></div>
-                                <div class="slot-box"><span class="muted">Attack bonus<InfoTip Label="@($"attack bonus +{_editSheet.SpellAttackBonus}")" Text="@Breakdown.SpellAttack(_editSheet)" /></span><b class="data">+@_editSheet.SpellAttackBonus</b></div>
+                                <div class="slot-box"><span class="muted">Casting ability<InfoTip Label="casting ability" Text="Set by the class that casts the spells." /></span><b class="slot-word">@EditSheet.SpellcastingAbility</b></div>
+                                <div class="slot-box"><span class="muted">Save DC<InfoTip Label="@($"Save DC {EditSheet.SpellSaveDC}")" Text="@Breakdown.SaveDc(EditSheet)" /></span><b class="data">@EditSheet.SpellSaveDC</b></div>
+                                <div class="slot-box"><span class="muted">Attack bonus<InfoTip Label="@($"attack bonus +{EditSheet.SpellAttackBonus}")" Text="@Breakdown.SpellAttack(EditSheet)" /></span><b class="data">+@EditSheet.SpellAttackBonus</b></div>
                             </div>
                         }
                         else
                         {
                         <div class="edit-grid">
-                            <label>Casting Ability <input @bind="_editSheet.SpellcastingAbility" /></label>
-                            <label>Save DC <span class="num-field"><input type="number" @bind="_editSheet.SpellSaveDC" /><NumberArrows /></span></label>
-                            <label>Attack Bonus <span class="num-field"><input type="number" @bind="_editSheet.SpellAttackBonus" /><NumberArrows /></span></label>
+                            <label>Casting Ability <input @bind="EditSheet.SpellcastingAbility" /></label>
+                            <label>Save DC <span class="num-field"><input type="number" @bind="EditSheet.SpellSaveDC" /><NumberArrows /></span></label>
+                            <label>Attack Bonus <span class="num-field"><input type="number" @bind="EditSheet.SpellAttackBonus" /><NumberArrows /></span></label>
                         </div>
                         }
                         <div class="slot-grid">
                             @for (int i = 0; i < 9; i++)
                             {
-                                if (_editSheet.SpellSlots[i] > 0)
+                                if (EditSheet.SpellSlots[i] > 0)
                                 {
-                                    <div class="slot-box"><span class="muted">Lv @(i + 1)</span><b class="data">@_editSheet.SpellSlots[i]</b></div>
+                                    <div class="slot-box"><span class="muted">Lv @(i + 1)</span><b class="data">@EditSheet.SpellSlots[i]</b></div>
                                 }
                             }
-                            @if (_editSheet.SpellSlots.All(s => s <= 0))
+                            @if (EditSheet.SpellSlots.All(s => s <= 0))
                             {
                                 <span class="muted">No spell slots.</span>
                             }
                         </div>
-                        <p class="muted">Spell slots<InfoTip Label="spell slots" Text="@Breakdown.SpellSlots(_editSheet)" /></p>
+                        <p class="muted">Spell slots<InfoTip Label="spell slots" Text="@Breakdown.SpellSlots(EditSheet)" /></p>
                         <p><b>Spells</b></p>
-                        <SpellChips Spells="_editSheet.SpellsKnown" Groups="_spellGroups" OnOpen="_model.OpenSpellAsync" />
+                        <SpellChips Spells="EditSheet.SpellsKnown" Groups="_model.Editor.SpellGroups" OnOpen="_model.OpenSpellAsync" />
                     }
                 </div>
             }
@@ -534,9 +534,9 @@ else
                         </div>
                     }
                 }
-                else if (Managed)
+                else if (_model.Editor.Managed)
                 {
-                    @foreach (var f in _editSheet.Features)
+                    @foreach (var f in EditSheet.Features)
                     {
                         <div class="feature-item">
                             <b>@f.Name</b>
@@ -547,16 +547,16 @@ else
                 }
                 else
                 {
-                    @for (int i = 0; i < _editSheet.Features.Count; i++)
+                    @for (int i = 0; i < EditSheet.Features.Count; i++)
                     {
                         var idx = i;
                         <div class="feature-edit">
-                            <input placeholder="Feature name" aria-label="@($"Name of feature {idx + 1}")" @bind="_editSheet.Features[idx].Name" />
-                            <input placeholder="Description" aria-label="@($"Description of feature {idx + 1}")" @bind="_editSheet.Features[idx].Description" />
-                            <button type="button" class="feature-remove" title="Remove @_editSheet.Features[idx].Name" aria-label="Remove @_editSheet.Features[idx].Name" @onclick="() => _editSheet.Features.RemoveAt(idx)">×</button>
+                            <input placeholder="Feature name" aria-label="@($"Name of feature {idx + 1}")" @bind="EditSheet.Features[idx].Name" />
+                            <input placeholder="Description" aria-label="@($"Description of feature {idx + 1}")" @bind="EditSheet.Features[idx].Description" />
+                            <button type="button" class="feature-remove" title="Remove @EditSheet.Features[idx].Name" aria-label="Remove @EditSheet.Features[idx].Name" @onclick="() => EditSheet.Features.RemoveAt(idx)">×</button>
                         </div>
                     }
-                    <button type="button" @onclick="AddFeature">+ Add Feature</button>
+                    <button type="button" @onclick="_model.Editor.AddFeature">+ Add Feature</button>
                 }
             </div>
 
@@ -564,7 +564,7 @@ else
             <div class="sheet-col">
             @* Equipment *@
             <div class="sheet-section">
-                <h3>Equipment @if (AttunedCount(readOnly ? sheet : _editSheet) > 0 || !readOnly) { <span class="attune-count">Attuned @AttunedCount(readOnly ? sheet : _editSheet) / @((readOnly ? sheet : _editSheet).AttunementLimit(_model.Edition))</span> }</h3>
+                <h3>Equipment @if (AttunedCount(readOnly ? sheet : EditSheet) > 0 || !readOnly) { <span class="attune-count">Attuned @AttunedCount(readOnly ? sheet : EditSheet) / @((readOnly ? sheet : EditSheet).AttunementLimit(_model.Edition))</span> }</h3>
                 @if (readOnly)
                 {
                     @if (sheet.Equipment.Count == 0)
@@ -578,11 +578,11 @@ else
                 }
                 else
                 {
-                    <EquipmentPicker Values="_editSheet.Equipment" Catalog="_catalog" AttunedItems="_editSheet.AttunedItems"
-                                     OnToggleAttune="ToggleAttuneAsync" OnChanged="StateHasChanged" />
-                    @if (_attuneError.Length > 0)
+                    <EquipmentPicker Values="EditSheet.Equipment" Catalog="_model.Editor.Catalog" AttunedItems="EditSheet.AttunedItems"
+                                     OnToggleAttune="_model.ToggleAttuneAsync" OnChanged="StateHasChanged" />
+                    @if (_model.Editor.AttuneError.Length > 0)
                     {
-                        <p class="attune-error" role="alert">@_attuneError</p>
+                        <p class="attune-error" role="alert">@_model.Editor.AttuneError</p>
                     }
                 }
             </div>
@@ -715,34 +715,7 @@ else
 
     // Read by the markup only once the model is there.
     private bool EditMode => _model.Editing;
-    private CharacterSheet _editSheet = new();
-    private bool _showSavePrompt;
-    private int _sessionNumber;
-    private string _sessionLabel = "";
-    private string _saveError = "";
-
-    // Spells the hero's classes can take (edit mode).
-    private IReadOnlyList<DndMcpAICsharpFun.Features.LevelUp.SpellOptionGroup> _spellGroups = [];
-
-    // Cantrips and each spell level the hero has a slot for, per class of the sheet; sorted by name.
-    private async Task<IReadOnlyList<DndMcpAICsharpFun.Features.LevelUp.SpellOptionGroup>> LoadSpellGroupsAsync(CharacterSheet sheet)
-    {
-        var classes = sheet.Classes.Select(c => c.Class).Where(c => !string.IsNullOrWhiteSpace(c))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var groups = new List<DndMcpAICsharpFun.Features.LevelUp.SpellOptionGroup>();
-        for (var level = 0; level <= 9; level++)
-        {
-            if (level > 0 && sheet.SpellSlots[level - 1] <= 0) continue;
-            var lists = await Task.WhenAll(classes.Select(c => ClassData.OptionsAsync(
-                level == 0 ? DndMcpAICsharpFun.Features.LevelUp.ChoiceListKind.Cantrip : DndMcpAICsharpFun.Features.LevelUp.ChoiceListKind.Spell,
-                c, level, _model.Edition, CancellationToken.None)));
-            var names = lists.SelectMany(l => l).Select(o => o.Name).Distinct(StringComparer.OrdinalIgnoreCase)
-                .Order(StringComparer.OrdinalIgnoreCase).ToList();
-            if (names.Count > 0)
-                groups.Add(new(level == 0 ? "Cantrips" : $"Level {level}", names));
-        }
-        return groups;
-    }
+    private CharacterSheet EditSheet => _model.Editor.Sheet;
 
     // The proficiency card's tabs: one list each.
     private static readonly string[] _profTabs = ["Skills", "Armor", "Weapons", "Tools", "Languages"];
@@ -759,18 +732,13 @@ else
 
     private IReadOnlyList<string> ProfOptions(string tab) => tab switch
     {
-        "Armor" => _armorOptions,
-        "Weapons" => _weaponOptions,
-        "Tools" => _toolOptions,
-        "Languages" => LanguageCat.Names(_model.Edition),
+        "Armor" => _model.Editor.ArmorOptions,
+        "Weapons" => _model.Editor.WeaponOptions,
+        "Tools" => _model.Editor.ToolOptions,
+        "Languages" => _model.LanguageNames,
         _ => _skillOptions,
     };
 
-    // The items of the edition for the equipment picker, and the proficiency choices derived from them.
-    private IReadOnlyList<DndMcpAICsharpFun.Features.Equipment.CatalogItem> _catalog = [];
-    private IReadOnlyList<string> _armorOptions = [];
-    private IReadOnlyList<string> _weaponOptions = [];
-    private IReadOnlyList<string> _toolOptions = [];
     private readonly IReadOnlyList<string> _skillOptions = DndMcpAICsharpFun.Features.LevelUp.RetrievalOriginData.AllSkills;
 
     // ----- live updates ---------------------------------------------------------------------------------------------
@@ -793,12 +761,13 @@ else
 
     private async Task OnTabChangedAsync(string tab) => Go(await FollowAsync(() => _model.ChangeTabAsync(tab)));
 
-    private async Task LoadNewVersionAsync()
+    private Task LoadNewVersionAsync() => FollowAsync(async () =>
     {
-        var result = await FollowAsync(_model.LoadNewVersionAsync);
-        if (result.RebuildEditor && !await SafeLive.TryAsync(EnterEdit, Log, "load the new hero version"))
-            _model.LoadNewFailed(result.Newer);
-    }
+        await _model.LoadNewVersionAsync();
+        return true;
+    });
+
+    private async Task ConfirmSaveAsync() => Go(await FollowAsync(_model.SaveAsync));
 
     // What the page itself still holds (the review, the delete question, the build form, the save prompt) follows what
     // the model did.
@@ -806,7 +775,6 @@ else
     {
         var sheets = _model.SheetsTaken;
         var left = _model.LeftCampaign;
-        var editing = _model.Editing;
         try
         {
             return await call();
@@ -825,7 +793,6 @@ else
                 _linkingBuild = false;
             }
             if (_model.LeftCampaign && !left) _confirmDelete = false;
-            if (editing && !_model.Editing) ResetEditorFields();
         }
     }
 
@@ -873,9 +840,7 @@ else
             ResetForNewHero();
             Go(await _model.OpenAsync(HeroId, CancellationToken.None));
         }
-        if (_model.Hero is null || _model.NotFound) return;
-        if (Edit && _model.CanEdit && !EditMode) await EnterEdit();
-        else if (!Edit && EditMode) LeaveEdit();
+        await _model.SyncEditorAsync(Edit);
     }
 
     private List<(string Label, string? Href)> Crumbs()
@@ -901,7 +866,6 @@ else
     private void ResetForNewHero()
     {
         _prepared = [];
-        _showSavePrompt = false;
         _critique = null;
         _critiqueError = null;
         _confirmDelete = false;
@@ -962,64 +926,10 @@ else
         }
     }
 
-    // The multiclass rules of the edition's classes, from the class data in the books (empty when it can't be read).
-    private Func<string, MulticlassRules.MulticlassInfo?> _rules = _ => null;
-
-    private bool _enteringEdit;
-
-    private async Task EnterEdit()
-    {
-        if (_enteringEdit) return;
-        // Anything raised from here on is about the copy being made now, so the old notice goes first.
-        _model.Changes.Clear();
-        // The class data can be cold (minutes after a restart): say so and keep the button from being pressed again.
-        _enteringEdit = true; // the first await below re-renders the button as "Loading…"
-        try
-        {
-            _rules = await MulticlassRules.LoadAsync(
-                ClassData, MulticlassRules.KnownClassesFor(_model.Edition), _model.Edition, CancellationToken.None);
-        }
-        catch (Exception)
-        {
-            _rules = _ => null;
-        }
-        finally
-        {
-            _enteringEdit = false;
-        }
-        var src = _model.Hero!.LatestSnapshot?.Sheet ?? new CharacterSheet();
-        var baseSnapshotId = _model.Hero.LatestSnapshot?.Id;
-        _editSheet = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(src))!;
-        _editSheet.WornArmor ??= new();
-        if (BasicsManaged) _editSheet.WornArmor.MagicBonus = 0; // read from the +N items instead
-        await FillBreakdownsAsync();
-        try
-        {
-            _spellGroups = await LoadSpellGroupsAsync(_editSheet);
-        }
-        catch (Exception)
-        {
-            _spellGroups = [];
-        }
-        try
-        {
-            _catalog = await EquipmentCat.GetAsync(_model.Edition, CancellationToken.None);
-        }
-        catch (Exception)
-        {
-            _catalog = [];
-        }
-        _armorOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Armor(_catalog);
-        _weaponOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Weapons(_catalog);
-        _toolOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Tools(_catalog);
-        _model.OpenEditor(baseSnapshotId);
-    }
-
     // " (includes +N hand edit)" for a value the player typed on top of what the level-up engine computes.
     private static string HandEditNote(int adjustment) =>
         adjustment == 0 ? "" : $" (includes {(adjustment > 0 ? "+" : "")}{adjustment} hand edit)";
 
-    // The level-up engine manages this hero (it has a level history): what it computes is read-only while editing.
     private static class Breakdown
     {
         public static string AbilityScore(CharacterSheet s, string a) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.AbilityScore(s, a);
@@ -1031,44 +941,7 @@ else
         public static string ArmorClassText(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.ArmorClassText(s);
         public static string SpeedText(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.SpeedText(s);
         public static string InitiativeText(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.InitiativeText(s);
-        public static IReadOnlyList<string> ArmorOptions(IEnumerable<string> e, string? worn) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.ArmorOptions(e, worn);
-        public static bool HasShield(IEnumerable<string> e) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.HasShield(e);
     }
-
-    // A practice hero the engine built (it has an origin): speed, initiative and armour class are worked out too.
-    private bool BasicsManaged => Managed && _editSheet.Origin is not null;
-
-    // The armour class the worn armour gives now; armour the catalog lacks keeps the stored value.
-    // Magic items the last replay found add their armour class bonus on top; their names are written again on Save.
-    private int CurrentAc => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.ArmorClassFor(_editSheet) is { } worn
-        ? worn + (_editSheet.Derived?.ItemArmorClass ?? 0)
-        : _editSheet.ArmorClass;
-
-    private bool Managed => DndMcpAICsharpFun.Features.LevelUp.HandEditSync.IsEngineManaged(_editSheet);
-
-    // A hero saved before the engine wrote its breakdown texts: replay a copy (nothing is saved) and take the texts only
-    // when the replay gives the very same numbers.
-    private async Task FillBreakdownsAsync()
-    {
-        if (!Managed || _editSheet.Derived?.Breakdowns is { Count: > 0 }) return;
-        try
-        {
-            var replayed = (await LevelEngine.ReplayAsync(_editSheet, _model.Edition, CancellationToken.None)).Sheet;
-            if (replayed.MaxHitPoints != _editSheet.MaxHitPoints || replayed.Strength != _editSheet.Strength
-                || replayed.Dexterity != _editSheet.Dexterity || replayed.Constitution != _editSheet.Constitution
-                || replayed.Intelligence != _editSheet.Intelligence || replayed.Wisdom != _editSheet.Wisdom
-                || replayed.Charisma != _editSheet.Charisma || replayed.Derived is null) return;
-            _editSheet.Derived ??= new();
-            _editSheet.Derived.Breakdowns = replayed.Derived.Breakdowns;
-        }
-        catch (Exception)
-        {
-            // no breakdown texts: the short lines show instead
-        }
-    }
-
-    // Attunement: the engine says whether the hero may attune to an item; the change is saved (and every bonus worked out) on Save.
-    private string _attuneError = "";
 
     private static bool IsAttuned(CharacterSheet s, string item) =>
         s.AttunedItems.Any(a => string.Equals(a.Trim(), item.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -1076,92 +949,8 @@ else
     private static int AttunedCount(CharacterSheet s) =>
         s.AttunedItems.Count(a => s.Equipment.Any(e => string.Equals(e.Trim(), a.Trim(), StringComparison.OrdinalIgnoreCase)));
 
-    private async Task ToggleAttuneAsync(string item)
-    {
-        _attuneError = "";
-        if (IsAttuned(_editSheet, item))
-        {
-            _editSheet.AttunedItems.RemoveAll(a => string.Equals(a.Trim(), item.Trim(), StringComparison.OrdinalIgnoreCase));
-            return;
-        }
-        var error = await LevelEngine.AttuneErrorAsync(_editSheet, item, _model.Edition, CancellationToken.None);
-        if (error is not null) _attuneError = error;
-        else _editSheet.AttunedItems.Add(item.Trim());
-    }
-
-    private void LeaveEdit()
-    {
-        _model.LeaveEditor();
-        ResetEditorFields();
-    }
-
-    private void ResetEditorFields()
-    {
-        _showSavePrompt = false;
-        _saveError = "";
-        _attuneError = "";
-    }
-
     // Back to the hero's page, replacing the edit entry so Back then goes where the player came from.
     private void CancelEdit() => Nav.NavigateTo(HeroPath, replace: true);
-    private void ShowSavePrompt() => _showSavePrompt = true;
-    private void HideSavePrompt() => _showSavePrompt = false;
-    private void AddFeature() => _editSheet.Features.Add(new CharacterFeature());
-    private void AddClass() =>
-        _editSheet.Classes.Add(new ClassLevel { Class = MulticlassRules.KnownClassesFor(_model.Edition)[0], Level = 1 });
-    private void RemoveClass(int index) => _editSheet.Classes.RemoveAt(index);
-
-    private async Task ConfirmSaveAsync()
-    {
-        if (_model.Saving) return; // a second click while the first save runs
-        // Languages are the book's: one added in this edit must be on the edition's list.
-        if (DndMcpAICsharpFun.Features.LevelUp.LanguageEdits.FirstRefused(
-                LanguageCat, _model.Edition, _model.Hero?.LatestSnapshot?.Sheet.Languages, _editSheet.Languages) is { } notBook)
-        {
-            _saveError = $"{notBook} is not a book language; pick languages from the list.";
-            return;
-        }
-        // Classes, subclasses and levels of a hero with a level history are the history itself: kept as saved.
-        DndMcpAICsharpFun.Features.LevelUp.HandEditSync.LockClasses(_editSheet, _model.Hero?.LatestSnapshot?.Sheet);
-        // An engine-managed hero's magic bonus comes from the +N items, never from the typed field.
-        if (BasicsManaged) { _editSheet.WornArmor.MagicBonus = 0; _editSheet.ArmorClass = CurrentAc; }
-
-        _model.Saving = true;
-        try
-        {
-            // A practice hero: equipment and attunement changed here, so every worked-out value (magic item bonuses
-            // included) is recomputed before the snapshot is saved.
-            if (BasicsManaged) _editSheet = await LevelSvc.RecomputeAsync(_editSheet, _model.Edition, CancellationToken.None);
-            await HeroRepo.SaveSnapshotAsync(_userId, HeroId, _sessionNumber, _sessionLabel.Trim(), _editSheet);
-            var ticket = _model.BeginRead();
-            var saved = (await HeroRepo.GetVisibleAsync(HeroId, _userId))?.Hero;
-            if (saved is not null && _model.Accept(ticket)) _model.Hero = saved;
-            _model.Snapshots = await HeroRepo.GetVisibleSnapshotsAsync(HeroId, _userId);
-            // Where to go depends on whether the hero left its campaign; leaving the editor clears that, so ask first.
-            var target = HeroPath;
-            LeaveEdit();
-            // The edits are now this version: the echo of this very save finds nothing newer.
-            _model.EditBase = _model.Hero?.LatestSnapshot?.Id;
-            _sessionLabel = "";
-            // the saved sheet is new, so an earlier critique no longer describes it
-            _critique = null;
-            _critiqueError = null;
-            Nav.NavigateTo(target, replace: true);
-        }
-        catch (DndMcpAICsharpFun.Features.LevelUp.ClassNotOnFileException ex)
-        {
-            _saveError = ex.Message;
-        }
-        catch (Exception ex)
-        {
-            Log.LogWarning(ex, "Saving hero {HeroId} failed", HeroId);
-            _saveError = LookOnlyText.For(ex, SafeLive.SaveFailedText);
-        }
-        finally
-        {
-            _model.Saving = false;
-        }
-    }
 
     private RenderFragment SnapshotLine(HeroSnapshotMeta snap) => @<text>
         @if (snap.SessionNumber > 0)
@@ -1185,9 +974,7 @@ else
         var snapshots = await HeroRepo.GetVisibleSnapshotsAsync(heroId, _userId);
         var buildStatus = await BuildFollow.StatusAsync(heroId, _userId);
         if (!_model.Shows(heroId) || found is null || !_model.Accept(ticket)) return;
-        _model.Hero = found.Value.Hero;
-        _model.Snapshots = snapshots;
-        _model.BuildStatus = buildStatus;
+        _model.TakeRead(found.Value.Hero, snapshots, buildStatus);
         _critique = null;
         _critiqueError = null;
         _model.Changes.Clear();
@@ -1200,8 +987,7 @@ else
         var hero = (await HeroRepo.GetVisibleAsync(heroId, _userId))?.Hero;
         var status = await BuildFollow.StatusAsync(heroId, _userId);
         if (!_model.Shows(heroId) || !_model.Accept(ticket)) return;
-        if (hero is not null) _model.Hero = hero;
-        _model.BuildStatus = status;
+        _model.TakeRead(hero, null, status);
     }
 
     private async Task OnBuildLinkedAsync()

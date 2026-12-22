@@ -3,8 +3,11 @@ using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
+using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.PopularBuilds;
+using DndMcpAICsharpFun.Features.Resolution;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 
@@ -27,12 +30,60 @@ public interface IHeroPageSource
     /// <summary>The spell of that name in the edition, or null when the books on file do not have it.</summary>
     Task<SpellInfo?> SpellAsync(string name, DndVersion edition, CancellationToken ct);
     HeroMovePicker MovePicker(long userId, DndVersion edition);
+
+    // ----- the editor and saving
+
+    ILanguageCatalog Languages { get; }
+    Task<Func<string, MulticlassRules.MulticlassInfo?>> ClassRulesAsync(
+        IReadOnlyList<string> classes, DndVersion edition, CancellationToken ct);
+    Task<IReadOnlyList<CitedOption>> SpellOptionsAsync(
+        ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct);
+    Task<IReadOnlyList<CatalogItem>> CatalogAsync(DndVersion edition, CancellationToken ct);
+    Task<ReplayResult> ReplayAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct);
+    /// <summary>Why the hero may not attune to the item, or null when it may.</summary>
+    Task<string?> AttuneErrorAsync(CharacterSheet sheet, string item, DndVersion edition, CancellationToken ct);
+    Task<CharacterSheet> RecomputeAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct);
+    Task SaveSheetAsync(long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet);
+    Task<Hero?> HeroAsync(long heroId, long userId);
+    Task<IReadOnlyList<HeroSnapshotMeta>> SnapshotsAsync(long heroId, long userId);
 }
 
 public sealed class HeroPageSource(
     HeroRepository heroes, CampaignRepository campaigns, CampaignAccess access, CampaignMemberService members,
-    BastionService bastions, BuildFollowService builds, ISpellInfoService spells, ILogger<HeroPageSource> log) : IHeroPageSource
+    BastionService bastions, BuildFollowService builds, ISpellInfoService spells, IClassDataSource classData,
+    LevelUpEngine engine, HeroLevelUpService levelUps, IEquipmentCatalog equipment, ILanguageCatalog languages,
+    ILogger<HeroPageSource> log) : IHeroPageSource
 {
+    public ILanguageCatalog Languages => languages;
+
+    public Task<Func<string, MulticlassRules.MulticlassInfo?>> ClassRulesAsync(
+        IReadOnlyList<string> classes, DndVersion edition, CancellationToken ct) =>
+        MulticlassRules.LoadAsync(classData, classes, edition, ct);
+
+    public Task<IReadOnlyList<CitedOption>> SpellOptionsAsync(
+        ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct) =>
+        classData.OptionsAsync(kind, className, spellLevel, edition, ct);
+
+    public Task<IReadOnlyList<CatalogItem>> CatalogAsync(DndVersion edition, CancellationToken ct) =>
+        equipment.GetAsync(edition, ct);
+
+    public Task<ReplayResult> ReplayAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct) =>
+        engine.ReplayAsync(sheet, edition, ct);
+
+    public Task<string?> AttuneErrorAsync(CharacterSheet sheet, string item, DndVersion edition, CancellationToken ct) =>
+        engine.AttuneErrorAsync(sheet, item, edition, ct);
+
+    public Task<CharacterSheet> RecomputeAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct) =>
+        levelUps.RecomputeAsync(sheet, edition, ct);
+
+    public Task SaveSheetAsync(long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet) =>
+        heroes.SaveSnapshotAsync(userId, heroId, sessionNumber, sessionLabel, sheet);
+
+    public async Task<Hero?> HeroAsync(long heroId, long userId) => (await heroes.GetVisibleAsync(heroId, userId))?.Hero;
+
+    public async Task<IReadOnlyList<HeroSnapshotMeta>> SnapshotsAsync(long heroId, long userId) =>
+        await heroes.GetVisibleSnapshotsAsync(heroId, userId);
+
     public Task<SpellInfo?> SpellAsync(string name, DndVersion edition, CancellationToken ct) =>
         spells.GetAsync(name, edition, ct);
 

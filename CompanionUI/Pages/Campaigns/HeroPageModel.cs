@@ -31,12 +31,6 @@ public interface IHeroPagePanels
 }
 
 /// <summary>
-/// The newest version was taken into the page. With <paramref name="RebuildEditor"/> the page opens its editor again from
-/// it; if that fails it says so with <see cref="HeroPageModel.LoadNewFailed"/> and the same <paramref name="Newer"/>.
-/// </summary>
-public readonly record struct LoadNewResult(bool RebuildEditor, long? Newer);
-
-/// <summary>
 /// The hero shown, what is shown beside it and what the reader may do with it. Its methods run only from component
 /// callbacks: the database user exists only there.
 /// </summary>
@@ -59,12 +53,16 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     private long _opens;
     private long _sheetAsks; // only the latest ask for an old sheet is taken
     private long _spellAsks; // and for a spell's text
+    // The save button. Another hero gets its own, so a save of the hero before locks and says nothing here.
+    private UiAction _save = new();
+
+    public HeroEditor Editor { get; } = new(source, log);
 
     public bool NotFound { get; private set; }
-    public Hero? Hero { get; set; }
+    public Hero? Hero { get; private set; }
     public DndVersion Edition { get; private set; } = DndVersion.Edition2014;
     public string CampaignName { get; private set; } = "";
-    public IReadOnlyList<HeroSnapshotMeta> Snapshots { get; set; } = [];
+    public IReadOnlyList<HeroSnapshotMeta> Snapshots { get; private set; } = [];
     public HeroBuildStatus? BuildStatus { get; set; }
     public IReadOnlyList<BastionLink> Bastions { get; private set; } = [];
     public HeroMovePicker Picker { get; private set; } = source.MovePicker(userId, DndVersion.Edition2014);
@@ -92,10 +90,16 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     public bool Editing { get; private set; }
 
     // The newest snapshot the edits started from; a newer one in the database is someone else's save.
-    public long? EditBase { get; set; }
+    public long? EditBase { get; private set; }
 
     // This page's own save is running: its echo is not a change by someone else.
-    public bool Saving { get; set; }
+    public bool Saving => _save.Busy;
+
+    /// <summary>Why the last save did not happen; empty otherwise.</summary>
+    public string SaveError => _save.Message ?? "";
+
+    /// <summary>The languages the books of the hero's edition list.</summary>
+    public IReadOnlyList<string> LanguageNames => source.Languages.Names(Edition);
 
     // The hero went back to practice while edits (or a level plan) were open: the page stays and says so.
     public bool LeftCampaign { get; private set; }
@@ -125,8 +129,84 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
 
     public bool Shows(long heroId) => _heroId == heroId;
 
-    public void OpenEditor(long? baseSnapshotId)
+    /// <summary>Opens or leaves the editor as the address asks (?edit=true), for who may edit.</summary>
+    public async Task SyncEditorAsync(bool wanted)
     {
+        if (Hero is null || NotFound) return;
+        if (wanted && CanEdit && !Editing) await OpenEditorAsync();
+        else if (!wanted && Editing) LeaveEditor();
+    }
+
+    public Task ToggleAttuneAsync(string item) => Editor.ToggleAttuneAsync(item, Edition);
+
+    public void AddClass() => Editor.AddClass(Edition);
+
+    public async Task<HeroPageStep> SaveAsync()
+    {
+        HeroPageStep step = new HeroPageStep.Stay();
+        var open = _opens;
+        var heroId = _heroId;
+        var edition = Edition;
+        var options = new UiActionOptions(
+            SafeLive.SaveFailedText, ex => log.LogWarning(ex, "Saving hero {HeroId} failed", heroId));
+        await _save.RunAsync(async () =>
+        {
+            var saved = Hero?.LatestSnapshot?.Sheet;
+            // Languages are the book's: one added in this edit must be on the edition's list.
+            if (LanguageEdits.FirstRefused(source.Languages, edition, saved?.Languages, Editor.Sheet.Languages) is { } notBook)
+                return $"{notBook} is not a book language; pick languages from the list.";
+            var sessionNumber = Editor.SessionNumber;
+            var sessionLabel = Editor.SessionLabel.Trim();
+            try
+            {
+                var sheet = await Editor.FinishAsync(saved, edition);
+                await source.SaveSheetAsync(userId, heroId, sessionNumber, sessionLabel, sheet);
+            }
+            catch (ClassNotOnFileException ex)
+            {
+                return ex.Message;
+            }
+
+            // Saved. After every await a hop to another hero means nothing here is about the page any more.
+            if (open != _opens) return null;
+            var ticket = BeginRead();
+            var hero = await source.HeroAsync(heroId, userId);
+            if (open != _opens) return null;
+            if (hero is not null && Accept(ticket)) Hero = hero;
+            var snapshots = await source.SnapshotsAsync(heroId, userId);
+            if (open != _opens) return null;
+            Snapshots = snapshots;
+            // Where to go depends on whether the hero left its campaign; leaving the editor clears that, so ask first.
+            step = LeftCampaign
+                ? new HeroPageStep.GoTo(PracticeHref, Replace: true)
+                : new HeroPageStep.OwnPage();
+            LeaveEditor();
+            // The edits are now this version: the echo of this very save finds nothing newer.
+            EditBase = Hero?.LatestSnapshot?.Id;
+            Editor.SessionLabel = "";
+            SheetsTaken++; // the saved sheet is new, so an earlier critique no longer describes it
+            return null;
+        }, options);
+        return step;
+    }
+
+    private async Task OpenEditorAsync()
+    {
+        if (Editor.Opening) return;
+        // Anything raised from here on is about the copy being made now, so the old notice goes first.
+        Changes.Clear();
+        var open = _opens;
+        var heroId = _heroId;
+        var edition = Edition;
+        Editor.BeginOpening(); // the first await below re-renders the button as "Loading…"
+        var rules = await Editor.ReadRulesAsync(edition, heroId);
+        if (open != _opens) return;
+        Editor.EndOpening();
+        var saved = Hero!.LatestSnapshot?.Sheet;
+        var baseSnapshotId = Hero.LatestSnapshot?.Id;
+        var copy = await Editor.PrepareAsync(saved, rules, edition, heroId);
+        if (open != _opens) return;
+        Editor.Take(copy);
         EditBase = baseSnapshotId;
         // A snapshot saved while the editor was opening (the page took it, or a notice was raised for it) is newer than
         // the copy: the notice says so, and saving without loading it is the user's choice.
@@ -137,13 +217,15 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         ShowCurrentSheet();
     }
 
-    public void LeaveEditor()
+    private void LeaveEditor()
     {
         LeftCampaign = false;
         LiveError = null;
         Editing = false;
         EditBase = null;
         Changes.Clear();
+        Editor.Close();
+        _save.Clear();
     }
 
     public async Task ViewSnapshotAsync(long snapshotId)
@@ -209,8 +291,10 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         CanEdit = false;
         Picker = source.MovePicker(userId, Edition);
         _life.StopLeaving();
+        _save = new UiAction();
         LeaveEditor();
-        Saving = false;
+        Editor.Forget();
+        LoadingNew = false;
         _sheetAsks++;
         ShowCurrentSheet();
 
@@ -302,24 +386,35 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     }
 
     // "Load the new version": edits start again from the newest snapshot; the session number and label being typed stay.
-    public async Task<LoadNewResult> LoadNewVersionAsync()
+    public async Task LoadNewVersionAsync()
     {
-        var result = default(LoadNewResult);
-        if (LoadingNew) return result;
-        LoadingNew = true;
+        if (LoadingNew) return;
+        LoadingNew = true; // until the editor is rebuilt
         LiveError = null;
+        var open = _opens;
         var before = Changes.Newest;
-        // A button, not the live queue: a failed read is logged and shown, and the edits and the notice stay.
-        if (!await SafeLive.TryAsync(async () => result = new(await TakeNewestAsync(), before), log, "load the new hero version"))
-            LoadNewFailed(before);
-        LoadingNew = false;
-        return result;
+        try
+        {
+            // A button, not the live queue: a failure is logged and shown, and the edits and the notice stay.
+            var loaded = await SafeLive.TryAsync(async () =>
+            {
+                if (await TakeNewestAsync()) await OpenEditorAsync();
+            }, log, "load the new hero version");
+            if (loaded || open != _opens) return;
+            LiveError = SafeLive.LoadNewFailedText;
+            if (before is { } newer) Changes.Raise(newer);
+        }
+        finally
+        {
+            if (open == _opens) LoadingNew = false;
+        }
     }
 
-    public void LoadNewFailed(long? newer)
+    public void TakeRead(Hero? hero, IReadOnlyList<HeroSnapshotMeta>? snapshots, HeroBuildStatus? build)
     {
-        LiveError = SafeLive.LoadNewFailedText;
-        if (newer is { } id) Changes.Raise(id);
+        if (hero is not null) Hero = hero;
+        if (snapshots is not null) Snapshots = snapshots;
+        BuildStatus = build;
     }
 
     /// <summary>A ticket for a read of the hero; ask <see cref="Accept"/> with it once the read has answered.</summary>

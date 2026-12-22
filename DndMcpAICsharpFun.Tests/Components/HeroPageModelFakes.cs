@@ -1,7 +1,10 @@
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Features.Resolution;
 
 using Microsoft.Extensions.Logging;
 
@@ -75,6 +78,80 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
         Spells.GetValueOrDefault(name) ?? Task.FromResult<SpellInfo?>(null);
 
     public HeroMovePicker MovePicker(long userId, DndVersion edition) => new(Campaigns, userId, edition);
+
+    // ----- the editor and saving
+
+    public ILanguageCatalog Languages { get; } = new FakeLanguages();
+
+    public Task<Func<string, MulticlassRules.MulticlassInfo?>> ClassRules { get; set; } =
+        Task.FromResult<Func<string, MulticlassRules.MulticlassInfo?>>(_ => null);
+
+    public Task<IReadOnlyList<CitedOption>> SpellOptions { get; set; } = Task.FromResult<IReadOnlyList<CitedOption>>([]);
+    public Task<IReadOnlyList<CatalogItem>> Catalog { get; set; } = Task.FromResult<IReadOnlyList<CatalogItem>>([]);
+    public Task<ReplayResult>? Replay { get; set; }
+    public Task<string?> AttuneError { get; set; } = Task.FromResult<string?>(null);
+
+    /// <summary>What recomputing a sheet makes of it; unchanged when not set.</summary>
+    public Func<CharacterSheet, CharacterSheet> Recompute { get; set; } = sheet => sheet;
+
+    /// <summary>What a save of a sheet answers.</summary>
+    public Task Save { get; set; } = Task.CompletedTask;
+
+    public List<(long HeroId, int Session, string Label, CharacterSheet Sheet)> Saves { get; } = [];
+
+    /// <summary>The hero and its history as read on their own, after a save or a level.</summary>
+    public Dictionary<long, Task<Hero?>> HeroesNow { get; } = [];
+    public IReadOnlyList<HeroSnapshotMeta> History { get; set; } = [];
+
+    public Task<Func<string, MulticlassRules.MulticlassInfo?>> ClassRulesAsync(
+        IReadOnlyList<string> classes, DndVersion edition, CancellationToken ct) => ClassRules;
+
+    public Task<IReadOnlyList<CitedOption>> SpellOptionsAsync(
+        ChoiceListKind kind, string className, int spellLevel, DndVersion edition, CancellationToken ct) => SpellOptions;
+
+    public Task<IReadOnlyList<CatalogItem>> CatalogAsync(DndVersion edition, CancellationToken ct) => Catalog;
+
+    public Task<ReplayResult> ReplayAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct) =>
+        Replay ?? Task.FromResult(new ReplayResult(sheet, [], [], []));
+
+    public Task<string?> AttuneErrorAsync(CharacterSheet sheet, string item, DndVersion edition, CancellationToken ct) =>
+        AttuneError;
+
+    public Task<CharacterSheet> RecomputeAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct)
+    {
+        Calls.Add("recompute");
+        return Task.FromResult(Recompute(sheet));
+    }
+
+    public Task SaveSheetAsync(long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet)
+    {
+        Calls.Add("save");
+        Saves.Add((heroId, sessionNumber, sessionLabel, sheet));
+        return Save;
+    }
+
+    public Task<Hero?> HeroAsync(long heroId, long userId)
+    {
+        Calls.Add("reread");
+        return HeroesNow.GetValueOrDefault(heroId) ?? Task.FromResult<Hero?>(null);
+    }
+
+    public Task<IReadOnlyList<HeroSnapshotMeta>> SnapshotsAsync(long heroId, long userId)
+    {
+        Calls.Add("snapshots");
+        return Task.FromResult(History);
+    }
+}
+
+/// <summary>Common and Elvish are the books' languages.</summary>
+internal sealed class FakeLanguages : ILanguageCatalog
+{
+    private static readonly string[] Listed = ["Common", "Elvish"];
+
+    public IReadOnlyList<string> Names(DndVersion edition) => Listed;
+    public IReadOnlyList<string> StandardNames(DndVersion edition) => Listed;
+    public string? Canonical(DndVersion edition, string name) =>
+        Listed.FirstOrDefault(l => string.Equals(l, name, StringComparison.OrdinalIgnoreCase));
 }
 
 internal sealed class FakeHeroPagePanels : IHeroPagePanels

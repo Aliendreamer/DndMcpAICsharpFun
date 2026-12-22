@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.Live;
 
 using NSubstitute;
@@ -84,7 +85,7 @@ public sealed class HeroPageModelLiveTests
     public async Task Losing_the_right_to_edit_closes_the_editor_and_leads_to_the_heros_own_page()
     {
         var model = await OpenedAsync(CoDm);
-        model.OpenEditor(1);
+        await model.SyncEditorAsync(true);
         _source.Access = AccessFor(Viewer);
         Answer(Newer());
 
@@ -128,7 +129,7 @@ public sealed class HeroPageModelLiveTests
     public async Task An_own_hero_that_returned_to_practice_while_being_edited_stays_and_can_be_saved()
     {
         var model = await OpenedAsync(Player, heroOwner: Player);
-        model.OpenEditor(1);
+        await model.SyncEditorAsync(true);
         _source.Access = null;
         Answer(Returned(Player));
 
@@ -143,7 +144,7 @@ public sealed class HeroPageModelLiveTests
         model.CampaignName.Should().BeEmpty();
         await _source.Campaigns.Received(1).MovableTargetsAsync(Player, DndVersion.Edition2014, Arg.Any<CancellationToken>());
 
-        model.LeaveEditor();
+        await model.SyncEditorAsync(false);
         model.LeftCampaign.Should().BeFalse();
     }
 
@@ -168,7 +169,7 @@ public sealed class HeroPageModelLiveTests
     public async Task A_newer_version_during_an_edit_raises_the_notice_and_keeps_what_the_edits_started_from()
     {
         var model = await OpenedAsync(Owner);
-        model.OpenEditor(1);
+        await model.SyncEditorAsync(true);
         Answer(Newer());
 
         await model.OnLiveAsync(Party);
@@ -186,6 +187,8 @@ public sealed class HeroPageModelLiveTests
     public async Task While_this_page_saves_its_own_echo_raises_no_notice(bool thePlannerSaves)
     {
         var model = await OpenedAsync(Owner);
+        var held = new TaskCompletionSource();
+        Task? save = null;
         if (thePlannerSaves)
         {
             await model.ChangeTabAsync(HeroPageModel.LevelUpTab);
@@ -194,8 +197,9 @@ public sealed class HeroPageModelLiveTests
         }
         else
         {
-            model.OpenEditor(1);
-            model.Saving = true;
+            await model.SyncEditorAsync(true);
+            _source.Save = held.Task;
+            save = model.SaveAsync();
         }
         Answer(Newer());
 
@@ -204,6 +208,8 @@ public sealed class HeroPageModelLiveTests
         model.NoticeVisible.Should().BeFalse();
         model.Changes.Newest.Should().BeNull();
         model.Hero!.LatestSnapshot!.Id.Should().Be(1);
+        held.SetResult();
+        if (save is not null) await save;
     }
 
     [Theory]
@@ -227,11 +233,16 @@ public sealed class HeroPageModelLiveTests
     public async Task A_snapshot_saved_while_the_editor_opened_raises_the_notice()
     {
         var model = await OpenedAsync(Owner);
+        var catalog = new TaskCompletionSource<IReadOnlyList<CatalogItem>>();
+        _source.Catalog = catalog.Task;
+        var opening = model.SyncEditorAsync(true);
         Answer(Newer());
         await model.OnLiveAsync(Party); // taken by the page while the editor still copies sheet 1
 
-        model.OpenEditor(1);
+        catalog.SetResult([]);
+        await opening;
 
+        model.EditBase.Should().Be(1);
         model.NoticeVisible.Should().BeTrue();
         model.Changes.Newest.Should().Be(2);
     }
@@ -286,17 +297,18 @@ public sealed class HeroPageModelLiveTests
     }
 
     [Fact]
-    public async Task Load_the_new_version_takes_it_and_asks_for_the_editor_again()
+    public async Task Load_the_new_version_takes_it_and_builds_the_editor_again()
     {
         var model = await OpenedAsync(Owner);
-        model.OpenEditor(1);
+        await model.SyncEditorAsync(true);
         Answer(Newer());
         await model.OnLiveAsync(Party);
 
-        var result = await model.LoadNewVersionAsync();
+        await model.LoadNewVersionAsync();
 
-        result.Should().Be(new LoadNewResult(true, 2));
         model.Hero!.LatestSnapshot!.Id.Should().Be(2);
+        model.Editing.Should().BeTrue();
+        model.EditBase.Should().Be(2);
         model.NoticeVisible.Should().BeFalse();
         model.SheetsTaken.Should().Be(1);
         model.LoadingNew.Should().BeFalse();
@@ -311,9 +323,9 @@ public sealed class HeroPageModelLiveTests
         Answer(Newer());
         await model.OnLiveAsync(Party);
 
-        var result = await model.LoadNewVersionAsync();
+        await model.LoadNewVersionAsync();
 
-        result.RebuildEditor.Should().BeFalse();
+        model.Editing.Should().BeFalse();
         _panels.Restarts.Should().ContainSingle();
     }
 
@@ -321,7 +333,7 @@ public sealed class HeroPageModelLiveTests
     public async Task Load_the_new_version_of_a_hero_that_left_its_campaign_keeps_it_a_practice_hero()
     {
         var model = await OpenedAsync(Player, heroOwner: Player);
-        model.OpenEditor(1);
+        await model.SyncEditorAsync(true);
         _source.Access = null;
         Answer(Returned(Player));
         await model.OnLiveAsync(Members);
@@ -336,14 +348,13 @@ public sealed class HeroPageModelLiveTests
     public async Task A_failed_load_of_the_new_version_keeps_the_notice_and_the_edits_and_unlocks()
     {
         var model = await OpenedAsync(Owner);
-        model.OpenEditor(1);
+        await model.SyncEditorAsync(true);
         Answer(Newer());
         await model.OnLiveAsync(Party);
         _source.Reads[HeroId] = Task.FromException<HeroRead?>(new InvalidOperationException("down"));
 
-        var result = await model.LoadNewVersionAsync();
+        await model.LoadNewVersionAsync();
 
-        result.RebuildEditor.Should().BeFalse();
         model.LiveError.Should().Be(SafeLive.LoadNewFailedText);
         model.NoticeVisible.Should().BeTrue();
         model.Editing.Should().BeTrue();
@@ -356,7 +367,7 @@ public sealed class HeroPageModelLiveTests
     public async Task A_second_press_of_Load_the_new_version_is_ignored_while_the_first_runs()
     {
         var model = await OpenedAsync(Owner);
-        model.OpenEditor(1);
+        await model.SyncEditorAsync(true);
         var held = Hold();
 
         var first = model.LoadNewVersionAsync();
@@ -364,9 +375,10 @@ public sealed class HeroPageModelLiveTests
         second.IsCompleted.Should().BeTrue("it does not wait for a read of its own");
         model.LoadingNew.Should().BeTrue();
         held.SetResult(Newer());
+        await second;
+        await first;
 
-        (await second).RebuildEditor.Should().BeFalse();
-        (await first).RebuildEditor.Should().BeTrue();
+        model.EditBase.Should().Be(2);
         _source.Calls.Should().Equal("hero");
     }
 
@@ -374,7 +386,7 @@ public sealed class HeroPageModelLiveTests
     public async Task Load_the_new_version_answering_after_another_hero_was_opened_is_dropped()
     {
         var model = await OpenedAsync(Owner);
-        model.OpenEditor(1);
+        await model.SyncEditorAsync(true);
         OpenOtherHero();
         var late = Hold();
 
@@ -382,7 +394,9 @@ public sealed class HeroPageModelLiveTests
         await model.OpenAsync(OtherHeroId, Ct);
         late.SetResult(Newer());
 
-        (await load).RebuildEditor.Should().BeFalse();
+        await load;
+
+        model.Editing.Should().BeFalse();
         model.Hero!.Id.Should().Be(OtherHeroId);
     }
 }
