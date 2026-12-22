@@ -154,6 +154,42 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Two_quick_hit_point_changes_are_both_sent()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        fight.Probe.SlowNext(_ => true);
+
+        var first = TrackerRow(cut, RealName).QuerySelector("button.c-act-btn")!.ClickAsync(new());
+        await fight.Probe.Entered.Task;
+        var second = TrackerRow(cut, HiddenName).QuerySelector("button.c-act-btn")!.ClickAsync(new());
+        await Task.WhenAll(first, second);
+
+        var fighters = (await fight.FightAsync()).Fighters;
+        fighters.Single(f => f.Name == RealName).CurrentHp.Should().Be(SecretHp - 1);
+        fighters.Single(f => f.Name == HiddenName).CurrentHp.Should().Be(98);
+    }
+
+    [Fact]
+    public async Task A_typed_value_is_saved_while_next_turn_is_still_running()
+    {
+        var (fight, campaign) = await FightAsync();
+        using var user = fight.AsUser(OwnerId);
+        var cut = RenderTracker(fight, campaign, OwnerId);
+        WaitForRows(cut, 2);
+        fight.Probe.SlowNext(_ => true);
+
+        var next = cut.Find("button.fight-next").ClickAsync(new());
+        await fight.Probe.Entered.Task;
+        var typed = TrackerRow(cut, RealName).QuerySelector("input.c-init")!.ChangeAsync(new() { Value = "17" });
+        await Task.WhenAll(next, typed);
+
+        (await fight.FightAsync()).Fighters.Single(f => f.Name == RealName).InitiativeRoll.Should().Be(17);
+    }
+
+    [Fact]
     public async Task An_amount_set_without_leaving_the_field_does_not_block_live_updates()
     {
         var (fight, campaign) = await FightAsync();
@@ -318,6 +354,47 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.RenderCount.Should().BeGreaterThanOrEqualTo(2), TimeSpan.FromSeconds(10));
         cut.Find(".fight-empty").TextContent.Should().Contain(PlayerFightPanelRules.NoFightText);
         cut.FindAll("li.pf-row").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_players_second_hit_while_the_first_runs_is_ignored()
+    {
+        var (fight, campaign) = await FightAsync();
+        await AddPartyAsync(fight, campaign);
+        using var user = fight.AsUser(PlayerId);
+        var cut = RenderPlayerPanel(fight, campaign, PlayerId);
+        cut.WaitForAssertion(() => cut.FindAll("li.pf-row").Should().HaveCount(3), TimeSpan.FromSeconds(10));
+        fight.Probe.SlowNext(_ => true);
+
+        var first = cut.Find("button[aria-label='Hit Mira']").ClickAsync(new());
+        await fight.Probe.Entered.Task;
+        var second = cut.Find("button[aria-label='Hit Mira']").ClickAsync(new());
+        await Task.WhenAll(first, second);
+
+        (await fight.FightAsync()).Fighters.Single(f => f.Name == "Mira").CurrentHp.Should().Be(19);
+    }
+
+    [Fact]
+    public async Task A_players_good_read_clears_the_read_error_and_a_refusal_stays()
+    {
+        var (fight, campaign) = await FightAsync();
+        await AddPartyAsync(fight, campaign);
+        using var user = fight.AsUser(PlayerId);
+        var cut = RenderPlayerPanel(fight, campaign, PlayerId);
+        cut.WaitForAssertion(() => cut.FindAll("li.pf-row").Should().HaveCount(3), TimeSpan.FromSeconds(10));
+        fight.Probe.RefuseWhen = _ => true;
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+        cut.Find("p.fight-error").TextContent.Should().Be(FightTrackerRules.ReadFailedText);
+
+        fight.Probe.RefuseWhen = null;
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+        cut.FindAll("p.fight-error").Should().BeEmpty();
+
+        using (pg.Session.RunAsUser(PlayerId, readOnly: true))
+            await cut.Find("button[aria-label='Hit Mira']").ClickAsync(new());
+        cut.WaitForAssertion(() => cut.Find("p.fight-error").TextContent.Should().Be(LookOnlyException.Text), TimeSpan.FromSeconds(10));
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+        cut.Find("p.fight-error").TextContent.Should().Be(LookOnlyException.Text);
     }
 
     // ---- concentration ----

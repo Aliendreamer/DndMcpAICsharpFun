@@ -36,7 +36,7 @@
                 <div class="fight-start">
                     <input type="text" class="fight-start-name" @bind="_newName" @bind:event="oninput" @onblur="FlushLiveAsync"
                            placeholder="@FightTrackerRules.NamePlaceholder" aria-describedby="fight-name-hint" />
-                    <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="StartAsync">Start fight</button>
+                    <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="StartAsync">Start fight</button>
                     <small id="fight-name-hint" class="muted fight-name-hint">@FightTrackerRules.NameHintText</small>
                 </div>
             </div>
@@ -50,7 +50,7 @@
             <label class="fight-showall" title="Monster HP and AC. Names and hidden fighters stay as you set them.">
                 <input type="checkbox" @bind:get="_combat.ShowAllToPlayers" @bind:set="SetShowAllAsync" /> Show players everything
             </label>
-            <button type="button" class="btn btn--primary fight-next" disabled="@_busy" @onclick="AdvanceAsync">Next turn</button>
+            <button type="button" class="btn btn--primary fight-next" disabled="@_act.Busy" @onclick="AdvanceAsync">Next turn</button>
         </div>
 
         @if (_error is not null)
@@ -230,7 +230,7 @@
                     }
                 </div>
                 <div class="end-review-actions">
-                    <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="ConfirmEndAsync">Approve &amp; end</button>
+                    <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="ConfirmEndAsync">Approve &amp; end</button>
                     <button type="button" class="btn btn--ghost" @onclick="CancelEndAsync">Cancel</button>
                 </div>
             </div>
@@ -248,11 +248,11 @@
                                aria-label="Name for players (optional)" />
                         <label class="fight-add-player"><input type="checkbox" @bind="_manualIsPlayer" /> Player</label>
                         <label class="fight-add-hidden"><input type="checkbox" @bind="_manualHidden" /> Hidden</label>
-                        <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="AddManualAsync">Add</button>
+                        <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="AddManualAsync">Add</button>
                     </div>
                 }
                 <div class="fight-actions">
-                    <button type="button" class="btn" disabled="@_busy" @onclick="DraftPartyAsync">+ Party</button>
+                    <button type="button" class="btn" disabled="@_act.Busy" @onclick="DraftPartyAsync">+ Party</button>
                     <button type="button" class="btn" aria-expanded="@(_showAdd ? "true" : "false")"
                             @onclick="ToggleAddAsync">+ Someone else</button>
                     <button type="button" class="btn btn--ghost fight-end" @onclick="BeginEnd">End fight</button>
@@ -286,7 +286,9 @@
     private IReadOnlyList<Combat> _history = [];
     private string? _error;
     private string? _notSaved;
-    private bool _busy;
+    // Only the lock of the guarded actions: their message is _error, shared with the typed values (ChangeNowAsync).
+    private readonly UiAction _act = new();
+    private UiActionOptions _actOptions = default!;
     private bool _scrollCurrent;
 
     private string _newName = "";
@@ -360,7 +362,7 @@
     // A write is running, the end-of-fight review is open, or a new fight's name is being typed: a reload would disturb it.
     // An open row panel or the add form is not a reason: they keep their values through a reload.
     private bool LiveBlocked =>
-        FightTrackerRules.LiveBlocked(_busy, _ending, _combat is null, _newName.Length, _typingNumber, _typingText);
+        FightTrackerRules.LiveBlocked(_act.Busy, _ending, _combat is null, _newName.Length, _typingNumber, _typingText);
 
     // True from the first key in a row's number field until the number is saved or the field is left.
     private bool _typingNumber;
@@ -413,6 +415,9 @@
 
     private bool _loaded;
 
+    protected override void OnInitialized() =>
+        _actOptions = new(FightTrackerRules.WriteFailureText, ex => LogFailure("a change to", ex));
+
     protected override async Task OnInitializedAsync()
     {
         await ReloadAsync();
@@ -441,8 +446,22 @@
     public async Task<bool> AddMonstersAsync(
         IReadOnlyList<MonsterRef> monsters, bool rollHp, string fightName, bool hidden)
     {
-        if (_busy) return false;
-        _busy = true;
+        if (_act.Busy) return false;
+        var drafted = false;
+        await _act.RunAsync(async () =>
+        {
+            drafted = await DraftMonstersAsync(monsters, rollHp, fightName, hidden);
+            return null;
+        }, _actOptions);
+        await InvokeAsync(StateHasChanged);
+        await FlushLiveAsync();
+        return drafted;
+    }
+
+    // The work of AddMonstersAsync, run while the tracker is locked; its failures are shown in _error.
+    private async Task<bool> DraftMonstersAsync(
+        IReadOnlyList<MonsterRef> monsters, bool rollHp, string fightName, bool hidden)
+    {
         try
         {
             _error = null;
@@ -473,12 +492,6 @@
             _error = FightTrackerRules.WriteFailureText(ex);
             await ReloadAsync(); // the add may have gone through before the time ran out
             return false;
-        }
-        finally
-        {
-            _busy = false;
-            await InvokeAsync(StateHasChanged);
-            await FlushLiveAsync();
         }
     }
 
@@ -535,8 +548,8 @@
         }
     }
 
-    // Runs a write, shows its failure, and reloads either way.
-    private async Task RunAsync(Func<Task> action)
+    // Runs a write, shows its failure, and reloads either way. Not guarded: a typed value is never dropped.
+    private async Task ChangeNowAsync(Func<Task> action)
     {
         _error = null;
         _typingNumber = false;
@@ -556,16 +569,12 @@
     // The same, but a second press while one is running does nothing.
     private async Task GuardedAsync(Func<Task> action)
     {
-        if (_busy) return;
-        _busy = true;
-        try
+        if (_act.Busy) return;
+        await _act.RunAsync(async () =>
         {
-            await RunAsync(action);
-        }
-        finally
-        {
-            _busy = false;
-        }
+            await ChangeNowAsync(action);
+            return null;
+        }, _actOptions);
         await FlushLiveAsync();
     }
 
@@ -578,7 +587,7 @@
 
     // fighterId: the next change to that fighter takes its save-DC notice away.
     private Task ChangeAsync(FightCommand command, long? fighterId = null) =>
-        RunAsync(async () =>
+        ChangeNowAsync(async () =>
         {
             if (fighterId is { } id) _dc.Remove(id);
             Apply(await Fights.SendAsync(CampaignId, UserId, command));
@@ -644,12 +653,12 @@
     {
         _pendingConc.Remove(c.Id, out var spell);
         if (yes) await ChangeAsync(new SetConcentration(c.Id, spell), c.Id);
-        else await RunAsync(() => Task.CompletedTask);
+        else await ChangeNowAsync(() => Task.CompletedTask);
     }
 
     private Task SetMaxHpAsync(Combatant c, string? raw) =>
         // Text that is not a number changes nothing; the error, the typing flag and the screen are still refreshed.
-        int.TryParse(raw, out var maxHp) ? ChangeAsync(new SetMaxHp(c.Id, maxHp), c.Id) : RunAsync(() => Task.CompletedTask);
+        int.TryParse(raw, out var maxHp) ? ChangeAsync(new SetMaxHp(c.Id, maxHp), c.Id) : ChangeNowAsync(() => Task.CompletedTask);
 
     private Task SetInitiativeAsync(Combatant c, string? raw) =>
         ChangeAsync(new SetInitiative(c.Id, int.TryParse(raw, out var v) ? v : null), c.Id);
@@ -659,7 +668,7 @@
     private Task SetConditionRoundsAsync(Combatant c, Condition cond, string? raw) =>
         ChangeAsync(new SetConditionRounds(c.Id, cond, int.TryParse(raw, out var n) && n > 0 ? n : null), c.Id);
 
-    private Task RemoveAsync(Combatant c) => RunAsync(async () =>
+    private Task RemoveAsync(Combatant c) => ChangeNowAsync(async () =>
     {
         if (!Apply(await Fights.SendAsync(CampaignId, UserId, new RemoveFighter(c.Id)))) return;
         if (_openRow == c.Id) _openRow = null;
