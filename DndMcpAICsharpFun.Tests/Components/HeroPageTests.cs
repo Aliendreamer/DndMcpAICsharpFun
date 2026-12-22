@@ -5,6 +5,8 @@ using AwesomeAssertions;
 using Bunit;
 using Bunit.TestDoubles;
 
+using DndMcpAICsharpFun.CompanionUI.Components;
+using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
@@ -13,6 +15,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Members;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.PopularBuilds;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Tests.LevelUp;
@@ -38,6 +41,7 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
 
     private readonly BunitContext _ctx = new();
     private readonly ISpellInfoService _spells = Substitute.For<ISpellInfoService>();
+    private readonly IEntityRetrievalService _retrieval = Substitute.For<IEntityRetrievalService>(); // the build review
     private GatedDbFactory _db = null!; // the page's hero reads and writes
 
     public async ValueTask InitializeAsync()
@@ -63,6 +67,14 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
 
     private IRenderedComponent<HeroDetail> Render(long campaign, long hero, long user, bool edit = false)
     {
+        var cut = Open(campaign, hero, user, edit);
+        cut.WaitForAssertion(() => cut.Find(".hero-detail .hero-toolbar"), Wait);
+        return cut;
+    }
+
+    // The page as it is right after it was asked for: its reads may not have answered yet.
+    private IRenderedComponent<HeroDetail> Open(long campaign, long hero, long user, bool edit = false, BastionService? bastions = null)
+    {
         var auth = _ctx.AddAuthorization();
         auth.SetAuthorized($"user{user}");
         auth.SetClaims(new Claim(ClaimTypes.NameIdentifier, user.ToString()));
@@ -75,8 +87,8 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(heroes);
         _ctx.Services.AddSingleton(new CampaignRepository(db, TimeProvider.System, pg.Gate, pg.Session));
         _ctx.Services.AddSingleton(pg.Gate);
-        _ctx.Services.AddSingleton(new CampaignMemberService(db, pg.Gate, new RecordingAnnouncer()));
-        _ctx.Services.AddSingleton(new BastionService(null!, null!, null!, null!, TimeProvider.System, null!)); // 2024 only
+        _ctx.Services.AddSingleton(Members());
+        _ctx.Services.AddSingleton(bastions ?? new BastionService(null!, null!, null!, null!, TimeProvider.System, null!)); // 2024 only
         _ctx.Services.AddSingleton(new BuildFollowService(heroes, new PopularBuildRepository(db)));
         _ctx.Services.AddSingleton<IClassDataSource>(data);
         _ctx.Services.AddSingleton(engine);
@@ -84,15 +96,13 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(Substitute.For<IEquipmentCatalog>());
         _ctx.Services.AddSingleton(_spells);
         _ctx.Services.AddSingleton(Substitute.For<ILanguageCatalog>());
-        _ctx.Services.AddSingleton(new BuildCritiqueService(heroes, Substitute.For<IEntityRetrievalService>()));
+        _ctx.Services.AddSingleton(new BuildCritiqueService(heroes, _retrieval));
         _ctx.Services.AddSingleton(new HeroSpellLoadoutRepository(db, TimeProvider.System, new RecordingAnnouncer()));
         _ctx.Services.AddSingleton(pg.Session);
         _ctx.Services.AddSingleton(new HeroSummaryService(new PopularBuildRepository(db), data));
         var query = edit ? "?edit=true" : "";
         _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"/campaigns/{campaign}/heroes/{hero}{query}");
-        var cut = _ctx.Render<HeroDetail>(p => p.Add(c => c.CampaignId, campaign).Add(c => c.HeroId, hero));
-        cut.WaitForAssertion(() => cut.Find(".hero-detail .hero-toolbar"), Wait);
-        return cut;
+        return _ctx.Render<HeroDetail>(p => p.Add(c => c.CampaignId, campaign).Add(c => c.HeroId, hero));
     }
 
     // The page renders again after its own reads; an element found before one is stale, so the click is tried again.
@@ -103,6 +113,15 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
 
     private static bool Offers(IRenderedComponent<HeroDetail> cut, string button) =>
         cut.FindAll("button").Any(b => b.TextContent.Trim() == button);
+
+    private CampaignMemberService Members() => new(new TestDb(pg), pg.Gate, new RecordingAnnouncer());
+
+    // The message another user's change sends to the open page.
+    private static Task LiveAsync(IRenderedComponent<HeroDetail> cut, CampaignPart part, long? item = null)
+    {
+        var live = cut.FindComponent<LiveUpdates>().Instance;
+        return cut.InvokeAsync(() => live.OnChanged.InvokeAsync(new LiveChange(part, item)));
+    }
 
     private async Task<(long Campaign, long Hero)> SeedAsync(long heroOwner = OwnerId)
     {
@@ -183,6 +202,125 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find(".spell-dialog").TextContent.Should().Contain("Beta text").And.NotContain("Alpha text");
 
         static SpellInfo Info(string text) => new("Spell", 1, "Evocation", "1 action", "60 feet", "V", "Instantaneous", text, "PHB");
+    }
+
+    [Fact]
+    public async Task A_Co_DM_who_becomes_a_Viewer_loses_edit_and_level_up_without_a_reload()
+    {
+        var (c, hero) = await SeedAsync();
+        using var user = pg.Session.RunAsUser(CoDmId);
+        var cut = Render(c, hero, CoDmId);
+        Offers(cut, "Edit").Should().BeTrue();
+        Offers(cut, "Level up").Should().BeTrue();
+
+        using (pg.Session.RunAsUser(OwnerId))
+            (await Members().ChangeRoleAsync(c, OwnerId, CoDmId, CampaignRole.Viewer, Ct)).Should().BeTrue();
+        await LiveAsync(cut, CampaignPart.Members);
+
+        cut.WaitForAssertion(() => Offers(cut, "Edit").Should().BeFalse(), Wait);
+        Offers(cut, "Level up").Should().BeFalse();
+        cut.Find("h1").TextContent.Should().Be("Mira", "a Viewer still reads the hero");
+    }
+
+    [Fact]
+    public async Task A_hero_that_loads_late_does_not_replace_the_hero_opened_after_it()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var first = await ComponentWorld.HeroAsync(pg, c, OwnerId, "Mira", ComponentWorld.PlainSheet());
+        var second = await ComponentWorld.HeroAsync(pg, c, OwnerId, "Tarn", ComponentWorld.PlainSheet());
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var gate = new TaskCompletionSource();
+        _db.Before = () =>
+        {
+            _db.Before = null; // only the first hero's first read waits
+            return gate.Task;
+        };
+        var cut = Open(c, first, OwnerId);
+
+        cut.Render(p => p.Add(x => x.CampaignId, c).Add(x => x.HeroId, second));
+        cut.WaitForAssertion(() => cut.Find("h1").TextContent.Should().Be("Tarn"), Wait);
+        var renders = cut.RenderCount;
+        await cut.InvokeAsync(() => gate.SetResult());
+        // The page renders once more when the first load has ended, whatever it did with its answer.
+        cut.WaitForState(() => cut.RenderCount > renders, Wait);
+
+        cut.Find("h1").TextContent.Should().Be("Tarn");
+    }
+
+    [Fact]
+    public async Task A_review_of_a_hero_that_changed_while_it_ran_is_dropped()
+    {
+        var (c, hero) = await SeedAsync();
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var search = new TaskCompletionSource<IList<EntityDiagnosticResult>>();
+        _retrieval.SearchDiagnosticAsync(Arg.Any<EntitySearchQuery>(), Arg.Any<CancellationToken>()).Returns(search.Task);
+        var cut = Render(c, hero, OwnerId);
+        OpenTab(cut, "Summary");
+        Press(cut, "button", "Review this build");
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("Working…"), Wait);
+
+        var newer = Sheet();
+        newer.SetSingleClass("Rogue", "", 6);
+        await using (var db = pg.NewContext())
+        {
+            db.HeroSnapshots.Add(new HeroSnapshot(0, hero, 1, "Level 6", 6, DateTime.UtcNow.AddMinutes(1), newer));
+            await db.SaveChangesAsync(Ct);
+        }
+        await LiveAsync(cut, CampaignPart.Party, hero);
+        cut.WaitForAssertion(() => cut.Find(".hero-subline").TextContent.Should().Contain("Rogue 6"), Wait);
+        await cut.InvokeAsync(() => search.SetResult([]));
+
+        cut.WaitForAssertion(() => cut.Find(".critique-section").TextContent.Should().Contain(HeroPageRules.ReviewHeroChangedText), Wait);
+        cut.Find(".critique-section").TextContent.Should().NotContain("No issues found").And.NotContain("Untaken Choices");
+    }
+
+    [Fact]
+    public async Task A_player_removed_while_editing_keeps_the_typed_value_and_saves_it_to_the_practice_hero()
+    {
+        var (c, hero) = await SeedAsync(PlayerId);
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var cut = Render(c, hero, PlayerId, edit: true);
+        cut.WaitForAssertion(() => Offers(cut, "Save Character").Should().BeTrue(), Wait);
+        AngleSharp.Dom.IElement CurrentHp() =>
+            cut.FindAll(".edit-grid label").Single(l => l.TextContent.Trim().StartsWith("Current HP", StringComparison.Ordinal))
+                .QuerySelector("input")!;
+        CurrentHp().Change("7");
+
+        using (pg.Session.RunAsUser(OwnerId))
+            (await Members().RemoveAsync(c, OwnerId, PlayerId, Ct)).Should().BeTrue();
+        await LiveAsync(cut, CampaignPart.Members);
+
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain(HeroLiveAccess.LeftCampaignText), Wait);
+        CurrentHp().GetAttribute("value").Should().Be("7");
+
+        Press(cut, "button", "Save Character");
+        Press(cut, "button", "Save Snapshot");
+
+        var nav = _ctx.Services.GetRequiredService<BunitNavigationManager>();
+        cut.WaitForAssertion(() => new Uri(nav.Uri).PathAndQuery.Should().Be($"/heroes/{hero}"), Wait);
+        nav.History.First().Options.ReplaceHistoryEntry.Should().BeTrue();
+        await using var db = pg.NewContext();
+        var saved = await db.HeroSnapshots.Where(s => s.HeroId == hero).OrderByDescending(s => s.Id).FirstAsync(Ct);
+        saved.Sheet.CurrentHitPoints.Should().Be(7);
+        (await db.Heroes.SingleAsync(h => h.Id == hero, Ct)).CampaignId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task The_sheet_is_shown_when_the_Bastion_links_cannot_be_read()
+    {
+        var c = await pg.CampaignAsync(OwnerId, "World", edition: DndVersion.Edition2024);
+        var hero = await ComponentWorld.HeroAsync(pg, c, OwnerId, "Mira", Sheet());
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var broken = new GatedDbFactory(new TestDb(pg));
+        broken.Fail();
+        var bastions = new BastionService(new BastionRepository(broken, TimeProvider.System, pg.Gate),
+            null!, null!, null!, TimeProvider.System, null!);
+
+        var cut = Open(c, hero, OwnerId, bastions: bastions);
+
+        cut.WaitForAssertion(() => cut.Find(".sheet-columns").TextContent.Should().Contain("Sneak Attack"), Wait);
+        broken.Calls.Should().Be(1, "the links were asked for and the read failed");
+        cut.FindAll(".bastion-link").Should().BeEmpty();
     }
 
     [Fact]
