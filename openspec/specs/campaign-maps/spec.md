@@ -7,7 +7,7 @@ TBD - created by archiving change campaign-maps. Update Purpose after archive.
 
 ### Requirement: The DM keeps the campaign's maps
 
-The Owner and Co-DMs SHALL be able to upload, rename and delete maps on the campaign's Maps page while the campaign is not archived. Nobody else
+The Owner and Co-DMs SHALL be able to upload, rename and delete maps on the campaign's Maps tab while the campaign is not archived. Nobody else
 SHALL be able to. The page SHALL list the newest maps first with a small picture, and SHALL open a map large when it is pressed.
 
 #### Scenario: Upload
@@ -37,7 +37,7 @@ picture's address and in live updates. A map SHALL be hidden when it is added.
 
 #### Scenario: Shown
 
-- **WHEN** the DM ticks "Players" on a map while a player has the Maps page open
+- **WHEN** the DM ticks "Players" on a map while a player has the Maps tab open
 - **THEN** the map appears there within two seconds without a reload
 
 #### Scenario: Hidden again
@@ -47,7 +47,7 @@ picture's address and in live updates. A map SHALL be hidden when it is added.
 
 ### Requirement: One map lies on the table
 
-The DM SHALL be able to put one map on the table, on the Maps page or on the Game table. Putting it there SHALL also show it to players and take the
+The DM SHALL be able to put one map on the table, on the Maps tab or on the Game table. Putting it there SHALL also show it to players and take the
 one before off the table. Hiding or deleting the map SHALL take it off.
 
 #### Scenario: Change of map
@@ -79,7 +79,7 @@ typed name.
 ### Requirement: Pictures are kept outside the database
 
 Pictures SHALL be kept in the object store and only their description in the database. Pictures that no map names any more SHALL be removed within
-eight days. When the store cannot be reached, the Maps page SHALL say so and the rest of the app SHALL keep working.
+eight days. When the store cannot be reached, the Maps tab SHALL say so and the rest of the app SHALL keep working.
 
 #### Scenario: Deleted campaign
 
@@ -89,7 +89,7 @@ eight days. When the store cannot be reached, the Maps page SHALL say so and the
 #### Scenario: Store is down
 
 - **WHEN** the store does not answer
-- **THEN** the Maps page says that maps are not available now, and the campaign page and the fight work
+- **THEN** the Maps tab says that maps are not available now, and the campaign page and the fight work
 
 ### Requirement: An admin viewing as a user changes no maps
 

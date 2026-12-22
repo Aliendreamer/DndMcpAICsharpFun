@@ -7,7 +7,7 @@ using DndMcpAICsharpFun.Tests.TestDoubles;
 
 namespace DndMcpAICsharpFun.Tests.Components;
 
-/// <summary>The rules of a drawing on the Maps page, without markup.</summary>
+/// <summary>The rules of a drawing on the Maps tab, without markup.</summary>
 public sealed class MapDrawModelTests
 {
     private readonly FakeMapGenerator _generator = new();

@@ -7,7 +7,7 @@ TBD - created by archiving change campaign-maps. Update Purpose after archive.
 
 ### Requirement: The DM describes a map and gets a picture
 
-Where an image server is set up, the Maps page SHALL let the Owner and Co-DMs describe a map in up to 500 characters and choose its type, place, light and
+Where an image server is set up, the Maps tab SHALL let the Owner and Co-DMs describe a map in up to 500 characters and choose its type, place, light and
 shape. The picture SHALL show the scene from above and SHALL be asked for without words, labels or grid. Without an image server the page
 SHALL offer uploading only.
 

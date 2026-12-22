@@ -80,6 +80,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     public const string PartyTab = "Party";
     public const string HistoryTab = "History";
     public const string NotesTab = "Notes";
+    public const string MapsTab = "Maps";
     public const string BastionsTab = "Bastions";
     public const string MembersTab = "Members";
     public const string SettingsTab = "Settings & books";
@@ -212,6 +213,9 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
 
     public string CreateHeroHref => $"/heroes/new?campaign={_access.CampaignId}";
 
+    /// <summary>The campaign page with one tab open, for links from other pages.</summary>
+    public static string TabHref(long campaignId, string tab) => $"/campaigns/{campaignId}?tab={Uri.EscapeDataString(tab)}";
+
     public static string RoleLabel(CampaignRole role) => CampaignsPageModel.RoleChip(role);
 
     public string[] Tabs
@@ -221,6 +225,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
             var tabs = new List<string> { PartyTab };
             if (CanReadHistory) tabs.Add(HistoryTab);
             if (CanSeeNotes) tabs.Add(NotesTab);
+            tabs.Add(MapsTab);
             if (BastionsAvailable) tabs.Add(BastionsTab);
             if (CanSeeMembers) tabs.Add(MembersTab);
             if (CanEditSettings) tabs.Add(SettingsTab);

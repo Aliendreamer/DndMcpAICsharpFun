@@ -14,6 +14,8 @@ using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Encounters;
+using DndMcpAICsharpFun.Features.Maps;
+using DndMcpAICsharpFun.Features.Maps.Generation;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.Combat.Live;
@@ -46,6 +48,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     private readonly BunitContext _ctx = new();
     private readonly FusionCache _cache = new(new FusionCacheOptions());
     private readonly Combat.Live.RecordingAnnouncer _live = new();
+    private readonly FakeMapGenerator _generator = new();
     private FightHarness? _fight;
 
     private GatedDbFactory _db = null!; // what the campaign pages read and write through
@@ -85,6 +88,11 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new CampaignMemberService(db, pg.Gate, _live));
         _ctx.Services.AddSingleton(TimeProvider.System);
         _ctx.Services.AddSingleton(pg.Session);
+        var maps = new MapRepository(db, TimeProvider.System, _live);
+        _ctx.Services.AddSingleton(maps);
+        _ctx.Services.AddSingleton<IMapService>(new MapService(new FakeMapImageStore(), new MapImages(), maps, pg.Gate,
+            pg.Session, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapService>.Instance));
+        _ctx.Services.AddSingleton<IMapGenerator>(_generator);
         // No test gives a Bastion a facility, so the facility data is never asked.
         _ctx.Services.AddSingleton(new BastionService(
             new BastionRepository(db, TimeProvider.System, pg.Gate, _live), heroes, campaigns,
@@ -94,10 +102,11 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     private static string[] Tabs(IRenderedComponent<CampaignDetail> cut) =>
         [.. cut.FindAll("button.page-tab").Select(t => t.TextContent.Trim())];
 
-    private IRenderedComponent<CampaignDetail> RenderDetail(long campaign, long user)
+    private IRenderedComponent<CampaignDetail> RenderDetail(long campaign, long user, string? address = null)
     {
         SignIn(user);
         RegisterRepositories();
+        if (address is not null) _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo(address);
         var cut = _ctx.Render<CampaignDetail>(p => p.Add(c => c.Id, campaign));
         cut.WaitForAssertion(() => cut.Find(".campaign-detail"), TimeSpan.FromSeconds(10));
         return cut;
@@ -106,14 +115,51 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     [Theory]
     [InlineData(OwnerId)]
     [InlineData(ViewerId)]
-    public async Task Everyone_in_the_campaign_has_a_link_to_its_maps(long who)
+    public async Task Everyone_in_the_campaign_has_its_maps_tab(long who)
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var user = pg.Session.RunAsUser(who);
-
         var cut = RenderDetail(c, who);
+        cut.FindAll(".maps-tab").Should().BeEmpty("nothing is read before the tab is opened");
 
-        cut.Find($".run-session a[href='/campaigns/{c}/maps']").TextContent.Trim().Should().Be("Maps");
+        OpenTab(cut, CampaignDetailModel.MapsTab);
+
+        cut.WaitForAssertion(() => cut.Find(".maps-tab:not([hidden]) .map-empty"), TimeSpan.FromSeconds(10));
+        cut.FindAll(".party-grid").Should().BeEmpty();
+        cut.FindAll(".campaign-tab").Should().ContainSingle("no other tab is drawn under the maps");
+    }
+
+    [Fact]
+    public async Task A_link_opens_the_maps_tab_at_once()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(ViewerId);
+
+        var cut = RenderDetail(c, ViewerId, CampaignDetailModel.TabHref(c, CampaignDetailModel.MapsTab));
+
+        cut.WaitForAssertion(() => cut.Find(".maps-tab:not([hidden]) .map-empty"), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_drawing_goes_on_while_another_tab_is_open()
+    {
+        _generator.Configured = true;
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId);
+        OpenTab(cut, CampaignDetailModel.MapsTab);
+        cut.WaitForAssertion(() => cut.Find("textarea.map-draw-text"), TimeSpan.FromSeconds(10));
+        await cut.InvokeAsync(() => cut.Find("textarea.map-draw-text").Input("A flooded crypt"));
+        await cut.InvokeAsync(() => cut.Find("form.map-draw").Submit());
+        cut.WaitForAssertion(() => _generator.Drawings.Should().ContainSingle(), TimeSpan.FromSeconds(10));
+
+        OpenTab(cut, CampaignDetailModel.PartyTab);
+
+        cut.WaitForAssertion(() => cut.Find(".maps-tab").HasAttribute("hidden").Should().BeTrue(), TimeSpan.FromSeconds(10));
+        cut.FindAll(".party-grid").Should().ContainSingle();
+        _generator.Drawings.Single().Token.IsCancellationRequested.Should().BeFalse();
+        OpenTab(cut, CampaignDetailModel.MapsTab);
+        cut.WaitForAssertion(() => cut.Find(".maps-tab:not([hidden]) .map-draft"), TimeSpan.FromSeconds(10));
     }
 
     private static void OpenMembers(IRenderedComponent<CampaignDetail> cut)
@@ -408,7 +454,6 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new CombatRepository(db, TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new WeaponLookup(search, _cache));
         _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Encounters.EncounterLibraryRepository(db, TimeProvider.System, _live));
-        _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Maps.MapRepository(db, TimeProvider.System, _live));
         _ctx.Services.AddSingleton(new HeroAuraRepository(db, _live));
         _ctx.Services.AddSingleton(new CampaignLogRepository(db, TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new ChatCardLoader(search, Microsoft.Extensions.Logging.Abstractions.NullLogger<ChatCardLoader>.Instance));

@@ -41,7 +41,6 @@ else
                 {
                     <a class="button" href="/campaigns/@Id/table">▶ Run session</a>
                 }
-                <a class="btn btn--ghost" href="/campaigns/@Id/maps">Maps</a>
                 @if (_model.CanLeave && !_model.LeaveConfirming)
                 {
                     <button type="button" class="btn btn--danger" disabled="@_memberAct.Busy" @onclick="_model.AskLeave">Leave campaign</button>
@@ -87,7 +86,15 @@ else
             <p class="error">No rulebooks for this edition are selected — rules answers will have nothing to draw on.</p>
         }
 
-        <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="t => _tab = t" />
+        <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="Open" />
+
+        @* once opened it stays, hidden behind the other tabs: a drawing or a typed prompt is not lost *@
+        @if (_mapsOpened)
+        {
+            <div class="campaign-tab maps-tab" hidden="@(ActiveTab != CampaignDetailModel.MapsTab)">
+                <MapsTab Id="Id" />
+            </div>
+        }
 
         @if (ActiveTab == CampaignDetailModel.PartyTab)
         {
@@ -328,7 +335,7 @@ else
             </ul>
         </div>
         }
-        else
+        else if (ActiveTab == CampaignDetailModel.SettingsTab)
         {
         <div class="campaign-tab" @key="_settingsRevision">
             <label class="campaign-setting">Setting
@@ -404,7 +411,18 @@ else
 @code {
     [Parameter] public long Id { get; set; }
 
+    /// <summary>The tab to open first (see <see cref="CampaignDetailModel.TabHref"/>); an unknown one opens Party.</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? FirstTab { get; set; }
+
     private string _tab = CampaignDetailModel.PartyTab;
+    private bool _mapsOpened;
+
+    private void Open(string tab)
+    {
+        _tab = tab;
+        _mapsOpened |= tab == CampaignDetailModel.MapsTab;
+    }
+
     private HistoryTab? _historyTab;
     private readonly HistoryTab.AddForm _historyForm = new();
 
@@ -454,6 +472,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        if (FirstTab is not null) Open(FirstTab);
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         var access = await Access.ForAsync(Id, _userId);

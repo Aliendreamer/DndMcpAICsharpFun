@@ -145,7 +145,7 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_dm_gets_the_maps_with_on_table_boxes_and_a_link_to_the_maps_page()
+    public async Task A_dm_gets_the_maps_with_on_table_boxes_and_a_link_to_the_maps_tab()
     {
         var c = await CampaignAsync();
         await SeedAsync(c, "Harbour");
@@ -157,7 +157,7 @@ public sealed class TableMapPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll(".table-map-item .map-name").Select(n => n.TextContent.Trim()).Should().Equal("Crypt", "Harbour");
         (Ticked(cut, "Crypt"), Ticked(cut, "Harbour")).Should().Be((true, false));
         Item(cut, "Harbour").QuerySelector("img")!.GetAttribute("src").Should().EndWith("/image?size=thumb");
-        cut.Find("a.table-map-all").GetAttribute("href").Should().Be($"/campaigns/{c}/maps");
+        cut.Find("a.table-map-all").GetAttribute("href").Should().Be($"/campaigns/{c}?tab=Maps");
     }
 
     [Fact]

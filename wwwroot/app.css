@@ -1274,8 +1274,8 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .notes-hint { margin: 0; font-size: var(--fs-sm); }
 
 /* Campaign History and Members tabs: the list scrolls inside the tab, the page keeps its height */
-.campaign-detail:has(> :is(.history-tab, .members-tab)) { flex: 1 1 0; min-height: 0; }
-.campaign-detail:has(> :is(.history-tab, .members-tab)) > :not(.campaign-tab) { flex-shrink: 0; }
+.campaign-detail:has(> :is(.history-tab, .members-tab, .maps-tab:not([hidden]))) { flex: 1 1 0; min-height: 0; }
+.campaign-detail:has(> :is(.history-tab, .members-tab, .maps-tab:not([hidden]))) > :not(.campaign-tab) { flex-shrink: 0; }
 /* the tab itself scrolls only when what is around the list leaves it less than its smallest height */
 :is(.history-tab, .members-tab) { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 :is(.history-tab, .members-tab) > * { flex-shrink: 0; }
@@ -1478,11 +1478,12 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
     font-family: var(--font-display); color: var(--ember); font-size: var(--fs-2xl); line-height: 1; letter-spacing: .3px;
 }
 
-/* Maps page (CampaignMaps.razor): only the list scrolls; the page itself only when the window is too low for one card */
+/* Maps tab (MapsTab.razor): only the list scrolls; the tab itself only when the window is too low for one card */
+.maps-tab { flex: 1 1 0; min-height: 0; min-width: 0; }
+.maps-tab[hidden] { display: none; }
 .campaign-maps {
     flex: 1 1 0; min-height: 0; min-width: 0; overflow-y: auto;
     display: flex; flex-direction: column; gap: var(--s3);
-    padding: var(--s5) var(--s6);
 }
 .campaign-maps > * { flex-shrink: 0; margin-block: 0; }
 .map-upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
@@ -1842,7 +1843,6 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 /* ---- narrow screens: tabs on top, the open tab alone ---- */
 @media (max-width: 820px) {
     .campaign-table, .scratch-page, .news-page { padding: var(--s3) var(--s4); gap: var(--s3); }
-    .campaign-maps { padding: var(--s3) var(--s4); }
     .news-head h1 { font-size: var(--fs-xl); }
     .builds-page { padding: var(--s3) var(--s4); gap: var(--s3); }
     .builds-head h1 { font-size: var(--fs-xl); }

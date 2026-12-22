@@ -15,7 +15,7 @@
         }
         @if (CanWrite)
         {
-            <a class="table-map-all" href="/campaigns/@CampaignId/maps">All maps</a>
+            <a class="table-map-all" href="@CampaignDetailModel.TabHref(CampaignId, CampaignDetailModel.MapsTab)">All maps</a>
         }
     </div>
 

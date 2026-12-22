@@ -16,34 +16,34 @@ using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
 namespace DndMcpAICsharpFun.Tests.Components;
 
-/// <summary>Describing a map on the Maps page: the image model is a double the test ends by hand.</summary>
+/// <summary>Describing a map on the Maps tab: the image model is a double the test ends by hand.</summary>
 public sealed partial class CampaignMapsPageTests
 {
     private const string Description = "flooded crypt with a broken altar";
 
     private static MapPicture Drawn(params byte[] full) => new(full.Length > 0 ? full : [1, 2, 3], [4], 8, 6);
 
-    private IRenderedComponent<CampaignMaps> RenderDrawing(long campaign, long user = OwnerId)
+    private IRenderedComponent<MapsTab> RenderDrawing(long campaign, long user = OwnerId)
     {
         _generator.Configured = true;
         return Render(campaign, user);
     }
 
-    private static void Describe(IRenderedComponent<CampaignMaps> cut, string text = Description) =>
+    private static void Describe(IRenderedComponent<MapsTab> cut, string text = Description) =>
         cut.Find("textarea.map-draw-text").Input(text);
 
-    private static void Create(IRenderedComponent<CampaignMaps> cut) => cut.Find("form.map-draw").Submit();
+    private static void Create(IRenderedComponent<MapsTab> cut) => cut.Find("form.map-draw").Submit();
 
-    private static AngleSharp.Dom.IElement DraftButton(IRenderedComponent<CampaignMaps> cut, string text) =>
+    private static AngleSharp.Dom.IElement DraftButton(IRenderedComponent<MapsTab> cut, string text) =>
         cut.FindAll(".map-draft button").Single(b => b.TextContent.Trim() == text);
 
-    private static void Keep(IRenderedComponent<CampaignMaps> cut) => cut.Find("form.map-draft-form").Submit();
+    private static void Keep(IRenderedComponent<MapsTab> cut) => cut.Find("form.map-draft-form").Submit();
 
     // A press can be queued behind a render, so the drawing may start a moment later.
-    private void WaitForDrawing(IRenderedComponent<CampaignMaps> cut, int drawing) =>
+    private void WaitForDrawing(IRenderedComponent<MapsTab> cut, int drawing) =>
         cut.WaitForAssertion(() => _generator.Drawings.Count.Should().BeGreaterThan(drawing), Wait);
 
-    private void End(IRenderedComponent<CampaignMaps> cut, MapDrawing result, int drawing = 0)
+    private void End(IRenderedComponent<MapsTab> cut, MapDrawing result, int drawing = 0)
     {
         WaitForDrawing(cut, drawing);
         _generator.Drawings[drawing].Result.SetResult(result);
@@ -51,7 +51,7 @@ public sealed partial class CampaignMapsPageTests
             () => cut.Find("form.map-draw button[type=submit]").HasAttribute("disabled").Should().BeFalse(), Wait);
     }
 
-    private IRenderedComponent<CampaignMaps> WithPicture(long campaign)
+    private IRenderedComponent<MapsTab> WithPicture(long campaign)
     {
         var cut = RenderDrawing(campaign);
         Describe(cut);

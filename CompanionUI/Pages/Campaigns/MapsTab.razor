@@ -1,9 +1,7 @@
-@page "/campaigns/{Id:long}/maps"
+@* The campaign's Maps tab. It listens for live changes itself and stays on the page once opened, so a drawing goes on while
+   another tab is open. When the user loses the campaign it empties itself; the page takes the user away. *@
 @inherits ViewAwareComponent
-@rendermode InteractiveServer
 @implements IDisposable
-<SignedOutGuard />
-@using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
 @using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
@@ -12,36 +10,23 @@
 @using DndMcpAICsharpFun.Features.Maps
 @using DndMcpAICsharpFun.Features.Maps.Generation
 @using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
-@attribute [Authorize]
-@inject CampaignRepository CampaignRepo
 @inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
 @inject MapRepository Maps
 @inject IMapService MapSvc
 @inject IMapGenerator Generator
-@inject ILogger<CampaignMaps> Log
-@inject NavigationManager Nav
+@inject ILogger<MapsTab> Log
 
-<PageTitle>@(_campaign?.Name ?? "Campaign") — Maps</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 
 <LiveUpdates CampaignId="Id" OnChanged="OnLiveAsync" />
 
-@if (_campaign is null || _model is null)
+@if (_model is null)
 {
     <p>Loading...</p>
 }
 else
 {
     <div class="campaign-maps">
-        <div class="table-head">
-            <Breadcrumbs Items="@([("Campaigns", "/campaigns"), (_campaign.Name, $"/campaigns/{Id}"), ("Maps", null)])" />
-            <h1>Maps</h1>
-        </div>
-
-        @if (_model.ArchivedNotice)
-        {
-            <p class="error" role="status">@CampaignDetailModel.ArchivedBanner</p>
-        }
         @if (!MapSvc.StorageConfigured)
         {
             <p class="error" role="status">@CampaignMapsModel.NoStorageText</p>
@@ -171,7 +156,6 @@ else
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
-    private Campaign? _campaign;
     private CampaignMapsModel? _model;
     private long _userId;
 
@@ -215,12 +199,7 @@ else
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         var access = await Access.ForAsync(Id, _userId);
-        _campaign = access is { CanSee: true } ? await CampaignRepo.GetByIdAsync(Id, _userId) : null;
-        if (_campaign is null || access is null)
-        {
-            Nav.NavigateTo("/campaigns");
-            return;
-        }
+        if (access is not { CanSee: true }) return;
         _model = new CampaignMapsModel(access);
         await LoadAsync();
     }
@@ -250,11 +229,11 @@ else
             var ticket = _model.BeginAccessRead();
             var access = await Access.ForAsync(Id, _userId);
             if (_life.IgnoresLive) return;
-            if (LiveAccess.LeaveTarget(access, change) is { } target)
+            if (LiveAccess.LeaveTarget(access, change) is not null)
             {
                 _life.BeginLeaving();
                 _draw.Forget();
-                if (_life.MayNavigate) Nav.NavigateTo(target);
+                _model = null;
                 return;
             }
             if (access is not null) _model.TryUpdate(access, ticket);

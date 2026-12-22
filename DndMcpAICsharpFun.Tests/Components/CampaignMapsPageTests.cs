@@ -27,7 +27,7 @@ using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
 
 namespace DndMcpAICsharpFun.Tests.Components;
 
-/// <summary>The Maps page over the real repository, service and row-level security; only the picture store is a double.</summary>
+/// <summary>The Maps tab over the real repository, service and row-level security; only the picture store is a double.</summary>
 [Collection("postgres")]
 public sealed partial class CampaignMapsPageTests(PostgresFixture pg) : IAsyncLifetime
 {
@@ -55,7 +55,7 @@ public sealed partial class CampaignMapsPageTests(PostgresFixture pg) : IAsyncLi
     private Task<long> CampaignAsync(bool isPublic = false, bool archived = false) =>
         SeedCampaignAsync(pg, isPublic, archived);
 
-    private IRenderedComponent<CampaignMaps> RenderNow(long campaign, long user)
+    private IRenderedComponent<MapsTab> RenderNow(long campaign, long user)
     {
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         var auth = _ctx.AddAuthorization();
@@ -63,16 +63,15 @@ public sealed partial class CampaignMapsPageTests(PostgresFixture pg) : IAsyncLi
         auth.SetClaims(new Claim(ClaimTypes.NameIdentifier, user.ToString()));
         _ctx.Services.AddLogging();
         var maps = new MapRepository(_db, TimeProvider.System, _live);
-        _ctx.Services.AddSingleton(new CampaignRepository(_db, TimeProvider.System, pg.Gate, pg.Session, null, _live));
         _ctx.Services.AddSingleton(pg.Gate);
         _ctx.Services.AddSingleton(maps);
         _ctx.Services.AddSingleton<IMapService>(new MapService(
             _store, new MapImages(), maps, pg.Gate, pg.Session, NullLogger<MapService>.Instance));
         _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Maps.Generation.IMapGenerator>(_generator);
-        return _ctx.Render<CampaignMaps>(p => p.Add(c => c.Id, campaign));
+        return _ctx.Render<MapsTab>(p => p.Add(c => c.Id, campaign));
     }
 
-    private IRenderedComponent<CampaignMaps> Render(long campaign, long user)
+    private IRenderedComponent<MapsTab> Render(long campaign, long user)
     {
         var cut = RenderNow(campaign, user);
         cut.WaitForAssertion(
@@ -93,30 +92,30 @@ public sealed partial class CampaignMapsPageTests(PostgresFixture pg) : IAsyncLi
         return rows;
     }
 
-    private static string[] Names(IRenderedComponent<CampaignMaps> cut) =>
+    private static string[] Names(IRenderedComponent<MapsTab> cut) =>
         [.. cut.FindAll(".map-card .map-name").Select(n => n.TextContent.Trim())];
 
-    private static AngleSharp.Dom.IElement Card(IRenderedComponent<CampaignMaps> cut, string name) =>
+    private static AngleSharp.Dom.IElement Card(IRenderedComponent<MapsTab> cut, string name) =>
         cut.FindAll(".map-card").Single(c => c.QuerySelector(".map-name")?.TextContent.Trim() == name);
 
-    private static void Press(IRenderedComponent<CampaignMaps> cut, string name, string button) =>
+    private static void Press(IRenderedComponent<MapsTab> cut, string name, string button) =>
         Card(cut, name).QuerySelectorAll("button").Single(b => b.TextContent.Trim() == button).Click();
 
-    private static void Tick(IRenderedComponent<CampaignMaps> cut, string name, string box, bool value) =>
+    private static void Tick(IRenderedComponent<MapsTab> cut, string name, string box, bool value) =>
         Card(cut, name).QuerySelector($"input.{box}")!.Change(value);
 
-    private static bool Ticked(IRenderedComponent<CampaignMaps> cut, string name, string box) =>
+    private static bool Ticked(IRenderedComponent<MapsTab> cut, string name, string box) =>
         Card(cut, name).QuerySelector($"input.{box}")!.HasAttribute("checked");
 
-    private static string? Typed(IRenderedComponent<CampaignMaps> cut, string selector) =>
+    private static string? Typed(IRenderedComponent<MapsTab> cut, string selector) =>
         cut.Find(selector).GetAttribute("value");
 
-    private static void Submit(IRenderedComponent<CampaignMaps> cut) => cut.Find("form.map-upload").Submit();
+    private static void Submit(IRenderedComponent<MapsTab> cut) => cut.Find("form.map-upload").Submit();
 
-    private static void PickFile(IRenderedComponent<CampaignMaps> cut, byte[] bytes, string fileName) =>
+    private static void PickFile(IRenderedComponent<MapsTab> cut, byte[] bytes, string fileName) =>
         cut.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromBinary(bytes, fileName));
 
-    private static Task ReloadAsync(IRenderedComponent<CampaignMaps> cut, CampaignPart? part = CampaignPart.Maps)
+    private static Task ReloadAsync(IRenderedComponent<MapsTab> cut, CampaignPart? part = CampaignPart.Maps)
     {
         var live = cut.FindComponent<DndMcpAICsharpFun.CompanionUI.Components.LiveUpdates>().Instance;
         return cut.InvokeAsync(() => live.OnChanged.InvokeAsync(new DndMcpAICsharpFun.CompanionUI.Live.LiveChange(part, null)));
@@ -145,7 +144,7 @@ public sealed partial class CampaignMapsPageTests(PostgresFixture pg) : IAsyncLi
         }
     }
 
-    private static Task PickAsync(IRenderedComponent<CampaignMaps> cut, IBrowserFile file)
+    private static Task PickAsync(IRenderedComponent<MapsTab> cut, IBrowserFile file)
     {
         var input = cut.FindComponent<InputFile>().Instance;
         return cut.InvokeAsync(() => input.OnChange.InvokeAsync(new InputFileChangeEventArgs([file])));
@@ -217,7 +216,6 @@ public sealed partial class CampaignMapsPageTests(PostgresFixture pg) : IAsyncLi
         var cut = Render(c, OwnerId);
 
         Names(cut).Should().Equal("Old crypt");
-        cut.Markup.Should().Contain(CampaignDetailModel.ArchivedBanner);
         cut.FindAll("input").Should().BeEmpty();
         cut.FindAll("button").Should().ContainSingle().Which.ClassList.Should().Contain("map-thumb");
     }
@@ -250,15 +248,16 @@ public sealed partial class CampaignMapsPageTests(PostgresFixture pg) : IAsyncLi
     }
 
     [Fact]
-    public async Task Someone_who_cannot_see_the_campaign_is_sent_away()
+    public async Task Someone_who_cannot_see_the_campaign_gets_nothing()
     {
         var c = await CampaignAsync();
+        await SeedAsync(c, shown: true, "Old crypt");
         using var user = pg.Session.RunAsUser(StrangerId);
 
         var cut = RenderNow(c, StrangerId);
+        await cut.InvokeAsync(() => { });
 
-        cut.WaitForAssertion(
-            () => _ctx.Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("/campaigns"), Wait);
+        cut.FindAll(".campaign-maps").Should().BeEmpty();
     }
 
     // ----- upload -----
@@ -641,15 +640,15 @@ public sealed partial class CampaignMapsPageTests(PostgresFixture pg) : IAsyncLi
 
         Names(cut).Should().Equal("Secret");
         cut.FindAll("input").Should().BeEmpty();
-        cut.Markup.Should().Contain(CampaignDetailModel.ArchivedBanner);
     }
 
     [Theory]
-    [InlineData(CampaignPart.Members, "/campaigns?notice=closed")]
-    [InlineData(CampaignPart.Deleted, "/campaigns?notice=deleted")]
-    public async Task Losing_the_campaign_leaves_the_page(CampaignPart part, string target)
+    [InlineData(CampaignPart.Members)]
+    [InlineData(CampaignPart.Deleted)]
+    public async Task Losing_the_campaign_empties_the_tab(CampaignPart part)
     {
         var c = await CampaignAsync();
+        await SeedAsync(c, shown: true, "Old crypt");
         using var user = pg.Session.RunAsUser(PlayerId);
         var cut = Render(c, PlayerId);
 
@@ -657,6 +656,6 @@ public sealed partial class CampaignMapsPageTests(PostgresFixture pg) : IAsyncLi
             await db.CampaignMembers.Where(m => m.CampaignId == c && m.UserId == PlayerId).ExecuteDeleteAsync(Ct);
         await ReloadAsync(cut, part);
 
-        _ctx.Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith(target);
+        cut.FindAll(".campaign-maps").Should().BeEmpty();
     }
 }

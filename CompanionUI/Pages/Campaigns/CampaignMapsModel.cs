@@ -5,7 +5,7 @@ using DndMcpAICsharpFun.Features.Maps;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 
-/// <summary>The decisions and words of a campaign's Maps page, kept out of the markup.</summary>
+/// <summary>The decisions and words of a campaign's Maps tab, kept out of the markup.</summary>
 public sealed class CampaignMapsModel(CampaignAccessInfo initial)
 {
     public const string NoMapsUploadText = "No maps yet. Upload the first one.";
@@ -33,8 +33,6 @@ public sealed class CampaignMapsModel(CampaignAccessInfo initial)
 
     /// <summary>The Owner and Co-DMs read hidden maps, in an archived campaign too.</summary>
     public bool ReadsHidden => CampaignPermissions.CanReadMap(_access.Viewer, shown: false);
-
-    public bool ArchivedNotice => _access.IsArchived;
 
     public string EmptyText(bool canUpload) =>
         !ReadsHidden ? NothingShownText : CanWrite && canUpload ? NoMapsUploadText : NoMapsText;

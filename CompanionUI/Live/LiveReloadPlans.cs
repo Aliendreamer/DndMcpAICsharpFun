@@ -39,7 +39,7 @@ public readonly record struct TablePlan(bool Access, bool Campaign, bool Log, bo
     };
 }
 
-/// <summary>What the Maps page reads again for one live change.</summary>
+/// <summary>What the Maps tab reads again for one live change.</summary>
 public readonly record struct MapsPagePlan(bool Access, bool Maps)
 {
     public static MapsPagePlan For(LiveChange change) => change.Part switch
