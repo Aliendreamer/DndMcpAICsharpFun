@@ -10,7 +10,6 @@ public sealed class SaveActionGuardTests
     /// <summary>Hand-written locks still in <c>CompanionUI</c>: file to count. Remove or lower an entry when a file is converted.</summary>
     private static readonly Dictionary<string, int> Listed = new(StringComparer.Ordinal)
     {
-        ["Components/AuraPanel.razor"] = 1,
         ["Components/BuildLinkPanel.razor"] = 2,
         ["Components/EncounterPanel.razor"] = 1,
         ["Components/LevelUpWizard.razor"] = 5,

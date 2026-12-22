@@ -16,10 +16,7 @@
 {
     <section class="aura-panel" aria-label="@AuraPanelRules.PartyTitle">
         <h3 class="aura-title">@AuraPanelRules.PartyTitle</h3>
-        @if (_message is not null)
-        {
-            <p class="error" role="alert">@_message</p>
-        }
+        <ActionMessage Of="_save" />
         <ul class="aura-list">
             @foreach (var row in _rows)
             {
@@ -35,7 +32,7 @@
                         @if (canSwitch)
                         {
                             <label class="aura-switch">
-                                <input @key="(r.Hero.Id, _epoch)" type="checkbox" checked="@state.AuraOn" disabled="@_busy"
+                                <input @key="(r.Hero.Id, _epoch)" type="checkbox" checked="@state.AuraOn" disabled="@_save.Busy"
                                        @onchange="e => SetAsync(r.Hero.Id, null, (bool)e.Value!)" />
                                 @AuraPanelRules.PaladinText(sheet!, state)
                             </label>
@@ -48,7 +45,7 @@
                     else if (canSwitch)
                     {
                         <label class="aura-switch">
-                            <input @key="(r.Hero.Id, _epoch)" type="checkbox" checked="@state.InAura" disabled="@_busy"
+                            <input @key="(r.Hero.Id, _epoch)" type="checkbox" checked="@state.InAura" disabled="@_save.Busy"
                                    @onchange="e => SetAsync(r.Hero.Id, (bool)e.Value!, null)" />
                             @AuraPanelRules.InAuraText
                         </label>
@@ -68,8 +65,8 @@
 
     private List<Row> _rows = [];
     private IReadOnlyDictionary<long, AuraState> _states = new Dictionary<long, AuraState>();
-    private string? _message;
-    private bool _busy;
+    private readonly UiAction _save = new();
+    private readonly SemaphoreSlim _turn = new(1, 1);
     private bool _disposed;
     private int _epoch;
 
@@ -105,42 +102,30 @@
         }
     }
 
+    // A tick saves on its own: it waits for a running save and is never dropped.
     private async Task SetAsync(long heroId, bool? inAura, bool? auraOn)
     {
-        if (_busy) return;
-        _busy = true;
-        _message = null;
-        var refused = false; // only then are the checkboxes recreated, so a good toggle keeps keyboard focus
+        await _turn.WaitAsync();
         try
         {
-            var done = await Auras.SetAsync(CampaignId, heroId, inAura, auraOn, CancellationToken.None);
-            if (!done)
-            {
-                refused = true;
-                if (Session.IsReadOnly) await OnLookOnly.InvokeAsync();
-                else _message = AuraPanelRules.RefusedText;
-            }
-        }
-        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
-        {
-            refused = true;
-            await OnLookOnly.InvokeAsync();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            refused = true;
-            Log.LogWarning(ex, "Changing an aura switch in campaign {CampaignId} failed", CampaignId);
-            _message = AuraPanelRules.RefusedText;
-        }
-        // After a refusal too: the page then shows what is saved. Busy stays on until the read is done.
-        try
-        {
-            await LoadAsync();
+            var saved = await _save.RunAsync(
+                async () => await Auras.SetAsync(CampaignId, heroId, inAura, auraOn, CancellationToken.None)
+                    ? null
+                    : AuraPanelRules.RefusedText,
+                new UiActionOptions(AuraPanelRules.RefusedText,
+                    ex => Log.LogWarning(ex, "Changing an aura switch in campaign {CampaignId} failed", CampaignId))
+                {
+                    IsReadOnly = () => Session.IsReadOnly,
+                    OnLookOnly = () => OnLookOnly.InvokeAsync(),
+                    // After a refusal too: the page then shows what is saved. The switches stay off until the read is done.
+                    After = LoadAsync,
+                });
+            // New checkbox elements only then, so a refused click does not stay ticked and a good one keeps keyboard focus.
+            if (!saved) _epoch++;
         }
         finally
         {
-            if (refused) _epoch++; // new checkbox elements, so a refused click does not stay ticked
-            _busy = false;
+            _turn.Release();
         }
     }
 

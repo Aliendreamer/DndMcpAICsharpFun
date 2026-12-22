@@ -6,10 +6,14 @@ using DndMcpAICsharpFun.CompanionUI.Components;
 using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Campaign;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 
+using Microsoft.AspNetCore.Components;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
@@ -34,7 +38,9 @@ public sealed class AuraPanelTests(PostgresFixture pg) : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
-    private HeroAuraRepository Auras() => new(new TestDb(pg), _live);
+    private GatedDbFactory? _gated;
+
+    private HeroAuraRepository Auras() => new(_gated ?? (IDbContextFactory<AppDbContext>)new TestDb(pg), _live);
 
     private IRenderedComponent<AuraPanel> Render(long campaign, long user, CampaignRole role)
     {
@@ -161,6 +167,66 @@ public sealed class AuraPanelTests(PostgresFixture pg) : IAsyncLifetime
         // to drop the clicked tick; that part is checked by hand in a browser. Here: the saved (unticked) state is shown.
         MiraSwitch(cut).HasAttribute("checked").Should().BeFalse();
         (await Auras().ForCampaignAsync(c, Ct)).Should().NotContainKey(own);
+    }
+
+    private static AngleSharp.Dom.IElement SwitchOf(IRenderedComponent<AuraPanel> cut, string hero) =>
+        cut.FindAll("li.aura-row").Single(r => r.QuerySelector(".aura-name")!.TextContent == hero).QuerySelector("input[type=checkbox]")!;
+
+    private static ChangeEventArgs Ticked => new() { Value = true };
+
+    [Fact]
+    public async Task A_second_tick_while_the_first_is_saving_waits_and_is_saved_too()
+    {
+        var (c, _, own, other) = await WorldAsync();
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        _gated = new GatedDbFactory(new TestDb(pg));
+        var cut = Render(c, OwnerId, CampaignRole.Owner);
+        var gate = _gated.Hold();
+
+        var first = SwitchOf(cut, "Mira").ChangeAsync(Ticked);
+        var second = SwitchOf(cut, "Brom").ChangeAsync(Ticked);
+        await cut.InvokeAsync(() => { });
+        gate.SetResult();
+        await Task.WhenAll(first, second);
+
+        var saved = await Auras().ForCampaignAsync(c, Ct);
+        saved.Should().ContainKey(own).WhoseValue.InAura.Should().BeTrue();
+        saved.Should().ContainKey(other).WhoseValue.InAura.Should().BeTrue();
+        _live.Campaigns.Should().Equal((c, CampaignPart.Party, own), (c, CampaignPart.Party, other));
+    }
+
+    [Fact]
+    public async Task A_failed_write_says_so_and_frees_the_switches()
+    {
+        var (c, _, own, _) = await WorldAsync();
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        _gated = new GatedDbFactory(new TestDb(pg));
+        var cut = Render(c, OwnerId, CampaignRole.Owner);
+        _gated.Fail();
+
+        await SwitchOf(cut, "Mira").ChangeAsync(Ticked);
+
+        cut.Find("p.error[role=alert]").TextContent.Should().Be(AuraPanelRules.RefusedText);
+        SwitchOf(cut, "Mira").HasAttribute("disabled").Should().BeFalse();
+        _live.Campaigns.Should().BeEmpty();
+        _gated.Before = null;
+        (await Auras().ForCampaignAsync(c, Ct)).Should().NotContainKey(own);
+    }
+
+    [Fact]
+    public async Task A_change_refused_while_only_looking_tells_the_page()
+    {
+        var (c, _, _, _) = await WorldAsync();
+        using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
+        var told = 0;
+        var cut = Render(c, OwnerId, CampaignRole.Owner);
+        cut.Render(p => p.Add(x => x.OnLookOnly, () => told++));
+
+        await SwitchOf(cut, "Mira").ChangeAsync(Ticked);
+
+        told.Should().Be(1);
+        cut.FindAll("p.error").Should().BeEmpty();
+        SwitchOf(cut, "Mira").HasAttribute("disabled").Should().BeFalse();
     }
 
     [Fact]
