@@ -44,7 +44,8 @@ gives the card back to chat.
     1024×1024, wide 1216×832, tall 832×1216.
 12. **Sharing the card: `GpuTurn`**, one per app. A drawing closes it, unloads every Ollama model (`keep_alive: 0`; a running answer ends first), waits
     until Ollama reports none, draws, tells ComfyUI to unload (`POST /free`) and opens it again. Opening is in `finally`. A handler on the three
-    Ollama HTTP clients makes new requests wait while it is closed. The whole drawing has a limit of three minutes.
+    Ollama HTTP clients makes new requests wait while it is closed, but only those that load a model: the health check asks Ollama too and must not fail for three
+    minutes. The whole drawing has a limit of three minutes. Afterwards ComfyUI also forgets the prompt (`POST /history`) and its preview files.
     *Alternative:* no coordination; rejected because Ollama would move the chat model to the CPU or the drawing would run out of memory.
 13. **One drawing at a time in the whole app.** A second one is refused with a sentence, and so is one during an eval run, whose results it would change.
 14. **The finished picture stays in memory** of the open page until Keep, Try again or Discard. Keep takes the same path as an upload. Leaving the page
@@ -73,4 +74,5 @@ gives the card back to chat.
 
 ## Open Questions
 
-None. Whether generated maps are good enough is decided on the sample maps (task 4.2).
+None. The owner accepted the ten sample maps on 2026-12-22 (about 10 seconds each once loaded, 53 seconds for the first, 7.7 GB at most), so
+group 5 is built.

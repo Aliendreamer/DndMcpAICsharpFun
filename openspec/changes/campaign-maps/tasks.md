@@ -25,8 +25,8 @@
 
 ## 4. Try the image model (stop for the owner)
 
-- [ ] 4.1 devinfra: ComfyUI container in profile `image`, model download (design 10). Ask before the download. Verify: one picture through its API.
-- [ ] 4.2 Ask before using the graphics card, then draw ten sample maps of different types; note time and memory. **The owner decides whether group 5 is built.**
+- [x] 4.1 devinfra: ComfyUI container in profile `image`, model download (design 10). Ask before the download. Verify: one picture through its API.
+- [x] 4.2 Ask before using the graphics card, then draw ten sample maps of different types; note time and memory. **The owner decides whether group 5 is built.**
 
 ## 5. Generating
 
