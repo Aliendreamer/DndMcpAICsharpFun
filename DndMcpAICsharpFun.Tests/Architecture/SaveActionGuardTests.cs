@@ -16,7 +16,6 @@ public sealed class SaveActionGuardTests
         ["Components/LevelUpWizard.razor"] = 5,
         ["Pages/Admin/AdminEval.razor"] = 3,
         ["Pages/Admin/AdminUsers.razor"] = 1,
-        ["Pages/Bastions/BastionTurnsTab.razor"] = 3,
         ["Pages/HeroCreate.razor"] = 1,
     };
 

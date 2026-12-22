@@ -1,7 +1,9 @@
+@using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.Bastions
 @inject BastionService Svc
 @inject NavigationManager Nav
+@inject ILogger<BastionTurnsTab> Log
 
 @{
     var saved = Ctx.Saved;
@@ -13,8 +15,8 @@
             <h3>Take a Bastion turn</h3>
             <p class="muted">Day @saved.Day · a turn every @saved.TurnDays days</p>
             <div class="bastion-row" role="group" aria-label="Turn kind">
-                <button type="button" class="page-tab @(_maintain ? "" : "active")" disabled="@_busy" @onclick="() => _maintain = false">Orders</button>
-                <button type="button" class="page-tab @(_maintain ? "active" : "")" disabled="@_busy" @onclick="() => _maintain = true">Maintain</button>
+                <button type="button" class="page-tab @(_maintain ? "" : "active")" disabled="@_act.Busy" @onclick="() => _maintain = false">Orders</button>
+                <button type="button" class="page-tab @(_maintain ? "active" : "")" disabled="@_act.Busy" @onclick="() => _maintain = true">Maintain</button>
             </div>
 
             @if (_maintain)
@@ -64,7 +66,7 @@
                             }
                         </div>
                         <div class="bastion-row">
-                            <select aria-label="@($"Order for {pick.Facility}")" disabled="@(locked || _busy)" value="@d.Choice" @onchange="e => SetChoice(d, e.Value?.ToString())">
+                            <select aria-label="@($"Order for {pick.Facility}")" disabled="@(locked || _act.Busy)" value="@d.Choice" @onchange="e => SetChoice(d, e.Value?.ToString())">
                                 <option value="-1">No order</option>
                                 @if (data is not null)
                                 {
@@ -95,7 +97,7 @@
                                 @if (option.CostFrom is not null)
                                 {
                                     <label>Rarity
-                                        <select value="@d.Rarity" disabled="@_busy" @onchange="e => d.Rarity = e.Value?.ToString() ?? string.Empty">
+                                        <select value="@d.Rarity" disabled="@_act.Busy" @onchange="e => d.Rarity = e.Value?.ToString() ?? string.Empty">
                                             <option value="">Choose…</option>
                                             @foreach (var (rarity, price) in Ctx.Rules.Crafting.Where(r => option.Rarities is null || option.Rarities.Any(a => Rarity.Same(a, r.Key))))
                                             {
@@ -106,16 +108,16 @@
                                 }
                                 else if (option.CostGp is null)
                                 {
-                                    <label>GP <span class="num-field"><input type="number" min="0" aria-label="Gold to spend" disabled="@_busy" @bind="d.Gp" /><NumberArrows Label="Gold to spend" /></span></label>
+                                    <label>GP <span class="num-field"><input type="number" min="0" aria-label="Gold to spend" disabled="@_act.Busy" @bind="d.Gp" /><NumberArrows Label="Gold to spend" /></span></label>
                                 }
                                 @if (MakesThings(option))
                                 {
-                                    <label>Produces <input aria-label="Produces" disabled="@_busy" @bind="d.ProduceName" maxlength="80" /></label>
-                                    <label>Qty <span class="num-field"><input type="number" min="1" class="bastion-qty" aria-label="Quantity" disabled="@_busy" @bind="d.Quantity" /><NumberArrows Label="Quantity" /></span></label>
+                                    <label>Produces <input aria-label="Produces" disabled="@_act.Busy" @bind="d.ProduceName" maxlength="80" /></label>
+                                    <label>Qty <span class="num-field"><input type="number" min="1" class="bastion-qty" aria-label="Quantity" disabled="@_act.Busy" @bind="d.Quantity" /><NumberArrows Label="Quantity" /></span></label>
                                 }
                                 @if (option.Order == BastionOrder.Trade)
                                 {
-                                    <label>Gold earned <span class="num-field"><input type="number" min="0" aria-label="Gold earned" disabled="@_busy" @bind="d.GoldIn" /><NumberArrows Label="Gold earned" /></span></label>
+                                    <label>Gold earned <span class="num-field"><input type="number" min="0" aria-label="Gold earned" disabled="@_act.Busy" @bind="d.GoldIn" /><NumberArrows Label="Gold earned" /></span></label>
                                 }
                             </div>
                         }
@@ -126,16 +128,16 @@
             @if (CanAct)
             {
                 <div class="bastion-row">
-                    <button type="button" class="btn-primary" disabled="@_busy" @onclick="TakeTurnAsync">Take turn</button>
-                    @if (_error == BastionRepository.StaleMessage)
+                    <button type="button" class="btn-primary" disabled="@_act.Busy" @onclick="TakeTurnAsync">Take turn</button>
+                    @if (TurnError == BastionRepository.StaleMessage)
                     {
                         <button type="button" @onclick="Reload">Reload</button>
                     }
                 </div>
             }
-            @if (_error is not null)
+            @if (TurnError is not null)
             {
-                <p class="error" role="alert">@_error</p>
+                <p class="error" role="alert">@TurnError</p>
             }
         </div>
     </div>
@@ -192,8 +194,8 @@
             @if (CanAct)
             {
                 <div class="bastion-row">
-                    <label>Spend from Stores (GP) <span class="num-field"><input type="number" min="1" aria-label="GP to spend from the Stores" disabled="@_busy" @bind="_spend" /><NumberArrows Label="GP to spend from the Stores" /></span></label>
-                    <button type="button" disabled="@(_busy || _spend is null)" @onclick="SpendAsync">Spend</button>
+                    <label>Spend from Stores (GP) <span class="num-field"><input type="number" min="1" aria-label="GP to spend from the Stores" disabled="@_act.Busy" @bind="_spend" /><NumberArrows Label="GP to spend from the Stores" /></span></label>
+                    <button type="button" disabled="@(_act.Busy || _spend is null)" @onclick="SpendAsync">Spend</button>
                 </div>
                 <p class="muted">A hero's sheet has no gold, so spending takes the gold out of the Stores and notes it in History.</p>
             }
@@ -207,7 +209,7 @@
                     <span>@item.Name × @item.Quantity</span>
                     @if (CanAct && Ctx.Heroes.Count > 0)
                     {
-                        <select @key="@(item.Name + _nonce)" aria-label="@($"Give {item.Name} to")" disabled="@_busy" @onchange="e => GiveAsync(item.Name, e.Value?.ToString())">
+                        <select @key="@(item.Name + _nonce)" aria-label="@($"Give {item.Name} to")" disabled="@_act.Busy" @onchange="e => GiveAsync(item.Name, e.Value?.ToString())">
                             <option value="">Give to…</option>
                             @foreach (var h in Ctx.Heroes)
                             {
@@ -221,17 +223,17 @@
             {
                 <p class="muted">Link a hero to give items to.</p>
             }
-            @if (_giveError is not null)
+            @if (StoresError is not null)
             {
-                <p class="error" role="alert">@_giveError</p>
-                @if (_giveError == BastionRepository.StaleMessage)
+                <p class="error" role="alert">@StoresError</p>
+                @if (StoresError == BastionRepository.StaleMessage)
                 {
                     <button type="button" @onclick="Reload">Reload</button>
                 }
             }
-            else if (_giveOk is not null)
+            else if (StoresDone is not null)
             {
-                <p class="muted" role="status">@_giveOk</p>
+                <p class="muted" role="status">@StoresDone</p>
             }
             @if (saved.Layout.Pending.Count > 0)
             {
@@ -265,7 +267,7 @@
     [Parameter] public EventCallback OnMutated { get; set; }
 
     /// <summary>A write of this tab is running: the page waits to read the Bastion again.</summary>
-    public bool Busy => _busy;
+    public bool Busy => _act.Busy;
 
     /// <summary>The Bastion changed elsewhere: the turn log is read again. Orders being chosen and typed values stay.</summary>
     public async Task ReloadAsync(BastionContext ctx)
@@ -286,37 +288,54 @@
     private bool _maintain;
     private bool _rollForMe = true;
     private string _rollText = "";
-    private bool _busy;
-    private string? _error;
-    private string? _giveError;
-    private string? _giveOk;
+    private readonly UiAction _act = new(); // Take turn, Spend and Give: one at a time
+    // Held by each of them: a button ignores a press while one runs, the Give select waits for it. Not disposed: a give
+    // still waiting when the page closes is finished.
+    private readonly SemaphoreSlim _slot = new(1, 1);
+    private bool _stores; // the action's line belongs under the Stores, else under Take turn
+    private string? _error; // a turn line that no action made: the event roll, the turn log
+
+    private string? TurnError => _error ?? (_stores ? null : _act.Message);
+    private string? StoresError => _stores && _act.Failed ? _act.Message : null;
+    private string? StoresDone => _stores && !_act.Failed ? _act.Message : null;
     private int? _spend;
     private int _nonce;
 
-    private async Task SpendAsync()
+    // Runs one change under the lock, then tells the page about it.
+    private async Task RunAsync(bool stores, Func<Task<string?>> work, UiActionOptions options)
     {
-        if (_busy || _spend is not { } amount) return;
-        _busy = true;
-        _giveError = null;
-        _giveOk = null;
+        await _slot.WaitAsync();
         try
         {
-            _giveError = await Svc.SpendFromStoresAsync(Ctx, amount, UserId);
-            if (_giveError is null)
+            await _act.RunAsync(async () =>
             {
-                _giveOk = $"Spent {BastionService.N(amount)} GP from the Stores.";
-                _spend = null;
-            }
-        }
-        catch (Exception ex)
-        {
-            _giveError = LookOnlyText.For(ex, "That didn't work. Try again.");
+                _stores = stores;
+                _error = null;
+                return await work();
+            }, options);
         }
         finally
         {
-            _busy = false;
+            _slot.Release();
         }
         await OnMutated.InvokeAsync();
+    }
+
+    private UiActionOptions Options(string failed, string action) =>
+        new(failed, ex => Log.LogWarning(ex, "Bastion {BastionId}: {Action} failed", Ctx.Saved.Id, action));
+
+    private Task SpendAsync()
+    {
+        if (_act.Busy || _spend is not { } amount) return Task.CompletedTask;
+        return RunAsync(stores: true, async () =>
+        {
+            var refusal = await Svc.SpendFromStoresAsync(Ctx, amount, UserId);
+            if (refusal is null) _spend = null;
+            return refusal;
+        }, Options("That didn't work. Try again.", "spending from the Stores") with
+        {
+            Done = $"Spent {BastionService.N(amount)} GP from the Stores.",
+        });
     }
 
     protected override async Task OnInitializedAsync() => await LoadTurnsAsync();
@@ -365,8 +384,10 @@
 
     private async Task TakeTurnAsync()
     {
-        if (_busy) return;
+        if (_act.Busy) return;
         _error = null;
+        _act.Clear();
+        _stores = false;
         int? roll = null;
         if (_maintain && !_rollForMe)
         {
@@ -398,49 +419,34 @@
             }
         }
 
-        _busy = true;
-        try
+        await RunAsync(stores: false, async () =>
         {
-            _error = await Svc.TakeTurnAsync(Ctx, new BastionTurnRequest(orders, _maintain, roll), UserId);
-            if (_error is null)
+            var refusal = await Svc.TakeTurnAsync(Ctx, new BastionTurnRequest(orders, _maintain, roll), UserId);
+            if (refusal is null)
             {
                 _drafts.Clear();
                 _rollText = "";
                 await LoadTurnsAsync();
             }
-        }
-        catch (Exception ex)
-        {
-            _error = LookOnlyText.For(ex, "The turn couldn't be taken. Try again.");
-        }
-        finally
-        {
-            _busy = false;
-        }
-        await OnMutated.InvokeAsync();
+            return refusal;
+        }, Options("The turn couldn't be taken. Try again.", "taking a turn"));
     }
 
-    private async Task GiveAsync(string item, string? heroValue)
+    // A chosen value: it waits for a running change and is never dropped.
+    private Task GiveAsync(string item, string? heroValue)
     {
-        if (_busy || !long.TryParse(heroValue, out var heroId)) return;
-        _busy = true;
-        _giveError = null;
-        _giveOk = null;
-        try
+        if (!long.TryParse(heroValue, out var heroId)) return Task.CompletedTask;
+        var name = Ctx.Heroes.FirstOrDefault(h => h.Id == heroId)?.Name ?? "the hero";
+        return RunAsync(stores: true, async () =>
         {
-            _giveError = await Svc.GiveToHeroAsync(Ctx, item, heroId, UserId);
-            if (_giveError is null)
-                _giveOk = $"Gave 1 × {item} to {Ctx.Heroes.FirstOrDefault(h => h.Id == heroId)?.Name ?? "the hero"}.";
-        }
-        catch (Exception ex)
-        {
-            _giveError = LookOnlyText.For(ex, "That didn't work. Try again.");
-        }
-        finally
-        {
-            _busy = false;
-            _nonce++;
-        }
-        await OnMutated.InvokeAsync();
+            try
+            {
+                return await Svc.GiveToHeroAsync(Ctx, item, heroId, UserId);
+            }
+            finally
+            {
+                _nonce++; // the select starts again at "Give to…"
+            }
+        }, Options("That didn't work. Try again.", "giving an item") with { Done = $"Gave 1 × {item} to {name}." });
     }
 }
