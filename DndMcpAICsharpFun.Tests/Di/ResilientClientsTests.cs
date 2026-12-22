@@ -69,6 +69,7 @@ public sealed class ResilientClientsTests
     [InlineData("ollama-ingest")]
     [InlineData("ollama-chat")]
     [InlineData("mcp-loopback")]
+    [InlineData("gpu-turn")]
     [InlineData("reranker")]
     [InlineData("IBookExtractorClient")]
     [InlineData("SearXNGClient")]

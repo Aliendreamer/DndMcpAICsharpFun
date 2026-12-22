@@ -10,6 +10,7 @@ using DndMcpAICsharpFun.Infrastructure.Chat;
 using DndMcpAICsharpFun.Infrastructure.Http;
 
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Microsoft.Extensions.Options;
 
@@ -68,8 +69,16 @@ internal static class ChatExtensions
         services.AddHttpContextAccessor();
         services.AddSingleton<McpToolsProvider>();
         services.AddSingleton<IMcpToolsProvider>(sp => sp.GetRequiredService<McpToolsProvider>());
-        services.AddHttpClient(ChatHttpClientName, c => c.BaseAddress = new Uri(baseUrl))
-            .AddDndResilience(TimeSpan.FromSeconds(config.GetValue("Ollama:ChatTimeoutSeconds", 600)))
+        var chatClient = services.AddHttpClient(ChatHttpClientName, c => c.BaseAddress = new Uri(baseUrl));
+        // An Ollama chat model is on the same graphics card as a drawing, so it waits for its turn. Outermost:
+        // before AddDndResilience. Another provider's server is not ours to hold back.
+        if (chat.Provider == ChatProvider.Ollama)
+        {
+            services.TryAddSingleton<Infrastructure.Ollama.GpuTurn>();
+            chatClient.AddHttpMessageHandler(static sp =>
+                new Infrastructure.Ollama.GpuTurnHandler(sp.GetRequiredService<Infrastructure.Ollama.GpuTurn>()));
+        }
+        chatClient.AddDndResilience(TimeSpan.FromSeconds(config.GetValue("Ollama:ChatTimeoutSeconds", 600)))
             // After AddDndResilience on purpose: this sits inside the retry, so every failed try logs its body.
             .AddHttpMessageHandler(static sp => new Infrastructure.Http.ErrorBodyLoggingHandler(
                 sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>()

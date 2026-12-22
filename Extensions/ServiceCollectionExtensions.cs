@@ -1,5 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 using DndMcpAICsharpFun.Domain.Entities;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Embedding;
@@ -71,11 +73,22 @@ internal static class ServiceCollectionExtensions
             return QdrantGrpcChannel.CreateClient(opts, sp.GetRequiredService<ILoggerFactory>());
         });
 
+        // A drawing and Ollama share one graphics card: requests that load a model wait while a drawing has it.
+        services.TryAddSingleton<GpuTurn>();
+        services.AddSingleton<IOllamaModels, OllamaModels>();
+        // The client that unloads the models must not wait for the turn, so it has no GpuTurnHandler. The trailing
+        // slash keeps a path prefix of the base address.
+        services.AddHttpClient(OllamaModels.ClientName, (sp, c) =>
+                c.BaseAddress = new Uri(sp.GetRequiredService<IOptions<OllamaOptions>>().Value.BaseUrl.TrimEnd('/') + "/"))
+            .AddDndResilience(null);
+
         // Factory client "ollama": retry + breaker, infinite HttpClient timeout (model cold-start can take
         // minutes) and no per-try timeout; the CancellationToken of each call bounds it instead. The singleton
         // below keeps this one HttpClient for the process lifetime, so its handler is never recycled (as before).
+        // GpuTurnHandler comes before AddDndResilience on every Ollama client: the outermost handler.
         services.AddHttpClient("ollama", (sp, c) =>
                 c.BaseAddress = new Uri(sp.GetRequiredService<IOptions<OllamaOptions>>().Value.BaseUrl))
+            .AddHttpMessageHandler(static sp => new GpuTurnHandler(sp.GetRequiredService<GpuTurn>()))
             .AddDndResilience(null);
         services.AddSingleton(static sp =>
             new OllamaApiClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient("ollama")));
@@ -86,6 +99,7 @@ internal static class ServiceCollectionExtensions
         // breaker that chat-time search embeddings and /health share.
         services.AddHttpClient(OllamaClientKeys.Ingest, (sp, c) =>
                 c.BaseAddress = new Uri(sp.GetRequiredService<IOptions<OllamaOptions>>().Value.BaseUrl))
+            .AddHttpMessageHandler(static sp => new GpuTurnHandler(sp.GetRequiredService<GpuTurn>()))
             .AddDndResilience(null);
         services.AddKeyedSingleton(OllamaClientKeys.Ingest, static (sp, _) =>
             new OllamaApiClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient(OllamaClientKeys.Ingest)));
