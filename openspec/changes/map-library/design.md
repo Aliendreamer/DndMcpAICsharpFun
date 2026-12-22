@@ -9,13 +9,14 @@
      copies would double the storage.
 2. **Who reads what (row-level security).**
    - `Maps`: the owner reads and writes. Others read a map only through a link they may read, answered by a checked function
-     (`app_can_read_map`), which avoids policies that call each other.
+     (`app_can_read_map`), which avoids policies that call each other. Which campaigns use a map is answered to its owner by a checked function
+     (`app_my_map_usage`), also for a campaign whose link they can no longer read.
    - `CampaignMaps`: read as today (Owner and Co-DMs all, everyone else, admins included, only shown ones). Added by the Owner or a Co-DM
      of a live campaign, and only for a map they own. Changed and removed by any Owner or Co-DM of a live campaign.
 3. **Pictures** are stored under the owner's id. `/maps/{id}/image` serves the owner, `/campaigns/{id}/maps/{mapId}/image` everyone who may read
    the link. Both read the row as the user first, as today.
-4. **Leaving.** The functions for leaving, removing a member and removing an account also delete the links to that person's maps. A Co-DM who
-   becomes a Player or Viewer stays a member, so their maps stay; the Owner can remove them.
+4. **Leaving.** `app_release_member_core` (leaving, being removed, becoming a Viewer) already gives heroes and Bastions back; it also deletes the
+   links to that person's maps. A Co-DM who becomes a Player keeps their maps in the campaign. As for heroes, nothing moves in an archived campaign.
 5. **Deleted campaign:** its links go, the maps stay in the library. **Purged account:** its maps go, and the cleanup removes the pictures.
 6. **Limits:** 200 maps in a library, 100 in a campaign, both checked under a lock.
 7. **Live updates:** adding, removing and switching announce `Maps` for the campaign. Renaming or deleting in the library announces it for
