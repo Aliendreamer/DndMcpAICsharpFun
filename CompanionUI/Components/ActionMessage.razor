@@ -1,0 +1,20 @@
+@* The message of a button that saves (UiAction): an alert when it was refused or failed, else a status line. *@
+@if (Of.Message is not null)
+{
+    @if (Of.Failed)
+    {
+        <p class="@Css("error")" role="alert">@Of.Message</p>
+    }
+    else
+    {
+        <p class="@Css("muted")" role="status">@Of.Message</p>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public UiAction Of { get; set; } = default!;
+    /// <summary>Added to the paragraph's class list.</summary>
+    [Parameter] public string? Class { get; set; }
+
+    private string Css(string kind) => Class is null ? kind : $"{kind} {Class}";
+}
