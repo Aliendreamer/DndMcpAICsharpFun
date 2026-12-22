@@ -1,13 +1,12 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Combat.Live;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.EntityFrameworkCore;
-
-using Npgsql;
 
 namespace DndMcpAICsharpFun.Features.Combat;
 
@@ -20,6 +19,8 @@ public sealed class CombatRepository(
     IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null,
     DbSessionContext? session = null)
 {
+    private readonly CampaignWriter _write = new(dbf, live);
+
     // ---- the live fight's background work: runs for no user, in quiet system mode ----
 
     // These methods read and write rows no user owns; without the session they could not enter system mode, so they refuse.
@@ -155,24 +156,25 @@ public sealed class CombatRepository(
             Round = 1,
             CreatedAt = time.GetUtcNow().UtcDateTime,
         };
-        db.Combats.Add(combat);
-        try
+        var result = await _write.RunAsync(
+            async write =>
+            {
+                write.Combats.Add(combat);
+                await write.SaveChangesAsync();
+                return Change.Done(combat.Id);
+            },
+            _ => [LiveSignal.Campaign(campaignId, CampaignPart.Combat)],
+            CancellationToken.None);
+        return result switch
         {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            // Lost a concurrent-start race: the DB unique index rejected the second Active combat.
-            // Honor the same contract as the pre-check — no new active combat was created.
-            return null;
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
-        {
-            // The row-level rules refused the insert (a role changed since the check above): the same quiet "not allowed".
-            return null;
-        }
-        Announce(campaignId);
-        return combat.Id;
+            Saved<long> saved => saved.Value,
+            // The rules refused the insert (a role changed since the check above), or a second fight was started meanwhile
+            // and the unique index rejected this one: no new fight, the same quiet answer as the checks.
+            Refused { Constraint: null } => null,
+            Conflict => null,
+            Refused refused => throw WriteRejected.By(refused.Constraint),
+            NothingToChange => throw WriteRejected.By(null),
+        };
     }
 
     public async Task<Combat?> GetByIdAsync(long combatId, long campaignId, long userId)

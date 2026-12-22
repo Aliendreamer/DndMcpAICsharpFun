@@ -10,7 +10,6 @@ public sealed class CampaignWriteGuardTests
     {
         ["Bastions/BastionRepository.cs"] = 3,
         ["Campaigns/HeroRepository.cs"] = 3,
-        ["Combat/CombatRepository.cs"] = 1,
     };
 
     [Fact]
