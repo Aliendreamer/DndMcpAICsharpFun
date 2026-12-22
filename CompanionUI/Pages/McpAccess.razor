@@ -49,6 +49,7 @@
     }
 
     <div class="mcp-key-list">
+        <ActionMessage Of="_revoke" />
         @if (_keys is null)
         {
             <p>Loading...</p>
@@ -73,7 +74,7 @@
                     else if (_revokeConfirmId == k.Id)
                     {
                         <span class="mcp-row-actions">
-                            <button class="btn-danger" @onclick="() => RevokeAsync(k.Id)">Confirm revoke</button>
+                            <button class="btn-danger" disabled="@_revoke.Busy" @onclick="() => RevokeAsync(k.Id)">Confirm revoke</button>
                             <button @onclick="() => _revokeConfirmId = null">Cancel</button>
                         </span>
                     }
@@ -95,6 +96,7 @@
 
     private string Endpoint => new Uri(new Uri(Nav.BaseUri), "mcp").ToString();
     private readonly UiAction _create = new();
+    private readonly UiAction _revoke = new();
     private bool _copyFailed;
 
     private IReadOnlyList<McpApiKey>? _keys;
@@ -160,17 +162,22 @@
         _copyFailed = false;
     }
 
-    private async Task RevokeAsync(long id)
+    private Task RevokeAsync(long id) => _revoke.RunAsync(async () =>
     {
-        try
-        {
-            await KeyRepo.RevokeAsync(id, _userId);
-        }
-        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
+        await KeyRepo.RevokeAsync(id, _userId);
+        return null;
+    }, new UiActionOptions("The key couldn't be revoked. Try again.",
+        ex => Log.LogWarning(ex, "Revoking MCP key {KeyId} failed", id))
+    {
+        OnLookOnly = () =>
         {
             LookOnlyMessage = LookOnlyException.Text;
-        }
-        _revokeConfirmId = null;
-        await LoadAsync();
-    }
+            return Task.CompletedTask;
+        },
+        After = async () =>
+        {
+            _revokeConfirmId = null;
+            await LoadAsync();
+        },
+    });
 }
