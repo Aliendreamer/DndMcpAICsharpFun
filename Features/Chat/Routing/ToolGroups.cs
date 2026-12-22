@@ -1,3 +1,5 @@
+using DndMcpAICsharpFun.Features.Chat.Tools;
+
 namespace DndMcpAICsharpFun.Features.Chat.Routing;
 
 /// <summary>
@@ -20,28 +22,28 @@ public static class ToolGroups
             // narrative / lore / rules → prose RAG
             ["search_lore"] = RetrievalLore,
             ["search_dnd"] = RetrievalLore,
-            ["ask_setting_lore"] = RetrievalLore,
-            ["ask_rules"] = RetrievalLore,
+            [SettingLoreTool.Name] = RetrievalLore,
+            [RulesTool.Name] = RetrievalLore,
             // filter / lookup over structured entities
             ["search_entities"] = StructuredLookup,
             ["list_entities"] = StructuredLookup,
             ["get_entity"] = StructuredLookup,
             // deterministic character-resolution engine
-            ["resolve_character_feature"] = CharacterResolution,
-            ["multiclass_prerequisites"] = CharacterResolution,
+            [CharacterFeatureTool.Name] = CharacterResolution,
+            [MulticlassTool.Name] = CharacterResolution,
             // deterministic calculators
-            ["calculate_crafting"] = Calculators,
+            [CraftingTool.Name] = Calculators,
             // generation / advice / design
-            ["generate_npc"] = Generation,
-            ["generate_npc_party"] = Generation,
-            ["prep_session"] = Generation,
-            ["plan_downtime"] = Generation,
+            [NpcTool.Name] = Generation,
+            [NpcPartyTool.Name] = Generation,
+            [SessionPrepTool.Name] = Generation,
+            [DowntimeTool.Name] = Generation,
             // also offered on top of any group when QuerySignals.IsLevelUp matches (see QueryRouter)
-            ["plan_level_up"] = Generation,
-            ["recommend_build"] = Generation,
-            ["critique_build"] = Generation,
-            ["rate_encounter"] = Generation,
-            ["build_encounter"] = Generation,
+            [LevelUpTool.Name] = Generation,
+            [BuildRecommendationTool.Name] = Generation,
+            [BuildCritiqueTool.Name] = Generation,
+            [RateEncounterTool.Name] = Generation,
+            [BuildEncounterTool.Name] = Generation,
         };
 
     /// <summary>All group keys — used to build the exemplar index and validate options.</summary>

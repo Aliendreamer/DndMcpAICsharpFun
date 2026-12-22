@@ -6,20 +6,22 @@ public static class CompanionToolRegistration
     public static IServiceCollection AddCompanionTools(this IServiceCollection services)
     {
         services.AddScoped<ToolEditions>();
-        services.AddScoped<CharacterFeatureTool>();
-        services.AddScoped<MulticlassTool>();
-        services.AddScoped<LevelUpTool>();
-        services.AddScoped<BuildRecommendationTool>();
-        services.AddScoped<BuildCritiqueTool>();
-        services.AddScoped<RateEncounterTool>();
-        services.AddScoped<BuildEncounterTool>();
-        services.AddScoped<RulesTool>();
-        services.AddScoped<SettingLoreTool>();
-        services.AddScoped<DowntimeTool>();
-        services.AddScoped<CraftingTool>();
-        services.AddScoped<NpcTool>();
-        services.AddScoped<NpcPartyTool>();
-        services.AddScoped<SessionPrepTool>();
+
+        // The model is offered the tools in this order, and picks partly by it: the recorded list pins it.
+        services.AddScoped<ICompanionTool, CharacterFeatureTool>();
+        services.AddScoped<ICompanionTool, MulticlassTool>();
+        services.AddScoped<ICompanionTool, RateEncounterTool>();
+        services.AddScoped<ICompanionTool, BuildEncounterTool>();
+        services.AddScoped<ICompanionTool, LevelUpTool>();
+        services.AddScoped<ICompanionTool, BuildRecommendationTool>();
+        services.AddScoped<ICompanionTool, BuildCritiqueTool>();
+        services.AddScoped<ICompanionTool, SettingLoreTool>();
+        services.AddScoped<ICompanionTool, RulesTool>();
+        services.AddScoped<ICompanionTool, DowntimeTool>();
+        services.AddScoped<ICompanionTool, CraftingTool>();
+        services.AddScoped<ICompanionTool, NpcTool>();
+        services.AddScoped<ICompanionTool, NpcPartyTool>();
+        services.AddScoped<ICompanionTool, SessionPrepTool>();
         return services;
     }
 }

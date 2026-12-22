@@ -1,3 +1,4 @@
+using DndMcpAICsharpFun.Features.Chat.Tools;
 using DndMcpAICsharpFun.Features.Embedding;
 
 using Microsoft.Extensions.AI;
@@ -60,12 +61,12 @@ public sealed class QueryRouter(
     // plan_level_up rides on top of whatever group a level-up question routes to ("my fighter…" → character
     // resolution); offering it to every "my …" question cost cross-check cases (2026-12-05).
     private static bool IsLevelUpTool(AITool tool) =>
-        tool is AIFunction { Name: "plan_level_up" };
+        tool is AIFunction { Name: LevelUpTool.Name };
 
     // prep_session rides on top the same way: "prep my next session" matches "my" → character resolution,
     // which hid the tool (roadmap 42, 2026-12-21).
     private static bool IsSessionPrepTool(AITool tool) =>
-        tool is AIFunction { Name: "prep_session" };
+        tool is AIFunction { Name: SessionPrepTool.Name };
 
     // Keep a tool when: it is not a named function (never hide), OR it is in the always-safe core,
     // OR it is unmapped (safe by default), OR its group matches the routed group.

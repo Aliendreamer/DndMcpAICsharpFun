@@ -1,3 +1,5 @@
+using DndMcpAICsharpFun.Features.Chat.Tools;
+
 namespace DndMcpAICsharpFun.Features.Chat.Routing;
 
 /// <summary>
@@ -19,7 +21,7 @@ public sealed class QueryRouterOptions
     /// search, the entity lookups and the calculator the persona names for any question. A hidden tool
     /// the persona names is called anyway, and Ollama drops that call, leaving an empty reply.</summary>
     public string[] AlwaysSafeToolNames { get; init; } =
-        ["search_dnd", "search_entities", "get_entity", "calculate_crafting", "ask_rules"];
+        ["search_dnd", "search_entities", "get_entity", CraftingTool.Name, RulesTool.Name];
 
     /// <summary>Per-group seed phrases; embedded once into centroids for the backstop classifier.
     /// Editable to tune routing without a code change.</summary>

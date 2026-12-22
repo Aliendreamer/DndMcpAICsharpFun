@@ -3,6 +3,7 @@ using System.Security.Claims;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.Chat.Tools;
 using DndMcpAICsharpFun.Features.Crafting;
 using DndMcpAICsharpFun.Features.Downtime;
 using DndMcpAICsharpFun.Features.Encounters;
@@ -449,7 +450,7 @@ public sealed class DndChatService(
         string question, IReadOnlyList<AITool> tools, CancellationToken ct) =>
         RunCallsAsync(
             [("search_entities", new Dictionary<string, object?> { ["query"] = question }),
-             ("ask_rules", new Dictionary<string, object?> { ["question"] = question })],
+             (RulesTool.Name, new Dictionary<string, object?> { ["question"] = question })],
             tools, ct);
 
     /// <summary>Runs each call whose tool is offered and returns the call/result message pairs; a failing call is skipped.</summary>
