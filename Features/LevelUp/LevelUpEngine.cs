@@ -140,32 +140,7 @@ public sealed partial class LevelUpEngine(
         Task<IReadOnlyList<CitedOption>> Opts(ChoiceListKind kind, int spellLevel = 0, string? listClass = null) =>
             context.OptionsAsync(kind, ct, spellLevel, listClass);
 
-        // Skills: only the hero's very first level.
-        var (skillCount, skillFrom) = sheet.Level == 0 ? context.ClassSkills() : (0, []);
-        if (skillCount > 0)
-        {
-            var taken = sheet.SkillProficiencies.Concat(sheet.Origin?.Skills ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            Add(Make(ChoiceKeys.Skills, OpenChoiceKind.ClassSpecific, $"Choose {skillCount} class skills", skillCount,
-                [.. skillFrom.Select(s => new CitedOption(s.ToLowerInvariant(), BookTitle.Case(s), $"{cd.Name} class skills"))])
-                with { Taken = taken });
-        }
-
-        // Taking a class the hero lacks while already having another: the book's skill and tool picks for that class.
-        if (existing is null && sheet.Classes.Count > 0 && MulticlassRules.Parse(cd.Fields, edition) is { } multiclass)
-        {
-            if (multiclass.Skills is { Count: > 0 } skillPick)
-            {
-                var owned = sheet.SkillProficiencies.Concat(sheet.Origin?.Skills ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                Add(Make(ChoiceKeys.MulticlassSkills, OpenChoiceKind.ClassSpecific,
-                    $"Choose {skillPick.Count} skill{(skillPick.Count == 1 ? "" : "s")} (multiclassing into {cd.Name})", skillPick.Count,
-                    [.. skillPick.From.Select(s => new CitedOption(s.ToLowerInvariant(), BookTitle.Case(s), $"{cd.Name} multiclass skills"))])
-                    with { Taken = owned });
-            }
-            var toolCount = multiclass.ToolPicks.Sum(p => p.Count);
-            if (toolCount > 0)
-                Add(Make(ChoiceKeys.MulticlassTools, OpenChoiceKind.ClassSpecific,
-                    $"Choose {toolCount} {string.Join(" / ", multiclass.ToolPicks.Select(p => p.Kind))} (multiclassing into {cd.Name})", toolCount, []));
-        }
+        var skillFrom = sheet.Level == 0 ? context.ClassSkills().From : [];
 
         // Spells: counts come from the progression table below, not from the planner's marker.
         foreach (var open in delta.OpenChoices.Where(o => o.Kind == OpenChoiceKind.ClassSpecific))
@@ -320,9 +295,8 @@ public sealed partial class LevelUpEngine(
         return PickRules.Refuse(c, answer, given => c.Key switch
         {
             ChoiceKeys.Spells or ChoiceKeys.Cantrips or ChoiceKeys.MysticArcanum => $"{given} is already known; pick another.",
-            ChoiceKeys.Skills or ChoiceKeys.MulticlassSkills => $"{given} is already granted by your background or species; pick another.",
             _ => $"{given} is already on the hero; pick another.",
-        }, alwaysCounted: c.Key == ChoiceKeys.MulticlassTools);
+        });
     }
 
     public async Task<ReplayResult> ReplayAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct)
@@ -814,25 +788,6 @@ public sealed partial class LevelUpEngine(
         var source = $"{cl.Class} {cl.Level}";
         switch (choice.Key)
         {
-            case ChoiceKeys.Skills:
-                foreach (var s in Split(value)) AddUnique(w.SkillProficiencies, s);
-                break;
-
-            case ChoiceKeys.MulticlassSkills:
-                foreach (var s in Split(value))
-                {
-                    if (choice.Options.Count > 0 && !choice.Options.Any(o => string.Equals(o.Name, s, StringComparison.OrdinalIgnoreCase)))
-                        dropped.Add(new DroppedChoice(level, choice.Key, s, $"{s} is not a skill {cl.Class} offers when multiclassing"));
-                    else if (w.SkillProficiencies.Contains(s, StringComparer.OrdinalIgnoreCase))
-                        dropped.Add(new DroppedChoice(level, choice.Key, s, $"{s} is already a skill of the hero; pick another"));
-                    else AddUnique(w.SkillProficiencies, s);
-                }
-                break;
-
-            case ChoiceKeys.MulticlassTools:
-                foreach (var s in Split(value)) AddUnique(w.ToolProficiencies, s);
-                break;
-
             case ChoiceKeys.Cantrips:
             case ChoiceKeys.Spells:
             case ChoiceKeys.MysticArcanum:

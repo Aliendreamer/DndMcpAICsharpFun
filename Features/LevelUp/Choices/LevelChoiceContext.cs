@@ -65,6 +65,13 @@ internal sealed class LevelChoiceContext(IClassDataSource data)
     public bool EpicBoonDue => Edition == DndVersion.Edition2024
         && (ClassLevel == 19 || Delta.FeaturesGained.Any(f => f.Name.Contains("Epic Boon", StringComparison.OrdinalIgnoreCase)));
 
+    /// <summary>The book's picks for this class, when the hero takes it while already having another; null otherwise.</summary>
+    public MulticlassRules.MulticlassInfo? Multiclassing() =>
+        Sheet.Classes.Count > 0
+        && !Sheet.Classes.Any(c => string.Equals(c.Class, ClassName, StringComparison.OrdinalIgnoreCase))
+            ? MulticlassRules.Parse(Class.Fields, Edition)
+            : null;
+
     /// <summary>The skill pick of the hero's very first class: how many, and from which.</summary>
     public (int Count, IReadOnlyList<string> From) ClassSkills()
     {

@@ -19,6 +19,9 @@ internal static class LevelChoices
     //     (a spell taken by an earlier one of these is one spell on the sheet)
     public static IReadOnlyList<ILevelChoice> All(IClassDataSource data, IEquipmentCatalog? equipment, ILogger? log) =>
     [
+        new SkillsChoice(),
+        new MulticlassSkillsChoice(),
+        new MulticlassToolsChoice(),
         new ManeuversChoice(),
         new FightingStyleChoice(),
         new AsiChoice(),
