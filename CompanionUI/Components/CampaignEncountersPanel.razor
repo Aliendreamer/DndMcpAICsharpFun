@@ -20,7 +20,15 @@
     {
         <p class="error" role="alert">@_message</p>
     }
-    @if (_items.Count == 0)
+    @if (!_loaded)
+    {
+        <p class="muted camp-enc-empty">@PanelText.Loading</p>
+    }
+    else if (_readFailed)
+    {
+        <p class="error" role="alert">@EncounterLibraryRules.ReadFailedText</p>
+    }
+    else if (_items.Count == 0)
     {
         <p class="muted camp-enc-empty">@EncounterLibraryRules.CampaignEmpty</p>
     }
@@ -86,6 +94,8 @@
     private string? _message;
     private bool _busy;
     private bool _disposed;
+    private bool _loaded;
+    private bool _readFailed;
 
     [Parameter, EditorRequired] public long CampaignId { get; set; }
     [Parameter, EditorRequired] public long UserId { get; set; }
@@ -109,13 +119,16 @@
         try
         {
             _items = await Repo.ListForCampaignAsync(CampaignId, CancellationToken.None);
+            _readFailed = false;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Show nothing rather than a stale list; the next change reads again.
             Log.LogWarning(ex, "Reading the encounters of campaign {CampaignId} failed", CampaignId);
             _items = [];
+            _readFailed = true;
         }
+        _loaded = true;
     }
 
     private async Task OpenPicker()

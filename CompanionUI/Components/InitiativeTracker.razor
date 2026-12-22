@@ -25,15 +25,22 @@
             <p class="muted fight-not-saved">@_notSaved</p>
         }
 
-        <div class="fight-empty">
-            <p class="muted">No fight running.</p>
-            <div class="fight-start">
-                <input type="text" class="fight-start-name" @bind="_newName" @bind:event="oninput" @onblur="FlushLiveAsync"
-                       placeholder="@FightTrackerRules.NamePlaceholder" aria-describedby="fight-name-hint" />
-                <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="StartAsync">Start fight</button>
-                <small id="fight-name-hint" class="muted fight-name-hint">@FightTrackerRules.NameHintText</small>
+        @if (!_loaded)
+        {
+            <p class="muted">@PanelText.Loading</p>
+        }
+        else
+        {
+            <div class="fight-empty">
+                <p class="muted">No fight running.</p>
+                <div class="fight-start">
+                    <input type="text" class="fight-start-name" @bind="_newName" @bind:event="oninput" @onblur="FlushLiveAsync"
+                           placeholder="@FightTrackerRules.NamePlaceholder" aria-describedby="fight-name-hint" />
+                    <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="StartAsync">Start fight</button>
+                    <small id="fight-name-hint" class="muted fight-name-hint">@FightTrackerRules.NameHintText</small>
+                </div>
             </div>
-        </div>
+        }
     }
     else
     {
@@ -404,7 +411,13 @@
         return pct > 0.5 ? "var(--heal)" : pct > 0.25 ? "var(--ember)" : "var(--hp)";
     }
 
-    protected override async Task OnInitializedAsync() => await ReloadAsync();
+    private bool _loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+        _loaded = true;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

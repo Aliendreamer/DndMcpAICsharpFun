@@ -48,6 +48,7 @@ public static class EncounterLibraryRules
     public const string NoCampaigns = "You do not run a live campaign yet.";
     public const string NotUsed = "Not used yet";
     public const string FailedText = "The encounter could not be changed. Try again.";
+    public const string ReadFailedText = "The encounters couldn't be read just now. Reload the page to try again.";
 
     public const string CampaignTitle = "Campaign encounters";
     public const string CampaignEmpty = "None kept in this campaign yet.";

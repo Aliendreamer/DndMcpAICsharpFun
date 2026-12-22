@@ -16,7 +16,11 @@
             <p class="error fight-error" role="status">@_error</p>
         }
 
-        @if (PlayerFightPanelRules.ShowsNoFight(_view, _error))
+        @if (!_loaded)
+        {
+            <p class="muted">@PanelText.Loading</p>
+        }
+        else if (PlayerFightPanelRules.ShowsNoFight(_view, _error))
         {
             <div class="fight-empty">
                 <p class="muted">@PlayerFightPanelRules.NoFightText</p>
@@ -157,7 +161,13 @@
 
     private bool LiveBlocked => PlayerFightPanelRules.LiveBlocked(_busy, _typing is not null);
 
-    protected override async Task OnInitializedAsync() => await ReloadAsync();
+    private bool _loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+        _loaded = true;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

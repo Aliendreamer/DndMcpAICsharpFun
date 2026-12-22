@@ -32,6 +32,13 @@ public sealed class PageLifetime
     public void MarkDisposed() => Disposed = true;
 }
 
+/// <summary>Words every panel shares.</summary>
+public static class PanelText
+{
+    /// <summary>Shown until a panel's first read, so it never says there is nothing before it knows.</summary>
+    public const string Loading = "Loading...";
+}
+
 /// <summary>Runs something a button or a live read starts outside the live queue: a failure is logged and never reaches the circuit.</summary>
 public static class SafeLive
 {

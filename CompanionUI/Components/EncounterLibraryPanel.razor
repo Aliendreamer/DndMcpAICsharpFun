@@ -27,7 +27,15 @@
         </span>
     </div>
     }
-    @if (_items.Count == 0)
+    @if (!_loaded)
+    {
+        <p class="muted enc-lib-empty">@PanelText.Loading</p>
+    }
+    else if (_readFailed)
+    {
+        <p class="error" role="alert">@EncounterLibraryRules.ReadFailedText</p>
+    }
+    else if (_items.Count == 0)
     {
         <p class="muted enc-lib-empty">@(string.IsNullOrWhiteSpace(_filter) ? EncounterLibraryRules.LibraryEmpty : EncounterLibraryRules.NoMatch)</p>
     }
@@ -104,6 +112,8 @@
     private string? _message;
     private bool _busy;
     private bool _disposed;
+    private bool _loaded;
+    private bool _readFailed;
     private string _filter = "";
     private int _page = 1;
     private int _total;
@@ -145,6 +155,7 @@
             _items = page.Items;
             _total = page.Total;
             _campaigns = await Repo.DmCampaignsAsync(UserId, CancellationToken.None);
+            _readFailed = false;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -152,7 +163,9 @@
             _items = [];
             _total = 0;
             _campaigns = [];
+            _readFailed = true;
         }
+        _loaded = true;
     }
 
     /// <summary>Typing narrows the list from the first page, after a short pause so each key is not a query.</summary>

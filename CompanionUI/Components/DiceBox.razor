@@ -26,6 +26,10 @@
                     <span class="dice-more">@more</span>
                 }
             }
+            else if (!_loaded && Mode == DiceBoxMode.Table)
+            {
+                <span class="dice-idle">@PanelText.Loading</span>
+            }
             else
             {
                 <span class="dice-idle">No rolls yet.</span>
@@ -232,7 +236,10 @@
     {
         await LoadHeroesAsync();
         await LoadRollsAsync();
+        _loaded = true;
     }
+
+    private bool _loaded;
 
     // A role or edition swap (seen by the page after a live access read) changes the picker's heroes and weapons.
     protected override async Task OnParametersSetAsync()

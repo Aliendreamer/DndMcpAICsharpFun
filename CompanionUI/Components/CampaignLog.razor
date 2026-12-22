@@ -11,7 +11,11 @@
         <h2 class="panel-title">Campaign Log</h2>
     }
 
-    @if (_entries.Count == 0)
+    @if (!_loaded)
+    {
+        <p class="muted">@DndMcpAICsharpFun.CompanionUI.Live.PanelText.Loading</p>
+    }
+    else if (_entries.Count == 0)
     {
         <p class="muted">No log entries yet.</p>
     }
@@ -53,6 +57,7 @@
     [Parameter] public bool CanChange { get; set; } = true;
 
     private List<CampaignLogEntry> _entries = new();
+    private bool _loaded;
     private readonly DndMcpAICsharpFun.CompanionUI.Live.LatestRead _reads = new();
 
     protected override async Task OnInitializedAsync() => await RefreshAsync();
@@ -64,6 +69,7 @@
         var entries = await LogRepo.GetByCampaignAsync(CampaignId, UserId);
         if (!_reads.Accept(ticket)) return;
         _entries = entries;
+        _loaded = true;
         StateHasChanged();
     }
 
