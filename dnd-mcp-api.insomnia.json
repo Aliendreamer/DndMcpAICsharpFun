@@ -1113,6 +1113,37 @@
       "authentication": {}
     },
     {
+      "_id": "req_retrieval_entities_fire_spells",
+      "_type": "request",
+      "parentId": "fld_retrieval",
+      "name": "Filter-set of all level-3 fire spells (complete, not similarity-ranked)",
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/retrieval/entities/list",
+      "headers": [],
+      "body": {
+        "mimeType": ""
+      },
+      "parameters": [
+        {
+          "name": "type",
+          "value": "Spell"
+        },
+        {
+          "name": "spellLevel",
+          "value": "3"
+        },
+        {
+          "name": "damageType",
+          "value": "fire"
+        },
+        {
+          "name": "limit",
+          "value": "50"
+        }
+      ],
+      "authentication": {}
+    },
+    {
       "_id": "req_retrieval_entities_castable",
       "_type": "request",
       "parentId": "fld_retrieval",
