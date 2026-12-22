@@ -7,6 +7,7 @@
 @using DndMcpAICsharpFun.Features.Eval
 @attribute [Authorize(Policy = AuthPolicies.Admin)]
 @inject EvalRunService Eval
+@inject ILogger<AdminEval> Log
 @implements IDisposable
 
 <PageTitle>Admin - Eval</PageTitle>
@@ -19,9 +20,9 @@
     </div>
 
     <div class="admin-body admin-body--eval">
-        @if (_notice is not null)
+        @if ((_act.Message ?? _notice) is { } notice)
         {
-            <div class="toast @_noticeClass" role="status">@_notice</div>
+            <div class="toast @_noticeClass" role="status">@notice</div>
         }
 
         <div class="eval-controls">
@@ -31,23 +32,23 @@
                     <strong>Running: @EvalSetInfo.Label(current.Set)</strong>
                     <span class="muted">@EvalAdminViewModel.ProgressText(current)</span>
                     <progress max="100" value="@EvalAdminViewModel.ProgressPercent(current)" aria-label="Eval progress"></progress>
-                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="CancelAsync">Cancel run</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="CancelAsync">Cancel run</button>
                 </div>
             }
             else
             {
                 <label>Set
-                    <select @bind="SelectedSet" disabled="@_busy">
+                    <select @bind="SelectedSet" disabled="@_act.Busy">
                         @foreach (var set in Enum.GetValues<EvalSet>())
                         {
                             <option value="@set">@EvalSetInfo.Label(set)</option>
                         }
                     </select>
                 </label>
-                <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="OpenConfirm">Start run</button>
+                <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="OpenConfirm">Start run</button>
             }
 
-            <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="ImportAsync">Import reports</button>
+            <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="ImportAsync">Import reports</button>
             @if (_importText is not null)
             {
                 <span class="muted" role="status">@_importText</span>
@@ -78,7 +79,7 @@
             </div>
             <p>@EvalAdminViewModel.WarningText(_set, _preview)</p>
             <div class="builds-actions">
-                <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="StartAsync">Start</button>
+                <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="StartAsync">Start</button>
                 <button type="button" class="btn btn--ghost" @onclick="CloseConfirm">Cancel</button>
             </div>
     </ModalDialog>
@@ -92,7 +93,7 @@
     private string? _notice;
     private string _noticeClass = "toast--warn";
     private string? _importText;
-    private bool _busy;
+    private readonly UiAction _act = new(); // start, cancel and import: one at a time
     private bool _disposed;
     private bool _wasRunning;
     private EvalHistoryPanel? _history;
@@ -147,6 +148,7 @@
         try
         {
             _notice = null;
+            _act.Clear();
             var preview = Eval.Preview(_set);
             if (preview.Error is not null)
             {
@@ -163,72 +165,45 @@
 
     private void CloseConfirm() => _preview = null;
 
-    private async Task StartAsync()
+    // A refusal is a warning; a failure, with the exception's own text, an error.
+    private Task RunAsync(string failed, string action, Func<Task<string?>> work) =>
+        _act.RunAsync(async () =>
+        {
+            _notice = null;
+            _noticeClass = "toast--warn";
+            return await work();
+        }, new UiActionOptions(ex => $"{failed}: {ex.Message}", ex =>
+        {
+            _noticeClass = "toast--error";
+            Log.LogWarning(ex, "Eval: {Action} failed", action);
+        }));
+
+    private Task StartAsync() => RunAsync("Could not start the run", "starting a run", async () =>
     {
-        _busy = true;
         _preview = null;
-        _notice = null;
-        try
-        {
-            var result = await Eval.StartAsync(_set, await ActingUserAsync(), CancellationToken.None);
-            if (!result.Started)
-                Notify(result.Message ?? "The run was not started.", error: false);
-        }
-        catch (Exception ex)
-        {
-            Notify($"Could not start the run: {ex.Message}", error: true);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
+        var result = await Eval.StartAsync(_set, await ActingUserAsync(), CancellationToken.None);
+        return result.Started ? null : result.Message ?? "The run was not started.";
+    });
 
-    private async Task CancelAsync()
+    private Task CancelAsync() => RunAsync("Could not cancel the run", "cancelling a run", async () =>
     {
-        _busy = true;
-        _notice = null;
-        try
+        switch (await Eval.CancelAsync(await ActingUserAsync()))
         {
-            switch (await Eval.CancelAsync(await ActingUserAsync()))
-            {
-                case EvalCancelResult.NothingRunning:
-                    Notify("There is no run to cancel.", error: false);
-                    break;
-                case EvalCancelResult.UserInactive:
-                    Notify("Your account is no longer active; nothing was cancelled.", error: true);
-                    break;
-            }
+            case EvalCancelResult.NothingRunning:
+                return "There is no run to cancel.";
+            case EvalCancelResult.UserInactive:
+                _noticeClass = "toast--error";
+                return "Your account is no longer active; nothing was cancelled.";
+            default:
+                return null;
         }
-        catch (Exception ex)
-        {
-            Notify($"Could not cancel the run: {ex.Message}", error: true);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
+    });
 
-    private async Task ImportAsync()
+    private Task ImportAsync() => RunAsync("Could not import reports", "importing reports", async () =>
     {
-        _busy = true;
-        _notice = null;
-        try
-        {
-            var result = await Eval.ImportReportsAsync(await ActingUserAsync(), CancellationToken.None);
-            if (result is null)
-                Notify("Your account is no longer active; nothing was imported.", error: false);
-            else
-                _importText = EvalAdminViewModel.ImportText(result);
-        }
-        catch (Exception ex)
-        {
-            Notify($"Could not import reports: {ex.Message}", error: true);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
+        var result = await Eval.ImportReportsAsync(await ActingUserAsync(), CancellationToken.None);
+        if (result is null) return "Your account is no longer active; nothing was imported.";
+        _importText = EvalAdminViewModel.ImportText(result);
+        return null;
+    });
 }
