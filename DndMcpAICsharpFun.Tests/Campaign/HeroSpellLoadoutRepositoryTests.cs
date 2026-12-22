@@ -359,4 +359,72 @@ public sealed class HeroSpellLoadoutRepositoryTests(PostgresFixture pg) : IAsync
 
         _live.Campaigns.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task Each_saved_change_announces_the_party_once_and_nothing_to_switch_off_announces_nothing()
+    {
+        var (c, hero) = await WorldAsync();
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var id = (await Repo().CreateAsync(hero, "Mine", [], Ct)).Id!.Value;
+        var one = (c, DndMcpAICsharpFun.Features.Live.CampaignPart.Party, (long?)hero);
+
+        async Task AnnouncesOnce(Task<LoadoutResult> change)
+        {
+            (await change).Error.Should().BeNull();
+            _live.Campaigns.Should().Equal(one);
+            _live.Campaigns.Clear();
+        }
+
+        _live.Campaigns.Clear();
+        await AnnouncesOnce(Repo().RenameAsync(id, "Town", Ct));
+        await AnnouncesOnce(Repo().SetSpellsAsync(id, ["Bless"], Ct));
+        await AnnouncesOnce(Repo().ActivateAsync(id, Ct));
+        await AnnouncesOnce(Repo().DeactivateAsync(hero, Ct));
+        (await Repo().DeactivateAsync(hero, Ct)).Should().Be(new LoadoutResult(null, null));
+        _live.Campaigns.Should().BeEmpty();
+        await AnnouncesOnce(Repo().DeleteAsync(id, Ct));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_name_taken_between_the_check_and_the_write_is_said_to_be_taken(bool creating)
+    {
+        var (_, hero) = await WorldAsync();
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var id = (await Repo().CreateAsync(hero, "Mine", [], Ct)).Id!.Value;
+        _live.Campaigns.Clear();
+        var racing = new RacingDbFactory(pg, creating ? "INSERT INTO" : "UPDATE", () => AddRowAsync(hero, "Town", false));
+        var repo = new R(racing, TimeProvider.System, _live);
+
+        var result = creating ? await repo.CreateAsync(hero, "Town", [], Ct) : await repo.RenameAsync(id, "Town", Ct);
+
+        racing.Raced.Should().BeTrue();
+        result.Should().Be(new LoadoutResult(null, R.NameTaken));
+        _live.Campaigns.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Another_loadout_made_active_at_the_same_time_reads_as_busy()
+    {
+        var (_, hero) = await WorldAsync();
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var id = (await Repo().CreateAsync(hero, "Mine", [], Ct)).Id!.Value;
+        _live.Campaigns.Clear();
+        // The second update of an activation is the one that switches the chosen loadout on.
+        var racing = new RacingDbFactory(pg, "UPDATE", () => AddRowAsync(hero, "Other", true), skip: 1);
+
+        var result = await new R(racing, TimeProvider.System, _live).ActivateAsync(id, Ct);
+
+        racing.Raced.Should().BeTrue();
+        result.Should().Be(new LoadoutResult(null, R.Busy));
+        _live.Campaigns.Should().BeEmpty();
+    }
+
+    private async Task AddRowAsync(long hero, string name, bool active)
+    {
+        await using var db = pg.NewContext();
+        db.HeroSpellLoadouts.Add(new HeroSpellLoadout { HeroId = hero, Name = name, IsActive = active, CreatedAt = DateTime.UtcNow });
+        await db.SaveChangesAsync(Ct);
+    }
 }

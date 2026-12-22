@@ -516,6 +516,32 @@ public sealed class EncounterLibraryRepositoryTests(PostgresFixture pg) : IAsync
         _live.Campaigns.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_name_taken_between_the_check_and_the_write_is_said_to_be_taken(bool saving)
+    {
+        var id = await SaveAs(OwnerId);
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        var racing = new RacingDbFactory(pg, saving ? "INSERT INTO" : "UPDATE", async () =>
+        {
+            await using var db = pg.NewContext();
+            db.SavedEncounters.Add(new SavedEncounter
+            {
+                UserId = OwnerId, Name = "Town", Monsters = [Goblins()], PartyLevels = [1],
+                CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync(Ct);
+        });
+        var repo = new R(racing, TimeProvider.System, _live);
+
+        var result = saving ? await repo.SaveAsync(OwnerId, Draft("Town"), Ct) : await repo.RenameAsync(id, "Town", Ct);
+
+        racing.Raced.Should().BeTrue();
+        result.Should().Be(new EncounterResult(null, R.NameTaken));
+        _live.Campaigns.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task A_read_only_session_throws_look_only_and_writes_nothing()
     {
