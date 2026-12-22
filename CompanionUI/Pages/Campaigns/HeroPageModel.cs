@@ -19,13 +19,19 @@ public abstract record HeroPageStep
 /// </summary>
 public sealed class HeroPageModel(IHeroPageSource source, long userId, ILogger log)
 {
-    private static readonly string[] FullTabs = ["Sheet", "Summary", "Level up", "History"];
-    private static readonly string[] ReadOnlyTabs = ["Sheet", "Summary", "History"];
-    private static readonly string[] NoSheetTabs = ["Sheet", "History"];
+    public const string SheetTab = "Sheet";
+    public const string SummaryTab = "Summary";
+    public const string LevelUpTab = "Level up";
+    public const string HistoryTab = "History";
+
+    private static readonly string[] FullTabs = [SheetTab, SummaryTab, LevelUpTab, HistoryTab];
+    private static readonly string[] ReadOnlyTabs = [SheetTab, SummaryTab, HistoryTab];
+    private static readonly string[] NoSheetTabs = [SheetTab, HistoryTab];
 
     private readonly LatestRead _heroReads = new();
     private long _heroId = -1;
     private long _opens;
+    private long _sheetAsks; // only the latest ask for an old sheet is taken
 
     public bool NotFound { get; set; }
     public Hero? Hero { get; set; }
@@ -46,7 +52,29 @@ public sealed class HeroPageModel(IHeroPageSource source, long userId, ILogger l
 
     public string[] Tabs => Hero?.LatestSnapshot is null ? NoSheetTabs : CanEdit ? FullTabs : ReadOnlyTabs;
 
+    public string Tab { get; set; } = SheetTab;
+
+    // The old sheet shown instead of the current one, or null.
+    public HeroSnapshot? ViewingSnapshot { get; private set; }
+
     public bool Shows(long heroId) => _heroId == heroId;
+
+    public async Task ViewSnapshotAsync(long snapshotId)
+    {
+        var ask = ++_sheetAsks;
+        var snapshot = await source.SnapshotAsync(snapshotId, userId, CancellationToken.None);
+        if (ask != _sheetAsks || !CanSeeSheets) return;
+        ViewingSnapshot = snapshot;
+        Tab = SheetTab;
+    }
+
+    public void ClearSnapshot() => ViewingSnapshot = null;
+
+    public void ShowCurrentSheet()
+    {
+        ViewingSnapshot = null;
+        Tab = SheetTab;
+    }
 
     /// <summary>Takes a hero the page was not showing: everything read for the one before it is dropped.</summary>
     public async Task<HeroPageStep> OpenAsync(long heroId, CancellationToken ct)
@@ -60,6 +88,8 @@ public sealed class HeroPageModel(IHeroPageSource source, long userId, ILogger l
         BuildStatus = null;
         CanEdit = false;
         Picker = source.MovePicker(userId, Edition);
+        _sheetAsks++;
+        ShowCurrentSheet();
 
         // After every await a hop to another hero means this load is stale: its results are dropped.
         var read = await source.ReadAsync(heroId, userId, ct);
@@ -123,7 +153,12 @@ public sealed class HeroPageModel(IHeroPageSource source, long userId, ILogger l
     }
 
     /// <summary>The role or the campaign's state changed (an archived campaign hides every button).</summary>
-    public void ApplyRights(CampaignAccessInfo access) => SetRights(access);
+    public void ApplyRights(CampaignAccessInfo access)
+    {
+        SetRights(access);
+        if (!CanSeeSheets) ViewingSnapshot = null;
+        if (!Tabs.Contains(Tab)) Tab = SheetTab;
+    }
 
     // The hero left its campaign: from now on it is a practice hero of its owner, with campaigns to move into again.
     public async Task BecomePracticeAsync()

@@ -21,6 +21,8 @@ public interface IHeroPageSource
     /// <summary>The hero and what is shown beside it, through the ownership check. Null: not found (or not visible).</summary>
     Task<HeroRead?> ReadAsync(long heroId, long userId, CancellationToken ct);
     Task<CampaignAccessInfo?> AccessAsync(long campaignId, long userId, CancellationToken ct);
+    /// <summary>An old sheet, for the hero's owner and whoever runs the campaign. Null: not visible.</summary>
+    Task<HeroSnapshot?> SnapshotAsync(long snapshotId, long userId, CancellationToken ct);
     HeroMovePicker MovePicker(long userId, DndVersion edition);
 }
 
@@ -62,6 +64,9 @@ public sealed class HeroPageSource(
 
     public Task<CampaignAccessInfo?> AccessAsync(long campaignId, long userId, CancellationToken ct) =>
         access.ForAsync(campaignId, userId, ct);
+
+    public Task<HeroSnapshot?> SnapshotAsync(long snapshotId, long userId, CancellationToken ct) =>
+        heroes.GetSnapshotForUserAsync(snapshotId, userId);
 
     public HeroMovePicker MovePicker(long userId, DndVersion edition) =>
         new(new CampaignDetailSource(campaigns, heroes, members), userId, edition, log);

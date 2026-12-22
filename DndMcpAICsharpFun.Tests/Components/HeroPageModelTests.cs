@@ -20,7 +20,7 @@ public sealed class HeroPageModelTests
 
     private static CancellationToken Ct => Xunit.TestContext.Current.CancellationToken;
 
-    private readonly FakeSource _source = new();
+    private readonly FakeHeroPageSource _source = new();
     private readonly ListLogger _log = new();
 
     private HeroPageModel Model(long userId) => new(_source, userId, _log);
@@ -196,31 +196,94 @@ public sealed class HeroPageModelTests
         await _source.Campaigns.Received(1).MovableTargetsAsync(Player, DndVersion.Edition2014, Arg.Any<CancellationToken>());
     }
 
-    private sealed class FakeSource : IHeroPageSource
+    [Theory]
+    [InlineData(Owner, "Sheet,Summary,Level up,History")]
+    [InlineData(Viewer, "Sheet,History")]
+    public async Task A_hero_with_no_saved_sheet_has_no_summary_or_level_up(long reader, string tabsWithSheet)
     {
-        /// <summary>What a read of each hero answers; a hero not listed is not found.</summary>
-        public Dictionary<long, Task<HeroRead?>> Reads { get; } = [];
+        var read = Read(HeroId, Owner, AccessFor(reader));
+        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(read with { Hero = read.Hero with { LatestSnapshot = null } });
+        var model = Model(reader);
 
-        public ICampaignDetailSource Campaigns { get; } = Substitute.For<ICampaignDetailSource>();
+        await model.OpenAsync(HeroId, Ct);
 
-        public Task<HeroRead?> ReadAsync(long heroId, long userId, CancellationToken ct) =>
-            Reads.GetValueOrDefault(heroId) ?? Task.FromResult<HeroRead?>(null);
-
-        public Task<CampaignAccessInfo?> AccessAsync(long campaignId, long userId, CancellationToken ct) =>
-            Task.FromResult<CampaignAccessInfo?>(null);
-
-        public HeroMovePicker MovePicker(long userId, DndVersion edition) => new(Campaigns, userId, edition);
+        string.Join(",", model.Tabs).Should().Be("Sheet,History", "whatever {0} shows with a sheet", tabsWithSheet);
     }
 
-    private sealed class ListLogger : ILogger
+    [Fact]
+    public async Task An_old_sheet_is_shown_on_the_sheet_tab_until_the_reader_goes_back()
     {
-        public List<(LogLevel Level, Exception? Error, string Text)> Entries { get; } = [];
+        var model = await OpenedAsync(Owner);
+        _source.OldSheets[1] = Task.FromResult<HeroSnapshot?>(OldSheet(1));
+        model.Tab = HeroPageModel.HistoryTab;
 
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        await model.ViewSnapshotAsync(1);
 
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Entries.Add((logLevel, exception, formatter(state, exception)));
+        model.ViewingSnapshot!.Id.Should().Be(1);
+        model.Tab.Should().Be(HeroPageModel.SheetTab);
+        model.ClearSnapshot();
+        model.ViewingSnapshot.Should().BeNull();
     }
+
+    [Fact]
+    public async Task An_old_sheet_that_arrives_after_another_hero_was_opened_is_dropped()
+    {
+        var late = new TaskCompletionSource<HeroSnapshot?>();
+        _source.OldSheets[1] = late.Task;
+        var model = await OpenedAsync(Owner);
+        _source.Reads[OtherHeroId] = Task.FromResult<HeroRead?>(Read(OtherHeroId, Owner, AccessFor(Owner)));
+
+        var asked = model.ViewSnapshotAsync(1);
+        await model.OpenAsync(OtherHeroId, Ct);
+        model.Tab = HeroPageModel.HistoryTab;
+        late.SetResult(OldSheet(1));
+        await asked;
+
+        model.ViewingSnapshot.Should().BeNull();
+        model.Tab.Should().Be(HeroPageModel.HistoryTab);
+    }
+
+    [Fact]
+    public async Task Of_two_old_sheets_the_one_asked_for_last_is_shown()
+    {
+        var late = new TaskCompletionSource<HeroSnapshot?>();
+        _source.OldSheets[1] = late.Task;
+        _source.OldSheets[2] = Task.FromResult<HeroSnapshot?>(OldSheet(2));
+        var model = await OpenedAsync(Owner);
+
+        var first = model.ViewSnapshotAsync(1);
+        await model.ViewSnapshotAsync(2);
+        late.SetResult(OldSheet(1));
+        await first;
+
+        model.ViewingSnapshot!.Id.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task An_open_old_sheet_closes_when_the_role_is_lost_and_a_late_one_does_not_open()
+    {
+        var late = new TaskCompletionSource<HeroSnapshot?>();
+        _source.OldSheets[1] = Task.FromResult<HeroSnapshot?>(OldSheet(1));
+        _source.OldSheets[2] = late.Task;
+        var model = await OpenedAsync(CoDm);
+        await model.ViewSnapshotAsync(1);
+        var asked = model.ViewSnapshotAsync(2);
+
+        model.ApplyRights(AccessFor(Viewer));
+        model.ViewingSnapshot.Should().BeNull();
+        late.SetResult(OldSheet(2));
+        await asked;
+
+        model.ViewingSnapshot.Should().BeNull();
+    }
+
+    private async Task<HeroPageModel> OpenedAsync(long reader)
+    {
+        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, Owner, AccessFor(reader)));
+        var model = Model(reader);
+        await model.OpenAsync(HeroId, Ct);
+        return model;
+    }
+
+    private static HeroSnapshot OldSheet(long id) => new(id, HeroId, 1, "", 1, DateTime.UnixEpoch, new CharacterSheet());
 }

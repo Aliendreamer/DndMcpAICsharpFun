@@ -43,7 +43,7 @@ else if (_model?.Hero is null)
 }
 else
 {
-    var sheet = _editMode ? _editSheet : (_viewingSnapshot?.Sheet ?? _model.Hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
+    var sheet = _editMode ? _editSheet : (_model.ViewingSnapshot?.Sheet ?? _model.Hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
     var readOnly = !_editMode;
     <div class="hero-detail">
         <Breadcrumbs Items="Crumbs()" />
@@ -183,15 +183,15 @@ else
 
         @if (!_editMode)
         {
-            <PageTabs Tabs="_model.Tabs" Active="@_tab" ActiveChanged="OnTabChangedAsync" />
+            <PageTabs Tabs="_model.Tabs" Active="@_model.Tab" ActiveChanged="OnTabChangedAsync" />
         }
 
-        @if (_editMode || _tab == "Sheet")
+        @if (_editMode || _model.Tab == HeroPageModel.SheetTab)
         {
-            @if (_viewingSnapshot is not null)
+            @if (_model.ViewingSnapshot is not null)
             {
-                <p class="history-notice">Viewing snapshot: Session @_viewingSnapshot.SessionNumber — @_viewingSnapshot.SessionLabel
-                    <button type="button" @onclick="ClearSnapshot">Back to current</button>
+                <p class="history-notice">Viewing snapshot: Session @_model.ViewingSnapshot.SessionNumber — @_model.ViewingSnapshot.SessionLabel
+                    <button type="button" @onclick="_model.ClearSnapshot">Back to current</button>
                 </p>
             }
 
@@ -457,7 +457,7 @@ else
                         {
                             <p><b>Spells</b></p>
                             <SpellChips Spells="sheet.SpellsKnown" Prepared="_prepared" ReadOnly="true" OnOpen="OpenSpellAsync" />
-                            <SpellLoadoutsPanel @ref="_loadoutsPanel" HeroId="_model.Hero!.Id" Known="HeroPageRules.LoadoutKnownSpells(_model.Hero.LatestSnapshot?.Sheet)" CanWrite="HeroPageRules.CanWriteLoadouts(OwnerButtons, _viewingSnapshot is not null)"
+                            <SpellLoadoutsPanel @ref="_loadoutsPanel" HeroId="_model.Hero!.Id" Known="HeroPageRules.LoadoutKnownSpells(_model.Hero.LatestSnapshot?.Sheet)" CanWrite="HeroPageRules.CanWriteLoadouts(OwnerButtons, _model.ViewingSnapshot is not null)"
                                                 OnActiveChanged="spells => _prepared = spells"
                                                 OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
                         }
@@ -590,7 +590,7 @@ else
             </div>
 
         }
-        else if (_tab == "Level up" && _model.Hero.LatestSnapshot is not null)
+        else if (_model.Tab == HeroPageModel.LevelUpTab && _model.Hero.LatestSnapshot is not null)
         {
             <LevelUpWizard @ref="_wizard" HeroId="HeroId" UserId="_userId" Sheet="_model.Hero.LatestSnapshot.Sheet" Edition="_model.Edition"
                                SnapshotId="_model.Hero.LatestSnapshot.Id" HeroName="@_model.Hero.Name"
@@ -600,7 +600,7 @@ else
                 </Footer>
             </LevelUpWizard>
         }
-        else if (_tab == "Summary" && _model.Hero.LatestSnapshot is not null)
+        else if (_model.Tab == HeroPageModel.SummaryTab && _model.Hero.LatestSnapshot is not null)
         {
             <HeroSummaryPanel Sheet="_model.Hero.LatestSnapshot.Sheet" Edition="_model.Edition"
                               SnapshotId="_model.Hero.LatestSnapshot.Id" HeroName="@_model.Hero.Name">
@@ -664,8 +664,8 @@ else
                 {
                     if (_model.CanSeeSheets)
                     {
-                        <button type="button" @key="snap.Id" class="history-item @(_viewingSnapshot?.Id == snap.Id ? "active" : "")"
-                                @onclick="() => ViewSnapshotAsync(snap.Id)">
+                        <button type="button" @key="snap.Id" class="history-item @(_model.ViewingSnapshot?.Id == snap.Id ? "active" : "")"
+                                @onclick="() => _model.ViewSnapshotAsync(snap.Id)">
                             @SnapshotLine(snap)
                         </button>
                     }
@@ -706,12 +706,9 @@ else
     private IReadOnlyList<string> _prepared = [];
     private bool OwnerButtons => _model.OwnerButtons;
 
-    private string _tab = "Sheet";
-
     // Created once the user is known; the markup reads it with ?. until then.
     private HeroPageModel _model = null!;
     private long _userId;
-    private HeroSnapshot? _viewingSnapshot;
     private BuildCritique? _critique;
     private string? _critiqueError;
     private bool _reviewing;
@@ -819,8 +816,8 @@ else
 
     private bool EditorOpen => _editMode || PlanningLevel;
 
-    private bool PlanningLevel => !_editMode && _tab == "Level up" && _wizard is { InProgress: true };
-    private bool NoticeVisible => _notice.Visible && (_editMode || _tab == "Level up");
+    private bool PlanningLevel => !_editMode && _model.Tab == HeroPageModel.LevelUpTab && _wizard is { InProgress: true };
+    private bool NoticeVisible => _notice.Visible && (_editMode || _model.Tab == HeroPageModel.LevelUpTab);
     private string PracticeHref => $"/heroes/{HeroId}";
 
     private async Task OnLiveAsync(LiveChange change)
@@ -878,18 +875,13 @@ else
     private void ApplyAccess(DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccessInfo access)
     {
         _model.ApplyRights(access);
-        if (!_model.CanSeeSheets)
-        {
-            _viewingSnapshot = null;
-            _critique = null;
-        }
+        if (!_model.CanSeeSheets) _critique = null;
         if (!OwnerButtons)
         {
             _confirmDelete = false;
             _linkingBuild = false;
         }
         if (!_model.CanEdit && _editMode && _life.MayNavigate) Nav.NavigateTo(HeroPath, replace: true);
-        if (!_model.Tabs.Contains(_tab)) _tab = "Sheet";
     }
 
     // The same hero again, without the reset a new hero gets. Unsaved edits and the planner in progress are
@@ -909,7 +901,7 @@ else
 
         var held = _editMode ? _editBaseSnapshotId : _model.Hero?.LatestSnapshot?.Id;
         var newest = read.Hero.LatestSnapshot?.Id;
-        var saving = _saving || (_tab == "Level up" && _wizard is { Locked: true });
+        var saving = _saving || (_model.Tab == HeroPageModel.LevelUpTab && _wizard is { Locked: true });
         var action = EditNotice.Decide(EditorOpen, saving, EditNotice.Changed(newest, held));
         _model.ApplySide(read);
         switch (action)
@@ -941,8 +933,8 @@ else
         _critique = null;
         _critiqueError = null;
         _notice.Clear();
-        if (!_model.Tabs.Contains(_tab)) _tab = "Sheet";
-        if (_tab == "Level up" && _wizard is not null && _model.Hero.LatestSnapshot is { } latest && !_wizard.InProgress)
+        if (!_model.Tabs.Contains(_model.Tab)) _model.Tab = HeroPageModel.SheetTab;
+        if (_model.Tab == HeroPageModel.LevelUpTab && _wizard is not null && _model.Hero.LatestSnapshot is { } latest && !_wizard.InProgress)
             await _wizard.RestartAsync(latest.Sheet);
     }
 
@@ -984,7 +976,7 @@ else
         {
             await EnterEdit();
         }
-        else if (_tab == "Level up" && _wizard is not null && _model.Hero.LatestSnapshot is { } latest)
+        else if (_model.Tab == HeroPageModel.LevelUpTab && _wizard is not null && _model.Hero.LatestSnapshot is { } latest)
         {
             await _wizard.RestartAsync(latest.Sheet);
         }
@@ -992,8 +984,8 @@ else
 
     private async Task OnTabChangedAsync(string tab)
     {
-        var leavingPlanner = _tab == "Level up" && tab != "Level up";
-        _tab = tab;
+        var leavingPlanner = _model.Tab == HeroPageModel.LevelUpTab && tab != "Level up";
+        _model.Tab = tab;
         if (!leavingPlanner) return;
         // The planner is gone: the notice no longer applies, and what was held back is read now.
         _notice.Clear();
@@ -1074,13 +1066,11 @@ else
         _editBaseSnapshotId = null;
         _editMode = false;
         _showSavePrompt = false;
-        _viewingSnapshot = null;
         _critique = null;
         _critiqueError = null;
         _confirmDelete = false;
         _deleteError = null;
         _linkingBuild = false;
-        _tab = "Sheet";
     }
 
     private async Task MoveAsync()
@@ -1193,8 +1183,7 @@ else
         _notice.Clear();
         if (newerMeanwhile is { } newer) _notice.Raise(newer);
         _editMode = true;
-        _viewingSnapshot = null;
-        _tab = "Sheet";
+        _model.ShowCurrentSheet();
     }
 
     // " (includes +N hand edit)" for a value the player typed on top of what the level-up engine computes.
@@ -1290,7 +1279,6 @@ else
     private void AddClass() =>
         _editSheet.Classes.Add(new ClassLevel { Class = MulticlassRules.KnownClassesFor(_model.Edition)[0], Level = 1 });
     private void RemoveClass(int index) => _editSheet.Classes.RemoveAt(index);
-    private void ClearSnapshot() => _viewingSnapshot = null;
 
     private async Task ConfirmSaveAsync()
     {
@@ -1356,12 +1344,6 @@ else
         }
         <small>Level @snap.Level · @snap.CreatedAt.ToString("yyyy-MM-dd")</small>
     </text>;
-
-    private async Task ViewSnapshotAsync(long snapshotId)
-    {
-        _viewingSnapshot = await HeroRepo.GetSnapshotForUserAsync(snapshotId, _userId);
-        _tab = "Sheet";
-    }
 
     // The wizard saved a level: reload the hero (through the ownership check) and its history, drop the stale critique.
     private async Task OnLevelTakenAsync()
