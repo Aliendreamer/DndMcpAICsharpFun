@@ -268,6 +268,63 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_second_click_on_confirm_delete_runs_one_delete_and_shows_no_error()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedAsync(c, "Doomed", new DateOnly(2024, 5, 1));
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+        cut.Find("button.note-del").Click();
+
+        var gate = _db.Hold();
+        var before = _db.Calls;
+        Click(cut, "button", "Confirm delete");
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Confirm delete").HasAttribute("disabled").Should().BeTrue();
+        Click(cut, "button", "Confirm delete");
+        (_db.Calls - before).Should().Be(1);
+        _db.Before = null;
+        gate.SetResult();
+
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain(CampaignDetailModel.HistoryEmptyText), TimeSpan.FromSeconds(10));
+        cut.FindAll(".error").Should().BeEmpty();
+        cut.Markup.Should().NotContain(CampaignDetailModel.DeleteHistoryConfirmText);
+    }
+
+    [Fact]
+    public async Task A_change_in_a_look_only_view_says_so_and_keeps_what_was_typed()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
+        var cut = Render(c, OwnerId, canWrite: true);
+        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        cut.Find(".add-history-form input[placeholder=Title]").Input("Typed");
+
+        Click(cut, ".add-history-form button", "Save");
+
+        cut.WaitForAssertion(() => cut.Find("p.error[role=alert]").TextContent.Should().Be(LookOnlyException.Text), TimeSpan.FromSeconds(10));
+        cut.Find(".add-history-form input[placeholder=Title]").GetAttribute("value").Should().Be("Typed");
+        (await RowsAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_missing_title_is_said_and_the_next_save_clears_it()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        cut.Find(".add-history-form textarea").Input("The party met.");
+
+        Click(cut, ".add-history-form button", "Save");
+        cut.WaitForAssertion(() => cut.Find("p.error[role=alert]").TextContent.Should().Be(HistoryRepository.Validate("", "x")), TimeSpan.FromSeconds(10));
+        cut.Find(".add-history-form input[placeholder=Title]").Input("Named");
+        Click(cut, ".add-history-form button", "Save");
+
+        cut.WaitForAssertion(() => cut.FindAll(".add-history-form").Should().BeEmpty(), TimeSpan.FromSeconds(10));
+        cut.FindAll(".error").Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_live_reload_while_older_entries_are_read_leaves_no_gap()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
