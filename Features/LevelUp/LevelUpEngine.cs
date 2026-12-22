@@ -127,7 +127,6 @@ public sealed partial class LevelUpEngine(
             }
         }
 
-        choices = [.. choices.OrderBy(c => LevelChoices.Order(context, c.Key))];
         var plan = new StepPlan(totalLevel, className, classLevel, hp, gains, choices, notes, faces);
         return new PlanContext(plan, cd, faces, informational);
     }
