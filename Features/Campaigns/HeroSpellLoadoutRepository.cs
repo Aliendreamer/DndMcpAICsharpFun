@@ -1,11 +1,9 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
-using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.EntityFrameworkCore;
-
-using Npgsql;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
@@ -22,6 +20,8 @@ public sealed record LoadoutResult(long? Id, string? Error);
 /// </summary>
 public sealed class HeroSpellLoadoutRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, ILiveAnnouncer? live = null)
 {
+    private readonly CampaignWriter _write = new(dbf, live);
+
     public const int MaxLoadoutsPerHero = 10;
     public const int MaxSpellsPerLoadout = 100;
     public const int MaxNameLength = 60;
@@ -34,10 +34,6 @@ public sealed class HeroSpellLoadoutRepository(IDbContextFactory<AppDbContext> d
     public const string NotAllowed = "You cannot change this hero's loadouts.";
     public const string NotFound = "That loadout does not exist.";
     public const string Busy = "Another change was made at the same time; try again.";
-
-    private const string InsufficientPrivilege = "42501";
-    private const string ForeignKeyViolation = "23503";
-    private const string UniqueViolation = "23505";
 
     public static string UnknownSpell(string spell) => $"{spell} is not one of this hero's known spells.";
 
@@ -52,24 +48,22 @@ public sealed class HeroSpellLoadoutRepository(IDbContextFactory<AppDbContext> d
         return rows.Select(l => new SpellLoadoutView(l.Id, l.Name, l.Spells, l.IsActive)).ToList();
     }
 
-    public Task<LoadoutResult> CreateAsync(long heroId, string name, IReadOnlyList<string> spells, CancellationToken ct) =>
-        Guard(heroId, async () =>
-        {
-            var (trimmed, nameError) = CheckName(name);
-            if (nameError is not null) return Fail(nameError);
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            var (stored, spellError) = await CheckSpellsAsync(db, heroId, spells, ct);
-            if (spellError is not null) return Fail(spellError);
-
-            return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+    public Task<LoadoutResult> CreateAsync(long heroId, string name, IReadOnlyList<string> spells, CancellationToken ct)
+    {
+        string? error = null;
+        return SettleAsync(heroId, _write.RunInTransactionAsync(
+            async db =>
             {
-                db.ChangeTracker.Clear();
-                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                var (trimmed, nameError) = CheckName(name);
+                if (nameError is not null) return Stop(out error, nameError);
+                var (stored, spellError) = await CheckSpellsAsync(db, heroId, spells, ct);
+                if (spellError is not null) return Stop(out error, spellError);
+
                 // One creator per hero at a time, so the count below cannot be raced past the limit.
                 await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({heroId})", ct);
                 var names = await db.HeroSpellLoadouts.Where(l => l.HeroId == heroId).Select(l => l.Name).ToListAsync(ct);
-                if (names.Count >= MaxLoadoutsPerHero) return Fail(TooManyLoadouts);
-                if (names.Any(n => string.Equals(n, trimmed, StringComparison.OrdinalIgnoreCase))) return Fail(NameTaken);
+                if (names.Count >= MaxLoadoutsPerHero) return Stop(out error, TooManyLoadouts);
+                if (names.Any(n => string.Equals(n, trimmed, StringComparison.OrdinalIgnoreCase))) return Stop(out error, NameTaken);
 
                 var row = new HeroSpellLoadout
                 {
@@ -77,77 +71,81 @@ public sealed class HeroSpellLoadoutRepository(IDbContextFactory<AppDbContext> d
                 };
                 db.HeroSpellLoadouts.Add(row);
                 await db.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
-                return new LoadoutResult(row.Id, null);
-            });
-        }, ct);
+                return Change.Done(row.Id);
+            },
+            NoSignal, ct), () => error, ct);
+    }
 
     public Task<LoadoutResult> RenameAsync(long loadoutId, string name, CancellationToken ct) =>
-        GuardLoadout(loadoutId, async heroId =>
+        ForLoadoutAsync(loadoutId, heroId =>
         {
-            var (trimmed, nameError) = CheckName(name);
-            if (nameError is not null) return Fail(nameError);
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            var taken = await db.HeroSpellLoadouts.AnyAsync(
-                l => l.HeroId == heroId && l.Id != loadoutId && l.Name.ToLower() == trimmed.ToLower(), ct);
-            if (taken) return Fail(NameTaken);
-            var n = await db.HeroSpellLoadouts.Where(l => l.Id == loadoutId)
-                .ExecuteUpdateAsync(s => s.SetProperty(l => l.Name, trimmed), ct);
-            return n == 0 ? Fail(NotAllowed) : new LoadoutResult(loadoutId, null);
+            string? error = null;
+            return SettleAsync(heroId, _write.RunAsync(
+                async db =>
+                {
+                    var (trimmed, nameError) = CheckName(name);
+                    if (nameError is not null) return Stop(out error, nameError);
+                    var taken = await db.HeroSpellLoadouts.AnyAsync(
+                        l => l.HeroId == heroId && l.Id != loadoutId && l.Name.ToLower() == trimmed.ToLower(), ct);
+                    if (taken) return Stop(out error, NameTaken);
+                    var n = await db.HeroSpellLoadouts.Where(l => l.Id == loadoutId)
+                        .ExecuteUpdateAsync(s => s.SetProperty(l => l.Name, trimmed), ct);
+                    return Change.Rows(n, loadoutId);
+                },
+                NoSignal, ct), () => error, ct);
         }, ct);
 
     public Task<LoadoutResult> SetSpellsAsync(long loadoutId, IReadOnlyList<string> spells, CancellationToken ct) =>
-        GuardLoadout(loadoutId, async heroId =>
+        ForLoadoutAsync(loadoutId, heroId =>
         {
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            var (stored, spellError) = await CheckSpellsAsync(db, heroId, spells, ct);
-            if (spellError is not null) return Fail(spellError);
-            var row = await db.HeroSpellLoadouts.FirstOrDefaultAsync(l => l.Id == loadoutId, ct);
-            if (row is null) return Fail(NotFound);
-            // Unchanged spells write nothing, and 0 rows below would read as a refusal. No Id: nothing to announce.
-            if (row.Spells.SequenceEqual(stored)) return new LoadoutResult(null, null);
-            row.Spells = stored;
-            var n = await db.SaveChangesAsync(ct);
-            return n == 0 ? Fail(NotAllowed) : new LoadoutResult(loadoutId, null);
+            string? error = null;
+            return SettleAsync(heroId, _write.RunAsync(
+                async db =>
+                {
+                    var (stored, spellError) = await CheckSpellsAsync(db, heroId, spells, ct);
+                    if (spellError is not null) return Stop(out error, spellError);
+                    var row = await db.HeroSpellLoadouts.FirstOrDefaultAsync(l => l.Id == loadoutId, ct);
+                    if (row is null) return Stop(out error, NotFound);
+                    // Unchanged spells write nothing, and 0 rows below would read as a refusal.
+                    if (row.Spells.SequenceEqual(stored)) return Change.Nothing<long>();
+                    row.Spells = stored;
+                    return Change.Rows(await db.SaveChangesAsync(ct), loadoutId);
+                },
+                NoSignal, ct), () => error, ct);
         }, ct);
 
     public Task<LoadoutResult> DeleteAsync(long loadoutId, CancellationToken ct) =>
-        GuardLoadout(loadoutId, async _ =>
-        {
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            var n = await db.HeroSpellLoadouts.Where(l => l.Id == loadoutId).ExecuteDeleteAsync(ct);
-            return n == 0 ? Fail(NotAllowed) : new LoadoutResult(loadoutId, null);
-        }, ct);
+        ForLoadoutAsync(loadoutId, heroId => SettleAsync(heroId, _write.RunAsync(
+            async db => Change.Rows(
+                await db.HeroSpellLoadouts.Where(l => l.Id == loadoutId).ExecuteDeleteAsync(ct), loadoutId),
+            NoSignal, ct), NoError, ct), ct);
 
     /// <summary>Makes this loadout the hero's only active one, in one transaction.</summary>
     public Task<LoadoutResult> ActivateAsync(long loadoutId, CancellationToken ct) =>
-        GuardLoadout(loadoutId, async heroId =>
-        {
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        ForLoadoutAsync(loadoutId, heroId => SettleAsync(heroId, _write.RunInTransactionAsync(
+            async db =>
             {
-                await using var tx = await db.Database.BeginTransactionAsync(ct);
                 await db.HeroSpellLoadouts.Where(l => l.HeroId == heroId && l.IsActive && l.Id != loadoutId)
                     .ExecuteUpdateAsync(s => s.SetProperty(l => l.IsActive, false), ct);
                 var n = await db.HeroSpellLoadouts.Where(l => l.Id == loadoutId)
                     .ExecuteUpdateAsync(s => s.SetProperty(l => l.IsActive, true), ct);
-                if (n == 0) return Fail(NotAllowed);
-                await tx.CommitAsync(ct);
-                return new LoadoutResult(loadoutId, null);
-            });
-        }, ct);
+                return Change.Rows(n, loadoutId);
+            },
+            NoSignal, ct), NoError, ct), ct);
 
     /// <summary>Leaves the hero with no active loadout. The result's Id is the loadout switched off (null when none was active).</summary>
     public Task<LoadoutResult> DeactivateAsync(long heroId, CancellationToken ct) =>
-        Guard(heroId, async () =>
-        {
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            var active = await db.HeroSpellLoadouts.AsNoTracking().Where(l => l.HeroId == heroId && l.IsActive)
-                .Select(l => (long?)l.Id).FirstOrDefaultAsync(ct);
-            if (active is null) return new LoadoutResult(null, null); // nothing to switch off: no change, no announcement
-            var n = await db.HeroSpellLoadouts.Where(l => l.Id == active).ExecuteUpdateAsync(s => s.SetProperty(l => l.IsActive, false), ct);
-            return n == 0 ? Fail(NotAllowed) : new LoadoutResult(active, null);
-        }, ct);
+        SettleAsync(heroId, _write.RunAsync(
+            async db =>
+            {
+                var active = await db.HeroSpellLoadouts.AsNoTracking().Where(l => l.HeroId == heroId && l.IsActive)
+                    .Select(l => (long?)l.Id).FirstOrDefaultAsync(ct);
+                if (active is not { } id) return Change.Nothing<long>(); // nothing to switch off: no change, no announcement
+                var n = await db.HeroSpellLoadouts.Where(l => l.Id == id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(l => l.IsActive, false), ct);
+                return Change.Rows(n, id);
+            },
+            NoSignal, ct), NoError, ct);
 
     private static (string Name, string? Error) CheckName(string? name)
     {
@@ -179,7 +177,7 @@ public sealed class HeroSpellLoadoutRepository(IDbContextFactory<AppDbContext> d
         return sheet?.SpellsKnown ?? [];
     }
 
-    private async Task<LoadoutResult> GuardLoadout(long loadoutId, Func<long, Task<LoadoutResult>> run, CancellationToken ct)
+    private async Task<LoadoutResult> ForLoadoutAsync(long loadoutId, Func<long, Task<LoadoutResult>> run, CancellationToken ct)
     {
         long heroId;
         await using (var db = await dbf.CreateDbContextAsync(ct))
@@ -190,41 +188,38 @@ public sealed class HeroSpellLoadoutRepository(IDbContextFactory<AppDbContext> d
             heroId = found.Value;
         }
 
-        return await Guard(heroId, () => run(heroId), ct);
+        return await run(heroId);
     }
 
-    /// <summary>Runs a write, turns a database refusal into a message and announces after a successful commit.</summary>
-    private async Task<LoadoutResult> Guard(long heroId, Func<Task<LoadoutResult>> write, CancellationToken ct)
-    {
-        LoadoutResult result;
-        try
-        {
-            result = await write();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            // Row-level security hid the row, so the update matched nothing.
-            return Fail(NotAllowed);
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: UniqueViolation } pg)
-        {
-            return Fail(pg.ConstraintName?.Contains("Active", StringComparison.Ordinal) == true ? Busy : NameTaken);
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: InsufficientPrivilege or ForeignKeyViolation })
-        {
-            return Fail(NotAllowed);
-        }
-        catch (PostgresException e) when (e.SqlState is UniqueViolation)
-        {
-            return Fail(e.ConstraintName?.Contains("Active", StringComparison.Ordinal) == true ? Busy : NameTaken);
-        }
-        catch (PostgresException e) when (e.SqlState is InsufficientPrivilege or ForeignKeyViolation)
-        {
-            return Fail(NotAllowed);
-        }
+    /// <summary>The writer tells nobody: the hero's campaign has to be looked up, which happens after the commit.</summary>
+    private static IReadOnlyList<LiveSignal> NoSignal(long loadoutId) => LiveSignal.None("announced after a campaign lookup");
 
-        if (result.Error is null && result.Id is not null) await AnnounceAsync(heroId, ct);
-        return result;
+    private static string? NoError() => null;
+
+    /// <summary>Ends a change that writes nothing, keeping <paramref name="message"/> to say why.</summary>
+    private static Change<long> Stop(out string? error, string message)
+    {
+        error = message;
+        return Change.Nothing<long>();
+    }
+
+    /// <summary>The write as the panel reads it, and the announcement of a saved one. <paramref name="error"/> is read after
+    /// the write ended: it says why nothing was written, or null when there was nothing to change.</summary>
+    private async Task<LoadoutResult> SettleAsync(
+        long heroId, Task<WriteResult<long>> write, Func<string?> error, CancellationToken ct)
+    {
+        switch (await write)
+        {
+            case Saved<long> saved:
+                await AnnounceAsync(heroId, ct);
+                return new LoadoutResult(saved.Value, null);
+            case NothingToChange:
+                return new LoadoutResult(null, error());
+            case Conflict conflict:
+                return Fail(conflict.Constraint?.Contains("Active", StringComparison.Ordinal) == true ? Busy : NameTaken);
+            default:
+                return Fail(NotAllowed);
+        }
     }
 
     private async Task AnnounceAsync(long heroId, CancellationToken ct)
