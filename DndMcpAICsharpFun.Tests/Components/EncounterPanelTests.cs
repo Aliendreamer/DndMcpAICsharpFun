@@ -12,9 +12,12 @@ using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Chat;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
+using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Tests.Persistence;
+using DndMcpAICsharpFun.Tests.TestDoubles;
 
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -102,11 +105,14 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     {
         public string Answer { get; set; } = "";
         public int Calls;
+        /// <summary>When set, the model answers only once this completes.</summary>
+        public TaskCompletionSource? Gate { get; set; }
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref Calls);
-            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, Answer)));
+            if (Gate is { } gate) await gate.Task;
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, Answer));
         }
 
         public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -118,7 +124,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
     private readonly ScriptedChat Chat = new();
 
-    private (RecordingSource Source, MonsterStore Store) Setup()
+    private (RecordingSource Source, MonsterStore Store) Setup(IDbContextFactory<AppDbContext>? logDb = null)
     {
         var source = new RecordingSource();
         var store = new MonsterStore();
@@ -130,7 +136,7 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new MonsterCatalog(source, new ZiggyCreatures.Caching.Fusion.FusionCache(new ZiggyCreatures.Caching.Fusion.FusionCacheOptions())));
         _ctx.Services.AddSingleton(new EncounterAdvisor(Chat));
         _ctx.Services.AddSingleton(Encounters.PartyTests.ServiceFor(pg));
-        _ctx.Services.AddSingleton(new CampaignLogRepository(new TestDb(pg), TimeProvider.System, pg.Gate, null, pg.Session));
+        _ctx.Services.AddSingleton(new CampaignLogRepository(logDb ?? new TestDb(pg), TimeProvider.System, pg.Gate, null, pg.Session));
         _ctx.Services.AddSingleton(new ChatCardLoader(store, NullLogger<ChatCardLoader>.Instance));
         _ctx.Services.AddSingleton(new DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader(new MonsterStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<DndMcpAICsharpFun.Features.Encounters.MonsterOffenceLoader>.Instance));
         _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Dice.IRandomSource>(new DndMcpAICsharpFun.Features.Dice.CryptoRandomSource());
@@ -643,6 +649,92 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => cut.Find(".enc-proposal").TextContent.Should().Contain("counts set by the app to reach Hard"), Wait);
         cut.Find("select.encounter-target").GetAttribute("value").Should().Be(Difficulty.Medium.ToString(), "the Target select is untouched");
+    }
+
+    [Fact]
+    public void A_late_advisor_answer_is_dropped_when_the_list_changed_meanwhile()
+    {
+        Setup();
+        Chat.Answer = """{"proposals":[{"title":"Heavier","note":"More mummies.","changes":[{"op":"add","monster":"Mummy","count":1}]}]}""";
+        Chat.Gate = new TaskCompletionSource();
+        var cut = Render();
+        PickByName(cut, "Mummy");
+        cut.Find("button.enc-suggest").Click();
+        cut.WaitForAssertion(() => Chat.Calls.Should().Be(1), Wait);
+
+        PickByName(cut, "Wolf");
+        Chat.Gate.SetResult();
+
+        cut.WaitForAssertion(() => cut.FindAll(".enc-advisor-busy").Should().BeEmpty(), Wait);
+        cut.FindAll(".enc-proposal").Should().BeEmpty("they were built from the list without the wolf");
+    }
+
+    [Fact]
+    public async Task A_second_click_while_the_encounter_is_saving_writes_one_log_entry()
+    {
+        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var gated = new GatedDbFactory(new TestDb(pg));
+        Setup(logDb: gated);
+        var cut = Render(campaign);
+        Build(cut);
+        var gate = gated.Hold();
+
+        var first = SaveButton(cut).ClickAsync(new());
+        var second = SaveButton(cut).ClickAsync(new());
+        gate.SetResult();
+        await Task.WhenAll(first, second);
+
+        await using var db = pg.NewContext();
+        (await db.CampaignLogEntries.CountAsync(e => e.CampaignId == campaign, Xunit.TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
+    private static AngleSharp.Dom.IElement SaveButton(IRenderedComponent<EncounterPanel> cut) =>
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Save to log");
+
+    [Fact]
+    public void Fill_with_real_heroes_and_none_picked_asks_for_a_hero()
+    {
+        Setup();
+        var cut = _ctx.Render<EncounterPanel>(p => p
+            .Add(c => c.UserId, OwnerId).Add(c => c.PartyLevels, []).Add(c => c.PartyEntries, [])
+            .Add(c => c.Edition, DndVersion.Edition2024));
+
+        cut.Find("button.encounter-fill").Click();
+
+        cut.WaitForAssertion(() => cut.Find("p.error").TextContent.Should().Be("Pick at least one hero."), Wait);
+    }
+
+    [Fact]
+    public async Task A_party_change_is_read_again_and_keeps_the_built_list()
+    {
+        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        Setup();
+        var cut = _ctx.Render<EncounterPanel>(p => p
+            .Add(c => c.CampaignId, campaign).Add(c => c.UserId, OwnerId).Add(c => c.Edition, DndVersion.Edition2014));
+        PickByName(cut, "Mummy");
+        cut.FindAll(".party-line").Should().NotContain(l => l.TextContent.Contains("Vex"));
+
+        await ComponentWorld.HeroAsync(pg, campaign, OwnerId, "Vex", ComponentWorld.PlainSheet());
+        await cut.InvokeAsync(() => cut.Instance.ReloadPartyAsync());
+
+        cut.FindAll(".party-line").Should().Contain(l => l.TextContent.Contains("Vex") && l.TextContent.Contains("Rogue 5"));
+        cut.FindAll(".encounter-monster").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Opening_the_simulated_fight_moves_the_focus_into_it()
+    {
+        Setup();
+        var cut = Render();
+        PickByName(cut, "Mummy");
+        cut.WaitForAssertion(() => cut.Find("button.encounter-simulate"), Wait);
+        cut.Find("button.encounter-simulate").Click();
+
+        cut.Find("button.encounter-sim-open").Click();
+
+        _ctx.JSInterop.VerifyFocusAsyncInvoke();
     }
 
     [Fact]

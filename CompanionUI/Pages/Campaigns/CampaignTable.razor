@@ -65,7 +65,7 @@ else
                 @if (_model.ShowEncounter)
                 {
                     <div class="table-pane pane-encounter">
-                        <EncounterPanel CampaignId="Id" UserId="_userId" OnSaved="RefreshLog" ShowTitle="false"
+                        <EncounterPanel @ref="_encounterPanel" CampaignId="Id" UserId="_userId" OnSaved="RefreshLog" ShowTitle="false"
                                         Edition="_campaign.Edition" AddToFight="AddToFightAsync" @bind-Theme="_theme" />
                         <CampaignEncountersPanel @ref="_campaignEncounters" CampaignId="Id" UserId="_userId" AddToFight="AddSavedToFightAsync"
                                                  OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
@@ -95,6 +95,7 @@ else
     private DiceBox? _diceBox;
     private AuraPanel? _auraPanel;
     private CampaignEncountersPanel? _campaignEncounters;
+    private EncounterPanel? _encounterPanel;
     private CampaignLogEntry? _newestRoll;
     private long? _seenRollId;
     private string? _tab;
@@ -174,7 +175,11 @@ else
         // A panel the role no longer has is gone from the page: never call a reference to it (a role can swap back and forth).
         if (!_model.ShowFight) _tracker = null;
         if (!_model.ShowPlayerFight) _playerFight = null;
-        if (!_model.ShowEncounter) _campaignEncounters = null;
+        if (!_model.ShowEncounter)
+        {
+            _campaignEncounters = null;
+            _encounterPanel = null;
+        }
         if (!_model.ShowDice)
         {
             _diceBox = null;
@@ -193,6 +198,8 @@ else
         if (plan.Rolls && _model.ShowDice && _diceBox is not null) await _diceBox.ReloadFromLiveAsync(heroes: change.Part is null or CampaignPart.Party);
         // The aura switches follow a party change (and a catch-up); other parts do not touch them.
         if (plan.Rolls && _model.ShowDice && _auraPanel is not null && (change.Part is null or CampaignPart.Party)) await _auraPanel.ReloadFromLiveAsync();
+        // The encounter panel rates against the party, so it follows a party change too.
+        if (plan.Rolls && _model.ShowEncounter && _encounterPanel is not null && (change.Part is null or CampaignPart.Party)) await _encounterPanel.ReloadPartyAsync();
         if (plan.Tracker && _model.ShowFight && _tracker is not null) await _tracker.ReloadFromLiveAsync();
         else if (plan.Tracker && _model.ShowPlayerFight && _playerFight is not null) await _playerFight.ReloadFromLiveAsync();
     }

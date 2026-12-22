@@ -285,7 +285,7 @@
                         <p class="encounter-sim-summary"><strong>@sim.Summary</strong></p>
                         @if (sim.Rounds.Count > 0)
                         {
-                            <button type="button" class="btn btn--ghost encounter-sim-open" @onclick="() => _simOpen = true">Show the fight (@sim.Rounds.Count @(sim.Rounds.Count == 1 ? "round" : "rounds"))</button>
+                            <button type="button" class="btn btn--ghost encounter-sim-open" @onclick="OpenSim">Show the fight (@sim.Rounds.Count @(sim.Rounds.Count == 1 ? "round" : "rounds"))</button>
                         }
                         @if (_simOpen && sim.Rounds.Count > 0)
                         {
@@ -293,7 +293,7 @@
                                 <div class="spell-dialog sim-dialog" role="dialog" aria-modal="true" aria-labelledby="sim-title" tabindex="-1" @onclick:stopPropagation="true">
                                     <div class="spell-dialog-head">
                                         <h3 id="sim-title">Simulated fight</h3>
-                                        <button type="button" class="spell-close" aria-label="Close" @onclick="() => _simOpen = false">×</button>
+                                        <button type="button" class="spell-close" @ref="_simClose" aria-label="Close" @onclick="() => _simOpen = false">×</button>
                                     </div>
                                     <p class="sim-result"><strong>@sim.Summary</strong></p>
                                     @if (sim.Initiative is { Count: > 0 } init)
@@ -380,7 +380,7 @@
                 <div class="encounter-save-row">
                     <input type="text" class="encounter-save-label" @bind="_label" @bind:event="oninput" placeholder="Label (optional)" />
                     <label class="encounter-hidden"><input type="checkbox" @bind="_hidden" /> Hidden</label>
-                    <button type="button" class="btn btn--primary" @onclick="SaveAsync">Save to log</button>
+                    <button type="button" class="btn btn--primary" disabled="@_saving" @onclick="SaveAsync">Save to log</button>
                 </div>
             }
         }
@@ -425,6 +425,7 @@
     private bool _adding;
     private bool _added;
     private bool _saved;
+    private bool _saving;
     private string? _error;
     private string? _fillNote;
     private string _environment = "";
@@ -442,7 +443,7 @@
     // The party of a campaign with no explicit levels, read from its heroes.
     private IReadOnlyList<int> _resolvedParty = [];
     private bool _partyTried;
-    private bool _entriesTried;
+    private readonly LatestRead _partyReads = new();
     private IReadOnlyList<PartyEntry> _campaignEntries = [];
     private string? _partyNote;
 
@@ -456,6 +457,9 @@
     private string? _comment;
     private string? _advisorError;
     private IReadOnlyList<EncounterProposal> _proposals = [];
+    // Bumped with every list change, so an answer about an older list can be dropped.
+    private int _listVersion;
+    private const string PickAHeroText = "Pick at least one hero.";
 
     // 5etools' lowercase environment names; used until the data names its own.
     private static readonly string[] FallbackEnvironments =
@@ -544,6 +548,11 @@
         string.Join('|', _lines.Select(l => $"{l.Id}x{l.Count}")) + "/" + string.Join(',', EffectiveParty) + "/" + string.Join(',', ShownEntries.Select(e => $"{e.Hero.HeroId}{e.Blessed}"));
 
     private bool _simOpen;
+    private bool _focusSim;
+    private ElementReference _simClose;
+
+    // The dialog takes the focus, so Escape reaches it (the SpellPopup pattern).
+    private void OpenSim() => _simOpen = _focusSim = true;
 
     private static string Signed(int n) => n >= 0 ? $"+ {n}" : $"− {-n}";
 
@@ -589,6 +598,11 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_focusSim && _simOpen)
+        {
+            _focusSim = false;
+            await _simClose.FocusAsync();
+        }
         var missing = _lines.Select(l => l.Id).Where(_offencesTried.Add).ToList();
         if (missing.Count == 0) return;
         IReadOnlyDictionary<string, MonsterOffence> loaded;
@@ -627,35 +641,60 @@
     protected override async Task OnParametersSetAsync()
     {
         if (EffectiveEdition != _loadedEdition) await LoadCatalogAsync();
-        if (PartyLevels is not { Count: > 0 } && CampaignId > 0 && !_partyTried)
+        if (CampaignId > 0 && !_partyTried)
         {
             _partyTried = true;
+            await ReadPartyAsync();
+        }
+    }
+
+    /// <summary>The party changed elsewhere (a level, armour, a new hero): read it again. The built list stays.</summary>
+    public async Task ReloadPartyAsync()
+    {
+        if (CampaignId <= 0) return;
+        await ReadPartyAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // The campaign's party, as far as the page did not hand one in. A read that started earlier never replaces a later one.
+    private async Task ReadPartyAsync()
+    {
+        var ticket = _partyReads.Begin();
+        var levels = _resolvedParty;
+        var note = _partyNote;
+        var entries = _campaignEntries;
+        if (PartyLevels is not { Count: > 0 })
+        {
             try
             {
-                _resolvedParty = await EncounterSvc.ResolvePartyForUserAsync(UserId, CampaignId, null, default);
-                _partyNote = null;
+                levels = await EncounterSvc.ResolvePartyForUserAsync(UserId, CampaignId, null, default);
+                note = null;
             }
             catch (ArgumentException)
             {
-                _partyNote = "Add heroes with a level to the campaign to rate the encounter.";
+                levels = [];
+                note = "Add heroes with a level to the campaign to rate the encounter.";
             }
             catch (Exception)
             {
-                _partyNote = "The party could not be read, so the encounter is not rated.";
+                note = "The party could not be read, so the encounter is not rated.";
             }
         }
-        if (PartyEntries is null && CampaignId > 0 && !_entriesTried)
+        if (PartyEntries is null)
         {
-            _entriesTried = true;
             try
             {
-                _campaignEntries = [.. (await PartyLookup.CampaignHeroesAsync(CampaignId, UserId, default)).Select(h => new PartyEntry(h))];
+                entries = [.. (await PartyLookup.CampaignHeroesAsync(CampaignId, UserId, default)).Select(h => new PartyEntry(h))];
             }
             catch (Exception)
             {
-                _campaignEntries = [];
+                // the lines keep the party read before (none on the first read)
             }
         }
+        if (!_partyReads.Accept(ticket)) return;
+        _resolvedParty = levels;
+        _partyNote = note;
+        _campaignEntries = entries;
     }
 
     private async Task LoadCatalogAsync()
@@ -698,6 +737,7 @@
     private void ListChanged()
     {
         Touch();
+        _listVersion++;
         _comment = null;
         _advisorError = null;
         _proposals = [];
@@ -820,6 +860,12 @@
             _error = "CR from is above CR to.";
             return;
         }
+        // Real heroes with none picked (no campaign to read them from): 0 is not a campaign the service could find.
+        if (CampaignId <= 0 && PartyLevels is not { Count: > 0 })
+        {
+            _error = PickAHeroText;
+            return;
+        }
         _building = true;
         try
         {
@@ -916,9 +962,16 @@
         _advisorError = null;
         _comment = null;
         _proposals = [];
+        var version = _listVersion;
         try
         {
             await ask(ctx, _cts.Token);
+            if (version != _listVersion)
+            {
+                _comment = null;
+                _advisorError = null;
+                _proposals = [];
+            }
         }
         catch (OperationCanceledException)
         {
@@ -966,7 +1019,8 @@
 
     private async Task SaveAsync()
     {
-        if (Current() is not { } built) return;
+        if (_saving || Current() is not { } built) return;
+        _saving = true;
 
         var a = built.Assessment;
         var payload = new EncounterLogPayload(
@@ -995,6 +1049,10 @@
         catch (Exception ex)
         {
             _error = LookOnlyText.For(ex, ex.Message);
+        }
+        finally
+        {
+            _saving = false;
         }
     }
 
