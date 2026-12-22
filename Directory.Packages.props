@@ -68,6 +68,12 @@
     <PackageVersion Include="Markdig" Version="1.6.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Maps">
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+  </ItemGroup>
+
   <ItemGroup Label="Schema">
     <PackageVersion Include="NJsonSchema" Version="11.6.2" />
   </ItemGroup>

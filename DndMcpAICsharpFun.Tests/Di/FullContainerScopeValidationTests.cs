@@ -178,6 +178,7 @@ public sealed class FullContainerScopeValidationTests
         services.AddDndChat(config);
         services.AddDndAuthentication(config);
         services.AddDndRateLimiting(config);
+        services.AddDndMaps(config);
 
         return services;
     }

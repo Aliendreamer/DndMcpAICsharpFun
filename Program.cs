@@ -77,6 +77,7 @@ builder.Services.AddDndChat(builder.Configuration);
 builder.Services.AddDndAuthentication(builder.Configuration);
 builder.Services.AddDndRateLimiting(builder.Configuration);
 builder.Services.AddDndForwardedHeaders(builder.Configuration);
+builder.Services.AddDndMaps(builder.Configuration);
 builder.Services.AddDndBlazor();
 builder.Services.AddLiveUpdates();
 
