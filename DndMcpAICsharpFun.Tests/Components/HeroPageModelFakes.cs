@@ -1,6 +1,7 @@
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.LevelUp;
 
 using Microsoft.Extensions.Logging;
 
@@ -66,6 +67,12 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
 
     public Task<HeroSnapshot?> SnapshotAsync(long snapshotId, long userId, CancellationToken ct) =>
         OldSheets.GetValueOrDefault(snapshotId) ?? Task.FromResult<HeroSnapshot?>(null);
+
+    /// <summary>What a lookup of each spell answers; one not listed is not in the books.</summary>
+    public Dictionary<string, Task<SpellInfo?>> Spells { get; } = [];
+
+    public Task<SpellInfo?> SpellAsync(string name, DndVersion edition, CancellationToken ct) =>
+        Spells.GetValueOrDefault(name) ?? Task.FromResult<SpellInfo?>(null);
 
     public HeroMovePicker MovePicker(long userId, DndVersion edition) => new(Campaigns, userId, edition);
 }

@@ -3,6 +3,7 @@ using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
+using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.PopularBuilds;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
@@ -23,13 +24,18 @@ public interface IHeroPageSource
     Task<CampaignAccessInfo?> AccessAsync(long campaignId, long userId, CancellationToken ct);
     /// <summary>An old sheet, for the hero's owner and whoever runs the campaign. Null: not visible.</summary>
     Task<HeroSnapshot?> SnapshotAsync(long snapshotId, long userId, CancellationToken ct);
+    /// <summary>The spell of that name in the edition, or null when the books on file do not have it.</summary>
+    Task<SpellInfo?> SpellAsync(string name, DndVersion edition, CancellationToken ct);
     HeroMovePicker MovePicker(long userId, DndVersion edition);
 }
 
 public sealed class HeroPageSource(
     HeroRepository heroes, CampaignRepository campaigns, CampaignAccess access, CampaignMemberService members,
-    BastionService bastions, BuildFollowService builds, ILogger<HeroPageSource> log) : IHeroPageSource
+    BastionService bastions, BuildFollowService builds, ISpellInfoService spells, ILogger<HeroPageSource> log) : IHeroPageSource
 {
+    public Task<SpellInfo?> SpellAsync(string name, DndVersion edition, CancellationToken ct) =>
+        spells.GetAsync(name, edition, ct);
+
     public async Task<HeroRead?> ReadAsync(long heroId, long userId, CancellationToken ct)
     {
         var found = await heroes.GetVisibleAsync(heroId, userId);

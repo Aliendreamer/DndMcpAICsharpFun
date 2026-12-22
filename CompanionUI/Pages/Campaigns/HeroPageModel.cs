@@ -2,6 +2,7 @@ using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.PopularBuilds;
 
 namespace DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
@@ -57,6 +58,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     private long _heroId = -1;
     private long _opens;
     private long _sheetAsks; // only the latest ask for an old sheet is taken
+    private long _spellAsks; // and for a spell's text
 
     public bool NotFound { get; private set; }
     public Hero? Hero { get; set; }
@@ -81,6 +83,11 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
 
     // The old sheet shown instead of the current one, or null.
     public HeroSnapshot? ViewingSnapshot { get; private set; }
+
+    // The spell whose book entry the popup shows, or null when it is closed.
+    public string? SpellOpen { get; private set; }
+    public SpellInfo? SpellInfo { get; private set; }
+    public bool SpellLoading { get; private set; }
 
     public bool Editing { get; private set; }
 
@@ -149,6 +156,34 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     }
 
     public void ClearSnapshot() => ViewingSnapshot = null;
+
+    public async Task OpenSpellAsync(string name)
+    {
+        var ask = ++_spellAsks;
+        SpellOpen = name;
+        SpellInfo = null;
+        SpellLoading = true;
+        SpellInfo? info = null;
+        try
+        {
+            info = await source.SpellAsync(name, Edition, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning(ex, "Hero page: looking up the spell {Spell} for hero {HeroId} failed", name, _heroId);
+        }
+        if (ask != _spellAsks) return; // another spell was opened, or the popup closed, while this one was looked up
+        SpellInfo = info;
+        SpellLoading = false;
+    }
+
+    public void CloseSpell()
+    {
+        _spellAsks++;
+        SpellOpen = null;
+        SpellInfo = null;
+        SpellLoading = false;
+    }
 
     public async Task<HeroPageStep> ChangeTabAsync(string tab)
     {

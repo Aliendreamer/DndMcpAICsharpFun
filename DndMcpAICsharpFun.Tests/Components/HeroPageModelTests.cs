@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
+using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Live;
 
 using Microsoft.Extensions.Logging;
@@ -231,6 +232,61 @@ public sealed class HeroPageModelTests
 
         model.ViewingSnapshot.Should().BeNull();
     }
+
+    [Fact]
+    public async Task A_spell_that_answers_late_does_not_fill_another_spells_popup()
+    {
+        var late = new TaskCompletionSource<SpellInfo?>();
+        _source.Spells["Fireball"] = late.Task;
+        _source.Spells["Shield"] = Task.FromResult<SpellInfo?>(Spell("Shield"));
+        var model = await OpenedAsync(Owner);
+
+        var first = model.OpenSpellAsync("Fireball");
+        model.SpellLoading.Should().BeTrue();
+        await model.OpenSpellAsync("Shield");
+        late.SetResult(Spell("Fireball"));
+        await first;
+
+        model.SpellOpen.Should().Be("Shield");
+        model.SpellInfo!.Text.Should().Be("Shield");
+        model.SpellLoading.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_spell_that_answers_after_the_popup_was_closed_leaves_it_closed()
+    {
+        var late = new TaskCompletionSource<SpellInfo?>();
+        _source.Spells["Fireball"] = late.Task;
+        var model = await OpenedAsync(Owner);
+
+        var asked = model.OpenSpellAsync("Fireball");
+        model.CloseSpell();
+        late.SetResult(Spell("Fireball"));
+        await asked;
+
+        model.SpellOpen.Should().BeNull();
+        model.SpellInfo.Should().BeNull();
+        model.SpellLoading.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_failed_spell_lookup_is_logged_and_the_popup_shows_no_entry()
+    {
+        var failure = new InvalidOperationException("down");
+        _source.Spells["Fireball"] = Task.FromException<SpellInfo?>(failure);
+        var model = await OpenedAsync(Owner);
+
+        await model.OpenSpellAsync("Fireball");
+
+        model.SpellOpen.Should().Be("Fireball");
+        model.SpellInfo.Should().BeNull();
+        model.SpellLoading.Should().BeFalse();
+        _log.Entries.Should().ContainSingle(e => e.Level == LogLevel.Warning && e.Error == failure)
+            .Which.Text.Should().Contain("Fireball").And.Contain($"hero {HeroId}");
+    }
+
+    private static SpellInfo Spell(string text) =>
+        new("Spell", 1, "Evocation", "1 action", "60 feet", "V", "Instantaneous", text, "PHB");
 
     private async Task<HeroPageModel> OpenedAsync(long reader)
     {

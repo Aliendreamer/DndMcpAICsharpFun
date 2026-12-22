@@ -22,7 +22,6 @@
 @inject DndMcpAICsharpFun.Features.LevelUp.LevelUpEngine LevelEngine
 @inject DndMcpAICsharpFun.Features.LevelUp.HeroLevelUpService LevelSvc
 @inject DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog EquipmentCat
-@inject DndMcpAICsharpFun.Features.LevelUp.ISpellInfoService SpellSvc
 @inject DndMcpAICsharpFun.Features.LevelUp.ILanguageCatalog LanguageCat
 @inject DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService CritiqueSvc
 
@@ -457,7 +456,7 @@ else
                         @if (sheet.SpellsKnown.Count > 0)
                         {
                             <p><b>Spells</b></p>
-                            <SpellChips Spells="sheet.SpellsKnown" Prepared="_prepared" ReadOnly="true" OnOpen="OpenSpellAsync" />
+                            <SpellChips Spells="sheet.SpellsKnown" Prepared="_prepared" ReadOnly="true" OnOpen="_model.OpenSpellAsync" />
                             <SpellLoadoutsPanel @ref="_loadoutsPanel" HeroId="_model.Hero!.Id" Known="HeroPageRules.LoadoutKnownSpells(_model.Hero.LatestSnapshot?.Sheet)" CanWrite="HeroPageRules.CanWriteLoadouts(OwnerButtons, _model.ViewingSnapshot is not null)"
                                                 OnActiveChanged="spells => _prepared = spells"
                                                 OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
@@ -496,7 +495,7 @@ else
                         </div>
                         <p class="muted">Spell slots<InfoTip Label="spell slots" Text="@Breakdown.SpellSlots(_editSheet)" /></p>
                         <p><b>Spells</b></p>
-                        <SpellChips Spells="_editSheet.SpellsKnown" Groups="_spellGroups" OnOpen="OpenSpellAsync" />
+                        <SpellChips Spells="_editSheet.SpellsKnown" Groups="_spellGroups" OnOpen="_model.OpenSpellAsync" />
                     }
                 </div>
             }
@@ -683,9 +682,9 @@ else
             </div>
             </div>
         }
-        @if (_spellOpen is not null)
+        @if (_model.SpellOpen is not null)
         {
-            <SpellPopup Name="@_spellOpen" Info="_spellInfo" Loading="_spellLoading" OnClose="CloseSpell" />
+            <SpellPopup Name="@_model.SpellOpen" Info="_model.SpellInfo" Loading="_model.SpellLoading" OnClose="_model.CloseSpell" />
         }
     </div>
 }
@@ -722,32 +721,8 @@ else
     private string _sessionLabel = "";
     private string _saveError = "";
 
-    // Spells the hero's classes can take (edit mode), and the spell whose book entry the popup shows.
+    // Spells the hero's classes can take (edit mode).
     private IReadOnlyList<DndMcpAICsharpFun.Features.LevelUp.SpellOptionGroup> _spellGroups = [];
-    private string? _spellOpen;
-    private DndMcpAICsharpFun.Features.LevelUp.SpellInfo? _spellInfo;
-    private bool _spellLoading;
-
-    private async Task OpenSpellAsync(string name)
-    {
-        _spellOpen = name;
-        _spellInfo = null;
-        _spellLoading = true;
-        DndMcpAICsharpFun.Features.LevelUp.SpellInfo? info;
-        try
-        {
-            info = await SpellSvc.GetAsync(name, _model.Edition, CancellationToken.None);
-        }
-        catch (Exception)
-        {
-            info = null;
-        }
-        if (_spellOpen != name) return; // another spell was opened while this one was looked up
-        _spellInfo = info;
-        _spellLoading = false;
-    }
-
-    private void CloseSpell() { _spellOpen = null; _spellInfo = null; _spellLoading = false; }
 
     // Cantrips and each spell level the hero has a slot for, per class of the sheet; sorted by name.
     private async Task<IReadOnlyList<DndMcpAICsharpFun.Features.LevelUp.SpellOptionGroup>> LoadSpellGroupsAsync(CharacterSheet sheet)
