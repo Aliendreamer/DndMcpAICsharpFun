@@ -322,6 +322,8 @@ public sealed class DiceBoxTests(PostgresFixture pg) : IAsyncLifetime
         // Unsaved rolls carry their own ids: a second roll must not crash the history's keyed list.
         box.WaitForAssertion(() => box.FindAll("li.dice-history-item").Should().HaveCount(2), TimeSpan.FromSeconds(10));
         box.FindAll("button").Single(b => b.TextContent == "Clear dice").Click();
-        box.Find("input[aria-label='Number of d20']").GetAttribute("value").Should().Be("0");
+        // The click can be queued behind the roll that is finishing, so the cleared box is waited for.
+        box.WaitForAssertion(
+            () => box.Find("input[aria-label='Number of d20']").GetAttribute("value").Should().Be("0"), TimeSpan.FromSeconds(10));
     }
 }
