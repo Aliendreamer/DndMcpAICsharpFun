@@ -23,14 +23,17 @@
 @inject DndMcpAICsharpFun.Features.Campaigns.HeroRepository HeroRepo
 @inject ILogger<HeroCreate> Log
 
-<PageTitle>@(_campaignName is null ? "New practice hero" : "New hero")</PageTitle>
+<PageTitle>@Title</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 
 <div class="hero-create">
     <div class="hero-create-head">
-        <Breadcrumbs Items="@([("Heroes", "/heroes"), (_campaignName is null ? "New practice hero" : "New hero", null)])" />
-        <h1>@(_campaignName is null ? "New practice hero" : "New hero")</h1>
-        @if (_campaignName is null)
+        <Breadcrumbs Items="@([("Heroes", "/heroes"), (Title, null)])" />
+        <h1>@Title</h1>
+        @if (CheckingCampaign)
+        {
+        }
+        else if (_campaignName is null)
         {
             <p class="muted">Build a level 1 hero outside any campaign. Move it into a campaign of the same edition later.</p>
             @if (_campaignIgnored)
@@ -232,7 +235,7 @@
                         @for (var i = 0; i < _chooseCount; i++)
                         {
                             var idx = i;
-                            <select value="@_picks[idx]" @onchange="e => SetIncreaseAsync(v => _picks[idx] = v, e.Value?.ToString())">
+                            <select aria-label="@($"Species ability increase {idx + 1}")" value="@_picks[idx]" @onchange="e => SetIncreaseAsync(v => _picks[idx] = v, e.Value?.ToString())">
                                 <option value="">Choose…</option>
                                 @foreach (var a in _chooseFrom) { <option value="@a">@a</option> }
                             </select>
@@ -266,7 +269,7 @@
                                 {
                                     var slot = s;
                                     var current = SlotText(key, slot);
-                                    <select value="@current" @onchange="e => SetSlot(og, slot, e.Value?.ToString())">
+                                    <select aria-label="@($"{og.Source} {kindText} {slot + 1}")" value="@current" @onchange="e => SetSlot(og, slot, e.Value?.ToString())">
                                         <option value="">Choose…</option>
                                         @foreach (var o in pool)
                                         {
@@ -496,14 +499,12 @@
     private async Task LoadCampaignAsync()
     {
         if (CampaignParam is not long id) return;
-        _campaignIgnored = true;
         try
         {
             var access = await CampaignAccess.ForAsync(id, _userId);
             if (access is not { CanUseInChat: true, IsArchived: false }) return;
             var campaign = await CampaignRepo.GetByIdAsync(id, _userId);
             if (campaign is null) return;
-            _campaignIgnored = false;
             _campaignId = id;
             _campaignName = campaign.Name;
             _edition = access.Edition;
@@ -513,7 +514,16 @@
         {
             Log.LogWarning(ex, "Loading campaign {CampaignId} for a new hero failed", id);
         }
+        finally
+        {
+            // only now is it known: the page renders while the campaign is being checked
+            _campaignIgnored = _campaignId is null;
+        }
     }
+
+    private bool CheckingCampaign => CampaignParam is not null && _campaignName is null && !_campaignIgnored;
+
+    private string Title => _campaignName is null && !CheckingCampaign ? "New practice hero" : "New hero";
 
     private AbilityScores CurrentScores() => new(_scores[0], _scores[1], _scores[2], _scores[3], _scores[4], _scores[5]);
 
