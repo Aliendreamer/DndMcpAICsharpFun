@@ -68,7 +68,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     public DndVersion Edition { get; private set; } = DndVersion.Edition2014;
     public string CampaignName { get; private set; } = "";
     public IReadOnlyList<HeroSnapshotMeta> Snapshots { get; private set; } = [];
-    public HeroBuildStatus? BuildStatus { get; set; }
+    public HeroBuildStatus? BuildStatus { get; private set; }
     public IReadOnlyList<BastionLink> Bastions { get; private set; } = [];
     public HeroMovePicker Picker { get; private set; } = source.MovePicker(userId, DndVersion.Edition2014);
 
