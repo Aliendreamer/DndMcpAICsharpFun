@@ -62,6 +62,9 @@
     <PackageReference Include="AWSSDK.S3" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <!-- The image model's workflow, sent as it is but for the text, the seed and the size. -->
+    <Content Remove="Features/Maps/Generation/z-image-turbo.json" />
+    <EmbeddedResource Include="Features/Maps/Generation/z-image-turbo.json" LogicalName="z-image-turbo.json" />
   </ItemGroup>
 
   <Import Project="Build/GenerateCanonicalSchemas.targets" />

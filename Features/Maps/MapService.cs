@@ -16,6 +16,12 @@ public interface IMapService
     Task<string?> KeepAsync(long userId, long campaignId, string name, MapPicture picture, CancellationToken ct);
 
     Task<bool> DeleteAsync(long campaignId, long mapId, CancellationToken ct);
+
+    /// <summary>
+    /// Why this user cannot add a map now (role, archived, the campaign is full), without asking for a name; null when
+    /// they can. Throws <see cref="LookOnlyException"/> in a look-only view.
+    /// </summary>
+    Task<string?> WhyNotAddAsync(long userId, long campaignId, CancellationToken ct);
 }
 
 public sealed partial class MapService(
@@ -50,9 +56,11 @@ public sealed partial class MapService(
     }
 
     /// <summary>Why this user cannot add a map of this name now, before any picture is read or stored.</summary>
-    private async Task<string?> RefusalAsync(long userId, long campaignId, string name, CancellationToken ct)
+    private async Task<string?> RefusalAsync(long userId, long campaignId, string name, CancellationToken ct) =>
+        MapRepository.ValidateName(name) ?? await WhyNotAddAsync(userId, campaignId, ct);
+
+    public async Task<string?> WhyNotAddAsync(long userId, long campaignId, CancellationToken ct)
     {
-        if (MapRepository.ValidateName(name) is { } invalid) return invalid;
         if (session.IsReadOnly) throw new LookOnlyException();
         var info = await access.ForAsync(campaignId, userId, ct);
         if (info is null || !CampaignPermissions.CanWriteMaps(info.Viewer, info.IsArchived)) return NotAllowed;
