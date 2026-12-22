@@ -51,6 +51,46 @@ public sealed class LevelUpChoiceRulesTests
         return step;
     }
 
+    private static CharacterSheet NewBard() => new()
+    {
+        BaseScores = new AbilityScores(10, 14, 14, 10, 10, 15),
+        Origin = new HeroOrigin { Species = "Human", Background = "Soldier", Skills = ["Athletics"] },
+    };
+
+    // The books write a Bard's class skills as {"any": 3}, where the other classes list theirs.
+    [Theory]
+    [InlineData(DndVersion.Edition2014)]
+    [InlineData(DndVersion.Edition2024)]
+    public async Task ANewBard_PicksThreeOfAllSkills(DndVersion edition)
+    {
+        var engine = Engine().Engine;
+
+        var plan = await engine.PlanStepAsync(NewBard(), "Bard", edition, Ct);
+
+        var choice = plan.Choices.Should().ContainSingle(c => c.Key == "skills").Subject;
+        choice.Count.Should().Be(3);
+        choice.FreeText.Should().BeFalse();
+        choice.Options.Select(o => o.Name).Should().Equal(RetrievalOriginData.AllSkills);
+        choice.Taken.Should().Equal("Athletics");
+
+        var result = await engine.ApplyStepAsync(
+            NewBard(), Step("Bard", ("skills", "Sleight of Hand,Performance,Stealth")), edition, Ct);
+        result.Sheet.SkillProficiencies.Should().Contain(["Sleight of Hand", "Performance", "Stealth"]);
+    }
+
+    [Fact]
+    public async Task ABardSavedBeforeItsSkillsWereAsked_StillReplays_WithThePickOpen()
+    {
+        var sheet = NewBard();
+        sheet.LevelHistory.Add(new LevelStep { Level = 1, Class = "Bard" });
+
+        var result = await Engine().Engine.ReplayAsync(sheet, DndVersion.Edition2014, Ct);
+
+        result.Pending.Should().Contain(new PendingChoice(1, "skills"));
+        result.Dropped.Should().BeEmpty();
+        result.Sheet.Classes.Should().ContainSingle(c => c.Class == "Bard" && c.Level == 1);
+    }
+
     [Fact]
     public async Task BattleMaster_PickedInThisStep_AsksForThreeManeuvers()
     {

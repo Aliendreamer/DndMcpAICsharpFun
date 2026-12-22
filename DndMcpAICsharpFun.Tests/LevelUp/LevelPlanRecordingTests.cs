@@ -127,7 +127,7 @@ public sealed partial class LevelPlanRecordingTests
         var sheet = new CharacterSheet
         {
             BaseScores = new AbilityScores(15, 14, 13, 12, 10, 14),
-            // Six skills, so a class whose own skills are not asked for still has enough to take Expertise in twice.
+            // Six skills, so every class has enough to take Expertise in twice.
             Origin = new HeroOrigin
             {
                 Species = "Human", Background = "Soldier",

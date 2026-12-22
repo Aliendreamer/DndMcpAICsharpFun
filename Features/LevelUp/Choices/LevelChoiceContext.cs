@@ -80,7 +80,11 @@ internal sealed class LevelChoiceContext(IClassDataSource data)
             return (0, []);
         foreach (var entry in skills.EnumerateArray())
         {
-            if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("choose", out var choose)) continue;
+            if (entry.ValueKind != JsonValueKind.Object) continue;
+            // {"any": 3}, a Bard's: that many of all skills.
+            if (entry.TryGetProperty("any", out var any) && any.ValueKind == JsonValueKind.Number)
+                return (any.GetInt32(), RetrievalOriginData.AllSkills);
+            if (!entry.TryGetProperty("choose", out var choose)) continue;
             var count = choose.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 1;
             var from = choose.TryGetProperty("from", out var f) && f.ValueKind == JsonValueKind.Array
                 ? f.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToList()
