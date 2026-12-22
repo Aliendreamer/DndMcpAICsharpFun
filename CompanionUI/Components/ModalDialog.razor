@@ -1,6 +1,6 @@
 @* The admin pages' modal: takes the focus when it opens, closes on Escape or a click on the backdrop. *@
 <div class="spell-backdrop" @onclick="Close">
-    <div @ref="_dialog" class="spell-dialog" role="@Role" aria-modal="true" aria-label="@Label" tabindex="-1"
+    <div @ref="_dialog" class="spell-dialog @Class" role="@Role" aria-modal="true" aria-label="@Label" tabindex="-1"
          @onclick:stopPropagation="true" @onkeydown="OnKey">
         @ChildContent
     </div>
@@ -9,6 +9,8 @@
 @code {
     [Parameter, EditorRequired] public string Label { get; set; } = "";
     [Parameter] public string Role { get; set; } = "dialog";
+    /// <summary>Added to the dialog's class list.</summary>
+    [Parameter] public string? Class { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 

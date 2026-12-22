@@ -42,6 +42,16 @@ public sealed class LiveReloadPlanTests
         CampaignPagePlan.For(Of(CampaignPart.Deleted)).Should().Be(new CampaignPagePlan(true, false, false, false, false, false));
     }
 
+    [Theory]
+    [InlineData(null, true, true)]
+    [InlineData(CampaignPart.Maps, false, true)]
+    [InlineData(CampaignPart.Members, true, true)]
+    [InlineData(CampaignPart.Settings, true, true)]
+    [InlineData(CampaignPart.Deleted, true, false)]
+    [InlineData(CampaignPart.Party, false, false)]
+    public void Maps_page_reads_access_and_maps_again_as_the_change_asks(CampaignPart? part, bool access, bool maps) =>
+        MapsPagePlan.For(Of(part)).Should().Be(new MapsPagePlan(access, maps));
+
     [Fact]
     public void Table_reloads_log_for_log_and_tracker_for_combat()
     {

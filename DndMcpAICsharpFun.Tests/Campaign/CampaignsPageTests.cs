@@ -108,7 +108,7 @@ public sealed class CampaignsPageTests
         var model = await LoadedAsync(invites: [Invite(1, isPublic: true), Invite(2)]);
 
         CampaignsPageModel.InviteWarning(model.Invites[0])
-            .Should().Be("This campaign is public: everyone signed in can see its party and history.");
+            .Should().Be("This campaign is public: everyone signed in can see its party, history and the maps shown to players.");
         CampaignsPageModel.InviteWarning(model.Invites[1]).Should().BeNull();
     }
 

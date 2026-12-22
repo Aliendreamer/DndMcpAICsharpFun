@@ -276,7 +276,7 @@ public sealed class CampaignDetailPageTests
         await model.SetPublicRequestAsync(true, Ct);
         model.PublicConfirming.Should().BeTrue();
         CampaignDetailModel.PublicConfirmText.Should()
-            .Be("Everyone signed in will be able to see this campaign's party and history.");
+            .Be("Everyone signed in will be able to see this campaign's party, history and the maps shown to players.");
         await _source.DidNotReceiveWithAnyArgs().SetPublicAsync(default, default, default, Ct);
 
         _source.SetPublicAsync(CampaignId, User, true, Ct).Returns(true);

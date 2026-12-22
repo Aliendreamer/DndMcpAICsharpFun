@@ -41,6 +41,7 @@ else
                 {
                     <a class="button" href="/campaigns/@Id/table">▶ Run session</a>
                 }
+                <a class="btn btn--ghost" href="/campaigns/@Id/maps">Maps</a>
                 @if (_model.CanLeave && !_model.LeaveConfirming)
                 {
                     <button type="button" class="btn btn--danger" disabled="@_memberAct.Busy" @onclick="_model.AskLeave">Leave campaign</button>

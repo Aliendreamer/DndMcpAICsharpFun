@@ -73,7 +73,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
 {
     public const string ArchivedBanner = "Archived — its DM's account was removed.";
     public const string PublicLine = "This campaign is public.";
-    public const string PublicShows = "party and history";
+    public const string PublicShows = "party, history and the maps shown to players";
     public const string PublicConfirmText = $"Everyone signed in will be able to see this campaign's {PublicShows}.";
     public const string FailureNotice = "Something went wrong — try again.";
 

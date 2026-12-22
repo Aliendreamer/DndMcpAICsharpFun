@@ -103,6 +103,19 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         return cut;
     }
 
+    [Theory]
+    [InlineData(OwnerId)]
+    [InlineData(ViewerId)]
+    public async Task Everyone_in_the_campaign_has_a_link_to_its_maps(long who)
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(who);
+
+        var cut = RenderDetail(c, who);
+
+        cut.Find($".run-session a[href='/campaigns/{c}/maps']").TextContent.Trim().Should().Be("Maps");
+    }
+
     private static void OpenMembers(IRenderedComponent<CampaignDetail> cut)
     {
         cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == CampaignDetailModel.MembersTab).Click();
@@ -615,9 +628,9 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = RenderDetail(c, OwnerId);
 
         OpenMembers(cut);
-        cut.Markup.Should().Contain("can see its party and history.").And.NotContain("shared notes");
+        cut.Markup.Should().Contain("can see its party, history and the maps shown to players.").And.NotContain("shared notes");
         OpenTab(cut, CampaignDetailModel.SettingsTab);
-        cut.Markup.Should().Contain("can see its party and history)").And.NotContain("shared notes");
+        cut.Markup.Should().Contain("can see its party, history and the maps shown to players)").And.NotContain("shared notes");
     }
 
     [Fact]

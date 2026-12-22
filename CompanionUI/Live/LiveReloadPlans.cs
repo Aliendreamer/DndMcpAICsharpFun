@@ -38,6 +38,20 @@ public readonly record struct TablePlan(bool Access, bool Campaign, bool Log, bo
     };
 }
 
+/// <summary>What the Maps page reads again for one live change.</summary>
+public readonly record struct MapsPagePlan(bool Access, bool Maps)
+{
+    public static MapsPagePlan For(LiveChange change) => change.Part switch
+    {
+        null => new(true, true),
+        CampaignPart.Members => new(true, true), // a role change or an archiving changes the controls and the hidden maps
+        CampaignPart.Settings => new(true, true), // the public switch opens or closes the shown maps
+        CampaignPart.Deleted => new(true, false),
+        CampaignPart.Maps => new(false, true),
+        _ => default,
+    };
+}
+
 /// <summary>What a hero page reads again. A Party change counts when it names this hero (or no hero).</summary>
 public readonly record struct HeroPagePlan(bool Access, bool Reload)
 {
