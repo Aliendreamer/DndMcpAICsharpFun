@@ -105,6 +105,17 @@ public sealed class NoteRepositoryTests(PostgresFixture pg) : IAsyncLifetime
         (await _repo.GetByCampaignAsync(campaignId, 1)).Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Writing_to_a_campaign_that_was_deleted_is_refused()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var campaigns = new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
+        var campaignId = await campaigns.CreateAsync(userId: 1, "C", "");
+        (await campaigns.DeleteAsync(campaignId, 1)).Should().BeTrue();
+
+        (await _repo.CreateAsync(1, campaignId, "n", "note")).Should().BeNull();
+    }
+
     private async Task<long> NoteAsAsync(long user, long campaign, string title)
     {
         using var _ = pg.Session.RunAsUser(user);
