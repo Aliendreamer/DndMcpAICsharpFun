@@ -6,7 +6,9 @@ using DndMcpAICsharpFun.Features.Auth.Admin;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
+using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Combat;
+using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Live;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -24,7 +26,11 @@ public sealed class LiveAnnouncerWiringTests
         typeof(CampaignRepository),
         typeof(CampaignMemberService),
         typeof(HeroRepository),
+        typeof(HeroAuraRepository),
+        typeof(HeroSpellLoadoutRepository),
+        typeof(HistoryRepository),
         typeof(NoteRepository),
+        typeof(EncounterLibraryRepository),
         typeof(CampaignLogRepository),
         typeof(CombatRepository),
         typeof(BastionRepository),
@@ -57,7 +63,8 @@ public sealed class LiveAnnouncerWiringTests
         using var scope = root.CreateScope();
         var instance = scope.ServiceProvider.GetRequiredService(writer);
 
-        var held = HeldOf<ILiveAnnouncer>(instance);
+        // A repository that saves through the shared steps holds the announcer inside its CampaignWriter.
+        var held = HeldOf<ILiveAnnouncer>(HeldOf<CampaignWriter>(instance) ?? instance);
 
         held.Should().NotBeNull($"{writer.Name} must hold an announcer, or its saves announce to nobody");
         held.Should().BeSameAs(root.GetRequiredService<ILiveAnnouncer>());
