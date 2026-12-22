@@ -91,6 +91,60 @@ public sealed class CampaignsPageTests
     }
 
     [Fact]
+    public async Task A_second_accept_while_one_runs_is_ignored_and_says_nothing()
+    {
+        var model = await LoadedAsync(invites: [Invite(1)]);
+        var answer = new TaskCompletionSource<bool>();
+        _source.RespondAsync(1, User, true, Ct).Returns(answer.Task, Task.FromResult(false));
+        _source.PendingAsync(User, Ct).Returns([]);
+
+        var first = model.AcceptAsync(1, Ct);
+        var second = model.AcceptAsync(1, Ct);
+        answer.SetResult(true);
+        await Task.WhenAll(first, second);
+
+        await _source.Received(1).RespondAsync(1, User, true, Ct);
+        model.Notice.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Decline_and_delete_wait_for_nothing_while_an_accept_runs()
+    {
+        var model = await LoadedAsync(invites: [Invite(1), Invite(2)], mine: [new MyCampaign(Summary(9), CampaignRole.Owner)]);
+        var answer = new TaskCompletionSource<bool>();
+        _source.RespondAsync(1, User, true, Ct).Returns(answer.Task);
+        model.AskDelete(9);
+
+        var first = model.AcceptAsync(1, Ct);
+        await model.DeclineAsync(2, Ct);
+        await model.DeleteAsync(9, Ct);
+
+        await _source.DidNotReceive().RespondAsync(2, User, false, Ct);
+        await _source.DidNotReceive().DeleteAsync(9, User, Ct);
+        model.DeleteConfirmId.Should().Be(9, "a press that does nothing changes nothing");
+        answer.SetResult(true);
+        await first;
+
+        _source.DeleteAsync(9, User, Ct).Returns(true);
+        await model.DeleteAsync(9, Ct);
+        await _source.Received(1).DeleteAsync(9, User, Ct);
+    }
+
+    [Fact]
+    public async Task A_failed_reload_after_a_delete_shows_the_failure_and_the_next_press_runs()
+    {
+        var model = await LoadedAsync(mine: [new MyCampaign(Summary(1), CampaignRole.Owner)]);
+        _source.DeleteAsync(1, User, Ct).Returns(true);
+        _source.MineAsync(User, Ct).Returns(Task.FromException<IReadOnlyList<MyCampaign>>(new InvalidOperationException("db down")));
+
+        await model.DeleteAsync(1, Ct);
+        model.Notice.Should().Be(CampaignsPageModel.FailureNotice);
+
+        await model.DeleteAsync(1, Ct);
+        await _source.Received(2).DeleteAsync(1, User, Ct);
+    }
+
+    [Fact]
     public async Task Changing_tab_resets_pending_delete_confirmation()
     {
         var model = await LoadedAsync(mine: [new MyCampaign(Summary(1), CampaignRole.Owner)]);

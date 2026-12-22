@@ -5,6 +5,8 @@ using AwesomeAssertions;
 using Bunit;
 using Bunit.TestDoubles;
 
+using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Auth;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Campaigns.Members;
@@ -122,6 +124,33 @@ public sealed class CampaignsListPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => Error(cut).Should().Be("The campaign couldn't be created. Try again."), Wait);
         cut.Find(".create-form input").GetAttribute("value").Should().Be("Strahd");
         Create(cut).HasAttribute("disabled").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_second_accept_answers_once_and_the_buttons_are_locked_meanwhile()
+    {
+        var owner = await new UserRepository(new TestDb(pg), TimeProvider.System).CreateAsync("dm", Ct);
+        var campaign = await pg.CampaignAsync(owner, "Strahd");
+        await pg.MemberAsync(campaign, _user, CampaignRole.Player, MembershipStatus.Invited);
+        using var _ = pg.Session.RunAsUser(_user);
+        var cut = Render();
+        cut.Find(".create-form button:contains('Cancel')").Click();
+        cut.Find(".page-tab[data-name='Invites']").Click();
+        cut.WaitForAssertion(() => cut.Find(".campaign-card-actions .btn-primary"), Wait);
+        var before = _db.Calls;
+        var gate = _db.Hold();
+        AngleSharp.Dom.IElement Accept() => cut.Find(".campaign-card-actions .btn-primary");
+
+        var first = Accept().ClickAsync(new());
+        var second = Accept().ClickAsync(new());
+        await cut.InvokeAsync(() => { });
+        _db.Calls.Should().Be(before + 1);
+        cut.FindAll(".campaign-card-actions button").Should().OnlyContain(b => b.HasAttribute("disabled"));
+        _db.Before = null;
+        gate.SetResult();
+        await Task.WhenAll(first, second);
+
+        cut.Markup.Should().NotContain(CampaignsPageModel.InviteGoneNotice).And.Contain("No pending invites.");
     }
 
     [Fact]

@@ -72,12 +72,12 @@
                             <div class="campaign-card-actions">
                                 @if (_model.DeleteConfirmId == c.Id)
                                 {
-                                    <button class="btn-danger" @onclick="() => _model.DeleteAsync(c.Id, CancellationToken.None)">Confirm</button>
+                                    <button class="btn-danger" disabled="@_model.Busy" @onclick="() => _model.DeleteAsync(c.Id, CancellationToken.None)">Confirm</button>
                                     <button @onclick="_model.CancelDelete">Cancel</button>
                                 }
                                 else
                                 {
-                                    <button @onclick="() => _model.AskDelete(c.Id)">Delete</button>
+                                    <button disabled="@_model.Busy" @onclick="() => _model.AskDelete(c.Id)">Delete</button>
                                 }
                             </div>
                         }
@@ -107,8 +107,8 @@
                             }
                         </div>
                         <div class="campaign-card-actions">
-                            <button class="btn-primary" @onclick="() => AnswerAsync(invite.CampaignId, true)">Accept</button>
-                            <button @onclick="() => AnswerAsync(invite.CampaignId, false)">Decline</button>
+                            <button class="btn-primary" disabled="@_model.Busy" @onclick="() => AnswerAsync(invite.CampaignId, true)">Accept</button>
+                            <button disabled="@_model.Busy" @onclick="() => AnswerAsync(invite.CampaignId, false)">Decline</button>
                         </div>
                     </div>
                 }

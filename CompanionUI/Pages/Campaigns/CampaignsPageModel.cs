@@ -62,6 +62,9 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId,
     /// <summary>False until every list has been read once: an empty list means nothing before that.</summary>
     public bool Loaded { get; private set; }
     private bool _paging;
+    private readonly UiAction _answer = new();
+    /// <summary>An invite is being answered or a campaign deleted.</summary>
+    public bool Busy => _answer.Busy;
 
     /// <summary>Tab name to the number shown in its badge (only the Invites tab has one, and only when there is something to answer).</summary>
     public IReadOnlyDictionary<string, int> Counts =>
@@ -100,20 +103,13 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId,
 
     public void CancelDelete() => DeleteConfirmId = null;
 
-    public async Task DeleteAsync(long campaignId, CancellationToken ct)
+    public Task DeleteAsync(long campaignId, CancellationToken ct) => AnswerAsync(campaignId, "delete", async () =>
     {
         DeleteConfirmId = null;
-        try
-        {
-            var deleted = await source.DeleteAsync(campaignId, userId, ct);
-            Notice = deleted ? null : DeleteRefusedNotice;
-            if (deleted) await LoadAsync(ct);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Failed(e, "delete", campaignId);
-        }
-    }
+        var deleted = await source.DeleteAsync(campaignId, userId, ct);
+        Notice = deleted ? null : DeleteRefusedNotice;
+        if (deleted) await LoadAsync(ct);
+    });
 
     public static string RoleChip(CampaignRole role) => role switch
     {
@@ -154,9 +150,8 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId,
         }
     }
 
-    private async Task RespondAsync(long campaignId, bool accept, CancellationToken ct)
-    {
-        try
+    private Task RespondAsync(long campaignId, bool accept, CancellationToken ct) =>
+        AnswerAsync(campaignId, accept ? "accept" : "decline", async () =>
         {
             var answered = await source.RespondAsync(campaignId, userId, accept, ct);
             Notice = answered ? null : InviteGoneNotice;
@@ -166,17 +161,20 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId,
                 Mine = await source.MineAsync(userId, ct);
                 await LoadPublicAsync(ct);
             }
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Failed(e, accept ? "accept" : "decline", campaignId);
-        }
-    }
+        });
 
-    private void Failed(Exception e, string action, long campaignId)
+    // Accept, Decline and Delete share one lock: a press while one runs does nothing. The work sets the notice itself;
+    // the action only supplies the line of a failure.
+    private async Task AnswerAsync(long campaignId, string action, Func<Task> work)
     {
-        logger?.LogWarning(e, "Campaigns page: {Action} failed for campaign {CampaignId}", action, campaignId);
-        Notice = LookOnlyText.For(e, FailureNotice);
+        if (_answer.Busy) return;
+        var done = await _answer.RunAsync(async () =>
+        {
+            await work();
+            return null;
+        }, new UiActionOptions(FailureNotice,
+            e => logger?.LogWarning(e, "Campaigns page: {Action} failed for campaign {CampaignId}", action, campaignId)));
+        if (!done) Notice = _answer.Message;
     }
 
     /// <summary>One page from the database; one extra row is asked for to know whether a next page exists.</summary>
