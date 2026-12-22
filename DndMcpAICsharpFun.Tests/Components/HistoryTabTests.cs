@@ -8,6 +8,7 @@ using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 using DndMcpAICsharpFun.Tests.Persistence;
 using DndMcpAICsharpFun.Tests.TestDoubles;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using static DndMcpAICsharpFun.Tests.Campaign.CampaignAccessWorld;
@@ -20,10 +21,12 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
 {
     private readonly BunitContext _ctx = new();
     private readonly RecordingAnnouncer _live = new();
+    private GatedDbFactory _db = null!; // the page's own reads and writes; seeding goes around it
 
     public async ValueTask InitializeAsync()
     {
         await pg.ResetAsync();
+        _db = new GatedDbFactory(new TestDb(pg));
         // the entries name their writer, so the owner's account has to exist
         await using var db = pg.NewContext();
         db.Users.Add(new DndMcpAICsharpFun.Domain.User(OwnerId, "Gale"));
@@ -38,16 +41,21 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
 
     private HistoryRepository Repo() => new(new TestDb(pg), TimeProvider.System, _live);
 
-    private IRenderedComponent<HistoryTab> Render(long campaign, long user, bool canWrite)
+    private IRenderedComponent<HistoryTab> RenderNow(long campaign, long user, bool canWrite)
     {
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         _ctx.Services.AddLogging();
-        _ctx.Services.AddSingleton(Repo());
+        _ctx.Services.AddSingleton(new HistoryRepository(_db, TimeProvider.System, _live));
         _ctx.Services.AddSingleton(TimeProvider.System);
-        var cut = _ctx.Render<HistoryTab>(p => p
+        return _ctx.Render<HistoryTab>(p => p
             .Add(c => c.CampaignId, campaign)
             .Add(c => c.UserId, user)
             .Add(c => c.CanWrite, canWrite));
+    }
+
+    private IRenderedComponent<HistoryTab> Render(long campaign, long user, bool canWrite)
+    {
+        var cut = RenderNow(campaign, user, canWrite);
         cut.WaitForAssertion(
             () => (cut.FindAll(".history-card").Count > 0 || cut.Markup.Contains(CampaignDetailModel.HistoryEmptyText)).Should().BeTrue(),
             TimeSpan.FromSeconds(10));
@@ -232,5 +240,113 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         Click(cut, ".history-card button", "Save");
 
         cut.WaitForAssertion(() => cut.Markup.Should().Contain(CampaignDetailModel.HistoryGoneText), TimeSpan.FromSeconds(10));
+    }
+
+    private async Task<int> RowsAsync()
+    {
+        await using var db = pg.NewContext();
+        return await db.CampaignHistoryEntries.CountAsync(Xunit.TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task A_second_click_on_save_while_the_first_runs_adds_one_entry()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        cut.Find(".add-history-form input[placeholder=Title]").Input("Once");
+
+        var gate = _db.Hold();
+        Click(cut, ".add-history-form button", "Save");
+        Click(cut, ".add-history-form button", "Save");
+        _db.Before = null;
+        gate.SetResult();
+
+        cut.WaitForAssertion(() => cut.FindAll(".add-history-form").Should().BeEmpty(), TimeSpan.FromSeconds(10));
+        (await RowsAsync()).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_live_reload_while_older_entries_are_read_leaves_no_gap()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        for (var i = 0; i < 25; i++) await SeedAsync(c, $"E{i:00}", new DateOnly(2024, 1, 1).AddDays(i));
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+
+        var gate = _db.Hold();
+        Click(cut, "button", CampaignDetailModel.ShowOlderText);
+        _db.Before = null;
+        await SeedAsync(c, "New", new DateOnly(2025, 1, 1));
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+        gate.SetResult();
+
+        string[] all = ["New", .. Enumerable.Range(0, 25).Reverse().Select(i => $"E{i:00}")];
+        cut.WaitForAssertion(() => Titles(cut).Should().Equal(all), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_failed_read_does_not_say_there_is_no_history_and_a_later_good_read_clears_the_error()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        _db.Fail();
+        var cut = RenderNow(c, OwnerId, canWrite: true);
+
+        cut.WaitForAssertion(() => cut.Find(".error").TextContent.Should().Be(CampaignDetailModel.FailureNotice), TimeSpan.FromSeconds(10));
+        cut.Markup.Should().NotContain(CampaignDetailModel.HistoryEmptyText);
+
+        _db.Before = null;
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+
+        cut.FindAll(".error").Should().BeEmpty();
+        cut.Markup.Should().Contain(CampaignDetailModel.HistoryEmptyText);
+    }
+
+    [Fact]
+    public async Task Cancelling_the_edit_of_an_entry_deleted_elsewhere_removes_it()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var id = await SeedAsync(c, "Gone soon", new DateOnly(2024, 5, 1));
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+        cut.Find("button.note-edit").Click();
+        (await Repo().DeleteAsync(id, c)).Should().BeTrue();
+        await cut.InvokeAsync(() => cut.Instance.ReloadFromLiveAsync());
+
+        Click(cut, ".history-card button", "Cancel");
+
+        cut.FindAll(".history-card").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_new_entry_takes_the_browsers_date()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        _ctx.JSInterop.Setup<string>(HistoryTab.LocalDateFunction).SetResult("2031-02-03");
+        var cut = Render(c, OwnerId, canWrite: true);
+
+        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+
+        cut.WaitForAssertion(
+            () => cut.Find(".add-history-form input[type=date]").GetAttribute("value").Should().Be("2031-02-03"),
+            TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Every_history_field_has_a_name()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await SeedAsync(c, "Old", new DateOnly(2020, 1, 1));
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = Render(c, OwnerId, canWrite: true);
+
+        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        cut.Find(".history-card button.note-edit").Click();
+
+        cut.FindAll("input, textarea, select").Should().HaveCount(6)
+            .And.OnlyContain(f => !string.IsNullOrEmpty(f.GetAttribute("aria-label")));
     }
 }

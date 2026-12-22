@@ -9,11 +9,12 @@
 @inject HistoryRepository Repo
 @inject TimeProvider Time
 @inject ILogger<HistoryTab> Log
+@inject IJSRuntime JS
 
 <div class="campaign-tab history-tab">
-    @if (!string.IsNullOrEmpty(_message))
+    @if ((_message ?? _readError) is { Length: > 0 } error)
     {
-        <p class="error" role="alert">@_message</p>
+        <p class="error" role="alert">@error</p>
     }
 
     @if (CanWrite)
@@ -21,9 +22,9 @@
         @if (_showAdd)
         {
             <div class="add-history-form">
-                <input @bind="_addTitle" @bind:event="oninput" placeholder="Title" maxlength="@HistoryRepository.TitleMax" />
-                <input type="date" @bind="_addDate" />
-                <textarea @bind="_addBody" @bind:event="oninput" placeholder="What happened..." rows="6" maxlength="@HistoryRepository.BodyMax"></textarea>
+                <input @bind="_addTitle" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@HistoryRepository.TitleMax" />
+                <input type="date" @bind="_addDate" aria-label="Session date" />
+                <textarea @bind="_addBody" @bind:event="oninput" placeholder="What happened..." aria-label="What happened" rows="6" maxlength="@HistoryRepository.BodyMax"></textarea>
                 <div class="history-actions">
                     <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="AddAsync">Save</button>
                     <button type="button" class="btn btn--ghost" @onclick="CancelAdd">Cancel</button>
@@ -42,9 +43,9 @@
             <div class="history-card" @key="entry.Id">
                 @if (_editingId == entry.Id)
                 {
-                    <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" maxlength="@HistoryRepository.TitleMax" />
-                    <input type="date" @bind="_editDate" />
-                    <textarea @bind="_editBody" @bind:event="oninput" rows="6" maxlength="@HistoryRepository.BodyMax"></textarea>
+                    <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@HistoryRepository.TitleMax" />
+                    <input type="date" @bind="_editDate" aria-label="Session date" />
+                    <textarea @bind="_editBody" @bind:event="oninput" aria-label="What happened" rows="6" maxlength="@HistoryRepository.BodyMax"></textarea>
                     <div class="history-actions">
                         <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="() => SaveEditAsync(entry.Id)">Save</button>
                         <button type="button" class="btn btn--ghost" @onclick="CancelEdit">Cancel</button>
@@ -88,6 +89,8 @@
 </div>
 
 @code {
+    public const string LocalDateFunction = "localDate";
+
     [Parameter, EditorRequired] public long CampaignId { get; set; }
     [Parameter] public bool CanWrite { get; set; }
     [Parameter] public long UserId { get; set; }
@@ -98,6 +101,9 @@
     private bool _busy;
     private bool _disposed;
     private string? _message;
+    private string? _readError; // cleared by the next good read
+    private int _want = HistoryRepository.PageSize; // how many entries a read asks for
+    private long? _keptId; // an entry only kept in the list because it is being edited
     private readonly LatestRead _reads = new();
 
     private bool _showAdd;
@@ -121,8 +127,7 @@
         if (CanWrite) return;
         _showAdd = false;
         _addTitle = _addBody = "";
-        _editing = null;
-        _editingId = null;
+        StopEditing();
         _deleteId = null;
     }
 
@@ -134,11 +139,11 @@
         StateHasChanged();
     }
 
-    // Reads as many entries as are showing (at least the first page), so a reload never drops "older" pages already open.
+    // The one read of the list: as many entries as were asked for or are showing, so a reload never drops "older" pages.
     private async Task LoadAsync()
     {
         var ticket = _reads.Begin();
-        var want = Math.Max(_entries.Count, HistoryRepository.PageSize);
+        var want = Math.Max(_entries.Count, _want);
         var list = new List<CampaignHistoryEntry>();
         var more = false;
         try
@@ -156,15 +161,17 @@
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogWarning(ex, "Reading the history of campaign {CampaignId} failed", CampaignId);
-            _message = CampaignDetailModel.FailureNotice;
-            _loaded = true;
+            _readError = CampaignDetailModel.FailureNotice;
             return;
         }
 
         if (!_reads.Accept(ticket)) return;
+        _readError = null;
+        _keptId = null;
         // the entry being edited stays when it was deleted elsewhere: saving it says so
         if (_editing is not null && list.All(e => e.Id != _editing.Id))
         {
+            _keptId = _editing.Id;
             list.Add(_editing);
             list = [.. list.OrderByDescending(e => e.SessionDate).ThenByDescending(e => e.Id)];
         }
@@ -175,19 +182,12 @@
 
     private async Task ShowOlderAsync()
     {
-        if (_entries.Count == 0) return;
-        var last = _entries[^1];
+        if (_busy) return;
         _busy = true;
+        _want = _entries.Count + HistoryRepository.PageSize;
         try
         {
-            var page = await Repo.ListPageAsync(CampaignId, new HistoryCursor(last.SessionDate, last.Id));
-            var known = _entries.Select(e => e.Id).ToHashSet();
-            _entries = [.. _entries, .. page.Entries.Where(e => !known.Contains(e.Id))];
-            _hasOlder = page.HasOlder;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Fail(ex, "reading older entries");
+            await LoadAsync();
         }
         finally
         {
@@ -195,11 +195,27 @@
         }
     }
 
-    private void BeginAdd()
+    private async Task BeginAdd()
     {
         _message = null;
-        _addDate = DateOnly.FromDateTime(Time.GetLocalNow().DateTime);
-        _showAdd = true;
+        // asked before the form opens, so a late answer never replaces a date the user picked
+        _addDate = await TodayAsync();
+        _showAdd = CanWrite;
+    }
+
+    // The browser's own date; the server's when the script can't be asked.
+    private async Task<DateOnly> TodayAsync()
+    {
+        try
+        {
+            var local = await JS.InvokeAsync<string>(LocalDateFunction);
+            if (DateOnly.TryParseExact(local, "yyyy-MM-dd", out var date)) return date;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+        {
+            Log.LogDebug(ex, "The browser's date could not be read");
+        }
+        return DateOnly.FromDateTime(Time.GetLocalNow().DateTime);
     }
 
     private void CancelAdd()
@@ -211,7 +227,7 @@
 
     private async Task AddAsync()
     {
-        if (!CanWrite) return;
+        if (!CanWrite || _busy) return;
         if (HistoryRepository.Validate(_addTitle, _addBody) is { } problem)
         {
             _message = problem;
@@ -253,14 +269,22 @@
 
     private void CancelEdit()
     {
+        StopEditing();
+        _message = null;
+    }
+
+    private void StopEditing()
+    {
+        // deleted elsewhere and only kept for this form: it goes with the form
+        if (_keptId is { } kept && kept == _editingId) _entries.RemoveAll(e => e.Id == kept);
+        _keptId = null;
         _editing = null;
         _editingId = null;
-        _message = null;
     }
 
     private async Task SaveEditAsync(long id)
     {
-        if (!CanWrite) return;
+        if (!CanWrite || _busy) return;
         if (HistoryRepository.Validate(_editTitle, _editBody) is { } problem)
         {
             _message = problem;

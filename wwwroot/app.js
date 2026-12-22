@@ -3,6 +3,13 @@ window.scrollToBottom = (elementId) => {
     if (el) el.scrollTop = el.scrollHeight;
 };
 
+// The browser's own date as yyyy-MM-dd (History's "today" for a new entry).
+window.localDate = () => {
+    const d = new Date();
+    const two = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+};
+
 // Brings the first line of the newest answer to the top of the message list.
 window.scrollToLastAnswer = (elementId) => {
     const list = document.getElementById(elementId);
