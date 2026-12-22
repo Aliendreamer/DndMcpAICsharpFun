@@ -2217,6 +2217,87 @@ feature Indomitable (three uses) | Fighter 17
 feature Martial Archetype feature | Fighter 18
 feature Ability Score Improvement | Fighter 19
 feature Extra Attack (3) | Fighter 20
+== phb14 | Fighter / Battle Master without a count
+-- level 1: Fighter 1 | hp 11 | d10
+gains Fighting Style | 
+gains Second Wind | 
+choice skills | ClassSpecific | Choose 2 class skills | count 2 | list only
+  options: Acrobatics; Animal Handling; Athletics; History; Insight; Intimidation; Perception; Survival
+  from: Fighter class skills
+  taken: Athletics; Insight; Arcana; History; Religion; Nature
+  answer: Acrobatics,Animal Handling
+choice fightingStyle | ClassSpecific | Fighting Style | count 1 | typed allowed
+  options: Fighter style 01..40
+  from: Test book
+  taken: (none)
+  answer: Fighter style 01
+-- level 2: Fighter 2 | hp 7 | d10
+gains Action Surge | 
+-- level 3: Fighter 3 | hp 7 | d10
+asked before the subclass: subclass
+gains Martial Archetype | 
+gains Battle Master | Uncounted Master
+note The number of maneuvers for Uncounted Master is not on file; none are asked for.
+choice subclass | Subclass | Choose your Martial Archetype | count 1 | list only
+  options: Uncounted Master; Subclass 02..40
+  from: Test book
+  answer: Uncounted Master
+-- level 4: Fighter 4 | hp 7 | d10
+gains Ability Score Improvement | 
+choice asi | AbilityScoreOrFeat | Ability Score Improvement or a feat | count 1 | list only
+  options: Feat 01..40
+  from: Test book
+  taken: (none)
+  answer: STR+2
+-- level 5: Fighter 5 | hp 7 | d10
+gains Extra Attack | 
+-- level 6: Fighter 6 | hp 7 | d10
+gains Ability Score Improvement | 
+choice asi | AbilityScoreOrFeat | Ability Score Improvement or a feat | count 1 | list only
+  options: Feat 01..40
+  from: Test book
+  taken: (none)
+  answer: STR+1,DEX+1
+-- level 7: Fighter 7 | hp 7 | d10
+gains Martial Archetype feature | 
+-- level 8: Fighter 8 | hp 7 | d10
+gains Ability Score Improvement | 
+choice asi | AbilityScoreOrFeat | Ability Score Improvement or a feat | count 1 | list only
+  options: Feat 01..40
+  from: Test book
+  taken: (none)
+  answer: STR+1,DEX+1
+-- level 9: Fighter 9 | hp 7 | d10
+gains Indomitable | 
+-- level 10: Fighter 10 | hp 7 | d10
+gains Martial Archetype feature | 
+gains Improved Combat Superiority | PHB
+-- sheet
+classes Fighter 10 Uncounted Master
+scores STR 19 DEX 16 CON 13 INT 12 WIS 10 CHA 14
+max hp 74
+spell slots 0 0 0 0 0 0 0 0 0 |  DC 0 attack 0
+armor Light armor; Medium armor; Heavy armor; Shields
+weapons Simple weapons; Martial weapons
+skills Athletics; Insight; Arcana; History; Religion; Nature; Acrobatics; Animal Handling
+tools (none)
+spells (none)
+feature Fighting Style | Fighter 1
+feature Second Wind | Fighter 1
+feature Fighter style 01 | Fighting Style, Fighter 1
+feature Action Surge | Fighter 2
+feature Martial Archetype | Fighter 3
+feature Battle Master | Uncounted Master, Fighter 3
+feature Uncounted Master | PHB, Fighter 3
+feature Ability Score Improvement | Fighter 4
+feature Extra Attack | Fighter 5
+feature Ability Score Improvement | Fighter 6
+feature Martial Archetype feature | Fighter 7
+feature Ability Score Improvement | Fighter 8
+feature Indomitable | Fighter 9
+feature Martial Archetype feature | Fighter 10
+feature Improved Combat Superiority | PHB, Fighter 10
+warning The number of maneuvers for Uncounted Master is not on file; none are asked for.
 == phb14 | Fighter / Eldritch Knight
 -- level 1: Fighter 1 | hp 11 | d10
 gains Fighting Style | 
@@ -2937,6 +3018,7 @@ gains Action Surge |
 asked before the subclass: subclass
 gains Martial Archetype | 
 gains Extra Maneuvers | Old Tactician
+note The number of maneuvers for Old Tactician is not on file; none are asked for.
 choice subclass | Subclass | Choose your Martial Archetype | count 1 | list only
   options: Old Tactician; Subclass 02..40
   from: Test book
@@ -3064,6 +3146,7 @@ feature Indomitable (three uses) | Fighter 17
 feature Martial Archetype feature | Fighter 18
 feature Ability Score Improvement | Fighter 19
 feature Extra Attack (3) | Fighter 20
+warning The number of maneuvers for Old Tactician is not on file; none are asked for.
 == phb14 | Sorcerer / Old Tactician
 -- level 1: Sorcerer 1 | hp 7 | d6
 asked before the subclass: skills, subclass, cantrips, spells
@@ -5958,6 +6041,114 @@ feature Subclass Feature | XPHB, Fighter 18
 feature Epic Boon | XPHB, Fighter 19
 feature EpicBoon 01 | Epic Boon, Fighter 19
 feature Three Extra Attacks | XPHB, Fighter 20
+== phb24 | Fighter / Battle Master without a count
+-- level 1: Fighter 1 | hp 11 | d10
+gains Fighting Style | XPHB
+gains Second Wind | XPHB
+gains Weapon Mastery | XPHB
+choice skills | ClassSpecific | Choose 2 class skills | count 2 | list only
+  options: Acrobatics; Animal Handling; Athletics; History; Insight; Intimidation; Persuasion; Perception; Survival
+  from: Fighter class skills
+  taken: Athletics; Insight; Arcana; History; Religion; Nature
+  answer: Acrobatics,Animal Handling
+choice fightingStyle | ClassSpecific | Fighting Style | count 1 | typed allowed
+  options: Fighter style 01..40
+  from: Test book
+  taken: (none)
+  answer: Fighter style 01
+choice weaponMastery | ClassSpecific | Weapon Mastery | count 3 | list only
+  options: Weapon 01..40
+  from: 
+  taken: (none)
+  answer: Weapon 01,Weapon 02,Weapon 03
+-- level 2: Fighter 2 | hp 7 | d10
+gains Action Surge | XPHB
+gains Tactical Mind | XPHB
+-- level 3: Fighter 3 | hp 7 | d10
+asked before the subclass: subclass
+gains Fighter Subclass | XPHB
+gains Battle Master | Uncounted Master
+note The number of maneuvers for Uncounted Master is not on file; none are asked for.
+choice subclass | Subclass | Choose your Fighter Subclass | count 1 | list only
+  options: Uncounted Master; Subclass 02..40
+  from: Test book
+  answer: Uncounted Master
+-- level 4: Fighter 4 | hp 7 | d10
+gains Ability Score Improvement | XPHB
+choice asi | AbilityScoreOrFeat | Ability Score Improvement or a feat | count 1 | list only
+  options: Feat 01..40
+  from: Test book
+  taken: (none)
+  answer: STR+2
+choice weaponMastery | ClassSpecific | Weapon Mastery | count 1 | list only
+  options: Weapon 04..40
+  from: 
+  taken: Weapon 01..03
+  answer: Weapon 04
+-- level 5: Fighter 5 | hp 7 | d10
+gains Extra Attack | XPHB
+gains Tactical Shift | XPHB
+-- level 6: Fighter 6 | hp 7 | d10
+gains Ability Score Improvement | XPHB
+choice asi | AbilityScoreOrFeat | Ability Score Improvement or a feat | count 1 | list only
+  options: Feat 01..40
+  from: Test book
+  taken: (none)
+  answer: STR+1,DEX+1
+-- level 7: Fighter 7 | hp 7 | d10
+gains Subclass Feature | XPHB
+-- level 8: Fighter 8 | hp 7 | d10
+gains Ability Score Improvement | XPHB
+choice asi | AbilityScoreOrFeat | Ability Score Improvement or a feat | count 1 | list only
+  options: Feat 01..40
+  from: Test book
+  taken: (none)
+  answer: STR+1,DEX+1
+-- level 9: Fighter 9 | hp 7 | d10
+gains Indomitable | XPHB
+gains Tactical Master | XPHB
+-- level 10: Fighter 10 | hp 7 | d10
+gains Subclass Feature | XPHB
+gains Improved Combat Superiority | XPHB
+choice weaponMastery | ClassSpecific | Weapon Mastery | count 1 | list only
+  options: Weapon 05..40
+  from: 
+  taken: Weapon 01..04
+  answer: Weapon 05
+-- sheet
+classes Fighter 10 Uncounted Master
+scores STR 19 DEX 16 CON 13 INT 12 WIS 10 CHA 14
+max hp 74
+spell slots 0 0 0 0 0 0 0 0 0 |  DC 0 attack 0
+armor Light armor; Medium armor; Heavy armor; Shields
+weapons Simple weapons; Martial weapons
+skills Athletics; Insight; Arcana; History; Religion; Nature; Acrobatics; Animal Handling
+tools (none)
+spells (none)
+feature Fighting Style | XPHB, Fighter 1
+feature Second Wind | XPHB, Fighter 1
+feature Weapon Mastery | XPHB, Fighter 1
+feature Fighter style 01 | Fighting Style, Fighter 1
+feature Weapon Mastery: Weapon 01 | Fighter 1
+feature Weapon Mastery: Weapon 02 | Fighter 1
+feature Weapon Mastery: Weapon 03 | Fighter 1
+feature Action Surge | XPHB, Fighter 2
+feature Tactical Mind | XPHB, Fighter 2
+feature Battle Master | Uncounted Master, Fighter 3
+feature Uncounted Master | XPHB, Fighter 3
+feature Ability Score Improvement | XPHB, Fighter 4
+feature Weapon Mastery: Weapon 04 | Fighter 4
+feature Extra Attack | XPHB, Fighter 5
+feature Tactical Shift | XPHB, Fighter 5
+feature Ability Score Improvement | XPHB, Fighter 6
+feature Subclass Feature | XPHB, Fighter 7
+feature Ability Score Improvement | XPHB, Fighter 8
+feature Indomitable | XPHB, Fighter 9
+feature Tactical Master | XPHB, Fighter 9
+feature Subclass Feature | XPHB, Fighter 10
+feature Improved Combat Superiority | XPHB, Fighter 10
+feature Weapon Mastery: Weapon 05 | Fighter 10
+warning The number of maneuvers for Uncounted Master is not on file; none are asked for.
 == phb24 | Fighter / Eldritch Knight
 -- level 1: Fighter 1 | hp 11 | d10
 gains Fighting Style | XPHB
@@ -6689,6 +6880,7 @@ gains Tactical Mind | XPHB
 asked before the subclass: subclass
 gains Fighter Subclass | XPHB
 gains Extra Maneuvers | Old Tactician
+note The number of maneuvers for Old Tactician is not on file; none are asked for.
 choice subclass | Subclass | Choose your Fighter Subclass | count 1 | list only
   options: Old Tactician; Subclass 02..40
   from: Test book
@@ -6845,6 +7037,7 @@ feature Subclass Feature | XPHB, Fighter 18
 feature Epic Boon | XPHB, Fighter 19
 feature EpicBoon 01 | Epic Boon, Fighter 19
 feature Three Extra Attacks | XPHB, Fighter 20
+warning The number of maneuvers for Old Tactician is not on file; none are asked for.
 == phb24 | Sorcerer / Old Tactician
 -- level 1: Sorcerer 1 | hp 7 | d6
 gains Spellcasting | XPHB
@@ -6881,6 +7074,7 @@ choice spells | Spells | New spells (2) | count 2 | list only
 asked before the subclass: subclass, spells
 gains Sorcerer Subclass | XPHB
 gains Extra Maneuvers | Old Tactician
+note The number of maneuvers for Old Tactician is not on file; none are asked for.
 choice subclass | Subclass | Choose your Sorcerer Subclass | count 1 | list only
   options: Old Tactician; Subclass 02..40
   from: Test book
@@ -6908,6 +7102,7 @@ feature Metamagic 01 | Metamagic, Sorcerer 2
 feature Metamagic 02 | Metamagic, Sorcerer 2
 feature Extra Maneuvers | Old Tactician, Sorcerer 3
 feature Old Tactician | XPHB, Sorcerer 3
+warning The number of maneuvers for Old Tactician is not on file; none are asked for.
 == phb24 | Fighter / Drill Master
 -- level 1: Fighter 1 | hp 11 | d10
 gains Fighting Style | XPHB

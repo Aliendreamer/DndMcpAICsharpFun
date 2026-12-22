@@ -6,6 +6,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Domain.Entities.Fields;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Tests.PopularBuilds;
 
 namespace DndMcpAICsharpFun.Tests.LevelUp;
 
@@ -80,6 +81,69 @@ public sealed class LevelUpChoiceRulesTests
             Sheet("Fighter", "Battle Master", 3), "Fighter", DndVersion.Edition2014, Ct);
 
         plan.Choices.Should().NotContain(c => c.Key == "maneuvers");
+    }
+
+    private const string NotOnFile =
+        "The number of maneuvers for Battle Master is not on file; none are asked for.";
+
+    [Theory]
+    [InlineData("phb14", DndVersion.Edition2014)]
+    [InlineData("phb24", DndVersion.Edition2024)]
+    public async Task ABattleMasterFromTheBooks_HasNoCountOnFile_AndSaysSo_AlsoInAReplay(string book, DndVersion edition)
+    {
+        var (engine, data) = Engine();
+        data.Subclasses["Battle Master"] = CanonicalBooks.LoadSubclass(book, "Battle Master");
+
+        var plan = await engine.PlanStepAsync(Sheet("Fighter", "", 2), "Fighter", edition, Ct, "Battle Master");
+        var saved = await engine.ApplyStepAsync(
+            Sheet("Fighter", "", 2), Step("Fighter", ("subclass", "Battle Master")), edition, Ct);
+
+        plan.Notes.Should().Contain(NotOnFile);
+        plan.Choices.Should().NotContain(c => c.Key == "maneuvers");
+        saved.Warnings.Should().Contain(NotOnFile);
+    }
+
+    // Level 4 gives no subclass feature, level 10 only "Improved Combat Superiority".
+    [Theory]
+    [InlineData(3)]
+    [InlineData(9)]
+    public async Task ABattleMasterWithoutACount_IsQuiet_AtALevelThatGivesNoManeuvers(int level)
+    {
+        var (engine, data) = Engine();
+        data.Subclasses["Battle Master"] = CanonicalBooks.LoadSubclass("phb14", "Battle Master");
+
+        var plan = await engine.PlanStepAsync(
+            Sheet("Fighter", "Battle Master", level), "Fighter", DndVersion.Edition2014, Ct);
+
+        plan.Notes.Should().NotContain(NotOnFile);
+    }
+
+    [Theory]
+    [InlineData("Combat Superiority")]
+    public async Task AFeatureThatNamesManeuvers_WithNoCountAtThisLevel_GivesTheNote(string feature)
+    {
+        var (engine, data) = Engine();
+        data.Subclasses["Battle Master"] = Sub(
+            $$"""{"className":"Fighter","subclassFeatures":["{{feature}}|Fighter|PHB|Battle Master|PHB|4"],"optionalfeatureProgression":[{"featureType":["MV:B"],"progression":{"3":3} }]}""");
+
+        var plan = await engine.PlanStepAsync(
+            Sheet("Fighter", "Battle Master", 3), "Fighter", DndVersion.Edition2014, Ct);
+
+        plan.Notes.Should().Contain(NotOnFile);
+    }
+
+    [Fact]
+    public async Task ABattleMasterWithACount_GivesNoNote()
+    {
+        var (engine, data) = Engine();
+        data.Subclasses["Battle Master"] = Sub(
+            """{"className":"Fighter","subclassFeatures":["Combat Superiority|Fighter|PHB|Battle Master|PHB|3"],"optionalfeatureProgression":[{"featureType":["MV:B"],"progression":{"3":3} }]}""");
+
+        var plan = await engine.PlanStepAsync(
+            Sheet("Fighter", "", 2), "Fighter", DndVersion.Edition2014, Ct, "Battle Master");
+
+        plan.Choices.Should().Contain(c => c.Key == "maneuvers");
+        plan.Notes.Should().NotContain(NotOnFile);
     }
 
     [Fact]

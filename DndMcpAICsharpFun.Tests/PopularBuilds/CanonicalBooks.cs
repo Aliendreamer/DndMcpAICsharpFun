@@ -28,6 +28,15 @@ internal static class CanonicalBooks
         return new ClassData("Fighter", edition, e.GetProperty("fields").Deserialize<ClassFields>()!, []);
     }
 
+    /// <summary>One subclass entity of one book, e.g. "xge" and "Cavalier".</summary>
+    public static SubclassFields LoadSubclass(string book, string name)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Dir(), $"{book}.json")));
+        var e = doc.RootElement.GetProperty("entities").EnumerateArray()
+            .First(x => x.GetProperty("type").GetString() == "Subclass" && x.GetProperty("name").GetString() == name);
+        return e.GetProperty("fields").Deserialize<SubclassFields>()!;
+    }
+
     /// <summary>Subclass and feat names of every book, read the way the app's option lists read them.</summary>
     public sealed class OptionData : IClassDataSource
     {

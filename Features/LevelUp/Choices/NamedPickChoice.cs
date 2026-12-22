@@ -9,7 +9,7 @@ internal abstract class NamedPickChoice(string key, string label, ChoiceListKind
 {
     public string Key => key;
 
-    public async Task<ChoiceOffer> OfferAsync(LevelChoiceContext ctx, CancellationToken ct)
+    public virtual async Task<ChoiceOffer> OfferAsync(LevelChoiceContext ctx, CancellationToken ct)
     {
         var (count, listClass) = Due(ctx);
         if (count <= 0) return ChoiceOffer.None;
@@ -35,6 +35,22 @@ internal abstract class NamedPickChoice(string key, string label, ChoiceListKind
 
 internal sealed class ManeuversChoice() : NamedPickChoice(ChoiceKeys.Maneuvers, "Maneuvers", ChoiceListKind.Maneuver)
 {
+    public override async Task<ChoiceOffer> OfferAsync(LevelChoiceContext ctx, CancellationToken ct)
+    {
+        var offer = await base.OfferAsync(ctx, ct);
+        if (offer.Choice is not null || !GainsManeuvers(ctx)) return offer;
+        var note = $"The number of maneuvers for {ctx.SubclassName} is not on file; none are asked for.";
+        return new ChoiceOffer(null, [new ChoiceNote(note, Informational: false)]);
+    }
+
+    // The books on file keep the Battle Master's picks in a feature with the subclass's own name.
+    private static bool GainsManeuvers(LevelChoiceContext ctx) =>
+        ClassFeatureRefParser.Parse(ctx.Subclass?.SubclassFeatures, "subclassFeature")
+            .Any(f => f.Level == ctx.ClassLevel
+                && (f.Name.Equals("Combat Superiority", StringComparison.OrdinalIgnoreCase)
+                    || f.Name.Equals("Battle Master", StringComparison.OrdinalIgnoreCase)
+                    || f.Name.EndsWith("Maneuvers", StringComparison.OrdinalIgnoreCase)));
+
     // The subclass table's count wins over the one a feature name stands for.
     protected override (int Count, string? ListClass) Due(LevelChoiceContext ctx)
     {

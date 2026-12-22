@@ -48,6 +48,8 @@ public sealed partial class LevelPlanRecordingTests
             // The Barbarian's subclass is one the data does not carry: the "not in the books" note.
             yield return new Walk(cls, cls == "Barbarian" ? "Unwritten Path" : "Plain Path", Only(cls), Swaps: cls == "Warlock");
         yield return new Walk("Fighter / Battle Master", "Battle Master", Only("Fighter"), Rolls: true);
+        // The books on file give the Battle Master's features and no maneuver count.
+        yield return new Walk("Fighter / Battle Master without a count", "Uncounted Master", [.. Enumerable.Repeat("Fighter", 10)]);
         yield return new Walk("Fighter / Eldritch Knight", "Eldritch Knight", Only("Fighter"));
         yield return new Walk("Rogue / Arcane Trickster", "Arcane Trickster", Only("Rogue"));
         yield return new Walk("Bard / College of Swords", "College of Swords", Only("Bard"));
@@ -430,6 +432,7 @@ public sealed partial class LevelPlanRecordingTests
                 "Battle Master" => Make(
                     "Fighter", ",\"optionalfeatureProgression\":[{\"featureType\":[\"MV:B\"],\"progression\":{\"3\":3,\"7\":5,\"10\":7,\"15\":9}}]",
                     ("Combat Superiority", 3), ("Know Your Enemy", 7)),
+                "Uncounted Master" => Make("Fighter", "", ("Battle Master", 3), ("Improved Combat Superiority", 10)),
                 "Eldritch Knight" => Make("Fighter", Casting(), ("Weapon Bond", 3), ("War Magic", 7)),
                 "Arcane Trickster" => Make("Rogue", Casting(), ("Mage Hand Legerdemain", 3), ("Magical Ambush", 9)),
                 "College of Swords" => Make(
