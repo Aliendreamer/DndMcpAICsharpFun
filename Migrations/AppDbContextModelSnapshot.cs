@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221204350_CampaignHistoryAndPrivateNotes";
+    public override string LastMigrationId => "20261222082809_CampaignMaps";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -351,6 +351,73 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("CampaignId", "UserId", "CreatedAt");
 
                 b.ToTable("CampaignLogEntries");
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignMap", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<long>("Bytes")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("CampaignId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long?>("CreatedByUserId")
+                    .HasColumnType("bigint");
+
+                b.Property<int>("Height")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("ImageKey")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)");
+
+                b.Property<bool>("OnTable")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("ShownToPlayers")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("Width")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CampaignId")
+                    .IsUnique()
+                    .HasDatabaseName("IX_CampaignMaps_OnTable")
+                    .HasFilter("\"OnTable\"");
+
+                b.HasIndex("CreatedByUserId");
+
+                b.HasIndex("CampaignId", "Id");
+
+                b.ToTable("CampaignMaps", t =>
+                    {
+                        t.HasCheckConstraint("CK_CampaignMaps_Name", "char_length(\"Name\") BETWEEN 1 AND 120");
+
+                        t.HasCheckConstraint("CK_CampaignMaps_OnTableShown", "NOT \"OnTable\" OR \"ShownToPlayers\"");
+                    });
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignMember", b =>
@@ -1443,6 +1510,20 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignHistoryEntry", b =>
+            {
+                b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
+                    .WithMany()
+                    .HasForeignKey("CampaignId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("DndMcpAICsharpFun.Domain.User", null)
+                    .WithMany()
+                    .HasForeignKey("CreatedByUserId")
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+        modelBuilder.Entity("DndMcpAICsharpFun.Domain.CampaignMap", b =>
             {
                 b.HasOne("DndMcpAICsharpFun.Domain.Campaign", null)
                     .WithMany()

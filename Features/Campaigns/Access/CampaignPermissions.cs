@@ -125,6 +125,14 @@ public static class CampaignPermissions
     public static bool CanWriteHistory(CampaignViewer v, bool archived) =>
         !archived && v.Role is CampaignRole.Owner or CampaignRole.CoDm;
 
+    /// <summary>Owner and Co-DM read every map; everyone else who can see the campaign, admins included, only shown ones.</summary>
+    public static bool CanReadMap(CampaignViewer v, bool shown) =>
+        v.Role is CampaignRole.Owner or CampaignRole.CoDm || (shown && (v.IsAdmin || v.Role is not null));
+
+    /// <summary>Maps are written (added, renamed, switched, deleted) by Owner and Co-DM of a live campaign.</summary>
+    public static bool CanWriteMaps(CampaignViewer v, bool archived) =>
+        !archived && v.Role is CampaignRole.Owner or CampaignRole.CoDm;
+
     /// <summary>Reveal and delete are for Owner and Co-DM of a live campaign.</summary>
     public static bool CanChangeLogEntry(CampaignViewer v, bool archived) =>
         !archived && v.Role is CampaignRole.Owner or CampaignRole.CoDm;

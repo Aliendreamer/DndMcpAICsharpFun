@@ -10,6 +10,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Combat;
 using DndMcpAICsharpFun.Features.Encounters;
 using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Features.Maps;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -36,6 +37,7 @@ public sealed class LiveAnnouncerWiringTests
         typeof(BastionRepository),
         typeof(UserAdminService),
         typeof(UserPurgeService),
+        typeof(MapRepository),
     };
 
     private static ServiceProvider Build()

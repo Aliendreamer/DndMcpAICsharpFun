@@ -365,6 +365,73 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         (await RunAsync(who, run)).Should().Be(expected, $"{who} {action} {kind} hidden={hidden} by {author}, archived={archived}");
     }
 
+    // ---- maps ----
+
+    public static TheoryData<MatrixViewer, CampaignAction, bool, bool> MapCases()
+    {
+        var data = new TheoryData<MatrixViewer, CampaignAction, bool, bool>();
+        foreach (var who in Enum.GetValues<MatrixViewer>())
+            foreach (var action in Enum.GetValues<CampaignAction>())
+                foreach (var shown in new[] { false, true })
+                    foreach (var archived in new[] { false, true })
+                        data.Add(who, action, shown, archived);
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(MapCases))]
+    public async Task Map_policy_matches_oracle(MatrixViewer who, CampaignAction action, bool shown, bool archived)
+    {
+        var w = _world!;
+        var c = CampaignOf(who, archived);
+        var now = Now;
+        var me = UserOf(who);
+        var mapId = w.Maps[(c, shown)];
+
+        Func<AppDbContext, Task<int>> run = action switch
+        {
+            CampaignAction.Read => async db => await db.CampaignMaps.AnyAsync(x => x.Id == mapId, Ct) ? 1 : 0,
+            CampaignAction.Create => async db =>
+            {
+                db.CampaignMaps.Add(new CampaignMap
+                {
+                    CampaignId = c, Name = "New", ImageKey = Guid.NewGuid(), Source = MapSource.Uploaded,
+                    ShownToPlayers = shown, CreatedByUserId = me, CreatedAt = now, UpdatedAt = now,
+                });
+                return await db.SaveChangesAsync(Ct);
+            }
+            ,
+            CampaignAction.Change => db => db.CampaignMaps.Where(x => x.Id == mapId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "Renamed"), Ct),
+            _ => db => db.CampaignMaps.Where(x => x.Id == mapId).ExecuteDeleteAsync(Ct),
+        };
+
+        var v = ViewerOf(who);
+        var expected = action == CampaignAction.Read
+            ? CampaignPermissions.CanReadMap(v, shown)
+            : CampaignPermissions.CanWriteMaps(v, archived);
+
+        (await RunAsync(who, run)).Should().Be(expected, $"{who} {action} map shown={shown}, archived={archived}");
+    }
+
+    [Fact]
+    public async Task A_map_cannot_be_added_in_another_users_name()
+    {
+        var c = CampaignOf(MatrixViewer.Owner, false);
+        var now = Now;
+
+        (await RunAsync(MatrixViewer.CoDm, async db =>
+        {
+            db.CampaignMaps.Add(new CampaignMap
+            {
+                CampaignId = c, Name = "New", ImageKey = Guid.NewGuid(), CreatedByUserId = OwnerId,
+                CreatedAt = now, UpdatedAt = now,
+            });
+            return await db.SaveChangesAsync(Ct);
+        })).Should().BeFalse();
+    }
+
     // ---- moves (WITH CHECK paths), reassignment and session rows ----
 
     private World W => _world!;
@@ -478,6 +545,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         (await db.Campaigns.CountAsync(Ct)).Should().Be(0);
         (await db.Heroes.CountAsync(Ct)).Should().Be(0);
         (await db.Notes.CountAsync(Ct)).Should().Be(0);
+        (await db.CampaignMaps.CountAsync(Ct)).Should().Be(0);
         (await db.Heroes.ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, "x"), Ct)).Should().Be(0);
         (await db.Heroes.Where(x => x.Id == hero).ExecuteDeleteAsync(Ct)).Should().Be(0);
         db.Heroes.Add(new Hero(0, p, "Ghost", Now) { UserId = OwnerId });
@@ -515,6 +583,7 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         public Dictionary<(long Campaign, long User), long> Turns { get; } = [];
         public Dictionary<(long Campaign, long User), long> Notes { get; } = [];
         public Dictionary<(long Campaign, bool Hidden), long> Logs { get; } = [];
+        public Dictionary<(long Campaign, bool Shown), long> Maps { get; } = [];
         public Dictionary<long, long> Combats { get; } = [];
         public long ViewerCampaign { get; set; }
     }
@@ -524,6 +593,17 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
         await pg.ResetAsync();
         var world = new World();
         var now = Now;
+
+        // A map's adder is a foreign key to the user row.
+        await using (var db = pg.NewContext())
+        {
+            foreach (var id in MemberIds.Append(StrangerId).Append(AdminId))
+                db.Users.Add(new User(id, $"user{id}")
+                {
+                    KeycloakSubject = $"sub-{id}", Email = $"user{id}@example.com", CreatedAt = DateTimeOffset.UtcNow,
+                });
+            await db.SaveChangesAsync(Ct);
+        }
 
         foreach (var isPublic in new[] { false, true })
             foreach (var archived in new[] { false, true })
@@ -574,6 +654,18 @@ public sealed class RlsPolicyMatrixTests(PostgresFixture pg) : IAsyncLifetime
                     db.CampaignLogEntries.Add(entry);
                     await db.SaveChangesAsync(Ct);
                     world.Logs[(c, hidden)] = entry.Id;
+                }
+
+                foreach (var shown in new[] { false, true })
+                {
+                    var map = new CampaignMap
+                    {
+                        CampaignId = c, Name = "Map", ImageKey = Guid.NewGuid(), ShownToPlayers = shown,
+                        CreatedByUserId = OwnerId, CreatedAt = now, UpdatedAt = now,
+                    };
+                    db.CampaignMaps.Add(map);
+                    await db.SaveChangesAsync(Ct);
+                    world.Maps[(c, shown)] = map.Id;
                 }
 
                 var combat = new CombatEntity { CampaignId = c, UserId = OwnerId, Name = "Fight", Status = CombatStatus.Ended, Edition = DndVersion.Edition2014, CreatedAt = now };

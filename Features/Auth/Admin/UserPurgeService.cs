@@ -70,6 +70,7 @@ public sealed class UserPurgeService(
         typeof(CampaignHistoryEntry), // the writer is a nulled pointer (CreatedByUserId); the entries stay and go with their campaign (cascade)
         typeof(CampaignEncounter), // a copy kept in a campaign: no user id (the adder is a nulled pointer); removed with its campaign (cascade)
         typeof(HeroSpellLoadout), // spell names per hero, no user id; removed with its hero (cascade)
+        typeof(CampaignMap), // the adder is a pointer nulled by its foreign key (CreatedByUserId); the maps go with their campaign (cascade)
     };
 
     /// <summary>

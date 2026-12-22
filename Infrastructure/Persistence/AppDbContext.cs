@@ -45,6 +45,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<SavedEncounter> SavedEncounters => Set<SavedEncounter>();
     public DbSet<CampaignEncounter> CampaignEncounters => Set<CampaignEncounter>();
     public DbSet<CampaignHistoryEntry> CampaignHistoryEntries => Set<CampaignHistoryEntry>();
+    public DbSet<CampaignMap> CampaignMaps => Set<CampaignMap>();
     public DbSet<BastionTurn> BastionTurns => Set<BastionTurn>();
     public DbSet<ViewAsSession> ViewAsSessions => Set<ViewAsSession>();
     public DbSet<DndMcpAICsharpFun.Features.Eval.EvalRun> EvalRuns => Set<DndMcpAICsharpFun.Features.Eval.EvalRun>();
@@ -342,6 +343,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             {
                 t.HasCheckConstraint("CK_CampaignHistoryEntries_Title", "char_length(\"Title\") BETWEEN 1 AND 120");
                 t.HasCheckConstraint("CK_CampaignHistoryEntries_Body", "char_length(\"Body\") <= 20000");
+            });
+        });
+
+        modelBuilder.Entity<CampaignMap>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.Source).HasConversion<string>().HasMaxLength(16);
+            e.HasIndex(x => new { x.CampaignId, x.Id });
+            e.HasIndex(x => x.CampaignId).IsUnique().HasFilter("\"OnTable\"").HasDatabaseName("IX_CampaignMaps_OnTable");
+            e.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_CampaignMaps_Name", "char_length(\"Name\") BETWEEN 1 AND 120");
+                t.HasCheckConstraint("CK_CampaignMaps_OnTableShown", "NOT \"OnTable\" OR \"ShownToPlayers\"");
             });
         });
 
