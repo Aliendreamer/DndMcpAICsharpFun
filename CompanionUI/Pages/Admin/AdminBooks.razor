@@ -146,8 +146,7 @@
 
 @if (_showRegister)
 {
-    <div class="spell-backdrop" @onclick="CloseRegister">
-        <div class="spell-dialog" role="dialog" aria-modal="true" aria-label="Register book" @onclick:stopPropagation="true">
+    <ModalDialog Label="Register book" OnClose="CloseRegister">
             <div class="spell-dialog-head">
                 <h3>Register book</h3>
                 <button type="button" class="spell-close" aria-label="Close" @onclick="CloseRegister">&times;</button>
@@ -173,14 +172,12 @@
                     <button type="button" class="btn btn--ghost" disabled="@_registering" @onclick="CloseRegister">Cancel</button>
                 </div>
             </div>
-        </div>
-    </div>
+    </ModalDialog>
 }
 
 @if (_coverageFor is not null)
 {
-    <div class="spell-backdrop" @onclick="CloseCoverage">
-        <div class="spell-dialog" role="dialog" aria-modal="true" aria-label="Coverage" @onclick:stopPropagation="true">
+    <ModalDialog Label="Coverage" OnClose="CloseCoverage">
             <div class="spell-dialog-head">
                 <h3>Coverage: @_coverageFor.DisplayName</h3>
                 <button type="button" class="spell-close" aria-label="Close" @onclick="CloseCoverage">&times;</button>
@@ -215,8 +212,7 @@
                     <p class="muted">Not modeled yet: @string.Join(", ", _coverage.Unmodeled)</p>
                 }
             }
-        </div>
-    </div>
+    </ModalDialog>
 }
 
 @code {
@@ -494,11 +490,14 @@
         _coverage = null;
         try
         {
-            _coverage = await Books.CoverageAsync(row.Id) ?? BookCoverage.Empty;
+            var coverage = await Books.CoverageAsync(row.Id) ?? BookCoverage.Empty;
+            // Closed, or another book's opened, while this was computed.
+            if (_coverageFor == row) _coverage = coverage;
         }
         catch (Exception ex)
         {
             Log.LogWarning(ex, "Coverage for book {BookId} failed", row.Id);
+            if (_coverageFor != row) return;
             _coverageFor = null;
             ShowToast("Coverage could not be computed.", ToastKind.Error);
         }

@@ -1,0 +1,25 @@
+@* The admin pages' modal: takes the focus when it opens, closes on Escape or a click on the backdrop. *@
+<div class="spell-backdrop" @onclick="Close">
+    <div @ref="_dialog" class="spell-dialog" role="@Role" aria-modal="true" aria-label="@Label" tabindex="-1"
+         @onclick:stopPropagation="true" @onkeydown="OnKey">
+        @ChildContent
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string Role { get; set; } = "dialog";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference _dialog;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await _dialog.FocusAsync();
+    }
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private Task OnKey(KeyboardEventArgs e) => e.Key == "Escape" ? Close() : Task.CompletedTask;
+}

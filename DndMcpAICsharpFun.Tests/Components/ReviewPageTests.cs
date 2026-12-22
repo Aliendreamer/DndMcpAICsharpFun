@@ -1,0 +1,119 @@
+using System.Text.Json;
+
+using AwesomeAssertions;
+
+using Bunit;
+
+using DndMcpAICsharpFun.CompanionUI.Pages.Review;
+using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Domain.Entities;
+using DndMcpAICsharpFun.Features.Admin;
+using DndMcpAICsharpFun.Features.Admin.Review;
+using DndMcpAICsharpFun.Features.Entities;
+using DndMcpAICsharpFun.Features.Ingestion.Entities;
+using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
+using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
+using DndMcpAICsharpFun.Features.Ingestion.Tracking;
+using DndMcpAICsharpFun.Infrastructure.Ingestion;
+
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace DndMcpAICsharpFun.Tests.Components;
+
+/// <summary>The admin Review page over the real review service and a canonical file; page images are answered by the test.</summary>
+public sealed class ReviewPageTests : IDisposable
+{
+    private const string Slug = "t14-book";
+
+    private readonly BunitContext _ctx = new();
+    private readonly string _dir = Directory.CreateTempSubdirectory("review-page-").FullName;
+    private readonly IBookExtractorClient _client = Substitute.For<IBookExtractorClient>();
+
+    /// <summary>Page image requests not yet answered, in the order they were made; empty while images answer at once.</summary>
+    private readonly List<TaskCompletionSource<byte[]>> _held = [];
+
+    private bool _hold;
+
+    public void Dispose()
+    {
+        _ctx.Dispose();
+        Directory.Delete(_dir, recursive: true);
+    }
+
+    private static EntityEnvelope Monster(string slug, string name) => new(
+        $"{Slug}.monster.{slug}", EntityType.Monster, name, "T14", "Edition2014", 7,
+        new FirstAppearance("T14", "Edition2014", 7), [], [], name + " text",
+        JsonDocument.Parse("""{"cr":"1"}""").RootElement.Clone(),
+        DataSource: DataSources.Programmatic, Authority: "book",
+        NeedsReview: true, Disposition: EntityDisposition.NeedsReview, Checks: [],
+        Provenance: new EntityProvenance([new ProvenancePage(7, [new PageBox(10, 20, 110, 220)])]));
+
+    private async Task<IRenderedComponent<Review>> RenderAsync()
+    {
+        var file = new CanonicalJsonFile("2", new CanonicalBookMetadata("T14", "Edition2014", "h", Slug),
+            [Monster("goblin", "Goblin"), Monster("orc", "Orc")]);
+        await new CanonicalJsonWriter().WriteAsync(Path.Combine(_dir, Slug + ".json"), file, CancellationToken.None);
+
+        var tracker = Substitute.For<IIngestionTracker>();
+        tracker.GetAllAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new List<IngestionRecord>
+        {
+            new() { Id = 1, DisplayName = Slug, FilePath = "/books/t14.pdf", FileName = "t14.pdf", FileHash = "h", Version = "Edition2014" },
+        });
+        _client.GetPageImageAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            if (!_hold) return Task.FromResult<byte[]>([0]);
+            var answer = new TaskCompletionSource<byte[]>();
+            _held.Add(answer);
+            return answer.Task;
+        });
+
+        var entities = Options.Create(new EntityIngestionOptions { CanonicalDirectory = _dir });
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ctx.AddAuthorization().SetAuthorized("admin");
+        _ctx.Services.AddSingleton(new EntityReviewService(
+            new CanonicalJsonLoader(), new CanonicalJsonWriter(), new OverridesStore(entities), new ReviewReindexQueue(), _client, tracker,
+            entities, Options.Create(new IngestionOptions { BooksPath = "/books" }), new CanonicalBookLocks(), TimeProvider.System));
+        _ctx.Services.AddSingleton(new EntitySchemaProvider(
+            Options.Create(new EntityExtractionOptions { SchemasDirectory = _dir }), NullLogger<EntitySchemaProvider>.Instance));
+
+        var cut = _ctx.Render<Review>();
+        cut.WaitForAssertion(() => cut.Find(".review-image-wrap img"), TimeSpan.FromSeconds(10));
+        return cut;
+    }
+
+    private static AngleSharp.Dom.IElement Item(IRenderedComponent<Review> cut, string name) =>
+        cut.FindAll("button.review-item").Single(b => b.QuerySelector(".review-item-name")!.TextContent == name);
+
+    [Fact]
+    public async Task A_late_page_image_of_the_entry_left_behind_is_dropped()
+    {
+        var cut = await RenderAsync();
+        _hold = true;
+        var goblin = Item(cut, "Goblin").ClickAsync(new());
+        cut.WaitForAssertion(() => _held.Should().HaveCount(1), TimeSpan.FromSeconds(10));
+        var orc = Item(cut, "Orc").ClickAsync(new());
+        cut.WaitForAssertion(() => _held.Should().HaveCount(2), TimeSpan.FromSeconds(10));
+
+        _held[1].SetResult([2]);
+        await orc;
+        _held[0].SetResult([1]);
+        await goblin;
+
+        cut.Find(".review-entity h2").TextContent.Should().Be("Orc");
+        cut.Find(".review-image-wrap img").GetAttribute("src").Should().EndWith("," + Convert.ToBase64String([2]));
+    }
+
+    [Fact]
+    public async Task The_full_size_page_takes_the_focus_and_closes_on_escape()
+    {
+        var cut = await RenderAsync();
+        cut.Find(".review-image-wrap").Click();
+        _ctx.JSInterop.VerifyFocusAsyncInvoke();
+
+        cut.Find(".review-zoom").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        cut.FindAll(".review-zoom").Should().BeEmpty();
+    }
+}

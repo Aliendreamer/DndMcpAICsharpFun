@@ -6,7 +6,7 @@
     {
         var t = tab;
         var on = Selected == t;
-        <button type="button" role="tab" id="tab-@(t.ToString().ToLowerInvariant())" class="scratch-tab @(on ? "active" : "")"
+        <button type="button" @ref="_buttons[(int)t]" role="tab" id="tab-@(t.ToString().ToLowerInvariant())" class="scratch-tab @(on ? "active" : "")"
                 aria-selected="@(on ? "true" : "false")" aria-controls="panel-@(t.ToString().ToLowerInvariant())"
                 tabindex="@(on ? 0 : -1)" @onclick="() => SelectAsync(t)">@text</button>
     }
@@ -25,10 +25,19 @@
         await SelectedChanged.InvokeAsync(tab);
     }
 
-    private Task Key(KeyboardEventArgs e) => e.Key switch
+    private readonly ElementReference[] _buttons = new ElementReference[Tabs.Length];
+
+    // The focus follows the selection: the tab left behind is out of the tab order.
+    private async Task Key(KeyboardEventArgs e)
     {
-        "ArrowLeft" or "Home" => SelectAsync(ScratchTab.Build),
-        "ArrowRight" or "End" => SelectAsync(ScratchTab.Library),
-        _ => Task.CompletedTask,
-    };
+        ScratchTab? to = e.Key switch
+        {
+            "ArrowLeft" or "Home" => ScratchTab.Build,
+            "ArrowRight" or "End" => ScratchTab.Library,
+            _ => null,
+        };
+        if (to is not { } tab) return;
+        await SelectAsync(tab);
+        await _buttons[(int)tab].FocusAsync();
+    }
 }

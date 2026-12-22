@@ -162,8 +162,7 @@
 
 @if (_showCreate)
 {
-    <div class="spell-backdrop" @onclick="() => _showCreate = false">
-        <div class="spell-dialog" role="dialog" aria-modal="true" aria-label="New user" @onclick:stopPropagation="true">
+    <ModalDialog Label="New user" OnClose="() => _showCreate = false">
             <div class="spell-dialog-head">
                 <h3>New user</h3>
                 <button type="button" class="spell-close" aria-label="Close" @onclick="() => _showCreate = false">&times;</button>
@@ -177,14 +176,12 @@
                     <button type="button" class="btn btn--ghost" @onclick="() => _showCreate = false">Cancel</button>
                 </div>
             </div>
-        </div>
-    </div>
+    </ModalDialog>
 }
 
 @if (_passwordFor is not null)
 {
-    <div class="spell-backdrop" @onclick="ClosePassword">
-        <div class="spell-dialog" role="dialog" aria-modal="true" aria-label="Set temporary password" @onclick:stopPropagation="true">
+    <ModalDialog Label="Set temporary password" OnClose="ClosePassword">
             <div class="spell-dialog-head">
                 <h3>Temporary password for @_passwordFor.Username</h3>
                 <button type="button" class="spell-close" aria-label="Close" @onclick="ClosePassword">&times;</button>
@@ -198,8 +195,7 @@
                     <button type="button" class="btn btn--ghost" @onclick="ClosePassword">Cancel</button>
                 </div>
             </div>
-        </div>
-    </div>
+    </ModalDialog>
 }
 
 @code {

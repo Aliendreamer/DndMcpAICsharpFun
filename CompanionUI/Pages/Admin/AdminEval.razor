@@ -72,8 +72,7 @@
 
 @if (_preview is not null)
 {
-    <div class="spell-backdrop" @onclick="CloseConfirm">
-        <div class="spell-dialog" role="alertdialog" aria-modal="true" aria-label="Confirm eval run" @onclick:stopPropagation="true">
+    <ModalDialog Label="Confirm eval run" Role="alertdialog" OnClose="CloseConfirm">
             <div class="spell-dialog-head">
                 <h3>Start eval run</h3>
             </div>
@@ -82,8 +81,7 @@
                 <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="StartAsync">Start</button>
                 <button type="button" class="btn btn--ghost" @onclick="CloseConfirm">Cancel</button>
             </div>
-        </div>
-    </div>
+    </ModalDialog>
 }
 
 @code {

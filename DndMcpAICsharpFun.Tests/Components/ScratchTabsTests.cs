@@ -47,6 +47,17 @@ public sealed class ScratchTabsTests : IDisposable
     }
 
     [Fact]
+    public void An_arrow_key_moves_the_focus_to_the_newly_selected_tab()
+    {
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        var cut = Render(ScratchTab.Build, _ => { });
+
+        cut.Find("[role=tablist]").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
+
+        _ctx.JSInterop.VerifyFocusAsyncInvoke();
+    }
+
+    [Fact]
     public void Arrow_keys_move_between_the_tabs()
     {
         ScratchTab? seen = null;

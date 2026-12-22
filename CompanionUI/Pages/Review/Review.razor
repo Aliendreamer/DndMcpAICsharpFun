@@ -182,7 +182,7 @@
                     @if (_imageUri is not null)
                     {
                         <button type="button" class="review-image-wrap" title="Open full size"
-                                aria-label="Open page @(_imagePage) full size" @onclick="() => _zoom = true">
+                                aria-label="Open page @(_imagePage) full size" @onclick="OpenZoom">
                             <img src="@_imageUri" alt="Book page @_imagePage" />
                             @foreach (var b in _boxes)
                             {
@@ -192,8 +192,8 @@
 
                         @if (_zoom)
                         {
-                            <div class="review-zoom" role="dialog" aria-label="Book page @(_imagePage), full size">
-                                <button type="button" class="btn review-zoom-close" @onclick="() => _zoom = false">Close</button>
+                            <div class="review-zoom" role="dialog" aria-label="Book page @(_imagePage), full size" @onkeydown="ZoomKey">
+                                <button type="button" class="btn review-zoom-close" @ref="_zoomClose" @onclick="() => _zoom = false">Close</button>
                                 <div class="review-zoom-page">
                                     <img src="@_imageUri" alt="Book page @_imagePage" />
                                     @foreach (var b in _boxes)
@@ -234,6 +234,23 @@
     private List<string> _boxes = [];
     private string? _imageNote;
     private bool _zoom;
+    private bool _focusZoom;
+    private ElementReference _zoomClose;
+
+    // The full-size view takes the focus, so Escape reaches it (the SpellPopup pattern).
+    private void OpenZoom() => _zoom = _focusZoom = true;
+
+    private void ZoomKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") _zoom = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusZoom || !_zoom) return;
+        _focusZoom = false;
+        await _zoomClose.FocusAsync();
+    }
 
     private string _reason = "";
     private string? _message;
@@ -331,17 +348,31 @@
         _message = _error = null;
         _reason = "";
         _selectedId = id;
+        var selection = ++_selection;
+        // A page image still on its way belongs to the entry being left.
+        _pageRequest++;
+        _imageLoading = false;
         await LoadEntityAsync();
+        if (selection != _selection) return;
         if (_pages.Count > 0) await ShowPageAsync(_pages[0]);
     }
 
+    // Each click takes a number; an answer for an older one is dropped, however the two finish.
+    private int _selection;
+    private int _pageRequest;
+
     private async Task LoadEntityAsync()
     {
-        _entity = _selectedId is null ? null : await ReviewSvc.GetAsync(_selectedId, default);
-        if (_entity is null) { _checks = []; _overrides = []; _pages = []; _imageUri = null; return; }
+        var selection = _selection;
+        var entity = _selectedId is null ? null : await ReviewSvc.GetAsync(_selectedId, default);
+        if (selection != _selection) return;
+        if (entity is null) { _entity = null; _checks = []; _overrides = []; _pages = []; _imageUri = null; return; }
+        var overrides = await ReviewSvc.GetOverridesAsync(entity.Id, default);
+        if (selection != _selection) return;
 
+        _entity = entity;
         _checks = EntityReviewService.VisibleChecks(_entity);
-        _overrides = await ReviewSvc.GetOverridesAsync(_entity.Id, default);
+        _overrides = overrides;
 
         _edits.Clear();
         _originals.Clear();
@@ -391,6 +422,8 @@
     private async Task ShowPageAsync(int page)
     {
         if (_entity is null) return;
+        var entity = _entity;
+        var request = ++_pageRequest;
         _imagePage = page;
         _imageUri = null;
         _zoom = false;
@@ -399,10 +432,12 @@
         _boxes = [];
         try
         {
-            _imageUri = await ReviewSvc.GetPageImageDataUriAsync(_entity.Id, page, default);
+            var uri = await ReviewSvc.GetPageImageDataUriAsync(entity.Id, page, default);
+            if (request != _pageRequest) return;
+            _imageUri = uri;
             if (EntityReviewService.TryGetPngSize(_imageUri, out var w, out var h))
             {
-                var boxes = _entity.Provenance?.Pages.Where(p => p.Page == page).SelectMany(p => p.Boxes) ?? [];
+                var boxes = entity.Provenance?.Pages.Where(p => p.Page == page).SelectMany(p => p.Boxes) ?? [];
                 _boxes = boxes.Select(b => FormattableString.Invariant(
                     $"left:{b.X0 / w * 100:0.###}%;top:{b.Y0 / h * 100:0.###}%;width:{(b.X1 - b.X0) / w * 100:0.###}%;height:{(b.Y1 - b.Y0) / h * 100:0.###}%")).ToList();
             }
@@ -413,11 +448,11 @@
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            ShowToast($"Could not load page {page}: {ex.Message}", error: true);
+            if (request == _pageRequest) ShowToast($"Could not load page {page}: {ex.Message}", error: true);
         }
         finally
         {
-            _imageLoading = false;
+            if (request == _pageRequest) _imageLoading = false;
         }
     }
 
