@@ -128,27 +128,21 @@ public sealed class HeroPageModelTests
     }
 
     [Fact]
-    public async Task A_read_that_started_before_another_hero_was_opened_is_not_taken()
-    {
-        var model = Model(Owner);
-        await model.OpenAsync(HeroId, Ct);
-        var ticket = model.BeginRead();
-
-        await model.OpenAsync(OtherHeroId, Ct);
-
-        model.Accept(ticket).Should().BeFalse();
-    }
-
-    [Fact]
     public async Task An_older_read_of_the_hero_is_not_taken_after_a_newer_one()
     {
+        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, Owner, AccessFor(Owner), sheet: 1));
         var model = Model(Owner);
         await model.OpenAsync(HeroId, Ct);
-        var older = model.BeginRead();
-        var newer = model.BeginRead();
+        var older = new TaskCompletionSource<HeroRead?>();
+        _source.Reads[HeroId] = older.Task;
+        var first = model.OnLiveAsync(new LiveChange(CampaignPart.Party, HeroId));
+        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, Owner, AccessFor(Owner), sheet: 3));
+        await model.OnLiveAsync(new LiveChange(CampaignPart.Party, HeroId));
 
-        model.Accept(newer).Should().BeTrue();
-        model.Accept(older).Should().BeFalse();
+        older.SetResult(Read(HeroId, Owner, AccessFor(Owner), sheet: 2));
+        await first;
+
+        model.Hero!.LatestSnapshot!.Id.Should().Be(3);
     }
 
     [Theory]

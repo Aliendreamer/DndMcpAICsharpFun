@@ -46,14 +46,30 @@ public interface IHeroPageSource
     Task SaveSheetAsync(long userId, long heroId, int sessionNumber, string sessionLabel, CharacterSheet sheet);
     Task<Hero?> HeroAsync(long heroId, long userId);
     Task<IReadOnlyList<HeroSnapshotMeta>> SnapshotsAsync(long heroId, long userId);
+
+    // ----- the other buttons
+
+    Task<HeroBuildStatus?> BuildStatusAsync(long heroId, long userId);
+    Task UnlinkBuildAsync(long heroId, long userId);
+    Task DeleteAsync(long heroId, long userId);
+    Task<BuildCritique> CritiqueAsync(long snapshotId, long userId, CancellationToken ct);
 }
 
 public sealed class HeroPageSource(
     HeroRepository heroes, CampaignRepository campaigns, CampaignAccess access, CampaignMemberService members,
     BastionService bastions, BuildFollowService builds, ISpellInfoService spells, IClassDataSource classData,
     LevelUpEngine engine, HeroLevelUpService levelUps, IEquipmentCatalog equipment, ILanguageCatalog languages,
-    ILogger<HeroPageSource> log) : IHeroPageSource
+    BuildCritiqueService critiques, ILogger<HeroPageSource> log) : IHeroPageSource
 {
+    public Task<HeroBuildStatus?> BuildStatusAsync(long heroId, long userId) => builds.StatusAsync(heroId, userId);
+
+    public Task UnlinkBuildAsync(long heroId, long userId) => builds.UnlinkAsync(heroId, userId);
+
+    public Task DeleteAsync(long heroId, long userId) => heroes.DeleteAsync(heroId, userId);
+
+    public Task<BuildCritique> CritiqueAsync(long snapshotId, long userId, CancellationToken ct) =>
+        critiques.CritiqueForUserAsync(snapshotId, userId, ct);
+
     public ILanguageCatalog Languages => languages;
 
     public Task<Func<string, MulticlassRules.MulticlassInfo?>> ClassRulesAsync(

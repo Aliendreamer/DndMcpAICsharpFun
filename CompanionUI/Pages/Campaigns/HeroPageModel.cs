@@ -2,6 +2,7 @@ using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.PopularBuilds;
 
@@ -53,8 +54,12 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     private long _opens;
     private long _sheetAsks; // only the latest ask for an old sheet is taken
     private long _spellAsks; // and for a spell's text
-    // The save button. Another hero gets its own, so a save of the hero before locks and says nothing here.
+    private long _reviewAsks;
+    // The buttons that save. Another hero gets its own, so what runs for the hero before locks and says nothing here.
     private UiAction _save = new();
+    private UiAction _delete = new();
+    private UiAction _move = new();
+    private UiAction _unlink = new();
 
     public HeroEditor Editor { get; } = new(source, log);
 
@@ -111,8 +116,18 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     public bool LoadingNew { get; private set; }
     public string? LiveError { get; private set; }
 
-    /// <summary>How often a newer sheet was taken into the page: what was made from the one before no longer fits.</summary>
-    public int SheetsTaken { get; private set; }
+    public bool DeleteAsked { get; private set; }
+    public string? DeleteError => _delete.Message;
+
+    public bool BuildLinkOpen { get; private set; }
+    public string? BuildLinkError => _unlink.Message;
+
+    // Delete, move and unlink wait for each other.
+    public bool OwnerActionRunning => _delete.Busy || _move.Busy || _unlink.Busy;
+
+    public BuildCritique? Critique { get; private set; }
+    public string? CritiqueError { get; private set; }
+    public bool Reviewing { get; private set; }
 
     public bool MayNavigate => _life.MayNavigate;
 
@@ -121,8 +136,6 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     private bool PlanningLevel => !Editing && Tab == LevelUpTab && panels.PlanOpen;
 
     private bool EditorOpen => Editing || PlanningLevel;
-
-    public void BeginLeaving() => _life.BeginLeaving();
 
     /// <summary>The page was left.</summary>
     public void Close() => _life.MarkDisposed();
@@ -184,10 +197,159 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
             // The edits are now this version: the echo of this very save finds nothing newer.
             EditBase = Hero?.LatestSnapshot?.Id;
             Editor.SessionLabel = "";
-            SheetsTaken++; // the saved sheet is new, so an earlier critique no longer describes it
+            DropReview(); // the saved sheet is new, so an earlier critique no longer describes it
             return null;
         }, options);
         return step;
+    }
+
+    public void StartDelete()
+    {
+        _delete.Clear();
+        DeleteAsked = true;
+    }
+
+    public void CancelDelete()
+    {
+        _delete.Clear();
+        DeleteAsked = false;
+    }
+
+    public async Task<HeroPageStep> DeleteAsync()
+    {
+        HeroPageStep step = new HeroPageStep.Stay();
+        if (OwnerActionRunning || Hero is null) return step;
+        var open = _opens;
+        var heroId = _heroId;
+        var campaignId = Hero.CampaignId;
+        var options = new UiActionOptions(
+            "The hero couldn't be deleted. Try again.", ex => log.LogWarning(ex, "Deleting hero {HeroId} failed", heroId));
+        await _delete.RunAsync(async () =>
+        {
+            await source.DeleteAsync(heroId, userId);
+            if (open != _opens) return null;
+            _life.BeginLeaving();
+            step = new HeroPageStep.GoTo(campaignId is long id ? $"/campaigns/{id}" : "/heroes");
+            return null;
+        }, options);
+        return step;
+    }
+
+    public async Task<HeroPageStep> MoveAsync()
+    {
+        HeroPageStep step = new HeroPageStep.Stay();
+        var picker = Picker;
+        if (OwnerActionRunning || picker.SelectedId == 0) return step;
+        var open = _opens;
+        var heroId = _heroId;
+        var target = picker.SelectedId;
+        var options = new UiActionOptions(
+            HeroMovePicker.FailureNotice,
+            ex => log.LogWarning(ex, "Hero page: moving hero {HeroId} failed", heroId));
+        await _move.RunAsync(async () =>
+        {
+            // The picker says itself why it did not move; its notice is what the page shows.
+            if (!await picker.MoveAsync(heroId, CancellationToken.None)) return picker.Notice ?? HeroMovePicker.FailureNotice;
+            if (open != _opens) return null;
+            _life.BeginLeaving();
+            step = new HeroPageStep.GoTo($"/campaigns/{target}/heroes/{heroId}", ForceLoad: true);
+            return null;
+        }, options);
+        return step;
+    }
+
+    public void OpenBuildLink() => BuildLinkOpen = true;
+
+    public void CloseBuildLink() => BuildLinkOpen = false;
+
+    /// <summary>The build link form of <paramref name="heroId"/> linked a build.</summary>
+    public async Task BuildLinkedAsync(long heroId)
+    {
+        if (!Shows(heroId)) return;
+        BuildLinkOpen = false;
+        await ReloadBuildStatusAsync();
+    }
+
+    public async Task UnlinkBuildAsync()
+    {
+        if (OwnerActionRunning) return;
+        var open = _opens;
+        var heroId = _heroId;
+        var options = new UiActionOptions(
+            "The build link couldn't be changed. Try again.",
+            ex => log.LogError(ex, "Unlinking the build of hero {HeroId} failed", heroId));
+        await _unlink.RunAsync(async () =>
+        {
+            await source.UnlinkBuildAsync(heroId, userId);
+            if (open == _opens) await ReloadBuildStatusAsync();
+            return null;
+        }, options);
+    }
+
+    /// <summary>The wizard saved a level of <paramref name="heroId"/>: the hero and its history are read again (through the
+    /// ownership check) and the stale critique is dropped.</summary>
+    public async Task LevelTakenAsync(long heroId)
+    {
+        if (!Shows(heroId)) return;
+        var open = _opens;
+        var ticket = BeginRead();
+        var hero = await source.HeroAsync(heroId, userId);
+        var snapshots = await source.SnapshotsAsync(heroId, userId);
+        var build = await source.BuildStatusAsync(heroId, userId);
+        if (open != _opens || hero is null || !Accept(ticket)) return;
+        Hero = hero;
+        Snapshots = snapshots;
+        BuildStatus = build;
+        DropReview();
+        Changes.Clear();
+    }
+
+    public async Task ReviewBuildAsync()
+    {
+        if (Reviewing || Hero?.LatestSnapshot is not { } latest) return;
+        var ask = ++_reviewAsks;
+        var heroId = _heroId;
+        Reviewing = true;
+        BuildCritique? critique = null;
+        var failed = false;
+        try
+        {
+            critique = await source.CritiqueAsync(latest.Id, userId, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning(ex, "Reviewing the build of hero {HeroId} failed", heroId);
+            failed = true;
+        }
+        if (ask != _reviewAsks) return; // another hero was opened
+        Reviewing = false;
+        // A live snapshot during the review (a minute or two) makes its result describe an older sheet: say so.
+        var outcome = HeroPageRules.ReviewOutcomeFor(latest.Id, Hero?.LatestSnapshot?.Id, failed);
+        Critique = outcome == ReviewOutcome.Show ? critique : null;
+        CritiqueError = outcome switch
+        {
+            ReviewOutcome.HeroChanged => HeroPageRules.ReviewHeroChangedText,
+            ReviewOutcome.Failed => SafeLive.ReviewFailedText,
+            _ => null,
+        };
+    }
+
+    private async Task ReloadBuildStatusAsync()
+    {
+        var heroId = _heroId;
+        var open = _opens;
+        var ticket = BeginRead();
+        var hero = await source.HeroAsync(heroId, userId);
+        var build = await source.BuildStatusAsync(heroId, userId);
+        if (open != _opens || !Accept(ticket)) return;
+        if (hero is not null) Hero = hero;
+        BuildStatus = build;
+    }
+
+    private void DropReview()
+    {
+        Critique = null;
+        CritiqueError = null;
     }
 
     private async Task OpenEditorAsync()
@@ -291,10 +453,15 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         CanEdit = false;
         Picker = source.MovePicker(userId, Edition);
         _life.StopLeaving();
-        _save = new UiAction();
+        (_save, _delete, _move, _unlink) = (new(), new(), new(), new());
         LeaveEditor();
         Editor.Forget();
         LoadingNew = false;
+        DeleteAsked = false;
+        BuildLinkOpen = false;
+        _reviewAsks++;
+        Reviewing = false;
+        DropReview();
         _sheetAsks++;
         ShowCurrentSheet();
 
@@ -410,18 +577,11 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         }
     }
 
-    public void TakeRead(Hero? hero, IReadOnlyList<HeroSnapshotMeta>? snapshots, HeroBuildStatus? build)
-    {
-        if (hero is not null) Hero = hero;
-        if (snapshots is not null) Snapshots = snapshots;
-        BuildStatus = build;
-    }
+    // A ticket for a read of the hero; Accept takes it once the read has answered, and says no when a read that started
+    // later, or another hero, has already been taken.
+    private long BeginRead() => _heroReads.Begin();
 
-    /// <summary>A ticket for a read of the hero; ask <see cref="Accept"/> with it once the read has answered.</summary>
-    public long BeginRead() => _heroReads.Begin();
-
-    /// <summary>False when a read that started later, or another hero, has already been taken.</summary>
-    public bool Accept(long ticket) => _heroReads.Accept(ticket);
+    private bool Accept(long ticket) => _heroReads.Accept(ticket);
 
     // True when the editor has to start again from the hero just read.
     private async Task<bool> TakeNewestAsync()
@@ -439,7 +599,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         ApplySide(read);
         Hero = LeftCampaign ? read.Hero with { CampaignId = null } : read.Hero;
         Edition = read.Edition;
-        SheetsTaken++;
+        DropReview();
         Changes.Clear();
         if (Editing) return true;
         if (Tab == LevelUpTab && Hero.LatestSnapshot is { } latest) await panels.RestartPlanAsync(latest.Sheet);
@@ -492,7 +652,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     {
         Hero = read.Hero;
         Edition = read.Edition;
-        SheetsTaken++;
+        DropReview();
         Changes.Clear();
         if (!Tabs.Contains(Tab)) Tab = SheetTab;
         if (Tab == LevelUpTab && Hero.LatestSnapshot is { } latest && !panels.PlanOpen)
@@ -506,6 +666,7 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
         LeftCampaign = true;
         Hero = Hero! with { CampaignId = null };
         CanEdit = true;
+        DeleteAsked = false;
         CampaignName = "";
         Picker = source.MovePicker(userId, Edition);
         var picker = Picker;
@@ -551,5 +712,12 @@ public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels
     {
         CanEdit = HeroPageRules.CanEditHero(access, Hero!.UserId, userId);
         CanSeeSheets = Hero.UserId == userId || access?.CanRunSessionPrep == true;
+        // What was open for a right that is gone closes with it.
+        if (!CanSeeSheets) Critique = null;
+        if (!OwnerButtons)
+        {
+            DeleteAsked = false;
+            BuildLinkOpen = false;
+        }
     }
 }

@@ -178,7 +178,7 @@ public sealed class HeroPageModelLiveTests
         model.Editing.Should().BeTrue();
         model.EditBase.Should().Be(1);
         model.Hero!.LatestSnapshot!.Id.Should().Be(1);
-        model.SheetsTaken.Should().Be(0);
+
     }
 
     [Theory]
@@ -310,7 +310,6 @@ public sealed class HeroPageModelLiveTests
         model.Editing.Should().BeTrue();
         model.EditBase.Should().Be(2);
         model.NoticeVisible.Should().BeFalse();
-        model.SheetsTaken.Should().Be(1);
         model.LoadingNew.Should().BeFalse();
     }
 

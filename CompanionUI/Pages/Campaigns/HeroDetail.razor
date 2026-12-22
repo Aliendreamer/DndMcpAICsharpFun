@@ -68,24 +68,25 @@ else
                     <span>@DndMcpAICsharpFun.Features.PopularBuilds.BuildMarker.Text(bs)</span>
                     @if (OwnerButtons)
                     {
-                        <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="UnlinkBuildAsync">Unlink</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_model.OwnerActionRunning" @onclick="_model.UnlinkBuildAsync">Unlink</button>
                     }
                 }
                 else if (!OwnerButtons)
                 {
                 }
-                else if (_linkingBuild)
+                else if (_model.BuildLinkOpen)
                 {
-                    <BuildLinkPanel HeroId="HeroId" UserId="_userId" Edition="_model.Edition"
-                                    OnLinked="OnBuildLinkedAsync" OnCancel="() => _linkingBuild = false" />
+                    var linkingFor = _model.Hero.Id;
+                    <BuildLinkPanel HeroId="linkingFor" UserId="_userId" Edition="_model.Edition"
+                                    OnLinked="() => _model.BuildLinkedAsync(linkingFor)" OnCancel="_model.CloseBuildLink" />
                 }
                 else
                 {
-                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="() => _linkingBuild = true">Link a build</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_model.OwnerActionRunning" @onclick="_model.OpenBuildLink">Link a build</button>
                 }
-                @if (_buildLinkError is not null)
+                @if (_model.BuildLinkError is not null)
                 {
-                    <span class="error" role="alert">@_buildLinkError</span>
+                    <span class="error" role="alert">@_model.BuildLinkError</span>
                 }
             </div>
         }
@@ -112,9 +113,9 @@ else
             else if (_model.CanEdit)
             {
                 <button type="button" disabled="@_model.Editor.Opening" @onclick="OpenEdit">@(_model.Editor.Opening ? "Loading…" : "Edit")</button>
-                @if (OwnerButtons && !_confirmDelete)
+                @if (OwnerButtons && !_model.DeleteAsked)
                 {
-                    <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="StartDelete">Delete hero</button>
+                    <button type="button" class="btn btn--danger" disabled="@_model.OwnerActionRunning" @onclick="_model.StartDelete">Delete hero</button>
                 }
                 @if (OwnerButtons && _model.Hero.CampaignId is null)
                 {
@@ -126,7 +127,7 @@ else
                         else
                         {
                             <label>Move to campaign
-                                <select value="@_model.Picker.SelectedId" disabled="@_busy" @onchange="e => _model.Picker.SelectedId = long.TryParse(e.Value?.ToString(), out var t) ? t : 0">
+                                <select value="@_model.Picker.SelectedId" disabled="@_model.OwnerActionRunning" @onchange="e => _model.Picker.SelectedId = long.TryParse(e.Value?.ToString(), out var t) ? t : 0">
                                     <option value="0">Choose…</option>
                                     @foreach (var c in _model.Picker.Targets)
                                     {
@@ -134,7 +135,7 @@ else
                                     }
                                 </select>
                             </label>
-                            <button type="button" class="btn btn--ghost" disabled="@(_busy || _model.Picker.SelectedId == 0)" @onclick="MoveAsync">Move to campaign</button>
+                            <button type="button" class="btn btn--ghost" disabled="@(_model.OwnerActionRunning || _model.Picker.SelectedId == 0)" @onclick="MoveAsync">Move to campaign</button>
                         }
                         @if (_model.Picker.Notice is not null)
                         {
@@ -145,7 +146,7 @@ else
             }
         </div>
         <EditNoticeBar Visible="_model.NoticeVisible" Text="@EditNotice.HeroText" Busy="_model.LoadingNew"
-                       OnLoad="LoadNewVersionAsync" OnKeep="_model.Changes.KeepEditing" />
+                       OnLoad="_model.LoadNewVersionAsync" OnKeep="_model.Changes.KeepEditing" />
         @if (_model.LiveError is not null)
         {
             <p class="error" role="alert">@_model.LiveError</p>
@@ -166,17 +167,17 @@ else
         {
             <p class="error" role="alert">@_model.SaveError</p>
         }
-        @if (_confirmDelete)
+        @if (_model.DeleteAsked)
         {
             <div class="hero-delete-confirm">
                 <p>Delete @_model.Hero.Name and all its saved levels? This can't be undone.</p>
-                @if (_deleteError is not null)
+                @if (_model.DeleteError is not null)
                 {
-                    <p class="error" role="alert">@_deleteError</p>
+                    <p class="error" role="alert">@_model.DeleteError</p>
                 }
                 <div class="hero-detail-actions">
-                    <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="DeleteAsync">Delete</button>
-                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="CancelDelete">Cancel</button>
+                    <button type="button" class="btn btn--danger" disabled="@_model.OwnerActionRunning" @onclick="DeleteAsync">Delete</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_model.OwnerActionRunning" @onclick="_model.CancelDelete">Cancel</button>
                 </div>
             </div>
         }
@@ -592,9 +593,10 @@ else
         }
         else if (_model.Tab == HeroPageModel.LevelUpTab && _model.Hero.LatestSnapshot is not null)
         {
+            var planned = _model.Hero.Id;
             <LevelUpWizard @ref="_wizard" HeroId="HeroId" UserId="_userId" Sheet="_model.Hero.LatestSnapshot.Sheet" Edition="_model.Edition"
                                SnapshotId="_model.Hero.LatestSnapshot.Id" HeroName="@_model.Hero.Name"
-                               OnLevelTaken="OnLevelTakenAsync">
+                               OnLevelTaken="() => _model.LevelTakenAsync(planned)">
                 <Footer>
                     <a class="btn btn--ghost" href="@($"/?prompt={Uri.EscapeDataString($"Plan my level-up for hero snapshot {_model.Hero!.LatestSnapshot!.Id} ({_model.Hero.Name}). Recommend a pick and explain why.")}")">Ask the assistant to recommend →</a>
                 </Footer>
@@ -610,29 +612,29 @@ else
                     <section class="sheet-section critique-section">
                         <h3>Build review</h3>
                         <p class="muted">Checks the build for choices that don't fit together, with book sources.</p>
-                    <button class="btn btn--primary" disabled="@_reviewing" @onclick="ReviewBuildAsync">Review this build</button>
-                    @if (_reviewing)
+                    <button class="btn btn--primary" disabled="@_model.Reviewing" @onclick="_model.ReviewBuildAsync">Review this build</button>
+                    @if (_model.Reviewing)
                     {
                         <p class="muted" role="status">Working… this can take a minute or two.</p>
                     }
-                    @if (_critiqueError is not null)
+                    @if (_model.CritiqueError is not null)
                     {
-                        <p class="error">@_critiqueError</p>
+                        <p class="error">@_model.CritiqueError</p>
                     }
-                    @if (_critique is not null && _critique.Findings.Count == 0)
+                    @if (_model.Critique is not null && _model.Critique.Findings.Count == 0)
                     {
                         <p>No issues found — your build looks consistent.</p>
                     }
-                    @if (_critique is not null)
+                    @if (_model.Critique is not null)
                     {
                         <a class="btn btn--ghost"
                            href="@($"/?prompt={Uri.EscapeDataString($"Critique my build for hero snapshot {_model.Hero!.LatestSnapshot!.Id} ({_model.Hero.Name}).")}")">
                             Ask the assistant to critique →
                         </a>
                     }
-                        @if (_critique is not null)
+                        @if (_model.Critique is not null)
                         {
-                            @foreach (var group in _critique.Findings.GroupBy(f => f.Kind))
+                            @foreach (var group in _model.Critique.Findings.GroupBy(f => f.Kind))
                             {
                                 <h4 class="critique-group-title">@CritiqueKindLabel(group.Key)</h4>
                             @foreach (var finding in group)
@@ -697,11 +699,6 @@ else
     [Parameter] public long CampaignId { get; set; }
     [Parameter] public long HeroId { get; set; }
 
-    private bool _busy;
-    private bool _confirmDelete;
-    private string? _deleteError;
-    private string? _buildLinkError;
-    private bool _linkingBuild;
     private SpellLoadoutsPanel? _loadoutsPanel;
     private IReadOnlyList<string> _prepared = [];
     private bool OwnerButtons => _model.OwnerButtons;
@@ -709,9 +706,6 @@ else
     // Created once the user is known; the markup reads it with ?. until then.
     private HeroPageModel _model = null!;
     private long _userId;
-    private BuildCritique? _critique;
-    private string? _critiqueError;
-    private bool _reviewing;
 
     // Read by the markup only once the model is there.
     private bool EditMode => _model.Editing;
@@ -757,44 +751,15 @@ else
     Task IHeroPagePanels.RestartPlanAsync(CharacterSheet sheet) => _wizard?.RestartAsync(sheet) ?? Task.CompletedTask;
     Task IHeroPagePanels.ReloadLoadoutsAsync() => _loadoutsPanel?.ReloadFromLiveAsync() ?? Task.CompletedTask;
 
-    private async Task OnLiveAsync(LiveChange change) => Go(await FollowAsync(() => _model.OnLiveAsync(change)));
+    private async Task OnLiveAsync(LiveChange change) => Go(await _model.OnLiveAsync(change));
 
-    private async Task OnTabChangedAsync(string tab) => Go(await FollowAsync(() => _model.ChangeTabAsync(tab)));
+    private async Task OnTabChangedAsync(string tab) => Go(await _model.ChangeTabAsync(tab));
 
-    private Task LoadNewVersionAsync() => FollowAsync(async () =>
-    {
-        await _model.LoadNewVersionAsync();
-        return true;
-    });
+    private async Task ConfirmSaveAsync() => Go(await _model.SaveAsync());
 
-    private async Task ConfirmSaveAsync() => Go(await FollowAsync(_model.SaveAsync));
+    private async Task DeleteAsync() => Go(await _model.DeleteAsync());
 
-    // What the page itself still holds (the review, the delete question, the build form, the save prompt) follows what
-    // the model did.
-    private async Task<T> FollowAsync<T>(Func<Task<T>> call)
-    {
-        var sheets = _model.SheetsTaken;
-        var left = _model.LeftCampaign;
-        try
-        {
-            return await call();
-        }
-        finally
-        {
-            if (_model.SheetsTaken != sheets)
-            {
-                _critique = null;
-                _critiqueError = null;
-            }
-            if (!_model.CanSeeSheets) _critique = null;
-            if (!_model.OwnerButtons)
-            {
-                _confirmDelete = false;
-                _linkingBuild = false;
-            }
-            if (_model.LeftCampaign && !left) _confirmDelete = false;
-        }
-    }
+    private async Task MoveAsync() => Go(await _model.MoveAsync());
 
     // The one place a step of the model is carried out; a page that was left never navigates.
     private void Go(HeroPageStep step)
@@ -837,7 +802,7 @@ else
     {
         if (!_model.Shows(HeroId))
         {
-            ResetForNewHero();
+            _prepared = [];
             Go(await _model.OpenAsync(HeroId, CancellationToken.None));
         }
         await _model.SyncEditorAsync(Edit);
@@ -861,70 +826,6 @@ else
     }
 
     private void OpenEdit() => Nav.NavigateTo(Nav.GetUriWithQueryParameter("edit", true));
-
-    // A new hero id on the same component: what the page holds for the hero before it is dropped.
-    private void ResetForNewHero()
-    {
-        _prepared = [];
-        _critique = null;
-        _critiqueError = null;
-        _confirmDelete = false;
-        _deleteError = null;
-        _linkingBuild = false;
-    }
-
-    private async Task MoveAsync()
-    {
-        if (_busy || _model.Picker.SelectedId == 0) return;
-        _busy = true;
-        try
-        {
-            var target = _model.Picker.SelectedId;
-            if (await _model.Picker.MoveAsync(HeroId, CancellationToken.None))
-            {
-                _model.BeginLeaving();
-                Nav.NavigateTo($"/campaigns/{target}/heroes/{HeroId}", forceLoad: true);
-            }
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private void StartDelete()
-    {
-        _deleteError = null;
-        _confirmDelete = true;
-    }
-
-    private void CancelDelete()
-    {
-        _confirmDelete = false;
-        _deleteError = null;
-    }
-
-    private async Task DeleteAsync()
-    {
-        if (_busy) return;
-        _busy = true;
-        _deleteError = null;
-        try
-        {
-            var campaignId = _model.Hero!.CampaignId;
-            await HeroRepo.DeleteAsync(HeroId, _userId);
-            _model.BeginLeaving();
-            Nav.NavigateTo(campaignId is long cid ? $"/campaigns/{cid}" : "/heroes");
-        }
-        catch (Exception ex)
-        {
-            _deleteError = LookOnlyText.For(ex, "The hero couldn't be deleted. Try again.");
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
 
     // " (includes +N hand edit)" for a value the player typed on top of what the level-up engine computes.
     private static string HandEditNote(int adjustment) =>
@@ -964,89 +865,6 @@ else
         }
         <small>Level @snap.Level · @snap.CreatedAt.ToString("yyyy-MM-dd")</small>
     </text>;
-
-    // The wizard saved a level: reload the hero (through the ownership check) and its history, drop the stale critique.
-    private async Task OnLevelTakenAsync()
-    {
-        var heroId = HeroId;
-        var ticket = _model.BeginRead();
-        var found = await HeroRepo.GetVisibleAsync(heroId, _userId);
-        var snapshots = await HeroRepo.GetVisibleSnapshotsAsync(heroId, _userId);
-        var buildStatus = await BuildFollow.StatusAsync(heroId, _userId);
-        if (!_model.Shows(heroId) || found is null || !_model.Accept(ticket)) return;
-        _model.TakeRead(found.Value.Hero, snapshots, buildStatus);
-        _critique = null;
-        _critiqueError = null;
-        _model.Changes.Clear();
-    }
-
-    private async Task ReloadBuildStatusAsync()
-    {
-        var heroId = HeroId;
-        var ticket = _model.BeginRead();
-        var hero = (await HeroRepo.GetVisibleAsync(heroId, _userId))?.Hero;
-        var status = await BuildFollow.StatusAsync(heroId, _userId);
-        if (!_model.Shows(heroId) || !_model.Accept(ticket)) return;
-        _model.TakeRead(hero, null, status);
-    }
-
-    private async Task OnBuildLinkedAsync()
-    {
-        _linkingBuild = false;
-        await ReloadBuildStatusAsync();
-    }
-
-    private async Task UnlinkBuildAsync()
-    {
-        if (_busy) return;
-        _busy = true;
-        _buildLinkError = null;
-        try
-        {
-            await BuildFollow.UnlinkAsync(HeroId, _userId);
-            await ReloadBuildStatusAsync();
-        }
-        catch (Exception ex)
-        {
-            Log.LogError(ex, "Unlinking the build of hero {HeroId} failed", HeroId);
-            _buildLinkError = LookOnlyText.For(ex, "The build link couldn't be changed. Try again.");
-        }
-        finally { _busy = false; }
-    }
-
-    private async Task ReviewBuildAsync()
-    {
-        var snapshotId = _model.Hero!.LatestSnapshot!.Id;
-        _reviewing = true;
-        BuildCritique? critique = null;
-        var failed = false;
-        try
-        {
-            critique = await CritiqueSvc.CritiqueForUserAsync(snapshotId, _userId, default);
-        }
-        catch (Exception ex)
-        {
-            Log.LogWarning(ex, "Reviewing the build of hero {HeroId} failed", HeroId);
-            failed = true;
-        }
-        _reviewing = false;
-        // A live snapshot during the review (a minute or two) makes its result describe an older sheet: say so.
-        switch (HeroPageRules.ReviewOutcomeFor(snapshotId, _model.Hero?.LatestSnapshot?.Id, failed))
-        {
-            case ReviewOutcome.HeroChanged:
-                _critique = null;
-                _critiqueError = HeroPageRules.ReviewHeroChangedText;
-                break;
-            case ReviewOutcome.Failed:
-                _critique = null;
-                _critiqueError = SafeLive.ReviewFailedText;
-                break;
-            default:
-                _critique = critique;
-                _critiqueError = null;
-                break;
-        }
-    }
 
     private static string CritiqueKindLabel(CritiqueKind kind) => kind switch
     {

@@ -21,7 +21,6 @@ public sealed class SaveActionGuardTests
         ["Pages/Bastions/Bastions.razor"] = 2, // one of them is not a save: "New Bastion" opens a form
         ["Pages/Builds.razor"] = 2,
         ["Pages/Campaigns/Campaigns.razor"] = 1,
-        ["Pages/Campaigns/HeroDetail.razor"] = 4,
         ["Pages/HeroCreate.razor"] = 1,
         ["Pages/McpAccess.razor"] = 1,
     };

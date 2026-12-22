@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Features.Campaigns.Access;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
 using DndMcpAICsharpFun.Features.Equipment;
 using DndMcpAICsharpFun.Features.LevelUp;
+using DndMcpAICsharpFun.Features.PopularBuilds;
 using DndMcpAICsharpFun.Features.Resolution;
 
 using Microsoft.Extensions.Logging;
@@ -141,6 +142,36 @@ internal sealed class FakeHeroPageSource : IHeroPageSource
         Calls.Add("snapshots");
         return Task.FromResult(History);
     }
+
+    // ----- the other buttons
+
+    public HeroBuildStatus? Build { get; set; }
+
+    /// <summary>What unlinking a build and deleting a hero answer.</summary>
+    public Task Unlink { get; set; } = Task.CompletedTask;
+    public Task Delete { get; set; } = Task.CompletedTask;
+
+    public List<long> Unlinks { get; } = [];
+    public List<long> Deletes { get; } = [];
+
+    public Task<BuildCritique>? Critique { get; set; }
+
+    public Task<HeroBuildStatus?> BuildStatusAsync(long heroId, long userId) => Task.FromResult(Build);
+
+    public Task UnlinkBuildAsync(long heroId, long userId)
+    {
+        Unlinks.Add(heroId);
+        return Unlink;
+    }
+
+    public Task DeleteAsync(long heroId, long userId)
+    {
+        Deletes.Add(heroId);
+        return Delete;
+    }
+
+    public Task<BuildCritique> CritiqueAsync(long snapshotId, long userId, CancellationToken ct) =>
+        Critique ?? Task.FromResult(new BuildCritique(snapshotId, [], []));
 }
 
 /// <summary>Common and Elvish are the books' languages.</summary>
