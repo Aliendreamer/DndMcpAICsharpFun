@@ -11,16 +11,16 @@
             <h2 class="panel-title">Fight</h2>
         </div>
 
-        @if (_error is not null)
+        @if (ErrorText is { } failed)
         {
-            <p class="error fight-error" role="status">@_error</p>
+            <p class="error fight-error" role="status">@failed</p>
         }
 
         @if (!_loaded)
         {
             <p class="muted">@PanelText.Loading</p>
         }
-        else if (PlayerFightPanelRules.ShowsNoFight(_view, _error))
+        else if (PlayerFightPanelRules.ShowsNoFight(_view, _readError))
         {
             <div class="fight-empty">
                 <p class="muted">@PlayerFightPanelRules.NoFightText</p>
@@ -36,9 +36,9 @@
 
         <p class="pf-dm" role="status">@(_view.DmIsActing ? PlayerFightPanelRules.DmIsActingText : "")</p>
 
-        @if (_error is not null)
+        @if (ErrorText is { } message)
         {
-            <p class="error fight-error" role="status">@_error</p>
+            <p class="error fight-error" role="status">@message</p>
         }
 
         <ol class="combatant-list pf-list" aria-label="Turn order">
@@ -52,7 +52,7 @@
                     @if (f.CanSetInitiative)
                     {
                         <span class="num-field num-field--compact"><input type="number" class="pf-init-input" placeholder="–" value="@f.Initiative"
-                               aria-label="Initiative for @(f.Name)" disabled="@_busy"
+                               aria-label="Initiative for @(f.Name)" disabled="@_act.Busy"
                                @oninput="() => BeginTyping(fighter, PlayerField.Initiative)" @onblur="EndTypingAsync"
                                @onchange="e => SetInitiativeAsync(fighter, e.Value?.ToString())" /><NumberArrows /></span>
                     }
@@ -72,7 +72,7 @@
                             <span class="c-conc">
                                 <input type="text" class="c-concentration" maxlength="@FightRules.MaxConcentrationLength"
                                        placeholder="@FightTrackerRules.ConcentrationPlaceholder"
-                                       aria-label="@FightTrackerRules.ConcentrationLabel of @(f.Name)" disabled="@_busy"
+                                       aria-label="@FightTrackerRules.ConcentrationLabel of @(f.Name)" disabled="@_act.Busy"
                                        value="@ConcentrationText(f)"
                                        @oninput="() => BeginTyping(fighter, PlayerField.Concentration)" @onblur="EndTypingAsync"
                                        @onchange="e => SetConcentrationAsync(fighter, e.Value?.ToString())" />
@@ -81,8 +81,8 @@
                             {
                                 <span class="c-conc-confirm" role="alert">
                                     @FightTrackerRules.ReplaceConcentrationText(pending, current)
-                                    <button type="button" class="btn c-conc-yes" disabled="@_busy" @onclick="() => ConfirmConcentrationAsync(fighter, true)">@FightTrackerRules.ConfirmYes</button>
-                                    <button type="button" class="btn c-conc-no" disabled="@_busy" @onclick="() => ConfirmConcentrationAsync(fighter, false)">@FightTrackerRules.ConfirmNo</button>
+                                    <button type="button" class="btn c-conc-yes" disabled="@_act.Busy" @onclick="() => ConfirmConcentrationAsync(fighter, true)">@FightTrackerRules.ConfirmYes</button>
+                                    <button type="button" class="btn c-conc-no" disabled="@_act.Busy" @onclick="() => ConfirmConcentrationAsync(fighter, false)">@FightTrackerRules.ConfirmNo</button>
                                 </span>
                             }
                         }
@@ -116,17 +116,17 @@
                             @if (f.CanChangeHp)
                             {
                                 <span class="num-field num-field--compact"><input type="number" class="c-amount pf-amount" min="1" value="@AmountOf(f.Id)"
-                                       aria-label="Amount for @(f.Name)" disabled="@_busy"
+                                       aria-label="Amount for @(f.Name)" disabled="@_act.Busy"
                                        @oninput="() => BeginTyping(fighter, PlayerField.Amount)" @onblur="EndTypingAsync"
                                        @onchange="e => SetAmountAsync(fighter, e.Value?.ToString())" /><NumberArrows /></span>
-                                <button type="button" class="btn pf-btn" disabled="@_busy" aria-label="Hit @(f.Name)"
+                                <button type="button" class="btn pf-btn" disabled="@_act.Busy" aria-label="Hit @(f.Name)"
                                         @onclick="() => AdjustAsync(fighter, true)">Hit</button>
-                                <button type="button" class="btn pf-btn" disabled="@_busy" aria-label="Heal @(f.Name)"
+                                <button type="button" class="btn pf-btn" disabled="@_act.Busy" aria-label="Heal @(f.Name)"
                                         @onclick="() => AdjustAsync(fighter, false)">Heal</button>
                             }
                             @if (f.CanEndTurn)
                             {
-                                <button type="button" class="btn btn--primary pf-btn pf-end" disabled="@_busy"
+                                <button type="button" class="btn btn--primary pf-btn pf-end" disabled="@_act.Busy"
                                         aria-label="End my turn as @(f.Name)" @onclick="() => EndTurnAsync(fighter, drawnRound)">End my turn</button>
                             }
                         </div>
@@ -142,8 +142,11 @@
     [Parameter] public long UserId { get; set; }
 
     private PlayerFightView? _view;
-    private string? _error;
-    private bool _busy;
+    private readonly UiAction _act = new();
+    private UiActionOptions _actOptions = default!;
+    // A read that failed, apart from the message of the last change; the next good read takes it away.
+    private string? _readError;
+    private string? ErrorText => _act.Message ?? _readError;
     private bool _scrollCurrent;
 
     // The number field being typed in, from the first key until the number is saved, the field is left, or the field is gone.
@@ -159,9 +162,15 @@
     private readonly LiveReloadGate _gate = new();
     private readonly LatestRead _reads = new();
 
-    private bool LiveBlocked => PlayerFightPanelRules.LiveBlocked(_busy, _typing is not null);
+    private bool LiveBlocked => PlayerFightPanelRules.LiveBlocked(_act.Busy, _typing is not null);
 
     private bool _loaded;
+
+    protected override void OnInitialized() =>
+        _actOptions = new(FightTrackerRules.WriteFailureText, ex => LogFailure("a change to", ex))
+        {
+            After = () => ReloadAsync(),
+        };
 
     protected override async Task OnInitializedAsync()
     {
@@ -233,13 +242,13 @@
             PlayerFightPanelRules.ForgetOldFight(_pending, view);
             foreach (var f in view?.Fighters ?? []) if (f.Concentration is null) _pending.Remove(f.Id);
             if (!PlayerFightPanelRules.KeepsTyping(_typing, view)) _typing = null;
-            if (FightTrackerRules.ClearedByGoodRead(_error)) _error = null;
+            _readError = null;
         }
         catch (Exception ex)
         {
             LogFailure("reading", ex);
             if (!_reads.Accept(ticket)) return;
-            _error ??= FightTrackerRules.ReadFailedText;
+            _readError = FightTrackerRules.ReadFailedText;
         }
     }
 
@@ -247,27 +256,10 @@
     // fight is read again either way, because the change may have gone through.
     private async Task RunAsync(Func<Task<FightRefusal>> action)
     {
-        if (_busy) return;
-        _busy = true;
-        _error = null;
+        if (_act.Busy) return;
+        _readError = null;
         _typing = null;
-        try
-        {
-            _error = PlayerFightPanelRules.RefusalText(await action());
-        }
-        catch (Exception ex)
-        {
-            LogFailure("a change to", ex);
-            _error = FightTrackerRules.WriteFailureText(ex);
-        }
-        try
-        {
-            await ReloadAsync();
-        }
-        finally
-        {
-            _busy = false;
-        }
+        await _act.RunAsync(async () => PlayerFightPanelRules.RefusalText(await action()), _actOptions);
         await FlushLiveAsync();
     }
 
