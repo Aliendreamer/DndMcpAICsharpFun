@@ -17,13 +17,10 @@
             <b>@SpellLoadoutsPanelRules.Title</b>
             @if (CanWrite && !_editorOpen)
             {
-                <button type="button" class="btn btn--ghost" disabled="@(_busy || Known.Count == 0)" @onclick="OpenNew">@SpellLoadoutsPanelRules.NewText</button>
+                <button type="button" class="btn btn--ghost" disabled="@(_save.Busy || Known.Count == 0)" @onclick="OpenNew">@SpellLoadoutsPanelRules.NewText</button>
             }
         </div>
-        @if (_message is not null)
-        {
-            <p class="error" role="alert">@_message</p>
-        }
+        <ActionMessage Of="_save" />
         @if (_loaded && _loadouts.Count == 0)
         {
             <span class="muted">@SpellLoadoutsPanelRules.NoneText</span>
@@ -56,14 +53,14 @@
                         <span class="loadout-actions">
                             @if (row.IsActive)
                             {
-                                <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="DeactivateAsync">@SpellLoadoutsPanelRules.StopText</button>
+                                <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="DeactivateAsync">@SpellLoadoutsPanelRules.StopText</button>
                             }
                             else
                             {
-                                <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@SpellLoadoutsPanelRules.UseText @row.Name" @onclick="() => ActivateAsync(row.Id)">@SpellLoadoutsPanelRules.UseText</button>
+                                <button type="button" class="btn btn--ghost" disabled="@_save.Busy" aria-label="@SpellLoadoutsPanelRules.UseText @row.Name" @onclick="() => ActivateAsync(row.Id)">@SpellLoadoutsPanelRules.UseText</button>
                             }
-                            <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@SpellLoadoutsPanelRules.EditText @row.Name" @onclick="() => OpenEdit(row)">@SpellLoadoutsPanelRules.EditText</button>
-                            <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@SpellLoadoutsPanelRules.DeleteText @row.Name" @onclick="() => DeleteAsync(row.Id)">@SpellLoadoutsPanelRules.DeleteText</button>
+                            <button type="button" class="btn btn--ghost" disabled="@_save.Busy" aria-label="@SpellLoadoutsPanelRules.EditText @row.Name" @onclick="() => OpenEdit(row)">@SpellLoadoutsPanelRules.EditText</button>
+                            <button type="button" class="btn btn--ghost" disabled="@_save.Busy" aria-label="@SpellLoadoutsPanelRules.DeleteText @row.Name" @onclick="() => DeleteAsync(row.Id)">@SpellLoadoutsPanelRules.DeleteText</button>
                         </span>
                     }
                 </li>
@@ -85,8 +82,8 @@
                     }
                 </div>
                 <div class="loadout-editor-actions">
-                    <button type="button" class="btn" disabled="@_busy" @onclick="SaveAsync">@SpellLoadoutsPanelRules.SaveText</button>
-                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="CloseEditor">@SpellLoadoutsPanelRules.CancelText</button>
+                    <button type="button" class="btn" disabled="@_save.Busy" @onclick="SaveAsync">@SpellLoadoutsPanelRules.SaveText</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="CloseEditor">@SpellLoadoutsPanelRules.CancelText</button>
                 </div>
             </div>
         }
@@ -99,8 +96,8 @@
     private string _name = "";
     private long? _editingId; // null: a new loadout
     private bool _editorOpen;
-    private string? _message;
-    private bool _busy;
+    private readonly UiAction _save = new();
+    private UiActionOptions _saveOptions = default!;
     private bool _disposed;
     private bool _loaded; // an empty list means nothing before a good read
 
@@ -116,12 +113,21 @@
 
     private long _loadedFor = -1;
 
+    protected override void OnInitialized() =>
+        _saveOptions = new(SpellLoadoutsPanelRules.FailedText,
+            ex => Log.LogWarning(ex, "Changing the spell loadouts of hero {HeroId} failed", HeroId))
+        {
+            After = LoadAsync,
+            OnLookOnly = () => OnLookOnly.InvokeAsync(),
+            IsReadOnly = () => Session.IsReadOnly,
+        };
+
     protected override async Task OnParametersSetAsync()
     {
         if (_loadedFor == HeroId) return;
         _loadedFor = HeroId;
         _editorOpen = false;
-        _message = null;
+        _save.Clear();
         _loaded = false;
         await LoadAsync();
     }
@@ -162,7 +168,7 @@
         _editingId = null;
         _name = "";
         _ticked.Clear();
-        _message = null;
+        _save.Clear();
         _editorOpen = true;
     }
 
@@ -172,7 +178,7 @@
         _name = row.Name;
         _ticked.Clear();
         foreach (var s in row.Spells.Where(IsKnown)) _ticked.Add(s);
-        _message = null;
+        _save.Clear();
         _editorOpen = true;
     }
 
@@ -211,39 +217,7 @@
 
     private Task DeleteAsync(long id) => RunAsync(() => Repo.DeleteAsync(id, CancellationToken.None));
 
-    private async Task RunAsync(Func<Task<LoadoutResult>> write)
-    {
-        if (_busy) return;
-        _busy = true;
-        _message = null;
-        try
-        {
-            var result = await write();
-            if (result.Error is not null)
-            {
-                if (Session.IsReadOnly) await OnLookOnly.InvokeAsync();
-                else _message = result.Error;
-            }
-        }
-        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
-        {
-            await OnLookOnly.InvokeAsync();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Log.LogWarning(ex, "Changing the spell loadouts of hero {HeroId} failed", HeroId);
-            _message = SpellLoadoutsPanelRules.FailedText;
-        }
-
-        try
-        {
-            await LoadAsync();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
+    private Task RunAsync(Func<Task<LoadoutResult>> write) => _save.RunAsync(async () => (await write()).Error, _saveOptions);
 
     public void Dispose() => _disposed = true;
 }

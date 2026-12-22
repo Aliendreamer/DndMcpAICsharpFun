@@ -211,6 +211,86 @@ public sealed class SpellLoadoutsPanelTests(PostgresFixture pg) : IAsyncLifetime
         cut.Find("input[type=text]").GetAttribute("value").Should().Be("Half typed");
     }
 
+    private IRenderedComponent<SpellLoadoutsPanel> RenderGated(GatedDbFactory db, long hero, Action? onLookOnly = null)
+    {
+        _ctx.Services.AddLogging();
+        _ctx.Services.AddSingleton(new HeroSpellLoadoutRepository(db, TimeProvider.System, new RecordingAnnouncer()));
+        _ctx.Services.AddSingleton(pg.Session);
+        return _ctx.Render<SpellLoadoutsPanel>(p => p
+            .Add(c => c.HeroId, hero)
+            .Add(c => c.Known, Known)
+            .Add(c => c.CanWrite, true)
+            .Add(c => c.OnLookOnly, Microsoft.AspNetCore.Components.EventCallback.Factory.Create(this, onLookOnly ?? (() => { }))));
+    }
+
+    [Fact]
+    public async Task A_second_press_while_saving_a_loadout_saves_once()
+    {
+        var hero = await HeroAsync();
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        var db = new GatedDbFactory(new TestDb(pg));
+        var cut = RenderGated(db, hero);
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain(SpellLoadoutsPanelRules.NoneText), TimeSpan.FromSeconds(10));
+        Retry(cut, () => cut.Find("button:contains('New loadout')").Click());
+        Retry(cut, () => cut.Find("input[type=text]").Input("Dungeon"));
+
+        var calls = db.Calls;
+        var gate = db.Hold();
+        cut.Find("div.loadout-editor-actions button").Click();
+        cut.Find("div.loadout-editor-actions button").Click();
+        (db.Calls - calls).Should().Be(1);
+        cut.Find("div.loadout-editor-actions button").HasAttribute("disabled").Should().BeTrue();
+
+        db.Before = null;
+        gate.SetResult();
+        cut.WaitForAssertion(() => Names(cut).Should().Equal("Dungeon"), TimeSpan.FromSeconds(10));
+        cut.FindAll("p.error").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_failed_change_says_so_until_the_editor_is_opened()
+    {
+        var hero = await HeroAsync();
+        using var _ = pg.Session.RunAsUser(PlayerId);
+        await Repo().CreateAsync(hero, "Dungeon", ["Bless"], Ct);
+        var db = new GatedDbFactory(new TestDb(pg));
+        var cut = RenderGated(db, hero);
+        cut.WaitForAssertion(() => Names(cut).Should().Equal("Dungeon"), TimeSpan.FromSeconds(10));
+
+        // Only the write fails; the read after it works.
+        db.Before = () =>
+        {
+            db.Before = null;
+            throw new InvalidOperationException("db down");
+        };
+        Retry(cut, () => cut.Find("button[aria-label='Delete Dungeon']").Click());
+
+        cut.WaitForAssertion(() => cut.Find("p.error[role=alert]").TextContent.Should().Be(SpellLoadoutsPanelRules.FailedText), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() => cut.Find("button[aria-label='Delete Dungeon']").HasAttribute("disabled").Should().BeFalse(), TimeSpan.FromSeconds(10));
+        Names(cut).Should().Equal("Dungeon");
+
+        Retry(cut, () => cut.Find("button:contains('New loadout')").Click());
+        cut.FindAll("p.error").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_change_in_a_look_only_view_asks_the_page_for_its_bar()
+    {
+        var hero = await HeroAsync();
+        using (pg.Session.RunAsUser(PlayerId))
+            await Repo().CreateAsync(hero, "Dungeon", ["Bless"], Ct);
+        using var _ = pg.Session.RunAsUser(PlayerId, readOnly: true);
+        var looked = 0;
+        var cut = RenderGated(new GatedDbFactory(new TestDb(pg)), hero, () => looked++);
+        cut.WaitForAssertion(() => Names(cut).Should().Equal("Dungeon"), TimeSpan.FromSeconds(10));
+
+        Retry(cut, () => cut.Find("button[aria-label='Delete Dungeon']").Click());
+
+        cut.WaitForAssertion(() => looked.Should().Be(1), TimeSpan.FromSeconds(10));
+        cut.FindAll("p.error").Should().BeEmpty();
+        Names(cut).Should().Equal("Dungeon");
+    }
+
     [Fact]
     public void Chips_mark_the_prepared_spells()
     {

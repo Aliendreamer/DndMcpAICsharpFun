@@ -20,7 +20,6 @@ public sealed class SaveActionGuardTests
         ["Components/InitiativeTracker.razor"] = 2,
         ["Components/LevelUpWizard.razor"] = 5,
         ["Components/PlayerFightPanel.razor"] = 1,
-        ["Components/SpellLoadoutsPanel.razor"] = 1,
         ["Pages/Admin/AdminEval.razor"] = 3,
         ["Pages/Admin/AdminUsers.razor"] = 1,
         ["Pages/Bastions/BastionDetail.razor"] = 3,
