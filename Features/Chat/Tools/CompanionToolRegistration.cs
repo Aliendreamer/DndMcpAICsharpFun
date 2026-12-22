@@ -13,7 +13,12 @@ public static class CompanionToolRegistration
         services.AddScoped<BuildCritiqueTool>();
         services.AddScoped<RateEncounterTool>();
         services.AddScoped<BuildEncounterTool>();
+        services.AddScoped<RulesTool>();
+        services.AddScoped<SettingLoreTool>();
+        services.AddScoped<DowntimeTool>();
         services.AddScoped<CraftingTool>();
+        services.AddScoped<NpcTool>();
+        services.AddScoped<NpcPartyTool>();
         services.AddScoped<SessionPrepTool>();
         return services;
     }
