@@ -4,13 +4,12 @@ using AwesomeAssertions;
 
 namespace DndMcpAICsharpFun.Tests.Architecture;
 
-/// <summary>Buttons that save use <c>UiAction</c>: no new hand-written busy flag, and the list of old ones only gets shorter.</summary>
+/// <summary>Buttons that save use <c>UiAction</c>: no hand-written busy flag is allowed.</summary>
 public sealed class SaveActionGuardTests
 {
-    /// <summary>Hand-written locks still in <c>CompanionUI</c>: file to count. Remove or lower an entry when a file is converted.</summary>
-    private static readonly Dictionary<string, int> Listed = new(StringComparer.Ordinal)
-    {
-    };
+    /// <summary>Hand-written locks allowed in <c>CompanionUI</c>, file to count: none. A file that can't use
+    /// <c>UiAction</c> is listed here with a comment saying why.</summary>
+    private static readonly Dictionary<string, int> Listed = new(StringComparer.Ordinal);
 
     [Fact]
     public void NoNewHandWrittenLocks() =>
