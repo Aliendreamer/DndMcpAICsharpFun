@@ -166,11 +166,14 @@ public sealed partial class CampaignMapsPageTests
         var cut = RenderDrawing(c);
         Create(cut);
 
-        Tick(cut, "Old crypt", "map-players", true);
+        WaitForDrawing(cut, 0);
+        // On the renderer's thread: a render between finding a field and using it would drop the event.
+        await cut.InvokeAsync(() => Tick(cut, "Old crypt", "map-players", true));
         cut.WaitForAssertion(() => _live.Campaigns.Should().HaveCount(1), Wait);
-        Press(cut, "Old crypt", "Rename");
-        cut.Find("input.map-rename-input").Input("Deep crypt");
-        cut.Find("form.map-rename").Submit();
+        await cut.InvokeAsync(() => Press(cut, "Old crypt", "Rename"));
+        cut.WaitForAssertion(() => cut.Find("input.map-rename-input"), Wait);
+        await cut.InvokeAsync(() => cut.Find("input.map-rename-input").Input("Deep crypt"));
+        await cut.InvokeAsync(() => cut.Find("form.map-rename").Submit());
         cut.WaitForAssertion(() => Names(cut).Should().Equal("Deep crypt"), Wait);
         PickFile(cut, Png(), "harbour.png");
         Submit(cut);
@@ -187,7 +190,8 @@ public sealed partial class CampaignMapsPageTests
         var cut = RenderDrawing(c);
         Create(cut);
 
-        DraftButton(cut, "Stop").Click();
+        WaitForDrawing(cut, 0);
+        await cut.InvokeAsync(() => DraftButton(cut, "Stop").Click());
 
         _generator.Drawings.Single().Token.IsCancellationRequested.Should().BeTrue();
         DraftButton(cut, "Stop").HasAttribute("disabled").Should().BeTrue();
