@@ -239,8 +239,8 @@ else
                             @if (_model.CanWriteNotes && note.UserId == _userId)
                             {
                                 <span class="note-actions">
-                                    <button class="note-edit" title="Edit" @onclick="() => BeginEditNote(note)">✎</button>
-                                    <button class="note-del" title="Delete" @onclick="() => DeleteNoteAsync(note.Id)">✕</button>
+                                    <button class="note-edit" title="Edit" aria-label="Edit @note.Title" @onclick="() => BeginEditNote(note)">✎</button>
+                                    <button class="note-del" title="Delete" aria-label="Delete @note.Title" @onclick="() => DeleteNoteAsync(note.Id)">✕</button>
                                 </span>
                             }
                         </div>

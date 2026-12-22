@@ -605,6 +605,8 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
 
         OpenTab(cut, CampaignDetailModel.NotesTab);
         Press(cut, "+ Add Note");
+        cut.FindAll("button.note-edit, button.note-del").Should().HaveCount(2)
+            .And.OnlyContain(b => b.HasAttribute("aria-label"));
         cut.Find("button.note-edit").Click();
         AllNamed();
         OpenMembers(cut);

@@ -67,8 +67,8 @@
                                 }
                                 else
                                 {
-                                    <button type="button" class="note-edit" title="Edit" @onclick="() => BeginEdit(entry)">✎</button>
-                                    <button type="button" class="note-del" title="Delete" @onclick="() => _deleteId = entry.Id">✕</button>
+                                    <button type="button" class="note-edit" title="Edit" aria-label="Edit @entry.Title" @onclick="() => BeginEdit(entry)">✎</button>
+                                    <button type="button" class="note-del" title="Delete" aria-label="Delete @entry.Title" @onclick="() => _deleteId = entry.Id">✕</button>
                                 }
                             </span>
                         }

@@ -348,5 +348,8 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.FindAll("input, textarea, select").Should().HaveCount(6)
             .And.OnlyContain(f => !string.IsNullOrEmpty(f.GetAttribute("aria-label")));
+        cut.Find(".history-card button.btn--ghost").Click(); // leave the edit: the icon buttons come back
+        cut.FindAll("button.note-edit, button.note-del").Should().HaveCount(2)
+            .And.OnlyContain(b => !string.IsNullOrEmpty(b.GetAttribute("aria-label")));
     }
 }
