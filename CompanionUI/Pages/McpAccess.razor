@@ -12,6 +12,7 @@
 @inject McpApiKeyRepository KeyRepo
 @inject IJSRuntime JS
 @inject NavigationManager Nav
+@inject ILogger<McpAccess> Log
 
 <PageTitle>MCP access</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
@@ -24,12 +25,9 @@
     <div class="create-form mcp-create">
         <h3>New key</h3>
         <label>Name <input @bind="_newName" maxlength="100" placeholder="e.g. Claude Desktop" /></label>
-        @if (!string.IsNullOrEmpty(_createError))
-        {
-            <p class="error">@_createError</p>
-        }
+        <ActionMessage Of="_create" />
         <div class="form-actions">
-            <button class="btn-primary" @onclick="CreateAsync" disabled="@_creating">Create key</button>
+            <button class="btn-primary" @onclick="CreateAsync" disabled="@_create.Busy">Create key</button>
         </div>
     </div>
 
@@ -96,13 +94,12 @@
     private const int MaxNameLength = 100;
 
     private string Endpoint => new Uri(new Uri(Nav.BaseUri), "mcp").ToString();
-    private bool _creating;
+    private readonly UiAction _create = new();
     private bool _copyFailed;
 
     private IReadOnlyList<McpApiKey>? _keys;
     private long _userId;
     private string _newName = "";
-    private string _createError = "";
     private string? _plaintext;
     private bool _copied;
     private long? _revokeConfirmId;
@@ -120,35 +117,23 @@
 
     private async Task CreateAsync()
     {
-        var name = _newName.Trim();
-        if (name.Length is 0 or > MaxNameLength)
+        var made = false;
+        await _create.RunAsync(async () =>
         {
-            _createError = $"Name must be 1 to {MaxNameLength} characters.";
-            return;
-        }
-        if (_creating)
-        {
-            return;
-        }
-        _creating = true;
-        try
-        {
+            var name = _newName.Trim();
+            if (name.Length is 0 or > MaxNameLength) return $"Name must be 1 to {MaxNameLength} characters.";
             var (_, plaintext) = await KeyRepo.CreateAsync(_userId, name);
+            made = true;
             _plaintext = plaintext;
             _copied = false;
             _copyFailed = false;
             _newName = "";
-            _createError = "";
             await LoadAsync();
-        }
-        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
-        {
-            _createError = LookOnlyException.Text;
-        }
-        finally
-        {
-            _creating = false;
-        }
+            return null;
+        }, new UiActionOptions(
+            // the key can exist although the list read after it failed
+            _ => made ? "The key was made, but the list couldn't be read again. Reload the page." : "The key couldn't be created. Try again.",
+            ex => Log.LogWarning(ex, "Creating an MCP key failed")));
     }
 
     private async Task CopyAsync()
