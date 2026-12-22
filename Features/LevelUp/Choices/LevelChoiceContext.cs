@@ -117,6 +117,12 @@ internal sealed class LevelChoiceContext(IClassDataSource data)
         }
     }
 
+    /// <summary>The count of the first subclass pick whose code starts with <paramref name="prefix"/>; null: none.</summary>
+    public int? SubclassPick(string prefix) => SubclassPicks()
+        .Where(p => p.Code.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        .Select(p => (int?)p.Count)
+        .FirstOrDefault();
+
     /// <param name="listClass">The class whose list is read, when it is not <see cref="ClassName"/>.</param>
     public Task<IReadOnlyList<CitedOption>> OptionsAsync(
         ChoiceListKind kind, CancellationToken ct, int spellLevel = 0, string? listClass = null) =>

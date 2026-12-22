@@ -177,16 +177,6 @@ public sealed partial class LevelUpEngine(
 
         var epicBoon = context.EpicBoonDue;
 
-        // The picks the subclass's own table gives (Battle Master maneuvers), also for a subclass picked in this step.
-        // Added first, so it decides the count where a feature name would ask for the same pick.
-        foreach (var (code, count) in context.SubclassPicks())
-        {
-            if (code.StartsWith("MV:", StringComparison.OrdinalIgnoreCase))
-                AddPick(ChoiceKeys.Maneuvers, "Maneuvers", count, await Opts(ChoiceListKind.Maneuver));
-            else if (code.StartsWith("FS:", StringComparison.OrdinalIgnoreCase))
-                AddPick(ChoiceKeys.FightingStyle, "Fighting Style", count, await Opts(ChoiceListKind.FightingStyle, 0, subName));
-        }
-
         foreach (var open in delta.OpenChoices)
         {
             switch (open.Kind)
@@ -303,16 +293,12 @@ public sealed partial class LevelUpEngine(
         async Task AddClassSpecificAsync(string marker)
         {
             if (marker.Contains("Invocation", StringComparison.OrdinalIgnoreCase)) return; // table-driven above
-            if (marker.Contains("Fighting Style", StringComparison.OrdinalIgnoreCase))
-                AddPick(ChoiceKeys.FightingStyle, "Fighting Style", 1, await Opts(ChoiceListKind.FightingStyle));
-            else if (marker.Contains("Metamagic", StringComparison.OrdinalIgnoreCase))
+            if (marker.Contains("Metamagic", StringComparison.OrdinalIgnoreCase))
             {
                 var first = ClassFeatureRefParser.Parse(cd.Fields.ClassFeatures, "classFeature")
                     .Where(f => f.Name.Contains("Metamagic", StringComparison.OrdinalIgnoreCase)).Select(f => f.Level).DefaultIfEmpty(classLevel).Min();
                 AddPick(ChoiceKeys.Metamagic, "Metamagic", edition == DndVersion.Edition2024 || classLevel == first ? 2 : 1, await Opts(ChoiceListKind.Metamagic));
             }
-            else if (marker.Contains("Maneuver", StringComparison.OrdinalIgnoreCase))
-                AddPick(ChoiceKeys.Maneuvers, "Maneuvers", classLevel <= 3 ? 3 : 2, await Opts(ChoiceListKind.Maneuver));
             else if (marker.Contains("Expertise", StringComparison.OrdinalIgnoreCase))
             {
                 var names = sheet.SkillProficiencies.Concat(sheet.Level == 0 ? skillFrom.Select(BookTitle.Case) : [])
@@ -972,7 +958,7 @@ public sealed partial class LevelUpEngine(
                 foreach (var s in Split(value)) AddFeature(w, $"{WeaponMasteryPrefix}{s}", source);
                 break;
 
-            default: // fightingStyle, maneuvers, metamagic, invocations
+            default: // metamagic, invocations
                 foreach (var s in Split(value)) AddFeature(w, s, $"{choice.Label}, {source}");
                 break;
         }

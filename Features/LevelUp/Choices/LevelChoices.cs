@@ -18,7 +18,10 @@ internal static class LevelChoices
     //   cantrips, spells, mysticArcanum
     //     (a spell taken by an earlier one of these is one spell on the sheet)
     public static IReadOnlyList<ILevelChoice> All(IClassDataSource data, IEquipmentCatalog? equipment, ILogger? log) =>
-    [];
+    [
+        new ManeuversChoice(),
+        new FightingStyleChoice(),
+    ];
 
     /// <summary>Where a due choice stands in this level's plan. The list above is not enough: maneuvers and a fighting
     /// style come first when the subclass table gives them, but at the planner's place when a class feature names them.
