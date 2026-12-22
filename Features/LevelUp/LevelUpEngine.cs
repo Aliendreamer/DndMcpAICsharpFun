@@ -24,8 +24,6 @@ public sealed partial class LevelUpEngine(
     /// <summary>The kinds of choice that have a class of their own. Set only by tests.</summary>
     internal IReadOnlyList<ILevelChoice> Kinds { get; init; } = LevelChoices.All(data, equipment, log);
 
-    private static readonly HashSet<string> ClassSpecificKeys =
-        new([ChoiceKeys.FightingStyle, ChoiceKeys.Maneuvers, ChoiceKeys.Metamagic, ChoiceKeys.Invocations, ChoiceKeys.WeaponMastery], StringComparer.Ordinal);
     private static readonly HashSet<string> PreparedCasters2024 =
         new(["Bard", "Ranger", "Sorcerer", "Warlock"], StringComparer.OrdinalIgnoreCase);
     internal static readonly HashSet<string> NoPickCasters =
@@ -144,7 +142,7 @@ public sealed partial class LevelUpEngine(
             if (choices.All(x => x.Key != c.Key)) choices.Add(c);
         }
         StepChoice Make(string key, OpenChoiceKind kind, string label, int count, IReadOnlyList<CitedOption> options) =>
-            new(key, kind, label, count, options, ClassSpecificKeys.Contains(key) || options.Count == 0);
+            new(key, kind, label, count, options, options.Count == 0);
         Task<IReadOnlyList<CitedOption>> Opts(ChoiceListKind kind, int spellLevel = 0, string? listClass = null) =>
             context.OptionsAsync(kind, ct, spellLevel, listClass);
 
@@ -191,7 +189,7 @@ public sealed partial class LevelUpEngine(
                 }
                     break;
                 case OpenChoiceKind.ClassSpecific:
-                    await AddClassSpecificAsync(open.Label);
+                    AddClassSpecific(open.Label);
                     break;
                 // Spells: counts come from the progression table below, not from the planner's marker.
             }
@@ -205,10 +203,6 @@ public sealed partial class LevelUpEngine(
 
         var casterClass = context.CasterClass;
         var highest = Math.Max(1, context.HighestSpellLevel);
-
-        var invocationDiff = context.Diff(r => r.InvocationsKnown);
-        if (invocationDiff > 0)
-            AddPick(ChoiceKeys.Invocations, "Eldritch Invocation", invocationDiff, await Opts(ChoiceListKind.Invocation));
 
         // 2024 Weapon Mastery: the class table's column says how many kinds are known (the new ones this level);
         // there are no weapon-property entities to cite, so the picks are typed. Without the column the pick is
@@ -286,20 +280,10 @@ public sealed partial class LevelUpEngine(
         var plan = new StepPlan(totalLevel, className, classLevel, hp, gains, choices, notes, faces);
         return new PlanContext(plan, cd, faces, informational);
 
-        // A named option the hero already has is shown as taken and refused, unless it can be taken again.
-        void AddPick(string key, string label, int count, IReadOnlyList<CitedOption> options) =>
-            Add(Make(key, OpenChoiceKind.ClassSpecific, label, count, options) with { Taken = context.Owned(options) });
-
-        async Task AddClassSpecificAsync(string marker)
+        void AddClassSpecific(string marker)
         {
-            if (marker.Contains("Invocation", StringComparison.OrdinalIgnoreCase)) return; // table-driven above
-            if (marker.Contains("Metamagic", StringComparison.OrdinalIgnoreCase))
-            {
-                var first = ClassFeatureRefParser.Parse(cd.Fields.ClassFeatures, "classFeature")
-                    .Where(f => f.Name.Contains("Metamagic", StringComparison.OrdinalIgnoreCase)).Select(f => f.Level).DefaultIfEmpty(classLevel).Min();
-                AddPick(ChoiceKeys.Metamagic, "Metamagic", edition == DndVersion.Edition2024 || classLevel == first ? 2 : 1, await Opts(ChoiceListKind.Metamagic));
-            }
-            else if (marker.Contains("Expertise", StringComparison.OrdinalIgnoreCase))
+            // The other markers are asked by their own classes.
+            if (marker.Contains("Expertise", StringComparison.OrdinalIgnoreCase))
             {
                 var names = sheet.SkillProficiencies.Concat(sheet.Level == 0 ? skillFrom.Select(BookTitle.Case) : [])
                     .Distinct(StringComparer.OrdinalIgnoreCase);
@@ -956,10 +940,6 @@ public sealed partial class LevelUpEngine(
 
             case ChoiceKeys.WeaponMastery:
                 foreach (var s in Split(value)) AddFeature(w, $"{WeaponMasteryPrefix}{s}", source);
-                break;
-
-            default: // metamagic, invocations
-                foreach (var s in Split(value)) AddFeature(w, s, $"{choice.Label}, {source}");
                 break;
         }
     }

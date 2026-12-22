@@ -1,4 +1,6 @@
+using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
+using DndMcpAICsharpFun.Features.Resolution;
 
 namespace DndMcpAICsharpFun.Features.LevelUp.Choices;
 
@@ -49,4 +51,24 @@ internal sealed class FightingStyleChoice() : NamedPickChoice(ChoiceKeys.Fightin
         if (ctx.SubclassPick("FS:") is { } fromTable) return (fromTable, ctx.SubclassName);
         return (ctx.Asks("Fighting Style") ? 1 : 0, null);
     }
+}
+
+internal sealed class MetamagicChoice() : NamedPickChoice(ChoiceKeys.Metamagic, "Metamagic", ChoiceListKind.Metamagic)
+{
+    // Two options at the class's first Metamagic level; later levels give one in 2014 and two in 2024.
+    protected override (int Count, string? ListClass) Due(LevelChoiceContext ctx)
+    {
+        if (!ctx.Asks("Metamagic")) return (0, null);
+        var first = ClassFeatureRefParser.Parse(ctx.Class.Fields.ClassFeatures, "classFeature")
+            .Where(f => f.Name.Contains("Metamagic", StringComparison.OrdinalIgnoreCase))
+            .Select(f => f.Level).DefaultIfEmpty(ctx.ClassLevel).Min();
+        return (ctx.Edition == DndVersion.Edition2024 || ctx.ClassLevel == first ? 2 : 1, null);
+    }
+}
+
+internal sealed class InvocationsChoice() : NamedPickChoice(ChoiceKeys.Invocations, "Eldritch Invocation", ChoiceListKind.Invocation)
+{
+    // The class table says how many are known, so the planner's feature marker is not used.
+    protected override (int Count, string? ListClass) Due(LevelChoiceContext ctx) =>
+        (ctx.Diff(r => r.InvocationsKnown), null);
 }

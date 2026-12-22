@@ -21,6 +21,8 @@ internal static class LevelChoices
     [
         new ManeuversChoice(),
         new FightingStyleChoice(),
+        new MetamagicChoice(),
+        new InvocationsChoice(),
     ];
 
     /// <summary>Where a due choice stands in this level's plan. The list above is not enough: maneuvers and a fighting
