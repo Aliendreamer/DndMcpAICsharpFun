@@ -4,10 +4,12 @@
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
+@using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Features.Bastions
 @attribute [Authorize]
 @inject BastionService Svc
 @inject NavigationManager Nav
+@inject ILogger<Bastions> Log
 
 <PageTitle>Bastions</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
@@ -15,21 +17,21 @@
 <div class="heroes-page">
     <div class="heroes-head">
         <h1>Bastions</h1>
-        @if (!_creating)
+        @if (!_formOpen)
         {
-            <button type="button" class="btn btn--primary" @onclick="() => _creating = true">New Bastion</button>
+            <button type="button" class="btn btn--primary" @onclick="() => _formOpen = true">New Bastion</button>
         }
     </div>
 
-    @if (_creating)
+    @if (_formOpen)
     {
         <div class="save-prompt">
             <label>Name <input @bind="_name" @bind:event="oninput" placeholder="e.g. Keep on the Hill" maxlength="80" /></label>
             <p class="muted">A new Bastion starts "for fun" at level 5. Link heroes later to follow their levels.</p>
-            @if (_error is not null) { <p class="error" role="alert">@_error</p> }
+            <ActionMessage Of="_create" />
             <div class="save-prompt-buttons">
-                <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="CreateAsync">Create</button>
-                <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="CancelCreate">Cancel</button>
+                <button type="button" class="btn btn--primary" disabled="@_create.Busy" @onclick="CreateAsync">Create</button>
+                <button type="button" class="btn btn--ghost" disabled="@_create.Busy" @onclick="CancelCreate">Cancel</button>
             </div>
         </div>
     }
@@ -61,10 +63,9 @@
 
 @code {
     private List<BastionSummary>? _rows;
-    private bool _creating;
-    private bool _busy;
+    private bool _formOpen;
+    private readonly UiAction _create = new();
     private string _name = "";
-    private string? _error;
     private long _userId;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
@@ -78,34 +79,18 @@
 
     private void CancelCreate()
     {
-        _creating = false;
+        _formOpen = false;
         _name = "";
-        _error = null;
+        _create.Clear();
     }
 
-    private async Task CreateAsync()
+    private Task CreateAsync() => _create.RunAsync(async () =>
     {
-        if (_busy) return;
-        _busy = true;
-        _error = null;
-        try
-        {
-            var created = await Svc.CreateAsync(_userId, _name);
-            if (created is null)
-            {
-                _error = BastionService.ValidateName(_name);
-                return;
-            }
-            // Straight into edit mode: the two free basic facilities come first.
-            Nav.NavigateTo($"/bastions/{created.Id}?edit=True");
-        }
-        catch (Exception ex)
-        {
-            _error = LookOnlyText.For(ex, "The Bastion couldn't be created. Try again.");
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
+        var created = await Svc.CreateAsync(_userId, _name);
+        if (created is null) return BastionService.ValidateName(_name);
+        // Straight into edit mode: the two free basic facilities come first.
+        Nav.NavigateTo($"/bastions/{created.Id}?edit=True");
+        return null;
+    }, new UiActionOptions("The Bastion couldn't be created. Try again.",
+        ex => Log.LogWarning(ex, "Creating a bastion failed")));
 }
