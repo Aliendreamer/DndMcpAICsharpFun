@@ -3,6 +3,7 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
+@using DndMcpAICsharpFun.CompanionUI.Live
 @using System.Security.Claims
 @using DndMcpAICsharpFun.Features.CharacterAdvice
 @using DndMcpAICsharpFun.Features.LevelUp
@@ -50,17 +51,17 @@
     <div class="hero-create-layout">
         <div class="hero-create-form">
             <label>Name
-                <input type="text" @bind="_name" @bind:event="oninput" maxlength="80" disabled="@_busy" />
+                <input type="text" @bind="_name" @bind:event="oninput" maxlength="80" disabled="@Locked" />
             </label>
             <label>Edition
-                <select value="@_editionText" disabled="@(_busy || _build is not null || _campaignId is not null)" @onchange="OnEditionChangedAsync">
+                <select value="@_editionText" disabled="@(Locked || _build is not null || _campaignId is not null)" @onchange="OnEditionChangedAsync">
                     <option value="@BuildEdition.Text2024">@BuildEdition.Text2024</option>
                     <option value="@BuildEdition.Text2014">@BuildEdition.Text2014</option>
                 </select>
             </label>
 
             <label>Follow a build
-                <select value="@(_build?.Slug ?? "")" disabled="@_busy" @onchange="OnBuildPickedAsync">
+                <select value="@(_build?.Slug ?? "")" disabled="@Locked" @onchange="OnBuildPickedAsync">
                     <option value="">No build</option>
                     @foreach (var b in _allBuilds.Where(b => BuildEdition.Matches(b, _edition)))
                     {
@@ -82,7 +83,7 @@
             }
 
             <label>Class
-                <select value="@_class" disabled="@_busy" @onchange="OnClassChangedAsync">
+                <select value="@_class" disabled="@Locked" @onchange="OnClassChangedAsync">
                     @foreach (var c in MulticlassRules.KnownClassesFor(_edition))
                     {
                         <option value="@c">@c</option>
@@ -97,7 +98,7 @@
                 }
                 else if (_species.Count > 0)
                 {
-                    <select value="@PickValue(_speciesName, _speciesSource)" disabled="@_busy" @onchange="OnSpeciesChangedAsync">
+                    <select value="@PickValue(_speciesName, _speciesSource)" disabled="@Locked" @onchange="OnSpeciesChangedAsync">
                         <option value="">Choose…</option>
                         @foreach (var o in _species)
                         {
@@ -108,13 +109,13 @@
                 else
                 {
                     <span class="muted">Not in the books on file: type your pick</span>
-                    <input type="text" value="@_speciesName" disabled="@_busy" @onchange="OnSpeciesChangedAsync" />
+                    <input type="text" value="@_speciesName" disabled="@Locked" @onchange="OnSpeciesChangedAsync" />
                 }
             </label>
             @if (_edition == DndVersion.Edition2014 && _subraceNames.Count > 0)
             {
                 <label>Subrace
-                    <select value="@_subrace" disabled="@_busy" @onchange="OnSubraceChangedAsync">
+                    <select value="@_subrace" disabled="@Locked" @onchange="OnSubraceChangedAsync">
                         <option value="">None</option>
                         @foreach (var s in _subraceNames)
                         {
@@ -131,7 +132,7 @@
                 }
                 else if (_backgrounds.Count > 0)
                 {
-                    <select value="@PickValue(_background, _backgroundSource)" disabled="@_busy" @onchange="OnBackgroundChangedAsync">
+                    <select value="@PickValue(_background, _backgroundSource)" disabled="@Locked" @onchange="OnBackgroundChangedAsync">
                         <option value="">Choose…</option>
                         @foreach (var o in _backgrounds)
                         {
@@ -142,12 +143,12 @@
                 else
                 {
                     <span class="muted">Not in the books on file: type your pick</span>
-                    <input type="text" value="@_background" disabled="@_busy" @onchange="OnBackgroundChangedAsync" />
+                    <input type="text" value="@_background" disabled="@Locked" @onchange="OnBackgroundChangedAsync" />
                 }
             </label>
 
             <label>Alignment
-                <select value="@_alignment" disabled="@_busy" required @onchange="e => _alignment = e.Value?.ToString() ?? string.Empty">
+                <select value="@_alignment" disabled="@Locked" required @onchange="e => _alignment = e.Value?.ToString() ?? string.Empty">
                     <option value="">Choose…</option>
                     @foreach (var a in DndMcpAICsharpFun.Domain.Alignments.All)
                     {
@@ -159,12 +160,12 @@
             @if (_edition == DndVersion.Edition2014)
             {
                 <label class="checkbox-label hero-create-check">
-                    <input type="checkbox" checked="@_custom" disabled="@_busy" @onchange="OnCustomChangedAsync" />
+                    <input type="checkbox" checked="@_custom" disabled="@Locked" @onchange="OnCustomChangedAsync" />
                     Custom origin (+2 and +1 on any scores)
                 </label>
             }
 
-            <fieldset class="hero-create-group" disabled="@_busy">
+            <fieldset class="hero-create-group" disabled="@Locked">
                 <legend>Ability scores</legend>
                 <label>Method
                     <select value="@_method" @onchange="OnMethodChangedAsync">
@@ -191,7 +192,7 @@
                 }
             </fieldset>
 
-            <fieldset class="hero-create-group" disabled="@_busy">
+            <fieldset class="hero-create-group" disabled="@Locked">
                 <legend>Origin ability increases</legend>
                 @if (UsesPickedIncreases)
                 {
@@ -249,7 +250,7 @@
             }
             @if (open.Count > 0)
             {
-                <fieldset class="hero-create-group" disabled="@_busy">
+                <fieldset class="hero-create-group" disabled="@Locked">
                     <legend>Also yours to choose</legend>
                     @foreach (var og in open)
                     {
@@ -297,7 +298,7 @@
                 <p class="error" role="alert">@_error</p>
             }
             <div class="hero-create-actions">
-                <button type="button" class="btn btn--primary" disabled="@(_busy || _planning || _listsLoading || _detailsLoading || _alignment.Length == 0 || unmet.Count > 0)" @onclick="CreateClickAsync">Create hero</button>
+                <button type="button" class="btn btn--primary" disabled="@(Locked || _planning || _listsLoading || _detailsLoading || _alignment.Length == 0 || unmet.Count > 0)" @onclick="CreateClickAsync">Create hero</button>
                 <a class="btn btn--ghost" href="@(_campaignId is long cid ? $"/campaigns/{cid}" : "/heroes")">Cancel</a>
             </div>
         </div>
@@ -313,7 +314,7 @@
             }
             @if (_plan is not null)
             {
-                <LevelStepPanel Plan="_plan" Answers="_choices" Disabled="@(_busy || _planning)" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
+                <LevelStepPanel Plan="_plan" Answers="_choices" Disabled="@(Locked || _planning)" OnChanged="OnChoiceChangedAsync" @key="_planVersion" />
             }
         </div>
     </div>
@@ -321,7 +322,7 @@
 
 @if (_confirmDiffs is not null)
 {
-    <BuildConfirmDialog Differences="_confirmDiffs" CanUseBuild="BuildPrefill.CanApply(_plan, _confirmDiffs)" Disabled="@_busy"
+    <BuildConfirmDialog Differences="_confirmDiffs" CanUseBuild="BuildPrefill.CanApply(_plan, _confirmDiffs)" Disabled="@Locked"
                         OnKeep="KeepMyChoiceAsync" OnUseBuild="UseBuildPickAsync" />
 }
 
@@ -332,7 +333,9 @@
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private long _userId;
-    private bool _busy;
+    private readonly UiAction _create = new();
+    private bool _created;
+    private bool Locked => _create.Busy || _created;
     private bool _planning = true;
     private bool _listsLoading = true;
     private string? _error;
@@ -967,7 +970,7 @@
 
     private async Task KeepMyChoiceAsync()
     {
-        if (_busy) return;
+        if (Locked) return;
         _confirmDiffs = null;
         await CreateAsync(skipConfirm: true);
     }
@@ -975,7 +978,7 @@
     // Takes the build's pick for every difference and stays on the page.
     private async Task UseBuildPickAsync()
     {
-        if (_busy) return;
+        if (Locked) return;
         var diffs = _confirmDiffs ?? [];
         _confirmDiffs = null;
         if (diffs.FirstOrDefault(d => d.Kind == PickKind.Class) is { } classDiff
@@ -1022,7 +1025,7 @@
 
     private async Task CreateAsync(bool skipConfirm)
     {
-        if (_busy) return;
+        if (Locked) return;
         _error = null;
         if (!UsesPickedIncreases && _chooseCount > 0
             && (_picks.Any(p => p.Length == 0) || _picks.Distinct().Count() != _picks.Length))
@@ -1035,8 +1038,7 @@
             _confirmDiffs = diffs;
             return;
         }
-        _busy = true;
-        try
+        var saved = await _create.RunAsync(async () =>
         {
             var extra = new Dictionary<string, string>();
             var open = OpenGrants();
@@ -1053,21 +1055,12 @@
                 string.IsNullOrWhiteSpace(_subrace) ? null : _subrace, extra, _alignment, _build?.Id,
                 _speciesSource, _backgroundSource);
             var result = await Creation.CreateAsync(_userId, input, default);
-            if (result.HeroId is long id)
-            {
-                Nav.NavigateTo(await DestinationAsync(id));
-                return;
-            }
-            _error = result.Error ?? "The hero couldn't be created.";
-        }
-        catch (Exception ex)
-        {
-            Log.LogError(ex, "Creating a practice hero failed");
-            _error = LookOnlyText.For(ex, "The hero couldn't be created. Nothing was saved. Try again.");
-        }
-        finally
-        {
-            _busy = false;
-        }
+            if (result.HeroId is not long id) return result.Error ?? "The hero couldn't be created.";
+            _created = true; // the page is leaving: a press before it is gone must not make a second hero
+            Nav.NavigateTo(await DestinationAsync(id));
+            return null;
+        }, new UiActionOptions("The hero couldn't be created. Nothing was saved. Try again.",
+            ex => Log.LogError(ex, "Creating a practice hero failed")));
+        if (!saved) _error = _create.Message;
     }
 }

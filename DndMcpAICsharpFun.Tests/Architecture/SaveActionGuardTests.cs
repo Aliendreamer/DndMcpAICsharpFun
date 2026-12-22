@@ -11,7 +11,6 @@ public sealed class SaveActionGuardTests
     private static readonly Dictionary<string, int> Listed = new(StringComparer.Ordinal)
     {
         ["Components/LevelUpWizard.razor"] = 5,
-        ["Pages/HeroCreate.razor"] = 1,
     };
 
     [Fact]
