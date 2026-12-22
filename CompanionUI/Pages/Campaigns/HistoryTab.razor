@@ -22,8 +22,10 @@
         @if (Form.Open)
         {
             <div class="add-history-form">
-                <input @bind="Form.Title" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@HistoryRepository.TitleMax" />
-                <input type="date" @bind="Form.Date" aria-label="Session date" />
+                <div class="history-fields">
+                    <input @bind="Form.Title" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@HistoryRepository.TitleMax" />
+                    <input type="date" @bind="Form.Date" aria-label="Session date" />
+                </div>
                 <textarea @bind="Form.Body" @bind:event="oninput" placeholder="What happened..." aria-label="What happened" rows="6" maxlength="@HistoryRepository.BodyMax"></textarea>
                 <div class="history-actions">
                     <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="AddAsync">Save</button>
@@ -43,8 +45,10 @@
             <div class="history-card" @key="entry.Id">
                 @if (_editingId == entry.Id)
                 {
-                    <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@HistoryRepository.TitleMax" />
-                    <input type="date" @bind="_editDate" aria-label="Session date" />
+                    <div class="history-fields">
+                        <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@HistoryRepository.TitleMax" />
+                        <input type="date" @bind="_editDate" aria-label="Session date" />
+                    </div>
                     <textarea @bind="_editBody" @bind:event="oninput" aria-label="What happened" rows="6" maxlength="@HistoryRepository.BodyMax"></textarea>
                     <div class="history-actions">
                         <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="() => SaveEditAsync(entry.Id)">Save</button>
