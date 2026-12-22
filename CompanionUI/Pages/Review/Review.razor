@@ -4,6 +4,7 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 <SignedOutGuard />
 @using System.Text.Json
+@using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.CompanionUI.Pages.Admin
 @using Microsoft.AspNetCore.Authorization
 @using DndMcpAICsharpFun.Domain.Entities
@@ -13,6 +14,7 @@
 @attribute [Authorize(Policy = AuthPolicies.Admin)]
 @inject EntityReviewService ReviewSvc
 @inject DndMcpAICsharpFun.Features.Ingestion.EntityExtraction.EntitySchemaProvider SchemaProvider
+@inject ILogger<Review> Log
 
 <PageTitle>Review</PageTitle>
 
@@ -87,8 +89,8 @@
             }
             else
             {
-                <div class="card review-entity @(_busy ? "is-busy" : "")">
-                    @if (_busy)
+                <div class="card review-entity @(_act.Busy ? "is-busy" : "")">
+                    @if (_act.Busy)
                     {
                         <div class="review-busy" role="status"><span class="spinner"></span>@_busyLabel</div>
                     }
@@ -144,12 +146,12 @@
                     <div class="review-actions">
                         <input type="text" placeholder="Reason (required)" aria-label="Reason"
                                @bind="_reason" />
-                        <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="SaveAsync">@(_busy ? "Working…" : "Save override")</button>
+                        <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="SaveAsync">@(_act.Busy ? "Working…" : "Save override")</button>
                         @if (_entity.Disposition != EntityDisposition.Accepted || _entity.NeedsReview)
                         {
-                            <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="ApproveAsync">@(_busy ? "Working…" : "Approve")</button>
-                            <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="DeclineAsync"
-                                    title="Junk (art caption, duplicate fragment...): drop it from review and from the chat">@(_busy ? "Working…" : "Decline")</button>
+                            <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="ApproveAsync">@(_act.Busy ? "Working…" : "Approve")</button>
+                            <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="DeclineAsync"
+                                    title="Junk (art caption, duplicate fragment...): drop it from review and from the chat">@(_act.Busy ? "Working…" : "Decline")</button>
                         }
                     </div>
                 </div>
@@ -253,9 +255,9 @@
     }
 
     private string _reason = "";
+    private readonly UiAction _act = new();
+    // The success line of the last action; its failure is in _act.
     private string? _message;
-    private string? _error;
-    private bool _busy;
     private string _busyLabel = "Working…";
     private bool _imageLoading;
 
@@ -345,7 +347,8 @@
 
     private async Task SelectAsync(string id)
     {
-        _message = _error = null;
+        _message = null;
+        _act.Clear();
         _reason = "";
         _selectedId = id;
         var selection = ++_selection;
@@ -482,7 +485,7 @@
 
     private async Task ApproveAsync()
     {
-        if (_entity is null || _busy) return;
+        if (_entity is null || _act.Busy) return;
         var approvedId = _entity.Id;
         var approvedName = _entity.Name;
         var index = _items?.ToList().FindIndex(i => i.Id == approvedId) ?? -1;
@@ -496,7 +499,7 @@
                 ? null
                 : "Approval saved, but unresolved override problems still block acceptance - remove or fix those overrides.";
         });
-        if (!accepted || _error is not null) return;
+        if (!accepted || _act.Failed) return;
 
         ShowToast($"Approved {approvedName}");
         await MoveOnAsync(approvedId, index);
@@ -504,13 +507,13 @@
 
     private async Task DeclineAsync()
     {
-        if (_entity is null || _busy) return;
+        if (_entity is null || _act.Busy) return;
         var declinedId = _entity.Id;
         var declinedName = _entity.Name;
         var index = _items?.ToList().FindIndex(i => i.Id == declinedId) ?? -1;
         _busyLabel = "Declining…";
         await RunAsync(() => ReviewSvc.DeclineAsync(declinedId, _reason, default));
-        if (_error is not null) return;
+        if (_act.Failed) return;
 
         ShowToast($"Declined {declinedName}");
         await MoveOnAsync(declinedId, index);
@@ -609,31 +612,28 @@
 
     private async Task RunAsync(Func<Task> action)
     {
-        if (_entity is null || _busy) return;
-        _busy = true;
-        _message = _error = null;
-        try
+        if (_entity is null || _act.Busy) return;
+        _message = null;
+        var entityId = _entity.Id;
+        await _act.RunAsync(async () =>
         {
             await action();
             _reason = "";
             await LoadEntityAsync();
             UpdateListItem();
-        }
-        catch (ArgumentException ex)
-        {
-            _error = ex.Message;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _error = $"Failed: {ex.Message}";
-        }
-        finally
-        {
-            _busy = false;
-        }
-        if (_error is not null) ShowToast(_error, error: true);
+            return null;
+        }, ActionOptions(entityId));
+        if (_act.Failed) ShowToast(_act.Message!, error: true);
         else if (_message is not null) ShowToast(_message);
     }
+
+    // An ArgumentException is a rule of the form ("Nothing changed."): shown as it is and not logged.
+    private UiActionOptions ActionOptions(string entityId) => new(
+        ex => ex is ArgumentException ? ex.Message : $"Failed: {ex.Message}",
+        ex =>
+        {
+            if (ex is not ArgumentException) Log.LogWarning(ex, "A review change to {EntityId} failed", entityId);
+        });
 
     private static readonly HashSet<string> PlainTextKeys = ["name", "canonicalText"];
 

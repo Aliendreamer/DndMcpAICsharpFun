@@ -26,7 +26,6 @@ public sealed class SaveActionGuardTests
         ["Pages/Campaigns/HistoryTab.razor"] = 4,
         ["Pages/HeroCreate.razor"] = 1,
         ["Pages/McpAccess.razor"] = 1,
-        ["Pages/Review/Review.razor"] = 1,
     };
 
     [Fact]

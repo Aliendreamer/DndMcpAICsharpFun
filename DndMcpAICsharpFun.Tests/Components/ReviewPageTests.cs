@@ -15,9 +15,11 @@ using DndMcpAICsharpFun.Features.Ingestion.EntityExtraction;
 using DndMcpAICsharpFun.Features.Ingestion.Programmatic;
 using DndMcpAICsharpFun.Features.Ingestion.Tracking;
 using DndMcpAICsharpFun.Infrastructure.Ingestion;
+using DndMcpAICsharpFun.Tests.Combat.Live;
 
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DndMcpAICsharpFun.Tests.Components;
@@ -35,6 +37,9 @@ public sealed class ReviewPageTests : IDisposable
     private readonly List<TaskCompletionSource<byte[]>> _held = [];
 
     private bool _hold;
+
+    private readonly CanonicalBookLocks _locks = new();
+    private readonly CapturingLogs _logs = new();
 
     public void Dispose()
     {
@@ -74,7 +79,8 @@ public sealed class ReviewPageTests : IDisposable
         _ctx.AddAuthorization().SetAuthorized("admin");
         _ctx.Services.AddSingleton(new EntityReviewService(
             new CanonicalJsonLoader(), new CanonicalJsonWriter(), new OverridesStore(entities), new ReviewReindexQueue(), _client, tracker,
-            entities, Options.Create(new IngestionOptions { BooksPath = "/books" }), new CanonicalBookLocks(), TimeProvider.System));
+            entities, Options.Create(new IngestionOptions { BooksPath = "/books" }), _locks, TimeProvider.System));
+        _ctx.Services.AddLogging(b => b.AddProvider(_logs));
         _ctx.Services.AddSingleton(new EntitySchemaProvider(
             Options.Create(new EntityExtractionOptions { SchemasDirectory = _dir }), NullLogger<EntitySchemaProvider>.Instance));
 
@@ -85,6 +91,61 @@ public sealed class ReviewPageTests : IDisposable
 
     private static AngleSharp.Dom.IElement Item(IRenderedComponent<Review> cut, string name) =>
         cut.FindAll("button.review-item").Single(b => b.QuerySelector(".review-item-name")!.TextContent == name);
+
+    private static AngleSharp.Dom.IElement SaveButton(IRenderedComponent<Review> cut) =>
+        cut.Find(".review-actions button.btn--primary");
+
+    private static void TypeNameAndReason(IRenderedComponent<Review> cut)
+    {
+        cut.Find("textarea#f-name").Change("Goblin Chief");
+        cut.Find(".review-actions input").Change("typo");
+    }
+
+    [Fact]
+    public async Task A_second_save_while_the_first_runs_is_ignored()
+    {
+        var cut = await RenderAsync();
+        TypeNameAndReason(cut);
+        Task first, second;
+        using (await _locks.AcquireAsync(Slug, CancellationToken.None))
+        {
+            first = SaveButton(cut).ClickAsync(new());
+            cut.WaitForAssertion(() => SaveButton(cut).HasAttribute("disabled").Should().BeTrue(), TimeSpan.FromSeconds(10));
+            second = SaveButton(cut).ClickAsync(new());
+        }
+        await Task.WhenAll(first, second);
+
+        cut.WaitForAssertion(() => cut.Find(".toast").TextContent.Should().Be("Saved 1 override(s)."), TimeSpan.FromSeconds(10));
+        cut.Find(".toast").GetAttribute("role").Should().Be("status");
+        SaveButton(cut).HasAttribute("disabled").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_save_with_nothing_changed_says_so_and_is_not_logged()
+    {
+        var cut = await RenderAsync();
+
+        await SaveButton(cut).ClickAsync(new());
+
+        var toast = cut.Find(".toast--error");
+        toast.TextContent.Should().Be("Nothing changed.");
+        toast.GetAttribute("role").Should().Be("alert");
+        _logs.Items.Should().NotContain(l => l.Level >= LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task An_unexpected_failure_is_shown_and_logged_without_the_typed_text()
+    {
+        var cut = await RenderAsync();
+        TypeNameAndReason(cut);
+        File.Delete(Path.Combine(_dir, Slug + ".json"));
+
+        await SaveButton(cut).ClickAsync(new());
+
+        cut.Find(".toast--error").TextContent.Should().StartWith("Failed: ");
+        var logged = _logs.Items.Should().ContainSingle(l => l.Level == LogLevel.Warning).Subject.Message;
+        logged.Should().Contain($"{Slug}.monster.goblin").And.NotContain("Goblin Chief").And.NotContain("typo");
+    }
 
     [Fact]
     public async Task A_late_page_image_of_the_entry_left_behind_is_dropped()
