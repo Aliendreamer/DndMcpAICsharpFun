@@ -56,6 +56,7 @@ public sealed class CampaignsListPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = _ctx.Render<CampaignsPage>();
         cut.WaitForAssertion(() => cut.Find(".campaigns-body p.muted").TextContent.Should().Contain("No campaigns yet"), Wait);
         cut.Find("button:contains('New Campaign')").Click();
+        cut.WaitForAssertion(() => cut.Find(".create-form"), Wait);
         return cut;
     }
 
@@ -102,7 +103,9 @@ public sealed class CampaignsListPageTests(PostgresFixture pg) : IAsyncLifetime
 
         cut.WaitForAssertion(() => Error(cut).Should().Be("Name is required."), Wait);
         cut.Find(".create-form button:contains('Cancel')").Click();
+        cut.WaitForAssertion(() => cut.FindAll(".create-form").Should().BeEmpty(), Wait);
         cut.Find("button:contains('New Campaign')").Click();
+        cut.WaitForAssertion(() => cut.Find(".create-form"), Wait);
         cut.FindAll(".create-form p.error").Should().BeEmpty();
     }
 

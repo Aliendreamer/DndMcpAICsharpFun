@@ -61,6 +61,7 @@ public sealed class BastionsPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = _ctx.Render<BastionsPage>();
         cut.WaitForAssertion(() => cut.Find(".heroes-page").TextContent.Should().Contain("No Bastions yet."), Wait);
         cut.Find("button:contains('New Bastion')").Click();
+        cut.WaitForAssertion(() => cut.Find(".save-prompt"), Wait);
         return cut;
     }
 
@@ -108,7 +109,9 @@ public sealed class BastionsPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => Error(cut).Should().Be(BastionService.ValidateName("")), Wait);
         Create(cut).HasAttribute("disabled").Should().BeFalse();
         cut.Find(".save-prompt .btn--ghost").Click();
+        cut.WaitForAssertion(() => cut.FindAll(".save-prompt").Should().BeEmpty(), Wait);
         cut.Find("button:contains('New Bastion')").Click();
+        cut.WaitForAssertion(() => cut.Find(".save-prompt"), Wait);
         cut.FindAll(".save-prompt p.error").Should().BeEmpty();
     }
 

@@ -126,6 +126,7 @@ public sealed class AdminEvalPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render();
         _status.Active = false;
         Button(cut, "Start run").Click();
+        cut.WaitForAssertion(() => Button(cut, "Start"), Wait);
 
         Button(cut, "Start").Click();
 
@@ -141,6 +142,7 @@ public sealed class AdminEvalPageTests(PostgresFixture pg) : IAsyncLifetime
     {
         var cut = Render();
         Button(cut, "Start run").Click();
+        cut.WaitForAssertion(() => Button(cut, "Start"), Wait);
         _db.Fail();
 
         Button(cut, "Start").Click();

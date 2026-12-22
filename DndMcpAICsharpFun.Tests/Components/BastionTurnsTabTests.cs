@@ -171,6 +171,7 @@ public sealed class BastionTurnsTabTests(PostgresFixture pg) : IAsyncLifetime
         using var _ = pg.Session.RunAsUser(_world.User);
         var cut = await RenderAsync();
         Button(cut, "Maintain").Click();
+        cut.WaitForAssertion(() => cut.Find("input[type=checkbox]"), Wait);
         cut.Find("input[type=checkbox]").Change(false);
         Button(cut, "Take turn").Click();
         cut.WaitForAssertion(() => Errors(cut).Should().Equal("The event roll must be a number from 1 to 100."), Wait);

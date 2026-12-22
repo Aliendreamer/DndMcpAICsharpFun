@@ -185,6 +185,7 @@ public sealed class BastionDetailPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.Render(p => p.Add(c => c.Id, _world.Bastion));
         cut.WaitForAssertion(() => Button(cut, "Delete Bastion"), Wait);
         Button(cut, "Delete Bastion").Click();
+        cut.WaitForAssertion(() => cut.Find(".hero-delete-confirm"), Wait);
 
         await PressTwiceAsync(cut, () => cut.Find(".hero-delete-confirm .btn--danger"));
 
@@ -200,6 +201,7 @@ public sealed class BastionDetailPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.Render(p => p.Add(c => c.Id, _world.Bastion));
         cut.WaitForAssertion(() => Button(cut, "Delete Bastion"), Wait);
         Button(cut, "Delete Bastion").Click();
+        cut.WaitForAssertion(() => cut.Find(".hero-delete-confirm"), Wait);
         _db.Fail();
 
         cut.Find(".hero-delete-confirm .btn--danger").Click();

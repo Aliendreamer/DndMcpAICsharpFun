@@ -69,6 +69,14 @@ public sealed class AdminUsersPageTests(PostgresFixture pg) : IAsyncLifetime
 
     private static string Toast(IRenderedComponent<AdminUsers> cut) => cut.Find(".toast").TextContent;
 
+    private static void FillNewUser(IRenderedComponent<AdminUsers> cut)
+    {
+        cut.Find(".admin-toolbar button").Click();
+        cut.WaitForAssertion(() => cut.FindAll(".admin-form input").Should().HaveCount(2), Wait);
+        cut.FindAll(".admin-form input")[0].Input("bob");
+        cut.FindAll(".admin-form input")[1].Input("b@x.test");
+    }
+
     [Fact]
     public async Task A_second_press_of_a_row_action_runs_it_once_and_unlocks()
     {
@@ -117,9 +125,7 @@ public sealed class AdminUsersPageTests(PostgresFixture pg) : IAsyncLifetime
         var gate = new TaskCompletionSource<string>();
         _kc.CreateUserAsync("bob", "b@x.test", Arg.Any<CancellationToken>()).Returns(gate.Task);
         var cut = Render();
-        cut.Find(".admin-toolbar button").Click();
-        cut.FindAll(".admin-form input")[0].Input("bob");
-        cut.FindAll(".admin-form input")[1].Input("b@x.test");
+        FillNewUser(cut);
         AngleSharp.Dom.IElement Create() => cut.Find(".admin-form .btn--primary");
 
         Create().Click();
@@ -138,9 +144,7 @@ public sealed class AdminUsersPageTests(PostgresFixture pg) : IAsyncLifetime
     {
         _kc.CreateUserAsync("bob", "b@x.test", Arg.Any<CancellationToken>()).ThrowsAsync(new KeycloakAdminException("down"));
         var cut = Render();
-        cut.Find(".admin-toolbar button").Click();
-        cut.FindAll(".admin-form input")[0].Input("bob");
-        cut.FindAll(".admin-form input")[1].Input("b@x.test");
+        FillNewUser(cut);
 
         cut.Find(".admin-form .btn--primary").Click();
 
