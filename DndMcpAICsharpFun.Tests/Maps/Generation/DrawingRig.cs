@@ -218,7 +218,7 @@ internal sealed class DrawingRig : IDisposable
         new OllamaModels(_services.GetRequiredService<IHttpClientFactory>(), _services.GetRequiredService<TimeProvider>()),
         _services.GetRequiredService<MapImages>(),
         () => EvalRunning,
-        _services.GetRequiredService<IOptions<MapGenerationOptions>>(),
+        _services.GetRequiredService<IOptions<MapOptions>>(),
         _services.GetRequiredService<TimeProvider>(),
         _services.GetRequiredService<ILogger<MapGenerator>>());
 

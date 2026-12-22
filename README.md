@@ -261,7 +261,9 @@ The person who creates a campaign is its **Owner (DM)**. On the campaign's **Mem
 
 The **Maps** button on a campaign opens its maps. The Owner and Co-DMs upload pictures (PNG, JPEG or WebP, up to 10 MB each, at most 100 maps in a campaign), rename and delete them. A new map is hidden. **Players** shows it to everyone who can open the campaign; until then only the Owner and Co-DMs can see it, not even an admin. **On table** puts one map on the **Map** tab of the Game table, where everyone at the table sees it, and also shows it to players. A new map there marks the Map tab and never switches the tab you have open.
 
-The app saves its own copy of each picture as WebP, without hidden data such as where a photo was taken. Pictures are kept in SeaweedFS (part of the devinfra stack; section `MapStorage` in appsettings), not in the database. Without it the rest of the app works and the Maps page says that maps are not available.
+The DM can also have a map drawn: describe it, pick type, place, light and shape, and press **Create**. The drawn map is saved only with **Keep**; **Try again** draws another one from the same choices. This needs the image server of the devinfra stack (`devinfra up image`; `MapGeneration:BaseUrl` in appsettings) and the graphics card: the chat model is unloaded, and chat answers wait until the map is done, usually about a minute. Drawn maps are good for atmosphere; for exact rooms and distances, upload a map.
+
+The app saves its own copy of each picture as WebP, without hidden data such as where a photo was taken. Pictures are kept in SeaweedFS (part of the devinfra stack; section `MapGeneration` in appsettings), not in the database. Without it the rest of the app works and the Maps page says that maps are not available.
 
 ### Live updates
 

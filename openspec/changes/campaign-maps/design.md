@@ -50,7 +50,7 @@ gives the card back to chat.
 13. **One drawing at a time in the whole app.** A second one is refused with a sentence, and so is one during an eval run, whose results it would change.
 14. **The finished picture stays in memory** of the open page until Keep, Try again or Discard. Keep takes the same path as an upload. Leaving the page
     stops the drawing (`POST /interrupt`) and forgets the picture.
-15. **Config:** `MapStorage` (`ServiceUrl`, `Bucket`, `AccessKey`, `SecretKey`) and `MapGeneration` (`BaseUrl`, `TimeoutSeconds`) in appsettings. An empty
+15. **Config:** one object, `MapGeneration` (`ServiceUrl`, `Bucket`, `AccessKey`, `SecretKey`, `BaseUrl`, `TimeoutSeconds`), in appsettings (owner's choice). An empty
     `BaseUrl` hides the prompt. If storage is empty or down, the page says maps are not available and the rest of the app works.
 16. **Game table.** The main area holds Fight and Map. Wide: two tabs above it, beside the unchanged tools. At 820 px or narrower: one row of tabs
     with Map after Fight. A map put on the table marks the Map tab and never switches anyone's tab, so a half-typed number is not lost. The picture fits

@@ -11,12 +11,12 @@ using Microsoft.Extensions.Options;
 namespace DndMcpAICsharpFun.Features.Maps;
 
 /// <summary>Map pictures in an S3-compatible store (SeaweedFS), as <c>{campaignId}/{imageKey}/full.webp</c> and <c>thumb.webp</c>.</summary>
-public sealed partial class S3MapImageStore(IOptions<MapStorageOptions> options, ILogger<S3MapImageStore> log)
+public sealed partial class S3MapImageStore(IOptions<MapOptions> options, ILogger<S3MapImageStore> log)
     : IMapImageStore, IDisposable
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
 
-    private readonly MapStorageOptions _options = options.Value;
+    private readonly MapOptions _options = options.Value;
     private readonly Lock _making = new();
     private AmazonS3Client? _client;
 

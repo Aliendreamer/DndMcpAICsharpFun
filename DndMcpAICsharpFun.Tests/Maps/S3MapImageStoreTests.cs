@@ -101,7 +101,7 @@ public sealed class S3MapImageStoreTests(SeaweedFsFixture seaweed) : IClassFixtu
 
     private static S3MapImageStore Store(string url, string bucket, string secret = SeaweedFsFixture.StoreSecret) =>
         new(
-            Options.Create(new MapStorageOptions
+            Options.Create(new MapOptions
             {
                 ServiceUrl = url, Bucket = bucket, AccessKey = SeaweedFsFixture.StoreKey, SecretKey = secret,
             }),
@@ -237,21 +237,21 @@ public sealed class S3MapImageStoreTests(SeaweedFsFixture seaweed) : IClassFixtu
     }
 
     [Fact]
-    public void The_settings_come_from_the_MapStorage_section()
+    public void The_settings_come_from_the_MapGeneration_section()
     {
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["MapStorage:ServiceUrl"] = "http://store:8333",
-                ["MapStorage:Bucket"] = "dnd-maps",
-                ["MapStorage:AccessKey"] = "a",
-                ["MapStorage:SecretKey"] = "s",
+                ["MapGeneration:ServiceUrl"] = "http://store:8333",
+                ["MapGeneration:Bucket"] = "dnd-maps",
+                ["MapGeneration:AccessKey"] = "a",
+                ["MapGeneration:SecretKey"] = "s",
             })
             .Build();
         using var services = new ServiceCollection().AddLogging().AddDndMaps(config).BuildServiceProvider();
 
         services.GetRequiredService<IMapImageStore>().IsConfigured.Should().BeTrue();
-        services.GetRequiredService<IOptions<MapStorageOptions>>().Value.Bucket.Should().Be("dnd-maps");
+        services.GetRequiredService<IOptions<MapOptions>>().Value.Bucket.Should().Be("dnd-maps");
     }
 
     private static async Task ShouldBeUnavailableAsync(IMapImageStore store)

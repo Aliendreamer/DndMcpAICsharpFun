@@ -23,7 +23,7 @@ public interface IMapGenerator
 /// </summary>
 public sealed partial class MapGenerator(
     IMapService maps, ComfyUiClient comfy, GpuTurn turn, IOllamaModels ollama, MapImages images, Func<bool> evalRunning,
-    IOptions<MapGenerationOptions> options, TimeProvider time, ILogger<MapGenerator> log) : IMapGenerator
+    IOptions<MapOptions> options, TimeProvider time, ILogger<MapGenerator> log) : IMapGenerator
 {
     public const string NoDescription = "Describe the map first.";
     public const string DescriptionTooLong = "Keep the description to 500 characters.";
@@ -40,7 +40,7 @@ public sealed partial class MapGenerator(
 
     private readonly SemaphoreSlim _oneDrawing = new(1, 1);
 
-    public bool Configured => options.Value.Server is not null;
+    public bool Configured => options.Value.ImageServer is not null;
 
     public async Task<MapDrawing> DrawAsync(long userId, long campaignId, MapRequest request, CancellationToken ct)
     {
