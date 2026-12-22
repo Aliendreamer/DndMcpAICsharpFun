@@ -19,13 +19,22 @@ public sealed class MapPromptTests
     [InlineData(MapKind.Outdoors, "Outdoor map", "")]
     [InlineData(MapKind.Town, "Town map", "Medieval town with wooden carts and market stalls. ")]
     [InlineData(MapKind.Region, "Region map", "")]
-    [InlineData(MapKind.Ship, "Ship deck plan", "Plan of the open deck, masts seen from above, sails furled. ")]
     public void Each_kind_has_its_label_and_addition(MapKind kind, string label, string addition)
     {
         var prompt = MapPrompt.Build(new("A broken altar", kind, MapPlace.Underground, MapLight.Torchlight, MapShape.Square));
 
         prompt.Should().Be($"{Start} {label}. A broken altar. Underground. Torchlight. {addition}{End}");
         kind.Label().Should().Be(label);
+    }
+
+    [Fact]
+    public void A_ship_is_described_as_a_room_without_a_roof_so_no_sails_hide_the_deck()
+    {
+        var prompt = MapPrompt.Build(new("Two cannons", MapKind.Ship, MapPlace.OpenSea, MapLight.Daylight, MapShape.Tall));
+
+        prompt.Should().Be($"{Start} Floor plan of a long wooden boat-shaped room without a roof: plank floor, railing along "
+            + $"the edge, round wooden posts, dark water all around. Two cannons. Open sea. Daylight. {End}");
+        MapKind.Ship.Label().Should().Be("Ship deck plan");
     }
 
     [Theory]
