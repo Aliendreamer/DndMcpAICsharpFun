@@ -115,7 +115,7 @@ else
                             }
                             else
                             {
-                                <select @bind="_addHeroId">
+                                <select @bind="_addHeroId" aria-label="Your hero">
                                     <option value="0">Pick one of your heroes</option>
                                     @foreach (var h in _model.PracticeHeroes)
                                     {
@@ -190,7 +190,7 @@ else
                         }
                         else
                         {
-                            <select @bind="_attachId">
+                            <select @bind="_attachId" aria-label="Bastion to add">
                                 <option value="0">Pick a Bastion</option>
                                 @foreach (var a in _attachable)
                                 {
@@ -202,8 +202,8 @@ else
                     </div>
                     <div class="entity-card add-card">
                         <span class="entity-card-name">New Bastion for this campaign</span>
-                        <input @bind="_newBastionName" @bind:event="oninput" placeholder="Bastion name" maxlength="@DndMcpAICsharpFun.Features.Bastions.BastionService.MaxNameLength" />
-                        <span class="card-actions"><button type="button" class="btn btn--primary" @onclick="CreateBastionAsync">Create</button></span>
+                        <input @bind="_newBastionName" @bind:event="oninput" placeholder="Bastion name" aria-label="Bastion name" maxlength="@DndMcpAICsharpFun.Features.Bastions.BastionService.MaxNameLength" />
+                        <span class="card-actions"><button type="button" class="btn btn--primary" disabled="@_busy" @onclick="CreateBastionAsync">Create</button></span>
                     </div>
                     }
                 </div>
@@ -223,8 +223,8 @@ else
                 <div class="note-card" @key="note.Id">
                     @if (_editingNoteId == note.Id)
                     {
-                        <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" maxlength="@NoteRepository.TitleMax" />
-                        <textarea @bind="_editContent" @bind:event="oninput" placeholder="Write a note..." rows="3" maxlength="@NoteRepository.ContentMax"></textarea>
+                        <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@NoteRepository.TitleMax" />
+                        <textarea @bind="_editContent" @bind:event="oninput" placeholder="Write a note..." aria-label="Note" rows="3" maxlength="@NoteRepository.ContentMax"></textarea>
                         @if (!string.IsNullOrEmpty(_editNoteError))
                         {
                             <p class="error">@_editNoteError</p>
@@ -258,13 +258,13 @@ else
         @if (_showAddNote && _model.CanWriteNotes)
         {
             <div class="add-note-form">
-                <input @bind="_noteTitle" placeholder="Title" maxlength="@NoteRepository.TitleMax" />
-                <textarea @bind="_noteContent" placeholder="Write a note..." rows="3" maxlength="@NoteRepository.ContentMax"></textarea>
+                <input @bind="_noteTitle" placeholder="Title" aria-label="Title" maxlength="@NoteRepository.TitleMax" />
+                <textarea @bind="_noteContent" placeholder="Write a note..." aria-label="Note" rows="3" maxlength="@NoteRepository.ContentMax"></textarea>
                 @if (!string.IsNullOrEmpty(_addNoteError))
                 {
                     <p class="error">@_addNoteError</p>
                 }
-                <button @onclick="AddNoteAsync">Save</button>
+                <button disabled="@_busy" @onclick="AddNoteAsync">Save</button>
                 <button @onclick="CancelAddNote">Cancel</button>
             </div>
         }
@@ -280,18 +280,18 @@ else
             @if (_model.CanManageMembers)
             {
                 <div class="invite-form">
-                    <input type="email" @bind="_inviteEmail" placeholder="Email of an existing account" />
-                    <select @bind="_inviteRole">
+                    <input type="email" @bind="_inviteEmail" placeholder="Email of an existing account" aria-label="Email of the person to invite" />
+                    <select @bind="_inviteRole" aria-label="Role to invite as">
                         @foreach (var r in CampaignDetailModel.InviteRoles)
                         {
                             <option value="@r">@CampaignDetailModel.RoleLabel(r)</option>
                         }
                     </select>
-                    <button type="button" class="btn btn--primary" @onclick="InviteAsync">Invite</button>
+                    <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="InviteAsync">Invite</button>
                 </div>
                 @if (_model.IsPublic)
                 {
-                    <p class="muted">This campaign is public: everyone signed in can see its party and shared notes.</p>
+                    <p class="muted">@CampaignsPageModel.PublicWarning</p>
                 }
             }
             <ul class="member-list">
@@ -306,7 +306,7 @@ else
                         }
                         @if (_model.CanManageMembers && m.Role != CampaignRole.Owner)
                         {
-                            <select value="@m.Role" @onchange="e => ChangeRoleAsync(m.UserId, e)">
+                            <select @key="_roleRevision" value="@m.Role" aria-label="Role of @m.Username" @onchange="e => ChangeRoleAsync(m.UserId, e)">
                                 @foreach (var r in CampaignDetailModel.InviteRoles)
                                 {
                                     <option value="@r">@CampaignDetailModel.RoleLabel(r)</option>
@@ -349,7 +349,7 @@ else
 
             @if (!string.IsNullOrEmpty(_booksError))
             {
-                <p class="error">@_booksError</p>
+                <p class="error" role="alert">@_booksError</p>
             }
 
             <div class="book-select">
@@ -382,7 +382,7 @@ else
 
             <label class="checkbox-label">
                 <input type="checkbox" @key="_model.PublicRevision" checked="@_model.IsPublic" @onchange="OnPublicChangedAsync" />
-                Public campaign (everyone signed in can see its party and shared notes)
+                Public campaign (everyone signed in can see its @CampaignDetailModel.PublicShows)
             </label>
             @if (_model.PublicConfirming)
             {
@@ -423,6 +423,8 @@ else
     private bool _showAddHero;
     private int _bastionsRevision;
     private int _settingsRevision;
+    private int _roleRevision;
+    private bool _busy; // a row is being created: a second click adds nothing
 
     private List<DndMcpAICsharpFun.Features.Bastions.BastionSummary> _bastions = [];
     private List<DndMcpAICsharpFun.Features.Bastions.AttachableBastion> _attachable = [];
@@ -592,8 +594,14 @@ else
 
     private Task OnUsesBastionsChangedAsync(ChangeEventArgs e) => _model!.GuardAsync("set Bastions", async () =>
     {
-        await _model!.SetUsesBastionsAsync(e.Value is true, CancellationToken.None);
-        _bastionsRevision++;
+        try
+        {
+            await _model!.SetUsesBastionsAsync(e.Value is true, CancellationToken.None);
+        }
+        finally
+        {
+            _bastionsRevision++; // the box is drawn from the campaign again, saved or not
+        }
         await LoadCampaignAsync();
         await LoadBastionsAsync();
     });
@@ -627,7 +635,21 @@ else
         await LoadBastionsAsync();
     });
 
-    private Task CreateBastionAsync() => _model!.GuardAsync("create Bastion", async () =>
+    private async Task OnceAsync(Func<Task> create)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            await create();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task CreateBastionAsync() => OnceAsync(() => _model!.GuardAsync("create Bastion", async () =>
     {
         var (bastion, error) = await BastionSvc.CreateForCampaignAsync(_userId, _newBastionName, Id);
         if (bastion is null)
@@ -636,13 +658,21 @@ else
             return;
         }
         Nav.NavigateTo($"/bastions/{bastion.Id}?edit=True");
-    });
+    }));
 
     private Task OnSettingChangedAsync(ChangeEventArgs e) => _model!.GuardAsync("set setting", async () =>
     {
         var value = e.Value as string;
-        await CampaignRepo.SetSettingAsync(Id, _userId, string.IsNullOrWhiteSpace(value) ? null : value);
-        await LoadCampaignAsync();
+        var saved = false;
+        try
+        {
+            saved = await CampaignRepo.SetSettingAsync(Id, _userId, string.IsNullOrWhiteSpace(value) ? null : value);
+            await LoadCampaignAsync();
+        }
+        finally
+        {
+            if (!saved) _settingsRevision++; // the select still shows the pick: draw it again
+        }
     });
 
     // Edition and the book allowlist are independent by design (see Campaign.cs): changing the
@@ -691,24 +721,28 @@ else
             var changed = await _model!.SetBooksAsync(_edition, _bookKeys.ToList(), CancellationToken.None);
             await LoadCampaignAsync();
             _booksError = "";
-            if (!changed)
-            {
-                // Refused (member heroes or Bastions in the way): show what the database still has.
-                _edition = _campaign!.Edition;
-                _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
-                _settingsRevision++;
-            }
+            // Refused (member heroes or Bastions in the way): show what the database still has.
+            if (!changed) ShowSavedSettings();
             await LoadBastionsAsync();
         }
         catch (Exception ex) when (ex is ArgumentException || LookOnlyText.IsLookOnly(ex))
         {
             _booksError = ex.Message;
-            // Revert to _campaign — the last state actually persisted — so the checkboxes/edition
-            // selector never display something the database does not have. _campaign is only ever
-            // reassigned on a successful persist above, so it still holds that last-good state here.
-            _edition = _campaign!.Edition;
-            _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
+            ShowSavedSettings();
         }
+        catch (Exception)
+        {
+            ShowSavedSettings();
+            throw; // the guard logs it and shows the notice
+        }
+    }
+
+    // _campaign is the last state read from the database: the checkboxes and the edition show that, drawn anew.
+    private void ShowSavedSettings()
+    {
+        _edition = _campaign!.Edition;
+        _bookKeys = _campaign.AllowedBookKeys.ToHashSet();
+        _settingsRevision++;
     }
 
     // Derives the effective scope from the CURRENT (possibly not-yet-persisted) form state, so the
@@ -719,9 +753,9 @@ else
 
     private async Task ShowAddHeroAsync()
     {
-        _showAddHero = true;
         _addHeroId = 0;
         await _model!.LoadPracticeHeroesAsync(CancellationToken.None);
+        _showAddHero = _model.CanAddHero; // opened after the read, so it never says "none" while reading
     }
 
     private void CancelAddHero() => _showAddHero = false;
@@ -745,16 +779,17 @@ else
         _life.StopLeaving();
     }
 
-    private async Task InviteAsync()
+    private Task InviteAsync() => OnceAsync(async () =>
     {
         await _model!.InviteAsync(_inviteEmail, _inviteRole, CancellationToken.None);
         _inviteEmail = "";
-    }
+    });
 
     private async Task ChangeRoleAsync(long memberId, ChangeEventArgs e)
     {
         if (Enum.TryParse<CampaignRole>(e.Value as string, out var role))
             await _model!.ChangeRoleAsync(memberId, role, CancellationToken.None);
+        _roleRevision++; // a refused change must not stay picked in the select
     }
 
     private Task RemoveAsync(long memberId) => _model!.RemoveAsync(memberId, CancellationToken.None);
@@ -772,7 +807,7 @@ else
 
     private void CancelAddNote() { _showAddNote = false; _noteTitle = ""; _noteContent = ""; _addNoteError = ""; }
 
-    private Task AddNoteAsync() => _model!.GuardAsync("add note", async () =>
+    private Task AddNoteAsync() => OnceAsync(() => _model!.GuardAsync("add note", async () =>
     {
         if (string.IsNullOrWhiteSpace(_noteTitle))
         {
@@ -784,15 +819,20 @@ else
             _addNoteError = problem;
             return;
         }
-        await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim());
+        if (await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim()) is null)
+        {
+            _addNoteError = CampaignDetailModel.FailureNotice; // refused: the typed note stays
+            return;
+        }
         await LoadNotesAsync();
         CancelAddNote();
-    });
+    }));
 
     private Task DeleteNoteAsync(long noteId) => _model!.GuardAsync("delete note", async () =>
     {
-        await NoteRepo.DeleteAsync(noteId, Id, _userId);
+        var deleted = await NoteRepo.DeleteAsync(noteId, Id, _userId);
         await LoadNotesAsync();
+        if (!deleted && _notes.Any(n => n.Id == noteId)) _model!.ReportFailure();
     });
 
     private void BeginEditNote(Note note)

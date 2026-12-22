@@ -30,7 +30,7 @@
         }
     </div>
 
-    @if (_model is null)
+    @if (_model is not { Loaded: true })
     {
         <p>Loading...</p>
     }
@@ -45,7 +45,7 @@
     }
 
     <div class="campaigns-body">
-    @if (_model is not null && !_showCreateForm && _model.ActiveTab == CampaignsPageModel.MineTab)
+    @if (_model is { Loaded: true } && !_showCreateForm && _model.ActiveTab == CampaignsPageModel.MineTab)
     {
         @if (_model.Mine.Count == 0)
         {
@@ -85,7 +85,7 @@
             </div>
         }
     }
-    else if (_model is not null && _model.ActiveTab == CampaignsPageModel.InvitesTab)
+    else if (_model is { Loaded: true } && _model.ActiveTab == CampaignsPageModel.InvitesTab)
     {
         @if (_model.Invites.Count == 0)
         {
@@ -114,7 +114,7 @@
             </div>
         }
     }
-    else if (_model is not null && _model.ActiveTab == CampaignsPageModel.PublicTab)
+    else if (_model is { Loaded: true } && _model.ActiveTab == CampaignsPageModel.PublicTab)
     {
         @if (_model.Public.Count == 0)
         {
@@ -138,6 +138,9 @@
                     </div>
                 }
             </div>
+        }
+        @if (_model.Public.Count > 0 || _model.HasPreviousPublicPage)
+        {
             <div class="form-actions">
                 <button disabled="@(!_model.HasPreviousPublicPage)" @onclick="PreviousPublicAsync">Previous</button>
                 <span class="muted">Page @(_model.PublicPage + 1)</span>
@@ -204,7 +207,7 @@
                 <p class="error">@_createError</p>
             }
             <div class="form-actions">
-                <button class="btn-primary" @onclick="CreateAsync">Create</button>
+                <button class="btn-primary" disabled="@_creating" @onclick="CreateAsync">Create</button>
                 <button @onclick="CancelCreate">Cancel</button>
             </div>
         </div>
@@ -223,6 +226,7 @@
     private DndVersion _newEdition = DndVersion.Edition2014;
     private HashSet<string> _newBookKeys = CampaignScopeResolver.CoreBooksFor(DndVersion.Edition2014).ToHashSet();
     private string _createError = "";
+    private bool _creating;
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -307,11 +311,13 @@
 
     private async Task CreateAsync()
     {
+        if (_creating) return;
         if (string.IsNullOrWhiteSpace(_newName))
         {
             _createError = "Name is required.";
             return;
         }
+        _creating = true;
         try
         {
             await CampaignRepo.CreateAsync(_userId, _newName.Trim(), _newDescription.Trim(),
@@ -322,6 +328,10 @@
         {
             _createError = ex.Message;
             return;
+        }
+        finally
+        {
+            _creating = false;
         }
         _newName = "";
         _newDescription = "";

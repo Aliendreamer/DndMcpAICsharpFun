@@ -73,7 +73,8 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
 {
     public const string ArchivedBanner = "Archived — its DM's account was removed.";
     public const string PublicLine = "This campaign is public.";
-    public const string PublicConfirmText = "Everyone signed in will be able to see this campaign's party and shared notes.";
+    public const string PublicShows = "party and history";
+    public const string PublicConfirmText = $"Everyone signed in will be able to see this campaign's {PublicShows}.";
     public const string FailureNotice = "Something went wrong — try again.";
 
     public const string PartyTab = "Party";
@@ -192,8 +193,6 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
 
     public bool CanAddBastion =>
         CampaignPermissions.Allows(_access.Viewer, TableKind.Bastions, CampaignAction.Create, RowOwner.Self, _access.IsArchived);
-
-    public bool CanChangeBastions => _access.CanEdit(TableKind.Bastions, RowOwner.CampaignOwner);
 
     public bool CanWriteNotes => CampaignPermissions.CanWriteNote(_access.Viewer, RowOwner.Self, _access.IsArchived);
 
@@ -391,6 +390,7 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
     /// <summary>Runs a page action; a failure is logged and becomes the short notice instead of reaching the Blazor error UI.</summary>
     public async Task GuardAsync(string action, Func<Task> work)
     {
+        Notice = null; // the last action's line does not describe this one
         try
         {
             await work();
@@ -400,6 +400,9 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
             Failed(e, action);
         }
     }
+
+    /// <summary>A write the repository refused without throwing.</summary>
+    public void ReportFailure() => Notice = FailureNotice;
 
     private async Task ApplyPublicAsync(bool isPublic, CancellationToken ct)
     {

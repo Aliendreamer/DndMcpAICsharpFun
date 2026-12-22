@@ -45,7 +45,7 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId,
     public const string InvitesTab = "Invites";
     public const string PublicTab = "Public campaigns";
     public const int PageSize = 15;
-    public const string PublicWarning = "This campaign is public: everyone signed in can see its party and shared notes.";
+    public const string PublicWarning = $"This campaign is public: everyone signed in can see its {CampaignDetailModel.PublicShows}.";
 
     public static readonly string[] Tabs = [MineTab, InvitesTab, PublicTab];
 
@@ -59,6 +59,9 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId,
     public bool HasNextPublicPage { get; private set; }
     public bool HasPreviousPublicPage => PublicPage > 0;
     public string? Notice { get; private set; }
+    /// <summary>False until every list has been read once: an empty list means nothing before that.</summary>
+    public bool Loaded { get; private set; }
+    private bool _paging;
 
     /// <summary>Tab name to the number shown in its badge (only the Invites tab has one, and only when there is something to answer).</summary>
     public IReadOnlyDictionary<string, int> Counts =>
@@ -83,6 +86,7 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId,
         Mine = await source.MineAsync(userId, ct);
         Invites = await source.PendingAsync(userId, ct);
         await LoadPublicAsync(ct);
+        Loaded = true;
     }
 
     public void SetTab(string tab)
@@ -130,18 +134,24 @@ public sealed class CampaignsPageModel(ICampaignsPageSource source, long userId,
 
     public Task DeclineAsync(long campaignId, CancellationToken ct) => RespondAsync(campaignId, false, ct);
 
-    public async Task NextPublicPageAsync(CancellationToken ct)
-    {
-        if (!HasNextPublicPage) return;
-        PublicPage++;
-        await LoadPublicAsync(ct);
-    }
+    public Task NextPublicPageAsync(CancellationToken ct) => HasNextPublicPage ? TurnAsync(1, ct) : Task.CompletedTask;
 
-    public async Task PreviousPublicPageAsync(CancellationToken ct)
+    public Task PreviousPublicPageAsync(CancellationToken ct) => HasPreviousPublicPage ? TurnAsync(-1, ct) : Task.CompletedTask;
+
+    // A click while a page is still being read is dropped: two Nexts would pass the last page.
+    private async Task TurnAsync(int step, CancellationToken ct)
     {
-        if (!HasPreviousPublicPage) return;
-        PublicPage--;
-        await LoadPublicAsync(ct);
+        if (_paging) return;
+        _paging = true;
+        try
+        {
+            PublicPage += step;
+            await LoadPublicAsync(ct);
+        }
+        finally
+        {
+            _paging = false;
+        }
     }
 
     private async Task RespondAsync(long campaignId, bool accept, CancellationToken ct)

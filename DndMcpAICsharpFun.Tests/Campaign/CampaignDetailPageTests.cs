@@ -259,13 +259,24 @@ public sealed class CampaignDetailPageTests
     }
 
     [Fact]
+    public async Task The_next_page_action_clears_the_old_error()
+    {
+        var model = Model(CampaignRole.Owner);
+        await model.GuardAsync("save note", () => throw new InvalidOperationException("boom"));
+
+        await model.GuardAsync("save note", () => Task.CompletedTask);
+
+        model.Notice.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Public_switch_asks_first_and_leave_is_refused_for_the_owner()
     {
         var model = Model(CampaignRole.Owner);
         await model.SetPublicRequestAsync(true, Ct);
         model.PublicConfirming.Should().BeTrue();
         CampaignDetailModel.PublicConfirmText.Should()
-            .Be("Everyone signed in will be able to see this campaign's party and shared notes.");
+            .Be("Everyone signed in will be able to see this campaign's party and history.");
         await _source.DidNotReceiveWithAnyArgs().SetPublicAsync(default, default, default, Ct);
 
         _source.SetPublicAsync(CampaignId, User, true, Ct).Returns(true);

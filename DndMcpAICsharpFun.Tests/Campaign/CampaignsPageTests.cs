@@ -108,8 +108,23 @@ public sealed class CampaignsPageTests
         var model = await LoadedAsync(invites: [Invite(1, isPublic: true), Invite(2)]);
 
         CampaignsPageModel.InviteWarning(model.Invites[0])
-            .Should().Be("This campaign is public: everyone signed in can see its party and shared notes.");
+            .Should().Be("This campaign is public: everyone signed in can see its party and history.");
         CampaignsPageModel.InviteWarning(model.Invites[1]).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_second_next_while_a_page_loads_is_ignored()
+    {
+        var model = await LoadedAsync(publicRows: [.. Enumerable.Range(1, 16).Select(i => new PublicCampaign(Summary(i), false))]);
+        var page = new TaskCompletionSource<IReadOnlyList<PublicCampaign>>();
+        _source.PublicAsync(User, 15, 16, Ct).Returns(page.Task);
+
+        var first = model.NextPublicPageAsync(Ct);
+        var second = model.NextPublicPageAsync(Ct);
+        page.SetResult([new PublicCampaign(Summary(16), false)]);
+        await Task.WhenAll(first, second);
+
+        model.PublicPage.Should().Be(1);
     }
 
     [Fact]
