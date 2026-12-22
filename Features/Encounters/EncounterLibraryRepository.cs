@@ -1,10 +1,9 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
-
-using Npgsql;
 
 namespace DndMcpAICsharpFun.Features.Encounters;
 
@@ -78,6 +77,8 @@ public sealed record EncounterResult(long? Id, string? Error);
 /// </summary>
 public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, ILiveAnnouncer? live = null)
 {
+    private readonly CampaignWriter _write = new(dbf, live);
+
     public const int MaxEncountersPerUser = 200;
     public const int MaxMonsterLines = 30;
     public const int MaxCountPerLine = 100;
@@ -97,10 +98,6 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
     public const string NotAllowed = "You cannot change that.";
     public const string CampaignNotAllowed = "Only a campaign's Owner or Co-DM can use an encounter there, and not in an archived campaign.";
     public const string TooManyInCampaign = "A campaign can keep at most 100 encounters.";
-
-    private const string InsufficientPrivilege = "42501";
-    private const string UniqueViolation = "23505";
-    private const string ForeignKeyViolation = "23503";
 
     private static EncounterResult Fail(string error) => new(null, error);
 
@@ -146,77 +143,88 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
         return new EncounterPage(items, total);
     }
 
-    public Task<EncounterResult> SaveAsync(long userId, EncounterDraft draft, CancellationToken ct) =>
-        GuardAsync(async () =>
-        {
-            var (trimmed, error) = Check(draft);
-            if (error is not null) return (Fail(error), []);
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+    public Task<EncounterResult> SaveAsync(long userId, EncounterDraft draft, CancellationToken ct)
+    {
+        string? error = null;
+        return SettleAsync(_write.RunInTransactionAsync(
+            async db =>
             {
-                db.ChangeTracker.Clear();
-                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                var (trimmed, invalid) = Check(draft);
+                if (invalid is not null) return Stop<Stored>(out error, invalid);
                 // One saver per user at a time, so the count below cannot be raced past the limit.
                 await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7001, {(int)userId})", ct);
                 var names = await db.SavedEncounters.Where(e => e.UserId == userId).Select(e => e.Name).ToListAsync(ct);
-                if (names.Count >= MaxEncountersPerUser) return (Fail(TooManyEncounters), []);
-                if (names.Any(n => string.Equals(n, trimmed, StringComparison.OrdinalIgnoreCase))) return (Fail(NameTaken), []);
+                if (names.Count >= MaxEncountersPerUser) return Stop<Stored>(out error, TooManyEncounters);
+                if (names.Any(n => string.Equals(n, trimmed, StringComparison.OrdinalIgnoreCase))) return Stop<Stored>(out error, NameTaken);
 
                 var now = time.GetUtcNow().UtcDateTime;
                 var row = new SavedEncounter { UserId = userId, CreatedAt = now, UpdatedAt = now };
                 Fill(row, draft, trimmed);
                 db.SavedEncounters.Add(row);
                 await db.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
-                return (new EncounterResult(row.Id, null), (IReadOnlyList<long>)[]); // a new encounter is in no campaign yet
-            });
-        }, ct);
+                return Change.Done(new Stored(row.Id, [])); // a new encounter is in no campaign yet
+            },
+            TellUsers, ct), () => error);
+    }
 
     /// <summary>Replaces an encounter's name, monsters and rating. The copies kept in campaigns do not change.</summary>
-    public Task<EncounterResult> UpdateAsync(long encounterId, EncounterDraft draft, CancellationToken ct) =>
-        GuardAsync(async () =>
-        {
-            var (trimmed, error) = Check(draft);
-            if (error is not null) return (Fail(error), []);
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            var row = await db.SavedEncounters.FirstOrDefaultAsync(e => e.Id == encounterId, ct);
-            if (row is null) return (Fail(NotFound), []);
-            var taken = await db.SavedEncounters.AnyAsync(
-                e => e.UserId == row.UserId && e.Id != encounterId && e.Name.ToLower() == trimmed.ToLower(), ct);
-            if (taken) return (Fail(NameTaken), []);
-            Fill(row, draft, trimmed);
-            row.UpdatedAt = time.GetUtcNow().UtcDateTime;
-            await db.SaveChangesAsync(ct);
-            return (new EncounterResult(encounterId, null), await UsingCampaignsAsync(db, encounterId, ct));
-        }, ct);
+    public Task<EncounterResult> UpdateAsync(long encounterId, EncounterDraft draft, CancellationToken ct)
+    {
+        string? error = null;
+        return SettleAsync(_write.RunAsync(
+            async db =>
+            {
+                var (trimmed, invalid) = Check(draft);
+                if (invalid is not null) return Stop<Stored>(out error, invalid);
+                var row = await db.SavedEncounters.FirstOrDefaultAsync(e => e.Id == encounterId, ct);
+                if (row is null) return Stop<Stored>(out error, NotFound);
+                var taken = await db.SavedEncounters.AnyAsync(
+                    e => e.UserId == row.UserId && e.Id != encounterId && e.Name.ToLower() == trimmed.ToLower(), ct);
+                if (taken) return Stop<Stored>(out error, NameTaken);
+                Fill(row, draft, trimmed);
+                row.UpdatedAt = time.GetUtcNow().UtcDateTime;
+                await db.SaveChangesAsync(ct);
+                return Change.Done(new Stored(encounterId, await UsingCampaignsAsync(db, encounterId, ct)));
+            },
+            TellUsers, ct), () => error);
+    }
 
-    public Task<EncounterResult> RenameAsync(long encounterId, string name, CancellationToken ct) =>
-        GuardAsync(async () =>
-        {
-            var (trimmed, error) = CheckName(name);
-            if (error is not null) return (Fail(error), []);
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            var owner = await db.SavedEncounters.AsNoTracking().Where(e => e.Id == encounterId)
-                .Select(e => (long?)e.UserId).FirstOrDefaultAsync(ct);
-            if (owner is null) return (Fail(NotFound), []);
-            var taken = await db.SavedEncounters.AnyAsync(
-                e => e.UserId == owner && e.Id != encounterId && e.Name.ToLower() == trimmed.ToLower(), ct);
-            if (taken) return (Fail(NameTaken), []);
-            var now = time.GetUtcNow().UtcDateTime;
-            var n = await db.SavedEncounters.Where(e => e.Id == encounterId)
-                .ExecuteUpdateAsync(s => s.SetProperty(e => e.Name, trimmed).SetProperty(e => e.UpdatedAt, now), ct);
-            return n == 0 ? (Fail(NotAllowed), []) : (new EncounterResult(encounterId, null), await UsingCampaignsAsync(db, encounterId, ct));
-        }, ct);
+    public Task<EncounterResult> RenameAsync(long encounterId, string name, CancellationToken ct)
+    {
+        string? error = null;
+        return SettleAsync(_write.RunAsync(
+            async db =>
+            {
+                var (trimmed, invalid) = CheckName(name);
+                if (invalid is not null) return Stop<Stored>(out error, invalid);
+                var owner = await db.SavedEncounters.AsNoTracking().Where(e => e.Id == encounterId)
+                    .Select(e => (long?)e.UserId).FirstOrDefaultAsync(ct);
+                if (owner is null) return Stop<Stored>(out error, NotFound);
+                var taken = await db.SavedEncounters.AnyAsync(
+                    e => e.UserId == owner && e.Id != encounterId && e.Name.ToLower() == trimmed.ToLower(), ct);
+                if (taken) return Stop<Stored>(out error, NameTaken);
+                var now = time.GetUtcNow().UtcDateTime;
+                var n = await db.SavedEncounters.Where(e => e.Id == encounterId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(e => e.Name, trimmed).SetProperty(e => e.UpdatedAt, now), ct);
+                var campaigns = n == 0 ? [] : await UsingCampaignsAsync(db, encounterId, ct);
+                return Change.Rows(n, new Stored(encounterId, campaigns));
+            },
+            TellUsers, ct), () => error);
+    }
 
     /// <summary>Deletes an encounter. The copies kept in campaigns stay; their link to it is cleared.</summary>
-    public Task<EncounterResult> DeleteAsync(long encounterId, CancellationToken ct) =>
-        GuardAsync(async () =>
-        {
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            var campaigns = await UsingCampaignsAsync(db, encounterId, ct);
-            var n = await db.SavedEncounters.Where(e => e.Id == encounterId).ExecuteDeleteAsync(ct);
-            return n == 0 ? (Fail(NotFound), []) : (new EncounterResult(encounterId, null), campaigns);
-        }, ct);
+    public Task<EncounterResult> DeleteAsync(long encounterId, CancellationToken ct)
+    {
+        string? error = null;
+        return SettleAsync(_write.RunAsync(
+            async db =>
+            {
+                var campaigns = await UsingCampaignsAsync(db, encounterId, ct);
+                var n = await db.SavedEncounters.Where(e => e.Id == encounterId).ExecuteDeleteAsync(ct);
+                return n == 0 ? Stop<Stored>(out error, NotFound) : Change.Done(new Stored(encounterId, campaigns));
+            },
+            TellUsers, ct), () => error);
+    }
 
     /// <summary>The campaigns the user may add encounters to: Owner or Co-DM, not archived.</summary>
     public async Task<IReadOnlyList<CampaignChoice>> DmCampaignsAsync(long userId, CancellationToken ct)
@@ -235,19 +243,15 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
     /// <summary>Copies one of the user's encounters into a campaign they run. The copy never follows the source.</summary>
     public async Task<EncounterResult> UseInCampaignAsync(long userId, long encounterId, long campaignId, CancellationToken ct)
     {
-        EncounterResult result;
-        try
-        {
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            result = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        string? error = null;
+        var result = await _write.RunInTransactionAsync(
+            async db =>
             {
-                db.ChangeTracker.Clear();
-                await using var tx = await db.Database.BeginTransactionAsync(ct);
                 var source = await db.SavedEncounters.AsNoTracking().FirstOrDefaultAsync(e => e.Id == encounterId && e.UserId == userId, ct);
-                if (source is null) return Fail(NotFound);
+                if (source is null) return Stop<long>(out error, NotFound);
                 await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(7002, {(int)campaignId})", ct);
                 var count = await db.CampaignEncounters.CountAsync(c => c.CampaignId == campaignId, ct);
-                if (count >= MaxPerCampaign) return Fail(TooManyInCampaign);
+                if (count >= MaxPerCampaign) return Stop<long>(out error, TooManyInCampaign);
 
                 var copy = new CampaignEncounter
                 {
@@ -258,21 +262,11 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
                 };
                 db.CampaignEncounters.Add(copy);
                 await db.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
-                return new EncounterResult(copy.Id, null);
-            });
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: InsufficientPrivilege or ForeignKeyViolation })
-        {
-            return Fail(CampaignNotAllowed);
-        }
-        catch (PostgresException e) when (e.SqlState is InsufficientPrivilege or ForeignKeyViolation)
-        {
-            return Fail(CampaignNotAllowed);
-        }
-
-        if (result.Error is null) live?.CampaignChanged(campaignId, CampaignPart.Encounters, result.Id);
-        return result;
+                return Change.Done(copy.Id);
+            },
+            copyId => [LiveSignal.Campaign(campaignId, CampaignPart.Encounters, copyId)],
+            ct);
+        return CampaignCopy(result, error);
     }
 
     /// <summary>The encounters kept in a campaign, newest first; empty for anyone but its Owner and Co-DMs.</summary>
@@ -301,25 +295,22 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
     /// <summary>Removes a copy from its campaign (the source encounter is not touched).</summary>
     public async Task<EncounterResult> RemoveFromCampaignAsync(long campaignEncounterId, CancellationToken ct)
     {
-        long campaignId;
-        int n;
-        try
-        {
-            await using var db = await dbf.CreateDbContextAsync(ct);
-            var found = await db.CampaignEncounters.AsNoTracking().Where(c => c.Id == campaignEncounterId)
-                .Select(c => (long?)c.CampaignId).FirstOrDefaultAsync(ct);
-            if (found is null) return Fail(NotFound);
-            campaignId = found.Value;
-            n = await db.CampaignEncounters.Where(c => c.Id == campaignEncounterId).ExecuteDeleteAsync(ct);
-        }
-        catch (PostgresException e) when (e.SqlState is InsufficientPrivilege)
-        {
-            return Fail(CampaignNotAllowed);
-        }
-
-        if (n == 0) return Fail(CampaignNotAllowed);
-        live?.CampaignChanged(campaignId, CampaignPart.Encounters, campaignEncounterId);
-        return new EncounterResult(campaignEncounterId, null);
+        long campaignId = 0;
+        string? error = null;
+        var result = await _write.RunAsync(
+            async db =>
+            {
+                var found = await db.CampaignEncounters.AsNoTracking().Where(c => c.Id == campaignEncounterId)
+                    .Select(c => (long?)c.CampaignId).FirstOrDefaultAsync(ct);
+                if (found is null) return Stop<long>(out error, NotFound);
+                campaignId = found.Value;
+                return Change.Rows(
+                    await db.CampaignEncounters.Where(c => c.Id == campaignEncounterId).ExecuteDeleteAsync(ct),
+                    campaignEncounterId);
+            },
+            copyId => [LiveSignal.Campaign(campaignId, CampaignPart.Encounters, copyId)],
+            ct);
+        return CampaignCopy(result, error);
     }
 
     // ---- helpers ----
@@ -370,38 +361,34 @@ public sealed class EncounterLibraryRepository(IDbContextFactory<AppDbContext> d
         await db.CampaignEncounters.AsNoTracking().Where(c => c.SourceEncounterId == encounterId)
             .Select(c => c.CampaignId).Distinct().ToListAsync(ct);
 
-    /// <summary>Runs a write, turns a database refusal into a message and tells the named campaigns after a successful commit.</summary>
-    private async Task<EncounterResult> GuardAsync(Func<Task<(EncounterResult Result, IReadOnlyList<long> Campaigns)>> write, CancellationToken ct)
-    {
-        (EncounterResult Result, IReadOnlyList<long> Campaigns) outcome;
-        try
-        {
-            outcome = await write();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Fail(NotAllowed); // row-level security hid the row, so the update matched nothing
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: UniqueViolation })
-        {
-            return Fail(NameTaken);
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: InsufficientPrivilege })
-        {
-            return Fail(NotAllowed);
-        }
-        catch (PostgresException e) when (e.SqlState is UniqueViolation)
-        {
-            return Fail(NameTaken);
-        }
-        catch (PostgresException e) when (e.SqlState is InsufficientPrivilege)
-        {
-            return Fail(NotAllowed);
-        }
+    /// <summary>A saved library write: the encounter, and the campaigns whose pages show it.</summary>
+    private sealed record Stored(long Id, IReadOnlyList<long> Campaigns);
 
-        if (outcome.Result.Error is null && live is not null)
-            foreach (var campaignId in outcome.Campaigns)
-                live.CampaignChanged(campaignId, CampaignPart.Encounters, null);
-        return outcome.Result;
+    private static IReadOnlyList<LiveSignal> TellUsers(Stored stored) =>
+        [.. stored.Campaigns.Select(id => LiveSignal.Campaign(id, CampaignPart.Encounters))];
+
+    /// <summary>Ends a change that writes nothing, keeping <paramref name="message"/> to say why.</summary>
+    private static Change<T> Stop<T>(out string? error, string message)
+    {
+        error = message;
+        return Change.Nothing<T>();
     }
+
+    /// <summary>A library write as the pages read it. <paramref name="error"/> is read after the write ended.</summary>
+    private static async Task<EncounterResult> SettleAsync(Task<WriteResult<Stored>> write, Func<string?> error) =>
+        await write switch
+        {
+            Saved<Stored> saved => new EncounterResult(saved.Value.Id, null),
+            NothingToChange => Fail(error()!),
+            Conflict => Fail(NameTaken),
+            _ => Fail(NotAllowed),
+        };
+
+    /// <summary>A write to a campaign's copies: any refusal means the user may not use encounters there.</summary>
+    private static EncounterResult CampaignCopy(WriteResult<long> result, string? error) => result switch
+    {
+        Saved<long> saved => new EncounterResult(saved.Value, null),
+        NothingToChange => Fail(error!),
+        _ => Fail(CampaignNotAllowed),
+    };
 }
