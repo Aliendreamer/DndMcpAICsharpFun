@@ -280,7 +280,9 @@
     private string _reassign = "";
     private bool _planning;
     private bool _loading;
-    private bool _busy;
+    private readonly UiAction _save = new();
+    private readonly SemaphoreSlim _turn = new(1, 1);
+    private bool _replanning;
     private string? _error;
     private string? _notice;
     private string? _reachedNotice;
@@ -369,7 +371,7 @@
         AnswersGiven = _choices.Count > 0 || _pendingChoices.Count > 0,
         Planning = _planning,
         Loading = _loading,
-        Busy = _busy,
+        Busy = _save.Busy || _replanning,
         ClassChosen = _classChosen,
         TargetChanged = _target != Math.Min(_sheet.Level + 1, LevelUpEngine.MaxLevel),
         EditedClasses = _editClass.Count,
@@ -582,55 +584,57 @@
     private async Task<bool> CommitAsync()
     {
         if (_plan is null) return false;
-        _busy = true;
-        var level = _plan.Level;
-        var saved = false;
-        try
+        var plan = _plan;
+        var level = plan.Level;
+        return await SaveAsync(async () =>
         {
-            var step = new LevelStep { Class = _plan.Class, Choices = new Dictionary<string, string>(_choices) };
+            var step = new LevelStep { Class = plan.Class, Choices = new Dictionary<string, string>(_choices) };
             if (step.Choices.Remove(ChoiceKeys.HpRoll, out var rollText) && rollText.Length > 0)
             {
-                if (!int.TryParse(rollText, out var roll))
-                {
-                    _error = "The hit die roll must be a whole number.";
-                    return false;
-                }
+                if (!int.TryParse(rollText, out var roll)) return "The hit die roll must be a whole number.";
                 step.HpRoll = roll;
             }
-            var result = await LevelUp.CommitStepAsync(HeroId, UserId, level - 1, step, default);
+            ReplayResult result;
+            try
+            {
+                result = await LevelUp.CommitStepAsync(HeroId, UserId, level - 1, step, default);
+            }
+            catch (ArgumentException ex)
+            {
+                return ex.Message;
+            }
             _sheet = result.Sheet;
             _plan = null;
             _warnings.AddRange(LevelUpFlow.WarningsForLevel(result.Warnings, level));
             _classChosen = false; // the pick is used up by the saved level
-            saved = true;
-        }
-        catch (ArgumentException ex)
-        {
-            _error = ex.Message;
-            return false;
-        }
-        catch (Exception ex)
-        {
-            Log.LogError(ex, "Saving level {Level} for hero {HeroId} failed", level, HeroId);
-            _error = LookOnlyText.For(ex, "The level couldn't be saved. Nothing was changed. Try again.");
-            return false;
-        }
-        finally
-        {
-            // A saved level keeps the planner locked until the page has reloaded: the echo of this very save must not be
-            // taken for a change by someone else.
-            if (!saved) _busy = false;
-        }
+            return null;
+        },
+        new UiActionOptions("The level couldn't be saved. Nothing was changed. Try again.",
+            ex => Log.LogError(ex, "Saving level {Level} for hero {HeroId} failed", level, HeroId)),
+        () => NotifyPageAsync($"Reloading hero {HeroId} after level {level} failed"));
+    }
 
+    /// <summary>One save at a time, its line shown in the planner's error line. <paramref name="then"/> runs only after a
+    /// save and keeps the planner locked: the echo of this very save must not be taken for a change by someone else.</summary>
+    private async Task<bool> SaveAsync(Func<Task<string?>> work, UiActionOptions options, Func<Task> then)
+    {
+        await _turn.WaitAsync();
         try
         {
-            await NotifyPageAsync($"Reloading hero {HeroId} after level {level} failed");
+            var done = false;
+            var saved = await _save.RunAsync(async () =>
+            {
+                var refusal = await work();
+                done = refusal is null;
+                return refusal;
+            }, options with { After = () => done ? then() : Task.CompletedTask });
+            if (!saved) _error = _save.Message;
+            return saved;
         }
         finally
         {
-            _busy = false;
+            _turn.Release();
         }
-        return true;
     }
 
     private async Task NotifyPageAsync(string failure)
@@ -663,14 +667,14 @@
     // Fixed -> rolled starts from the fixed value so the input has a legal number; rolled -> fixed clears the roll.
     private async Task ChangeHpModeAsync(LevelStep step, string? mode)
     {
-        if (Locked) return;
+        if (ReadingOnly) return;
         var roll = mode == "rolled" ? Math.Max(1, step.HpGain) : (int?)null;
         await SetHpRollAsync(step.Level, roll);
     }
 
     private async Task ChangeHpRollAsync(LevelStep step, string? text)
     {
-        if (Locked) return;
+        if (ReadingOnly) return;
         if (!int.TryParse(text, out var roll))
         {
             _error = "The hit die roll must be a whole number.";
@@ -679,12 +683,13 @@
         await SetHpRollAsync(step.Level, roll);
     }
 
-    private async Task SetHpRollAsync(int level, int? roll)
-    {
-        var expected = _sheet.Level;
-        await EditAsync(() => LevelUp.SetHpRollAsync(HeroId, UserId, level, roll, expected, default),
+    // An HP value saves on its own: behind a running save it waits its turn. Only a plan being read alone turns it away.
+    private bool ReadingOnly => Locked && !_save.Busy;
+
+    // The hero's level is read when the edit's turn comes, after whatever it waited for.
+    private Task SetHpRollAsync(int level, int? roll) =>
+        EditAsync(() => LevelUp.SetHpRollAsync(HeroId, UserId, level, roll, _sheet.Level, default),
             $"Changing the HP roll of level {level} for hero {HeroId} failed");
-    }
 
     private async Task StartRemove(string className)
     {
@@ -713,14 +718,11 @@
 
     /// <summary>Runs a class edit (one saved snapshot). A refused edit shows the engine's message and saves nothing.
     /// After it the dropped answers are listed once and any step that now owes answers is shown before Next.</summary>
-    private async Task EditAsync(Func<Task<ReplayResult>> edit, string failure)
-    {
-        _error = null;
-        _notice = null;
-        _warnings.Clear();
-        _busy = true;
-        try
+    private Task EditAsync(Func<Task<ReplayResult>> edit, string failure) => SaveAsync(async () =>
         {
+            _error = null;
+            _notice = null;
+            _warnings.Clear();
             ReplayResult result;
             try
             {
@@ -728,14 +730,7 @@
             }
             catch (ArgumentException ex)
             {
-                _error = ex.Message;
-                return;
-            }
-            catch (Exception ex)
-            {
-                Log.LogError(ex, "{Failure}", failure);
-                _error = LookOnlyText.For(ex, "The change couldn't be saved. Nothing was changed. Try again.");
-                return;
+                return ex.Message;
             }
 
             _sheet = result.Sheet;
@@ -752,14 +747,18 @@
             _levelOptions.Clear();
             _pending = [];
             _pendingPlan = null;
-            await NotifyPageAsync(failure);
-            await RefreshOptionsAsync();
-            await LoadPendingAsync();
-        }
-        finally
-        {
-            _busy = false;
-        }
+            return null;
+        },
+        new UiActionOptions("The change couldn't be saved. Nothing was changed. Try again.",
+            ex => Log.LogError(ex, "{Failure}", failure)),
+        () => ReloadAfterEditAsync(failure));
+
+    // Tells the page, then reads what the changed hero may take and still owes.
+    private async Task ReloadAfterEditAsync(string failure)
+    {
+        await NotifyPageAsync(failure);
+        await RefreshOptionsAsync();
+        await LoadPendingAsync();
     }
 
     // ---------------------------------------------------------------- what is allowed and what is owed
@@ -849,7 +848,7 @@
         if (!BuildPrefill.Apply(_plan, row, _choices)) return;
         _planVersion++;
         if (hadSubclass || !_choices.ContainsKey(ChoiceKeys.Subclass)) return;
-        _busy = true; // no Next or class change while the plan is read again
+        _replanning = true; // no Next or class change while the plan is read again
         try
         {
             await ReplanAsync(); // a subclass can bring more choices
@@ -857,7 +856,7 @@
         }
         finally
         {
-            _busy = false;
+            _replanning = false;
         }
     }
 
@@ -894,9 +893,9 @@
         }
         _planVersion++;
         if (!subclassChanged) return;
-        _busy = true;
+        _replanning = true;
         try { await ReplanAsync(); }
-        finally { _busy = false; }
+        finally { _replanning = false; }
     }
 
     /// <summary>Reads the choices the saved steps still owe (nothing is saved).</summary>
@@ -977,41 +976,30 @@
         var answers = new Dictionary<string, string>(_pendingChoices);
         _error = null;
         _warnings.Clear();
-        _busy = true;
-        try
-        {
-            ReplayResult result;
-            try
+        await SaveAsync(async () =>
             {
-                result = await LevelUp.AnswerStepAsync(HeroId, UserId, level, answers, _sheet.Level, default);
-            }
-            catch (ArgumentException ex)
-            {
-                _error = ex.Message;
-                return;
-            }
-            catch (Exception ex)
-            {
-                Log.LogError(ex, "Saving the answers of level {Level} for hero {HeroId} failed", level, HeroId);
-                _error = LookOnlyText.For(ex, "The answers couldn't be saved. Nothing was changed. Try again.");
-                return;
-            }
+                ReplayResult result;
+                try
+                {
+                    result = await LevelUp.AnswerStepAsync(HeroId, UserId, level, answers, _sheet.Level, default);
+                }
+                catch (ArgumentException ex)
+                {
+                    return ex.Message;
+                }
 
-            _sheet = result.Sheet;
-            foreach (var d in result.Dropped) _dropped.Add(d);
-            _warnings.AddRange(result.Warnings);
-            _pendingChoices.Clear();
-            _pendingPlan = null;
-            _pendingVersion++;
-            _levelOptions.Clear();
-            _pending = [];
-            await NotifyPageAsync($"Reloading hero {HeroId} after the answers of level {level} failed");
-            await RefreshOptionsAsync();
-            await LoadPendingAsync();
-        }
-        finally
-        {
-            _busy = false;
-        }
+                _sheet = result.Sheet;
+                foreach (var d in result.Dropped) _dropped.Add(d);
+                _warnings.AddRange(result.Warnings);
+                _pendingChoices.Clear();
+                _pendingPlan = null;
+                _pendingVersion++;
+                _levelOptions.Clear();
+                _pending = [];
+                return null;
+            },
+            new UiActionOptions("The answers couldn't be saved. Nothing was changed. Try again.",
+                ex => Log.LogError(ex, "Saving the answers of level {Level} for hero {HeroId} failed", level, HeroId)),
+            () => ReloadAfterEditAsync($"Reloading hero {HeroId} after the answers of level {level} failed"));
     }
 }
