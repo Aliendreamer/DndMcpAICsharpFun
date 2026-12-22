@@ -12,6 +12,7 @@
 @using DndMcpAICsharpFun.Features.CharacterAdvice
 @attribute [Authorize]
 @implements IDisposable
+@implements IHeroPagePanels
 @inject ILogger<HeroDetail> Log
 @inject HeroRepository HeroRepo
 @inject IHeroPageSource Source
@@ -43,15 +44,15 @@ else if (_model?.Hero is null)
 }
 else
 {
-    var sheet = _editMode ? _editSheet : (_model.ViewingSnapshot?.Sheet ?? _model.Hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
-    var readOnly = !_editMode;
+    var sheet = EditMode ? _editSheet : (_model.ViewingSnapshot?.Sheet ?? _model.Hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
+    var readOnly = !EditMode;
     <div class="hero-detail">
         <Breadcrumbs Items="Crumbs()" />
         @if (HeroNotices.TextFor(Notice) is { } heroNotice)
         {
             <p class="muted notice" role="status">@heroNotice</p>
         }
-        @if (_leftCampaign)
+        @if (_model.LeftCampaign)
         {
             <p class="muted notice" role="status">@HeroLiveAccess.LeftCampaignText</p>
         }
@@ -101,7 +102,7 @@ else
 
         @* One toolbar row above the tabs: Edit / Delete and the move control, or Save / Cancel while editing. *@
         <div class="hero-toolbar">
-            @if (_editMode)
+            @if (EditMode)
             {
                 @if (!_showSavePrompt)
                 {
@@ -144,25 +145,25 @@ else
                 }
             }
         </div>
-        <EditNoticeBar Visible="NoticeVisible" Text="@EditNotice.HeroText" Busy="_loadingNew"
-                       OnLoad="LoadNewVersionAsync" OnKeep="_notice.KeepEditing" />
-        @if (_liveError is not null)
+        <EditNoticeBar Visible="_model.NoticeVisible" Text="@EditNotice.HeroText" Busy="_model.LoadingNew"
+                       OnLoad="LoadNewVersionAsync" OnKeep="_model.Changes.KeepEditing" />
+        @if (_model.LiveError is not null)
         {
-            <p class="error" role="alert">@_liveError</p>
+            <p class="error" role="alert">@_model.LiveError</p>
         }
-        @if (_editMode && _showSavePrompt)
+        @if (EditMode && _showSavePrompt)
         {
             <div class="save-prompt">
                 <label>Session # <span class="num-field"><input type="number" @bind="_sessionNumber" /><NumberArrows /></span></label>
                 <label>Label <input @bind="_sessionLabel" placeholder="e.g. After Session 3" /></label>
                 @if (!string.IsNullOrEmpty(_saveError)) { <p class="error">@_saveError</p> }
                 <div class="save-prompt-buttons">
-                    <button type="button" disabled="@_saving" @onclick="ConfirmSaveAsync">Save Snapshot</button>
+                    <button type="button" disabled="@_model.Saving" @onclick="ConfirmSaveAsync">Save Snapshot</button>
                     <button type="button" @onclick="HideSavePrompt">Cancel</button>
                 </div>
             </div>
         }
-        @if (_editMode && !_showSavePrompt && !string.IsNullOrEmpty(_saveError))
+        @if (EditMode && !_showSavePrompt && !string.IsNullOrEmpty(_saveError))
         {
             <p class="error" role="alert">@_saveError</p>
         }
@@ -181,12 +182,12 @@ else
             </div>
         }
 
-        @if (!_editMode)
+        @if (!EditMode)
         {
             <PageTabs Tabs="_model.Tabs" Active="@_model.Tab" ActiveChanged="OnTabChangedAsync" />
         }
 
-        @if (_editMode || _model.Tab == HeroPageModel.SheetTab)
+        @if (EditMode || _model.Tab == HeroPageModel.SheetTab)
         {
             @if (_model.ViewingSnapshot is not null)
             {
@@ -437,7 +438,7 @@ else
             </div>
 
             @* Spellcasting *@
-            @if (!string.IsNullOrEmpty(sheet.SpellcastingAbility) || _editMode)
+            @if (!string.IsNullOrEmpty(sheet.SpellcastingAbility) || EditMode)
             {
                 <div class="sheet-section">
                     <h3>Spellcasting</h3>
@@ -713,7 +714,8 @@ else
     private string? _critiqueError;
     private bool _reviewing;
 
-    private bool _editMode;
+    // Read by the markup only once the model is there.
+    private bool EditMode => _model.Editing;
     private CharacterSheet _editSheet = new();
     private bool _showSavePrompt;
     private int _sessionNumber;
@@ -798,207 +800,73 @@ else
 
     // ----- live updates ---------------------------------------------------------------------------------------------
 
-    private readonly EditNoticeState _notice = new();
     private LevelUpWizard? _wizard;
-    // The newest snapshot the edits started from; a newer one in the database is someone else's save.
-    private long? _editBaseSnapshotId;
-    // This page's own save is running: its echo is not a change by someone else.
-    private bool _saving;
-    // Leaving: the page is on its way elsewhere (deleted, moved, closed) and later messages change nothing. Disposed: the
-    // page was left, so a read that ends late never navigates.
-    private readonly PageLifetime _life = new();
-    private bool _loadingNew;
-    // The hero went back to practice while edits (or a level plan) were open: the page stays and says so.
-    private bool _leftCampaign;
-    private string? _liveError;
+    private bool _closed;
 
-    public void Dispose() => _life.MarkDisposed();
-
-    private bool EditorOpen => _editMode || PlanningLevel;
-
-    private bool PlanningLevel => !_editMode && _model.Tab == HeroPageModel.LevelUpTab && _wizard is { InProgress: true };
-    private bool NoticeVisible => _notice.Visible && (_editMode || _model.Tab == HeroPageModel.LevelUpTab);
-    private string PracticeHref => $"/heroes/{HeroId}";
-
-    private async Task OnLiveAsync(LiveChange change)
+    public void Dispose()
     {
-        if (_life.IgnoresLive || _model.Hero is null || _model.NotFound) return;
-        var heroId = HeroId;
-        var plan = HeroPagePlan.For(change, heroId);
-        HeroRead? prefetched = null;
-        long prefetchTicket = 0;
-        if (plan.Access && _model.Hero.CampaignId is long campaignId)
-        {
-            var own = _model.Hero.UserId == _userId;
-            var access = await _model.AccessAsync(campaignId);
-            // An own hero is read before the access is applied: when it went back to practice (the owner lost the campaign or
-            // became a Viewer) it is still theirs to edit. Read after the access, so a read that is older than the access
-            // can only say "returned" too late, never too early.
-            if (own)
-            {
-                prefetchTicket = _model.BeginRead();
-                prefetched = await _model.ReadAsync(heroId);
-            }
-            if (!_model.Shows(heroId) || _life.IgnoresLive || _model.Hero is null) return;
-            var returned = prefetched is not null && prefetched.Hero.CampaignId is null;
-            var decision = HeroLiveAccess.Decide(access, change, own, returned, EditorOpen, PracticeHref);
-            switch (decision.Action)
-            {
-                case HeroAccessAction.GoTo:
-                    // An own hero went back to practice: its practice address needs a fresh load, a campaign hero goes to the list.
-                    _life.BeginLeaving();
-                    if (_life.MayNavigate) Nav.NavigateTo(decision.Target!, forceLoad: decision.ForceLoad);
-                    return;
-                case HeroAccessAction.StayAsPractice:
-                    await BecomePracticeAsync();
-                    break;
-                default:
-                    if (access is not null) ApplyAccess(access);
-                    break;
-            }
-        }
-        if (plan.Reload) await ReloadSameHeroAsync(prefetched, prefetchTicket);
-        // After the sheet: the panel's "known" spells and the loadouts follow the same change.
-        if (plan.Reload && _loadoutsPanel is not null) await _loadoutsPanel.ReloadFromLiveAsync();
+        _closed = true;
+        _model?.Close();
     }
 
-    // The hero left its campaign while edits or a level plan are open: nothing typed is dropped. From now on the page is a
-    // practice hero's page of its owner; Save and Cancel go to /heroes/{id}.
-    private async Task BecomePracticeAsync()
-    {
-        _leftCampaign = true;
-        _confirmDelete = false;
-        await _model.BecomePracticeAsync();
-    }
+    bool IHeroPagePanels.PlanOpen => _wizard is { InProgress: true };
+    bool IHeroPagePanels.PlanSaving => _wizard is { Locked: true };
+    Task IHeroPagePanels.RestartPlanAsync(CharacterSheet sheet) => _wizard?.RestartAsync(sheet) ?? Task.CompletedTask;
+    Task IHeroPagePanels.ReloadLoadoutsAsync() => _loadoutsPanel?.ReloadFromLiveAsync() ?? Task.CompletedTask;
 
-    // The role or the campaign's state changed: what the page offers follows at once.
-    private void ApplyAccess(DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccessInfo access)
-    {
-        _model.ApplyRights(access);
-        if (!_model.CanSeeSheets) _critique = null;
-        if (!OwnerButtons)
-        {
-            _confirmDelete = false;
-            _linkingBuild = false;
-        }
-        if (!_model.CanEdit && _editMode && _life.MayNavigate) Nav.NavigateTo(HeroPath, replace: true);
-    }
+    private async Task OnLiveAsync(LiveChange change) => Go(await FollowAsync(() => _model.OnLiveAsync(change)));
 
-    // The same hero again, without the reset a new hero gets. Unsaved edits and the planner in progress are
-    // never replaced: a newer version raises the notice instead.
-    private async Task ReloadSameHeroAsync(HeroRead? prefetched = null, long prefetchTicket = 0)
-    {
-        var heroId = HeroId;
-        var ticket = prefetched is null ? _model.BeginRead() : prefetchTicket;
-        var read = prefetched ?? await _model.ReadAsync(heroId);
-        if (!_model.Shows(heroId) || _life.IgnoresLive || !_model.Accept(ticket)) return;
-        if (read is null)
-        {
-            _model.NotFound = true;
-            _editMode = false;
-            return;
-        }
+    private async Task OnTabChangedAsync(string tab) => Go(await FollowAsync(() => _model.ChangeTabAsync(tab)));
 
-        var held = _editMode ? _editBaseSnapshotId : _model.Hero?.LatestSnapshot?.Id;
-        var newest = read.Hero.LatestSnapshot?.Id;
-        var saving = _saving || (_model.Tab == HeroPageModel.LevelUpTab && _wizard is { Locked: true });
-        var action = EditNotice.Decide(EditorOpen, saving, EditNotice.Changed(newest, held));
-        _model.ApplySide(read);
-        switch (action)
-        {
-            case LiveEditAction.Notify:
-                _notice.Raise(newest!.Value);
-                break;
-            case LiveEditAction.Reload:
-                await ApplyHeroAsync(read);
-                break;
-            default:
-                // Nothing newer: only a rename, a move or a changed edition changes what the page holds, and only while
-                // nothing is open (the editor and the planner start from the edition they were opened with).
-                if (HeroPageRules.TakesOutsideChange(_editMode, PlanningLevel, saving))
-                {
-                    if (_model.Hero is null || _model.Hero.Name != read.Hero.Name || _model.Hero.CampaignId != read.Hero.CampaignId)
-                        _model.Hero = read.Hero;
-                    _model.Edition = read.Edition;
-                }
-                break;
-        }
-    }
-
-    // Takes the newest hero into the page: the sheet tabs, the summary and the planner start from it. The tab stays.
-    private async Task ApplyHeroAsync(HeroRead read)
-    {
-        _model.Hero = read.Hero;
-        _model.Edition = read.Edition;
-        _critique = null;
-        _critiqueError = null;
-        _notice.Clear();
-        if (!_model.Tabs.Contains(_model.Tab)) _model.Tab = HeroPageModel.SheetTab;
-        if (_model.Tab == HeroPageModel.LevelUpTab && _wizard is not null && _model.Hero.LatestSnapshot is { } latest && !_wizard.InProgress)
-            await _wizard.RestartAsync(latest.Sheet);
-    }
-
-    // "Load the new version": edits start again from the newest snapshot; the session number and label being typed stay.
     private async Task LoadNewVersionAsync()
     {
-        if (_loadingNew) return;
-        _loadingNew = true;
-        _liveError = null;
-        var before = _notice.Newest;
-        // A button, not the live queue: a failed read is logged and shown, and the edits and the notice stay.
-        if (!await SafeLive.TryAsync(LoadNewVersionCoreAsync, Log, "load the new hero version"))
-        {
-            _liveError = SafeLive.LoadNewFailedText;
-            if (before is { } newer) _notice.Raise(newer);
-        }
-        _loadingNew = false;
+        var result = await FollowAsync(_model.LoadNewVersionAsync);
+        if (result.RebuildEditor && !await SafeLive.TryAsync(EnterEdit, Log, "load the new hero version"))
+            _model.LoadNewFailed(result.Newer);
     }
 
-    private async Task LoadNewVersionCoreAsync()
+    // What the page itself still holds (the review, the delete question, the build form, the save prompt) follows what
+    // the model did.
+    private async Task<T> FollowAsync<T>(Func<Task<T>> call)
     {
-        var heroId = HeroId;
-        var ticket = _model.BeginRead();
-        var read = await _model.ReadAsync(heroId);
-        if (!_model.Shows(heroId) || !_model.Accept(ticket)) return;
-        if (read is null)
+        var sheets = _model.SheetsTaken;
+        var left = _model.LeftCampaign;
+        var editing = _model.Editing;
+        try
         {
-            _model.NotFound = true;
-            _editMode = false;
-            return;
+            return await call();
         }
-        _model.ApplySide(read);
-        _model.Hero = _leftCampaign ? read.Hero with { CampaignId = null } : read.Hero;
-        _model.Edition = read.Edition;
-        _critique = null;
-        _critiqueError = null;
-        _notice.Clear();
-        if (_editMode)
+        finally
         {
-            await EnterEdit();
-        }
-        else if (_model.Tab == HeroPageModel.LevelUpTab && _wizard is not null && _model.Hero.LatestSnapshot is { } latest)
-        {
-            await _wizard.RestartAsync(latest.Sheet);
+            if (_model.SheetsTaken != sheets)
+            {
+                _critique = null;
+                _critiqueError = null;
+            }
+            if (!_model.CanSeeSheets) _critique = null;
+            if (!_model.OwnerButtons)
+            {
+                _confirmDelete = false;
+                _linkingBuild = false;
+            }
+            if (_model.LeftCampaign && !left) _confirmDelete = false;
+            if (editing && !_model.Editing) ResetEditorFields();
         }
     }
 
-    private async Task OnTabChangedAsync(string tab)
+    // The one place a step of the model is carried out; a page that was left never navigates.
+    private void Go(HeroPageStep step)
     {
-        var leavingPlanner = _model.Tab == HeroPageModel.LevelUpTab && tab != "Level up";
-        _model.Tab = tab;
-        if (!leavingPlanner) return;
-        // The planner is gone: the notice no longer applies, and what was held back is read now.
-        _notice.Clear();
-        await SafeLive.TryAsync(() => ReloadSameHeroAsync(), Log, "read the hero again after the planner closed");
-        GoPracticeIfLeft();
-    }
-
-    // The hero left its campaign while a level plan was open; with nothing open any more, its own page is the place to be.
-    private void GoPracticeIfLeft()
-    {
-        if (!_leftCampaign || EditorOpen || !_life.MayNavigate) return;
-        _life.BeginLeaving();
-        Nav.NavigateTo(PracticeHref, forceLoad: true);
+        if (!_model.MayNavigate) return;
+        switch (step)
+        {
+            case HeroPageStep.GoTo to:
+                Nav.NavigateTo(to.Address, to.ForceLoad, to.Replace);
+                break;
+            case HeroPageStep.OwnPage:
+                Nav.NavigateTo(HeroPath, replace: true);
+                break;
+        }
     }
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
@@ -1007,7 +875,8 @@ else
     {
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-        _model = new HeroPageModel(Source, _userId, Log);
+        _model = new HeroPageModel(Source, this, _userId, Log);
+        if (_closed) _model.Close();
     }
 
     // The same component instance serves /heroes/1 then /heroes/2: everything is reset and the hero is loaded
@@ -1020,19 +889,18 @@ else
 
     // The hero's own page: this URL without the edit flag.
     // A hero that left its campaign while it was open goes to its practice page after Save or Cancel.
-    private string HeroPath => _leftCampaign ? PracticeHref : Nav.GetUriWithQueryParameter("edit", (string?)null);
+    private string HeroPath => _model.LeftCampaign ? _model.PracticeHref : Nav.GetUriWithQueryParameter("edit", (string?)null);
 
     protected override async Task OnParametersSetAsync()
     {
         if (!_model.Shows(HeroId))
         {
             ResetForNewHero();
-            var step = await _model.OpenAsync(HeroId, CancellationToken.None);
-            if (step is HeroPageStep.GoTo to && _life.MayNavigate) Nav.NavigateTo(to.Address, to.ForceLoad, to.Replace);
+            Go(await _model.OpenAsync(HeroId, CancellationToken.None));
         }
         if (_model.Hero is null || _model.NotFound) return;
-        if (Edit && _model.CanEdit && !_editMode) await EnterEdit();
-        else if (!Edit && _editMode) LeaveEdit();
+        if (Edit && _model.CanEdit && !EditMode) await EnterEdit();
+        else if (!Edit && EditMode) LeaveEdit();
     }
 
     private List<(string Label, string? Href)> Crumbs()
@@ -1048,7 +916,7 @@ else
             items.Add(("Heroes", "/heroes"));
         }
         items.Add((_model.Hero?.Name ?? "Hero", HeroPath));
-        if (_editMode) items.Add(("Edit", null));
+        if (EditMode) items.Add(("Edit", null));
         return items;
     }
 
@@ -1058,13 +926,6 @@ else
     private void ResetForNewHero()
     {
         _prepared = [];
-        _life.StopLeaving();
-        _leftCampaign = false;
-        _liveError = null;
-        _saving = false;
-        _notice.Clear();
-        _editBaseSnapshotId = null;
-        _editMode = false;
         _showSavePrompt = false;
         _critique = null;
         _critiqueError = null;
@@ -1082,7 +943,7 @@ else
             var target = _model.Picker.SelectedId;
             if (await _model.Picker.MoveAsync(HeroId, CancellationToken.None))
             {
-                _life.BeginLeaving();
+                _model.BeginLeaving();
                 Nav.NavigateTo($"/campaigns/{target}/heroes/{HeroId}", forceLoad: true);
             }
         }
@@ -1113,7 +974,7 @@ else
         {
             var campaignId = _model.Hero!.CampaignId;
             await HeroRepo.DeleteAsync(HeroId, _userId);
-            _life.BeginLeaving();
+            _model.BeginLeaving();
             Nav.NavigateTo(campaignId is long cid ? $"/campaigns/{cid}" : "/heroes");
         }
         catch (Exception ex)
@@ -1135,7 +996,7 @@ else
     {
         if (_enteringEdit) return;
         // Anything raised from here on is about the copy being made now, so the old notice goes first.
-        _notice.Clear();
+        _model.Changes.Clear();
         // The class data can be cold (minutes after a restart): say so and keep the button from being pressed again.
         _enteringEdit = true; // the first await below re-renders the button as "Loading…"
         try
@@ -1176,14 +1037,7 @@ else
         _armorOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Armor(_catalog);
         _weaponOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Weapons(_catalog);
         _toolOptions = DndMcpAICsharpFun.Features.Equipment.ProficiencyOptions.Tools(_catalog);
-        _editBaseSnapshotId = baseSnapshotId;
-        // A snapshot saved while the editor was opening (the page took it, or a notice was raised for it) is newer than
-        // the copy: the notice says so, and saving without loading it is the user's choice.
-        var newerMeanwhile = EditNotice.NewerAfterOpen(baseSnapshotId, _model.Hero.LatestSnapshot?.Id, _notice.Newest);
-        _notice.Clear();
-        if (newerMeanwhile is { } newer) _notice.Raise(newer);
-        _editMode = true;
-        _model.ShowCurrentSheet();
+        _model.OpenEditor(baseSnapshotId);
     }
 
     // " (includes +N hand edit)" for a value the player typed on top of what the level-up engine computes.
@@ -1262,15 +1116,17 @@ else
 
     private void LeaveEdit()
     {
-        _leftCampaign = false;
-        _liveError = null;
-        _editMode = false;
+        _model.LeaveEditor();
+        ResetEditorFields();
+    }
+
+    private void ResetEditorFields()
+    {
         _showSavePrompt = false;
         _saveError = "";
         _attuneError = "";
-        _editBaseSnapshotId = null;
-        _notice.Clear();
     }
+
     // Back to the hero's page, replacing the edit entry so Back then goes where the player came from.
     private void CancelEdit() => Nav.NavigateTo(HeroPath, replace: true);
     private void ShowSavePrompt() => _showSavePrompt = true;
@@ -1282,7 +1138,7 @@ else
 
     private async Task ConfirmSaveAsync()
     {
-        if (_saving) return; // a second click while the first save runs
+        if (_model.Saving) return; // a second click while the first save runs
         // Languages are the book's: one added in this edit must be on the edition's list.
         if (DndMcpAICsharpFun.Features.LevelUp.LanguageEdits.FirstRefused(
                 LanguageCat, _model.Edition, _model.Hero?.LatestSnapshot?.Sheet.Languages, _editSheet.Languages) is { } notBook)
@@ -1295,7 +1151,7 @@ else
         // An engine-managed hero's magic bonus comes from the +N items, never from the typed field.
         if (BasicsManaged) { _editSheet.WornArmor.MagicBonus = 0; _editSheet.ArmorClass = CurrentAc; }
 
-        _saving = true;
+        _model.Saving = true;
         try
         {
             // A practice hero: equipment and attunement changed here, so every worked-out value (magic item bonuses
@@ -1310,7 +1166,7 @@ else
             var target = HeroPath;
             LeaveEdit();
             // The edits are now this version: the echo of this very save finds nothing newer.
-            _editBaseSnapshotId = _model.Hero?.LatestSnapshot?.Id;
+            _model.EditBase = _model.Hero?.LatestSnapshot?.Id;
             _sessionLabel = "";
             // the saved sheet is new, so an earlier critique no longer describes it
             _critique = null;
@@ -1328,7 +1184,7 @@ else
         }
         finally
         {
-            _saving = false;
+            _model.Saving = false;
         }
     }
 
@@ -1359,7 +1215,7 @@ else
         _model.BuildStatus = buildStatus;
         _critique = null;
         _critiqueError = null;
-        _notice.Clear();
+        _model.Changes.Clear();
     }
 
     private async Task ReloadBuildStatusAsync()

@@ -11,13 +11,35 @@ public abstract record HeroPageStep
 {
     public sealed record Stay : HeroPageStep;
     public sealed record GoTo(string Address, bool ForceLoad = false, bool Replace = false) : HeroPageStep;
+
+    /// <summary>This address without ?edit, or the practice page once the hero has left its campaign; replaces.</summary>
+    public sealed record OwnPage : HeroPageStep;
 }
+
+/// <summary>What the model asks of the two panels that keep their own state: the level-up wizard and the spell loadouts.</summary>
+public interface IHeroPagePanels
+{
+    /// <summary>A level plan holds something a reload must not replace.</summary>
+    bool PlanOpen { get; }
+
+    /// <summary>The wizard is planning, loading or saving.</summary>
+    bool PlanSaving { get; }
+
+    Task RestartPlanAsync(CharacterSheet sheet);
+    Task ReloadLoadoutsAsync();
+}
+
+/// <summary>
+/// The newest version was taken into the page. With <paramref name="RebuildEditor"/> the page opens its editor again from
+/// it; if that fails it says so with <see cref="HeroPageModel.LoadNewFailed"/> and the same <paramref name="Newer"/>.
+/// </summary>
+public readonly record struct LoadNewResult(bool RebuildEditor, long? Newer);
 
 /// <summary>
 /// The hero shown, what is shown beside it and what the reader may do with it. Its methods run only from component
 /// callbacks: the database user exists only there.
 /// </summary>
-public sealed class HeroPageModel(IHeroPageSource source, long userId, ILogger log)
+public sealed class HeroPageModel(IHeroPageSource source, IHeroPagePanels panels, long userId, ILogger log)
 {
     public const string SheetTab = "Sheet";
     public const string SummaryTab = "Summary";
@@ -29,13 +51,16 @@ public sealed class HeroPageModel(IHeroPageSource source, long userId, ILogger l
     private static readonly string[] NoSheetTabs = [SheetTab, HistoryTab];
 
     private readonly LatestRead _heroReads = new();
+    // Leaving: the page is on its way elsewhere (deleted, moved, closed) and later messages change nothing. Disposed: the
+    // page was left, so a read that ends late never navigates.
+    private readonly PageLifetime _life = new();
     private long _heroId = -1;
     private long _opens;
     private long _sheetAsks; // only the latest ask for an old sheet is taken
 
-    public bool NotFound { get; set; }
+    public bool NotFound { get; private set; }
     public Hero? Hero { get; set; }
-    public DndVersion Edition { get; set; } = DndVersion.Edition2014;
+    public DndVersion Edition { get; private set; } = DndVersion.Edition2014;
     public string CampaignName { get; private set; } = "";
     public IReadOnlyList<HeroSnapshotMeta> Snapshots { get; set; } = [];
     public HeroBuildStatus? BuildStatus { get; set; }
@@ -52,12 +77,67 @@ public sealed class HeroPageModel(IHeroPageSource source, long userId, ILogger l
 
     public string[] Tabs => Hero?.LatestSnapshot is null ? NoSheetTabs : CanEdit ? FullTabs : ReadOnlyTabs;
 
-    public string Tab { get; set; } = SheetTab;
+    public string Tab { get; private set; } = SheetTab;
 
     // The old sheet shown instead of the current one, or null.
     public HeroSnapshot? ViewingSnapshot { get; private set; }
 
+    public bool Editing { get; private set; }
+
+    // The newest snapshot the edits started from; a newer one in the database is someone else's save.
+    public long? EditBase { get; set; }
+
+    // This page's own save is running: its echo is not a change by someone else.
+    public bool Saving { get; set; }
+
+    // The hero went back to practice while edits (or a level plan) were open: the page stays and says so.
+    public bool LeftCampaign { get; private set; }
+
+    public EditNoticeState Changes { get; } = new();
+
+    public bool NoticeVisible => Changes.Visible && (Editing || Tab == LevelUpTab);
+
+    public bool LoadingNew { get; private set; }
+    public string? LiveError { get; private set; }
+
+    /// <summary>How often a newer sheet was taken into the page: what was made from the one before no longer fits.</summary>
+    public int SheetsTaken { get; private set; }
+
+    public bool MayNavigate => _life.MayNavigate;
+
+    public string PracticeHref => $"/heroes/{_heroId}";
+
+    private bool PlanningLevel => !Editing && Tab == LevelUpTab && panels.PlanOpen;
+
+    private bool EditorOpen => Editing || PlanningLevel;
+
+    public void BeginLeaving() => _life.BeginLeaving();
+
+    /// <summary>The page was left.</summary>
+    public void Close() => _life.MarkDisposed();
+
     public bool Shows(long heroId) => _heroId == heroId;
+
+    public void OpenEditor(long? baseSnapshotId)
+    {
+        EditBase = baseSnapshotId;
+        // A snapshot saved while the editor was opening (the page took it, or a notice was raised for it) is newer than
+        // the copy: the notice says so, and saving without loading it is the user's choice.
+        var newerMeanwhile = EditNotice.NewerAfterOpen(baseSnapshotId, Hero?.LatestSnapshot?.Id, Changes.Newest);
+        Changes.Clear();
+        if (newerMeanwhile is { } newer) Changes.Raise(newer);
+        Editing = true;
+        ShowCurrentSheet();
+    }
+
+    public void LeaveEditor()
+    {
+        LeftCampaign = false;
+        LiveError = null;
+        Editing = false;
+        EditBase = null;
+        Changes.Clear();
+    }
 
     public async Task ViewSnapshotAsync(long snapshotId)
     {
@@ -70,10 +150,15 @@ public sealed class HeroPageModel(IHeroPageSource source, long userId, ILogger l
 
     public void ClearSnapshot() => ViewingSnapshot = null;
 
-    public void ShowCurrentSheet()
+    public async Task<HeroPageStep> ChangeTabAsync(string tab)
     {
-        ViewingSnapshot = null;
-        Tab = SheetTab;
+        var leavingPlanner = Tab == LevelUpTab && tab != LevelUpTab;
+        Tab = tab;
+        if (!leavingPlanner) return new HeroPageStep.Stay();
+        // The planner is gone: the notice no longer applies, and what was held back is read now.
+        Changes.Clear();
+        await SafeLive.TryAsync(() => ReloadSameHeroAsync(), log, "read the hero again after the planner closed");
+        return GoPracticeIfLeft();
     }
 
     /// <summary>Takes a hero the page was not showing: everything read for the one before it is dropped.</summary>
@@ -88,6 +173,9 @@ public sealed class HeroPageModel(IHeroPageSource source, long userId, ILogger l
         BuildStatus = null;
         CanEdit = false;
         Picker = source.MovePicker(userId, Edition);
+        _life.StopLeaving();
+        LeaveEditor();
+        Saving = false;
         _sheetAsks++;
         ShowCurrentSheet();
 
@@ -132,10 +220,72 @@ public sealed class HeroPageModel(IHeroPageSource source, long userId, ILogger l
         return new HeroPageStep.Stay();
     }
 
-    public Task<HeroRead?> ReadAsync(long heroId) => source.ReadAsync(heroId, userId, CancellationToken.None);
+    public async Task<HeroPageStep> OnLiveAsync(LiveChange change)
+    {
+        HeroPageStep step = new HeroPageStep.Stay();
+        if (_life.IgnoresLive || Hero is null || NotFound) return step;
+        var heroId = _heroId;
+        var plan = HeroPagePlan.For(change, heroId);
+        HeroRead? prefetched = null;
+        long prefetchTicket = 0;
+        if (plan.Access && Hero.CampaignId is long campaignId)
+        {
+            var own = Hero.UserId == userId;
+            var access = await source.AccessAsync(campaignId, userId, CancellationToken.None);
+            // An own hero is read before the access is applied: when it went back to practice (the owner lost the campaign or
+            // became a Viewer) it is still theirs to edit. Read after the access, so a read that is older than the access
+            // can only say "returned" too late, never too early.
+            if (own)
+            {
+                prefetchTicket = BeginRead();
+                prefetched = await source.ReadAsync(heroId, userId, CancellationToken.None);
+            }
+            if (!Shows(heroId) || _life.IgnoresLive || Hero is null) return step;
+            var returned = prefetched is not null && prefetched.Hero.CampaignId is null;
+            var decision = HeroLiveAccess.Decide(access, change, own, returned, EditorOpen, PracticeHref);
+            switch (decision.Action)
+            {
+                case HeroAccessAction.GoTo:
+                    // An own hero went back to practice: its practice address needs a fresh load, a campaign hero goes to the list.
+                    _life.BeginLeaving();
+                    return new HeroPageStep.GoTo(decision.Target!, decision.ForceLoad);
+                case HeroAccessAction.StayAsPractice:
+                    await BecomePracticeAsync();
+                    break;
+                default:
+                    if (access is not null) step = ApplyAccess(access);
+                    break;
+            }
+        }
+        if (plan.Reload)
+        {
+            await ReloadSameHeroAsync(prefetched, prefetchTicket);
+            // After the sheet: the panel's "known" spells and the loadouts follow the same change.
+            await panels.ReloadLoadoutsAsync();
+        }
+        return Shows(heroId) ? step : new HeroPageStep.Stay();
+    }
 
-    public Task<CampaignAccessInfo?> AccessAsync(long campaignId) =>
-        source.AccessAsync(campaignId, userId, CancellationToken.None);
+    // "Load the new version": edits start again from the newest snapshot; the session number and label being typed stay.
+    public async Task<LoadNewResult> LoadNewVersionAsync()
+    {
+        var result = default(LoadNewResult);
+        if (LoadingNew) return result;
+        LoadingNew = true;
+        LiveError = null;
+        var before = Changes.Newest;
+        // A button, not the live queue: a failed read is logged and shown, and the edits and the notice stay.
+        if (!await SafeLive.TryAsync(async () => result = new(await TakeNewestAsync(), before), log, "load the new hero version"))
+            LoadNewFailed(before);
+        LoadingNew = false;
+        return result;
+    }
+
+    public void LoadNewFailed(long? newer)
+    {
+        LiveError = SafeLive.LoadNewFailedText;
+        if (newer is { } id) Changes.Raise(id);
+    }
 
     /// <summary>A ticket for a read of the hero; ask <see cref="Accept"/> with it once the read has answered.</summary>
     public long BeginRead() => _heroReads.Begin();
@@ -143,32 +293,128 @@ public sealed class HeroPageModel(IHeroPageSource source, long userId, ILogger l
     /// <summary>False when a read that started later, or another hero, has already been taken.</summary>
     public bool Accept(long ticket) => _heroReads.Accept(ticket);
 
-    // What is shown beside the sheet: build, links, history, campaign name. Safe while edits are open.
-    public void ApplySide(HeroRead read)
+    // True when the editor has to start again from the hero just read.
+    private async Task<bool> TakeNewestAsync()
     {
-        BuildStatus = read.Build;
-        Bastions = read.Bastions;
-        Snapshots = read.Snapshots;
-        if (read.CampaignName is not null) CampaignName = read.CampaignName;
+        var heroId = _heroId;
+        var ticket = BeginRead();
+        var read = await source.ReadAsync(heroId, userId, CancellationToken.None);
+        if (!Shows(heroId) || !Accept(ticket)) return false;
+        if (read is null)
+        {
+            NotFound = true;
+            Editing = false;
+            return false;
+        }
+        ApplySide(read);
+        Hero = LeftCampaign ? read.Hero with { CampaignId = null } : read.Hero;
+        Edition = read.Edition;
+        SheetsTaken++;
+        Changes.Clear();
+        if (Editing) return true;
+        if (Tab == LevelUpTab && Hero.LatestSnapshot is { } latest) await panels.RestartPlanAsync(latest.Sheet);
+        return false;
     }
 
-    /// <summary>The role or the campaign's state changed (an archived campaign hides every button).</summary>
-    public void ApplyRights(CampaignAccessInfo access)
+    // The same hero again, without the reset a new hero gets. Unsaved edits and the planner in progress are
+    // never replaced: a newer version raises the notice instead.
+    private async Task ReloadSameHeroAsync(HeroRead? prefetched = null, long prefetchTicket = 0)
     {
-        SetRights(access);
-        if (!CanSeeSheets) ViewingSnapshot = null;
+        var heroId = _heroId;
+        var ticket = prefetched is null ? BeginRead() : prefetchTicket;
+        var read = prefetched ?? await source.ReadAsync(heroId, userId, CancellationToken.None);
+        if (!Shows(heroId) || _life.IgnoresLive || !Accept(ticket)) return;
+        if (read is null)
+        {
+            NotFound = true;
+            Editing = false;
+            return;
+        }
+
+        var held = Editing ? EditBase : Hero?.LatestSnapshot?.Id;
+        var newest = read.Hero.LatestSnapshot?.Id;
+        var saving = Saving || (Tab == LevelUpTab && panels.PlanSaving);
+        var action = EditNotice.Decide(EditorOpen, saving, EditNotice.Changed(newest, held));
+        ApplySide(read);
+        switch (action)
+        {
+            case LiveEditAction.Notify:
+                Changes.Raise(newest!.Value);
+                break;
+            case LiveEditAction.Reload:
+                await ApplyHeroAsync(read);
+                break;
+            default:
+                // Nothing newer: only a rename, a move or a changed edition changes what the page holds, and only while
+                // nothing is open (the editor and the planner start from the edition they were opened with).
+                if (HeroPageRules.TakesOutsideChange(Editing, PlanningLevel, saving))
+                {
+                    if (Hero is null || Hero.Name != read.Hero.Name || Hero.CampaignId != read.Hero.CampaignId)
+                        Hero = read.Hero;
+                    Edition = read.Edition;
+                }
+                break;
+        }
+    }
+
+    // Takes the newest hero into the page: the sheet tabs, the summary and the planner start from it. The tab stays.
+    private async Task ApplyHeroAsync(HeroRead read)
+    {
+        Hero = read.Hero;
+        Edition = read.Edition;
+        SheetsTaken++;
+        Changes.Clear();
         if (!Tabs.Contains(Tab)) Tab = SheetTab;
+        if (Tab == LevelUpTab && Hero.LatestSnapshot is { } latest && !panels.PlanOpen)
+            await panels.RestartPlanAsync(latest.Sheet);
     }
 
-    // The hero left its campaign: from now on it is a practice hero of its owner, with campaigns to move into again.
-    public async Task BecomePracticeAsync()
+    // The hero left its campaign while edits or a level plan are open: nothing typed is dropped. From now on the page is a
+    // practice hero's page of its owner, with campaigns to move into again; Save and Cancel go to /heroes/{id}.
+    private async Task BecomePracticeAsync()
     {
+        LeftCampaign = true;
         Hero = Hero! with { CampaignId = null };
         CanEdit = true;
         CampaignName = "";
         Picker = source.MovePicker(userId, Edition);
         var picker = Picker;
         await SafeLive.TryAsync(() => picker.LoadAsync(CancellationToken.None), log, "list campaigns to move the hero into");
+    }
+
+    // The role or the campaign's state changed: what the page offers follows at once.
+    private HeroPageStep ApplyAccess(CampaignAccessInfo access)
+    {
+        SetRights(access);
+        if (!CanSeeSheets) ViewingSnapshot = null;
+        var closed = !CanEdit && Editing && _life.MayNavigate;
+        // The editor closes here, not when the address changes: the reload after this must see it closed.
+        if (closed) LeaveEditor();
+        if (!Tabs.Contains(Tab)) Tab = SheetTab;
+        return closed ? new HeroPageStep.OwnPage() : new HeroPageStep.Stay();
+    }
+
+    // The hero left its campaign while a level plan was open; with nothing open any more, its own page is the place to be.
+    private HeroPageStep GoPracticeIfLeft()
+    {
+        if (!LeftCampaign || EditorOpen || !_life.MayNavigate) return new HeroPageStep.Stay();
+        _life.BeginLeaving();
+        return new HeroPageStep.GoTo(PracticeHref, ForceLoad: true);
+    }
+
+    private void ShowCurrentSheet()
+    {
+        ViewingSnapshot = null;
+        Tab = SheetTab;
+    }
+
+    // What is shown beside the sheet: build, links, history, campaign name. Safe while edits are open.
+    private void ApplySide(HeroRead read)
+    {
+        BuildStatus = read.Build;
+        Bastions = read.Bastions;
+        Snapshots = read.Snapshots;
+        if (read.CampaignName is not null) CampaignName = read.CampaignName;
     }
 
     private void SetRights(CampaignAccessInfo? access)

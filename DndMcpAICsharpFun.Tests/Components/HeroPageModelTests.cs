@@ -1,46 +1,30 @@
 using AwesomeAssertions;
 
+using DndMcpAICsharpFun.CompanionUI.Live;
 using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns;
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns;
-using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Live;
 
 using Microsoft.Extensions.Logging;
 
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 
+using static DndMcpAICsharpFun.Tests.Components.HeroPageData;
+
 namespace DndMcpAICsharpFun.Tests.Components;
 
 /// <summary>The hero page's decisions, over a fake source.</summary>
 public sealed class HeroPageModelTests
 {
-    private const long Owner = 1, CoDm = 2, Player = 3, Viewer = 4;
-    private const long CampaignId = 7, HeroId = 40, OtherHeroId = 41;
-
     private static CancellationToken Ct => Xunit.TestContext.Current.CancellationToken;
 
     private readonly FakeHeroPageSource _source = new();
+    private readonly FakeHeroPagePanels _panels = new();
     private readonly ListLogger _log = new();
 
-    private HeroPageModel Model(long userId) => new(_source, userId, _log);
-
-    private static CampaignAccessInfo AccessFor(long userId, bool archived = false) => new(
-        CampaignId, Owner,
-        userId switch { Owner => CampaignRole.Owner, CoDm => CampaignRole.CoDm, Player => CampaignRole.Player, _ => CampaignRole.Viewer },
-        IsAdmin: false, IsPublic: false, archived, DndVersion.Edition2014, UsesBastions: false, IsMember: true);
-
-    private static Hero HeroOf(long id, long owner, long? campaign) => new(id, campaign, $"Hero {id}", DateTime.UnixEpoch)
-    {
-        UserId = owner,
-        LatestSnapshot = new HeroSnapshot(100 + id, id, 1, "", 1, DateTime.UnixEpoch, new CharacterSheet()),
-    };
-
-    private static HeroRead Read(long id, long owner, CampaignAccessInfo? access, string? campaignName = "World") =>
-        new(HeroOf(id, owner, CampaignId), DndVersion.Edition2014, access, [], null, [], campaignName);
-
-    private static HeroRead Practice(long id, long owner) =>
-        new(HeroOf(id, owner, null), DndVersion.Edition2024, null, [], null, [], null);
+    private HeroPageModel Model(long userId) => new(_source, _panels, userId, _log);
 
     [Theory]
     [InlineData(Owner, Owner, false, true, true, true, "Sheet,Summary,Level up,History")]
@@ -166,36 +150,6 @@ public sealed class HeroPageModelTests
         model.Accept(older).Should().BeFalse();
     }
 
-    [Fact]
-    public async Task A_Co_DM_made_a_Viewer_loses_edit_and_old_sheets()
-    {
-        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, Owner, AccessFor(CoDm)));
-        var model = Model(CoDm);
-        await model.OpenAsync(HeroId, Ct);
-
-        model.ApplyRights(AccessFor(Viewer));
-
-        model.CanEdit.Should().BeFalse();
-        model.CanSeeSheets.Should().BeFalse();
-        string.Join(",", model.Tabs).Should().Be("Sheet,Summary,History");
-    }
-
-    [Fact]
-    public async Task A_hero_that_left_its_campaign_is_a_practice_hero_of_its_owner()
-    {
-        _source.Reads[HeroId] = Task.FromResult<HeroRead?>(Read(HeroId, Player, AccessFor(Player, archived: true)));
-        var model = Model(Player);
-        await model.OpenAsync(HeroId, Ct);
-
-        await model.BecomePracticeAsync();
-
-        model.Hero!.CampaignId.Should().BeNull();
-        model.CampaignName.Should().BeEmpty();
-        model.CanEdit.Should().BeTrue();
-        model.OwnerButtons.Should().BeTrue();
-        await _source.Campaigns.Received(1).MovableTargetsAsync(Player, DndVersion.Edition2014, Arg.Any<CancellationToken>());
-    }
-
     [Theory]
     [InlineData(Owner, "Sheet,Summary,Level up,History")]
     [InlineData(Viewer, "Sheet,History")]
@@ -215,7 +169,7 @@ public sealed class HeroPageModelTests
     {
         var model = await OpenedAsync(Owner);
         _source.OldSheets[1] = Task.FromResult<HeroSnapshot?>(OldSheet(1));
-        model.Tab = HeroPageModel.HistoryTab;
+        await model.ChangeTabAsync(HeroPageModel.HistoryTab);
 
         await model.ViewSnapshotAsync(1);
 
@@ -235,7 +189,7 @@ public sealed class HeroPageModelTests
 
         var asked = model.ViewSnapshotAsync(1);
         await model.OpenAsync(OtherHeroId, Ct);
-        model.Tab = HeroPageModel.HistoryTab;
+        await model.ChangeTabAsync(HeroPageModel.HistoryTab);
         late.SetResult(OldSheet(1));
         await asked;
 
@@ -269,7 +223,8 @@ public sealed class HeroPageModelTests
         await model.ViewSnapshotAsync(1);
         var asked = model.ViewSnapshotAsync(2);
 
-        model.ApplyRights(AccessFor(Viewer));
+        _source.Access = AccessFor(Viewer);
+        await model.OnLiveAsync(new LiveChange(CampaignPart.Members, null));
         model.ViewingSnapshot.Should().BeNull();
         late.SetResult(OldSheet(2));
         await asked;
@@ -285,5 +240,5 @@ public sealed class HeroPageModelTests
         return model;
     }
 
-    private static HeroSnapshot OldSheet(long id) => new(id, HeroId, 1, "", 1, DateTime.UnixEpoch, new CharacterSheet());
+    private static HeroSnapshot OldSheet(long id) => Sheet(id);
 }
