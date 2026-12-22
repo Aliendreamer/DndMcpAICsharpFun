@@ -11,19 +11,16 @@
 
 <section class="enc-lib" aria-label="@EncounterLibraryRules.LibraryTitle">
     <h2 class="panel-title">@EncounterLibraryRules.LibraryTitle</h2>
-    @if (_message is not null)
-    {
-        <p class="error" role="alert">@_message</p>
-    }
+    <ActionMessage Of="_save" />
     @if (_total > 0 || !string.IsNullOrWhiteSpace(_filter))
     {
     <div class="enc-lib-bar">
         <input type="search" class="enc-lib-filter" aria-label="@EncounterLibraryRules.FilterLabel" placeholder="@EncounterLibraryRules.FilterLabel"
                maxlength="@EncounterLibraryRepository.MaxNameLength" value="@_filter" @oninput="OnFilterInput" />
         <span class="enc-lib-pager">
-            <button type="button" class="btn btn--ghost" disabled="@(_busy || _page <= 1)" @onclick="PreviousAsync">@EncounterLibraryRules.PreviousText</button>
+            <button type="button" class="btn btn--ghost" disabled="@(_save.Busy || _page <= 1)" @onclick="PreviousAsync">@EncounterLibraryRules.PreviousText</button>
             <span class="muted enc-lib-range" aria-live="polite">@EncounterLibraryRules.PageRange((_page - 1) * EncounterLibraryRepository.PageSize, _items.Count, _total)</span>
-            <button type="button" class="btn btn--ghost" disabled="@(_busy || _page * EncounterLibraryRepository.PageSize >= _total)" @onclick="NextAsync">@EncounterLibraryRules.NextText</button>
+            <button type="button" class="btn btn--ghost" disabled="@(_save.Busy || _page * EncounterLibraryRepository.PageSize >= _total)" @onclick="NextAsync">@EncounterLibraryRules.NextText</button>
         </span>
     </div>
     }
@@ -49,8 +46,8 @@
                     <div class="enc-lib-edit">
                         <input type="text" aria-label="@EncounterLibraryRules.NameLabel" maxlength="@EncounterLibraryRepository.MaxNameLength"
                                @bind="_renameText" @bind:event="oninput" />
-                        <button type="button" class="btn" disabled="@_busy" @onclick="() => RenameAsync(e.Id)">@EncounterLibraryRules.SaveConfirmText</button>
-                        <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="() => _renamingId = null">@EncounterLibraryRules.CancelText</button>
+                        <button type="button" class="btn" disabled="@_save.Busy" @onclick="() => RenameAsync(e.Id)">@EncounterLibraryRules.SaveConfirmText</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="() => _renamingId = null">@EncounterLibraryRules.CancelText</button>
                     </div>
                 }
                 else
@@ -63,8 +60,8 @@
                 {
                     <span class="enc-lib-confirm" role="alert">
                         @EncounterLibraryRules.DeleteConfirmText
-                        <button type="button" class="btn" disabled="@_busy" @onclick="() => DeleteAsync(e.Id)">@EncounterLibraryRules.DeleteText</button>
-                        <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="() => _confirmDeleteId = null">@EncounterLibraryRules.CancelText</button>
+                        <button type="button" class="btn" disabled="@_save.Busy" @onclick="() => DeleteAsync(e.Id)">@EncounterLibraryRules.DeleteText</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="() => _confirmDeleteId = null">@EncounterLibraryRules.CancelText</button>
                     </span>
                 }
                 else if (_useId == e.Id)
@@ -82,18 +79,18 @@
                                     <option value="@c.Id">@c.Name</option>
                                 }
                             </select>
-                            <button type="button" class="btn" disabled="@_busy" @onclick="() => UseAsync(e.Id)">@EncounterLibraryRules.UseConfirmText</button>
+                            <button type="button" class="btn" disabled="@_save.Busy" @onclick="() => UseAsync(e.Id)">@EncounterLibraryRules.UseConfirmText</button>
                         }
-                        <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="() => _useId = null">@EncounterLibraryRules.CancelText</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="() => _useId = null">@EncounterLibraryRules.CancelText</button>
                     </span>
                 }
                 else
                 {
                     <span class="enc-lib-actions">
-                        <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.EditText @e.Name" @onclick="() => OnLoad.InvokeAsync(e)">@EncounterLibraryRules.EditText</button>
-                        <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.RenameText @e.Name" @onclick="() => OpenRename(e)">@EncounterLibraryRules.RenameText</button>
-                        <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.UseText @e.Name" @onclick="() => OpenUse(e)">@EncounterLibraryRules.UseText</button>
-                        <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.DeleteText @e.Name" @onclick="() => _confirmDeleteId = e.Id">@EncounterLibraryRules.DeleteText</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.EditText @e.Name" @onclick="() => OnLoad.InvokeAsync(e)">@EncounterLibraryRules.EditText</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.RenameText @e.Name" @onclick="() => OpenRename(e)">@EncounterLibraryRules.RenameText</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.UseText @e.Name" @onclick="() => OpenUse(e)">@EncounterLibraryRules.UseText</button>
+                        <button type="button" class="btn btn--ghost" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.DeleteText @e.Name" @onclick="() => _confirmDeleteId = e.Id">@EncounterLibraryRules.DeleteText</button>
                     </span>
                 }
             </li>
@@ -109,8 +106,8 @@
     private long? _confirmDeleteId;
     private long? _useId;
     private long _useCampaignId;
-    private string? _message;
-    private bool _busy;
+    private readonly UiAction _save = new();
+    private UiActionOptions _saveOptions = default!;
     private bool _disposed;
     private bool _loaded;
     private bool _readFailed;
@@ -130,7 +127,17 @@
     /// <summary>A change was refused while an admin is only looking: the page shows its Look only bar.</summary>
     [Parameter] public EventCallback OnLookOnly { get; set; }
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _saveOptions = new(EncounterLibraryRules.FailedText,
+            ex => Log.LogWarning(ex, "Changing the encounter library failed"))
+        {
+            After = LoadAsync,
+            OnLookOnly = () => OnLookOnly.InvokeAsync(),
+            IsReadOnly = () => Session.IsReadOnly,
+        };
+        await LoadAsync();
+    }
 
     /// <summary>Reads the list again (after a save elsewhere on the page). A row being edited stays open.</summary>
     public async Task ReloadAsync()
@@ -252,39 +259,7 @@
         return r;
     });
 
-    private async Task RunAsync(Func<Task<EncounterResult>> write)
-    {
-        if (_busy) return;
-        _busy = true;
-        _message = null;
-        try
-        {
-            var result = await write();
-            if (result.Error is not null)
-            {
-                if (Session.IsReadOnly) await OnLookOnly.InvokeAsync();
-                else _message = result.Error;
-            }
-        }
-        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
-        {
-            await OnLookOnly.InvokeAsync();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Log.LogWarning(ex, "Changing the encounter library failed");
-            _message = EncounterLibraryRules.FailedText;
-        }
-
-        try
-        {
-            await LoadAsync();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
+    private Task RunAsync(Func<Task<EncounterResult>> write) => _save.RunAsync(async () => (await write()).Error, _saveOptions);
 
     public void Dispose()
     {
