@@ -81,23 +81,25 @@ public sealed class ScopeHealthCheckTests
     // ── Catalog-drift guard (unknown source_key) ────────────────────────────
 
     [Fact]
-    public void WarnOnUnknownSourceKeys_logs_a_warning_with_the_count_when_positive()
+    public void WarnOnUnknownSourceKeys_names_the_books_and_says_a_missing_key_counts()
     {
         var capturingLogger = new FakeLogger<ScopeHealthCheck>();
 
-        ScopeHealthCheck.WarnOnUnknownSourceKeys(7, capturingLogger);
+        ScopeHealthCheck.WarnOnUnknownSourceKeys(
+            new Dictionary<string, long>(StringComparer.Ordinal) { ["Homebrew Grimoire"] = 3, ["Elemental Companion"] = 4 },
+            capturingLogger);
 
-        capturingLogger.Collector.GetSnapshot().Should().ContainSingle(
-            l => l.Level == LogLevel.Warning && l.Message.Contains('7'),
-            "a warning must be logged naming the unknown-source_key drift count");
+        var message = capturingLogger.Collector.GetSnapshot().Should().ContainSingle(l => l.Level == LogLevel.Warning).Which.Message;
+        message.Should().Contain("7 dnd_blocks points").And.Contain("no source_key")
+            .And.Contain("Elemental Companion (4), Homebrew Grimoire (3)");
     }
 
     [Fact]
-    public void WarnOnUnknownSourceKeys_is_silent_when_the_count_is_zero()
+    public void WarnOnUnknownSourceKeys_is_silent_when_there_are_none()
     {
         var capturingLogger = new FakeLogger<ScopeHealthCheck>();
 
-        ScopeHealthCheck.WarnOnUnknownSourceKeys(0, capturingLogger);
+        ScopeHealthCheck.WarnOnUnknownSourceKeys(new Dictionary<string, long>(), capturingLogger);
 
         capturingLogger.Collector.GetSnapshot().Should().BeEmpty();
     }
@@ -109,8 +111,9 @@ public sealed class ScopeHealthCheckTests
         var vectorStore = Substitute.For<IVectorStoreService>();
         vectorStore.GetSourceKeyCountsAsync(Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyDictionary<string, long>>(counts));
-        vectorStore.GetUnknownSourceKeyCountAsync(Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(3L));
+        vectorStore.GetUnknownSourceKeyBooksAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyDictionary<string, long>>(
+                new Dictionary<string, long> { ["Homebrew Grimoire"] = 3 }));
 
         var services = new ServiceCollection();
         services.AddSingleton(vectorStore);
@@ -134,8 +137,8 @@ public sealed class ScopeHealthCheckTests
         var vectorStore = Substitute.For<IVectorStoreService>();
         vectorStore.GetSourceKeyCountsAsync(Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyDictionary<string, long>>(counts));
-        vectorStore.GetUnknownSourceKeyCountAsync(Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(0L));
+        vectorStore.GetUnknownSourceKeyBooksAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyDictionary<string, long>>(new Dictionary<string, long>()));
 
         var services = new ServiceCollection();
         services.AddSingleton(vectorStore);

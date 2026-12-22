@@ -36,8 +36,8 @@ public sealed partial class ScopeHealthCheck(
 
             WarnOnZeroCounts(scopeKeys, counts, logger);
 
-            var unknownCount = await vectorStore.GetUnknownSourceKeyCountAsync(cancellationToken);
-            WarnOnUnknownSourceKeys(unknownCount, logger);
+            var unknownBooks = await vectorStore.GetUnknownSourceKeyBooksAsync(cancellationToken);
+            WarnOnUnknownSourceKeys(unknownBooks, logger);
         }
         catch (Exception ex)
         {
@@ -62,13 +62,13 @@ public sealed partial class ScopeHealthCheck(
         }
     }
 
-    /// <summary>Catalog-drift guard: warns once with the count when one or more <c>dnd_blocks</c>
-    /// points carry a <c>source_key</c> that matches no <see cref="BookCatalog"/> key — i.e. a book
-    /// was ingested but nobody registered its key in <see cref="BookCatalog"/>. Silent when 0.</summary>
-    internal static void WarnOnUnknownSourceKeys(long unknownCount, ILogger logger)
+    /// <summary>Catalog-drift guard: warns once, naming the books, when <c>dnd_blocks</c> points have no
+    /// <c>source_key</c> or one that matches no <see cref="BookCatalog"/> key. Silent when there are none.</summary>
+    internal static void WarnOnUnknownSourceKeys(IReadOnlyDictionary<string, long> books, ILogger logger)
     {
-        if (unknownCount > 0)
-            LogUnknownSourceKeyDrift(logger, unknownCount);
+        if (books.Count > 0)
+            LogUnknownSourceKeyDrift(logger, books.Values.Sum(),
+                string.Join(", ", books.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => $"{b.Key} ({b.Value})")));
     }
 
     [LoggerMessage(Level = LogLevel.Warning,
@@ -76,8 +76,8 @@ public sealed partial class ScopeHealthCheck(
     private static partial void LogZeroCountScopeKey(ILogger logger, string key);
 
     [LoggerMessage(Level = LogLevel.Warning,
-        Message = "{Count} dnd_blocks points have a source_key not registered in BookCatalog — a book was likely ingested without registering its key (catalog drift)")]
-    private static partial void LogUnknownSourceKeyDrift(ILogger logger, long count);
+        Message = "{Count} dnd_blocks points have no source_key, or one that is not in BookCatalog, so key-scoped search never finds them. Books: {Books}")]
+    private static partial void LogUnknownSourceKeyDrift(ILogger logger, long count, string books);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Scope health check failed; continuing startup")]
     private static partial void LogScopeHealthCheckFailed(ILogger logger, Exception ex);

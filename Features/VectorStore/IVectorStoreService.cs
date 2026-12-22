@@ -23,8 +23,7 @@ public interface IVectorStoreService
     /// Returns the post-update count of blocks matching that <c>source_book</c>.</summary>
     Task<long> SetSourceKeyForBookAsync(string displayName, string key, CancellationToken ct = default);
 
-    /// <summary>Counts <c>dnd_blocks</c> points whose <c>source_key</c> does NOT match any
-    /// <see cref="DndMcpAICsharpFun.Features.Retrieval.BookCatalog"/> key — the catalog-drift guard:
-    /// a nonzero count means a book was ingested with a key nobody registered in <c>BookCatalog</c>.</summary>
-    Task<long> GetUnknownSourceKeyCountAsync(CancellationToken ct = default);
+    /// <summary>The catalog-drift guard: <c>dnd_blocks</c> points that have no <c>source_key</c>, or one that matches no
+    /// <see cref="DndMcpAICsharpFun.Features.Retrieval.BookCatalog"/> key, counted per book (<c>source_book</c>).</summary>
+    Task<IReadOnlyDictionary<string, long>> GetUnknownSourceKeyBooksAsync(CancellationToken ct = default);
 }

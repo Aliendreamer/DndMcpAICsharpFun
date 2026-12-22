@@ -82,33 +82,24 @@ public sealed class QdrantVectorStoreSourceKeyTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetUnknownSourceKeyCountAsync_flags_a_block_whose_source_key_is_outside_BookCatalog()
+    public async Task GetUnknownSourceKeyBooksAsync_names_the_books_with_no_key_or_a_key_outside_BookCatalog()
     {
-        // Delta-based (not absolute count): the shared test collection may already carry blocks
-        // from other tests in this class with no source_key set at all (also "unknown" by the
-        // must_not/match-any semantics), so we only assert the drift count strictly increases
-        // once a block with a genuinely unregistered key is added.
-        var before = await _store.GetUnknownSourceKeyCountAsync(TestContext.Current.CancellationToken);
+        var ct = TestContext.Current.CancellationToken;
+        // The app's collection has this index; counting per book needs it.
+        await _client.CreatePayloadIndexAsync(CollectionName, "source_book", PayloadSchemaType.Keyword, cancellationToken: ct);
+        var keyed = MakeBlock("Homebrew Grimoire", "hash-homebrew-drift", 0);
+        keyed.Chunk = keyed.Chunk with { Metadata = keyed.Chunk.Metadata with { SourceKey = "NOT-A-REAL-CATALOG-KEY" } };
+        var known = MakeBlock("Player's Handbook 2024", "hash-xphb", 0);
+        known.Chunk = known.Chunk with { Metadata = known.Chunk.Metadata with { SourceKey = "XPHB" } };
 
-        var metadata = new BlockMetadata(
-            SourceBook: "Homebrew Grimoire",
-            Version: DndVersion.Edition2014,
-            Category: ContentCategory.Rule,
-            SectionTitle: "Section 0",
-            SectionStart: 0,
-            SectionEnd: 1,
-            PageNumber: 1,
-            BlockOrder: 0,
-            GlobalIndex: 0,
-            SourceKey: "NOT-A-REAL-CATALOG-KEY");
-        var chunk = new BlockChunk("homebrew drift block", metadata);
-        var vector = Enumerable.Range(0, 4).Select(i => (float)i / 10f).ToArray();
-        await _store.UpsertBlocksAsync([(chunk, vector, new DomainSparseVector([], []), "hash-homebrew-drift")], TestContext.Current.CancellationToken);
+        await _store.UpsertBlocksAsync([keyed, known, MakeBlock("Keyless Companion", "hash-keyless", 0)], ct);
 
-        var after = await _store.GetUnknownSourceKeyCountAsync(TestContext.Current.CancellationToken);
+        var books = await _store.GetUnknownSourceKeyBooksAsync(ct);
 
-        after.Should().BeGreaterThan(before,
-            "a block whose source_key matches no BookCatalog key must be counted as catalog drift");
+        // the collection is shared with the other test in this class, so only these three books are asserted
+        books["Homebrew Grimoire"].Should().Be(1);
+        books["Keyless Companion"].Should().Be(1);
+        books.Should().NotContainKey("Player's Handbook 2024");
     }
 
     private static (BlockChunk Chunk, float[] Vector, DomainSparseVector Sparse, string FileHash) MakeBlock(

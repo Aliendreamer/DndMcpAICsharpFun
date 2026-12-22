@@ -82,7 +82,7 @@ public sealed partial class QdrantVectorStoreService(
         return (long)count;
     }
 
-    public async Task<long> GetUnknownSourceKeyCountAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<string, long>> GetUnknownSourceKeyBooksAsync(CancellationToken ct = default)
     {
         var filter = new Filter();
         var known = new Match { Keywords = new RepeatedStrings() };
@@ -91,8 +91,9 @@ public sealed partial class QdrantVectorStoreService(
         {
             Field = new FieldCondition { Key = QdrantPayloadFields.SourceKey, Match = known }
         });
-        var count = await client.CountAsync(_blocksCollectionName, filter: filter, cancellationToken: ct);
-        return (long)count;
+        var books = await client.FacetAsync(
+            _blocksCollectionName, QdrantPayloadFields.SourceBook, filter, limit: 100, exact: true, cancellationToken: ct);
+        return books.Hits.ToDictionary(h => h.Value.StringValue, h => (long)h.Count, StringComparer.Ordinal);
     }
 
     private static Filter MatchKeyword(string field, string value)
