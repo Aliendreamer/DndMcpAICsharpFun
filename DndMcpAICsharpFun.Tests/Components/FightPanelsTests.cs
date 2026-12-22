@@ -92,6 +92,10 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
     private static IElement TrackerRow(IRenderedComponent<InitiativeTracker> cut, string name) =>
         cut.FindAll("li.combatant").Single(r => r.QuerySelector(".c-name")!.TextContent.Trim().StartsWith(name));
 
+    // Found and pressed in one go on the renderer: a render in between would replace the button.
+    private static Task PressHitAsync(IRenderedComponent<InitiativeTracker> cut) =>
+        cut.InvokeAsync(() => { TrackerRow(cut, RealName).QuerySelector("button.c-act-btn")!.Click(); });
+
     private static IElement PanelRow(IRenderedComponent<PlayerFightPanel> cut, string name) =>
         cut.FindAll("li.pf-row").Single(r => r.QuerySelector(".c-name")!.TextContent.Contains(name));
 
@@ -530,7 +534,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         WaitForRows(cut, 2);
 
         TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change("24");
-        TrackerRow(cut, RealName).QuerySelector("button.c-act-btn")!.Click(); // Hit
+        await PressHitAsync(cut); // Hit
 
         cut.WaitForAssertion(
             () => TrackerRow(cut, RealName).QuerySelector(".c-conc-dc")!.TextContent.Should().Contain("Concentration save DC 12"),
@@ -551,7 +555,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         WaitForRows(cut, 2);
 
         TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change(SecretHp.ToString());
-        TrackerRow(cut, RealName).QuerySelector("button.c-act-btn")!.Click();
+        await PressHitAsync(cut);
 
         await Wait.UntilAsync(async () => await ConcentrationOfAsync(fight, RealName) is null, "ended at 0 HP");
         cut.WaitForAssertion(() => TrackerRow(cut, RealName).QuerySelector("input.c-concentration")!.GetAttribute("value").Should().BeNullOrEmpty(),
@@ -633,7 +637,7 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         WaitForRows(cut, 2);
 
         TrackerRow(cut, RealName).QuerySelector("input.c-amount")!.Change("70");
-        TrackerRow(cut, RealName).QuerySelector("button.c-act-btn")!.Click();
+        await PressHitAsync(cut);
 
         cut.WaitForAssertion(
             () => TrackerRow(cut, RealName).QuerySelector(".c-conc-dc")!.TextContent.Should().Contain("Concentration save DC 35"),

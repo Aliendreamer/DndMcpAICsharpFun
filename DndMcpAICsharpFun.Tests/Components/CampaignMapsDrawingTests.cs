@@ -39,8 +39,13 @@ public sealed partial class CampaignMapsPageTests
 
     private static void Keep(IRenderedComponent<CampaignMaps> cut) => cut.Find("form.map-draft-form").Submit();
 
+    // A press can be queued behind a render, so the drawing may start a moment later.
+    private void WaitForDrawing(IRenderedComponent<CampaignMaps> cut, int drawing) =>
+        cut.WaitForAssertion(() => _generator.Drawings.Count.Should().BeGreaterThan(drawing), Wait);
+
     private void End(IRenderedComponent<CampaignMaps> cut, MapDrawing result, int drawing = 0)
     {
+        WaitForDrawing(cut, drawing);
         _generator.Drawings[drawing].Result.SetResult(result);
         cut.WaitForAssertion(
             () => cut.Find("form.map-draw button[type=submit]").HasAttribute("disabled").Should().BeFalse(), Wait);
@@ -284,7 +289,8 @@ public sealed partial class CampaignMapsPageTests
 
         DraftButton(cut, "Try again").Click();
 
-        cut.FindAll(".map-draft img").Should().BeEmpty();
+        WaitForDrawing(cut, 1);
+        cut.WaitForAssertion(() => cut.FindAll(".map-draft img").Should().BeEmpty(), Wait);
         _generator.Drawings[1].Request.Should().Be(new MapRequest(
             Description, MapKind.Cave, MapPlace.Snow, MapLight.Moonlight, MapShape.Wide));
         End(cut, Drawn(9), drawing: 1);
