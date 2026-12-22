@@ -5,6 +5,7 @@ using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Library;
 using DndMcpAICsharpFun.Features.LevelUp;
 using DndMcpAICsharpFun.Features.Live;
+using DndMcpAICsharpFun.Features.Maps;
 using DndMcpAICsharpFun.Features.Mcp;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Features.Retrieval.Entities;
@@ -145,6 +146,9 @@ app.MapStaticAssets();
 
 // Signed-in book page image / PDF routes (chat source links).
 app.MapBookPagesEndpoints();
+
+// Signed-in campaign map pictures.
+app.MapMapImageEndpoints();
 
 // Blazor UI endpoints (Razor components + logout).
 app.MapDndEndpoints();

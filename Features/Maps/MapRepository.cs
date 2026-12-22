@@ -195,14 +195,39 @@ public sealed class MapRepository(IDbContextFactory<AppDbContext> dbf, TimeProvi
         return result is Saved<Guid> saved ? saved.Value : null;
     }
 
-    /// <summary>
-    /// The picture keys the rows name, for the cleanup of the store. Call it in system mode: any other session reads only
-    /// some rows, and the pictures of the rest would look unused.
-    /// </summary>
+    /// <summary>The picture keys the rows name, for the cleanup of the store. Only in system mode.</summary>
     public async Task<IReadOnlySet<Guid>> AllImageKeysAsync(CancellationToken ct)
     {
-        await using var db = await dbf.CreateDbContextAsync(ct);
+        await using var db = await SystemContextAsync(ct);
         return await db.CampaignMaps.AsNoTracking().Select(m => m.ImageKey).ToHashSetAsync(ct);
+    }
+
+    /// <summary>Whether a row names this picture key. Only in system mode.</summary>
+    public async Task<bool> ImageKeyInUseAsync(Guid key, CancellationToken ct)
+    {
+        await using var db = await SystemContextAsync(ct);
+        return await db.CampaignMaps.AnyAsync(m => m.ImageKey == key, ct);
+    }
+
+    /// <summary>
+    /// A context that is sure to read every row. Any other session reads only some, and the pictures of the rest would
+    /// look unused, so the database is asked on the connection that then reads.
+    /// </summary>
+    private async Task<AppDbContext> SystemContextAsync(CancellationToken ct)
+    {
+        var db = await dbf.CreateDbContextAsync(ct);
+        try
+        {
+            await db.Database.OpenConnectionAsync(ct);
+            if (!await db.Database.SqlQuery<bool>($"""SELECT app_is_system() AS "Value" """).SingleAsync(ct))
+                throw new InvalidOperationException("Map picture keys are read in system mode only.");
+            return db;
+        }
+        catch
+        {
+            await db.DisposeAsync();
+            throw;
+        }
     }
 
     private static IQueryable<CampaignMap> One(AppDbContext db, long campaignId, long mapId) =>

@@ -1687,6 +1687,19 @@
       "authentication": {}
     },
     {
+      "_id": "req_campaign_map_image",
+      "_type": "request",
+      "parentId": "fld_webui",
+      "name": "Campaign map picture (signed-in)",
+      "method": "GET",
+      "url": "{{ _.baseUrl }}/campaigns/1/maps/1/image?size=thumb",
+      "description": "WebP. size=full (default) or thumb; anything else is 404. 404 too for a map the user may not see or of another campaign; 503 when the picture store is down. Needs the signed-in auth cookie. Own rate limit mapImages (240/min per user, RateLimit:MapImagesPerMinute). Cache-Control: private, no-cache with an ETag: send it back as If-None-Match for 304.",
+      "headers": [],
+      "body": {},
+      "parameters": [],
+      "authentication": {}
+    },
+    {
       "_id": "req_book_pdf",
       "_type": "request",
       "parentId": "fld_webui",

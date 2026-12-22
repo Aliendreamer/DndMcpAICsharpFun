@@ -431,6 +431,21 @@ public sealed class MapRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_cleanup_keys_are_refused_outside_system_mode()
+    {
+        await AddAsAsync(OwnerId, await CampaignAsync());
+        var none = () => Repo().AllImageKeysAsync(Ct);
+        var oneKey = () => Repo().ImageKeyInUseAsync(Guid.NewGuid(), Ct);
+
+        await none.Should().ThrowExactlyAsync<InvalidOperationException>();
+        await oneKey.Should().ThrowExactlyAsync<InvalidOperationException>();
+
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        await none.Should().ThrowExactlyAsync<InvalidOperationException>();
+        await oneKey.Should().ThrowExactlyAsync<InvalidOperationException>();
+    }
+
+    [Fact]
     public async Task The_database_holds_the_name_and_table_rules()
     {
         var c = await CampaignAsync();

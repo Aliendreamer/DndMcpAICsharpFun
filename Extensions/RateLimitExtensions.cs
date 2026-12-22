@@ -46,6 +46,19 @@ internal static class RateLimitExtensions
                     QueueLimit = 0,
                 }));
 
+            // Map pictures: a page of the list loads many at once, each asking again on every visit.
+            var mapImagesPerMinute = config.GetValue("RateLimit:MapImagesPerMinute", 240);
+            options.AddPolicy("mapImages", context => RateLimitPartition.GetSlidingWindowLimiter(
+                PartitionKey(context),
+                _ => new SlidingWindowRateLimiterOptions
+                {
+                    PermitLimit = mapImagesPerMinute,
+                    Window = TimeSpan.FromMinutes(1),
+                    SegmentsPerWindow = 6,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                    QueueLimit = 0,
+                }));
+
             // Public retrieval surface: tighter per-client budget for anonymous, unauthenticated calls.
             var retrievalPerMinute = config.GetValue("RateLimit:RetrievalRequestsPerMinute", 30);
             options.AddPolicy("retrieval", context => RateLimitPartition.GetSlidingWindowLimiter(

@@ -442,6 +442,11 @@ GET {{baseUrl}}/books/PHB/pdf-pages/1/image?size=cover
 ### Book PDF — the whole book file (signed-in cookie user; supports Range requests)
 GET {{baseUrl}}/books/PHB/pdf
 
+### Campaign map picture (signed-in cookie user) — WebP. size=full (default) or thumb; anything else is 404.
+### 404 too for a map the user may not see or of another campaign; 503 when the picture store is down. Own rate limit "mapImages"
+### (240/min per user, RateLimit:MapImagesPerMinute). Cache-Control private, no-cache with an ETag: send it back as If-None-Match for 304.
+GET {{baseUrl}}/campaigns/1/maps/1/image?size=thumb
+
 ### Live updates hub — SignalR negotiate (signed-in cookie user, same-origin only)
 ### Needs the website's sign-in cookie (log in via /login first): 401 when not signed in, 403 when the Origin header
 ### is another address. The hub's only methods are JoinCampaign(id) and LeaveCampaign(id); it sends campaignChanged and
