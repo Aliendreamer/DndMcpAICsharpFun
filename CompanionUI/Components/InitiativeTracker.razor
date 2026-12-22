@@ -43,7 +43,7 @@
             <label class="fight-showall" title="Monster HP and AC. Names and hidden fighters stay as you set them.">
                 <input type="checkbox" @bind:get="_combat.ShowAllToPlayers" @bind:set="SetShowAllAsync" /> Show players everything
             </label>
-            <button type="button" class="btn btn--primary fight-next" @onclick="AdvanceAsync">Next turn</button>
+            <button type="button" class="btn btn--primary fight-next" disabled="@_busy" @onclick="AdvanceAsync">Next turn</button>
         </div>
 
         @if (_error is not null)
@@ -309,7 +309,12 @@
 
     private readonly Dictionary<long, int> _hpAmount = new();
     private int HpAmount(Combatant c) => _hpAmount.TryGetValue(c.Id, out var n) ? n : 1;
-    private void SetHpAmount(Combatant c, string? raw) => _hpAmount[c.Id] = int.TryParse(raw, out var n) && n > 0 ? n : 1;
+    // The number arrows and Enter send a change with no blur after it, so the change itself ends the typing.
+    private Task SetHpAmount(Combatant c, string? raw)
+    {
+        _hpAmount[c.Id] = int.TryParse(raw, out var n) && n > 0 ? n : 1;
+        return EndTypingAsync();
+    }
 
     /// <summary>View state: the one row whose "⋯" panel is open, and the row whose condition picker is open.</summary>
     private long? _openRow;
@@ -593,7 +598,7 @@
         _manualHidden = false;
     });
 
-    private Task AdvanceAsync() => RunAsync(async () =>
+    private Task AdvanceAsync() => GuardedAsync(async () =>
     {
         if (!Apply(await Fights.SendAsync(CampaignId, UserId, new NextTurn()))) return;
         _scrollCurrent = true;
