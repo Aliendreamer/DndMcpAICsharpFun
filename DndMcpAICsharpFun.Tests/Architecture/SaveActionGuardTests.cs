@@ -15,7 +15,6 @@ public sealed class SaveActionGuardTests
         ["Components/EncounterPanel.razor"] = 1,
         ["Components/LevelUpWizard.razor"] = 5,
         ["Pages/Admin/AdminEval.razor"] = 3,
-        ["Pages/Admin/AdminUsers.razor"] = 1,
         ["Pages/HeroCreate.razor"] = 1,
     };
 

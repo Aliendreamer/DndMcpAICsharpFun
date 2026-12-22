@@ -22,7 +22,7 @@
 
     <div class="admin-toolbar">
         <h1>Users</h1>
-        <button type="button" class="btn btn--primary" @onclick="OpenCreate" disabled="@(_busy || _loadError is not null)">New user</button>
+        <button type="button" class="btn btn--primary" @onclick="OpenCreate" disabled="@(_act.Busy || _loadError is not null)">New user</button>
     </div>
 
     <div class="admin-filters">
@@ -93,7 +93,7 @@
                                     <div class="clear-confirm" role="alert">
                                         <span>Delete @u.Username? They are blocked now and purged after six months.</span>
                                         <div class="clear-confirm-actions">
-                                            <button type="button" class="btn-danger" disabled="@_busy" @onclick="() => DeleteAsync(u)">Delete</button>
+                                            <button type="button" class="btn-danger" disabled="@_act.Busy" @onclick="() => DeleteAsync(u)">Delete</button>
                                             <button type="button" class="btn-cancel" @onclick="() => _confirmDeleteId = null">Cancel</button>
                                         </div>
                                     </div>
@@ -107,12 +107,12 @@
                                             {
                                                 <form method="post" action="@ViewAsPath(u.Id)" data-enhance="false" class="inline-form">
                                                     <AntiforgeryToken />
-                                                    <button type="submit" class="btn btn--ghost" disabled="@_busy">@Label(a)</button>
+                                                    <button type="submit" class="btn btn--ghost" disabled="@_act.Busy">@Label(a)</button>
                                                 </form>
                                                 continue;
                                             }
                                             <button type="button" class="btn @(a is UserRowAction.Delete ? "btn--danger" : "btn--ghost")"
-                                                    disabled="@_busy" @onclick="() => RunAsync(u, a)">@Label(a)</button>
+                                                    disabled="@_act.Busy" @onclick="() => RunAsync(u, a)">@Label(a)</button>
                                         }
                                     </div>
                                 }
@@ -172,7 +172,7 @@
                 <label>Email <input type="text" @bind="_newEmail" @bind:event="oninput" autocomplete="off" /></label>
                 <p class="muted">Keycloak emails them a link to set their password.</p>
                 <div class="builds-actions">
-                    <button type="button" class="btn btn--primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_newUsername) || string.IsNullOrWhiteSpace(_newEmail))" @onclick="CreateAsync">Create</button>
+                    <button type="button" class="btn btn--primary" disabled="@(_act.Busy || string.IsNullOrWhiteSpace(_newUsername) || string.IsNullOrWhiteSpace(_newEmail))" @onclick="CreateAsync">Create</button>
                     <button type="button" class="btn btn--ghost" @onclick="() => _showCreate = false">Cancel</button>
                 </div>
             </div>
@@ -190,7 +190,7 @@
                 <label>Password <input type="text" @bind="_password" @bind:event="oninput" autocomplete="off" spellcheck="false" /></label>
                 <p class="muted">Shown only here. Keycloak makes them change it at the next sign-in.</p>
                 <div class="builds-actions">
-                    <button type="button" class="btn btn--primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_password))" @onclick="SetPasswordAsync">Set password</button>
+                    <button type="button" class="btn btn--primary" disabled="@(_act.Busy || string.IsNullOrWhiteSpace(_password))" @onclick="SetPasswordAsync">Set password</button>
                     <button type="button" class="btn btn--ghost" @onclick="() => _password = UsersTabModel.GeneratePassword()">Generate another</button>
                     <button type="button" class="btn btn--ghost" @onclick="ClosePassword">Cancel</button>
                 </div>
@@ -234,7 +234,7 @@
     private IReadOnlyList<UserAccountView> _users = [];
     private long _actingUserId;
     private bool _loading = true;
-    private bool _busy;
+    private readonly UiAction _act = new(); // one account change at a time, whatever the row
     private bool _loaded;
     private bool _noRetry;
     private string? _loadError;
@@ -410,6 +410,7 @@
             UserRowAction.RemoveAdmin => (await Guard(() => Users.SetAdminAsync(u.Id, false, _actingUserId, default)), $"{u.Username} is no longer an admin."),
             _ => (UserAdminResult.Failed("Unknown action."), ""),
         };
+        if (result is null) return;
         await FinishAsync(u.Id, a, result, ok);
     }
 
@@ -417,12 +418,14 @@
     {
         _confirmDeleteId = null;
         var result = await Guard(() => Users.DeleteAsync(u.Id, _actingUserId, default));
+        if (result is null) return;
         await FinishAsync(u.Id, UserRowAction.Delete, result, $"{u.Username} deleted. Purged after six months.");
     }
 
     private async Task CreateAsync()
     {
         var result = await Guard(() => Users.CreateAsync(_newUsername.Trim(), _newEmail.Trim(), _actingUserId, default));
+        if (result is null) return;
         if (result.Succeeded)
         {
             _showCreate = false;
@@ -437,6 +440,7 @@
         var target = _passwordFor!;
         var pwd = _password;
         var result = await Guard(() => Users.SetTemporaryPasswordAsync(target.Id, pwd, _actingUserId, default));
+        if (result is null) return;
         if (result.Succeeded) ClosePassword();
         await FinishAsync(null, null, result, $"Temporary password set for {target.Username}.");
     }
@@ -447,23 +451,30 @@
         _password = "";
     }
 
-    // Runs one service call with the page locked, turning an unreachable Keycloak into a failed result.
-    private async Task<UserAdminResult> Guard(Func<Task<UserAdminResult>> call)
+    // Runs one service call with the page locked, turning an unreachable Keycloak into a failed result. Null when a call
+    // is already running or this one failed in another way (the toast says so).
+    private async Task<UserAdminResult?> Guard(Func<Task<UserAdminResult>> call)
     {
-        _busy = true;
-        try
+        const string failed = "The action failed.";
+        UserAdminResult? result = null;
+        await _act.RunAsync(async () =>
         {
-            return await call();
-        }
-        catch (KeycloakAdminException ex)
+            try
+            {
+                result = await call();
+            }
+            catch (KeycloakAdminException ex)
+            {
+                Log.LogWarning(ex, "User administration call failed");
+                result = UserAdminResult.Failed("Keycloak could not be reached. Nothing was changed; try again.");
+            }
+            return result.Succeeded ? null : result.Message ?? failed;
+        }, new UiActionOptions(failed, ex =>
         {
             Log.LogWarning(ex, "User administration call failed");
-            return UserAdminResult.Failed("Keycloak could not be reached. Nothing was changed; try again.");
-        }
-        finally
-        {
-            _busy = false;
-        }
+            ShowToast(failed, ToastKind.Error);
+        }));
+        return result;
     }
 
     private async Task FinishAsync(long? rowId, UserRowAction? action, UserAdminResult result, string successText)
