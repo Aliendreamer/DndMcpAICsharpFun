@@ -15,6 +15,7 @@
 @inject Microsoft.Extensions.Options.IOptions<DndMcpAICsharpFun.Infrastructure.Langfuse.LangfuseOptions> LangfuseOpts
 @inject NavigationManager Nav
 
+<PageTitle>Chat</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 <div class="chat-container @(_openSource is null ? "" : "with-reader")">
 <div class="chat-main">
@@ -76,7 +77,8 @@
     </div>
 
     <div class="input-row">
-        <textarea @bind="_input"
+        <textarea data-enter-sends
+                  @bind="_input"
                   @bind:event="oninput"
                   @onkeydown="OnKeyDown"
                   disabled="@_loading"

@@ -1,3 +1,10 @@
+// A box that sends on Enter must not also get the browser's newline: that input event arrives after the page cleared
+// the box and puts the sent text back into the field's value. Shift+Enter and an IME composition keep their Enter.
+document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+    if (e.target.matches?.("textarea[data-enter-sends]")) e.preventDefault();
+});
+
 window.scrollToBottom = (elementId) => {
     const el = document.getElementById(elementId);
     if (el) el.scrollTop = el.scrollHeight;
