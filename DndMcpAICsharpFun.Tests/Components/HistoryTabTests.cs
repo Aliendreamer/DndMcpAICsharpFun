@@ -74,6 +74,13 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
     private static void Click(IRenderedComponent<HistoryTab> cut, string selector, string text) =>
         cut.FindAll(selector).Single(b => b.TextContent.Trim() == text).Click();
 
+    // The form opens only after the page has asked the browser for its date, so it may not be there right after the click.
+    private static void OpenAddForm(IRenderedComponent<HistoryTab> cut)
+    {
+        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        cut.WaitForElement(".add-history-form", TimeSpan.FromSeconds(10));
+    }
+
     [Fact]
     public async Task A_dm_adds_an_entry_with_todays_date_and_it_shows_first()
     {
@@ -82,7 +89,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
 
-        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        OpenAddForm(cut);
         cut.Find(".add-history-form input[type=date]").GetAttribute("value").Should()
             .Be(DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd"));
         cut.Find(".add-history-form input[placeholder=Title]").Input("Session one");
@@ -101,7 +108,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
 
-        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        OpenAddForm(cut);
         cut.Find(".history-card button.note-edit").Click();
 
         cut.FindAll("textarea").Select(t => t.GetAttribute("maxlength")).Should()
@@ -181,7 +188,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
-        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        OpenAddForm(cut);
         cut.Find(".add-history-form input[placeholder=Title]").Input("Half written");
         cut.Find(".add-history-form textarea").Input("still typing");
 
@@ -254,7 +261,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
-        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        OpenAddForm(cut);
         cut.Find(".add-history-form input[placeholder=Title]").Input("Once");
 
         var gate = _db.Hold();
@@ -296,7 +303,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
         var cut = Render(c, OwnerId, canWrite: true);
-        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        OpenAddForm(cut);
         cut.Find(".add-history-form input[placeholder=Title]").Input("Typed");
 
         Click(cut, ".add-history-form button", "Save");
@@ -312,7 +319,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
-        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        OpenAddForm(cut);
         cut.Find(".add-history-form textarea").Input("The party met.");
 
         Click(cut, ".add-history-form button", "Save");
@@ -385,7 +392,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.JSInterop.Setup<string>(HistoryTab.LocalDateFunction).SetResult("2031-02-03");
         var cut = Render(c, OwnerId, canWrite: true);
 
-        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        OpenAddForm(cut);
 
         cut.WaitForAssertion(
             () => cut.Find(".add-history-form input[type=date]").GetAttribute("value").Should().Be("2031-02-03"),
@@ -400,7 +407,7 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = Render(c, OwnerId, canWrite: true);
 
-        Click(cut, "button", CampaignDetailModel.AddHistoryText);
+        OpenAddForm(cut);
         cut.Find(".history-card button.note-edit").Click();
 
         cut.FindAll("input, textarea, select").Should().HaveCount(6)
