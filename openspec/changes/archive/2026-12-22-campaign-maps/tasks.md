@@ -30,14 +30,14 @@
 
 ## 5. Generating
 
-- [ ] 5.1 `GpuTurn` and the handler on the Ollama clients (design 12). Verify: tests for waiting, a running answer, failure, stop and time limit.
-- [ ] 5.2 ComfyUI client, workflow file, `MapPrompt`, `MapGenerator` (design 11, 13, 14). Verify: tests with a fake server for success, error, stop, second
+- [x] 5.1 `GpuTurn` and the handler on the Ollama clients (design 12). Verify: tests for waiting, a running answer, failure, stop and time limit.
+- [x] 5.2 ComfyUI client, workflow file, `MapPrompt`, `MapGenerator` (design 11, 13, 14). Verify: tests with a fake server for success, error, stop, second
   request, eval running; the description is in no log line.
-- [ ] 5.3 Prompt with choices, cost line, Stop, Keep, Try again, Discard on the Maps page. Verify: component tests.
+- [x] 5.3 Prompt with choices, cost line, Stop, Keep, Try again, Discard on the Maps page. Verify: component tests.
 
 ## 6. Finish
 
-- [ ] 6.1 CLAUDE.md: maps, storage, the card. Verify: `pnpm lint:md` 0 errors.
-- [ ] 6.2 Full test suite and build without warnings. Verify: `dotnet test` summary.
-- [ ] 6.3 Rebuild the app and check in the browser with a DM and a player: upload, show, hide, on table, draw a map while the chat is asked. Verify: app log
+- [x] 6.1 CLAUDE.md: maps, storage, the card. Verify: `pnpm lint:md` 0 errors.
+- [x] 6.2 Full test suite and build without warnings. Verify: `dotnet test` summary.
+- [x] 6.3 Rebuild the app and check in the browser with a DM and a player: upload, show, hide, on table, draw a map while the chat is asked. Verify: app log
   has no errors.

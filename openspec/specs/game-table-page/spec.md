@@ -7,9 +7,9 @@ TBD - created by archiving change game-table-scratchpad. Update Purpose after ar
 
 ### Requirement: The fight is first on the Game table
 
-The Game table SHALL show the fight as its main area, with the round and "Next turn" (for the DM) always in view, and
-SHALL show the tools the role has (dice, encounter, log) one at a time in tabs beside it. At 820 px or narrower, Fight
-SHALL be the first tab, for players and viewers too. When no fight is running, players and viewers SHALL be told so.
+The Game table SHALL show its main area in two tabs, Fight and Map, with Fight open first. In the Fight tab the round and "Next turn" (for the DM) SHALL
+always be in view. It SHALL show the tools the role has (dice, encounter, log) one at a time in tabs beside the main area. At 820 px or narrower there SHALL
+be one row of tabs, Fight first and Map second, for players and viewers too. When no fight is running, players and viewers SHALL be told so.
 Changing tabs SHALL NOT lose typed text, recent rolls or a built encounter.
 
 #### Scenario: Desktop
@@ -36,3 +36,19 @@ Hit and Heal buttons. Less used actions SHALL sit behind a "⋯" button.
 
 - **WHEN** the amount is 5 and Hit is pressed on a fighter with 18 HP
 - **THEN** the fighter has 13 HP
+
+### Requirement: The Map tab shows the map on the table
+
+The Map tab SHALL show everyone who can open the Game table the map that is on the table, fitted to the area, with a choice to see it in full size. When
+there is none it SHALL say so. The Owner and Co-DMs SHALL be able to change the map there. A new map SHALL mark the Map tab and SHALL NOT switch the
+tab anyone has open.
+
+#### Scenario: The DM changes the map
+
+- **WHEN** the DM ticks "On table" on another map while a player has the Map tab open
+- **THEN** the player sees the new map within two seconds without a reload
+
+#### Scenario: A player is typing in the fight
+
+- **WHEN** the DM puts a map on the table while a player types an initiative in the Fight tab
+- **THEN** the typed number stays, the Fight tab stays open and the Map tab is marked
