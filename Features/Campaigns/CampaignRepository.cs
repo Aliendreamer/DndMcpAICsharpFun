@@ -1,13 +1,12 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Features.Retrieval;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.EntityFrameworkCore;
-
-using Npgsql;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
@@ -28,6 +27,8 @@ public sealed partial class CampaignRepository(
     IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, DbSessionContext? session = null,
     ILogger<CampaignRepository>? log = null, ILiveAnnouncer? live = null)
 {
+    private readonly CampaignWriter _write = new(dbf, live);
+
     /// <summary>The campaigns the user belongs to (accepted memberships, any role), newest first.</summary>
     public async Task<List<CampaignSummary>> GetMineAsync(long userId)
     {
@@ -190,44 +191,55 @@ public sealed partial class CampaignRepository(
         ValidateEdition(edition);
         ValidateBookKeys(allowedBookKeys);
 
-        await using var db = await dbf.CreateDbContextAsync();
-        try
-        {
-            // The guards sit in the UPDATE's own WHERE so a member joining in between cannot slip past a check-then-write.
-            var changed = await db.Campaigns
-                .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null
-                    && (c.Edition == edition || !db.Heroes.Any(h => h.CampaignId == id && h.UserId != userId))
-                    && (edition == DndVersion.Edition2024 || !db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId)))
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(c => c.Edition, edition)
-                    .SetProperty(c => c.UsesBastions, c => edition == DndVersion.Edition2024 && c.UsesBastions)
-                    .SetProperty(c => c.AllowedBookKeys, allowedBookKeys));
-            if (changed > 0)
+        var blocked = OwnerEditResult.NotAllowed;
+        var result = await _write.RunAsync(
+            async db =>
             {
-                live?.CampaignChanged(id, CampaignPart.Settings);
-                return OwnerEditResult.Ok;
-            }
+                // The guards sit in the UPDATE's own WHERE so a member joining in between cannot slip past a check-then-write.
+                var changed = await db.Campaigns
+                    .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null
+                        && (c.Edition == edition || !db.Heroes.Any(h => h.CampaignId == id && h.UserId != userId))
+                        && (edition == DndVersion.Edition2024 || !db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId)))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(c => c.Edition, edition)
+                        .SetProperty(c => c.UsesBastions, c => edition == DndVersion.Edition2024 && c.UsesBastions)
+                        .SetProperty(c => c.AllowedBookKeys, allowedBookKeys));
+                if (changed > 0) return Change.Done(true);
 
-            // Nothing written: say which guard held it back.
-            var row = await db.Campaigns.AsNoTracking()
-                .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null)
-                .Select(c => new
+                // Nothing written: say which guard held it back.
+                var row = await db.Campaigns.AsNoTracking()
+                    .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null)
+                    .Select(c => new
+                    {
+                        c.Edition,
+                        MemberHeroes = db.Heroes.Any(h => h.CampaignId == id && h.UserId != userId),
+                        MemberBastions = db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId),
+                    })
+                    .FirstOrDefaultAsync();
+                blocked = row switch
                 {
-                    c.Edition,
-                    MemberHeroes = db.Heroes.Any(h => h.CampaignId == id && h.UserId != userId),
-                    MemberBastions = db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId),
-                })
-                .FirstOrDefaultAsync();
-            if (row is null) return OwnerEditResult.NotAllowed;
-            if (row.Edition != edition && row.MemberHeroes) return OwnerEditResult.BlockedByMemberHeroes;
-            if (edition == DndVersion.Edition2014 && row.MemberBastions) return OwnerEditResult.BlockedByMemberBastions;
-            return OwnerEditResult.NotAllowed;
-        }
-        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
-        {
-            return OwnerEditResult.NotAllowed;
-        }
+                    null => OwnerEditResult.NotAllowed,
+                    _ when row.Edition != edition && row.MemberHeroes => OwnerEditResult.BlockedByMemberHeroes,
+                    _ when edition == DndVersion.Edition2014 && row.MemberBastions => OwnerEditResult.BlockedByMemberBastions,
+                    _ => OwnerEditResult.NotAllowed,
+                };
+                return Change.Nothing<bool>();
+            },
+            _ => Settings(id),
+            CancellationToken.None);
+        return OwnerEdit(result, blocked);
     }
+
+    private static IReadOnlyList<LiveSignal> Settings(long campaignId) =>
+        [LiveSignal.Campaign(campaignId, CampaignPart.Settings)];
+
+    /// <summary>How an owner edit ended: saved, held back by <paramref name="blocked"/>, or refused by the database.</summary>
+    private static OwnerEditResult OwnerEdit(WriteResult<bool> result, OwnerEditResult blocked) => result switch
+    {
+        Saved<bool> => OwnerEditResult.Ok,
+        NothingToChange => blocked,
+        _ => OwnerEditResult.NotAllowed,
+    };
 
     /// <summary>The Settings-tab line for a refused owner edit; null for <see cref="OwnerEditResult.Ok"/>.</summary>
     public static string? Describe(OwnerEditResult result) => result switch
@@ -267,15 +279,15 @@ public sealed partial class CampaignRepository(
     }
 
     /// <summary>Sets the setting text. Owner of a live campaign only; false when nothing was changed.</summary>
-    public async Task<bool> SetSettingAsync(long id, long userId, string? setting)
-    {
-        await using var db = await dbf.CreateDbContextAsync();
-        var saved = await GuardedAsync(async () => await db.Campaigns
-            .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Setting, setting)) > 0);
-        if (saved) live?.CampaignChanged(id, CampaignPart.Settings);
-        return saved;
-    }
+    public async Task<bool> SetSettingAsync(long id, long userId, string? setting) =>
+        await _write.RunAsync(
+            async db => Change.Rows(
+                await db.Campaigns
+                    .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.Setting, setting)),
+                true),
+            _ => Settings(id),
+            CancellationToken.None) is Saved<bool>;
 
     /// <summary>Ticks or clears "this campaign uses Bastions". Only the Owner's live 2024 campaign can be changed, and
     /// it cannot be switched off while other members' Bastions are in it; false (nothing written) otherwise.</summary>
@@ -285,28 +297,25 @@ public sealed partial class CampaignRepository(
     /// <summary><see cref="SetUsesBastionsAsync"/> with the reason when nothing was changed.</summary>
     public async Task<OwnerEditResult> TrySetUsesBastionsAsync(long id, long userId, bool uses)
     {
-        await using var db = await dbf.CreateDbContextAsync();
-        try
-        {
-            var changed = await db.Campaigns
-                .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Edition == DndVersion.Edition2024
-                    && (uses || !db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId)))
-                .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsesBastions, uses));
-            if (changed > 0)
+        var blocked = OwnerEditResult.NotAllowed;
+        var result = await _write.RunAsync(
+            async db =>
             {
-                live?.CampaignChanged(id, CampaignPart.Settings);
-                return OwnerEditResult.Ok;
-            }
+                var changed = await db.Campaigns
+                    .Where(c => c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Edition == DndVersion.Edition2024
+                        && (uses || !db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId)))
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsesBastions, uses));
+                if (changed > 0) return Change.Done(true);
 
-            var blocked = !uses && await db.Campaigns.AsNoTracking().AnyAsync(c =>
-                c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Edition == DndVersion.Edition2024
-                && db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId));
-            return blocked ? OwnerEditResult.BlockedByMemberBastions : OwnerEditResult.NotAllowed;
-        }
-        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
-        {
-            return OwnerEditResult.NotAllowed;
-        }
+                var heldByBastions = !uses && await db.Campaigns.AsNoTracking().AnyAsync(c =>
+                    c.Id == id && c.UserId == userId && c.ArchivedAt == null && c.Edition == DndVersion.Edition2024
+                    && db.Bastions.Any(b => b.CampaignId == id && b.UserId != userId));
+                blocked = heldByBastions ? OwnerEditResult.BlockedByMemberBastions : OwnerEditResult.NotAllowed;
+                return Change.Nothing<bool>();
+            },
+            _ => Settings(id),
+            CancellationToken.None);
+        return OwnerEdit(result, blocked);
     }
 
     /// <summary>
@@ -344,7 +353,8 @@ public sealed partial class CampaignRepository(
         var invitees = await PendingInviteesAsync(campaignId);
         await using var db = await dbf.CreateDbContextAsync();
         var deleted = await db.Database.SqlQuery<bool>($"SELECT app_delete_campaign({campaignId}) AS \"Value\"").SingleAsync();
-        if (deleted) AnnounceDeleted(campaignId, invitees);
+        if (deleted && live is not null)
+            foreach (var signal in Deleted(campaignId, invitees)) signal.Send(live);
         if (log is not null)
         {
             if (deleted) LogAdminDeleted(log, campaignId, adminUserId, archivedAt.Value);
@@ -362,15 +372,15 @@ public sealed partial class CampaignRepository(
 
     /// <summary>Makes the campaign public or private. Owner of a live campaign only; false otherwise. Members see the
     /// public notice for as long as the flag is set (derived from <see cref="Campaign.IsPublic"/>, nothing stored).</summary>
-    public async Task<bool> SetPublicAsync(long id, long ownerId, bool isPublic)
-    {
-        await using var db = await dbf.CreateDbContextAsync();
-        var saved = await GuardedAsync(async () => await db.Campaigns
-            .Where(c => c.Id == id && c.UserId == ownerId && c.ArchivedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.IsPublic, isPublic)) > 0);
-        if (saved) live?.CampaignChanged(id, CampaignPart.Settings);
-        return saved;
-    }
+    public async Task<bool> SetPublicAsync(long id, long ownerId, bool isPublic) =>
+        await _write.RunAsync(
+            async db => Change.Rows(
+                await db.Campaigns
+                    .Where(c => c.Id == id && c.UserId == ownerId && c.ArchivedAt == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.IsPublic, isPublic)),
+                true),
+            _ => Settings(id),
+            CancellationToken.None) is Saved<bool>;
 
     /// <summary>Deletes the campaign through <c>app_delete_campaign</c>: other members' heroes return to them as practice
     /// heroes, their Bastions are unassigned, the rest goes. Owner of a live campaign only; false otherwise.</summary>
@@ -380,11 +390,12 @@ public sealed partial class CampaignRepository(
         if (info is not { Role: CampaignRole.Owner } || info.IsArchived) return false;
         // The pending invitees are read before the delete: afterwards their rows are gone.
         var invitees = await PendingInviteesAsync(id);
-        await using var db = await dbf.CreateDbContextAsync();
-        var deleted = await GuardedAsync(async () =>
-            await db.Database.SqlQuery<bool>($"SELECT app_delete_campaign({id}) AS \"Value\"").SingleAsync());
-        if (deleted) AnnounceDeleted(id, invitees);
-        return deleted;
+        return await _write.RunAsync(
+            async db => await db.Database.SqlQuery<bool>($"SELECT app_delete_campaign({id}) AS \"Value\"").SingleAsync()
+                ? Change.Done(true)
+                : Change.Nothing<bool>(),
+            _ => Deleted(id, invitees),
+            CancellationToken.None) is Saved<bool>;
     }
 
     /// <summary>The users with a pending invite to the campaign, as far as the session's user may read them (the Owner and
@@ -402,22 +413,6 @@ public sealed partial class CampaignRepository(
         }, [], live, "the pending invitees of a campaign");
     }
 
-    private void AnnounceDeleted(long campaignId, List<long> invitees)
-    {
-        live?.CampaignChanged(campaignId, CampaignPart.Deleted);
-        foreach (var invitee in invitees) live?.InvitesChanged(invitee);
-    }
-
-    /// <summary>A write the database refuses (row-level security) reads as "not allowed", never as an exception.</summary>
-    private static async Task<bool> GuardedAsync(Func<Task<bool>> write)
-    {
-        try
-        {
-            return await write();
-        }
-        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
-        {
-            return false;
-        }
-    }
+    private static IReadOnlyList<LiveSignal> Deleted(long campaignId, List<long> invitees) =>
+        [LiveSignal.Campaign(campaignId, CampaignPart.Deleted), .. invitees.Select(LiveSignal.Invites)];
 }
