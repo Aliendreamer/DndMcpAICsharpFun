@@ -5,25 +5,19 @@
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
 @using System.Security.Claims
-@using System.Text.Json
 @using DndMcpAICsharpFun.CompanionUI.Live
-@using DndMcpAICsharpFun.Features.Campaigns
-@using DndMcpAICsharpFun.Features.Resolution
 @using DndMcpAICsharpFun.Features.CharacterAdvice
+@using DndMcpAICsharpFun.Features.LevelUp
+@using DndMcpAICsharpFun.Features.PopularBuilds
+@using DndMcpAICsharpFun.Features.Resolution
+@using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
+@using HeroSummary = DndMcpAICsharpFun.Features.Campaigns.HeroSummary
 @attribute [Authorize]
 @implements IDisposable
 @implements IHeroPagePanels
 @inject ILogger<HeroDetail> Log
-@inject HeroRepository HeroRepo
 @inject IHeroPageSource Source
 @inject NavigationManager Nav
-@inject DndMcpAICsharpFun.Features.PopularBuilds.BuildFollowService BuildFollow
-@inject DndMcpAICsharpFun.Features.LevelUp.IClassDataSource ClassData
-@inject DndMcpAICsharpFun.Features.LevelUp.LevelUpEngine LevelEngine
-@inject DndMcpAICsharpFun.Features.LevelUp.HeroLevelUpService LevelSvc
-@inject DndMcpAICsharpFun.Features.Equipment.IEquipmentCatalog EquipmentCat
-@inject DndMcpAICsharpFun.Features.LevelUp.ILanguageCatalog LanguageCat
-@inject DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService CritiqueSvc
 
 <PageTitle>@(_model?.Hero?.Name ?? "Hero")</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
@@ -59,13 +53,13 @@ else
         <div class="page-head">
             <h1>@_model.Hero.Name</h1>
         </div>
-        <p class="muted hero-subline">@HeroSummary.ClassLine(_model.Hero.LatestSnapshot?.Sheet) · @(_model.Hero.CampaignId is null ? $"Practice · {(_model.Edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014")}" : _model.CampaignName)</p>
+        <p class="muted hero-subline">@HeroSummary.ClassLine(_model.Hero.LatestSnapshot?.Sheet) · @(_model.Hero.CampaignId is null ? $"Practice · {(_model.Edition == DndVersion.Edition2024 ? "2024" : "2014")}" : _model.CampaignName)</p>
         @if (_model.BuildStatus is not null || (_model.Hero.LatestSnapshot?.Sheet.Classes.Sum(c => c.Level) ?? 0) > 0)
         {
             <div class="muted hero-subline hero-build">
                 @if (_model.BuildStatus is { } bs)
                 {
-                    <span>@DndMcpAICsharpFun.Features.PopularBuilds.BuildMarker.Text(bs)</span>
+                    <span>@BuildMarker.Text(bs)</span>
                     @if (OwnerButtons)
                     {
                         <button type="button" class="btn btn--ghost" disabled="@_model.OwnerActionRunning" @onclick="_model.UnlinkBuildAsync">Unlink</button>
@@ -122,7 +116,7 @@ else
                     <div class="hero-move">
                         @if (_model.Picker.Targets.Count == 0)
                         {
-                            <span class="muted">No @(_model.Edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014") campaign to move this hero into yet.</span>
+                            <span class="muted">No @(_model.Edition == DndVersion.Edition2024 ? "2024" : "2014") campaign to move this hero into yet.</span>
                         }
                         else
                         {
@@ -286,11 +280,11 @@ else
                         <label>Alignment
                             <select @bind="EditSheet.Alignment">
                                 <option value="">Choose…</option>
-                                @if (EditSheet.Alignment.Length > 0 && DndMcpAICsharpFun.Domain.Alignments.Normalize(EditSheet.Alignment) is null)
+                                @if (EditSheet.Alignment.Length > 0 && Alignments.Normalize(EditSheet.Alignment) is null)
                                 {
                                     <option value="@EditSheet.Alignment">@EditSheet.Alignment</option>
                                 }
-                                @foreach (var a in DndMcpAICsharpFun.Domain.Alignments.All)
+                                @foreach (var a in Alignments.All)
                                 {
                                     <option value="@a">@a</option>
                                 }
@@ -298,7 +292,7 @@ else
                         </label>
                         @if (_model.Editor.Managed)
                         {
-                            <div class="slot-box"><span class="muted">XP<InfoTip Label="XP" Text="@Breakdown.Xp(EditSheet)" /></span><b class="data">@EditSheet.ExperiencePoints</b></div>
+                            <div class="slot-box"><span class="muted">XP<InfoTip Label="XP" Text="@ValueBreakdown.Xp(EditSheet)" /></span><b class="data">@EditSheet.ExperiencePoints</b></div>
                         }
                         else
                         {
@@ -354,7 +348,7 @@ else
                             @foreach (var (ab, val) in new[] { ("STR", EditSheet.Strength), ("DEX", EditSheet.Dexterity), ("CON", EditSheet.Constitution), ("INT", EditSheet.Intelligence), ("WIS", EditSheet.Wisdom), ("CHA", EditSheet.Charisma) })
                             {
                                 <div class="ability-block">
-                                    <span class="ability-label">@ab<InfoTip Label="@($"{ab} {val}")" Text="@Breakdown.AbilityScore(EditSheet, ab)" /></span>
+                                    <span class="ability-label">@ab<InfoTip Label="@($"{ab} {val}")" Text="@ValueBreakdown.AbilityScore(EditSheet, ab)" /></span>
                                     <span class="ability-score">@val</span>
                                     <span class="ability-mod">@CharacterSheet.ModifierStr(val)</span>
                                 </div>
@@ -393,7 +387,7 @@ else
                     <div class="edit-grid">
                         @if (_model.Editor.Managed)
                         {
-                            <div class="slot-box"><span class="muted">Max HP<InfoTip Label="@($"Max HP {EditSheet.MaxHitPoints}")" Text="@Breakdown.MaxHp(EditSheet)" /></span><b class="data">@EditSheet.MaxHitPoints</b></div>
+                            <div class="slot-box"><span class="muted">Max HP<InfoTip Label="@($"Max HP {EditSheet.MaxHitPoints}")" Text="@ValueBreakdown.MaxHp(EditSheet)" /></span><b class="data">@EditSheet.MaxHitPoints</b></div>
                         }
                         else
                         {
@@ -402,7 +396,7 @@ else
                         <label>Current HP <span class="num-field"><input type="number" @bind="EditSheet.CurrentHitPoints" /><NumberArrows /></span></label>
                         @if (_model.Editor.BasicsManaged)
                         {
-                            <div class="slot-box"><span class="muted">AC<InfoTip Label="@($"AC {_model.Editor.CurrentAc}")" Text="@Breakdown.ArmorClassText(EditSheet)" /></span><b class="data">@_model.Editor.CurrentAc</b></div>
+                            <div class="slot-box"><span class="muted">AC<InfoTip Label="@($"AC {_model.Editor.CurrentAc}")" Text="@ValueBreakdown.ArmorClassText(EditSheet)" /></span><b class="data">@_model.Editor.CurrentAc</b></div>
                         }
                         else
                         {
@@ -424,8 +418,8 @@ else
                         }
                         @if (_model.Editor.BasicsManaged)
                         {
-                            <div class="slot-box"><span class="muted">Speed<InfoTip Label="@($"speed {EditSheet.Speed} ft")" Text="@Breakdown.SpeedText(EditSheet)" /></span><b class="data">@EditSheet.Speed ft</b></div>
-                            <div class="slot-box"><span class="muted">Initiative<InfoTip Label="@($"initiative {CharacterSheet.ModifierStr(EditSheet.Dexterity)}")" Text="@Breakdown.InitiativeText(EditSheet)" /></span><b class="data">@CharacterSheet.ModifierStr(EditSheet.Dexterity)</b></div>
+                            <div class="slot-box"><span class="muted">Speed<InfoTip Label="@($"speed {EditSheet.Speed} ft")" Text="@ValueBreakdown.SpeedText(EditSheet)" /></span><b class="data">@EditSheet.Speed ft</b></div>
+                            <div class="slot-box"><span class="muted">Initiative<InfoTip Label="@($"initiative {CharacterSheet.ModifierStr(EditSheet.Dexterity)}")" Text="@ValueBreakdown.InitiativeText(EditSheet)" /></span><b class="data">@CharacterSheet.ModifierStr(EditSheet.Dexterity)</b></div>
                         }
                         else
                         {
@@ -460,7 +454,7 @@ else
                             <SpellChips Spells="sheet.SpellsKnown" Prepared="_prepared" ReadOnly="true" OnOpen="_model.OpenSpellAsync" />
                             <SpellLoadoutsPanel @ref="_loadoutsPanel" HeroId="_model.Hero!.Id" Known="HeroPageRules.LoadoutKnownSpells(_model.Hero.LatestSnapshot?.Sheet)" CanWrite="HeroPageRules.CanWriteLoadouts(OwnerButtons, _model.ViewingSnapshot is not null)"
                                                 OnActiveChanged="spells => _prepared = spells"
-                                                OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
+                                                OnLookOnly="() => LookOnlyMessage = LookOnlyException.Text" />
                         }
                     }
                     else
@@ -469,8 +463,8 @@ else
                         {
                             <div class="slot-grid">
                                 <div class="slot-box"><span class="muted">Casting ability<InfoTip Label="casting ability" Text="Set by the class that casts the spells." /></span><b class="slot-word">@EditSheet.SpellcastingAbility</b></div>
-                                <div class="slot-box"><span class="muted">Save DC<InfoTip Label="@($"Save DC {EditSheet.SpellSaveDC}")" Text="@Breakdown.SaveDc(EditSheet)" /></span><b class="data">@EditSheet.SpellSaveDC</b></div>
-                                <div class="slot-box"><span class="muted">Attack bonus<InfoTip Label="@($"attack bonus +{EditSheet.SpellAttackBonus}")" Text="@Breakdown.SpellAttack(EditSheet)" /></span><b class="data">+@EditSheet.SpellAttackBonus</b></div>
+                                <div class="slot-box"><span class="muted">Save DC<InfoTip Label="@($"Save DC {EditSheet.SpellSaveDC}")" Text="@ValueBreakdown.SaveDc(EditSheet)" /></span><b class="data">@EditSheet.SpellSaveDC</b></div>
+                                <div class="slot-box"><span class="muted">Attack bonus<InfoTip Label="@($"attack bonus +{EditSheet.SpellAttackBonus}")" Text="@ValueBreakdown.SpellAttack(EditSheet)" /></span><b class="data">+@EditSheet.SpellAttackBonus</b></div>
                             </div>
                         }
                         else
@@ -494,7 +488,7 @@ else
                                 <span class="muted">No spell slots.</span>
                             }
                         </div>
-                        <p class="muted">Spell slots<InfoTip Label="spell slots" Text="@Breakdown.SpellSlots(EditSheet)" /></p>
+                        <p class="muted">Spell slots<InfoTip Label="spell slots" Text="@ValueBreakdown.SpellSlots(EditSheet)" /></p>
                         <p><b>Spells</b></p>
                         <SpellChips Spells="EditSheet.SpellsKnown" Groups="_model.Editor.SpellGroups" OnOpen="_model.OpenSpellAsync" />
                     }
@@ -544,7 +538,7 @@ else
                             @if (!string.IsNullOrEmpty(f.Description)) { <p>@f.Description</p> }
                         </div>
                     }
-                    <p class="muted">Features<InfoTip Label="features" Text="@DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.Generic" /></p>
+                    <p class="muted">Features<InfoTip Label="features" Text="@ValueBreakdown.Generic" /></p>
                 }
                 else
                 {
@@ -693,8 +687,6 @@ else
 
 
 @code {
-    // The campaign's edition drives the editor's class list, multiclass prerequisites and proficiencies.
-
     // Route value only; 0 on /heroes/{HeroId}. The hero's own CampaignId decides what the page shows.
     [Parameter] public long CampaignId { get; set; }
     [Parameter] public long HeroId { get; set; }
@@ -733,7 +725,7 @@ else
         _ => _skillOptions,
     };
 
-    private readonly IReadOnlyList<string> _skillOptions = DndMcpAICsharpFun.Features.LevelUp.RetrievalOriginData.AllSkills;
+    private readonly IReadOnlyList<string> _skillOptions = RetrievalOriginData.AllSkills;
 
     // ----- live updates ---------------------------------------------------------------------------------------------
 
@@ -830,19 +822,6 @@ else
     // " (includes +N hand edit)" for a value the player typed on top of what the level-up engine computes.
     private static string HandEditNote(int adjustment) =>
         adjustment == 0 ? "" : $" (includes {(adjustment > 0 ? "+" : "")}{adjustment} hand edit)";
-
-    private static class Breakdown
-    {
-        public static string AbilityScore(CharacterSheet s, string a) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.AbilityScore(s, a);
-        public static string Xp(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.Xp(s);
-        public static string MaxHp(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.MaxHp(s);
-        public static string SaveDc(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.SaveDc(s);
-        public static string SpellAttack(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.SpellAttack(s);
-        public static string SpellSlots(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.SpellSlots(s);
-        public static string ArmorClassText(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.ArmorClassText(s);
-        public static string SpeedText(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.SpeedText(s);
-        public static string InitiativeText(CharacterSheet s) => DndMcpAICsharpFun.Features.LevelUp.ValueBreakdown.InitiativeText(s);
-    }
 
     private static bool IsAttuned(CharacterSheet s, string item) =>
         s.AttunedItems.Any(a => string.Equals(a.Trim(), item.Trim(), StringComparison.OrdinalIgnoreCase));
