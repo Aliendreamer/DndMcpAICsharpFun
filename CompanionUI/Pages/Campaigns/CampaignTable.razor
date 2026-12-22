@@ -40,7 +40,7 @@ else
             <div class="table-main">
                 @if (_model.HasFightArea)
                 {
-                    <PageTabs Tabs="CampaignTableModel.MainTabs" Active="@MainTab" ActiveChanged="SetTab" Marked="MarkedTabs" />
+                    <PageTabs Tabs="CampaignTableModel.MainTabs" Active="@MainTab" ActiveChanged="SetTab" Marked="MarksOf(_mapMarked)" />
                 }
                 @if (_model.ShowFight)
                 {
@@ -64,7 +64,7 @@ else
             </div>
 
             <aside class="table-side">
-                <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="SetTab" Counts="DiceBadge" Marked="MarkedTabs" />
+                <PageTabs Tabs="_model.Tabs" Active="@ActiveTab" ActiveChanged="SetTab" Counts="DiceBadge" Marked="MarksOf(_mapMarkedNarrow)" />
 
                 @if (_model.ShowDice)
                 {
@@ -115,7 +115,9 @@ else
     private string? _tab; // the tab pressed last: on a narrow screen it is the one open
     private string? _tool; // the tool last opened: what a wide screen shows beside the main area
     private bool _mapOpen; // the main area's tab
+    // Each row of tabs has its own mark: a tool opened after the map hides it on a narrow screen and leaves it open on a wide one.
     private bool _mapMarked;
+    private bool _mapMarkedNarrow;
     private string _theme = "";
 
     // The newest total on the Dice tab while another tab is open; opening the tab marks the roll as seen.
@@ -140,10 +142,13 @@ else
     private string ToolTab => _model is not null && _tool is not null && _model.Tabs.Contains(_tool) ? _tool
         : _model?.ShowDice == true ? CampaignTableModel.DiceTab : CampaignTableModel.LogTab;
 
-    private IReadOnlyCollection<string>? MarkedTabs => _mapMarked ? [CampaignTableModel.MapTab] : null;
+    private static IReadOnlyCollection<string>? MarksOf(bool map) => map ? [CampaignTableModel.MapTab] : null;
 
-    private void OnTableMap((long? Before, long? After) map) =>
+    private void OnTableMap((long? Before, long? After) map)
+    {
         _mapMarked = TableMapRules.Marks(_mapMarked, map.Before, map.After, MainTab == CampaignTableModel.MapTab);
+        _mapMarkedNarrow = TableMapRules.Marks(_mapMarkedNarrow, map.Before, map.After, ActiveTab == CampaignTableModel.MapTab);
+    }
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -168,7 +173,7 @@ else
         if (CampaignTableModel.MainTabs.Contains(tab))
         {
             _mapOpen = tab == CampaignTableModel.MapTab;
-            if (_mapOpen) _mapMarked = false;
+            if (_mapOpen) _mapMarked = _mapMarkedNarrow = false;
         }
         else
         {

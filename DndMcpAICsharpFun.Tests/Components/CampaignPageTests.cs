@@ -550,6 +550,25 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_tool_opened_after_the_map_hides_it_on_a_phone_so_only_the_phones_row_is_marked()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var next = await MapAsync(c, onTable: false);
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var cut = await RenderTableAsync(c, PlayerId);
+        WaitForMapPanel(cut);
+        await PressTab(cut, ".table-side", "Map");
+        await PressTab(cut, ".table-side", "Log");
+
+        await PutOnTableAsync(c, next);
+        await ChangedAsync(cut, DndMcpAICsharpFun.Features.Live.CampaignPart.Maps);
+
+        MapMarks(cut).Should().Equal([false, true], "a wide screen still shows the map beside the log");
+        await PressTab(cut, ".table-side", "Map");
+        MapMarks(cut).Should().Equal(false, false);
+    }
+
+    [Fact]
     public async Task A_player_who_becomes_co_dm_gets_the_maps_to_choose_from_at_once()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
