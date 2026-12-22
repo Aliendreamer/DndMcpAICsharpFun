@@ -774,6 +774,36 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.FindAll(".campaign-tab .error").Should().BeEmpty();
     }
 
+    // Makes two quick changes and lets the second write go first: saved side by side, the older one would win.
+    private async Task ChangeTwiceAsync(Func<Task> first, Func<Task> second)
+    {
+        var firstGate = _db.Hold();
+        var one = first();
+        var secondGate = _db.Hold();
+        var two = second();
+        _db.Before = null;
+        secondGate.SetResult();
+        // a save that waits its turn can't end yet; one that doesn't gets the time to land first
+        await Task.WhenAny(two, Task.Delay(TimeSpan.FromSeconds(1), Ct));
+        firstGate.SetResult();
+        await Task.WhenAll(one, two).WaitAsync(Wait, Ct);
+    }
+
+    private async Task<DndMcpAICsharpFun.Domain.Campaign> CampaignRowAsync(long campaign)
+    {
+        await using var db = pg.NewContext();
+        return await db.Campaigns.AsNoTracking().SingleAsync(x => x.Id == campaign, Ct);
+    }
+
+    private static List<AngleSharp.Dom.IElement> Books(IRenderedComponent<CampaignDetail> cut) =>
+        [.. cut.FindAll(".book-group input[type=checkbox]")];
+
+    private static int[] Unticked(IRenderedComponent<CampaignDetail> cut) =>
+        [.. Enumerable.Range(0, Books(cut).Count).Where(i => !Books(cut)[i].HasAttribute("checked"))];
+
+    private static Task TickAsync(IRenderedComponent<CampaignDetail> cut, int box) =>
+        Books(cut)[box].ChangeAsync(new ChangeEventArgs { Value = true });
+
     [Fact]
     public async Task Two_quick_book_ticks_are_both_saved()
     {
@@ -781,27 +811,32 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         using var user = pg.Session.RunAsUser(OwnerId);
         var cut = RenderDetail(c, OwnerId);
         OpenTab(cut, CampaignDetailModel.SettingsTab);
-        List<AngleSharp.Dom.IElement> Boxes() => [.. cut.FindAll(".book-group input[type=checkbox]")];
-        var unticked = Enumerable.Range(0, Boxes().Count).Where(i => !Boxes()[i].HasAttribute("checked")).Take(2).ToArray();
-        unticked.Should().HaveCount(2);
-        async Task<int> BooksAsync()
-        {
-            await using var db = pg.NewContext();
-            return (await db.Campaigns.SingleAsync(x => x.Id == c, Ct)).AllowedBookKeys.Count;
-        }
-        var was = await BooksAsync();
+        var unticked = Unticked(cut);
+        var was = (await CampaignRowAsync(c)).AllowedBookKeys.Count;
 
-        // The second tick comes while the first is still waiting; the writes then land in the order they were made.
-        var first = _db.Hold();
-        Boxes()[unticked[0]].Change(true);
-        var second = _db.Hold();
-        Boxes()[unticked[1]].Change(true);
-        _db.Before = null;
-        first.SetResult();
-        await EventuallyAsync(BooksAsync, was + 1);
-        second.SetResult();
+        await ChangeTwiceAsync(() => TickAsync(cut, unticked[0]), () => TickAsync(cut, unticked[1]));
 
-        await EventuallyAsync(BooksAsync, was + 2);
+        (await CampaignRowAsync(c)).AllowedBookKeys.Should().HaveCount(was + 2);
+    }
+
+    [Fact]
+    public async Task A_book_tick_and_an_edition_change_in_quick_succession_are_both_saved()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId);
+        OpenTab(cut, CampaignDetailModel.SettingsTab);
+        var box = Unticked(cut)[0];
+        var was = (await CampaignRowAsync(c)).AllowedBookKeys.Count;
+
+        await ChangeTwiceAsync(
+            () => TickAsync(cut, box),
+            () => cut.FindAll("label.campaign-setting select")[1]
+                .ChangeAsync(new ChangeEventArgs { Value = nameof(DndVersion.Edition2024) }));
+
+        var saved = await CampaignRowAsync(c);
+        saved.Edition.Should().Be(DndVersion.Edition2024);
+        saved.AllowedBookKeys.Should().HaveCount(was + 1);
     }
 
     [Fact]
