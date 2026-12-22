@@ -85,8 +85,10 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new CampaignMemberService(db, pg.Gate, _live));
         _ctx.Services.AddSingleton(TimeProvider.System);
         _ctx.Services.AddSingleton(pg.Session);
-        // The Bastions tab is only there for a 2024 campaign with Bastions; these worlds are 2014, so the service is never called.
-        _ctx.Services.AddSingleton(new BastionService(null!, null!, null!, null!, TimeProvider.System, null!));
+        // No test gives a Bastion a facility, so the facility data is never asked.
+        _ctx.Services.AddSingleton(new BastionService(
+            new BastionRepository(db, TimeProvider.System, pg.Gate, _live), heroes, campaigns,
+            Substitute.For<IBastionDataSource>(), TimeProvider.System, new CryptoRandomSource()));
     }
 
     private static string[] Tabs(IRenderedComponent<CampaignDetail> cut) =>
@@ -638,6 +640,341 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         AllNamed();
         OpenTab(cut, CampaignDetailModel.SettingsTab);
         AllNamed();
+    }
+
+    // ---- buttons that save: one press at a time, typed text stays ----
+
+    private const string Invitee = "invitee@example.com";
+
+    // Read the database until it says so; bUnit's WaitForAssertion can't await.
+    private static async Task EventuallyAsync<T>(Func<Task<T>> read, T expected)
+    {
+        var until = DateTime.UtcNow + Wait;
+        var seen = await read();
+        while (!Equals(seen, expected) && DateTime.UtcNow < until)
+        {
+            await Task.Delay(50, Ct);
+            seen = await read();
+        }
+        seen.Should().Be(expected);
+    }
+
+    private async Task SeedInviteeAsync()
+    {
+        await SeedOwnerAccountAsync(); // the invite is counted against the inviter's account
+        await using var db = pg.NewContext();
+        db.Users.Add(new User(StrangerId, "Nim") { KeycloakSubject = "sub-nim", Email = Invitee, CreatedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync(Ct);
+    }
+
+    private static void Invite(IRenderedComponent<CampaignDetail> cut, string email)
+    {
+        cut.Find(".invite-form input[type=email]").Change(email);
+        cut.Find(".invite-form button").Click();
+    }
+
+    private static string? EmailIn(IRenderedComponent<CampaignDetail> cut) =>
+        cut.Find(".invite-form input[type=email]").GetAttribute("value");
+
+    private async Task<long> Campaign2024Async()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        await using var db = pg.NewContext();
+        await db.Campaigns.Where(x => x.Id == c).ExecuteUpdateAsync(
+            s => s.SetProperty(x => x.Edition, DndVersion.Edition2024).SetProperty(x => x.UsesBastions, true), Ct);
+        return c;
+    }
+
+    private async Task<IRenderedComponent<CampaignDetail>> WithNoteAsync(long campaign, long user)
+    {
+        await new NoteRepository(new TestDb(pg), TimeProvider.System).CreateAsync(user, campaign, "Old", "x");
+        var cut = RenderDetail(campaign, user);
+        OpenTab(cut, CampaignDetailModel.NotesTab);
+        return cut;
+    }
+
+    [Fact]
+    public async Task A_second_click_on_saving_a_note_edit_runs_one_write()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var cut = await WithNoteAsync(c, PlayerId);
+        cut.Find("button.note-edit").Click();
+        cut.Find(".note-card input").Input("New title");
+
+        var gate = _db.Hold();
+        var before = _db.Calls;
+        Press(cut, "Save");
+        Press(cut, "Save");
+        (_db.Calls - before).Should().Be(1);
+        cut.FindAll(".note-card button").Should().OnlyContain(b => b.HasAttribute("disabled"));
+        _db.Before = null;
+        gate.SetResult();
+
+        cut.WaitForAssertion(() => cut.FindAll(".note-card input").Should().BeEmpty(), Wait);
+        cut.Find(".note-card strong").TextContent.Should().Be("New title");
+        cut.FindAll(".error").Where(e => e.TextContent != "").Should().NotContain(e => e.TextContent == CampaignDetailModel.FailureNotice);
+    }
+
+    [Fact]
+    public async Task A_second_click_on_deleting_a_note_runs_one_delete()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var cut = await WithNoteAsync(c, PlayerId);
+
+        var gate = _db.Hold();
+        var before = _db.Calls;
+        cut.Find("button.note-del").Click();
+        cut.Find("button.note-del").Click();
+        (_db.Calls - before).Should().Be(1);
+        _db.Before = null;
+        gate.SetResult();
+
+        cut.WaitForAssertion(() => cut.FindAll(".note-card").Should().BeEmpty(), Wait);
+        cut.Markup.Should().NotContain(CampaignDetailModel.FailureNotice);
+    }
+
+    [Fact]
+    public async Task A_refused_new_note_keeps_its_title_and_text()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var cut = OpenAddNote(c, PlayerId, "Kept");
+        cut.Find(".add-note-form textarea").Change("and this");
+        await using (var db = pg.NewContext())
+            await db.CampaignMembers.Where(m => m.CampaignId == c && m.UserId == PlayerId).ExecuteDeleteAsync(Ct);
+
+        Press(cut, "Save");
+
+        cut.WaitForAssertion(() => cut.Find(".add-note-form .error").TextContent.Should().Be(CampaignDetailModel.FailureNotice), Wait);
+        cut.Find(".add-note-form input").GetAttribute("value").Should().Be("Kept");
+        cut.Find(".add-note-form textarea").GetAttribute("value").Should().Be("and this");
+    }
+
+    [Fact]
+    public async Task A_note_without_a_title_says_so_and_cancel_or_a_good_save_clears_it()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var cut = OpenAddNote(c, PlayerId, " ");
+
+        Press(cut, "Save");
+        cut.WaitForAssertion(() => cut.Find(".add-note-form .error").TextContent.Should().Be("Title is required."), Wait);
+        Press(cut, "Cancel");
+        Press(cut, "+ Add Note");
+        cut.FindAll(".add-note-form .error").Should().BeEmpty();
+
+        Press(cut, "Save");
+        cut.WaitForAssertion(() => cut.Find(".add-note-form .error").TextContent.Should().Be("Title is required."), Wait);
+        cut.Find(".add-note-form input").Change("Named");
+        Press(cut, "Save");
+
+        cut.WaitForAssertion(() => cut.FindAll(".add-note-form").Should().BeEmpty(), Wait);
+        cut.FindAll(".campaign-tab .error").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Two_quick_book_ticks_are_both_saved()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId);
+        OpenTab(cut, CampaignDetailModel.SettingsTab);
+        List<AngleSharp.Dom.IElement> Boxes() => [.. cut.FindAll(".book-group input[type=checkbox]")];
+        var unticked = Enumerable.Range(0, Boxes().Count).Where(i => !Boxes()[i].HasAttribute("checked")).Take(2).ToArray();
+        unticked.Should().HaveCount(2);
+        async Task<int> BooksAsync()
+        {
+            await using var db = pg.NewContext();
+            return (await db.Campaigns.SingleAsync(x => x.Id == c, Ct)).AllowedBookKeys.Count;
+        }
+        var was = await BooksAsync();
+
+        // The second tick comes while the first is still waiting; the writes then land in the order they were made.
+        var first = _db.Hold();
+        Boxes()[unticked[0]].Change(true);
+        var second = _db.Hold();
+        Boxes()[unticked[1]].Change(true);
+        _db.Before = null;
+        first.SetResult();
+        await EventuallyAsync(BooksAsync, was + 1);
+        second.SetResult();
+
+        await EventuallyAsync(BooksAsync, was + 2);
+    }
+
+    [Fact]
+    public async Task A_refused_invite_keeps_the_email_and_a_successful_one_clears_it()
+    {
+        await SeedInviteeAsync();
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId);
+        OpenMembers(cut);
+
+        Invite(cut, "nobody@example.com");
+        cut.WaitForAssertion(
+            () => cut.Find("p.error[role=alert]").TextContent.Should().Be(CampaignMemberService.Describe(InviteResult.NoSuchAccount)), Wait);
+        EmailIn(cut).Should().Be("nobody@example.com");
+
+        Invite(cut, Invitee);
+
+        cut.WaitForAssertion(
+            () => cut.Find("p.notice[role=status]").TextContent.Should().Be(CampaignMemberService.Describe(InviteResult.Invited)), Wait);
+        EmailIn(cut).Should().BeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task A_second_click_on_invite_runs_one_invite_and_a_role_picked_meanwhile_is_saved()
+    {
+        await SeedInviteeAsync();
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        var cut = RenderDetail(c, OwnerId);
+        OpenMembers(cut);
+        cut.Find(".invite-form input[type=email]").Change(Invitee);
+
+        var gate = _db.Hold();
+        var before = _db.Calls;
+        cut.Find(".invite-form button").Click();
+        cut.Find(".invite-form button").Click();
+        (_db.Calls - before).Should().Be(1);
+        cut.Find(".invite-form button").HasAttribute("disabled").Should().BeTrue();
+        cut.FindAll("ul.member-list button").Should().OnlyContain(b => b.HasAttribute("disabled"));
+        MemberRow(cut, "Player").QuerySelector("select")!.Change(nameof(CampaignRole.Viewer));
+        _db.Before = null;
+        gate.SetResult();
+
+        cut.WaitForAssertion(() => cut.FindAll("li.member-row").Should().HaveCount(5), Wait);
+        await EventuallyAsync(() => RoleOfAsync(c, PlayerId), CampaignRole.Viewer);
+    }
+
+    [Fact]
+    public async Task A_second_click_on_leave_runs_one_leave()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var cut = RenderDetail(c, PlayerId);
+        Press(cut, "Leave campaign");
+
+        var gate = _db.Hold();
+        var before = _db.Calls;
+        Press(cut, "Leave");
+        Press(cut, "Leave campaign");
+        Press(cut, "Leave");
+        (_db.Calls - before).Should().Be(1);
+        _db.Before = null;
+        gate.SetResult();
+
+        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
+        cut.WaitForAssertion(() => nav.Uri.Should().EndWith("/campaigns"), Wait);
+        (await StatusOfAsync(c, PlayerId)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_second_click_on_adding_a_hero_runs_one_move()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var free = new Hero(0, null, "Free", DateTime.UtcNow) { UserId = PlayerId, PracticeEdition = DndVersion.Edition2014 };
+        await using (var db = pg.NewContext())
+        {
+            db.Heroes.Add(free);
+            await db.SaveChangesAsync(Ct);
+        }
+        var hero = free.Id;
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var cut = RenderDetail(c, PlayerId);
+        Press(cut, "+ Add hero");
+        cut.WaitForAssertion(() => cut.Find(".party-add select"), Wait);
+        cut.Find(".party-add select").Change(hero.ToString());
+
+        var gate = _db.Hold();
+        var before = _db.Calls;
+        Press(cut, "Add");
+        Press(cut, "Add");
+        (_db.Calls - before).Should().Be(1);
+        _db.Before = null;
+        gate.SetResult();
+
+        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
+        cut.WaitForAssertion(() => nav.Uri.Should().EndWith($"/campaigns/{c}/heroes/{hero}"), Wait);
+        cut.Markup.Should().NotContain(HeroMovePicker.Message(MoveResult.AlreadyInCampaign));
+    }
+
+    [Fact]
+    public async Task A_bastion_name_that_is_refused_is_said_and_kept()
+    {
+        var c = await Campaign2024Async();
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var cut = RenderDetail(c, PlayerId);
+        OpenTab(cut, CampaignDetailModel.BastionsTab);
+
+        Press(cut, "Create");
+
+        cut.WaitForAssertion(() => cut.Find(".campaign-tab p.error").TextContent.Should().Be(BastionService.ValidateName("")), Wait);
+    }
+
+    [Theory]
+    [InlineData("add note")]
+    [InlineData("edit note")]
+    [InlineData("delete note")]
+    [InlineData("create bastion")]
+    [InlineData("invite")]
+    [InlineData("remove member")]
+    public async Task A_change_in_a_look_only_view_says_so_at_the_top_and_keeps_what_was_typed(string action)
+    {
+        var c = action == "create bastion" ? await Campaign2024Async() : await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using (pg.Session.RunAsUser(OwnerId))
+            await new NoteRepository(new TestDb(pg), TimeProvider.System).CreateAsync(OwnerId, c, "Old", "x");
+        using var user = pg.Session.RunAsUser(OwnerId, readOnly: true);
+        var cut = RenderDetail(c, OwnerId);
+        string? typed = null;
+        Func<string?> kept = () => null;
+
+        switch (action)
+        {
+            case "add note":
+                OpenTab(cut, CampaignDetailModel.NotesTab);
+                Press(cut, "+ Add Note");
+                cut.Find(".add-note-form input").Change(typed = "Typed");
+                kept = () => cut.Find(".add-note-form input").GetAttribute("value");
+                Press(cut, "Save");
+                break;
+            case "edit note":
+                OpenTab(cut, CampaignDetailModel.NotesTab);
+                cut.Find("button.note-edit").Click();
+                cut.Find(".note-card input").Input(typed = "Typed");
+                kept = () => cut.Find(".note-card input").GetAttribute("value");
+                Press(cut, "Save");
+                break;
+            case "delete note":
+                OpenTab(cut, CampaignDetailModel.NotesTab);
+                cut.Find("button.note-del").Click();
+                break;
+            case "create bastion":
+                OpenTab(cut, CampaignDetailModel.BastionsTab);
+                cut.Find("input[aria-label='Bastion name']").Input(typed = "Typed");
+                kept = () => cut.Find("input[aria-label='Bastion name']").GetAttribute("value");
+                Press(cut, "Create");
+                break;
+            case "invite":
+                OpenMembers(cut);
+                typed = "typed@example.com";
+                kept = () => EmailIn(cut);
+                Invite(cut, typed);
+                break;
+            default:
+                OpenMembers(cut);
+                MemberRow(cut, "Viewer").QuerySelectorAll("button").Single(b => b.TextContent == "Remove").Click();
+                MemberRow(cut, "Viewer").QuerySelectorAll("button").Single(b => b.TextContent == "Confirm remove").Click();
+                break;
+        }
+
+        cut.WaitForAssertion(
+            () => cut.Find(".campaign-detail > p.error[role=alert]").TextContent.Should().Be(LookOnlyException.Text), Wait);
+        cut.FindAll("p.error").Where(e => e.TextContent == LookOnlyException.Text).Should().ContainSingle();
+        kept().Should().Be(typed);
     }
 
     // ---- the Campaigns page ----

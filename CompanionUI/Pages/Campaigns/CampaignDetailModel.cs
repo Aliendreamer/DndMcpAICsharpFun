@@ -248,20 +248,24 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
         }
     }
 
-    public async Task InviteAsync(string email, CampaignRole role, CancellationToken ct)
+    /// <summary>True when the person was invited or their role updated (the page then empties the email field).</summary>
+    public async Task<bool> InviteAsync(string email, CampaignRole role, CancellationToken ct)
     {
-        if (!CanManageMembers) return;
+        if (!CanManageMembers) return false;
+        var invited = false;
         try
         {
             var result = await source.InviteAsync(_access.CampaignId, userId, email, role, ct);
+            invited = result is InviteResult.Invited or InviteResult.RoleUpdated;
             Notice = CampaignMemberService.Describe(result);
-            NoticeIsInfo = result is InviteResult.Invited or InviteResult.RoleUpdated;
-            if (result is InviteResult.Invited or InviteResult.RoleUpdated) await LoadMembersAsync(ct);
+            NoticeIsInfo = invited;
+            if (invited) await LoadMembersAsync(ct);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Failed(e, "invite");
         }
+        return invited;
     }
 
     public async Task ChangeRoleAsync(long memberId, CampaignRole role, CancellationToken ct)
@@ -400,6 +404,9 @@ public sealed class CampaignDetailModel(CampaignAccessInfo access, ICampaignDeta
             Failed(e, action);
         }
     }
+
+    /// <summary>A new action starts: the last one's line goes.</summary>
+    public void ClearNotice() => Notice = null;
 
     /// <summary>A write the repository refused without throwing.</summary>
     public void ReportFailure() => Notice = FailureNotice;

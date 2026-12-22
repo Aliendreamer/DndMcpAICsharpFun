@@ -43,23 +43,23 @@ else
                 }
                 @if (_model.CanLeave && !_model.LeaveConfirming)
                 {
-                    <button type="button" class="btn btn--danger" @onclick="_model.AskLeave">Leave campaign</button>
+                    <button type="button" class="btn btn--danger" disabled="@_memberAct.Busy" @onclick="_model.AskLeave">Leave campaign</button>
                 }
                 @if (_model.CanAdminDelete(_campaign.ArchivedAt, Time.GetUtcNow()) && !_model.AdminDeleteConfirming)
                 {
-                    <button type="button" class="btn btn--danger" @onclick="AskAdminDelete">Delete archived campaign</button>
+                    <button type="button" class="btn btn--danger" disabled="@_memberAct.Busy" @onclick="AskAdminDelete">Delete archived campaign</button>
                 }
                 @if (_model.AdminDeleteConfirming)
                 {
                     <span class="muted">@CampaignDetailModel.AdminDeleteConfirmText</span>
-                    <button type="button" class="btn btn--danger" @onclick="AdminDeleteAsync">Delete</button>
-                    <button type="button" class="btn btn--ghost" @onclick="_model.CancelAdminDelete">Cancel</button>
+                    <button type="button" class="btn btn--danger" disabled="@_memberAct.Busy" @onclick="AdminDeleteAsync">Delete</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_memberAct.Busy" @onclick="_model.CancelAdminDelete">Cancel</button>
                 }
                 @if (_model.LeaveConfirming)
                 {
                     <span class="muted">Leave this campaign? Your heroes and Bastions in it go back to you.</span>
-                    <button type="button" class="btn btn--danger" @onclick="LeaveAsync">Leave</button>
-                    <button type="button" class="btn btn--ghost" @onclick="_model.CancelLeave">Cancel</button>
+                    <button type="button" class="btn btn--danger" disabled="@_memberAct.Busy" @onclick="LeaveAsync">Leave</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_memberAct.Busy" @onclick="_model.CancelLeave">Cancel</button>
                 }
             </p>
         </div>
@@ -122,15 +122,15 @@ else
                                         <option value="@h.Id">@h.Name</option>
                                     }
                                 </select>
-                                <span class="card-actions"><button type="button" class="btn btn--primary" disabled="@(_addHeroId == 0)" @onclick="AddHeroAsync">Add</button></span>
+                                <span class="card-actions"><button type="button" class="btn btn--primary" disabled="@(_addHeroId == 0 || _memberAct.Busy)" @onclick="AddHeroAsync">Add</button></span>
                             }
                             <a class="btn btn--ghost" href="@_model.CreateHeroHref">Create a new hero</a>
-                            <span class="card-actions"><button type="button" class="btn btn--ghost" @onclick="CancelAddHero">Cancel</button></span>
+                            <span class="card-actions"><button type="button" class="btn btn--ghost" disabled="@_memberAct.Busy" @onclick="CancelAddHero">Cancel</button></span>
                         </div>
                     }
                     else
                     {
-                        <button class="entity-card add-card" @onclick="ShowAddHeroAsync">+ Add hero</button>
+                        <button class="entity-card add-card" disabled="@_memberAct.Busy" @onclick="ShowAddHeroAsync">+ Add hero</button>
                     }
                 }
             </div>
@@ -145,9 +145,9 @@ else
                         This campaign uses Bastions
                     </label>
                 }
-                @if (!string.IsNullOrEmpty(_bastionError))
+                @if (!string.IsNullOrEmpty(_bastionAct.Message))
                 {
-                    <p class="error">@_bastionError</p>
+                    <p class="error">@_bastionAct.Message</p>
                 }
                 @if (!_campaign.UsesBastions)
                 {
@@ -170,13 +170,13 @@ else
                             {
                                 <span class="entity-card-meta">Remove @b.Name from this campaign? The Bastion, its heroes, facilities, Stores and turn log are kept; its Turns tab hides.</span>
                                 <span class="card-actions">
-                                    <button type="button" class="btn btn--danger" @onclick="() => DetachAsync(b)">Remove</button>
-                                    <button type="button" class="btn btn--ghost" @onclick="() => _removing = null">Cancel</button>
+                                    <button type="button" class="btn btn--danger" disabled="@_bastionAct.Busy" @onclick="() => DetachAsync(b)">Remove</button>
+                                    <button type="button" class="btn btn--ghost" disabled="@_bastionAct.Busy" @onclick="() => _removing = null">Cancel</button>
                                 </span>
                             }
                             else
                             {
-                                <span class="card-actions"><button type="button" class="btn btn--danger" @onclick="() => _removing = b.Id">Remove from campaign</button></span>
+                                <span class="card-actions"><button type="button" class="btn btn--danger" disabled="@_bastionAct.Busy" @onclick="() => _removing = b.Id">Remove from campaign</button></span>
                             }
                         </div>
                     }
@@ -197,13 +197,13 @@ else
                                     <option value="@a.Id" disabled="@(a.Reason is not null)">@a.Name@(a.Reason is null ? "" : $" — {a.Reason}")</option>
                                 }
                             </select>
-                            <span class="card-actions"><button type="button" class="btn btn--primary" disabled="@(_attachId == 0)" @onclick="AttachAsync">Add</button></span>
+                            <span class="card-actions"><button type="button" class="btn btn--primary" disabled="@(_attachId == 0 || _bastionAct.Busy)" @onclick="AttachAsync">Add</button></span>
                         }
                     </div>
                     <div class="entity-card add-card">
                         <span class="entity-card-name">New Bastion for this campaign</span>
                         <input @bind="_newBastionName" @bind:event="oninput" placeholder="Bastion name" aria-label="Bastion name" maxlength="@DndMcpAICsharpFun.Features.Bastions.BastionService.MaxNameLength" />
-                        <span class="card-actions"><button type="button" class="btn btn--primary" disabled="@_busy" @onclick="CreateBastionAsync">Create</button></span>
+                        <span class="card-actions"><button type="button" class="btn btn--primary" disabled="@_bastionAct.Busy" @onclick="CreateBastionAsync">Create</button></span>
                     </div>
                     }
                 </div>
@@ -225,12 +225,12 @@ else
                     {
                         <input @bind="_editTitle" @bind:event="oninput" placeholder="Title" aria-label="Title" maxlength="@NoteRepository.TitleMax" />
                         <textarea @bind="_editContent" @bind:event="oninput" placeholder="Write a note..." aria-label="Note" rows="3" maxlength="@NoteRepository.ContentMax"></textarea>
-                        @if (!string.IsNullOrEmpty(_editNoteError))
+                        @if (!string.IsNullOrEmpty(_noteAct.Message))
                         {
-                            <p class="error">@_editNoteError</p>
+                            <p class="error">@_noteAct.Message</p>
                         }
-                        <button @onclick="() => SaveNoteEditAsync(note.Id)">Save</button>
-                        <button @onclick="CancelEditNote">Cancel</button>
+                        <button disabled="@_noteAct.Busy" @onclick="() => SaveNoteEditAsync(note.Id)">Save</button>
+                        <button disabled="@_noteAct.Busy" @onclick="CancelEditNote">Cancel</button>
                     }
                     else
                     {
@@ -239,8 +239,8 @@ else
                             @if (_model.CanWriteNotes && note.UserId == _userId)
                             {
                                 <span class="note-actions">
-                                    <button class="note-edit" title="Edit" aria-label="Edit @note.Title" @onclick="() => BeginEditNote(note)">✎</button>
-                                    <button class="note-del" title="Delete" aria-label="Delete @note.Title" @onclick="() => DeleteNoteAsync(note.Id)">✕</button>
+                                    <button class="note-edit" title="Edit" aria-label="Edit @note.Title" disabled="@_noteAct.Busy" @onclick="() => BeginEditNote(note)">✎</button>
+                                    <button class="note-del" title="Delete" aria-label="Delete @note.Title" disabled="@_noteAct.Busy" @onclick="() => DeleteNoteAsync(note.Id)">✕</button>
                                 </span>
                             }
                         </div>
@@ -260,17 +260,17 @@ else
             <div class="add-note-form">
                 <input @bind="_noteTitle" placeholder="Title" aria-label="Title" maxlength="@NoteRepository.TitleMax" />
                 <textarea @bind="_noteContent" placeholder="Write a note..." aria-label="Note" rows="3" maxlength="@NoteRepository.ContentMax"></textarea>
-                @if (!string.IsNullOrEmpty(_addNoteError))
+                @if (!string.IsNullOrEmpty(_newNoteAct.Message))
                 {
-                    <p class="error">@_addNoteError</p>
+                    <p class="error">@_newNoteAct.Message</p>
                 }
-                <button disabled="@_busy" @onclick="AddNoteAsync">Save</button>
-                <button @onclick="CancelAddNote">Cancel</button>
+                <button disabled="@_newNoteAct.Busy" @onclick="AddNoteAsync">Save</button>
+                <button disabled="@_newNoteAct.Busy" @onclick="CancelAddNote">Cancel</button>
             </div>
         }
         else if (_model.CanWriteNotes)
         {
-            <button @onclick="BeginAddNote">+ Add Note</button>
+            <button disabled="@_newNoteAct.Busy" @onclick="BeginAddNote">+ Add Note</button>
         }
         </div>
         }
@@ -287,7 +287,7 @@ else
                             <option value="@r">@CampaignDetailModel.RoleLabel(r)</option>
                         }
                     </select>
-                    <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="InviteAsync">Invite</button>
+                    <button type="button" class="btn btn--primary" disabled="@_memberAct.Busy" @onclick="InviteAsync">Invite</button>
                 </div>
                 @if (_model.IsPublic)
                 {
@@ -314,12 +314,12 @@ else
                             </select>
                             @if (_model.RemoveConfirmId == m.UserId)
                             {
-                                <button type="button" class="btn btn--danger" @onclick="() => RemoveAsync(m.UserId)">Confirm remove</button>
-                                <button type="button" class="btn btn--ghost" @onclick="_model.CancelRemove">Cancel</button>
+                                <button type="button" class="btn btn--danger" disabled="@_memberAct.Busy" @onclick="() => RemoveAsync(m.UserId)">Confirm remove</button>
+                                <button type="button" class="btn btn--ghost" disabled="@_memberAct.Busy" @onclick="_model.CancelRemove">Cancel</button>
                             }
                             else
                             {
-                                <button type="button" class="btn btn--danger" @onclick="() => _model.AskRemove(m.UserId)">Remove</button>
+                                <button type="button" class="btn btn--danger" disabled="@_memberAct.Busy" @onclick="() => _model.AskRemove(m.UserId)">Remove</button>
                             }
                         }
                     </li>
@@ -388,8 +388,8 @@ else
             {
                 <div class="confirm-box" role="alertdialog">
                     <p>@CampaignDetailModel.PublicConfirmText</p>
-                    <button type="button" class="btn btn--primary" @onclick="ConfirmPublicAsync">Make public</button>
-                    <button type="button" class="btn btn--ghost" @onclick="CancelPublic">Cancel</button>
+                    <button type="button" class="btn btn--primary" disabled="@_memberAct.Busy" @onclick="ConfirmPublicAsync">Make public</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_memberAct.Busy" @onclick="CancelPublic">Cancel</button>
                 </div>
             }
 
@@ -425,11 +425,15 @@ else
     private int _bastionsRevision;
     private int _settingsRevision;
     private int _roleRevision;
-    private bool _busy; // a row is being created: a second click adds nothing
+
+    // One action per area: a second press does nothing while the first runs. The settings are not among them.
+    private readonly UiAction _memberAct = new(); // invite, remove, leave, make public, admin delete, add hero
+    private readonly UiAction _bastionAct = new();
+    private readonly UiAction _newNoteAct = new();
+    private readonly UiAction _noteAct = new(); // edit and delete of an existing note
 
     private List<DndMcpAICsharpFun.Features.Bastions.BastionSummary> _bastions = [];
     private List<DndMcpAICsharpFun.Features.Bastions.AttachableBastion> _attachable = [];
-    private string _bastionError = "";
     private long? _removing;
     private long _attachId;
     private string _newBastionName = "";
@@ -440,12 +444,10 @@ else
     private bool _showAddNote;
     private string _noteTitle = "";
     private string _noteContent = "";
-    private string _addNoteError = "";
 
     private long? _editingNoteId;
     private string _editTitle = "";
     private string _editContent = "";
-    private string _editNoteError = "";
 
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -613,53 +615,63 @@ else
         return Task.CompletedTask;
     });
 
-    private async Task AdminDeleteAsync()
+    // ----- buttons that save ----------------------------------------------------------------------------------------
+
+    // The model's notice belongs to the last action; an ignored press changes nothing.
+    private Task ActAsync(UiAction act, Func<Task<string?>> work) => act.RunAsync(
+        () =>
+        {
+            _model!.ClearNotice();
+            return work();
+        },
+        new UiActionOptions(
+            CampaignDetailModel.FailureNotice,
+            ex => Log.LogWarning(ex, "Campaign page: action failed for campaign {CampaignId}", Id)));
+
+    // A failure (and a look-only refusal) goes to the model's notice; the work returns the sentence for its own area.
+    private Task ActGuardedAsync(UiAction act, string name, Func<Task<string?>> work) => ActAsync(act, async () =>
+    {
+        string? refusal = null;
+        await _model!.GuardAsync(name, async () => refusal = await work());
+        return refusal;
+    });
+
+    private Task AdminDeleteAsync() => ActAsync(_memberAct, async () =>
     {
         _life.BeginLeaving();
         if (await _model!.AdminDeleteAsync(_campaign!.ArchivedAt, Time.GetUtcNow(), CancellationToken.None))
         {
             if (_life.MayNavigate) Nav.NavigateTo("/campaigns");
-            return;
         }
-        _life.StopLeaving();
-    }
-
-    private Task DetachAsync(DndMcpAICsharpFun.Features.Bastions.BastionSummary b) => _model!.GuardAsync("detach Bastion", async () =>
-    {
-        _bastionError = await BastionSvc.DetachFromCampaignAsync(b.Id, _userId, b.Version) ?? "";
-        await LoadBastionsAsync();
+        else
+        {
+            _life.StopLeaving();
+        }
+        return null;
     });
 
-    private Task AttachAsync() => _model!.GuardAsync("attach Bastion", async () =>
+    private Task DetachAsync(DndMcpAICsharpFun.Features.Bastions.BastionSummary b) =>
+        ActGuardedAsync(_bastionAct, "detach Bastion", async () =>
+        {
+            var refusal = await BastionSvc.DetachFromCampaignAsync(b.Id, _userId, b.Version);
+            await LoadBastionsAsync();
+            return refusal;
+        });
+
+    private Task AttachAsync() => ActGuardedAsync(_bastionAct, "attach Bastion", async () =>
     {
-        _bastionError = await BastionSvc.AttachToCampaignAsync(_attachId, Id, _userId) ?? "";
+        var refusal = await BastionSvc.AttachToCampaignAsync(_attachId, Id, _userId);
         await LoadBastionsAsync();
+        return refusal;
     });
 
-    private async Task OnceAsync(Func<Task> create)
-    {
-        if (_busy) return;
-        _busy = true;
-        try
-        {
-            await create();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private Task CreateBastionAsync() => OnceAsync(() => _model!.GuardAsync("create Bastion", async () =>
+    private Task CreateBastionAsync() => ActGuardedAsync(_bastionAct, "create Bastion", async () =>
     {
         var (bastion, error) = await BastionSvc.CreateForCampaignAsync(_userId, _newBastionName, Id);
-        if (bastion is null)
-        {
-            _bastionError = error ?? "";
-            return;
-        }
+        if (bastion is null) return error;
         Nav.NavigateTo($"/bastions/{bastion.Id}?edit=True");
-    }));
+        return null;
+    });
 
     private Task OnSettingChangedAsync(ChangeEventArgs e) => _model!.GuardAsync("set setting", async () =>
     {
@@ -761,29 +773,33 @@ else
 
     private void CancelAddHero() => _showAddHero = false;
 
-    private async Task AddHeroAsync()
+    private Task AddHeroAsync() => _addHeroId == 0 ? Task.CompletedTask : ActAsync(_memberAct, async () =>
     {
-        if (_addHeroId == 0) return;
         if (await _model!.AddHeroAsync(_addHeroId, CancellationToken.None))
             Nav.NavigateTo($"/campaigns/{Id}/heroes/{_addHeroId}");
-    }
+        return null;
+    });
 
     // The user's own leave echoes back before the navigation ends: that echo must not say "no longer see that campaign".
-    private async Task LeaveAsync()
+    private Task LeaveAsync() => ActAsync(_memberAct, async () =>
     {
         _life.BeginLeaving();
         if (await _model!.LeaveAsync(CancellationToken.None))
         {
             if (_life.MayNavigate) Nav.NavigateTo("/campaigns");
-            return;
         }
-        _life.StopLeaving();
-    }
+        else
+        {
+            _life.StopLeaving();
+        }
+        return null;
+    });
 
-    private Task InviteAsync() => OnceAsync(async () =>
+    private Task InviteAsync() => ActAsync(_memberAct, async () =>
     {
-        await _model!.InviteAsync(_inviteEmail, _inviteRole, CancellationToken.None);
-        _inviteEmail = "";
+        // a refused or failed invite keeps the email, to be corrected
+        if (await _model!.InviteAsync(_inviteEmail, _inviteRole, CancellationToken.None)) _inviteEmail = "";
+        return null;
     });
 
     private async Task ChangeRoleAsync(long memberId, ChangeEventArgs e)
@@ -793,47 +809,47 @@ else
         _roleRevision++; // a refused change must not stay picked in the select
     }
 
-    private Task RemoveAsync(long memberId) => _model!.RemoveAsync(memberId, CancellationToken.None);
+    private Task RemoveAsync(long memberId) => ActAsync(_memberAct, async () =>
+    {
+        await _model!.RemoveAsync(memberId, CancellationToken.None);
+        return null;
+    });
 
     private Task OnPublicChangedAsync(ChangeEventArgs e) => _model!.SetPublicRequestAsync(e.Value is true, CancellationToken.None);
 
-    private Task ConfirmPublicAsync() => _model!.ConfirmPublicAsync(CancellationToken.None);
+    private Task ConfirmPublicAsync() => ActAsync(_memberAct, async () =>
+    {
+        await _model!.ConfirmPublicAsync(CancellationToken.None);
+        return null;
+    });
 
     private void CancelPublic() => _model!.CancelPublic();
 
     private void BeginAddNote()
     {
+        _newNoteAct.Clear();
         _showAddNote = true;
     }
 
-    private void CancelAddNote() { _showAddNote = false; _noteTitle = ""; _noteContent = ""; _addNoteError = ""; }
+    private void CancelAddNote() { _showAddNote = false; _noteTitle = ""; _noteContent = ""; _newNoteAct.Clear(); }
 
-    private Task AddNoteAsync() => OnceAsync(() => _model!.GuardAsync("add note", async () =>
+    private Task AddNoteAsync() => ActGuardedAsync(_newNoteAct, "add note", async () =>
     {
-        if (string.IsNullOrWhiteSpace(_noteTitle))
-        {
-            _addNoteError = "Title is required.";
-            return;
-        }
-        if (NoteRepository.Validate(_noteTitle.Trim(), _noteContent.Trim()) is { } problem)
-        {
-            _addNoteError = problem;
-            return;
-        }
+        if (string.IsNullOrWhiteSpace(_noteTitle)) return "Title is required.";
+        if (NoteRepository.Validate(_noteTitle.Trim(), _noteContent.Trim()) is { } problem) return problem;
         if (await NoteRepo.CreateAsync(_userId, Id, _noteTitle.Trim(), _noteContent.Trim()) is null)
-        {
-            _addNoteError = CampaignDetailModel.FailureNotice; // refused: the typed note stays
-            return;
-        }
+            return CampaignDetailModel.FailureNotice; // refused: the typed note stays
         await LoadNotesAsync();
         CancelAddNote();
-    }));
+        return null;
+    });
 
-    private Task DeleteNoteAsync(long noteId) => _model!.GuardAsync("delete note", async () =>
+    private Task DeleteNoteAsync(long noteId) => ActGuardedAsync(_noteAct, "delete note", async () =>
     {
         var deleted = await NoteRepo.DeleteAsync(noteId, Id, _userId);
         await LoadNotesAsync();
-        if (!deleted && _notes.Any(n => n.Id == noteId)) _model!.ReportFailure();
+        if (!deleted && _notes.Any(n => n.Id == noteId)) _model!.ReportFailure(); // no form to say it in
+        return null;
     });
 
     private void BeginEditNote(Note note)
@@ -842,7 +858,7 @@ else
         _editingNoteId = note.Id;
         _editTitle = note.Title;
         _editContent = note.Content;
-        _editNoteError = "";
+        _noteAct.Clear();
     }
 
     private void CancelEditNote()
@@ -852,30 +868,22 @@ else
         _editingNoteId = null;
         _editTitle = "";
         _editContent = "";
-        _editNoteError = "";
+        _noteAct.Clear();
     }
 
-    private Task SaveNoteEditAsync(long noteId) => _model!.GuardAsync("edit note", async () =>
+    private Task SaveNoteEditAsync(long noteId) => ActGuardedAsync(_noteAct, "edit note", async () =>
     {
-        if (string.IsNullOrWhiteSpace(_editTitle))
-        {
-            _editNoteError = "Title is required.";
-            return;
-        }
-        if (NoteRepository.Validate(_editTitle.Trim(), _editContent.Trim()) is { } problem)
-        {
-            _editNoteError = problem;
-            return;
-        }
+        if (string.IsNullOrWhiteSpace(_editTitle)) return "Title is required.";
+        if (NoteRepository.Validate(_editTitle.Trim(), _editContent.Trim()) is { } problem) return problem;
         var saved = await NoteRepo.UpdateAsync(noteId, Id, _userId, _editTitle.Trim(), _editContent.Trim());
         if (!saved)
         {
             // Deleted or changed in another tab: the form and what was typed stay, and the note says why it was not saved.
-            _editNoteError = CampaignDetailModel.NoteGoneText;
             await LoadNotesAsync();
-            return;
+            return CampaignDetailModel.NoteGoneText;
         }
         CancelEditNote();
         await LoadNotesAsync();
+        return null;
     });
 }
