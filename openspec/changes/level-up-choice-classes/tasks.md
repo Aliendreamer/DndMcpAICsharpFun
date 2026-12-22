@@ -35,10 +35,12 @@
 
 - [ ] 4.1 "Not on file" note for maneuvers (design 7). Verify: tests with and without the count; recorded plans change only by
   this note.
+- [ ] 4.2 Bug fix: a feature's name alone never asks for maneuvers (Swashbuckler 13, Cavalier 7). Verify: tests with the
+  real book entries.
 
 ## 5. Finish
 
 - [ ] 5.1 Replay every hero of the live database read-only on the old and the new build and compare. Verify: no difference
-  apart from the note.
+  apart from the note and the two subclasses of 4.2.
 - [ ] 5.2 Full test suite and build without warnings. Verify: `dotnet test` summary.
 - [ ] 5.3 Rebuild the app; create a Fighter and take levels 1-4 in the browser. Verify: the choices appear as before.

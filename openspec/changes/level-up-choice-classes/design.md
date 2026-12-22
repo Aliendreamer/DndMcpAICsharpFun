@@ -55,9 +55,12 @@ the panel looks; a strategy per edition.
 6. **No default case.** A planned choice without a class cannot exist, because only the classes plan choices. A saved key
    that is not due stays a dropped choice with "Not a choice at …", as today. `swapOut`, `swapIn` and `hpRoll` are not choices
    and stay in the engine, as constants.
-7. **Missing numbers are reported.** A kind may name the subclass feature that implies it (`Combat Superiority` for
-   maneuvers). When the level gives that feature and no count is on file, it adds the note "The number of maneuvers for Battle Master
+7. **Missing numbers are reported.** A kind may name the subclass features that imply it (for maneuvers `Combat Superiority`,
+   a name ending in `Maneuvers`, or `Battle Master`, under which the books on file keep that text). When the level gives
+   such a feature and no count is on file, it adds the note "The number of maneuvers for Battle Master
    is not on file; none are asked for." The note is a warning, so it also shows when an existing hero is replayed.
+   The old rule that any feature with "Maneuver" in its name asks for two or three maneuvers is removed: with the real
+   books it only hit the Swashbuckler (`Elegant Maneuver`) and the Cavalier (`Warding Maneuver`), which have none.
 8. **Moved one kind at a time**, maneuvers and fighting style first. Until the last one is moved, the old code handles the
    kinds that have no class yet. The end state has no old code.
 9. **The panel keeps its drawing code** and only uses the constants. Drawing is not a rule of the game, and moving it would pull

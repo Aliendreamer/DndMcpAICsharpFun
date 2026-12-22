@@ -113,8 +113,16 @@ skills, multiclass tools), `ExpertiseChoice`, `SpellPickChoice` (cantrips, spell
 - [ ] Test first: Fighter 3 picks Battle Master whose data has no maneuver progression → the note "The number of maneuvers for
   Battle Master is not on file; none are asked for." is in the plan, the level can be saved, and a replay warns with it. With
   the progression: no note. At level 4: no note.
-- [ ] The rule: the level gives the feature `Combat Superiority` (exact name) and no maneuver count is on file.
-- [ ] Add a "Battle Master without a count" walk to the recording; the rest of the file is unchanged.
+- [ ] The books on file have no feature `Combat Superiority`: phb14 and phb24 keep its text in a subclass feature named
+  `Battle Master` at level 3. The rule: the level gives a **subclass** feature named exactly `Combat Superiority` or
+  `Battle Master`, or whose name ends with `Maneuvers`, and no maneuver count is on file for this level.
+- [ ] Test with the real subclass entities of `books/canonical/phb14.json` and `phb24.json`: the note is there at level 3.
+- [ ] Add a "Battle Master without a count" walk to the recording. Commit.
+- [ ] Own commit, a bug fix: a feature's name alone never asks for maneuvers (it asked with a guessed 3 or 2). Remove the
+  `Maneuver` marker from `LevelUpPlanner` and what reads it; maneuvers come from `optionalfeatureProgression` only.
+  Failing tests first: Rogue/Swashbuckler 13 (`Elegant Maneuver`) and Fighter/Cavalier 7 (`Warding Maneuver`), with the real
+  entities, ask for no maneuvers and give no note; both could not be saved without two Battle Master maneuvers before.
+- [ ] In the recording only the Old Tactician walks lose their maneuvers and gain the note; every other walk is unchanged.
 
 ### Task 5: Finish (coordinator)
 

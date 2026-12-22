@@ -59,6 +59,11 @@ SHALL NOT ask with a guessed number, and SHALL still let the level be taken.
 - **WHEN** a Fighter takes Battle Master at level 3 and the data has no maneuver count
 - **THEN** the level-up says the number of maneuvers for Battle Master is not on file, and the level can be saved
 
+#### Scenario: A feature that only sounds like it
+
+- **WHEN** a Swashbuckler gains Elegant Maneuver or a Cavalier gains Warding Maneuver
+- **THEN** the level asks for no maneuvers
+
 ### Requirement: Choices of one level build on each other
 
 Choices SHALL be asked and applied in a fixed order in which a later one can depend on an earlier one of the same level.
