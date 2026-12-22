@@ -53,7 +53,8 @@ the fight and dice actors, which have their own rules.
 
 ## Risks / Trade-offs
 
-- [Reading 23503 as refused hides a real bug in a new query] → the writer logs the constraint name at Information, never the row.
+- [Reading 23503 as refused hides a real bug in a new query] → `Refused` carries the constraint's name, so a test or a
+  caller can tell it from a refusal by row-level security.
 - [`change` runs twice after a lost connection] → `RunInTransactionAsync` says so in its summary, and a test runs a change twice.
 - [Two styles side by side until the list is empty] → accepted; the guard test names the old ones.
 

@@ -6,12 +6,16 @@ See proposal.md for why. The copies look alike but differ in ways that matter:
 
 - **Refusal**: a sentence (`EncounterResult.Error`, `LoadoutResult.Error`), an enum turned into a sentence
   (`RollRefusal`, `FightRefusal`), or `false`/`null` (history and notes).
-- **Look-only**: most panels call `OnLookOnly`; `HistoryTab`, `DiceBox` and the fight panels show the look-only sentence
-  as their message. `CampaignEncountersPanel` and `SpellLoadoutsPanel` also treat a refusal in a read-only session as look-only.
-- **Reload**: most reload after every outcome, still locked, so the page shows what is really saved. `PlayerFightPanel`
-  also lets waiting live updates through after unlocking.
-- **Fight tracker**: `GuardedAsync` ignores a second press, but typed values (hit points, initiative) go through the plain
-  `RunAsync` on purpose: ignoring one would lose what the DM typed.
+- **Look-only**: the encounter and loadout panels call `OnLookOnly`; the History tab, the campaign page, the dice box and
+  the fight panels show the look-only sentence as their message. Three panels also treat a refusal in a read-only session
+  as look-only (`Session.IsReadOnly`).
+- **Reload**: most reload after every outcome, still locked, so the page shows what is really saved. The fight panels also
+  let waiting live updates through after unlocking.
+- **Log**: the fight panels log only the kind of a failure, because what a fight holds is the DM's secret. The dice box
+  does not log a timeout.
+- **Read errors**: the dice box and the fight panels keep "could not read" and "could not save" in one field.
+- **Changes that must not be ignored**: typed fight values, and the campaign's settings (selects and tick boxes). Ignoring one
+  because another is still saving would lose it.
 
 ## Goals / Non-Goals
 
@@ -24,38 +28,39 @@ See proposal.md for why. The copies look alike but differ in ways that matter:
 1. **`UiAction` is a plain class held by the component**, not a base class and not a button component. It has `Busy`,
    `Message`, `Failed`, `Clear()` and `Task<bool> RunAsync(Func<Task<string?>> work, UiActionOptions options)`. `work`
    returns null for saved or the sentence to show. The result is true only when it saved.
-   *Alternative:* a `<SaveButton>` component; rejected because many saves start from a select, a tick box or Enter.
-2. **`UiActionOptions` is a record** made once per component and varied with `with`: `What` (for the log, fixed text and
-   ids only, never typed text), `FailedText`, `Log`, and optional `Done`, `After`, `OnLookOnly`, `IsReadOnly`, `Explain`
-   (turns a known exception into a sentence: the dice box's timeout, the review page's `ArgumentException`).
+   *Alternative:* a `<SaveButton>` component; rejected because saves also start from Enter or from another panel.
+2. **`UiActionOptions` is a record** with two required functions, `FailureText(Exception)` and `LogFailure(Exception)`, and
+   optional `Done`, `After`, `OnLookOnly` and `IsReadOnly`. The component decides what is logged and how, so the fight panels keep their
+   secret and every log line stays as it is.
 3. **Order of steps:** busy → return false and change nothing; lock and clear the message; run `work`; set the message;
    run `After` still locked, after success, refusal and failure alike; unlock in `finally`.
 4. **Look-only:** recognised by `LookOnlyText.IsLookOnly`, or a refusal while `IsReadOnly` says so. It calls `OnLookOnly`,
    and without one it shows `LookOnlyException.Text`. It is never rethrown: a child component's unhandled exception ends the
-   user's connection to the page.
-5. **Cancellation and a closed browser** (`OperationCanceledException`, `JSDisconnectedException`) pass through after unlocking.
-   The fight panels catch everything today, so their conversion checks that no fight call can time out as a cancellation;
-   if one can, `Explain` handles it.
-6. **A failing `After`** is logged and shows `FailedText` only when the action has no message of its own.
-7. **The fight tracker keeps its unguarded path for typed values**, renamed so its purpose is clear. Only
-   `GuardedAsync` and `AddMonstersAsync` move to `UiAction` (which is why `RunAsync` returns a bool).
-8. **One `UiAction` per thing that may run on its own.** The campaign page gets one each for invites, notes, Bastions and
-   settings; the History tab keeps one for the whole tab, as today.
-9. **`CampaignDetailModel.GuardAsync` and the page's `OnceAsync` go away** once nothing calls them. The model's `Notice` stays:
-   it also carries live-update lines.
-10. **`ActionMessage.razor`** draws the message with the existing notice and error classes and `role="status"` or
-    `role="alert"`. Components that show a toast (`Review`) read `Message` themselves.
-11. **Guard test** beside `ClockGuardTests`: it searches `CompanionUI` for hand-written busy flags (`_busy = true` and its
-    named variants) and compares the count per file with a list of the 14 remaining files. A new file, a higher count, or a
-    list entry that no longer matches fails the test.
+   user's connection to the page. It is not logged as a failure.
+5. **Cancellation and a closed browser** (`OperationCanceledException`, `JSDisconnectedException`) pass through after
+   unlocking. Fight calls cannot end that way: `FightService.AskAsync` turns a cancelled ask into a `TimeoutException`.
+6. **A failing `After`** goes to `LogFailure` and shows `FailureText` only when the action has no message of its own.
+7. **Read errors get their own field** (`_readError`) in the dice box and the fight panels; the page shows
+   `action.Message ?? _readError`, as the History tab does already.
+8. **The fight tracker keeps its unguarded path for typed values**, renamed `ChangeNowAsync`. It shares the tracker's error line
+   with the guarded actions, so there `UiAction` only holds the lock, for `GuardedAsync` and `AddMonstersAsync`.
+9. **The campaign page has one `UiAction` per area:** members (invite, remove, leave, visibility, admin delete, add hero),
+   Bastions, new note, and existing notes (edit, delete). `OnceAsync` goes away. `CampaignDetailModel.GuardAsync` stays for the settings,
+   which must not be ignored. The model keeps its `Notice`; each action clears it when it starts.
+10. **Inviting keeps the typed email when it does not succeed.** Today it is cleared on every outcome, so
+    `CampaignDetailModel.InviteAsync` returns whether it worked.
+11. **`ActionMessage.razor`** draws the message with the existing classes: `error` with `role="alert"` when it failed, else
+    `muted` with `role="status"`. `Review` shows a toast and reads `Message` itself.
+12. **Guard test** beside `ClockGuardTests`: it searches `CompanionUI` for a hand-written lock (`_busy`, `_saving`, `_creating` or
+    `_reviewing` set to `true`) and compares the count per file with its list. A new file, another count, or a
+    listed file without one fails the test. `Bastions.razor` counts one flag that only opens a form.
 
 ## Risks / Trade-offs
 
 - [A subtle difference between two wrappers gets lost] → each component's current behaviour is pinned by a test before
   it is converted, one component per commit.
-- [An action with two locks where there was one lets two saves run side by side] → decision 8 lists the split; notes and
-  invites share no data.
-- [The guard test matches a flag that is not a save] → such a flag goes on the list with a reason.
+- [Splitting the campaign page's one lock lets two saves run side by side] → the areas share no data.
+- [The guard test matches a flag that is not a save] → it is on the list with a comment.
 
 ## Migration Plan
 

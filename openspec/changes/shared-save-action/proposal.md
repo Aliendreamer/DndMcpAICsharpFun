@@ -15,7 +15,9 @@ This is pattern 1 (Command) of `docs/audits/2026-12-22-design-pattern-proposal.m
   that shows its message.
 - The eight components with their own private wrapper use it: dice box, encounter library, campaign encounters,
   encounter save bar, spell loadouts, DM fight tracker, player fight panel, review page.
-- The campaign page and its History tab use it for every save. History and note edits and deletes then ignore a second press.
+- The campaign page and its History tab use it for every button that saves. Deleting a history entry, and editing or deleting a note, then
+  ignore a second press. The settings (selects and tick boxes) are never ignored, so a quick second tick is not lost.
+- An invite that does not succeed keeps the typed email; today it is cleared.
 - A failed review action is written to the log; today it is only shown.
 - A test stops new hand-written copies. The other 14 files (30 places) are on its list and move over when they are next
   changed; the list can only get shorter.

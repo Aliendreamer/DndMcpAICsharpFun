@@ -25,10 +25,15 @@ SHALL be disabled. The button SHALL work again when the save has ended, whatever
 - **WHEN** a save fails
 - **THEN** the button can be pressed again
 
-### Requirement: A typed value is never dropped because another save is running
+### Requirement: A typed or chosen value is never dropped because another save is running
 
-A value typed into a field that saves on its own, such as a fighter's hit points, SHALL be saved even when another
-change on the same panel is still running.
+A field, select or tick box that saves on its own, such as a fighter's hit points or a campaign's books, SHALL be saved
+even when another change on the same panel is still running.
+
+#### Scenario: Two quick book ticks
+
+- **WHEN** the Owner ticks one book and at once another
+- **THEN** both are saved
 
 #### Scenario: Two quick hit point changes
 
@@ -73,6 +78,11 @@ When a save is refused or fails, the open form SHALL stay open with everything t
 
 - **WHEN** adding a note is refused
 - **THEN** the form still holds the title and text
+
+#### Scenario: Refused invite
+
+- **WHEN** an invite is refused because no user has that email
+- **THEN** the email stays in the field so it can be corrected
 
 ### Requirement: New buttons that save use the shared behaviour
 
