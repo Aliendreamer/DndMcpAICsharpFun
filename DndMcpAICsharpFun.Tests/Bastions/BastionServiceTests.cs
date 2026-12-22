@@ -4,6 +4,7 @@ using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Bastions;
 using DndMcpAICsharpFun.Features.Campaigns;
 using DndMcpAICsharpFun.Features.Dice;
+using DndMcpAICsharpFun.Tests.Combat.Live;
 using DndMcpAICsharpFun.Tests.Persistence;
 
 using Microsoft.EntityFrameworkCore;
@@ -61,6 +62,41 @@ public sealed class BastionServiceTests(PostgresFixture pg) : IAsyncLifetime
         var svc = Svc();
         var b = (await svc.CreateAsync(user, "Keep"))!;
         return (await svc.LoadAsync(b.Id, user, Ct))!;
+    }
+
+    [Fact]
+    public async Task List_runs_the_same_number_of_queries_for_one_bastion_as_for_three()
+    {
+        using var _ = pg.Session.RunAsUser(1);
+        var probe = new CommandProbe();
+        var db = new ProbeDb(pg, probe);
+        var svc = new BastionService(
+            new BastionRepository(db, _clock, pg.Gate), new HeroRepository(db, _clock, pg.Gate),
+            new CampaignRepository(db, _clock, pg.Gate), new FakeData(Facilities, Rules), _clock, new CryptoRandomSource());
+        var campaigns = new CampaignRepository(new TestDb(pg), _clock, pg.Gate);
+
+        async Task AddBastionInItsOwnCampaignAsync()
+        {
+            await campaigns.CreateAsync(1, "C", "", edition: DndVersion.Edition2024);
+            var bastion = (await svc.CreateAsync(1, "Keep"))!;
+            var hero = await Hero(1, "Fighter", 5);
+            await new BastionRepository(new TestDb(pg), _clock, pg.Gate).LinkHeroAsync(bastion.Id, hero, 1);
+        }
+
+        async Task<int> CommandsAsync(int bastions)
+        {
+            var before = probe.Count;
+            var rows = await svc.ListAsync(1, Ct);
+            rows.Should().HaveCount(bastions).And.AllSatisfy(r => r.HeroNames.Should().ContainSingle());
+            return probe.Count - before;
+        }
+
+        await AddBastionInItsOwnCampaignAsync();
+        var one = await CommandsAsync(1);
+        await AddBastionInItsOwnCampaignAsync();
+        await AddBastionInItsOwnCampaignAsync();
+
+        (await CommandsAsync(3)).Should().Be(one);
     }
 
     [Fact]

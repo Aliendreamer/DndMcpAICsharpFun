@@ -91,6 +91,16 @@ public sealed class BastionRepository(
             .Select(l => l.HeroId).OrderBy(h => h).ToListAsync();
     }
 
+    /// <summary>The linked hero ids of the user's own Bastions among <paramref name="ids"/>, in one query.</summary>
+    public async Task<ILookup<long, long>> ListOwnHeroIdsAsync(IReadOnlyCollection<long> ids, long userId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        var links = await db.BastionHeroes.AsNoTracking()
+            .Where(l => ids.Contains(l.BastionId) && db.Bastions.Any(b => b.Id == l.BastionId && b.UserId == userId))
+            .OrderBy(l => l.HeroId).ToListAsync();
+        return links.ToLookup(l => l.BastionId, l => l.HeroId);
+    }
+
     /// <summary>Saves the planner's fields (name, fun level/ticks, turn length, special and basic picks, history); play
     /// state is never written here. The campaign changes only through <see cref="SetCampaignAsync"/>. Returns an error
     /// string (not found, or <see cref="StaleMessage"/> when the row's version is not the bastion's) or null, and then

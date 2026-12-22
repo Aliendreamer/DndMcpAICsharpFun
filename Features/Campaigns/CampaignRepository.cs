@@ -42,6 +42,16 @@ public sealed partial class CampaignRepository(
             .ToListAsync();
     }
 
+    /// <summary>The whole rows of the campaigns <see cref="GetMineAsync"/> lists, in one query.</summary>
+    public async Task<List<Campaign>> GetMineFullAsync(long userId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.Campaigns.AsNoTracking()
+            .Where(c => db.CampaignMembers.Any(m =>
+                m.CampaignId == c.Id && m.UserId == userId && m.Status == MembershipStatus.Accepted))
+            .ToListAsync();
+    }
+
     /// <summary>The campaigns the user belongs to with their role in each (accepted memberships), newest first, in one query.</summary>
     public async Task<List<MyCampaign>> GetMineWithRoleAsync(long userId)
     {

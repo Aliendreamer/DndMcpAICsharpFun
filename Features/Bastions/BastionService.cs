@@ -98,18 +98,23 @@ public sealed class BastionService(
     public const int MaxFunLevel = 20;
     public const int MinHeroLevel = 5;
 
-    public async Task<List<BastionSummary>> ListAsync(long userId, CancellationToken ct = default)
+    public Task<List<BastionSummary>> ListAsync(long userId, CancellationToken ct = default) =>
+        SummariesAsync(userId, onlyCampaignId: null, ct);
+
+    private async Task<List<BastionSummary>> SummariesAsync(long userId, long? onlyCampaignId, CancellationToken ct)
     {
         var list = await bastions.ListAsync(userId);
+        if (onlyCampaignId is { } only) list = list.Where(b => b.CampaignId == only).ToList();
         if (list.Count == 0) return [];
         var facilities = await data.GetFacilitiesAsync(ct);
         var rules = await data.GetRulesAsync(ct);
         var allHeroes = await heroes.GetAllByUserAsync(userId);
         var campaignsById = await CampaignMapAsync(userId);
+        var links = await bastions.ListOwnHeroIdsAsync([.. list.Select(b => b.Id)], userId);
         var rows = new List<BastionSummary>();
         foreach (var b in list)
         {
-            var ctx = Build(b, await bastions.ListHeroIdsAsync(b.Id, userId), allHeroes, campaignsById, facilities, rules);
+            var ctx = Build(b, [.. links[b.Id]], allHeroes, campaignsById, facilities, rules);
             rows.Add(new BastionSummary(
                 b.Id, b.Name, ctx.Heroes.Select(h => h.Name).ToList(), ctx.CampaignName,
                 ctx.Plan.Slots.Sum(s => s.Used), ctx.Plan.Slots.Sum(s => s.Total),
@@ -120,8 +125,8 @@ public sealed class BastionService(
     }
 
     /// <summary>The list-page summaries of the user's Bastions tied to one campaign (empty when it is not the user's).</summary>
-    public async Task<List<BastionSummary>> ListForCampaignSummariesAsync(long campaignId, long userId, CancellationToken ct = default) =>
-        (await ListAsync(userId, ct)).Where(b => b.CampaignId == campaignId).ToList();
+    public Task<List<BastionSummary>> ListForCampaignSummariesAsync(long campaignId, long userId, CancellationToken ct = default) =>
+        SummariesAsync(userId, campaignId, ct);
 
     /// <summary>The user's Bastions that are tied to no campaign, for a live campaign that uses Bastions (else none). One whose linked heroes are not all in the campaign
     /// carries the reason it cannot be attached (the same rule <see cref="AttachToCampaignAsync"/> enforces).</summary>
@@ -132,9 +137,11 @@ public sealed class BastionService(
         if (campaign is null || campaign.ArchivedAt is not null || !campaign.UsesBastions) return [];
         var allHeroes = await heroes.GetAllByUserAsync(userId);
         var result = new List<AttachableBastion>();
-        foreach (var b in (await bastions.ListAsync(userId)).Where(b => b.CampaignId is null))
+        var free = (await bastions.ListAsync(userId)).Where(b => b.CampaignId is null).ToList();
+        var links = await bastions.ListOwnHeroIdsAsync([.. free.Select(b => b.Id)], userId);
+        foreach (var b in free)
         {
-            var outside = (await bastions.ListHeroIdsAsync(b.Id, userId))
+            var outside = links[b.Id]
                 .Select(id => allHeroes.FirstOrDefault(h => h.Hero.Id == id)?.Hero)
                 .FirstOrDefault(h => h is not null && h.CampaignId != campaignId);
             var reason = campaign.Edition != DndVersion.Edition2024 ? LinkMessage(LinkResult.WrongEdition)
@@ -219,14 +226,9 @@ public sealed class BastionService(
         return Build(bastion, await bastions.ListHeroIdsAsync(bastion.Id, userId), allHeroes, campaignsById, facilities, rules);
     }
 
-    // The user's campaigns with their edition and "uses Bastions" tick (the list query carries neither).
-    private async Task<Dictionary<long, Campaign>> CampaignMapAsync(long userId)
-    {
-        var map = new Dictionary<long, Campaign>();
-        foreach (var s in await campaigns.GetMineAsync(userId))
-            if (await campaigns.GetByIdAsync(s.Id, userId) is { } c) map[c.Id] = c;
-        return map;
-    }
+    // The user's campaigns with their edition and "uses Bastions" tick.
+    private async Task<Dictionary<long, Campaign>> CampaignMapAsync(long userId) =>
+        (await campaigns.GetMineFullAsync(userId)).ToDictionary(c => c.Id);
 
     private static BastionContext Build(
         Bastion bastion, IReadOnlyList<long> linkedIds, IReadOnlyList<HeroWithCampaign> allHeroes,
