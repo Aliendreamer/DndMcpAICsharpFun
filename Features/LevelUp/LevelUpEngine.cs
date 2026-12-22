@@ -29,14 +29,8 @@ public sealed partial class LevelUpEngine(
     internal static readonly HashSet<string> NoPickCasters =
         new(["Cleric", "Druid", "Paladin", "Artificer"], StringComparer.OrdinalIgnoreCase);
 
-    [GeneratedRegex(@"^(STR|DEX|CON|INT|WIS|CHA)\s*\+\s*(\d)$", RegexOptions.IgnoreCase)]
-    private static partial Regex IncreaseRegex();
-
     /// <param name="Informational">Plan notes that only explain a count; replay does not repeat them as warnings.</param>
     private sealed record PlanContext(StepPlan Plan, ClassData? Data, int Faces, IReadOnlySet<string>? Informational = null);
-
-    private const int ScoreCap = 20;
-    private const int EpicBoonCap = 30;
 
     // The level 20 class features that raise two scores by 4. PHB 2014 Primal Champion: "Your maximum for those scores
     // is now 24"; PHB 2024 Primal Champion and Body and Mind: "to a maximum of 25".
@@ -173,30 +167,9 @@ public sealed partial class LevelUpEngine(
                     $"Choose {toolCount} {string.Join(" / ", multiclass.ToolPicks.Select(p => p.Kind))} (multiclassing into {cd.Name})", toolCount, []));
         }
 
-        var epicBoon = context.EpicBoonDue;
-
-        foreach (var open in delta.OpenChoices)
-        {
-            switch (open.Kind)
-            {
-                case OpenChoiceKind.AbilityScoreOrFeat when !epicBoon:
-                {
-                    var feats = await Opts(ChoiceListKind.Feat);
-                    Add(Make(ChoiceKeys.Asi, OpenChoiceKind.AbilityScoreOrFeat, open.Label, 1, feats) with { Taken = context.Owned(feats) });
-                }
-                    break;
-                case OpenChoiceKind.ClassSpecific:
-                    AddClassSpecific(open.Label);
-                    break;
-                // Spells: counts come from the progression table below, not from the planner's marker.
-            }
-        }
-
-        if (epicBoon)
-        {
-            var boons = await Opts(ChoiceListKind.EpicBoon);
-            Add(Make(ChoiceKeys.EpicBoon, OpenChoiceKind.AbilityScoreOrFeat, "Choose an Epic Boon", 1, boons) with { Taken = context.Owned(boons) });
-        }
+        // Spells: counts come from the progression table below, not from the planner's marker.
+        foreach (var open in delta.OpenChoices.Where(o => o.Kind == OpenChoiceKind.ClassSpecific))
+            AddClassSpecific(open.Label);
 
         var casterClass = context.CasterClass;
         var highest = Math.Max(1, context.HighestSpellLevel);
@@ -344,15 +317,6 @@ public sealed partial class LevelUpEngine(
         if (KindOf(c.Key) is { } kind) return kind.Refuse(c, answer);
 
         // The kinds that have no class yet.
-        if (c.Key is ChoiceKeys.Asi or ChoiceKeys.EpicBoon)
-        {
-            // A feat the hero already has can only be picked again when the corpus says it is repeatable.
-            return c.Taken is not null
-                && TryParseAsi(answer, c.Key == ChoiceKeys.EpicBoon, out var pickedFeat, out _, out _, out _)
-                && pickedFeat is not null && c.Taken.Contains(pickedFeat, StringComparer.OrdinalIgnoreCase)
-                ? $"{pickedFeat} is already on the hero and can't be taken again; pick another."
-                : null;
-        }
         return PickRules.Refuse(c, answer, given => c.Key switch
         {
             ChoiceKeys.Spells or ChoiceKeys.Cantrips or ChoiceKeys.MysticArcanum => $"{given} is already known; pick another.",
@@ -850,36 +814,6 @@ public sealed partial class LevelUpEngine(
         var source = $"{cl.Class} {cl.Level}";
         switch (choice.Key)
         {
-            case ChoiceKeys.Asi:
-            case ChoiceKeys.EpicBoon:
-                var epic = choice.Key == ChoiceKeys.EpicBoon;
-                if (!TryParseAsi(value, epic, out var feat, out var incs, out var alt, out var error))
-                {
-                    dropped.Add(new DroppedChoice(level, choice.Key, value, error));
-                    return;
-                }
-                if (feat is not null)
-                {
-                    // A feat from the books brings its own ability increases (the canonical ability field).
-                    var known = choice.Options.FirstOrDefault(o => string.Equals(o.Name, feat, StringComparison.OrdinalIgnoreCase));
-                    // With a feat list on file the pick must be on it: a feat the list lacks would be applied without
-                    // its ability increases. (With no list at all the form takes a typed name.)
-                    if (known is null && choice.Options.Count > 0)
-                    {
-                        dropped.Add(new DroppedChoice(level, choice.Key, value, $"{feat} is not in the {Label(edition)} books on file"));
-                        return;
-                    }
-                    if (!TryResolveFeatAbility(feat, known, alt, incs, out incs, out error))
-                    {
-                        dropped.Add(new DroppedChoice(level, choice.Key, value, error));
-                        return;
-                    }
-                    AddFeature(w, feat, $"{(epic ? "Epic Boon" : "Feat")}, {source}");
-                    featsTaken.Add(feat);
-                }
-                foreach (var (key, amount) in incs) increases.Add((level, new AbilityIncrease(key, amount, epic ? EpicBoonCap : ScoreCap, feat is null ? "ASI" : $"{feat} feat")));
-                break;
-
             case ChoiceKeys.Skills:
                 foreach (var s in Split(value)) AddUnique(w.SkillProficiencies, s);
                 break;
@@ -945,84 +879,6 @@ public sealed partial class LevelUpEngine(
 
     internal const string WeaponMasteryPrefix = "Weapon Mastery: ";
     private const string ExpertisePrefix = "Expertise: ";
-
-    /// <summary>"STR+2", "STR+1,CON+1" or "feat:Name|CON+1" (Epic Boon: "Name|CON+1"). Error text when invalid.</summary>
-    bool TryParseAsi(
-        string value, bool epic, out string? feat, out List<(string Key, int Amount)> incs, out int? alt, out string error)
-    {
-        feat = null; incs = []; alt = null; error = "";
-        var text = value.Trim();
-        string? incText = text;
-        if (epic || text.StartsWith("feat:", StringComparison.OrdinalIgnoreCase))
-        {
-            if (text.StartsWith("feat:", StringComparison.OrdinalIgnoreCase)) text = text[5..];
-            var parts = text.Split('|', 2);
-            feat = parts[0].Trim();
-            incText = parts.Length > 1 ? parts[1].Trim() : null;
-            if (feat.Length == 0) { error = "No feat name given"; return false; }
-            // "#2:" in front of the picks names which of the feat's ability alternatives was taken (1-based).
-            if (incText is { Length: > 0 } && incText[0] == '#')
-            {
-                var colon = incText.IndexOf(':');
-                if (colon < 2 || !int.TryParse(incText[1..colon], out var n) || n < 1)
-                { error = "The ability alternative is not valid"; return false; }
-                alt = n;
-                incText = incText[(colon + 1)..];
-            }
-        }
-        if (incText is not null)
-            foreach (var token in Split(incText))
-            {
-                var m = IncreaseRegex().Match(token);
-                if (!m.Success) { error = $"'{token}' is not an ability increase like STR+2"; return false; }
-                incs.Add((m.Groups[1].Value.ToUpperInvariant(), int.Parse(m.Groups[2].Value)));
-            }
-        if (feat is null && incs.Count == 0) { error = "No ability increase given"; return false; }
-        if (feat is null && incs.Sum(i => i.Amount) > 2) { error = "At most +2 in total"; return false; }
-        return true;
-    }
-
-    /// <summary>The ability increases a taken feat gives. A feat with ability data (its alternatives from the books)
-    /// applies the chosen alternative: fixed increases, plus exactly <c>count</c> different picks from the
-    /// <c>choose</c> list, each worth the block's amount. Any other feat keeps a typed pick of at most +1 in total.</summary>
-    private static bool TryResolveFeatAbility(
-        string feat, CitedOption? known, int? alt, List<(string Key, int Amount)> picked,
-        out List<(string Key, int Amount)> result, out string error)
-    {
-        error = "";
-        if (known?.Abilities is not { Count: > 0 } alternatives)
-        {
-            result = picked;
-            if (picked.Sum(i => i.Amount) > 1) { error = "At most +1 in total"; return false; }
-            return true;
-        }
-        result = [];
-        if (alternatives.Count > 1 && alt is null)
-        {
-            error = $"{feat} needs a choice of ability increase: {string.Join(" / ", alternatives.Select(a => a.Describe()))}";
-            return false;
-        }
-        var index = (alt ?? 1) - 1;
-        if (index < 0 || index >= alternatives.Count)
-        {
-            error = $"{feat} has no ability alternative #{index + 1}";
-            return false;
-        }
-        var chosen = alternatives[index];
-        result.AddRange(chosen.Fixed.Select(kv => (kv.Key, kv.Value)));
-        if (chosen.ChooseFrom.Count == 0) return true;
-
-        var keys = picked.Select(p => p.Key).ToList();
-        if (picked.Count != chosen.ChooseCount
-            || keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != keys.Count
-            || picked.Any(p => p.Amount != chosen.ChooseAmount || !chosen.ChooseFrom.Contains(p.Key, StringComparer.OrdinalIgnoreCase)))
-        {
-            error = $"{feat} needs {chosen.ChooseCount} different ability pick(s) from {string.Join(", ", chosen.ChooseFrom)}, +{chosen.ChooseAmount} each";
-            return false;
-        }
-        result.AddRange(picked);
-        return true;
-    }
 
     // ---------------------------------------------------------------- derived
 
