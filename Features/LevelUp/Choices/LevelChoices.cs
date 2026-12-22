@@ -3,8 +3,7 @@ using DndMcpAICsharpFun.Features.Equipment;
 
 namespace DndMcpAICsharpFun.Features.LevelUp.Choices;
 
-/// <summary>The kinds of choice, and the order a level asks and applies them in. A kind without a class here is still
-/// asked and applied by <see cref="LevelUpEngine"/>.</summary>
+/// <summary>The kinds of choice, one class each, and the order a level asks and applies them in.</summary>
 internal static class LevelChoices
 {
     // The order of all kinds:
@@ -27,8 +26,13 @@ internal static class LevelChoices
         new AsiChoice(),
         new SubclassChoice(data),
         new MetamagicChoice(),
+        new ExpertiseChoice(),
         new EpicBoonChoice(),
         new InvocationsChoice(),
+        new WeaponMasteryChoice(equipment, log),
+        new CantripsChoice(),
+        new SpellsChoice(),
+        new MysticArcanumChoice(),
     ];
 
     /// <summary>Where a due choice stands in this level's plan. The list above is not enough: maneuvers and a fighting

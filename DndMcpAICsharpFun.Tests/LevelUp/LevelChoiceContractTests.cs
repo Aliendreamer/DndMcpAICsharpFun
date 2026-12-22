@@ -87,7 +87,8 @@ public sealed class LevelChoiceContractTests
     }
 
     [Fact]
-    public void EachKey_HasOneClass() => Engine().Kinds.Select(k => k.Key).Should().OnlyHaveUniqueItems();
+    public void EachKey_HasOneClass() =>
+        Engine().Kinds.Select(k => k.Key).Should().BeEquivalentTo(ChoiceKeys.Choices);
 
     // The shared check itself: it must notice a kind that breaks a guarantee.
     [Theory]

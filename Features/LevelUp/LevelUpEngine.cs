@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.CharacterAdvice;
@@ -21,11 +20,9 @@ public sealed partial class LevelUpEngine(
 {
     public const int MaxLevel = 20;
 
-    /// <summary>The kinds of choice that have a class of their own. Set only by tests.</summary>
+    /// <summary>One class per kind of choice. Set only by tests.</summary>
     internal IReadOnlyList<ILevelChoice> Kinds { get; init; } = LevelChoices.All(data, equipment, log);
 
-    private static readonly HashSet<string> PreparedCasters2024 =
-        new(["Bard", "Ranger", "Sorcerer", "Warlock"], StringComparer.OrdinalIgnoreCase);
     internal static readonly HashSet<string> NoPickCasters =
         new(["Cleric", "Druid", "Paladin", "Artificer"], StringComparer.OrdinalIgnoreCase);
 
@@ -130,119 +127,9 @@ public sealed partial class LevelUpEngine(
             }
         }
 
-        // The kinds that have no class yet.
-        void Add(StepChoice c)
-        {
-            if (choices.All(x => x.Key != c.Key)) choices.Add(c);
-        }
-        StepChoice Make(string key, OpenChoiceKind kind, string label, int count, IReadOnlyList<CitedOption> options) =>
-            new(key, kind, label, count, options, options.Count == 0);
-        Task<IReadOnlyList<CitedOption>> Opts(ChoiceListKind kind, int spellLevel = 0, string? listClass = null) =>
-            context.OptionsAsync(kind, ct, spellLevel, listClass);
-
-        var skillFrom = sheet.Level == 0 ? context.ClassSkills().From : [];
-
-        // Spells: counts come from the progression table below, not from the planner's marker.
-        foreach (var open in delta.OpenChoices.Where(o => o.Kind == OpenChoiceKind.ClassSpecific))
-            AddClassSpecific(open.Label);
-
-        var casterClass = context.CasterClass;
-        var highest = Math.Max(1, context.HighestSpellLevel);
-
-        // 2024 Weapon Mastery: the class table's column says how many kinds are known (the new ones this level);
-        // there are no weapon-property entities to cite, so the picks are typed. Without the column the pick is
-        // asked for on the level whose features name it, and the feature's text says how many.
-        if (edition == DndVersion.Edition2024)
-        {
-            var masteryDiff = context.Diff(r => r.WeaponMastery);
-            var masteryFeature = delta.FeaturesGained.Any(f => f.Name.Contains("Weapon Mastery", StringComparison.OrdinalIgnoreCase));
-            var hasColumn = cd.Table.Any(r => r.WeaponMastery is not null);
-            if (masteryDiff > 0 || (masteryFeature && !hasColumn))
-            {
-                var weapons = await MasteryOptionsAsync(sheet, cd, edition, ct);
-                var kinds = hasColumn ? masteryDiff
-                    : WeaponMasteryOptions.KindsIn(WeaponMasteryOptions.FeatureText(cd.Fields.Entries, "Weapon Mastery")) ?? 1;
-                Add(Make(ChoiceKeys.WeaponMastery, OpenChoiceKind.ClassSpecific,
-                    "Weapon Mastery", Math.Max(1, kinds), weapons) with { FreeText = weapons.Count == 0 }); // a catalog that is down must not block the level
-            }
-        }
-
-        var listClass = context.SpellListClass;
-        var fromSubclass = context.SpellsFromSubclass;
-        // The 5etools cantrip count of Arcane Trickster excludes Mage Hand (both editions): picks are the data count.
-        var cantrips = fromSubclass
-            ? (subTable?.CantripsKnown(classLevel) ?? 0) - (subTable?.CantripsKnown(classLevel - 1) ?? 0)
-            : context.Diff(r => r.Cantrips);
-        if (cantrips > 0)
-            Add(Make(ChoiceKeys.Cantrips, OpenChoiceKind.Spells, $"New cantrips ({cantrips})", cantrips, await Opts(ChoiceListKind.Cantrip, 0, listClass))
-                with { Taken = [.. sheet.SpellsKnown] });
-
-        var spellCount = 0;
-        if (fromSubclass)
-        {
-            if (subTable is null)
-                notes.Add($"The {casterClass.Subclass} cantrip and spell counts are not on file; none are offered");
-            else
-            {
-                spellCount = subTable.SpellsKnown(classLevel) - subTable.SpellsKnown(classLevel - 1);
-                var source = $"Counts from the {subTable.Source} {casterClass.Subclass} table";
-                notes.Add(source);
-                informational.Add(source);
-                if (SubclassSpellTable.SchoolNote(casterClass.Subclass, edition) is { } school)
-                {
-                    notes.Add(school);
-                    informational.Add(school);
-                }
-            }
-        }
-        else if (context.IsCaster)
-        {
-            if (string.Equals(className, "Wizard", StringComparison.OrdinalIgnoreCase))
-                spellCount = classLevel == 1 ? 6 : 2;
-            else if (!NoPickCasters.Contains(className))
-                spellCount = edition == DndVersion.Edition2024
-                    ? PreparedCasters2024.Contains(className) ? context.Diff(r => r.Prepared) : 0
-                    : context.Diff(r => r.SpellsKnown);
-            if (cd.Table.Count == 0)
-                notes.Add($"The {className} progression table is not on file; cantrip and spell counts are not offered");
-        }
-        if (spellCount > 0)
-        {
-            var all = new List<CitedOption>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (var level = 1; level <= highest; level++)
-                foreach (var option in await Opts(ChoiceListKind.Spell, level, listClass))
-                    if (seen.Add(option.Id)) all.Add(option);
-            Add(Make(ChoiceKeys.Spells, OpenChoiceKind.Spells, $"New spells ({spellCount})", spellCount, all)
-                with { Taken = [.. sheet.SpellsKnown] });
-        }
-        if (MysticArcanum.SpellLevelAt(className, classLevel) is { } arcanumLevel)
-            Add(Make(ChoiceKeys.MysticArcanum, OpenChoiceKind.Spells, $"Mystic Arcanum: one level-{arcanumLevel} spell", 1,
-                    await Opts(ChoiceListKind.Spell, arcanumLevel))
-                with { Taken = [.. sheet.SpellsKnown] });
-
         choices = [.. choices.OrderBy(c => LevelChoices.Order(context, c.Key))];
         var plan = new StepPlan(totalLevel, className, classLevel, hp, gains, choices, notes, faces);
         return new PlanContext(plan, cd, faces, informational);
-
-        void AddClassSpecific(string marker)
-        {
-            // The other markers are asked by their own classes.
-            if (marker.Contains("Expertise", StringComparison.OrdinalIgnoreCase))
-            {
-                var names = sheet.SkillProficiencies.Concat(sheet.Level == 0 ? skillFrom.Select(BookTitle.Case) : [])
-                    .Distinct(StringComparer.OrdinalIgnoreCase);
-                Add(Make(ChoiceKeys.Expertise, OpenChoiceKind.ClassSpecific, "Expertise", 2,
-                    [.. names.Select(n => new CitedOption(n.ToLowerInvariant(), n, "Your skill proficiencies"))]) with
-                {
-                    Taken =
-                    [
-                        .. sheet.Features.Where(f => f.Name.StartsWith(ExpertisePrefix, StringComparison.OrdinalIgnoreCase))
-                            .Select(f => f.Name[ExpertisePrefix.Length..]),
-                    ],
-                });
-            }
-        }
     }
 
     // ---------------------------------------------------------------- apply
@@ -282,22 +169,11 @@ public sealed partial class LevelUpEngine(
     private void RefuseAnswers(IReadOnlyList<StepChoice> choices, IReadOnlyDictionary<string, string> answers)
     {
         foreach (var c in choices)
-            if (Refuse(c, answers[c.Key]) is { } why) throw new ArgumentException(why);
+            if (KindOf(c.Key).Refuse(c, answers[c.Key]) is { } why) throw new ArgumentException(why);
     }
 
-    private ILevelChoice? KindOf(string key) => Kinds.FirstOrDefault(k => k.Key == key);
-
-    private string? Refuse(StepChoice c, string answer)
-    {
-        if (KindOf(c.Key) is { } kind) return kind.Refuse(c, answer);
-
-        // The kinds that have no class yet.
-        return PickRules.Refuse(c, answer, given => c.Key switch
-        {
-            ChoiceKeys.Spells or ChoiceKeys.Cantrips or ChoiceKeys.MysticArcanum => $"{given} is already known; pick another.",
-            _ => $"{given} is already on the hero; pick another.",
-        });
-    }
+    // Every planned choice was offered by its kind, so there is one.
+    private ILevelChoice KindOf(string key) => Kinds.First(k => k.Key == key);
 
     public async Task<ReplayResult> ReplayAsync(CharacterSheet sheet, DndVersion edition, CancellationToken ct)
     {
@@ -428,6 +304,11 @@ public sealed partial class LevelUpEngine(
             if (level == 1 && !isBaseline) AddStartingProficiencies(w, ctx.Data);
 
             var dueKeys = plan.Choices.Select(c => c.Key).ToHashSet();
+            var applying = new ApplyContext
+            {
+                Sheet = w, ClassLevel = cl, Level = level, Edition = edition, Increases = increases,
+                FeatsTaken = featsTaken, Dropped = dropped,
+            };
             foreach (var choice in plan.Choices)
             {
                 var value = step.Choices.GetValueOrDefault(choice.Key);
@@ -436,16 +317,7 @@ public sealed partial class LevelUpEngine(
                     pending.Add(new PendingChoice(level, choice.Key));
                     continue;
                 }
-                if (KindOf(choice.Key) is { } kind)
-                {
-                    var applying = new ApplyContext
-                    {
-                        Sheet = w, ClassLevel = cl, Level = level, Edition = edition, Increases = increases,
-                        FeatsTaken = featsTaken, Dropped = dropped,
-                    };
-                    await kind.ApplyAsync(applying, choice, value.Trim(), ct);
-                }
-                else await ApplyChoiceAsync(w, cl, level, choice, value.Trim(), edition, increases, dropped, featsTaken, ct);
+                await KindOf(choice.Key).ApplyAsync(applying, choice, value.Trim(), ct);
             }
 
             // Arcane Trickster always knows Mage Hand (2014 and 2024); it is granted, not one of the picks.
@@ -780,60 +652,6 @@ public sealed partial class LevelUpEngine(
         if (acItems.Count > 0 && ValueBreakdown.ArmorClassTextWithItems(w, acItems) is { } acText) breakdowns["ac"] = acText;
         return acItems.Sum(i => i.Amount);
     }
-
-    private async Task ApplyChoiceAsync(
-        CharacterSheet w, ClassLevel cl, int level, StepChoice choice, string value, DndVersion edition,
-        List<(int Level, AbilityIncrease Inc)> increases, List<DroppedChoice> dropped, List<string> featsTaken, CancellationToken ct)
-    {
-        var source = $"{cl.Class} {cl.Level}";
-        switch (choice.Key)
-        {
-            case ChoiceKeys.Cantrips:
-            case ChoiceKeys.Spells:
-            case ChoiceKeys.MysticArcanum:
-                foreach (var s in Split(value)) AddUnique(w.SpellsKnown, s);
-                break;
-
-            case ChoiceKeys.Expertise:
-                // At level 1 the options list every class skill (the picks are made in the same step), so
-                // the real check is against the skills the hero holds once this step's skills were applied.
-                foreach (var s in Split(value))
-                {
-                    if (!w.SkillProficiencies.Contains(s, StringComparer.OrdinalIgnoreCase))
-                        dropped.Add(new DroppedChoice(level, choice.Key, s, "Expertise needs a skill the hero is proficient in"));
-                    else AddFeature(w, $"{ExpertisePrefix}{s}", source);
-                }
-                break;
-
-            case ChoiceKeys.WeaponMastery:
-                foreach (var s in Split(value)) AddFeature(w, $"{WeaponMasteryPrefix}{s}", source);
-                break;
-        }
-    }
-
-    // The weapons of the edition's catalog that have a mastery property and that the class is proficient with, less the
-    // masteries the hero already has. The data has no per-class mastery list (the Barbarian's melee-only and the Rogue's
-    // finesse/light limits are prose), so those limits are not applied. An unavailable catalog gives an empty list.
-    private async Task<IReadOnlyList<CitedOption>> MasteryOptionsAsync(CharacterSheet sheet, ClassData cd, DndVersion edition, CancellationToken ct)
-    {
-        if (equipment is null) return [];
-        try
-        {
-            var known = sheet.Features.Where(f => f.Name.StartsWith(WeaponMasteryPrefix, StringComparison.OrdinalIgnoreCase))
-                .Select(f => f.Name[WeaponMasteryPrefix.Length..].Trim());
-            var items = await equipment.GetAsync(edition, ct);
-            return [.. WeaponMasteryOptions.For(
-                items, cd.Fields.StartingProficiencies, WeaponMasteryOptions.FeatureText(cd.Fields.Entries, "Weapon Mastery"), known).Select(n => new CitedOption(n, n, ""))];
-        }
-        catch (Exception ex)
-        {
-            log?.LogError(ex, "Loading the weapon mastery list for {Class} failed", cd.Name);
-            return [];
-        }
-    }
-
-    internal const string WeaponMasteryPrefix = "Weapon Mastery: ";
-    private const string ExpertisePrefix = "Expertise: ";
 
     // ---------------------------------------------------------------- derived
 
