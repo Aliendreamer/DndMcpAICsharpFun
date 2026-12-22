@@ -422,7 +422,7 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task RemoteFailure_OfInactiveAccount_Answers403_AndOtherFailuresPassThrough()
+    public async Task RemoteFailure_OfInactiveAccount_Answers403_AndOtherFailuresGetThePageToTryAgain()
     {
         using var sp = AuthContainer("test-secret");
         var oidc = sp.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OpenIdConnectDefaults.AuthenticationScheme);
@@ -432,7 +432,8 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
 
         var inactive = new RemoteFailureContext(http, scheme, oidc, new AccountInactiveException(UserStatus.Disabled));
         await oidc.Events.OnRemoteFailure(inactive);
-        var other = new RemoteFailureContext(new DefaultHttpContext(), scheme, oidc, new InvalidOperationException());
+        var otherHttp = new DefaultHttpContext { RequestServices = sp };
+        var other = new RemoteFailureContext(otherHttp, scheme, oidc, new InvalidOperationException());
         await oidc.Events.OnRemoteFailure(other);
 
         http.Response.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
@@ -442,7 +443,9 @@ public sealed class KeycloakSignInTests(PostgresFixture pg) : IAsyncLifetime
             .And.NotContain("disabled").And.NotContain("deleted").And.NotContain("Disabled");
         inactive.Result?.Handled.Should().BeTrue();
         inactive.Result.Should().NotBeNull();
-        other.Result.Should().BeNull();
+        other.Result?.Handled.Should().BeTrue();
+        other.Result.Should().NotBeNull();
+        otherHttp.Response.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
     }
 
     private static ClaimsPrincipal CookieFor(long userId) => new(new ClaimsIdentity(

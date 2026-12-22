@@ -142,8 +142,9 @@ internal static class AuthExtensions
                 };
                 o.Events.OnRemoteFailure = async ctx =>
                 {
-                    if (await PasswordChange.HandleRemoteFailureAsync(ctx.HttpContext, ctx.Failure, ctx.Properties))
-                        ctx.HandleResponse();
+                    if (!await PasswordChange.HandleRemoteFailureAsync(ctx.HttpContext, ctx.Failure, ctx.Properties))
+                        await SignInFailure.AnswerAsync(ctx.HttpContext, ctx.Failure, ctx.Properties);
+                    ctx.HandleResponse();
                 };
             });
 
