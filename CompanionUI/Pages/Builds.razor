@@ -3,6 +3,7 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 <SignedOutGuard />
 @using Microsoft.AspNetCore.Authorization
+@using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.PopularBuilds
 @using DndMcpAICsharpFun.Features.Auth
@@ -134,18 +135,18 @@
                     </div>
                 }
 
-                @if (_errors.Count > 0)
+                @if (ShownErrors.Count > 0)
                 {
                     <ul class="builds-errors">
-                        @foreach (var err in _errors)
+                        @foreach (var err in ShownErrors)
                         {
                             <li class="error">@err</li>
                         }
                     </ul>
                 }
                 <div class="builds-actions">
-                    <button type="button" class="btn btn--primary" disabled="@_busy" @onclick="SaveAsync">Save</button>
-                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="CancelForm">Cancel</button>
+                    <button type="button" class="btn btn--primary" disabled="@_act.Busy" @onclick="SaveAsync">Save</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="CancelForm">Cancel</button>
                 </div>
             </div>
         }
@@ -191,18 +192,18 @@
                         {
                             <div class="builds-confirm">
                                 <p>Delete @selected.Name? This can't be undone.</p>
-                                @if (_errors.Count > 0)
+                                @if (ShownErrors.Count > 0)
                                 {
                                     <ul class="builds-errors">
-                                        @foreach (var err in _errors)
+                                        @foreach (var err in ShownErrors)
                                         {
                                             <li class="error">@err</li>
                                         }
                                     </ul>
                                 }
                                 <div class="builds-actions">
-                                    <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="() => DeleteAsync(selected.Id)">Delete</button>
-                                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="CancelDelete">Cancel</button>
+                                    <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="() => DeleteAsync(selected.Id)">Delete</button>
+                                    <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="CancelDelete">Cancel</button>
                                 </div>
                             </div>
                         }
@@ -283,9 +284,13 @@
     [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private bool _isAdmin;
-    private bool _busy;
+    private readonly UiAction _act = new(); // Save and Delete: one at a time
     private BuildForm? _form;
-    private List<string> _errors = [];
+    private List<string> _errors = []; // why the last save was refused
+
+    // A refusal can have several reasons; a failure or a look-only refusal is the action's one line.
+    private IReadOnlyList<string> ShownErrors =>
+        _errors.Count > 0 ? _errors : _act.Message is { } message ? [message] : [];
     private int _confirmDeleteId;
 
     private IReadOnlyList<PopularBuild>? _all;
@@ -370,16 +375,22 @@
             _tag = string.Empty;
     }
 
-    private void StartAdd()
+    private void ClearMessages()
     {
         _errors = [];
+        _act.Clear();
+    }
+
+    private void StartAdd()
+    {
+        ClearMessages();
         _confirmDeleteId = 0;
         _form = new BuildForm { Edition = "2024" };
     }
 
     private void StartEdit(PopularBuild b)
     {
-        _errors = [];
+        ClearMessages();
         _confirmDeleteId = 0;
         _form = BuildForm.From(b);
     }
@@ -387,86 +398,61 @@
     private void CancelForm()
     {
         _form = null;
-        _errors = [];
+        ClearMessages();
     }
 
     private void AddRow() => _form?.Rows.Add(new BuildRow { Level = 1, ClassLevel = 1 });
 
     private void StartDelete(int id)
     {
-        _errors = [];
+        ClearMessages();
         _confirmDeleteId = id;
     }
 
     private void CancelDelete()
     {
         _confirmDeleteId = 0;
-        _errors = [];
+        ClearMessages();
     }
 
     private async Task SaveAsync()
     {
-        if (_form is null || _busy || !_isAdmin) return;
-        _busy = true;
-        _errors = [];
-        try
+        if (_form is null || !_isAdmin) return;
+        var build = _form.ToBuild();
+        await _act.RunAsync(async () =>
         {
-            var build = _form.ToBuild();
+            _errors = [];
             var user = (await AuthState).User;
-            SaveResult result;
-            try
-            {
-                result = await BuildService.SaveAsync(user, build, CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                Log.LogError(ex, "Saving popular build {Slug} failed", build.Slug);
-                _errors = [LookOnlyText.For(ex, "Couldn't save the build. Try again.")];
-                return;
-            }
+            var result = await BuildService.SaveAsync(user, build, CancellationToken.None);
             if (!result.Saved)
             {
                 _errors = [.. result.Errors];
-                return;
+                return string.Join(" ", result.Errors);
             }
             await LoadAsync();
             _edition = _class = _tag = string.Empty;
             _selectedId = _all?.FirstOrDefault(b => b.Slug == build.Slug)?.Id ?? 0;
             _form = null;
             _needsFor = 0;
-        }
-        finally
-        {
-            _busy = false;
-        }
+            return null;
+        }, new UiActionOptions("Couldn't save the build. Try again.",
+            ex => Log.LogError(ex, "Saving popular build {Slug} failed", build.Slug)));
     }
 
     private async Task DeleteAsync(int id)
     {
-        if (_busy || !_isAdmin) return;
-        _busy = true;
-        _errors = [];
-        try
+        if (!_isAdmin) return;
+        await _act.RunAsync(async () =>
         {
+            _errors = [];
             var user = (await AuthState).User;
-            try
-            {
-                await BuildService.DeleteAsync(user, id, CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                Log.LogError(ex, "Deleting popular build {Id} failed", id);
-                _errors = [LookOnlyText.For(ex, "Couldn't delete the build. Try again.")];
-                return;
-            }
+            await BuildService.DeleteAsync(user, id, CancellationToken.None);
             await LoadAsync();
             _selectedId = 0;
             _confirmDeleteId = 0;
-        }
-        finally
-        {
-            _busy = false;
-        }
+            return null;
+        }, new UiActionOptions("Couldn't delete the build. Try again.",
+            ex => Log.LogError(ex, "Deleting popular build {Id} failed", id)));
     }
 
     private sealed class BuildRow
