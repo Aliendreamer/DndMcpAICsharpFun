@@ -1,3 +1,4 @@
+@implements IDisposable
 @inject DndMcpAICsharpFun.Features.Combat.Live.FightService Fights
 @inject Microsoft.JSInterop.IJSRuntime JS
 @inject ILogger<PlayerFightPanel> Log
@@ -148,6 +149,9 @@
     private string? _readError;
     private string? ErrorText => _act.Message ?? _readError;
     private bool _scrollCurrent;
+    // The change that runs now (or ran last): a typed value waits for it.
+    private Task _running = Task.CompletedTask;
+    private bool _disposed;
 
     // The number field being typed in, from the first key until the number is saved, the field is left, or the field is gone.
     private TypingIn? _typing;
@@ -259,9 +263,35 @@
         if (_act.Busy) return;
         _readError = null;
         _typing = null;
-        await _act.RunAsync(async () => PlayerFightPanelRules.RefusalText(await action()), _actOptions);
+        var change = _act.RunAsync(async () => PlayerFightPanelRules.RefusalText(await action()), _actOptions);
+        _running = change;
+        await change;
         await FlushLiveAsync();
     }
+
+    // A typed value is never dropped: it waits for the running change (another typed value may get in first), then is sent.
+    private async Task SaveTypedAsync(Func<Task<FightRefusal>> action)
+    {
+        while (_act.Busy)
+        {
+            try
+            {
+                await _running;
+            }
+            catch (Exception)
+            {
+                // That change's own caller gets it; the waiting value is still sent.
+            }
+
+            if (_disposed) return;
+        }
+
+        var save = RunAsync(action);
+        StateHasChanged(); // the fields are disabled again while this one runs
+        await save;
+    }
+
+    public void Dispose() => _disposed = true;
 
     // The amount is committed (Enter or leaving the field): the number stays in the component, and the hold on live
     // updates ends here, because Enter keeps the focus and no blur follows.
@@ -273,7 +303,7 @@
 
     // Text that is not a valid number changes nothing; the read that follows shows the saved value again.
     private Task SetInitiativeAsync(PlayerFighter f, string? raw) =>
-        RunAsync(() => PlayerFightPanelRules.InitiativeCommand(f, raw) is { } command
+        SaveTypedAsync(() => PlayerFightPanelRules.InitiativeCommand(f, raw) is { } command
             ? Fights.SendAsync(CampaignId, UserId, command)
             : Task.FromResult(FightRefusal.None));
 
@@ -286,7 +316,7 @@
             return EndTypingAsync();
         }
         _pending.Remove(f.Id);
-        return RunAsync(() => Fights.SetConcentrationAsync(CampaignId, UserId, f.Id, FightTrackerRules.ConcentrationFrom(raw)));
+        return SaveTypedAsync(() => Fights.SetConcentrationAsync(CampaignId, UserId, f.Id, FightTrackerRules.ConcentrationFrom(raw)));
     }
 
     private Task ConfirmConcentrationAsync(PlayerFighter f, bool yes)

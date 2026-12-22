@@ -374,6 +374,60 @@ public sealed class FightPanelsTests(PostgresFixture pg) : IAsyncLifetime
         (await fight.FightAsync()).Fighters.Single(f => f.Name == "Mira").CurrentHp.Should().Be(19);
     }
 
+    /// <summary>How many of the fight's journal events hold a fighter with these two JSON values, in the order written.</summary>
+    private static async Task<long> JournalAsync(FightHarness fight, string first, string then)
+    {
+        var id = (await fight.FightAsync()).CombatId;
+        return await fight.ExecuteScalarAsync(
+            $"SELECT count(*) FROM akka.journal WHERE persistence_id = 'fight-{id}' " +
+            $"AND convert_from(message, 'UTF8') LIKE '%{first}%{then}%'");
+    }
+
+    private async Task<(FightHarness Fight, IRenderedComponent<PlayerFightPanel> Cut)> PartyPanelAsync()
+    {
+        var (fight, campaign) = await FightAsync();
+        await AddPartyAsync(fight, campaign);
+        var cut = RenderPlayerPanel(fight, campaign, PlayerId);
+        cut.WaitForAssertion(() => cut.FindAll("li.pf-row").Should().HaveCount(3), TimeSpan.FromSeconds(10));
+        return (fight, cut);
+    }
+
+    [Fact]
+    public async Task An_initiative_typed_while_a_hit_runs_is_saved_after_it()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (fight, cut) = await PartyPanelAsync();
+        fight.Probe.SlowNext(_ => true);
+
+        var hit = cut.Find("button[aria-label='Hit Mira']").ClickAsync(new());
+        await fight.Probe.Entered.Task;
+        var typed = cut.Find("input[aria-label='Initiative for Mira']").ChangeAsync(new() { Value = "17" });
+        await Task.WhenAll(hit, typed);
+
+        var mira = (await fight.FightAsync()).Fighters.Single(f => f.Name == "Mira");
+        (mira.CurrentHp, mira.InitiativeRoll).Should().Be((19, 17));
+        (await JournalAsync(fight, "\"InitiativeRoll\":17", "\"CurrentHp\":19")).Should().BeGreaterThan(0);
+        (await JournalAsync(fight, "\"InitiativeRoll\":17", "\"CurrentHp\":20")).Should().Be(0, "the hit was sent first");
+    }
+
+    [Fact]
+    public async Task A_concentration_typed_while_a_hit_runs_is_saved_after_it()
+    {
+        using var user = pg.Session.RunAsUser(PlayerId);
+        var (fight, cut) = await PartyPanelAsync();
+        fight.Probe.SlowNext(_ => true);
+
+        var hit = cut.Find("button[aria-label='Hit Mira']").ClickAsync(new());
+        await fight.Probe.Entered.Task;
+        var typed = PanelRow(cut, "Mira").QuerySelector("input.c-concentration")!.ChangeAsync(new() { Value = "Bless" });
+        await Task.WhenAll(hit, typed);
+
+        var mira = (await fight.FightAsync()).Fighters.Single(f => f.Name == "Mira");
+        (mira.CurrentHp, mira.Concentration).Should().Be((19, "Bless"));
+        (await JournalAsync(fight, "\"CurrentHp\":19", "\"Concentration\":\"Bless\"")).Should().BeGreaterThan(0);
+        (await JournalAsync(fight, "\"CurrentHp\":20", "\"Concentration\":\"Bless\"")).Should().Be(0, "the hit was sent first");
+    }
+
     [Fact]
     public async Task A_players_good_read_clears_the_read_error_and_a_refusal_stays()
     {
