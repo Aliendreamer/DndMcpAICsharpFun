@@ -174,6 +174,17 @@ public sealed class HistoryRepositoryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Writing_to_a_campaign_that_was_deleted_is_refused()
+    {
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        var campaigns = new CampaignRepository(new TestDb(pg), TimeProvider.System, pg.Gate);
+        var c = await campaigns.CreateAsync(OwnerId, "C", "");
+        (await campaigns.DeleteAsync(c, OwnerId)).Should().BeTrue();
+
+        (await _repo.AddAsync(OwnerId, c, "t", Day, "b")).Should().BeNull();
+    }
+
+    [Fact]
     public async Task Invalid_text_is_refused_without_touching_the_database()
     {
         var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);

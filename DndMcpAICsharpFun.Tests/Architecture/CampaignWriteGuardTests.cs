@@ -14,7 +14,6 @@ public sealed class CampaignWriteGuardTests
         ["Campaigns/HeroAuraRepository.cs"] = 1,
         ["Campaigns/HeroRepository.cs"] = 3,
         ["Campaigns/HeroSpellLoadoutRepository.cs"] = 2,
-        ["Campaigns/HistoryRepository.cs"] = 3,
         ["Campaigns/NoteRepository.cs"] = 3,
         ["Combat/CombatRepository.cs"] = 1,
         ["Encounters/EncounterLibraryRepository.cs"] = 5,

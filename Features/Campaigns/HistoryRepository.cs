@@ -1,10 +1,9 @@
 using DndMcpAICsharpFun.Domain;
+using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
-
-using Npgsql;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
@@ -20,6 +19,8 @@ public sealed record HistoryCursor(DateOnly SessionDate, long Id);
 /// </summary>
 public sealed class HistoryRepository(IDbContextFactory<AppDbContext> dbf, TimeProvider time, ILiveAnnouncer? live = null)
 {
+    private readonly CampaignWriter _write = new(dbf, live);
+
     public const int PageSize = 20;
     public const int TitleMax = 120;
     public const int BodyMax = 20000;
@@ -62,71 +63,60 @@ public sealed class HistoryRepository(IDbContextFactory<AppDbContext> dbf, TimeP
     public async Task<long?> AddAsync(long userId, long campaignId, string title, DateOnly sessionDate, string body)
     {
         if (Validate(title, body) is not null) return null;
-        await using var db = await dbf.CreateDbContextAsync();
-        var now = time.GetUtcNow().UtcDateTime;
-        var entry = new CampaignHistoryEntry
-        {
-            CampaignId = campaignId,
-            Title = title.Trim(),
-            SessionDate = sessionDate,
-            Body = body,
-            CreatedByUserId = userId,
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
-        db.CampaignHistoryEntries.Add(entry);
-        try
-        {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
-        {
-            return null;
-        }
-        live?.CampaignChanged(campaignId, CampaignPart.History);
-        return entry.Id;
+        var result = await _write.RunAsync(
+            async db =>
+            {
+                var now = time.GetUtcNow().UtcDateTime;
+                var entry = new CampaignHistoryEntry
+                {
+                    CampaignId = campaignId,
+                    Title = title.Trim(),
+                    SessionDate = sessionDate,
+                    Body = body,
+                    CreatedByUserId = userId,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                };
+                db.CampaignHistoryEntries.Add(entry);
+                await db.SaveChangesAsync();
+                return Change.Done(entry.Id);
+            },
+            _ => Changed(campaignId),
+            CancellationToken.None);
+        return result is Saved<long> saved ? saved.Value : null;
     }
 
     /// <summary>False when the text is invalid, the entry is not visible, or the user may not change it.</summary>
     public async Task<bool> UpdateAsync(long id, long campaignId, string title, DateOnly sessionDate, string body)
     {
         if (Validate(title, body) is not null) return false;
-        await using var db = await dbf.CreateDbContextAsync();
         var now = time.GetUtcNow().UtcDateTime;
         var trimmed = title.Trim();
-        try
-        {
-            var updated = await db.CampaignHistoryEntries
-                .Where(e => e.Id == id && e.CampaignId == campaignId)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(e => e.Title, trimmed)
-                    .SetProperty(e => e.SessionDate, sessionDate)
-                    .SetProperty(e => e.Body, body)
-                    .SetProperty(e => e.UpdatedAt, now)) > 0;
-            if (updated) live?.CampaignChanged(campaignId, CampaignPart.History);
-            return updated;
-        }
-        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
-        {
-            return false;
-        }
+        return await _write.RunAsync(
+            async db => Change.Rows(
+                await db.CampaignHistoryEntries
+                    .Where(e => e.Id == id && e.CampaignId == campaignId)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(e => e.Title, trimmed)
+                        .SetProperty(e => e.SessionDate, sessionDate)
+                        .SetProperty(e => e.Body, body)
+                        .SetProperty(e => e.UpdatedAt, now)),
+                true),
+            _ => Changed(campaignId),
+            CancellationToken.None) is Saved<bool>;
     }
 
     /// <summary>False when nothing was deleted (not visible, or the user may not delete it).</summary>
-    public async Task<bool> DeleteAsync(long id, long campaignId)
-    {
-        await using var db = await dbf.CreateDbContextAsync();
-        try
-        {
-            var deleted = await db.CampaignHistoryEntries
-                .Where(e => e.Id == id && e.CampaignId == campaignId)
-                .ExecuteDeleteAsync() > 0;
-            if (deleted) live?.CampaignChanged(campaignId, CampaignPart.History);
-            return deleted;
-        }
-        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
-        {
-            return false;
-        }
-    }
+    public async Task<bool> DeleteAsync(long id, long campaignId) =>
+        await _write.RunAsync(
+            async db => Change.Rows(
+                await db.CampaignHistoryEntries
+                    .Where(e => e.Id == id && e.CampaignId == campaignId)
+                    .ExecuteDeleteAsync(),
+                true),
+            _ => Changed(campaignId),
+            CancellationToken.None) is Saved<bool>;
+
+    private static IReadOnlyList<LiveSignal> Changed(long campaignId) =>
+        [LiveSignal.Campaign(campaignId, CampaignPart.History)];
 }
