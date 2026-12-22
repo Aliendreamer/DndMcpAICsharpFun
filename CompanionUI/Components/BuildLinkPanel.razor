@@ -1,3 +1,4 @@
+@using DndMcpAICsharpFun.CompanionUI.Live
 @using DndMcpAICsharpFun.Domain
 @using DndMcpAICsharpFun.Features.PopularBuilds
 @inject ILogger<BuildLinkPanel> Log
@@ -19,7 +20,7 @@
     else
     {
         <label>Build
-            <select value="@_choice" disabled="@_busy" @onchange="OnChosenAsync">
+            <select value="@_choice" disabled="@Locked" @onchange="OnChosenAsync">
                 <option value="0">Choose...</option>
                 @foreach (var b in _builds)
                 {
@@ -39,13 +40,14 @@
                 <span class="error" role="status">@message (linking is still allowed)</span>
             }
         }
-        <button type="button" class="btn btn--primary" disabled="@(_busy || _compare is null || !_compare.EditionMatches)" @onclick="LinkAsync">Link</button>
-        <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="OnCancel">Cancel</button>
+        <button type="button" class="btn btn--primary" disabled="@(Locked || _compare is null || !_compare.EditionMatches)" @onclick="LinkAsync">Link</button>
+        <button type="button" class="btn btn--ghost" disabled="@Locked" @onclick="OnCancel">Cancel</button>
     }
     @if (_error is not null)
     {
         <p class="error" role="alert">@_error</p>
     }
+    <ActionMessage Of="_link" />
 </div>
 
 @code {
@@ -58,8 +60,10 @@
     private List<PopularBuild>? _builds;
     private int _choice;
     private BuildCompare? _compare;
-    private bool _busy;
-    private string? _error;
+    private bool _comparing;
+    private readonly UiAction _link = new();
+    private string? _error; // the compare's line; the link's own is the action's
+    private bool Locked => _comparing || _link.Busy;
     private string _needsText = "";
     private IReadOnlyList<string> _missing = [];
 
@@ -75,9 +79,10 @@
         _compare = null;
         _needsText = "";
         _missing = [];
+        _link.Clear();
         _choice = int.TryParse(e.Value?.ToString(), out var id) ? id : 0;
         if (_choice == 0) return;
-        _busy = true;
+        _comparing = true;
         try
         {
             var choice = _choice;
@@ -92,7 +97,7 @@
             _needsText = text;
             _missing = missing;
         }
-        finally { _busy = false; }
+        finally { _comparing = false; }
     }
 
     // The build's minimum scores, and where the hero's current scores miss them. Informational: linking is allowed.
@@ -116,20 +121,15 @@
 
     private async Task LinkAsync()
     {
-        if (_busy || _choice == 0) return;
-        _busy = true;
+        if (Locked || _choice == 0) return;
         _error = null;
-        try
+        var choice = _choice;
+        await _link.RunAsync(async () =>
         {
-            var error = await BuildFollow.LinkAsync(HeroId, UserId, _choice);
-            if (error is not null) { _error = error; return; }
-            await OnLinked.InvokeAsync();
-        }
-        catch (Exception ex)
-        {
-            Log.LogError(ex, "Linking build {BuildId} to hero {HeroId} failed", _choice, HeroId);
-            _error = LookOnlyText.For(ex, "The build link couldn't be changed. Try again.");
-        }
-        finally { _busy = false; }
+            var error = await BuildFollow.LinkAsync(HeroId, UserId, choice);
+            if (error is null) await OnLinked.InvokeAsync();
+            return error;
+        }, new UiActionOptions("The build link couldn't be changed. Try again.",
+            ex => Log.LogError(ex, "Linking build {BuildId} to hero {HeroId} failed", choice, HeroId)));
     }
 }
