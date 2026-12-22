@@ -21,6 +21,6 @@
 ## 3. Finish
 
 - [x] 3.1 CLAUDE.md, "Live updates": the rule names `CampaignWriter` as the way to write campaign data. Verify: `pnpm lint:md` 0 errors.
-- [ ] 3.2 Full test suite and build without warnings. Verify: `dotnet test` summary.
-- [ ] 3.3 Rebuild the app; with one campaign open in two tabs, add, edit and delete a history entry. Verify: the other
+- [x] 3.2 Full test suite and build without warnings. Verify: `dotnet test` summary.
+- [x] 3.3 Rebuild the app; with one campaign open in two tabs, add, edit and delete a history entry. Verify: the other
   tab follows, app log has no errors.

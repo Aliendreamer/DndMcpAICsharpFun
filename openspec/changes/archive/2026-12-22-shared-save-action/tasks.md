@@ -29,6 +29,6 @@
 ## 5. Finish
 
 - [x] 5.1 CLAUDE.md: one sentence with the rule "a button that saves uses `UiAction`". Verify: `pnpm lint:md` 0 errors.
-- [ ] 5.2 Full test suite and build without warnings. Verify: `dotnet test` summary.
-- [ ] 5.3 Rebuild the app; in the browser add, edit and delete a history entry and a note, save a loadout and roll dice.
+- [x] 5.2 Full test suite and build without warnings. Verify: `dotnet test` summary.
+- [x] 5.3 Rebuild the app; in the browser add, edit and delete a history entry and a note, save a loadout and roll dice.
   Verify: messages and buttons behave as before, app log has no errors.
