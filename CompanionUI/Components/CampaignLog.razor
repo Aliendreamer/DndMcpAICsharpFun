@@ -6,11 +6,6 @@
 
 <div class="campaign-log">
     <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
-    @if (ShowTitle)
-    {
-        <h2 class="panel-title">Campaign Log</h2>
-    }
-
     @if (!_loaded)
     {
         <p class="muted">@DndMcpAICsharpFun.CompanionUI.Live.PanelText.Loading</p>
@@ -52,7 +47,6 @@
 @code {
     [Parameter] public long CampaignId { get; set; }
     [Parameter] public long UserId { get; set; }
-    [Parameter] public bool ShowTitle { get; set; } = true;
     /// <summary>Reveal and delete are for Owner and Co-DM of a live campaign; the table page passes the role's answer.</summary>
     [Parameter] public bool CanChange { get; set; } = true;
 
