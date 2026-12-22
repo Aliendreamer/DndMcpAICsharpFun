@@ -21,6 +21,13 @@ public static class ChoiceKeys
     public const string Spells = "spells";
     public const string MysticArcanum = "mysticArcanum";
 
+    /// <summary>Every key a level can ask for.</summary>
+    public static IReadOnlyList<string> Choices { get; } =
+    [
+        Skills, MulticlassSkills, MulticlassTools, Maneuvers, FightingStyle, Subclass, Asi, EpicBoon, Metamagic, Expertise,
+        Invocations, WeaponMastery, Cantrips, Spells, MysticArcanum,
+    ];
+
     // Answers of a level that are not choices the level asks for.
     public const string SwapOut = "swapOut";
     public const string SwapIn = "swapIn";

@@ -95,6 +95,15 @@ public sealed class LevelUpChoiceRulesTests
         plan.Choices.Single(c => c.Key == "fightingStyle").Count.Should().Be(1);
     }
 
+    [Fact]
+    public async Task TwoOfThreeManeuvers_AreRefused_AlsoThoughAPickCanBeTyped()
+    {
+        var act = () => Engine().Engine.ApplyStepAsync(Sheet("Fighter", "", 2),
+            Step("Fighter", ("subclass", "Battle Master"), ("maneuvers", "Parry,Rally")), DndVersion.Edition2014, Ct);
+
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage("Maneuvers needs 3 pick(s), got 2.");
+    }
+
     private static CharacterSheet Rogue5()
     {
         var s = Sheet("Rogue", "Thief", 5, "Expertise: Stealth", "Expertise: Perception");
