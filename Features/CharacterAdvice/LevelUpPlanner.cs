@@ -71,7 +71,7 @@ public sealed class LevelUpPlanner
             choices.Add(new OpenChoice(OpenChoiceKind.Spells, $"New level-{accessAfter.HighestLevel} spells", []));
 
         if (MysticArcanum.SpellLevelAt(targetClass, newClassLevel) is { } arcanumLevel)
-            choices.Add(new OpenChoice(OpenChoiceKind.Spells, $"Mystic Arcanum: one level-{arcanumLevel} spell", [], MysticArcanum.ChoiceKey));
+            choices.Add(new OpenChoice(OpenChoiceKind.Spells, $"Mystic Arcanum: one level-{arcanumLevel} spell", [], ChoiceKeys.MysticArcanum));
 
         foreach (var marker in ClassSpecificMarkers)
             if (featuresGained.Any(f => f.Name.Contains(marker, StringComparison.OrdinalIgnoreCase)))

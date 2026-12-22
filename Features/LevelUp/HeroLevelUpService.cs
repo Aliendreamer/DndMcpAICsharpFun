@@ -39,7 +39,7 @@ public sealed class HeroLevelUpService(LevelUpEngine engine, IClassDataSource cl
             throw new ArgumentException("This class isn't in the books on file.");
 
         // A feat pick with no feat list loaded (a store outage) would be saved without its ability increases.
-        foreach (var (key, kind) in new[] { ("asi", ChoiceListKind.Feat), ("epicBoon", ChoiceListKind.EpicBoon) })
+        foreach (var (key, kind) in new[] { (ChoiceKeys.Asi, ChoiceListKind.Feat), (ChoiceKeys.EpicBoon, ChoiceListKind.EpicBoon) })
             if (step.Choices.TryGetValue(key, out var pick) && pick.TrimStart().StartsWith("feat:", StringComparison.OrdinalIgnoreCase)
                 && (await classes.OptionsAsync(kind, "", 0, edition, ct)).Count == 0)
                 throw new ArgumentException("Feat data isn't loaded yet — try again in a moment");

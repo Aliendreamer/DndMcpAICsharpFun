@@ -2,12 +2,29 @@ using System.Text.RegularExpressions;
 
 namespace DndMcpAICsharpFun.Features.LevelUp;
 
-/// <summary>Keys of <c>LevelStep.Choices</c> that the build matching reads.</summary>
+/// <summary>Keys of <c>LevelStep.Choices</c>. They are stored in saved heroes, so never change a text.</summary>
 public static class ChoiceKeys
 {
+    public const string Skills = "skills";
+    public const string MulticlassSkills = "multiclassSkills";
+    public const string MulticlassTools = "multiclassTools";
+    public const string Maneuvers = "maneuvers";
+    public const string FightingStyle = "fightingStyle";
     public const string Subclass = "subclass";
     public const string Asi = "asi";
+    public const string EpicBoon = "epicBoon";
+    public const string Metamagic = "metamagic";
+    public const string Expertise = "expertise";
+    public const string Invocations = "invocations";
     public const string WeaponMastery = "weaponMastery";
+    public const string Cantrips = "cantrips";
+    public const string Spells = "spells";
+    public const string MysticArcanum = "mysticArcanum";
+
+    // Answers of a level that are not choices the level asks for.
+    public const string SwapOut = "swapOut";
+    public const string SwapIn = "swapIn";
+    public const string HpRoll = "hpRoll";
 }
 
 /// <summary>Mode (abilities2, abilities11 or feat) and the fields of one ability increase or feat pick.</summary>

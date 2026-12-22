@@ -860,7 +860,7 @@
 
     private async Task OnChoiceChangedAsync(string key)
     {
-        if (key == "subclass") await ReplanAsync();
+        if (key == ChoiceKeys.Subclass) await ReplanAsync();
     }
 
     // A cold class lookup can take several seconds: the panel says so, and a result that a newer edit has
@@ -882,7 +882,7 @@
                     Species = _speciesName, Background = _background, Increases = BuildIncreases(), Skills = [.. TakenSkills()],
                 },
             };
-            var plan = await Engine.PlanStepAsync(preview, _class, _edition, default, _choices.GetValueOrDefault("subclass"));
+            var plan = await Engine.PlanStepAsync(preview, _class, _edition, default, _choices.GetValueOrDefault(ChoiceKeys.Subclass));
             if (token != _planToken) return;
             _plan = plan;
             var due = plan.Choices.Select(c => c.Key).ToHashSet();

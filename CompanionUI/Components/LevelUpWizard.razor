@@ -457,7 +457,7 @@
 
     private async Task OnChoiceChangedAsync(string key)
     {
-        if (key == "subclass") await ReplanAsync();
+        if (key == ChoiceKeys.Subclass) await ReplanAsync();
     }
 
     private async Task RunAsync()
@@ -514,7 +514,7 @@
     private async Task ReplanAsync()
     {
         _error = null;
-        await PlanAsync(_choices.GetValueOrDefault("subclass"));
+        await PlanAsync(_choices.GetValueOrDefault(ChoiceKeys.Subclass));
         if (_plan is null) return;
         _action = LevelUpFlow.Decide(_plan, _target);
         var due = _plan.Choices.Select(c => c.Key).ToHashSet();
@@ -588,7 +588,7 @@
         try
         {
             var step = new LevelStep { Class = _plan.Class, Choices = new Dictionary<string, string>(_choices) };
-            if (step.Choices.Remove(LevelStepPanel.HpRollKey, out var rollText) && rollText.Length > 0)
+            if (step.Choices.Remove(ChoiceKeys.HpRoll, out var rollText) && rollText.Length > 0)
             {
                 if (!int.TryParse(rollText, out var roll))
                 {
@@ -967,7 +967,7 @@
 
     private async Task OnPendingChoiceChangedAsync(string key)
     {
-        if (key == "subclass") await PlanPendingAsync(_pendingChoices.GetValueOrDefault("subclass"));
+        if (key == ChoiceKeys.Subclass) await PlanPendingAsync(_pendingChoices.GetValueOrDefault(ChoiceKeys.Subclass));
     }
 
     private async Task AnswerPendingAsync()

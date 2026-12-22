@@ -148,7 +148,7 @@ public sealed class LevelUpAdviceService(
                 {
                     OpenChoiceKind.Subclass => await options.SubclassOptions(className, candidateEdition, ct),
                     OpenChoiceKind.AbilityScoreOrFeat => await options.FeatOptions(candidateEdition, ct),
-                    OpenChoiceKind.Spells when choice.Key == MysticArcanum.ChoiceKey
+                    OpenChoiceKind.Spells when choice.Key == ChoiceKeys.MysticArcanum
                         && MysticArcanum.SpellLevelAt(className, delta.NewClassLevel) is { } arcanumLevel =>
                         await options.SpellOptions(className, arcanumLevel, candidateEdition, ct),
                     OpenChoiceKind.Spells => await SpellChoiceOptions(sheet, className, delta, candidateEdition, campaignEdition, ct),
