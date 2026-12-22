@@ -997,9 +997,10 @@
         _error = null;
         var added = await _add.RunAsync(async () =>
         {
-            _added = await AddToFight(built, _rollHp, _addHidden);
+            var version = _listVersion;
             // The fight panel shows the cause, but on a phone it is on another tab.
-            if (!_added) return "Could not add it to the fight. Try again.";
+            if (!await AddToFight(built, _rollHp, _addHidden)) return "Could not add it to the fight. Try again.";
+            _added = version == _listVersion; // a list changed meanwhile was not added
             // Only after a successful add: a retry after a failure must not show the monsters' real names.
             _addHidden = false;
             return null;
@@ -1025,6 +1026,9 @@
             built.FullyMatched,
             built.Note);
 
+        var version = _listVersion;
+        var stored = false;
+        var failure = Failure("Saving an encounter to the log of campaign {CampaignId} failed");
         var saved = await _save.RunAsync(async () =>
         {
             await LogRepo.AddEncounterAsync(
@@ -1033,13 +1037,20 @@
                 payload,
                 string.IsNullOrWhiteSpace(_label) ? null : _label,
                 _hidden);
-            await OnSaved.InvokeAsync();
-            _saved = true;
+            stored = true;
+            _saved = version == _listVersion; // a list changed meanwhile was not saved
             _label = "";
             _hidden = false;
             _error = null;
+            await OnSaved.InvokeAsync();
             return null;
-        }, Failure("Saving an encounter to the log of campaign {CampaignId} failed"));
+        }, failure with
+        {
+            // the entry exists although the log read after it failed: no second save
+            FailureText = ex => stored
+                ? "The encounter is saved, but the log couldn't be read again. Reload the page."
+                : failure.FailureText(ex),
+        });
         if (!saved) _error = _save.Message;
     }
 

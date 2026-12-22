@@ -758,6 +758,40 @@ public sealed class EncounterPanelTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_list_changed_while_it_is_being_added_can_be_added_again()
+    {
+        Setup();
+        var gate = new TaskCompletionSource<bool>();
+        var cut = Render(add: (_, _, _) => gate.Task);
+        Build(cut);
+
+        var adding = AddButton(cut).ClickAsync(new());
+        await cut.Find("button.enc-count-up").ClickAsync(new());
+        gate.SetResult(true);
+        await adding;
+
+        AddButton(cut).TextContent.Trim().Should().Be("Add to the fight", "the list shown is not the one that was added");
+        AddButton(cut).HasAttribute("disabled").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_log_that_cannot_be_read_again_after_the_save_does_not_offer_a_second_save()
+    {
+        var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        using var user = pg.Session.RunAsUser(OwnerId);
+        Setup();
+        var cut = Render(campaign);
+        cut.Render(p => p.Add(c => c.OnSaved, () => throw new InvalidOperationException("log down")));
+        Build(cut);
+
+        await SaveButton(cut).ClickAsync(new());
+
+        cut.Markup.Should().Contain("Saved to the log.");
+        cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == "Save to log");
+        cut.Find("p.error[role=alert]").TextContent.Should().Be("The encounter is saved, but the log couldn't be read again. Reload the page.");
+    }
+
+    [Fact]
     public async Task The_encounter_can_be_saved_while_it_is_being_added_to_the_fight()
     {
         var campaign = await SeedCampaignAsync(pg, isPublic: false, archived: false);
