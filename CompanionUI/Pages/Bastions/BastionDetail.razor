@@ -57,8 +57,8 @@ else
             @if (_editMode)
             {
                 <label>Name <input @bind="ctx.Draft.Name" maxlength="80" /></label>
-                <button type="button" class="btn-primary" disabled="@_busy" @onclick="SaveAsync">Save Bastion</button>
-                <button type="button" disabled="@_busy" @onclick="CancelEdit">Cancel</button>
+                <button type="button" class="btn-primary" disabled="@_act.Busy" @onclick="SaveAsync">Save Bastion</button>
+                <button type="button" disabled="@_act.Busy" @onclick="CancelEdit">Cancel</button>
             }
             else if (_canEditPlan)
             {
@@ -66,7 +66,7 @@ else
                 <button type="button" @onclick="OpenEdit">Edit</button>
                 @if (!_confirmDelete)
                 {
-                    <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="() => _confirmDelete = true">Delete Bastion</button>
+                    <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="() => _confirmDelete = true">Delete Bastion</button>
                 }
             }
         </div>
@@ -76,17 +76,17 @@ else
         {
             <p class="error" role="alert">@_liveError</p>
         }
-        @if (_error is not null)
+        @if ((_act.Message ?? _error) is { } error)
         {
-            <p class="error" role="alert">@_error</p>
+            <p class="error" role="alert">@error</p>
         }
         @if (_confirmDelete)
         {
             <div class="hero-delete-confirm">
                 <p>Delete @ctx.Saved.Name with its facilities and turn log? Heroes and campaigns stay. This can't be undone.</p>
                 <div class="hero-detail-actions">
-                    <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="DeleteAsync">Delete</button>
-                    <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="() => _confirmDelete = false">Cancel</button>
+                    <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="DeleteAsync">Delete</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_act.Busy" @onclick="() => _confirmDelete = false">Cancel</button>
                 </div>
             </div>
         }
@@ -157,7 +157,7 @@ else
                                     @if (_unlinkConfirm == h.Id)
                                     {
                                         <span class="muted">Unlink @h.Name and remove their special facilities?</span>
-                                        <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="() => UnlinkAsync(h.Id)">Unlink</button>
+                                        <button type="button" class="btn btn--danger" disabled="@_act.Busy" @onclick="() => UnlinkAsync(h.Id)">Unlink</button>
                                         <button type="button" class="btn btn--ghost" @onclick="() => _unlinkConfirm = 0">Keep</button>
                                     }
                                     else
@@ -177,7 +177,7 @@ else
                                         <option value="@h.Id">@h.Name — level @h.Level, @h.ClassLine</option>
                                     }
                                 </select>
-                                <button type="button" class="btn btn--ghost" disabled="@(_busy || _linkChoice == 0)" @onclick="LinkAsync">Link hero</button>
+                                <button type="button" class="btn btn--ghost" disabled="@(_act.Busy || _linkChoice == 0)" @onclick="LinkAsync">Link hero</button>
                             </div>
                             @if (_linkable.Count == 0)
                             {
@@ -185,7 +185,7 @@ else
                             }
                             <div class="bastion-row">
                                 <label>Campaign
-                                    <select value="@(ctx.Draft.CampaignId ?? 0)" disabled="@_busy" @onchange="e => SetCampaignAsync(e.Value?.ToString())">
+                                    <select value="@(ctx.Draft.CampaignId ?? 0)" disabled="@_act.Busy" @onchange="e => SetCampaignAsync(e.Value?.ToString())">
                                         <option value="0">None</option>
                                         @foreach (var c in _campaignChoices)
                                         {
@@ -464,7 +464,10 @@ else
     private bool _notFound;
     private bool _loadFailed;
     private bool _editMode;
-    private bool _busy;
+    private readonly UiAction _act = new(); // Save, Delete, link, unlink and the campaign: one at a time
+    // Held by each of them: a button ignores a press while one runs, the campaign select waits for it. Not disposed: a
+    // save still waiting when the page closes is finished.
+    private readonly SemaphoreSlim _slot = new(1, 1);
     private bool _confirmDelete;
     private string? _error;
     private string _tab = "Facilities";
@@ -493,7 +496,7 @@ else
         var idChanged = _loadedId != Id;
         _loadedId = Id;
         _loadedEdit = Edit;
-        _error = null;
+        ClearError();
         _loadFailed = false;
         _popup = null;
         _unlinkConfirm = 0;
@@ -580,6 +583,7 @@ else
     private bool _reloadAfterBusy;
 
     private string PracticeHref => $"/bastions/{Id}";
+    private bool Saving => _act.Busy;
     private bool TurnsBusy => _turnsTab is { Busy: true };
 
     private async Task OnLiveAsync(LiveChange change)
@@ -612,7 +616,7 @@ else
     // page saved itself (link, unlink, campaign, save, a turn) already updated the version it holds, so it shows nothing.
     private async Task ReloadSameAsync(bool force)
     {
-        if (_busy || TurnsBusy)
+        if (Saving || TurnsBusy)
         {
             _reloadAfterBusy = true;
             return;
@@ -623,7 +627,7 @@ else
         DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccessInfo? campaign = null;
         if (fresh?.Saved.CampaignId is long campaignId) campaign = await Access.ForAsync(campaignId, _userId);
         if (id != Id || _life.IgnoresLive || !_reads.Accept(ticket)) return;
-        if (_busy || TurnsBusy)
+        if (Saving || TurnsBusy)
         {
             _reloadAfterBusy = true;
             return;
@@ -663,7 +667,7 @@ else
     // Runs from a button's handler, not from the live queue: a failed read is logged and never ends the circuit.
     private async Task FlushDeferredAsync()
     {
-        if (!_reloadAfterBusy || _busy || TurnsBusy) return;
+        if (!_reloadAfterBusy || Saving || TurnsBusy) return;
         _reloadAfterBusy = false;
         await SafeLive.TryAsync(() => ReloadSameAsync(force: false), Log, "read the Bastion again after a change");
     }
@@ -712,7 +716,7 @@ else
         ApplyPermissions(fresh, campaign);
         _ctx = fresh;
         _notice.Clear();
-        _error = null;
+        ClearError();
         _nonce++;
         if (choices is not null && linkable is not null)
         {
@@ -749,8 +753,15 @@ else
 
     // ----- working-copy edits ----------------------------------------------------------------------------------
 
+    private void ClearError()
+    {
+        _error = null;
+        _act.Clear();
+    }
+
     private void Apply(string? error)
     {
+        ClearError();
         _error = error;
         _nonce++;
     }
@@ -821,91 +832,85 @@ else
 
     // ----- immediate changes (saved at once) -------------------------------------------------------------------
 
-    private async Task Guarded(Func<Task<string?>> action)
+    // Runs one change under the lock; false when it did not save. Null work result: saved.
+    private async Task<bool> RunAsync(Func<Task<string?>> work, string failed, string action)
     {
-        if (_busy) return;
-        _busy = true;
-        _error = null;
+        await _slot.WaitAsync();
         try
         {
-            _error = await action();
-            _linkable = await Svc.LinkableHeroesAsync(_ctx!, _userId);
-            _nonce++;
-        }
-        catch (Exception ex)
-        {
-            _error = LookOnlyText.For(ex, "That didn't work. Try again.");
+            return await _act.RunAsync(async () =>
+            {
+                _error = null;
+                return await work();
+            }, new UiActionOptions(failed, ex => Log.LogWarning(ex, "Bastion {BastionId}: {Action} failed", Id, action)));
         }
         finally
         {
-            _busy = false;
+            _slot.Release();
         }
+    }
+
+    // A change of the links or the campaign, saved at once.
+    private async Task ImmediateAsync(Func<Task<string?>> change)
+    {
+        await RunAsync(async () =>
+        {
+            var refusal = await change();
+            _linkable = await Svc.LinkableHeroesAsync(_ctx!, _userId);
+            _nonce++;
+            return refusal;
+        }, "That didn't work. Try again.", "changing the links");
         _reads.Supersede(); // a read that started before this change is stale
         await FlushDeferredAsync();
     }
 
-    private Task LinkAsync() => Guarded(async () =>
+    private Task LinkAsync() => Saving ? Task.CompletedTask : ImmediateAsync(async () =>
     {
         var error = await Svc.LinkHeroAsync(_ctx!, _linkChoice, _userId);
         if (error is null) _linkChoice = 0;
         return error;
     });
 
-    private Task UnlinkAsync(long heroId) => Guarded(async () =>
+    private Task UnlinkAsync(long heroId) => Saving ? Task.CompletedTask : ImmediateAsync(async () =>
     {
         _unlinkConfirm = 0;
         return await Svc.UnlinkHeroAsync(_ctx!, heroId, _userId);
     });
 
-    private Task SetCampaignAsync(string? value) => Guarded(() =>
+    // A chosen value: it waits for a running change and is never dropped.
+    private Task SetCampaignAsync(string? value) => ImmediateAsync(() =>
         Svc.SetCampaignAsync(_ctx!, long.TryParse(value, out var c) && c > 0 ? c : null, _userId));
 
     private async Task SaveAsync()
     {
-        if (_busy) return;
-        _busy = true;
-        try
+        if (Saving) return;
+        await RunAsync(async () =>
         {
-            _error = await Svc.SaveAsync(_ctx!, _userId);
+            var error = await Svc.SaveAsync(_ctx!, _userId);
             // A saved Bastion clears the notice. A refused save keeps it (the button is the way out); one refused as stale
             // shows it again, even after "Keep editing".
-            var stale = _error == BastionRepository.StaleMessage;
+            var stale = error == BastionRepository.StaleMessage;
             long? newest = null;
             if (stale)
                 await SafeLive.TryAsync(async () => newest = (await Svc.LoadAsync(Id, _userId))?.Saved.Version, Log, "read the newest Bastion version");
-            _notice.AfterSave(_error is null, stale, newest ?? _notice.Newest ?? _ctx!.Saved.Version + 1);
-            if (_error is null) NavigateIfOpen(BastionPath, replace: true);
-        }
-        catch (Exception ex)
-        {
-            _error = LookOnlyText.For(ex, "The Bastion couldn't be saved. Try again.");
-        }
-        finally
-        {
-            _busy = false;
-        }
+            _notice.AfterSave(error is null, stale, newest ?? _notice.Newest ?? _ctx!.Saved.Version + 1);
+            if (error is null) NavigateIfOpen(BastionPath, replace: true);
+            return error;
+        }, "The Bastion couldn't be saved. Try again.", "saving");
         _reads.Supersede();
         await FlushDeferredAsync();
     }
 
     private async Task DeleteAsync()
     {
-        if (_busy) return;
-        _busy = true;
-        try
+        if (Saving) return;
+        await RunAsync(async () =>
         {
             await Svc.DeleteAsync(Id, _userId);
             _life.BeginLeaving();
             Nav.NavigateTo("/bastions");
-        }
-        catch (Exception ex)
-        {
-            _error = LookOnlyText.For(ex, "The Bastion couldn't be deleted. Try again.");
-        }
-        finally
-        {
-            _busy = false;
-        }
+            return null;
+        }, "The Bastion couldn't be deleted. Try again.", "deleting");
     }
 
     // One facility card of the Summary tab: space, hirelings, orders, and the book text on demand.
