@@ -9,7 +9,6 @@ public sealed class CampaignWriteGuardTests
     private static readonly Dictionary<string, int> Listed = new(StringComparer.Ordinal)
     {
         ["Bastions/BastionRepository.cs"] = 3,
-        ["Campaigns/CampaignLogRepository.cs"] = 1,
         ["Campaigns/CampaignRepository.cs"] = 3,
         ["Campaigns/HeroAuraRepository.cs"] = 1,
         ["Campaigns/HeroRepository.cs"] = 3,

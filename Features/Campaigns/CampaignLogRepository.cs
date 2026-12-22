@@ -2,14 +2,13 @@ using System.Text.Json;
 
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Dice;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession;
 
 using Microsoft.EntityFrameworkCore;
-
-using Npgsql;
 
 namespace DndMcpAICsharpFun.Features.Campaigns;
 
@@ -21,6 +20,8 @@ public sealed class CampaignLogRepository(
     IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null,
     DbSessionContext? session = null)
 {
+    private readonly CampaignWriter _write = new(dbf, live);
+
     /// <summary>The fixed system-mode reason for the table actor's roll writes.</summary>
     private const string TableRollReason = "table roll";
 
@@ -163,27 +164,25 @@ public sealed class CampaignLogRepository(
         if (await access.ForAsync(campaignId, userId) is not { } info
             || !CampaignPermissions.CanAddLogEntry(info.Viewer, kind, hidden, RowOwner.Self, info.IsArchived))
             return 0;
-        await using var db = await dbf.CreateDbContextAsync();
-        var entry = new CampaignLogEntry
-        {
-            CampaignId = campaignId,
-            UserId = userId,
-            Kind = kind,
-            Label = label,
-            Hidden = hidden,
-            CreatedAt = time.GetUtcNow().UtcDateTime,
-            PayloadJson = payloadJson,
-        };
-        db.CampaignLogEntries.Add(entry);
-        try
-        {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
-        {
-            return 0;
-        }
-        live?.CampaignChanged(campaignId, CampaignPart.Log);
-        return entry.Id;
+        var result = await _write.RunAsync(
+            async db =>
+            {
+                var entry = new CampaignLogEntry
+                {
+                    CampaignId = campaignId,
+                    UserId = userId,
+                    Kind = kind,
+                    Label = label,
+                    Hidden = hidden,
+                    CreatedAt = time.GetUtcNow().UtcDateTime,
+                    PayloadJson = payloadJson,
+                };
+                db.CampaignLogEntries.Add(entry);
+                await db.SaveChangesAsync();
+                return Change.Done(entry.Id);
+            },
+            _ => [LiveSignal.Campaign(campaignId, CampaignPart.Log)],
+            CancellationToken.None);
+        return result is Saved<long> saved ? saved.Value : 0;
     }
 }
