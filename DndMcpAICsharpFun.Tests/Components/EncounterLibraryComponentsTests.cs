@@ -376,6 +376,7 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         var gate = db.Hold();
         cut.Find("button.enc-save-ok").Click();
         cut.Find("button.enc-save-ok").Click();
+        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         (db.Calls - calls).Should().Be(1);
         cut.Find("button.enc-save-ok").HasAttribute("disabled").Should().BeTrue();
 
@@ -422,6 +423,7 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         var gate = db.Hold();
         cut.Find(".enc-lib-use button:not(.btn--ghost)").Click();
         cut.Find(".enc-lib-use button:not(.btn--ghost)").Click();
+        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         (db.Calls - calls).Should().Be(1);
 
         db.Before = null;
@@ -447,6 +449,7 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         var gate = db.Hold();
         cut.Find(".enc-lib-confirm button").Click();
         cut.Find(".enc-lib-confirm button").Click();
+        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         (db.Calls - calls).Should().Be(1);
 
         db.Before = null;
@@ -513,6 +516,7 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         var gate = db.Hold();
         cut.Find("button[aria-label='Remove Kept']").Click();
         cut.Find("button[aria-label='Remove Kept']").Click();
+        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         (db.Calls - calls).Should().Be(1);
         cut.FindAll("p.error").Should().BeEmpty("a new action clears the last message");
 

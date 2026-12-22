@@ -238,6 +238,7 @@ public sealed class SpellLoadoutsPanelTests(PostgresFixture pg) : IAsyncLifetime
         var gate = db.Hold();
         cut.Find("div.loadout-editor-actions button").Click();
         cut.Find("div.loadout-editor-actions button").Click();
+        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         (db.Calls - calls).Should().Be(1);
         cut.Find("div.loadout-editor-actions button").HasAttribute("disabled").Should().BeTrue();
 

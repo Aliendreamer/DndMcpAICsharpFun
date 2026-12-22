@@ -882,6 +882,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var before = _db.Calls;
         Press(cut, "Save");
         Press(cut, "Save");
+        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         (_db.Calls - before).Should().Be(1);
         cut.FindAll(".note-card button").Should().OnlyContain(b => b.HasAttribute("disabled"));
         _db.Before = null;
@@ -903,6 +904,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var before = _db.Calls;
         cut.Find("button.note-del").Click();
         cut.Find("button.note-del").Click();
+        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         (_db.Calls - before).Should().Be(1);
         _db.Before = null;
         gate.SetResult();
@@ -1050,6 +1052,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var before = _db.Calls;
         cut.Find(".invite-form button").Click();
         cut.Find(".invite-form button").Click();
+        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         (_db.Calls - before).Should().Be(1);
         cut.Find(".invite-form button").HasAttribute("disabled").Should().BeTrue();
         cut.FindAll("ul.member-list button").Should().OnlyContain(b => b.HasAttribute("disabled"));
@@ -1074,6 +1077,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         Press(cut, "Leave");
         Press(cut, "Leave campaign");
         Press(cut, "Leave");
+        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         (_db.Calls - before).Should().Be(1);
         _db.Before = null;
         gate.SetResult();
@@ -1104,6 +1108,7 @@ public sealed class CampaignPageTests(PostgresFixture pg) : IAsyncLifetime
         var before = _db.Calls;
         Press(cut, "Add");
         Press(cut, "Add");
+        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         (_db.Calls - before).Should().Be(1);
         _db.Before = null;
         gate.SetResult();

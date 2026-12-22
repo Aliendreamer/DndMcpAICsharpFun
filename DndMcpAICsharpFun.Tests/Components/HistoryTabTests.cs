@@ -286,8 +286,10 @@ public sealed class HistoryTabTests(PostgresFixture pg) : IAsyncLifetime
         var gate = _db.Hold();
         var before = _db.Calls;
         Click(cut, "button", "Confirm delete");
+        await cut.InvokeAsync(() => { }); // a click can still be queued behind a render
         cut.FindAll("button").Single(b => b.TextContent.Trim() == "Confirm delete").HasAttribute("disabled").Should().BeTrue();
         Click(cut, "button", "Confirm delete");
+        await cut.InvokeAsync(() => { });
         (_db.Calls - before).Should().Be(1);
         _db.Before = null;
         gate.SetResult();
