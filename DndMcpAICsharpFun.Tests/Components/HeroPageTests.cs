@@ -95,8 +95,11 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         return cut;
     }
 
-    private static void OpenTab(IRenderedComponent<HeroDetail> cut, string tab) =>
-        cut.FindAll("button.page-tab").Single(t => t.TextContent.Trim() == tab).Click();
+    // The page renders again after its own reads; an element found before one is stale, so the click is tried again.
+    private static void Press(IRenderedComponent<HeroDetail> cut, string selector, string text) =>
+        cut.WaitForAssertion(() => cut.FindAll(selector).Single(b => b.TextContent.Trim() == text).Click(), Wait);
+
+    private static void OpenTab(IRenderedComponent<HeroDetail> cut, string tab) => Press(cut, "button.page-tab", tab);
 
     private static bool Offers(IRenderedComponent<HeroDetail> cut, string button) =>
         cut.FindAll("button").Any(b => b.TextContent.Trim() == button);
@@ -119,7 +122,7 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         var cut = Render(c, hero, who);
 
         OpenTab(cut, "History");
-        cut.FindAll(".history-item").Should().ContainSingle("the list itself stays");
+        cut.WaitForAssertion(() => cut.FindAll(".history-item").Should().ContainSingle("the list itself stays"), Wait);
         cut.FindAll("button.history-item").Should().HaveCount(offered ? 1 : 0);
 
         OpenTab(cut, "Summary");
@@ -168,10 +171,10 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         _spells.GetAsync("Alpha", Arg.Any<DndVersion>(), Arg.Any<CancellationToken>()).Returns(alpha.Task);
         _spells.GetAsync("Beta", Arg.Any<DndVersion>(), Arg.Any<CancellationToken>()).Returns(Info("Beta text"));
         var cut = Render(c, hero, OwnerId);
-        void Open(string spell) => cut.FindAll("button.chip-text--button").Single(b => b.TextContent.Trim() == spell).Click();
+        void Open(string spell) => Press(cut, "button.chip-text--button", spell);
 
         Open("Alpha");
-        cut.Find("button.spell-close").Click();
+        cut.WaitForAssertion(() => cut.Find("button.spell-close").Click(), Wait);
         Open("Beta");
         cut.WaitForAssertion(() => cut.Find(".spell-dialog").TextContent.Should().Contain("Beta text"), Wait);
         await cut.InvokeAsync(() => alpha.SetResult(Info("Alpha text")));
