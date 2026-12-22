@@ -16,10 +16,7 @@
         <label class="camp-enc-opt"><input type="checkbox" @bind="_rollHp" /> @EncounterLibraryRules.RollHpText</label>
         <label class="camp-enc-opt"><input type="checkbox" @bind="_hidden" /> @EncounterLibraryRules.HiddenText</label>
     </div>
-    @if (_message is not null)
-    {
-        <p class="error" role="alert">@_message</p>
-    }
+    <ActionMessage Of="_save" />
     @if (!_loaded)
     {
         <p class="muted camp-enc-empty">@PanelText.Loading</p>
@@ -43,9 +40,9 @@
                 <span class="camp-enc-actions">
                     @if (AddToFight is not null)
                     {
-                        <button type="button" class="btn btn--primary" disabled="@_busy" aria-label="@EncounterLibraryRules.AddToFightText @e.Name" @onclick="() => AddAsync(e)">@EncounterLibraryRules.AddToFightText</button>
+                        <button type="button" class="btn btn--primary" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.AddToFightText @e.Name" @onclick="() => AddAsync(e)">@EncounterLibraryRules.AddToFightText</button>
                     }
-                    <button type="button" class="btn btn--ghost" disabled="@_busy" aria-label="@EncounterLibraryRules.RemoveText @e.Name" @onclick="() => RemoveAsync(e.Id)">@EncounterLibraryRules.RemoveText</button>
+                    <button type="button" class="btn btn--ghost" disabled="@_save.Busy" aria-label="@EncounterLibraryRules.RemoveText @e.Name" @onclick="() => RemoveAsync(e.Id)">@EncounterLibraryRules.RemoveText</button>
                 </span>
             </li>
         }
@@ -53,7 +50,7 @@
     <div class="camp-enc-mine">
         @if (!_picking)
         {
-            <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="OpenPicker">@EncounterLibraryRules.FromMineText</button>
+            <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="OpenPicker">@EncounterLibraryRules.FromMineText</button>
         }
         else
         {
@@ -71,13 +68,13 @@
                         <option value="@m.Id">@m.Name</option>
                     }
                 </select>
-                <button type="button" class="btn" disabled="@_busy" @onclick="UseAsync">@EncounterLibraryRules.UseConfirmText</button>
+                <button type="button" class="btn" disabled="@_save.Busy" @onclick="UseAsync">@EncounterLibraryRules.UseConfirmText</button>
             }
             @if (_mineTotal > _mine.Count)
             {
                 <span class="muted">@EncounterLibraryRules.ShowingFirst(_mine.Count, _mineTotal)</span>
             }
-            <button type="button" class="btn btn--ghost" disabled="@_busy" @onclick="() => _picking = false">@EncounterLibraryRules.CancelText</button>
+            <button type="button" class="btn btn--ghost" disabled="@_save.Busy" @onclick="() => _picking = false">@EncounterLibraryRules.CancelText</button>
         }
     </div>
 </section>
@@ -91,8 +88,8 @@
     private string _pickFilter = "";
     private int _mineTotal;
     private long _pickId;
-    private string? _message;
-    private bool _busy;
+    private readonly UiAction _save = new();
+    private UiActionOptions _saveOptions = default!;
     private bool _disposed;
     private bool _loaded;
     private bool _readFailed;
@@ -104,7 +101,17 @@
     /// <summary>A change was refused while an admin is only looking: the page shows its Look only bar.</summary>
     [Parameter] public EventCallback OnLookOnly { get; set; }
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _saveOptions = new(EncounterLibraryRules.FailedText,
+            ex => Log.LogWarning(ex, "Changing the encounters of campaign {CampaignId} failed", CampaignId))
+        {
+            After = LoadAsync,
+            OnLookOnly = () => OnLookOnly.InvokeAsync(),
+            IsReadOnly = () => Session.IsReadOnly,
+        };
+        await LoadAsync();
+    }
 
     /// <summary>A live change: read the list again as this page's user. Called only from the page's callback.</summary>
     public async Task ReloadFromLiveAsync()
@@ -173,39 +180,7 @@
         return new EncounterResult(e.Id, added ? null : "Could not add it to the fight. Try again.");
     });
 
-    private async Task RunAsync(Func<Task<EncounterResult>> write)
-    {
-        if (_busy) return;
-        _busy = true;
-        _message = null;
-        try
-        {
-            var result = await write();
-            if (result.Error is not null)
-            {
-                if (Session.IsReadOnly) await OnLookOnly.InvokeAsync();
-                else _message = result.Error;
-            }
-        }
-        catch (Exception ex) when (LookOnlyText.IsLookOnly(ex))
-        {
-            await OnLookOnly.InvokeAsync();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Log.LogWarning(ex, "Changing the encounters of campaign {CampaignId} failed", CampaignId);
-            _message = EncounterLibraryRules.FailedText;
-        }
-
-        try
-        {
-            await LoadAsync();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
+    private Task RunAsync(Func<Task<EncounterResult>> write) => _save.RunAsync(async () => (await write()).Error, _saveOptions);
 
     public void Dispose() => _disposed = true;
 }

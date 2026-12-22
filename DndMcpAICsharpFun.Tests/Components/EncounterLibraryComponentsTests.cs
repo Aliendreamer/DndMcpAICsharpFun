@@ -344,6 +344,205 @@ public sealed class EncounterLibraryComponentsTests(PostgresFixture pg) : IAsync
         (await Repo().ListPageAsync(CoDmId, null, 1, 100, Ct)).Items.Should().ContainSingle("the saved encounter stays");
     }
 
+    private GatedDbFactory GatedServices()
+    {
+        var db = new GatedDbFactory(new TestDb(pg));
+        _ctx.Services.AddLogging();
+        _ctx.Services.AddSingleton(new EncounterLibraryRepository(db, TimeProvider.System, new RecordingAnnouncer()));
+        _ctx.Services.AddSingleton(pg.Session);
+        return db;
+    }
+
+    // The next call fails; the reads after it work.
+    private static void FailNext(GatedDbFactory db) => db.Before = () =>
+    {
+        db.Before = null;
+        throw new InvalidOperationException("db down");
+    };
+
+    [Fact]
+    public async Task Save_bar_second_press_while_saving_saves_once()
+    {
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        var db = GatedServices();
+        var saves = 0;
+        var cut = _ctx.Render<EncounterSaveBar>(p => p
+            .Add(c => c.State, State()).Add(c => c.UserId, OwnerId)
+            .Add(c => c.OnSaved, EventCallback.Factory.Create<(long Id, string Name)>(this, _ => saves++)));
+        cut.Find("button.enc-save-open").Click();
+        cut.Find("input.enc-save-name").Input("Once");
+
+        var calls = db.Calls;
+        var gate = db.Hold();
+        cut.Find("button.enc-save-ok").Click();
+        cut.Find("button.enc-save-ok").Click();
+        (db.Calls - calls).Should().Be(1);
+        cut.Find("button.enc-save-ok").HasAttribute("disabled").Should().BeTrue();
+
+        db.Before = null;
+        gate.SetResult();
+        cut.WaitForAssertion(() => cut.Find(".enc-save-message[role=status]").TextContent.Should().Be(EncounterLibraryRules.SavedText), Wait);
+        saves.Should().Be(1);
+        (await Repo().ListPageAsync(OwnerId, null, 1, 100, Ct)).Items.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Save_bar_says_a_failed_save_until_the_form_is_opened_again()
+    {
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        var db = GatedServices();
+        var cut = _ctx.Render<EncounterSaveBar>(p => p.Add(c => c.State, State()).Add(c => c.UserId, OwnerId));
+        cut.Find("button.enc-save-open").Click();
+        cut.Find("input.enc-save-name").Input("Mine");
+
+        FailNext(db);
+        cut.Find("button.enc-save-ok").Click();
+
+        cut.WaitForAssertion(() => cut.Find(".enc-save-message[role=alert]").TextContent.Should().Be(EncounterLibraryRules.FailedText), Wait);
+        cut.Find(".enc-save-message").ClassList.Should().Contain("error");
+        cut.Find("button.enc-save-ok").HasAttribute("disabled").Should().BeFalse();
+
+        cut.Find("button.enc-save-cancel").Click();
+        cut.Find("button.enc-save-open").Click();
+        cut.FindAll(".enc-save-message").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Library_second_press_while_using_in_a_campaign_uses_it_once()
+    {
+        var run = await pg.CampaignAsync(OwnerId, "Run");
+        await SaveAsync(OwnerId, "One");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        var db = GatedServices();
+        var cut = _ctx.Render<EncounterLibraryPanel>(p => p.Add(x => x.UserId, OwnerId));
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().ContainSingle(), Wait);
+        Retry(cut, () => cut.Find("button[aria-label='Use in campaign… One']").Click());
+
+        var calls = db.Calls;
+        var gate = db.Hold();
+        cut.Find(".enc-lib-use button:not(.btn--ghost)").Click();
+        cut.Find(".enc-lib-use button:not(.btn--ghost)").Click();
+        (db.Calls - calls).Should().Be(1);
+
+        db.Before = null;
+        gate.SetResult();
+        cut.WaitForAssertion(() => cut.Find(".enc-lib-used").TextContent.Should().Be("Used in: Run"), Wait);
+        (await Repo().ListForCampaignAsync(run, Ct)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Library_second_press_while_deleting_deletes_once()
+    {
+        await SaveAsync(OwnerId, "One");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        var db = GatedServices();
+        var deletes = 0;
+        var cut = _ctx.Render<EncounterLibraryPanel>(p => p
+            .Add(x => x.UserId, OwnerId)
+            .Add(x => x.OnDeleted, EventCallback.Factory.Create<long>(this, _ => deletes++)));
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().ContainSingle(), Wait);
+        Retry(cut, () => cut.Find("button[aria-label='Delete One']").Click());
+
+        var calls = db.Calls;
+        var gate = db.Hold();
+        cut.Find(".enc-lib-confirm button").Click();
+        cut.Find(".enc-lib-confirm button").Click();
+        (db.Calls - calls).Should().Be(1);
+
+        db.Before = null;
+        gate.SetResult();
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().BeEmpty(), Wait);
+        deletes.Should().Be(1);
+        cut.FindAll("p.error").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Library_says_a_failed_change_and_stays_usable()
+    {
+        await SaveAsync(OwnerId, "One");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        var db = GatedServices();
+        var cut = _ctx.Render<EncounterLibraryPanel>(p => p.Add(x => x.UserId, OwnerId));
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().ContainSingle(), Wait);
+        Retry(cut, () => cut.Find("button[aria-label='Delete One']").Click());
+
+        FailNext(db);
+        cut.Find(".enc-lib-confirm button").Click();
+
+        cut.WaitForAssertion(() => cut.Find("p.error[role=alert]").TextContent.Should().Be(EncounterLibraryRules.FailedText), Wait);
+        cut.WaitForAssertion(() => cut.Find(".enc-lib-confirm button").HasAttribute("disabled").Should().BeFalse(), Wait);
+        cut.FindAll("li.enc-lib-row").Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Library_change_in_a_look_only_view_asks_the_page_for_its_bar()
+    {
+        await SaveAsync(OwnerId, "One");
+        using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
+        Services();
+        var looked = 0;
+        var cut = _ctx.Render<EncounterLibraryPanel>(p => p
+            .Add(x => x.UserId, OwnerId)
+            .Add(x => x.OnLookOnly, EventCallback.Factory.Create(this, () => looked++)));
+        cut.WaitForAssertion(() => cut.FindAll("li.enc-lib-row").Should().ContainSingle(), Wait);
+        Retry(cut, () => cut.Find("button[aria-label='Delete One']").Click());
+        Retry(cut, () => cut.Find(".enc-lib-confirm button").Click());
+
+        cut.WaitForAssertion(() => looked.Should().Be(1), Wait);
+        cut.FindAll("p.error").Should().BeEmpty();
+        cut.FindAll("li.enc-lib-row").Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Campaign_list_says_a_failed_change_and_a_second_press_removes_once()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var id = await SaveAsync(OwnerId, "Kept");
+        using var _ = pg.Session.RunAsUser(OwnerId);
+        await Repo().UseInCampaignAsync(OwnerId, id, c, Ct);
+        var db = GatedServices();
+        var cut = _ctx.Render<CampaignEncountersPanel>(p => p.Add(x => x.CampaignId, c).Add(x => x.UserId, OwnerId));
+        cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().ContainSingle(), Wait);
+
+        FailNext(db);
+        cut.Find("button[aria-label='Remove Kept']").Click();
+        cut.WaitForAssertion(() => cut.Find("p.error[role=alert]").TextContent.Should().Be(EncounterLibraryRules.FailedText), Wait);
+        cut.WaitForAssertion(() => cut.Find("button[aria-label='Remove Kept']").HasAttribute("disabled").Should().BeFalse(), Wait);
+
+        var calls = db.Calls;
+        var gate = db.Hold();
+        cut.Find("button[aria-label='Remove Kept']").Click();
+        cut.Find("button[aria-label='Remove Kept']").Click();
+        (db.Calls - calls).Should().Be(1);
+        cut.FindAll("p.error").Should().BeEmpty("a new action clears the last message");
+
+        db.Before = null;
+        gate.SetResult();
+        cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().BeEmpty(), Wait);
+    }
+
+    [Fact]
+    public async Task Campaign_list_change_in_a_look_only_view_asks_the_page_for_its_bar()
+    {
+        var c = await SeedCampaignAsync(pg, isPublic: false, archived: false);
+        var id = await SaveAsync(OwnerId, "Kept");
+        using (pg.Session.RunAsUser(OwnerId))
+            await Repo().UseInCampaignAsync(OwnerId, id, c, Ct);
+        using var _ = pg.Session.RunAsUser(OwnerId, readOnly: true);
+        Services();
+        var looked = 0;
+        var cut = _ctx.Render<CampaignEncountersPanel>(p => p
+            .Add(x => x.CampaignId, c).Add(x => x.UserId, OwnerId)
+            .Add(x => x.OnLookOnly, EventCallback.Factory.Create(this, () => looked++)));
+        cut.WaitForAssertion(() => cut.FindAll("li.camp-enc-row").Should().ContainSingle(), Wait);
+
+        cut.Find("button[aria-label='Remove Kept']").Click();
+
+        cut.WaitForAssertion(() => looked.Should().Be(1), Wait);
+        cut.FindAll("p.error").Should().BeEmpty();
+        cut.FindAll("li.camp-enc-row").Should().ContainSingle();
+    }
+
     [Fact]
     public async Task Campaign_list_for_a_player_shows_nothing_and_a_refusal_is_a_message()
     {
