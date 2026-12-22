@@ -71,8 +71,10 @@ internal sealed class MulticlassToolsChoice : ILevelChoice
         var picks = ctx.Multiclassing()?.ToolPicks ?? [];
         var count = picks.Sum(p => p.Count);
         if (count <= 0) return Task.FromResult(ChoiceOffer.None);
+        var held = ctx.Sheet.ToolProficiencies.Concat(ctx.Sheet.Origin?.Tools ?? []).Distinct(StringComparer.OrdinalIgnoreCase);
         var choice = new StepChoice(Key, OpenChoiceKind.ClassSpecific,
-            $"Choose {count} {string.Join(" / ", picks.Select(p => p.Kind))} (multiclassing into {ctx.Class.Name})", count, [], true);
+            $"Choose {count} {string.Join(" / ", picks.Select(p => p.Kind))} (multiclassing into {ctx.Class.Name})", count, [], true,
+            [.. held]);
         return Task.FromResult(new ChoiceOffer(choice, []));
     }
 

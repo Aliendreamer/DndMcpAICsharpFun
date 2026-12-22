@@ -29,7 +29,7 @@ internal sealed class WeaponMasteryChoice(IEquipmentCatalog? equipment, ILogger?
             : WeaponMasteryOptions.KindsIn(WeaponMasteryOptions.FeatureText(ctx.Class.Fields.Entries, Feature)) ?? 1;
         // A catalog that is down must not block the level: with no list the pick is typed.
         var choice = new StepChoice(
-            Key, OpenChoiceKind.ClassSpecific, Feature, Math.Max(1, kinds), weapons, weapons.Count == 0);
+            Key, OpenChoiceKind.ClassSpecific, Feature, Math.Max(1, kinds), weapons, weapons.Count == 0, [.. Known(ctx.Sheet)]);
         return new ChoiceOffer(choice, []);
     }
 

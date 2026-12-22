@@ -23,10 +23,11 @@ public sealed class LevelChoiceContractTests
     /// <param name="Hero">The hero before the level.</param>
     /// <param name="OnSheet">True when the pick is on the sheet.</param>
     /// <param name="Subclass">The subclass picked in this step, for a kind the subclass decides.</param>
-    /// <param name="HasTaken">The hero already has one of the offered options.</param>
+    /// <param name="HasTaken">The hero already has something this choice could give.</param>
+    /// <param name="ListsTaken">What the hero has stays among the options, shown as taken.</param>
     private sealed record Case(
         DndVersion Edition, string Class, Func<CharacterSheet> Hero, Func<CharacterSheet, string, bool> OnSheet,
-        string? Subclass = null, bool HasTaken = true);
+        string? Subclass = null, bool HasTaken = true, bool ListsTaken = true);
 
     private static bool Feature(CharacterSheet s, string name) => s.Features.Any(f => f.Name == name);
 
@@ -39,8 +40,8 @@ public sealed class LevelChoiceContractTests
             (s, p) => s.SkillProficiencies.Contains(p)),
         ["multiclassSkills"] = new(DndVersion.Edition2014, "Bard", () => Held("Fighter", "", 1, s => s.SkillProficiencies = ["Stealth", "Insight"]),
             (s, p) => s.SkillProficiencies.Contains(p)),
-        ["multiclassTools"] = new(DndVersion.Edition2014, "Bard", () => Held("Fighter", "", 1),
-            (s, p) => s.ToolProficiencies.Contains(p), HasTaken: false),
+        ["multiclassTools"] = new(DndVersion.Edition2014, "Bard", () => Held("Fighter", "", 1, s => s.ToolProficiencies = ["Lute"]),
+            (s, p) => s.ToolProficiencies.Contains(p), ListsTaken: false),
         ["maneuvers"] = Named(DndVersion.Edition2014, "Fighter", () => Held("Fighter", "", 2, With("Parry")), "Battle Master"),
         ["fightingStyle"] = Named(DndVersion.Edition2014, "Paladin", () => Held("Paladin", "", 1, With("Defense"))),
         ["subclass"] = new(DndVersion.Edition2014, "Fighter", () => Held("Fighter", "", 2),
@@ -57,8 +58,8 @@ public sealed class LevelChoiceContractTests
             }),
             (s, p) => Feature(s, $"Expertise: {p}")),
         ["invocations"] = Named(DndVersion.Edition2014, "Warlock", () => Held("Warlock", "", 1, With("Agonizing Blast"))),
-        ["weaponMastery"] = new(DndVersion.Edition2024, "Fighter", () => Newcomer(),
-            (s, p) => Feature(s, $"Weapon Mastery: {p}"), HasTaken: false),
+        ["weaponMastery"] = new(DndVersion.Edition2024, "Fighter", () => Held("Wizard", "", 1, With("Weapon Mastery: Longsword")),
+            (s, p) => Feature(s, $"Weapon Mastery: {p}"), ListsTaken: false),
         ["cantrips"] = new(DndVersion.Edition2014, "Wizard", () => Held("Fighter", "", 1, s => s.SpellsKnown = ["Cantrip 1"]),
             (s, p) => s.SpellsKnown.Contains(p)),
         ["spells"] = new(DndVersion.Edition2014, "Wizard", () => Held("Fighter", "", 1, s => s.SpellsKnown = ["Spell 1"]),
@@ -165,7 +166,7 @@ public sealed class LevelChoiceContractTests
 
         if (!c.HasTaken) return;
         var offered = choice.Options.Select(o => o.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var taken = (choice.Taken ?? []).FirstOrDefault(offered.Contains);
+        var taken = (choice.Taken ?? []).FirstOrDefault(t => !c.ListsTaken || offered.Contains(t));
         taken.Should().NotBeNull($"{key}: what the hero has must be shown as taken");
         await RefusedAsync(string.Join(",", picks.Skip(1).Prepend(taken!)), "already on the hero", $"*{taken}*");
 
