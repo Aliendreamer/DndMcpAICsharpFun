@@ -25,6 +25,7 @@ using DndMcpAICsharpFun.Tests.TestDoubles;
 using Microsoft.AspNetCore.Components;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 using NSubstitute;
 
@@ -43,6 +44,19 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
     private readonly ISpellInfoService _spells = Substitute.For<ISpellInfoService>();
     private readonly IEntityRetrievalService _retrieval = Substitute.For<IEntityRetrievalService>(); // the build review
     private GatedDbFactory _db = null!; // the page's hero reads and writes
+    private readonly SourceLog _sourceLog = new();
+
+    private sealed class SourceLog : ILogger<HeroPageSource>
+    {
+        public List<(LogLevel Level, Exception? Error, string Text)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, exception, formatter(state, exception)));
+    }
 
     public async ValueTask InitializeAsync()
     {
@@ -100,6 +114,8 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(new HeroSpellLoadoutRepository(db, TimeProvider.System, new RecordingAnnouncer()));
         _ctx.Services.AddSingleton(pg.Session);
         _ctx.Services.AddSingleton(new HeroSummaryService(new PopularBuildRepository(db), data));
+        _ctx.Services.AddScoped<IHeroPageSource, HeroPageSource>();
+        _ctx.Services.AddSingleton<ILogger<HeroPageSource>>(_sourceLog);
         var query = edit ? "?edit=true" : "";
         _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"/campaigns/{campaign}/heroes/{hero}{query}");
         return _ctx.Render<HeroDetail>(p => p.Add(c => c.CampaignId, campaign).Add(c => c.HeroId, hero));
@@ -321,6 +337,8 @@ public sealed class HeroPageTests(PostgresFixture pg) : IAsyncLifetime
         cut.WaitForAssertion(() => cut.Find(".sheet-columns").TextContent.Should().Contain("Sneak Attack"), Wait);
         broken.Calls.Should().Be(1, "the links were asked for and the read failed");
         cut.FindAll(".bastion-link").Should().BeEmpty();
+        _sourceLog.Entries.Should().ContainSingle(e => e.Level == LogLevel.Warning && e.Error != null)
+            .Which.Text.Should().Contain($"hero {hero}");
     }
 
     [Fact]

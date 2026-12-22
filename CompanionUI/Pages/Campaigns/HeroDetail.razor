@@ -14,10 +14,7 @@
 @implements IDisposable
 @inject ILogger<HeroDetail> Log
 @inject HeroRepository HeroRepo
-@inject CampaignRepository CampaignRepo
-@inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
-@inject DndMcpAICsharpFun.Features.Campaigns.Members.CampaignMemberService MemberSvc
-@inject DndMcpAICsharpFun.Features.Bastions.BastionService BastionSvc
+@inject IHeroPageSource Source
 @inject NavigationManager Nav
 @inject DndMcpAICsharpFun.Features.PopularBuilds.BuildFollowService BuildFollow
 @inject DndMcpAICsharpFun.Features.LevelUp.IClassDataSource ClassData
@@ -28,25 +25,25 @@
 @inject DndMcpAICsharpFun.Features.LevelUp.ILanguageCatalog LanguageCat
 @inject DndMcpAICsharpFun.Features.CharacterAdvice.BuildCritiqueService CritiqueSvc
 
-<PageTitle>@(_hero?.Name ?? "Hero")</PageTitle>
+<PageTitle>@(_model?.Hero?.Name ?? "Hero")</PageTitle>
 <LookOnlyBar Message="@LookOnlyMessage" OnDismiss="() => LookOnlyMessage = null" />
 
-<LiveUpdates CampaignId="_hero?.CampaignId" OnChanged="OnLiveAsync" />
+<LiveUpdates CampaignId="_model?.Hero?.CampaignId" OnChanged="OnLiveAsync" />
 
-@if (_notFound)
+@if (_model?.NotFound == true)
 {
     <div class="hero-detail">
         <Breadcrumbs Items="@([("Heroes", "/heroes"), ("Not found", null)])" />
         <p>Hero not found</p>
     </div>
 }
-else if (_hero is null)
+else if (_model?.Hero is null)
 {
     <p>Loading...</p>
 }
 else
 {
-    var sheet = _editMode ? _editSheet : (_viewingSnapshot?.Sheet ?? _hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
+    var sheet = _editMode ? _editSheet : (_viewingSnapshot?.Sheet ?? _model.Hero.LatestSnapshot?.Sheet ?? new CharacterSheet());
     var readOnly = !_editMode;
     <div class="hero-detail">
         <Breadcrumbs Items="Crumbs()" />
@@ -60,13 +57,13 @@ else
         }
 
         <div class="page-head">
-            <h1>@_hero.Name</h1>
+            <h1>@_model.Hero.Name</h1>
         </div>
-        <p class="muted hero-subline">@HeroSummary.ClassLine(_hero.LatestSnapshot?.Sheet) · @(_hero.CampaignId is null ? $"Practice · {(_edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014")}" : _campaignName)</p>
-        @if (_buildStatus is not null || (_hero.LatestSnapshot?.Sheet.Classes.Sum(c => c.Level) ?? 0) > 0)
+        <p class="muted hero-subline">@HeroSummary.ClassLine(_model.Hero.LatestSnapshot?.Sheet) · @(_model.Hero.CampaignId is null ? $"Practice · {(_model.Edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014")}" : _model.CampaignName)</p>
+        @if (_model.BuildStatus is not null || (_model.Hero.LatestSnapshot?.Sheet.Classes.Sum(c => c.Level) ?? 0) > 0)
         {
             <div class="muted hero-subline hero-build">
-                @if (_buildStatus is { } bs)
+                @if (_model.BuildStatus is { } bs)
                 {
                     <span>@DndMcpAICsharpFun.Features.PopularBuilds.BuildMarker.Text(bs)</span>
                     @if (OwnerButtons)
@@ -79,7 +76,7 @@ else
                 }
                 else if (_linkingBuild)
                 {
-                    <BuildLinkPanel HeroId="HeroId" UserId="_userId" Edition="_edition"
+                    <BuildLinkPanel HeroId="HeroId" UserId="_userId" Edition="_model.Edition"
                                     OnLinked="OnBuildLinkedAsync" OnCancel="() => _linkingBuild = false" />
                 }
                 else
@@ -92,10 +89,10 @@ else
                 }
             </div>
         }
-        @if (_bastionLinks.Count > 0)
+        @if (_model.Bastions.Count > 0)
         {
             <p class="muted hero-subline">
-                @foreach (var b in _bastionLinks)
+                @foreach (var b in _model.Bastions)
                 {
                     <a href="/bastions/@b.Id" class="bastion-link" @key="b.Id">Bastion: @b.Name →</a>
                 }
@@ -112,36 +109,36 @@ else
                     <button type="button" @onclick="CancelEdit">Cancel</button>
                 }
             }
-            else if (_canEdit)
+            else if (_model.CanEdit)
             {
                 <button type="button" disabled="@_enteringEdit" @onclick="OpenEdit">@(_enteringEdit ? "Loading…" : "Edit")</button>
                 @if (OwnerButtons && !_confirmDelete)
                 {
                     <button type="button" class="btn btn--danger" disabled="@_busy" @onclick="StartDelete">Delete hero</button>
                 }
-                @if (OwnerButtons && _hero.CampaignId is null)
+                @if (OwnerButtons && _model.Hero.CampaignId is null)
                 {
                     <div class="hero-move">
-                        @if (_picker.Targets.Count == 0)
+                        @if (_model.Picker.Targets.Count == 0)
                         {
-                            <span class="muted">No @(_edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014") campaign to move this hero into yet.</span>
+                            <span class="muted">No @(_model.Edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024 ? "2024" : "2014") campaign to move this hero into yet.</span>
                         }
                         else
                         {
                             <label>Move to campaign
-                                <select value="@_picker.SelectedId" disabled="@_busy" @onchange="e => _picker.SelectedId = long.TryParse(e.Value?.ToString(), out var t) ? t : 0">
+                                <select value="@_model.Picker.SelectedId" disabled="@_busy" @onchange="e => _model.Picker.SelectedId = long.TryParse(e.Value?.ToString(), out var t) ? t : 0">
                                     <option value="0">Choose…</option>
-                                    @foreach (var c in _picker.Targets)
+                                    @foreach (var c in _model.Picker.Targets)
                                     {
                                         <option value="@c.Id">@c.Name</option>
                                     }
                                 </select>
                             </label>
-                            <button type="button" class="btn btn--ghost" disabled="@(_busy || _picker.SelectedId == 0)" @onclick="MoveAsync">Move to campaign</button>
+                            <button type="button" class="btn btn--ghost" disabled="@(_busy || _model.Picker.SelectedId == 0)" @onclick="MoveAsync">Move to campaign</button>
                         }
-                        @if (_picker.Notice is not null)
+                        @if (_model.Picker.Notice is not null)
                         {
-                            <p class="error" role="alert">@_picker.Notice</p>
+                            <p class="error" role="alert">@_model.Picker.Notice</p>
                         }
                     </div>
                 }
@@ -172,7 +169,7 @@ else
         @if (_confirmDelete)
         {
             <div class="hero-delete-confirm">
-                <p>Delete @_hero.Name and all its saved levels? This can't be undone.</p>
+                <p>Delete @_model.Hero.Name and all its saved levels? This can't be undone.</p>
                 @if (_deleteError is not null)
                 {
                     <p class="error" role="alert">@_deleteError</p>
@@ -186,7 +183,7 @@ else
 
         @if (!_editMode)
         {
-            <PageTabs Tabs="Tabs" Active="@_tab" ActiveChanged="OnTabChangedAsync" />
+            <PageTabs Tabs="_model.Tabs" Active="@_tab" ActiveChanged="OnTabChangedAsync" />
         }
 
         @if (_editMode || _tab == "Sheet")
@@ -249,7 +246,7 @@ else
                                 var idx = i;
                                 <div class="class-edit-row">
                                     <select aria-label="@($"Class {idx + 1}")" @bind="_editSheet.Classes[idx].Class">
-                                        @foreach (var cls in MulticlassRules.KnownClassesFor(_edition))
+                                        @foreach (var cls in MulticlassRules.KnownClassesFor(_model.Edition))
                                         {
                                             <option value="@cls">@cls</option>
                                         }
@@ -460,7 +457,7 @@ else
                         {
                             <p><b>Spells</b></p>
                             <SpellChips Spells="sheet.SpellsKnown" Prepared="_prepared" ReadOnly="true" OnOpen="OpenSpellAsync" />
-                            <SpellLoadoutsPanel @ref="_loadoutsPanel" HeroId="_hero!.Id" Known="HeroPageRules.LoadoutKnownSpells(_hero.LatestSnapshot?.Sheet)" CanWrite="HeroPageRules.CanWriteLoadouts(OwnerButtons, _viewingSnapshot is not null)"
+                            <SpellLoadoutsPanel @ref="_loadoutsPanel" HeroId="_model.Hero!.Id" Known="HeroPageRules.LoadoutKnownSpells(_model.Hero.LatestSnapshot?.Sheet)" CanWrite="HeroPageRules.CanWriteLoadouts(OwnerButtons, _viewingSnapshot is not null)"
                                                 OnActiveChanged="spells => _prepared = spells"
                                                 OnLookOnly="() => LookOnlyMessage = DndMcpAICsharpFun.Infrastructure.Persistence.DbSession.LookOnlyException.Text" />
                         }
@@ -567,7 +564,7 @@ else
             <div class="sheet-col">
             @* Equipment *@
             <div class="sheet-section">
-                <h3>Equipment @if (AttunedCount(readOnly ? sheet : _editSheet) > 0 || !readOnly) { <span class="attune-count">Attuned @AttunedCount(readOnly ? sheet : _editSheet) / @((readOnly ? sheet : _editSheet).AttunementLimit(_edition))</span> }</h3>
+                <h3>Equipment @if (AttunedCount(readOnly ? sheet : _editSheet) > 0 || !readOnly) { <span class="attune-count">Attuned @AttunedCount(readOnly ? sheet : _editSheet) / @((readOnly ? sheet : _editSheet).AttunementLimit(_model.Edition))</span> }</h3>
                 @if (readOnly)
                 {
                     @if (sheet.Equipment.Count == 0)
@@ -593,22 +590,22 @@ else
             </div>
 
         }
-        else if (_tab == "Level up" && _hero.LatestSnapshot is not null)
+        else if (_tab == "Level up" && _model.Hero.LatestSnapshot is not null)
         {
-            <LevelUpWizard @ref="_wizard" HeroId="HeroId" UserId="_userId" Sheet="_hero.LatestSnapshot.Sheet" Edition="_edition"
-                               SnapshotId="_hero.LatestSnapshot.Id" HeroName="@_hero.Name"
+            <LevelUpWizard @ref="_wizard" HeroId="HeroId" UserId="_userId" Sheet="_model.Hero.LatestSnapshot.Sheet" Edition="_model.Edition"
+                               SnapshotId="_model.Hero.LatestSnapshot.Id" HeroName="@_model.Hero.Name"
                                OnLevelTaken="OnLevelTakenAsync">
                 <Footer>
-                    <a class="btn btn--ghost" href="@($"/?prompt={Uri.EscapeDataString($"Plan my level-up for hero snapshot {_hero!.LatestSnapshot!.Id} ({_hero.Name}). Recommend a pick and explain why.")}")">Ask the assistant to recommend →</a>
+                    <a class="btn btn--ghost" href="@($"/?prompt={Uri.EscapeDataString($"Plan my level-up for hero snapshot {_model.Hero!.LatestSnapshot!.Id} ({_model.Hero.Name}). Recommend a pick and explain why.")}")">Ask the assistant to recommend →</a>
                 </Footer>
             </LevelUpWizard>
         }
-        else if (_tab == "Summary" && _hero.LatestSnapshot is not null)
+        else if (_tab == "Summary" && _model.Hero.LatestSnapshot is not null)
         {
-            <HeroSummaryPanel Sheet="_hero.LatestSnapshot.Sheet" Edition="_edition"
-                              SnapshotId="_hero.LatestSnapshot.Id" HeroName="@_hero.Name">
+            <HeroSummaryPanel Sheet="_model.Hero.LatestSnapshot.Sheet" Edition="_model.Edition"
+                              SnapshotId="_model.Hero.LatestSnapshot.Id" HeroName="@_model.Hero.Name">
                 <Review>
-                    @if (_canSeeSheets)
+                    @if (_model.CanSeeSheets)
                     {
                     <section class="sheet-section critique-section">
                         <h3>Build review</h3>
@@ -629,7 +626,7 @@ else
                     @if (_critique is not null)
                     {
                         <a class="btn btn--ghost"
-                           href="@($"/?prompt={Uri.EscapeDataString($"Critique my build for hero snapshot {_hero!.LatestSnapshot!.Id} ({_hero.Name}).")}")">
+                           href="@($"/?prompt={Uri.EscapeDataString($"Critique my build for hero snapshot {_model.Hero!.LatestSnapshot!.Id} ({_model.Hero.Name}).")}")">
                             Ask the assistant to critique →
                         </a>
                     }
@@ -661,11 +658,11 @@ else
             <div class="tab-grid">
             <div class="sheet-section history-section">
                 <h3>Progression history</h3>
-                <p class="muted">Every saved level and session.@(_canSeeSheets ? " Pick one to view the sheet as it was." : "")</p>
+                <p class="muted">Every saved level and session.@(_model.CanSeeSheets ? " Pick one to view the sheet as it was." : "")</p>
                 <div class="history-list">
-                @foreach (var snap in _snapshots)
+                @foreach (var snap in _model.Snapshots)
                 {
-                    if (_canSeeSheets)
+                    if (_model.CanSeeSheets)
                     {
                         <button type="button" @key="snap.Id" class="history-item @(_viewingSnapshot?.Id == snap.Id ? "active" : "")"
                                 @onclick="() => ViewSnapshotAsync(snap.Id)">
@@ -678,7 +675,7 @@ else
                     }
                 }
                 </div>
-                @if (_snapshots.Count == 0)
+                @if (_model.Snapshots.Count == 0)
                 {
                     <p class="muted">No snapshots yet.</p>
                 }
@@ -695,40 +692,25 @@ else
 
 @code {
     // The campaign's edition drives the editor's class list, multiclass prerequisites and proficiencies.
-    private DndMcpAICsharpFun.Domain.DndVersion _edition = DndMcpAICsharpFun.Domain.DndVersion.Edition2014;
 
     // Route value only; 0 on /heroes/{HeroId}. The hero's own CampaignId decides what the page shows.
     [Parameter] public long CampaignId { get; set; }
     [Parameter] public long HeroId { get; set; }
 
-    private long _loadedHeroId = -1;
-    private bool _notFound;
     private bool _busy;
     private bool _confirmDelete;
     private string? _deleteError;
     private string? _buildLinkError;
-    private HeroMovePicker _picker = null!;
-    private DndMcpAICsharpFun.Features.PopularBuilds.HeroBuildStatus? _buildStatus;
     private bool _linkingBuild;
-    // False for a Viewer, in an archived campaign, or for another member's hero: the page reads only.
-    private bool _canEdit;
-    // Old sheets and the build review open only for the hero's owner and the campaign's Owner and Co-DMs.
-    private bool _canSeeSheets;
     private SpellLoadoutsPanel? _loadoutsPanel;
     private IReadOnlyList<string> _prepared = [];
-    private bool OwnerButtons => _hero is not null
-        && DndMcpAICsharpFun.CompanionUI.Pages.Campaigns.HeroPageRules.ShowOwnerOnlyButtons(_hero.UserId, _userId, _canEdit);
+    private bool OwnerButtons => _model.OwnerButtons;
 
-    private static readonly string[] _fullTabs = ["Sheet", "Summary", "Level up", "History"];
-    private static readonly string[] _readOnlyTabs = ["Sheet", "Summary", "History"];
-    private static readonly string[] _noSheetTabs = ["Sheet", "History"];
-    private string[] Tabs => _hero?.LatestSnapshot is null ? _noSheetTabs : _canEdit ? _fullTabs : _readOnlyTabs;
     private string _tab = "Sheet";
-    private string _campaignName = "";
 
-    private Hero? _hero;
+    // Created once the user is known; the markup reads it with ?. until then.
+    private HeroPageModel _model = null!;
     private long _userId;
-    private List<HeroSnapshotMeta> _snapshots = [];
     private HeroSnapshot? _viewingSnapshot;
     private BuildCritique? _critique;
     private string? _critiqueError;
@@ -755,7 +737,7 @@ else
         DndMcpAICsharpFun.Features.LevelUp.SpellInfo? info;
         try
         {
-            info = await SpellSvc.GetAsync(name, _edition, CancellationToken.None);
+            info = await SpellSvc.GetAsync(name, _model.Edition, CancellationToken.None);
         }
         catch (Exception)
         {
@@ -779,7 +761,7 @@ else
             if (level > 0 && sheet.SpellSlots[level - 1] <= 0) continue;
             var lists = await Task.WhenAll(classes.Select(c => ClassData.OptionsAsync(
                 level == 0 ? DndMcpAICsharpFun.Features.LevelUp.ChoiceListKind.Cantrip : DndMcpAICsharpFun.Features.LevelUp.ChoiceListKind.Spell,
-                c, level, _edition, CancellationToken.None)));
+                c, level, _model.Edition, CancellationToken.None)));
             var names = lists.SelectMany(l => l).Select(o => o.Name).Distinct(StringComparer.OrdinalIgnoreCase)
                 .Order(StringComparer.OrdinalIgnoreCase).ToList();
             if (names.Count > 0)
@@ -806,7 +788,7 @@ else
         "Armor" => _armorOptions,
         "Weapons" => _weaponOptions,
         "Tools" => _toolOptions,
-        "Languages" => LanguageCat.Names(_edition),
+        "Languages" => LanguageCat.Names(_model.Edition),
         _ => _skillOptions,
     };
 
@@ -817,11 +799,8 @@ else
     private IReadOnlyList<string> _toolOptions = [];
     private readonly IReadOnlyList<string> _skillOptions = DndMcpAICsharpFun.Features.LevelUp.RetrievalOriginData.AllSkills;
 
-    private List<DndMcpAICsharpFun.Features.Bastions.BastionLink> _bastionLinks = [];
-
     // ----- live updates ---------------------------------------------------------------------------------------------
 
-    private readonly LatestRead _heroReads = new();
     private readonly EditNoticeState _notice = new();
     private LevelUpWizard? _wizard;
     // The newest snapshot the edits started from; a newer one in the database is someone else's save.
@@ -844,66 +823,26 @@ else
     private bool NoticeVisible => _notice.Visible && (_editMode || _tab == "Level up");
     private string PracticeHref => $"/heroes/{HeroId}";
 
-    private sealed record HeroRead(
-        Hero Hero, DndMcpAICsharpFun.Domain.DndVersion Edition, List<HeroSnapshotMeta> Snapshots,
-        DndMcpAICsharpFun.Features.PopularBuilds.HeroBuildStatus? Status,
-        List<DndMcpAICsharpFun.Features.Bastions.BastionLink> Links, string? CampaignName);
-
-    // Everything the page shows about this hero, read again through the ownership check. Null: not found (or not visible).
-    private async Task<HeroRead?> ReadHeroAsync(long heroId)
-    {
-        var found = await HeroRepo.GetVisibleAsync(heroId, _userId);
-        if (found is null) return null;
-        var hero = found.Value.Hero;
-        var snapshots = await HeroRepo.GetVisibleSnapshotsAsync(heroId, _userId);
-        List<DndMcpAICsharpFun.Features.Bastions.BastionLink> links = [];
-        if (found.Value.Edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024)
-        {
-            try
-            {
-                links = await BastionSvc.ListForHeroAsync(heroId, _userId);
-            }
-            catch (Exception)
-            {
-                // The links are a convenience; the hero page works without them.
-            }
-        }
-        var status = await BuildFollow.StatusAsync(heroId, _userId);
-        string? campaignName = null;
-        if (hero.CampaignId is long campaignId)
-            campaignName = (await CampaignRepo.GetByIdAsync(campaignId, _userId))?.Name;
-        return new HeroRead(hero, found.Value.Edition, snapshots, status, links, campaignName);
-    }
-
-    // What is shown beside the sheet: build, links, history, campaign name. Safe while edits are open.
-    private void ApplySide(HeroRead read)
-    {
-        _buildStatus = read.Status;
-        _bastionLinks = read.Links;
-        _snapshots = read.Snapshots;
-        if (read.CampaignName is not null) _campaignName = read.CampaignName;
-    }
-
     private async Task OnLiveAsync(LiveChange change)
     {
-        if (_life.IgnoresLive || _hero is null || _notFound) return;
+        if (_life.IgnoresLive || _model.Hero is null || _model.NotFound) return;
         var heroId = HeroId;
         var plan = HeroPagePlan.For(change, heroId);
         HeroRead? prefetched = null;
         long prefetchTicket = 0;
-        if (plan.Access && _hero.CampaignId is long campaignId)
+        if (plan.Access && _model.Hero.CampaignId is long campaignId)
         {
-            var own = _hero.UserId == _userId;
-            var access = await Access.ForAsync(campaignId, _userId);
+            var own = _model.Hero.UserId == _userId;
+            var access = await _model.AccessAsync(campaignId);
             // An own hero is read before the access is applied: when it went back to practice (the owner lost the campaign or
             // became a Viewer) it is still theirs to edit. Read after the access, so a read that is older than the access
             // can only say "returned" too late, never too early.
             if (own)
             {
-                prefetchTicket = _heroReads.Begin();
-                prefetched = await ReadHeroAsync(heroId);
+                prefetchTicket = _model.BeginRead();
+                prefetched = await _model.ReadAsync(heroId);
             }
-            if (_loadedHeroId != heroId || _life.IgnoresLive || _hero is null) return;
+            if (!_model.Shows(heroId) || _life.IgnoresLive || _model.Hero is null) return;
             var returned = prefetched is not null && prefetched.Hero.CampaignId is null;
             var decision = HeroLiveAccess.Decide(access, change, own, returned, EditorOpen, PracticeHref);
             switch (decision.Action)
@@ -931,21 +870,15 @@ else
     private async Task BecomePracticeAsync()
     {
         _leftCampaign = true;
-        _hero = _hero! with { CampaignId = null };
-        _canEdit = true;
-        _campaignName = "";
         _confirmDelete = false;
-        _picker = new HeroMovePicker(new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc), _userId, _edition, Log);
-        var picker = _picker;
-        await SafeLive.TryAsync(() => picker.LoadAsync(CancellationToken.None), Log, "list campaigns to move the hero into");
+        await _model.BecomePracticeAsync();
     }
 
-    // The role or the campaign's state changed: what the page offers follows at once (an archived campaign hides every button).
+    // The role or the campaign's state changed: what the page offers follows at once.
     private void ApplyAccess(DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccessInfo access)
     {
-        _canEdit = HeroPageRules.CanEditHero(access, _hero!.UserId, _userId);
-        _canSeeSheets = _hero.UserId == _userId || access.CanRunSessionPrep;
-        if (!_canSeeSheets)
+        _model.ApplyRights(access);
+        if (!_model.CanSeeSheets)
         {
             _viewingSnapshot = null;
             _critique = null;
@@ -955,30 +888,30 @@ else
             _confirmDelete = false;
             _linkingBuild = false;
         }
-        if (!_canEdit && _editMode && _life.MayNavigate) Nav.NavigateTo(HeroPath, replace: true);
-        if (!Tabs.Contains(_tab)) _tab = "Sheet";
+        if (!_model.CanEdit && _editMode && _life.MayNavigate) Nav.NavigateTo(HeroPath, replace: true);
+        if (!_model.Tabs.Contains(_tab)) _tab = "Sheet";
     }
 
-    // The same hero again, without the reset LoadHeroAsync does for a new hero. Unsaved edits and the planner in progress are
+    // The same hero again, without the reset a new hero gets. Unsaved edits and the planner in progress are
     // never replaced: a newer version raises the notice instead.
     private async Task ReloadSameHeroAsync(HeroRead? prefetched = null, long prefetchTicket = 0)
     {
         var heroId = HeroId;
-        var ticket = prefetched is null ? _heroReads.Begin() : prefetchTicket;
-        var read = prefetched ?? await ReadHeroAsync(heroId);
-        if (_loadedHeroId != heroId || _life.IgnoresLive || !_heroReads.Accept(ticket)) return;
+        var ticket = prefetched is null ? _model.BeginRead() : prefetchTicket;
+        var read = prefetched ?? await _model.ReadAsync(heroId);
+        if (!_model.Shows(heroId) || _life.IgnoresLive || !_model.Accept(ticket)) return;
         if (read is null)
         {
-            _notFound = true;
+            _model.NotFound = true;
             _editMode = false;
             return;
         }
 
-        var held = _editMode ? _editBaseSnapshotId : _hero?.LatestSnapshot?.Id;
+        var held = _editMode ? _editBaseSnapshotId : _model.Hero?.LatestSnapshot?.Id;
         var newest = read.Hero.LatestSnapshot?.Id;
         var saving = _saving || (_tab == "Level up" && _wizard is { Locked: true });
         var action = EditNotice.Decide(EditorOpen, saving, EditNotice.Changed(newest, held));
-        ApplySide(read);
+        _model.ApplySide(read);
         switch (action)
         {
             case LiveEditAction.Notify:
@@ -992,9 +925,9 @@ else
                 // nothing is open (the editor and the planner start from the edition they were opened with).
                 if (HeroPageRules.TakesOutsideChange(_editMode, PlanningLevel, saving))
                 {
-                    if (_hero is null || _hero.Name != read.Hero.Name || _hero.CampaignId != read.Hero.CampaignId)
-                        _hero = read.Hero;
-                    _edition = read.Edition;
+                    if (_model.Hero is null || _model.Hero.Name != read.Hero.Name || _model.Hero.CampaignId != read.Hero.CampaignId)
+                        _model.Hero = read.Hero;
+                    _model.Edition = read.Edition;
                 }
                 break;
         }
@@ -1003,13 +936,13 @@ else
     // Takes the newest hero into the page: the sheet tabs, the summary and the planner start from it. The tab stays.
     private async Task ApplyHeroAsync(HeroRead read)
     {
-        _hero = read.Hero;
-        _edition = read.Edition;
+        _model.Hero = read.Hero;
+        _model.Edition = read.Edition;
         _critique = null;
         _critiqueError = null;
         _notice.Clear();
-        if (!Tabs.Contains(_tab)) _tab = "Sheet";
-        if (_tab == "Level up" && _wizard is not null && _hero.LatestSnapshot is { } latest && !_wizard.InProgress)
+        if (!_model.Tabs.Contains(_tab)) _tab = "Sheet";
+        if (_tab == "Level up" && _wizard is not null && _model.Hero.LatestSnapshot is { } latest && !_wizard.InProgress)
             await _wizard.RestartAsync(latest.Sheet);
     }
 
@@ -1032,18 +965,18 @@ else
     private async Task LoadNewVersionCoreAsync()
     {
         var heroId = HeroId;
-        var ticket = _heroReads.Begin();
-        var read = await ReadHeroAsync(heroId);
-        if (_loadedHeroId != heroId || !_heroReads.Accept(ticket)) return;
+        var ticket = _model.BeginRead();
+        var read = await _model.ReadAsync(heroId);
+        if (!_model.Shows(heroId) || !_model.Accept(ticket)) return;
         if (read is null)
         {
-            _notFound = true;
+            _model.NotFound = true;
             _editMode = false;
             return;
         }
-        ApplySide(read);
-        _hero = _leftCampaign ? read.Hero with { CampaignId = null } : read.Hero;
-        _edition = read.Edition;
+        _model.ApplySide(read);
+        _model.Hero = _leftCampaign ? read.Hero with { CampaignId = null } : read.Hero;
+        _model.Edition = read.Edition;
         _critique = null;
         _critiqueError = null;
         _notice.Clear();
@@ -1051,7 +984,7 @@ else
         {
             await EnterEdit();
         }
-        else if (_tab == "Level up" && _wizard is not null && _hero.LatestSnapshot is { } latest)
+        else if (_tab == "Level up" && _wizard is not null && _model.Hero.LatestSnapshot is { } latest)
         {
             await _wizard.RestartAsync(latest.Sheet);
         }
@@ -1082,6 +1015,7 @@ else
     {
         var state = await AuthState;
         _userId = long.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        _model = new HeroPageModel(Source, _userId, Log);
     }
 
     // The same component instance serves /heroes/1 then /heroes/2: everything is reset and the hero is loaded
@@ -1098,39 +1032,40 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        await LoadHeroAsync();
-        if (_hero is null || _notFound) return;
-        if (Edit && _canEdit && !_editMode) await EnterEdit();
+        if (!_model.Shows(HeroId))
+        {
+            ResetForNewHero();
+            var step = await _model.OpenAsync(HeroId, CancellationToken.None);
+            if (step is HeroPageStep.GoTo to && _life.MayNavigate) Nav.NavigateTo(to.Address, to.ForceLoad, to.Replace);
+        }
+        if (_model.Hero is null || _model.NotFound) return;
+        if (Edit && _model.CanEdit && !_editMode) await EnterEdit();
         else if (!Edit && _editMode) LeaveEdit();
     }
 
     private List<(string Label, string? Href)> Crumbs()
     {
         var items = new List<(string Label, string? Href)>();
-        if (_hero?.CampaignId is long campaignId)
+        if (_model.Hero?.CampaignId is long campaignId)
         {
             items.Add(("Campaigns", "/campaigns"));
-            items.Add((_campaignName, $"/campaigns/{campaignId}"));
+            items.Add((_model.CampaignName, $"/campaigns/{campaignId}"));
         }
         else
         {
             items.Add(("Heroes", "/heroes"));
         }
-        items.Add((_hero?.Name ?? "Hero", HeroPath));
+        items.Add((_model.Hero?.Name ?? "Hero", HeroPath));
         if (_editMode) items.Add(("Edit", null));
         return items;
     }
 
     private void OpenEdit() => Nav.NavigateTo(Nav.GetUriWithQueryParameter("edit", true));
 
-    private async Task LoadHeroAsync()
+    // A new hero id on the same component: what the page holds for the hero before it is dropped.
+    private void ResetForNewHero()
     {
-        if (_loadedHeroId == HeroId) return;
-        _loadedHeroId = HeroId;
-        _heroReads.Supersede(); // a live read of the hero shown before this one is stale
-        _hero = null;
         _prepared = [];
-        _notFound = false;
         _life.StopLeaving();
         _leftCampaign = false;
         _liveError = null;
@@ -1140,102 +1075,22 @@ else
         _editMode = false;
         _showSavePrompt = false;
         _viewingSnapshot = null;
-        _snapshots = [];
         _critique = null;
         _critiqueError = null;
         _confirmDelete = false;
         _deleteError = null;
-        _picker = new HeroMovePicker(new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc), _userId, _edition, Log);
-        _canEdit = false;
-        _buildStatus = null;
         _linkingBuild = false;
         _tab = "Sheet";
-
-        // After every await a hop to another hero means this load is stale: its results are dropped.
-        var heroId = HeroId;
-        var found = await HeroRepo.GetVisibleAsync(heroId, _userId);
-        if (_loadedHeroId != heroId) return;
-        if (found is null)
-        {
-            _notFound = true;
-            return;
-        }
-        var hero = found.Value.Hero;
-        var edition = found.Value.Edition;
-
-        string campaignName = _campaignName;
-        var canEdit = true;
-        var canSeeSheets = hero.UserId == _userId;
-        var picker = new HeroMovePicker(new CampaignDetailSource(CampaignRepo, HeroRepo, MemberSvc), _userId, edition, Log);
-        if (hero.CampaignId is long heroCampaignId)
-        {
-            var campaign = await CampaignRepo.GetByIdAsync(heroCampaignId, _userId);
-            if (_loadedHeroId != heroId) return;
-            if (campaign is null)
-            {
-                Nav.NavigateTo("/campaigns");
-                return;
-            }
-            campaignName = campaign.Name;
-            var access = await Access.ForAsync(heroCampaignId, _userId);
-            if (_loadedHeroId != heroId) return;
-            var owner = hero.UserId == _userId
-                ? DndMcpAICsharpFun.Features.Campaigns.Access.RowOwner.Self
-                : hero.UserId == access?.OwnerUserId
-                    ? DndMcpAICsharpFun.Features.Campaigns.Access.RowOwner.CampaignOwner
-                    : DndMcpAICsharpFun.Features.Campaigns.Access.RowOwner.OtherMember;
-            canEdit = access?.CanEdit(DndMcpAICsharpFun.Features.Campaigns.Access.CampaignTable.Heroes, owner) ?? false;
-            canSeeSheets |= access?.CanRunSessionPrep == true;
-        }
-        else
-        {
-            try
-            {
-                await picker.LoadAsync(CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                Log.LogWarning(ex, "Hero page: listing campaigns to move hero {HeroId} into failed", heroId);
-            }
-            if (_loadedHeroId != heroId) return;
-        }
-
-        var snapshots = await HeroRepo.GetVisibleSnapshotsAsync(heroId, _userId);
-        if (_loadedHeroId != heroId) return;
-        List<DndMcpAICsharpFun.Features.Bastions.BastionLink> bastionLinks = [];
-        if (edition == DndMcpAICsharpFun.Domain.DndVersion.Edition2024)
-        {
-            try
-            {
-                bastionLinks = await BastionSvc.ListForHeroAsync(heroId, _userId);
-            }
-            catch (Exception)
-            {
-                // The links are a convenience; the hero page works without them.
-            }
-            if (_loadedHeroId != heroId) return;
-        }
-        var buildStatus = await BuildFollow.StatusAsync(heroId, _userId);
-        if (_loadedHeroId != heroId) return;
-        _buildStatus = buildStatus;
-        _bastionLinks = bastionLinks;
-        _hero = hero;
-        _edition = edition;
-        _campaignName = campaignName;
-        _picker = picker;
-        _canEdit = canEdit;
-        _canSeeSheets = canSeeSheets;
-        _snapshots = snapshots;
     }
 
     private async Task MoveAsync()
     {
-        if (_busy || _picker.SelectedId == 0) return;
+        if (_busy || _model.Picker.SelectedId == 0) return;
         _busy = true;
         try
         {
-            var target = _picker.SelectedId;
-            if (await _picker.MoveAsync(HeroId, CancellationToken.None))
+            var target = _model.Picker.SelectedId;
+            if (await _model.Picker.MoveAsync(HeroId, CancellationToken.None))
             {
                 _life.BeginLeaving();
                 Nav.NavigateTo($"/campaigns/{target}/heroes/{HeroId}", forceLoad: true);
@@ -1266,7 +1121,7 @@ else
         _deleteError = null;
         try
         {
-            var campaignId = _hero!.CampaignId;
+            var campaignId = _model.Hero!.CampaignId;
             await HeroRepo.DeleteAsync(HeroId, _userId);
             _life.BeginLeaving();
             Nav.NavigateTo(campaignId is long cid ? $"/campaigns/{cid}" : "/heroes");
@@ -1296,7 +1151,7 @@ else
         try
         {
             _rules = await MulticlassRules.LoadAsync(
-                ClassData, MulticlassRules.KnownClassesFor(_edition), _edition, CancellationToken.None);
+                ClassData, MulticlassRules.KnownClassesFor(_model.Edition), _model.Edition, CancellationToken.None);
         }
         catch (Exception)
         {
@@ -1306,8 +1161,8 @@ else
         {
             _enteringEdit = false;
         }
-        var src = _hero!.LatestSnapshot?.Sheet ?? new CharacterSheet();
-        var baseSnapshotId = _hero.LatestSnapshot?.Id;
+        var src = _model.Hero!.LatestSnapshot?.Sheet ?? new CharacterSheet();
+        var baseSnapshotId = _model.Hero.LatestSnapshot?.Id;
         _editSheet = JsonSerializer.Deserialize<CharacterSheet>(JsonSerializer.Serialize(src))!;
         _editSheet.WornArmor ??= new();
         if (BasicsManaged) _editSheet.WornArmor.MagicBonus = 0; // read from the +N items instead
@@ -1322,7 +1177,7 @@ else
         }
         try
         {
-            _catalog = await EquipmentCat.GetAsync(_edition, CancellationToken.None);
+            _catalog = await EquipmentCat.GetAsync(_model.Edition, CancellationToken.None);
         }
         catch (Exception)
         {
@@ -1334,7 +1189,7 @@ else
         _editBaseSnapshotId = baseSnapshotId;
         // A snapshot saved while the editor was opening (the page took it, or a notice was raised for it) is newer than
         // the copy: the notice says so, and saving without loading it is the user's choice.
-        var newerMeanwhile = EditNotice.NewerAfterOpen(baseSnapshotId, _hero.LatestSnapshot?.Id, _notice.Newest);
+        var newerMeanwhile = EditNotice.NewerAfterOpen(baseSnapshotId, _model.Hero.LatestSnapshot?.Id, _notice.Newest);
         _notice.Clear();
         if (newerMeanwhile is { } newer) _notice.Raise(newer);
         _editMode = true;
@@ -1380,7 +1235,7 @@ else
         if (!Managed || _editSheet.Derived?.Breakdowns is { Count: > 0 }) return;
         try
         {
-            var replayed = (await LevelEngine.ReplayAsync(_editSheet, _edition, CancellationToken.None)).Sheet;
+            var replayed = (await LevelEngine.ReplayAsync(_editSheet, _model.Edition, CancellationToken.None)).Sheet;
             if (replayed.MaxHitPoints != _editSheet.MaxHitPoints || replayed.Strength != _editSheet.Strength
                 || replayed.Dexterity != _editSheet.Dexterity || replayed.Constitution != _editSheet.Constitution
                 || replayed.Intelligence != _editSheet.Intelligence || replayed.Wisdom != _editSheet.Wisdom
@@ -1411,7 +1266,7 @@ else
             _editSheet.AttunedItems.RemoveAll(a => string.Equals(a.Trim(), item.Trim(), StringComparison.OrdinalIgnoreCase));
             return;
         }
-        var error = await LevelEngine.AttuneErrorAsync(_editSheet, item, _edition, CancellationToken.None);
+        var error = await LevelEngine.AttuneErrorAsync(_editSheet, item, _model.Edition, CancellationToken.None);
         if (error is not null) _attuneError = error;
         else _editSheet.AttunedItems.Add(item.Trim());
     }
@@ -1433,7 +1288,7 @@ else
     private void HideSavePrompt() => _showSavePrompt = false;
     private void AddFeature() => _editSheet.Features.Add(new CharacterFeature());
     private void AddClass() =>
-        _editSheet.Classes.Add(new ClassLevel { Class = MulticlassRules.KnownClassesFor(_edition)[0], Level = 1 });
+        _editSheet.Classes.Add(new ClassLevel { Class = MulticlassRules.KnownClassesFor(_model.Edition)[0], Level = 1 });
     private void RemoveClass(int index) => _editSheet.Classes.RemoveAt(index);
     private void ClearSnapshot() => _viewingSnapshot = null;
 
@@ -1442,13 +1297,13 @@ else
         if (_saving) return; // a second click while the first save runs
         // Languages are the book's: one added in this edit must be on the edition's list.
         if (DndMcpAICsharpFun.Features.LevelUp.LanguageEdits.FirstRefused(
-                LanguageCat, _edition, _hero?.LatestSnapshot?.Sheet.Languages, _editSheet.Languages) is { } notBook)
+                LanguageCat, _model.Edition, _model.Hero?.LatestSnapshot?.Sheet.Languages, _editSheet.Languages) is { } notBook)
         {
             _saveError = $"{notBook} is not a book language; pick languages from the list.";
             return;
         }
         // Classes, subclasses and levels of a hero with a level history are the history itself: kept as saved.
-        DndMcpAICsharpFun.Features.LevelUp.HandEditSync.LockClasses(_editSheet, _hero?.LatestSnapshot?.Sheet);
+        DndMcpAICsharpFun.Features.LevelUp.HandEditSync.LockClasses(_editSheet, _model.Hero?.LatestSnapshot?.Sheet);
         // An engine-managed hero's magic bonus comes from the +N items, never from the typed field.
         if (BasicsManaged) { _editSheet.WornArmor.MagicBonus = 0; _editSheet.ArmorClass = CurrentAc; }
 
@@ -1457,17 +1312,17 @@ else
         {
             // A practice hero: equipment and attunement changed here, so every worked-out value (magic item bonuses
             // included) is recomputed before the snapshot is saved.
-            if (BasicsManaged) _editSheet = await LevelSvc.RecomputeAsync(_editSheet, _edition, CancellationToken.None);
+            if (BasicsManaged) _editSheet = await LevelSvc.RecomputeAsync(_editSheet, _model.Edition, CancellationToken.None);
             await HeroRepo.SaveSnapshotAsync(_userId, HeroId, _sessionNumber, _sessionLabel.Trim(), _editSheet);
-            var ticket = _heroReads.Begin();
+            var ticket = _model.BeginRead();
             var saved = (await HeroRepo.GetVisibleAsync(HeroId, _userId))?.Hero;
-            if (saved is not null && _heroReads.Accept(ticket)) _hero = saved;
-            _snapshots = await HeroRepo.GetVisibleSnapshotsAsync(HeroId, _userId);
+            if (saved is not null && _model.Accept(ticket)) _model.Hero = saved;
+            _model.Snapshots = await HeroRepo.GetVisibleSnapshotsAsync(HeroId, _userId);
             // Where to go depends on whether the hero left its campaign; leaving the editor clears that, so ask first.
             var target = HeroPath;
             LeaveEdit();
             // The edits are now this version: the echo of this very save finds nothing newer.
-            _editBaseSnapshotId = _hero?.LatestSnapshot?.Id;
+            _editBaseSnapshotId = _model.Hero?.LatestSnapshot?.Id;
             _sessionLabel = "";
             // the saved sheet is new, so an earlier critique no longer describes it
             _critique = null;
@@ -1512,14 +1367,14 @@ else
     private async Task OnLevelTakenAsync()
     {
         var heroId = HeroId;
-        var ticket = _heroReads.Begin();
+        var ticket = _model.BeginRead();
         var found = await HeroRepo.GetVisibleAsync(heroId, _userId);
         var snapshots = await HeroRepo.GetVisibleSnapshotsAsync(heroId, _userId);
         var buildStatus = await BuildFollow.StatusAsync(heroId, _userId);
-        if (_loadedHeroId != heroId || found is null || !_heroReads.Accept(ticket)) return;
-        _hero = found.Value.Hero;
-        _snapshots = snapshots;
-        _buildStatus = buildStatus;
+        if (!_model.Shows(heroId) || found is null || !_model.Accept(ticket)) return;
+        _model.Hero = found.Value.Hero;
+        _model.Snapshots = snapshots;
+        _model.BuildStatus = buildStatus;
         _critique = null;
         _critiqueError = null;
         _notice.Clear();
@@ -1528,12 +1383,12 @@ else
     private async Task ReloadBuildStatusAsync()
     {
         var heroId = HeroId;
-        var ticket = _heroReads.Begin();
+        var ticket = _model.BeginRead();
         var hero = (await HeroRepo.GetVisibleAsync(heroId, _userId))?.Hero;
         var status = await BuildFollow.StatusAsync(heroId, _userId);
-        if (_loadedHeroId != heroId || !_heroReads.Accept(ticket)) return;
-        if (hero is not null) _hero = hero;
-        _buildStatus = status;
+        if (!_model.Shows(heroId) || !_model.Accept(ticket)) return;
+        if (hero is not null) _model.Hero = hero;
+        _model.BuildStatus = status;
     }
 
     private async Task OnBuildLinkedAsync()
@@ -1562,7 +1417,7 @@ else
 
     private async Task ReviewBuildAsync()
     {
-        var snapshotId = _hero!.LatestSnapshot!.Id;
+        var snapshotId = _model.Hero!.LatestSnapshot!.Id;
         _reviewing = true;
         BuildCritique? critique = null;
         var failed = false;
@@ -1577,7 +1432,7 @@ else
         }
         _reviewing = false;
         // A live snapshot during the review (a minute or two) makes its result describe an older sheet: say so.
-        switch (HeroPageRules.ReviewOutcomeFor(snapshotId, _hero?.LatestSnapshot?.Id, failed))
+        switch (HeroPageRules.ReviewOutcomeFor(snapshotId, _model.Hero?.LatestSnapshot?.Id, failed))
         {
             case ReviewOutcome.HeroChanged:
                 _critique = null;
