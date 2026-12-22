@@ -10,12 +10,14 @@
 @using DndMcpAICsharpFun.Features.Campaigns
 @using DndMcpAICsharpFun.Features.Live
 @using DndMcpAICsharpFun.Features.Maps
+@using DndMcpAICsharpFun.Features.Maps.Generation
 @using DndMcpAICsharpFun.Infrastructure.Persistence.DbSession
 @attribute [Authorize]
 @inject CampaignRepository CampaignRepo
 @inject DndMcpAICsharpFun.Features.Campaigns.Access.CampaignAccess Access
 @inject MapRepository Maps
 @inject IMapService MapSvc
+@inject IMapGenerator Generator
 @inject ILogger<CampaignMaps> Log
 @inject NavigationManager Nav
 
@@ -49,6 +51,11 @@ else
             <p class="error" role="status">@MapService.StoreDown</p>
         }
 
+        @if (_model.CanWrite && MapSvc.StorageConfigured && Generator.Configured)
+        {
+            <MapDrawPanel Model="_draw" OnCreate="CreateAsync" />
+        }
+
         @if (_model.CanWrite && MapSvc.StorageConfigured)
         {
             <form class="map-upload" @onsubmit="UploadAsync">
@@ -71,12 +78,18 @@ else
         <ActionMessage Of="_upload" />
         <ActionMessage Of="_act" />
         <ActionMessage Of="_switch" />
+        <ActionMessage Of="_draw.Drawing" />
+        <ActionMessage Of="_draw.Keeping" />
         @if (_readError is not null)
         {
             <p class="error" role="alert">@_readError</p>
         }
 
         <div class="map-list">
+            @if (_model.CanWrite && _draw.State != MapDrawState.Idle)
+            {
+                <MapDraftCard Model="_draw" OnStop="_draw.Stop" OnKeep="KeepAsync" OnTryAgain="TryAgainAsync" OnDiscard="_draw.Discard" />
+            }
             @foreach (var map in _maps)
             {
                 <div class="map-card" @key="map.Id">
@@ -184,13 +197,18 @@ else
     private readonly UiAction _upload = new();
     private readonly UiAction _act = new(); // "Show older", rename and delete: one at a time
     private readonly UiAction _switch = new();
+    private readonly MapDrawModel _draw = new(); // has its own locks: a drawing takes minutes and blocks nothing else
     // A tick is never ignored: it waits its turn. Not disposed: a save still waiting when the page closes is finished.
     private readonly SemaphoreSlim _switchSlot = new(1, 1);
 
     // A read that finishes after the page was left must not move the user off the page they opened since.
     private readonly PageLifetime _life = new();
 
-    public void Dispose() => _life.MarkDisposed();
+    public void Dispose()
+    {
+        _life.MarkDisposed();
+        _draw.Forget();
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -235,6 +253,7 @@ else
             if (LiveAccess.LeaveTarget(access, change) is { } target)
             {
                 _life.BeginLeaving();
+                _draw.Forget();
                 if (_life.MayNavigate) Nav.NavigateTo(target);
                 return;
             }
@@ -249,6 +268,7 @@ else
         // Hidden maps go at once, not only when the next read succeeds.
         if (!_model!.ReadsHidden) _maps.RemoveAll(m => !m.ShownToPlayers);
         if (_model.CanWrite) return;
+        _draw.Forget();
         _file = null;
         _renameId = null;
         _deleteId = null;
@@ -295,6 +315,8 @@ else
         _upload.Clear();
         _act.Clear();
         _switch.Clear();
+        _draw.Drawing.Clear();
+        _draw.Keeping.Clear();
         return action.RunAsync(work, new UiActionOptions(
             CampaignDetailModel.FailureNotice,
             ex => Log.LogWarning("Maps of campaign {CampaignId}: {Action} failed ({Error})", Id, what, ex.GetType().Name))
@@ -397,6 +419,19 @@ else
         await LoadAsync();
         return null;
     });
+
+    private Task CreateAsync() => RunAsync(_draw.Drawing, "drawing a map", () => _draw.CreateAsync(DrawAsync));
+
+    private Task TryAgainAsync() => RunAsync(_draw.Drawing, "drawing a map", () => _draw.TryAgainAsync(DrawAsync));
+
+    private Task<MapDrawing> DrawAsync(MapRequest request, CancellationToken ct) =>
+        Generator.DrawAsync(_userId, Id, request, ct);
+
+    private Task KeepAsync() => RunAsync(_draw.Keeping, "keeping a map", async () =>
+        _model is { CanWrite: true }
+            ? await _draw.KeepAsync(
+                (name, picture) => MapSvc.KeepAsync(_userId, Id, name, picture, CancellationToken.None), LoadAsync)
+            : MapService.NotAllowed);
 
     private void CloseLarge()
     {

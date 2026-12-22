@@ -1,0 +1,54 @@
+@* The prompt of the Maps page: what to draw. The page does the drawing. *@
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Maps.Generation
+
+<form class="map-draw" @onsubmit="OnCreate">
+    <label class="map-draw-prompt">
+        <span>@MapDrawModel.DescriptionLabel</span>
+        <textarea class="map-draw-text" rows="2" maxlength="@MapGenerator.MaxDescription"
+                  @bind="Model.Description" @bind:event="oninput"></textarea>
+    </label>
+    <label>
+        <span>@MapDrawModel.KindLabel</span>
+        <select class="map-draw-kind" @bind="Model.Kind">
+            @foreach (var kind in Enum.GetValues<MapKind>())
+            {
+                <option value="@kind">@kind.Label()</option>
+            }
+        </select>
+    </label>
+    <label>
+        <span>@MapDrawModel.PlaceLabel</span>
+        <select class="map-draw-place" @bind="Model.Place">
+            @foreach (var place in Enum.GetValues<MapPlace>())
+            {
+                <option value="@place">@place.Label()</option>
+            }
+        </select>
+    </label>
+    <label>
+        <span>@MapDrawModel.LightLabel</span>
+        <select class="map-draw-light" @bind="Model.Light">
+            @foreach (var light in Enum.GetValues<MapLight>())
+            {
+                <option value="@light">@light.Label()</option>
+            }
+        </select>
+    </label>
+    <label>
+        <span>@MapDrawModel.ShapeLabel</span>
+        <select class="map-draw-shape" @bind="Model.Shape">
+            @foreach (var shape in Enum.GetValues<MapShape>())
+            {
+                <option value="@shape">@shape.Label()</option>
+            }
+        </select>
+    </label>
+    <button type="submit" class="btn btn--primary" disabled="@(Model.Drawing.Busy || Model.Keeping.Busy)">@MapDrawModel.CreateText</button>
+    <span class="map-draw-cost muted">@MapDrawModel.CostText</span>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public MapDrawModel Model { get; set; } = default!;
+    [Parameter] public EventCallback OnCreate { get; set; }
+}

@@ -1476,6 +1476,22 @@ details.book-select[open] > summary { margin-bottom: var(--s2); }
 .map-upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
 .map-upload label { display: flex; align-items: center; gap: var(--s2); min-width: 0; max-width: 100%; font-size: var(--fs-sm); color: var(--muted); }
 .map-upload input { min-width: 0; max-width: 100%; }
+/* the prompt: the description and its choices in a row, the cost under them */
+.map-draw { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2) var(--s3); }
+.map-draw label { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; max-width: 100%; font-size: var(--fs-sm); color: var(--muted); }
+.map-draw select { width: auto; max-width: 100%; }
+.map-draw .map-draw-prompt { flex: 1 1 16rem; }
+.map-draw textarea { width: 100%; min-width: 0; box-sizing: border-box; resize: none; }
+.map-draw-cost { flex-basis: 100%; font-size: var(--fs-sm); }
+/* the map not kept yet: the list's whole first row, picture beside its controls, stacked when narrow */
+.map-draft {
+    grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-width: 0;
+    padding: var(--s3); background: var(--surface); border: 1px solid var(--arcane); border-radius: var(--r-lg);
+}
+.map-draft > .map-thumb { flex: 0 1 26rem; max-width: 100%; }
+.map-draft-form { flex: 1 1 14rem; display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.map-draft-form label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); }
+.map-draft-form input { width: 100%; max-width: 24rem; min-width: 0; box-sizing: border-box; }
 .campaign-maps > .map-list {
     flex: 1 1 0; min-height: 14rem; overflow-y: auto;
     display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));

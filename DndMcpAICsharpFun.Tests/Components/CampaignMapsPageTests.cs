@@ -29,13 +29,14 @@ namespace DndMcpAICsharpFun.Tests.Components;
 
 /// <summary>The Maps page over the real repository, service and row-level security; only the picture store is a double.</summary>
 [Collection("postgres")]
-public sealed class CampaignMapsPageTests(PostgresFixture pg) : IAsyncLifetime
+public sealed partial class CampaignMapsPageTests(PostgresFixture pg) : IAsyncLifetime
 {
     private static CancellationToken Ct => Xunit.TestContext.Current.CancellationToken;
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
 
     private readonly BunitContext _ctx = new();
     private readonly FakeMapImageStore _store = new();
+    private readonly FakeMapGenerator _generator = new(); // no image server unless a test sets one up
     private readonly RecordingAnnouncer _live = new();
     private GatedDbFactory _db = null!; // the page's own reads and writes; seeding goes around it
 
@@ -67,6 +68,7 @@ public sealed class CampaignMapsPageTests(PostgresFixture pg) : IAsyncLifetime
         _ctx.Services.AddSingleton(maps);
         _ctx.Services.AddSingleton<IMapService>(new MapService(
             _store, new MapImages(), maps, pg.Gate, pg.Session, NullLogger<MapService>.Instance));
+        _ctx.Services.AddSingleton<DndMcpAICsharpFun.Features.Maps.Generation.IMapGenerator>(_generator);
         return _ctx.Render<CampaignMaps>(p => p.Add(c => c.Id, campaign));
     }
 

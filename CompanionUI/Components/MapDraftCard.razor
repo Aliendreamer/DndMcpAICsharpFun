@@ -1,0 +1,77 @@
+@* The map that is being drawn, or is drawn and not kept yet: the first card of the Maps page's list. *@
+@using DndMcpAICsharpFun.CompanionUI.Pages.Campaigns
+@using DndMcpAICsharpFun.Features.Maps
+@inject ILogger<MapDraftCard> Log
+
+<div class="map-draft">
+    @if (Model.State == MapDrawState.Drawing)
+    {
+        <p class="muted" role="status">@MapDrawModel.DrawingText</p>
+        <button type="button" class="btn btn--ghost" disabled="@Model.Stopping" @onclick="OnStop">@MapDrawModel.StopText</button>
+    }
+    else
+    {
+        <button type="button" class="map-thumb" title="Open the new map large" @ref="_thumb" @onclick="() => _large = true">
+            <img src="@Model.PictureUrl" alt="@MapDrawModel.PictureName" />
+        </button>
+        <form class="map-draft-form" @onsubmit="OnKeep">
+            <label>
+                <span>@MapDrawModel.NameLabel</span>
+                <input class="map-draft-name" @bind="Model.Name" @bind:event="oninput" maxlength="@MapRepository.NameMax" />
+            </label>
+            <span class="map-actions">
+                <button type="submit" class="btn btn--primary" disabled="@Model.Keeping.Busy">@MapDrawModel.KeepText</button>
+                <button type="button" class="btn btn--ghost" disabled="@Model.Keeping.Busy" @onclick="OnTryAgain">@MapDrawModel.TryAgainText</button>
+                <button type="button" class="btn btn--ghost" disabled="@Model.Keeping.Busy" @onclick="OnDiscard">@MapDrawModel.DiscardText</button>
+            </span>
+        </form>
+    }
+</div>
+
+@if (_large && Model.State == MapDrawState.Drawn)
+{
+    <ModalDialog Label="@MapDrawModel.PictureName" Class="map-dialog" OnClose="CloseLarge">
+        <div class="spell-dialog-head">
+            <h3>@MapDrawModel.PictureName</h3>
+            <button type="button" class="btn btn--ghost" @onclick="CloseLarge">Close</button>
+        </div>
+        <img src="@Model.PictureUrl" alt="@MapDrawModel.PictureName" />
+    </ModalDialog>
+}
+
+@code {
+    [Parameter, EditorRequired] public MapDrawModel Model { get; set; } = default!;
+    [Parameter] public EventCallback OnStop { get; set; }
+    [Parameter] public EventCallback OnKeep { get; set; }
+    [Parameter] public EventCallback OnTryAgain { get; set; }
+    [Parameter] public EventCallback OnDiscard { get; set; }
+
+    private ElementReference _thumb;
+    private bool _large;
+    private bool _focusBack;
+
+    protected override void OnParametersSet()
+    {
+        if (Model.State != MapDrawState.Drawn) _large = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusBack) return;
+        _focusBack = false;
+        try
+        {
+            await _thumb.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+            Log.LogDebug("The focus could not be given back ({Error})", ex.GetType().Name);
+        }
+    }
+
+    private void CloseLarge()
+    {
+        _large = false;
+        _focusBack = true;
+    }
+}
