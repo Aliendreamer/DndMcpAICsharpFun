@@ -8,7 +8,6 @@ public sealed class CampaignWriteGuardTests
     /// <summary>Hand-written refusal handling still under <c>Features</c>: file to count. Remove or lower an entry when a file is converted.</summary>
     private static readonly Dictionary<string, int> Listed = new(StringComparer.Ordinal)
     {
-        ["Bastions/BastionRepository.cs"] = 3,
         ["Campaigns/HeroRepository.cs"] = 3,
     };
 

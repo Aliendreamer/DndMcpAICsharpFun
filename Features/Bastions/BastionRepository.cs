@@ -1,11 +1,10 @@
 using DndMcpAICsharpFun.Domain;
 using DndMcpAICsharpFun.Features.Campaigns.Access;
+using DndMcpAICsharpFun.Features.Campaigns.Writes;
 using DndMcpAICsharpFun.Features.Live;
 using DndMcpAICsharpFun.Infrastructure.Persistence;
 
 using Microsoft.EntityFrameworkCore;
-
-using Npgsql;
 
 namespace DndMcpAICsharpFun.Features.Bastions;
 
@@ -21,12 +20,20 @@ public sealed record GoldSpend(string? Error, int StoreGold, List<BastionChange>
 public sealed class BastionRepository(
     IDbContextFactory<AppDbContext> dbf, TimeProvider time, CampaignAccess access, ILiveAnnouncer? live = null)
 {
+    private readonly CampaignWriter _write = new(dbf, live);
+
     /// <summary>Tells the campaign's open pages that a Bastion changed. A Bastion in no campaign is nobody else's business.
     /// Called after the write has committed and changed a row.</summary>
     private void Announce(long? campaignId, long bastionId)
     {
-        if (campaignId is { } id) live?.CampaignChanged(id, CampaignPart.Bastions, bastionId);
+        if (live is null) return;
+        foreach (var signal in Signals(campaignId, bastionId)) signal.Send(live);
     }
+
+    private static IReadOnlyList<LiveSignal> Signals(long? campaignId, long bastionId) =>
+        campaignId is { } id
+            ? [LiveSignal.Campaign(id, CampaignPart.Bastions, bastionId)]
+            : LiveSignal.None("a Bastion in no campaign is nobody else's business");
 
     public async Task<Bastion> CreateAsync(long userId, string name, int funLevel = 0)
     {
@@ -219,48 +226,54 @@ public sealed class BastionRepository(
     /// linked hero must belong to it.</summary>
     public async Task<LinkResult> SetCampaignAsync(long id, long? campaignId, long userId, uint? expectedVersion = null)
     {
-        await using var db = await dbf.CreateDbContextAsync();
-        var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(async () =>
+        // Why nothing was written; set again by every try.
+        var stopped = LinkResult.Ok;
+        Change<(long? From, long? To)> Stop(LinkResult why)
         {
-            db.ChangeTracker.Clear();
-            await using var tx = await db.Database.BeginTransactionAsync();
-            var bastion = await LockAsync(db, id, userId);
-            if (bastion is null) return LinkResult.NotFound;
-            if (expectedVersion is { } v && bastion.Version != v) return LinkResult.Stale;
-            if (campaignId is { } target)
+            stopped = why;
+            return Change.Nothing<(long? From, long? To)>();
+        }
+
+        var result = await _write.RunInTransactionAsync(
+            async db =>
             {
-                // The Bastion's owner brings it in as Owner, Co-DM or Player of a live 2024 campaign that uses Bastions.
-                var info = await access.ForAsync(target, userId);
-                if (info is not { CanUseInChat: true }) return LinkResult.NotFound;
-                if (info.IsFrozen) return LinkResult.Frozen;
-                if (info.Edition != DndVersion.Edition2024) return LinkResult.WrongEdition;
-                if (!info.UsesBastions) return LinkResult.NoBastions;
-                var foreign = await (from l in db.BastionHeroes.AsNoTracking()
-                                     join h in db.Heroes.AsNoTracking() on l.HeroId equals h.Id
-                                     where l.BastionId == id && h.CampaignId != campaignId
-                                     select l.HeroId).AnyAsync();
-                if (foreign) return LinkResult.OtherCampaign;
-            }
-            var previousCampaignId = bastion.CampaignId;
-            bastion.CampaignId = campaignId;
-            try
-            {
-                var saved = await db.SaveChangesAsync();
-                await tx.CommitAsync();
-                if (saved > 0)
+                stopped = LinkResult.Ok;
+                var bastion = await LockAsync(db, id, userId);
+                if (bastion is null) return Stop(LinkResult.NotFound);
+                if (expectedVersion is { } v && bastion.Version != v) return Stop(LinkResult.Stale);
+                if (campaignId is { } target)
                 {
-                    // Both the campaign it left and the one it joined show a different Bastion list.
-                    Announce(previousCampaignId, id);
-                    if (campaignId != previousCampaignId) Announce(campaignId, id);
+                    // The Bastion's owner brings it in as Owner, Co-DM or Player of a live 2024 campaign that uses Bastions.
+                    var info = await access.ForAsync(target, userId);
+                    if (info is not { CanUseInChat: true }) return Stop(LinkResult.NotFound);
+                    if (info.IsFrozen) return Stop(LinkResult.Frozen);
+                    if (info.Edition != DndVersion.Edition2024) return Stop(LinkResult.WrongEdition);
+                    if (!info.UsesBastions) return Stop(LinkResult.NoBastions);
+                    var foreign = await (from l in db.BastionHeroes.AsNoTracking()
+                                         join h in db.Heroes.AsNoTracking() on l.HeroId equals h.Id
+                                         where l.BastionId == id && h.CampaignId != campaignId
+                                         select l.HeroId).AnyAsync();
+                    if (foreign) return Stop(LinkResult.OtherCampaign);
                 }
-            }
-            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
-            {
-                return LinkResult.NotFound;
-            }
-            return LinkResult.Ok;
-        });
+                var previousCampaignId = bastion.CampaignId;
+                bastion.CampaignId = campaignId;
+                return await db.SaveChangesAsync() > 0
+                    ? Change.Done<(long? From, long? To)>((previousCampaignId, campaignId))
+                    : Change.Nothing<(long? From, long? To)>();
+            },
+            // Both the campaign it left and the one it joined show a different Bastion list.
+            moved => moved.To == moved.From
+                ? Signals(moved.From, id)
+                : [.. Signals(moved.From, id), .. Signals(moved.To, id)],
+            CancellationToken.None);
+        return result switch
+        {
+            Saved<(long?, long?)> => LinkResult.Ok,
+            NothingToChange => stopped,
+            Refused { Constraint: null } => LinkResult.NotFound,
+            Refused refused => throw WriteRejected.By(refused.Constraint),
+            Conflict conflict => throw WriteRejected.By(conflict.Constraint),
+        };
     }
 
     /// <summary>Appends a turn to the Bastion's log; null when the Bastion is not the user's.</summary>
@@ -273,17 +286,23 @@ public sealed class BastionRepository(
         turn.Id = 0;
         turn.BastionId = id;
         turn.CreatedAt = time.GetUtcNow().UtcDateTime;
-        db.BastionTurns.Add(turn);
-        try
+        var result = await _write.RunAsync(
+            async write =>
+            {
+                write.BastionTurns.Add(turn);
+                await write.SaveChangesAsync();
+                return Change.Done(turn);
+            },
+            _ => Signals(owner.CampaignId, id),
+            CancellationToken.None);
+        return result switch
         {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
-        {
-            return null;
-        }
-        Announce(owner.CampaignId, id);
-        return turn;
+            Saved<BastionTurn> saved => saved.Value,
+            Refused { Constraint: null } => null,
+            Refused refused => throw WriteRejected.By(refused.Constraint),
+            Conflict conflict => throw WriteRejected.By(conflict.Constraint),
+            NothingToChange => throw WriteRejected.By(null),
+        };
     }
 
     /// <summary>Saves a finished turn and the Bastion's new state (day, layout, stores, gold, history) in one
@@ -291,43 +310,50 @@ public sealed class BastionRepository(
     /// turn was saved meanwhile, comes back as an error and nothing is changed.</summary>
     public async Task<string?> SaveTurnAsync(Bastion bastion, BastionTurn turn, long userId, int expectedDay)
     {
-        await using var db = await dbf.CreateDbContextAsync();
-        // The production context retries on failure, which forbids a bare user transaction: run it in the strategy and
-        // read everything inside, so a retry starts clean.
-        var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync<string?>(async () =>
-        {
-            db.ChangeTracker.Clear();
-            await using var tx = await db.Database.BeginTransactionAsync();
-            var row = await LockAnyAsync(db, bastion.Id);
-            if (row is null || !await CanTurnAsync(row.UserId, row.CampaignId, userId)) return NotFoundMessage;
-            if (row.Version != bastion.Version || row.Day != expectedDay) return StaleMessage;
-            row.Day = bastion.Day;
-            row.Layout = bastion.Layout;
-            row.Stores = bastion.Stores;
-            row.StoreGold = bastion.StoreGold;
-            row.History = bastion.History;
-            turn.Id = 0;
-            turn.BastionId = bastion.Id;
-            turn.CreatedAt = time.GetUtcNow().UtcDateTime;
-            db.BastionTurns.Add(turn);
-            try
+        // Why nothing was written; every try that writes nothing sets it.
+        var stopped = NotFoundMessage;
+        var result = await _write.RunInTransactionAsync(
+            async db =>
             {
+                var row = await LockAnyAsync(db, bastion.Id);
+                if (row is null || !await CanTurnAsync(row.UserId, row.CampaignId, userId))
+                {
+                    stopped = NotFoundMessage;
+                    return Change.Nothing<(long Id, long? CampaignId, uint Version)>();
+                }
+                if (row.Version != bastion.Version || row.Day != expectedDay)
+                {
+                    stopped = StaleMessage;
+                    return Change.Nothing<(long Id, long? CampaignId, uint Version)>();
+                }
+                row.Day = bastion.Day;
+                row.Layout = bastion.Layout;
+                row.Stores = bastion.Stores;
+                row.StoreGold = bastion.StoreGold;
+                row.History = bastion.History;
+                turn.Id = 0;
+                turn.BastionId = bastion.Id;
+                turn.CreatedAt = time.GetUtcNow().UtcDateTime;
+                db.BastionTurns.Add(turn);
                 await db.SaveChangesAsync();
-                await tx.CommitAsync();
-            }
-            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505" })
-            {
-                return StaleMessage;
-            }
-            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege })
-            {
+                return Change.Done<(long Id, long? CampaignId, uint Version)>((row.Id, row.CampaignId, row.Version));
+            },
+            saved => Signals(saved.CampaignId, saved.Id),
+            CancellationToken.None);
+        switch (result)
+        {
+            case Saved<(long Id, long? CampaignId, uint Version)> saved:
+                bastion.Version = saved.Value.Version;
+                return null;
+            case NothingToChange:
+                return stopped;
+            case Refused { Constraint: null }:
                 return NotFoundMessage;
-            }
-            bastion.Version = row.Version;
-            Announce(row.CampaignId, row.Id);
-            return null;
-        });
+            case Conflict: // the turn number was taken meanwhile
+                return StaleMessage;
+            default: // a foreign key
+                throw WriteRejected.By(result is Refused refused ? refused.Constraint : null);
+        }
     }
 
     public const string StaleMessage = "This Bastion changed in another tab. Reload and try again.";
